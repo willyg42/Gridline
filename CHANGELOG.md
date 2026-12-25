@@ -388,6 +388,9 @@ tags.
 
 ### Fixed
 
+- A date column refuses text typed over it ("Business date requires a date,
+  such as 2026-10-27 or 10/27/2026"). It takes the usual typed forms, such as
+  10/27/2026, Oct 27, 2026 or 27 Oct 2026, and keeps them as 2026-10-27.
 - Pivot cells copied into a worksheet paste as numbers with the format they
   were shown in, so `=SUM` over them adds up. Before, a value shown in millions
   ($503,214.9M) pasted as text and the sum was 0. Numbers in a blank sheet's

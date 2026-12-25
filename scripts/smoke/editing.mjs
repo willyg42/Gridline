@@ -294,23 +294,24 @@ export async function run(page, baseUrl) {
 	});
 
 	await step("Ctrl+Alt+V pastes a copied block turned on its side, and one undo restores it", async () => {
-		const before = await page.eval("[[cellText(18, 1), cellText(18, 2)], [cellText(16, 3), cellText(17, 3)]]");
+		const before = await page.eval("[[cellText(18, 2), cellText(18, 3)], [cellText(16, 3), cellText(17, 3)]]");
 		// Copy D17:D18, a column of two cells.
 		await page.eval(`(async () => {
 			smokePick(16, 3);
 			const { state } = await import('/app/state.js');
 			state.selection = { mode: 'cells', anchorRow: 16, anchorColumn: 3, focusRow: 17, focusColumn: 3 };
 			$('gridWrap').dispatchEvent(new ClipboardEvent('copy', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true }));
-			smokePick(18, 1); $('gridWrap').focus();
+			// Into Region and Restaurant, two text columns, as a date column takes only dates.
+			smokePick(18, 2); $('gridWrap').focus();
 			pressKey('v', { ctrlKey: true, altKey: true });
 			return true;
 		})()`);
 		await page.until("$('pasteSpecialDialog').open && /copied in Gridline/.test($('pasteSpecialSource').textContent)", "Paste Special with the copied cells");
 		await page.eval("$('pasteSpecialTranspose').checked = true; $('pasteSpecialForm').requestSubmit(); true");
 		const [, copied] = before;
-		await page.until(`!$('pasteSpecialDialog').open && cellText(18, 1) === ${JSON.stringify(copied[0])} && cellText(18, 2) === ${JSON.stringify(copied[1])}`, "the column pasted as a row");
-		await page.eval("smokePick(18, 1); pressKey('z', { ctrlKey: true }); true");
-		await page.until(`cellText(18, 1) === ${JSON.stringify(before[0][0])} && cellText(18, 2) === ${JSON.stringify(before[0][1])}`, "one undo to restore both cells");
+		await page.until(`!$('pasteSpecialDialog').open && cellText(18, 2) === ${JSON.stringify(copied[0])} && cellText(18, 3) === ${JSON.stringify(copied[1])}`, "the column pasted as a row");
+		await page.eval("smokePick(18, 2); pressKey('z', { ctrlKey: true }); true");
+		await page.until(`cellText(18, 2) === ${JSON.stringify(before[0][0])} && cellText(18, 3) === ${JSON.stringify(before[0][1])}`, "one undo to restore both cells");
 	});
 
 	await step("a list rule on Region refuses other entries, fixes the spelling, and offers its values on Alt+Down", async () => {
