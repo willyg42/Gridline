@@ -666,6 +666,43 @@ func TestAComboChartIsDrawnAsBarsAndLinesOnOneAxis(t *testing.T) {
 	}
 }
 
+func TestAnAreaChartIsDrawnAsAreasWithItsTargetAsALine(t *testing.T) {
+	target := 3.0
+	stream := &model.SliceExportStream{
+		Header: []model.ExportColumn{{Header: "Month", Type: "text"}, {Header: "Sales", Type: "currency"}, {Header: "Plan", Type: "currency"}},
+		Rows:   [][]any{{"Jan", 1.5, 2.0}, {"Feb", 2.5, 2.0}},
+		Chart:  &model.ExportChart{Type: "line", Area: true, Series: []model.ExportChartSeries{{Name: "Sales", Column: 1}, {Name: "Plan", Column: 2}}, Target: &target},
+	}
+	recorder := httptest.NewRecorder()
+	format := exportFormats["xlsx"]
+	format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
+		return newXLSXSinkWithRecord(w, "Pivot", columns, nil, false)
+	}
+	if _, _, err := writeExport(context.Background(), recorder, stream, format, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	chart := sheetsOf(t, recorder.Body.Bytes())["xl/charts/chart1.xml"]
+	areas, lines := strings.Index(chart, "<c:areaChart>"), strings.Index(chart, "<c:lineChart>")
+	if areas < 0 || lines < areas || strings.Count(chart, "<c:axId val=\"1\"/><c:axId val=\"2\"/>") != 2 {
+		t.Fatalf("areas, then the target line on the same axes:\n%s", chart)
+	}
+	if strings.Count(chart[areas:lines], "<c:ser>") != 2 || strings.Contains(chart[areas:lines], "<c:marker>") || strings.Contains(chart[areas:lines], "<c:smooth") {
+		t.Errorf("both values are areas, with no line markers:\n%s", chart[areas:lines])
+	}
+	if !strings.Contains(chart[lines:], "<c:v>Target $3</c:v>") {
+		t.Errorf("the target is the line:\n%s", chart[lines:])
+	}
+}
+
+func TestAnAreaChartIsNamedAndOnlyALineChartIsAnArea(t *testing.T) {
+	if name := (model.PivotExportChart{Type: "line", Area: true}).Name(); name != "Area" {
+		t.Errorf("an area chart is named Area: %q", name)
+	}
+	if name := (model.PivotExportChart{Type: "line"}).Name(); name != "Line" {
+		t.Errorf("a line chart is named Line: %q", name)
+	}
+}
+
 func TestAWidePivotHasItsChartBelowIt(t *testing.T) {
 	header := []model.ExportColumn{{Header: "Region", Type: "text"}}
 	row := []any{"West"}

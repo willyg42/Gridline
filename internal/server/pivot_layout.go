@@ -466,15 +466,15 @@ func chartNotes(ticket model.ExportTicket, stream model.ExportStream) [][2]strin
 		where = "below"
 	}
 	category := laid.Header[laid.Chart.Category].Header
-	text := fmt.Sprintf("%s chart of %s by %s", model.PivotExportChartTypes[chart.Type], laid.Header[laid.Chart.Series[0].Column].Header, category)
+	text := fmt.Sprintf("%s chart of %s by %s", chart.Name(), laid.Header[laid.Chart.Series[0].Column].Header, category)
 	if laid.Chart.Grouped {
 		if len(names) > 1 {
-			text = fmt.Sprintf("%s chart of %s by %s, a line of each for each %s (up to %d lines)", model.PivotExportChartTypes[chart.Type], strings.Join(names, " and "), category, laid.Header[0].Header, maximumChartSeries)
+			text = fmt.Sprintf("%s chart of %s by %s, a line of each for each %s (up to %d lines)", chart.Name(), strings.Join(names, " and "), category, laid.Header[0].Header, maximumChartSeries)
 		} else {
 			text += fmt.Sprintf(", a line for each %s (up to %d)", laid.Header[0].Header, maximumChartSeries)
 		}
 	} else if len(names) > 1 {
-		text = fmt.Sprintf("%s chart by %s, a series for each of %s", model.PivotExportChartTypes[chart.Type], category, strings.Join(names, ", "))
+		text = fmt.Sprintf("%s chart by %s, a series for each of %s", chart.Name(), category, strings.Join(names, ", "))
 	}
 	if len(lines) > 0 {
 		drawn := " as lines"
@@ -501,7 +501,7 @@ func chartNotes(ticket model.ExportTicket, stream model.ExportStream) [][2]strin
 	notes := [][2]string{{"Chart", text}}
 	var left []string
 	if chart.Target != nil && laid.Chart.Target == nil {
-		left = append(left, "the target line, which a "+strings.ToLower(model.PivotExportChartTypes[chart.Type])+" chart in a file cannot draw")
+		left = append(left, "the target line, which a "+strings.ToLower(chart.Name())+" chart in a file cannot draw")
 	}
 	if len(chart.Lines) > 0 && len(lines) == 0 && !laid.Chart.Grouped {
 		left = append(left, "the values drawn as lines, which are not written")
@@ -626,7 +626,7 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 		return column
 	}
 	wanted := columnOf(chart.Value)
-	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 0, Sorted: chart.Sorted && chart.Type != "line"}
+	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 0, Sorted: chart.Sorted && chart.Type != "line", Area: chart.Type == "line" && chart.Area}
 	if chart.Target != nil && chartDrawsTarget(chart.Type) {
 		target := *chart.Target
 		plan.Target = &target
