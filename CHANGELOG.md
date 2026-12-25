@@ -381,6 +381,10 @@ tags.
 
 ### Fixed
 
+- Filter tells a screen reader whether its panel is open, as Columns and
+  Pivot do, and a column's filter button points to that panel. The Filter,
+  Columns and Pivot panels are named regions: *Add filter*, *Columns* and
+  *Pivot table*.
 - Typing *Columns* in the command palette and pressing Enter opens Columns,
   the toolbar's button of that name, instead of unfreezing columns.
 - The demo table sorts as a whole, as the warehouse does: sorting Net sales
