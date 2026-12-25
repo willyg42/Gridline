@@ -434,6 +434,8 @@ tags.
 
 ### Fixed
 
+- A chart of money shown in Thousands, Millions or Accounting keeps its dollar sign on the axis, labels and tooltips (*$600B*, *$503,214.9M*), as its pivot cells do.
+- Selecting pivot cells of different values (sales and sales per order) shows their count and *No sum: the cells hold 2 different values* in the status bar, instead of adding them up.
 - A file's Provenance no longer prints the formula of a calculated column built from a restricted column (a pay band's `[NET_SALES]` cut-offs); it names the column with *Formula left out: built from a restricted column*.
 - A filter with a comparison (Greater than, Between, Before and the like) no longer reads a list of the column's values from Snowflake when it opens or as you type its bound; Equals and Is one of still suggest values. "1 values" now reads "1 value".
 - In Scheduled exports, confirming one schedule's delete no longer cancels another's pending Delete schedule / Keep, and the list refreshing no longer drops addresses being typed under **Email…**. A run emailed to the people its row already names says *emailed*, not their addresses again.
