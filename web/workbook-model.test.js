@@ -534,3 +534,12 @@ test("a pivot value is the same value once the workbook is saved and opened agai
 	const reopened = connectedTableForWorksheet(workbook.worksheets[0]).view.pivot.measures;
 	assert.deepEqual(reopened.map(measureIdentity), drafted.map(measureIdentity), "colour rules, charts and notes keyed by a value find it after a reload");
 });
+
+test("a worksheet's restricted columns are kept, and so are those of a sheet made from it", () => {
+	const layout = { order: ["name", "pay"], hidden: ["pay"], pinned: [], widths: {}, restricted: ["pay", "pay", 7] };
+	const sheet = createDetailWorksheet({ index: 2, name: "Pivot", source: "DB.S.T", columnLayout: layout });
+	assert.deepEqual(connectedTableForWorksheet(sheet).columnLayout.restricted, ["pay"]);
+	const saved = normalizeWorkbook(JSON.parse(JSON.stringify(serializeWorkbook(normalizeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: sheet.id, worksheets: [sheet] })))));
+	assert.deepEqual(connectedTableForWorksheet(saved.worksheets[0]).columnLayout.restricted, ["pay"], "saved and read back");
+	assert.equal(connectedTableForWorksheet(createDetailWorksheet({ index: 3, columnLayout: { ...layout, restricted: [] } })).columnLayout.restricted, undefined, "none is no list");
+});

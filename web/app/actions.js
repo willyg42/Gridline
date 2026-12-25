@@ -21,6 +21,7 @@ const known = [
 	"setLoading",
 	"setCellContent",
 	"drillThroughPath",
+	"askToRestrict",
 	"insertPivotWorksheet",
 	"globalRowNumber",
 	"createQuerySnapshot",
