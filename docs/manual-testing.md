@@ -729,7 +729,11 @@ happen. Anything else is a finding.
   file has one chart: Net sales as columns, Transactions as a line, a dashed
   "Target $…" line and the shown title, beside the pivot. Provenance names
   the line, the target and that the bars follow the sheet's order. A pivot of
-  Region by Month (wider than 12 columns) has its chart below the rows.
+  Region by Month (wider than 12 columns) has its chart below the rows. A
+  pivot with Region then Business date (month) as rows and a line chart, run
+  the same way, has a line for each of the six regions over its 13 months
+  (Excel lists six series, each over its own rows), and Provenance says "a
+  line for each Region".
 - Type a whole-table formula such as `=SUM('Worksheet 1'!E:E)` on a blank
   sheet in a new tab and press Enter: **Read the whole table?** opens with
   Cancel focused, and pressing Enter again cancels it (`#BLOCKED!`, with the
