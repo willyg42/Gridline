@@ -369,6 +369,10 @@ tags.
 
 ### Fixed
 
+- Tabbing through the formula bar without typing no longer writes the
+  cell's value back as an edit: Tab goes on to the grid with the active
+  cell where it was, Shift+Tab back to the name box, and Enter moves down
+  without an edit. Typing and then Tab or Enter still enters the value.
 - A donut's centre is the total of the slices it draws, so a donut of a
   top 10 no longer shows the grand total of every row in the middle of ten
   slices; hovering the centre gives both.
