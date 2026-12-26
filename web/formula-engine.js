@@ -183,23 +183,36 @@ function formatISODate(year, month, day) {
 
 	const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
+	// The date formats TEXT accepts, and its number formats.
+	const weekdayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+	const textDateFormats = {
+		"yyyy-mm-dd": (d) => `${d.year}-${pad2(d.month)}-${pad2(d.day)}`, "dd/mm/yyyy": (d) => `${pad2(d.day)}/${pad2(d.month)}/${d.year}`,
+		"mm/dd/yyyy": (d) => `${pad2(d.month)}/${pad2(d.day)}/${d.year}`, "dd-mmm-yyyy": (d) => `${pad2(d.day)}-${monthNames[d.month - 1].slice(0, 3)}-${d.year}`,
+		"mmm yyyy": (d) => `${monthNames[d.month - 1].slice(0, 3)} ${d.year}`, "mmmm yyyy": (d) => `${monthNames[d.month - 1]} ${d.year}`,
+		"yyyy-mm": (d) => `${d.year}-${pad2(d.month)}`, "yyyy": (d) => String(d.year), "mmm": (d) => monthNames[d.month - 1].slice(0, 3), "mmmm": (d) => monthNames[d.month - 1],
+		// The day (05), its weekday (Mon) and a two-digit year (26).
+		"dd": (d) => pad2(d.day), "ddd": (d) => weekdayNames[new Date(Date.UTC(d.year, d.month - 1, d.day)).getUTCDay()], "yy": (d) => pad2(d.year % 100),
+	};
+	const textNumberFormat = /^(#,##)?(0{1,10})(?:\.(0{1,6}))?(%)?$/;
+
+	// textFormatSupported says whether TEXT accepts a format, so a formula is
+	// checked as it is typed, not only when it is saved.
+	function textFormatSupported(format) {
+		const layout = String(format ?? "").trim();
+		return Boolean(textDateFormats[layout.toLowerCase()]) || textNumberFormat.test(layout);
+	}
+
 	// textFormat writes a value in one of the short list of formats TEXT accepts: numbers as 0, 0.00,
 	// #,##0 or #,##0.00 (any with a trailing %), with more zeros before the point for at least as many
 	// digits (00 writes 5 as 05), and a few dates. Anything else is refused.
 	function textFormat(value, format) {
 		const layout = String(format ?? "").trim();
-		const dateFormats = {
-			"yyyy-mm-dd": (d) => `${d.year}-${pad2(d.month)}-${pad2(d.day)}`, "dd/mm/yyyy": (d) => `${pad2(d.day)}/${pad2(d.month)}/${d.year}`,
-			"mm/dd/yyyy": (d) => `${pad2(d.month)}/${pad2(d.day)}/${d.year}`, "dd-mmm-yyyy": (d) => `${pad2(d.day)}-${monthNames[d.month - 1].slice(0, 3)}-${d.year}`,
-			"mmm yyyy": (d) => `${monthNames[d.month - 1].slice(0, 3)} ${d.year}`, "mmmm yyyy": (d) => `${monthNames[d.month - 1]} ${d.year}`,
-			"yyyy-mm": (d) => `${d.year}-${pad2(d.month)}`, "yyyy": (d) => String(d.year), "mmm": (d) => monthNames[d.month - 1].slice(0, 3), "mmmm": (d) => monthNames[d.month - 1],
-		};
-		const dateFormat = dateFormats[layout.toLowerCase()];
+		const dateFormat = textDateFormats[layout.toLowerCase()];
 		if (dateFormat) {
 			if (isBlank(value)) return "";
 			return dateFormat(isoDate(value));
 		}
-		const match = /^(#,##)?(0{1,10})(?:\.(0{1,6}))?(%)?$/.exec(layout);
+		const match = textNumberFormat.exec(layout);
 		if (!match) throw new Error("#VALUE!");
 		if (isBlank(value)) return "";
 		let number = toNumber(value);
@@ -1157,7 +1170,7 @@ function formatISODate(year, month, day) {
 		}
 	}
 
-	const api = { tokenizeFormula, expandNames, parseCellReference, evaluateFormulaExpression, properCase };
+	const api = { tokenizeFormula, expandNames, parseCellReference, evaluateFormulaExpression, properCase, textFormatSupported };
 	if (typeof module !== "undefined" && module.exports) module.exports = api;
 	else root.GridlineFormula = api;
 })(globalThis);

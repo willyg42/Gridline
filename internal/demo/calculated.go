@@ -1111,6 +1111,7 @@ func textSplit(name string, nodes []*formula.Node, arguments []evaluator) (evalu
 var textDateLayouts = map[string]string{
 	"yyyy-mm-dd": "2006-01-02", "dd/mm/yyyy": "02/01/2006", "mm/dd/yyyy": "01/02/2006", "dd-mmm-yyyy": "02-Jan-2006",
 	"mmm yyyy": "Jan 2006", "mmmm yyyy": "January 2006", "yyyy-mm": "2006-01", "yyyy": "2006", "mmm": "Jan", "mmmm": "January",
+	"dd": "02", "ddd": "Mon", "yy": "06",
 }
 
 // textNumberFormat is 0, 0.00, #,##0 or #,##0.00, any with a trailing %;
@@ -1130,7 +1131,7 @@ func textFormatter(format string) (func(any) any, error) {
 	}
 	match := textNumberFormat.FindStringSubmatch(strings.TrimSpace(format))
 	if match == nil {
-		return nil, fmt.Errorf("TEXT does not support the format %q; use 0, 00, 0.00, #,##0, #,##0.00 (any of them with %% at the end) or one of the dates yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy, dd-mmm-yyyy, mmm yyyy, mmmm yyyy, yyyy-mm, yyyy, mmm, mmmm", format)
+		return nil, fmt.Errorf("TEXT does not support the format %q; use 0, 00, 0.00, #,##0, #,##0.00 (any of them with %% at the end) or one of the dates yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy, dd-mmm-yyyy, mmm yyyy, mmmm yyyy, yyyy-mm, yyyy, yy, mmm, mmmm, dd, ddd", format)
 	}
 	grouped, width, decimals, percent := match[1] != "", len(match[2]), len(match[3]), match[4] != ""
 	return func(value any) any {

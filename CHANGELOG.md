@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- `TEXT` takes the date formats `dd` (the day), `ddd` (the weekday) and `yy`, in Snowflake and in the demo.
 - Each scheduled export says who made it (*Made by ANA on Dec 1, 2026*, the Snowflake user signed in) and lists its kept runs under **Runs**, each with when, how it went, its rows, a Run now and whom it emailed.
 - A scheduled export that emails its file can have a **Message** of its own, set when scheduling or under **Email…**, that opens each email above the summary.
 - `TEXT` pads whole numbers with zeros: `TEXT(5, "00")` is `05` and `"W" & TEXT(ISOWEEKNUM([Business date]), "00")` gives *W05*, in cells, in calculated columns and in Snowflake.
@@ -454,6 +455,7 @@ tags.
 
 ### Fixed
 
+- The line under a calculated column's formula refuses a `TEXT` format that Save would refuse, instead of calling the formula valid.
 - With a column frozen, End, → or Go to onto the last column keeps it in view: the grid no longer rounds back to a column's start at its right end, which scrolled the last column out again.
 - An Excel file's chart along dates (51 weeks, say) plots the latest 50 rows instead of the first 50, so the latest week is on it; and its right-hand percentage axis shows the decimals small changes need (0.3%, not 0% at every tick).
 - Escape on a dropdown in the Pivot panel (or a docked panel) closes the dropdown, not the panel.

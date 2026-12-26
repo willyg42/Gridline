@@ -136,6 +136,7 @@ func TestCompileCalculatedFormulaFinanceFunctions(t *testing.T) {
 		{`=TEXT([A], "0%")`, `(TO_VARCHAR(TRY_TO_DOUBLE(TO_VARCHAR("A")) * 100, 'FM999999999999990') || '%')`, nil},
 		{`=TEXT([A], "00")`, `TO_VARCHAR(TRY_TO_DOUBLE(TO_VARCHAR("A")), 'FM999999999999900')`, nil},
 		{`=TEXT([D], "mmm yyyy")`, `TO_VARCHAR(TRY_TO_DATE(TO_VARCHAR("D")), 'MON YYYY')`, nil},
+		{`=TEXT([D], "ddd")`, `TO_VARCHAR(TRY_TO_DATE(TO_VARCHAR("D")), 'DY')`, nil},
 		{`=MID([T], 2, 3)`, `IFF(? >= 1 AND ? >= 0, SUBSTR(TO_VARCHAR("T"), TRUNC(?), TRUNC(?)), NULL)`, []any{float64(2), float64(3), float64(2), float64(3)}},
 		{`=PROPER([T])`, `INITCAP(TO_VARCHAR("T"), ?)`, []any{properDelimiters}},
 		{`=ROUNDUP([A], 2)`, `(SIGN(TRY_TO_DECIMAL(TO_VARCHAR("A"), 38, 12)) * CEIL(ABS(TRY_TO_DECIMAL(TO_VARCHAR("A"), 38, 12)), TRUNC(?)::INTEGER))`, []any{float64(2)}},
