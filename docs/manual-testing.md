@@ -1574,6 +1574,14 @@ the owner and should be run on every release.
 3. Type `=RANK([Net sales] * 2)`: saving says RANK reads a column of the table. Type `=RANK([Order ID])` on the demo: it says the demo can't rank the order ID.
 4. With a Snowflake connection, sort and filter on a rank column: the rank stays the one among every row of the table.
 
+## How many items Other holds
+
+1. On the demo, pivot Region with Sum of Net sales, Top 3, *Show the rest as Other*: the last row reads *Other (3 items)*, and its tooltip *The 3 rows the Top or value filter leaves out*.
+2. Rank a field within each parent (City within Region): no Other row is offered, as before.
+## A chart's spoken summary
+
+1. On the demo's Worksheet 1, Tab to the chart with a screen reader: it reads the chart's title, then *Total: highest May 2026 …, lowest Feb 2026 …; from Nov 2025 to Sep 2026 it rises … Partial periods are left out*, then how to move between its marks.
+2. A chart of regions (not dates) names the highest and lowest region and no change over time.
 ## Monthly targets spread over weeks
 
 1. On the demo, pivot Region → Business date (Week) with Sum of Net sales, then Compare with SALES_TARGETS and tick Target sales: every week has a target, a week inside November shows 7/30 of November's, and the banner reads *its months are shared out over each week by days*.
@@ -1586,3 +1594,8 @@ the owner and should be run on every release.
 1. On the demo open Columns: under each field's label and type is its table column and declared type (*net_sales · NUMBER(18,2)*); a calculated column has none.
 2. With a Snowflake connection, the types read as the table declares them (*NUMBER(38,0)*, *VARCHAR(16777216)*, *TIMESTAMP_NTZ*).
 3. Export a view or a pivot to Excel: its Provenance sheet has *Source columns*, such as *Net sales: net_sales, NUMBER(18,2); Region: region, VARCHAR(32)*.
+## Enter in the Columns search
+
+1. On the demo's West sheet open Columns, type `labor` and press Enter: the active cell moves to Labor % on the same row, and the search keeps the focus.
+2. Type `sales` and press Shift+Enter twice: it moves to each column with "sales" in its name in turn.
+3. Type `zzz` and press Enter: the search says no column on the sheet matches.
