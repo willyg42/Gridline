@@ -121,6 +121,9 @@ test("a file not emailed is named on its own line, not lost in the detail", () =
 	assert.doesNotMatch(scheduleDetail(schedule, count, "en-US"), /Not emailed/);
 	assert.equal(emailProblem({ lastEmailed: "Emailed to a@x.io" }), "");
 	assert.equal(emailProblem({}), "");
+	const skipped = { ...schedule, lastRows: 0, lastEmailed: "Not emailed: no rows this time, as asked" };
+	assert.equal(emailProblem(skipped), "", "skipping an empty file is what was asked, not a problem");
+	assert.match(scheduleDetail(skipped, count, "en-US"), /Not emailed: no rows this time, as asked/);
 });
 
 test("a definition reads the same whatever its key order or file name", () => {

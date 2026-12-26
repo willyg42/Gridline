@@ -69,10 +69,12 @@ export function scheduleDetail(schedule, formatNumber, locale, { running = false
 	return parts.join(" · ");
 }
 
-// emailProblem is why the last run's file was not emailed, or "".
+// emailProblem is why the last run's file was not emailed, or "". A run
+// with no rows that was not emailed because the schedule says so is not a
+// problem: it is told in the detail like any other result.
 export function emailProblem(schedule) {
 	const text = String(schedule?.lastEmailed || "");
-	return text.startsWith("Not emailed") ? text : "";
+	return text.startsWith("Not emailed") && !text.endsWith(", as asked") ? text : "";
 }
 
 // emailToText names whom a schedule emails, for its row; "" when no one.

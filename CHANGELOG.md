@@ -450,6 +450,9 @@ tags.
 
 ### Fixed
 
+- The chart settings' *Categories* and *Series* boxes swap when **Switch rows/columns** is ticked, so they name what the chart draws along its axis.
+- A scheduled export that skipped its email because the file had no rows, as the schedule asks, is no longer shown as a problem.
+- After **Schedule**, the name box offers a new name (*Pivot (2)*), so a second schedule is not saved under the first one's name.
 - After a whole-column total over a search or filters, the Matching rows tile shows the count it found (*from a whole-column total*) instead of *Not counted*.
 - The File and Views menus open above the Pivot panel and the other side panels, instead of half under them.
 - A pivot by week names its latest whole week once: *latest whole week of Oct 19, 2026*, not *week week of*.
