@@ -176,25 +176,37 @@ func runSummary(run scheduleRun, source, connection string) string {
 	}
 	if sheets < 2 {
 		// A pivot laid out as shown counts its total lines apart, so the
-		// number matches the rows the pivot shows.
-		if len(run.Headlines) == 1 && run.Headlines[0].laid != nil {
-			if totals := int64(totalLines(run.Headlines[0].laid)); totals > 0 && totals < run.Rows {
-				rows := run.Rows - totals
-				lines := "a total line"
-				if totals > 1 {
-					lines = fmt.Sprintf("%d total lines", totals)
-				}
-				return fmt.Sprintf("%s: %s %s and %s from %s, on %s.\n", run.Outcome, groupDigits(rows), rowsWord(rows), lines, source, connection)
+		// number matches the rows the pivot shows and the schedule's card.
+		if len(run.Headlines) == 1 {
+			rows := dataRowsOf(run)
+			if totals := run.Rows - rows; totals > 0 && rows > 0 {
+				return fmt.Sprintf("%s: %s %s and %s from %s, on %s.\n", run.Outcome, groupDigits(rows), rowsWord(rows), totalLinesText(totals), source, connection)
 			}
 		}
 		return fmt.Sprintf("%s: %s %s from %s, on %s.\n", run.Outcome, groupDigits(run.Rows), rowsWord(run.Rows), source, connection)
 	}
+	// A pack counts its data rows, as its card does: a pivot sheet's total
+	// lines are named beside it, not added in.
 	var text strings.Builder
-	fmt.Fprintf(&text, "%s, %s %s in all, on %s:\n", run.Outcome, groupDigits(run.Rows), rowsWord(run.Rows), connection)
+	all := dataRowsOf(run)
+	fmt.Fprintf(&text, "%s, %s %s in all, on %s:\n", run.Outcome, groupDigits(all), rowsWord(all), connection)
 	for _, headline := range run.Headlines {
-		fmt.Fprintf(&text, "  %s: %s %s from %s\n", mailLine(headline.sheet), groupDigits(headline.rows), rowsWord(headline.rows), headline.source)
+		rows := headlineDataRows(run, headline)
+		extra := ""
+		if totals := headline.rows - rows; headline.laid != nil && totals > 0 {
+			extra = " and " + totalLinesText(totals)
+		}
+		fmt.Fprintf(&text, "  %s: %s %s%s from %s\n", mailLine(headline.sheet), groupDigits(rows), rowsWord(rows), extra, headline.source)
 	}
 	return text.String()
+}
+
+// totalLinesText is "a total line" or "3 total lines".
+func totalLinesText(totals int64) string {
+	if totals == 1 {
+		return "a total line"
+	}
+	return fmt.Sprintf("%d total lines", totals)
 }
 
 // totalLines counts a laid-out pivot's total lines (Grand total, a group's
