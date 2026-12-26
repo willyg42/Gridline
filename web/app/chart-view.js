@@ -311,7 +311,9 @@ export const maximumLegendRows = 2;
 // A name is cut at legendLabelWidth pixels (whole on hover): "Sum of Net sales
 // (Moving average)" fits, so values summing one field stay told apart.
 export const legendLabelWidth = 240;
-const legendEntryWidth = (label) => 11 + Math.min(legendLabelWidth, String(label).length * 4.4) + 8;
+// An 11px bold label is about 6.1px a character.
+const legendCharacterWidth = 6.1;
+const legendEntryWidth = (label) => 11 + Math.min(legendLabelWidth, String(label).length * legendCharacterWidth) + 8;
 export function legendLayout(data, width) {
 	const items = legendItems(data);
 	const room = Math.max(120, width - 22);
@@ -718,18 +720,26 @@ export function scatterLayout(data, size) {
 export function linePoints(data, scale) {
 	return data.series.map((series, seriesIndex) => ({ series, seriesIndex })).filter(({ series }) => data.config.type === "line" || series.line).map(({ series, seriesIndex }) => {
 		let path = "";
+		// A step to or from a period the data covers only in part is drawn
+		// dashed, so a short month does not read as a fall.
+		let partialPath = "";
 		const points = [];
 		const axis = seriesScale(scale, series);
 		series.values.forEach((value, categoryIndex) => {
 			if (value === null) return;
 			const x = scale.plot.left + scale.categoryWidth * (categoryIndex + .5);
 			const y = axis.yFor(value);
-			path += `${path ? " L" : "M"} ${x} ${y}`;
-			points.push({ categoryIndex, value, x, y, label: showsLabel(data, scale) ? { x, y: y - 7 } : null });
+			const partial = Boolean(data.categories[categoryIndex]?.partial);
+			const before = points.at(-1);
+			if (before && (partial || before.partial)) {
+				partialPath += ` M ${before.x} ${before.y} L ${x} ${y}`;
+				path += ` M ${x} ${y}`;
+			} else path += `${path ? " L" : "M"} ${x} ${y}`;
+			points.push({ categoryIndex, value, x, y, ...(partial ? { partial: true } : {}), label: showsLabel(data, scale) ? { x, y: y - 7 } : null });
 		});
 		const filled = data.config.type === "line" && data.config.area === true && points.length > 1;
 		const area = filled ? `M ${points[0].x} ${axis.baseline} ${points.map((point) => `L ${point.x} ${point.y}`).join(" ")} L ${points.at(-1).x} ${axis.baseline} Z` : "";
-		return { seriesIndex, path, points, ...(area ? { area } : {}) };
+		return { seriesIndex, path: path.trim(), points, ...(partialPath ? { partialPath: partialPath.trim() } : {}), ...(area ? { area } : {}) };
 	});
 }
 

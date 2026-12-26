@@ -101,6 +101,7 @@ func tableFrom(base table, specs []model.CalculatedColumnSpec) (table, error) {
 		}
 	}
 	result := table{columns: append([]model.Column{}, base.columns...), orderID: map[string]bool{}, source: base.source, fixed: base.fixed}
+	signature := fmt.Sprintf("%#v", specs)
 	done := make([]bool, len(specs))
 	visiting := make([]bool, len(specs))
 	var add func(index int) error
@@ -112,7 +113,15 @@ func tableFrom(base table, specs []model.CalculatedColumnSpec) (table, error) {
 			return fmt.Errorf("calculated column %q contains a circular reference", specs[index].Name)
 		}
 		visiting[index] = true
-		evaluate, err := compileFormula(specs[index], func(reference string) (evaluator, error) {
+		var resolve func(string) (evaluator, error)
+		// A whole-column call reads the table with the calculated columns
+		// worked out so far, which are the ones it can read.
+		whole := func(call formula.WholeColumn) (evaluator, error) {
+			partial := result
+			partial.calculations = append([]calculation(nil), result.calculations...)
+			return wholeColumn(partial, call, resolve, signature)
+		}
+		resolve = func(reference string) (evaluator, error) {
 			if column, found := sourceColumnNamed(reference); found {
 				if column.Key == "order_id" {
 					result.orderID[specs[index].Key] = true
@@ -132,7 +141,8 @@ func tableFrom(base table, specs []model.CalculatedColumnSpec) (table, error) {
 			}
 			dependencyType := specs[dependency].Type
 			return func(row map[string]any) any { return fromStored(row[key], dependencyType) }, nil
-		})
+		}
+		evaluate, err := compileFormula(specs[index], resolve, whole)
 		visiting[index] = false
 		if err != nil {
 			return fmt.Errorf("calculated column %q: %w", specs[index].Name, err)
@@ -244,13 +254,25 @@ func stored(value any) any {
 	return value
 }
 
-func compileFormula(spec model.CalculatedColumnSpec, resolve func(string) (evaluator, error)) (evaluator, error) {
+func compileFormula(spec model.CalculatedColumnSpec, resolve func(string) (evaluator, error), whole func(formula.WholeColumn) (evaluator, error)) (evaluator, error) {
 	node, err := formula.Parse(spec.Expression)
 	if err != nil {
 		return nil, err
 	}
 	if err := formula.BindRanges(node, spec.Ranges); err != nil {
 		return nil, err
+	}
+	if formula.UsesWholeColumns(node) {
+		node, err = formula.ReplaceWholeColumns(node, func(call formula.WholeColumn) (*formula.Node, error) {
+			evaluate, err := whole(call)
+			if err != nil {
+				return nil, err
+			}
+			return &formula.Node{Kind: "raw", Raw: evaluate}, nil
+		})
+		if err != nil {
+			return nil, err
+		}
 	}
 	return compileNode(node, resolve)
 }
@@ -266,6 +288,12 @@ func compileNode(node *formula.Node, resolve func(string) (evaluator, error)) (e
 		return constant(node.Value == "TRUE"), nil
 	case "reference":
 		return resolve(node.Value)
+	case "raw":
+		// A whole-column call, already worked out (see whole_columns.go).
+		if evaluate, ok := node.Raw.(evaluator); ok {
+			return evaluate, nil
+		}
+		return nil, errors.New("invalid calculated-column formula")
 	case "unary":
 		child, err := compileNode(node.Children[0], resolve)
 		if err != nil {

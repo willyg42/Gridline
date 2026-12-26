@@ -86,6 +86,17 @@
 		["TODAY", "TODAY()", "Returns today's date.", "=DAYS(TODAY(), [Invoice Date])", ["cell", "calculated"]],
 		["NETWORKDAYS", "NETWORKDAYS(start_date, end_date, [holidays])", "Counts the weekdays (Monday to Friday) from the start date to the end date, both included, less any holidays.", "=NETWORKDAYS([Invoice Date], [Paid Date])", ["cell", "calculated"]],
 		["SUBSTITUTE", "SUBSTITUTE(text, old, new)", "Replaces every occurrence of one piece of text with another.", "=SUBSTITUTE([Account], \"-\", \"\")", ["cell", "calculated"]],
+		// Whole-column functions in a calculated column read a column of the whole
+		// table, as a formula in a spreadsheet's table reads a column by name.
+		["RANK", "RANK(column, [column], [order])", "Ranks each row's value among the whole column: 1 for the largest, or the smallest when order is 1. Ties share a rank; a blank stays blank. RANK.EQ is the same. Wrap in WITHIN to rank within a group.", "=RANK([Pay])", ["calculated"]],
+		["PERCENTRANK", "PERCENTRANK(column)", "Where each row's value falls in the whole column, from 0 (the smallest) to 1 (the largest). PERCENTRANK.INC is the same.", "=PERCENTRANK([Pay])", ["calculated"]],
+		["PERCENTILE", "PERCENTILE(column, k)", "The value below which the fraction k (0 to 1) of the whole column falls, between the nearest two. PERCENTILE.INC is the same.", "=PERCENTILE([Pay], 0.9)", ["calculated"]],
+		["QUARTILE", "QUARTILE(column, quart)", "A quartile of the whole column: 0 the smallest, 1 the 25th percentile, 2 the median, 3 the 75th, 4 the largest. QUARTILE.INC is the same.", "=QUARTILE([Pay], 3)", ["calculated"]],
+		["MEDIAN", "MEDIAN(column)", "The middle value of the whole column.", "=[Pay] - MEDIAN([Pay])", ["calculated"]],
+		["SUM", "SUM(column)", "The total of the whole column, so [Pay] / SUM([Pay]) is each row's share of the total.", "=[Pay] / SUM([Pay])", ["calculated"]],
+		["AVERAGE", "AVERAGE(column)", "The average of the whole column.", "=[Pay] - AVERAGE([Pay])", ["calculated"]],
+		["COUNT", "COUNT(column)", "How many rows of the whole table have a value in the column.", "=COUNT([Pay])", ["calculated"]],
+		["WITHIN", "WITHIN(formula, column1, [column2], …)", "Works out the formula's whole-column functions within each group of up to four columns instead of the whole table: a rank within a department, or a share of its total.", "=[Pay] / WITHIN(SUM([Pay]), [Department])", ["calculated"]],
 	].map(([name, signature, description, example, modes]) => ({ kind: "function", name, label: name, signature, description, example, modes }));
 
 	function formulaFunctions(mode) {

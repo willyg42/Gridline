@@ -467,7 +467,8 @@ function topRowsButton(draft, field) {
 	const level = draft.rows.indexOf(field);
 	const label = dimensionLabel(state.availableColumns, field);
 	button.className = active ? "pivot-top active" : "pivot-top";
-	button.textContent = active ? `${draft.rowRule.direction === "asc" ? "Bottom" : "Top"} ${draft.rowRule.limit}` : "Top 10";
+	// Not yet applied, it reads as an action ("+ Top 10"), not as a setting.
+	button.textContent = active ? `${draft.rowRule.direction === "asc" ? "Bottom" : "Top"} ${draft.rowRule.limit}` : "+ Top 10";
 	button.title = active ? "Show all rows again" : `Keep the ten ${label} values with the largest first value${level > 0 ? ` in each ${dimensionLabel(state.availableColumns, draft.rows[level - 1])}` : ""}`;
 	button.addEventListener("click", () => {
 		const next = toggleTopRows(draft, field);
@@ -477,6 +478,9 @@ function topRowsButton(draft, field) {
 		}
 		draft.rowRule = next.rowRule;
 		draftChanged();
+		// Its settings open beside it, so the count or the order can be changed.
+		if (next.rowRule) elements.pivotRankingDetails.open = true;
+		announce(next.rowRule ? `Top ${next.rowRule.limit} ${label} kept. Change it under Row ranking and filter.` : `All ${label} rows shown again`);
 	});
 	return button;
 }

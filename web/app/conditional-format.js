@@ -12,13 +12,14 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { getCellValue } from "./cell-values.js";
+import { compileCalculatedExpression, evaluateCalculatedExpression } from "./globals.js";
 import { rankColumns } from "./page-loading.js";
 import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { scanApprovalKey } from "./scan-rules.js";
 import { refuseEdit } from "./protection.js";
 import { pivotRuleColumns } from "./pivot-grid.js";
 import {
-	barColors, buildRuleContext, measurableTypes, rankRequests, withWholeTableRanks, cellStyle, conditionInputs, conditions, describeRule, iconSets, maximumRules, normalizeRule, normalizeRules, ruleSwatch, scales, styles,
+	barColors, buildRuleContext, measurableTypes, rankRequests, withWholeTableRanks, cellStyle, conditionInputs, conditions, describeRule, formulaTruth, iconSets, maximumRules, normalizeRule, normalizeRules, ruleSwatch, scales, styles,
 } from "./conditional-format-model.js";
 
 let editingRuleId = "";
@@ -103,7 +104,7 @@ export function forgetWholeTableRanks() {
 export function conditionalPainter() {
 	const columns = pageColumns();
 	const shown = new Set(columns.map((column) => column.key));
-	const rules = activeRules().filter((rule) => shown.has(rule.column));
+	const rules = activeRules().filter((rule) => shown.has(rule.column) || (rule.condition === "formula" && rule.wholeRow));
 	if (!rules.length || !state.page?.rows?.length) return null;
 	const indexOf = new Map(columns.map((column, index) => [column.key, index]));
 	const valuesFor = (key) => state.page.rows.map((_, row) => getCellValue(row, indexOf.get(key)));
@@ -113,7 +114,51 @@ export function conditionalPainter() {
 	const answers = wholeTableRanks(asked);
 	const loaded = buildRuleContext(rules, valuesFor, typeFor);
 	const context = answers ? withWholeTableRanks(loaded, asked, answers, typeFor) : loaded;
-	return (cell, column, value) => paintStyle(cell, cellStyle(rules, context, column, value));
+	context.formulaMatch = formulaMatcher(rules, indexOf);
+	return (cell, column, value) => paintStyle(cell, cellStyle(rules, context, column, value, Number(cell.dataset?.row)));
+}
+
+// compileRuleFormula reads a formula rule's formula against the table's
+// columns, hidden ones included; it throws for a column the table lacks.
+export function compileRuleFormula(formula) {
+	return compileCalculatedExpression(formula, state.availableColumns);
+}
+
+// formulaMatcher answers whether a formula rule is true on a loaded row,
+// working each rule out once per row. A cell reads as the grid shows it,
+// typed values and calculated columns included; a hidden column reads the
+// row's own value. An error leaves the row plain.
+function formulaMatcher(rules, indexOf) {
+	const compiled = new Map();
+	for (const rule of rules) {
+		if (rule.condition !== "formula") continue;
+		try {
+			compiled.set(rule.id, compileRuleFormula(rule.formula));
+		} catch {
+			compiled.set(rule.id, null);
+		}
+	}
+	if (!compiled.size) return null;
+	const answers = new Map();
+	return (rule, row) => {
+		const key = `${rule.id}\u001f${row}`;
+		if (answers.has(key)) return answers.get(key);
+		let answer = false;
+		const formula = compiled.get(rule.id);
+		if (formula) {
+			try {
+				answer = formulaTruth(evaluateCalculatedExpression(formula, (columnKey) => {
+					const value = indexOf.has(columnKey) ? getCellValue(row, indexOf.get(columnKey)) : state.page.rows[row]?.[columnKey];
+					if (typeof value === "string" && value.startsWith("#")) throw new Error(value);
+					return value;
+				}));
+			} catch {
+				answer = false;
+			}
+		}
+		answers.set(key, answer);
+		return answer;
+	};
 }
 
 // paintPivotCells colours a pivot's value cells by the worksheet's rules. The
@@ -258,6 +303,7 @@ function resetForm(columnIndex) {
 	elements.conditionalBar.value = barColors[0].value;
 	elements.conditionalIcons.value = iconSets[0].value;
 	elements.conditionalReverse.checked = false;
+	if (elements.conditionalWholeRow) elements.conditionalWholeRow.checked = false;
 	elements.saveConditionalRule.textContent = "Add rule";
 	elements.cancelConditionalEdit.hidden = true;
 	elements.conditionalHint.textContent = "";
@@ -266,7 +312,11 @@ function resetForm(columnIndex) {
 
 export function renderFormInputs() {
 	const inputs = conditionInputs(elements.conditionalCondition.value);
-	elements.conditionalValueLabel.hidden = !(inputs === 1 || inputs === 2);
+	const formula = inputs === "formula";
+	elements.conditionalValueLabel.hidden = !(inputs === 1 || inputs === 2 || formula);
+	if (elements.conditionalValueName) elements.conditionalValueName.textContent = formula ? "Formula" : "Value";
+	elements.conditionalValue.placeholder = formula ? "=[On hand] < [Reorder point]" : "";
+	if (elements.conditionalWholeRowLabel) elements.conditionalWholeRowLabel.hidden = !formula;
 	elements.conditionalValueToLabel.hidden = inputs !== 2;
 	elements.conditionalCountLabel.hidden = inputs !== "count";
 	elements.conditionalStyleLabel.hidden = ["scale", "bar", "icons"].includes(inputs);
@@ -282,9 +332,10 @@ function editRule(rule) {
 	if (!pageColumns().some((column) => column.key === rule.column)) elements.conditionalColumn.append(option(rule.column, columnLabel(rule.column)));
 	elements.conditionalColumn.value = rule.column;
 	elements.conditionalCondition.value = rule.condition;
-	elements.conditionalValue.value = rule.value || "";
+	elements.conditionalValue.value = rule.condition === "formula" ? rule.formula : rule.value || "";
 	elements.conditionalValueTo.value = rule.valueTo || "";
 	elements.conditionalCount.value = String(rule.count || 10);
+	if (elements.conditionalWholeRow) elements.conditionalWholeRow.checked = rule.wholeRow === true;
 	elements.conditionalStyle.value = rule.style || styles[0].value;
 	elements.conditionalScale.value = rule.scale || scales[0].value;
 	elements.conditionalBar.value = rule.bar || barColors[0].value;
@@ -308,10 +359,24 @@ export function submitRule() {
 		value: elements.conditionalValue.value, valueTo: elements.conditionalValueTo.value, count: elements.conditionalCount.value,
 		style: elements.conditionalStyle.value, scale: elements.conditionalScale.value,
 		bar: elements.conditionalBar.value, icons: elements.conditionalIcons.value, reverse: elements.conditionalReverse.checked,
+		...(conditionInputs(elements.conditionalCondition.value) === "formula" ? { formula: elements.conditionalValue.value, wholeRow: elements.conditionalWholeRow?.checked === true } : {}),
 	};
 	const rule = normalizeRule(draft, type);
+	// A formula names columns the table has, and works out to an answer.
+	if (rule?.condition === "formula") {
+		try {
+			compileRuleFormula(rule.formula);
+		} catch (error) {
+			elements.conditionalHint.textContent = `The formula can't be used: ${String(error.message || error).replace(/^Invalid[^:]*:\s*/, "")}`;
+			return false;
+		}
+	}
 	if (!rule) {
 		const inputs = conditionInputs(draft.condition);
+		if (inputs === "formula") {
+			elements.conditionalHint.textContent = "Enter a formula that starts with =, such as =[On hand] < [Reorder point].";
+			return false;
+		}
 		elements.conditionalHint.textContent = inputs === "count" ? "Enter how many values, from 1 to 1,000."
 			: type === "date" ? "Enter a date such as 2026-01-31." : ["number", "currency", "percent"].includes(type) && draft.condition !== "text_contains" && draft.condition !== "equal_to" ? "Enter a number." : "Enter a value.";
 		return false;

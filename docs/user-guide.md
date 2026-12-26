@@ -448,6 +448,14 @@ together with a highlight rule's fill on the same column; a column shows only
 its first data bar and its first icon set, so a later one of the same kind has
 no effect.
 
+**Formula is true** formats a cell when a formula over its row is true, such
+as `=[On hand] < [Reorder point]` or `=AND([Region] = "West", [Units] < 10)`:
+TRUE or a number other than zero formats it, and an error leaves it plain. The
+formula reads the row as the grid shows it, typed values and calculated columns
+included, and may name a hidden column. **Format the whole row** colors every
+cell of a matching row, not only the rule's column. Formula rules work out each
+loaded row in the browser; on a pivot they have no effect.
+
 Top N, bottom N, color scales, data bars and icon sets rank the whole table, in your filters and
 search: Snowflake works out the cutoff, or the lowest and highest value, and
 each cell is colored against it, so "top 10" means the table's top 10. Until it
@@ -734,6 +742,24 @@ starts it again.
   Every key must match, and the key columns together must be unique.
   A lookup table is meant to be a reference table of up to ten million rows. Lookups
   run in the warehouse only, so the demo data shows #LOOKUP! for them.
+- **Whole-column functions.** A calculated column can read a column of the whole
+  table, as a formula in a spreadsheet's table reads a column by its name:
+  `=[Pay] / SUM([Pay])` is each row's share of the total, `=RANK([Pay])` its rank
+  (1 for the largest; `RANK([Pay], 1)` for the smallest first), `=PERCENTRANK([Pay])`
+  where it falls from 0 to 1, and `PERCENTILE([Pay], 0.9)`, `QUARTILE([Pay], 1)`,
+  `MEDIAN`, `AVERAGE` and `COUNT` the column's figures. `RANK([Pay], [Pay])` and the
+  dotted names (RANK.EQ, PERCENTRANK.INC, PERCENTILE.INC, QUARTILE.INC) are read the
+  same way. **WITHIN** works them out within each group of up to four columns:
+  `=WITHIN(RANK([Pay]), [Department])` ranks each row within its department, and
+  `=[Pay] / WITHIN(SUM([Pay]), [Department])` is its share of the department's
+  total. A blank value has no rank and is left out of the figures.
+  They read every row of the table, whatever the sheet's search and filters (as a
+  spreadsheet's formula counts the rows a filter hides), so filtering on a rank keeps
+  the rows ranked among all of them. Snowflake works each out as a window over the
+  table every time the sheet loads a page, so on a very large table Gridline asks
+  once before saving such a column. They read a table column, or a calculated column
+  with no text or number in its own formula. In the demo they cover all 1.2 billion
+  rows, but can't read the order ID.
 - **Time calculations.** With a date field grouped by day, week, month, quarter,
   year or a fiscal period last in Rows (or in Columns), a value's **Show values
   as** can be **Running total** (every period of the pivot up to this one),
@@ -805,7 +831,7 @@ starts it again.
   is blank. A condition uses one column and one operator; a list of values is
   not offered.
 - **Balances and ratios.** A balance (inventory on hand, an account balance,
-  headcount) must not be added up across dates. For a Sum, **Across dates** can
+  headcount) must not be added up across dates. For a Sum, **When a cell spans several dates** can
   be **Last date (closing balance)**, **First date (opening balance)** or
   **Average per date**, with the **Date field** that orders the rows. In each cell
   and total the warehouse adds up only the rows on that group's latest (or

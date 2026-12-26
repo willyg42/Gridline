@@ -40,16 +40,26 @@ function renderPivotSummary() {
 	const time = pivotTimeText(state.pivotResult, (value) => number.format(value));
 	elements.queryTime.textContent = time.text;
 	elements.queryTime.title = time.title;
-	elements.queryId.textContent = `Query ${state.pivotResult.leaf.queryId}`;
+	showQueryId(state.pivotResult.leaf.queryId);
 	renderFreshness();
-	elements.activeColumnCount.textContent = `${number.format(state.pivotResult.leaf.rows.length)} pivot cells`;
+	// The cells drawn: every value of every row shown (an Other row too), not
+	// the groups read, so a second value doubles it. The totals are not counted.
+	const cells = drawnPivotCells(elements.body) || state.pivotResult.leaf.rows.length;
+	elements.activeColumnCount.textContent = `${number.format(cells)} pivot cells`;
 	setUnavailable(elements.previous, "A pivot table is one page");
 	setUnavailable(elements.next, "A pivot table is one page");
-	const cells = state.pivotResult.leaf.rows.length;
 	elements.visibleRows.textContent = `${number.format(cells)} ${cells === 1 ? "pivot cell" : "pivot cells"}${state.pivotResult.leaf.truncated ? ` · first ${number.format(state.pivotResult.leaf.rows.length)} shown` : ""}`;
 	renderPivotSelection();
 	renderPivotFormatting();
 	renderFilterControls();
+}
+
+// showQueryId names the query under Query time as Snowflake's ID for it,
+// shortened, with the whole ID to give a Snowflake admin in its tooltip.
+function showQueryId(id) {
+	const text = String(id || "");
+	elements.queryId.textContent = text ? `Query ID ${text.length > 12 ? `${text.slice(0, 8)}…` : text}` : "";
+	elements.queryId.title = text ? `Snowflake's ID for this query, which your Snowflake admin can look up: ${text}. Query history lists every query.` : "";
 }
 
 export function renderRowCount() {
@@ -121,7 +131,7 @@ export function render() {
 	renderVirtualRows(true);
 	elements.queryTime.textContent = `${state.page.elapsedMs} ms`;
 	elements.queryTime.title = "";
-	elements.queryId.textContent = `Query ${state.page.queryId}`;
+	showQueryId(state.page.queryId);
 	renderFreshness();
 	renderColumnStatus();
 	renderPagination();
@@ -129,4 +139,14 @@ export function render() {
 	if (!elements.columnsPanel.hidden) renderColumnPanel();
 	renderSelection(false);
 	renderCharts();
+}
+
+// drawnPivotCells counts a pivot's value cells as drawn: its rows, the grand
+// total left out, times the values in each, which are the column cells or,
+// with no column field, the row's own totals.
+export function drawnPivotCells(body) {
+	const rows = [...(body?.querySelectorAll?.("tr:not(.pivot-total-row)") || [])].filter((row) => row.querySelector("td.pivot-value"));
+	if (!rows.length) return 0;
+	const values = rows[0].querySelectorAll("td.pivot-value:not(.pivot-total-cell)").length || rows[0].querySelectorAll("td.pivot-value").length;
+	return rows.length * values;
 }

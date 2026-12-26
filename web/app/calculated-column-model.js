@@ -50,7 +50,7 @@ export function calculatedColumnTexts(editing) {
 
 // The functions whose answer is a count or a position, a plain number whatever
 // the columns they read.
-const countingFormula = /^=\s*(COUNT|COUNTA|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COLUMNS|LEN|ROW|COLUMN|RANK|MATCH|DAYS|NETWORKDAYS|YEAR|MONTH|DAY|WEEKDAY|WEEKNUM|ISOWEEKNUM|DATEDIF)\s*\(/i;
+const countingFormula = /^=\s*(?:WITHIN\s*\(\s*)?(COUNT|COUNTA|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COLUMNS|LEN|ROW|COLUMN|RANK(?:\.EQ)?|MATCH|DAYS|NETWORKDAYS|YEAR|MONTH|DAY|WEEKDAY|WEEKNUM|ISOWEEKNUM|DATEDIF)\s*\(/i;
 
 // inheritedCalculatedType is "currency" or "percent" when a formula's first
 // [column] is one and the formula does not count, as a spreadsheet formula
@@ -58,8 +58,16 @@ const countingFormula = /^=\s*(COUNT|COUNTA|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COL
 // is money. A share of one amount by another of the same kind, such as
 // [Pay] / [Midpoint] or ([Actual] - [Target]) / [Target], is a ratio: a plain
 // number. Otherwise "".
+// A percent rank, or a column over its own total ([Pay] / SUM([Pay]), within a
+// group or not), is a share, shown as a percentage.
+const percentRankFormula = /^\s*=\s*(?:WITHIN\s*\(\s*)?PERCENTRANK(?:\.INC)?\s*\(/i;
+const shareOfTotal = /\[([^\]]+)\]\s*\/\s*\(?\s*(?:WITHIN\s*\(\s*)?SUM\s*\(\s*\[([^\]]+)\]\s*\)/i;
+
 export function inheritedCalculatedType(expression, columns) {
 	const source = String(expression || "").replace(/"[^"]*"/g, (text) => " ".repeat(text.length));
+	if (percentRankFormula.test(source)) return "percent";
+	const share = shareOfTotal.exec(source);
+	if (share && share[1].trim().toLowerCase() === share[2].trim().toLowerCase()) return "percent";
 	if (countingFormula.test(source)) return "";
 	const match = /\[([^\]]+)\]/.exec(source);
 	if (!match) return "";

@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Calculated columns can read a whole column: `=[Pay] / SUM([Pay])`, `=RANK([Pay])`, `=PERCENTRANK([Pay])`, `PERCENTILE`, `QUARTILE`, `MEDIAN`, `AVERAGE` and `COUNT`, with `WITHIN(…, [Department])` to work them out within each group. Snowflake works each out once per query as a window over the table; on a very large table Gridline asks once before saving one.
+- Conditional formatting has a *Formula is true* rule, such as `=[On hand] < [Reorder point]`, comparing a row's columns, and *Format the whole row* colors every cell of a matching row.
 - *Restore Snowflake value* on a cell's right-click menu takes away what was typed over it (one undo puts the typing back), and a typed-over cell's tooltip gives Snowflake's own value.
 - Query history lists files made in the browser: the current view as CSV, typed values as CSV, and each *Export all rows*, with the file's name.
 - Going to a column by name takes the start of its name or one of its words: Go to (Ctrl+G) goes to *transac* as Transactions, and suggests the column names as you type. The command palette offers *Go to column Transactions* when what you type matches a column.
@@ -442,6 +444,17 @@ tags.
 
 - The pivot panel's pinned footer is only the hint and *Update*, so it no longer covers the Columns well when the panel opens; *Clear pivot*, *Update automatically* and *Cell limit* scroll with the panel.
 - Undoing or redoing a calculated column, or changing or removing one, keeps the active cell on its row, past the first page too, instead of sending it to row 1.
+- Email settings say what each security choice means in plain words, and that most mail servers take STARTTLS on port 587.
+- Value settings' *Across dates* reads *When a cell spans several dates*, with *Add up every date (sales, counts)* as its first choice.
+- The query under *Query time* is labelled *Query ID*, shortened, with the whole ID in its tooltip for a Snowflake admin.
+- The number format box is empty, not *Mixed formats*, when the selection mixes formats; the status line still says so.
+- *Scheduled exports* starts a fresh form each time it opens, so a new schedule no longer takes the last one's file type and days with a new name; a pivot on a tab still named *Pivot* suggests its fields (*Region by Business date*).
+- A range of cells stays selected after a sort or filter when both corners are still on the first page, as one cell already did.
+- No text in the app is smaller than 11 px: about a hundred labels, hints, tags and status lines that were 8 to 10 px are larger, and the toolbar still fits one row at 1400 px.
+- A line chart draws the step to or from a partial period (a month the data covers only in part) dashed, with a hollow point, so a short month does not look like a fall.
+- The status bar's pivot cell count is the value cells drawn: an Other row counts, and a second value doubles it.
+- In the Pivot panel, *Show the rest as Other* is a normal checkbox beside its words, the ranking settings are readable (11 px, not 8 px), and a row field's Top 10 reads *+ Top 10* until it is on. Choosing it opens Row ranking and filter and says what it kept.
+- Run now on a scheduled export reads *Running…*, and can't be pressed again, until the run has finished.
 - The File menu's *Export edits as CSV* and *Save export record…* keep their places, unavailable with a reason, so the items below them no longer move between sheets.
 - A whole-column total in Query history names the columns it added up (*Whole-column total of Net sales*).
 - A pivot's file record lists only the calculated columns the pivot reads, directly or through another.

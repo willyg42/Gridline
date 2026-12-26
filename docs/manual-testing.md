@@ -1508,6 +1508,12 @@ the owner and should be run on every release.
 2. Pick Every 5 min in the refresh menu: the header reads *Refreshed <time> · 12 queries an hour*. Manual refresh drops the note.
 3. Search for text no row has: the hint says Ctrl+K goes to the search box.
 
+## Partial periods on charts, pivot cell count, ranking controls, Run now state
+
+1. Pivot by Business date (month) and add a line chart: the steps into Oct 2025 and Oct 2026 are dashed and their points hollow; the footnote explains the asterisks.
+2. With Sum and Average of Net sales by month (13 months), the status bar reads *26 pivot cells*.
+3. Open Row ranking and filter: *Show the rest as Other* is a small checkbox beside its words. A row field's chip reads *+ Top 10*; choosing it opens the ranking settings and announces what it kept.
+4. In Scheduled exports, press Run now: it reads *Running…* and is disabled until the run's outcome shows.
 ## Go to a column by part of its name
 
 1. Press Ctrl+G and type *transac*: the box suggests Transactions; Enter goes to the Transactions column in the current row.
@@ -1527,6 +1533,10 @@ the owner and should be run on every release.
 1. On the demo (data to Oct 27, 2026), pivot Region by Business date (month): Data freshness reads *Latest data Oct 27, 2026 · <n> days ago*, marked as stale. Back on the table, it reads *Demo data* again.
 2. Open Help: *How do I compare this month with last month?* names Show values as › % difference from the previous column.
 
+## Range kept after a sort; 11 px text floor
+
+1. Select E1:E5 and sort by a column from its menu: E1:E5 is still selected.
+2. Look over the toolbar, pivot panel, chart dock and status bar at 1400 px: no text is under 11 px, and the toolbar is one row.
 ## Monthly figures, ratio formats, restricted wording
 
 1. Open SALES_TARGETS and pivot by Month: Oct 2026 is not tagged partial (each row is dated the 1st).
@@ -1534,6 +1544,11 @@ the owner and should be run on every release.
 3. Restrict Net sales, then add a calculated column: the Formula example does not name Net sales.
 4. In File › Scheduled exports the view's note reads *Left out, as it is restricted: Net sales*.
 
+## Formula rules in conditional formatting
+
+1. Open Conditional formatting, choose *Formula is true*: the value box is named Formula, and *Format the whole row* appears.
+2. Enter `=[Transactions] > 800`, tick *Format the whole row*, add it: every cell of each row with more than 800 transactions is filled, and the rule reads *=[Transactions] > 800 · whole row*.
+3. Enter `=[Reorder point] > 3` on a table without that column: the hint says *Unknown column [Reorder point]* and the rule is not added. Enter it without `=`: the hint asks for a formula that starts with =.
 ## Restore Snowflake value, export history, steady File menu
 
 1. Type 99999 over a number cell: its tooltip reads *Typed over Snowflake's value: 825*. Right-click › Restore Snowflake value: the cell shows 825 again; Ctrl+Z brings 99999 back.
@@ -1545,3 +1560,16 @@ the owner and should be run on every release.
 
 1. Open the pivot panel on a pivot worksheet at 1400×900: the Rows and Columns wells show in full above the pinned footer, which holds the hint, *Discard changes* and *Update*.
 2. Go to C1000, add a calculated column, go to C1000 again, press Ctrl+Z: the active cell stays on row 1000. Ctrl+Y keeps it there too.
+## First-run wording (round 21)
+
+1. File › Scheduled exports… › Email settings…: Security reads *Encrypted after connecting: STARTTLS, port 587 (most servers)*, and a line below says what to pick when unsure.
+2. On a pivot, ⚙ on a Sum value with a date field: the setting reads *When a cell spans several dates*, first choice *Add up every date (sales, counts)*.
+3. The header's Query time shows *Query ID …* with the full ID in its tooltip.
+4. Select two pivot values with different formats: the format box is empty and the status line says *Mixed formatting*.
+5. Open Scheduled exports on the *Pivot* tab, change File type to CSV and close; open it again: the name is the pivot's fields and File type is back to its default.
+## Whole-column functions in calculated columns
+
+1. On the demo's West sheet add a calculated column `=WITHIN(RANK([Transactions]), [Region])`: Gridline asks *Read the whole table?*, saying it reads every row whatever the search and filters. Continue: the column shows each row's rank within its region over all 1.2 billion rows (about 207,545,698 on the first rows).
+2. Add `=[Net sales] / WITHIN(SUM([Net sales]), [Region])` and `=PERCENTRANK([Net sales])`: both default to Percent.
+3. Type `=RANK([Net sales] * 2)`: saving says RANK reads a column of the table. Type `=RANK([Order ID])` on the demo: it says the demo can't rank the order ID.
+4. With a Snowflake connection, sort and filter on a rank column: the rank stays the one among every row of the table.

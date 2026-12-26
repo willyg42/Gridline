@@ -10,7 +10,7 @@ import { number } from "./format.js";
 import { showToast } from "./toast.js";
 import { currentResultSize, forgetMatchingCounts, loadAsyncExactCount, loadExactCount, noteLoadedEnd, renderPagination } from "./row-count.js";
 import {
-composeRollingPage as composeRollingSegments, getCachedPage, keptCell, newCursorHistory, pageCacheKey, projectedColumnKeys,
+composeRollingPage as composeRollingSegments, getCachedPage, keptCell, keptRange, newCursorHistory, pageCacheKey, projectedColumnKeys,
 	rememberPage as rememberPageInCache, rowNumberFor,
 } from "./paging.js";
 import { shiftedRows, visibleRowIndex as firstVisibleRow } from "./selection.js";
@@ -113,8 +113,12 @@ export async function loadPage(cursor = "", options = {}) {
 	// or goes to the first row when its row is past the first page.
 	const kept = options.keepCell && !Number.isInteger(options.focusColumn) ? keptCell(options.keepCell, state.page) : null;
 	// It never takes the keyboard: a panel the sort or filter came from keeps it.
+	const range = kept ? keptRange(options.keepCell, state.page) : null;
 	if (kept && options.keepCell.columns && kept.column === options.keepCell.columns.focusColumn) {
 		state.selection = { ...options.keepCell.columns };
+		renderSelection(false);
+	} else if (range) {
+		state.selection = range;
 		renderSelection(false);
 	} else if (kept && (kept.row || kept.column)) selectCell(kept.row, kept.column, { focus: false });
 	// A change that leaves the rows where they were (a calculated column added
@@ -552,7 +556,12 @@ function activeCellPlace() {
 	const row = state.pageRowNumbers?.[state.selection?.focusRow];
 	if (!column || !Number.isInteger(row)) return null;
 	// Whole columns stay selected: a sort or filter leaves the columns in place.
-	return { column, row, ...(state.selection.mode === "columns" ? { columns: { ...state.selection } } : {}) };
+	if (state.selection.mode === "columns") return { column, row, columns: { ...state.selection } };
+	// So does a range of cells, by its far corner.
+	const anchorColumn = state.page.columns[state.selection.anchorColumn]?.key;
+	const anchorRow = state.pageRowNumbers?.[state.selection.anchorRow];
+	const range = state.selection.mode === "cells" && anchorColumn && Number.isInteger(anchorRow) && (anchorColumn !== column || anchorRow !== row);
+	return { column, row, ...(range ? { anchor: { column: anchorColumn, row: anchorRow } } : {}) };
 }
 
 export function visibleRowIndex() {

@@ -508,7 +508,8 @@ test("a legend that does not fit in two lines counts the rest in a last entry", 
 	const many = data({ series: Array.from({ length: 8 }, (_, index) => ({ label: `Oct 2025 · Sum of Transactions ${index}`, path: [], values: [1, 2] })) });
 	const { shown, hidden, rows } = legendLayout(many, 480);
 	assert.equal(rows, 2);
-	assert.ok(shown.length >= 4 && hidden.length >= 1 && shown.length + hidden.length === 8, `${shown.length} shown, ${hidden.length} counted`);
+	// 11px labels this long fit one to a line on a 480px card.
+	assert.ok(shown.length >= 2 && hidden.length >= 1 && shown.length + hidden.length === 8, `${shown.length} shown, ${hidden.length} counted`);
 	assert.deepEqual(hidden.map((item) => item.label), many.series.slice(shown.length).map((item) => item.label), "the rest in order");
 	const few = legendLayout(data(), 480);
 	assert.equal(few.hidden.length, 0, "a short legend shows every entry");
@@ -694,4 +695,14 @@ test("money in Thousands or Millions keeps its dollar sign on the axis and in to
 	assert.equal(chartValueText(503214914823.8, millions), "$503,214.9M");
 	assert.deepEqual(axisTickTexts([0, 200e9], { format: "millions" }), ["0", "200B"], "a count in Millions has none");
 	assert.deepEqual(axisTickTexts([0, 200e9], { format: "number", money: true }), ["0", "200B"], "nor money set to plain Number");
+});
+
+test("a step to or from a partial period is dashed, and its point hollow", () => {
+	const months = lineData({ categories: [{ label: "Sep", path: [] }, { label: "Oct*", path: [], partial: "Oct 2026 covers Oct 1 – Oct 27" }, { label: "Nov", path: [] }], series: [{ label: "Sales", path: [], values: [500, 67, 510] }] });
+	const [line] = linePoints(months, cartesianScale(size, months));
+	assert.deepEqual(line.points.map((point) => Boolean(point.partial)), [false, true, false]);
+	assert.equal((line.partialPath.match(/M /g) || []).length, 2, "both steps touching October are dashed");
+	assert.doesNotMatch(line.path, / L /, "no solid step touches it");
+	const whole = lineData({ categories: [{ label: "Sep", path: [] }, { label: "Oct", path: [] }], series: [{ label: "Sales", path: [], values: [500, 510] }] });
+	assert.equal(linePoints(whole, cartesianScale(size, whole))[0].partialPath, undefined);
 });

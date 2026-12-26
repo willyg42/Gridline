@@ -16,7 +16,9 @@ test("every formula function has a reference entry with notes, in alphabetical o
 
 test("the reference says where each function runs", () => {
 	const byName = Object.fromEntries(rows(formulaFunctions).map((entry) => [entry.name, entry]));
-	assert.equal(byName.SUM.where, "Cells only");
+	assert.equal(byName.SUMPRODUCT.where, "Cells only");
+	assert.equal(byName.SUM.where, "Cells and calculated columns");
+	assert.equal(byName.WITHIN.where, "Calculated columns only");
 	assert.equal(byName.LOOKUP.where, "Calculated columns only");
 	assert.equal(byName.MIN.where, "Cells and calculated columns");
 	assert.equal(where(["calculated"]), "Calculated columns only");
