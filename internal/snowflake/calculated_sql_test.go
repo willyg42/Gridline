@@ -134,6 +134,7 @@ func TestCompileCalculatedFormulaFinanceFunctions(t *testing.T) {
 		{`=FIND("-", [T], 4)`, `NULLIF(POSITION(TO_VARCHAR(?), TO_VARCHAR("T"), ?), 0)`, []any{"-", float64(4)}},
 		{`=TEXT([A], "#,##0.00")`, `TO_VARCHAR(TRY_TO_DOUBLE(TO_VARCHAR("A")), 'FM999,999,999,999,990.00')`, nil},
 		{`=TEXT([A], "0%")`, `(TO_VARCHAR(TRY_TO_DOUBLE(TO_VARCHAR("A")) * 100, 'FM999999999999990') || '%')`, nil},
+		{`=TEXT([A], "00")`, `TO_VARCHAR(TRY_TO_DOUBLE(TO_VARCHAR("A")), 'FM999999999999900')`, nil},
 		{`=TEXT([D], "mmm yyyy")`, `TO_VARCHAR(TRY_TO_DATE(TO_VARCHAR("D")), 'MON YYYY')`, nil},
 		{`=MID([T], 2, 3)`, `IFF(? >= 1 AND ? >= 0, SUBSTR(TO_VARCHAR("T"), TRUNC(?), TRUNC(?)), NULL)`, []any{float64(2), float64(3), float64(2), float64(3)}},
 		{`=PROPER([T])`, `INITCAP(TO_VARCHAR("T"), ?)`, []any{properDelimiters}},
