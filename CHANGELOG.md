@@ -460,6 +460,9 @@ tags.
 ### Fixed
 
 - Deleting a chart can be undone from the message that says so, which puts it back at its place, and focus moves to the next chart (or the Chart button) rather than to the page; a screen reader hears which chart was deleted.
+- A scheduled pivot's run lists its value columns as the file heads them, so a compared table's value (Target sales) and a value shown against it (Var %) are in its Columns line.
+- Clicking the ranked value's heading on a Top 10 pivot (or Sort smallest to largest) puts the same 10 rows in the other order, at once, rather than asking for a Bottom 10 under a chart still titled Top 10; rows sorted by label no longer show a second arrow on the value.
+- A scheduled export of a view records the rows it wrote again: its card, Runs list and Query history said 0 rows (the email said 78), and a pack of a view and a pivot was counted short.
 - A new pivot sheet shows its data sheet's row count and read time, rather than "Counting…" that never finished and "Not queried yet"; a pivot that queries Snowflake updates the refresh time, data freshness and query ID.
 - The status bar's sum, average, minimum and maximum of a calculated column are rounded as its cells are (*Sum 2.33*, not *2.333308*).
 - File › Pin every table to now on demo data says demo data has no history to pin, instead of asking to choose a table that is already open.

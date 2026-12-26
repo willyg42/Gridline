@@ -631,11 +631,27 @@ export function rankedField(rule, rows) {
 // the clicks only switch between largest and smallest first. A click on a
 // different value starts at largest first and keeps the limit and value filter.
 export function nextHeaderRule(rule, measureIndex) {
+	// A Top or Bottom N keeps its rows: a click puts the ones kept in the other
+	// order (Top 10, smallest first), as a spreadsheet's pivot sorts the rows
+	// its Top 10 filter kept. It never turns a Top 10 into a Bottom 10.
+	if (rule?.limit > 0 && rule.measureIndex === measureIndex) return shownInOrder(rule, shownOrder(rule) === "desc" ? "asc" : "desc");
 	if (rule && rule.measureIndex === measureIndex) {
 		if (rule.direction === "desc") return { ...rule, direction: "asc" };
 		return keepsRows(rule) ? { ...rule, direction: "desc" } : null;
 	}
 	return { measureIndex, direction: "desc", limit: rule?.limit || 0, operator: rule?.operator || "", value: rule?.value || 0, ...(rule?.field ? { field: rule.field } : {}) };
+}
+
+// shownOrder is the order a rule's rows are shown in: the order they were
+// ranked in, unless a sort of a Top or Bottom N's rows turned it round.
+export function shownOrder(rule) {
+	return rule?.shownDirection || rule?.direction || "";
+}
+
+// shownInOrder is the rule with its kept rows shown in this order.
+export function shownInOrder(rule, direction) {
+	const { shownDirection, ...rest } = rule;
+	return direction === rule.direction ? rest : { ...rest, shownDirection: direction };
 }
 
 // withoutCarriedSort drops a sort by value that the new layout only carried
