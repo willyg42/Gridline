@@ -30,11 +30,19 @@ export function chartTable(data, { rowLabel = "", valueLabel = "Value", yLabel =
 // suggestedChart is what a new chart starts as: a date down the rows is a line,
 // and anything else bars, largest first unless the pivot has an order of its
 // own. Two values start as bars too, as an inserted chart does; Scatter is a
-// choice, for two values that are compared with each other.
+// choice, for two values that are compared with each other. Dates across the
+// columns (Region by Month) go along the axis, rows and columns switched, so
+// every month is drawn rather than the latest few as series.
 export function suggestedChart(pivot, columns) {
 	const [field] = pivot.rows;
-	const { column, bucket } = splitDimension(field || "");
+	const isDate = (key) => {
+		const { column, bucket } = splitDimension(key || "");
+		return Boolean(bucket) || columns.find((candidate) => candidate.key === column)?.type === "date";
+	};
 	const single = pivot.rows.length === 1;
-	if (single && (bucket || columns.find((candidate) => candidate.key === column)?.type === "date")) return { type: "line", sort: "pivot" };
+	if (single && isDate(field)) return { type: "line", sort: "pivot" };
+	if (single && (pivot.columns || []).length === 1 && isDate(pivot.columns[0])) {
+		return { type: (pivot.measures || []).length > 1 ? "bar" : "line", sort: "pivot", switched: true };
+	}
 	return { type: "bar", sort: single && !pivot.labelSort && !pivot.rowRule ? "value" : "pivot" };
 }

@@ -335,7 +335,7 @@ function openChartDialog(chart = null) {
 	// An area chart is a line chart with the space under its lines filled.
 	elements.chartType.value = chart?.config?.type === "line" && chart.config.area ? "area" : chart?.config?.type || suggested.type;
 	elements.chartSort.value = (chart ? chart.config?.sort : suggested.sort) || "pivot";
-	elements.chartSwitch.checked = chart?.config?.switched === true;
+	elements.chartSwitch.checked = chart ? chart.config?.switched === true : suggested.switched === true;
 	elements.chartMeasure.replaceChildren();
 	state.pivot.measures.forEach((measure, index) => elements.chartMeasure.append(new Option(pivotMeasureLabel(measure), String(index))));
 	// The chart's values where they are in the pivot now.

@@ -234,7 +234,7 @@ function showWorksheet(sheet) {
 		state.lastGridScrollTop = elements.grid.scrollTop;
 		actions.renderVirtualRows(true);
 		if (state.page.countMode === "async" && state.exactCount === null) loadAsyncExactCount(state.countState === "idle");
-		if (isPivotActive(state.pivot) && !state.pivotResult) actions.loadPivot();
+		if (isPivotActive(state.pivot) && !state.pivotResult) actions.loadPivot({ automatic: true });
 	} else if (state.source) {
 		elements.sourceSetup.hidden = true;
 		actions.loadPage("", { pageIndex: 1, history: newCursorHistory() });

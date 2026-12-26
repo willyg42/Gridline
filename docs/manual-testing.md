@@ -1780,3 +1780,12 @@ the owner and should be run on every release.
 1. On the demo, add the calculated column `=COUNTIF([Status], "strong")` and Continue. Every row reads about 416 million, a third of the table.
 2. Add `=SUMIF([Status], "Strong", [Net sales]) / SUM([Net sales])`: it reads about 33%.
 3. `=SUMIF([Region], [Region], [Net sales])` is refused, pointing to `WITHIN(SUM(…), [Region])`.
+## A chart of months across the columns
+
+1. Pivot Region in rows and Business date by month in columns, then Update.
+2. Chart: the dialog starts on Line with *Switch rows/columns* ticked. The card draws every month along the axis, one line per region.
+## A pivot sheet waits for Update after its data sheet changes
+
+1. On the demo, click Pivot (a Pivot sheet is added), put Region in rows and Transactions in values, then Update and Continue.
+2. On Worksheet 1, search R4444. Go back to Pivot: it says the rows changed on the data sheet, with an Update button. Query history still lists one pivot run.
+3. Update: the pivot is built over the search.

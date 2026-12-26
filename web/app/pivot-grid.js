@@ -331,6 +331,8 @@ export function pivotPendingText(status) {
 	if (status === "unbuilt") return { text: "Choose fields in the Pivot panel to build the pivot table: a field to group the rows by, and a value to add up.", action: "Choose fields" };
 	if (!status || status === "building") return { text: "Building the pivot table in Snowflake…", action: "" };
 	if (status === "cancelled") return { text: "The pivot table was not built: it was cancelled.", action: "Build it" };
+	// The data sheet's search or filters changed, and automatic updates are off.
+	if (status === "outdated") return { text: "The rows changed on the data sheet (search or filters). Click Update to build the pivot again over them in Snowflake.", action: "Update" };
 	return { text: `The pivot table could not be built: ${status}`, action: "Try again" };
 }
 
