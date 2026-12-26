@@ -15,7 +15,8 @@ import { formulaForCell, noteForCell, overlayForCell } from "./cell-values.js";
 import { removeTrace, showTrace, tracing } from "./trace.js";
 import { onGridCopy, onGridCut } from "./grid-events.js";
 import { lastCopiedPayload, requestPaste } from "./clipboard-actions.js";
-import { autoFitColumn, freezeThroughColumn, groupSelectedColumns, hideColumn, selectionIsGrouped, ungroupSelectedColumns, unfreezeColumns } from "./columns-panel.js";
+import { columnNeighbour } from "./column-layout.js";
+import { autoFitColumn, freezeThroughColumn, groupSelectedColumns, hideColumn, moveColumnBeside, selectionIsGrouped, ungroupSelectedColumns, unfreezeColumns } from "./columns-panel.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { openColumnStats } from "./column-stats.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
@@ -89,6 +90,8 @@ function contextFor(target) {
 		filtersFull: state.filters.length >= maximumFilters,
 		alreadyFiltered: state.filters.some((filter) => filter.column === column.key && (filter.operator === "is_blank" ? value === null || value === undefined || value === "" : filter.operator === "equals" && filter.value === String(value))),
 		visibleColumns: state.page.columns.length,
+		canMoveLeft: Boolean(columnNeighbour(state.page.columns, state.columnLayout.pinned, column.key, -1)),
+		canMoveRight: Boolean(columnNeighbour(state.page.columns, state.columnLayout.pinned, column.key, 1)),
 		maximumPinned: maximumPinnedColumns,
 		anyFrozen: state.columnLayout.pinned.length > 0,
 		grouped: selectionIsGrouped(),
@@ -163,6 +166,9 @@ const runners = {
 		actions.resetPaging("Clearing filters…");
 	},
 	hide: ({ column }) => hideColumn(column.key),
+	// The moved column stays selected, as a header dragged to its new place.
+	"move-left": ({ column, index }) => { if (moveColumnBeside(column.key, -1)) selectColumn(index - 1); },
+	"move-right": ({ column, index }) => { if (moveColumnBeside(column.key, 1)) selectColumn(index + 1); },
 	restrict: ({ column }) => actions.askToRestrict(column.key),
 	// As a double-click on the column's border does.
 	fit: ({ column }) => autoFitColumn({ preventDefault() {}, stopPropagation() {} }, state.page.columns.find((item) => item.key === column.key) || column),

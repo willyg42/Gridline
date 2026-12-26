@@ -54,6 +54,10 @@ test("row numbers are left out of the grid, and labels are read without their bu
 	assert.equal(cellText(label), "West");
 	assert.equal(cellText(value), "$1,234");
 	assert.equal(cellText(undefined), "");
+	// marketing (round 24): Grand total and Other pasted as blanks.
+	assert.equal(cellText(cell("pivot-row-label", "Grand total")), "Grand total", "a label with no name of its own is its words");
+	const other = { ...cell("pivot-row-label", "Other (8 items)↗"), querySelectorAll: () => [{ textContent: "↗" }] };
+	assert.equal(cellText(other), "Other (8 items)", "less its button");
 });
 
 test("typing a character, F2, Delete or Backspace counts as typing into a cell; shortcuts do not", () => {
@@ -99,7 +103,7 @@ test("a copied pivot value pastes as its number in the format it is shown in", (
 	const millions = { ...cell("pivot-value", "$503,214.9M"), dataset: { value: "503214900000", format: JSON.stringify(["currency", { numberFormat: "currency", decimals: 1, scale: "millions" }]) } };
 	assert.deepEqual(copiedCell(millions), { value: 503214900000, format: { numberFormat: "currency", decimals: 1, scale: "millions" } }, "so =SUM adds it up");
 	assert.deepEqual(copiedCell({ ...cell("pivot-value", "14.6"), dataset: { value: "14.617197" } }), { value: 14.617197 }, "a plain number keeps its full value");
-	assert.deepEqual(copiedCell({ ...cell("pivot-row-label", "Central"), dataset: {} }), { value: "" }, "a label without its name reads as empty text");
+	assert.deepEqual(copiedCell({ ...cell("pivot-row-label", "Grand total"), dataset: {} }), { value: "Grand total" }, "a label with no name of its own pastes as its words");
 	assert.deepEqual(copiedCell({ ...cell("pivot-row-label", "Central↗", { "aria-label": "Central" }), dataset: {} }), { value: "Central" }, "a label pastes as its name");
 	assert.deepEqual(copiedCell({ ...cell("pivot-value", "—"), dataset: { value: "" } }), { value: "" }, "a dash pastes as an empty cell");
 });

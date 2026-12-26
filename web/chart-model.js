@@ -52,6 +52,8 @@
 			...(alsoMeasures.length && source.secondaryAxis === true && secondaryAxisTypes.has(source.type) ? { secondaryAxis: true } : {}),
 			showLegend: source.showLegend !== false,
 			showLabels: source.showLabels === true,
+			// The rows kept without the pivot's Other row ("the top 5", not "and the rest").
+			...(source.leaveOutOther === true ? { leaveOutOther: true } : {}),
 			// "value" orders bars and slices largest first; otherwise the pivot's order.
 			...(source.sort === "value" ? { sort: "value" } : {}),
 			...(source.showTable === true ? { showTable: true } : {}),
@@ -188,7 +190,9 @@
 
 	function buildChartData(pivotMatrix, chartConfig, limits = {}) {
 		const config = normalizeChartConfig(resolveMeasures(normalizeChartConfig(chartConfig), pivotMatrix?.measures), pivotMatrix?.measures?.length || 0);
-		const matrix = config.switched && pivotMatrix ? switchedMatrix(pivotMatrix) : pivotMatrix;
+		// Other is a row of its own at the top level, after the rows kept.
+		const kept = config.leaveOutOther && pivotMatrix?.rows ? { ...pivotMatrix, rows: pivotMatrix.rows.filter((node) => !node.other) } : pivotMatrix;
+		const matrix = config.switched && kept ? switchedMatrix(kept) : kept;
 		const measure = matrix?.measures?.[config.measureIndex];
 		if (!matrix || !measure) return null;
 		const measureKey = matrix.aggregateKey(measure);
