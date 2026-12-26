@@ -1486,7 +1486,8 @@ td.pivot-value.variance-flag { font-weight: 700; box-shadow: inset 3px 0 0 curre
 .file-menu summary::-webkit-details-marker { display: none; }
 .file-menu summary::after { content: "▾"; margin-left: var(--space-1); font-size: 11px; color: var(--muted); }
 .file-menu[open] summary { background: var(--canvas); }
-.file-menu-list { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; min-width: 240px; padding: var(--space-1); background: var(--surface); border: 1px solid var(--line, var(--grey-88)); border-radius: 6px; box-shadow: 0 6px 20px var(--shadow); display: grid; }
+/* Above the docked panels (32, 33): a menu opened beside the Pivot panel is not hidden under it. */
+.file-menu-list { position: absolute; z-index: 36; top: calc(100% + 4px); right: 0; min-width: 240px; padding: var(--space-1); background: var(--surface); border: 1px solid var(--line, var(--grey-88)); border-radius: 6px; box-shadow: 0 6px 20px var(--shadow); display: grid; }
 .file-menu-list [hidden] { display: none; }
 /* The Views menu opens under its toolbar button, from the left. */
 .views-menu-list { left: 0; right: auto; min-width: 300px; max-height: min(70vh, 520px); overflow-y: auto; }
