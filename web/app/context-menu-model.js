@@ -13,7 +13,7 @@ function sortLabels(type) {
 const item = (id, label, unavailable = "") => (unavailable ? { id, label, disabled: true, reason: unavailable } : { id, label, disabled: false });
 const when = (condition, reason) => (condition ? reason : "");
 
-const clipboardItems = () => [item("cut", "Cut"), item("copy", "Copy"), item("paste", "Paste"), item("paste-special", "Paste special…"), item("clear", "Clear contents")];
+const clipboardItems = () => [item("cut", "Cut"), item("copy", "Copy"), item("copy-headers", "Copy with headers"), item("paste", "Paste"), item("paste-special", "Paste special…"), item("clear", "Clear contents")];
 
 function sortItems({ column, sort, direction, thenBy = [] }) {
 	if (!column.sortable) return [];
