@@ -15,7 +15,7 @@ import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { addressesProblem, addSheetProblem, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
 
@@ -170,6 +170,15 @@ function scheduleItem(schedule) {
 		info.append(to);
 	}
 	info.append(...changedNotes(schedule));
+	const owner = ownerText(schedule);
+	if (owner) {
+		const made = document.createElement("span");
+		made.className = "detail schedule-owner";
+		made.textContent = owner;
+		info.append(made);
+	}
+	const runs = runLines(schedule, (value) => number.format(value));
+	if (runs.length > 1) info.append(runList(schedule, runs));
 	const sheets = packSheets(schedule);
 	if (sheets.length > 1) info.append(sheetList(schedule, sheets));
 	const deleteButton = rowAction("Delete", `Delete the schedule ${schedule.name}; files already written stay`, () => askRemove(schedule, item, line, actions, deleteButton), schedule.name);
@@ -189,6 +198,24 @@ function scheduleItem(schedule) {
 }
 
 // sheetList names a pack's sheets in order; each added sheet can be removed.
+// runList is a schedule's earlier runs, folded away under "Runs (5)", so
+// whoever looks after it sees each run, not only the last.
+function runList(schedule, runs) {
+	const box = document.createElement("details");
+	box.className = "schedule-runs";
+	const summary = document.createElement("summary");
+	summary.textContent = `Runs (${runs.length})`;
+	summary.setAttribute("aria-label", `Runs of ${schedule.name} (${runs.length})`);
+	const list = document.createElement("ol");
+	for (const text of runs) {
+		const entry = document.createElement("li");
+		entry.textContent = text;
+		list.append(entry);
+	}
+	box.append(summary, list);
+	return box;
+}
+
 function sheetList(schedule, sheets) {
 	const list = document.createElement("ol");
 	list.className = "schedule-sheets";
