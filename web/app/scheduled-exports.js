@@ -271,8 +271,8 @@ async function removeSheet(schedule, sheet) {
 }
 
 // askRemove asks in the schedule's own row before deleting it: the row says
-// what goes and what stays, with Delete schedule and Keep (focused, as the
-// safe choice). Keep, or Escape, puts the row back as it was.
+// what goes and what stays, with Keep (focused, as the safe choice) and then
+// Delete schedule, so Tab from Keep reaches Delete, not the form below. Keep, or Escape, puts the row back as it was.
 function askRemove(schedule, item, line, actions, deleteButton) {
 	const detail = line.textContent;
 	line.textContent = `Delete this schedule? Files it already wrote stay in the folder.`;
@@ -306,7 +306,7 @@ function askRemove(schedule, item, line, actions, deleteButton) {
 		});
 	}
 	for (const action of actions) action.remove();
-	item.append(confirm, keep);
+	item.append(keep, confirm);
 	keep.focus();
 }
 
@@ -617,6 +617,11 @@ function suggestedName() {
 	return exportLabel();
 }
 
+// openScheduledExports opens the dialog (from a toast elsewhere).
+export function openScheduledExports() {
+	return open();
+}
+
 async function open() {
 	const active = document.activeElement;
 	// From the File menu, which closes as it opens this, back to File itself.
@@ -646,47 +651,57 @@ async function open() {
 	}
 }
 
-// restrictInSchedules runs after a column is restricted: saved schedules keep
-// the export as it was when scheduled, so one over this table may still send
-// the column (`keys`, with the calculated columns built from it). The toast
-// says so; for views it offers to take the columns out of them, and a pivot
-// that uses one is named, to be changed in Scheduled exports.
-export async function restrictInSchedules(source, keys, label, toast) {
-	let list;
+// schedulesSendingColumns are the parts of saved schedules over `source`
+// that still send one of `keys`: saved schedules keep the export as it was
+// when scheduled. Empty when the list cannot be read.
+export async function schedulesSendingColumns(source, keys) {
 	try {
-		list = (await request(path)).schedules || [];
+		return schedulesSending((await request(path)).schedules || [], source, keys);
 	} catch {
-		return;
+		return [];
 	}
-	const parts = schedulesSending(list, source, keys);
-	if (!parts.length) return;
-	const views = parts.filter((part) => !part.pivot);
+}
+
+// pivotsLineFor names the scheduled pivots that use the column, which are
+// changed in Scheduled exports, not here.
+function pivotsLineFor(parts) {
 	const pivots = [...new Set(parts.filter((part) => part.pivot).map((part) => part.name))];
-	const pivotsLine = pivots.length ? `${pivots.join(", ")} ${pivots.length === 1 ? "uses" : "use"} it in a pivot: change ${pivots.length === 1 ? "it" : "them"} in File › Scheduled exports.` : "";
-	if (!views.length) {
+	return pivots.length ? `${pivots.join(", ")} ${pivots.length === 1 ? "uses" : "use"} it in a pivot: change ${pivots.length === 1 ? "it" : "them"} in File › Scheduled exports.` : "";
+}
+
+// takeOutOfSchedules takes the columns (`keys`) out of the saved views among
+// `parts`, from their next run, and says what it did.
+export async function takeOutOfSchedules(parts, keys, label, toast) {
+	const done = [];
+	for (const part of parts.filter((each) => !each.pivot)) {
+		const format = part.sheet === null ? part.request.format : "xlsx";
+		const changed = withoutColumns(part.request, keys);
+		try {
+			const fingerprint = await definitionFingerprint(sendable(changed, format));
+			await request(`${path}/${encodeURIComponent(part.schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ export: changed, fingerprint, ...(part.sheet === null ? {} : { sheet: part.sheet }) }) });
+			done.push(part.name);
+		} catch (error) {
+			toast(`${label} could not be taken out of ${part.name}: ${error.message}`);
+			return;
+		}
+	}
+	const built = keys.length > 1 ? ` and ${keys.length - 1 === 1 ? "the column" : `the ${keys.length - 1} columns`} built from it` : "";
+	const took = done.length ? `Took ${label}${built} out of ${done.join(", ")}, from ${done.length === 1 ? "its" : "their"} next run.` : "";
+	toast([`Restricted ${label}.`, took, pivotsLineFor(parts)].filter(Boolean).join(" "));
+}
+
+// restrictInSchedules runs after a column is restricted without the dialog's
+// choice (the schedules were not read in time): the toast says which still
+// send it, and for views offers to take it out.
+export async function restrictInSchedules(source, keys, label, toast) {
+	const parts = await schedulesSendingColumns(source, keys);
+	if (!parts.length) return;
+	const pivotsLine = pivotsLineFor(parts);
+	if (!parts.some((part) => !part.pivot)) {
 		toast(`${schedulesNote(label, parts)}. ${pivotsLine}`, { label: "Scheduled exports", run: () => open() });
 		return;
 	}
-	toast(`${schedulesNote(label, parts)}.`, {
-		label: "Take it out",
-		run: async () => {
-			const done = [];
-			for (const part of views) {
-				const format = part.sheet === null ? part.request.format : "xlsx";
-				const changed = withoutColumns(part.request, keys);
-				try {
-					const fingerprint = await definitionFingerprint(sendable(changed, format));
-					await request(`${path}/${encodeURIComponent(part.schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ export: changed, fingerprint, ...(part.sheet === null ? {} : { sheet: part.sheet }) }) });
-					done.push(part.name);
-				} catch (error) {
-					toast(`${label} could not be taken out of ${part.name}: ${error.message}`);
-					return;
-				}
-			}
-			const built = keys.length > 1 ? ` and ${keys.length - 1 === 1 ? "the column" : `the ${keys.length - 1} columns`} built from it` : "";
-			toast([`Took ${label}${built} out of ${done.join(", ")}, from ${done.length === 1 ? "its" : "their"} next run.`, pivotsLine].filter(Boolean).join(" "));
-		},
-	});
+	toast(`${schedulesNote(label, parts)}.`, { label: "Take it out", run: () => takeOutOfSchedules(parts, keys, label, toast) });
 }
 
 async function openFolder() {

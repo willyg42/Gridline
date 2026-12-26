@@ -50,6 +50,8 @@ function prepare(dialog) {
 	dialog.addEventListener("keydown", (event) => {
 		// The formula suggestions use Escape first, to close themselves.
 		if (event.key !== "Escape" || event.defaultPrevented) return;
+		// Escape on a dropdown closes the dropdown, not the panel.
+		if (event.target?.tagName === "SELECT") return;
 		event.preventDefault();
 		event.stopPropagation();
 		dialog.close();

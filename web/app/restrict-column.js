@@ -9,7 +9,8 @@ import { activeConnectedTable } from "./workbook-access.js";
 import { automaticSearchColumnLimit, textTypes } from "./search-scope.js";
 import { renderColumnPanel } from "./columns-panel.js";
 import { derivedFromRestricted } from "./restricted-columns.js";
-import { restrictInSchedules } from "./scheduled-exports.js";
+import { schedulesNote } from "./restricted-columns.js";
+import { openScheduledExports, restrictInSchedules, schedulesSendingColumns, takeOutOfSchedules } from "./scheduled-exports.js";
 
 const labelOf = (key) => state.availableColumns.find((column) => column.key === key)?.label || key;
 
@@ -26,13 +27,49 @@ export function askToRestrict(key) {
 		? `${label} will be offered again in pivot fields, filters and search on every sheet of this table, and can be shown from the Columns panel.`
 		: `${label} will be hidden on every sheet of this table and left out of pivot fields, filters, search, formula suggestions and exports until the restriction is lifted. Calculated columns built from it keep working, and say so.`;
 	elements.confirmRestrictColumn.textContent = lifting ? "Lift restriction" : "Restrict column";
+	elements.restrictSchedules.hidden = true;
+	pendingSchedules = null;
 	dialog.showModal();
+	if (!lifting) findSchedules(key, label);
+}
+
+// The saved schedules that would still send the column, read when the
+// dialog opens: null until read (or when lifting).
+let pendingSchedules = null;
+
+// keysRestricting are the column and the calculated columns that would be
+// built from a restricted column once it is restricted.
+function keysRestricting(key) {
+	const layout = { ...state.columnLayout, restricted: [...(state.columnLayout.restricted || []), key] };
+	return [key, ...derivedFromRestricted(state.calculatedColumns, layout).map((column) => column.key)];
+}
+
+// findSchedules says in the dialog which scheduled exports still send the
+// column, as a restriction does not change what a saved schedule sends,
+// and offers to take it out of them (on by default).
+async function findSchedules(key, label) {
+	const source = state.source;
+	const parts = await schedulesSendingColumns(source, keysRestricting(key));
+	const dialog = elements.restrictColumnDialog;
+	if (!dialog.open || dialog.dataset.columnKey !== key || state.source !== source) return;
+	pendingSchedules = parts;
+	if (!parts.length) return;
+	const views = parts.filter((part) => !part.pivot);
+	const note = schedulesNote(label, parts).replace(`Restricted ${label}, but `, "");
+	elements.restrictSchedulesText.textContent = `${note[0].toUpperCase()}${note.slice(1)}: a saved schedule keeps the columns it was made with.${views.length < parts.length ? " A scheduled pivot that uses it is changed in File › Scheduled exports." : ""}`;
+	elements.restrictSchedulesTakeOut.hidden = !views.length;
+	elements.restrictSchedulesCheck.checked = true;
+	const names = [...new Set(views.map((part) => part.schedule.name))];
+	elements.restrictSchedulesLabel.textContent = `Take it out of ${names.length === 1 ? names[0] : `${names.length} scheduled exports`} too, from the next run`;
+	elements.restrictSchedules.hidden = false;
 }
 
 function confirmRestriction() {
 	const dialog = elements.restrictColumnDialog;
 	const key = dialog.dataset.columnKey;
 	const lifting = dialog.dataset.lifting === "true";
+	const schedules = pendingSchedules;
+	const takeOut = elements.restrictSchedulesCheck.checked && !elements.restrictSchedulesTakeOut.hidden;
 	dialog.close();
 	const label = labelOf(key);
 	if (lifting) {
@@ -58,12 +95,14 @@ function confirmRestriction() {
 	state.searchColumns = scope;
 	actions.persistWorkbook();
 	renderColumnPanel();
-	actions.showToast(`Restricted ${label}`);
+	if (!schedules?.length) actions.showToast(`Restricted ${label}`);
 	if (wasShown || (searchChanged && state.search)) actions.resetPaging("Updating Snowflake projection…");
 	else actions.render();
 	// Schedules made before keep the column until it is taken out of them.
 	const keys = [key, ...derivedFromRestricted(state.calculatedColumns, state.columnLayout).map((column) => column.key)];
-	restrictInSchedules(state.source, keys, label, actions.showToast);
+	if (!schedules) restrictInSchedules(state.source, keys, label, actions.showToast);
+	else if (schedules.length && takeOut) takeOutOfSchedules(schedules, keys, label, actions.showToast);
+	else if (schedules.length) actions.showToast(`Restricted ${label}. ${schedulesNote(label, schedules).replace(`Restricted ${label}, but t`, "T")}.`, { label: "Scheduled exports", run: () => openScheduledExports() });
 }
 
 export function registerRestrictColumnEvents() {
