@@ -454,6 +454,7 @@ tags.
 
 ### Fixed
 
+- After Update on a pivot sorted by a value whose row fields changed, the panel no longer says *Changes not applied yet* or offers **Discard changes**.
 - Zoomed to 200% in the browser, or in a window under 920 pixels wide, the page no longer scrolls sideways: the top bar's buttons, the figures and the footer's zoom and paging wrap to stay in view.
 - An Excel file and a schedule's email name weeks and the Other row as the pivot does: *Week of Oct 19, 2026* (still a date in the file) and *Other (9,290 items)*.
 - **Recount** on the matching-rows card asks Snowflake again instead of answering from a recent count, and keeps the new count.
