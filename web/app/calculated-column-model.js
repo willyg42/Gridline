@@ -59,15 +59,17 @@ const countingFormula = /^\s*=?\s*(?:WITHIN\s*\(\s*)?(COUNT|COUNTA|COUNTBLANK|CO
 // [Pay] / [Midpoint] or ([Actual] - [Target]) / [Target], is a ratio: a plain
 // number. Otherwise "".
 // A percent rank, or a column over its own total ([Pay] / SUM([Pay]), within a
-// group or not), is a share, shown as a percentage.
+// group or not, or a SUMIF of it on either side), is a share, shown as a percentage.
 const percentRankFormula = /^\s*=?\s*(?:WITHIN\s*\(\s*)?PERCENTRANK(?:\.INC)?\s*\(/i;
-const shareOfTotal = /\[([^\]]+)\]\s*\/\s*\(?\s*(?:WITHIN\s*\(\s*)?SUM\s*\(\s*\[([^\]]+)\]\s*\)/i;
+const sumifOf = String.raw`SUMIF\s*\(\s*\[[^\]]+\]\s*,[^,()]*,\s*\[([^\]]+)\]\s*\)`;
+const shareOfTotal = new RegExp(String.raw`(?:\[([^\]]+)\]|${sumifOf})\s*\/\s*\(?\s*(?:WITHIN\s*\(\s*)?(?:SUM\s*\(\s*\[([^\]]+)\]\s*\)|${sumifOf})`, "i");
 
 export function inheritedCalculatedType(expression, columns) {
 	const source = String(expression || "").replace(/"[^"]*"/g, (text) => " ".repeat(text.length));
 	if (percentRankFormula.test(source)) return "percent";
 	const share = shareOfTotal.exec(source);
-	if (share && share[1].trim().toLowerCase() === share[2].trim().toLowerCase()) return "percent";
+	const [part, whole] = share ? [share[1] || share[2], share[3] || share[4]] : [];
+	if (share && part.trim().toLowerCase() === whole.trim().toLowerCase()) return "percent";
 	if (countingFormula.test(source)) return "";
 	const match = /\[([^\]]+)\]/.exec(source);
 	if (!match) return "";

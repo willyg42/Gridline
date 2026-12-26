@@ -762,6 +762,15 @@ starts it again.
   `=WITHIN(RANK([Pay]), [Department])` ranks each row within its department, and
   `=[Pay] / WITHIN(SUM([Pay]), [Department])` is its share of the department's
   total. A blank value has no rank and is left out of the figures.
+  `SUMIF`, `COUNTIF` and `AVERAGEIF` count only the rows whose column meets a
+  criterion, as a spreadsheet's do. `=COUNTIF([Status], "Active")` counts the
+  active rows of the table. `=[Pay] / SUMIF([Status], "Active", [Pay])` is a
+  row's share of the active rows' pay, and `=WITHIN(AVERAGEIF([Status], "Active", [Pay]), [Department])`
+  is the active staff's average pay in each department. A criterion is a value
+  (`"Active"`, matched without case), a number, a comparison (`">=40"`,
+  `"<>Closed"`), `""` for blank or `"<>"` for not blank. It matches a whole
+  value: `*` and `?` are not wildcards here. A SUMIF that matches no row is 0.
+  These work out over a part of the table without a filter.
   They read every row of the table, whatever the sheet's search and filters (as a
   spreadsheet's formula counts the rows a filter hides), so filtering on a rank keeps
   the rows ranked among all of them. Snowflake works each out as a window over the

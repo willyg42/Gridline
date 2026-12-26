@@ -169,3 +169,34 @@ func TestNtileDealsRowsIntoGroupsByTheirPlaceInOrder(t *testing.T) {
 		t.Fatalf("rows fall in more than one quartile: %v", seen)
 	}
 }
+
+func TestSumifCountsOnlyTheRowsMeetingItsCriterion(t *testing.T) {
+	table, err := tableFor([]model.CalculatedColumnSpec{
+		{Key: "strong", Name: "Strong", Expression: `=COUNTIF([Status], "strong")`, Type: "number"},
+		{Key: "all", Name: "All", Expression: `=COUNT([Status])`, Type: "number"},
+		{Key: "strong_sales", Name: "Strong sales", Expression: `=SUMIF([Status], "Strong", [Net sales])`, Type: "number"},
+		{Key: "not_strong_sales", Name: "Other sales", Expression: `=SUMIF([Status], "<>Strong", [Net sales])`, Type: "number"},
+		{Key: "sales", Name: "Sales", Expression: `=SUM([Net sales])`, Type: "number"},
+		{Key: "none", Name: "None", Expression: `=SUMIF([Status], "Closed", [Net sales])`, Type: "number"},
+		{Key: "busy", Name: "Busy", Expression: `=AVERAGEIF([Transactions], ">=1000", [Transactions])`, Type: "number"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := table.row(0)
+	strong, all := row["strong"].(float64), row["all"].(float64)
+	// One status in three, matched without case.
+	if strong <= 0 || strong >= all {
+		t.Fatalf("strong rows %v of %v", strong, all)
+	}
+	split := row["strong_sales"].(float64) + row["not_strong_sales"].(float64)
+	if math.Abs(split-row["sales"].(float64)) > 1e-6*math.Abs(row["sales"].(float64)) {
+		t.Fatalf("the rows that match and the rows that don't add up to all: %v vs %v", split, row["sales"])
+	}
+	if row["none"] != 0.0 {
+		t.Fatalf("a total of no rows is 0: %v", row["none"])
+	}
+	if busy, ok := row["busy"].(float64); !ok || busy < 1000 {
+		t.Fatalf("the average of the rows with 1,000 or more transactions: %v", row["busy"])
+	}
+}
