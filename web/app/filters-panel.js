@@ -345,13 +345,24 @@ async function loadDistinctFilterValues() {
 		elements.filterValueStatus.textContent = "Type a number of rows";
 		return;
 	}
-	const asked = JSON.stringify([elements.filterColumn.value, elements.filterValue.value.trim(), picking(), state.filters, state.editingFilterIndex, state.search, activeConnectedTable()?.asOf || ""]);
+	const typed = elements.filterValue.value.trim();
+	const context = JSON.stringify([elements.filterColumn.value, picking(), state.filters, state.editingFilterIndex, state.search, activeConnectedTable()?.asOf || ""]);
+	const asked = JSON.stringify([context, typed]);
 	// The same values already on their way are not asked for again.
 	if (state.distinctValueController && state.distinctValueAsked === asked) return;
+	// Typing while the column's values are still on their way waits for them:
+	// a complete list is then narrowed here, with no second, slower search.
+	const inFlight = state.distinctValueController && state.distinctValueWanted;
+	if (inFlight && inFlight.context === context && typed.toLowerCase().includes(inFlight.search.toLowerCase())) {
+		inFlight.again = true;
+		return;
+	}
 	state.distinctValueController?.abort();
 	const controller = new AbortController();
 	state.distinctValueController = controller;
 	state.distinctValueAsked = asked;
+	const wanted = { context, search: typed, again: false };
+	state.distinctValueWanted = wanted;
 	try {
 		const filters = state.filters.filter((_, index) => index !== state.editingFilterIndex);
 		const columnKey = elements.filterColumn.value;
@@ -380,7 +391,8 @@ async function loadDistinctFilterValues() {
 			});
 			if (!controller.signal.aborted) valueListCache.remember(key, search, request.limit, result);
 		}
-		if (controller.signal.aborted) return;
+		// Something was typed meanwhile: that is shown, just below.
+		if (controller.signal.aborted || wanted.again) return;
 		if (picking()) {
 			renderValueList(result.values || [], chosenColumn()?.type, search);
 			elements.filterValueStatus.textContent = result.truncated ? `${number.format(result.values.length)} most common values · search for others` : valuesText(result.values?.length || 0);
@@ -397,7 +409,13 @@ async function loadDistinctFilterValues() {
 	} catch (error) {
 		if (error.name !== "AbortError") elements.filterValueStatus.textContent = error.message;
 	} finally {
-		if (state.distinctValueController === controller) state.distinctValueController = null;
+		if (state.distinctValueController === controller) {
+			state.distinctValueController = null;
+			state.distinctValueWanted = null;
+			// What was typed meanwhile: served from the list just read when it was
+			// complete, or asked for now.
+			if (wanted.again && !controller.signal.aborted) loadDistinctFilterValues();
+		}
 	}
 }
 
