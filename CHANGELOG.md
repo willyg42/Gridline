@@ -448,6 +448,12 @@ tags.
 
 ### Fixed
 
+- The auto-refresh estimate counts what the warehouse is billed for:
+  - an interval shorter than its auto-suspend keeps it running all hour (about 1 credit an hour on an X-Small);
+  - a longer interval pays at least a minute, plus the idle time, each time it wakes.
+- Query history counts a pivot's cells as the footer does (the cells drawn), so the two agree.
+- Right-clicking a pivot's row heading offers *Sort A to Z* and *Sort Z to A*, and a total's heading offers sorting by that value, as clicking them does.
+- The name box uses the interface font, so G1:G250 no longer reads like 61:6250.
 - Sorting from a column's ⌁ menu closes it, as a header menu does, and returns to the grid; Shift+click, which adds to the sort, keeps it open.
 - When nothing matches, the name box and formula bar are cleared rather than showing the last result's range and value.
 - The filter popover fits the window: a long value list scrolls inside it, so Apply and *Clear all filters* stay in view.

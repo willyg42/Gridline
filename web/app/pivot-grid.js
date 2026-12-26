@@ -604,6 +604,7 @@ export function renderPivotGrid() {
 		rowHeader.textContent = `${heading}${labelSort === "asc" ? " ↑" : labelSort === "desc" ? " ↓" : ""}`;
 		if (!columnsOnly) {
 			rowHeader.title = "Sort rows by label";
+			rowHeader.dataset.sortsLabels = "";
 			rowHeader.addEventListener("click", sortPivotLabels);
 		}
 		return rowHeader;
@@ -645,6 +646,7 @@ export function renderPivotGrid() {
 			const measureIndex = state.pivot.measures.indexOf(measure);
 			cell.textContent = `${rowsOnly ? "" : "Total · "}${heading(measure, key)}${markFor(measure, "")}`;
 			cell.title = "Sort rows by this total";
+			cell.dataset.measure = String(measureIndex);
 			cell.addEventListener("click", () => sortPivotRows(measureIndex));
 			header.append(cell);
 		}
