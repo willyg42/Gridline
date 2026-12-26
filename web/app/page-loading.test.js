@@ -357,6 +357,36 @@ test("resetting the paging forgets the results and loads the first page again", 
 	assert.equal(state.page.rows.length, 3);
 });
 
+test("a sort keeps the grid scrolled across, so the sorted column stays in view", async () => {
+	setUp();
+	// Six columns 200px wide: D (600-800) is in view when scrolled 300px across.
+	const wide = () => {
+		const page = makePage(1, 3);
+		const columns = ["a", "b", "c", "d", "e", "f"].map((key) => ({ key, label: key.toUpperCase(), type: "number", width: 200 }));
+		return { ...page, columns, availableColumns: columns, rows: page.rows.map((row) => Object.fromEntries(columns.map((column) => [column.key, row.n]))) };
+	};
+	serve({ "": wide() });
+	state.page = wide();
+	state.pageRowNumbers = [1, 2, 3];
+	elements.grid.scrollWidth = 1400;
+	// The whole column picked from its header, as its menu does before Sort.
+	state.selection = { mode: "columns", anchorRow: 2, anchorColumn: 3, focusRow: 0, focusColumn: 3 };
+	elements.grid.scrollLeft = 300;
+	load.resetPaging("Sorting…");
+	await settle();
+	assert.equal(elements.grid.scrollLeft, 300);
+	// The active cell stays in sight: A1 active brings column A back.
+	state.selection = { mode: "cell", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+	elements.grid.scrollLeft = 300;
+	load.resetPaging("Filtering…");
+	await settle();
+	assert.equal(elements.grid.scrollLeft, 0);
+	// A fresh read of the table, with no cell to keep, starts at column A.
+	elements.grid.scrollLeft = 300;
+	await load.loadPage("", { pageIndex: 1, force: true });
+	assert.equal(elements.grid.scrollLeft, 0);
+});
+
 test("resetting without clearing keeps the page cache", () => {
 	setUp();
 	serve({ "": makePage(1, 3) });
