@@ -7,6 +7,7 @@ import { errorExplanation } from "./error-hints.js";
 import { refreshFormulaHighlight } from "./formula-highlight.js";
 import { state, virtualRowHeight, virtualHeaderHeight, gridReservedWidth } from "./state.js";
 import { actions } from "./actions.js";
+import { snappedScrollLeft } from "./column-layout.js";
 import { columnIndexToLetters } from "./globals.js";
 import { formatNumericValue, formatSummaryNumber, number } from "./format.js";
 import { formatWithCode } from "./number-format-code.js";
@@ -154,7 +155,9 @@ function scrollColumnIntoView(columnIndex) {
 	const columnEnd = offset + column.width;
 	let nextScrollLeft = elements.grid.scrollLeft;
 	if (offset < nextScrollLeft) nextScrollLeft = offset;
-	else if (columnEnd > nextScrollLeft + availableWidth) nextScrollLeft = columnEnd - availableWidth;
+	// Brought in at the right, past frozen columns, the grid stops at a
+	// column's start, so the one at the frozen edge is never cut.
+	else if (columnEnd > nextScrollLeft + availableWidth) nextScrollLeft = Math.min(offset, snappedScrollLeft(state.page.columns, columnEnd - availableWidth, elements.grid.scrollWidth - elements.grid.clientWidth, "up"));
 	if (Math.abs(nextScrollLeft - elements.grid.scrollLeft) < 1) return false;
 	elements.grid.scrollLeft = Math.max(0, nextScrollLeft);
 	actions.renderVirtualRows(true);

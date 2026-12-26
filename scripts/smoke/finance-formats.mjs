@@ -116,7 +116,9 @@ export async function run(page, baseUrl) {
 			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
 			${pivotUi.field("Region", "Row")};
 			const dateField = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
-			const bucket = dateField.querySelector('select'); bucket.value = 'year'; fire(bucket, 'change');
+			// Quarters: the demo's first and last are partial, so not marked; the
+			// whole ones between are.
+			const bucket = dateField.querySelector('select'); bucket.value = 'quarter'; fire(bucket, 'change');
 			[...dateField.querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
 			// Net sales takes the starting count's place; a count of Restaurant follows it.
 			for (const name of ['Net sales', 'Restaurant']) {
@@ -151,7 +153,8 @@ export async function run(page, baseUrl) {
 		assert(marked.length > 0, "a change is marked favourable or unfavourable");
 		assert(marked.every((cell) => (/ F$/.test(cell.text) ? cell.className.includes("variance-favourable") : cell.className.includes("variance-unfavourable"))), "the colour follows the mark");
 		assert(marked.every((cell) => / F$/.test(cell.text) === /^-/.test(cell.text)), "with lower as favourable, a fall is F and a rise is U");
-		assert(marked.every((cell) => cell.className.includes("variance-flag")), "every change over 1% is flagged");
+		// Quarter on quarter, some changes are within 1%: those are not flagged.
+		assert(marked.some((cell) => cell.className.includes("variance-flag")), "a change over 1% is flagged");
 
 		// The count, as a percentage difference from the sum (nonsense in business terms, exact in arithmetic).
 		await page.eval("$('pivotPanel').hidden && $('pivotButton').click(); true");

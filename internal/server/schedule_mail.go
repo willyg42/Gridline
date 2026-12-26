@@ -18,9 +18,24 @@ import (
 	"github.com/willyg42/gridline/internal/model"
 )
 
+// maximumIntro is the most characters a schedule's own opening line holds.
+const maximumIntro = 300
+
+// cleanIntro is a schedule's opening line as one plain paragraph: line breaks
+// and control characters become spaces, so it cannot add lines or headers of
+// its own; one too long is refused rather than cut.
+func cleanIntro(text string) (string, error) {
+	cleaned := model.PlainName(text)
+	if utf8.RuneCountInString(cleaned) > maximumIntro {
+		return "", fmt.Errorf("keep the message to %d characters", maximumIntro)
+	}
+	return cleaned, nil
+}
+
 // setEmail changes whom a schedule emails its files to; none stops emailing.
-// onlyWithRows, when given, says whether a file without data rows is emailed.
-func (store *scheduleStore) setEmail(id string, to []string, onlyWithRows *bool) (exportSchedule, error) {
+// onlyWithRows, when given, says whether a file without data rows is emailed,
+// and intro, when given, the line each message opens with.
+func (store *scheduleStore) setEmail(id string, to []string, onlyWithRows *bool, intro *string) (exportSchedule, error) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	index := slices.IndexFunc(store.schedules, func(schedule exportSchedule) bool { return schedule.ID == id })
@@ -31,8 +46,12 @@ func (store *scheduleStore) setEmail(id string, to []string, onlyWithRows *bool)
 	if onlyWithRows != nil {
 		store.schedules[index].OnlyWithRows = *onlyWithRows
 	}
+	if intro != nil {
+		store.schedules[index].Intro = *intro
+	}
 	if len(to) == 0 {
 		store.schedules[index].OnlyWithRows = false
+		store.schedules[index].Intro = ""
 	}
 	if err := store.saveLocked(); err != nil {
 		return exportSchedule{}, err
@@ -47,6 +66,7 @@ func (app application) handleScheduleEmail(w http.ResponseWriter, r *http.Reques
 	var request struct {
 		To           []string `json:"to"`
 		OnlyWithRows *bool    `json:"onlyWithRows"`
+		Intro        *string  `json:"intro"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, mailRequestMaxBytes)).Decode(&request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "give the addresses to email"})
@@ -57,7 +77,16 @@ func (app application) handleScheduleEmail(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	saved, err := app.schedules.setEmail(r.PathValue("id"), to, request.OnlyWithRows)
+	var intro *string
+	if request.Intro != nil {
+		cleaned, err := cleanIntro(*request.Intro)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		intro = &cleaned
+	}
+	saved, err := app.schedules.setEmail(r.PathValue("id"), to, request.OnlyWithRows, intro)
 	app.writeScheduleChange(w, saved, err)
 }
 
@@ -72,6 +101,10 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		Subject: fmt.Sprintf("%s · %s", mailLine(schedule.Name), at.Format("Mon 2 Jan 2006")),
 	}
 	var text strings.Builder
+	// The schedule's own line first, as a person's note above a report.
+	if intro, err := cleanIntro(schedule.Intro); err == nil && intro != "" {
+		text.WriteString(intro + "\n\n")
+	}
 	fmt.Fprintf(&text, "%s, written by Gridline at %s.\n\n", mailLine(schedule.Name), at.Format("15:04 on Monday 2 January 2006"))
 	text.WriteString(runSummary(run, scheduleSource(schedule), schedule.Connection))
 	for _, headline := range run.Headlines {
@@ -238,7 +271,7 @@ func headlineText(laid *model.SliceExportStream, sheet, filtered string) string 
 		}
 		text.WriteString(model.PlainName(filtered) + "\n")
 	}
-	if laid == nil || (len(laid.Headline) == 0 && laid.Period == "" && len(laid.Kept) == 0) {
+	if laid == nil || (len(laid.Headline) == 0 && laid.Period == "" && len(laid.Kept) == 0 && laid.Highest == nil) {
 		return text.String()
 	}
 	block := func(title string, items []model.ExportHeadline) {
@@ -252,9 +285,8 @@ func headlineText(laid *model.SliceExportStream, sheet, filtered string) string 
 			fmt.Fprintf(&text, "  %s: %s\n", mailLine(headlineName(item.Column)), headlineValue(item))
 		}
 	}
-	if laid.Period != "" {
-		block(laid.Period+", the latest complete period", laid.PeriodHeadline)
-		// The highest first, as a reader asks for it, then the lowest.
+	// The highest first, as a reader asks for it, then the lowest.
+	extremes := func() {
 		for _, extreme := range []struct {
 			name string
 			row  *model.ExportLowest
@@ -266,8 +298,15 @@ func headlineText(laid *model.SliceExportStream, sheet, filtered string) string 
 			if mark := mailLine(extreme.row.Mark); mark != "" {
 				value += " " + mark
 			}
+			for _, also := range extreme.row.Also {
+				value += " · " + mailLine(headlineName(also.Column)) + " " + headlineValue(also)
+			}
 			fmt.Fprintf(&text, "  %s %s: %s, %s %s\n", extreme.name, mailLine(extreme.row.Field), mailLine(extreme.row.Label), mailLine(headlineName(extreme.row.Item.Column)), value)
 		}
+	}
+	if laid.Period != "" {
+		block(laid.Period+", the latest complete period", laid.PeriodHeadline)
+		extremes()
 	}
 	// Named for the periods it covers, so it is not taken for the table's.
 	title := "Grand total"
@@ -283,6 +322,13 @@ func headlineText(laid *model.SliceExportStream, sheet, filtered string) string 
 	}
 	if len(laid.Headline) > 0 {
 		block(title, laid.Headline)
+	}
+	if laid.Period == "" && laid.Highest != nil {
+		if len(laid.Headline) == 0 {
+			// Shares only: no total to head them, so they are named by their field.
+			block("By "+laid.Highest.Field, nil)
+		}
+		extremes()
 	}
 	if len(laid.Kept) > 0 {
 		// The rows a filter keeps are often the point of the report (the

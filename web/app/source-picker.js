@@ -135,10 +135,12 @@ export function selectionToggle(columns, selectedKeys) {
 }
 
 // columnsSummary is the picker's "6 of 8 selected" line and the controls that
-// depend on it: nothing selected means there is nothing to open.
-export function columnsSummary(selectedCount, totalCount) {
+// depend on it: nothing selected means there is nothing to open. Columns
+// restricted on another sheet, not offered, are named, so none seems missing.
+export function columnsSummary(selectedCount, totalCount, restricted = []) {
+	const left = restricted.length ? ` · ${restricted.length === 1 ? `${restricted[0]} is` : `${restricted.slice(0, -1).join(", ")} and ${restricted.at(-1)} are`} restricted on another sheet, so not offered` : "";
 	return {
-		text: `${number.format(selectedCount)} of ${number.format(totalCount)} selected`,
+		text: `${number.format(selectedCount)} of ${number.format(totalCount)} selected${left}`,
 		openDisabled: selectedCount === 0,
 		toggleLabel: selectedCount ? "Clear all" : "Select all",
 	};
