@@ -69,13 +69,19 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		// Every value read, numbered as the Value columns line counts them: this
 		// table's, then the compared table's (a target), named for its table.
 		measures := make([]string, 0, len(pivot.Measures))
+		// plain are the values as read, without their headings, for the lines
+		// that name each column by its heading already.
+		plain := make([]string, 0, len(pivot.Measures))
 		for index, measure := range pivot.Measures {
 			text := measure.Function
 			if measure.Column != "" {
 				text += " of " + fieldName(ticket.Labels, measure.Column)
 			}
+			plain = append(plain, text)
 			if index < len(ticket.MeasureNames) && ticket.MeasureNames[index] != "" {
-				text += " (shown as " + ticket.MeasureNames[index] + ")"
+				// Its heading in the pivot; how it is shown (week over week)
+				// is told on the Value columns line.
+				text += " (headed " + ticket.MeasureNames[index] + ")"
 			}
 			measures = append(measures, text)
 		}
@@ -87,6 +93,7 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 					text += " of " + fieldName(ticket.CompareLabels, measure.Column)
 				}
 				measures = append(measures, text+" from "+table)
+				plain = append(plain, text+" from "+table)
 			}
 		}
 		named := append([]string(nil), measures...)
@@ -103,12 +110,12 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		if text := sourceColumnsText(ticket.Labels, ticket.SourceTypes, read); text != "" {
 			lines = append(lines, [2]string{"Source columns", text})
 		}
-		if columns := valueColumnsText(ticket.PivotOptions.Values, named); columns != "" {
+		if columns := valueColumnsText(ticket.PivotOptions.Values, plain); columns != "" {
 			lines = append(lines, [2]string{"Value columns", columns})
 		}
 		lines = append(lines, [2]string{"Sorted by", sortedByText(ticket.PivotOptions, named, ticket.Labels, pivot.Rows, pivot.Columns)})
 		if ticket.Format == "xlsx" {
-			if flags := flagsText(ticket.PivotOptions.Values, named); flags != "" {
+			if flags := flagsText(ticket.PivotOptions.Values, plain); flags != "" {
 				lines = append(lines, [2]string{"Flags", flags})
 			}
 		}
@@ -213,7 +220,11 @@ func valueColumnsText(values []model.PivotExportValue, named []string) string {
 	fraction := false
 	for _, value := range values {
 		text := nameOf(value.Measure)
-		if label, ok := model.ExportedShowAsKinds[value.Kind]; ok {
+		if label, before, ok := previousShowAs(value.Kind); ok {
+			// Week over week: the value against itself a row (or column) before.
+			text += fmt.Sprintf(" as %s %s", label, before)
+			fraction = fraction || strings.HasPrefix(label, "%")
+		} else if label, ok := model.ExportedShowAsKinds[value.Kind]; ok {
 			text += fmt.Sprintf(" as %s %s", label, nameOf(value.CompareTo))
 			fraction = fraction || strings.HasPrefix(label, "%")
 		}
@@ -272,6 +283,19 @@ func sortedByText(options model.PivotExportOptions, named []string, labels map[s
 	return fmt.Sprintf("%s, %s", strings.Join(fieldNames(labels, rows), ", then "), direction)
 }
 
+// previousShowAs describes a value shown against itself a row or a column
+// before (this week against last): its way of showing ("% difference from")
+// and what it is shown against ("the row before").
+func previousShowAs(kind string) (label, before string, ok bool) {
+	if compared, found := model.PreviousRowKinds[kind]; found {
+		return model.ExportedShowAsKinds[compared], "the row before (the period before, down the rows)", true
+	}
+	if compared, found := model.PreviousColumnKinds[kind]; found {
+		return model.ExportedShowAsKinds[compared], "the column before (the period before, across the columns)", true
+	}
+	return "", "", false
+}
+
 // flagsText says how an Excel file's F/U columns are marked: "Attainment
 // F/U: F (favourable) where it is above sum of Target sales by more than
 // ±1%, U where below; blank on plan, ...".
@@ -284,7 +308,9 @@ func flagsText(values []model.PivotExportValue, named []string) string {
 		}
 		name := firstNonEmpty(value.Name, fmt.Sprintf("value %d", value.Measure+1))
 		against := fmt.Sprintf("value %d", value.CompareTo+1)
-		if value.CompareTo < len(named) {
+		if _, before, ok := previousShowAs(value.Kind); ok {
+			against = before
+		} else if value.CompareTo < len(named) {
 			against = named[value.CompareTo]
 		}
 		better, worse := "above", "below"
