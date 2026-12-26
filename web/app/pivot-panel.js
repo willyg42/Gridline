@@ -1200,6 +1200,13 @@ export async function loadPivot({ automatic = false } = {}) {
 		state.pivotStatus = "";
 		state.pivotResult = result;
 		state.pivotCollapsed = new Set();
+		// A pivot that queried Snowflake is a read of the table: the refresh
+		// time, data freshness and query ID say so, not "Not queried yet".
+		const table = activeConnectedTable();
+		if (table && (pivotTiming(result).ms !== null || !table.lastRefreshedAt)) {
+			table.lastRefreshedAt = new Date().toISOString();
+			if (result.leaf?.queryId) table.lastQueryId = result.leaf.queryId;
+		}
 		actions.render();
 		// The pivot's time is its queries that ran: cells, row, column and grand
 		// totals. Its size is the cells drawn, as the footer counts them.

@@ -108,8 +108,15 @@ export function insertPivotWorksheet() {
 	// reads the rows again in the new sheet's own order.
 	const table = connectedTableForWorksheet(sheet);
 	if (state.page && !state.unique && table) {
+		// Read when its data sheet was, and counted the same: the rows are the
+		// same, so it does not say "Not queried yet" or count again.
+		const from = activeConnectedTable();
+		if (from?.lastRefreshedAt) table.lastRefreshedAt = from.lastRefreshedAt;
+		if (from?.lastQueryId) table.lastQueryId = from.lastQueryId;
 		table.runtime = {
 			...freshRuntime({ view: table.view, columnLayout: table.columnLayout }),
+			exactCount: state.exactCount,
+			countState: state.exactCount !== null ? state.countState : "idle",
 			page: { ...state.page, readForPivot: true },
 			availableColumns: state.availableColumns,
 			pageSegments: [...(state.pageSegments || [])],
