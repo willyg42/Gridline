@@ -454,6 +454,7 @@ tags.
 
 ### Fixed
 
+- An Excel file's chart along dates (51 weeks, say) plots the latest 50 rows instead of the first 50, so the latest week is on it; and its right-hand percentage axis shows the decimals small changes need (0.3%, not 0% at every tick).
 - Escape on a dropdown in the Pivot panel (or a docked panel) closes the dropdown, not the panel.
 - Escape closes an open File menu wherever focus is.
 - A click into the name box selects the reference, so a typed jump replaces it instead of being inserted into it (which could make a stray named range).
