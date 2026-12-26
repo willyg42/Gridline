@@ -183,7 +183,7 @@ export function onFormulaKeydown(event) {
 	// word for a suggestion to finish, so the arrows point at cells, as in a
 	// spreadsheet; after a partial name (=SU) they move through the suggestions.
 	if (pointWithArrow(event)) return;
-	if (handleFormulaAssistantKey(event, elements.formula)) return;
+	if (handleFormulaAssistantKey(event, elements.formula, { escapeLeavesHelp: true })) return;
 	// F4 steps the reference at the caret through A1, $A$1, A$1 and $A1.
 	if (event.key === "F4" && !event.ctrlKey && !event.metaKey && !event.altKey) {
 		event.preventDefault();
@@ -327,9 +327,18 @@ export function searchShortcutLabel(platform) {
 	return /mac|iphone|ipad/i.test(String(platform || "")) ? "⌘ K" : "Ctrl K";
 }
 
+// onSearchKeydown: Escape in a search box with text clears it (the browser
+// does, as a search box does); Escape in an empty one goes back to the grid.
+export function onSearchKeydown(event) {
+	if (event.key !== "Escape" || elements.search.value) return;
+	event.preventDefault();
+	elements.grid.focus({ preventScroll: true });
+}
+
 export function registerToolbarEvents() {
 	elements.searchShortcut.textContent = searchShortcutLabel(globalThis.navigator?.platform);
 	elements.search.addEventListener("input", onSearchInput);
+	elements.search.addEventListener("keydown", onSearchKeydown);
 	elements.matchingCountButton.addEventListener("click", countOrStop);
 	elements.previous.addEventListener("click", () => {
 		navigateToPreviousPage();
