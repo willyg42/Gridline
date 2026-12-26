@@ -67,6 +67,19 @@ export function onGridScroll() {
 	});
 }
 
+// wheelPastEdge loads the next (or previous) page when the wheel turns at the
+// bottom (or top) of the rows loaded: there the grid cannot scroll, so no
+// scroll event comes to ask for it, as after jumping near the end of a table.
+export function wheelPastEdge(event) {
+	if (event.ctrlKey || !event.deltaY || summaryViewActive() || state.edgeNavigationPending || !state.page) return;
+	const grid = elements.grid;
+	const down = event.deltaY > 0;
+	const atBottom = grid.scrollTop + grid.clientHeight >= grid.scrollHeight - 1;
+	const atTop = grid.scrollTop <= 0;
+	if (down && atBottom && state.pageSegments.at(-1)?.page.nextCursor) loadRollingPage("next");
+	else if (!down && atTop && (state.pageSegments[0]?.pageIndex || 1) > 1) loadRollingPage("previous");
+}
+
 // startsTyping reports whether a key press types a character, which replaces
 // the active cell as in other spreadsheets. AltGr arrives as Ctrl+Alt on Windows.
 function startsTyping(event) {
@@ -518,6 +531,7 @@ export function confirmPastePreview() {
 
 export function registerGridEvents() {
 	elements.grid.addEventListener("scroll", onGridScroll, { passive: true });
+	elements.grid.addEventListener("wheel", wheelPastEdge, { passive: true });
 	// The rows and columns drawn fit the grid's size: when it grows (a picker or
 	// panel closes, the window is resized) the window is worked out again.
 	// Only a change of at least a row or a narrow column counts (a scrollbar

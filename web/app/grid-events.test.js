@@ -127,6 +127,25 @@ test("scrolling to the bottom loads the next rolling page, but only in that dire
 	assert.deepEqual(requests, [], "an unchanged position never counts as scrolling toward an edge");
 });
 
+test("the wheel at the bottom of the loaded rows loads the next page, where no scroll event comes", async () => {
+	setUp();
+	querySessionClient.page = async (query, cursor) => { requests.push(cursor); return makePage(5, 4, { previous: "", current: cursor }); };
+	// Scrolled as far as it goes: the wheel cannot move it, so only the wheel tells.
+	elements.grid.scrollTop = 4700;
+	events.wheelPastEdge({ deltaY: 100 });
+	await settle();
+	assert.deepEqual(requests, ["c2"]);
+
+	setUp();
+	querySessionClient.page = async (query, cursor) => { requests.push(cursor); return makePage(5, 4, { previous: "", current: cursor }); };
+	elements.grid.scrollTop = 1000;
+	events.wheelPastEdge({ deltaY: 100 });
+	events.wheelPastEdge({ deltaY: -100 });
+	events.wheelPastEdge({ deltaY: 100, ctrlKey: true });
+	await settle();
+	assert.deepEqual(requests, [], "away from the edges, upward at the first page, and Ctrl (zoom) do not page");
+});
+
 test("scrolling does not fetch while a page edge load is already in flight", async () => {
 	setUp();
 	querySessionClient.page = async (query, cursor) => { requests.push(cursor); return makePage(5, 4); };

@@ -449,6 +449,7 @@ tags.
 
 ### Fixed
 
+- The mouse wheel at the bottom (or top) of the loaded rows loads the next (or previous) page. Before, after a jump near the end of a table, the wheel did nothing until a key was pressed.
 - The auto-refresh estimate counts what the warehouse is billed for:
   - an interval shorter than its auto-suspend keeps it running all hour (about 1 credit an hour on an X-Small);
   - a longer interval pays at least a minute, plus the idle time, each time it wakes.
