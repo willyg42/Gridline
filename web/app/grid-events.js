@@ -13,8 +13,8 @@ import {
 } from "./grid-selection.js";
 import { spanSelection } from "./selection.js";
 import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste, selectionClipboardPayload, selectionTSV } from "./clipboard-actions.js";
-import { fillViewport, findDataEdge, globalRowNumber, loadRollingPage, setLoading, updateVisiblePageFromViewport } from "./page-loading.js";
-import { currentResultSize } from "./row-count.js";
+import { countTableRows, fillViewport, findDataEdge, globalRowNumber, loadRollingPage, setLoading, updateVisiblePageFromViewport } from "./page-loading.js";
+import { currentResultSize, loadMatchingCount, matchingFiltered } from "./row-count.js";
 import { renderVirtualRows } from "./grid-render.js";
 import { applyFillPlan, fillSelection, renderFillPreview } from "./fill.js";
 import { openFillByExample } from "./fill-by-example.js";
@@ -266,7 +266,13 @@ function jumpSelection(event, modifier) {
 				.catch((error) => showToast(error.message));
 			return true;
 		}
-		showToast("This is the last loaded row. Ctrl+End reaches the last row of all once the rows are counted.");
+		// The count is offered here, as the tile offers it: the matching rows
+		// under a search or filters, else the table's.
+		const filtered = matchingFiltered();
+		showToast("This is the last loaded row. Ctrl+End reaches the last row of all once the rows are counted.", {
+			label: filtered ? "Count matching rows" : "Count rows",
+			run: () => (filtered ? loadMatchingCount() : countTableRows()),
+		});
 	}
 	// Page Down on the last loaded row asks for the next page, as the arrow does.
 	if (event.key === "PageDown" && target.row === at.row) {
