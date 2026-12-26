@@ -445,6 +445,7 @@ tags.
 
 ### Changed
 
+- Selecting pivot cells of two values (actual and target) shows their Sum, Average, Min and Max in the status bar, as a sheet does, instead of *No sum: the cells hold 2 different values*.
 - A compared value's "Flag changes of at least" is now **Highlight changes of at least**, and says that smaller changes still read F or U unless they are within **On plan within**; a cell's tooltip says whether it is over or under the highlight.
 - A column's filter, opened from its heading or its right-click menu, drops down under that column's heading instead of under the toolbar's Filter button; opened from the toolbar it stays there.
 
