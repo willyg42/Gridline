@@ -512,6 +512,8 @@ export const elements = {
 	chartCategories: document.querySelector("#chartCategories"),
 	chartSeries: document.querySelector("#chartSeries"),
 	chartShowLegend: document.querySelector("#chartShowLegend"),
+	chartIncludeOther: document.querySelector("#chartIncludeOther"),
+	chartIncludeOtherLabel: document.querySelector("#chartIncludeOtherLabel"),
 	chartShowLabels: document.querySelector("#chartShowLabels"),
 	chartTarget: document.querySelector("#chartTarget"),
 	chartTargetLabel: document.querySelector("#chartTargetLabel"),

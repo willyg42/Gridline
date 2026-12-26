@@ -1004,8 +1004,10 @@ starts it again.
   Top N or value filter leaves out as one **Other** row above the grand total,
   so the rows shown and Other make up the total: the top 5 restaurants and the
   rest. It says how many items it holds, *Other (8,412 items)*, counted in the
-  same warehouse query. A chart of the pivot draws Other as its last bar or slice, and an
-  Excel file has the Other line, named as it is here. Sums and counts are worked out to the cent,
+  same warehouse query. A chart of the pivot draws Other as its last bar or slice;
+  clear **Include Other** in the chart's settings to chart the rows kept alone
+  (the Excel file's chart leaves it out too). An Excel file has the Other line,
+  named as it is here. When the rule leaves nothing out, no Other row is drawn. Sums and counts are worked out to the cent,
   as the total less the rows shown, and so are shares of the grand total. An
   average, a distinct count, a median or a ratio cannot be worked out that
   way, so it is blank for Other. It applies to whole rows or to the first row
@@ -1041,7 +1043,10 @@ starts it again.
   a partial week before, a moving average or running total that takes one in,
   or last year's value for a week that was partial then. It is set in italics
   with a dotted underline, and pointing at it names the period: *Worked out
-  from a partial week (Oct 21 – Oct 25, 2026: 5 of 7 days)*.
+  from a partial week (Oct 21 – Oct 25, 2026: 5 of 7 days)*. A change over a
+  partial period, or from one, is also set in grey and never marked
+  favourable or unfavourable, so October's drop to the 27th is not read as
+  news.
   On a chart of the pivot, a partial period's name gets an asterisk, its bar
   or point is drawn pale with a dashed outline, and the note under the chart
   says which days it covers.
@@ -1689,7 +1694,8 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   clears when the page closes. Scheduled exports of the table are listed too, from their
   own run log (each schedule keeps its latest 10 runs, also listed under
   **Runs** on its row in **Scheduled exports**, which says who made it:
-  *Made by ANA on Dec 1, 2026*): *Scheduled export
+  *Made by ANA on Dec 1, 2026*, and the columns each run sent:
+  *Columns: Region, Net sales*): *Scheduled export
   "Daily sales"* with the date and time it ran, how long it took, how it went,
   its rows and its query ID. Under **All worksheets** they are listed as
   *Scheduled*. Their credit estimate reads *at most*, since their time

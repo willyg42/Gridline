@@ -163,6 +163,14 @@ func (sink *xlsxSink) collectChart(row []any) {
 		sink.collectGroupedChart(row)
 		return
 	}
+	// The Other line, left out as on screen: it is the last row before the
+	// total, so the chart ends there.
+	if chart.SkipRow != nil && int(sink.rows)-1 == *chart.SkipRow {
+		if rows.first > 0 {
+			rows.ended = true
+		}
+		return
+	}
 	if _, total := row[chart.Category].(totalCell); total {
 		if rows.first > 0 {
 			rows.ended = true
