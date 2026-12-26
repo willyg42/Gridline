@@ -152,7 +152,9 @@ the source table.
   shows where it was, so the letters' jump is explained; clicking it opens
   Columns, where only **Lift** shows it again. A filter or pivot value that already
   used it keeps working. A calculated column built from it keeps working too,
-  and the Columns panel says it is built from a restricted column. A file's
+  and the Columns panel says it is built from a restricted column; while you
+  type a formula that reads one (`=[Pay]*1`, or through another calculated
+  column), the line under it says so before you save. A file's
   Provenance names such a column without its formula (*Formula left out:
   built from a restricted column*), so a pay band's cut-offs do not travel
   with the file. A scheduled export keeps the view or pivot as it was when it
@@ -760,7 +762,7 @@ starts it again.
   where it falls from 0 to 1, and `PERCENTILE([Pay], 0.9)`, `QUARTILE([Pay], 1)`,
   `MEDIAN`, `AVERAGE` and `COUNT` the column's figures. `NTILE([Pay], 4)` puts each
   row in one of 4 groups of about the same size, 1 holding the smallest (10 for
-  deciles); equal values share a group. `RANK([Pay], [Pay])` and the
+  deciles); equal values share a group, and `NTILE(4, [Pay])` is the same. `RANK([Pay], [Pay])` and the
   dotted names (RANK.EQ, PERCENTRANK.INC, PERCENTILE.INC, QUARTILE.INC) are read the
   same way. **WITHIN** works them out within each group of up to four columns:
   `=WITHIN(RANK([Pay]), [Department])` ranks each row within its department, and

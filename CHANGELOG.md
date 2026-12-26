@@ -451,6 +451,12 @@ tags.
 ### Fixed
 
 - Restricting a column that a saved scheduled export still sends now says so, with **Take it out**, which removes it and the columns built from it from those schedules' views. A schedule's pivot that uses it is named. Before, the next run still wrote the column.
+- A screen reader no longer hears the query timer every second: only the status label (*Building pivot table in Snowflake…*) is a live region; the seconds and Cancel are left out of it.
+- A selected cell with a conditional fill keeps its fill under a blue tint, so its text stays readable in the dark theme (it was dark red on navy).
+- *Remove pivot* and the other pivot bar buttons meet text contrast in the dark theme.
+- Deleting a scheduled export: the question is read with the focused Keep or Delete schedule button.
+- Typing a calculated column's formula that reads a restricted column, directly or through another calculated column, now warns under the formula before you save, instead of saying only that it is valid.
+- `NTILE(4, [Pay])`, the number of groups first, is read as `NTILE([Pay], 4)` instead of failing on save.
 - An Excel file's chart now follows **Switch rows/columns**: a pivot of Region by month emails a line for each region across the months, as on screen, and the file's Provenance sheet says the chart is switched.
 - The schedule form and the email no longer say a pivot's chart is on a sheet of its own: it is drawn beside the pivot.
 - The Pivot panel no longer says *Changes not applied yet* (with Discard changes) after a successful Update.

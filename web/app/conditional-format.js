@@ -190,7 +190,13 @@ function paintStyle(cell, style) {
 	cell.classList.add("conditional-format");
 	// Not by colour alone (WCAG 1.4.1): a screen reader hears which rule matched.
 	if (style.rule) cell.setAttribute?.("aria-description", `Highlighted: ${describeRule(style.rule, columnLabel(style.rule.column))}`);
-	if (style.fill) cell.style.backgroundColor = style.fill;
+	if (style.fill) {
+		// The fill stays when the cell is selected, tinted (styles.css), as its
+		// text colour is chosen for the fill, not for the selection's colour.
+		cell.style.backgroundColor = style.fill;
+		cell.style.setProperty?.("background-color", style.fill, "important");
+		cell.classList.add("cf-fill");
+	}
 	if (style.text) cell.style.color = themedText(style.text);
 	// A pale fill needs dark text, whichever theme the page is in.
 	else if (style.fill) cell.classList.add("on-pale-fill");

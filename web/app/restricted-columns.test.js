@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { derivedFromRestricted, derivedNote, offeredColumns, restrictAcross, restrictedKeys, schedulesNote, schedulesSending, withoutColumns, searchScopeWithout, sharedRestrictions, withSharedRestrictions } from "./restricted-columns.js";
+import { derivedFromRestricted, derivedNote, offeredColumns, restrictAcross, restrictedFormulaNote, restrictedKeys, restrictedReached, schedulesNote, schedulesSending, withoutColumns, searchScopeWithout, sharedRestrictions, withSharedRestrictions } from "./restricted-columns.js";
 
 const columns = [
 	{ key: "name", label: "Name", type: "text" },
@@ -29,6 +29,18 @@ test("calculated columns built from a restricted column are named, through other
 	assert.equal(derivedNote(derived.slice(0, 1)), "Compa-ratio is built from a restricted column.");
 	assert.equal(derivedNote([]), "");
 	assert.deepEqual(derivedFromRestricted(calculated, {}), []);
+});
+
+test("a formula reading a restricted column, directly or through another, is pointed out", () => {
+	const calculated = [{ key: "calc:ratio", dependencies: ["pay", "dept"] }, { key: "calc:loop", dependencies: ["calc:loop"] }];
+	const layout = { restricted: ["pay"] };
+	assert.deepEqual(restrictedReached(["pay"], calculated, layout), ["pay"], "=[Pay]*1");
+	assert.deepEqual(restrictedReached(["calc:ratio"], calculated, layout), ["pay"], "through a compa-ratio");
+	assert.deepEqual(restrictedReached(["dept", "calc:loop"], calculated, layout), [], "none, and a loop ends");
+	assert.deepEqual(restrictedReached(["pay"], calculated, {}), [], "nothing is restricted");
+	assert.match(restrictedFormulaNote(["Pay"]), /^Uses Pay, a restricted column: this column would show values worked out from it/);
+	assert.match(restrictedFormulaNote(["Pay", "Bonus"]), /^Uses Pay and Bonus, restricted columns: .* from them/);
+	assert.equal(restrictedFormulaNote([]), "");
 });
 
 test("restricting a column takes it out of the search", () => {
