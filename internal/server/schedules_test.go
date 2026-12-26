@@ -619,3 +619,39 @@ func TestAScheduleRecordsWhoMadeIt(t *testing.T) {
 		t.Errorf("a verified person is recorded: %q", got)
 	}
 }
+
+// supply (round 24): a run was listed as "Written, 87 rows" for 86 rows
+// and a total line, which its email counted apart.
+func TestARunIsListedWithItsDataRowsNotItsTotalLines(t *testing.T) {
+	dir := t.TempDir()
+	folder := filepath.Join(dir, "exports")
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	runtime := NewRuntime(demo.Provider{}, "demo", false, nil, logger, WithExportSchedules(filepath.Join(dir, "schedules.json"), folder))
+	defer runtime.Close()
+	send := func(method, path, body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		runtime.Handler.ServeHTTP(recorder, request)
+		return recorder
+	}
+	pivot := `{"format":"xlsx","pivot":{"source":"` + demoSource + `","rows":["region"],"columns":[],"measures":[{"function":"sum","column":"net_sales"}],"limit":500},"measureNames":["Sales"],"pivotOptions":{"grandTotals":true}}`
+	created := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"Regions","every":"day","at":"07:00","export":`+pivot+`}`)
+	var schedule exportSchedule
+	if err := json.NewDecoder(created.Body).Decode(&schedule); err != nil || created.Code != http.StatusCreated {
+		t.Fatalf("created: %d %v", created.Code, err)
+	}
+	send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/run", "")
+	var listed scheduleList
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if err := json.NewDecoder(send(http.MethodGet, "/api/v1/export-schedules", "").Body).Decode(&listed); err != nil {
+			t.Fatal(err)
+		}
+		if len(listed.Schedules) == 1 && listed.Schedules[0].LastOutcome != "" {
+			break
+		}
+	}
+	if len(listed.Schedules) != 1 || listed.Schedules[0].LastOutcome != "Written" || listed.Schedules[0].LastRows != 6 {
+		t.Fatalf("six regions, not their total line: %+v", listed.Schedules)
+	}
+}

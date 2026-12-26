@@ -134,8 +134,13 @@ export function renderVirtualRows(force = false) {
 export function renderColumnStatus() {
 	const renderedColumns = state.virtualColumnWindow.renderedIndices.length;
 	const renderStatus = renderedColumns < state.page.columns.length ? `${number.format(renderedColumns)} rendered` : "live data";
-	const hiddenCount = state.columnLayout.hidden.filter((key) => state.availableColumns.some((column) => column.key === key)).length;
-	elements.activeColumnCount.textContent = `${number.format(state.page.columns.length)} of ${number.format(state.availableColumns.length)} columns${hiddenCount ? ` · ${number.format(hiddenCount)} hidden` : ""} · ${renderStatus}`;
+	// A restricted column is counted as restricted, not as one hidden to show again.
+	const restricted = new Set(state.columnLayout.restricted || []);
+	const known = (key) => state.availableColumns.some((column) => column.key === key);
+	const hiddenCount = state.columnLayout.hidden.filter((key) => known(key) && !restricted.has(key)).length;
+	const restrictedCount = [...restricted].filter(known).length;
+	const counts = [hiddenCount ? `${number.format(hiddenCount)} hidden` : "", restrictedCount ? `${number.format(restrictedCount)} restricted` : ""].filter(Boolean);
+	elements.activeColumnCount.textContent = `${number.format(state.page.columns.length)} of ${number.format(state.availableColumns.length)} columns${counts.map((part) => ` · ${part}`).join("")} · ${renderStatus}`;
 }
 
 function buildVirtualSpacer(height) {
