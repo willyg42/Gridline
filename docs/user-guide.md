@@ -895,8 +895,11 @@ starts it again.
   month, as a plan phased evenly through the month: a week from Mon 28 Sep to
   Sun 4 Oct takes 3/30 of September's target and 4/31 of October's, and an
   Average or Max of the other table holds for each day. The pivot's banner and
-  an exported file's record say so. A subtotal or grand total keeps the other
-  table's own figure for its whole months. The panel says what was matched. Filters on a field both tables have
+  an exported file's record say so. A subtotal or grand total of a Sum or
+  Count adds up what its weeks were given, so it covers the same days as its
+  rows; an Average keeps the other table's own figure. With partial periods
+  left out, the month the first whole week starts in is still read, to be
+  shared out over its days. The panel says what was matched. Filters on a field both tables have
   narrow both, so West's sales sit beside West's target. Each table is
   summarized by its own pivot query, at most the pivot's cell limit, and the
   two are lined up in the browser by their field values, with no join. A

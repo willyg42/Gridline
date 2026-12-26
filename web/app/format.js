@@ -3,6 +3,9 @@
 // number formats whole numbers with thousands separators ("1,234").
 export const number = new Intl.NumberFormat("en-US");
 
+// cellsText counts cells as a sentence does: "1 cell", "1,250 cells".
+export const cellsText = (count) => `${number.format(count)} ${Number(count) === 1 ? "cell" : "cells"}`;
+
 // Automatic numbers are not rounded: a decimal that arrives as text keeps every
 // digit, and a floating-point number shows its 15 reliable ones. Currency,
 // percent and a chosen number of decimals round as asked. A calculated result

@@ -5,7 +5,7 @@ import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
-import { number } from "./format.js";
+import { cellsText, number } from "./format.js";
 import { adjustCodeDecimals, decimalsOf, parseFormatCode, presetCodes, presetFor, presetLabels } from "./number-format-code.js";
 import { showToast } from "./toast.js";
 import { columnFormatFor, columnFormatKey, formatForCell, formulaCellKey, getCellValue, ownFormatForCell } from "./cell-values.js";
@@ -163,7 +163,7 @@ export function applySelectionFormat(patch, label = "Format range") {
 	}
 	actions.persistWorkbook();
 	actions.render();
-	showToast(`${number.format(changes.length)} cells formatted`);
+	showToast(`${cellsText(changes.length)} formatted`);
 	return true;
 }
 
@@ -192,7 +192,7 @@ export function clearSelectionFormatting() {
 	}
 	actions.persistWorkbook();
 	actions.render();
-	showToast(`${number.format(changes.length)} cells restored to source defaults`);
+	showToast(`${cellsText(changes.length)} restored to source defaults`);
 }
 
 function defaultDecimalsForActiveCell() {

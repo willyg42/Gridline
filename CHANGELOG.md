@@ -450,6 +450,13 @@ tags.
 
 - The Pivot panel stays open after **Update**, as a field list does, and a sort made on the pivot's headings while it is open is kept by the next Update.
 - A field's name in the Pivot panel is no longer cut to a few letters (*Bus…*) by its grouping and buttons: they move below it.
+- A calculated column's live check refuses `RANK([Net sales], [Region])` and `PERCENTRANK` with another column as you type, instead of after the cost question, and offers `WITHIN(RANK([Net sales]), [Region])`, as Snowflake's message now does too.
+- The Scheduled exports form names the calculated columns built from a restricted column as the sheet shows them (Pay band), not by their internal IDs, and a pivot's form says which of its fields and values are restricted or built from one.
+- In the demo, *Filter by this value* (and *equals*, *does not equal*, a list of values) on a large amount, such as $542,000,000,000, matches its rows; it compared the number's short printed form.
+- Typing in a filter's value search while the column's values are still loading no longer leaves it on *Loading values from Snowflake…*: the values on their way are narrowed to what was typed.
+- In the dark theme the *Rows available* and *Full source table* labels on the row-count card are readable (about 6:1, from about 2:1), and chart axis labels meet 4.5:1 in both themes.
+- Toasts count one cell as *1 cell* (*1 cell copied*), not *1 cells*.
+- A pivot by week compared with a monthly table, with partial periods left out, no longer loses the first month's target, and its subtotals and grand total add up its weeks (on screen, in files and in emails), so a total cannot read favourable while every row reads unfavourable.
 - Cancelling a pivot's Update puts back the pivot that was showing, as the toast says, instead of leaving an empty sheet.
 - A pivot built again because its rows changed (its data sheet's search or filters) says so, as an agreed Update does, rather than running silently.
 - An Excel file of a pivot works out a value shown as a difference or % difference from the previous row (week over week) down its rows, as on screen, instead of writing the values again; its email summary and chart read the change too.
