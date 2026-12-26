@@ -138,7 +138,7 @@ export async function loadPage(cursor = "", options = {}) {
 	const asked = String(options.message || "").replace(/…$/, "");
 	if (state.page.rows.length) announce(asked && !asked.startsWith("Loading page") ? `${asked}: ${elements.visibleRows.textContent}` : elements.visibleRows.textContent);
 	schedulePagePrefetch(state.page.nextCursor, state.prefetchGeneration, requestContext);
-	if (pivotActive()) await loadPivot();
+	if (pivotActive()) await loadPivot({ automatic: true });
   } catch (error) {
 	if (error.name !== "AbortError" && state.layoutReady && !options.projectionFallback && error.message.includes("unknown projected column")) {
 		state.columnLayout = { order: [], hidden: [], pinned: [], widths: {} };
