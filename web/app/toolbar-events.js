@@ -1,6 +1,7 @@
 // Input handlers for the controls around the grid: search, paging buttons, the
 // reference box and Go To dialog, page size, connected table name, number
 // formatting buttons, the formula bar, and global shortcuts.
+import { closeFileMenu } from "./file-menu.js";
 import { elements } from "./elements.js";
 import { moveToRegion } from "./regions.js";
 import { cycleReference } from "./globals.js";
@@ -244,6 +245,13 @@ export function onFormulaBlur() {
 // one, it goes back to the button that opened it (or the grid), not to a control
 // that is no longer on screen.
 function closePanelsOnEscape(event) {
+	// Escape on a dropdown closes the dropdown, not the panel it sits in.
+	if (event?.target?.tagName === "SELECT") return;
+	// The File menu, when open, is what Escape closes first.
+	if (elements.fileMenu?.open) {
+		closeFileMenu({ focusButton: true });
+		return;
+	}
 	const panels = [
 		[elements.filterPanel, closeFilterPanel, elements.filterButton],
 		[elements.columnsPanel, closeColumnsPanel, elements.columnsButton],
@@ -349,6 +357,17 @@ export function registerToolbarEvents() {
 	elements.locationBack.addEventListener("click", () => navigateLocationHistory("back"));
 	elements.locationForward.addEventListener("click", () => navigateLocationHistory("forward"));
 	elements.reference.addEventListener("keydown", onReferenceKeydown);
+	// A click into the name box selects the reference, so what is typed
+	// replaces it (H1 becomes E1000000000, not a mix of both).
+	elements.reference.addEventListener("focus", () => elements.reference.select());
+	elements.reference.addEventListener("mouseup", (event) => {
+		if (!elements.reference.dataset.selectedOnFocus) return;
+		delete elements.reference.dataset.selectedOnFocus;
+		event.preventDefault();
+	});
+	elements.reference.addEventListener("mousedown", () => {
+		if (document.activeElement !== elements.reference) elements.reference.dataset.selectedOnFocus = "true";
+	});
 	registerNameManager();
 	registerTextToColumns();
 	registerFillByExample();

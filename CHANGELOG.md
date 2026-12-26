@@ -456,6 +456,12 @@ tags.
 ### Fixed
 
 - **Send test email** tests the email settings as typed without saving them; before, it saved them first, so Close no longer left them as they were.
+- With a column frozen, End, → or Go to onto the last column keeps it in view: the grid no longer rounds back to a column's start at its right end, which scrolled the last column out again.
+- An Excel file's chart along dates (51 weeks, say) plots the latest 50 rows instead of the first 50, so the latest week is on it; and its right-hand percentage axis shows the decimals small changes need (0.3%, not 0% at every tick).
+- Escape on a dropdown in the Pivot panel (or a docked panel) closes the dropdown, not the panel.
+- Escape closes an open File menu wherever focus is.
+- A click into the name box selects the reference, so a typed jump replaces it instead of being inserted into it (which could make a stray named range).
+- The schedule delete question puts Keep before Delete schedule, so Tab from Keep reaches Delete, not the form below.
 - Restricting a column names, in its dialog, the scheduled exports that still send it, and takes it out of them unless you untick the box; before, a toast offered this after the fact and was easy to miss, so the next run still sent the column.
 - Clicking a pivot column's heading (*Sep 2026*) sorts the rows by that column, largest first, then smallest first, then not at all, as the total's heading does; before, it did nothing.
 - An empty pivot says why above its total line: *No rows match the filter: Business date Last week (Dec 14 – Dec 20, 2026). The latest data is Oct 27, 2026.*
