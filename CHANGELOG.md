@@ -451,6 +451,14 @@ tags.
 - A file's Provenance sheet and a schedule's email name filters as the filter panel does ("Region is one of West", "Net sales is greater than 1"), not by their internal names ("in list").
 - A scheduled file written by **Run now** says so in its Provenance sheet (*Run now of scheduled export: …*), apart from the schedule's own runs.
 - Query history on *All worksheets* names another sheet's fields by their labels (Sorted by Target sales), not by their table names.
+- An export, and the schedule form, say when the sheet's cell notes are not in the file, and the file's record (Provenance) counts them under *Cell notes not in the file*. Notes stay in the workbook.
+- **+ Add value** in the Pivot panel adds the last value's field again (Sum of Net sales2), ready to show as a change or a share, instead of the next number field.
+- Accessibility:
+  - While the table picker shows, the toolbar, panels and grid behind it are inert, so Tab stays in the picker.
+  - In the Columns panel, Alt+↑ and Alt+↓ move a column one place, keeping focus on it and saying its new position.
+  - Removing a pivot field or value keeps focus in the panel (the next field, or the empty zone) and says what was removed.
+  - Adding a formatting rule, saving a chart, an empty command search and deleting a worksheet (which now names the sheet you are on) are announced.
+  - *Freeze first column* on a pivot says its row labels already stay in view, instead of doing nothing.
 - The Pivot panel stays open after **Update**, as a field list does, and a sort made on the pivot's headings while it is open is kept by the next Update.
 - A field's name in the Pivot panel is no longer cut to a few letters (*Bus…*) by its grouping and buttons: they move below it.
 - Choosing **Ratio (sum ÷ sum)** for a value fills in an amount over a count (Net sales divided by Transactions), as revenue per order is, rather than the other way up.

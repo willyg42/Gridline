@@ -32,7 +32,8 @@ the source table.
   stays where it was after you add a field. Ctrl+Enter applies the pivot.
 - The grid shows 100, 250 or 500 rows at a time and loads more as you scroll.
   Only those rows are fetched; the rest stay in Snowflake.
-- **Columns** lets you search, hide, reorder, resize and freeze columns (up to
+- **Columns** lets you search, hide, reorder (drag, or Alt+↑ and Alt+↓ on a
+  column in the list), resize and freeze columns (up to
   12 frozen), and restore the default layout. Enter in its search goes to the
   first matching column on the sheet, on the row you are on, and Shift+Enter
   to the next one; the panel stays open. Drag a column heading's right
@@ -572,8 +573,9 @@ changes its status as one undoable step.
 Notes are saved with the workbook, beside typed values and formats, so they
 travel with a saved workbook file. They are not written to Snowflake: the table
 stays as it is, and someone who opens the same table in another workbook does
-not see them. Go To Special can select every cell with a note. A note holds up
-to 2,000 characters.
+not see them. Exported and scheduled files leave notes out, and say so: the
+export message and the file's Provenance sheet count the notes left out. Go To
+Special can select every cell with a note. A note holds up to 2,000 characters.
 
 ### Calculated columns
 
@@ -719,9 +721,10 @@ starts it again.
   values (Count, Count distinct, Sum, Average, Median, 25th, 75th or 90th
   percentile, Min or Max), each with
   its own format and Show as setting (% of grand, row or column total).
-  **+ Add value** adds the Sum of the next number field not yet used, amounts
-  before percentages (a Count of rows when the table has no numbers); its ⚙
-  changes it. A percentage field becomes an Average, however it is added, since
+  **+ Add value** adds the last value's field again (Sum of Net sales2), ready
+  to show as a change or a share; after a Count of rows it adds the Sum of the
+  first number field not yet used, amounts before percentages (a Count of rows
+  when the table has no numbers). Its ⚙ changes it. A percentage field becomes an Average, however it is added, since
   a sum of rates means nothing. A new pivot
   shows a Count of rows until you choose a value: the first value you add, by
   ticking, dragging to Values or **+ Add value**, takes its place. A count you

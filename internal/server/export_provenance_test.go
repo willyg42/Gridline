@@ -286,3 +286,11 @@ func TestFiltersAreNamedAsThePanelNamesThem(t *testing.T) {
 		}
 	}
 }
+
+func TestTheRecordSaysTheSheetsNotesAreLeftOut(t *testing.T) {
+	_, data := downloadExport(t, "xlsx", `,"notesLeftOut":2`)
+	parts := sheetsOf(t, data)
+	if record := recordMap(parts["xl/worksheets/sheet2.xml"]); !strings.Contains(record["Cell notes not in the file"], "2, kept in the workbook") {
+		t.Errorf("the record names the notes left out: %v", record)
+	}
+}

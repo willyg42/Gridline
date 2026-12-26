@@ -1698,6 +1698,14 @@ the owner and should be run on every release.
 2. The Region pivot is back, with its values, and the toast says the rows you had stay.
 3. On a pivot sheet that follows its data sheet's search, change the search on the data sheet and go back: a toast says the rows changed and the pivot is being updated, as agreed for this tab.
 
+## Keyboard and screen reader slips (round 22)
+
+1. On the table picker, Tab past *Open worksheet*: focus stays in the picker, not the toolbar behind it.
+2. In Columns, focus a column's Show box and press Alt+↓ then Alt+↑: it moves down and back, focus stays on it, and its position is announced.
+3. In the Pivot panel, remove a Rows field with its ×: focus goes to the next field's × (or the Rows zone), and "… removed from rows" is announced.
+4. Add a formatting rule, save a chart, search the command palette for nonsense, and delete a worksheet: each is announced, the last naming the sheet you are now on.
+5. On a pivot, choose *Freeze first column*: a message says its row labels already stay in view.
+
 ## Switch rows/columns, and the panel staying open
 
 1. Pivot Region by Business date (month) and press **Update**: the panel stays open; *Business date* reads in full in its field list.
@@ -1710,6 +1718,7 @@ the owner and should be run on every release.
 1. Add a value of Net sales, open its ⚙ and choose *Ratio (sum ÷ sum)*: it reads Net sales divided by Transactions.
 2. Search, count the matches, then search again while the cap blocks queries: *Matching rows* reads *Not counted*, not the earlier count.
 3. Schedule a pivot by week, ranked Top 25 with whole weeks only, and Run now: the email's *Total of all rows, …* names the first Monday to the last Sunday of every week, as the pivot does.
+
 ## Ranking by another column
 
 1. Add a calculated column `=RANK([Net sales],[Region])`: the hint says at once that RANK ranks a column among its own values, and suggests `WITHIN(RANK([Net sales]), [Region])`, and Save is refused.
@@ -1719,3 +1728,14 @@ the owner and should be run on every release.
 
 1. Filter Region to West with the value list, schedule the sheet as Excel with an email, and Run now: the email and the Provenance sheet say *Region is one of West*, and *Exported by* reads *Run now of scheduled export: …*.
 2. Open a second sheet on SALES_TARGETS, sort it by Target sales, go back to the first sheet, and open Query history on *All worksheets*: the entry reads *Sorted by Target sales*.
+
+## Cell notes left out of files
+
+1. Add a note to a cell, then export the sheet as Excel: the message ends "The cell note on this sheet is not in the file: notes stay in the workbook (Show all notes lists them)."
+2. The file's Provenance sheet has *Cell notes not in the file: 1, kept in the workbook*.
+3. Open Schedule for the sheet: the form says the same.
+
+## + Add value repeats the field
+
+1. Pivot by Region with Sum of Net sales, then press **+ Add value**: it adds *Sum of Net sales2*, not Sum of Transactions.
+2. On a new pivot showing Count of rows, **+ Add value** adds the Sum of the first amount.

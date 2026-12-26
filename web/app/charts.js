@@ -2,6 +2,7 @@
 // their width with the pointer, and the dialog to create, edit and delete one.
 // Sizes and decisions are in chart-view.js and the drawing inside a card is in
 // chart-render.js; this file reads and writes the live state and the DOM.
+import { announce } from "./announce.js";
 import { cardImage, chartImageFileName, pngBlob } from "./chart-image.js";
 import { openPivotFieldMenu } from "./pivot-field-menu.js";
 import { buildPivotMatrix, buildChartData, maximumAlsoMeasures, measureKeysFor, normalizeChartObject, resolveMeasures, sortRowNodes } from "./globals.js";
@@ -526,6 +527,7 @@ function saveChart(event) {
 	elements.chartDialog.close();
 	actions.persistWorkbook();
 	renderCharts();
+	announce(`${existing ? "Chart saved" : "Chart added"}: ${chartTitleText(chart, plottedLabels(state.pivot?.measures?.[chart.config?.measureIndex || 0], chart.config), (state.pivot?.rows || []).map(columnLabel)) || chart.title || "chart"}`);
 }
 
 // removeChart deletes a chart from the open worksheet and redraws.
