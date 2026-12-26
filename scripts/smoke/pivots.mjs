@@ -674,7 +674,16 @@ export async function run(page, baseUrl) {
 		})()`);
 		const labels = "document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label').length";
 		await page.until(`!$('pivotBanner').hidden && ${labels} === 42`, "three statuses with 13 months each");
-		await page.eval("$('pivotRows').querySelectorAll('.pivot-top')[1].click(); true");
+		// A date row has no Top 10 button (it would cut a trend); the ranking
+		// section still ranks the months, and the button then shows it is on.
+		assert(await page.eval("$('pivotRows').querySelectorAll('.pivot-top').length === 1"), "no Top 10 on the month row");
+		await page.eval(`(() => {
+			$('pivotRankingDetails').open = true;
+			$('pivotSortMeasure').value = '0'; $('pivotSortDirection').value = 'desc';
+			$('pivotRankField').value = [...$('pivotRankField').options].find((o) => o.text.startsWith('Business date') && o.text.includes(' in each Status')).value;
+			$('pivotRankLimit').value = '10'; fire($('pivotRankLimit'), 'change');
+			return true;
+		})()`);
 		await page.until(`/Top 10 .* in each Status/.test($('pivotBannerText').textContent) && ${labels} === 33`, "the ten largest months in each status");
 		const buttons = await page.eval("[...$('pivotRows').querySelectorAll('.pivot-top')].map((b) => b.classList.contains('active'))");
 		assert(!buttons[0] && buttons[1], `only the ranked field's Top 10 is on: ${buttons}`);

@@ -383,8 +383,10 @@ export function cartesianScale(size, data) {
 	// Values on the secondary axis are measured at the right on a scale of their own.
 	const onRight = data.config.type === "stacked_bar" ? [] : data.series.filter((series) => series.secondary);
 	const rightValues = onRight.flatMap((series) => series.values).filter((value) => value !== null);
-	// An axis title takes a line of its own beside its axis.
-	const plot = { left: data.config.yTitle ? 64 : 48, top: data.config.showLegend ? 14 + 18 * legendRows(data, width) : 14, right: rightValues.length ? 52 : 12, bottom: data.config.xTitle ? 58 : 42 };
+	// An axis title takes a line of its own beside its axis, and a footnote
+	// (partial periods, rows not shown) the lines under it, so they never overlap.
+	const note = noteRoom(data, width);
+	const plot = { left: data.config.yTitle ? 64 : 48, top: data.config.showLegend ? 14 + 18 * legendRows(data, width) : 14, right: rightValues.length ? 52 : 12, bottom: (data.config.xTitle ? 58 : 42) + note };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
 	const plotted = data.steps ? data.steps.flatMap((step) => [step.from, step.to]) : data.config.type === "stacked_bar" ? stackedExtents(data) : data.series.filter((series) => !(rightValues.length && series.secondary)).flatMap((series) => series.values).filter((value) => value !== null);
@@ -405,10 +407,18 @@ export function cartesianScale(size, data) {
 	const yFor = (value) => plot.top + (maximum - Math.min(maximum, Math.max(minimum, value))) / span * plotHeight;
 	return {
 		width, height, plot, plotWidth, plotHeight, minimum, maximum, span, yFor, baseline: yFor(Math.min(maximum, Math.max(minimum, 0))), ticks: axis.ticks,
-		axisTitles: axisTitlePlaces(data.config, width, height, plot, plotWidth, plotHeight),
+		axisTitles: axisTitlePlaces(data.config, width, height - note, plot, plotWidth, plotHeight),
 		categoryWidth: plotWidth / Math.max(1, data.categories.length),
 		secondary: rightValues.length ? secondaryScale(rightValues, onRight, data, plot, plotHeight) : null,
 	};
+}
+
+// noteRoom is the height the chart's footnote takes at the foot of the card:
+// a line of 11px text (about 6px a letter) for each line it wraps to.
+export function noteRoom(data, width) {
+	const text = truncationText(data);
+	if (!text) return 0;
+	return 15 * Math.min(3, Math.ceil((text.length * 6) / Math.max(1, width - 24)));
 }
 
 // axisTitlePlaces is where a chart's axis titles go: the horizontal one

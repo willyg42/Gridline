@@ -1764,6 +1764,12 @@ the owner and should be run on every release.
 3. Open Schedule: *Runs only while Gridline is running.* shows under the time.
 4. In Email settings, send a test to a server that refuses it, then Save: the message says the last test failed and emails may not arrive.
 
+## Chart footnote, note corner, date Top 10, Run now line
+
+1. Pivot Business date by month with Transactions. The month row has no *+ Top 10*.
+2. Insert a line chart with the horizontal axis title "Month". On the small card the title sits above the partial-month footnote.
+3. Add a note to a cell: its amber mark is in the upper-right corner.
+4. Run now on a small schedule: until it finishes, its line says "running now".
 ## Wheel past the loaded rows
 
 1. On the demo, type E999999990 in the name box and press Enter.
