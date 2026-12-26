@@ -452,6 +452,7 @@ tags.
 
 ### Fixed
 
+- In the Pivot panel's field list, a pressed **Row** or **Column** button takes the field away when pressed again, and keeps one name (*Region in rows*) whether pressed or not. **Enter** or **Space** on **File** opens the menu on its first item, as **Views** does.
 - Typing a formula, a bracket, comma or operator no longer lists SUM, AVERAGE, MIN and MAX above the help of the function being typed (*=LOOKUP(*); functions are listed once a letter is typed, and at a bare **=**.
 - A scheduled pivot's email counts its total lines apart (*Written: 86 rows and a total line*), so the number matches the rows the pivot shows.
 - In a pivot, **Home** and **End** go to the first and last cell of the row, and **Ctrl+Home** and **Ctrl+End** to the pivot's first and last cell (with **Shift** to select), instead of leaving the selection where it was.

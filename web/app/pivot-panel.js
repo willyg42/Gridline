@@ -98,7 +98,7 @@ function focusAfterRemoving(zone, index, message, { field = "", axis = "", fallb
 	}
 	const column = field ? splitDimension(field).column : "";
 	const listed = column ? [...(elements.pivotFields?.querySelectorAll?.("[data-field-key]") || [])].find((item) => item.dataset?.fieldKey === column) : null;
-	const part = axis === "rows" ? "button[aria-label$=' to rows']" : axis === "columns" ? "button[aria-label$=' to columns']" : "input[type='checkbox']";
+	const part = axis === "rows" ? "button[data-part='rows']" : axis === "columns" ? "button[data-part='columns']" : "input[type='checkbox']";
 	const target = listed?.querySelector?.(part) || listed?.querySelector?.("button, input") || fallback || elements.pivotFieldSearch;
 	target?.focus?.();
 }
@@ -633,23 +633,34 @@ function renderPivotPanel() {
 		const name = document.createElement("span");
 		name.textContent = column.label;
 		name.title = column.label;
-		const rowButton = document.createElement("button");
-		rowButton.type = "button";
-		rowButton.textContent = "Row";
-		rowButton.title = `Add ${column.label} to rows`;
-		// Named in full and pressed while the field is a row, for a screen reader.
-		rowButton.setAttribute("aria-label", `Add ${column.label} to rows`);
-		rowButton.setAttribute("aria-pressed", String(placedOn("rows")));
-		rowButton.dataset.part = "rows";
-		rowButton.addEventListener("click", () => addPivotField("rows", pickedKey()));
-		const columnButton = document.createElement("button");
-		columnButton.type = "button";
-		columnButton.textContent = "Column";
-		columnButton.title = `Add ${column.label} to columns`;
-		columnButton.setAttribute("aria-label", `Add ${column.label} to columns`);
-		columnButton.setAttribute("aria-pressed", String(placedOn("columns")));
-		columnButton.dataset.part = "columns";
-		columnButton.addEventListener("click", () => addPivotField("columns", pickedKey()));
+		// Row and Column are toggles, named the same whether pressed or not, as
+		// a screen reader expects: pressed while the field is there, and
+		// pressing again takes it away.
+		const axisToggle = (axis, text) => {
+			const button = document.createElement("button");
+			button.type = "button";
+			button.textContent = text;
+			const placed = placedOn(axis);
+			button.title = placed ? `Remove ${column.label} from ${axis}` : `Add ${column.label} to ${axis}`;
+			button.setAttribute("aria-label", `${column.label} in ${axis}`);
+			button.setAttribute("aria-pressed", String(placed));
+			button.dataset.part = axis;
+			button.addEventListener("click", () => {
+				const current = state.pivotDraft?.[axis] || [];
+				const index = current.findIndex((key) => splitDimension(key).column === column.key);
+				if (index < 0) {
+					addPivotField(axis, pickedKey());
+					return;
+				}
+				const removed = dimensionLabel(state.availableColumns, current[index]);
+				removeAxisField(axis, index);
+				draftChanged();
+				announce(`${removed} removed from ${axis}`);
+			});
+			return button;
+		};
+		const rowButton = axisToggle("rows", "Row");
+		const columnButton = axisToggle("columns", "Column");
 		const tick = document.createElement("input");
 		tick.type = "checkbox";
 		tick.dataset.part = "tick";
