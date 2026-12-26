@@ -211,8 +211,9 @@ export function stopMatchingCount() {
 }
 
 // countOrStop is the tile's button: Count matches, or Stop while counting.
+// A count already shown is Recount: it asks Snowflake again, not a cache.
 export function countOrStop() {
-	if (!stopMatchingCount()) loadMatchingCount();
+	if (!stopMatchingCount()) loadMatchingCount({ fresh: currentMatching().status === "ready" });
 }
 
 // lookUpCountedMatches shows a count this server already holds for the current
@@ -240,7 +241,7 @@ function lookUpCountedMatches() {
 
 // loadMatchingCount asks Snowflake how many rows the current search and
 // filters select. It runs only on request, because it scans the table.
-export async function loadMatchingCount() {
+export async function loadMatchingCount({ fresh = false } = {}) {
 	if (!state.source || !matchingFiltered()) return;
 	state.matchingController?.abort();
 	const controller = new AbortController();
@@ -252,7 +253,7 @@ export async function loadMatchingCount() {
 		const result = state.unique ? await countUniqueRows(controller.signal) : await api("/api/v1/matching-count", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(matchingDefinition()),
+			body: JSON.stringify(fresh ? { ...matchingDefinition(), fresh: true } : matchingDefinition()),
 			signal: controller.signal,
 			fallbackMessage: "Matching count failed",
 		});

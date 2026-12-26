@@ -79,6 +79,21 @@ test("a count the server already holds is shown without counting again", async (
 	assert.equal(requests.length, 1, "asked once, and never as a count");
 });
 
+// scale (round 23): Recount answered from the cache.
+test("Recount asks Snowflake again; Count matches may use a recent count", async () => {
+	setUp({ filters: [{ ...filter, value: "North" }] });
+	const requests = fakeFetch((request) => answer(request.body.cachedOnly ? { found: false } : { rows: 5, exact: true, elapsedMs: 3 }));
+	rowCount.renderMatchingCount();
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	rowCount.countOrStop();
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.equal(requests.at(-1).body.fresh, undefined, "the first count may come from a recent one");
+	assert.equal(elements.matchingCountButton.textContent, "Recount");
+	rowCount.countOrStop();
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.equal(requests.at(-1).body.fresh, true, "Recount runs it again");
+});
+
 test("nothing is counted while no search or filter applies, and the tile is hidden", async () => {
 	setUp();
 	const requests = fakeFetch(() => answer({ rows: 1 }));

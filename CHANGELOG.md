@@ -454,6 +454,7 @@ tags.
 
 ### Fixed
 
+- **Recount** on the matching-rows card asks Snowflake again instead of answering from a recent count, and keeps the new count.
 - A pivot no longer marks a change in, or from, a partial period favourable or unfavourable: a partial October against last October reads *+577.3%* without **F** and its colour, as the exported file already did.
 - A scheduled file's Provenance sheet says the sheet's cell notes are not in it, as a download's does, and every file's says how many typed values it leaves out (*Typed values not in the file*).
 - With frozen columns, the grid scrolls sideways a whole column at a time, so the column beside the frozen ones never shows a slice (*ess date*, *entral*), including when it scrolls to a new calculated column by itself.

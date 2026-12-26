@@ -116,7 +116,7 @@ the source table.
   it does not move when Matching rows appears. A count
   already made for the same search and filters comes back by itself after a
   reload, or when you return to that filter, without running again (until the
-  app is restarted). An exact count the app already has is shown without
+  app is restarted); **Recount** asks Snowflake again. An exact count the app already has is shown without
   asking: when every matching row is loaded (the last row's number), or when
   the column profile has counted the rows of the same search and filters;
   hover the number to see where it came from. Adding or changing a calculated column keeps the count
