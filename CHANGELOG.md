@@ -455,6 +455,7 @@ tags.
 
 ### Fixed
 
+- A scheduled run is listed with its data rows, as its email counts them, not with the pivot's total lines too (*Written, 86 rows*, not 87).
 - The columns count under the grid counts a restricted column as restricted, not as hidden (*2 hidden · 1 restricted*).
 - A pivot cut off at the cell limit says so in the footer (*cut off at 500 groups, more not shown*) instead of repeating its count.
 - A pivot value's rule for balances is labelled **Over dates** (Add up every date, Last date, …), which reads plainly on a pivot without a date field too.
