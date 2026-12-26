@@ -14,7 +14,7 @@ import { pivotRowPlan } from "./pivot-rows.js";
 import { addsUp, otherLabel as otherRowLabel, otherShown, otherValues } from "./pivot-other.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable } from "./workbook-access.js";
-import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, shownInOrder, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotBannerText, pivotLayout, pivotRowHeading, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
+import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, shownInOrder, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotBannerText, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
 import { isPivotNoteKey, noteMeta, noteOverdue, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
@@ -935,7 +935,7 @@ export function renderPivotGrid() {
 		const cell = document.createElement("td");
 		cell.colSpan = Math.max(1, header.children.length);
 		cell.setAttribute("role", "status");
-		cell.textContent = emptyPivotText({ filters: [...(state.pivot?.filters || []), ...(state.filters || [])], columns: state.availableColumns, latest: latestSeen.get(state.pivotResult?.source || activeConnectedTable()?.source || "") || "" });
+		cell.textContent = emptyPivotText({ filters: [...(state.pivot?.filters || []), ...(state.filters || [])], columns: state.availableColumns, valueFilter: valueFilterText(state.pivot, state.availableColumns, (value) => number.format(value)), latest: latestSeen.get(state.pivotResult?.source || activeConnectedTable()?.source || "") || "" });
 		note.append(cell);
 		fragment.append(note);
 	}

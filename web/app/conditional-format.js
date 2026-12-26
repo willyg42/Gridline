@@ -487,6 +487,12 @@ export function registerConditionalFormatEvents() {
 	});
 	elements.cancelConditionalEdit.addEventListener("click", () => { resetForm(); renderRuleList(); });
 	elements.clearConditionalRules.addEventListener("click", () => {
-		if (saveRules([]) !== false) resetForm();
+		const cleared = [...(state.conditionalFormats || [])];
+		if (!cleared.length || saveRules([]) === false) return;
+		resetForm();
+		// Said aloud, with a way back, as a deleted rule's colours leave the grid at once.
+		const text = `${cleared.length === 1 ? "1 rule" : `${cleared.length} rules`} cleared`;
+		announce(text);
+		actions.showToast(text, { label: "Undo", run: () => { if (saveRules(cleared) !== false) announce(`${cleared.length === 1 ? "Rule" : "Rules"} restored`); } });
 	});
 }

@@ -460,6 +460,12 @@ tags.
 ### Fixed
 
 - A chart in an Excel file plots as many rows as the same chart on screen (a year of days on a line, 100 bars along an axis, 30 bars across or slices), so a 51-week chart no longer drops its first week.
+- Clear all rules in Conditional formatting says how many rules it cleared, aloud too, and offers Undo.
+- A pivot whose value filter keeps no row says so ("No rows have Var % less than -10%, the pivot's value filter") rather than naming where the data ends.
+- In a short window (zoomed to 200%), an open chart dock gives way before the grid: a row of the grid and the dock's Charts toggle stay in view, where the grid had no height at all.
+- Scheduling a view of more than a million rows says how many it has, that each run writes as many as the export limit allows, and that a filter or a pivot keeps the file readable.
+- With a column frozen, a grid scrolled all the way right comes to rest on whole columns when there is room: the column beside the frozen one no longer shows only its last letters.
+- Removing the email settings clears the "Send a test to" address too, rather than keeping the old sender's address in the form.
 - A scheduled email counts the same rows as the schedule's card: a pack's "in all" and each pivot sheet leave its total lines out and name them beside it (64 rows in all had been 61 on the card).
 - Deleting a chart can be undone from the message that says so, which puts it back at its place, and focus moves to the next chart (or the Chart button) rather than to the page; a screen reader hears which chart was deleted.
 - A scheduled pivot's run lists its value columns as the file heads them, so a compared table's value (Target sales) and a value shown against it (Var %) are in its Columns line.

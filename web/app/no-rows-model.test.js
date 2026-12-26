@@ -27,3 +27,9 @@ test("an empty pivot says which filters keep no rows and where the data ends", (
 	assert.match(text, /^No rows match the filter: Business date .+\. The latest data is Oct 27, 2026\.$/);
 	assert.equal(emptyPivotText({}), "No rows to summarize.");
 });
+
+// supply (round 25): a value filter that kept no row was blamed on the data's end.
+test("an empty pivot names the value filter that kept no row", () => {
+	const text = emptyPivotText({ valueFilter: "Var % less than -10%", latest: "2026-10-27" });
+	assert.equal(text, "No rows have Var % less than -10%, the pivot's value filter. Change it in Pivot settings to see rows.");
+});

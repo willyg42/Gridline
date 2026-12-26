@@ -112,17 +112,23 @@ export async function run(page, baseUrl) {
 		await page.until(`JSON.stringify(${pinned}) === '["status"]'`, "the first column frozen");
 		// supply (round 24): with a column frozen, the grid scrolled to its
 		// right end was rounded back to a column's start, hiding the last column.
+		// supply (round 25): left there, the column at the frozen edge was cut;
+		// it may come back whole when the last column still fits.
 		const end = await page.eval(`(async () => {
 			const grid = document.querySelector('#gridWrap, .grid-wrap') || $('grid');
 			const max = grid.scrollWidth - grid.clientWidth;
 			grid.scrollLeft = max;
 			grid.dispatchEvent(new Event('scroll'));
-			await new Promise((resolve) => setTimeout(resolve, 500));
+			await new Promise((resolve) => setTimeout(resolve, 700));
 			const left = grid.scrollLeft;
+			const viewRight = grid.getBoundingClientRect().left + grid.clientWidth;
+			const heads = [...document.querySelectorAll('#gridHead th[data-column]')];
+			const last = heads.reduce((best, th) => (Number(th.dataset.column) > Number(best?.dataset.column ?? -1) ? th : best), null);
+			const lastWhole = !last || last.getBoundingClientRect().right <= viewRight + 1;
 			grid.scrollLeft = 0;
-			return { max, left };
+			return { max, left, lastWhole };
 		})()`);
-		assert(end.max <= 0 || Math.abs(end.left - end.max) <= 1, `the grid stays at its right end: ${JSON.stringify(end)}`);
+		assert(end.max <= 0 || (end.lastWhole && (Math.abs(end.left - end.max) <= 1 || end.left < end.max)), `the last column stays whole at the right end: ${JSON.stringify(end)}`);
 		// The label is worked out when the panel draws, so reopen it after changing the selection.
 		await page.eval("smokePick(0, 2); $('columnsButton').click(); true");
 		await page.until("$('columnsPanel').hidden", "the panel to close");

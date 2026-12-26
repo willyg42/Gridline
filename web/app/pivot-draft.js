@@ -700,14 +700,27 @@ export function ruleDescription(pivot, columns, formatNumber) {
 	const within = field ? ` ${labelOf(columns, field)}${level > 0 ? ` in each ${labelOf(columns, rows[level - 1])}` : ""}` : "";
 	if (rule.limit) parts.unshift(`${rule.direction === "desc" ? "Top" : "Bottom"} ${rule.limit}${within}`);
 	else if (within) parts.unshift(`Ranked${within}`);
-	if (rule.operator) {
-		// Worded as the Value filter list words it, and the threshold as it
-		// was typed: -2% for a value shown as a percentage, not -0.02.
-		const measure = pivot.measures[rule.measureIndex];
-		const threshold = shownAsPercentage(measure) ? `${formatNumber(Number(thresholdText(rule, measure)))}%` : formatNumber(rule.value);
-		parts.push(`${operatorWords[rule.operator] || rule.operator.replaceAll("_", " ")} ${threshold}`);
-	}
+	if (rule.operator) parts.push(valueFilterWords(pivot, formatNumber));
 	return parts.join(" · ");
+}
+
+// valueFilterWords is a value filter's test, worded as the Value filter list
+// words it, and the threshold as it was typed: -2% for a value shown as a
+// percentage, not -0.02.
+function valueFilterWords(pivot, formatNumber) {
+	const rule = pivot.rowRule;
+	const measure = pivot.measures[rule.measureIndex];
+	const threshold = shownAsPercentage(measure) ? `${formatNumber(Number(thresholdText(rule, measure)))}%` : formatNumber(rule.value);
+	return `${operatorWords[rule.operator] || rule.operator.replaceAll("_", " ")} ${threshold}`;
+}
+
+// valueFilterText is the pivot's value filter in words, "Var % less than
+// -10%", or "" without one.
+export function valueFilterText(pivot, columns, formatNumber) {
+	const rule = pivot?.rowRule;
+	const measure = pivot?.measures?.[rule?.measureIndex];
+	if (!rule?.operator || !measure) return "";
+	return `${shownMeasureLabel(measure, pivot.measures, columns)} ${valueFilterWords(pivot, formatNumber)}`;
 }
 
 const labelOf = dimensionLabel;
