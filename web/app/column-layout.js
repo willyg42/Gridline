@@ -195,6 +195,22 @@ export function snappedScrollLeft(columns, scrollLeft, maxScroll = Infinity, mod
 	return scrollLeft;
 }
 
+// rightEndSnap is where a grid scrolled all the way right comes to rest with
+// frozen columns: at the start of the column cut at the frozen edge, so it is
+// whole, when the free space past the last column (spareRight) leaves the
+// last column whole there too; otherwise where it is.
+export function rightEndSnap(columns, scrollLeft, spareRight) {
+	if (!(columns || []).some((column) => column.pinned)) return scrollLeft;
+	let start = 0;
+	for (const column of columns) {
+		if (column.pinned) continue;
+		const end = start + (Number(column.width) || 0);
+		if (scrollLeft < end) return scrollLeft > start && scrollLeft - start <= spareRight ? start : scrollLeft;
+		start = end;
+	}
+	return scrollLeft;
+}
+
 // hiddenRuns finds, for each shown column, the hidden columns just before it in
 // the layout's order, and the hidden columns after the last shown one, so the
 // header can mark where columns were hidden.

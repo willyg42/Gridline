@@ -459,6 +459,7 @@ tags.
 
 ### Fixed
 
+- With a column frozen, a grid scrolled all the way right comes to rest on whole columns when there is room: the column beside the frozen one no longer shows only its last letters.
 - A scheduled pivot's run lists its value columns as the file heads them, so a compared table's value (Target sales) and a value shown against it (Var %) are in its Columns line.
 - Clicking the ranked value's heading on a Top 10 pivot (or Sort smallest to largest) puts the same 10 rows in the other order, at once, rather than asking for a Bottom 10 under a chart still titled Top 10; rows sorted by label no longer show a second arrow on the value.
 - A scheduled export of a view records the rows it wrote again: its card, Runs list and Query history said 0 rows (the email said 78), and a pack of a view and a pivot was counted short.
