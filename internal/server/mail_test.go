@@ -436,6 +436,11 @@ func TestAPackMessageCountsRowsSheetBySheet(t *testing.T) {
 	if got != want {
 		t.Fatalf("pack summary:\n%s\nwant:\n%s", got, want)
 	}
+	laid := &model.SliceExportStream{Rows: [][]any{{"East", 1.0}, {"West", 2.0}, {totalCell{"Grand total"}, totalCell{3.0}}}}
+	pivot := runSummary(scheduleRun{Outcome: "Written", Rows: 3, Headlines: []sheetHeadline{{laid: laid}}}, "DEMO.PUBLIC.SALES", "Demo")
+	if pivot != "Written: 2 rows and a total line from DEMO.PUBLIC.SALES, on Demo.\n" {
+		t.Fatalf("a pivot's total line is counted apart: %q", pivot)
+	}
 	one := runSummary(scheduleRun{Outcome: "Written", Rows: 1}, "DEMO.PUBLIC.SALES_TARGETS", "Demo")
 	if one != "Written: 1 row from DEMO.PUBLIC.SALES_TARGETS, on Demo.\n" {
 		t.Fatalf("one file: %q", one)
