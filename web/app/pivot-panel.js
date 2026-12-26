@@ -2,7 +2,7 @@
 // and loading, applying and clearing a pivot. The rules are in pivot-draft.js
 // and the grid that shows the result is in pivot-grid.js; this file reads and
 // writes the live state and the DOM.
-import { keepLargestRows } from "./pivot-grid.js";
+import { keepLargestRows, pivotPendingText } from "./pivot-grid.js";
 import { api, measureIdentity, measureKeysFor, resolveMeasures } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
@@ -1121,7 +1121,10 @@ async function pivotLeavingOutPartials(request, signal) {
 const readRows = new Map();
 const rowsKeyOf = (request) => JSON.stringify({ search: request.search || "", searchColumns: request.searchColumns || [], filters: request.filters || [] });
 
-export async function loadPivot() {
+// `automatic` is a build nobody asked for here: a page read again, or a sheet
+// shown again. With automatic updates off (a large table), a change to the rows
+// it reads waits for Update, as a pivot in other spreadsheets waits for Refresh.
+export async function loadPivot({ automatic = false } = {}) {
 	let cancelled = false;
 	if (!pivotActive() || !state.source) {
 		state.pivotResult = null;
@@ -1133,6 +1136,13 @@ export async function loadPivot() {
 	// was agreed to for this tab, but it is said, as an Update says it.
 	const sheet = state.activeWorksheetId;
 	const rowsKey = rowsKeyOf(pivotRequest());
+	if (automatic && readRows.has(sheet) && readRows.get(sheet) !== rowsKey && !liveUpdateEnabled()) {
+		state.pivotResult = null;
+		state.pivotStatus = "outdated";
+		if (state.page) actions.render();
+		announce(pivotPendingText("outdated").text);
+		return cancelled;
+	}
 	if (readRows.has(sheet) && readRows.get(sheet) !== rowsKey && agreedLargeScan("Building a pivot")) {
 		actions.showToast("The rows changed (search or filters): updating the pivot over the whole table in Snowflake, as agreed for this tab");
 	}
