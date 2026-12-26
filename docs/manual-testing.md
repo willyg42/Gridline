@@ -1578,3 +1578,13 @@ the owner and should be run on every release.
 
 1. On the demo, pivot Region with Sum of Net sales, Top 3, *Show the rest as Other*: the last row reads *Other (3 items)*, and its tooltip *The 3 rows the Top or value filter leaves out*.
 2. Rank a field within each parent (City within Region): no Other row is offered, as before.
+## A chart's spoken summary
+
+1. On the demo's Worksheet 1, Tab to the chart with a screen reader: it reads the chart's title, then *Total: highest May 2026 …, lowest Feb 2026 …; from Nov 2025 to Sep 2026 it rises … Partial periods are left out*, then how to move between its marks.
+2. A chart of regions (not dates) names the highest and lowest region and no change over time.
+## Monthly targets spread over weeks
+
+1. On the demo, pivot Region → Business date (Week) with Sum of Net sales, then Compare with SALES_TARGETS and tick Target sales: every week has a target, a week inside November shows 7/30 of November's, and the banner reads *its months are shared out over each week by days*.
+2. A week across two months (Mon 27 Oct 2025) takes 5/31 of October's and 2/30 of November's.
+3. Export the pivot as Excel: the file's weeks carry the same targets, and its record says *each month shared out over its days*.
+4. Group the date by month again: the targets match month for month, as before.
