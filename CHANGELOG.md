@@ -447,6 +447,7 @@ tags.
 
 ### Fixed
 
+- An Excel file of a pivot works out a value shown as a difference or % difference from the previous row (week over week) down its rows, as on screen, instead of writing the values again; its email summary and chart read the change too.
 - Two pivot values with the same default name are numbered (*Sum of Net sales2*), on screen and in files.
 - A second schedule cannot take an existing schedule's name, so Schedule clicked twice makes one.
 - An unavailable toolbar button's tooltip keeps its own name above the reason, so each still says what it does.

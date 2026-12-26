@@ -279,6 +279,23 @@ var PreviousColumnKinds = map[string]string{
 	"percentDiffFromPreviousColumn": "percentDiffFromValue",
 }
 
+// PreviousRowKinds are the ways of showing a value against the same value
+// in the row before it, along the innermost row field (this week against
+// last). A file laid out as shown works them out down its rows, in the
+// order shown; one line per cell writes them as plain values.
+var PreviousRowKinds = map[string]string{
+	"diffFromPreviousRow":        "diffFromValue",
+	"percentDiffFromPreviousRow": "percentDiffFromValue",
+}
+
+// IsPreviousKind says a value is shown against itself a column or a row
+// before.
+func IsPreviousKind(kind string) bool {
+	_, column := PreviousColumnKinds[kind]
+	_, row := PreviousRowKinds[kind]
+	return column || row
+}
+
 // ShareKinds are the ways of showing a value as a share of a total: of the
 // grand total, of its row's total or of its column's total. A file laid out
 // as the pivot is shown works them out from its totals. Any other file
@@ -299,6 +316,9 @@ func IsShareOrLeftOut(kind string) bool {
 // shown against the previous column is worked out as against another value.
 func BaseKind(kind string) string {
 	if base, ok := PreviousColumnKinds[kind]; ok {
+		return base
+	}
+	if base, ok := PreviousRowKinds[kind]; ok {
 		return base
 	}
 	return kind
@@ -399,7 +419,7 @@ func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error
 			value.CompareTo = 0
 			continue
 		}
-		_, previous := PreviousColumnKinds[value.Kind]
+		previous := IsPreviousKind(value.Kind)
 		if _, ok := ExportedShowAsKinds[value.Kind]; !ok && !previous && !IsShareOrLeftOut(value.Kind) {
 			return fmt.Errorf("an export cannot show a value as %q", value.Kind)
 		}

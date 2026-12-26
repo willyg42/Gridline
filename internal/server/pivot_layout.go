@@ -88,7 +88,7 @@ func (app application) openExportStream(ctx context.Context, provider any, ticke
 	}
 	notes = append(notes, [2]string{"Layout", fmt.Sprintf("One line per cell: the pivot has more than %d cells to lay out", maximumLaidOutCells)})
 	if plain {
-		notes = append(notes, [2]string{"Values", "A value shown against the previous column is written as its values: one line per cell has no column before it"})
+		notes = append(notes, [2]string{"Values", "A value shown against the previous column or row is written as its values: one line per cell has no column or row before it"})
 	}
 	if left {
 		notes = append(notes, [2]string{"Values", "A value shown as a share of a total is left out: one line per cell has no totals to divide by"})
@@ -218,7 +218,7 @@ func plainPreviousColumns(values []model.PivotExportValue) ([]model.PivotExportV
 	out := slices.Clone(values)
 	plain := false
 	for index := range out {
-		if _, ok := model.PreviousColumnKinds[out[index].Kind]; !ok {
+		if !model.IsPreviousKind(out[index].Kind) {
 			continue
 		}
 		plain = true
@@ -226,7 +226,11 @@ func plainPreviousColumns(values []model.PivotExportValue) ([]model.PivotExportV
 		if cut := strings.LastIndex(name, " ("); cut > 0 {
 			name = name[:cut]
 		}
-		out[index].Name = truncateRunes(name+" (values, not compared with the previous column)", 80)
+		before := "column"
+		if _, row := model.PreviousRowKinds[out[index].Kind]; row {
+			before = "row"
+		}
+		out[index].Name = truncateRunes(name+" (values, not compared with the previous "+before+")", 80)
 		out[index].Kind, out[index].CompareTo, out[index].Flag, out[index].Code = "", 0, nil, ""
 	}
 	return out, plain
@@ -1527,6 +1531,9 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			}
 		}
 	}
+	previousRowCells(ticket.PivotOptions.Values, root, byColumns, byRow, rowCount, values, hasColumns, columnTuples, func(labels []any) bool {
+		return rowCount > 0 && len(labels) >= rowCount && partial(labels[rowCount-1], rowFields[rowCount-1])
+	})
 	if shares {
 		shareCells(ticket.PivotOptions.Values, byColumns, byRow, rowCount, hasColumns)
 	}
@@ -1930,4 +1937,109 @@ func periodLabel(label any, field string) string {
 		return day.Format("2006-01-02")
 	}
 	return text
+}
+
+// previousRowCells works out, in place, a value shown against the row
+// before it (this week against last), as the pivot shows it: down the
+// innermost row field within each group, in the order shown, blank in a
+// group's first row, and in subtotals and the grand total, which have no
+// row before them along that field. A row of a partial period is not marked
+// F or U. It works on every column's cells and on the total column's.
+func previousRowCells(values []model.PivotExportValue, root *rowGroup, byColumns, byRow map[int]map[cellsKey][]any, rowCount, width int, hasColumns bool, columnTuples [][]any, partial func(labels []any) bool) {
+	type previousValue struct {
+		at, flag int
+		kind     string
+		mark     *model.PivotExportFlag
+	}
+	var previous []previousValue
+	at := 0
+	for _, value := range values {
+		entry := previousValue{at: at, flag: -1, kind: value.Kind, mark: value.Flag}
+		at++
+		if value.Flag != nil && value.Kind != "" {
+			entry.flag = at
+			at++
+		}
+		if _, ok := model.PreviousRowKinds[value.Kind]; ok && entry.at < width {
+			previous = append(previous, entry)
+		}
+	}
+	if len(previous) == 0 || rowCount == 0 || root == nil {
+		return
+	}
+	columnKeys := []string{""}
+	if hasColumns {
+		columnKeys = columnKeys[:0]
+		for _, tuple := range columnTuples {
+			columnKeys = append(columnKeys, labelKey(tuple))
+		}
+	}
+	// Each group's innermost rows, in the order written.
+	var groups [][]*rowGroup
+	var collect func(group *rowGroup, depth int)
+	collect = func(group *rowGroup, depth int) {
+		if depth+1 == rowCount {
+			groups = append(groups, group.children)
+			return
+		}
+		for _, child := range group.children {
+			collect(child, depth+1)
+		}
+	}
+	collect(root, 0)
+	compare := func(cells map[cellsKey][]any, siblings []*rowGroup, column string) {
+		raw := make([][]any, len(siblings))
+		for index, sibling := range siblings {
+			if line := cells[cellsKey{labelKey(sibling.labels[:rowCount]), column}]; line != nil {
+				raw[index] = append([]any(nil), line...)
+			}
+		}
+		for index, sibling := range siblings {
+			line := cells[cellsKey{labelKey(sibling.labels[:rowCount]), column}]
+			if line == nil {
+				continue
+			}
+			for _, value := range previous {
+				var shown any
+				mark := ""
+				if index > 0 && raw[index-1] != nil {
+					number, numberOK := numericValue(raw[index][value.at])
+					base, baseOK := numericValue(raw[index-1][value.at])
+					shown = model.ShownValue(value.kind, number, base, numberOK, baseOK)
+					if value.mark != nil && numberOK && baseOK && !partial(sibling.labels) && !partial(siblings[index-1].labels) {
+						mark = value.mark.Mark(value.kind, number, base)
+					}
+				}
+				line[value.at] = shown
+				if value.flag >= 0 && value.flag < len(line) {
+					line[value.flag] = mark
+				}
+			}
+		}
+	}
+	for _, siblings := range groups {
+		for _, column := range columnKeys {
+			compare(byColumns[rowCount], siblings, column)
+		}
+		if hasColumns {
+			compare(byRow[rowCount], siblings, "")
+		}
+	}
+	// Subtotals and the grand total have no row before them along the field.
+	blank := func(cells map[cellsKey][]any) {
+		for _, line := range cells {
+			for _, value := range previous {
+				if value.at < len(line) {
+					line[value.at] = nil
+				}
+				if value.flag >= 0 && value.flag < len(line) {
+					line[value.flag] = ""
+				}
+			}
+		}
+	}
+	for depth := 0; depth < rowCount; depth++ {
+		blank(byColumns[depth])
+		blank(byRow[depth])
+	}
 }
