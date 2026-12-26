@@ -297,7 +297,8 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	// A partial period (a month with only some of its days) compared with
 	// anything, a whole month's target or last year's month, is shown but not
 	// marked, as in an exported file.
-	const unmarked = Boolean(context.partial);
+	// So is a whole month against a partial one before it (Nov after Oct 1–27).
+	const unmarked = Boolean(context.partial) || (!fromRow && !choice.needsValue && Boolean(context.previousPartial));
 	const marked = varianceText(cell.textContent, result, { bracketed, unmarked });
 	const { favourable, roundsToZero, onTarget } = marked;
 	cell.textContent = marked.text;
@@ -310,9 +311,12 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	};
 	const verdict = result.onPlan ? `On plan (within ±${choice.tolerance}%)` : onTarget ? "On target" : unmarked ? "A partial period, not marked favourable or unfavourable" : favourable === null ? "No change" : favourable ? "Favourable" : "Unfavourable";
 	if (result.onPlan) cell.classList.add("variance-on-plan");
+	// A change over a partial period (Oct 1–27 against all of September) is
+	// shown muted, so a drop that is only the missing days is not read as news.
+	if (unmarked) cell.classList.add("pivot-partial-change");
 	// The highlight is not the F or U mark: a cell under it says so.
 	const highlight = choice.flagAbove === null || roundsToZero ? "" : result.flagged ? `, at or over the ${choice.flagAbove}% highlight` : `, under the ${choice.flagAbove}% highlight`;
-	cell.title = `${verdict}${highlight}: ${shown(value)} compared with ${shown(base)}`;
+	cell.title = `${verdict}${highlight}: ${shown(value)} compared with ${shown(base)}${unmarked ? ". A partial period has only some of its days, so its change is not a like-for-like comparison" : ""}`;
 }
 
 // drillThroughPivot opens the rows behind a pivot cell (a path of row and column values) in a new worksheet.
@@ -766,7 +770,7 @@ export function renderPivotGrid() {
 				const cell = document.createElement("td");
 				cell.className = partialColumns.get(column.key)?.length ? "pivot-value pivot-partial" : "pivot-value";
 				let timeResult;
-				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { rank: () => matrix.shownValue(measure, node.key, column.key), source, previous, partial: Boolean(partialColumns.get(column.key)?.length) || rowPartial, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, column, key)) : undefined });
+				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { rank: () => matrix.shownValue(measure, node.key, column.key), source, previous, partial: Boolean(partialColumns.get(column.key)?.length) || rowPartial, previousPartial: columnIndex > 0 && Boolean(partialColumns.get(valueColumns[columnIndex - 1]?.key)?.length), previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, column, key)) : undefined });
 				// Colour rules cover the body, not subtotals or totals, as in other spreadsheets.
 				if (showValues && node.leaf) cell.dataset.ruleColumn = pivotRuleKey(key, measure);
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
@@ -777,7 +781,8 @@ export function renderPivotGrid() {
 				cell.valueKey = pivotRuleKey(key, measure);
 				if (source && node.leaf) {
 					cell.dataset.drill = "";
-					cell.title = "Double-click to show underlying rows";
+					// A change cell keeps what it compares, with how to drill under it.
+					cell.title = cell.title ? `${cell.title}\nDouble-click to show underlying rows` : "Double-click to show underlying rows";
 					cell.addEventListener("dblclick", () => drillThroughPivot([...node.path, ...column.path]));
 				}
 				if (showValues) markDrawnPartial(cell, drawnFrom(measure, timeResult, before, valueColumns[columnIndex - 1]), spans);

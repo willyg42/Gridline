@@ -1152,6 +1152,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-partial-tag { flex: 0 0 auto; margin-left: var(--space-1); padding: 0 var(--space-1); border: 1px solid var(--grey-85); border-radius: 4px; color: var(--text-muted); font-size: 11px; font-weight: 500; font-style: normal; line-height: 14px; vertical-align: middle; }
 .pivot-partial-tag::after { content: "partial"; }
 .data-grid :is(tr.pivot-partial-row td.pivot-value, td.pivot-value.pivot-partial) { font-style: italic; }
+/* A change over a partial period is muted: not a like-for-like comparison. */
+.data-grid td.pivot-value.pivot-partial-change { color: var(--text-muted); }
 /* A value worked out from a partial period (a change from it, an average over it). */
 .data-grid td.pivot-value.pivot-partial-drawn { text-decoration: underline dotted var(--grey-76); text-underline-offset: 3px; }
 .pivot-label .pivot-drill { margin-left: auto; opacity: 0; background: transparent; color: var(--blue-text); font-size: 12px; }
