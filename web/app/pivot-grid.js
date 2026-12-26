@@ -27,6 +27,7 @@ export function sortPivotRows(measureIndex) {
 	const rowRule = nextHeaderRule(state.pivot.rowRule, measureIndex);
 	const here = reorderHere(rowRule);
 	state.pivot = { ...rest, rowRule };
+	sortsInDraft();
 	actions.persistWorkbook();
 	if (here) {
 		actions.render();
@@ -34,6 +35,19 @@ export function sortPivotRows(measureIndex) {
 	}
 	state.pivotResult = null;
 	actions.loadPivot();
+}
+
+// sortsInDraft copies the sort just made on the grid (a heading, a value's
+// menu) into the Pivot panel's draft when the panel is open, so its Update
+// keeps the order rather than putting back the one it opened with.
+function sortsInDraft() {
+	const draft = state.pivotDraft;
+	if (!draft) return;
+	for (const key of ["labelSort", "columnSort"]) {
+		if (state.pivot[key] === undefined) delete draft[key];
+		else draft[key] = structuredClone(state.pivot[key]);
+	}
+	draft.rowRule = state.pivot.rowRule ? structuredClone(state.pivot.rowRule) : null;
 }
 
 // sortPivotRowsBy puts the rows in order of one value, largest ("desc") or
@@ -51,6 +65,7 @@ export function sortPivotRowsBy(measureIndex, direction, column = null) {
 	const rowRule = { measureIndex, direction, limit: rule?.limit || 0, operator: rule?.operator || "", value: rule?.value || 0, ...(rule?.field ? { field: rule.field } : {}) };
 	const here = reorderHere(rowRule);
 	state.pivot = { ...rest, ...byColumn, rowRule };
+	sortsInDraft();
 	actions.persistWorkbook();
 	if (here) {
 		actions.render();
@@ -92,6 +107,7 @@ export function sortPivotLabelsTo(direction) {
 	const kept = keepsRows(state.pivot.rowRule);
 	const hadRule = Boolean(state.pivot.rowRule) && !kept;
 	state.pivot = { ...rest, rowRule: kept ? state.pivot.rowRule : null, labelSort: direction };
+	sortsInDraft();
 	actions.persistWorkbook();
 	if (hadRule) {
 		state.pivotResult = null;
@@ -108,6 +124,7 @@ export function sortPivotLabels() {
 	const kept = keepsRows(state.pivot.rowRule);
 	const hadRule = Boolean(state.pivot.rowRule) && !kept;
 	state.pivot = { ...rest, rowRule: kept ? state.pivot.rowRule : null, ...(next ? { labelSort: next } : {}) };
+	sortsInDraft();
 	actions.persistWorkbook();
 	if (hadRule) {
 		state.pivotResult = null;

@@ -266,7 +266,10 @@ export function chartFileNote({ format, chart, drawn }) {
 	const kind = chartKinds[chart.type] || "chart";
 	const named = chart.title ? `Its ${kind}, ${chart.title},` : `Its ${kind}`;
 	if (format !== "xlsx") return drawn ? `Its ${kind} is drawn only in an Excel file.` : "";
-	return drawn ? `${named} is drawn on a sheet of its own.` : `Its ${kind} is not drawn in the file; bar, line, pie and donut charts are.`;
+	if (!drawn) return `Its ${kind} is not drawn in the file; bar, line, pie and donut charts are.`;
+	// The file's chart reads the sheet's cells, with its rows along the axis.
+	const switched = chart.switched ? " It puts the pivot's rows along the axis: rows and columns are switched only on screen." : "";
+	return `${named} is drawn on a sheet of its own.${switched}`;
 }
 
 // columnsNote names the columns a scheduled view writes and the hidden ones

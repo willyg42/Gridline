@@ -609,6 +609,7 @@ function renderPivotPanel() {
 		field.addEventListener("dragstart", () => { state.pivotDraggedField = pickedKey(); });
 		const name = document.createElement("span");
 		name.textContent = column.label;
+		name.title = column.label;
 		const rowButton = document.createElement("button");
 		rowButton.type = "button";
 		rowButton.textContent = "Row";
@@ -1376,7 +1377,7 @@ export function registerPivotEvents() {
 		else state.pivotDraft.leafLimit = limit;
 		draftChanged();
 	});
-	elements.applyPivot.addEventListener("click", () => applyPivot());
+	elements.applyPivot.addEventListener("click", () => applyPivot({ keepOpen: true }));
 	elements.discardPivot?.addEventListener("click", () => {
 		clearTimeout(liveTimer);
 		state.pivotPendingDraft = null;

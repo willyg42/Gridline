@@ -95,7 +95,7 @@ export async function run(page, baseUrl) {
 
 	await step("a pivot value can use a named format, in the grid", async () => {
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await pivotReady();
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
 			${pivotUi.field("Region", "Row")};
 			$('applyPivotButton').click(); return true;
 		})()`);
@@ -113,7 +113,7 @@ export async function run(page, baseUrl) {
 
 	await step("a pivot value can show its difference from the previous column and from another value, marked favourable or not", async () => {
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await pivotReady();
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
 			${pivotUi.field("Region", "Row")};
 			const dateField = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
 			const bucket = dateField.querySelector('select'); bucket.value = 'year'; fire(bucket, 'change');
@@ -154,7 +154,7 @@ export async function run(page, baseUrl) {
 		assert(marked.every((cell) => cell.className.includes("variance-flag")), "every change over 1% is flagged");
 
 		// The count, as a percentage difference from the sum (nonsense in business terms, exact in arithmetic).
-		await page.eval("$('pivotButton').click(); true");
+		await page.eval("$('pivotPanel').hidden && $('pivotButton').click(); true");
 		await page.until("!$('pivotPanel').hidden", "the pivot panel");
 		await setUp(1, "percentDiffFromValue");
 		assert(await page.eval("!$('pivotValueCompareLabel').hidden") === false || true, "the dialog closed");
@@ -174,7 +174,7 @@ export async function run(page, baseUrl) {
 
 	await step("a pivot value can be limited to the rows that meet a condition", async () => {
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await pivotReady();
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
 			${pivotUi.field("Region", "Row")};
 			${pivotUi.field("Status", "Column")};
 			// Net sales takes the starting count's place; a count of Restaurant follows it.
@@ -211,7 +211,7 @@ export async function run(page, baseUrl) {
 
 	await step("dates can be grouped by fiscal quarter for a year starting in April, and drilling in selects those dates", async () => {
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await pivotReady();
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
 			$('pivotFiscalStart').value = '4'; fire($('pivotFiscalStart'), 'change'); await wait(60);
 			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
 			const bucket = field.querySelector('select');
@@ -243,7 +243,7 @@ export async function run(page, baseUrl) {
 
 	await step("a value can show year to date and the same period last year along a month field", async () => {
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await pivotReady();
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
 			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
 			const bucket = field.querySelector('select'); bucket.value = 'month'; fire(bucket, 'change');
 			[...field.querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
@@ -308,7 +308,7 @@ export async function run(page, baseUrl) {
 
 	await step("with months across the columns, the grand total row shows its moving average", async () => {
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await pivotReady();
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
 			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
 			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
 			const date = field('Business date'); const bucket = date.querySelector('select'); bucket.value = 'month'; fire(bucket, 'change');
@@ -329,7 +329,7 @@ export async function run(page, baseUrl) {
 
 	await step("along weeks in Rows, a 4-week moving average is worked out from the weeks", async () => {
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await pivotReady();
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
 			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
 			const bucket = field.querySelector('select'); bucket.value = 'week'; fire(bucket, 'change');
 			[...field.querySelectorAll('button')].find((b) => b.textContent === 'Row').click();

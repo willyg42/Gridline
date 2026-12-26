@@ -172,7 +172,7 @@ export async function run(page, baseUrl) {
 		const seen = await page.eval(`(async () => {
 			const escape = (target) => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 			// From a data sheet the panel opens on a new pivot worksheet once its rows load.
-			$('pivotButton').click(); await pivotReady(); await wait(50);
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); await wait(50);
 			$('pivotFieldSearch').focus(); escape($('pivotFieldSearch')); await wait(50);
 			const pivot = { closed: $('pivotPanel').hidden, focus: document.activeElement.id };
 			$('runHistoryButton').click(); await wait(200);

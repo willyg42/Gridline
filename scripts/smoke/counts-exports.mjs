@@ -111,7 +111,7 @@ export async function run(page, baseUrl) {
 	await step("exports every cell of a pivot, beyond the cells the grid shows", async () => {
 		// Business date by day × Status: 365 days and 3 statuses make 1,095 cells, more than the grid's 500.
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await pivotReady();
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
 			const axis = (name, button) => [...[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name).querySelectorAll('button')].find((b) => b.textContent === button).click();
 			axis('Business date', 'Row'); await wait(50); axis('Status', 'Column'); await wait(50);
 			const bucket = $('pivotRows').querySelector('.pivot-bucket'); bucket.value = ''; fire(bucket, 'change');
@@ -234,7 +234,7 @@ export async function run(page, baseUrl) {
 
 		// With a pivot the export is the pivot grid as shown, with the column labels.
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await pivotReady();
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
 			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Region');
 			[...field.querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
 			await wait(100); $('applyPivotButton').click(); return true;
