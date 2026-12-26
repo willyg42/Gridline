@@ -451,6 +451,7 @@ tags.
 
 ### Fixed
 
+- A pivot's value filter on a value shown as a percentage reads as typed in its summary (*less than -2%*, not *less than -0.02*), and its words match the Value filter list (*at least 100*).
 - A scheduled pivot's email counts its total lines apart (*Written: 86 rows and a total line*), so the number matches the rows the pivot shows.
 - In a pivot, **Home** and **End** go to the first and last cell of the row, and **Ctrl+Home** and **Ctrl+End** to the pivot's first and last cell (with **Shift** to select), instead of leaving the selection where it was.
 - The **No rows match** card goes while a new search or filter is read, instead of naming the previous search until the new rows arrive.
