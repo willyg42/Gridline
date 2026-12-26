@@ -357,6 +357,23 @@ test("resetting the paging forgets the results and loads the first page again", 
 	assert.equal(state.page.rows.length, 3);
 });
 
+test("a sort keeps the grid scrolled across, so the sorted column stays in view", async () => {
+	setUp();
+	serve({ "": makePage(1, 3) });
+	state.page = makePage(1, 3);
+	state.pageRowNumbers = [1, 2, 3];
+	// The whole column picked from its header, as its menu does before Sort.
+	state.selection = { mode: "columns", anchorRow: 2, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+	elements.grid.scrollLeft = 300;
+	load.resetPaging("Sorting…");
+	await settle();
+	assert.equal(elements.grid.scrollLeft, 300);
+	// A fresh read of the table, with no cell to keep, starts at column A.
+	elements.grid.scrollLeft = 300;
+	await load.loadPage("", { pageIndex: 1, force: true });
+	assert.equal(elements.grid.scrollLeft, 0);
+});
+
 test("resetting without clearing keeps the page cache", () => {
 	setUp();
 	serve({ "": makePage(1, 3) });

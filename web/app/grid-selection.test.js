@@ -338,6 +338,29 @@ test("scrolling left to a column that is off the left edge", () => {
 	assert.equal(elements.grid.scrollLeft, 100);
 });
 
+test("a heading picked at the grid's edge, past a frozen column, comes wholly into view", () => {
+	const calls = setUp();
+	fakeGrid();
+	state.page.columns = [
+		{ key: "net", type: "number", width: 100, pinned: true },
+		{ key: "name", type: "text", width: 100 },
+		{ key: "pct", type: "percent", width: 100 },
+	];
+	// The third column is drawn but cut by the right edge.
+	state.virtualColumnWindow = { renderedIndices: [0, 1, 2] };
+	elements.grid.clientWidth = 330;
+	elements.grid.scrollLeft = 0;
+	sel.selectColumn(2);
+	assert.equal(elements.grid.scrollLeft, 0, "selecting alone leaves the view, so a drag across headings does not move");
+	assert.equal(sel.revealFocusColumn(), true);
+	assert.ok(elements.grid.scrollLeft > 0, "scrolled across to show the whole column");
+	assert.equal(calls.filter((call) => call[0] === "renderVirtualRows").length, 1);
+	// Already in view: nothing moves.
+	calls.length = 0;
+	assert.equal(sel.revealFocusColumn(), false);
+	assert.equal(calls.filter((call) => call[0] === "renderVirtualRows").length, 0);
+});
+
 test("a text column that holds digits is not summed", () => {
 	setUp();
 	state.page.rows[0].name = "5";

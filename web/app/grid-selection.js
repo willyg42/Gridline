@@ -144,6 +144,14 @@ export function refuseSeparateCells(command) {
 	return true;
 }
 
+// revealFocusColumn scrolls across, and only across, until the active
+// column is wholly in view past any frozen columns: a heading pressed or
+// right-clicked at the grid's edge comes into view as a spreadsheet's does.
+export function revealFocusColumn() {
+	if (!state.page?.columns?.length) return false;
+	return scrollColumnIntoView(clampColumn(state.selection.focusColumn));
+}
+
 function scrollColumnIntoView(columnIndex) {
 	const column = state.page.columns[columnIndex];
 	if (!column || column.pinned) return false;

@@ -95,15 +95,18 @@ export async function loadPage(cursor = "", options = {}) {
 		loadSourceInfo();
 	}
 	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
+	// A sort or filter keeps the active cell, so the view stays across as it
+	// was, as a spreadsheet's does: the column just sorted stays in sight.
+	const keptScrollLeft = options.keepCell ? elements.grid.scrollLeft : 0;
 	actions.render();
 	if (options.scrollPosition === "end") {
 		elements.grid.scrollTop = Math.max(0, elements.grid.scrollHeight - elements.grid.clientHeight - 2);
 	} else {
 		elements.grid.scrollTop = 1;
 	}
-	// The selection went back to A1, so column A is brought into view with it,
-	// unless the caller lands on a column of its own (below).
-	if (!Number.isInteger(options.focusColumn)) elements.grid.scrollLeft = 0;
+	// Otherwise the selection went back to A1, so column A is brought into view
+	// with it, unless the caller lands on a column of its own (below).
+	if (!Number.isInteger(options.focusColumn)) elements.grid.scrollLeft = keptScrollLeft;
 	state.lastGridScrollTop = elements.grid.scrollTop;
 	renderVirtualRows(true);
 	updateVisiblePageFromViewport();

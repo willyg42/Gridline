@@ -290,6 +290,8 @@ test("a deep sorted jump says Snowflake is sorting, and Cancel stops it without 
 
 test("a range that runs past the fetched page loads the following pages", async () => {
 	setUp();
+	// A one-row view, so no page beyond the range is read for scrolling room.
+	elements.grid.clientHeight = 43;
 	serve({ atRow: makePage(9, 4, { next: "c4", current: "c3" }), pages: { c4: makePage(13, 4, { next: "c5" }) } });
 	assert.equal(await nav.goToReference("A10:A14"), true);
 	assert.equal(state.pageSegments.length, 2);
@@ -604,6 +606,25 @@ test("a jump replaced by another leaves the newer one's loading status alone", a
 	waiting[1](makePage(13, 4, { current: "c4" }));
 	assert.equal(await second, true);
 	assert.equal(elements.grid.attributes["aria-busy"], "false");
+});
+
+test("a deep jump to a page's last row reads the next page, so the row is not left at the edge", async () => {
+	setUp();
+	// A seven-row view (300 px of 43 px rows) and the row last on its page.
+	serve({ atRow: makePage(9, 4, { next: "c4", current: "c3" }), pages: { c4: makePage(13, 4, { next: "c5" }) } });
+	assert.equal(await nav.goToReference("A12"), true);
+	assert.deepEqual(requests.map((request) => request.cursor ?? `row${request.row}`), ["row12", "c4"]);
+	assert.deepEqual(state.pageRowNumbers, [9, 10, 11, 12, 13, 14, 15, 16]);
+	assert.equal(state.pageRowNumbers[state.selection.focusRow], 12);
+});
+
+test("a deep jump to a page's first row reads the page before it", async () => {
+	setUp();
+	serve({ atRow: makePage(9, 4, { current: "c3", previous: "c2" }), pages: { c2: makePage(5, 4, { next: "c3" }) } });
+	assert.equal(await nav.goToReference("A9"), true);
+	assert.deepEqual(requests.map((request) => request.cursor ?? `row${request.row}`), ["row9", "c2"]);
+	assert.equal(state.pageRowNumbers[0], 5);
+	assert.equal(state.pageRowNumbers[state.selection.focusRow], 9);
 });
 
 test("a jump can put its row at the top of the view", async () => {

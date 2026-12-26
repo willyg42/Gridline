@@ -10,7 +10,7 @@ import { cellsText, number } from "./format.js";
 import { dismissToast, showToast } from "./toast.js";
 import { clearSelectionOverlays, commitFormulaToSelection, focusFormulaBar, redoEdit, startTypingInCell, undoEdit } from "./cell-edits.js";
 import {
-	clampColumn, clampRow, extendCellSelection, refuseSeparateCells, selectedCellCount, renderSelection, selectAllCells, selectCell, selectColumn, selectRow, selectionBounds,
+	clampColumn, clampRow, extendCellSelection, refuseSeparateCells, revealFocusColumn, selectedCellCount, renderSelection, selectAllCells, selectCell, selectColumn, selectRow, selectionBounds,
 } from "./grid-selection.js";
 import { spanSelection } from "./selection.js";
 import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste, selectionClipboardPayload, selectionTSV } from "./clipboard-actions.js";
@@ -564,6 +564,9 @@ export function onBodyDoubleClick(event) {
 
 export function onDocumentMouseUp() {
 	state.draggingSelection = false;
+	// Headings pressed or dragged across: the active column comes into view
+	// once the button is let go, so nothing moves under the pointer mid-drag.
+	if (state.draggingColumns) revealFocusColumn();
 	state.draggingColumns = false;
 	if (!state.fillDrag) return;
 	const plan = state.fillDrag.plan;

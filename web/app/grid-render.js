@@ -28,7 +28,7 @@ import { formatForCell, formulaForCell, getCellValue, hiddenColumnReason, stored
 import { noteMeta, noteOverdue, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
-import { renderSelection, selectAllCells, selectColumn } from "./grid-selection.js";
+import { renderSelection, revealFocusColumn, selectAllCells, selectColumn } from "./grid-selection.js";
 import { conditionalPainter } from "./conditional-format.js";
 import { labelGridRoles } from "./grid-a11y.js";
 import { firstReferencedCell, firstReferencedRangeStart, isMoneyFormat, isRatio, inheritedNumberFormat, inheritedPivotFormat, inheritedSheetColumnFormat } from "./formula-format.js";
@@ -340,6 +340,7 @@ function buildHeader(window) {
 		event.preventDefault();
 		event.stopPropagation();
 		selectColumn(columnIndex, event.shiftKey);
+		revealFocusColumn();
 	});
 	const label = document.createElement("span");
 	label.className = "column-label";
