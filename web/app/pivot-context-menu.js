@@ -11,7 +11,7 @@ import { sortPivotLabelsTo, sortPivotRowsBy } from "./pivot-grid.js";
 import { openPivotSettings, openPivotValueSettings } from "./pivot-panel.js";
 import { openConditionalFormatPanel } from "./conditional-format.js";
 import { openNoteEditor } from "./cell-notes.js";
-import { activeColumnSort } from "./pivot-draft.js";
+import { activeColumnSort, shownOrder } from "./pivot-draft.js";
 
 // pivotCellMenu is what the menu offers for a cell: kind is "value", "label"
 // or "other"; measure is the value's index (or -1), drill whether the cell
@@ -93,8 +93,8 @@ function headingMenu(heading, event) {
 			{ id: "label-desc", label: "Sort Z to A", disabled: state.pivot.labelSort === "desc", reason: "The rows are in this order" },
 		]
 		: [
-			{ id: "sort-desc", label: "Sort largest to smallest", disabled: byTotal && rule.measureIndex === measure && rule.direction === "desc", reason: "The rows are in this order" },
-			{ id: "sort-asc", label: "Sort smallest to largest", disabled: byTotal && rule.measureIndex === measure && rule.direction === "asc", reason: "The rows are in this order" },
+			{ id: "sort-desc", label: "Sort largest to smallest", disabled: byTotal && rule.measureIndex === measure && shownOrder(rule) === "desc", reason: "The rows are in this order" },
+			{ id: "sort-asc", label: "Sort smallest to largest", disabled: byTotal && rule.measureIndex === measure && shownOrder(rule) === "asc", reason: "The rows are in this order" },
 		];
 	entries.push({ id: "settings", label: "Pivot settings…" });
 	const rect = heading.getBoundingClientRect();

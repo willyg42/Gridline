@@ -718,7 +718,10 @@ func dataRowsOf(run scheduleRun) int64 {
 	var rows int64
 	for _, headline := range run.Headlines {
 		switch {
-		case headline.laid != nil:
+		// A laid-out pivot counts its data lines, without its totals. Rows
+		// read straight into a file (the demo hands them over as a slice too)
+		// have no total lines, and are counted as written.
+		case headline.laid != nil && (headline.laid.DataRows > 0 || totalLines(headline.laid) > 0):
 			rows += headline.laid.DataRows
 		case len(run.Headlines) == 1:
 			rows += run.Rows
