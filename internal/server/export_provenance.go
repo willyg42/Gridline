@@ -107,6 +107,10 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		for _, measure := range pivot.Measures {
 			read = append(read, measure.Column)
 		}
+		// A filter's column is read too, though it is not shown.
+		for _, filter := range append(append([]model.Filter{}, pivot.Filters...), pivot.PivotFilters...) {
+			read = append(read, filter.Column)
+		}
 		if text := sourceColumnsText(ticket.Labels, ticket.SourceTypes, read); text != "" {
 			lines = append(lines, [2]string{"Source columns", text})
 		}
@@ -135,6 +139,9 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 	lines = append(lines, [2]string{"Row limit", fmt.Sprintf("%d", ticket.RowLimit)})
 	if len(ticket.Edits) > 0 {
 		lines = append(lines, [2]string{"Typed cells not in the data", fmt.Sprintf("%d (listed on the Edits sheet when the file type has one)", len(ticket.Edits))})
+	}
+	if ticket.RestrictedLeftOut > 0 {
+		lines = append(lines, [2]string{"Restricted columns left out", fmt.Sprintf("%d, restricted in the workbook: the file does not have their values", ticket.RestrictedLeftOut)})
 	}
 	if ticket.NotesLeftOut > 0 {
 		lines = append(lines, [2]string{"Cell notes not in the file", fmt.Sprintf("%d, kept in the workbook (Show all notes lists them)", ticket.NotesLeftOut)})

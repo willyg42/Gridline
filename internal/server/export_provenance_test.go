@@ -304,3 +304,31 @@ func TestTheRecordSaysTheSheetsTypedValuesAreLeftOut(t *testing.T) {
 		t.Errorf("the record names the typed values left out: %v", record)
 	}
 }
+
+// steward (round 24): a pivot's record listed the columns it groups and adds
+// up but not the one it filters on, and never said restricted columns were
+// left out.
+func TestTheRecordNamesAPivotsFilterColumnAndRestrictedColumnsLeftOut(t *testing.T) {
+	ticket := model.ExportTicket{
+		Pivot:             &model.PivotSpec{Source: demoSource, Rows: []string{"status"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "net_sales"}}, Filters: []model.Filter{{Column: "region", Operator: "equals", Value: "West"}}},
+		Labels:            map[string]string{"net_sales": "Net sales", "region": "Region", "status": "Status"},
+		SourceTypes:       map[string]string{"net_sales": "NUMBER", "region": "TEXT", "status": "TEXT"},
+		RestrictedLeftOut: 2,
+	}
+	lines := map[string]string{}
+	for _, line := range exportRecordLines(ticket, "ana", "", exportFormats["xlsx"], time.Now()) {
+		lines[line[0]] = line[1]
+	}
+	if !strings.Contains(lines["Source columns"], "Region: region, TEXT") {
+		t.Errorf("source columns = %q", lines["Source columns"])
+	}
+	if lines["Restricted columns left out"] != "2, restricted in the workbook: the file does not have their values" {
+		t.Errorf("restricted line = %q", lines["Restricted columns left out"])
+	}
+	ticket.RestrictedLeftOut = 0
+	for _, line := range exportRecordLines(ticket, "ana", "", exportFormats["xlsx"], time.Now()) {
+		if line[0] == "Restricted columns left out" {
+			t.Error("no line when none is restricted")
+		}
+	}
+}
