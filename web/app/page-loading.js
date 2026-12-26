@@ -8,7 +8,7 @@ import { state, pageCacheLimit, prefetchDepth, virtualRowHeight, virtualHeaderHe
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
-import { currentResultSize, forgetMatchingCounts, loadAsyncExactCount, loadExactCount, noteLoadedEnd, renderPagination } from "./row-count.js";
+import { currentResultSize, forgetMatchingCounts, loadAsyncExactCount, loadExactCount, noteLoadedEnd, renderMatchingCount, renderPagination } from "./row-count.js";
 import {
 composeRollingPage as composeRollingSegments, getCachedPage, keptCell, keptRange, newCursorHistory, pageCacheKey, projectedColumnKeys,
 	rememberPage as rememberPageInCache, rowNumberFor,
@@ -149,6 +149,9 @@ export async function loadPage(cursor = "", options = {}) {
 	}
 	if (error.name !== "AbortError") {
 		state.connectedTableError = error.message;
+		// The search or filters asked for are not the ones last counted: the
+		// tile follows them (Not counted), not the count of the rows before.
+		renderMatchingCount();
 		if (!cursor && !pivotActive()) recordFailure("rows", error.message);
 		// A caller that answers a failure itself (Unique rows goes back to every
 		// row and says why) needs no second message or Try again.

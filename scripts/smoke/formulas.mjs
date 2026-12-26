@@ -132,7 +132,7 @@ export async function run(page, baseUrl) {
 		assert(/Double transactions/.test(await page.eval("$('columnList').textContent || (($('columnsButton').click(), $('columnList').textContent))")), "the Columns panel lists the calculated column");
 		await page.eval("if (!$('columnsPanel').hidden) $('closeColumnsButton').click(); true");
 		// A calculated column is a pivot field like any other.
-		await page.eval("$('pivotButton').click(); true");
+		await page.eval("$('pivotPanel').hidden && $('pivotButton').click(); true");
 		await page.until("!$('pivotPanel').hidden", "the pivot panel");
 		assert((await page.eval("$('pivotFields').textContent")).includes("Double transactions") && (await page.eval("$('pivotFields').textContent")).includes("Region"), "calculated columns are offered as pivot fields");
 		await page.eval("$('closePivotButton').click(); dropExtraSheets()");

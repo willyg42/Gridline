@@ -1106,3 +1106,32 @@ func TestASortedFileWithoutSubtotalsRanksItsGroups(t *testing.T) {
 		last = at
 	}
 }
+
+func TestATotalOfAllWeeksNamesTheWeeksItCovers(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Week", Type: "date"}, {Header: "Sum of Net sales", Type: "currency"}}
+	leaf := &pivotLines{columns: columns, lines: [][]any{{"2025-12-01", 96.0}, {"2026-10-19", 99.0}, {"2025-11-03", 103.0}}}
+	grand := &pivotLines{columns: columns[1:], lines: [][]any{{298.0}}}
+	build := func(ticket model.ExportTicket) *model.SliceExportStream {
+		return buildLayout(ticket, leaf, func(depth int, _ bool) *pivotLines {
+			if depth == 1 {
+				return leaf
+			}
+			return grand
+		}, 1)
+	}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"business_date@week"}}}
+	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0}}
+	if laid := build(ticket); laid.Periods != "2025-11-03 – 2026-10-25" {
+		t.Errorf("Monday of the first week to Sunday of the last: %q", laid.Periods)
+	}
+	// The two lowest weeks listed; the total still covers every week read.
+	ticket.PivotOptions.Layout.Order = &model.PivotExportOrder{Value: 0, Direction: "asc", Limit: 2, Field: "business_date@week"}
+	ticket.Covered = &model.WholePeriods{Kept: []model.WholePeriod{{Column: "business_date", Period: "week", First: "2025-11-03", Last: "2026-10-25"}}}
+	laid := build(ticket)
+	if !laid.AllRowsTotal {
+		t.Fatalf("the total is of all rows: %+v", laid.Rows)
+	}
+	if text := headlineText(laid, "", ""); !strings.Contains(text, "Total of all rows, including those the filter leaves out, 2025-11-03 – 2026-10-25") {
+		t.Errorf("named for every week, not the listed ones: %q", text)
+	}
+}

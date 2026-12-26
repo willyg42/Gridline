@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- **Switch rows/columns** on bar, horizontal bar, stacked bar and line charts puts a pivot's columns (months) along the axis and its rows (regions) as the series, without rebuilding the pivot.
 - The Columns panel shows the table column each field is read from and its declared type (*net_sales · NUMBER(18,2)*), and an exported file's Provenance has a *Source columns* line mapping each field to them.
 - Enter in the Columns panel's search goes to the first matching column on the sheet, and Shift+Enter to the next, for a wide sheet; the panel stays open.
 - A pivot's *Other* row says how many items it holds, *Other (8,412 items)*, on screen and in a chart, counted in the same warehouse query as the Top N.
@@ -453,6 +454,11 @@ tags.
   - Removing a pivot field or value keeps focus in the panel (the next field, or the empty zone) and says what was removed.
   - Adding a formatting rule, saving a chart, an empty command search and deleting a worksheet (which now names the sheet you are on) are announced.
   - *Freeze first column* on a pivot says its row labels already stay in view, instead of doing nothing.
+- The Pivot panel stays open after **Update**, as a field list does, and a sort made on the pivot's headings while it is open is kept by the next Update.
+- A field's name in the Pivot panel is no longer cut to a few letters (*Bus…*) by its grouping and buttons: they move below it.
+- Choosing **Ratio (sum ÷ sum)** for a value fills in an amount over a count (Net sales divided by Transactions), as revenue per order is, rather than the other way up.
+- After a search or filter fails (the credit cap, say), *Matching rows* no longer shows the count of the search before it.
+- An email's *Total of all rows* names every week (or day) the total covers, not only those of the rows listed, and a run of weeks ends on the last week's Sunday (2025-11-03 – 2026-10-25), as the pivot shows it.
 - A calculated column's live check refuses `RANK([Net sales], [Region])` and `PERCENTRANK` with another column as you type, instead of after the cost question, and offers `WITHIN(RANK([Net sales]), [Region])`, as Snowflake's message now does too.
 - The Scheduled exports form names the calculated columns built from a restricted column as the sheet shows them (Pay band), not by their internal IDs, and a pivot's form says which of its fields and values are restricted or built from one.
 - In the demo, *Filter by this value* (and *equals*, *does not equal*, a list of values) on a large amount, such as $542,000,000,000, matches its rows; it compared the number's short printed form.
