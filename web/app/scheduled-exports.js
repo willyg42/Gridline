@@ -16,9 +16,11 @@ import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
+import { exportRows } from "./large-export-client.js";
+import { currentMatching, matchingFiltered } from "./row-count.js";
 
 const path = "/api/v1/export-schedules";
 let schedules = [];
@@ -520,6 +522,14 @@ function syncForm() {
 		: pivotShowing
 			? `${elements.scheduleFormat.value === "xlsx" ? "This pivot laid out as it is shown, with its filters, totals and order." : "Every cell of this pivot, with its filters, one line per row and column."} Each run reads the table as it is then. ${chartNote()} ${pivotNote()}`.replace(/\s+/g, " ").trim()
 			: `Every row of this view, with its filters, search, sort and columns. Each run reads the table as it is then. ${columnsNote(state.page.columns, state.availableColumns, 8, { restricted: restrictedKeys(state.columnLayout), derived: derivedFromRestricted(state.calculatedColumns, state.columnLayout) })}`.trim();
+	// A view of millions of rows makes a file no one can open: said before it is scheduled.
+	if (!blank && !pivotShowing) {
+		const filtered = matchingFiltered();
+		const known = exportRows({ filtered, matching: currentMatching(), tableRows: state.exactCount });
+		const estimate = known === null && !filtered ? Number(state.page?.approximateRows) || 0 : 0;
+		const size = viewSizeNote(known ?? estimate, { estimated: known === null, formatNumber: (value) => number.format(value) });
+		if (size) elements.scheduleWhat.textContent += ` ${size}`;
+	}
 	// A run reads Snowflake, so values typed on this sheet are not in its file.
 	const typed = blank ? 0 : currentEdits().length;
 	if (typed) elements.scheduleWhat.textContent += ` ${typedNote(typed)}`;
