@@ -676,7 +676,9 @@ holding 1 January, or the ISO week with type 21; `ISOWEEKNUM(date)`, the ISO wee
 where 1 January can be in week 52 or 53 of the year before; `DAYS(end, start)`; `DATEDIF(start, end, "D")`
 (or `"M"`, `"Y"`) for whole days, months or years; `FIND(find, within, [start])`,
 which respects case and counts from 1; and `TEXT(value, format)`. `TEXT` accepts
-`0`, `0.00`, `#,##0` and `#,##0.00` (add `%` to show a percentage) and the date
+`0`, `0.00`, `#,##0` and `#,##0.00` (add `%` to show a percentage; more zeros
+before the point, as in `00` or `000`, write at least that many digits, so
+`TEXT(5, "00")` is `05`) and the date
 formats `yyyy-mm-dd`, `dd/mm/yyyy`, `mm/dd/yyyy`, `dd-mmm-yyyy`, `mmm yyyy`,
 `mmmm yyyy`, `yyyy-mm`, `yyyy`, `mmm` and `mmmm`; any other format is refused
 rather than guessed. When `DATEDIF` has an end before the start, or `FIND` does not
@@ -1452,7 +1454,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   part of Oct 2026)*), and a rise in a difference reads with its "+". With one
   row field, the latest period also names its highest and lowest rows by
   attainment (or the value the rows are ranked by): *Highest Region: West,
-  Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A pivot without column fields cut by a Top N or value filter (the regions
+  Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A list
+  of one row field without periods (restaurants, regions) names its highest and
+  lowest rows by the first value, with their other values beside it: *Highest
+  Restaurant: R1186, Sum of Net sales $3.1M · Share of revenue 2.4%*. A pivot without column fields cut by a Top N or value filter (the regions
   under target, or the stores under target in each region) lists the rows it
   shows with their values, up to 25, each named by all its row fields (*West ·
   R1186*), under *The 2 rows the pivot shows*. Tick **Email only when there are
