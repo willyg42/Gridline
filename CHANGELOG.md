@@ -450,6 +450,7 @@ tags.
 
 ### Fixed
 
+- Restricting a column that a saved scheduled export still sends now says so, with **Take it out**, which removes it and the columns built from it from those schedules' views. A schedule's pivot that uses it is named. Before, the next run still wrote the column.
 - An Excel file's chart now follows **Switch rows/columns**: a pivot of Region by month emails a line for each region across the months, as on screen, and the file's Provenance sheet says the chart is switched.
 - The schedule form and the email no longer say a pivot's chart is on a sheet of its own: it is drawn beside the pivot.
 - The Pivot panel no longer says *Changes not applied yet* (with Discard changes) after a successful Update.

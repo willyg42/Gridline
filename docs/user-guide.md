@@ -155,7 +155,11 @@ the source table.
   and the Columns panel says it is built from a restricted column. A file's
   Provenance names such a column without its formula (*Formula left out:
   built from a restricted column*), so a pay band's cut-offs do not travel
-  with the file. The restriction is saved with the workbook and covers the table on every sheet:
+  with the file. A scheduled export keeps the view or pivot as it was when it
+  was scheduled, so restricting a column a schedule still sends says so:
+  **Take it out** removes it (and the calculated columns built from it) from
+  the views those schedules send, from their next run; a schedule's pivot
+  that uses it is named, to change in File › Scheduled exports. The restriction is saved with the workbook and covers the table on every sheet:
   each sheet of the same table restricts it too, and a new sheet of that table
   neither offers it in its column list nor shows its sample values. To show
   the column again, choose **Lift** beside it in the Columns panel (on any of
