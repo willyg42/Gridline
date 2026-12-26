@@ -959,7 +959,7 @@ func (app application) readGrandLine(ctx context.Context, ticket model.ExportTic
 		if err != nil {
 			return nil, err
 		}
-		var cells *comparedCells = &comparedCells{columns: comparedColumns, byFields: map[string]int{fieldsKey(nil): 0}, lines: [][]any{comparedValues}, used: []bool{false}}
+		cells := &comparedCells{columns: comparedColumns, byFields: map[string]int{fieldsKey(nil): 0}, lines: [][]any{comparedValues}, used: []bool{false}}
 		if respread != nil {
 			cells = respread(cells)
 		}
