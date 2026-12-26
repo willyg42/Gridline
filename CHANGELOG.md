@@ -452,6 +452,7 @@ tags.
 
 ### Fixed
 
+- **Recount** on the matching-rows card asks Snowflake again instead of answering from a recent count, and keeps the new count.
 - Screen readers: the **Chart** button says whether its panel is open; **Top 10** names its field (*Top 10 Region*); a formula suggestion is read as *SUM: Adds numbers…*; **Commands** gives its shortcut; the delete-worksheet dialog reads what will be removed; and Columns, Filter, Pivot and Chart are named without their symbols.
 - In the Pivot panel's field list, a pressed **Row** or **Column** button takes the field away when pressed again, and keeps one name (*Region in rows*) whether pressed or not. **Enter** or **Space** on **File** opens the menu on its first item, as **Views** does.
 - Typing a formula, a bracket, comma or operator no longer lists SUM, AVERAGE, MIN and MAX above the help of the function being typed (*=LOOKUP(*); functions are listed once a letter is typed, and at a bare **=**.
