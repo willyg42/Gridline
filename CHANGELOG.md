@@ -456,6 +456,8 @@ tags.
   - a refused formula marks the formula bar invalid until it is typed in again;
   - the grid says that F6 moves on;
   - the sheet-tab Rename and Delete buttons and the header's ⌁ buttons meet the 24px target size.
+- An export, and the schedule form, say when the sheet's cell notes are not in the file, and the file's record (Provenance) counts them under *Cell notes not in the file*. Notes stay in the workbook.
+- **+ Add value** in the Pivot panel adds the last value's field again (Sum of Net sales2), ready to show as a change or a share, instead of the next number field.
 - Accessibility:
   - While the table picker shows, the toolbar, panels and grid behind it are inert, so Tab stays in the picker.
   - In the Columns panel, Alt+↑ and Alt+↓ move a column one place, keeping focus on it and saying its new position.

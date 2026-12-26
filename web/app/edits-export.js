@@ -62,6 +62,13 @@ export function editsFileName(worksheetName) {
 
 // The server accepts at most this many typed cells with an export.
 export const maxSheetEdits = 5000;
+// notesNote says that a file leaves out the sheet's cell notes, which are
+// kept in the workbook, not in Snowflake: "" when there are none.
+export function notesNote(count) {
+	if (!(count > 0)) return "";
+	return ` ${count === 1 ? "The cell note on this sheet is" : `The ${count} cell notes on this sheet are`} not in the file: notes stay in the workbook (Show all notes lists them).`;
+}
+
 export function editsNote(count, onSheet = false) {
 	if (!(count > 0)) return "";
 	if (onSheet) return ` ${count === 1 ? "1 typed cell is" : `${count} typed cells are`} on the Edits sheet.`;

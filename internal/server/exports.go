@@ -62,6 +62,8 @@ type exportRequest struct {
 	Staged bool `json:"staged,omitempty"`
 	// Edits are the typed cells to list on an extra sheet of an Excel file.
 	Edits []model.ExportEdit `json:"edits,omitempty"`
+	// NotesLeftOut counts the sheet's cell notes, which the file leaves out.
+	NotesLeftOut int `json:"notesLeftOut,omitempty"`
 	// Sheet is the worksheet tab's name, for an Excel file's data sheet.
 	Sheet string `json:"sheet,omitempty"`
 }
@@ -403,7 +405,7 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 	}
 	ticket := model.ExportTicket{
 		Owner: principalFrom(r.Context()).ID, Connection: connectionFrom(r.Context()), AsOf: asOfText(r.Context()), Spec: spec,
-		Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Edits: request.Edits, FileName: fileName,
+		Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Edits: request.Edits, NotesLeftOut: max(0, min(request.NotesLeftOut, 1_000_000)), FileName: fileName,
 		Sheet: truncateRunes(strings.TrimSpace(request.Sheet), maximumScheduleNameSize),
 	}
 	id, expires, err := app.exports.create(r.Context(), ticket, format)

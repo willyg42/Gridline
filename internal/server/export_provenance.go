@@ -129,6 +129,9 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 	if len(ticket.Edits) > 0 {
 		lines = append(lines, [2]string{"Typed cells not in the data", fmt.Sprintf("%d (listed on the Edits sheet when the file type has one)", len(ticket.Edits))})
 	}
+	if ticket.NotesLeftOut > 0 {
+		lines = append(lines, [2]string{"Cell notes not in the file", fmt.Sprintf("%d, kept in the workbook (Show all notes lists them)", ticket.NotesLeftOut)})
+	}
 	return lines
 }
 

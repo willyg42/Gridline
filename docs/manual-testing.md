@@ -1728,3 +1728,12 @@ the owner and should be run on every release.
 2. Search for text no row has: the name box and formula bar are empty.
 3. At a short window, open Region's ⌁ menu: its foot stays in view and the list scrolls.
 4. With a screen reader, a cell coloured by a rule reads "Highlighted: …". Type `=FOO(1)` in the formula bar and press Enter: the bar is announced as invalid until you type again.
+## Cell notes left out of files
+
+1. Add a note to a cell, then export the sheet as Excel: the message ends "The cell note on this sheet is not in the file: notes stay in the workbook (Show all notes lists them)."
+2. The file's Provenance sheet has *Cell notes not in the file: 1, kept in the workbook*.
+3. Open Schedule for the sheet: the form says the same.
+## + Add value repeats the field
+
+1. Pivot by Region with Sum of Net sales, then press **+ Add value**: it adds *Sum of Net sales2*, not Sum of Transactions.
+2. On a new pivot showing Count of rows, **+ Add value** adds the Sum of the first amount.
