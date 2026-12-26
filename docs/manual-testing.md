@@ -1626,3 +1626,8 @@ the owner and should be run on every release.
 
 1. On the demo add *Share* = `[Net sales] / WITHIN(SUM([Net sales]), [Region])` and *Band* = `IF([Net sales] < 25000, "Band 1", IF([Net sales] < 35000, "Band 2", "Band 3"))`.
 2. Pivot Region by Band with Sum of Share: each band is a part of its region, and each region's bands add up to 100%.
+
+## Filtering by a large amount, and typing before values load
+
+1. In the demo, open SALES_TARGETS, right-click a Target sales cell and choose *Filter by this value*: the rows with that target show (not *No rows match*).
+2. On the large demo table, open the Region filter and type *West* at once, before the values appear: within a moment the list shows Midwest, Southwest and West.

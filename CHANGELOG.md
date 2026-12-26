@@ -447,6 +447,8 @@ tags.
 
 ### Fixed
 
+- In the demo, *Filter by this value* (and *equals*, *does not equal*, a list of values) on a large amount, such as $542,000,000,000, matches its rows; it compared the number's short printed form.
+- Typing in a filter's value search while the column's values are still loading no longer leaves it on *Loading values from Snowflake…*: the values on their way are narrowed to what was typed.
 - An Excel file of a pivot works out a value shown as a difference or % difference from the previous row (week over week) down its rows, as on screen, instead of writing the values again; its email summary and chart read the change too.
 - On the demo data, a pivot's Sum of a share column (*[Net sales] / WITHIN(SUM([Net sales]), [Region])*) adds up its tiny shares instead of rounding them to a whole number (0%, 0%, 100% by band, with totals of 100%, 200%, 300%).
 - Two pivot values with the same default name are numbered (*Sum of Net sales2*), on screen and in files.

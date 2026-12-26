@@ -363,16 +363,16 @@ func matchesDemoFilter(value any, filter model.Filter) bool {
 	case "ends_with":
 		return strings.HasSuffix(strings.ToLower(left), strings.ToLower(filter.Value))
 	case "equals":
-		return strings.EqualFold(left, filter.Value)
+		return sameFilterValue(value, filter.Value)
 	case "not_equals":
-		return !strings.EqualFold(left, filter.Value)
+		return !sameFilterValue(value, filter.Value)
 	case "in_list":
 		values, blank := model.FilterList(filter)
 		if blank && (value == nil || strings.TrimSpace(left) == "") {
 			return true
 		}
 		for _, candidate := range values {
-			if strings.EqualFold(left, candidate) {
+			if sameFilterValue(value, candidate) {
 				return true
 			}
 		}
@@ -405,6 +405,20 @@ func matchesDemoFilter(value any, filter model.Filter) bool {
 	default:
 		return false
 	}
+}
+
+// sameFilterValue says whether a cell equals a typed value: numbers by their
+// value, as the warehouse compares them (542000000000 is 5.42e+11), and text
+// ignoring case.
+func sameFilterValue(value any, target string) bool {
+	switch value.(type) {
+	case float64, float32, int, int64, int32:
+		if number, err := strconv.ParseFloat(strings.TrimSpace(target), 64); err == nil {
+			cell, _ := strconv.ParseFloat(fmt.Sprint(value), 64)
+			return cell == number
+		}
+	}
+	return strings.EqualFold(fmt.Sprint(value), target)
 }
 
 func compareFilterValues(value any, target string) int {

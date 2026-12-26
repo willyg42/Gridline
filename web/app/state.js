@@ -128,6 +128,7 @@ export const state = {
 	pivotDraggedField: "",
 	editingFilterIndex: -1,
 	distinctValueController: null,
+	distinctValueWanted: null,
 	distinctValueTimer: 0,
 	pendingPaste: null,
 	editingChartId: "",
