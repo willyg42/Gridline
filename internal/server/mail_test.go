@@ -3,6 +3,7 @@ package server
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -543,5 +544,44 @@ func TestAScheduleMessageLineIsKeptShort(t *testing.T) {
 	}
 	if got, err := cleanIntro("  Please\ncomment  "); err != nil || got != "Please comment" {
 		t.Errorf("one plain line: %q %v", got, err)
+	}
+}
+
+// firstrun (round 24): Send test email saved the settings before Save.
+func TestATestEmailUsesTheTypedSettingsWithoutSavingThem(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mail.json")
+	secrets := memorySecrets{}
+	store := newMailStore(path, secrets, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	saved := mailSettings{Host: "smtp.example.com", Security: "starttls", From: "reports@example.com", Username: "reports"}
+	if err := store.save(saved, "kept-pass", false); err != nil {
+		t.Fatal(err)
+	}
+	var sentHost, sentPassword string
+	store.send = func(_ context.Context, settings mailSettings, password string, _ []string, _ []byte) error {
+		sentHost, sentPassword = settings.Host, password
+		return nil
+	}
+	message := mailMessage{Subject: "Gridline test email", Text: "Test"}
+	// The same server, with a new port: the kept password is used.
+	typed := saved
+	typed.Port = 2525
+	if err := store.tryDeliver(context.Background(), typed, "", false, []string{"me@example.com"}, message); err != nil || sentHost != "smtp.example.com" || sentPassword != "kept-pass" {
+		t.Errorf("the typed settings with the kept password: %v %s %q", err, sentHost, sentPassword)
+	}
+	// Another server is never sent the kept password.
+	typed.Host = "mail.example.org"
+	if err := store.tryDeliver(context.Background(), typed, "", false, []string{"me@example.com"}, message); err != nil || sentHost != "mail.example.org" || sentPassword != "" {
+		t.Errorf("another server gets no kept password: %v %s %q", err, sentHost, sentPassword)
+	}
+	if err := store.tryDeliver(context.Background(), typed, "typed-pass", false, []string{"me@example.com"}, message); err != nil || sentPassword != "typed-pass" {
+		t.Errorf("a typed password is used: %v %q", err, sentPassword)
+	}
+	// Nothing was saved.
+	if view := store.view(); view.Host != "smtp.example.com" || view.Port != 587 || secrets[mailPasswordKey] != "kept-pass" {
+		t.Errorf("the saved settings are unchanged: %+v", view)
+	}
+	data, _ := os.ReadFile(path)
+	if strings.Contains(string(data), "example.org") {
+		t.Errorf("the file is unchanged: %s", data)
 	}
 }

@@ -48,7 +48,10 @@ function renderPivotSummary() {
 	elements.activeColumnCount.textContent = `${number.format(cells)} pivot cells`;
 	setUnavailable(elements.previous, "A pivot table is one page");
 	setUnavailable(elements.next, "A pivot table is one page");
-	elements.visibleRows.textContent = `${number.format(cells)} ${cells === 1 ? "pivot cell" : "pivot cells"}${state.pivotResult.leaf.truncated ? ` · first ${number.format(state.pivotResult.leaf.rows.length)} shown` : ""}`;
+	// Cut off, the pivot has more groups than were read: how many is not
+	// known, so the footer says where it stopped, not a second count.
+	const groups = state.pivotResult.leaf.rows.length;
+	elements.visibleRows.textContent = `${number.format(cells)} ${cells === 1 ? "pivot cell" : "pivot cells"}${state.pivotResult.leaf.truncated ? ` · cut off at ${number.format(groups)} ${groups === 1 ? "group" : "groups"}, more not shown` : ""}`;
 	renderPivotSelection();
 	renderPivotFormatting();
 	renderFilterControls();

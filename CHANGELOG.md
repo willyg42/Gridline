@@ -448,6 +448,7 @@ tags.
 
 ### Changed
 
+- A schedule made from a pivot starts as an Excel file, which keeps the pivot's layout and chart.
 - Selecting pivot cells of two values (actual and target) shows their Sum, Average, Min and Max in the status bar, as a sheet does, instead of *No sum: the cells hold 2 different values*.
 - A compared value's "Flag changes of at least" is now **Highlight changes of at least**, and says that smaller changes still read F or U unless they are within **On plan within**; a cell's tooltip says whether it is over or under the highlight.
 - A column's filter, opened from its heading or its right-click menu, drops down under that column's heading instead of under the toolbar's Filter button; opened from the toolbar it stays there.
@@ -455,6 +456,11 @@ tags.
 ### Fixed
 
 - A scheduled run is listed with its data rows, as its email counts them, not with the pivot's total lines too (*Written, 86 rows*, not 87).
+- The columns count under the grid counts a restricted column as restricted, not as hidden (*2 hidden · 1 restricted*).
+- A pivot cut off at the cell limit says so in the footer (*cut off at 500 groups, more not shown*) instead of repeating its count.
+- A pivot value's rule for balances is labelled **Over dates** (Add up every date, Last date, …), which reads plainly on a pivot without a date field too.
+- **Send test email** tests the email settings as typed without saving them; before, it saved them first, so Close no longer left them as they were.
+- With a column frozen, End, → or Go to onto the last column keeps it in view: the grid no longer rounds back to a column's start at its right end, which scrolled the last column out again.
 - An Excel file's chart along dates (51 weeks, say) plots the latest 50 rows instead of the first 50, so the latest week is on it; and its right-hand percentage axis shows the decimals small changes need (0.3%, not 0% at every tick).
 - Escape on a dropdown in the Pivot panel (or a docked panel) closes the dropdown, not the panel.
 - Escape closes an open File menu wherever focus is.
