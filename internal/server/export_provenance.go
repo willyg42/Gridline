@@ -96,6 +96,13 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 			}
 		}
 		lines = append(lines, [2]string{"Pivot values", listOrNone(measures)})
+		read := append(append([]string(nil), pivot.Rows...), pivot.Columns...)
+		for _, measure := range pivot.Measures {
+			read = append(read, measure.Column)
+		}
+		if text := sourceColumnsText(ticket.Labels, ticket.SourceTypes, read); text != "" {
+			lines = append(lines, [2]string{"Source columns", text})
+		}
 		if columns := valueColumnsText(ticket.PivotOptions.Values, named); columns != "" {
 			lines = append(lines, [2]string{"Value columns", columns})
 		}
@@ -113,6 +120,9 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		lines = append(lines, searchAndFilterLines(ticket.Labels, spec.Search, spec.Filters)...)
 		lines = append(lines, [2]string{"Sort", sortText(ticket.Labels, spec)})
 		lines = append(lines, [2]string{"Columns", listOrNone(fieldNames(ticket.Labels, spec.Columns))})
+		if text := sourceColumnsText(ticket.Labels, ticket.SourceTypes, spec.Columns); text != "" {
+			lines = append(lines, [2]string{"Source columns", text})
+		}
 		lines = append(lines, calculatedColumnLines(spec.CalculatedColumns)...)
 	}
 	lines = append(lines, [2]string{"Row limit", fmt.Sprintf("%d", ticket.RowLimit)})
@@ -355,7 +365,7 @@ func (app application) withRecordContext(ctx context.Context, provider any, tick
 			ticket.Compute = &model.ExportCompute{Warehouse: info.Warehouse, Size: info.WarehouseSize, CreditsPerHour: info.CreditsPerHour}
 		}
 	}
-	labels := app.sourceLabels(ctx, provider, source)
+	labels, types := app.sourceFields(ctx, provider, source)
 	if compare := ticket.PivotOptions.Compare; ticket.Pivot != nil && compare != nil {
 		ticket.CompareLabels = app.sourceLabels(ctx, provider, compare.Source)
 	}
@@ -365,16 +375,24 @@ func (app application) withRecordContext(ctx context.Context, provider any, tick
 		}
 	}
 	ticket.Labels = labels
+	ticket.SourceTypes = types
 	return ticket
 }
 
 // sourceLabels are a source's field names as the grid shows them, by key;
 // empty when the provider cannot list them.
 func (app application) sourceLabels(ctx context.Context, provider any, source string) map[string]string {
-	labels := map[string]string{}
+	labels, _ := app.sourceFields(ctx, provider, source)
+	return labels
+}
+
+// sourceFields are a source's field names as the grid shows them and its
+// columns' types as the warehouse declares them, both by key.
+func (app application) sourceFields(ctx context.Context, provider any, source string) (map[string]string, map[string]string) {
+	labels, types := map[string]string{}, map[string]string{}
 	catalog, ok := provider.(model.SourceCatalog)
 	if !ok || source == "" {
-		return labels
+		return labels, types
 	}
 	lookup, cancel := context.WithTimeout(ctx, 10*time.Second)
 	columns, err := catalog.SourceColumns(lookup, source)
@@ -386,8 +404,29 @@ func (app application) sourceLabels(ctx context.Context, provider any, source st
 		if column.Label != "" {
 			labels[column.Key] = column.Label
 		}
+		if column.SourceType != "" {
+			types[column.Key] = column.SourceType
+		}
 	}
-	return labels
+	return labels, types
+}
+
+// sourceColumnsText maps each field read straight from the table to the
+// column it is there, with its declared type: "Net sales: NET_SALES,
+// NUMBER(18,2)". Calculated columns, which have no such column, and fields
+// whose type is not known are left out; "" when none is left.
+func sourceColumnsText(labels, types map[string]string, keys []string) string {
+	seen := map[string]bool{}
+	parts := make([]string, 0, len(keys))
+	for _, key := range keys {
+		column, _ := model.SplitDimension(key)
+		if seen[column] || types[column] == "" {
+			continue
+		}
+		seen[column] = true
+		parts = append(parts, fmt.Sprintf("%s: %s, %s", fieldName(labels, column), column, types[column]))
+	}
+	return strings.Join(parts, "; ")
 }
 
 func listOrNone(values []string) string {

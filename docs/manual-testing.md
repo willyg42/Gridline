@@ -1580,3 +1580,9 @@ the owner and should be run on every release.
 2. A week across two months (Mon 27 Oct 2025) takes 5/31 of October's and 2/30 of November's.
 3. Export the pivot as Excel: the file's weeks carry the same targets, and its record says *each month shared out over its days*.
 4. Group the date by month again: the targets match month for month, as before.
+
+## Source columns behind each field
+
+1. On the demo open Columns: under each field's label and type is its table column and declared type (*net_sales · NUMBER(18,2)*); a calculated column has none.
+2. With a Snowflake connection, the types read as the table declares them (*NUMBER(38,0)*, *VARCHAR(16777216)*, *TIMESTAMP_NTZ*).
+3. Export a view or a pivot to Excel: its Provenance sheet has *Source columns*, such as *Net sales: net_sales, NUMBER(18,2); Region: region, VARCHAR(32)*.

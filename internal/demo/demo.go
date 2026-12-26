@@ -28,14 +28,14 @@ const maximumFilterScan = 1_000_000
 type Provider struct{}
 
 var Columns = []model.Column{
-	{Key: "order_id", Label: "Order ID", Type: "text", Width: 144, Sortable: true},
-	{Key: "business_date", Label: "Business date", Type: "date", Width: 142, Sortable: true},
-	{Key: "region", Label: "Region", Type: "text", Width: 122, Sortable: true},
-	{Key: "restaurant", Label: "Restaurant", Type: "text", Width: 150, Sortable: true},
-	{Key: "net_sales", Label: "Net sales", Type: "currency", Width: 130, Sortable: true},
-	{Key: "transactions", Label: "Transactions", Type: "number", Width: 126, Sortable: true},
-	{Key: "labor_pct", Label: "Labor %", Type: "percent", Width: 112, Sortable: true},
-	{Key: "status", Label: "Status", Type: "status", Width: 110, Sortable: true},
+	{Key: "order_id", Label: "Order ID", Type: "text", Width: 144, Sortable: true, SourceType: "VARCHAR(16)"},
+	{Key: "business_date", Label: "Business date", Type: "date", Width: 142, Sortable: true, SourceType: "DATE"},
+	{Key: "region", Label: "Region", Type: "text", Width: 122, Sortable: true, SourceType: "VARCHAR(32)"},
+	{Key: "restaurant", Label: "Restaurant", Type: "text", Width: 150, Sortable: true, SourceType: "VARCHAR(64)"},
+	{Key: "net_sales", Label: "Net sales", Type: "currency", Width: 130, Sortable: true, SourceType: "NUMBER(18,2)"},
+	{Key: "transactions", Label: "Transactions", Type: "number", Width: 126, Sortable: true, SourceType: "NUMBER(9,0)"},
+	{Key: "labor_pct", Label: "Labor %", Type: "percent", Width: 112, Sortable: true, SourceType: "NUMBER(5,4)"},
+	{Key: "status", Label: "Status", Type: "status", Width: 110, Sortable: true, SourceType: "VARCHAR(16)"},
 }
 
 func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPage, error) {

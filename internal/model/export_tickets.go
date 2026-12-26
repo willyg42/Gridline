@@ -32,6 +32,9 @@ type ExportTicket struct {
 	Labels map[string]string `json:"-"`
 	// CompareLabels name a compared table's fields the same way.
 	CompareLabels map[string]string `json:"-"`
+	// SourceTypes are the source's columns' types as the warehouse declares
+	// them, by key, so the record can say which table column each field is.
+	SourceTypes map[string]string `json:"-"`
 	// Partial is, for a pivot that keeps its partial periods, the whole
 	// periods of its date fields, so an Excel file can mark the others
 	// "(partial)" as the pivot does. The server fills it.

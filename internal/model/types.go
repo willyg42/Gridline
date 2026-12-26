@@ -15,6 +15,10 @@ type Column struct {
 	Width      int    `json:"width"`
 	Sortable   bool   `json:"sortable"`
 	Calculated bool   `json:"calculated,omitempty"`
+	// SourceType is the column's type as the warehouse declares it, such as
+	// NUMBER(18,2), for a reviewer tracing a field to the table it is read
+	// from; Key is its name there. Empty for a calculated column.
+	SourceType string `json:"sourceType,omitempty"`
 }
 
 type QuerySpec struct {

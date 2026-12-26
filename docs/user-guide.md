@@ -1263,7 +1263,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   (X-Small)*), an estimate of its credits (*at most ≈0.0008 for 2.9 s,
   including writing the file*: the size's published rate times the export's
   time, not a bill) and the Gridline version. Fields are named as the
-  grid names them ("Business date (month)", "Labor %"), not by their column keys. A pivot compared with another table
+  grid names them ("Business date (month)", "Labor %"), not by their column keys;
+  a **Source columns** line maps each field read from the table to its column
+  there and the type the warehouse declares (*Net sales: NET_SALES,
+  NUMBER(18,2)*), which the Columns panel also shows under each field. A pivot compared with another table
   names that table and the warehouse query that read it. A pivot's **Pivot
   values** line numbers every value it reads, the compared table's too
   (*2. sum of Target sales from SALES_TARGETS*), and the **Value columns**
