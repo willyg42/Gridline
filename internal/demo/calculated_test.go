@@ -42,6 +42,10 @@ func TestDemoCalculatedColumnsGiveTheWarehouseAnswers(t *testing.T) {
 		{`=WEEKDAY([Business date], 2)`, 2.0},
 		{`=WEEKNUM(DATE(2026, 1, 4))`, 2.0},
 		{`=WEEKNUM(DATE(2026, 1, 4), 2)`, 1.0},
+		// Sunday starts the week: Sun Oct 25 is in Mon Oct 26's week, 44.
+		{`=WEEKNUM(DATE(2026, 10, 25))`, 44.0},
+		{`=WEEKNUM(DATE(2026, 10, 18))`, 43.0},
+		{`=WEEKNUM(DATE(2026, 10, 25), 2)`, 43.0},
 		{`=WEEKNUM(DATE(2026, 12, 31))`, 53.0},
 		{`=ISOWEEKNUM(DATE(2027, 1, 1))`, 53.0},
 		{`=ISOWEEKNUM(DATE(2024, 12, 30))`, 1.0},
@@ -70,6 +74,7 @@ func TestDemoCalculatedColumnsGiveTheWarehouseAnswers(t *testing.T) {
 		{`=TEXT([Labor %], "0.0%")`, "20.5%"},
 		{`="W" & TEXT(ISOWEEKNUM([Business date]), "00")`, "W44"},
 		{`=TEXT([Business date], "mmm yyyy")`, "Oct 2026"},
+		{`=TEXT(DATE(2026, 10, 25), "dd") & " " & TEXT(DATE(2026, 10, 25), "ddd") & " " & TEXT(DATE(2026, 10, 25), "yy")`, "25 Sun 26"},
 		{`=TEXTJOIN(", ", TRUE, [Region], "", [Status])`, "Central, On plan"},
 		{`=SWITCH([Region], "West", 1, "Central", 2, 0)`, 2.0},
 		{`=CHOOSE(2, "a", "b")`, "b"},

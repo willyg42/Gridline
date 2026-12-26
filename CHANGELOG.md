@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- `TEXT` takes the date formats `dd` (the day), `ddd` (the weekday) and `yy`, in Snowflake and in the demo.
 - Each scheduled export says who made it (*Made by ANA on Dec 1, 2026*, the Snowflake user signed in) and lists its kept runs under **Runs**, each with when, how it went, its rows, a Run now and whom it emailed.
 - A scheduled export that emails its file can have a **Message** of its own, set when scheduling or under **Email…**, that opens each email above the summary.
 - `TEXT` pads whole numbers with zeros: `TEXT(5, "00")` is `05` and `"W" & TEXT(ISOWEEKNUM([Business date]), "00")` gives *W05*, in cells, in calculated columns and in Snowflake.
@@ -456,6 +457,9 @@ tags.
 ### Fixed
 
 - Sorting a pivot cut off at its limit A to Z or Z to A says that only the rows shown were sorted, and offers the largest rows where it can, instead of leaving a run of labels out without a word.
+- Screen readers: the status bar and formatting status are not read again when their words have not changed; the scheduled-exports status names its folder, not the whole path, and no longer replaces a run's progress; the pivot's "Bring in values from another table" hint is no longer announced on every change; command-palette options and the table picker's columns are read with pauses between their name, group or type, and example.
+- A pivot's share (% of grand, row or column total) keeps, in an Excel file and its email, the decimals the pivot showed it with: one store's 0.012% is no longer 0.0%.
+- The line under a calculated column's formula refuses a `TEXT` format that Save would refuse, instead of calling the formula valid.
 - A scheduled run is listed with its data rows, as its email counts them, not with the pivot's total lines too (*Written, 86 rows*, not 87).
 - The columns count under the grid counts a restricted column as restricted, not as hidden (*2 hidden · 1 restricted*).
 - A pivot cut off at the cell limit says so in the footer (*cut off at 500 groups, more not shown*) instead of repeating its count.

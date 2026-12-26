@@ -14,7 +14,7 @@ import { pivotRowPlan } from "./pivot-rows.js";
 import { addsUp, otherLabel as otherRowLabel, otherShown, otherValues } from "./pivot-other.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable } from "./workbook-access.js";
-import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
+import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotBannerText, pivotLayout, pivotRowHeading, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
 import { isPivotNoteKey, noteMeta, noteOverdue, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
@@ -208,7 +208,11 @@ function fillValue(cell, measure, key, value, totals, type, context = {}) {
 	if (measure.showAs && measure.showAs !== "normal") {
 		const fraction = showAsFraction(measure.showAs, value, { grand: totals.grand?.[key], row: totals.row?.[key], column: totals.column?.[key] });
 		if (fraction === null) cell.textContent = "—";
-		else show(cell, fraction, "percent", "", { numberFormat: "percent", decimals: percentDecimals(measure, fraction) });
+		else {
+			const decimals = percentDecimals(measure, fraction);
+			noteShownShareDecimals(measure, decimals);
+			show(cell, fraction, "percent", "", { numberFormat: "percent", decimals });
+		}
 		return;
 	}
 	const automatic = format?.decimals === undefined && Number.isFinite(Number(value)) && !Number.isInteger(Number(value));
@@ -571,6 +575,7 @@ function reorderHere(nextRule) {
 const latestSeen = new Map();
 
 export function renderPivotGrid() {
+	forgetShownShareDecimals();
 	const matrix = buildPivotMatrix(state.pivotResult, state.pivot);
 	// The first and last dates under the pivot's filters, for partial periods.
 	const spans = state.pivotResult?.grandTotal?.spans || [];

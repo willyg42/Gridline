@@ -2,6 +2,7 @@
 // and loading, applying and clearing a pivot. The rules are in pivot-draft.js
 // and the grid that shows the result is in pivot-grid.js; this file reads and
 // writes the live state and the DOM.
+import { setLiveText } from "./live-text.js";
 import { keepLargestRows, pivotPendingText } from "./pivot-grid.js";
 import { api, measureIdentity, measureKeysFor, resolveMeasures } from "./globals.js";
 import { setUnavailable } from "./availability.js";
@@ -539,7 +540,7 @@ function renderOtherTable(draft) {
 	elements.pivotOtherSource.replaceChildren(new Option("No other table", ""), ...names.map((source) => new Option(otherTableName(source), source)));
 	elements.pivotOtherSource.value = chosen;
 	elements.pivotOtherFields.replaceChildren();
-	elements.pivotOtherHint.textContent = chosen ? "" : names.length ? "Bring in values from another table, such as targets or a budget, matched by the fields both tables have." : "";
+	setLiveText(elements.pivotOtherHint, chosen ? "" : names.length ? "Bring in values from another table, such as targets or a budget, matched by the fields both tables have." : "");
 	if (!chosen) return;
 	const shownFor = chosen;
 	otherTableColumns(chosen).then((columns) => {
