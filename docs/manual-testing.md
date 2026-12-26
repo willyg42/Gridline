@@ -1655,3 +1655,8 @@ the owner and should be run on every release.
 
 1. Add a calculated column `=RANK([Net sales],[Region])`: the hint says at once that RANK ranks a column among its own values, and suggests `WITHIN(RANK([Net sales]), [Region])`, and Save is refused.
 2. `=RANK([Net sales],[Net sales])` is still accepted.
+
+## + Add value repeats the field
+
+1. Pivot by Region with Sum of Net sales, then press **+ Add value**: it adds *Sum of Net sales2*, not Sum of Transactions.
+2. On a new pivot showing Count of rows, **+ Add value** adds the Sum of the first amount.

@@ -719,9 +719,10 @@ starts it again.
   values (Count, Count distinct, Sum, Average, Median, 25th, 75th or 90th
   percentile, Min or Max), each with
   its own format and Show as setting (% of grand, row or column total).
-  **+ Add value** adds the Sum of the next number field not yet used, amounts
-  before percentages (a Count of rows when the table has no numbers); its ⚙
-  changes it. A percentage field becomes an Average, however it is added, since
+  **+ Add value** adds the last value's field again (Sum of Net sales2), ready
+  to show as a change or a share; after a Count of rows it adds the Sum of the
+  first number field not yet used, amounts before percentages (a Count of rows
+  when the table has no numbers). Its ⚙ changes it. A percentage field becomes an Average, however it is added, since
   a sum of rates means nothing. A new pivot
   shows a Count of rows until you choose a value: the first value you add, by
   ticking, dragging to Values or **+ Add value**, takes its place. A count you

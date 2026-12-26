@@ -531,13 +531,18 @@ export function withAddedMeasure(measures, measure) {
 	return onlyTheStartingCount ? [measure] : [...measures, measure];
 }
 
-// nextMeasure is what "+ Add value" adds: the sum of the first amount (not a
-// percentage) not yet used, then of the first number field, and a count of rows
-// when the table has no numbers. `percentKeys` are the percentage fields,
-// which come last and are averaged.
+// nextMeasure is what "+ Add value" adds: the last value's number field again;
+// after a count, the sum of the first amount (not a percentage) not yet used,
+// then of the first number field, and a count of rows when the table has no
+// numbers. `percentKeys` are the percentage fields, which come last and are
+// averaged.
 export function nextMeasure(measures, numberKeys, percentKeys = []) {
 	const used = new Set(measures.map((measure) => measure.column));
 	const percent = new Set(percentKeys);
+	// The field of the last value again, as a second copy of a field is added
+	// beside the first (Sum of Net sales2), to show as a change or a share.
+	const last = measures.at(-1);
+	if (last?.column && numberKeys.includes(last.column)) return measureForField(last.column, true, percent.has(last.column) ? "percent" : "");
 	const column = numberKeys.find((key) => !used.has(key) && !percent.has(key)) || numberKeys.find((key) => !used.has(key)) || numberKeys[0];
 	return column ? measureForField(column, true, percent.has(column) ? "percent" : "") : { function: "count", column: "" };
 }

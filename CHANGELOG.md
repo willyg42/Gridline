@@ -447,6 +447,7 @@ tags.
 
 ### Fixed
 
+- **+ Add value** in the Pivot panel adds the last value's field again (Sum of Net sales2), ready to show as a change or a share, instead of the next number field.
 - A calculated column's live check refuses `RANK([Net sales], [Region])` and `PERCENTRANK` with another column as you type, instead of after the cost question, and offers `WITHIN(RANK([Net sales]), [Region])`, as Snowflake's message now does too.
 - The Scheduled exports form names the calculated columns built from a restricted column as the sheet shows them (Pay band), not by their internal IDs, and a pivot's form says which of its fields and values are restricted or built from one.
 - In the demo, *Filter by this value* (and *equals*, *does not equal*, a list of values) on a large amount, such as $542,000,000,000, matches its rows; it compared the number's short printed form.
