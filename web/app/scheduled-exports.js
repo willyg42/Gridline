@@ -117,6 +117,11 @@ function render() {
 	// cancel it; the other rows are drawn afresh, in the list's order.
 	const list = elements.scheduledExportsList;
 	const busy = new Map([...(list.children || [])].filter((item) => item.dataset.asking).map((item) => [item.dataset.scheduleId, item]));
+	// A row's button in use (Run now becomes Running…) keeps the keyboard
+	// once its row is drawn afresh, by its place in the row.
+	const focused = document.activeElement?.closest?.(".row-action") && list.contains?.(document.activeElement) ? document.activeElement : null;
+	const focusedRow = focused?.closest?.("[data-schedule-id]");
+	const focusedAt = focusedRow ? [...focusedRow.querySelectorAll(".row-action")].indexOf(focused) : -1;
 	const rows = schedules.map((schedule) => busy.get(schedule.id) || scheduleItem(schedule));
 	if (!busy.size) {
 		list.replaceChildren(...rows);
@@ -125,6 +130,10 @@ function render() {
 		rows.forEach((row, index) => {
 			if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
 		});
+	}
+	if (focusedRow && !focusedRow.isConnected && focusedAt >= 0) {
+		const row = rows.find((item) => item.dataset.scheduleId === focusedRow.dataset.scheduleId);
+		row?.querySelectorAll(".row-action")[focusedAt]?.focus();
 	}
 	if (elements.scheduledExportsStatus.dataset.error !== "true") {
 		setStatus(schedules.length
@@ -164,10 +173,11 @@ function scheduleItem(schedule) {
 	const sheets = packSheets(schedule);
 	if (sheets.length > 1) info.append(sheetList(schedule, sheets));
 	const deleteButton = rowAction("Delete", `Delete the schedule ${schedule.name}; files already written stay`, () => askRemove(schedule, item, line, actions, deleteButton), schedule.name);
-	const runButton = rowAction(running.has(schedule.id) ? "Running…" : "Run now", `Write ${schedule.name} now`, () => runNow(schedule), schedule.name);
+	const runButton = rowAction(running.has(schedule.id) ? "Running…" : "Run now", `Write ${schedule.name} now`, () => running.has(schedule.id) ? undefined : runNow(schedule), schedule.name);
 	// While its run is under way the button says so and cannot start another.
+	// It is marked unavailable, not disabled, so the keyboard stays on it.
 	if (running.has(schedule.id)) {
-		runButton.disabled = true;
+		runButton.ariaDisabled = "true";
 		runButton.setAttribute("aria-label", `Running now: ${schedule.name}`);
 	}
 	const actions = [runButton];
