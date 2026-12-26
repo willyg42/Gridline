@@ -80,9 +80,12 @@ export function pivotTableName(name) {
 // edited (see pivot-follow.js). The current worksheet is left as it was.
 export function insertPivotWorksheet() {
 	const names = state.worksheets.map((worksheet) => worksheet.name);
-	// A pivot reads every row, so a unique-rows sheet's sort or filter on its
-	// row count (a column the pivot's table does not have) stays behind.
-	const { sort, direction, thenBy, filters } = state.unique ? uniqueRowsChange({ ...state, unique: true }) : state;
+	// A pivot reads every row, so a unique-rows sheet's filter on its row
+	// count (a column the pivot's table does not have) stays behind. The
+	// sort stays behind too: a pivot orders its own rows, and the page read
+	// for the new sheet's columns is then a plain read of the first rows,
+	// not a sort of the whole table in the warehouse.
+	const { filters } = state.unique ? uniqueRowsChange({ ...state, unique: true }) : state;
 	const sheet = createDetailWorksheet({
 		index: nextWorksheetNumber(state.worksheets),
 		name: uniqueWorksheetName("Pivot", names),
@@ -92,7 +95,7 @@ export function insertPivotWorksheet() {
 		asOf: activeConnectedTable()?.asOf || "",
 		autoRefreshMinutes: activeConnectedTable()?.autoRefreshMinutes || 0,
 		columnLayout: state.columnLayout,
-		view: { ...defaultWorksheetView(), sort, direction, thenBy: structuredClone(thenBy), search: state.search, searchColumns: [...state.searchColumns], filters: structuredClone(filters), pageSize: state.pageSize },
+		view: { ...defaultWorksheetView(), search: state.search, searchColumns: [...state.searchColumns], filters: structuredClone(filters), pageSize: state.pageSize },
 		calculatedColumns: state.calculatedColumns,
 		followsWorksheetId: state.activeWorksheetId,
 		pivotSheet: true,

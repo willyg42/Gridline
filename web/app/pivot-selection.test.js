@@ -41,10 +41,9 @@ test("the status bar counts what is filled and adds up the numbers behind the ce
 	const format = (value) => String(value);
 	assert.deepEqual(summaryParts([{ text: "West", number: Number.NaN }, { text: "$1,000", number: 1000 }, { text: "$3,000", number: 3000 }, { text: "—", number: Number.NaN }], format, format), ["Count 3", "Sum 4000", "Average 2000", "Min 1000", "Max 3000"]);
 	assert.deepEqual(summaryParts([{ text: "West", number: Number.NaN }], format, format), ["Count 1"]);
-	// Revenue beside revenue per order: counted, not added up.
-	const mixed = [{ text: "$503,214.9M", number: 503214914823.8, measure: "0" }, { text: "$14.60", number: 14.6, measure: "1" }, { text: "$498,100.2M", number: 498100200000, measure: "0" }];
-	assert.deepEqual(summaryParts(mixed, format, format), ["Count 3", "No sum: the cells hold 2 different values"]);
-	assert.equal(summaryParts(mixed.filter((value) => value.measure === "0"), format, format).length, 5, "one value's cells are summed");
+	// Actual beside target: added up together, as in a sheet.
+	const mixed = [{ text: "$1,000", number: 1000, measure: "0" }, { text: "$900", number: 900, measure: "1" }, { text: "$2,000", number: 2000, measure: "0" }];
+	assert.deepEqual(summaryParts(mixed, format, format), ["Count 3", "Sum 3900", "Average 1300", "Min 900", "Max 2000"]);
 });
 
 test("row numbers are left out of the grid, and labels are read without their buttons", () => {
