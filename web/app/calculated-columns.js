@@ -135,6 +135,7 @@ export function openCalculatedColumnDialog(column = null) {
 	elements.calculatedColumnName.focus();
 	openedDraft = draftTexts();
 	escapeWarned = false;
+	resetSaveButton();
 }
 
 // What the dialog held when it opened, so Escape can tell whether closing it
@@ -207,11 +208,46 @@ function readsWholeColumns(expression) {
 	}
 }
 
+// confirmedRestricted is the formula whose use of a restricted column the
+// person agreed to with Save anyway; any edit asks again.
+let confirmedRestricted = null;
+
+function saveButton() {
+	return elements.calculatedColumnForm?.querySelector("button[type=submit]");
+}
+
+function resetSaveButton() {
+	confirmedRestricted = null;
+	const button = saveButton();
+	if (button) button.textContent = "Save column";
+}
+
+// asksAboutRestricted is true when Save must first say that the column shows
+// values worked out from a restricted column: a new column, or an edit that
+// reads a restricted column the saved one did not.
+function asksAboutRestricted(column, index) {
+	const labels = restrictedLabels(column.expression);
+	if (!labels.length || confirmedRestricted === column.expression) return false;
+	const saved = index >= 0 ? state.calculatedColumns[index] : null;
+	const had = new Set(saved ? restrictedLabels(saved.expression) : []);
+	if (labels.every((label) => had.has(label))) return false;
+	setHint({ warning: true, message: `${restrictedFormulaNote(labels)} Anyone who sees this sheet sees them. Choose Save anyway to add it, or change the formula.` });
+	confirmedRestricted = column.expression;
+	const button = saveButton();
+	if (button) {
+		button.textContent = "Save anyway";
+		button.focus();
+	}
+	return true;
+}
+
 async function saveCalculatedColumn(event) {
 	event.preventDefault();
 	try {
 		if (!validateCalculatedFormulaDraft()) throw new Error(elements.calculatedColumnHint.textContent);
 		const column = calculatedColumnDraft();
+		const existing = state.calculatedColumns.findIndex((candidate) => candidate.id === column.id);
+		if (confirmedRestricted !== column.expression && asksAboutRestricted(column, existing)) return;
 		// A very large table is read whole for such a column, so it asks first, once.
 		if (readsWholeColumns(column.expression)) {
 			const question = largeScanQuestion("A whole-column formula such as RANK or SUM", { wholeTable: true });
@@ -350,6 +386,7 @@ export function registerCalculatedColumnEvents() {
 	elements.calculatedColumnDialog.addEventListener("input", () => { escapeWarned = false; });
 	elements.calculatedColumnDialog.addEventListener("close", refreshFormulaHighlight);
 	elements.calculatedColumnFormula.addEventListener("input", validateCalculatedFormulaDraft);
+	elements.calculatedColumnFormula.addEventListener("input", resetSaveButton);
 	// Only typing moves the type; saving re-checks the formula but keeps the type shown.
 	elements.calculatedColumnFormula.addEventListener("input", () => {
 		if (typeChosen || state.pivotResult || elements.calculatedColumnHint.classList.contains("error")) return;

@@ -40,9 +40,24 @@ function open(storage = localStorage) {
 	elements.dailyAlertInput.focus();
 }
 
+// typedFigure is the figure typed so far, for the help under it to describe
+// as it is typed; the saved one while what is typed is not yet a number.
+function typedFigure(input, saved, what) {
+	const typed = parseLimit(input?.value ?? "", what);
+	return typed.error ? saved : typed.limit;
+}
+
 export function registerDailyAlertEvents(storage = globalThis.localStorage) {
 	if (!elements.dailyAlertButton || !storage) return;
 	elements.dailyAlertButton.addEventListener("click", () => open(storage));
+	// The help follows what is typed, as a format's preview does, not the
+	// figure last saved.
+	elements.dailyAlertInput.addEventListener("input", () => {
+		elements.dailyAlertText.textContent = dailyAlertText(typedFigure(elements.dailyAlertInput, readLimit(storage)), usingServerLedger());
+	});
+	elements.dailyAlertCapInput?.addEventListener("input", () => {
+		elements.dailyAlertCapText.textContent = capText(typedFigure(elements.dailyAlertCapInput, currentCap(), "the cap"));
+	});
 	elements.dailyAlertForm.addEventListener("submit", (event) => {
 		// Cancel (and Escape) close without saving; only Save needs the number checked.
 		if (event.submitter?.value === "cancel") return;
