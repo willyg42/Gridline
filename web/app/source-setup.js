@@ -180,11 +180,15 @@ export async function showSourceSetup() {
 	elements.chartCards.replaceChildren();
 	elements.chartDock.hidden = true;
 	elements.sourceSetup.hidden = false;
+	// The keyboard starts in the search box, each time the picker opens, unless
+	// it is on something still shown (a sheet tab that was chosen).
+	const focused = document.activeElement;
+	if (!focused || focused === document.body) elements.sourceSearchInput?.focus?.({ preventScroll: true });
 	renderWorksheetName();
 	renderConnectedTableHeader();
 	// The footer belongs to the table; with none chosen it has nothing to report.
 	elements.visibleRows.textContent = "";
-	setLiveText(elements.selectionSummary, "");
+	setLiveText(elements.selectionSummary, "", { quiet: true });
 	setUnavailable(elements.previous, "Open a worksheet first");
 	setUnavailable(elements.next, "Open a worksheet first");
 	const label = activeConnectedTable()?.connection || "";

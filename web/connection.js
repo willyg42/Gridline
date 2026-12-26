@@ -189,6 +189,9 @@
 				element.hidden = !element.dataset.auth.split(" ").includes(method);
 			});
 			$("conn_cacheRow").hidden = fields.countMode.value !== "async";
+			// A connection that counts rows another way shows that setting.
+			const more = $("conn_more");
+			if (more && fields.countMode.value !== "exact") more.open = true;
 			$("conn_nameRow").hidden = !$("conn_remember").checked;
 			// Adding is offered once signed in, and never by a hosted deployment.
 			if ($("conn_addRow")) $("conn_addRow").hidden = current.state !== "connected" || Boolean(current.managed);
@@ -505,6 +508,9 @@
 			$("welcomeDemo").addEventListener("click", () => {
 				try { sessionStore?.setItem(dismissedKey, "1"); } catch { /* dismissed for now only */ }
 				renderWelcome();
+				// The picker shows next: the keyboard starts in its search box, as
+				// it does each time the picker opens.
+				$("sourceSearchInput")?.focus({ preventScroll: true });
 			});
 			// The picker opens and closes after this script runs; follow it.
 			const picker = $("sourceSetup");

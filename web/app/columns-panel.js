@@ -256,7 +256,9 @@ export function renderColumnPanel() {
 		if (pinned.has(key)) pin.classList.add("active");
 		pin.textContent = pinned.has(key) ? "Pinned" : "Pin";
 		pin.title = pinned.has(key) ? `Unpin ${column.label}` : `Pin ${column.label}`;
-		pin.setAttribute("aria-label", pin.title);
+		// A toggle: one name, and whether it is on.
+		pin.setAttribute("aria-label", `Pin ${column.label}`);
+		pin.setAttribute("aria-pressed", String(pinned.has(key)));
 		setUnavailable(pin, hidden.has(key) ? `Show ${column.label} to pin it` : "");
 		pin.addEventListener("click", (event) => {
 			event.stopPropagation();

@@ -175,7 +175,7 @@ function scrollColumnIntoView(columnIndex) {
 
 export function renderSelection(scroll = false, options = {}) {
 	if (!state.page?.rows.length || !state.page.columns.length) {
-		setLiveText(elements.selectionSummary, "No cells selected");
+		setLiveText(elements.selectionSummary, "No cells selected", { quiet: true });
 		// With no rows there is no cell: the name box and formula bar do not
 		// keep the last result's range and value.
 		if (state.page && !(state.pivotResult && !elements.pivotBanner.hidden) && document.activeElement !== elements.reference && document.activeElement !== elements.formula) {
@@ -275,8 +275,21 @@ export function renderSelection(scroll = false, options = {}) {
 	renderFormulaError(value, value === "#REF!" ? hiddenColumnReason(formula) : "");
 	state.formulaEditing = false;
 	refreshFormulaHighlight();
-	renderSelectionSummary(bounds);
+	// The first summary of a sheet that loads or comes back is written
+	// quietly: its rows are said once, by the grid's announcer. A selection
+	// the person then makes is read out.
+	const shown = elements.selectionSummary?.textContent || "";
+	quietSummary = !shown || shown === initialSummary;
+	try {
+		renderSelectionSummary(bounds);
+	} finally {
+		quietSummary = false;
+	}
 }
+
+const initialSummary = "Select cells to summarize";
+let quietSummary = false;
+const writeSummary = (text) => setLiveText(elements.selectionSummary, text, { quiet: quietSummary });
 
 // renderPickedCells outlines each of the separate cells that are drawn, and
 // marks their row and column headings.
@@ -373,7 +386,7 @@ export function renderSelectionSummary(bounds) {
 	const columns = partial ? totalsColumns({ mode: state.selection.mode, startColumn: bounds.startColumn, endColumn: bounds.endColumn, columns: state.page.columns, supportsWarehouseFormulas: state.page.supportsWarehouseFormulas === true }) : null;
 	const whole = columns ? wholeColumnTotals(columns, () => renderSelectionSummary()) : null;
 	if (whole?.status === "ready") {
-		setLiveText(elements.selectionSummary, totalsParts(whole.totals, (value) => number.format(value), totalsFormatter(bounds), null, typedIn(columns)).join("  ·  "));
+		writeSummary(totalsParts(whole.totals, (value) => number.format(value), totalsFormatter(bounds), null, typedIn(columns)).join("  ·  "));
 		renderColumnStatsButton();
 		return;
 	}
@@ -409,7 +422,7 @@ export function renderSelectionSummary(bounds) {
 	}
 	if (partial) parts.unshift(`Loaded rows only (${number.format(state.page.rows.length)})${whole?.status === "loading" ? ", totalling all rows…" : ""}`);
 	if (whole?.status === "failed") parts.push(whole.error);
-	setLiveText(elements.selectionSummary, parts.join("  ·  "));
+	writeSummary(parts.join("  ·  "));
 	renderColumnStatsButton();
 }
 
@@ -429,12 +442,12 @@ function renderSpanSummary(bounds) {
 	const columns = totalsColumns({ mode: "columns", startColumn: bounds.startColumn, endColumn: bounds.endColumn, columns: state.page.columns, supportsWarehouseFormulas: state.page.supportsWarehouseFormulas === true });
 	const whole = columns ? wholeColumnTotals(columns, () => renderSelectionSummary(), { rows: { from: span.from, to: span.to } }) : null;
 	if (whole?.status === "ready") {
-		setLiveText(elements.selectionSummary, totalsParts(whole.totals, (value) => number.format(value), totalsFormatter(bounds), span, typedIn(columns)).join("  ·  "));
+		writeSummary(totalsParts(whole.totals, (value) => number.format(value), totalsFormatter(bounds), span, typedIn(columns)).join("  ·  "));
 		renderColumnStatsButton();
 		return true;
 	}
 	if (whole?.status === "loading") {
-		setLiveText(elements.selectionSummary, `Rows ${number.format(span.from)}–${number.format(span.to)}  ·  totalling in Snowflake…`);
+		writeSummary(`Rows ${number.format(span.from)}–${number.format(span.to)}  ·  totalling in Snowflake…`);
 		renderColumnStatsButton();
 		return true;
 	}
