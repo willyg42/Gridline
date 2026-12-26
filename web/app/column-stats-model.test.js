@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatStatisticValue, statisticsBars, statisticsColumn, statisticsDefinition, statisticsSummary } from "./column-stats-model.js";
+import { formatStatisticValue, statisticsBars, statisticsColumn, statisticsDefinition, statisticsSummary, statisticsTotals } from "./column-stats-model.js";
 
 const page = { columns: [{ key: "region", label: "Region", type: "text" }, { key: "net_sales", label: "Net sales", type: "currency" }], rows: [{}] };
 
@@ -58,4 +58,12 @@ test("the request names the search columns only when some are chosen", () => {
 	const base = { source: "DB.S.T", search: "west", filters: [], calculatedColumns: [] };
 	assert.equal("searchColumns" in statisticsDefinition(base, page.columns[0]), false);
 	assert.deepEqual(statisticsDefinition({ ...base, searchColumns: ["region"] }, page.columns[0]).searchColumns, ["region"]);
+});
+
+test("a column profile stands for the selection summary's whole-column total", () => {
+	assert.deepEqual(statisticsTotals({ kind: "number", rows: 10, blank: 2, sum: "36827864511351.41", average: 29500.17, minimum: "18500", maximum: 40499.9 }),
+		{ rows: 10, count: 8, numbers: 8, sum: 36827864511351.41, average: 29500.17, minimum: 18500, maximum: 40499.9 });
+	assert.deepEqual(statisticsTotals({ kind: "text", rows: 10, blank: 1, minimum: "Central", maximum: "West" }),
+		{ rows: 10, count: 9, numbers: 0, sum: null, average: null, minimum: null, maximum: null }, "text has a count only");
+	assert.equal(statisticsTotals({ kind: "number" }), null);
 });

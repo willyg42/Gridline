@@ -31,12 +31,12 @@ test("a header moves its column left or right, but not past an edge", () => {
 
 test("a cell filters by its value; calculated or edited cells do not", () => {
 	const cell = contextMenuItems(context({ kind: "cell" }));
-	assert.equal(ids(cell), "cut copy paste paste-special clear - note-edit - trace-dependents - filter-value - sort-asc sort-desc - hide freeze");
+	assert.equal(ids(cell), "cut copy copy-headers paste paste-special clear - note-edit - trace-dependents - filter-value - sort-asc sort-desc - hide freeze");
 	assert.equal(find(contextMenuItems(context({ kind: "cell", blank: true })), "filter-value").label, "Filter to blank cells");
 	assert.equal(find(contextMenuItems(context({ kind: "cell", edited: true })), "filter-value"), undefined);
 	assert.equal(find(contextMenuItems(context({ kind: "cell", alreadyFiltered: true })), "filter-value").disabled, true);
 	const calculated = contextMenuItems(context({ kind: "cell", column: { ...column, calculated: true, sortable: false } }));
-	assert.equal(ids(calculated), "cut copy paste paste-special clear - note-edit - trace-dependents - hide freeze");
+	assert.equal(ids(calculated), "cut copy copy-headers paste paste-special clear - note-edit - trace-dependents - hide freeze");
 });
 
 test("a cell with a note can be edited or deleted, and any note opens the notes list", () => {
@@ -45,7 +45,7 @@ test("a cell with a note can be edited or deleted, and any note opens the notes 
 });
 
 test("a row offers the clipboard", () => {
-	assert.equal(ids(contextMenuItems({ kind: "row" })), "cut copy paste paste-special clear");
+	assert.equal(ids(contextMenuItems({ kind: "row" })), "cut copy copy-headers paste paste-special clear");
 });
 
 test("with a sort in place another column can be added to it", () => {

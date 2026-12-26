@@ -12,7 +12,7 @@ import { columnIndexToLetters } from "./globals.js";
 import { formatNumericValue, formatSummaryNumber, number } from "./format.js";
 import { formatWithCode } from "./number-format-code.js";
 import { cellCount, clampIndex, rangeReference, selectionBoundsFor } from "./selection.js";
-import { formatForCell, formulaForCell, getCellValue, hiddenColumnReason } from "./cell-values.js";
+import { columnFormatFor, formatForCell, formulaForCell, getCellValue, hiddenColumnReason } from "./cell-values.js";
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
 import { wholeColumnTotals } from "./column-totals.js";
@@ -338,6 +338,21 @@ export function summaryFormatter(sample) {
 	return (value) => formatNumericValue(value, kind, decimals, Boolean(column.calculated));
 }
 
+// totalsFormatter shows whole-column totals the way the selected columns show
+// their numbers (each column's type and the format set on it), when they all
+// show them alike, as the loaded rows' summary does.
+function totalsFormatter(bounds) {
+	let sample = null;
+	for (let index = bounds.startColumn; index <= bounds.endColumn; index += 1) {
+		const column = state.page.columns[index];
+		if (!column || !["number", "currency", "percent"].includes(column.type)) continue;
+		const shown = { column, cellFormat: columnFormatFor(column.key) };
+		if (!sample) sample = shown;
+		else if (shownFormatKey(sample.column, sample.cellFormat) !== shownFormatKey(shown.column, shown.cellFormat)) return summaryFormatter(null);
+	}
+	return summaryFormatter(sample);
+}
+
 export function renderSelectionSummary(bounds) {
 	// A whole-column total can finish after the grid's page has gone (a pivot
 	// or another worksheet is shown); there is nothing to describe then.
@@ -350,8 +365,7 @@ export function renderSelectionSummary(bounds) {
 	const columns = partial ? totalsColumns({ mode: state.selection.mode, startColumn: bounds.startColumn, endColumn: bounds.endColumn, columns: state.page.columns, supportsWarehouseFormulas: state.page.supportsWarehouseFormulas === true }) : null;
 	const whole = columns ? wholeColumnTotals(columns, () => renderSelectionSummary()) : null;
 	if (whole?.status === "ready") {
-		const single = bounds.startColumn === bounds.endColumn ? { column: state.page.columns[bounds.startColumn], cellFormat: null } : null;
-		setLiveText(elements.selectionSummary, totalsParts(whole.totals, (value) => number.format(value), summaryFormatter(single), null, typedIn(columns)).join("  ·  "));
+		setLiveText(elements.selectionSummary, totalsParts(whole.totals, (value) => number.format(value), totalsFormatter(bounds), null, typedIn(columns)).join("  ·  "));
 		renderColumnStatsButton();
 		return;
 	}
@@ -407,8 +421,7 @@ function renderSpanSummary(bounds) {
 	const columns = totalsColumns({ mode: "columns", startColumn: bounds.startColumn, endColumn: bounds.endColumn, columns: state.page.columns, supportsWarehouseFormulas: state.page.supportsWarehouseFormulas === true });
 	const whole = columns ? wholeColumnTotals(columns, () => renderSelectionSummary(), { rows: { from: span.from, to: span.to } }) : null;
 	if (whole?.status === "ready") {
-		const single = bounds.startColumn === bounds.endColumn ? { column: state.page.columns[bounds.startColumn], cellFormat: null } : null;
-		setLiveText(elements.selectionSummary, totalsParts(whole.totals, (value) => number.format(value), summaryFormatter(single), span, typedIn(columns)).join("  ·  "));
+		setLiveText(elements.selectionSummary, totalsParts(whole.totals, (value) => number.format(value), totalsFormatter(bounds), span, typedIn(columns)).join("  ·  "));
 		renderColumnStatsButton();
 		return true;
 	}

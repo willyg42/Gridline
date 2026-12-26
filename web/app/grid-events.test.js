@@ -387,6 +387,17 @@ test("copy writes the selection as text and as a range payload", () => {
 	assert.deepEqual(toasts, ["4 cells copied"]);
 });
 
+test("copy with headers leads the plain text with the columns' names", () => {
+	setUp();
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 1, focusRow: 1, focusColumn: 2 };
+	const event = clipboardEvent();
+	events.onGridCopyWithHeaders(event);
+	assert.equal(event.prevented, 1);
+	assert.equal(event.stored["text/plain"], "B\tC\r\n0\t0\r\n0\t0", "numbers stay plain numbers");
+	assert.equal(event.stored[gridRangeClipboardType], undefined, "pasted back here, the names are values");
+	assert.deepEqual(toasts, ["4 cells copied with headers"]);
+});
+
 test("cut copies then reports what happened to the source", () => {
 	setUp();
 	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 1 };
