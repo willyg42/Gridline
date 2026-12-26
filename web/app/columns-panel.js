@@ -142,7 +142,7 @@ export function autoFitColumn(event, column) {
 	actions.render();
 }
 
-function openColumnsPanel() {
+export function openColumnsPanel() {
 	if (!state.page) return;
 	closeOtherPanels("columns");
 	elements.columnsPanel.hidden = false;

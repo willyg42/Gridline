@@ -1593,6 +1593,11 @@ the owner and should be run on every release.
 3. Export the pivot as Excel: the file's weeks carry the same targets, and its record says *each month shared out over its days*.
 4. Group the date by month again: the targets match month for month, as before.
 
+## A marker where a restricted column was
+
+1. On the demo's West sheet restrict Net sales: a grey marker sits between the headings where it was; its tooltip reads *1 restricted: Net sales, left out until lifted in the Columns panel*.
+2. Click it: the Columns panel opens, and Net sales is not shown again.
+3. Hide Transactions next to it: the marker turns blue, names both, and clicking shows Transactions only.
 ## Source columns behind each field
 
 1. On the demo open Columns: under each field's label and type is its table column and declared type (*net_sales · NUMBER(18,2)*); a calculated column has none.
