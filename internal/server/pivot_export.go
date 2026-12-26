@@ -390,9 +390,9 @@ func (export *valueColumnsExport) Next() ([]any, bool, error) {
 			at++
 			continue
 		}
-		if _, previous := model.PreviousColumnKinds[value.Kind]; previous {
-			// Worked out across the columns once the file is laid out
-			// (previousColumnCells); a line holds the value itself.
+		if model.IsPreviousKind(value.Kind) {
+			// Worked out across the columns or down the rows once the file
+			// is laid out; a line holds the value itself.
 			export.row[at] = summaries[value.Measure]
 			at++
 			if export.flags != nil && value.Flag != nil {

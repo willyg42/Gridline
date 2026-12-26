@@ -698,6 +698,16 @@ test("an Excel file of a pivot with columns compares each column with the one be
 	assert.deepEqual(flat.plain, ["% difference from the previous column"]);
 });
 
+test("an Excel file of a pivot with rows compares each row with the one above it", () => {
+	const sales = { function: "sum", column: "net_sales" };
+	const change = { ...sales, showAs: "percentDiffFromPreviousRow" };
+	const laid = exportValueColumns([sales, change], [sales], columns, [], { previousRows: true });
+	assert.deepEqual(laid.values[1], { measure: 0, name: "Sum of Net sales (% difference from the previous row)", kind: "percentDiffFromPreviousRow", compareTo: 0, code: "0.0%", flag: { direction: "higher", zero: 0.0005 } });
+	assert.deepEqual(laid.plain, []);
+	const lines = exportValueColumns([sales, change], [sales], columns, [], { previousColumns: true });
+	assert.deepEqual(lines.plain, ["% difference from the previous row"], "a file without rows laid out writes the values, saying so");
+});
+
 test("a share of the total is sent as a share, in every file", () => {
 	const pay = { function: "sum", column: "net_sales", name: "Share of pay", showAs: "percentOfGrand" };
 	const written = exportValueColumns([pay], [{ function: "sum", column: "net_sales" }], columns);
