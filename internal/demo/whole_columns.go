@@ -77,6 +77,29 @@ func wholeColumn(partial table, call formula.WholeColumn, resolve func(string) (
 	if err != nil {
 		return nil, err
 	}
+	if call.Criteria != nil {
+		// SUMIF and its kin: the value of a row that meets the criterion, and
+		// nothing for one that does not; COUNTIF counts the rows that do.
+		criteria := *call.Criteria
+		if column, found := partial.baseColumnNamed(criteria.Column); found && column.Key == "order_id" {
+			return nil, model.ShownError{Message: fmt.Sprintf("In the demo, %s can't read the order ID, which differs on every row", call.Function)}
+		}
+		tested, err := resolve(criteria.Column)
+		if err != nil {
+			return nil, err
+		}
+		own := value
+		counting := call.Function == "COUNTIF"
+		value = func(row map[string]any) any {
+			if !criteria.Match(tested(row)) {
+				return nil
+			}
+			if counting {
+				return 1.0
+			}
+			return own(row)
+		}
+	}
 	groups := make([]evaluator, len(call.Groups))
 	for index, name := range call.Groups {
 		if groups[index], err = resolve(name); err != nil {
@@ -176,6 +199,16 @@ func collectWhole(partial table, value evaluator, groups []evaluator) (*wholeFig
 // wholeAnswer is a row's answer to a call, from its group's figures.
 func wholeAnswer(call formula.WholeColumn, group *wholeGroup, cell any) any {
 	switch call.Function {
+	case "SUMIF":
+		// A total of no rows is 0, as in a spreadsheet.
+		return group.sum
+	case "COUNTIF":
+		return float64(group.count)
+	case "AVERAGEIF":
+		if group.numbers == 0 {
+			return nil
+		}
+		return group.sum / float64(group.numbers)
 	case "COUNT":
 		return float64(group.count)
 	case "SUM":

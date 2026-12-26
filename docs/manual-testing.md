@@ -1774,3 +1774,9 @@ the owner and should be run on every release.
 
 1. On the demo, type E999999990 in the name box and press Enter.
 2. Turn the wheel down: the next rows load (1,000,000,001 onward) without a key press first.
+
+## SUMIF, COUNTIF and AVERAGEIF in calculated columns
+
+1. On the demo, add the calculated column `=COUNTIF([Status], "strong")` and Continue. Every row reads about 416 million, a third of the table.
+2. Add `=SUMIF([Status], "Strong", [Net sales]) / SUM([Net sales])`: it reads about 33%.
+3. `=SUMIF([Region], [Region], [Net sales])` is refused, pointing to `WITHIN(SUM(…), [Region])`.

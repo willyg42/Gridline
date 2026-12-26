@@ -131,6 +131,8 @@ test("a percent rank or a column over its own total is shown as a percentage", (
 	assert.equal(inheritedCalculatedType("=PERCENTRANK([Pay])", columns), "percent");
 	assert.equal(inheritedCalculatedType("=WITHIN(PERCENTRANK.INC([Pay]), [Department])", columns), "percent");
 	assert.equal(inheritedCalculatedType("=[Pay] / SUM([Pay])", columns), "percent");
+	assert.equal(inheritedCalculatedType('=SUMIF([Department], "Sales", [Pay]) / SUM([Pay])', columns), "percent", "a part of the total by SUMIF");
+	assert.equal(inheritedCalculatedType('=[Pay] / SUMIF([Department], "Sales", [Pay])', columns), "percent", "a row's share among the matching rows");
 	assert.equal(inheritedCalculatedType("=[Pay] / WITHIN(SUM([Pay]), [Department])", columns), "percent");
 	assert.equal(inheritedCalculatedType("=RANK([Pay])", columns), "", "a rank is a count, not money");
 	assert.equal(inheritedCalculatedType("=WITHIN(RANK.EQ([Pay]), [Department])", columns), "");

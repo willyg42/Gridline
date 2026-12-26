@@ -12,13 +12,15 @@ import (
 // ignore the sheet's search and filters, as a spreadsheet's formula counts
 // rows a filter hides. WITHIN(formula, [Department], …) works them out within
 // each department (or each combination of several columns) instead.
+// SUMIF, COUNTIF and AVERAGEIF add up only the rows whose column meets a
+// criterion, as a spreadsheet's do: SUMIF([Status], "Active", [Pay]).
 
 // wholeColumnArguments are the whole-column functions, with the fewest and
 // most arguments each takes.
 var wholeColumnArguments = map[string][2]int{
 	"RANK": {1, 3}, "PERCENTRANK": {1, 2}, "MEDIAN": {1, 1}, "PERCENTILE": {2, 2},
 	"QUARTILE": {2, 2}, "SUM": {1, 1}, "AVERAGE": {1, 1}, "COUNT": {1, 1},
-	"NTILE": {2, 2},
+	"NTILE": {2, 2}, "SUMIF": {2, 3}, "COUNTIF": {2, 2}, "AVERAGEIF": {2, 3},
 }
 
 // maximumBuckets bounds NTILE's number of groups.
@@ -52,6 +54,123 @@ type WholeColumn struct {
 	Fraction float64
 	Buckets  int
 	Groups   []string
+	Criteria *Criteria
+}
+
+// Criteria is a SUMIF, COUNTIF or AVERAGEIF condition: rows whose Column
+// compares to a value. Op is "=", "<>", ">", ">=", "<" or "<=". A number
+// ("100", ">=40") compares as a number; anything else as text, without case,
+// as a spreadsheet does; "" is a blank cell, and "<>" one that is not blank.
+type Criteria struct {
+	Column  string
+	Op      string
+	Text    string
+	Number  float64
+	Numeric bool
+}
+
+func (criteria *Criteria) key() string {
+	if criteria == nil {
+		return ""
+	}
+	return strings.Join([]string{strings.ToLower(strings.TrimSpace(criteria.Column)), criteria.Op, strings.ToLower(criteria.Text), strconv.FormatBool(criteria.Numeric)}, "\x1f")
+}
+
+// Blank is whether the criterion is about blank cells: "" or "<>".
+func (criteria Criteria) Blank() bool {
+	return !criteria.Numeric && criteria.Text == "" && (criteria.Op == "=" || criteria.Op == "<>")
+}
+
+// Match says whether a cell's value meets the criterion, as the warehouse's
+// condition does (see the provider's SQL).
+func (criteria Criteria) Match(value any) bool {
+	text := ""
+	if value != nil {
+		text = strings.TrimSpace(fmt.Sprint(value))
+	}
+	if criteria.Blank() {
+		return (text == "") == (criteria.Op == "=")
+	}
+	if criteria.Numeric {
+		number, ok := criteriaNumber(value)
+		if !ok {
+			return criteria.Op == "<>"
+		}
+		return compareCriteria(criteria.Op, compareNumbers(number, criteria.Number))
+	}
+	if value == nil {
+		return criteria.Op == "<>"
+	}
+	return compareCriteria(criteria.Op, strings.Compare(strings.ToLower(text), strings.ToLower(criteria.Text)))
+}
+
+func criteriaNumber(value any) (float64, bool) {
+	switch typed := value.(type) {
+	case float64:
+		return typed, true
+	case float32:
+		return float64(typed), true
+	case int:
+		return float64(typed), true
+	case int64:
+		return float64(typed), true
+	case nil:
+		return 0, false
+	}
+	number, err := strconv.ParseFloat(strings.TrimSpace(fmt.Sprint(value)), 64)
+	return number, err == nil
+}
+
+func compareNumbers(left, right float64) int {
+	switch {
+	case left < right:
+		return -1
+	case left > right:
+		return 1
+	}
+	return 0
+}
+
+func compareCriteria(op string, order int) bool {
+	switch op {
+	case "<>":
+		return order != 0
+	case ">":
+		return order > 0
+	case ">=":
+		return order >= 0
+	case "<":
+		return order < 0
+	case "<=":
+		return order <= 0
+	}
+	return order == 0
+}
+
+// readCriteria reads a criterion as a spreadsheet writes it: a number, or
+// text with an optional comparison in front (">=40", "<>Closed").
+func readCriteria(column string, node *Node) (*Criteria, error) {
+	if number, err := literalNumber(node); err == nil {
+		return &Criteria{Column: column, Op: "=", Number: number, Numeric: true}, nil
+	}
+	if node.Kind != "string" {
+		return nil, fmt.Errorf("the criterion is a value in quotes or a number, such as SUMIF([Status], \"Active\", [Pay]) or COUNTIF([Pay], \">=50000\")")
+	}
+	text := node.Value
+	op := "="
+	for _, prefix := range []string{">=", "<=", "<>", ">", "<", "="} {
+		if strings.HasPrefix(text, prefix) {
+			op, text = prefix, text[len(prefix):]
+			break
+		}
+	}
+	if number, err := strconv.ParseFloat(strings.TrimSpace(text), 64); err == nil && strings.TrimSpace(text) != "" {
+		return &Criteria{Column: column, Op: op, Number: number, Numeric: true}, nil
+	}
+	if strings.ContainsAny(text, "*?~") {
+		return nil, fmt.Errorf("a criterion here matches a whole value; * and ? are not wildcards in it")
+	}
+	return &Criteria{Column: column, Op: op, Text: text}, nil
 }
 
 // Key tells whole-column calls apart: two calls with the same key give the same
@@ -61,7 +180,7 @@ func (call WholeColumn) Key() string {
 	for index, group := range call.Groups {
 		groups[index] = strings.ToLower(strings.TrimSpace(group))
 	}
-	return strings.Join([]string{call.Function, strings.ToLower(strings.TrimSpace(call.Column)), call.Order, strconv.FormatFloat(call.Fraction, 'g', -1, 64), strconv.Itoa(call.Buckets), strings.Join(groups, "\x1f")}, "\x1e")
+	return strings.Join([]string{call.Function, strings.ToLower(strings.TrimSpace(call.Column)), call.Order, strconv.FormatFloat(call.Fraction, 'g', -1, 64), strconv.Itoa(call.Buckets), call.Criteria.key(), strings.Join(groups, "\x1f")}, "\x1e")
 }
 
 // UsesWholeColumns says whether a formula has a whole-column function or WITHIN.
@@ -148,6 +267,25 @@ func readWholeColumn(node *Node, groups []string) (WholeColumn, error) {
 	}
 	call := WholeColumn{Function: name, Column: first.Value, Groups: append([]string(nil), groups...)}
 	rest := node.Children[1:]
+	if name == "SUMIF" || name == "COUNTIF" || name == "AVERAGEIF" {
+		// SUMIF([Department], [Department], [Pay]) is each row's own
+		// department's total, which WITHIN gives.
+		if rest[0].Kind == "reference" {
+			return WholeColumn{}, fmt.Errorf("%s's criterion is a value, such as %s. For each row's own %s, use WITHIN(%s([...]), [%s])", name, example, strings.TrimSpace(rest[0].Value), map[string]string{"SUMIF": "SUM", "COUNTIF": "COUNT", "AVERAGEIF": "AVERAGE"}[name], strings.TrimSpace(rest[0].Value))
+		}
+		criteria, err := readCriteria(first.Value, rest[0])
+		if err != nil {
+			return WholeColumn{}, err
+		}
+		call.Criteria = criteria
+		if len(rest) == 2 {
+			if rest[1].Kind != "reference" {
+				return WholeColumn{}, fmt.Errorf("%s adds up a column of the table, such as %s", name, example)
+			}
+			call.Column = rest[1].Value
+		}
+		return call, nil
+	}
 	switch name {
 	case "RANK", "PERCENTRANK":
 		// RANK([Pay], [Pay]) and PERCENTRANK([Pay], [Pay]) name the range as a
@@ -226,6 +364,12 @@ func wholeColumnExample(name string) string {
 		return "QUARTILE([Pay], 1)"
 	case "NTILE":
 		return "NTILE([Pay], 4)"
+	case "SUMIF":
+		return "SUMIF([Status], \"Active\", [Pay])"
+	case "COUNTIF":
+		return "COUNTIF([Status], \"Active\")"
+	case "AVERAGEIF":
+		return "AVERAGEIF([Status], \"Active\", [Pay])"
 	default:
 		return name + "([Pay])"
 	}

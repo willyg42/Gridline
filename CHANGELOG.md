@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- `SUMIF`, `COUNTIF` and `AVERAGEIF` in calculated columns, worked out over the whole table in Snowflake: `=[Pay] / SUMIF([Status], "Active", [Pay])`, `=COUNTIF([Pay], ">=50000")`, and with `WITHIN` by group. Criteria are bound, never written into the SQL. A share over a SUMIF is shown as a percentage.
 - **NTILE** in a calculated column puts each row in one of a number of groups of about the same size by its value: `=NTILE([Pay], 4)` for quartiles, `=WITHIN(NTILE([Pay], 10), [Department])` for deciles within each department. It runs in Snowflake, and equal values share a group.
 - **Switch rows/columns** on bar, horizontal bar, stacked bar and line charts puts a pivot's columns (months) along the axis and its rows (regions) as the series, without rebuilding the pivot.
 - The Columns panel shows the table column each field is read from and its declared type (*net_sales · NUMBER(18,2)*), and an exported file's Provenance has a *Source columns* line mapping each field to them.

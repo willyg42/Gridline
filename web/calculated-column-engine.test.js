@@ -62,4 +62,7 @@ test("the live check refuses RANK by another column and offers WITHIN", () => {
 	assert.throws(() => compileCalculatedExpression("=PERCENTRANK.INC([net_sales], [region])", columns), /use WITHIN\(PERCENTRANK\(\[net_sales\]\), \[region\]\)/);
 	assert.doesNotThrow(() => compileCalculatedExpression("=RANK([Net sales],[Net sales])", columns), "the range named as a spreadsheet does");
 	assert.doesNotThrow(() => compileCalculatedExpression('=IF([Region]="RANK([Net sales],[Region])",1,0)', columns), "text is not read");
+	// SUMIF and its kin read the whole table in the warehouse, as SUM does.
+	assert.equal(compileCalculatedExpression('=[Net sales] / SUMIF([Region], "West", [Net sales])', columns).whole, true);
+	assert.equal(compileCalculatedExpression('=COUNTIF([Region], "West")', columns).whole, true);
 });

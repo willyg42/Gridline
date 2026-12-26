@@ -91,3 +91,50 @@ func TestNtileGroupsRowsByRankSoTiesShareAGroup(t *testing.T) {
 		t.Fatalf("missing %q in:\n%s", want, query)
 	}
 }
+
+func TestSumifAddsUpOnlyTheRowsThatMeetItsCriterionWithTheValueBound(t *testing.T) {
+	db, fake := fakesql.New(t, fakesql.Response{Match: "__GRIDLINE_WHOLE_", Columns: []string{"REGION", "west", "big", "open"}, Rows: [][]driver.Value{{"West", 10.0, int64(3), 4.0}}})
+	provider := pivotTestProvider(db)
+	spec := model.QuerySpec{Limit: 250, Columns: []string{"region", "west", "big", "open"}, CalculatedColumns: []model.CalculatedColumnSpec{
+		{Key: "west", Name: "West", Expression: `=SUMIF([REGION], "west", [NET_SALES])`, Type: "number"},
+		{Key: "big", Name: "Big", Expression: `=WITHIN(COUNTIF([NET_SALES], ">=1000"), [REGION])`, Type: "number"},
+		{Key: "open", Name: "Open", Expression: `=AVERAGEIF([STATUS], "<>Closed", [NET_SALES])`, Type: "number"},
+	}}
+	if _, err := provider.Query(context.Background(), spec); err != nil {
+		t.Fatal(err)
+	}
+	call := fake.LastCall()
+	for _, want := range []string{
+		`COALESCE(SUM(IFF(LOWER(TRIM(TO_VARCHAR("REGION"))) = LOWER(?), "NET_SALES", NULL)) OVER (), 0) AS "__GRIDLINE_WHOLE_1"`,
+		`COUNT(IFF(TRY_TO_DOUBLE(TRIM(TO_VARCHAR("NET_SALES"))) >= ?, 1, NULL)) OVER (PARTITION BY "REGION") AS "__GRIDLINE_WHOLE_2"`,
+		`AVG(IFF(("STATUS" IS NULL OR LOWER(TRIM(TO_VARCHAR("STATUS"))) <> LOWER(?)), "NET_SALES", NULL)) OVER () AS "__GRIDLINE_WHOLE_3"`,
+	} {
+		if !strings.Contains(call.Query, want) {
+			t.Fatalf("missing %q in:\n%s", want, call.Query)
+		}
+	}
+	// The criteria's values come first, in the order of the windows, before any
+	// the source binds; none is written into the SQL.
+	args := call.ArgValues()
+	if len(args) < 3 || args[0] != "west" || args[1] != 1000.0 || args[2] != "Closed" {
+		t.Fatalf("the criteria are bound in order: %v", args)
+	}
+	if strings.Contains(call.Query, "'west'") || strings.Contains(call.Query, "Closed") {
+		t.Fatalf("a criterion's text is never in the SQL:\n%s", call.Query)
+	}
+}
+
+func TestSumifCriteriaSayWhatTheyTake(t *testing.T) {
+	provider := pivotTestProvider(nil)
+	for expression, want := range map[string]string{
+		`=SUMIF([REGION], [REGION], [NET_SALES])`: "use WITHIN(SUM([...]), [REGION])",
+		`=SUMIF([REGION], "W*", [NET_SALES])`:     "not wildcards",
+		`=SUMIF([REGION], "West", 3)`:             "adds up a column of the table",
+		`=COUNTIF([REGION])`:                      "expects 2 to 2 arguments",
+	} {
+		_, err := provider.withWholeColumns([]model.CalculatedColumnSpec{{Key: "x", Name: "X", Expression: expression, Type: "number"}})
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%s: got %v, want %q", expression, err, want)
+		}
+	}
+}

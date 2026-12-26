@@ -88,18 +88,22 @@ func (provider *Provider) withWholeColumns(specs []model.CalculatedColumnSpec) (
 	}
 	names := make(map[string]string, len(calls))
 	projections := make([]string, 0, len(calls))
+	// A criterion's value (SUMIF's "Active") is a bind argument. The windows
+	// come before the source in the SQL, so their arguments come before its own.
+	var projectionArgs []any
 	for index, call := range calls {
-		windowSQL, err := wholeColumnSQL(call, resolve)
+		windowSQL, args, err := wholeColumnSQL(call, resolve)
 		if err != nil {
 			return nil, err
 		}
 		name := wholeColumnPrefix + strconv.Itoa(index+1)
 		names[call.Key()] = name
 		projections = append(projections, windowSQL+" AS "+quoteSnowflakeIdentifier(name))
+		projectionArgs = append(projectionArgs, args...)
 	}
 	return &Provider{
 		db: provider.db, source: fmt.Sprintf("(SELECT *, %s\nFROM %s)", strings.Join(projections, ", "), provider.source),
-		sourceArgs: provider.sourceArgs, sourceMetadata: provider.sourceMetadata, asOf: provider.asOf,
+		sourceArgs: append(projectionArgs, provider.sourceArgs...), sourceMetadata: provider.sourceMetadata, asOf: provider.asOf,
 		approximateRows: provider.approximateRows, warehouse: provider.warehouse, countMode: provider.countMode,
 		database: provider.database, schema: provider.schema, cursorConfig: provider.cursorConfig, searchConfig: provider.searchConfig,
 		columns: provider.columns, cursorColumns: provider.cursorColumns, searchColumns: provider.searchColumns,
@@ -120,25 +124,26 @@ func (provider *Provider) replaceWholeColumns(node *formula.Node) (*formula.Node
 	})
 }
 
-// wholeColumnSQL is one whole-column call as a window over the whole table.
-// RANK and PERCENTRANK leave a blank value blank and rank the others among
-// themselves; the summaries skip blanks, as Snowflake's aggregates do.
-func wholeColumnSQL(call formula.WholeColumn, resolve func(string) (sqlExpression, error)) (string, error) {
+// wholeColumnSQL is one whole-column call as a window over the whole table,
+// with the arguments its SQL binds. RANK and PERCENTRANK leave a blank value
+// blank and rank the others among themselves; the summaries skip blanks, as
+// Snowflake's aggregates do.
+func wholeColumnSQL(call formula.WholeColumn, resolve func(string) (sqlExpression, error)) (string, []any, error) {
 	value, err := resolve(call.Column)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if len(value.Args) > 0 {
-		return "", fmt.Errorf("a whole-column function reads a table column, or a calculated column with no text or number in its formula, not [%s]", call.Column)
+		return "", nil, fmt.Errorf("a whole-column function reads a table column, or a calculated column with no text or number in its formula, not [%s]", call.Column)
 	}
 	partition := make([]string, 0, len(call.Groups)+1)
 	for _, group := range call.Groups {
 		expression, err := resolve(group)
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
 		if len(expression.Args) > 0 {
-			return "", fmt.Errorf("WITHIN groups by a table column, or a calculated column with no text or number in its formula, not [%s]", group)
+			return "", nil, fmt.Errorf("WITHIN groups by a table column, or a calculated column with no text or number in its formula, not [%s]", group)
 		}
 		partition = append(partition, expression.SQL)
 	}
@@ -153,13 +158,31 @@ func wholeColumnSQL(call formula.WholeColumn, resolve func(string) (sqlExpressio
 		return "OVER (" + strings.Join(clauses, " ") + ")"
 	}
 	v := value.SQL
+	var args []any
+	if call.Criteria != nil {
+		// SUMIF and its kin: the value counts only on the rows that meet the
+		// criterion; a total of none is 0, as in a spreadsheet.
+		condition, conditionArgs, err := criteriaSQL(*call.Criteria, resolve)
+		if err != nil {
+			return "", nil, err
+		}
+		args = conditionArgs
+		switch call.Function {
+		case "SUMIF":
+			return "COALESCE(SUM(IFF(" + condition + ", " + v + ", NULL)) " + over("") + ", 0)", args, nil
+		case "COUNTIF":
+			return "COUNT(IFF(" + condition + ", 1, NULL)) " + over(""), args, nil
+		case "AVERAGEIF":
+			return "AVG(IFF(" + condition + ", " + v + ", NULL)) " + over(""), args, nil
+		}
+	}
 	switch call.Function {
 	case "NTILE":
 		// The group of each row's place in order, from its rank: equal values
 		// share a group, and every read of a page gives the same groups, which
 		// NTILE's own dealing of ties does not promise. Blank values stay out.
 		partition = append(partition, "("+v+" IS NULL)")
-		return fmt.Sprintf("IFF(%s IS NULL, NULL, FLOOR((RANK() %s - 1) * %d / COUNT(%s) %s) + 1)", v, over(v+" ASC"), call.Buckets, v, over("")), nil
+		return fmt.Sprintf("IFF(%s IS NULL, NULL, FLOOR((RANK() %s - 1) * %d / COUNT(%s) %s) + 1)", v, over(v+" ASC"), call.Buckets, v, over("")), nil, nil
 	case "RANK", "PERCENTRANK":
 		// Blank values rank apart, so they neither take a rank nor move the others'.
 		partition = append(partition, "("+v+" IS NULL)")
@@ -168,20 +191,58 @@ func wholeColumnSQL(call formula.WholeColumn, resolve func(string) (sqlExpressio
 			if call.Order == "asc" {
 				direction = "ASC"
 			}
-			return fmt.Sprintf("IFF(%s IS NULL, NULL, RANK() %s)", v, over(v+" "+direction)), nil
+			return fmt.Sprintf("IFF(%s IS NULL, NULL, RANK() %s)", v, over(v+" "+direction)), nil, nil
 		}
-		return fmt.Sprintf("IFF(%s IS NULL, NULL, PERCENT_RANK() %s)", v, over(v+" ASC")), nil
+		return fmt.Sprintf("IFF(%s IS NULL, NULL, PERCENT_RANK() %s)", v, over(v+" ASC")), nil, nil
 	case "SUM":
-		return "SUM(" + v + ") " + over(""), nil
+		return "SUM(" + v + ") " + over(""), nil, nil
 	case "AVERAGE":
-		return "AVG(" + v + ") " + over(""), nil
+		return "AVG(" + v + ") " + over(""), nil, nil
 	case "COUNT":
-		return "COUNT(" + v + ") " + over(""), nil
+		return "COUNT(" + v + ") " + over(""), nil, nil
 	case "MEDIAN":
-		return "MEDIAN(" + v + ") " + over(""), nil
+		return "MEDIAN(" + v + ") " + over(""), nil, nil
 	case "PERCENTILE", "QUARTILE":
 		// The fraction is a number the formula parser read, written out here.
-		return fmt.Sprintf("PERCENTILE_CONT(%s) WITHIN GROUP (ORDER BY %s) %s", strconv.FormatFloat(call.Fraction, 'f', -1, 64), v, over("")), nil
+		return fmt.Sprintf("PERCENTILE_CONT(%s) WITHIN GROUP (ORDER BY %s) %s", strconv.FormatFloat(call.Fraction, 'f', -1, 64), v, over("")), nil, nil
 	}
-	return "", fmt.Errorf("function %s is not a whole-column function", call.Function)
+	return "", nil, fmt.Errorf("function %s is not a whole-column function", call.Function)
+}
+
+// criteriaSQL is a criterion as a condition on its column, its value bound:
+// a number compares as a number (text that is not one never matches, except
+// with <>), other text without case, and "" is a blank cell.
+func criteriaSQL(criteria formula.Criteria, resolve func(string) (sqlExpression, error)) (string, []any, error) {
+	column, err := resolve(criteria.Column)
+	if err != nil {
+		return "", nil, err
+	}
+	if len(column.Args) > 0 {
+		return "", nil, fmt.Errorf("a criterion reads a table column, or a calculated column with no text or number in its formula, not [%s]", criteria.Column)
+	}
+	c := column.SQL
+	operators := map[string]string{"=": "=", "<>": "<>", ">": ">", ">=": ">=", "<": "<", "<=": "<="}
+	op, known := operators[criteria.Op]
+	if !known {
+		return "", nil, fmt.Errorf("unknown comparison %q in a criterion", criteria.Op)
+	}
+	blank := "(" + c + " IS NULL OR TRIM(TO_VARCHAR(" + c + ")) = '')"
+	if criteria.Blank() {
+		if op == "=" {
+			return blank, nil, nil
+		}
+		return "NOT " + blank, nil, nil
+	}
+	if criteria.Numeric {
+		number := "TRY_TO_DOUBLE(TRIM(TO_VARCHAR(" + c + ")))"
+		if op == "<>" {
+			return "(" + number + " IS NULL OR " + number + " <> ?)", []any{criteria.Number}, nil
+		}
+		return number + " " + op + " ?", []any{criteria.Number}, nil
+	}
+	text := "LOWER(TRIM(TO_VARCHAR(" + c + ")))"
+	if op == "<>" {
+		return "(" + c + " IS NULL OR " + text + " <> LOWER(?))", []any{criteria.Text}, nil
+	}
+	return text + " " + op + " LOWER(?)", []any{criteria.Text}, nil
 }
