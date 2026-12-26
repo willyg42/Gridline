@@ -54,7 +54,7 @@ func TestAnExcelExportCarriesItsProvenance(t *testing.T) {
 	for item, want := range map[string]string{
 		"Exported by": "ana", "File type": "xlsx", "Source": demoSource, "Kind": "Rows",
 		"Warehouse user": "DEMO_USER", "Warehouse role": "DEMO_ANALYST",
-		"Filter 1": "Region equals West", "Filter 2": "Net sales greater than 1",
+		"Filter 1": "Region equals West", "Filter 2": "Net sales is greater than 1",
 		"Sort": "Region desc", "Columns": "Order ID, Region", "Calculated column Double": "=[net_sales]*2",
 		"All matching rows included": "stopped at the row limit", "Search": "none",
 		"Warehouse": "DEMO_WH (X-Small)", "Estimated credits": "including writing the file",
@@ -270,5 +270,19 @@ func TestSnowflakeTypesReadAsDeclared(t *testing.T) {
 	// The Snowflake package names them; here only the record's use is checked.
 	if got := sourceColumnsText(nil, map[string]string{"REGION": "VARCHAR(32)"}, []string{"REGION"}); got != "REGION: REGION, VARCHAR(32)" {
 		t.Fatalf("a field with no label keeps its key: %q", got)
+	}
+}
+
+func TestFiltersAreNamedAsThePanelNamesThem(t *testing.T) {
+	lines := searchAndFilterLines(map[string]string{"region": "Region", "business_date": "Business date"}, "", []model.Filter{
+		{Column: "region", Operator: "in_list", Values: []string{"West", "East"}},
+		{Column: "business_date", Operator: "last_n_days", Value: "30"},
+		{Column: "region", Operator: "starts_with", Value: "W"},
+	})
+	want := []string{"Region is one of West | East", "Business date is in the last 30 days", "Region starts with W"}
+	for index, text := range want {
+		if lines[index+1][1] != text {
+			t.Errorf("filter %d: %q, want %q", index+1, lines[index+1][1], text)
+		}
 	}
 }

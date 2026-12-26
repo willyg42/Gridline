@@ -1714,3 +1714,8 @@ the owner and should be run on every release.
 
 1. Add a calculated column `=RANK([Net sales],[Region])`: the hint says at once that RANK ranks a column among its own values, and suggests `WITHIN(RANK([Net sales]), [Region])`, and Save is refused.
 2. `=RANK([Net sales],[Net sales])` is still accepted.
+
+## Steward wording: filters, Run now, other sheets' history
+
+1. Filter Region to West with the value list, schedule the sheet as Excel with an email, and Run now: the email and the Provenance sheet say *Region is one of West*, and *Exported by* reads *Run now of scheduled export: …*.
+2. Open a second sheet on SALES_TARGETS, sort it by Target sales, go back to the first sheet, and open Query history on *All worksheets*: the entry reads *Sorted by Target sales*.

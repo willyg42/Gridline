@@ -447,14 +447,33 @@ func sortText(labels map[string]string, spec model.QuerySpec) string {
 	return strings.Join(parts, ", then ")
 }
 
+// operatorNames are the filter conditions as the filter panel names them
+// (web/app/filter-model.js), in a sentence's case.
+var operatorNames = map[string]string{
+	"in_list": "is one of", "not_equals": "does not equal", "not_contains": "does not contain",
+	"is_blank": "is blank", "is_not_blank": "is not blank", "greater_than_or_equal": "is greater than or equal to",
+	"less_than_or_equal": "is less than or equal to", "greater_than": "is greater than", "less_than": "is less than",
+	"between": "is between", "not_between": "is not between",
+}
+
+// operatorWords names a filter's condition: "is one of" for in_list.
+func operatorWords(operator string) string {
+	if name, ok := operatorNames[operator]; ok {
+		return name
+	}
+	return strings.ReplaceAll(operator, "_", " ")
+}
+
 func searchAndFilterLines(labels map[string]string, search string, filters []model.Filter) [][2]string {
 	lines := [][2]string{{"Search", firstNonEmpty(search, "none")}}
 	if len(filters) == 0 {
 		return append(lines, [2]string{"Filters", "none"})
 	}
 	for index, filter := range filters {
-		text := fieldName(labels, filter.Column) + " " + strings.ReplaceAll(filter.Operator, "_", " ")
+		text := fieldName(labels, filter.Column) + " " + operatorWords(filter.Operator)
 		switch {
+		case filter.Operator == "last_n_days":
+			text = fieldName(labels, filter.Column) + " is in the last " + firstNonEmpty(filter.Value, "N") + " days"
 		case len(filter.Values) > 0:
 			text += " " + strings.Join(filter.Values, " | ")
 		case filter.Value != "":

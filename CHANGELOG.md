@@ -448,6 +448,9 @@ tags.
 
 ### Fixed
 
+- A file's Provenance sheet and a schedule's email name filters as the filter panel does ("Region is one of West", "Net sales is greater than 1"), not by their internal names ("in list").
+- A scheduled file written by **Run now** says so in its Provenance sheet (*Run now of scheduled export: …*), apart from the schedule's own runs.
+- Query history on *All worksheets* names another sheet's fields by their labels (Sorted by Target sales), not by their table names.
 - The Pivot panel stays open after **Update**, as a field list does, and a sort made on the pivot's headings while it is open is kept by the next Update.
 - A field's name in the Pivot panel is no longer cut to a few letters (*Bus…*) by its grouping and buttons: they move below it.
 - Choosing **Ratio (sum ÷ sum)** for a value fills in an amount over a count (Net sales divided by Transactions), as revenue per order is, rather than the other way up.
