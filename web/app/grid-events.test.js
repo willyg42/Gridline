@@ -38,7 +38,7 @@ function setUp() {
 	elements.pastePreviewRange = { textContent: "" };
 	elements.pastePreviewTable = node();
 	elements.confirmPastePreview = { focus() {} };
-	elements.toast = { classList: { add() {}, remove() {} }, set textContent(text) { toasts.push(text); } };
+	elements.toast = { classList: { add() {}, remove() {} }, set textContent(text) { toasts.push(text); }, append(button) { toasts.push(`[${button.textContent}]`); } };
 	Object.assign(elements, {
 		loadingLabel: { textContent: "" }, loading: node(), connectedTableRefreshState: { textContent: "", className: "" },
 		connectedTableName: { value: "" }, connectedTableSource: { textContent: "", title: "" },
@@ -779,6 +779,7 @@ test("Home, End and Ctrl+arrows move the selection to the edges of the loaded da
 	assert.deepEqual(focus(), { row: 3, column: 0 });
 	events.onGridKeydown(key("End", { ctrlKey: true }));
 	assert.deepEqual(focus(), { row: 3, column: 2 });
+	if (toasts.some((text) => /last loaded row/.test(text))) assert.ok(toasts.some((text) => /^\[Count (matching )?rows\]$/.test(text)), "the count is offered with the hint");
 	events.onGridKeydown(key("Home", { ctrlKey: true }));
 	assert.deepEqual(focus(), { row: 0, column: 0 });
 });
@@ -879,7 +880,8 @@ test("Ctrl+End reads the last row of all once the size is known, and says so whe
 	await settle();
 	assert.deepEqual(jumps, []);
 	assert.deepEqual(focus(), { row: 3, column: 2 }, "the last loaded row");
-	assert.match(toasts.at(-1), /last loaded row/);
+	assert.match(toasts.at(-2), /last loaded row/);
+	assert.equal(toasts.at(-1), "[Count rows]", "and the count is offered");
 	state.exactCount = 20;
 	events.onGridKeydown(key("End", { ctrlKey: true }));
 	await settle();
