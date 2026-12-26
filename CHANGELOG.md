@@ -454,6 +454,9 @@ tags.
 
 ### Fixed
 
+- The columns count under the grid counts a restricted column as restricted, not as hidden (*2 hidden · 1 restricted*).
+- A pivot cut off at the cell limit says so in the footer (*cut off at 500 groups, more not shown*) instead of repeating its count.
+- A pivot value's rule for balances is labelled **Over dates** (Add up every date, Last date, …), which reads plainly on a pivot without a date field too.
 - Escape on a dropdown in the Pivot panel (or a docked panel) closes the dropdown, not the panel.
 - Escape closes an open File menu wherever focus is.
 - A click into the name box selects the reference, so a typed jump replaces it instead of being inserted into it (which could make a stray named range).
