@@ -63,6 +63,9 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 		if (keepOnError) {
 			state.formulaEditing = true;
 			elements.formula.value = next;
+			// The bar is marked invalid until it is typed in again, so a screen
+			// reader says so as well as the message.
+			elements.formula.setAttribute?.("aria-invalid", "true");
 			elements.formula.focus();
 			const at = Math.min(next.length, Number.isInteger(error.position) ? error.position : next.length);
 			elements.formula.setSelectionRange?.(at, at);
