@@ -35,6 +35,15 @@ elements.toast?.addEventListener("pointerleave", () => {
 	}
 });
 
+// dismissToast takes `message` away early once what it said is done, unless
+// another message has replaced it.
+export function dismissToast(message) {
+	if (elements.toast?.textContent !== message || !elements.toast.classList.contains("show")) return;
+	clearTimeout(hideTimer);
+	hovered = false;
+	hide();
+}
+
 // A toast may carry one action, { label, run }, shown as a button; such a
 // toast stays longer so the button can be reached.
 export function showToast(message, action = null) {

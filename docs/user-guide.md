@@ -222,7 +222,9 @@ when you let go. A faint band marks the rows already loaded, which scroll
 without waiting. Until the exact count arrives, the scrollbar uses the
 estimate, and says "about". A filtered view uses it once you count its
 matching rows; before that the scrollbar spans the loaded rows. Ctrl+End goes
-to the table's last row once the rows are counted.
+to the table's last row once the rows are counted; under a search or filters
+it counts the matching rows first (Stop is on the Matching rows tile) and then
+goes to the last of them.
 
 Ctrl with an arrow goes to the edge of the data: the last filled cell before a
 blank, or across blanks to the next filled cell. When the run reaches the end of

@@ -7,7 +7,7 @@ import { elements } from "./elements.js";
 import { snappedScrollLeft } from "./column-layout.js";
 import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
 import { cellsText, number } from "./format.js";
-import { showToast } from "./toast.js";
+import { dismissToast, showToast } from "./toast.js";
 import { clearSelectionOverlays, commitFormulaToSelection, focusFormulaBar, redoEdit, startTypingInCell, undoEdit } from "./cell-edits.js";
 import {
 	clampColumn, clampRow, extendCellSelection, refuseSeparateCells, selectedCellCount, renderSelection, selectAllCells, selectCell, selectColumn, selectRow, selectionBounds,
@@ -289,9 +289,25 @@ function jumpSelection(event, modifier) {
 				.catch((error) => showToast(error.message));
 			return true;
 		}
-		// The count is offered here, as the tile offers it: the matching rows
-		// under a search or filters, else the table's.
+		// Under a search or filters the matching rows are counted (a quick
+		// count, with Stop on the tile), then Ctrl+End goes on to the last of
+		// them, unless the cell was moved meanwhile.
 		const filtered = matchingFiltered();
+		if (filtered && !event.shiftKey) {
+			const from = elements.cellReference?.value;
+			const counting = "Counting the matching rows to reach the last one…";
+			showToast(counting);
+			loadMatchingCount()
+				.then(() => {
+					dismissToast(counting);
+					const counted = currentResultSize();
+					if (!counted?.exact || elements.cellReference?.value !== from) return;
+					return goToReference(`${columnIndexToLetters(target.column)}${counted.rows}`).then((arrived) => { if (arrived) fillViewport(); });
+				})
+				.catch((error) => showToast(error.message));
+			return true;
+		}
+		// The table's count is offered, as the tile offers it.
 		showToast("This is the last loaded row. Ctrl+End reaches the last row of all once the rows are counted.", {
 			label: filtered ? "Count matching rows" : "Count rows",
 			run: () => (filtered ? loadMatchingCount() : countTableRows()),
