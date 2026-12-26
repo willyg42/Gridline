@@ -447,6 +447,7 @@ tags.
 
 ### Fixed
 
+- A pivot by week compared with a monthly table, with partial periods left out, no longer loses the first month's target, and its subtotals and grand total add up its weeks (on screen, in files and in emails), so a total cannot read favourable while every row reads unfavourable.
 - A restricted column is marked between the headings where it was, as a hidden one is, so the letters' jump is explained; its grey marker opens Columns rather than showing it.
 - *Read the whole table?* says in two lines what it reads and what the warehouse costs while it runs; how long it may take and what Continue covers are under *Details*.
 - The pivot panel's pinned footer is only the hint and *Update*, so it no longer covers the Columns well when the panel opens; *Clear pivot*, *Update automatically* and *Cell limit* scroll with the panel.

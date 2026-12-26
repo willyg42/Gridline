@@ -1608,3 +1608,9 @@ the owner and should be run on every release.
 1. On the demo's West sheet open Columns, type `labor` and press Enter: the active cell moves to Labor % on the same row, and the search keeps the focus.
 2. Type `sales` and press Shift+Enter twice: it moves to each column with "sales" in its name in turn.
 3. Type `zzz` and press Enter: the search says no column on the sheet matches.
+
+## Weekly targets add up with partial periods left out
+
+1. Pivot Region × Business date by week, add Sum of Target sales from SALES_TARGETS, and tick *Leave out partial periods*.
+2. The first weeks (in November) have a target, not "—".
+3. Each region's total and the grand total of Target sales equal the sum of its week rows; schedule it as Excel and the file's totals match too.
