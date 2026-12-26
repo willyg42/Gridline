@@ -77,3 +77,15 @@ test("the suggestion list is announced when it opens or changes, not on every ke
 	assert.equal(suggestionsAnnouncement(3, 3), "", "the same list again says nothing");
 	assert.equal(suggestionsAnnouncement(3, 0), "", "a closed list says nothing");
 });
+
+// marketing (round 24): the line said "Valid" for TEXT(…, "dd") and Save then refused it.
+test("a TEXT format typed in a formula is checked as Save checks it", async () => {
+	const { textFormatProblem } = await import("./formula-assistant-model.js");
+	const supported = (format) => ["dd", "mmm yyyy", "00"].includes(format.toLowerCase());
+	assert.equal(textFormatProblem('=TEXT(EOMONTH([Business date], 0), "dd")', supported), "");
+	assert.match(textFormatProblem('=TEXT(EOMONTH([Business date], 0), "dddd")', supported), /^TEXT does not support the format "dddd"/);
+	assert.match(textFormatProblem('="W" & TEXT(ISOWEEKNUM([Date]), "00") & TEXT([Date], "q")', supported), /"q"/, "each TEXT in the formula");
+	assert.equal(textFormatProblem('=TEXT([Date], [Format column])', supported), "", "a format from other values waits for Save");
+	assert.equal(textFormatProblem('=TEXT([Name], "a, b") & ")"', supported) !== "", true, "a comma inside the format is part of it");
+	assert.equal(textFormatProblem('=CONCAT("TEXT(", [Name])', supported), "", "TEXT( inside a string is not a call");
+});

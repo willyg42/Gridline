@@ -2,7 +2,7 @@
 // by a formula. The rules are in calculated-column-model.js and the formula
 // assistant is in formula-assistant.js; this file reads and writes the live
 // state and the DOM.
-import { calculatedColumnMetadata, compileCalculatedExpression, createCalculatedColumn, evaluateCalculatedExpression } from "./globals.js";
+import { calculatedColumnMetadata, compileCalculatedExpression, createCalculatedColumn, evaluateCalculatedExpression, textFormatSupported } from "./globals.js";
 import { elements } from "./elements.js";
 import { openDocked } from "./docked-panels.js";
 import { refreshFormulaHighlight } from "./formula-highlight.js";
@@ -10,7 +10,7 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { normalizeColumnLayout } from "./columns-panel.js";
 import { authoringColumns, handleFormulaAssistantKey, onSuggestionAccepted, renderFormulaAssistant } from "./formula-assistant.js";
-import { calculatedFormulaHint } from "./formula-assistant-model.js";
+import { calculatedFormulaHint, textFormatProblem } from "./formula-assistant-model.js";
 import { calculatedState, collectOverlays, recordCalculatedChange } from "./calculated-history.js";
 import { columnFormatFor, columnFormatKey } from "./cell-values.js";
 import { presetCodes, presetFor } from "./number-format-code.js";
@@ -27,7 +27,7 @@ import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
 // can be sent with it.
 function compileWithSheets(expression, columns) {
 	const compiled = compileCalculatedExpression(expression, columns);
-	const problem = sheetRangeProblem(expression, state.worksheets);
+	const problem = sheetRangeProblem(expression, state.worksheets) || textFormatProblem(expression, textFormatSupported);
 	if (problem) throw new Error(problem);
 	return compiled;
 }
