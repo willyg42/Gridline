@@ -8,6 +8,8 @@ import { restrictAcross, searchScopeWithout } from "./restricted-columns.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { automaticSearchColumnLimit, textTypes } from "./search-scope.js";
 import { renderColumnPanel } from "./columns-panel.js";
+import { derivedFromRestricted } from "./restricted-columns.js";
+import { restrictInSchedules } from "./scheduled-exports.js";
 
 const labelOf = (key) => state.availableColumns.find((column) => column.key === key)?.label || key;
 
@@ -59,6 +61,9 @@ function confirmRestriction() {
 	actions.showToast(`Restricted ${label}`);
 	if (wasShown || (searchChanged && state.search)) actions.resetPaging("Updating Snowflake projection…");
 	else actions.render();
+	// Schedules made before keep the column until it is taken out of them.
+	const keys = [key, ...derivedFromRestricted(state.calculatedColumns, state.columnLayout).map((column) => column.key)];
+	restrictInSchedules(state.source, keys, label, actions.showToast);
 }
 
 export function registerRestrictColumnEvents() {

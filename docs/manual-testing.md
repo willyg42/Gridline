@@ -1800,3 +1800,9 @@ the owner and should be run on every release.
 1. On the demo, build a pivot of Region in rows, Business date (month) in columns and Sum of Net sales, and add a Line chart with **Switch rows/columns** ticked.
 2. Schedule it as Excel: the form no longer says rows and columns are switched only on screen. Run now.
 3. Open the file: the chart has a line for each region with the months along the axis, and Provenance says *rows and columns switched as on screen*.
+
+## Restricting a column a schedule still sends
+
+1. On the demo, schedule the view as CSV (File › Scheduled exports).
+2. Restrict Transactions: the toast says the schedule still sends it, with **Take it out**.
+3. Take it out: the toast says it was taken out (with the columns built from it), and Run now writes a file without it.

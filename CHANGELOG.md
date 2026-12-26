@@ -450,6 +450,7 @@ tags.
 
 ### Fixed
 
+- Restricting a column that a saved scheduled export still sends now says so, with **Take it out**, which removes it and the columns built from it from those schedules' views. A schedule's pivot that uses it is named. Before, the next run still wrote the column.
 - After a whole-column total over a search or filters, the Matching rows tile shows the count it found (*from a whole-column total*) instead of *Not counted*.
 - The File and Views menus open above the Pivot panel and the other side panels, instead of half under them.
 - A pivot by week names its latest whole week once: *latest whole week of Oct 19, 2026*, not *week week of*.

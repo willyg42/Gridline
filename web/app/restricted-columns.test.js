@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { derivedFromRestricted, derivedNote, offeredColumns, restrictAcross, restrictedFormulaNote, restrictedKeys, restrictedReached, searchScopeWithout, sharedRestrictions, withSharedRestrictions } from "./restricted-columns.js";
+import { derivedFromRestricted, derivedNote, offeredColumns, restrictAcross, restrictedFormulaNote, restrictedKeys, restrictedReached, schedulesNote, schedulesSending, withoutColumns, searchScopeWithout, sharedRestrictions, withSharedRestrictions } from "./restricted-columns.js";
 
 const columns = [
 	{ key: "name", label: "Name", type: "text" },
@@ -77,4 +77,21 @@ test("a restriction covers every sheet of the same table", () => {
 	restrictAcross(worksheets, "HR.STAFF", "pay", false, here);
 	assert.equal(other.columnLayout.restricted, undefined, "lifted everywhere");
 	assert.deepEqual(other.columnLayout.hidden, ["pay"], "and stays hidden until shown");
+});
+
+test("schedules that still send a column restricted later are found, views and pivots apart", () => {
+	const view = { id: "a", name: "Leaders", request: { source: "DB.HR", columns: ["name", "pay", "dept"], sort: "pay", direction: "desc" } };
+	const other = { id: "b", name: "Other table", request: { source: "DB.OTHER", columns: ["pay"] } };
+	const pack = { id: "c", name: "Pack", request: { source: "DB.HR", columns: ["name"] }, sheets: [{ name: "Pay mix", request: { pivot: { source: "DB.HR", rows: ["dept"], columns: [], measures: [{ column: "pay", function: "sum" }] } } }] };
+	const dated = { id: "d", name: "By month", request: { pivot: { source: "DB.HR", rows: ["hired@month"], columns: [], measures: [{ function: "count" }] } } };
+	const parts = schedulesSending([view, other, pack, dated], "DB.HR", ["pay"]);
+	assert.deepEqual(parts.map((part) => [part.schedule.id, part.sheet, part.pivot, part.name]), [["a", null, false, "Leaders"], ["c", 0, true, "Pay mix"]]);
+	assert.deepEqual(schedulesSending([dated], "DB.HR", ["hired"]).length, 1, "a date grouped by month is its column");
+	const taken = withoutColumns(view.request, ["pay"]);
+	assert.deepEqual(taken.columns, ["name", "dept"]);
+	assert.equal(taken.sort, undefined, "a sort by it goes too");
+	assert.deepEqual(view.request.columns, ["name", "pay", "dept"], "the schedule's own request is left as it was");
+	assert.equal(schedulesNote("Pay", parts), "Restricted Pay, but 2 scheduled exports still send it");
+	assert.equal(schedulesNote("Pay", parts.slice(0, 1)), "Restricted Pay, but the scheduled export Leaders still sends it");
+	assert.equal(schedulesNote("Pay", []), "");
 });
