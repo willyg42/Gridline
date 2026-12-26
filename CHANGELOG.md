@@ -460,6 +460,10 @@ tags.
 ### Fixed
 
 - In a short window (zoomed to 200%), an open chart dock gives way before the grid: a row of the grid and the dock's Charts toggle stay in view, where the grid had no height at all.
+- Scheduling a view of more than a million rows says how many it has, that each run writes as many as the export limit allows, and that a filter or a pivot keeps the file readable.
+- With a column frozen, a grid scrolled all the way right comes to rest on whole columns when there is room: the column beside the frozen one no longer shows only its last letters.
+- Removing the email settings clears the "Send a test to" address too, rather than keeping the old sender's address in the form.
+- A scheduled email counts the same rows as the schedule's card: a pack's "in all" and each pivot sheet leave its total lines out and name them beside it (64 rows in all had been 61 on the card).
 - Deleting a chart can be undone from the message that says so, which puts it back at its place, and focus moves to the next chart (or the Chart button) rather than to the page; a screen reader hears which chart was deleted.
 - A scheduled pivot's run lists its value columns as the file heads them, so a compared table's value (Target sales) and a value shown against it (Var %) are in its Columns line.
 - Clicking the ranked value's heading on a Top 10 pivot (or Sort smallest to largest) puts the same 10 rows in the other order, at once, rather than asking for a Bottom 10 under a chart still titled Top 10; rows sorted by label no longer show a second arrow on the value.

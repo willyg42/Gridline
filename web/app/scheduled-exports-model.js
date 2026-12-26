@@ -359,3 +359,15 @@ export function nameTaken(name, existing) {
 	const clash = wanted && existing.find((schedule) => String(schedule.name || "").trim().toLowerCase() === wanted);
 	return clash ? `A schedule named ${clash.name} already exists. Give this one another name, or change that one in the list.` : "";
 }
+
+// largeViewRows is where a schedule of a view's rows warns that its file is
+// too big to open: a spreadsheet holds about a million rows.
+export const largeViewRows = 1_000_000;
+
+// viewSizeNote warns, when a view's rows are known (counted, or estimated) to
+// run past a spreadsheet's size, that each run writes a file of that size,
+// cut at the export limit, and says how to keep it small.
+export function viewSizeNote(rows, { estimated = false, formatNumber = String } = {}) {
+	if (!(Number(rows) > largeViewRows)) return "";
+	return `This view has ${estimated ? "about " : ""}${formatNumber(rows)} rows: every run writes as many as the export limit allows, far more than a spreadsheet opens. Filter the view, or schedule a pivot of it, for a file people can read.`;
+}
