@@ -137,6 +137,7 @@ test("a value can carry a custom name, which replaces its default name", async (
 	assert.equal(measureLabel({ ...sales, name: "  Revenue " }, columns), "Revenue");
 	assert.equal(measureLabel({ ...sales, name: "   " }, columns), "Sum of Net sales", "a blank name falls back to the default");
 	assert.equal(defaultMeasureLabel({ ...sales, name: "Revenue" }, columns), "Sum of Net sales");
+	assert.equal(defaultMeasureLabel({ ...sales, function: "" }, columns), "Value of Net sales", "a value saved with no function is still named");
 	assert.deepEqual(withMeasureName(sales, " Revenue ", columns), { ...sales, name: "Revenue" });
 	assert.deepEqual(withMeasureName({ ...sales, name: "Revenue" }, "", columns), sales, "clearing the box removes the name");
 	assert.deepEqual(withMeasureName(sales, "Sum of Net sales", columns), sales, "typing the default name keeps no name");

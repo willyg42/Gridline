@@ -452,6 +452,9 @@ tags.
 
 - **Esc** in an empty **Search rows** box goes back to the grid (with text in it, the first **Esc** clears it).
 - In the formula bar, one **Esc** closes the function help and leaves the edit; it takes two only when a list of suggestions is open.
+- Removing the last field from a pivot zone moves the keyboard to that field's **Row** or **Column** button in the field list, to put it back, instead of an unnamed empty box. Removing a pivot filter moves it to the next filter, or to **Add filter**.
+- **Run now** keeps the keyboard on its button while the file is written (*Running now*), instead of sending it to the row's **Email…** button.
+- A pivot value saved without a function no longer stops the pivot settings from drawing; it is shown as *Value of …* to be fixed or removed.
 - The chart settings' *Categories* and *Series* boxes swap when **Switch rows/columns** is ticked, so they name what the chart draws along its axis.
 - A scheduled export that skipped its email because the file had no rows, as the schedule asks, is no longer shown as a problem.
 - After **Schedule**, the name box offers a new name (*Pivot (2)*), so a second schedule is not saved under the first one's name.

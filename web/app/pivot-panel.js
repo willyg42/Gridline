@@ -84,9 +84,11 @@ function liveUpdateEnabled() {
 // draftChanged redraws the panel and, with live update on, applies the draft
 // shortly after the last change.
 // focusAfterRemoving keeps the keyboard where a field was taken away: on the
-// Remove button of the field that took its place (or the one before it), or
-// on the zone once it is empty, and says what went.
-function focusAfterRemoving(zone, index, message) {
+// Remove button of the field that took its place (or the one before it), or,
+// once the zone is empty, on the field's own button in the field list (Row,
+// Column or its tick), to put it back, else on the field search; and it says
+// what went.
+function focusAfterRemoving(zone, index, message, { field = "", axis = "", fallback = null } = {}) {
 	announce(message);
 	const buttons = [...(zone.querySelectorAll?.("button[aria-label^='Remove ']") || [])];
 	const next = buttons[Math.min(index, buttons.length - 1)];
@@ -94,8 +96,11 @@ function focusAfterRemoving(zone, index, message) {
 		next.focus?.();
 		return;
 	}
-	if (!zone.getAttribute?.("tabindex")) zone.tabIndex = -1;
-	zone.focus?.();
+	const column = field ? splitDimension(field).column : "";
+	const listed = column ? [...(elements.pivotFields?.querySelectorAll?.("[data-field-key]") || [])].find((item) => item.dataset?.fieldKey === column) : null;
+	const part = axis === "rows" ? "button[aria-label$=' to rows']" : axis === "columns" ? "button[aria-label$=' to columns']" : "input[type='checkbox']";
+	const target = listed?.querySelector?.(part) || listed?.querySelector?.("button, input") || fallback || elements.pivotFieldSearch;
+	target?.focus?.();
 }
 
 function draftChanged() {
@@ -393,9 +398,11 @@ function renderPivotFilters(draft) {
 		remove.textContent = "×";
 		remove.setAttribute("aria-label", `Remove filter ${text.textContent}`);
 		remove.addEventListener("click", () => {
+			const removed = text.textContent;
 			draft.filters.splice(index, 1);
 			if (!draft.filters.length) delete draft.filters;
 			draftChanged();
+			focusAfterRemoving(elements.pivotFilterList, index, `Filter ${removed} removed`, { fallback: elements.addPivotFilter });
 		});
 		chip.append(text, remove);
 		elements.pivotFilterList.append(chip);
@@ -700,7 +707,7 @@ function renderPivotPanel() {
 				const removed = label.textContent;
 				removeAxisField(axis, index);
 				draftChanged();
-				focusAfterRemoving(container, index, `${removed} removed from ${axis}`);
+				focusAfterRemoving(container, index, `${removed} removed from ${axis}`, { field: key, axis });
 			});
 			const menuButton = fieldMenuButton(axis, () => key, dimensionLabel(state.availableColumns, key), index);
 			openMenuOnRightClick(item, menuButton);
@@ -782,7 +789,7 @@ function buildPivotMeasureControl(measure, index) {
 		const removed = name.textContent;
 		Object.assign(state.pivotDraft, withoutMeasure(state.pivotDraft, index));
 		draftChanged();
-		focusAfterRemoving(elements.pivotMeasures, index, `${removed} removed from values`);
+		focusAfterRemoving(elements.pivotMeasures, index, `${removed} removed from values`, { fallback: elements.addPivotMeasure });
 	});
 	const menuButton = fieldMenuButton("values", () => measure.column, name.textContent, index);
 	openMenuOnRightClick(row, menuButton);
