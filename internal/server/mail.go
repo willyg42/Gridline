@@ -207,6 +207,28 @@ func (store *mailStore) deliver(ctx context.Context, to []string, message mailMe
 	}
 	settings, password := *store.settings, store.passwordLocked()
 	store.mu.Unlock()
+	return store.deliverWith(ctx, settings, password, to, message)
+}
+
+// tryDeliver sends one message with settings as typed, not saved: the
+// Email settings form's Send test email, before Save. An empty password
+// uses the one kept, but only for the same server and user name, so a
+// saved password is never sent to a server typed in its place.
+func (store *mailStore) tryDeliver(ctx context.Context, settings mailSettings, password string, clearPassword bool, to []string, message mailMessage) error {
+	if err := validateMailSettings(&settings); err != nil {
+		return err
+	}
+	if password == "" && !clearPassword {
+		store.mu.Lock()
+		if saved := store.settings; saved != nil && strings.EqualFold(saved.Host, settings.Host) && saved.Username == settings.Username {
+			password = store.passwordLocked()
+		}
+		store.mu.Unlock()
+	}
+	return store.deliverWith(ctx, settings, password, to, message)
+}
+
+func (store *mailStore) deliverWith(ctx context.Context, settings mailSettings, password string, to []string, message mailMessage) error {
 	// Checked again as they are sent: a hand-edited schedules file may hold
 	// an entry the API would have refused.
 	to, err := cleanRecipients(to)
