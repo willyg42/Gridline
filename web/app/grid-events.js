@@ -4,7 +4,7 @@
 import { groupSelectedColumns, ungroupSelectedColumns } from "./columns-panel.js";
 import { edgeNavigation, calculateFillTarget, columnIndexToLetters } from "./globals.js";
 import { elements } from "./elements.js";
-import { snappedScrollLeft } from "./column-layout.js";
+import { rightEndSnap, snappedScrollLeft } from "./column-layout.js";
 import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
 import { cellsText, number } from "./format.js";
 import { dismissToast, showToast } from "./toast.js";
@@ -53,9 +53,22 @@ function snapToColumn() {
 	if (!state.page?.columns?.length || summaryViewActive()) return;
 	const maxScroll = grid.scrollWidth - grid.clientWidth;
 	// At the right end the last column is in full view: rounding back to a
-	// column's start would hide it again (End, or → onto the last column).
-	if (grid.scrollLeft >= maxScroll - 1) return;
-	const target = snappedScrollLeft(state.page.columns, grid.scrollLeft, maxScroll);
+	// column's start would hide it again (End, or → onto the last column),
+	// unless the space past it leaves room, as it often does; then the column
+	// cut at the frozen edge comes back whole too.
+	let target = grid.scrollLeft >= maxScroll - 1 ? grid.scrollLeft : snappedScrollLeft(state.page.columns, grid.scrollLeft, maxScroll);
+	if (target >= maxScroll - 1) {
+		// The space past the last column once the grid is at target, from the
+		// widths (the last column may not be drawn yet): the row numbers' width,
+		// read off a frozen cell, which stays put, then every column's.
+		const pinnedIndex = state.page.columns.findIndex((column) => column.pinned);
+		const frozenCell = elements.body?.querySelector?.(`td[data-column="${pinnedIndex}"]`);
+		if (frozenCell?.getBoundingClientRect && grid.getBoundingClientRect) {
+			const lead = frozenCell.getBoundingClientRect().left - grid.getBoundingClientRect().left - state.page.columns.slice(0, pinnedIndex).filter((column) => column.pinned).reduce((total, column) => total + (Number(column.width) || 0), 0);
+			const widths = state.page.columns.reduce((total, column) => total + (Number(column.width) || 0), 0);
+			target = rightEndSnap(state.page.columns, target, grid.clientWidth - (lead + widths - target));
+		}
+	}
 	if (Math.abs(target - grid.scrollLeft) >= 1) grid.scrollLeft = target;
 }
 

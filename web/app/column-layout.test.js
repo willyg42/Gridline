@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { snappedScrollLeft,
+import { rightEndSnap, snappedScrollLeft,
 	clampColumnWidth, columnMatchesQuery, columnNeighbour, columnPinnedOffsets, defaultLayout, layoutedColumns, moveColumn, normalizeLayout,
 	hiddenRuns, visibleColumnCount, withFrozen, withoutRestriction, withPinToggled, withRestriction, withVisibility,
 } from "./column-layout.js";
@@ -203,4 +203,15 @@ test("a column's neighbour is the one shown beside it, among frozen or unfrozen 
 	assert.equal(columnNeighbour(columns, [], "id", -1), null, "already first");
 	assert.equal(columnNeighbour(columns, ["id"], "region", -1), null, "not into the frozen columns");
 	assert.equal(columnNeighbour(columns, [], "missing", 1), null);
+});
+
+// supply (round 25): scrolled all the way right, the column beside a frozen
+// one showed only its last letters ("on", "t").
+test("scrolled to the right end, the column cut at the frozen edge comes back whole when the last still fits", () => {
+	const columns = [{ key: "id", width: 144, pinned: true }, { key: "a", width: 168 }, { key: "b", width: 125 }, { key: "c", width: 150 }, { key: "d", width: 140 }, { key: "e", width: 162 }];
+	// 708 is 125 into e's start at 583; 165 free past the last column.
+	assert.equal(rightEndSnap(columns, 708, 165), 583);
+	assert.equal(rightEndSnap(columns, 708, 60), 708, "no room: the last column stays whole instead");
+	assert.equal(rightEndSnap(columns, 583, 165), 583, "already at a column's start");
+	assert.equal(rightEndSnap(columns.map(({ pinned, ...column }) => column), 708, 165), 708, "nothing frozen, nothing moves");
 });
