@@ -66,6 +66,9 @@ type exportRequest struct {
 	NotesLeftOut int `json:"notesLeftOut,omitempty"`
 	// TypedLeftOut counts the sheet's typed cells the file does not list.
 	TypedLeftOut int `json:"typedLeftOut,omitempty"`
+	// RestrictedLeftOut counts the sheet's restricted columns, which the
+	// file leaves out.
+	RestrictedLeftOut int `json:"restrictedLeftOut,omitempty"`
 	// Sheet is the worksheet tab's name, for an Excel file's data sheet.
 	Sheet string `json:"sheet,omitempty"`
 }
@@ -407,7 +410,7 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 	}
 	ticket := model.ExportTicket{
 		Owner: principalFrom(r.Context()).ID, Connection: connectionFrom(r.Context()), AsOf: asOfText(r.Context()), Spec: spec,
-		Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Edits: request.Edits, NotesLeftOut: leftOutCount(request.NotesLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut), FileName: fileName,
+		Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Edits: request.Edits, NotesLeftOut: leftOutCount(request.NotesLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut), FileName: fileName,
 		Sheet: truncateRunes(strings.TrimSpace(request.Sheet), maximumScheduleNameSize),
 	}
 	id, expires, err := app.exports.create(r.Context(), ticket, format)

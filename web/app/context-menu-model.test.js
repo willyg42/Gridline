@@ -9,7 +9,7 @@ const find = (items, id) => items.find((entry) => entry?.id === id);
 
 test("a header offers sorting, filtering, layout, totals and calculated columns", () => {
 	const items = contextMenuItems(context({ partial: true }));
-	assert.equal(ids(items), "copy - sort-asc sort-desc - filter - fit hide restrict freeze - group - statistics - calculated-add validation");
+	assert.equal(ids(items), "copy - sort-asc sort-desc - filter - fit hide restrict freeze - move-left move-right - group - statistics - calculated-add validation");
 	assert.equal(find(items, "sort-asc").label, "Sort smallest to largest");
 	assert.equal(find(items, "statistics").label, "Total all rows");
 });
@@ -20,6 +20,13 @@ test("the menu follows the column's state", () => {
 	assert.ok(find(items, "sort-clear") && find(items, "filter-clear") && find(items, "unfreeze"));
 	assert.equal(find(items, "hide").disabled, true);
 	assert.equal(find(items, "freeze").disabled, true);
+});
+
+// supply (round 24): a column could be moved only from the Columns panel.
+test("a header moves its column left or right, but not past an edge", () => {
+	const items = contextMenuItems(context({ canMoveLeft: false, canMoveRight: true }));
+	assert.equal(find(items, "move-left").disabled, true);
+	assert.equal(find(items, "move-right").disabled, false);
 });
 
 test("a cell filters by its value; calculated or edited cells do not", () => {

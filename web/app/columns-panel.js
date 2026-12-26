@@ -16,7 +16,7 @@ import { closeOtherPanels, registerPanel } from "./panels.js";
 import { currentFittedWidths, widthToFit } from "./column-fit.js";
 import { gridScale } from "./zoom.js";
 import {
-	clampColumnWidth, columnMatchesQuery, columnPinnedOffsets, rowNumberWidth, defaultLayout, layoutedColumns, moveColumn as moveColumnInOrder,
+	clampColumnWidth, columnMatchesQuery, columnPinnedOffsets, rowNumberWidth, defaultLayout, layoutedColumns, columnNeighbour, moveColumn as moveColumnInOrder,
 	normalizeLayout, visibleColumnCount, withFrozen, withPinToggled, withVisibility,
 } from "./column-layout.js";
 
@@ -298,6 +298,22 @@ function moveColumnByKeyboard(key, step, from) {
 	};
 	refocus();
 	setTimeout(refocus, 0);
+}
+
+// moveColumnBeside moves a column one place left or right among the columns
+// shown, as the column menu's Move column left or right, and says where it
+// went. False when it is already at that edge.
+export function moveColumnBeside(key, step) {
+	const columns = state.page?.columns || [];
+	const neighbour = columnNeighbour(columns, state.columnLayout.pinned, key, step);
+	const name = columns.find((column) => column.key === key)?.label || key;
+	if (!neighbour) {
+		announce(`${name} is already ${step < 0 ? "first" : "last"}`);
+		return false;
+	}
+	moveColumn(key, neighbour.key);
+	announce(`${name} moved ${step < 0 ? "left" : "right"}, past ${neighbour.label || neighbour.key}`);
+	return true;
 }
 
 function moveColumn(sourceKey, targetKey) {
