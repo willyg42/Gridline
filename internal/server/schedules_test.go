@@ -670,6 +670,12 @@ func TestARunNamesTheColumnsItSent(t *testing.T) {
 	if got := sentColumns(pivot); !slices.Equal(got, []string{"Region", "Status", "Net sales"}) {
 		t.Errorf("pivot, each field once: %v", got)
 	}
+	// supply (round 25): a compared table's value and a value shown against it
+	// are in the file, and were missing from the run's columns.
+	pivot.PivotOptions.Values = []model.PivotExportValue{{Measure: 0, Name: "Net sales"}, {Measure: 2, Name: "Target sales"}, {Measure: 0, Name: "Var %", Kind: "percent_difference", CompareTo: 2}}
+	if got := sentColumns(pivot); !slices.Equal(got, []string{"Region", "Status", "Net sales", "Target sales", "Var %"}) {
+		t.Errorf("pivot, as the file heads its values: %v", got)
+	}
 	if got := appendNew([]string{"Region"}, []string{"Region", "Status", ""}); !slices.Equal(got, []string{"Region", "Status"}) {
 		t.Errorf("a pack's sheets add only new names: %v", got)
 	}
