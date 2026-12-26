@@ -450,6 +450,8 @@ tags.
 
 ### Fixed
 
+- Typing a calculated column's formula that reads a restricted column, directly or through another calculated column, now warns under the formula before you save, instead of saying only that it is valid.
+- `NTILE(4, [Pay])`, the number of groups first, is read as `NTILE([Pay], 4)` instead of failing on save.
 - An Excel file's chart now follows **Switch rows/columns**: a pivot of Region by month emails a line for each region across the months, as on screen, and the file's Provenance sheet says the chart is switched.
 - The schedule form and the email no longer say a pivot's chart is on a sheet of its own: it is drawn beside the pivot.
 - The Pivot panel no longer says *Changes not applied yet* (with Discard changes) after a successful Update.

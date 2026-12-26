@@ -34,6 +34,33 @@ export function derivedFromRestricted(calculatedColumns, layout) {
 	return (calculatedColumns || []).filter((column) => !restricted.has(column.key) && uses(column.key));
 }
 
+// restrictedReached are the restricted column keys a formula reads, given the
+// keys it names (`dependencies`): directly, or through a calculated column
+// worked out from one. A formula such as =[Pay]*1 would show pay again.
+export function restrictedReached(dependencies, calculatedColumns, layout) {
+	const restricted = restrictedKeys(layout);
+	if (!restricted.size) return [];
+	const byKey = new Map((calculatedColumns || []).map((column) => [column.key, column]));
+	const reached = new Set();
+	const seen = new Set();
+	const visit = (key) => {
+		if (seen.has(key)) return;
+		seen.add(key);
+		if (restricted.has(key)) reached.add(key);
+		for (const dependency of byKey.get(key)?.dependencies || []) visit(dependency);
+	};
+	for (const key of dependencies || []) visit(key);
+	return [...reached];
+}
+
+// restrictedFormulaNote is the warning under a formula that reads a
+// restricted column (`labels`, their names), or "" when it reads none.
+export function restrictedFormulaNote(labels) {
+	if (!labels?.length) return "";
+	const list = labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
+	return `Uses ${list}, ${labels.length === 1 ? "a restricted column" : "restricted columns"}: this column would show values worked out from ${labels.length === 1 ? "it" : "them"}, and is marked as built from a restricted column.`;
+}
+
 // derivedNote says which calculated columns are built from a restricted
 // column, or "" when none are.
 export function derivedNote(derived) {

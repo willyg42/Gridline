@@ -20,6 +20,7 @@ import { editRefusal, refuseEdit } from "./protection.js";
 import { cellsAsColumnNames } from "./formula-columns.js";
 import { sheetRangeProblem } from "./calculated-specs.js";
 import { sheetReader } from "./sheet-references.js";
+import { restrictedFormulaNote, restrictedReached } from "./restricted-columns.js";
 import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
 
 // compileWithSheets also checks that the blank-sheet ranges a formula reads
@@ -62,10 +63,27 @@ export function warehouseCalculatedColumnMetadata(column) {
 }
 
 function setHint(hint) {
-	elements.calculatedColumnHint.className = `calculated-column-hint${hint.error ? " error" : ""}`;
+	elements.calculatedColumnHint.className = `calculated-column-hint${hint.error ? " error" : hint.warning ? " warning" : ""}`;
 	elements.calculatedColumnHint.textContent = hint.message;
 	// The formula field is described by the hint, and marked when it is wrong.
 	elements.calculatedColumnFormula?.setAttribute("aria-invalid", hint.error ? "true" : "false");
+}
+
+// restrictedLabels names the restricted columns a formula reads, directly or
+// through another calculated column; none when it cannot be compiled.
+function restrictedLabels(expression) {
+	if (!state.columnLayout?.restricted?.length) return [];
+	let references;
+	try {
+		references = compileWithSheets(expression, authoringColumns()).references || {};
+	} catch {
+		return [];
+	}
+	const dependencies = [...new Set(Object.values(references).map((binding) => binding.columnKey))];
+	const editing = state.editingCalculatedColumnId;
+	const others = (state.calculatedColumns || []).filter((column) => column.id !== editing);
+	const label = (key) => state.availableColumns?.find((column) => column.key === key)?.label || key;
+	return restrictedReached(dependencies, others, state.columnLayout).map(label);
 }
 
 // rowCells is the formula being typed with any cells named by letter (=E2/F2)
@@ -84,6 +102,15 @@ function validateCalculatedFormulaDraft() {
 	if (hint.valid && cells.changed.length) {
 		const named = [...new Map(cells.changed.map((cell) => [cell.reference, cell])).values()];
 		hint.message = `Each row reads its own ${named.map((cell) => `${cell.label} (${cell.reference.replace(/\d+$/, "")})`).join(", ")}. Saved as ${cells.expression}`;
+	}
+	// A formula over a restricted column works, but says so: it shows the
+	// restricted values again, worked out.
+	if (hint.valid) {
+		const note = restrictedFormulaNote(restrictedLabels(cells.expression));
+		if (note) {
+			hint.message = note;
+			hint.warning = true;
+		}
 	}
 	setHint(hint);
 	refreshFormulaHighlight();
