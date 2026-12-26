@@ -534,6 +534,9 @@ type scheduleRun struct {
 	// RunNow says someone pressed Run now, rather than the schedule's time
 	// coming round.
 	RunNow bool
+	// Columns names the fields the file was written with, as the grid names
+	// them, so a run's log shows what each run sent.
+	Columns []string
 	// Headlines are the laid-out pivots written, whose grand totals and
 	// latest period go in the message's text; not kept in the run log.
 	Headlines []sheetHeadline
@@ -549,6 +552,7 @@ type scheduleRunRecord struct {
 	QueryID    string    `json:"queryId,omitempty"`
 	Emailed    string    `json:"emailed,omitempty"`
 	RunNow     bool      `json:"runNow,omitempty"`
+	Columns    []string  `json:"columns,omitempty"`
 }
 
 func (store *scheduleStore) finish(id string, at time.Time, duration time.Duration, run scheduleRun) {
@@ -557,7 +561,7 @@ func (store *scheduleStore) finish(id string, at time.Time, duration time.Durati
 		// them: a pivot's total lines are not rows of data.
 		rows := dataRowsOf(run)
 		schedule.LastRun, schedule.LastOutcome, schedule.LastFile, schedule.LastRows, schedule.LastQueryID, schedule.LastEmailed = at, run.Outcome, run.File, rows, run.QueryID, run.Emailed
-		record := scheduleRunRecord{At: at, DurationMs: max(duration.Milliseconds(), 0), Outcome: run.Outcome, File: run.File, Rows: rows, QueryID: run.QueryID, Emailed: run.Emailed, RunNow: run.RunNow}
+		record := scheduleRunRecord{At: at, DurationMs: max(duration.Milliseconds(), 0), Outcome: run.Outcome, File: run.File, Rows: rows, QueryID: run.QueryID, Emailed: run.Emailed, RunNow: run.RunNow, Columns: run.Columns}
 		schedule.Runs = append([]scheduleRunRecord{record}, schedule.Runs[:min(len(schedule.Runs), maximumScheduleRuns-1)]...)
 		schedule.Waiting, schedule.Checked = "", at
 	})
@@ -865,9 +869,9 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	if truncated {
 		// The rows written, not the configured limit: a provider may stop
 		// sooner (the demo writes at most a few thousand).
-		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)), File: name, Rows: rows, QueryID: stream.QueryID()}
+		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)), File: name, Rows: rows, QueryID: stream.QueryID(), Columns: sentColumns(ticket)}
 	}
-	return scheduleRun{Outcome: "Written", File: name, Rows: rows, QueryID: stream.QueryID(), Headlines: headlines}
+	return scheduleRun{Outcome: "Written", File: name, Rows: rows, QueryID: stream.QueryID(), Headlines: headlines, Columns: sentColumns(ticket)}
 }
 
 // writeScheduledPack writes an Excel pack: each export streamed into its own
@@ -920,7 +924,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	}
 	record := exportHeaderLines(scheduleRunner(schedule, runNow), version, format, started)
 	var total int64
-	var queries, short []string
+	var queries, short, columns []string
 	var headlines []sheetHeadline
 	for index, request := range requests {
 		// Timed from before its queries: a laid-out pivot reads all it needs
@@ -946,6 +950,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 			queries = append(queries, id)
 		}
 		laid, _ := stream.(*model.SliceExportStream)
+		columns = appendNew(columns, sentColumns(ticket))
 		headlines = append(headlines, sheetHeadline{sheet: names[index], laid: laid, filtered: filteredText(ticket), rows: rows, source: requestSource(request)})
 		record = append(record, [2]string{"Sheet", names[index]})
 		record = append(record, finishRecord(append(exportSourceLines(ticket), notes...), stream, rows, ticket.Compute, sheetStarted)...)
@@ -962,7 +967,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	if closeErr := temp.Close(); err == nil {
 		err = closeErr
 	}
-	run := scheduleRun{Rows: total, QueryID: strings.Join(queries, ", "), Headlines: headlines}
+	run := scheduleRun{Rows: total, QueryID: strings.Join(queries, ", "), Headlines: headlines, Columns: columns}
 	if err != nil {
 		app.logger.Error("scheduled pack could not be finished", "schedule", schedule.ID, "error", err)
 		run.Outcome = "Failed: the file could not be written"
@@ -1276,4 +1281,38 @@ func groupDigits(count int64) string {
 		return "-" + grouped.String()
 	}
 	return grouped.String()
+}
+
+// maximumRunColumns is how many fields a run's log names.
+const maximumRunColumns = 100
+
+// sentColumns names the fields a file is written with, as the grid names
+// them: a pivot's row and column fields and the columns its values read, or
+// the columns of the rows.
+func sentColumns(ticket model.ExportTicket) []string {
+	var keys []string
+	if pivot := ticket.Pivot; pivot != nil {
+		keys = append(append(keys, pivot.Rows...), pivot.Columns...)
+		for _, measure := range pivot.Measures {
+			if measure.Column != "" {
+				keys = append(keys, measure.Column)
+			}
+		}
+	} else {
+		keys = ticket.Spec.Columns
+	}
+	return appendNew(nil, fieldNames(ticket.Labels, keys))
+}
+
+// appendNew adds the names not in list yet, up to maximumRunColumns.
+func appendNew(list, names []string) []string {
+	for _, name := range names {
+		if len(list) >= maximumRunColumns {
+			break
+		}
+		if name != "" && !slices.Contains(list, name) {
+			list = append(list, name)
+		}
+	}
+	return list
 }

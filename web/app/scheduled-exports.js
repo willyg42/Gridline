@@ -188,7 +188,8 @@ function scheduleItem(schedule) {
 		info.append(made);
 	}
 	const runs = runLines(schedule, (value) => number.format(value));
-	if (runs.length > 1) info.append(runList(schedule, runs));
+	// One run is listed too once it names its columns, which the card does not.
+	if (runs.length > 1 || schedule.runs?.[0]?.columns?.length) info.append(runList(schedule, runs));
 	const sheets = packSheets(schedule);
 	if (sheets.length > 1) info.append(sheetList(schedule, sheets));
 	const deleteButton = rowAction("Delete", `Delete the schedule ${schedule.name}; files already written stay`, () => askRemove(schedule, item, line, actions, deleteButton), schedule.name);
