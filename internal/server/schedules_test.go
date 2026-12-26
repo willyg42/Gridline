@@ -606,3 +606,16 @@ func TestAScheduledRunAndARunNowAreNamedApart(t *testing.T) {
 		t.Errorf("Run now: %q", got)
 	}
 }
+
+// steward (round 23): a schedule did not say who made it.
+func TestAScheduleRecordsWhoMadeIt(t *testing.T) {
+	app := application{}
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/export-schedules", nil)
+	if got := app.scheduleOwner(request); got != "" {
+		t.Errorf("on demo data no one is named: %q", got)
+	}
+	person := request.WithContext(withPrincipal(request.Context(), Principal{ID: "ana@example.com"}))
+	if got := app.scheduleOwner(person); got != "ana@example.com" {
+		t.Errorf("a verified person is recorded: %q", got)
+	}
+}

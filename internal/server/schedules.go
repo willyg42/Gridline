@@ -76,6 +76,10 @@ type exportSchedule struct {
 	MonthDay int       `json:"monthDay,omitempty"`
 	At       string    `json:"at"`
 	Created  time.Time `json:"created"`
+	// CreatedBy is who made the schedule: the verified person in a deployment
+	// with one identity per person, else the Snowflake user signed in, or
+	// empty on demo data.
+	CreatedBy string `json:"createdBy,omitempty"`
 	// The last run: when, how it went, the file written and its rows.
 	LastRun     time.Time `json:"lastRun,omitzero"`
 	LastOutcome string    `json:"lastOutcome,omitempty"`
@@ -720,6 +724,20 @@ func dataRowsOf(run scheduleRun) int64 {
 
 // scheduleConnection names the main connection that is open: the demo, or a
 // Snowflake account and user. A schedule runs only on the one it was made on.
+// scheduleOwner is who a new schedule is recorded as made by.
+func (app application) scheduleOwner(r *http.Request) string {
+	if who := principalFrom(r.Context()); who.ID != localPrincipalID {
+		return who.ID
+	}
+	if app.connections == nil {
+		return ""
+	}
+	if info := app.connections.Info(); info.State == "connected" {
+		return info.User
+	}
+	return ""
+}
+
 func (app application) scheduleConnection() string {
 	if app.connections == nil {
 		return ""
@@ -1036,7 +1054,7 @@ func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Reque
 	// The stored request's file name is cleaned too, though runs name their
 	// files for the schedule, so the saved schedules read as typed.
 	export.FileName = model.PlainName(export.FileName)
-	schedule := exportSchedule{Name: request.Name, Sheet: truncateRunes(model.PlainName(request.Sheet), maximumScheduleNameSize), Every: request.Every, Weekday: request.Weekday, MonthDay: request.MonthDay, At: request.At, Request: export, Connection: app.scheduleConnection(), scheduleOrigin: cleanOrigin(request.scheduleOrigin)}
+	schedule := exportSchedule{Name: request.Name, Sheet: truncateRunes(model.PlainName(request.Sheet), maximumScheduleNameSize), Every: request.Every, Weekday: request.Weekday, MonthDay: request.MonthDay, At: request.At, Request: export, Connection: app.scheduleConnection(), CreatedBy: app.scheduleOwner(r), scheduleOrigin: cleanOrigin(request.scheduleOrigin)}
 	if err := validateSchedule(&schedule); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return

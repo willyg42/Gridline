@@ -1666,7 +1666,9 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   **Return to this** asks Snowflake for that view again;
   Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and the list
   clears when the page closes. Scheduled exports of the table are listed too, from their
-  own run log (each schedule keeps its latest 10 runs): *Scheduled export
+  own run log (each schedule keeps its latest 10 runs, also listed under
+  **Runs** on its row in **Scheduled exports**, which says who made it:
+  *Made by ANA on Dec 1, 2026*): *Scheduled export
   "Daily sales"* with the date and time it ran, how long it took, how it went,
   its rows and its query ID. Under **All worksheets** they are listed as
   *Scheduled*. Their credit estimate reads *at most*, since their time
