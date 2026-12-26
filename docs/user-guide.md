@@ -1606,7 +1606,8 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   and lists each of them with a button to remove it, and **Clear all** removes
   them all at once.
 - **Data freshness** shows when the rows on screen were read and when the table
-  last changed.
+  last changed. Once a pivot by a date has read the dates, it also says where
+  the data ends when that is more than a month ago (*Latest data Oct 27, 2026*).
 - **As of** (above the grid) reads a table as Snowflake held it at an earlier
   time, up to 90 days back and only as far as the table's history reaches. The
   time is saved with the workbook, and exports from the table say it in their
