@@ -463,6 +463,8 @@ func containsString(values []string, candidate string) bool {
 var textDateFormats = map[string]string{
 	"yyyy-mm-dd": "YYYY-MM-DD", "dd/mm/yyyy": "DD/MM/YYYY", "mm/dd/yyyy": "MM/DD/YYYY", "dd-mmm-yyyy": "DD-MON-YYYY",
 	"mmm yyyy": "MON YYYY", "mmmm yyyy": "MMMM YYYY", "yyyy-mm": "YYYY-MM", "yyyy": "YYYY", "mmm": "MON", "mmmm": "MMMM",
+	// The day (05), its weekday (Mon) and a two-digit year (26).
+	"dd": "DD", "ddd": "DY", "yy": "YY",
 }
 
 // textNumberFormat is 0, 0.00, #,##0 or #,##0.00, any with a trailing %;
@@ -508,7 +510,7 @@ func textFormatSQL(value, format string) (string, error) {
 		}
 		return "TO_VARCHAR(" + number + ", 'FM" + digits + "')", nil
 	}
-	return "", fmt.Errorf("TEXT does not support the format %q; use 0, 00, 0.00, #,##0, #,##0.00 (any of them with %% at the end) or one of the dates yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy, dd-mmm-yyyy, mmm yyyy, mmmm yyyy, yyyy-mm, yyyy, mmm, mmmm", format)
+	return "", fmt.Errorf("TEXT does not support the format %q; use 0, 00, 0.00, #,##0, #,##0.00 (any of them with %% at the end) or one of the dates yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy, dd-mmm-yyyy, mmm yyyy, mmmm yyyy, yyyy-mm, yyyy, yy, mmm, mmmm, dd, ddd", format)
 }
 
 // blankEmptyResults turns an "" result into a blank (NULL) when another result

@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- `TEXT` takes the date formats `dd` (the day), `ddd` (the weekday) and `yy`, in Snowflake and in the demo.
 - Each scheduled export says who made it (*Made by ANA on Dec 1, 2026*, the Snowflake user signed in) and lists its kept runs under **Runs**, each with when, how it went, its rows, a Run now and whom it emailed.
 - A scheduled export that emails its file can have a **Message** of its own, set when scheduling or under **Email…**, that opens each email above the summary.
 - `TEXT` pads whole numbers with zeros: `TEXT(5, "00")` is `05` and `"W" & TEXT(ISOWEEKNUM([Business date]), "00")` gives *W05*, in cells, in calculated columns and in Snowflake.
@@ -456,6 +457,11 @@ tags.
 ### Fixed
 
 - A pivot's share (% of grand, row or column total) keeps, in an Excel file and its email, the decimals the pivot showed it with: one store's 0.012% is no longer 0.0%.
+- The line under a calculated column's formula refuses a `TEXT` format that Save would refuse, instead of calling the formula valid.
+- A scheduled run is listed with its data rows, as its email counts them, not with the pivot's total lines too (*Written, 86 rows*, not 87).
+- The columns count under the grid counts a restricted column as restricted, not as hidden (*2 hidden · 1 restricted*).
+- A pivot cut off at the cell limit says so in the footer (*cut off at 500 groups, more not shown*) instead of repeating its count.
+- A pivot value's rule for balances is labelled **Over dates** (Add up every date, Last date, …), which reads plainly on a pivot without a date field too.
 - **Send test email** tests the email settings as typed without saving them; before, it saved them first, so Close no longer left them as they were.
 - With a column frozen, End, → or Go to onto the last column keeps it in view: the grid no longer rounds back to a column's start at its right end, which scrolled the last column out again.
 - An Excel file's chart along dates (51 weeks, say) plots the latest 50 rows instead of the first 50, so the latest week is on it; and its right-hand percentage axis shows the decimals small changes need (0.3%, not 0% at every tick).

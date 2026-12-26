@@ -132,6 +132,7 @@ test("FIND, TEXT and row-wise MIN and MAX", () => {
 	assert.equal(run('=TEXT(1234.5, "0")'), "1,235".replace(",", ""));
 	assert.equal(run('=TEXT(-1234.5, "#,##0.0")'), "-1,234.5");
 	assert.equal(run('=TEXT(5, "00")'), "05", "zeros before the point pad the digits");
+	assert.equal(run('=TEXT("2026-10-25", "dd") & " " & TEXT("2026-10-25", "ddd") & " " & TEXT("2026-10-25", "yy")'), "25 Sun 26", "the day, its weekday and a two-digit year");
 	assert.equal(run('=TEXT(123, "00")'), "123", "a longer number is not cut");
 	assert.equal(run('=TEXT(-5, "000")'), "-005");
 	assert.equal(run('=TEXT(7.25, "00.0")'), "07.3");
