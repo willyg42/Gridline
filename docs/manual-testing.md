@@ -1574,6 +1574,14 @@ the owner and should be run on every release.
 3. Type `=RANK([Net sales] * 2)`: saving says RANK reads a column of the table. Type `=RANK([Order ID])` on the demo: it says the demo can't rank the order ID.
 4. With a Snowflake connection, sort and filter on a rank column: the rank stays the one among every row of the table.
 
+## A short large-read question
+
+1. On the demo, open a column's statistics: *Read the whole table?* reads *Column statistics reads about 1.2 billion rows in Snowflake. It uses warehouse credits: 1 credit an hour on DEMO_WH (X-Small) while it runs.*
+2. *Details* is closed; open it: it says the read can take a while, that a filter narrows it, and what Continue covers.
+## How many items Other holds
+
+1. On the demo, pivot Region with Sum of Net sales, Top 3, *Show the rest as Other*: the last row reads *Other (3 items)*, and its tooltip *The 3 rows the Top or value filter leaves out*.
+2. Rank a field within each parent (City within Region): no Other row is offered, as before.
 ## A chart's spoken summary
 
 1. On the demo's Worksheet 1, Tab to the chart with a screen reader: it reads the chart's title, then *Total: highest May 2026 …, lowest Feb 2026 …; from Nov 2025 to Sep 2026 it rises … Partial periods are left out*, then how to move between its marks.
@@ -1590,3 +1598,13 @@ the owner and should be run on every release.
 1. On the demo's West sheet restrict Net sales: a grey marker sits between the headings where it was; its tooltip reads *1 restricted: Net sales, left out until lifted in the Columns panel*.
 2. Click it: the Columns panel opens, and Net sales is not shown again.
 3. Hide Transactions next to it: the marker turns blue, names both, and clicking shows Transactions only.
+## Source columns behind each field
+
+1. On the demo open Columns: under each field's label and type is its table column and declared type (*net_sales · NUMBER(18,2)*); a calculated column has none.
+2. With a Snowflake connection, the types read as the table declares them (*NUMBER(38,0)*, *VARCHAR(16777216)*, *TIMESTAMP_NTZ*).
+3. Export a view or a pivot to Excel: its Provenance sheet has *Source columns*, such as *Net sales: net_sales, NUMBER(18,2); Region: region, VARCHAR(32)*.
+## Enter in the Columns search
+
+1. On the demo's West sheet open Columns, type `labor` and press Enter: the active cell moves to Labor % on the same row, and the search keeps the focus.
+2. Type `sales` and press Shift+Enter twice: it moves to each column with "sales" in its name in turn.
+3. Type `zzz` and press Enter: the search says no column on the sheet matches.

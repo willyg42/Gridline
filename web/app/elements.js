@@ -415,6 +415,8 @@ export const elements = {
 	scanDialog: document.querySelector("#scanDialog"),
 	scanDialogTitle: document.querySelector("#scanDialogTitle"),
 	scanDialogText: document.querySelector("#scanDialogText"),
+	scanDialogDetails: document.querySelector("#scanDialogDetails"),
+	scanDialogDetailsText: document.querySelector("#scanDialogDetailsText"),
 	scanDialogConfirm: document.querySelector("#scanDialogConfirm"),
 	pivotPanelNote: document.querySelector("#pivotPanelNote"),
 	scanDialogAll: document.querySelector("#scanDialogAll"),

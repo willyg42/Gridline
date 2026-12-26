@@ -82,7 +82,14 @@ export function agreedLargeScan(what) {
 export async function askLargeScan(question) {
 	const dialog = elements.scanDialog;
 	elements.scanDialogTitle.textContent = question.title;
-	elements.scanDialogText.textContent = question.text;
+	// The read and its cost first; the rest under Details, for whoever wants it.
+	const folded = Boolean(question.lead && elements.scanDialogDetails);
+	elements.scanDialogText.textContent = folded ? question.lead : question.text;
+	if (elements.scanDialogDetails) {
+		elements.scanDialogDetails.hidden = !folded;
+		elements.scanDialogDetails.open = false;
+		if (elements.scanDialogDetailsText) elements.scanDialogDetailsText.textContent = folded ? question.details : "";
+	}
 	elements.scanDialogConfirm.textContent = question.confirm;
 	if (elements.scanDialogAll) elements.scanDialogAll.checked = false;
 	// Asked again right after a Cancel, the first question's close is still to

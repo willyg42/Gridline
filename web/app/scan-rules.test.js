@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rowsInWords, scanApprovalKey, scanApprovedFor, scanConfirmation, scanScope, storedApprovals, warehouseNote } from "./scan-rules.js";
+import { costLine, rowsInWords, scanApprovalKey, scanApprovedFor, scanConfirmation, scanScope, storedApprovals, warehouseNote } from "./scan-rules.js";
 
 test("only a very large table, not yet agreed to, needs a question", () => {
 	assert.equal(scanConfirmation({ rows: 5_000_000, what: "Column statistics", approved: false }), null);
@@ -75,4 +75,12 @@ test("a read of every row says no filter narrows it", () => {
 	const question = scanConfirmation({ rows: 1_200_000_000, what: "A whole-column formula such as RANK or SUM", approved: false, wholeTable: true });
 	assert.match(question.text, /reads every row, whatever the search and filters, each time the sheet loads a page/);
 	assert.doesNotMatch(question.text, /narrows/);
+});
+
+test("the question leads with the read and its cost, and folds the rest away", () => {
+	const question = scanConfirmation({ rows: 1_248_395_172, what: "Column statistics", approved: false, warehouse: "DEMO_WH", info: { warehouseSize: "X-Small", creditsPerHour: 1 } });
+	assert.equal(question.lead, "Column statistics reads about 1.2 billion rows in Snowflake. It uses warehouse credits: 1 credit an hour on DEMO_WH (X-Small) while it runs.");
+	assert.match(question.details, /^It can take a while\. A filter or search narrows what it works over\. Continue covers/);
+	assert.equal(costLine("", null), "It uses warehouse credits.");
+	assert.equal(costLine("ANALYTICS_WH", null), "It uses warehouse credits on ANALYTICS_WH.");
 });

@@ -249,7 +249,7 @@
 			<div><strong id="columnsPanelTitle">Columns</strong><span id="columnsPanelSummary">Choose fields for this worksheet</span></div>
 			<button type="button" id="closeColumnsButton" aria-label="Close columns panel">×</button>
 		  </div>
-		  <label class="column-search"><span aria-hidden="true">⌕</span><input id="columnSearchInput" type="search" aria-label="Search columns" placeholder="Search columns" autocomplete="off"></label>
+		  <label class="column-search"><span aria-hidden="true">⌕</span><input id="columnSearchInput" type="search" aria-label="Search columns" aria-description="Enter goes to the first matching column; Shift+Enter to the next" title="Enter goes to the first matching column; Shift+Enter to the next" placeholder="Search columns" autocomplete="off"></label>
 		  <div class="column-freeze-actions" aria-label="Freeze columns">
 			<button type="button" id="freezeFirstColumnButton">Freeze first column</button>
 			<button type="button" id="freezeToSelectionButton">Freeze through selection</button>
@@ -567,6 +567,7 @@
 	  <form method="dialog" class="value-dialog-body">
 		<h2 id="scanDialogTitle">Read the whole table?</h2>
 		<p id="scanDialogText"></p>
+		<details class="scan-dialog-details" id="scanDialogDetails" hidden><summary>Details</summary><p id="scanDialogDetailsText"></p></details>
 		<label class="scan-dialog-all"><input id="scanDialogAll" type="checkbox"> Don't ask again for any read of this table until this tab is closed</label>
 		<div class="value-dialog-actions"><button class="button ghost" value="cancel" type="submit">Cancel</button><button class="button primary" id="scanDialogConfirm" value="confirm" type="submit">Continue</button></div>
 	  </form>

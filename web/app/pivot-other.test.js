@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addsUp, difference, otherProblem, otherShown, otherValues } from "./pivot-other.js";
+import { addsUp, difference, otherProblem, otherShown, otherValues, otherLabel } from "./pivot-other.js";
 
 test("Other is the total less the rows shown, to the cent", () => {
 	assert.equal(difference("36800000000000.05", ["1000000000000.02", "2000000000000.01"]), 33800000000000.02);
@@ -66,4 +66,11 @@ test("a chart gets Other as its last category", async () => {
 	assert.equal(charted.shownRowTotal({ ...sales, showAs: "percentOfGrand" }, otherKey), 0.5, "or its share");
 	assert.equal(withOther(matrix, pivot, true), matrix, "not when the pivot was cut short");
 	assert.equal(withOther(matrix, { ...pivot, rowRule: { ...pivot.rowRule, other: false } }, false), matrix);
+});
+
+test("Other says how many items it holds when the warehouse counted them", () => {
+	assert.equal(otherLabel(8412), "Other (8,412 items)");
+	assert.equal(otherLabel(1), "Other (1 item)");
+	assert.equal(otherLabel(null), "Other");
+	assert.equal(otherLabel(undefined), "Other");
 });

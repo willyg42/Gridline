@@ -23,10 +23,10 @@ var targetsSource = model.DataSource{Identifier: "DEMO.PUBLIC.SALES_TARGETS", Da
 // TargetColumns are the targets table's columns. Region and Month match the
 // restaurant table's Region and Business date (by month).
 var TargetColumns = []model.Column{
-	{Key: "region", Label: "Region", Type: "text", Width: 122, Sortable: true},
-	{Key: "month", Label: "Month", Type: "date", Width: 130, Sortable: true},
-	{Key: "target_sales", Label: "Target sales", Type: "currency", Width: 150, Sortable: true},
-	{Key: "target_transactions", Label: "Target transactions", Type: "number", Width: 160, Sortable: true},
+	{Key: "region", Label: "Region", Type: "text", Width: 122, Sortable: true, SourceType: "VARCHAR(32)"},
+	{Key: "month", Label: "Month", Type: "date", Width: 130, Sortable: true, SourceType: "DATE"},
+	{Key: "target_sales", Label: "Target sales", Type: "currency", Width: 150, Sortable: true, SourceType: "NUMBER(18,2)"},
+	{Key: "target_transactions", Label: "Target transactions", Type: "number", Width: 160, Sortable: true, SourceType: "NUMBER(12,0)"},
 }
 
 var (

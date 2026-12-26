@@ -271,10 +271,11 @@ func (provider *Provider) discoverSchema(ctx context.Context, configuredCursor, 
 	for _, columnType := range types {
 		name := columnType.Name()
 		databaseType := strings.ToUpper(columnType.DatabaseTypeName())
-		_, scale, scaleKnown := columnType.DecimalSize()
+		precision, scale, scaleKnown := columnType.DecimalSize()
+		length, lengthKnown := columnType.Length()
 		provider.columns = append(provider.columns, snowflakeColumn{
 			name: name, databaseType: databaseType,
-			ui: model.Column{Key: name, Label: name, Type: snowflakeUIType(name, databaseType), Format: snowflakeUIFormat(databaseType, scale, scaleKnown), Width: snowflakeColumnWidth(name, databaseType)},
+			ui: model.Column{Key: name, Label: name, Type: snowflakeUIType(name, databaseType), Format: snowflakeUIFormat(databaseType, scale, scaleKnown), Width: snowflakeColumnWidth(name, databaseType), SourceType: snowflakeSourceType(databaseType, precision, scale, scaleKnown, length, lengthKnown)},
 		})
 	}
 
@@ -519,4 +520,24 @@ func isSnowflakeSortable(databaseType string) bool {
 func isSnowflakeTextType(databaseType string) bool {
 	databaseType = strings.ToUpper(databaseType)
 	return strings.Contains(databaseType, "TEXT") || strings.Contains(databaseType, "CHAR") || strings.Contains(databaseType, "STRING")
+}
+
+// snowflakeSourceType is a column's type as Snowflake declares it, as its own
+// DESCRIBE TABLE names it: NUMBER(18,2), VARCHAR(16), DATE, TIMESTAMP_NTZ.
+func snowflakeSourceType(databaseType string, precision, scale int64, decimalKnown bool, length int64, lengthKnown bool) string {
+	switch databaseType {
+	case "FIXED", "NUMBER", "DECIMAL", "NUMERIC":
+		if decimalKnown && precision > 0 {
+			return fmt.Sprintf("NUMBER(%d,%d)", precision, scale)
+		}
+		return "NUMBER"
+	case "TEXT", "VARCHAR", "STRING":
+		if lengthKnown && length > 0 {
+			return fmt.Sprintf("VARCHAR(%d)", length)
+		}
+		return "VARCHAR"
+	case "REAL", "FLOAT", "DOUBLE":
+		return "FLOAT"
+	}
+	return databaseType
 }

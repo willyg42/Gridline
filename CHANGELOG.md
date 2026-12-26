@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- The Columns panel shows the table column each field is read from and its declared type (*net_sales · NUMBER(18,2)*), and an exported file's Provenance has a *Source columns* line mapping each field to them.
+- Enter in the Columns panel's search goes to the first matching column on the sheet, and Shift+Enter to the next, for a wide sheet; the panel stays open.
+- A pivot's *Other* row says how many items it holds, *Other (8,412 items)*, on screen and in a chart, counted in the same warehouse query as the Top N.
 - A chart tells a screen reader what it shows before its marks: each series' highest and lowest value and, across dates, the change from the first whole period to the last (*Total: highest May 2026 $3.1T, lowest Feb 2026 $2.8T; from Nov 2025 to Sep 2026 it rises 0.1% to $3.0T*).
 - A pivot by week or by day compared with a monthly table (targets, a budget) shares each month out by its days, on screen and in exported and scheduled files, so a weekly Var % against a monthly plan exists. The banner and the file's record say so.
 - Calculated columns can read a whole column: `=[Pay] / SUM([Pay])`, `=RANK([Pay])`, `=PERCENTRANK([Pay])`, `PERCENTILE`, `QUARTILE`, `MEDIAN`, `AVERAGE` and `COUNT`, with `WITHIN(…, [Department])` to work them out within each group. Snowflake works each out once per query as a window over the table; on a very large table Gridline asks once before saving one.
@@ -445,6 +448,7 @@ tags.
 ### Fixed
 
 - A restricted column is marked between the headings where it was, as a hidden one is, so the letters' jump is explained; its grey marker opens Columns rather than showing it.
+- *Read the whole table?* says in two lines what it reads and what the warehouse costs while it runs; how long it may take and what Continue covers are under *Details*.
 - The pivot panel's pinned footer is only the hint and *Update*, so it no longer covers the Columns well when the panel opens; *Clear pivot*, *Update automatically* and *Cell limit* scroll with the panel.
 - Undoing or redoing a calculated column, or changing or removing one, keeps the active cell on its row, past the first page too, instead of sending it to row 1.
 - Email settings say what each security choice means in plain words, and that most mail servers take STARTTLS on port 587.
