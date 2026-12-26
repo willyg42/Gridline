@@ -676,7 +676,9 @@ holding 1 January, or the ISO week with type 21; `ISOWEEKNUM(date)`, the ISO wee
 where 1 January can be in week 52 or 53 of the year before; `DAYS(end, start)`; `DATEDIF(start, end, "D")`
 (or `"M"`, `"Y"`) for whole days, months or years; `FIND(find, within, [start])`,
 which respects case and counts from 1; and `TEXT(value, format)`. `TEXT` accepts
-`0`, `0.00`, `#,##0` and `#,##0.00` (add `%` to show a percentage) and the date
+`0`, `0.00`, `#,##0` and `#,##0.00` (add `%` to show a percentage; more zeros
+before the point, as in `00` or `000`, write at least that many digits, so
+`TEXT(5, "00")` is `05`) and the date
 formats `yyyy-mm-dd`, `dd/mm/yyyy`, `mm/dd/yyyy`, `dd-mmm-yyyy`, `mmm yyyy`,
 `mmmm yyyy`, `yyyy-mm`, `yyyy`, `mmm` and `mmmm`; any other format is refused
 rather than guessed. When `DATEDIF` has an end before the start, or `FIND` does not

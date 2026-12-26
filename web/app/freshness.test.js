@@ -191,4 +191,8 @@ test("data that ends more than a month before today says where it ends", () => {
 	assert.equal(fresh.latestDataNote([{ column: "d", first: "2026-12-01", last: "2026-12-20" }], now), "", "recent data needs no note");
 	assert.equal(fresh.latestDataNote([], now), "");
 	assert.equal(fresh.latestDataNote(undefined, now), "");
+	// Counted in calendar days: late in the evening, after a clock change, it
+	// is still 59 days, and 60 from local midnight.
+	assert.match(fresh.latestDataNote(spans, Date.parse("2026-12-25T23:30:00")), /59 days ago$/);
+	assert.match(fresh.latestDataNote(spans, Date.parse("2026-12-26T00:30:00")), /60 days ago$/);
 });
