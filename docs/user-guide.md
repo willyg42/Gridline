@@ -992,8 +992,11 @@ starts it again.
   changes** beside Update goes back to the pivot as it is shown.
   A pivot sheet's search and filters follow its data sheet. With automatic
   updates off, a change there does not rebuild the pivot by itself: the pivot
-  sheet says the rows changed and waits for **Update**, as a pivot in other
-  spreadsheets waits for Refresh.
+  from before stays on screen, dimmed and marked out of date, with an
+  **Update** button in the bar above it, as a pivot in other spreadsheets
+  waits for Refresh. While it is built again it stays, marked as updating.
+  Changing the search or filters on the pivot sheet itself gives it its own,
+  even the first time, so they stay as you left them.
   Very large tables start with it off.
 - **Clear pivot** in the panel, or Remove pivot in the bar above it, takes the
   pivot away at once; Ctrl+Z puts it back as it was, fields, settings and

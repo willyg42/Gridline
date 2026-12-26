@@ -1311,8 +1311,9 @@ the owner and should be run on every release.
 
 - Pivot Restaurant by Sum of Net sales and keep the top 10 (largest): ten
   rows, led by R2912 (about $4.44B), and the summary reads "Pivot:
-  Restaurant · Top 10 · largest Sum of Net sales · totals cover the full
-  filtered source", with no "only the first 500 cells" note.
+  Restaurant · Top 10 · largest Sum of Net sales · totals cover the whole
+  table", with no "cell limit reached" note. With a filter on the data sheet
+  it ends "totals cover every row the search and filters keep".
 
 ## F6 between parts of the page
 
