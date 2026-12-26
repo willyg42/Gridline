@@ -584,6 +584,11 @@ export function registerChartEvents() {
 	elements.chartTarget.addEventListener("input", () => elements.chartTarget.setCustomValidity?.(""));
 	for (const input of [elements.chartAxisMin, elements.chartAxisMax]) input.addEventListener("input", () => [elements.chartAxisMin, elements.chartAxisMax].forEach((item) => item.setCustomValidity?.("")));
 	elements.chartForm.addEventListener("change", previewChart);
+	// The Chart button says whether its panel is open, however it opened or closed.
+	if (typeof MutationObserver === "function" && elements.chartButton) {
+		new MutationObserver(() => elements.chartButton.setAttribute("aria-expanded", String(elements.chartDialog.open)))
+			.observe(elements.chartDialog, { attributes: true, attributeFilter: ["open"] });
+	}
 	elements.chartDialog.addEventListener("close", () => {
 		// A late close must not drop the chart a reopened panel is showing.
 		if (elements.chartDialog.open) return;
