@@ -107,6 +107,7 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 	}
 	fmt.Fprintf(&text, "%s, written by Gridline at %s.\n\n", mailLine(schedule.Name), at.Format("15:04 on Monday 2 January 2006"))
 	text.WriteString(runSummary(run, scheduleSource(schedule), schedule.Connection))
+	text.WriteString(leftOutText(run))
 	for _, headline := range run.Headlines {
 		text.WriteString(headlineText(headline.laid, headline.sheet, headline.filtered))
 	}
@@ -154,6 +155,27 @@ type sheetHeadline struct {
 	// message to say sheet by sheet.
 	rows   int64
 	source string
+}
+
+// leftOutText is the message's line naming the restricted columns the file
+// left out, "Left out: Pay, Bonus (restricted).", or "" with none. Names
+// only: whoever restricted them knows them, and no value is sent.
+func leftOutText(run scheduleRun) string {
+	names := make([]string, 0, len(run.LeftOut))
+	for _, name := range run.LeftOut {
+		names = append(names, mailLine(name))
+	}
+	switch {
+	case len(names) == 0 && run.Unnamed == 0:
+		return ""
+	case len(names) == 0 && run.Unnamed == 1:
+		return "Left out: 1 restricted column.\n"
+	case len(names) == 0:
+		return fmt.Sprintf("Left out: %d restricted columns.\n", run.Unnamed)
+	case run.Unnamed > 0:
+		return fmt.Sprintf("Left out: %s and %d more (restricted).\n", strings.Join(names, ", "), run.Unnamed)
+	}
+	return fmt.Sprintf("Left out: %s (restricted).\n", strings.Join(names, ", "))
 }
 
 // rowsWord is "row" for one row and "rows" for any other number.

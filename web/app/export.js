@@ -239,17 +239,24 @@ async function shownPivotDefinition(format) {
 // has no table to read.
 // withLeftOut adds to an export's definition how many cell notes, typed
 // cells and restricted columns of the sheet the file leaves out, for the
-// file's record to say so.
+// file's record to say so. `restricted` is their count, or their keys, which
+// the record and a scheduled run's email name them by.
 export function withLeftOut(definition, notes, typed, restricted = 0) {
 	const out = { ...definition };
 	if (notes > 0) out.notesLeftOut = notes;
 	if (typed > 0) out.typedLeftOut = typed;
-	if (restricted > 0) out.restrictedLeftOut = restricted;
+	const keys = Array.isArray(restricted) ? restricted : [];
+	const count = Array.isArray(restricted) ? restricted.length : restricted;
+	if (count > 0) out.restrictedLeftOut = count;
+	if (keys.length) out.restrictedColumns = [...keys];
 	return out;
 }
 
 // restrictedCount is how many of the sheet's columns are restricted.
 export const restrictedCount = () => state.columnLayout?.restricted?.length || 0;
+
+// restrictedColumnKeys are the sheet's restricted columns, by key.
+export const restrictedColumnKeys = () => [...(state.columnLayout?.restricted || [])];
 
 export async function currentExportDefinition(format = "csv") {
 	if (!state.page || isBlankSheetSource(state.source)) return null;
@@ -298,7 +305,7 @@ async function exportAll(format = "csv") {
 		// Cell notes, and typed cells the file does not list, live in the
 		// workbook: the file's record says they are left out.
 		const notes = sheetNoteCount();
-		Object.assign(definition, withLeftOut({}, notes, onSheet ? 0 : typed.length, restrictedCount()));
+		Object.assign(definition, withLeftOut({}, notes, onSheet ? 0 : typed.length, restrictedColumnKeys()));
 		// An Excel file's sheet is named as the worksheet tab is.
 		const tab = String(state.worksheetName || "").trim();
 		if (format === "xlsx" && tab) definition.sheet = tab;

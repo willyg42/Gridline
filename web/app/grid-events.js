@@ -13,7 +13,7 @@ import {
 	clampColumn, clampRow, extendCellSelection, refuseSeparateCells, selectedCellCount, renderSelection, selectAllCells, selectCell, selectColumn, selectRow, selectionBounds,
 } from "./grid-selection.js";
 import { spanSelection } from "./selection.js";
-import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste, selectionClipboardPayload, selectionTSV } from "./clipboard-actions.js";
+import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste, selectionClipboardPayload, selectionTSV, selectionTSVWithHeaders } from "./clipboard-actions.js";
 import { countTableRows, fillViewport, findDataEdge, globalRowNumber, loadRollingPage, setLoading, updateVisiblePageFromViewport } from "./page-loading.js";
 import { currentResultSize, loadMatchingCount, matchingFiltered } from "./row-count.js";
 import { renderVirtualRows } from "./grid-render.js";
@@ -498,6 +498,18 @@ export function onGridCopy(event) {
 	event.preventDefault();
 	if (refuseSeparateCells("Copy")) return;
 	showToast(`${cellsText(writeSelectionToClipboard(event))} copied`);
+}
+
+// onGridCopyWithHeaders copies the selection led by its columns' names, as
+// plain text only: pasted back here, the names are values like any other.
+export function onGridCopyWithHeaders(event) {
+	if (!clipboardEventUsable(event)) return;
+	event.preventDefault();
+	if (refuseSeparateCells("Copy")) return;
+	const { text, cells } = selectionTSVWithHeaders();
+	event.clipboardData.setData("text/plain", text);
+	rememberCopy(text, "");
+	showToast(`${cellsText(cells)} copied with headers`);
 }
 
 export function onGridCut(event) {

@@ -40,6 +40,29 @@ export function wholeColumnTotals(columns, rerender, { summary = true, when = nu
 	return askWhole(keyFor(columns, rows ? { when, rows } : when), ask, rerender, summary);
 }
 
+// expectWholeColumnTotals lets another whole-column read (the column
+// statistics behind Total all rows) answer the selection summary, so the
+// summary shows "totalling all rows…" while it runs, then its figures, and
+// selecting the column again asks Snowflake nothing more. The key is taken
+// now: an answer for a query that has since changed is not used. `settle`
+// takes the totals, or null when there are none to share.
+export function expectWholeColumnTotals(columns, rerender) {
+	if (!columns) return { settle() {} };
+	const key = keyFor(columns, null);
+	if (remembered.has(key) || pending.has(key)) return { settle() {} };
+	let open = true;
+	pending.set(key, { cancel: () => { open = false; pending.delete(key); } });
+	return {
+		settle(totals) {
+			if (!open) return;
+			open = false;
+			pending.delete(key);
+			if (totals) remember(key, { status: "ready", totals });
+			rerender();
+		},
+	};
+}
+
 // wholeColumnLookup is the same for XLOOKUP and VLOOKUP over whole columns:
 // { status: "ready", totals } carries { found, values } once Snowflake has
 // looked the value up.

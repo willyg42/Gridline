@@ -23,7 +23,7 @@ export function freshRuntime({ view, columnLayout }) {
 		prefetchGeneration: 0, availableColumns: [], layoutReady: columnLayout.order.length > 0,
 		editUndo: [], editRedo: [], queryBaseline: null, formulaEditing: false, querySession: null, gridScrollTop: 0,
 		pageSegments: [], pageRowNumbers: [], locationBack: [], locationForward: [],
-		pivotResult: null, pivotCollapsed: new Set(),
+		pivotResult: null, pivotCollapsed: new Set(), pivotStale: false,
 	};
 }
 
@@ -48,6 +48,7 @@ export function snapshotRuntime(state, gridScrollTop) {
 		pivot: state.pivot,
 		pivotResult: state.pivotResult,
 		pivotCollapsed: state.pivotCollapsed,
+		pivotStale: state.pivotStale,
 	};
 }
 

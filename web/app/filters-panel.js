@@ -13,13 +13,14 @@ import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { setUnavailable } from "./availability.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import {
-	describeFilter, firstFilterOperator, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, filterPanelPlace, suggestsValues, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor, parseFilterNumber, filterValueText,
+	describeFilter, firstFilterOperator, listedRowCount, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, filterPanelPlace, suggestsValues, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor, parseFilterNumber, filterValueText,
 	hasSameFilter, nextFilterGroup, normalizedFilter, operatorsFor, valueLabelFor,
 } from "./filter-model.js";
 import { pickSearchMatches, pickedValues, registerValueListEvents, renderValueList, resetPickedValues } from "./filter-values.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { activeConnectedTable } from "./workbook-access.js";
+import { currentMatchingKey, noteKnownMatching } from "./row-count.js";
 
 // A unique-rows view can also be filtered by its count of rows, which only its pages list.
 const countColumn = () => (state.unique ? state.page?.columns.filter((column) => column.key === uniqueRowsColumn) || [] : []);
@@ -133,8 +134,13 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 	elements.applyFilter.textContent = editing ? "Update filter" : "Apply filter";
 	elements.cancelFilterEdit.hidden = !editing;
 	// Loaded now, so the load queued while the panel was set up is not run too.
+	// Opened from the toolbar, no column was asked for: the values of the one
+	// it starts on are read only once the person asks for a list (clicks or
+	// types in the value box, or picks a column or condition), so opening the
+	// panel over a billion rows runs no query.
 	clearTimeout(state.distinctValueTimer);
-	loadDistinctFilterValues();
+	if (columnKey || editing) loadDistinctFilterValues();
+	else deferValueList();
 	elements.filterValue.focus();
 }
 
@@ -340,6 +346,40 @@ function renderFilterChips() {
 
 const valuesText = (count) => `${number.format(count)} ${count === 1 ? "value" : "values"}`;
 
+// deferValueList clears the list shown for another column and says how to
+// get this one's values.
+function deferValueList() {
+	state.distinctValueController?.abort();
+	state.distinctValueController = null;
+	elements.filterValueSuggestions.replaceChildren();
+	if (picking()) renderValueList([], chosenColumn()?.type, "");
+	const listed = filterNeedsValue(elements.filterOperator.value) && suggestsValues(elements.filterOperator.value);
+	elements.filterValueStatus.textContent = listed ? "Click or type in the box to see values" : "";
+}
+
+// The rows each value in the list has, as last shown for one column under
+// the other filters and the search, so a filter ticking them knows how many
+// rows it keeps without counting them again.
+let listedCounts = { context: "", counts: new Map() };
+const countContext = (column, filters) => JSON.stringify([state.source, column, filters, state.search || "", state.search ? state.searchColumns || [] : [], activeConnectedTable()?.asOf || ""]);
+
+function rememberListedCounts(context, values) {
+	if (listedCounts.context !== context) listedCounts = { context, counts: new Map() };
+	for (const item of values) listedCounts.counts.set(item.value === null || item.value === undefined ? "" : String(item.value), item.count);
+}
+
+// noteListedCount gives the matching-rows tile the count of a filter just
+// ticked from the list, when the list showed every ticked value's count and
+// the filter narrows the others (in a group of its own or one that keeps rows
+// matching all its conditions): the tile then shows it, not Not counted.
+function noteListedCount(filter, otherFilters, group) {
+	if (filter.operator !== "in_list" || listedCounts.context !== countContext(filter.column, otherFilters)) return;
+	const together = state.filters.filter((existing) => normalizedFilter(existing).group === group);
+	if (together.length > 1 && (normalizedFilter(filter).groupLogic !== "and" || groupLogic(otherFilters, group) !== "and")) return;
+	const rows = listedRowCount(listedCounts.counts, filter.values);
+	if (rows !== null) noteKnownMatching(currentMatchingKey(), rows, "from the counts in the filter's list of values");
+}
+
 function scheduleDistinctFilterValues() {
 	clearTimeout(state.distinctValueTimer);
 	state.distinctValueTimer = setTimeout(loadDistinctFilterValues, 180);
@@ -411,6 +451,7 @@ async function loadDistinctFilterValues() {
 		// Something was typed meanwhile: that is shown, just below.
 		if (controller.signal.aborted || wanted.again) return;
 		if (picking()) {
+			rememberListedCounts(countContext(columnKey, filters), result.values || []);
 			renderValueList(result.values || [], chosenColumn()?.type, search);
 			elements.filterValueStatus.textContent = result.truncated ? `${number.format(result.values.length)} most common values · search for others` : valuesText(result.values?.length || 0);
 			return;
@@ -457,6 +498,11 @@ export function registerFilterEvents() {
 	});
 	elements.filterOperator.addEventListener("change", updateFilterOperators);
 	elements.filterValue.addEventListener("input", scheduleDistinctFilterValues);
+	// Asking for the list of the column the panel opened on reads its values.
+	elements.filterValue.addEventListener("pointerdown", () => loadDistinctFilterValues());
+	elements.filterValue.addEventListener("keydown", (event) => {
+		if (event.key === "ArrowDown") loadDistinctFilterValues();
+	});
 	elements.filterGroup.addEventListener("change", () => {
 		if (elements.filterGroup.value === "__new__") renderFilterGroupOptions(nextFilterGroup(state.filters));
 		else elements.filterGroupLogic.value = groupLogic(state.filters, elements.filterGroup.value);
@@ -506,10 +552,13 @@ export function registerFilterEvents() {
 			showToast("That filter is already applied.");
 			return;
 		}
+		// The other filters, as the list of values was read under them.
+		const otherFilters = state.filters.filter((_, index) => index !== state.editingFilterIndex);
 		state.filters = state.filters.map((existing) => normalizedFilter(existing).group === group ? { ...existing, group, groupLogic: filter.groupLogic } : existing);
 		const wasEditing = state.editingFilterIndex >= 0;
 		if (wasEditing) state.filters[state.editingFilterIndex] = filter;
 		else state.filters.push(filter);
+		noteListedCount(filter, otherFilters, group);
 		elements.filterForm.reset();
 		closeFilterPanel();
 		actions.resetPaging(wasEditing ? "Updating filter in Snowflake…" : "Applying filter in Snowflake…");

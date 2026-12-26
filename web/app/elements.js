@@ -486,6 +486,7 @@ export const elements = {
 	exitPivot: document.querySelector("#exitPivotButton"),
 	pivotLargest: document.querySelector("#pivotLargestButton"),
 	pivotWholeOffer: document.querySelector("#pivotWholeOfferButton"),
+	pivotStaleButton: document.querySelector("#pivotStaleButton"),
 	chartButton: document.querySelector("#chartButton"),
 	chartDock: document.querySelector("#chartDock"),
 	chartDockHandle: document.querySelector("#chartDockHandle"),

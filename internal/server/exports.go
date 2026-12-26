@@ -69,6 +69,9 @@ type exportRequest struct {
 	// RestrictedLeftOut counts the sheet's restricted columns, which the
 	// file leaves out.
 	RestrictedLeftOut int `json:"restrictedLeftOut,omitempty"`
+	// RestrictedColumns are those columns' keys, for the file's record and a
+	// scheduled run's email to name them (names only, never values).
+	RestrictedColumns []string `json:"restrictedColumns,omitempty"`
 	// Sheet is the worksheet tab's name, for an Excel file's data sheet.
 	Sheet string `json:"sheet,omitempty"`
 }
@@ -410,7 +413,7 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 	}
 	ticket := model.ExportTicket{
 		Owner: principalFrom(r.Context()).ID, Connection: connectionFrom(r.Context()), AsOf: asOfText(r.Context()), Spec: spec,
-		Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Edits: request.Edits, NotesLeftOut: leftOutCount(request.NotesLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut), FileName: fileName,
+		Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Edits: request.Edits, NotesLeftOut: leftOutCount(request.NotesLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), TypedLeftOut: leftOutCount(request.TypedLeftOut), FileName: fileName,
 		Sheet: truncateRunes(strings.TrimSpace(request.Sheet), maximumScheduleNameSize),
 	}
 	id, expires, err := app.exports.create(r.Context(), ticket, format)
@@ -662,3 +665,23 @@ func neutralizeCSV(text, columnType string) string {
 
 // leftOutCount keeps a count the browser reports in a sensible range.
 func leftOutCount(count int) int { return max(0, min(count, 1_000_000)) }
+
+// maximumRestrictedNamed bounds the restricted columns a record names.
+const maximumRestrictedNamed = 100
+
+// restrictedKeys are the restricted columns' keys a request names, bounded
+// and without repeats or blanks. They are only named in the record, never
+// read: a key that is not a field of the source is left unnamed there.
+func restrictedKeys(keys []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, key := range keys {
+		key = strings.TrimSpace(key)
+		if key == "" || len(key) > 255 || seen[key] || len(out) == maximumRestrictedNamed {
+			continue
+		}
+		seen[key] = true
+		out = append(out, key)
+	}
+	return out
+}

@@ -133,7 +133,9 @@ the source table.
   distribution; text gets its ten most common values. If you pick another
   column or change the search or filters, press **Compute** to update.
 - A column of numbers also gets its **Sum** and **Average** there. When the
-  table has more rows than are loaded, the button reads **Total all rows**.
+  table has more rows than are loaded, the button reads **Total all rows**,
+  and its answer also replaces the loaded-rows figures in the status bar;
+  selecting the column again reuses it rather than reading the table again.
 - **Check against a figure.** Below a number column's summary, type the total
   you expect from your source system (commas, a currency sign or brackets for a
   negative are fine). The panel says whether the sum matches or how far off it
@@ -354,6 +356,9 @@ selection.
   XLOOKUP's fourth argument.
 - **INDEX** returns the value at a row (and column) of a range, counted from 1:
   `=INDEX(E2:E40, MATCH("R1042", D2:D40, 0))`. It works within ranges.
+- Ctrl/Cmd+C copies the selected cells (numbers as plain numbers, without
+  headings). **Copy with headers** in the right-click menu adds a first line
+  of the columns' names.
 - Paste tabular data with Ctrl/Cmd+V. A paste of several cells shows a preview
   and is checked before anything changes. Cells copied in Gridline bring their
   formulas, with references moved, and their formats.
@@ -782,7 +787,10 @@ starts it again.
   same way. **WITHIN** works them out within each group of up to four columns:
   `=WITHIN(RANK([Pay]), [Department])` ranks each row within its department, and
   `=[Pay] / WITHIN(SUM([Pay]), [Department])` is its share of the department's
-  total. A blank value has no rank and is left out of the figures.
+  total. A blank value has no rank and is left out of the figures. WITHIN
+  works over the whole table too: each group's rank or total counts all its
+  rows, whatever the sheet's search and filters, so a filtered sheet still
+  shows each row's rank in its whole department.
   `SUMIF`, `COUNTIF` and `AVERAGEIF` count only the rows whose column meets a
   criterion, as a spreadsheet's do. `=COUNTIF([Status], "Active")` counts the
   active rows of the table. `=[Pay] / SUMIF([Status], "Active", [Pay])` is a
@@ -823,9 +831,10 @@ starts it again.
   shown for these. Along days or weeks, last year is 52 weeks back, so a week
   is compared with the same week and a day with the same weekday; dates that
   are not every day (the first of each month, grouped by day) are compared
-  with the same date a year before. Until a date field grouped by day, week,
-  month, quarter or year is last in Rows or Columns, the value's settings say
-  so under **Show values as**; a week
+  with the same date a year before. The value's settings say under **Show
+  values as** which period a value is compared with. Until a date field grouped by day, week,
+  month, quarter or year is last in Rows or Columns, they say
+  so instead; a week
   belongs to the year it starts in, and a 4- or 13-week moving average reads
   four or thirteen weeks.
 - **Selecting and copying.** Pivot cells are picked like a sheet's: click a
@@ -983,8 +992,11 @@ starts it again.
   changes** beside Update goes back to the pivot as it is shown.
   A pivot sheet's search and filters follow its data sheet. With automatic
   updates off, a change there does not rebuild the pivot by itself: the pivot
-  sheet says the rows changed and waits for **Update**, as a pivot in other
-  spreadsheets waits for Refresh.
+  from before stays on screen, dimmed and marked out of date, with an
+  **Update** button in the bar above it, as a pivot in other spreadsheets
+  waits for Refresh. While it is built again it stays, marked as updating.
+  Changing the search or filters on the pivot sheet itself gives it its own,
+  even the first time, so they stay as you left them.
   Very large tables start with it off.
 - **Clear pivot** in the panel, or Remove pivot in the bar above it, takes the
   pivot away at once; Ctrl+Z puts it back as it was, fields, settings and
@@ -1342,8 +1354,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   file, the warehouse query ID, the warehouse and its size (*DEMO_WH
   (X-Small)*), an estimate of its credits (*at most ≈0.0008 for 2.9 s,
   including writing the file*: the size's published rate times the export's
-  time, not a bill) and the Gridline version. It counts the restricted
-  columns left out (*Restricted columns left out: 2*), and a pivot's
+  time, not a bill) and the Gridline version. It counts and names the restricted
+  columns left out (*Restricted columns left out: 2: Pay, Bonus*; names only,
+  never their values), and a pivot's
   *Source columns* include the ones its filters read. Fields are named as the
   grid names them ("Business date (month)", "Labor %"), not by their column keys;
   a **Source columns** line maps each field read from the table to its column
@@ -1447,7 +1460,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   always downloaded directly.
 - **Scheduled exports** (when Gridline runs on your own computer). **File ›
   Scheduled exports…** schedules the view or pivot that is showing: give it a
-  name, a file type (Excel to start with for a pivot, laid out with its
+  name (it starts as the sheet's name and how often it runs, such as
+  *Worksheet 1 - Daily*, and follows the **Every** choice until you type
+  your own), a file type (Excel to start with for a pivot, laid out with its
   chart), and when it runs: every day, every weekday (Monday to
   Friday), once a week, or once a month on a day you choose (1st to 31st, or
   the last day), at a time of day. A monthly schedule on a day a month lacks,
@@ -1455,7 +1470,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   then, with the view's filters, search and columns or the pivot's layout, and
   writes a new file named after the schedule and the date and time it ran, such
   as *Region-pack 2026-12-28 0630.csv*, to the *Scheduled exports* folder
-  beside your saved connections. **Open folder** shows it. The list says when
+  beside your saved connections. **Open folder** shows it. Once saved, the
+  schedule is marked in the list and the dialog says *Scheduled: Worksheet 1 -
+  Daily, next run …*; the form below is ready for another. The list says when
   each schedule runs next and how its last run went, with the warehouse query
   it read (to find it in the warehouse's query history); **Run now** writes one
   at once and **Delete** asks in the row first (**Delete schedule** or
@@ -1496,8 +1513,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   Restaurant: R1186, Sum of Net sales $3.1M · Share of revenue 2.4%*. A pivot without column fields cut by a Top N or value filter (the regions
   under target, or the stores under target in each region) lists the rows it
   shows with their values, up to 25, each named by all its row fields (*West ·
-  R1186*), under *The 2 rows the pivot shows*. Tick **Email only when there are
-  rows** (or set it under **Email…**) and a run with no data rows, only its
+  R1186*), under *The 2 rows the pivot shows*. When the file leaves out
+  restricted columns, the message says which: *Left out: Pay, Bonus
+  (restricted).* Tick **Don't send an email when the export has no rows** (or
+  set it under **Email…**) and a run with no data rows, only its
   totals, is not sent: the run log says *Not emailed: no rows this time, as
   asked*, and the file is still written. A **Message** of your own, up to 300
   characters (set when scheduling or under **Email…**), opens each email above
@@ -1516,8 +1535,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   schedule: *The pivot on this sheet has changed since Region daily was
   scheduled; runs still send it as it was then.* **Use this pivot** (or
   **Use this view**) sends it as it is now from the next run, keeping the
-  name, times and recipients. A pack's sheets say so each. Renaming the tab
-  is no change, and a pivot is never swapped for the rows (while a pivot is
+  name, times and recipients. For a view it names what differs (*now shows
+  Net sales*, *no longer shows Status*, *sort*, *filters*, *search*). A pack's
+  sheets say so each. Renaming the tab is no change, nor is a restricted
+  column that was taken out of the schedule when it was restricted, and a pivot is never swapped for the rows (while a pivot is
   not built yet, nothing is said). Schedules made before this version say
   nothing until updated.
 - **Scheduled packs.** An Excel schedule can write several views and pivots

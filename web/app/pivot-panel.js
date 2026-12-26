@@ -19,6 +19,7 @@ import { blendPivot, comparedSource, otherTableColumns, otherTableName } from ".
 import { matchFields, requestRowRule } from "./pivot-blend-model.js";
 import { agreedLargeScan, askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { pivotTiming } from "./pivot-timing.js";
+import { rememberLoadedQuery } from "./query-history.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { renderPivotCost } from "./freshness.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
@@ -1066,6 +1067,7 @@ export function adoptPivot(next) {
 		object.config = { ...config, measureKeys: measureKeysFor(config, state.pivot.measures) };
 	}
 	state.pivotResult = null;
+	state.pivotStale = false;
 }
 
 // loadPivot asks Snowflake for the applied pivot.
@@ -1156,6 +1158,7 @@ export async function loadPivot({ automatic = false } = {}) {
 	let cancelled = false;
 	if (!pivotActive() || !state.source) {
 		state.pivotResult = null;
+		state.pivotStale = false;
 		if (state.page) actions.render();
 		return cancelled;
 	}
@@ -1165,7 +1168,8 @@ export async function loadPivot({ automatic = false } = {}) {
 	const sheet = state.activeWorksheetId;
 	const rowsKey = rowsKeyOf(pivotRequest());
 	if (automatic && readRows.has(sheet) && readRows.get(sheet) !== rowsKey && !liveUpdateEnabled()) {
-		state.pivotResult = null;
+		// The pivot built over the old rows stays in view, marked out of date.
+		state.pivotStale = Boolean(state.pivotResult);
 		state.pivotStatus = "outdated";
 		if (state.page) actions.render();
 		announce(pivotPendingText("outdated").text);
@@ -1175,13 +1179,19 @@ export async function loadPivot({ automatic = false } = {}) {
 		actions.showToast("The rows changed (search or filters): updating the pivot over the whole table in Snowflake, as agreed for this tab");
 	}
 	readRows.set(sheet, rowsKey);
+	// The search and filters the pivot is built over are where the next change
+	// to them starts from: a pivot sheet that never read rows has no other, and
+	// without one, clearing its filters would not give it its own (it would
+	// still say it follows its data sheet, which puts them back).
+	if (!state.queryBaseline) rememberLoadedQuery(state);
 	while (readRows.size > 100) readRows.delete(readRows.keys().next().value);
 	state.pivotController?.abort();
 	const controller = new AbortController();
 	state.pivotController = controller;
 	const epoch = state.requestEpoch;
 	state.pivotStatus = "building";
-	if (state.page && !state.pivotResult) actions.render();
+	// A pivot kept from before is redrawn as updating.
+	if (state.page && (!state.pivotResult || state.pivotStale)) actions.render();
 	// Cancel or Esc: listed in Query history, unlike a build replaced by a newer one.
 	let stoppedByPerson = false;
 	actions.setLoading(true, "Building pivot table in Snowflake…", () => {
@@ -1189,7 +1199,8 @@ export async function loadPivot({ automatic = false } = {}) {
 		controller.abort();
 	});
 	try {
-		const own = await pivotLeavingOutPartials(pivotRequest(), controller.signal);
+		const asked = pivotRequest();
+		const own = await pivotLeavingOutPartials(asked, controller.signal);
 		// Values from a table the pivot is compared with join its cells by field
 		// values, over the same periods.
 		const blended = await blendPivot(own.result, own.request, controller.signal);
@@ -1198,7 +1209,11 @@ export async function loadPivot({ automatic = false } = {}) {
 		const result = rankedHere(state.pivot, own.request.rowRule) ? keepShownRows(blended, state.pivot) : blended;
 		if (controller.signal.aborted || epoch !== state.requestEpoch) return;
 		state.pivotStatus = "";
+		// Whether a search or filter narrowed the rows it was built over, for
+		// the banner, which still says so while the pivot is out of date.
+		result.filtered = Boolean(asked.search || asked.filters?.length || asked.pivotFilters?.length);
 		state.pivotResult = result;
+		state.pivotStale = false;
 		state.pivotCollapsed = new Set();
 		// A pivot that queried Snowflake is a read of the table: the refresh
 		// time, data freshness and query ID say so, not "Not queried yet".
@@ -1228,7 +1243,7 @@ export async function loadPivot({ automatic = false } = {}) {
 		if (state.pivotController === controller) {
 			state.pivotController = null;
 			actions.setLoading(false);
-			if (!state.pivotResult && state.page && epoch === state.requestEpoch) actions.render();
+			if ((!state.pivotResult || state.pivotStale) && state.page && epoch === state.requestEpoch) actions.render();
 		}
 	}
 	return cancelled;
@@ -1258,6 +1273,8 @@ async function applyPivot({ keepOpen = false } = {}) {
 	// A sort by a value that the new rows do not keep goes from the draft as
 	// well as from the pivot, so the panel does not still say changes wait.
 	const shape = withoutCarriedSort(appliedShape(draft), state.pivot);
+	// A sort the new ranking replaced goes from the draft too.
+	for (const key of ["labelSort", "columnSort"]) if (!(key in shape)) delete draft[key];
 	state.pivotDraft = shape.rowRule || !draft.rowRule ? draft : { ...draft, rowRule: null };
 	// Cancelled, the pivot that was showing comes back, as the rows of a
 	// cancelled query stay on screen.
@@ -1465,4 +1482,5 @@ export function registerPivotEvents() {
 	elements.exitPivot.addEventListener("click", clearPivot);
 	elements.pivotLargest?.addEventListener("click", keepLargestRows);
 	elements.pivotWholeOffer?.addEventListener("click", leaveOutPartialPeriods);
+	elements.pivotStaleButton?.addEventListener("click", () => loadPivot());
 }

@@ -1123,6 +1123,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid { width: max-content; min-width: 100%; border-spacing: 0; table-layout: fixed; font-size: var(--grid-text); user-select: none; }
 /* A pivot with a few columns keeps readable widths instead of stretching across the window. */
 .summary-view .data-grid { min-width: 0; }
+/* A pivot built over rows that have since changed stays, dimmed, until the new one arrives. */
+.pivot-stale .data-grid tbody, .pivot-stale .data-grid thead { opacity: 0.5; }
 .summary-view .data-grid th:not(.row-number) { min-width: 150px; }
 .summary-view .data-grid th.pivot-row-label { min-width: 240px; }
 .data-grid th { position: sticky; top: 0; z-index: 3; height: var(--header-height); padding: 0 var(--space-2); background: var(--grey-98); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line-strong); color: var(--blue-47); text-align: left; font-weight: 700; white-space: nowrap; user-select: none; }
@@ -1606,6 +1608,8 @@ body.blank-sheet .views-menu { display: none; }
 /* A schedule whose sheet changed since: an amber edge (text stays body color for contrast), with its Use this button beside. */
 .server-workbook-list .detail.schedule-changed { color: var(--text); border-inline-start: 3px solid var(--warning); padding-inline-start: var(--space-2); }
 .server-workbook-list .schedule-changed .schedule-changed-update { margin-inline-start: var(--space-1); }
+/* The schedule just saved from the form below: marked as selected, so the form starting afresh is not taken for nothing saved. */
+.server-workbook-list li.schedule-saved { background: var(--grey-95-2); box-shadow: inset 3px 0 0 var(--selection-edge); }
 .run-history-facts .run-history-problem { color: var(--red-40); font-weight: 600; }
 .server-workbook-list button[aria-pressed="true"] { background: var(--grey-95-2); box-shadow: inset 3px 0 0 var(--selection-edge); }
 .server-workbook-list button:is(:disabled, [aria-disabled="true"]):not(.row-action) { background: transparent; cursor: default; }
