@@ -448,6 +448,13 @@ tags.
 
 ### Fixed
 
+- A pivot by month (or week, quarter, year) whose last period is partial names the latest whole one in its info bar ("latest whole month Sep 2026"). With partial periods left out, the info bar gives the date range once rather than twice.
+- The connection form:
+  - hints that most companies use single sign-on;
+  - says what a private key looks like;
+  - names the row-count choices in plain words, saying the source data stays read-only;
+  - says that a connection not remembered keeps its password only until Gridline quits.
+- The schedule form says plainly that runs happen only while Gridline is running. Saving email settings right after a failed test send says the emails may not arrive.
 - **+ Add value** in the Pivot panel adds the last value's field again (Sum of Net sales2), ready to show as a change or a share, instead of the next number field.
 - Accessibility:
   - While the table picker shows, the toolbar, panels and grid behind it are inert, so Tab stays in the picker.
