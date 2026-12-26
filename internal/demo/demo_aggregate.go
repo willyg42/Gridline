@@ -387,10 +387,19 @@ func addCompensated(sums, carries *map[string]float64, key string, value float64
 	(*sums)[key] = next
 }
 
+// unscaled is the places of a number written with an exponent (1.5e-09, a
+// share of a whole department): more than any money or quantity scale, so
+// a sum of such numbers is never rounded. Read as 0 places, a sum of shares
+// was rounded to a whole number (0.48 to 0, 2.18 to 2).
+const unscaled = 99
+
 // decimalPlaces is how many decimals a number's text holds ("12.50" is 2).
 func decimalPlaces(text string) int {
+	if strings.ContainsAny(text, "eE") {
+		return unscaled
+	}
 	dot := strings.IndexByte(text, '.')
-	if dot < 0 || strings.ContainsAny(text, "eE") {
+	if dot < 0 {
 		return 0
 	}
 	return len(text) - dot - 1

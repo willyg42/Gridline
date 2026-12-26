@@ -1622,3 +1622,7 @@ the owner and should be run on every release.
 1. Pivot Business date by week with Sum of Net sales, and a second Sum of Net sales shown as *% difference from the previous row* (name it WoW %).
 2. Schedule it as Excel and Run now: WoW % in the file is each week against the one before (blank in the first week and the grand total), with F or U, matching the screen.
 3. Schedule it as CSV: the column is the values, headed *(values, not % difference from the previous row)*.
+## Shares within a group add up in a pivot
+
+1. On the demo add *Share* = `[Net sales] / WITHIN(SUM([Net sales]), [Region])` and *Band* = `IF([Net sales] < 25000, "Band 1", IF([Net sales] < 35000, "Band 2", "Band 3"))`.
+2. Pivot Region by Band with Sum of Share: each band is a part of its region, and each region's bands add up to 100%.
