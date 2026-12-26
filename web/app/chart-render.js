@@ -9,7 +9,7 @@ import { pivotRowHeading } from "./pivot-draft.js";
 import { state } from "./state.js";
 import { chartPartialNote } from "./partial-periods.js";
 import {
-	axisTicks, axisTickTexts, denseMarkers, secondaryTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, chartBodyState, chartDrillPath, chartValueText, donutCentreTitle, legendItems, legendLayout, legendVisible, linePoints, markTitle, categoryLimitFor, barColor,
+	axisTicks, axisTickTexts, chartSummary, denseMarkers, secondaryTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, chartBodyState, chartDrillPath, chartValueText, donutCentreTitle, legendItems, legendLayout, legendVisible, linePoints, markTitle, categoryLimitFor, barColor,
 	maximumChartSeries, paletteColor, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 	waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle,
 } from "./chart-view.js";
@@ -75,13 +75,15 @@ function appendMark(svg, mark, data, categoryIndex, seriesIndex, value, title) {
 // is one object: its marks (bars, points, slices) are reached with the arrow
 // keys, Home and End, each read with its value, and Enter or Space opens its
 // rows as a click does. Without this a chart of a year by day was 365 stops.
-function navigableChart(svg, title) {
+function navigableChart(svg, title, data) {
 	const marks = [...svg.querySelectorAll(".chart-mark")];
 	if (!marks.length) return svg;
 	svg.setAttribute("role", "group");
 	svg.setAttribute("aria-roledescription", "chart");
 	svg.setAttribute("aria-label", title);
-	svg.setAttribute("aria-description", `${marks.length} ${marks.length === 1 ? "mark" : "marks"}; arrow keys move between them, Enter shows the rows`);
+	// What the chart shows first (highest, lowest, the change over time), then how to move in it.
+	const summary = data ? chartSummary(data) : "";
+	svg.setAttribute("aria-description", `${summary ? `${summary} ` : ""}${marks.length} ${marks.length === 1 ? "mark" : "marks"}; arrow keys move between them, Enter shows the rows`);
 	let current = 0;
 	marks.forEach((mark, index) => mark.setAttribute("tabindex", index === 0 ? "0" : "-1"));
 	const moveTo = (index) => {
@@ -184,7 +186,7 @@ function renderCartesianChart(body, chart, data, title) {
 		text.textContent = label.text;
 		svg.append(text);
 	}
-	body.append(navigableChart(svg, title));
+	body.append(navigableChart(svg, title, data));
 	appendChartLegend(body, data, chart.size);
 	appendChartTruncation(body, data);
 }
@@ -225,7 +227,7 @@ function renderWaterfallChart(body, chart, data, title) {
 		text.textContent = label.text;
 		svg.append(text);
 	}
-	body.append(navigableChart(svg, title));
+	body.append(navigableChart(svg, title, data));
 	appendChartLegend(body, waterfall);
 	appendChartTruncation(body, data);
 }
@@ -266,7 +268,7 @@ function renderHorizontalBarChart(body, chart, data, title) {
 		text.textContent = layout.target.label.text;
 		svg.append(line, text);
 	}
-	body.append(navigableChart(svg, title));
+	body.append(navigableChart(svg, title, data));
 	appendChartLegend(body, data, chart.size);
 	appendChartTruncation(body, data);
 }
@@ -296,7 +298,7 @@ function renderPieChart(body, chart, data, title) {
 		centre.append(caption, total);
 		svg.append(centre);
 	}
-	body.append(navigableChart(svg, title));
+	body.append(navigableChart(svg, title, data));
 	appendChartLegend(body, data, chart.size);
 	appendChartTruncation(body, data);
 }
@@ -326,7 +328,7 @@ function renderScatterChart(body, chart, data, title) {
 		const mark = svgElement("circle", { cx: point.cx, cy: point.cy, r: 4, fill: paletteColor(point.seriesIndex), "fill-opacity": .8, class: "chart-mark" });
 		appendMark(svg, mark, data, point.categoryIndex, point.seriesIndex, point.x, pointTitle(data, point, xLabel, yLabel));
 	}
-	body.append(navigableChart(svg, title));
+	body.append(navigableChart(svg, title, data));
 	appendChartLegend(body, data, chart.size);
 	appendChartTruncation(body, data);
 }

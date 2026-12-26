@@ -72,6 +72,40 @@ export function chartLabelText(value, measure, seriesValues = []) {
 	return new Intl.NumberFormat("en-US", options).format(Number(value));
 }
 
+// chartSummary is what a chart shows, said in a sentence or two for a screen
+// reader: for each of its first three series the highest and the lowest value
+// and, across dates, the change from the first to the last. Partial periods
+// are left out when at least two whole ones are there, as a half month would
+// read as a fall; otherwise one is named so ("Oct 2026 (partial)").
+export function chartSummary(data) {
+	const categories = data?.categories || [];
+	const name = (index) => String(categories[index]?.label ?? "").replace(/\*$/, " (partial)");
+	const overTime = categories.length > 1 && categories.every((category) => String(category.path?.at?.(-1)?.dimension || "").includes("@"));
+	const all = data?.series || [];
+	let leftOut = false;
+	const parts = all.slice(0, 3).map((series) => {
+		const shown = (series.values || []).map((value, index) => [value, index]).filter(([value]) => value !== null && Number.isFinite(Number(value)));
+		const whole = shown.filter(([, index]) => !categories[index]?.partial);
+		const points = whole.length >= 2 ? whole : shown;
+		if (points.length < shown.length) leftOut = true;
+		if (!points.length) return "";
+		const text = (value) => chartLabelText(value, series.measure || data.measure, series.values || []);
+		const high = points.reduce((best, point) => (point[0] > best[0] ? point : best));
+		const low = points.reduce((best, point) => (point[0] < best[0] ? point : best));
+		let sentence = points.length === 1 ? `${series.label}: ${name(high[1])} ${text(high[0])}` : `${series.label}: highest ${name(high[1])} ${text(high[0])}, lowest ${name(low[1])} ${text(low[0])}`;
+		if (overTime && points.length > 1) {
+			const [first, firstAt] = points[0];
+			const [last, lastAt] = points.at(-1);
+			const change = first !== 0 && last !== first ? ` ${Math.abs(((last - first) / Math.abs(first)) * 100).toFixed(1)}%` : "";
+			sentence += `; from ${name(firstAt)} to ${name(lastAt)} it ${last > first ? "rises" : last < first ? "falls" : "holds"}${change} to ${text(last)}`;
+		}
+		return sentence;
+	}).filter(Boolean);
+	if (!parts.length) return "";
+	const more = all.length > 3 ? ` ${all.length - 3} more series ${all.length === 4 ? "is" : "are"} in the legend.` : "";
+	return `${parts.join(". ")}.${leftOut ? " Partial periods are left out." : ""}${more}`;
+}
+
 // chartTitleText is the chart's own title, or "<values> by <row fields>":
 // `measureLabels` is the charted value's label, or the labels of every value
 // plotted (the first, then those it also plots).
