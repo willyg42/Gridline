@@ -1229,6 +1229,8 @@ async function applyPivot({ keepOpen = false } = {}) {
 	adoptPivot(withoutCarriedSort(appliedShape(draft), state.pivot));
 	actions.persistWorkbook();
 	if (!keepOpen) closePivotPanel();
+	// The panel, open beside the pivot, no longer has changes waiting.
+	refreshPivotPanel();
 	const cancelled = await loadPivot();
 	if (cancelled && before.result && state.activeWorksheetId === sheetId && !state.pivotResult && !state.pivotController) {
 		state.pivot = before.pivot;
@@ -1237,6 +1239,8 @@ async function applyPivot({ keepOpen = false } = {}) {
 		state.pivotStatus = "";
 		actions.persistWorkbook();
 		actions.render();
+		// The changes are waiting again, as before Update.
+		refreshPivotPanel();
 	}
 }
 

@@ -263,7 +263,7 @@ export function changedText(part, schedule, pivot) {
 const chartKinds = { bar: "bar chart", horizontal_bar: "horizontal bar chart", stacked_bar: "stacked bar chart", line: "line chart", pie: "pie chart", donut: "donut chart", scatter: "scatter chart", kpi: "KPI card", waterfall: "waterfall chart" };
 
 // chartFileNote is what the schedule form says about the pivot's chart: an
-// Excel file draws it on a sheet of its own (and says so when it arrives); a
+// Excel file draws it beside the pivot (and says so when it arrives); a
 // chart kind the file cannot draw, or another file type, has no chart.
 export function chartFileNote({ format, chart, drawn }) {
 	if (!chart) return "";
@@ -271,9 +271,10 @@ export function chartFileNote({ format, chart, drawn }) {
 	const named = chart.title ? `Its ${kind}, ${chart.title},` : `Its ${kind}`;
 	if (format !== "xlsx") return drawn ? `Its ${kind} is drawn only in an Excel file.` : "";
 	if (!drawn) return `Its ${kind} is not drawn in the file; bar, line, pie and donut charts are.`;
-	// The file's chart reads the sheet's cells, with its rows along the axis.
-	const switched = chart.switched ? " It puts the pivot's rows along the axis: rows and columns are switched only on screen." : "";
-	return `${named} is drawn on a sheet of its own.${switched}`;
+	// The file switches rows and columns as the screen does, except for a
+	// chart with values drawn as lines too, which keeps its rows along the axis.
+	const switched = chart.switched && chart.lineMeasures?.length ? " It puts the pivot's rows along the axis: rows and columns are switched only on screen." : "";
+	return `${named} is drawn beside the pivot in the file.${switched}`;
 }
 
 // columnsNote names the columns a scheduled view writes and the hidden ones

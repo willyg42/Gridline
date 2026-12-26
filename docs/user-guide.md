@@ -1112,8 +1112,10 @@ at zero.
   charts, puts the pivot's column fields along the axis and draws a series
   for each row: a pivot of Region by month charts the months along the axis,
   a line or bar for each region, without rebuilding the pivot. Its default
-  title names the columns. An Excel file's chart still puts the pivot's rows
-  along its axis, and the Scheduled exports form says so.
+  title names the columns. An Excel file's chart is switched too, with up to
+  8 rows as its series; a bar chart with values also drawn as lines keeps
+  the pivot's rows along its axis in the file, and the Scheduled exports
+  form says so.
 - **Horizontal bar** lays the bars across, with the row names down the left,
   for long names or a ranking: with **Largest first** the largest is at the
   top. Long names are cut to fit; point at a bar for its full name and value.
