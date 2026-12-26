@@ -66,7 +66,7 @@ test("a single pasted value is applied straight away", () => {
 	clip.requestPaste("99");
 	assert.equal(state.values[key("b", "net")], 99);
 	assert.equal(elements.pastePreviewDialog.opened, 0);
-	assert.deepEqual(toast(calls), ["1 cells pasted"]);
+	assert.deepEqual(toast(calls), ["1 cell pasted"]);
 	assert.equal(named(calls, "persistWorkbook").length, 1);
 	assert.equal(named(calls, "render").length, 1);
 	assert.deepEqual(state.selection, { mode: "cells", anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 0 });

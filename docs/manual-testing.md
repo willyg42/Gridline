@@ -1632,6 +1632,11 @@ the owner and should be run on every release.
 1. On the demo add *Share* = `[Net sales] / WITHIN(SUM([Net sales]), [Region])` and *Band* = `IF([Net sales] < 25000, "Band 1", IF([Net sales] < 35000, "Band 2", "Band 3"))`.
 2. Pivot Region by Band with Sum of Share: each band is a part of its region, and each region's bands add up to 100%.
 
+## Contrast of the row-count card and chart axes
+
+1. In the dark theme, the labels above and below the row count on the first card read clearly against the dark card.
+2. In either theme, chart axis labels are a darker grey than before (4.5:1 or more against the chart).
+3. Copy one cell: the toast reads *1 cell copied*.
 ## Cancelling a pivot keeps the one you had
 
 1. Build a pivot by Region, then change it to Business date by day and Restaurant and Update; press Esc while it builds.

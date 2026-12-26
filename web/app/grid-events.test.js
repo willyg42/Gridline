@@ -309,7 +309,7 @@ test("Delete and Backspace clear the selected range", () => {
 		const event = key(name);
 		events.onGridKeydown(event);
 		assert.equal(event.prevented, 1);
-		assert.deepEqual(named("showToast").at(-1), ["showToast", "1 cells cleared"]);
+		assert.deepEqual(named("showToast").at(-1), ["showToast", "1 cell cleared"]);
 	}
 });
 
@@ -409,7 +409,7 @@ test("pasting a single value applies it to the selection", () => {
 	const event = clipboardEvent("42");
 	events.onGridPaste(event);
 	assert.equal(event.prevented, 1);
-	assert.deepEqual(toasts, ["1 cells pasted"]);
+	assert.deepEqual(toasts, ["1 cell pasted"]);
 	assert.equal(named("persistWorkbook").length, 1);
 	assert.deepEqual(focus(), { row: 1, column: 1 });
 });

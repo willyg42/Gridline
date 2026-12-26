@@ -131,7 +131,7 @@ export async function run(page, baseUrl) {
 		// Fill right copies a formula across, shifted by a column.
 		await enter(14, 5, "=F1+1");
 		await page.eval("smokePick(14, 5); pressKey('ArrowRight', { shiftKey: true }); pressKey('r', { ctrlKey: true }); true");
-		await page.until(`/cells filled/.test($('toast').textContent) `, "the formula filled to the right");
+		await page.until(`/cells? filled/.test($('toast').textContent) `, "the formula filled to the right");
 		await page.eval("smokePick(14, 6); true");
 		assert(await page.eval("$('formulaValue').value") === "=G1+1", `the filled formula shifts one column: ${await page.eval("$('formulaValue').value")}`);
 
@@ -161,7 +161,7 @@ export async function run(page, baseUrl) {
 			smokePick(20, 5);
 			cell(20, 5).dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); return true;
 		})()`);
-		await page.until("/cells pasted/.test($('toast').textContent)", "the paste to land");
+		await page.until("/cells? pasted/.test($('toast').textContent)", "the paste to land");
 		await page.eval("smokePick(20, 5); true");
 		assert(await page.eval("$('formulaValue').value") === "=F20+1", `the pasted formula moves with the paste: ${await page.eval("$('formulaValue').value")}`);
 		// Leave the grid where later steps expect it.
