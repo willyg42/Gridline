@@ -234,5 +234,7 @@ test("a schedule says who made it and lists its runs", () => {
 	assert.match(lines[0], /: complete · 1 row · Run now · Emailed to ana@example\.com$/);
 	assert.match(lines[1], /: failed$/);
 	assert.deepEqual(runLines({}, String), []);
+	// steward (round 24): a run's log did not say which columns it sent.
+	assert.match(runLines({ runs: [{ at, outcome: "Written", rows: 2, columns: ["Region", "Net sales"] }] }, String, "en-US")[0], / · Columns: Region, Net sales$/);
 	assert.match(runLines({ runs: [{ at, outcome: "Written, cut short at the row limit (5000 rows)", file: "a.csv", rows: 5000 }] }, String, "en-US")[0], /\(5000 rows\)$/, "the count once");
 });

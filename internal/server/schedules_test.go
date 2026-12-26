@@ -10,11 +10,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/willyg42/gridline/internal/demo"
+	"github.com/willyg42/gridline/internal/model"
 )
 
 func at(text string) time.Time {
@@ -653,5 +655,22 @@ func TestARunIsListedWithItsDataRowsNotItsTotalLines(t *testing.T) {
 	}
 	if len(listed.Schedules) != 1 || listed.Schedules[0].LastOutcome != "Written" || listed.Schedules[0].LastRows != 6 {
 		t.Fatalf("six regions, not their total line: %+v", listed.Schedules)
+	}
+}
+
+// steward (round 24): a schedule's run log kept no record of the columns a
+// run sent, so a column restricted after a run could not be traced.
+func TestARunNamesTheColumnsItSent(t *testing.T) {
+	labels := map[string]string{"region": "Region", "net_sales": "Net sales", "status": "Status"}
+	rows := model.ExportTicket{Spec: model.QuerySpec{Columns: []string{"region", "net_sales"}}, Labels: labels}
+	if got := sentColumns(rows); !slices.Equal(got, []string{"Region", "Net sales"}) {
+		t.Errorf("rows: %v", got)
+	}
+	pivot := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region"}, Columns: []string{"status"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "net_sales"}, {Function: "average", Column: "net_sales"}}}, Labels: labels}
+	if got := sentColumns(pivot); !slices.Equal(got, []string{"Region", "Status", "Net sales"}) {
+		t.Errorf("pivot, each field once: %v", got)
+	}
+	if got := appendNew([]string{"Region"}, []string{"Region", "Status", ""}); !slices.Equal(got, []string{"Region", "Status"}) {
+		t.Errorf("a pack's sheets add only new names: %v", got)
 	}
 }

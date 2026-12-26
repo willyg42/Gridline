@@ -89,6 +89,8 @@ export function runLines(schedule, formatNumber, locale) {
 		if (run.file && !String(run.outcome || "").includes(rows)) parts.push(rows);
 		if (run.runNow) parts.push("Run now");
 		if (run.emailed) parts.push(run.emailed);
+		// The fields that run sent, so a column restricted since shows when it left.
+		if (run.columns?.length) parts.push(`Columns: ${run.columns.join(", ")}`);
 		return parts.join(" · ");
 	});
 }

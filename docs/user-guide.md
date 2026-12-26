@@ -1694,7 +1694,8 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   clears when the page closes. Scheduled exports of the table are listed too, from their
   own run log (each schedule keeps its latest 10 runs, also listed under
   **Runs** on its row in **Scheduled exports**, which says who made it:
-  *Made by ANA on Dec 1, 2026*): *Scheduled export
+  *Made by ANA on Dec 1, 2026*, and the columns each run sent:
+  *Columns: Region, Net sales*): *Scheduled export
   "Daily sales"* with the date and time it ran, how long it took, how it went,
   its rows and its query ID. Under **All worksheets** they are listed as
   *Scheduled*. Their credit estimate reads *at most*, since their time

@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- A scheduled export's **Runs** list names the columns each run sent (*Columns: Region, Net sales*), so a column restricted after a run shows when it stopped being sent.
 - **Include Other** in a pivot chart's settings: clear it to chart the top rows without the Other row, on screen and in the Excel file's chart.
 - A column heading's menu has **Move column left** and **Move column right**, which move it past the column shown beside it (hidden columns aside, frozen columns among themselves) and keep it selected.
 - `TEXT` takes the date formats `dd` (the day), `ddd` (the weekday) and `yy`, in Snowflake and in the demo.
