@@ -194,7 +194,7 @@ export function renderCharts() {
 	// The chart takes the pivot's rows in the order the pivot shows them (a
 	// pivot ranked by a shown value, such as attainment, is reordered here).
 	// Other, when the pivot shows it, is the chart's last slice or bar.
-	const matrix = built && withOther({ ...built, rows: periodsInDateOrder(shownValueOrder(sortRowNodes(built.rows, state.pivot.labelSort), built, state.pivot.labelSort)) }, state.pivot, built.cutShort || Boolean(state.pivotResult?.rowTotals?.truncated));
+	const matrix = built && withOther({ ...built, rows: periodsInDateOrder(shownValueOrder(sortRowNodes(built.rows, state.pivot.labelSort), built, state.pivot.labelSort)) }, state.pivot, built.cutShort || Boolean(state.pivotResult?.rowTotals?.truncated), state.pivotResult?.otherGroups);
 	// The preview stands in for the chart being edited, or adds a new one.
 	const previewed = preview && pivotActive() ? [...allCharts.map((chart) => (chart.id === preview.id ? preview : chart)), ...(allCharts.some((chart) => chart.id === preview.id) ? [] : [preview])] : allCharts;
 	const charts = matrix ? previewed : [];

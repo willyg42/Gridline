@@ -25,6 +25,9 @@ type pivotQueryPlan struct {
 	RowTotalMask    int64
 	ColumnTotalMask int64
 	GrandTotalMask  int64
+	// OtherGroups says the query reads, just before the grouping column, how
+	// many ranked items a rule over whole rows or the first field leaves out.
+	OtherGroups bool
 }
 
 func (provider *Provider) Pivot(parent context.Context, spec model.PivotSpec) (model.PivotResult, error) {
@@ -212,6 +215,7 @@ ORDER BY %s`, strings.Join(innerProjection, ", "), fromSQL, whereSearch, whereFi
 	args := append([]any(nil), measureArgs...)
 	args = append(args, searchArgs(spec.Search, len(provider.searchColumnsFor(spec.SearchColumns)))...)
 	args = append(args, filterArgs...)
+	otherGroups := false
 	if spec.RowRule != nil {
 		rule := spec.RowRule
 		measureAlias := measureAliases[rule.MeasureIndex]
@@ -243,6 +247,13 @@ ORDER BY %s`, strings.Join(innerProjection, ", "), fromSQL, whereSearch, whereFi
 		}
 		for _, alias := range append(append([]string(nil), measureAliases...), spanAliases...) {
 			prefixedProjection = append(prefixedProjection, "p."+alias)
+		}
+		// With no parent field the ranked items are one group: those it leaves
+		// out are what an Other row stands for, counted from the groups already
+		// read, with no second pass over the table. An export reads only cells.
+		otherGroups = len(parentRef) == 0 && !leafOnly
+		if otherGroups {
+			prefixedProjection = append(prefixedProjection, fmt.Sprintf("(SELECT COUNT(*) FROM pivot_groups WHERE %s = %d) - (SELECT COUNT(*) FROM eligible_rows) AS %s", groupingAlias, rankMask, quoteSnowflakeIdentifier("__other_groups")))
 		}
 		prefixedProjection = append(prefixedProjection, "p."+groupingAlias)
 		prefixedDimensions := make([]string, len(dimensionRef))
@@ -295,7 +306,7 @@ ORDER BY p.%s, %s`,
 		args = append(append([]any(nil), calculatedSource.Args...), args...)
 	}
 	return pivotQueryPlan{
-		SQL: query, Args: args, DimensionColumns: dimensionColumns, MeasureColumns: measureColumns, Spans: spans,
+		SQL: query, Args: args, DimensionColumns: dimensionColumns, MeasureColumns: measureColumns, Spans: spans, OtherGroups: otherGroups,
 		LeafMask: 0, RowTotalMask: columnMask, ColumnTotalMask: rowMask, GrandTotalMask: columnMask | rowMask,
 	}, nil
 }
@@ -417,8 +428,13 @@ func (provider *Provider) executePivotQueryPlan(parent context.Context, spec mod
 	defer rows.Close()
 	groupedRows := make(map[int64][]map[string]any, 4)
 	var spans []model.DateSpan
+	var otherGroups *int64
+	extra := 1
+	if plan.OtherGroups {
+		extra = 2
+	}
 	for rows.Next() {
-		values := make([]any, len(plan.DimensionColumns)+len(plan.MeasureColumns)+3*len(plan.Spans)+1)
+		values := make([]any, len(plan.DimensionColumns)+len(plan.MeasureColumns)+3*len(plan.Spans)+extra)
 		destinations := make([]any, len(values))
 		for index := range values {
 			destinations[index] = &values[index]
@@ -429,6 +445,11 @@ func (provider *Provider) executePivotQueryPlan(parent context.Context, spec mod
 		groupingID, err := pivotGroupingID(values[len(values)-1])
 		if err != nil {
 			return model.PivotResult{}, err
+		}
+		if plan.OtherGroups && otherGroups == nil {
+			if count, err := pivotGroupingID(values[len(values)-2]); err == nil && count >= 0 {
+				otherGroups = &count
+			}
 		}
 		row := make(map[string]any, len(values)-1)
 		for index, column := range plan.DimensionColumns {
@@ -478,6 +499,7 @@ func (provider *Provider) executePivotQueryPlan(parent context.Context, spec mod
 		ColumnTotals: buildResult(plan.ColumnTotalMask, spec.Columns, model.PivotCap(spec.Limit)),
 		GrandTotal:   grandTotal,
 		Rows:         spec.Rows, Columns: spec.Columns,
+		OtherGroups: otherGroups,
 	}, nil
 }
 

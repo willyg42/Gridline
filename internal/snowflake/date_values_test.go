@@ -133,7 +133,7 @@ func TestAPivotByWeekReportsItsFirstAndLastDateButAnExportDoesNot(t *testing.T) 
 	}
 	ranked := spec
 	ranked.RowRule = &model.PivotRowRule{MeasureIndex: 0, Direction: "desc", Limit: 5}
-	if plan, err = provider.buildPivotQueryPlan(ranked); err != nil || !strings.Contains(plan.SQL, `p."__first_0", p."__last_0", p."__monthly_0", p."__grouping_id"`) {
+	if plan, err = provider.buildPivotQueryPlan(ranked); err != nil || !strings.Contains(plan.SQL, `p."__first_0", p."__last_0", p."__monthly_0", (SELECT COUNT(*) FROM pivot_groups WHERE "__grouping_id" = 1) - (SELECT COUNT(*) FROM eligible_rows) AS "__other_groups", p."__grouping_id"`) || !plan.OtherGroups {
 		t.Fatalf("a ranked pivot carries the span through its ranking: %v\n%s", err, plan.SQL)
 	}
 	if plan, err = provider.pivotQueryPlanFor(spec, true, 101); err != nil || strings.Contains(plan.SQL, "__first_") || len(plan.Spans) != 0 {

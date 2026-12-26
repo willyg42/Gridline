@@ -201,6 +201,10 @@ type PivotResult struct {
 	// warehouse, so a parent row is right even when its children were cut
 	// short, and an average or a distinct count has a subtotal at all.
 	LevelTotals []PivotLevelTotals `json:"levelTotals,omitempty"`
+	// OtherGroups, under a Top N or value filter of whole rows or the first
+	// row field, is how many of those items the rule leaves out: what an
+	// Other row stands for ("Other (8,412 items)"). Nil when not known.
+	OtherGroups *int64 `json:"otherGroups,omitempty"`
 }
 
 // PivotLevelTotals are the subtotals of the first Depth row fields: Rows by
@@ -521,6 +525,8 @@ func ApplyPivotRowRule(result *PivotResult, spec PivotSpec, levelTotals []map[st
 	if rule.Limit > 0 && len(filtered) > rule.Limit {
 		filtered = filtered[:rule.Limit]
 	}
+	left := int64(len(rows) - len(filtered))
+	result.OtherGroups = &left
 	allowed := make(map[string]int, len(filtered))
 	for index, row := range filtered {
 		allowed[pivotRowTuple(row, spec.Rows)] = index
@@ -604,6 +610,11 @@ func applyFieldRule(result *PivotResult, spec PivotSpec, level int, levelTotals 
 	}
 	result.RowTotals.Rows = keep(result.RowTotals.Rows)
 	result.Leaf.Rows = keep(result.Leaf.Rows)
+	// Ranked on the first row field, every member is one of a single group.
+	if level == 0 {
+		left := int64(len(levelTotals) - len(rank))
+		result.OtherGroups = &left
+	}
 }
 
 // PivotLevelRequests are the aggregates behind a pivot's LevelTotals: for
