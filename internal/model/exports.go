@@ -124,6 +124,9 @@ type ExportLowest struct {
 	Item  ExportHeadline
 	// Mark is its F or U against plan, when the value is flagged.
 	Mark string
+	// Also are the row's other values (its share of the total), for a pivot
+	// without periods, so the message reads as its row does.
+	Also []ExportHeadline
 }
 
 // ExportHeadline is one value's grand total: Column says how it reads, and

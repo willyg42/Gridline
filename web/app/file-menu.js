@@ -63,9 +63,15 @@ export function registerFileMenu(commands) {
 		if (event.target.closest(".menu-item, .recent-item")) closeFileMenu();
 	});
 	elements.fileMenuList.addEventListener("keydown", onMenuKeydown);
+	// Down, Enter and Space open the menu on its first item, as the Views
+	// menu does; Enter or Space on an open menu closes it.
 	elements.fileMenuButton.addEventListener("keydown", (event) => {
-		if (event.key !== "ArrowDown") return;
+		if (!["ArrowDown", "Enter", " "].includes(event.key)) return;
 		event.preventDefault();
+		if (event.key !== "ArrowDown" && menu.open) {
+			closeFileMenu({ focusButton: true });
+			return;
+		}
 		menu.open = true;
 		menuItems()[0]?.focus();
 	});

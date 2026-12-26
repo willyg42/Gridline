@@ -1113,7 +1113,9 @@ var textDateLayouts = map[string]string{
 	"mmm yyyy": "Jan 2006", "mmmm yyyy": "January 2006", "yyyy-mm": "2006-01", "yyyy": "2006", "mmm": "Jan", "mmmm": "January",
 }
 
-var textNumberFormat = regexp.MustCompile(`^(#,##)?0(?:\.(0{1,6}))?(%)?$`)
+// textNumberFormat is 0, 0.00, #,##0 or #,##0.00, any with a trailing %;
+// more zeros before the point write at least as many digits (00: 05).
+var textNumberFormat = regexp.MustCompile(`^(#,##)?(0{1,10})(?:\.(0{1,6}))?(%)?$`)
 
 // textFormatter writes a value in one of the formats TEXT accepts.
 func textFormatter(format string) (func(any) any, error) {
@@ -1128,9 +1130,9 @@ func textFormatter(format string) (func(any) any, error) {
 	}
 	match := textNumberFormat.FindStringSubmatch(strings.TrimSpace(format))
 	if match == nil {
-		return nil, fmt.Errorf("TEXT does not support the format %q; use 0, 0.00, #,##0, #,##0.00 (any of them with %% at the end) or one of the dates yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy, dd-mmm-yyyy, mmm yyyy, mmmm yyyy, yyyy-mm, yyyy, mmm, mmmm", format)
+		return nil, fmt.Errorf("TEXT does not support the format %q; use 0, 00, 0.00, #,##0, #,##0.00 (any of them with %% at the end) or one of the dates yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy, dd-mmm-yyyy, mmm yyyy, mmmm yyyy, yyyy-mm, yyyy, mmm, mmmm", format)
 	}
-	grouped, decimals, percent := match[1] != "", len(match[2]), match[3] != ""
+	grouped, width, decimals, percent := match[1] != "", len(match[2]), len(match[3]), match[4] != ""
 	return func(value any) any {
 		number, ok := asNumber(value)
 		if !ok {
@@ -1141,6 +1143,9 @@ func textFormatter(format string) (func(any) any, error) {
 		}
 		rounded, _ := roundTo("ROUND", number, decimals).(float64)
 		written := strconv.FormatFloat(math.Abs(rounded), 'f', decimals, 64)
+		if whole, _, _ := strings.Cut(written, "."); len(whole) < width {
+			written = strings.Repeat("0", width-len(whole)) + written
+		}
 		if grouped {
 			written = groupThousands(written)
 		}
