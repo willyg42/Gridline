@@ -32,6 +32,7 @@ import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, nextMeasure, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
 	appliedShape, draftIsApplied, restyledPivot, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, shownAsPercentage, thresholdText, tickField, untickField, withoutMeasure,
 	fieldGrouping, regroupField, regroupPlace, summaryForNewField,
+	ratioFields,
 } from "./pivot-draft.js";
 import { keepShownRows, rankedHere } from "./pivot-shown-rule.js";
 import { otherProblem } from "./pivot-other.js";
@@ -839,6 +840,8 @@ function openValueSettings(measure) {
 		control.disabled = fromOther;
 		control.title = fromOther ? `This value comes from ${otherTableName(measure.from)}; untick it there and tick another to change it` : "";
 	}
+	// The function the dialog last showed: choosing Ratio fills in its fields once.
+	let shownFunction = measure.function;
 	const sync = () => {
 		if (fromOther) {
 			for (const label of [elements.pivotValueDenominatorLabel, elements.pivotValueTimeRuleLabel, elements.pivotValueTimeColumnLabel]) label.hidden = true;
@@ -846,6 +849,12 @@ function openValueSettings(measure) {
 			return;
 		}
 		const reconciled = reconcileMeasure({ function: elements.pivotValueFunction.value, column: elements.pivotValueColumn.value }, numeric.map((column) => column.key), countable.map((column) => column.key));
+		if (reconciled.function === "ratio" && shownFunction !== "ratio") {
+			const fields = ratioFields(reconciled.column, numeric);
+			reconciled.column = fields.column;
+			if (fields.denominator) elements.pivotValueDenominator.value = fields.denominator;
+		}
+		shownFunction = reconciled.function;
 		measure.function = reconciled.function;
 		measure.column = reconciled.column;
 		fillColumns(reconciled.function);

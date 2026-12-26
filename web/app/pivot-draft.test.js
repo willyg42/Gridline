@@ -741,3 +741,11 @@ test("percentile values are named for their percentile", async () => {
 	assert.equal(defaultMeasureLabel({ function: "p90", column: "pay" }, columns), "90th percentile of Pay");
 	assert.deepEqual(aggregateFunctions.filter(([key]) => /^p\d+$/.test(key)).map(([, label]) => label), ["25th percentile", "75th percentile", "90th percentile"]);
 });
+
+test("Ratio fills in an amount over a count, as revenue per order is", async () => {
+	const { ratioFields } = await import("./pivot-draft.js");
+	const numbers = [{ key: "net_sales", type: "currency" }, { key: "transactions", type: "number" }, { key: "units", type: "number" }];
+	assert.deepEqual(ratioFields("net_sales", numbers), { column: "net_sales", denominator: "transactions" });
+	assert.deepEqual(ratioFields("transactions", numbers), { column: "net_sales", denominator: "transactions" }, "a count goes below the amount");
+	assert.deepEqual(ratioFields("units", [{ key: "units", type: "number" }, { key: "weight", type: "number" }]), { column: "units", denominator: "weight" }, "with no amount, the value keeps its field");
+});

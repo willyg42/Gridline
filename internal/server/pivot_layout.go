@@ -1676,8 +1676,22 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			return
 		}
 		laid.Periods = periodLabel(labels[0], field)
-		if last := periodLabel(labels[len(labels)-1], field); last != laid.Periods {
+		last := periodLabel(labels[len(labels)-1], field)
+		// A run of weeks, named by their Mondays, ends on the last one's Sunday.
+		if _, bucket := model.SplitDimension(field); strings.EqualFold(bucket, "week") {
+			if monday, err := time.Parse("2006-01-02", last); err == nil {
+				last = monday.AddDate(0, 0, 6).Format("2006-01-02")
+			}
+		}
+		if last != laid.Periods {
 			laid.Periods += " – " + last
+		}
+		// A total of all rows covers the days the rows read, not only those
+		// of the rows listed (a Top 25 of weeks).
+		if laid.AllRowsTotal {
+			if covers := coveredDays(ticket.Covered, field); covers != "" {
+				laid.Periods = covers
+			}
 		}
 		for _, label := range labels {
 			if partial(label, field) {
@@ -1927,6 +1941,21 @@ func labelValue(label any, field string) any {
 
 // periodLabel is a label as the pivot writes it: "May 2026", "Q2 2026",
 // "2026", or as it is.
+// coveredDays is the days a date field's rows cover, "2025-11-03 –
+// 2026-10-25", or "" when they are not known.
+func coveredDays(covered *model.WholePeriods, field string) string {
+	if covered == nil {
+		return ""
+	}
+	column, _ := model.SplitDimension(field)
+	for _, period := range covered.Kept {
+		if strings.EqualFold(period.Column, column) && period.First != "" && period.Last != "" {
+			return period.First[:min(10, len(period.First))] + " – " + period.Last[:min(10, len(period.Last))]
+		}
+	}
+	return ""
+}
+
 func periodLabel(label any, field string) string {
 	if label == nil {
 		return "(blank)"
