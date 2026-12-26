@@ -454,6 +454,7 @@ tags.
 
 ### Fixed
 
+- Restricting a column names, in its dialog, the scheduled exports that still send it, and takes it out of them unless you untick the box; before, a toast offered this after the fact and was easy to miss, so the next run still sent the column.
 - An empty pivot says why above its total line: *No rows match the filter: Business date Last week (Dec 14 – Dec 20, 2026). The latest data is Oct 27, 2026.*
 - After Update on a pivot sorted by a value whose row fields changed, the panel no longer says *Changes not applied yet* or offers **Discard changes**.
 - Zoomed to 200% in the browser, or in a window under 920 pixels wide, the page no longer scrolls sideways: the top bar's buttons, the figures and the footer's zoom and paging wrap to stay in view.

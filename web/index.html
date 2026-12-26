@@ -763,6 +763,10 @@
   <dialog class="delete-sheet-dialog" id="restrictColumnDialog" aria-labelledby="restrictColumnTitle" aria-describedby="restrictColumnText">
 	<h2 id="restrictColumnTitle">Restrict column?</h2>
 	<p id="restrictColumnText"></p>
+	<div class="restrict-schedules" id="restrictSchedules" hidden>
+	  <p id="restrictSchedulesText"></p>
+	  <label class="check-row" id="restrictSchedulesTakeOut"><input type="checkbox" id="restrictSchedulesCheck" checked> <span id="restrictSchedulesLabel"></span></label>
+	</div>
 	<p class="restrict-column-note">Anyone who can open this workbook can lift the restriction. To protect data, use the table's policies in Snowflake.</p>
 	<div class="delete-sheet-actions">
 	  <button class="button ghost" id="cancelRestrictColumnButton" type="button">Cancel</button>
