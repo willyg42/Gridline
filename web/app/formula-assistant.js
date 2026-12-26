@@ -62,6 +62,8 @@ export function renderFormulaAssistant(input, panel, mode, selectedIndexOverride
 			button.innerHTML = `<strong></strong><span></span>`;
 			button.querySelector("strong").textContent = item.label;
 			button.querySelector("span").textContent = item.description;
+			// Heard as "SUM: Adds numbers…", not run together.
+			button.setAttribute("aria-label", `${item.label}: ${item.description}`);
 			button.addEventListener("pointerdown", (event) => event.preventDefault());
 			button.addEventListener("click", () => acceptFormulaSuggestion(input, index));
 			list.append(button);

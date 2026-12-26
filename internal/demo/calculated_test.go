@@ -68,6 +68,7 @@ func TestDemoCalculatedColumnsGiveTheWarehouseAnswers(t *testing.T) {
 		{`=TEXTBEFORE("a-b-c", "-", 3, 0, 1)`, "a-b-c"},
 		{`=TEXT([Net sales], "#,##0.00")`, "18,500.00"},
 		{`=TEXT([Labor %], "0.0%")`, "20.5%"},
+		{`="W" & TEXT(ISOWEEKNUM([Business date]), "00")`, "W44"},
 		{`=TEXT([Business date], "mmm yyyy")`, "Oct 2026"},
 		{`=TEXTJOIN(", ", TRUE, [Region], "", [Status])`, "Central, On plan"},
 		{`=SWITCH([Region], "West", 1, "Central", 2, 0)`, 2.0},
