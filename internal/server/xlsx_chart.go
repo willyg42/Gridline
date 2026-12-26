@@ -9,12 +9,13 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/willyg42/gridline/internal/model"
 )
 
 // maximumChartCategories is how many rows a chart in a file plots; a longer
-// pivot is drawn for its first rows, and Provenance says so.
+// pivot is drawn for its first rows, or along dates for its latest.
 const maximumChartCategories = 50
 
 // xlsxContentTypes are a workbook's content types. They are written last,
@@ -172,11 +173,22 @@ func (sink *xlsxSink) collectChart(row []any) {
 		rows.broken = true
 		return
 	}
+	excelRow := sink.headerRows + int(sink.rows)
 	if len(rows.labels) >= maximumChartCategories {
 		rows.cut = true
-		return
+		// Along dates (weeks, months), the latest rows are the ones that
+		// matter: the chart moves on to them, dropping the earliest. Other
+		// rows (regions, a ranking) keep the first ones.
+		if !dateLabel(row[chart.Category]) || !dateLabel(rows.labels[0]) {
+			return
+		}
+		rows.first++
+		rows.labels = rows.labels[1:]
+		rows.values = rows.values[1:]
+		if len(rows.order) > 0 {
+			rows.order = rows.order[1:]
+		}
 	}
-	excelRow := sink.headerRows + int(sink.rows)
 	if rows.first == 0 {
 		rows.first = excelRow
 	}
@@ -192,6 +204,17 @@ func (sink *xlsxSink) collectChart(row []any) {
 		}
 	}
 	rows.values = append(rows.values, values)
+}
+
+// dateLabel says whether a chart label is a date (a day, or the first day of
+// a week or month), as a pivot over a date field writes it.
+func dateLabel(label any) bool {
+	if _, ok := label.(time.Time); ok {
+		return true
+	}
+	text := csvValue(label)
+	_, err := time.Parse("2006-01-02", text[:min(10, len(text))])
+	return err == nil
 }
 
 // collectGroupedChart notes a row of a grouped chart: a new group starts a
@@ -451,19 +474,40 @@ func (sink *xlsxSink) writeSecondaryLines(out *strings.Builder, rows xlsxChartRo
 }
 
 // secondaryAxisFormat is the right-hand axis's number format: a percentage
-// as one (5%), else as the cells are.
+// as one, with the decimals its values need (5%, 0.3%, 0.05%) so the ticks
+// of a small change do not all read 0%; else as the cells are.
 func (sink *xlsxSink) secondaryAxisFormat() string {
-	for _, series := range sink.chart.Series {
+	for index, series := range sink.chart.Series {
 		if !series.Line {
 			continue
 		}
 		column := sink.columns[series.Column]
 		if column.Type == "percent" || strings.Contains(column.Format, "%") {
-			return `<c:numFmt formatCode="0%" sourceLinked="0"/>`
+			largest := 0.0
+			for _, values := range sink.chartRows.values {
+				if index < len(values) {
+					if number, ok := numericValue(values[index]); ok {
+						largest = math.Max(largest, math.Abs(number))
+					}
+				}
+			}
+			return `<c:numFmt formatCode="` + percentAxisCode(largest) + `" sourceLinked="0"/>`
 		}
 		break
 	}
 	return `<c:numFmt formatCode="General" sourceLinked="1"/>`
+}
+
+// percentAxisCode is a percentage axis's format for values up to `largest`
+// (0.05 is 5%): whole percents from 10%, one decimal from 1%, else two.
+func percentAxisCode(largest float64) string {
+	switch {
+	case largest == 0 || largest >= 0.1:
+		return "0%"
+	case largest >= 0.01:
+		return "0.0%"
+	}
+	return "0.00%"
 }
 
 // writeSwitchedSeries writes row `at` as a series: named for its label, its

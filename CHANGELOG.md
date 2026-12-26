@@ -454,6 +454,7 @@ tags.
 
 ### Fixed
 
+- An Excel file's chart along dates (51 weeks, say) plots the latest 50 rows instead of the first 50, so the latest week is on it; and its right-hand percentage axis shows the decimals small changes need (0.3%, not 0% at every tick).
 - Clicking a pivot column's heading (*Sep 2026*) sorts the rows by that column, largest first, then smallest first, then not at all, as the total's heading does; before, it did nothing.
 - An empty pivot says why above its total line: *No rows match the filter: Business date Last week (Dec 14 – Dec 20, 2026). The latest data is Oct 27, 2026.*
 - After Update on a pivot sorted by a value whose row fields changed, the panel no longer says *Changes not applied yet* or offers **Discard changes**.
