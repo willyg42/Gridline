@@ -37,7 +37,11 @@ export function latestDataNote(spans, nowMs) {
 	const last = (spans || []).map((span) => String(span?.last || "").slice(0, 10)).filter((day) => /^\d{4}-\d{2}-\d{2}$/.test(day)).sort().at(-1);
 	if (!last) return "";
 	const ends = Date.parse(`${last}T00:00:00`);
-	const days = Math.floor((nowMs - ends) / 86_400_000);
+	// Calendar days, from today's local date: elapsed hours would count a
+	// day an hour early across a clock change (59 days at 11 PM read as 60).
+	const today = new Date(nowMs);
+	const [year, month, day] = last.split("-").map(Number);
+	const days = Math.round((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(year, month - 1, day)) / 86_400_000);
 	if (!(days > 31)) return "";
 	const shown = new Date(ends).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 	return `Latest data ${shown} · ${days} days ago`;
