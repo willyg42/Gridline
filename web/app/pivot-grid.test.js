@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { cutShortSortNote, flatRowOrder, largestOffer, pivotPendingText, pivotRuleKey, sortByColumnValue, sortPivotColumn, sortPivotRows, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { cutShortSortNote, flatRowOrder, largestOffer, pivotPendingText, pivotRuleKey, sortByColumnValue, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -168,4 +168,14 @@ test("sorting a cut-off pivot by its labels says only the rows shown were sorted
 	assert.match(note.text, /^Sorted the rows shown\. The pivot is cut off/);
 	assert.equal(note.action, "Show the 100 largest", "and offers the largest rows");
 	assert.equal(cutShortSortNote({ ...pivot, columns: ["b"] }, { leaf: { rows: [], truncated: true } }, columns).action, undefined, "no offer with column fields");
+});
+
+// scale (round 25): changing the data sheet emptied the pivot until the new one
+// came; it now stays, marked out of date, as a spreadsheet keeps it.
+test("a pivot kept after its rows changed says whether it is updating or waits for Update", () => {
+	assert.equal(staleText(false, "building"), "");
+	assert.match(staleText(true, "building"), /^Updating… showing the pivot from before the rows changed/);
+	assert.match(staleText(true, "outdated"), /^Out of date: the search or filters changed; choose Update/);
+	assert.match(staleText(true, "cancelled"), /^Not updated \(cancelled\)/);
+	assert.match(staleText(true, "Warehouse suspended"), /^Not updated \(Warehouse suspended\)/);
 });

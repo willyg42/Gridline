@@ -236,3 +236,17 @@ export function filterPanelPlace({ heading, area, panelWidth, margin = 8 }) {
 	const left = Math.min(Math.max(margin, heading.left - area.left), Math.max(margin, area.width - panelWidth - margin));
 	return { left: Math.round(left), top: Math.round(heading.bottom - area.top + 4) };
 }
+
+// listedRowCount is how many rows a filter ticking `values` keeps, from the
+// counts the value list showed for them (a Map of value to rows, "" for
+// blanks): their sum, when every ticked value had a count, else null.
+export function listedRowCount(counts, values) {
+	if (!counts?.size || !values?.length) return null;
+	let rows = 0;
+	for (const value of new Set(values.map((item) => String(item ?? "")))) {
+		const count = Number(counts.get(value));
+		if (!counts.has(value) || !Number.isFinite(count) || count < 0) return null;
+		rows += count;
+	}
+	return rows;
+}

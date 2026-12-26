@@ -118,7 +118,7 @@ export async function run(page, baseUrl) {
 			await wait(50); $('applyPivotButton').click(); return true;
 		})()`);
 		try {
-			await page.until("!$('pivotBanner').hidden && /only the first 500 cells/.test($('pivotBannerText').textContent)", "a pivot cut short in the grid");
+			await page.until("!$('pivotBanner').hidden && /only the first 500 cells were read/.test($('pivotBannerText').textContent)", "a pivot cut short in the grid");
 			await page.eval("$('fileMenuButton').click(); true");
 			assert(await page.eval("$('exportAllHeading').textContent") === "Export full pivot", "the export items say they export the whole pivot");
 			await page.eval("$('fileMenuButton').click(); true");

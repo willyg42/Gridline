@@ -115,6 +115,9 @@ export const state = {
 	pivotController: null,
 	// While a pivot has no result: "building", "cancelled", or why it failed.
 	pivotStatus: "",
+	// The pivot on screen was built over rows that have since changed: it stays
+	// in view, marked out of date, until the new one arrives (or Update).
+	pivotStale: false,
 	// Chart was clicked while the pivot was being built: the chart settings
 	// open once it is ready.
 	chartAfterPivot: false,

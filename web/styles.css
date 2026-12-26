@@ -1121,6 +1121,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid { width: max-content; min-width: 100%; border-spacing: 0; table-layout: fixed; font-size: var(--grid-text); user-select: none; }
 /* A pivot with a few columns keeps readable widths instead of stretching across the window. */
 .summary-view .data-grid { min-width: 0; }
+/* A pivot built over rows that have since changed stays, dimmed, until the new one arrives. */
+.pivot-stale .data-grid tbody, .pivot-stale .data-grid thead { opacity: 0.5; }
 .summary-view .data-grid th:not(.row-number) { min-width: 150px; }
 .summary-view .data-grid th.pivot-row-label { min-width: 240px; }
 .data-grid th { position: sticky; top: 0; z-index: 3; height: var(--header-height); padding: 0 var(--space-2); background: var(--grey-98); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line-strong); color: var(--blue-47); text-align: left; font-weight: 700; white-space: nowrap; user-select: none; }

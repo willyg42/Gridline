@@ -659,12 +659,28 @@ export function shownInOrder(rule, direction) {
 // row fields changed. As in a spreadsheet's pivot, a sort belongs to the rows
 // it was made on, so weeks put in place of regions come back in date order. A
 // Top or Bottom N, a value filter, or a sort chosen in this same draft stays.
+// A Top or Bottom N, or a value filter, newly chosen orders the rows by the
+// value it ranks, so a sort by label or by one column made before it goes:
+// only the value it ranks carries the sort arrow.
 export function withoutCarriedSort(shape, applied) {
 	const rule = shape.rowRule;
+	if (keepsRows(rule) && (shape.labelSort || shape.columnSort) && !sameRanking(rule, applied?.rowRule)) {
+		const { labelSort, columnSort, ...rest } = shape;
+		return rest;
+	}
 	if (!rule || rule.limit > 0 || rule.operator) return shape;
 	const sameRows = JSON.stringify(shape.rows || []) === JSON.stringify(applied?.rows || []);
 	const carried = JSON.stringify(rule) === JSON.stringify(applied?.rowRule || null);
 	return !sameRows && carried ? { ...shape, rowRule: null } : shape;
+}
+
+// sameRanking says two rules keep and rank the same rows; the order the kept
+// rows are shown in does not count.
+function sameRanking(left, right) {
+	if (!left || !right) return false;
+	const { shownDirection: a, ...one } = left;
+	const { shownDirection: b, ...other } = right;
+	return JSON.stringify(one) === JSON.stringify(other);
 }
 
 // rowRuleForControls is the rule the controls should show, or null if none applies.
@@ -751,7 +767,24 @@ function compareText(result) {
 	return short ? ` · compared with ${name}${spread}; it ${short.problem}, so its values show on the subtotals above ${short.label}` : ` · compared with ${name}${spread}`;
 }
 
-export function pivotBannerText({ rowFields, columnFields, pivot, result, empty }, columns, formatNumber) {
+// cutText says, for a pivot cut off at its cell limit, how many cells were
+// read, in the same words as the footer, and what a sort then covers: the
+// rows past the cut are not in it.
+function cutText(pivot, result, formatNumber) {
+	if (!result.leaf?.truncated) return "";
+	const cap = leafCap(pivot);
+	const widen = cap < leafLimitChoices.at(-1) ? "raise the cell limit in the Pivot panel" : "add a filter to narrow it";
+	const column = activeColumnSort(pivot);
+	const rule = pivot?.rowRule;
+	const sorted = column ? `; the sort by ${column.label || "that column"} orders only the cells read`
+		: pivot?.labelSort || (rule?.direction && !keepsRows(rule) && result.rowTotals?.truncated) ? "; the sort orders only the rows read" : "";
+	const ranks = (pivot?.measures || []).some((measure) => measure.showAs?.startsWith("rank")) ? ", and ranks count only these" : "";
+	return ` · cell limit reached: only the first ${formatNumber(cap)} cells were read, the rest show – (${widen})${sorted}${ranks}`;
+}
+
+// `filtered` says whether a search or filter narrows the rows the pivot reads,
+// so the banner says what its totals cover: those rows, or the whole table.
+export function pivotBannerText({ rowFields, columnFields, pivot, result, empty, filtered = false }, columns, formatNumber) {
 	const rows = rowFields.map((key) => labelOf(columns, key)).join(" → ");
 	const columnsText = columnFields.map((key) => labelOf(columns, key)).join(" → ");
 	const rule = ruleDescription(pivot, columns, formatNumber);
@@ -762,7 +795,7 @@ export function pivotBannerText({ rowFields, columnFields, pivot, result, empty 
 	const kept = new Set((result.wholePeriods?.kept || []).map((range) => range.column));
 	const range = dataRangeText((result.grandTotal?.spans || []).filter((span) => !kept.has(span?.column)), (key) => labelOf(columns, key));
 	const latest = result.wholePeriods ? "" : latestWholeText([...rowFields, ...columnFields], result.grandTotal?.spans);
-	return `Pivot: ${fields}${range ? ` · ${range}` : ""}${latest ? ` · ${latest}` : ""}${rule ? ` · ${rule}` : ""}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${result.leaf.truncated ? ` · only the first ${leafCap(pivot)} cells are shown${leafCap(pivot) < leafLimitChoices.at(-1) ? " (raise the cell limit in the Pivot panel)" : " (add a filter to narrow it)"}${(pivot?.measures || []).some((measure) => measure.showAs?.startsWith("rank")) ? ", and ranks count only these" : ""}` : ""}${empty ? " · no rows matched" : ""}${wholeText(result.wholePeriods)}${compareText(result)} · totals cover the full filtered source`;
+	return `Pivot: ${fields}${range ? ` · ${range}` : ""}${latest ? ` · ${latest}` : ""}${rule ? ` · ${rule}` : ""}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${cutText(pivot, result, formatNumber)}${empty ? " · no rows matched" : ""}${wholeText(result.wholePeriods)}${compareText(result)} · totals cover ${filtered ? "every row the search and filters keep" : "the whole table"}`;
 }
 
 export const valueLimitMessage = `Use at most ${maximumPivotMeasures} values.`;

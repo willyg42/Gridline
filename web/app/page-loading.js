@@ -85,7 +85,7 @@ export async function loadPage(cursor = "", options = {}) {
 	state.pageIndex = targetPage;
 	state.cursorHistory = targetHistory;
 	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
-	state.pivotResult = null;
+	keepPivotAsStale();
 	if (!cachedPage) {
 		const table = activeConnectedTable();
 		table.lastRefreshedAt = new Date().toISOString();
@@ -526,10 +526,22 @@ function clearEdgeLoading() {
 	elements.body.querySelectorAll(".virtual-loading-row").forEach((row) => row.remove());
 }
 
+// keepPivotAsStale is what happens to the pivot on screen when the rows under
+// it are read again: it stays in view, marked out of date, until the pivot is
+// built again over them, as a spreadsheet keeps a pivot until it refreshes.
+// With no pivot on this sheet there is nothing to keep.
+function keepPivotAsStale() {
+	if (state.pivotResult && pivotActive()) state.pivotStale = true;
+	else {
+		state.pivotResult = null;
+		state.pivotStale = false;
+	}
+}
+
 export function resetPaging(message, options = {}) {
 	if (options.recordHistory !== false) recordQueryChange();
 	invalidateAsyncRequests();
-	state.pivotResult = null;
+	keepPivotAsStale();
 	state.querySession = null;
 	state.prefetchGeneration += 1;
 	state.locationBack = [];

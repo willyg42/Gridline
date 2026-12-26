@@ -239,3 +239,16 @@ test("a column's filter opens under its heading, inside the grid area", async ()
 	assert.deepEqual(filterPanelPlace({ heading: { left: 60, bottom: 260, width: 150 }, area, panelWidth: 390 }), { left: 8, top: 214 }, "and on the left");
 	assert.equal(filterPanelPlace({ heading: null, area, panelWidth: 390 }), null);
 });
+
+// scale (round 25): a filter ticked from the list said Not counted, though the
+// list had shown how many rows each ticked value has.
+test("a filter ticked from the list counts its rows from the counts the list showed", async () => {
+	const { listedRowCount } = await import("./filter-model.js");
+	const counts = new Map([["Central", 120], ["East", 80], ["", 3]]);
+	assert.equal(listedRowCount(counts, ["Central", "East"]), 200);
+	assert.equal(listedRowCount(counts, ["Central", ""]), 123, "blank cells have their count too");
+	assert.equal(listedRowCount(counts, ["Central", "Central"]), 120, "a value ticked twice counts once");
+	assert.equal(listedRowCount(counts, ["Central", "West"]), null, "a value the list did not count leaves it uncounted");
+	assert.equal(listedRowCount(new Map(), ["Central"]), null);
+	assert.equal(listedRowCount(counts, []), null);
+});
