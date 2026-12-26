@@ -450,6 +450,7 @@ tags.
 
 ### Fixed
 
+- After a whole-column total over a search or filters, the Matching rows tile shows the count it found (*from a whole-column total*) instead of *Not counted*.
 - The File and Views menus open above the Pivot panel and the other side panels, instead of half under them.
 - A pivot by week names its latest whole week once: *latest whole week of Oct 19, 2026*, not *week week of*.
 - A screen reader no longer hears the query timer every second: only the status label (*Building pivot table in Snowflake…*) is a live region; the seconds and Cancel are left out of it.

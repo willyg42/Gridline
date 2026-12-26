@@ -10,6 +10,7 @@ import { columnLookup, columnTotals } from "./page-loading.js";
 import { agreedLargeScan, askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { showToast } from "./toast.js";
 import { scanStep } from "./column-totals-model.js";
+import { currentMatchingKey, matchingFiltered, noteKnownMatching } from "./row-count.js";
 
 const settleMs = 200;
 const maximumPending = 8;
@@ -29,7 +30,14 @@ const keyFor = (columns, when) => JSON.stringify([state.requestEpoch, state.sour
 // cells ask side by side.
 export function wholeColumnTotals(columns, rerender, { summary = true, when = null, rows = null } = {}) {
 	if (!columns) return null;
-	return askWhole(keyFor(columns, rows ? { when, rows } : when), (signal) => columnTotals(columns, signal, when, rows), rerender, summary);
+	// A total over every matching row counts them too: the Matching rows tile
+	// shows that count rather than Not counted, at no further cost.
+	const matching = !when && !rows && matchingFiltered() ? currentMatchingKey() : "";
+	const ask = (signal) => columnTotals(columns, signal, when, rows).then((totals) => {
+		if (matching && totals && !totals.unavailable && Number.isFinite(Number(totals.rows))) noteKnownMatching(matching, Number(totals.rows), "from a whole-column total");
+		return totals;
+	});
+	return askWhole(keyFor(columns, rows ? { when, rows } : when), ask, rerender, summary);
 }
 
 // wholeColumnLookup is the same for XLOOKUP and VLOOKUP over whole columns:
