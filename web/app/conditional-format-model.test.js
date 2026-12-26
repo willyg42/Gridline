@@ -199,3 +199,11 @@ test("a formula rule reads TRUE or a non-zero number as true", () => {
 	for (const value of [true, 1, -2.5, "TRUE", " true "]) assert.equal(formulaTruth(value), true, String(value));
 	for (const value of [false, 0, "", null, undefined, "#DIV/0!", "FALSE", "yes", Number.NaN]) assert.equal(formulaTruth(value), false, String(value));
 });
+
+test("a highlighted cell's style names the rule it matched", () => {
+	const rules = normalizeRules([{ id: "big", column: "net_sales", condition: "greater_than", value: "1000", style: "green" }], { net_sales: "currency" });
+	const style = cellStyle(rules, noContext, sales, 2000);
+	assert.equal(style.rule.id, "big");
+	assert.equal(describeRule(style.rule, "Net sales"), "Net sales greater than 1000");
+	assert.equal(cellStyle(rules, noContext, sales, 10), null);
+});

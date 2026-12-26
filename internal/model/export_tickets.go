@@ -24,6 +24,9 @@ type ExportTicket struct {
 	// Edits are the cells typed into the grid, written as an extra sheet of an
 	// Excel file. They live in the browser, so the request carries them.
 	Edits []ExportEdit `json:"edits,omitempty"`
+	// NotesLeftOut counts the cell notes on the sheet exported, which live in
+	// the workbook and are not written; the file's record says so.
+	NotesLeftOut int `json:"notesLeftOut,omitempty"`
 	// Sheet names an Excel file's data sheet: the worksheet tab exported.
 	Sheet string `json:"sheet,omitempty"`
 	// Labels name the source's fields as the grid does, for the file's record
