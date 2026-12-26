@@ -454,6 +454,10 @@ tags.
 
 ### Fixed
 
+- Escape on a dropdown in the Pivot panel (or a docked panel) closes the dropdown, not the panel.
+- Escape closes an open File menu wherever focus is.
+- A click into the name box selects the reference, so a typed jump replaces it instead of being inserted into it (which could make a stray named range).
+- The schedule delete question puts Keep before Delete schedule, so Tab from Keep reaches Delete, not the form below.
 - Clicking a pivot column's heading (*Sep 2026*) sorts the rows by that column, largest first, then smallest first, then not at all, as the total's heading does; before, it did nothing.
 - An empty pivot says why above its total line: *No rows match the filter: Business date Last week (Dec 14 – Dec 20, 2026). The latest data is Oct 27, 2026.*
 - After Update on a pivot sorted by a value whose row fields changed, the panel no longer says *Changes not applied yet* or offers **Discard changes**.

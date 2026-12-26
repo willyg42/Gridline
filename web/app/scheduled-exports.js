@@ -271,8 +271,8 @@ async function removeSheet(schedule, sheet) {
 }
 
 // askRemove asks in the schedule's own row before deleting it: the row says
-// what goes and what stays, with Delete schedule and Keep (focused, as the
-// safe choice). Keep, or Escape, puts the row back as it was.
+// what goes and what stays, with Keep (focused, as the safe choice) and then
+// Delete schedule, so Tab from Keep reaches Delete, not the form below. Keep, or Escape, puts the row back as it was.
 function askRemove(schedule, item, line, actions, deleteButton) {
 	const detail = line.textContent;
 	line.textContent = `Delete this schedule? Files it already wrote stay in the folder.`;
@@ -306,7 +306,7 @@ function askRemove(schedule, item, line, actions, deleteButton) {
 		});
 	}
 	for (const action of actions) action.remove();
-	item.append(confirm, keep);
+	item.append(keep, confirm);
 	keep.focus();
 }
 
