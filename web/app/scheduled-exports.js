@@ -432,7 +432,8 @@ function pivotNote() {
 	const why = result.blendProblem || (result.blendMissing && `${otherTableName(result.blendedWith)} ${result.blendMissing.problem}`);
 	const compared = why ? [] : (state.pivot.measures || []).filter((measure) => measure.from);
 	const previousColumns = elements.scheduleFormat?.value === "xlsx" && (state.pivot.columns || []).length > 0;
-	const { plain, positions, values } = exportValueColumns(state.pivot.measures, pivotRequest().measures, state.availableColumns, compared, { previousColumns });
+	const previousRows = elements.scheduleFormat?.value === "xlsx" && (state.pivot.rows || []).length > 0;
+	const { plain, positions, values } = exportValueColumns(state.pivot.measures, pivotRequest().measures, state.availableColumns, compared, { previousColumns, previousRows });
 	const source = comparedSource(state.pivot);
 	// A Top N or value filter on a value the file writes as its values cannot keep its rows there.
 	const everyRow = rankedInBrowser(state.pivot) && !keptInFile(state.pivot, positions, values) ? "The file has every row: its Top N or value filter ranks a value the file writes as values." : "";

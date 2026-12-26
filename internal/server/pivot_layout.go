@@ -88,7 +88,7 @@ func (app application) openExportStream(ctx context.Context, provider any, ticke
 	}
 	notes = append(notes, [2]string{"Layout", fmt.Sprintf("One line per cell: the pivot has more than %d cells to lay out", maximumLaidOutCells)})
 	if plain {
-		notes = append(notes, [2]string{"Values", "A value shown against the previous column is written as its values: one line per cell has no column before it"})
+		notes = append(notes, [2]string{"Values", "A value shown against the previous column or row is written as its values: one line per cell has no column or row before it"})
 	}
 	if left {
 		notes = append(notes, [2]string{"Values", "A value shown as a share of a total is left out: one line per cell has no totals to divide by"})
@@ -135,7 +135,7 @@ func (app application) openShareLines(ctx context.Context, provider any, ticket 
 	wants := func(kind string) bool {
 		return slices.ContainsFunc(lines.shares, func(share shareColumn) bool { return share.kind == kind })
 	}
-	grand, _, _, ok, err := app.readLevel(ctx, provider, levelTicket(ticket, 0, false), ticket)
+	grand, _, _, ok, err := app.readLevel(ctx, provider, levelTicket(ticket, 0, false), ticket, nil)
 	if err != nil || !ok {
 		return nil, nil, false, err
 	}
@@ -143,7 +143,7 @@ func (app application) openShareLines(ctx context.Context, provider any, ticket 
 		lines.grand = grand.lines[0]
 	}
 	totals := func(rows int, columns bool, labels int) (map[string][]any, bool, error) {
-		level, _, _, ok, err := app.readLevel(ctx, provider, levelTicket(ticket, rows, columns), ticket)
+		level, _, _, ok, err := app.readLevel(ctx, provider, levelTicket(ticket, rows, columns), ticket, nil)
 		if err != nil || !ok {
 			return nil, false, err
 		}
@@ -218,7 +218,7 @@ func plainPreviousColumns(values []model.PivotExportValue) ([]model.PivotExportV
 	out := slices.Clone(values)
 	plain := false
 	for index := range out {
-		if _, ok := model.PreviousColumnKinds[out[index].Kind]; !ok {
+		if !model.IsPreviousKind(out[index].Kind) {
 			continue
 		}
 		plain = true
@@ -226,7 +226,11 @@ func plainPreviousColumns(values []model.PivotExportValue) ([]model.PivotExportV
 		if cut := strings.LastIndex(name, " ("); cut > 0 {
 			name = name[:cut]
 		}
-		out[index].Name = truncateRunes(name+" (values, not compared with the previous column)", 80)
+		before := "column"
+		if _, row := model.PreviousRowKinds[out[index].Kind]; row {
+			before = "row"
+		}
+		out[index].Name = truncateRunes(name+" (values, not compared with the previous "+before+")", 80)
 		out[index].Kind, out[index].CompareTo, out[index].Flag, out[index].Code = "", 0, nil, ""
 	}
 	return out, plain
@@ -476,12 +480,12 @@ func levelTicket(ticket model.ExportTicket, rows int, columns bool) model.Export
 // readLevel reads one level of the pivot in full, or reports it too large.
 // The level with no fields at all, the grand total, is read as the pivot's
 // own grand total, since a pivot needs a field.
-func (app application) readLevel(ctx context.Context, provider any, ticket model.ExportTicket, grand model.ExportTicket) (*pivotLines, [][2]string, string, bool, error) {
+func (app application) readLevel(ctx context.Context, provider any, ticket model.ExportTicket, grand model.ExportTicket, respread func(*comparedCells) *comparedCells) (*pivotLines, [][2]string, string, bool, error) {
 	if len(ticket.Pivot.Rows)+len(ticket.Pivot.Columns) == 0 {
-		lines, err := app.readGrandLine(ctx, grand)
+		lines, err := app.readGrandLine(ctx, grand, respread)
 		return lines, nil, "", err == nil, err
 	}
-	stream, notes, err := app.openPivotLines(ctx, provider, ticket)
+	stream, notes, err := app.openPivotLines(ctx, provider, ticket, respread)
 	if err != nil {
 		return nil, nil, "", false, err
 	}
@@ -553,8 +557,9 @@ func (app application) layOutPivot(ctx context.Context, provider any, ticket mod
 	levels := map[levelKey]*pivotLines{}
 	var notes [][2]string
 	var queryID string
+	var totals *spreadTotals
 	read := func(rows int, columns bool) (bool, error) {
-		lines, more, id, ok, err := app.readLevel(ctx, provider, levelTicket(ticket, rows, columns), ticket)
+		lines, more, id, ok, err := app.readLevel(ctx, provider, levelTicket(ticket, rows, columns), ticket, totals.forLevel(rows, columns))
 		if err != nil || !ok {
 			return ok, err
 		}
@@ -565,9 +570,16 @@ func (app application) layOutPivot(ctx context.Context, provider any, ticket mod
 		return true, nil
 	}
 	wanted := wantedLevels(len(rowFields), hasColumns, layout)
-	for _, level := range wanted {
+	for index, level := range wanted {
 		if ok, err := read(level.rows, level.columns); err != nil || !ok {
 			return nil, nil, err
+		}
+		if index == 0 {
+			// The lines read first; totals shared out over weeks add them up.
+			var err error
+			if totals, err = app.spreadTotalsOf(ctx, provider, ticket, levels[level]); err != nil {
+				return nil, nil, err
+			}
 		}
 	}
 	leaf := levels[wanted[0]]
@@ -922,7 +934,7 @@ type chartSlot struct {
 
 // readGrandLine is the pivot's grand total as one line of its value columns,
 // with a compared table's grand total beside it, shown as the pivot shows it.
-func (app application) readGrandLine(ctx context.Context, ticket model.ExportTicket) (*pivotLines, error) {
+func (app application) readGrandLine(ctx context.Context, ticket model.ExportTicket, respread func(*comparedCells) *comparedCells) (*pivotLines, error) {
 	grandOf := func(spec model.PivotSpec) ([]model.ExportColumn, []any, error) {
 		spec.Limit = 1
 		result, err := app.pivot(ctx, spec)
@@ -952,6 +964,9 @@ func (app application) readGrandLine(ctx context.Context, ticket model.ExportTic
 			return nil, err
 		}
 		cells := &comparedCells{columns: comparedColumns, byFields: map[string]int{fieldsKey(nil): 0}, lines: [][]any{comparedValues}, used: []bool{false}}
+		if respread != nil {
+			cells = respread(cells)
+		}
 		if stream, err = withComparedCells(stream, cells, len(ticket.Pivot.Measures)); err != nil {
 			return nil, err
 		}
@@ -1527,6 +1542,9 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			}
 		}
 	}
+	previousRowCells(ticket.PivotOptions.Values, root, byColumns, byRow, rowCount, values, hasColumns, columnTuples, func(labels []any) bool {
+		return rowCount > 0 && len(labels) >= rowCount && partial(labels[rowCount-1], rowFields[rowCount-1])
+	})
 	if shares {
 		shareCells(ticket.PivotOptions.Values, byColumns, byRow, rowCount, hasColumns)
 	}
@@ -1930,4 +1948,109 @@ func periodLabel(label any, field string) string {
 		return day.Format("2006-01-02")
 	}
 	return text
+}
+
+// previousRowCells works out, in place, a value shown against the row
+// before it (this week against last), as the pivot shows it: down the
+// innermost row field within each group, in the order shown, blank in a
+// group's first row, and in subtotals and the grand total, which have no
+// row before them along that field. A row of a partial period is not marked
+// F or U. It works on every column's cells and on the total column's.
+func previousRowCells(values []model.PivotExportValue, root *rowGroup, byColumns, byRow map[int]map[cellsKey][]any, rowCount, width int, hasColumns bool, columnTuples [][]any, partial func(labels []any) bool) {
+	type previousValue struct {
+		at, flag int
+		kind     string
+		mark     *model.PivotExportFlag
+	}
+	var previous []previousValue
+	at := 0
+	for _, value := range values {
+		entry := previousValue{at: at, flag: -1, kind: value.Kind, mark: value.Flag}
+		at++
+		if value.Flag != nil && value.Kind != "" {
+			entry.flag = at
+			at++
+		}
+		if _, ok := model.PreviousRowKinds[value.Kind]; ok && entry.at < width {
+			previous = append(previous, entry)
+		}
+	}
+	if len(previous) == 0 || rowCount == 0 || root == nil {
+		return
+	}
+	columnKeys := []string{""}
+	if hasColumns {
+		columnKeys = columnKeys[:0]
+		for _, tuple := range columnTuples {
+			columnKeys = append(columnKeys, labelKey(tuple))
+		}
+	}
+	// Each group's innermost rows, in the order written.
+	var groups [][]*rowGroup
+	var collect func(group *rowGroup, depth int)
+	collect = func(group *rowGroup, depth int) {
+		if depth+1 == rowCount {
+			groups = append(groups, group.children)
+			return
+		}
+		for _, child := range group.children {
+			collect(child, depth+1)
+		}
+	}
+	collect(root, 0)
+	compare := func(cells map[cellsKey][]any, siblings []*rowGroup, column string) {
+		raw := make([][]any, len(siblings))
+		for index, sibling := range siblings {
+			if line := cells[cellsKey{labelKey(sibling.labels[:rowCount]), column}]; line != nil {
+				raw[index] = append([]any(nil), line...)
+			}
+		}
+		for index, sibling := range siblings {
+			line := cells[cellsKey{labelKey(sibling.labels[:rowCount]), column}]
+			if line == nil {
+				continue
+			}
+			for _, value := range previous {
+				var shown any
+				mark := ""
+				if index > 0 && raw[index-1] != nil {
+					number, numberOK := numericValue(raw[index][value.at])
+					base, baseOK := numericValue(raw[index-1][value.at])
+					shown = model.ShownValue(value.kind, number, base, numberOK, baseOK)
+					if value.mark != nil && numberOK && baseOK && !partial(sibling.labels) && !partial(siblings[index-1].labels) {
+						mark = value.mark.Mark(value.kind, number, base)
+					}
+				}
+				line[value.at] = shown
+				if value.flag >= 0 && value.flag < len(line) {
+					line[value.flag] = mark
+				}
+			}
+		}
+	}
+	for _, siblings := range groups {
+		for _, column := range columnKeys {
+			compare(byColumns[rowCount], siblings, column)
+		}
+		if hasColumns {
+			compare(byRow[rowCount], siblings, "")
+		}
+	}
+	// Subtotals and the grand total have no row before them along the field.
+	blank := func(cells map[cellsKey][]any) {
+		for _, line := range cells {
+			for _, value := range previous {
+				if value.at < len(line) {
+					line[value.at] = nil
+				}
+				if value.flag >= 0 && value.flag < len(line) {
+					line[value.flag] = ""
+				}
+			}
+		}
+	}
+	for depth := 0; depth < rowCount; depth++ {
+		blank(byColumns[depth])
+		blank(byRow[depth])
+	}
 }

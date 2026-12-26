@@ -193,7 +193,9 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 // openPivotLines streams a pivot's cells, one line per combination of its
 // row and column fields, with its value columns as shown and any compared
 // table's values beside them.
-func (app application) openPivotLines(ctx context.Context, provider any, ticket model.ExportTicket) (model.ExportStream, [][2]string, error) {
+// `respread`, for a total level of a laid-out pivot shared out over weeks
+// or days, makes its compared values add up its weeks (spreadTotals).
+func (app application) openPivotLines(ctx context.Context, provider any, ticket model.ExportTicket, respread ...func(*comparedCells) *comparedCells) (model.ExportStream, [][2]string, error) {
 	spec := *ticket.Pivot
 	var notes [][2]string
 	var compared *comparedCells
@@ -203,6 +205,9 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 			return nil, nil, err
 		}
 		spreadComparedCells(compared, spec, *compare)
+		if len(respread) > 0 && respread[0] != nil {
+			compared = respread[0](compared)
+		}
 		notes = append(notes, comparedNote(*compare, compared, ticket.CompareLabels))
 	}
 	stream, err := app.openPivotExport(ctx, provider, spec, ticket.RowLimit)
@@ -390,9 +395,9 @@ func (export *valueColumnsExport) Next() ([]any, bool, error) {
 			at++
 			continue
 		}
-		if _, previous := model.PreviousColumnKinds[value.Kind]; previous {
-			// Worked out across the columns once the file is laid out
-			// (previousColumnCells); a line holds the value itself.
+		if model.IsPreviousKind(value.Kind) {
+			// Worked out across the columns or down the rows once the file
+			// is laid out; a line holds the value itself.
 			export.row[at] = summaries[value.Measure]
 			at++
 			if export.flags != nil && value.Flag != nil {
@@ -428,13 +433,34 @@ func comparedFilters(pivot, compare model.PivotSpec, filters []model.Filter) []m
 		for index, field := range fields {
 			column, _ := model.SplitDimension(field)
 			if index < len(others) && strings.EqualFold(column, filter.Column) {
-				filter.Column, _ = model.SplitDimension(others[index])
+				var bucket string
+				filter.Column, bucket = model.SplitDimension(others[index])
+				// Weeks or days shared out from months keep the whole month a
+				// range starts in: whole weeks from Nov 3 still need
+				// November's line, dated Nov 1.
+				if spread := fieldBucket(field); (spread == "week" || spread == "day") && strings.EqualFold(bucket, "month") {
+					filter = fromMonthStart(filter)
+				}
 				moved = append(moved, filter)
 				break
 			}
 		}
 	}
 	return moved
+}
+
+// fromMonthStart moves the start of a date range back to the first of its
+// month ("2025-11-03" to "2025-11-01").
+func fromMonthStart(filter model.Filter) model.Filter {
+	switch filter.Operator {
+	case "between", "greater_than", "greater_than_or_equal", "after", "on_or_after":
+	default:
+		return filter
+	}
+	if text := filter.Value; len(text) >= 10 && text[4] == '-' && text[7] == '-' {
+		filter.Value = text[:8] + "01"
+	}
+	return filter
 }
 
 // comparedCells are the cells of a compared table's pivot, held to be joined

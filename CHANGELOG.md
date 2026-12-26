@@ -449,6 +449,10 @@ tags.
 
 - In the dark theme the *Rows available* and *Full source table* labels on the row-count card are readable (about 6:1, from about 2:1), and chart axis labels meet 4.5:1 in both themes.
 - Toasts count one cell as *1 cell* (*1 cell copied*), not *1 cells*.
+- A pivot by week compared with a monthly table, with partial periods left out, no longer loses the first month's target, and its subtotals and grand total add up its weeks (on screen, in files and in emails), so a total cannot read favourable while every row reads unfavourable.
+- Cancelling a pivot's Update puts back the pivot that was showing, as the toast says, instead of leaving an empty sheet.
+- A pivot built again because its rows changed (its data sheet's search or filters) says so, as an agreed Update does, rather than running silently.
+- An Excel file of a pivot works out a value shown as a difference or % difference from the previous row (week over week) down its rows, as on screen, instead of writing the values again; its email summary and chart read the change too.
 - On the demo data, a pivot's Sum of a share column (*[Net sales] / WITHIN(SUM([Net sales]), [Region])*) adds up its tiny shares instead of rounding them to a whole number (0%, 0%, 100% by band, with totals of 100%, 200%, 300%).
 - Two pivot values with the same default name are numbered (*Sum of Net sales2*), on screen and in files.
 - A second schedule cannot take an existing schedule's name, so Schedule clicked twice makes one.

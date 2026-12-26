@@ -895,8 +895,11 @@ starts it again.
   month, as a plan phased evenly through the month: a week from Mon 28 Sep to
   Sun 4 Oct takes 3/30 of September's target and 4/31 of October's, and an
   Average or Max of the other table holds for each day. The pivot's banner and
-  an exported file's record say so. A subtotal or grand total keeps the other
-  table's own figure for its whole months. The panel says what was matched. Filters on a field both tables have
+  an exported file's record say so. A subtotal or grand total of a Sum or
+  Count adds up what its weeks were given, so it covers the same days as its
+  rows; an Average keeps the other table's own figure. With partial periods
+  left out, the month the first whole week starts in is still read, to be
+  shared out over its days. The panel says what was matched. Filters on a field both tables have
   narrow both, so West's sales sit beside West's target. Each table is
   summarized by its own pivot query, at most the pivot's cell limit, and the
   two are lined up in the browser by their field values, with no join. A
@@ -1333,7 +1336,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   or % difference from the previous column (this month against last) is
   worked out across the columns as on screen, blank in the first column and
   the Total column, with its F or U (none beside a partial period), and the
-  email's summary reads it too. Other ways of showing a value,
+  email's summary reads it too. A difference or % difference from the
+  previous row (this week against last) is worked out down the rows in the
+  order shown, within each group, blank in a group's first row and in
+  subtotals and the grand total, as on screen. Other ways of showing a value,
   such as a running total or a share of the row, are written as plain values
   and their headings say so (the Scheduled exports form says so too). A pivot
   compared with another table (targets, a budget) has that table's values in

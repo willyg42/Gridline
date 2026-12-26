@@ -1609,6 +1609,11 @@ the owner and should be run on every release.
 2. Type `sales` and press Shift+Enter twice: it moves to each column with "sales" in its name in turn.
 3. Type `zzz` and press Enter: the search says no column on the sheet matches.
 
+## Weekly targets add up with partial periods left out
+
+1. Pivot Region × Business date by week, add Sum of Target sales from SALES_TARGETS, and tick *Leave out partial periods*.
+2. The first weeks (in November) have a target, not "—".
+3. Each region's total and the grand total of Target sales equal the sum of its week rows; schedule it as Excel and the file's totals match too.
 ## First-run fixes (round 22)
 
 1. Build a pivot of Net sales, choose **+ Add value** and change its *Of* to Net sales: the second is *Sum of Net sales2*.
@@ -1617,6 +1622,11 @@ the owner and should be run on every release.
 4. On a pivot by month of data that ends mid-month, tick *Leave out partial periods*: *Latest data* in the header keeps the last day of the data.
 5. Make a whole-table read: the question's first lines say Continue covers such reads until the tab is closed.
 
+## Week over week in an Excel file
+
+1. Pivot Business date by week with Sum of Net sales, and a second Sum of Net sales shown as *% difference from the previous row* (name it WoW %).
+2. Schedule it as Excel and Run now: WoW % in the file is each week against the one before (blank in the first week and the grand total), with F or U, matching the screen.
+3. Schedule it as CSV: the column is the values, headed *(values, not % difference from the previous row)*.
 ## Shares within a group add up in a pivot
 
 1. On the demo add *Share* = `[Net sales] / WITHIN(SUM([Net sales]), [Region])` and *Band* = `IF([Net sales] < 25000, "Band 1", IF([Net sales] < 35000, "Band 2", "Band 3"))`.
@@ -1627,3 +1637,8 @@ the owner and should be run on every release.
 1. In the dark theme, the labels above and below the row count on the first card read clearly against the dark card.
 2. In either theme, chart axis labels are a darker grey than before (4.5:1 or more against the chart).
 3. Copy one cell: the toast reads *1 cell copied*.
+## Cancelling a pivot keeps the one you had
+
+1. Build a pivot by Region, then change it to Business date by day and Restaurant and Update; press Esc while it builds.
+2. The Region pivot is back, with its values, and the toast says the rows you had stay.
+3. On a pivot sheet that follows its data sheet's search, change the search on the data sheet and go back: a toast says the rows changed and the pivot is being updated, as agreed for this tab.
