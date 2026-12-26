@@ -651,7 +651,9 @@ function compareText(result) {
 	const name = String(result.blendedWith).split(".").at(-1);
 	// Matched on the outer row fields only: its values are on their subtotals.
 	const short = result.blendMissing;
-	return short ? ` · compared with ${name}; it ${short.problem}, so its values show on the subtotals above ${short.label}` : ` · compared with ${name}`;
+	// A monthly table on a pivot by week or day is shared out by days.
+	const spread = result.blendSpread ? `; its months are shared out over each ${result.blendSpread} by days` : "";
+	return short ? ` · compared with ${name}${spread}; it ${short.problem}, so its values show on the subtotals above ${short.label}` : ` · compared with ${name}${spread}`;
 }
 
 export function pivotBannerText({ rowFields, columnFields, pivot, result, empty }, columns, formatNumber) {
