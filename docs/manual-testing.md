@@ -1774,3 +1774,9 @@ the owner and should be run on every release.
 
 1. On the demo, type E999999990 in the name box and press Enter.
 2. Turn the wheel down: the next rows load (1,000,000,001 onward) without a key press first.
+
+## A pivot sheet waits for Update after its data sheet changes
+
+1. On the demo, click Pivot (a Pivot sheet is added), put Region in rows and Transactions in values, then Update and Continue.
+2. On Worksheet 1, search R4444. Go back to Pivot: it says the rows changed on the data sheet, with an Update button. Query history still lists one pivot run.
+3. Update: the pivot is built over the search.

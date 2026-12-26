@@ -946,6 +946,10 @@ starts it again.
   you open the panel, and the panel's heading says they are not applied yet.
   Opening the panel on that worksheet shows them still waiting. **Discard
   changes** beside Update goes back to the pivot as it is shown.
+  A pivot sheet's search and filters follow its data sheet. With automatic
+  updates off, a change there does not rebuild the pivot by itself: the pivot
+  sheet says the rows changed and waits for **Update**, as a pivot in other
+  spreadsheets waits for Refresh.
   Very large tables start with it off.
 - **Clear pivot** in the panel, or Remove pivot in the bar above it, takes the
   pivot away at once; Ctrl+Z puts it back as it was, fields, settings and
