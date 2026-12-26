@@ -131,6 +131,12 @@ export const shareShowAs = new Set(["percentOfGrand", "percentOfRow", "percentOf
 
 export const previousColumnShowAs = new Map([["diffFromPreviousColumn", "diffFromValue"], ["percentDiffFromPreviousColumn", "percentDiffFromValue"]]);
 
+// previousRowShowAs are the ways of showing a value against itself a row
+// before, along the innermost row field (this week against last). An Excel
+// file of a pivot with row fields, laid out as it is shown, works them out
+// down its rows; any other file writes the values.
+export const previousRowShowAs = new Map([["diffFromPreviousRow", "diffFromValue"], ["percentDiffFromPreviousRow", "percentDiffFromValue"]]);
+
 // exportValueColumns are the value columns of a pivot's file, as the pivot
 // shows them: `measures` are the pivot's values, `requested` the distinct
 // summaries the request reads (a value shown twice is read once) and
@@ -139,8 +145,9 @@ export const previousColumnShowAs = new Map([["diffFromPreviousColumn", "diffFro
 // it is shown. A compared table's value is left out when `compared` does not
 // have it. `plain` lists the ways of showing that the file writes as plain
 // values. `previousColumns` says the file can compare a column with the one
-// before it (an Excel file of a pivot with column fields).
-export function exportValueColumns(measures, requested, columns, compared = [], { previousColumns = false } = {}) {
+// before it (an Excel file of a pivot with column fields), `previousRows`
+// a row with the one above it (an Excel file of a pivot with row fields).
+export function exportValueColumns(measures, requested, columns, compared = [], { previousColumns = false, previousRows = false } = {}) {
 	// A value of money keeps its dollar sign in thousands or millions.
 	const typeOf = (measure) => (["sum", "average", "median", "p25", "p75", "p90", "min", "max"].includes(measure.function) ? (columns || []).find((column) => column.key === measure.column)?.type || "" : "");
 	const keys = [...(requested || []).map(measureKeyOf), ...(compared || []).map((measure) => measureKeyOf({ ...measure, from: "compared" }))];
@@ -159,8 +166,8 @@ export function exportValueColumns(measures, requested, columns, compared = [], 
 			values.push(withCode({ measure: index, name: shownMeasureLabel(measure, measures, columns).slice(0, maximumMeasureNameLength), kind, compareTo: index }, valueFileCode(measure, "percentOfValue", typeOf(measure))));
 			continue;
 		}
-		const base = previousColumnShowAs.get(kind);
-		if (base && previousColumns) {
+		const base = (previousColumns && previousColumnShowAs.get(kind)) || (previousRows && previousRowShowAs.get(kind));
+		if (base) {
 			const value = withCode({ measure: index, name: shownMeasureLabel(measure, measures, columns).slice(0, maximumMeasureNameLength), kind, compareTo: index }, valueFileCode(measure, base, typeOf(measure)));
 			values.push({ ...value, flag: exportFlag(measure, base) });
 			continue;

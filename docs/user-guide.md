@@ -1333,7 +1333,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   or % difference from the previous column (this month against last) is
   worked out across the columns as on screen, blank in the first column and
   the Total column, with its F or U (none beside a partial period), and the
-  email's summary reads it too. Other ways of showing a value,
+  email's summary reads it too. A difference or % difference from the
+  previous row (this week against last) is worked out down the rows in the
+  order shown, within each group, blank in a group's first row and in
+  subtotals and the grand total, as on screen. Other ways of showing a value,
   such as a running total or a share of the row, are written as plain values
   and their headings say so (the Scheduled exports form says so too). A pivot
   compared with another table (targets, a budget) has that table's values in

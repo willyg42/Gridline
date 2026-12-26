@@ -705,6 +705,74 @@ func TestAChangeFromThePreviousMonthIsWorkedOutAcrossTheColumns(t *testing.T) {
 	}
 }
 
+func TestAChangeFromThePreviousWeekIsWorkedOutDownTheRows(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Week", Type: "date"}, {Header: "Sum of Net sales", Type: "currency"}, {Header: "WoW %", Type: "number", Format: "0.0%"}, {Header: "WoW % F/U", Type: "text"}}
+	// Each line holds the value itself where the change goes, and no mark yet.
+	leaf := &pivotLines{columns: columns, lines: [][]any{
+		{"East", "2026-09-07", 100.0, 100.0, ""}, {"East", "2026-09-14", 110.0, 110.0, ""}, {"East", "2026-09-21", 99.0, 99.0, ""},
+		{"West", "2026-09-07", 200.0, 200.0, ""}, {"West", "2026-09-14", 180.0, 180.0, ""},
+	}}
+	regions := &pivotLines{columns: []model.ExportColumn{columns[0], columns[2], columns[3], columns[4]}, lines: [][]any{{"East", 309.0, 309.0, ""}, {"West", 380.0, 380.0, ""}}}
+	grand := &pivotLines{columns: columns[2:], lines: [][]any{{689.0, 689.0, ""}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region", "business_date@week"}}, FlagFields: []string{"region", "business_date@week"}}
+	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0}, {Measure: 0, Kind: "percentDiffFromPreviousRow", CompareTo: 0, Flag: &model.PivotExportFlag{Direction: "higher"}}}
+	laid := buildLayout(ticket, leaf, func(depth int, _ bool) *pivotLines {
+		switch depth {
+		case 2:
+			return leaf
+		case 1:
+			return regions
+		}
+		return grand
+	}, 3)
+	near := func(value any, want float64) bool {
+		if total, isTotal := value.(totalCell); isTotal {
+			value = total.value
+		}
+		number, ok := numericValue(value)
+		return ok && math.Abs(number-want) < 1e-9
+	}
+	plain := func(value any) any {
+		if total, isTotal := value.(totalCell); isTotal {
+			return total.value
+		}
+		return value
+	}
+	var weeks, totals [][]any
+	for _, row := range laid.Rows {
+		_, subtotal := row[1].(totalCell)
+		if _, grandRow := row[0].(totalCell); grandRow || subtotal || row[1] == nil {
+			totals = append(totals, row)
+		} else {
+			weeks = append(weeks, row)
+		}
+	}
+	if len(weeks) != 5 {
+		t.Fatalf("rows = %v", laid.Rows)
+	}
+	if weeks[0][3] != nil || weeks[0][4] != "" || weeks[3][3] != nil {
+		t.Errorf("each region's first week has nothing before it: %v, %v", weeks[0], weeks[3])
+	}
+	if !near(weeks[1][3], 0.10) || weeks[1][4] != "F" || !near(weeks[2][3], -0.10) || weeks[2][4] != "U" || !near(weeks[4][3], -0.10) {
+		t.Errorf("each week against the one before, in its own region: %v", weeks)
+	}
+	if !near(weeks[1][2], 110) {
+		t.Errorf("the sales themselves stay: %v", weeks[1])
+	}
+	for _, row := range totals {
+		if plain(row[3]) != nil || plain(row[4]) != "" && plain(row[4]) != nil {
+			t.Errorf("a subtotal or the grand total has no week before it: %v", row)
+		}
+	}
+}
+
+func TestOneLinePerCellWritesAChangeFromThePreviousRowAsItsValues(t *testing.T) {
+	values, plain := plainPreviousColumns([]model.PivotExportValue{{Measure: 0, Name: "Sum of Net sales"}, {Measure: 0, Name: "Sum of Net sales (% difference from the previous row)", Kind: "percentDiffFromPreviousRow"}})
+	if !plain || values[1].Kind != "" || values[1].Name != "Sum of Net sales (values, not compared with the previous row)" {
+		t.Errorf("plain values, saying so: %+v", values)
+	}
+}
+
 func TestOneLinePerCellWritesAChangeFromThePreviousColumnAsItsValues(t *testing.T) {
 	values, plain := plainPreviousColumns([]model.PivotExportValue{{Measure: 0, Name: "Sum of Net sales"}, {Measure: 0, Name: "Sum of Net sales (% difference from the previous column)", Kind: "percentDiffFromPreviousColumn", Flag: &model.PivotExportFlag{Direction: "higher"}, Code: "0.0%"}})
 	if !plain || values[1].Kind != "" || values[1].Flag != nil || values[1].Code != "" || values[1].Name != "Sum of Net sales (values, not compared with the previous column)" || values[0].Name != "Sum of Net sales" {
