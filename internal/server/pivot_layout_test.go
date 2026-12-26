@@ -1014,6 +1014,29 @@ func TestATopNFileAddsUpTheRestAsOther(t *testing.T) {
 	}
 }
 
+// marketing (round 23): a list of restaurants with their share of revenue
+// gave only the grand total of the first value. Its highest and lowest rows
+// are named too, each with its share.
+func TestAMessageNamesAListsHighestAndLowestRows(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Restaurant", Type: "text"}, {Header: "Sum of Net sales", Type: "currency"}, {Header: "Share of revenue", Type: "number", Format: "0.0%"}}
+	leaf := &pivotLines{columns: columns, lines: [][]any{{"R1", 30.0, 0.3}, {"R2", 50.0, 0.5}, {"R3", 20.0, 0.2}}}
+	grand := &pivotLines{columns: columns[1:], lines: [][]any{{100.0, 1.0}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"restaurant"}}}
+	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0}, {Measure: 0, Kind: "percentOfGrand", Name: "Share of revenue"}}
+	laid := buildLayout(ticket, leaf, func(depth int, _ bool) *pivotLines {
+		if depth == 1 {
+			return leaf
+		}
+		return grand
+	}, 2)
+	text := headlineText(laid, "Top restaurants", "")
+	for _, want := range []string{"Top restaurants · Grand total\n  Sum of Net sales: $100.00\n", "  Highest Restaurant: R2, Sum of Net sales $50.00 · Share of revenue 50.0%\n", "  Lowest Restaurant: R3, Sum of Net sales $20.00 · Share of revenue 20.0%\n"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("message lacks %q:\n%s", want, text)
+		}
+	}
+}
+
 // hr (round 21): the message gave "Band mix: 100.0%", the grand total of a
 // share, which is always all of it. It gives the amounts, not the shares.
 func TestAMessageLeavesOutTheGrandTotalOfAShare(t *testing.T) {

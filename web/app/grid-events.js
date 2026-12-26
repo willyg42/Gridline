@@ -4,6 +4,7 @@
 import { groupSelectedColumns, ungroupSelectedColumns } from "./columns-panel.js";
 import { edgeNavigation, calculateFillTarget, columnIndexToLetters } from "./globals.js";
 import { elements } from "./elements.js";
+import { snappedScrollLeft } from "./column-layout.js";
 import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
 import { cellsText, number } from "./format.js";
 import { showToast } from "./toast.js";
@@ -41,8 +42,26 @@ function clipboardEventUsable(event) {
 	return !summaryViewActive() && Boolean(state.page?.rows.length) && Boolean(event.clipboardData);
 }
 
+// snapTimer waits for a sideways scroll to settle before it is moved to a
+// column's start (see snappedScrollLeft).
+let snapTimer = 0;
+let lastScrollLeft = 0;
+
+function snapToColumn() {
+	snapTimer = 0;
+	const grid = elements.grid;
+	if (!state.page?.columns?.length || summaryViewActive()) return;
+	const target = snappedScrollLeft(state.page.columns, grid.scrollLeft, grid.scrollWidth - grid.clientWidth);
+	if (Math.abs(target - grid.scrollLeft) >= 1) grid.scrollLeft = target;
+}
+
 export function onGridScroll() {
 	if (summaryViewActive()) return;
+	if (elements.grid.scrollLeft !== lastScrollLeft) {
+		lastScrollLeft = elements.grid.scrollLeft;
+		clearTimeout(snapTimer);
+		snapTimer = setTimeout(snapToColumn, 150);
+	}
 	const currentTop = elements.grid.scrollTop;
 	const direction = currentTop > state.lastGridScrollTop ? "down" : currentTop < state.lastGridScrollTop ? "up" : "";
 	state.lastGridScrollTop = currentTop;

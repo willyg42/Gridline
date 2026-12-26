@@ -271,7 +271,7 @@ func TestAScheduledExcelPackWritesASheetPerExport(t *testing.T) {
 		runtime.Handler.ServeHTTP(recorder, request)
 		return recorder
 	}
-	pivot := `{"format":"xlsx","pivot":{"source":"` + demoSource + `","rows":["region"],"columns":[],"measures":[{"function":"sum","column":"net_sales"}],"limit":500},"measureNames":["Sales"]}`
+	pivot := `{"format":"xlsx","pivot":{"source":"` + demoSource + `","rows":["region"],"columns":[],"measures":[{"function":"sum","column":"net_sales"}],"limit":500},"measureNames":["Sales"],"notesLeftOut":1,"typedLeftOut":2}`
 	targets := `{"format":"csv","pivot":{"source":"DEMO.PUBLIC.SALES_TARGETS","rows":["region","month@month"],"columns":[],"measures":[{"function":"sum","column":"target_sales"}],"limit":500},"measureNames":["Target sales"]}`
 	created := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"Monday pack","sheet":"Region pivot","every":"week","weekday":1,"at":"07:00","export":`+pivot+`}`)
 	if created.Code != http.StatusCreated {
@@ -359,6 +359,10 @@ func TestAScheduledExcelPackWritesASheetPerExport(t *testing.T) {
 		t.Errorf("months are shown as months, the partial ones marked: %s", parts["xl/styles.xml"])
 	}
 	provenance := parts["xl/worksheets/sheet4.xml"]
+	// What stays in the workbook is said, as for a download.
+	if !strings.Contains(provenance, ">Cell notes not in the file<") || !strings.Contains(provenance, ">Typed values not in the file<") {
+		t.Errorf("the Provenance sheet says the sheet's notes and typed values are not in the file: %s", provenance)
+	}
 	if strings.Count(provenance, ">Exported by<") != 1 || strings.Count(provenance, ">Gridline version<") != 1 {
 		t.Errorf("the Provenance sheet says once who ran it and when: %s", provenance)
 	}
@@ -600,5 +604,18 @@ func TestAScheduledRunAndARunNowAreNamedApart(t *testing.T) {
 	}
 	if got := scheduleRunner(schedule, true); got != "Run now of scheduled export: West sales" {
 		t.Errorf("Run now: %q", got)
+	}
+}
+
+// steward (round 23): a schedule did not say who made it.
+func TestAScheduleRecordsWhoMadeIt(t *testing.T) {
+	app := application{}
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/export-schedules", nil)
+	if got := app.scheduleOwner(request); got != "" {
+		t.Errorf("on demo data no one is named: %q", got)
+	}
+	person := request.WithContext(withPrincipal(request.Context(), Principal{ID: "ana@example.com"}))
+	if got := app.scheduleOwner(person); got != "ana@example.com" {
+		t.Errorf("a verified person is recorded: %q", got)
 	}
 }

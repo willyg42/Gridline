@@ -167,6 +167,10 @@ func TestAnExportRecordSaysWhichValueColumnsItWrites(t *testing.T) {
 	if valueColumnsText([]model.PivotExportValue{{Measure: 0, Kind: "diffFromValue", CompareTo: 1}}, nil) != "value 1 as difference from value 2" {
 		t.Fatal("a difference is not a fraction")
 	}
+	mix := valueColumnsText([]model.PivotExportValue{{Measure: 0, Name: "Pay mix", Kind: "percentOfRow"}}, []string{"sum of Share of dept"})
+	if mix != "Pay mix: sum of Share of dept as % of row total (a percentage is written as a fraction: 0.925 is 92.5%)" {
+		t.Errorf("a share says which total it is a share of: %q", mix)
+	}
 	wow := valueColumnsText([]model.PivotExportValue{{Measure: 0, Name: "Revenue"}, {Measure: 0, Name: "WoW", Kind: "percentDiffFromPreviousRow"}}, []string{"sum of Net sales"})
 	if !strings.Contains(wow, "WoW: sum of Net sales as % difference from the row before") || !strings.Contains(wow, "written as a fraction") {
 		t.Errorf("a week-over-week value says what it is shown against: %q", wow)

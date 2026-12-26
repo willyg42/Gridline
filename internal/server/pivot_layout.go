@@ -1722,6 +1722,11 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	}
 	signed := differenceColumns(ticket.PivotOptions.Values)
 	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, withoutShares(grand, ticket.PivotOptions.Values), signed), AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore, DataRows: int64(len(leaves))}
+	// A list of one field (restaurants, regions) without periods: the message
+	// names its highest and lowest rows, with their values, beside the total.
+	if rowCount == 1 && !hasColumns && len(kept) == 0 && periodRow(rowFields) < 0 {
+		laid.Lowest, laid.Highest = extremeLeaves(header[0].Header, valueColumns, signed, rows, leaves)
+	}
 	// periods names the run of a period field's labels, from first to last,
 	// those only partly in, and the latest whole one whose totals are known.
 	var latest any
@@ -1927,6 +1932,34 @@ func extremeRows(ticket model.ExportTicket, field string, columns []model.Export
 		}
 		if highest == nil || number > highest.Item.Value {
 			highest = row(line, number)
+		}
+	}
+	if compared < 2 {
+		return nil, nil
+	}
+	return lowest, highest
+}
+
+// extremeLeaves are a one-field pivot's rows with the lowest and highest first
+// value, each with its other values, or none when fewer than two compare.
+func extremeLeaves(field string, columns []model.ExportColumn, signed []bool, rows [][]any, leaves []int) (*model.ExportLowest, *model.ExportLowest) {
+	var lowest, highest *model.ExportLowest
+	compared := 0
+	for _, at := range leaves {
+		if at >= len(rows) || len(rows[at]) < 2 {
+			continue
+		}
+		items := headline(columns, rows[at][1:], signed)
+		if len(items) == 0 || items[0].Column.Header != columns[0].Header {
+			continue
+		}
+		compared++
+		found := &model.ExportLowest{Field: field, Label: csvValue(rows[at][0]), Item: items[0], Also: items[1:]}
+		if lowest == nil || found.Item.Value < lowest.Item.Value {
+			lowest = found
+		}
+		if highest == nil || found.Item.Value > highest.Item.Value {
+			highest = found
 		}
 	}
 	if compared < 2 {

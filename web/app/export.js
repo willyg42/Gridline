@@ -235,6 +235,15 @@ async function shownPivotDefinition(format) {
 // currentExportDefinition is what Export all rows would send for the view or
 // pivot that is showing, for a scheduled export; null on a blank sheet, which
 // has no table to read.
+// withLeftOut adds to an export's definition how many cell notes and typed
+// cells of the sheet stay in the workbook, for the file's record to say so.
+export function withLeftOut(definition, notes, typed) {
+	const out = { ...definition };
+	if (notes > 0) out.notesLeftOut = notes;
+	if (typed > 0) out.typedLeftOut = typed;
+	return out;
+}
+
 export async function currentExportDefinition(format = "csv") {
 	if (!state.page || isBlankSheetSource(state.source)) return null;
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
@@ -279,9 +288,10 @@ async function exportAll(format = "csv") {
 		const typed = currentEdits();
 		const onSheet = format === "xlsx" && !pivotShowing && typed.length > 0 && typed.length <= maxSheetEdits;
 		if (onSheet) definition.edits = typed;
-		// Cell notes live in the workbook: the file's record says they are left out.
+		// Cell notes, and typed cells the file does not list, live in the
+		// workbook: the file's record says they are left out.
 		const notes = sheetNoteCount();
-		if (notes) definition.notesLeftOut = notes;
+		Object.assign(definition, withLeftOut({}, notes, onSheet ? 0 : typed.length));
 		// An Excel file's sheet is named as the worksheet tab is.
 		const tab = String(state.worksheetName || "").trim();
 		if (format === "xlsx" && tab) definition.sheet = tab;

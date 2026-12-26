@@ -139,6 +139,9 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 	if ticket.NotesLeftOut > 0 {
 		lines = append(lines, [2]string{"Cell notes not in the file", fmt.Sprintf("%d, kept in the workbook (Show all notes lists them)", ticket.NotesLeftOut)})
 	}
+	if ticket.TypedLeftOut > 0 {
+		lines = append(lines, [2]string{"Typed values not in the file", fmt.Sprintf("%d, kept in the workbook: the file has the values from Snowflake", ticket.TypedLeftOut)})
+	}
 	return lines
 }
 
@@ -206,6 +209,9 @@ func secondsText(took time.Duration) string {
 // sum of Target sales from SALES_TARGETS (a percentage is written as a
 // fraction: 0.925 is 92.5%)". `named` are the values read, as the "Pivot
 // values" line names them; a value not among them is named by its number.
+// shareShowAs names the shares of a total as the pivot's Show as list does.
+var shareShowAs = map[string]string{"percentOfGrand": "% of grand total", "percentOfRow": "% of row total", "percentOfColumn": "% of column total"}
+
 func valueColumnsText(values []model.PivotExportValue, named []string) string {
 	if len(values) == 0 {
 		return ""
@@ -227,6 +233,11 @@ func valueColumnsText(values []model.PivotExportValue, named []string) string {
 		} else if label, ok := model.ExportedShowAsKinds[value.Kind]; ok {
 			text += fmt.Sprintf(" as %s %s", label, nameOf(value.CompareTo))
 			fraction = fraction || strings.HasPrefix(label, "%")
+		} else if label, ok := shareShowAs[value.Kind]; ok {
+			// A share of a total: a reader is told the numbers are row (or
+			// column) percentages, not amounts.
+			text += " as " + label
+			fraction = true
 		}
 		// Each column is named by its heading; one named as it is read ("Sum of
 		// Net sales") is not described twice.
