@@ -459,6 +459,7 @@ tags.
 
 ### Fixed
 
+- Clear all rules in Conditional formatting says how many rules it cleared, aloud too, and offers Undo.
 - A pivot whose value filter keeps no row says so ("No rows have Var % less than -10%, the pivot's value filter") rather than naming where the data ends.
 - In a short window (zoomed to 200%), an open chart dock gives way before the grid: a row of the grid and the dock's Charts toggle stay in view, where the grid had no height at all.
 - Scheduling a view of more than a million rows says how many it has, that each run writes as many as the export limit allows, and that a filter or a pivot keeps the file readable.
