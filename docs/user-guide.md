@@ -686,8 +686,9 @@ which respects case and counts from 1; and `TEXT(value, format)`. `TEXT` accepts
 before the point, as in `00` or `000`, write at least that many digits, so
 `TEXT(5, "00")` is `05`) and the date
 formats `yyyy-mm-dd`, `dd/mm/yyyy`, `mm/dd/yyyy`, `dd-mmm-yyyy`, `mmm yyyy`,
-`mmmm yyyy`, `yyyy-mm`, `yyyy`, `mmm` and `mmmm`; any other format is refused
-rather than guessed. When `DATEDIF` has an end before the start, or `FIND` does not
+`mmmm yyyy`, `yyyy-mm`, `yyyy`, `yy`, `mmm`, `mmmm`, `dd` (the day, `05`) and
+`ddd` (the weekday, `Mon`); any other format is refused rather than guessed,
+and the line under a calculated column's formula says so as you type. When `DATEDIF` has an end before the start, or `FIND` does not
 find the text, a cell formula shows an error and a calculated column is blank.
 
 Cells and calculated columns also have `MID(text, start, count)`; `PROPER(text)`,

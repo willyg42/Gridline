@@ -58,3 +58,42 @@ export function suggestionsAnnouncement(before, now) {
 	if (!now || now === before) return "";
 	return `${now} ${now === 1 ? "suggestion" : "suggestions"}: Up and Down choose, Tab inserts, Escape closes`;
 }
+
+// textFormatProblem is what is wrong with a TEXT format typed as text in a
+// formula (TEXT([Date], "dd")), as Save would say, or "" when each is one
+// TEXT takes (`supported`): so the line under the formula does not call it
+// valid until Save refuses it. A format worked out from other values is
+// checked when the column is saved.
+export function textFormatProblem(expression, supported) {
+	const source = String(expression || "");
+	if (typeof supported !== "function") return "";
+	const opening = /\bTEXT\s*\(/gi;
+	for (let match = opening.exec(source); match; match = opening.exec(source)) {
+		let depth = 0;
+		let argument = 0;
+		let second = "";
+		for (let index = opening.lastIndex; index < source.length; index += 1) {
+			const character = source[index];
+			if (character === '"') {
+				// A string, with "" for a quote inside it.
+				let end = index + 1;
+				while (end < source.length && !(source[end] === '"' && source[end + 1] !== '"')) end += source[end] === '"' ? 2 : 1;
+				if (argument === 1 && depth === 0) second += source.slice(index, end + 1);
+				index = end;
+				continue;
+			}
+			if (character === "(") depth += 1;
+			else if (character === ")" && depth-- === 0) break;
+			else if (character === "," && depth === 0) {
+				argument += 1;
+				continue;
+			}
+			if (argument === 1) second += character;
+		}
+		const literal = /^\s*"((?:[^"]|"")*)"\s*$/.exec(second);
+		if (literal && !supported(literal[1].replace(/""/g, '"'))) {
+			return `TEXT does not support the format "${literal[1]}"; use 0, 00, 0.00, #,##0, #,##0.00 (any of them with % at the end) or one of the dates yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy, dd-mmm-yyyy, mmm yyyy, mmmm yyyy, yyyy-mm, yyyy, yy, mmm, mmmm, dd, ddd`;
+		}
+	}
+	return "";
+}

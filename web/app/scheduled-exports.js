@@ -2,6 +2,7 @@
 // to a folder on this computer at a time of day, while it runs. The server
 // keeps the schedules and runs them; this dialog lists them and adds the view
 // that is showing. Local runs only: the menu item stays hidden elsewhere.
+import { setLiveText } from "./live-text.js";
 import { scopedFetch } from "./connection-scope.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
@@ -34,15 +35,23 @@ async function request(url, options = {}) {
 	return body;
 }
 
-function setStatus(text, error = false) {
-	elements.scheduledExportsStatus.textContent = text;
+// setStatus says what happened, read out by a screen reader. An `idle` line
+// (where files go) does not replace a run's news ("Writing…", "Written").
+function setStatus(text, error = false, { idle = false } = {}) {
+	setLiveText(elements.scheduledExportsStatus, text);
 	elements.scheduledExportsStatus.dataset.error = String(error);
+	elements.scheduledExportsStatus.dataset.idle = String(idle);
 }
+
+// folderName is the folder's own name ("Scheduled exports"), not its whole
+// path, which is long to read out; the path is on Show folder's tooltip.
+const folderName = (path) => String(path || "").split(/[\\/]/).filter(Boolean).pop() || "the exports folder";
 
 async function refresh() {
 	const body = await request(path);
 	schedules = body.schedules || [];
 	folder = body.folder || "";
+	if (elements.scheduledExportsFolder && folder) elements.scheduledExportsFolder.title = folder;
 	showing = await showingNow(schedules);
 	render();
 }
@@ -135,10 +144,11 @@ function render() {
 		const row = rows.find((item) => item.dataset.scheduleId === focusedRow.dataset.scheduleId);
 		row?.querySelectorAll(".row-action")[focusedAt]?.focus();
 	}
-	if (elements.scheduledExportsStatus.dataset.error !== "true") {
+	const status = elements.scheduledExportsStatus;
+	if (status.dataset.error !== "true" && (!status.textContent || status.dataset.idle === "true")) {
 		setStatus(schedules.length
-			? `Files are written to ${folder} while Gridline is running. A run missed while it was closed happens once when it next runs.`
-			: "No scheduled exports yet. Schedule the view or pivot that is showing below.");
+			? `Files are written to the ${folderName(folder)} folder while Gridline is running. A run missed while it was closed happens once when it next runs.`
+			: "No scheduled exports yet. Schedule the view or pivot that is showing below.", false, { idle: true });
 	}
 }
 
@@ -536,7 +546,7 @@ async function add(event) {
 		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, withLeftOut(definition, sheetNoteCount(), currentEdits().length), sheetLabel()), ...origin }) });
 		await refresh();
 		const emailed = saved.emailTo?.length ? ` Each one is emailed to ${saved.emailTo.join(", ")}${saved.onlyWithRows ? " when it has rows" : ""}.` : "";
-		setStatus(`Scheduled ${saved.name}. Files are written to ${folder} while Gridline is running.${emailed}`);
+		setStatus(`Scheduled ${saved.name}. Files are written to the ${folderName(folder)} folder while Gridline is running.${emailed}`);
 		// The next schedule gets a name of its own, not this one's again.
 		elements.scheduleName.value = freeName(suggestedName(), schedules.map((schedule) => schedule.name));
 		if (elements.scheduleEmailTo) elements.scheduleEmailTo.value = "";

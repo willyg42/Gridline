@@ -10,6 +10,7 @@ import { setUnavailable } from "./availability.js";
 import { editHistoryLimit, pushAction } from "./edit-history.js";
 import { displayKeys, draftIsApplied, formattedMeasures, measureLabel, pivotMeasureFormats, sharedMeasureFormat } from "./pivot-draft.js";
 import { showToast } from "./toast.js";
+import { setLiveText } from "./live-text.js";
 
 export const pickValuesFirst = "Select a pivot's values to format them";
 
@@ -28,7 +29,7 @@ export function renderPivotFormatting() {
 	const valueControls = [elements.numberFormat, elements.decreaseDecimals, elements.increaseDecimals];
 	if (!indexes.length) {
 		for (const control of [...valueControls, ...others]) setUnavailable(control, pickValuesFirst);
-		if (elements.formattingStatus) elements.formattingStatus.textContent = pickValuesFirst;
+		if (elements.formattingStatus) setLiveText(elements.formattingStatus, pickValuesFirst);
 		return;
 	}
 	for (const control of valueControls) setUnavailable(control, "");
@@ -42,7 +43,7 @@ export function renderPivotFormatting() {
 	if (elements.numberFormat) elements.numberFormat.value = format;
 	const names = indexes.map((index) => measureLabel(state.pivot.measures[index], state.availableColumns || []));
 	const label = format === "mixed" ? "Mixed formats" : pivotMeasureFormats.find(([value]) => value === format)?.[1] || format;
-	if (elements.formattingStatus) elements.formattingStatus.textContent = `${names.length > 2 ? `${names.length} values` : names.join(", ")}: ${label}`;
+	if (elements.formattingStatus) setLiveText(elements.formattingStatus, `${names.length > 2 ? `${names.length} values` : names.join(", ")}: ${label}`);
 }
 
 // formatPivotValues makes the change to every selected value; it says whether

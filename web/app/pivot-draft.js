@@ -428,6 +428,9 @@ export function sharedMeasureFormat(measures, indexes) {
 // shown, for a % of another value or a % difference.
 export function valueFileCode(measure, kind = "", type = "") {
 	const fixed = (places) => (places > 0 ? `.${"0".repeat(places)}` : "");
+	// A share has as many decimals as the pivot showed it with, so one
+	// store's 0.012% is not 0.0% in the file.
+	if (kind === "percentOfValue" && shareShowAs.has(measure?.showAs)) return `0${fixed(Math.max(percentDecimals(measure), shownShareDecimals.get(shareKey(measure)) ?? 0))}%`;
 	if (kind === "percentOfValue" || kind === "percentDiffFromValue") return `0${fixed(percentDecimals(measure))}%`;
 	const format = measureFormat(measure, type);
 	if (!format) return "";
@@ -440,6 +443,22 @@ export function valueFileCode(measure, kind = "", type = "") {
 }
 
 const withCode = (value, code) => (code ? { ...value, code } : value);
+
+// shownShareDecimals is, for each value shown as a share, the most decimals
+// the pivot drawn last showed one of its cells with (see shareDecimals).
+const shownShareDecimals = new Map();
+const shareKey = (measure) => `${measureKeyOf(measure)}\u001f${measure?.showAs || ""}`;
+
+// forgetShownShareDecimals starts a pivot's drawing afresh.
+export function forgetShownShareDecimals() {
+	shownShareDecimals.clear();
+}
+
+// noteShownShareDecimals records the decimals a share's cell was shown with.
+export function noteShownShareDecimals(measure, decimals) {
+	const key = shareKey(measure);
+	shownShareDecimals.set(key, Math.max(shownShareDecimals.get(key) ?? 0, decimals));
+}
 
 // percentDecimals is how many decimals a value shown as a percentage (a share
 // or a % change) has: the value's own when its format is Percentage, else one.

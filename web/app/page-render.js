@@ -26,10 +26,11 @@ import { renderNoRows } from "./no-rows.js";
 import { renderPivotSelection } from "./pivot-selection.js";
 import { renderUniqueRowsButton } from "./unique-rows.js";
 import { pivotTimeText } from "./pivot-timing.js";
+import { setLiveText } from "./live-text.js";
 
 function disableFormattingForSummary() {
 	setFormattingControlsDisabled("Formatting is available in detail rows, not in a pivot");
-	elements.formattingStatus.textContent = "Formatting is available in detail rows";
+	setLiveText(elements.formattingStatus, "Formatting is available in detail rows");
 }
 
 function renderPivotSummary() {
