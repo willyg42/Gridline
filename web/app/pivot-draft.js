@@ -647,6 +647,8 @@ export function activeColumnSort(pivot) {
 	return sort.measureIndex === rule.measureIndex && sort.direction === rule.direction ? sort : null;
 }
 
+const operatorWords = { greater_than: "greater than", greater_than_or_equal: "at least", less_than: "less than", less_than_or_equal: "at most" };
+
 // ruleDescription is the ranking in words, such as "Top 5 · largest Sum of Net sales".
 export function ruleDescription(pivot, columns, formatNumber) {
 	const rule = pivot?.rowRule;
@@ -663,7 +665,13 @@ export function ruleDescription(pivot, columns, formatNumber) {
 	const within = field ? ` ${labelOf(columns, field)}${level > 0 ? ` in each ${labelOf(columns, rows[level - 1])}` : ""}` : "";
 	if (rule.limit) parts.unshift(`${rule.direction === "desc" ? "Top" : "Bottom"} ${rule.limit}${within}`);
 	else if (within) parts.unshift(`Ranked${within}`);
-	if (rule.operator) parts.push(`${rule.operator.replaceAll("_", " ")} ${formatNumber(rule.value)}`);
+	if (rule.operator) {
+		// Worded as the Value filter list words it, and the threshold as it
+		// was typed: -2% for a value shown as a percentage, not -0.02.
+		const measure = pivot.measures[rule.measureIndex];
+		const threshold = shownAsPercentage(measure) ? `${formatNumber(Number(thresholdText(rule, measure)))}%` : formatNumber(rule.value);
+		parts.push(`${operatorWords[rule.operator] || rule.operator.replaceAll("_", " ")} ${threshold}`);
+	}
 	return parts.join(" · ");
 }
 
