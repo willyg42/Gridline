@@ -65,6 +65,7 @@ test("a chart gets Other as its last category", async () => {
 	assert.equal(charted.shownValue(sales, otherKey, ""), 50, "the chart reads Other's value");
 	assert.equal(charted.shownRowTotal({ ...sales, showAs: "percentOfGrand" }, otherKey), 0.5, "or its share");
 	assert.equal(withOther(matrix, pivot, true), matrix, "not when the pivot was cut short");
+	assert.equal(withOther(matrix, pivot, false, 0), matrix, "not when the rule left nothing out");
 	assert.equal(withOther(matrix, { ...pivot, rowRule: { ...pivot.rowRule, other: false } }, false), matrix);
 });
 

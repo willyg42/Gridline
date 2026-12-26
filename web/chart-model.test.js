@@ -408,3 +408,15 @@ test("Switch rows/columns puts the pivot's columns along the axis and its rows a
 	const { normalizeChartConfig } = require("./chart-model.js");
 	assert.equal(normalizeChartConfig({ type: "pie", switched: true }).switched, undefined, "a pie has no series to swap");
 });
+
+// marketing (round 24): a Top N chart could not leave out Other.
+test("a chart can leave out the pivot's Other row", () => {
+	const matrix = sampleMatrix();
+	const other = { key: "__other__", level: 0, label: "Other (3 items)", path: [], children: [], leaf: true, other: true };
+	const withOther = { ...matrix, rows: [...matrix.rows, other] };
+	const labels = (config) => buildChartData(withOther, { type: "bar", measureIndex: 0, ...config }).categories.map((category) => category.label);
+	assert.deepEqual(labels({}), ["Central", "West", "Other (3 items)"], "Other is charted by default");
+	assert.deepEqual(labels({ leaveOutOther: true }), ["Central", "West"]);
+	assert.equal(normalizeChartObject({ config: { leaveOutOther: true } }).config.leaveOutOther, true, "kept with the chart");
+	assert.equal("leaveOutOther" in normalizeChartObject({ config: {} }).config, false);
+});

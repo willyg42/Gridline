@@ -167,6 +167,10 @@ type ExportChart struct {
 	// Switched draws a series for each row, over Series' names along the
 	// axis: rows and columns switched, as on screen.
 	Switched bool
+	// SkipRow is a written row the chart leaves out, counted from the first
+	// row under the header: the Other line, when the chart on screen leaves
+	// it out. Nil when none is.
+	SkipRow *int
 }
 
 // ExportChartSeries is one series of a chart: its name and its column, and

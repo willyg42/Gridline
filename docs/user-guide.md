@@ -1004,8 +1004,10 @@ starts it again.
   Top N or value filter leaves out as one **Other** row above the grand total,
   so the rows shown and Other make up the total: the top 5 restaurants and the
   rest. It says how many items it holds, *Other (8,412 items)*, counted in the
-  same warehouse query. A chart of the pivot draws Other as its last bar or slice, and an
-  Excel file has the Other line, named as it is here. Sums and counts are worked out to the cent,
+  same warehouse query. A chart of the pivot draws Other as its last bar or slice;
+  clear **Include Other** in the chart's settings to chart the rows kept alone
+  (the Excel file's chart leaves it out too). An Excel file has the Other line,
+  named as it is here. When the rule leaves nothing out, no Other row is drawn. Sums and counts are worked out to the cent,
   as the total less the rows shown, and so are shares of the grand total. An
   average, a distinct count, a median or a ratio cannot be worked out that
   way, so it is blank for Other. It applies to whole rows or to the first row

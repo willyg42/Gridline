@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- **Include Other** in a pivot chart's settings: clear it to chart the top rows without the Other row, on screen and in the Excel file's chart.
 - A column heading's menu has **Move column left** and **Move column right**, which move it past the column shown beside it (hidden columns aside, frozen columns among themselves) and keep it selected.
 - `TEXT` takes the date formats `dd` (the day), `ddd` (the weekday) and `yy`, in Snowflake and in the demo.
 - Each scheduled export says who made it (*Made by ANA on Dec 1, 2026*, the Snowflake user signed in) and lists its kept runs under **Runs**, each with when, how it went, its rows, a Run now and whom it emailed.
@@ -457,6 +458,7 @@ tags.
 
 ### Fixed
 
+- A pivot whose Top N or value filter leaves nothing out no longer draws an "Other (0 items)" row, on screen, in charts or in files.
 - Copying pivot cells keeps the Grand total and Other labels, which pasted as blank cells.
 - The daily credit alert's help follows the figures as they are typed ("…reaches 2.50 credits", "…stop for the day once the estimate reaches 4.00 credits"), rather than describing the ones last saved.
 - The Columns panel shows a column's kinds in full, wrapping onto a second line, so "built from a restricted column" is no longer cut to "BUILT FRO…".
