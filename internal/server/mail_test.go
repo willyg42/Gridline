@@ -443,10 +443,22 @@ func TestAPackMessageCountsRowsSheetBySheet(t *testing.T) {
 	if got != want {
 		t.Fatalf("pack summary:\n%s\nwant:\n%s", got, want)
 	}
-	laid := &model.SliceExportStream{Rows: [][]any{{"East", 1.0}, {"West", 2.0}, {totalCell{"Grand total"}, totalCell{3.0}}}}
+	laid := &model.SliceExportStream{DataRows: 2, Rows: [][]any{{"East", 1.0}, {"West", 2.0}, {totalCell{"Grand total"}, totalCell{3.0}}}}
 	pivot := runSummary(scheduleRun{Outcome: "Written", Rows: 3, Headlines: []sheetHeadline{{laid: laid}}}, "DEMO.PUBLIC.SALES", "Demo")
 	if pivot != "Written: 2 rows and a total line from DEMO.PUBLIC.SALES, on Demo.\n" {
 		t.Fatalf("a pivot's total line is counted apart: %q", pivot)
+	}
+	// marketing (round 25): the email said 64 rows in all where the schedule said
+	// 61; a pivot sheet's total lines are named, not added in.
+	mixed := scheduleRun{Outcome: "Written, 2 sheets", Rows: 81, Headlines: []sheetHeadline{
+		{sheet: "Pivot", rows: 3, laid: laid, source: "DEMO.PUBLIC.SALES"},
+		{sheet: "Worksheet 2", rows: 78, source: "DEMO.PUBLIC.SALES_TARGETS"},
+	}}
+	if got, want := runSummary(mixed, "DEMO.PUBLIC.SALES", "Demo"), "Written, 2 sheets, 80 rows in all, on Demo:\n  Pivot: 2 rows and a total line from DEMO.PUBLIC.SALES\n  Worksheet 2: 78 rows from DEMO.PUBLIC.SALES_TARGETS\n"; got != want {
+		t.Fatalf("pack with a pivot:\n%s\nwant:\n%s", got, want)
+	}
+	if dataRowsOf(mixed) != 80 {
+		t.Fatalf("the card counts the same 80: %d", dataRowsOf(mixed))
 	}
 	one := runSummary(scheduleRun{Outcome: "Written", Rows: 1}, "DEMO.PUBLIC.SALES_TARGETS", "Demo")
 	if one != "Written: 1 row from DEMO.PUBLIC.SALES_TARGETS, on Demo.\n" {
