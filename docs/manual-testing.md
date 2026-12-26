@@ -1789,3 +1789,9 @@ the owner and should be run on every release.
 1. On the demo, click Pivot (a Pivot sheet is added), put Region in rows and Transactions in values, then Update and Continue.
 2. On Worksheet 1, search R4444. Go back to Pivot: it says the rows changed on the data sheet, with an Update button. Query history still lists one pivot run.
 3. Update: the pivot is built over the search.
+
+## A formula over a restricted column is pointed out
+
+1. On the demo, restrict Net sales (Columns, Restrict).
+2. Add a calculated column and type `=[Net sales]*1`: the line under the formula says it uses Net sales, a restricted column, with an amber edge. `=SUMIF([Region], "West", [Net sales])` says the same; `=[Transactions]*2` is just valid.
+3. `=NTILE(4, [Transactions])` saves, and matches `=NTILE([Transactions], 4)`.

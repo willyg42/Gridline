@@ -450,6 +450,8 @@ tags.
 
 ### Fixed
 
+- Typing a calculated column's formula that reads a restricted column, directly or through another calculated column, now warns under the formula before you save, instead of saying only that it is valid.
+- `NTILE(4, [Pay])`, the number of groups first, is read as `NTILE([Pay], 4)` instead of failing on save.
 - A new chart of a pivot with dates across its columns (Region by Month) draws the dates along the axis, rows and columns switched, so every month shows. Before, it showed only the latest 8 as series. An older chart that still cuts them says to switch rows and columns.
 - With automatic updates off (a very large table), a pivot sheet no longer rebuilds by itself after a search or filter change on its data sheet. It says the rows changed and waits for **Update**.
 - A chart's horizontal axis title no longer overlaps its footnote (partial periods, rows not shown) on the small card.

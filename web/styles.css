@@ -1361,6 +1361,7 @@ td.format-color-yellow { color: var(--format-yellow); }
 .calculated-column-help { margin-top: calc(-1 * var(--space-1)); color: var(--text-muted); font-size: 11px; line-height: 1.45; }
 .calculated-column-hint { min-height: 28px; padding: var(--space-2) var(--space-2); border-radius: 7px; background: var(--canvas); color: var(--text-muted); font-size: 11px; line-height: 1.4; }
 .calculated-column-hint.error { background: var(--grey-96-2); color: var(--red-42); }
+.calculated-column-hint.warning { color: var(--text); border-inline-start: 3px solid var(--warning); }
 .calculated-column-actions { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
 .calculated-column-actions span { flex: 1; }
 .calculated-column-actions .button { padding: var(--space-2) var(--space-3); font-size: 11px; }

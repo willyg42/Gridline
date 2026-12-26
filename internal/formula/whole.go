@@ -261,12 +261,16 @@ func readWholeColumn(node *Node, groups []string) (WholeColumn, error) {
 	if len(node.Children) < limits[0] || len(node.Children) > limits[1] {
 		return WholeColumn{}, fmt.Errorf("%s expects %d to %d arguments, such as %s", name, limits[0], limits[1], example)
 	}
-	first := node.Children[0]
+	first, rest := node.Children[0], node.Children[1:]
+	// NTILE(4, [Pay]), the number of groups first as SQL writes it, is the
+	// same as NTILE([Pay], 4).
+	if name == "NTILE" && len(rest) == 1 && first.Kind != "reference" && rest[0].Kind == "reference" {
+		first, rest = rest[0], []*Node{first}
+	}
 	if first.Kind != "reference" {
 		return WholeColumn{}, fmt.Errorf("%s in a calculated column reads a column of the table, such as %s", name, example)
 	}
 	call := WholeColumn{Function: name, Column: first.Value, Groups: append([]string(nil), groups...)}
-	rest := node.Children[1:]
 	if name == "SUMIF" || name == "COUNTIF" || name == "AVERAGEIF" {
 		// SUMIF([Department], [Department], [Pay]) is each row's own
 		// department's total, which WITHIN gives.
