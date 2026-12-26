@@ -140,7 +140,10 @@
 				.slice(0, 8)
 				.map((column) => ({ kind: "column", name: column.label || column.key, label: `[${column.label || column.key}]`, signature: column.label || column.key, description: `${column.type || "value"} column`, example: `=[${column.label || column.key}]`, start: token.start, end: token.end }));
 		}
-		if (!query && !/[=(,+\-*/^&<>]\s*$/.test(source.slice(0, caret))) return [];
+		// With nothing typed, functions are offered only at the start (=), to
+		// see what there is; after a bracket, a comma or an operator the help
+		// of the function being typed shows alone, until a letter is typed.
+		if (!query && !/^=\s*$/.test(source.slice(0, caret))) return [];
 		return formulaFunctions(mode)
 			.filter((item) => !query || item.name.toLocaleLowerCase().startsWith(query) || item.description.toLocaleLowerCase().includes(query))
 			// Names that start with what was typed come before ones that only mention it.
