@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { snappedScrollLeft,
-	clampColumnWidth, columnMatchesQuery, columnPinnedOffsets, defaultLayout, layoutedColumns, moveColumn, normalizeLayout,
+	clampColumnWidth, columnMatchesQuery, columnNeighbour, columnPinnedOffsets, defaultLayout, layoutedColumns, moveColumn, normalizeLayout,
 	hiddenRuns, visibleColumnCount, withFrozen, withoutRestriction, withPinToggled, withRestriction, withVisibility,
 } from "./column-layout.js";
 
@@ -193,4 +193,14 @@ test("past frozen columns the grid scrolls a whole column at a time", () => {
 	assert.equal(snappedScrollLeft(columns, 130, 150), 100, "the nearest start, within the scroll");
 	assert.equal(snappedScrollLeft(columns, 200, 150), 150, "never past the end");
 	assert.equal(snappedScrollLeft(columns.map((column) => ({ ...column, pinned: false })), 30), 30, "without frozen columns, unchanged");
+});
+
+// supply (round 24): the column menu moves a column beside the one shown next to it.
+test("a column's neighbour is the one shown beside it, among frozen or unfrozen columns", () => {
+	const columns = [{ key: "id" }, { key: "region" }, { key: "sales" }];
+	assert.equal(columnNeighbour(columns, [], "region", -1).key, "id");
+	assert.equal(columnNeighbour(columns, [], "region", 1).key, "sales");
+	assert.equal(columnNeighbour(columns, [], "id", -1), null, "already first");
+	assert.equal(columnNeighbour(columns, ["id"], "region", -1), null, "not into the frozen columns");
+	assert.equal(columnNeighbour(columns, [], "missing", 1), null);
 });
