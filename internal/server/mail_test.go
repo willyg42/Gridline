@@ -521,7 +521,7 @@ func TestAScheduleCanEmailOnlyWhenThereAreRows(t *testing.T) {
 }
 
 func TestARunsDataRowsLeaveOutTotalLines(t *testing.T) {
-	pivot := &model.SliceExportStream{DataRows: 0}
+	pivot := &model.SliceExportStream{DataRows: 0, Rows: [][]any{{totalCell{"Grand total"}}}}
 	for name, check := range map[string]struct {
 		run  scheduleRun
 		want int64
@@ -531,6 +531,9 @@ func TestARunsDataRowsLeaveOutTotalLines(t *testing.T) {
 		"a pivot with only totals": {scheduleRun{Rows: 1, Headlines: []sheetHeadline{{laid: pivot}}}, 0},
 		"a pack":                   {scheduleRun{Rows: 5, Headlines: []sheetHeadline{{laid: pivot, rows: 1}, {rows: 4}}}, 4},
 		"cut short":                {scheduleRun{Rows: 100}, 100},
+		// steward (round 25): a view's rows, handed over as a slice, were counted as 0.
+		"rows as a slice":            {scheduleRun{Rows: 78, Headlines: []sheetHeadline{{laid: &model.SliceExportStream{Rows: [][]any{{"a"}}}}}}, 78},
+		"a pack of rows and a pivot": {scheduleRun{Rows: 81, Headlines: []sheetHeadline{{laid: &model.SliceExportStream{Rows: [][]any{{"a"}}}, rows: 78}, {laid: &model.SliceExportStream{DataRows: 2, Rows: [][]any{{"b"}, {"c"}, {totalCell{"Grand total"}}}}, rows: 3}}}, 80},
 	} {
 		if got := dataRowsOf(check.run); got != check.want {
 			t.Errorf("%s: %d data rows, want %d", name, got, check.want)
