@@ -453,6 +453,24 @@ tags.
 - A calculated column's suggested format:
   - money over a worked-out amount of the same kind is a plain number (a compa-ratio such as `=[Pay] / IF([Grade]="A", 30000, 25000)`);
   - `WITHIN(PERCENTRANK(…))` is a percentage even without the leading =.
+- A file's Provenance sheet and a schedule's email name filters as the filter panel does ("Region is one of West", "Net sales is greater than 1"), not by their internal names ("in list").
+- A scheduled file written by **Run now** says so in its Provenance sheet (*Run now of scheduled export: …*), apart from the schedule's own runs.
+- Query history on *All worksheets* names another sheet's fields by their labels (Sorted by Target sales), not by their table names.
+- A pivot by month (or week, quarter, year) whose last period is partial names the latest whole one in its info bar ("latest whole month Sep 2026"). With partial periods left out, the info bar gives the date range once rather than twice.
+- The connection form:
+  - hints that most companies use single sign-on;
+  - says what a private key looks like;
+  - names the row-count choices in plain words, saying the source data stays read-only;
+  - says that a connection not remembered keeps its password only until Gridline quits.
+- The schedule form says plainly that runs happen only while Gridline is running. Saving email settings right after a failed test send says the emails may not arrive.
+- Sorting from a column's ⌁ menu closes it, as a header menu does, and returns to the grid; Shift+click, which adds to the sort, keeps it open.
+- When nothing matches, the name box and formula bar are cleared rather than showing the last result's range and value.
+- The filter popover fits the window: a long value list scrolls inside it, so Apply and *Clear all filters* stay in view.
+- Accessibility:
+  - a conditionally formatted cell tells a screen reader which rule it matched ("Highlighted: Net sales greater than 1000");
+  - a refused formula marks the formula bar invalid until it is typed in again;
+  - the grid says that F6 moves on;
+  - the sheet-tab Rename and Delete buttons and the header's ⌁ buttons meet the 24px target size.
 - An export, and the schedule form, say when the sheet's cell notes are not in the file, and the file's record (Provenance) counts them under *Cell notes not in the file*. Notes stay in the workbook.
 - **+ Add value** in the Pivot panel adds the last value's field again (Sum of Net sales2), ready to show as a change or a share, instead of the next number field.
 - Accessibility:

@@ -188,6 +188,8 @@ export function paintPivotCells(root = elements.body) {
 function paintStyle(cell, style) {
 	if (!style) return;
 	cell.classList.add("conditional-format");
+	// Not by colour alone (WCAG 1.4.1): a screen reader hears which rule matched.
+	if (style.rule) cell.setAttribute?.("aria-description", `Highlighted: ${describeRule(style.rule, columnLabel(style.rule.column))}`);
 	if (style.fill) cell.style.backgroundColor = style.fill;
 	if (style.text) cell.style.color = themedText(style.text);
 	// A pale fill needs dark text, whichever theme the page is in.

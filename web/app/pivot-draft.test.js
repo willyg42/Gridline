@@ -750,3 +750,20 @@ test("Ratio fills in an amount over a count, as revenue per order is", async () 
 	assert.deepEqual(ratioFields("transactions", numbers), { column: "net_sales", denominator: "transactions" }, "a count goes below the amount");
 	assert.deepEqual(ratioFields("units", [{ key: "units", type: "number" }, { key: "weight", type: "number" }]), { column: "units", denominator: "weight" }, "with no amount, the value keeps its field");
 });
+
+test("the pivot's info bar names the latest whole month once, and says a range once", async () => {
+	const { latestWholeText, periodName } = await import("./partial-periods.js");
+	const spans = [{ column: "business_date", first: "2025-10-01", last: "2026-10-27" }];
+	assert.equal(latestWholeText(["region", "business_date@month"], spans), "latest whole month Sep 2026");
+	assert.equal(latestWholeText(["business_date@quarter"], spans), "latest whole quarter Q3 2026");
+	assert.equal(latestWholeText(["business_date@month"], [{ column: "business_date", first: "2025-10-01", last: "2026-09-30" }]), "", "the last month is whole");
+	assert.equal(latestWholeText(["region"], spans), "", "no period field");
+	assert.equal(periodName("2026-09-21", "week"), "week of Sep 21, 2026");
+	const columns = [{ key: "business_date", label: "Business date", type: "date" }, { key: "net_sales", label: "Net sales", type: "currency" }];
+	const base = { rowFields: ["business_date@month"], columnFields: [], pivot: { measures: [{ function: "sum", column: "net_sales" }] } };
+	const open = pivotBannerText({ ...base, result: { leaf: {}, grandTotal: { spans } } }, columns, String);
+	assert.match(open, /Business date: Oct 1, 2025 – Oct 27, 2026 · latest whole month Sep 2026/);
+	const whole = pivotBannerText({ ...base, result: { leaf: {}, grandTotal: { spans: [{ column: "business_date", first: "2025-11-01", last: "2026-09-30" }] }, wholePeriods: { kept: [{ column: "business_date", period: "month", first: "2025-11-01", last: "2026-09-30" }] } } }, columns, String);
+	assert.equal((whole.match(/Nov 1, 2025 – Sep 30, 2026/g) || []).length, 1, whole);
+	assert.match(whole, /whole months only, Nov 1, 2025 – Sep 30, 2026/);
+});

@@ -164,6 +164,14 @@ function scrollColumnIntoView(columnIndex) {
 export function renderSelection(scroll = false, options = {}) {
 	if (!state.page?.rows.length || !state.page.columns.length) {
 		elements.selectionSummary.textContent = "No cells selected";
+		// With no rows there is no cell: the name box and formula bar do not
+		// keep the last result's range and value.
+		if (state.page && !(state.pivotResult && !elements.pivotBanner.hidden) && document.activeElement !== elements.reference && document.activeElement !== elements.formula) {
+			elements.reference.value = "";
+			elements.formula.value = "";
+			elements.formula.classList?.remove?.("has-formula");
+			renderFormulaError(null, "");
+		}
 		renderColumnStatsButton();
 		return;
 	}

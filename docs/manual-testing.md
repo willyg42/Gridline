@@ -1705,6 +1705,7 @@ the owner and should be run on every release.
 3. In the Pivot panel, remove a Rows field with its ×: focus goes to the next field's × (or the Rows zone), and "… removed from rows" is announced.
 4. Add a formatting rule, save a chart, search the command palette for nonsense, and delete a worksheet: each is announced, the last naming the sheet you are now on.
 5. On a pivot, choose *Freeze first column*: a message says its row labels already stay in view.
+
 ## Switch rows/columns, and the panel staying open
 
 1. Pivot Region by Business date (month) and press **Update**: the panel stays open; *Business date* reads in full in its field list.
@@ -1717,16 +1718,29 @@ the owner and should be run on every release.
 1. Add a value of Net sales, open its ⚙ and choose *Ratio (sum ÷ sum)*: it reads Net sales divided by Transactions.
 2. Search, count the matches, then search again while the cap blocks queries: *Matching rows* reads *Not counted*, not the earlier count.
 3. Schedule a pivot by week, ranked Top 25 with whole weeks only, and Run now: the email's *Total of all rows, …* names the first Monday to the last Sunday of every week, as the pivot does.
+
 ## Ranking by another column
 
 1. Add a calculated column `=RANK([Net sales],[Region])`: the hint says at once that RANK ranks a column among its own values, and suggests `WITHIN(RANK([Net sales]), [Region])`, and Save is refused.
 2. `=RANK([Net sales],[Net sales])` is still accepted.
 
+## Steward wording: filters, Run now, other sheets' history
+
+1. Filter Region to West with the value list, schedule the sheet as Excel with an email, and Run now: the email and the Provenance sheet say *Region is one of West*, and *Exported by* reads *Run now of scheduled export: …*.
+2. Open a second sheet on SALES_TARGETS, sort it by Target sales, go back to the first sheet, and open Query history on *All worksheets*: the entry reads *Sorted by Target sales*.
+
+## Sort closes the menu, empty results, and screen-reader details
+
+1. Open a column's ⌁ menu and choose *Largest to smallest*: the menu closes and the grid has focus. Shift+click keeps it open.
+2. Search for text no row has: the name box and formula bar are empty.
+3. At a short window, open Region's ⌁ menu: its foot stays in view and the list scrolls.
+4. With a screen reader, a cell coloured by a rule reads "Highlighted: …". Type `=FOO(1)` in the formula bar and press Enter: the bar is announced as invalid until you type again.
 ## Cell notes left out of files
 
 1. Add a note to a cell, then export the sheet as Excel: the message ends "The cell note on this sheet is not in the file: notes stay in the workbook (Show all notes lists them)."
 2. The file's Provenance sheet has *Cell notes not in the file: 1, kept in the workbook*.
 3. Open Schedule for the sheet: the form says the same.
+
 ## + Add value repeats the field
 
 1. Pivot by Region with Sum of Net sales, then press **+ Add value**: it adds *Sum of Net sales2*, not Sum of Transactions.
@@ -1737,3 +1751,9 @@ the owner and should be run on every release.
 1. Add a calculated column `=WITHIN(NTILE([Net sales], 4), [Region])`: it is accepted, runs after the cost check, and shows 1 to 4.
 2. Add `=[Net sales]/IF([Region]="West",30000,25000)`: Format suggests Number, not Currency.
 3. Restrict Net sales, save a view, and open Views: its entry says "1 restricted column".
+## Latest whole month, connection and schedule wording
+
+1. Pivot the demo by Business date (month): the info bar reads *… · Business date: Oct 28, 2025 – Oct 27, 2026 · latest whole month Sep 2026*. Tick *Leave out partial periods* and Update: it reads *whole months only, Nov 1, 2025 – Sep 30, 2026* once.
+2. Open Connect to Snowflake: the sign-in hint, the private key wording, *Counting all rows*, and the line about passwords not remembered all show.
+3. Open Schedule: *Runs only while Gridline is running.* shows under the time.
+4. In Email settings, send a test to a server that refuses it, then Save: the message says the last test failed and emails may not arrive.

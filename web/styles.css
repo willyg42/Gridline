@@ -635,7 +635,7 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 12px; }
 kbd { padding: var(--space-half) var(--space-1); border: 1px solid var(--grey-88); border-radius: 4px; background: var(--surface); color: var(--text-muted); font: 9px "DM Sans"; }
 
-.filter-panel { position: absolute; z-index: 8; top: 47px; left: 92px; width: 390px; padding: var(--space-4); border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 18px 50px var(--shadow); }
+.filter-panel { position: absolute; z-index: 8; top: 47px; left: 92px; width: 390px; overflow-y: auto; padding: var(--space-4); border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 18px 50px var(--shadow); }
 .filter-panel[hidden], .filter-chips[hidden], .columns-panel[hidden], .pivot-panel[hidden], .pivot-banner[hidden] { display: none; }
 .filter-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: var(--space-3); }
 .filter-panel-heading strong, .filter-panel-heading span { display: block; }
@@ -1192,7 +1192,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .letter-only-heading .column-select-handle { flex: 1 1 auto; width: auto; background: transparent; color: var(--text); font-size: 12px; font-weight: 600; }
 .letter-only-heading .column-label:not(:has(.column-sort-mark)) { display: none; }
 .letter-only-heading .column-heading { grid-template-columns: minmax(0, 1fr) auto; }
-.column-filter-button { flex: 0 0 auto; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--text-muted); font-size: 12px; opacity: .7; }
+/* Spaced from the select handle, so each 22px target has 24px to itself (WCAG 2.5.8). */
+.column-filter-button { flex: 0 0 auto; width: 22px; height: 22px; margin-left: var(--space-1); padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--text-muted); font-size: 12px; opacity: .7; }
 .data-grid th:hover .column-filter-button, .column-filter-button.active, .column-filter-button:focus-visible { opacity: 1; }
 .column-filter-button:hover, .column-filter-button.active { background: var(--blue-92); color: var(--blue-text); }
 .column-resizer { position: absolute; top: 0; right: -3px; z-index: 5; width: 7px; height: 100%; cursor: col-resize; }
@@ -1333,7 +1334,8 @@ td.format-color-yellow { color: var(--format-yellow); }
 .sheet-tab.protected::before { content: "🔒\FE0E" / ""; margin-right: var(--space-1); font-size: 11px; }
 .protect-dialog { width: min(520px, calc(100vw - 32px)); }
 .sheet-name-input { width: 180px; height: 30px; margin: var(--space-1); padding: 0 var(--space-2); border: 1px solid var(--blue-72); border-radius: 6px; outline: 0; box-shadow: 0 0 0 3px var(--focus-ring); font-size: 11px; font-weight: 600; }
-.rename-sheet, .delete-sheet { border: 0; background: transparent; color: var(--text-muted); padding: var(--space-2) var(--space-1); font-size: 13px; }
+/* At least 24px across, the smallest target WCAG 2.5.8 allows. */
+.rename-sheet, .delete-sheet { min-width: 24px; min-height: 24px; border: 0; background: transparent; color: var(--text-muted); padding: var(--space-2) var(--space-1); font-size: 13px; }
 .rename-sheet:hover { color: var(--blue-text); }
 .delete-sheet { font-size: 16px; line-height: 1; }
 .delete-sheet:hover:not(:disabled, [aria-disabled="true"]) { color: var(--red-46); }
