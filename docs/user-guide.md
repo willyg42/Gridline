@@ -33,7 +33,9 @@ the source table.
 - The grid shows 100, 250 or 500 rows at a time and loads more as you scroll.
   Only those rows are fetched; the rest stay in Snowflake.
 - **Columns** lets you search, hide, reorder (drag, or Alt+↑ and Alt+↓ on a
-  column in the list), resize and freeze columns (up to
+  column in the list; a column heading's right-click menu also has **Move
+  column left** and **Move column right**, past hidden columns and within the
+  frozen ones), resize and freeze columns (up to
   12 frozen), and restore the default layout. Enter in its search goes to the
   first matching column on the sheet, on the row you are on, and Shift+Enter
   to the next one; the panel stays open. Drag a column heading's right
