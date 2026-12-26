@@ -374,6 +374,8 @@ test("the status bar shows a sum the way its cells show numbers", () => {
 	const plain = { type: "number", format: "" };
 	assert.equal(sel.summaryFormatter(null)(22.5609756), "22.560976", "a mix of formats keeps the summary's own decimals");
 	assert.equal(sel.summaryFormatter({ column: plain, cellFormat: null })(22.5609756), "22.560976");
+	// steward (round 24): cells of a calculated column shown as 0.33 summed to 2.333308.
+	assert.equal(sel.summaryFormatter({ column: { type: "number", calculated: true }, cellFormat: null })(2.333308), "2.33", "as its cells are shown");
 	assert.equal(sel.summaryFormatter({ column: { type: "currency" }, cellFormat: null })(22.5609756), "$22.56");
 	assert.equal(sel.summaryFormatter({ column: plain, cellFormat: { numberFormat: "currency" } })(1234.5), "$1,234.50");
 	assert.equal(sel.summaryFormatter({ column: plain, cellFormat: { numberFormat: "number", decimals: 1 } })(1234.56), "1,234.6");

@@ -459,6 +459,7 @@ tags.
 
 ### Fixed
 
+- The status bar's sum, average, minimum and maximum of a calculated column are rounded as its cells are (*Sum 2.33*, not *2.333308*).
 - File › Pin every table to now on demo data says demo data has no history to pin, instead of asking to choose a table that is already open.
 - At a large zoom the table's name and the dataset figures are cut short rather than printed over the buttons and each other, and sheet tabs keep their names on one line (the tabs scroll when there are more than fit).
 - A pivot's change over a partial period (October to the 27th against all of September), or against one (November after a partial October), is shown muted and not marked favourable or unfavourable, and its tooltip says it is not a like-for-like comparison.
