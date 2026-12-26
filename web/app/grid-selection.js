@@ -326,6 +326,9 @@ export function summaryFormatter(sample) {
 	if (!sample) return formatSummaryNumber;
 	const { column, cellFormat } = sample;
 	const plain = column.type === "number" && !cellFormat?.numberFormat && !Number.isInteger(cellFormat?.decimals);
+	// A calculated number is shown rounded (0.33, not 0.333333), and so is its
+	// sum and average, as a sheet's status bar follows the cells' format.
+	if (plain && column.calculated) return (value) => formatNumericValue(value, "number", undefined, true);
 	if (plain) return formatSummaryNumber;
 	if (cellFormat?.numberFormat === "custom") return (value) => formatWithCode(value, cellFormat.code)?.text ?? formatSummaryNumber(value);
 	const kind = cellFormat?.numberFormat || column.type;
