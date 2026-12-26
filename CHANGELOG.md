@@ -450,6 +450,7 @@ tags.
 
 ### Fixed
 
+- Screen readers: the **Chart** button says whether its panel is open; **Top 10** names its field (*Top 10 Region*); a formula suggestion is read as *SUM: Adds numbers…*; **Commands** gives its shortcut; the delete-worksheet dialog reads what will be removed; and Columns, Filter, Pivot and Chart are named without their symbols.
 - The **Commands** button shows a keyboard (⌨), not a magnifier, so it is not taken for the row search beside it.
 - Help and the user guide say that **Data freshness** names where the data ends once a pivot by a date has read the dates, as it does.
 - A new pivot sheet no longer copies the data sheet's sort: the rows it reads for its columns are the first rows as stored, so creating it does not sort the whole table in Snowflake. The pivot orders its own rows.
