@@ -450,6 +450,7 @@ tags.
 
 ### Fixed
 
+- In a pivot, **Home** and **End** go to the first and last cell of the row, and **Ctrl+Home** and **Ctrl+End** to the pivot's first and last cell (with **Shift** to select), instead of leaving the selection where it was.
 - **% difference from the same period last year** on monthly dates grouped by day compares 1 Oct 2026 with 1 Oct 2025, instead of showing – everywhere. A time comparison with no grouped date field last in Rows or Columns says so under **Show values as**.
 - An Excel file's Provenance describes a week-over-week value as *% difference from the row before*, and its F/U as against the period before, instead of as the value itself; the **Pivot values** line says *(headed Revenue)* for a value's heading.
 - **Esc** in an empty **Search rows** box goes back to the grid (with text in it, the first **Esc** clears it).
