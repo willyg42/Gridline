@@ -1774,3 +1774,8 @@ the owner and should be run on every release.
 
 1. On the demo, type E999999990 in the name box and press Enter.
 2. Turn the wheel down: the next rows load (1,000,000,001 onward) without a key press first.
+
+## A chart of months across the columns
+
+1. Pivot Region in rows and Business date by month in columns, then Update.
+2. Chart: the dialog starts on Line with *Switch rows/columns* ticked. The card draws every month along the axis, one line per region.

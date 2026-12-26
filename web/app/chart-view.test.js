@@ -75,7 +75,7 @@ test("a notice appears only when the pivot was cut down", () => {
 	assert.equal(truncationText(data()), "");
 	assert.equal(truncationText(data({ truncatedCategories: true })), "Showing first 2 categories · narrow the pivot to chart the rest");
 	assert.equal(truncationText(data({ truncatedCategories: true, truncatedSeries: true })), "Showing first 2 categories and 2 series · narrow the pivot to chart the rest");
-	assert.equal(truncationText(data({ truncatedSeries: true, latestSeries: true })), "Showing the latest 2 periods · narrow the pivot to chart the rest", "months as series keep the latest");
+	assert.equal(truncationText(data({ truncatedSeries: true, latestSeries: true })), "Showing the latest 2 periods · Switch rows/columns to draw them all along the axis", "months as series keep the latest, and say how to see every one");
 	assert.equal(truncationText(data({ truncatedCategories: true, latestCategories: true })), "Showing latest 2 periods · narrow the pivot to chart the rest");
 	assert.equal(truncationText(data({ truncatedCategories: true, truncatedSeries: true, latestSeries: true })), "Showing first 2 categories and the latest 2 periods as series · narrow the pivot to chart the rest");
 });
