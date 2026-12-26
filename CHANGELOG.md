@@ -451,6 +451,7 @@ tags.
 
 ### Fixed
 
+- An empty pivot says why above its total line: *No rows match the filter: Business date Last week (Dec 14 – Dec 20, 2026). The latest data is Oct 27, 2026.*
 - Typing a formula, a bracket, comma or operator no longer lists SUM, AVERAGE, MIN and MAX above the help of the function being typed (*=LOOKUP(*); functions are listed once a letter is typed, and at a bare **=**.
 - A scheduled pivot's email counts its total lines apart (*Written: 86 rows and a total line*), so the number matches the rows the pivot shows.
 - In a pivot, **Home** and **End** go to the first and last cell of the row, and **Ctrl+Home** and **Ctrl+End** to the pivot's first and last cell (with **Shift** to select), instead of leaving the selection where it was.
