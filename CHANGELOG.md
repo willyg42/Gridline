@@ -450,6 +450,7 @@ tags.
 
 ### Fixed
 
+- A pivot no longer marks a change in, or from, a partial period favourable or unfavourable: a partial October against last October reads *+577.3%* without **F** and its colour, as the exported file already did.
 - The **No rows match** card goes while a new search or filter is read, instead of naming the previous search until the new rows arrive.
 - The **Commands** button shows a keyboard (⌨), not a magnifier, so it is not taken for the row search beside it.
 - Help and the user guide say that **Data freshness** names where the data ends once a pivot by a date has read the dates, as it does.

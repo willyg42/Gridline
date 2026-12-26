@@ -902,9 +902,10 @@ starts it again.
   plan: shown with its sign but without F or U, and its tooltip says so. The band is one setting
   for every value compared with the same one (Attainment, Var vs target and
   Var % against Target sales): setting or clearing it on one sets it on all,
-  and a value newly compared with it takes it. Compared with another
-  value, such as a whole month's target, a partial period (and a total that
-  includes one) is shown but not marked F or U. A percentage is not shown
+  and a value newly compared with it takes it. A change in a partial
+  period, or worked out from one (against a whole month's target, last year's
+  month or the month before, and a total that includes one), is shown but not
+  marked F or U, as in an exported file. A percentage is not shown
   when the compared value is zero. These are worked out in the browser from the
   pivot's exact totals, so they never query again, and a value that is blank in
   a subtotal row stays blank.

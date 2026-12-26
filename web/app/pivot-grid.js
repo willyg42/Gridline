@@ -191,7 +191,7 @@ function fillTime(cell, measure, key, type, context) {
 	const format = measureFormat(measure, type);
 	const choice = varianceChoice(measure);
 	if (choice.variance) {
-		fillVariance(cell, measure, key, result.value, { base: result.base }, type, format, choice);
+		fillVariance(cell, measure, key, result.value, { base: result.base, partial: context.partial }, type, format, choice);
 		return;
 	}
 	// An average over periods is rarely whole: on Automatic it keeps two decimals
@@ -253,8 +253,9 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	else show(cell, result.amount, type, "", format);
 	const bracketed = !measure.showAs.startsWith("percent") && format?.numberFormat === "custom" && bracketsNegatives(format.code);
 	// A partial period (a month with only some of its days) compared with
-	// another value, such as a whole month's target, is shown but not marked.
-	const unmarked = Boolean(context.partial) && choice.needsValue;
+	// anything, a whole month's target or last year's month, is shown but not
+	// marked, as in an exported file.
+	const unmarked = Boolean(context.partial);
 	const marked = varianceText(cell.textContent, result, { bracketed, unmarked });
 	const { favourable, roundsToZero, onTarget } = marked;
 	cell.textContent = marked.text;
@@ -265,7 +266,7 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 		actions.setCellContent(scratch, Number(amount), type, "", format);
 		return scratch.textContent;
 	};
-	const verdict = result.onPlan ? `On plan (within ±${choice.tolerance}%)` : onTarget ? "On target" : unmarked ? "A partial period, not marked against a whole period's value" : favourable === null ? "No change" : favourable ? "Favourable" : "Unfavourable";
+	const verdict = result.onPlan ? `On plan (within ±${choice.tolerance}%)` : onTarget ? "On target" : unmarked ? "A partial period, not marked favourable or unfavourable" : favourable === null ? "No change" : favourable ? "Favourable" : "Unfavourable";
 	if (result.onPlan) cell.classList.add("variance-on-plan");
 	// The highlight is not the F or U mark: a cell under it says so.
 	const highlight = choice.flagAbove === null || roundsToZero ? "" : result.flagged ? `, at or over the ${choice.flagAbove}% highlight` : `, under the ${choice.flagAbove}% highlight`;
@@ -406,6 +407,12 @@ function markDrawnPartial(cell, lines, spans) {
 	const notes = drawnPartials(lines, spans);
 	if (!notes.length || cell.textContent === "—") return;
 	const text = drawnPartialText(notes);
+	// A change worked out from a partial period is not like for like: shown,
+	// but not marked F or U, as in an exported file.
+	if (cell.classList.contains("variance-favourable") || cell.classList.contains("variance-unfavourable")) {
+		cell.classList.remove("variance-favourable", "variance-unfavourable", "variance-flag");
+		cell.textContent = cell.textContent.replace(/ [FU]$/, "");
+	}
 	cell.classList.add("pivot-partial", "pivot-partial-drawn");
 	cell.title = cell.title ? `${cell.title}\n${text}` : text;
 	cell.setAttribute("aria-description", text);
