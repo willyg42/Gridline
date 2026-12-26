@@ -62,6 +62,9 @@ type exportSchedule struct {
 	// exceptions report sends nothing on a clean week. The file is written
 	// either way.
 	OnlyWithRows bool `json:"onlyWithRows,omitempty"`
+	// Intro is a line of the schedule's own that opens each message ("DCs
+	// below forecast last week: please comment by Wednesday"), plain text.
+	Intro string `json:"intro,omitempty"`
 	// Connection is the connection the schedule runs on, such as
 	// "ACCOUNT as USER", or "demo data".
 	Connection string `json:"connection"`
@@ -971,6 +974,7 @@ type scheduleRequest struct {
 	// EmailTo are the people each run's file is emailed to.
 	EmailTo      []string `json:"emailTo"`
 	OnlyWithRows bool     `json:"onlyWithRows"`
+	Intro        string   `json:"intro"`
 	scheduleOrigin
 }
 
@@ -1046,8 +1050,16 @@ func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "email runs only when Gridline runs on your computer"})
 		return
 	}
+	intro, err := cleanIntro(request.Intro)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	schedule.EmailTo = recipients
 	schedule.OnlyWithRows = request.OnlyWithRows && len(recipients) > 0
+	if len(recipients) > 0 {
+		schedule.Intro = intro
+	}
 	saved, err := app.schedules.add(schedule)
 	if errors.Is(err, errTooManySchedules) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})

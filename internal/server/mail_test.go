@@ -261,7 +261,7 @@ func TestAScheduledFileIsEmailedToItsPeople(t *testing.T) {
 	if bad := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"Rows","every":"day","at":"07:00","emailTo":["nope"],"export":{"format":"csv","source":"`+demoSource+`","limit":100,"offset":0}}`); bad.Code != http.StatusBadRequest {
 		t.Fatalf("a bad address is refused: %d", bad.Code)
 	}
-	created := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"Monday rows","every":"day","at":"07:00","emailTo":["ana@example.com","ben@example.com"],"export":{"format":"csv","source":"`+demoSource+`","limit":100,"offset":0}}`)
+	created := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"Monday rows","every":"day","at":"07:00","emailTo":["ana@example.com","ben@example.com"],"intro":"DCs below forecast:\r\nBcc: eve@example.com please comment","export":{"format":"csv","source":"`+demoSource+`","limit":100,"offset":0}}`)
 	var schedule exportSchedule
 	if err := json.NewDecoder(created.Body).Decode(&schedule); err != nil || created.Code != http.StatusCreated || len(schedule.EmailTo) != 2 {
 		t.Fatalf("created: %d %v %+v", created.Code, err, schedule.EmailTo)
@@ -296,15 +296,21 @@ func TestAScheduledFileIsEmailedToItsPeople(t *testing.T) {
 	}
 	_, params, _ := mime.ParseMediaType(parsed.Header.Get("Content-Type"))
 	parts := multipart.NewReader(parsed.Body, params["boundary"])
-	if _, err := parts.NextPart(); err != nil {
+	body, err := parts.NextPart()
+	if err != nil {
 		t.Fatal(err)
+	}
+	// The schedule's own line opens the message, as one plain line: a line
+	// break in it cannot start a header of its own.
+	if text, _ := io.ReadAll(body); !strings.HasPrefix(string(text), "DCs below forecast: Bcc: eve@example.com please comment\r\n\r\nMonday rows, written by Gridline") || parsed.Header.Get("Bcc") != "" {
+		t.Errorf("the message opens with the schedule's line: %q", text)
 	}
 	if file, err := parts.NextPart(); err != nil || file.FileName() != run.LastFile {
 		t.Errorf("the file is attached by its name %q: %v", run.LastFile, err)
 	}
 	// No longer emailed once the people are taken off.
 	changed := send(http.MethodPut, "/api/v1/export-schedules/"+schedule.ID+"/email", `{"to":[]}`)
-	if changed.Code != http.StatusOK || strings.Contains(changed.Body.String(), "emailTo") {
+	if changed.Code != http.StatusOK || strings.Contains(changed.Body.String(), "emailTo") || strings.Contains(changed.Body.String(), "intro") {
 		t.Errorf("recipients cleared: %d %s", changed.Code, changed.Body.String())
 	}
 	// A server that turns the message away is named in the run log, not hidden.
@@ -528,5 +534,14 @@ func TestARunsDataRowsLeaveOutTotalLines(t *testing.T) {
 		if got := dataRowsOf(check.run); got != check.want {
 			t.Errorf("%s: %d data rows, want %d", name, got, check.want)
 		}
+	}
+}
+
+func TestAScheduleMessageLineIsKeptShort(t *testing.T) {
+	if _, err := cleanIntro(strings.Repeat("a", maximumIntro+1)); err == nil {
+		t.Error("a line over the limit is refused, not cut")
+	}
+	if got, err := cleanIntro("  Please\ncomment  "); err != nil || got != "Please comment" {
+		t.Errorf("one plain line: %q %v", got, err)
 	}
 }
