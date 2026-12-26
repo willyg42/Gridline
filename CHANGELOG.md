@@ -450,6 +450,7 @@ tags.
 
 ### Fixed
 
+- A scheduled email of a one-field pivot without periods (a sheet of restaurants and their share of revenue) names its highest and lowest rows with all their values, not only the grand total of the first value.
 - In a pivot, **Home** and **End** go to the first and last cell of the row, and **Ctrl+Home** and **Ctrl+End** to the pivot's first and last cell (with **Shift** to select), instead of leaving the selection where it was.
 - The **No rows match** card goes while a new search or filter is read, instead of naming the previous search until the new rows arrive.
 - The **Commands** button shows a keyboard (⌨), not a magnifier, so it is not taken for the row search beside it.
