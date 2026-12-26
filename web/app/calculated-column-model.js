@@ -50,7 +50,7 @@ export function calculatedColumnTexts(editing) {
 
 // The functions whose answer is a count or a position, a plain number whatever
 // the columns they read.
-const countingFormula = /^=\s*(?:WITHIN\s*\(\s*)?(COUNT|COUNTA|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COLUMNS|LEN|ROW|COLUMN|RANK(?:\.EQ)?|MATCH|DAYS|NETWORKDAYS|YEAR|MONTH|DAY|WEEKDAY|WEEKNUM|ISOWEEKNUM|DATEDIF)\s*\(/i;
+const countingFormula = /^\s*=?\s*(?:WITHIN\s*\(\s*)?(COUNT|COUNTA|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COLUMNS|LEN|ROW|COLUMN|RANK(?:\.EQ)?|NTILE|MATCH|DAYS|NETWORKDAYS|YEAR|MONTH|DAY|WEEKDAY|WEEKNUM|ISOWEEKNUM|DATEDIF)\s*\(/i;
 
 // inheritedCalculatedType is "currency" or "percent" when a formula's first
 // [column] is one and the formula does not count, as a spreadsheet formula
@@ -60,7 +60,7 @@ const countingFormula = /^=\s*(?:WITHIN\s*\(\s*)?(COUNT|COUNTA|COUNTBLANK|COUNTI
 // number. Otherwise "".
 // A percent rank, or a column over its own total ([Pay] / SUM([Pay]), within a
 // group or not), is a share, shown as a percentage.
-const percentRankFormula = /^\s*=\s*(?:WITHIN\s*\(\s*)?PERCENTRANK(?:\.INC)?\s*\(/i;
+const percentRankFormula = /^\s*=?\s*(?:WITHIN\s*\(\s*)?PERCENTRANK(?:\.INC)?\s*\(/i;
 const shareOfTotal = /\[([^\]]+)\]\s*\/\s*\(?\s*(?:WITHIN\s*\(\s*)?SUM\s*\(\s*\[([^\]]+)\]\s*\)/i;
 
 export function inheritedCalculatedType(expression, columns) {
@@ -79,8 +79,26 @@ export function inheritedCalculatedType(expression, columns) {
 	const type = typeOf(match[1]);
 	if (!["currency", "percent"].includes(type)) return "";
 	// What it is divided by: the first column after the first "/".
-	const divisor = /\/\s*\(?\s*\[([^\]]+)\]/.exec(source.slice(match.index + match[0].length));
-	return divisor && typeOf(divisor[1]) === type ? "" : type;
+	const after = source.slice(match.index + match[0].length);
+	const divisor = /\/\s*\(?\s*\[([^\]]+)\]/.exec(after);
+	if (divisor && typeOf(divisor[1]) === type) return "";
+	// Money over a worked-out amount of the same kind is a ratio, such as a
+	// compa-ratio: an IF of midpoints, or an AVERAGE of pay. Over a count, a
+	// plain number (=[Pay] / 12) or an amount of another kind it stays money.
+	const worked = /^\s*\/\s*(?:\(\s*)*([A-Z][A-Z0-9.]*)\s*\(/i.exec(after);
+	if (worked && !countingFormula.test(`=${worked[1]}(`)) {
+		const start = after.indexOf("(", after.indexOf(worked[1]) + worked[1].length);
+		let depth = 0;
+		let end = start;
+		for (; end < after.length; end += 1) {
+			if (after[end] === "(") depth += 1;
+			else if (after[end] === ")" && --depth === 0) break;
+		}
+		const inside = [...after.slice(start, end).matchAll(/\[([^\]]+)\]/g)].map((found) => typeOf(found[1]));
+		const numbers = inside.filter((kind) => ["number", "currency", "percent"].includes(kind));
+		if (numbers.length ? numbers.every((kind) => kind === type) : true) return "";
+	}
+	return type;
 }
 
 // guessedCalculatedType is the type a new column's results suggest, as a cell on

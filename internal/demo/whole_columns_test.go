@@ -142,3 +142,30 @@ func TestSharesOfAGroupAddUpInAPivot(t *testing.T) {
 		t.Fatalf("a number with an exponent has no usual scale: %d", places)
 	}
 }
+
+func TestNtileDealsRowsIntoGroupsByTheirPlaceInOrder(t *testing.T) {
+	table, err := tableFor([]model.CalculatedColumnSpec{
+		{Key: "quartile", Name: "Quartile", Expression: "=NTILE([Transactions], 4)", Type: "number"},
+		{Key: "rank_up", Name: "Rank up", Expression: "=RANK([Transactions], 1)", Type: "number"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[float64]bool{}
+	for _, index := range []int64{0, 1, 77, 5_000, demoPeriod - 1, demoPeriod + 5} {
+		row := table.row(index)
+		quartile, ok := row["quartile"].(float64)
+		if !ok || quartile < 1 || quartile > 4 {
+			t.Fatalf("row %d: quartile %v", index, row["quartile"])
+		}
+		// The rank's place among every row, smallest first, sets the group.
+		want := math.Floor((row["rank_up"].(float64)-1)*4/float64(RowCount)) + 1
+		if quartile != want {
+			t.Fatalf("row %d: quartile %v, want %v", index, quartile, want)
+		}
+		seen[quartile] = true
+	}
+	if len(seen) < 2 {
+		t.Fatalf("rows fall in more than one quartile: %v", seen)
+	}
+}

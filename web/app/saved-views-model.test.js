@@ -66,3 +66,10 @@ test("a view hides its columns again, and an older view leaves them as they are"
 	assert.deepEqual(columnsToChange(southeast, ["pay"], ["pay"]), { show: [], hide: [] });
 	assert.match(viewSummary(noPay), /2 hidden columns/);
 });
+
+test("a view's summary calls a restricted column restricted, not hidden", () => {
+	const definition = { hidden: ["net_sales", "status"] };
+	assert.equal(viewSummary(definition, (key) => key, new Set(["net_sales"])), "1 hidden column · 1 restricted column");
+	assert.equal(viewSummary({ hidden: ["net_sales"] }, (key) => key, new Set(["net_sales"])), "1 restricted column");
+	assert.equal(viewSummary(definition), "2 hidden columns");
+});

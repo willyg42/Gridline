@@ -10,6 +10,7 @@ import { activeConnectedTable } from "./workbook-access.js";
 import { showQueryDefinition } from "./query-history.js";
 import { showToast } from "./toast.js";
 import { withVisibility } from "./column-layout.js";
+import { restrictedKeys } from "./restricted-columns.js";
 import { layoutSnapshot, recordLayoutChange } from "./layout-history.js";
 import { renderColumnPanel } from "./columns-panel.js";
 import { columnsToChange, currentView, maximumSavedViews, normalizeSavedViews, renamedView, sameDefinition, updatedView, viewDefinition, viewNameProblem, viewSummary, withSavedView, withoutView } from "./saved-views-model.js";
@@ -61,7 +62,7 @@ export function renderViewsMenu() {
 		name.className = "saved-view-name";
 		name.textContent = view.name;
 		const summary = document.createElement("small");
-		summary.textContent = viewSummary(view.definition, columnLabel);
+		summary.textContent = viewSummary(view.definition, columnLabel, restrictedKeys(state.columnLayout));
 		item.append(name, summary);
 		return item;
 	}));

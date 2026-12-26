@@ -89,3 +89,8 @@ test("a calculated column that does arithmetic on a text column is stopped with 
 		assert.equal(check(fine).state, "ready", fine);
 	}
 });
+
+test("NTILE is offered in a calculated column, not in a cell", () => {
+	assert.equal(formulaDiagnostic("=WITHIN(NTILE([Pay], 4), [Department])", "calculated", [{ key: "pay", label: "Pay", type: "currency" }, { key: "department", label: "Department", type: "text" }]).state, "ready");
+	assert.equal(formulaDiagnostic("=NTILE(A1:A9, 4)", "cell").state, "error");
+});

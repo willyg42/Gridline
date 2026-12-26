@@ -754,7 +754,9 @@ starts it again.
   `=[Pay] / SUM([Pay])` is each row's share of the total, `=RANK([Pay])` its rank
   (1 for the largest; `RANK([Pay], 1)` for the smallest first), `=PERCENTRANK([Pay])`
   where it falls from 0 to 1, and `PERCENTILE([Pay], 0.9)`, `QUARTILE([Pay], 1)`,
-  `MEDIAN`, `AVERAGE` and `COUNT` the column's figures. `RANK([Pay], [Pay])` and the
+  `MEDIAN`, `AVERAGE` and `COUNT` the column's figures. `NTILE([Pay], 4)` puts each
+  row in one of 4 groups of about the same size, 1 holding the smallest (10 for
+  deciles); equal values share a group. `RANK([Pay], [Pay])` and the
   dotted names (RANK.EQ, PERCENTRANK.INC, PERCENTILE.INC, QUARTILE.INC) are read the
   same way. **WITHIN** works them out within each group of up to four columns:
   `=WITHIN(RANK([Pay]), [Department])` ranks each row within its department, and
