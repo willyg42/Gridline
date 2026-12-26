@@ -23,22 +23,38 @@ export function refreshDue({ table, nowMs, hidden, editing, busy }) {
 }
 
 // refreshCostNote says what refreshing every so many minutes costs: how many
-// queries an hour and, when the warehouse's rate and the last run's time are
-// known, about how many credits. Empty for manual refresh.
-export function refreshCostNote(minutes, lastMs, creditsPerHour) {
+// queries an hour and, when the warehouse's rate is known, about how many
+// credits. A warehouse is billed while it runs, at least a minute each time it
+// wakes, and it stays up for its auto-suspend time after each query: with an
+// interval no longer than that, it never suspends and runs the whole hour.
+// Empty for manual refresh.
+export function refreshCostNote(minutes, lastMs, creditsPerHour, autoSuspendSeconds = 0) {
 	if (!(minutes > 0)) return "";
 	const perHour = 60 / minutes;
 	const runs = `${perHour} ${perHour === 1 ? "query" : "queries"} an hour`;
-	const each = creditsFor(lastMs, creditsPerHour);
-	const cost = each !== null && lastMs > 0 ? `, about ${formatCredits(each * perHour)} an hour at the last run's ${formatCredits(each)}` : "";
-	return `Refreshing every ${minutes} min runs ${runs} on your warehouse while this page is open and showing${cost}. Each run that wakes a suspended warehouse is billed for at least a minute.`;
+	const lead = `Refreshing every ${minutes} min runs ${runs} on your warehouse while this page is open and showing`;
+	if (!(creditsPerHour > 0)) return `${lead}. Each run that wakes a suspended warehouse is billed for at least a minute.`;
+	const idle = autoSuspendSeconds > 0 ? autoSuspendSeconds : 0;
+	if (idle && idle >= minutes * 60) {
+		return `${lead}. That keeps the warehouse from suspending (it waits ${durationText(idle)} idle first), so it runs the whole hour: about ${formatCredits(creditsPerHour)} an hour, unless others use it too.`;
+	}
+	const queried = lastMs > 0 ? lastMs / 1000 : 0;
+	const billed = Math.max(60, queried + idle);
+	const cost = creditsFor(billed * 1000 * perHour, creditsPerHour);
+	const why = idle
+		? `each run wakes the warehouse, which then stays up ${durationText(idle)} before it suspends`
+		: "each run that wakes the warehouse is billed for at least a minute, more if it stays up between runs";
+	return `${lead}: up to about ${formatCredits(cost)} an hour, as ${why}.`;
 }
+
+// durationText is a length of time in a few words: "10 min", "45 s".
+const durationText = (seconds) => (seconds >= 60 && seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} s`);
 
 // costNow is the cost note for the current table and its last result.
 function costNow(minutes) {
 	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
 	const active = state.pivotResult?.leaf || state.page;
-	return refreshCostNote(minutes, active?.elapsedMs, info?.creditsPerHour || 0);
+	return refreshCostNote(minutes, active?.elapsedMs, info?.creditsPerHour || 0, info?.autoSuspendSeconds || 0);
 }
 
 function editingNow() {
