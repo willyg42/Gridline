@@ -1322,7 +1322,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   file, the warehouse query ID, the warehouse and its size (*DEMO_WH
   (X-Small)*), an estimate of its credits (*at most ≈0.0008 for 2.9 s,
   including writing the file*: the size's published rate times the export's
-  time, not a bill) and the Gridline version. Fields are named as the
+  time, not a bill) and the Gridline version. It counts the restricted
+  columns left out (*Restricted columns left out: 2*), and a pivot's
+  *Source columns* include the ones its filters read. Fields are named as the
   grid names them ("Business date (month)", "Labor %"), not by their column keys;
   a **Source columns** line maps each field read from the table to its column
   there and the type the warehouse declares (*Net sales: NET_SALES,
