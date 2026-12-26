@@ -451,6 +451,10 @@ tags.
 ### Fixed
 
 - An Excel file's chart keeps **Plot them on a secondary axis**: values drawn as lines (a WoW % over revenue) are measured on a second axis at the right, in percent, instead of lying flat at $0 on the money axis. Provenance says so.
+- Restricting a column that a saved scheduled export still sends now says so, with **Take it out**, which removes it and the columns built from it from those schedules' views. A schedule's pivot that uses it is named. Before, the next run still wrote the column.
+- After a whole-column total over a search or filters, the Matching rows tile shows the count it found (*from a whole-column total*) instead of *Not counted*.
+- The File and Views menus open above the Pivot panel and the other side panels, instead of half under them.
+- A pivot by week names its latest whole week once: *latest whole week of Oct 19, 2026*, not *week week of*.
 - A screen reader no longer hears the query timer every second: only the status label (*Building pivot table in Snowflake…*) is a live region; the seconds and Cancel are left out of it.
 - A selected cell with a conditional fill keeps its fill under a blue tint, so its text stays readable in the dark theme (it was dark red on navy).
 - *Remove pivot* and the other pivot bar buttons meet text contrast in the dark theme.
