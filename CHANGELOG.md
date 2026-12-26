@@ -456,6 +456,7 @@ tags.
 
 ### Fixed
 
+- Making a pivot from a data sheet no longer reads its rows again in Snowflake before any field is chosen: the new pivot sheet takes the data sheet's columns, and its panel opens at once.
 - A pivot's share (% of grand, row or column total) keeps, in an Excel file and its email, the decimals the pivot showed it with: one store's 0.012% is no longer 0.0%.
 - The line under a calculated column's formula refuses a `TEXT` format that Save would refuse, instead of calling the formula valid.
 - A scheduled run is listed with its data rows, as its email counts them, not with the pivot's total lines too (*Written, 86 rows*, not 87).
