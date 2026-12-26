@@ -13,8 +13,9 @@ export async function run(page, baseUrl) {
 		await page.eval("$('fileMenuButton').focus(); true");
 		await page.press("Enter");
 		await page.until("$('fileMenu').open", "the File menu to open");
+		assert(await active() === "newWorkbookButton", `Enter should move into the menu, on its first item, got ${await active()}`);
 		await page.press("ArrowDown");
-		assert(await active() === "newWorkbookButton", `ArrowDown should reach the first item, got ${await active()}`);
+		assert(await active() === "openWorkbookButton", `ArrowDown should reach the next item, got ${await active()}`);
 		await page.press("End");
 		const last = await page.eval("(() => { const items = [...document.querySelectorAll('#fileMenuList [role=menuitem]:not(:disabled)')].filter((item) => item.offsetParent !== null); return items[items.length - 1] === document.activeElement; })()");
 		assert(last, "End should move to the last item in the menu");

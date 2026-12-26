@@ -375,7 +375,9 @@ function renderSetupColumns() {
 }
 
 function renderSetupColumnSummary() {
-	const summary = columnsSummary(state.setupSelectedColumns.size, offeredSetupColumns().length);
+	const restricted = restrictedHere();
+	const names = restricted.size ? state.setupColumns.filter((column) => restricted.has(column.key)).map((column) => column.label || column.key) : [];
+	const summary = columnsSummary(state.setupSelectedColumns.size, offeredSetupColumns().length, names);
 	elements.sourceColumnsSummary.textContent = summary.text;
 	setUnavailable(elements.openWorksheet, summary.openDisabled ? "Choose at least one column" : "");
 	elements.toggleSourceColumns.textContent = summary.toggleLabel;
