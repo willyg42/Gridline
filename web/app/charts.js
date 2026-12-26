@@ -518,7 +518,7 @@ function saveChart(event) {
 	elements.chartDialog.close();
 	actions.persistWorkbook();
 	renderCharts();
-	announce(`${existing ? "Chart saved" : "Chart added"}: ${chartTitleText(chart, plottedLabels(state.pivot?.measures?.[chart.config?.measureIndex || 0], chart.config), axisFieldLabels(chart.config)) || chart.title || "chart"}`);
+	announce(`${existing ? "Chart saved" : "Chart added"}: ${chartTitleText(chart, plottedLabels(state.pivot?.measures?.[chart.config?.measureIndex || 0], chart.config), (state.pivot?.rows || []).map(columnLabel)) || chart.title || "chart"}`);
 }
 
 // removeChart deletes a chart from the open worksheet and redraws.
