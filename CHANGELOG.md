@@ -448,6 +448,14 @@ tags.
 
 ### Fixed
 
+- Sorting from a column's ⌁ menu closes it, as a header menu does, and returns to the grid; Shift+click, which adds to the sort, keeps it open.
+- When nothing matches, the name box and formula bar are cleared rather than showing the last result's range and value.
+- The filter popover fits the window: a long value list scrolls inside it, so Apply and *Clear all filters* stay in view.
+- Accessibility:
+  - a conditionally formatted cell tells a screen reader which rule it matched ("Highlighted: Net sales greater than 1000");
+  - a refused formula marks the formula bar invalid until it is typed in again;
+  - the grid says that F6 moves on;
+  - the sheet-tab Rename and Delete buttons and the header's ⌁ buttons meet the 24px target size.
 - Accessibility:
   - While the table picker shows, the toolbar, panels and grid behind it are inert, so Tab stays in the picker.
   - In the Columns panel, Alt+↑ and Alt+↓ move a column one place, keeping focus on it and saying its new position.

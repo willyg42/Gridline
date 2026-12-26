@@ -1721,3 +1721,10 @@ the owner and should be run on every release.
 
 1. Add a calculated column `=RANK([Net sales],[Region])`: the hint says at once that RANK ranks a column among its own values, and suggests `WITHIN(RANK([Net sales]), [Region])`, and Save is refused.
 2. `=RANK([Net sales],[Net sales])` is still accepted.
+
+## Sort closes the menu, empty results, and screen-reader details
+
+1. Open a column's ⌁ menu and choose *Largest to smallest*: the menu closes and the grid has focus. Shift+click keeps it open.
+2. Search for text no row has: the name box and formula bar are empty.
+3. At a short window, open Region's ⌁ menu: its foot stays in view and the list scrolls.
+4. With a screen reader, a cell coloured by a rule reads "Highlighted: …". Type `=FOO(1)` in the formula bar and press Enter: the bar is announced as invalid until you type again.
