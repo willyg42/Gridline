@@ -7,7 +7,7 @@ import { scopedFetch } from "./connection-scope.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
-import { currentEdits, currentExportDefinition, exportLabel, fileChartTypes, sheetNoteCount, withLeftOut } from "./export.js";
+import { currentEdits, currentExportDefinition, exportLabel, fileChartTypes, restrictedCount, sheetNoteCount, withLeftOut } from "./export.js";
 import { notesNote } from "./edits-export.js";
 import { derivedFromRestricted, restrictedKeys, schedulesNote, schedulesSending, withoutColumns } from "./restricted-columns.js";
 import { exportedChart } from "./charts.js";
@@ -544,7 +544,7 @@ async function add(event) {
 		// The file's record says what stays in the workbook. Kept out of the
 		// origin, so a note added later does not mark the schedule changed.
 		const origin = await originOf(definition);
-		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, withLeftOut(definition, sheetNoteCount(), currentEdits().length), sheetLabel()), ...origin }) });
+		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, withLeftOut(definition, sheetNoteCount(), currentEdits().length, restrictedCount()), sheetLabel()), ...origin }) });
 		await refresh();
 		const emailed = saved.emailTo?.length ? ` Each one is emailed to ${saved.emailTo.join(", ")}${saved.onlyWithRows ? " when it has rows" : ""}.` : "";
 		setStatus(`Scheduled ${saved.name}. Files are written to the ${folderName(folder)} folder while Gridline is running.${emailed}`);
