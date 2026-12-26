@@ -494,6 +494,8 @@ function topRowsButton(draft, field) {
 	// Not yet applied, it reads as an action ("+ Top 10"), not as a setting.
 	button.textContent = active ? `${draft.rowRule.direction === "asc" ? "Bottom" : "Top"} ${draft.rowRule.limit}` : "+ Top 10";
 	button.title = active ? "Show all rows again" : `Keep the ten ${label} values with the largest first value${level > 0 ? ` in each ${dimensionLabel(state.availableColumns, draft.rows[level - 1])}` : ""}`;
+	// Named with its field, as a screen reader hears it apart from the chip.
+	button.setAttribute("aria-label", active ? `${button.textContent} ${label}: show all rows again` : `Top 10 ${label}`);
 	button.addEventListener("click", () => {
 		const next = toggleTopRows(draft, field);
 		if (next.refused) {
