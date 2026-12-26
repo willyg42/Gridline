@@ -452,6 +452,7 @@ tags.
 
 ### Fixed
 
+- An Excel file and a schedule's email name weeks and the Other row as the pivot does: *Week of Oct 19, 2026* (still a date in the file) and *Other (9,290 items)*.
 - *Latest data … days ago* counts calendar days, so it no longer moves on a day an hour before midnight after a clock change.
 - Screen readers: the **Chart** button says whether its panel is open; **Top 10** names its field (*Top 10 Region*); a formula suggestion is read as *SUM: Adds numbers…*; **Commands** gives its shortcut; the delete-worksheet dialog reads what will be removed; and Columns, Filter, Pivot and Chart are named without their symbols.
 - In the Pivot panel's field list, a pressed **Row** or **Column** button takes the field away when pressed again, and keeps one name (*Region in rows*) whether pressed or not. **Enter** or **Space** on **File** opens the menu on its first item, as **Views** does.

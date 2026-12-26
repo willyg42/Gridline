@@ -999,7 +999,7 @@ func TestATopNFileAddsUpTheRestAsOther(t *testing.T) {
 		return grand
 	}
 	laid := buildLayout(ticket, leaf, levels, 2)
-	if len(laid.Rows) != 4 || laid.Rows[0][0] != "West" || laid.Rows[1][0] != "North" || laid.Rows[2][0] != "Other" {
+	if len(laid.Rows) != 4 || laid.Rows[0][0] != "West" || laid.Rows[1][0] != "North" || laid.Rows[2][0] != "Other (1 item)" {
 		t.Fatalf("the top 2, Other, then the total: %v", laid.Rows)
 	}
 	if other := laid.Rows[2]; other[1] != 96.1 || other[2] != nil {
@@ -1171,5 +1171,25 @@ func TestATotalOfAllWeeksNamesTheWeeksItCovers(t *testing.T) {
 	}
 	if text := headlineText(laid, "", ""); !strings.Contains(text, "Total of all rows, including those the filter leaves out, 2025-11-03 – 2026-10-25") {
 		t.Errorf("named for every week, not the listed ones: %q", text)
+	}
+}
+
+// marketing (round 23): the file wrote weeks as 2026-10-19 and Other with no
+// count, where the pivot shows "Week of Oct 19, 2026" and "Other (9,290 items)".
+func TestAFileLabelsWeeksAndOtherAsThePivotDoes(t *testing.T) {
+	if got := periodLabel("2026-10-19", "business_date@week"); got != "Week of Oct 19, 2026" {
+		t.Errorf("a week is named for its Monday: %q", got)
+	}
+	if got := periodLabel("2026-10-19", "business_date@day"); got != "2026-10-19" {
+		t.Errorf("a day stays a date: %q", got)
+	}
+	column := labelColumn(model.ExportColumn{Header: "Week"}, "business_date@week")
+	if column.Type != "date" || column.Format != `"Week of "mmm d, yyyy` {
+		t.Errorf("a week column holds dates shown as weeks: %+v", column)
+	}
+	for items, want := range map[int]string{-1: "Other", 1: "Other (1 item)", 9290: "Other (9,290 items)"} {
+		if got := otherName(items); got != want {
+			t.Errorf("otherName(%d) = %q, want %q", items, got, want)
+		}
 	}
 }

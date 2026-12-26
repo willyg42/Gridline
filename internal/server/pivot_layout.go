@@ -236,6 +236,31 @@ func plainPreviousColumns(values []model.PivotExportValue) ([]model.PivotExportV
 	return out, plain
 }
 
+// leafCount is how many rows of `depth` labels the tree holds.
+func leafCount(group *rowGroup, depth int) int {
+	count := 0
+	for _, child := range group.children {
+		if len(child.labels) == depth {
+			count++
+			continue
+		}
+		count += leafCount(child, depth)
+	}
+	return count
+}
+
+// otherName names the Other row as the pivot does, with the rows it holds
+// when they are known: "Other (9,290 items)".
+func otherName(items int) string {
+	switch {
+	case items < 0:
+		return "Other"
+	case items == 1:
+		return "Other (1 item)"
+	}
+	return "Other (" + groupDigits(int64(items)) + " items)"
+}
+
 // keepRows leaves out the rows a Top N or value filter does not keep, by
 // each row's total as written: whole rows across the pivot, or with a field
 // that field's items within each item above it. A group left with no rows
@@ -1133,7 +1158,7 @@ func compareLabels(left, right any) int {
 // in the total column. Only a value that adds up (a sum or a count, as it is
 // or as a share of the grand or column total) can be found that way; the
 // others are left blank, as on screen.
-func otherLine(ticket model.ExportTicket, root *rowGroup, rowCount, width, values int, hasColumns, totalColumn bool, columnTuples [][]any, byColumns, byRow map[int]map[cellsKey][]any) []any {
+func otherLine(ticket model.ExportTicket, root *rowGroup, rowCount, width, values int, hasColumns, totalColumn bool, columnTuples [][]any, byColumns, byRow map[int]map[cellsKey][]any, items int) []any {
 	var kept []string
 	var walk func(group *rowGroup)
 	walk = func(group *rowGroup) {
@@ -1169,7 +1194,7 @@ func otherLine(ticket model.ExportTicket, root *rowGroup, rowCount, width, value
 		return number
 	}
 	row := make([]any, width)
-	row[0] = "Other"
+	row[0] = otherName(items)
 	at := rowCount
 	if hasColumns {
 		for _, tuple := range columnTuples {
@@ -1382,7 +1407,11 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		}
 	}
 	order(root)
+	// otherItems is how many rows a Top N or value filter leaves out, for
+	// the Other row's name; -1 when none are left out this way.
+	otherItems := -1
 	if orderBy.Keeps() && rowCount > 0 {
+		before := leafCount(root, rowCount)
 		// A Top N or value filter on a value as written keeps only some rows,
 		// and the cells of the rows it leaves out go too.
 		keepRows(root, *orderBy, rowFields, func(group *rowGroup) (float64, bool) {
@@ -1391,6 +1420,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			defer func() { sortColumn = saved }()
 			return orderValue(group)
 		})
+		otherItems = before - leafCount(root, rowCount)
 		kept := map[string]bool{}
 		var walk func(group *rowGroup)
 		walk = func(group *rowGroup) {
@@ -1678,7 +1708,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			}
 		}
 		if writeOther {
-			rows = append(rows, otherLine(ticket, root, rowCount, len(header), values, hasColumns, totalColumn, columnTuples, byColumns, byRow))
+			rows = append(rows, otherLine(ticket, root, rowCount, len(header), values, hasColumns, totalColumn, columnTuples, byColumns, byRow, otherItems))
 		}
 		if !layout.HideGrandTotalRow {
 			line(nil, 0, true)
@@ -1700,9 +1730,14 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		if len(labels) == 0 {
 			return
 		}
-		laid.Periods = periodLabel(labels[0], field)
-		last := periodLabel(labels[len(labels)-1], field)
-		// A run of weeks, named by their Mondays, ends on the last one's Sunday.
+		// A run of weeks is the days from the first one's Monday to the
+		// last one's Sunday.
+		span := field
+		if column, bucket := model.SplitDimension(field); strings.EqualFold(bucket, "week") {
+			span = column + "@day"
+		}
+		laid.Periods = periodLabel(labels[0], span)
+		last := periodLabel(labels[len(labels)-1], span)
 		if _, bucket := model.SplitDimension(field); strings.EqualFold(bucket, "week") {
 			if monday, err := time.Parse("2006-01-02", last); err == nil {
 				last = monday.AddDate(0, 0, 6).Format("2006-01-02")
@@ -1921,8 +1956,11 @@ func periodRow(fields []string) int {
 func labelColumn(column model.ExportColumn, field string) model.ExportColumn {
 	_, bucket := model.SplitDimension(field)
 	switch bucket {
-	case "day", "week":
+	case "day":
 		return model.ExportColumn{Header: column.Header, Type: "date", Format: "yyyy-mm-dd"}
+	case "week":
+		// A date still, labelled as the pivot labels it: Week of Oct 19, 2026.
+		return model.ExportColumn{Header: column.Header, Type: "date", Format: `"Week of "mmm d, yyyy`}
 	case "month":
 		return model.ExportColumn{Header: column.Header, Type: "date", Format: "mmm yyyy"}
 	case "year":
@@ -1998,7 +2036,10 @@ func periodLabel(label any, field string) string {
 		return fmt.Sprintf("Q%d %d", (int(day.Month())-1)/3+1, day.Year())
 	case "year":
 		return day.Format("2006")
-	case "day", "week":
+	case "week":
+		// As the pivot shows it: "Week of Oct 19, 2026".
+		return "Week of " + day.Format("Jan 2, 2006")
+	case "day":
 		return day.Format("2006-01-02")
 	}
 	return text

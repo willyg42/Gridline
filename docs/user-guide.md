@@ -990,7 +990,7 @@ starts it again.
   so the rows shown and Other make up the total: the top 5 restaurants and the
   rest. It says how many items it holds, *Other (8,412 items)*, counted in the
   same warehouse query. A chart of the pivot draws Other as its last bar or slice, and an
-  Excel file has the Other line. Sums and counts are worked out to the cent,
+  Excel file has the Other line, named as it is here. Sums and counts are worked out to the cent,
   as the total less the rows shown, and so are shares of the grand total. An
   average, a distinct count, a median or a ratio cannot be worked out that
   way, so it is blank for Other. It applies to whole rows or to the first row
@@ -1348,7 +1348,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   run, so this week's leader comes first. Each total is worked out by the
   warehouse for its group, so an average, a distinct count or a % of a target
   is right for the group, not a sum of the lines. Months, years, weeks and days
-  are dates shown as the pivot shows them (May 2026, 2026), so a spreadsheet
+  are dates shown as the pivot shows them (May 2026, Week of Oct 19, 2026, 2026), so a spreadsheet
   still sorts and filters them as dates. A pivot with more than 5,000 cells is
   written one line per cell instead, and the Provenance sheet says so. A CSV
   file is always one line per cell; a value shown as a share of a total (% of
