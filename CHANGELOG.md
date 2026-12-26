@@ -454,6 +454,7 @@ tags.
 
 ### Fixed
 
+- With a column frozen, End, → or Go to onto the last column keeps it in view: the grid no longer rounds back to a column's start at its right end, which scrolled the last column out again.
 - Restricting a column names, in its dialog, the scheduled exports that still send it, and takes it out of them unless you untick the box; before, a toast offered this after the fact and was easy to miss, so the next run still sent the column.
 - Clicking a pivot column's heading (*Sep 2026*) sorts the rows by that column, largest first, then smallest first, then not at all, as the total's heading does; before, it did nothing.
 - An empty pivot says why above its total line: *No rows match the filter: Business date Last week (Dec 14 – Dec 20, 2026). The latest data is Oct 27, 2026.*

@@ -51,7 +51,11 @@ function snapToColumn() {
 	snapTimer = 0;
 	const grid = elements.grid;
 	if (!state.page?.columns?.length || summaryViewActive()) return;
-	const target = snappedScrollLeft(state.page.columns, grid.scrollLeft, grid.scrollWidth - grid.clientWidth);
+	const maxScroll = grid.scrollWidth - grid.clientWidth;
+	// At the right end the last column is in full view: rounding back to a
+	// column's start would hide it again (End, or → onto the last column).
+	if (grid.scrollLeft >= maxScroll - 1) return;
+	const target = snappedScrollLeft(state.page.columns, grid.scrollLeft, maxScroll);
 	if (Math.abs(target - grid.scrollLeft) >= 1) grid.scrollLeft = target;
 }
 
