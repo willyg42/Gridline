@@ -450,6 +450,9 @@ tags.
 
 ### Fixed
 
+- Removing the last field from a pivot zone moves the keyboard to that field's **Row** or **Column** button in the field list, to put it back, instead of an unnamed empty box. Removing a pivot filter moves it to the next filter, or to **Add filter**.
+- **Run now** keeps the keyboard on its button while the file is written (*Running now*), instead of sending it to the row's **Email…** button.
+- A pivot value saved without a function no longer stops the pivot settings from drawing; it is shown as *Value of …* to be fixed or removed.
 - Restricting a column that a saved scheduled export still sends now says so, with **Take it out**, which removes it and the columns built from it from those schedules' views. A schedule's pivot that uses it is named. Before, the next run still wrote the column.
 - After a whole-column total over a search or filters, the Matching rows tile shows the count it found (*from a whole-column total*) instead of *Not counted*.
 - The File and Views menus open above the Pivot panel and the other side panels, instead of half under them.

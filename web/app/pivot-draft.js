@@ -467,7 +467,10 @@ const percentileNames = { p25: "25th percentile", p75: "75th percentile", p90: "
 
 export function defaultMeasureLabel(measure, columns) {
 	const column = columns.find((candidate) => candidate.key === measure.column)?.label || "Rows";
-	const functionName = { average: "Average", distinct: "Distinct count", ...percentileNames }[measure.function] || measure.function[0].toUpperCase() + measure.function.slice(1);
+	// A saved value with no function (an older or hand-edited workbook) is
+	// still named, so the panel can draw it and let it be fixed.
+	const name = String(measure.function || "value");
+	const functionName = { average: "Average", distinct: "Distinct count", ...percentileNames }[name] || name[0].toUpperCase() + name.slice(1);
 	let base = `${functionName} of ${column}`;
 	if (measure.function === "ratio") base = `${column} per ${columns.find((candidate) => candidate.key === measure.denominator)?.label || measure.denominator || "?"}`;
 	else if (timeRuleNames[measure.timeRule]) base += ` (${timeRuleNames[measure.timeRule]})`;
