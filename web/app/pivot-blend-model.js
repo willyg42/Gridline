@@ -68,7 +68,13 @@ export function matchFields(pivot, columns, otherColumns, otherName) {
 export function otherRequest(request, compare, matches) {
 	const mapped = new Map(matches.map((match) => [match.field, match.other]));
 	const plainColumn = new Map(matches.map((match) => [splitField(match.field).key, splitField(match.other).key]));
-	const carry = (filters) => (filters || []).filter((filter) => plainColumn.has(filter.column)).map((filter) => ({ ...filter, column: plainColumn.get(filter.column) }));
+	// A date spread from months (weeks over a monthly target) keeps the whole
+	// month a range starts in: whole weeks from Nov 3 still need November's
+	// row, dated Nov 1, to share out over the days they cover.
+	const spreadColumns = new Set(matches.filter((match) => match.spread).map((match) => splitField(match.field).key));
+	const monthStart = (value) => (/^\d{4}-\d{2}-\d{2}/.test(String(value ?? "")) ? `${String(value).slice(0, 7)}-01` : value);
+	const widened = (filter) => (spreadColumns.has(filter.column) && ["between", "greater_than", "greater_than_or_equal", "after", "on_or_after"].includes(filter.operator) ? { ...filter, value: monthStart(filter.value) } : filter);
+	const carry = (filters) => (filters || []).filter((filter) => plainColumn.has(filter.column)).map((filter) => ({ ...widened(filter), column: plainColumn.get(filter.column) }));
 	const filters = carry(request.filters);
 	const pivotFilters = carry(request.pivotFilters);
 	return {
@@ -197,13 +203,42 @@ export function blendResults(result, other, matches, depth = (result.rows || [])
 			cells: columns.length ? blendPart(own?.cells || empty, theirs.cells, [...fields, ...columns]) : blendPart(own?.cells || empty, theirs.rows, fields),
 		});
 	}
+	const leaf = whole ? blendPart(result.leaf, other.leaf, [...rows, ...columns]) : namedOnly(result.leaf, other.leaf);
+	// Spread over weeks or days, a total of the other table's Sum or Count is
+	// the sum of what its weeks were given, so it covers the same days: not
+	// the whole months, which can run past the first and last week shown.
+	const spreadKeys = valueKeys(other.leaf).filter(additiveKey);
+	const fromWeeks = spreadOf.size && whole && !result.leaf?.truncated && spreadKeys.length
+		? (part, fields) => {
+			if (!part || fields.some((field) => spreadOf.has(field))) return part;
+			const tuple = (row) => fields.map((name) => textOf(row[name])).join("\u001f");
+			const sums = new Map();
+			for (const row of leaf.rows || []) {
+				const id = tuple(row);
+				const sum = sums.get(id) || new Map();
+				for (const key of spreadKeys) {
+					const value = Number(row[otherKey(key)]);
+					if (row[otherKey(key)] === null || row[otherKey(key)] === undefined || row[otherKey(key)] === "" || !Number.isFinite(value)) continue;
+					sum.set(key, (sum.get(key) || 0) + value);
+				}
+				sums.set(id, sum);
+			}
+			return { ...part, rows: (part.rows || []).map((row) => {
+				const sum = sums.get(tuple(row));
+				if (!sum) return row;
+				const respread = { ...row };
+				for (const key of spreadKeys) respread[otherKey(key)] = sum.has(key) ? sum.get(key) : null;
+				return respread;
+			}) };
+		}
+		: (part) => part;
 	return {
 		...result,
-		leaf: whole ? blendPart(result.leaf, other.leaf, [...rows, ...columns]) : namedOnly(result.leaf, other.leaf),
-		rowTotals: whole ? blendPart(result.rowTotals, other.rowTotals, rows) : namedOnly(result.rowTotals, other.rowTotals),
-		columnTotals: blendPart(result.columnTotals, other.columnTotals, columns),
-		grandTotal: blendPart(result.grandTotal, other.grandTotal, []),
-		...(levelTotals.length ? { levelTotals } : {}),
+		leaf,
+		rowTotals: fromWeeks(whole ? blendPart(result.rowTotals, other.rowTotals, rows) : namedOnly(result.rowTotals, other.rowTotals), rows),
+		columnTotals: fromWeeks(blendPart(result.columnTotals, other.columnTotals, columns), columns),
+		grandTotal: fromWeeks(blendPart(result.grandTotal, other.grandTotal, []), []),
+		...(levelTotals.length ? { levelTotals: levelTotals.map((level) => ({ ...level, rows: fromWeeks(level.rows, rows.slice(0, level.depth)), cells: fromWeeks(level.cells, [...rows.slice(0, level.depth), ...columns]) })) } : {}),
 	};
 }
 

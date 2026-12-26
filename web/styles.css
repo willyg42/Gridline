@@ -156,6 +156,8 @@
   --selection-edge: #174fc9;
   --hero-start: #13213c;
   --hero-end: #1b3158;
+  /* The labels on the dark hero card stay light in every theme. */
+  --hero-muted: #9fb0cc;
   --hero-line: #1e365f;
   --toast-fill: #152138;
   --shadow-soft: #17213a14;
@@ -296,6 +298,8 @@
   --selection-edge: #8ab4f8;
   --hero-start: #13213c;
   --hero-end: #1b3158;
+  /* The labels on the dark hero card stay light in every theme. */
+  --hero-muted: #9fb0cc;
   --hero-line: #1e365f;
   --toast-fill: #2a3954;
   --shadow-soft: #00000040;
@@ -437,6 +441,7 @@
     --selection-edge: #8ab4f8;
     --hero-start: #13213c;
     --hero-end: #1b3158;
+    --hero-muted: #9fb0cc;
     --hero-line: #1e365f;
     --toast-fill: #2a3954;
     --shadow-soft: #00000040;
@@ -506,7 +511,7 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .metric-link { border: 0; background: none; padding: 0; font: inherit; font-size: 11px; font-weight: 700; color: var(--blue-text); cursor: pointer; text-decoration: underline; }
 .metric-link:is(:disabled, [aria-disabled="true"]) { color: var(--text-muted); cursor: default; text-decoration: none; }
 .primary-metric { background: linear-gradient(135deg, var(--hero-start), var(--hero-end)); border-color: var(--hero-line); color: var(--on-accent); }
-.primary-metric > span, .primary-metric small { color: var(--blue-71); }
+.primary-metric > span, .primary-metric small { color: var(--hero-muted); }
 .metrics-toggle { display: none; }
 .source-search { display: grid; gap: var(--space-1); }
 .source-search-status { min-height: 14px; color: var(--muted); font-size: 11px; }
@@ -1027,7 +1032,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-zero-line { stroke: var(--blue-54); stroke-width: 1; }
 /* The thin step from the end of one waterfall bar to the start of the next. */
 .chart-waterfall-connector { stroke: var(--grey-76); stroke-width: 1; stroke-dasharray: 2 2; }
-.chart-axis-label { fill: var(--blue-54); font: 9px "DM Sans", sans-serif; }
+/* Axis labels at 4.5:1 or more in both themes (WCAG 1.4.3). */
+.chart-axis-label { fill: var(--blue-41); font: 9px "DM Sans", sans-serif; }
 .chart-axis-title { fill: var(--blue-41); font: 600 10px "DM Sans", sans-serif; }
 .chart-data-label { fill: var(--blue-35); font: 8px "JetBrains Mono", monospace; pointer-events: none; }
 .chart-target-line { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 3; }

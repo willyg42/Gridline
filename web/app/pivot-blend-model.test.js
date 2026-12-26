@@ -187,6 +187,16 @@ test("a monthly table is shared out over weeks and days by the days of each mont
 	assert.ok(Math.abs(october[otherKey(sum)] - 310 * 7 / 31) < 1e-9);
 	assert.equal(east[otherKey(sum)], undefined, "a region with no target has none");
 	assert.equal(blended.leaf.rows.length, 3, "a month with no week shown is not added as a row");
-	assert.equal(blended.grandTotal.rows[0][otherKey(sum)], 1609, "the grand total is the other table's own");
+	assert.ok(Math.abs(blended.grandTotal.rows[0][otherKey(sum)] - (300 * 3 / 30 + 310 * 4 / 31 + 310 * 7 / 31)) < 1e-9, "the grand total adds up what the weeks were given, so it covers the same days");
+	assert.equal(blended.grandTotal.rows[0][otherKey(average)], undefined, "an average's total is left as it came");
 	assert.ok(blended.leaf.columns.some((column) => column.key === otherKey(sum)));
+});
+
+test("weeks from a mid-month start still read the whole month they start in", () => {
+	const matches = [{ field: "region", other: "region" }, { field: "business_date@week", other: "month@month", spread: "week" }];
+	const request = { source: "S", rows: ["region", "business_date@week"], columns: [], filters: [], pivotFilters: [{ column: "business_date", operator: "between", value: "2025-11-03", valueTo: "2026-10-25", group: "whole-periods", groupLogic: "and" }], measures: [] };
+	const asked = otherRequest(request, { source: "T", measures: [] }, matches);
+	assert.deepEqual(asked.pivotFilters, [{ column: "month", operator: "between", value: "2025-11-01", valueTo: "2026-10-25", group: "whole-periods", groupLogic: "and" }], "November's row, dated Nov 1, is kept to be shared out");
+	const plain = otherRequest(request, { source: "T", measures: [] }, [{ field: "region", other: "region" }, { field: "business_date@month", other: "month@month" }]);
+	assert.equal(plain.pivotFilters[0].value, "2025-11-03", "a month matched to a month is carried as it is");
 });
