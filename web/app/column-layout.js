@@ -162,6 +162,28 @@ export function columnPinnedOffsets(columns, gutter = 52) {
 	return offsets;
 }
 
+// snappedScrollLeft is a sideways scroll position moved to a column's start,
+// as a spreadsheet scrolls past frozen columns a whole column at a time: the
+// column at the frozen edge never shows a slice ("ess date"). The nearest
+// start, or the next one ("up") when a column is being brought into view at
+// the right. Without frozen columns it is unchanged.
+export function snappedScrollLeft(columns, scrollLeft, maxScroll = Infinity, mode = "nearest") {
+	if (!(columns || []).some((column) => column.pinned)) return scrollLeft;
+	let start = 0;
+	for (const column of columns) {
+		if (column.pinned) continue;
+		const width = Number(column.width) || 0;
+		const end = start + width;
+		if (scrollLeft < end) {
+			if (scrollLeft <= start) return start;
+			const snapped = mode === "up" || scrollLeft - start > width / 2 ? end : start;
+			return Number.isFinite(maxScroll) ? Math.min(snapped, Math.max(0, maxScroll)) : snapped;
+		}
+		start = end;
+	}
+	return scrollLeft;
+}
+
 // hiddenRuns finds, for each shown column, the hidden columns just before it in
 // the layout's order, and the hidden columns after the last shown one, so the
 // header can mark where columns were hidden.

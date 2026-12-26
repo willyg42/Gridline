@@ -453,6 +453,7 @@ tags.
 
 ### Fixed
 
+- With frozen columns, the grid scrolls sideways a whole column at a time, so the column beside the frozen ones never shows a slice (*ess date*, *entral*), including when it scrolls to a new calculated column by itself.
 - A pivot's value filter on a value shown as a percentage reads as typed in its summary (*less than -2%*, not *less than -0.02*), and its words match the Value filter list (*at least 100*).
 - The new-sheet column picker names a column restricted on another sheet (*7 of 7 selected · Net sales is restricted on another sheet, so not offered*), so it does not seem to be missing.
 - An exported pivot's Provenance sheet says when a value is a share of a total (*Pay mix: sum of Share of dept as % of row total*), so a reader knows the numbers are row percentages.
