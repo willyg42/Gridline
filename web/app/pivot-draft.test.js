@@ -758,6 +758,7 @@ test("the pivot's info bar names the latest whole month once, and says a range o
 	assert.equal(latestWholeText(["business_date@quarter"], spans), "latest whole quarter Q3 2026");
 	assert.equal(latestWholeText(["business_date@month"], [{ column: "business_date", first: "2025-10-01", last: "2026-09-30" }]), "", "the last month is whole");
 	assert.equal(latestWholeText(["region"], spans), "", "no period field");
+	assert.match(latestWholeText(["business_date@week"], spans), /^latest whole week of [A-Z][a-z]{2} \d+, 2026$/, "a week is not named twice");
 	assert.equal(periodName("2026-09-21", "week"), "week of Sep 21, 2026");
 	const columns = [{ key: "business_date", label: "Business date", type: "date" }, { key: "net_sales", label: "Net sales", type: "currency" }];
 	const base = { rowFields: ["business_date@month"], columnFields: [], pivot: { measures: [{ function: "sum", column: "net_sales" }] } };

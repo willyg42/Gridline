@@ -187,7 +187,10 @@ export function latestWholeText(fields, spans) {
 		const lastDay = String(span.last).slice(0, 10);
 		if (periodBounds(periodStartOf(lastDay, bucket), bucket)?.last === lastDay) return "";
 		const range = wholePeriodRange(span, bucket);
-		return range ? `latest whole ${periodNames[bucket]} ${periodName(periodStartOf(range.last, bucket), bucket)}` : "";
+		if (!range) return "";
+		// A week's name says "week of …" already: "latest whole week of Oct 19, 2026".
+		const name = periodName(periodStartOf(range.last, bucket), bucket);
+		return bucket === "week" ? `latest whole ${name}` : `latest whole ${periodNames[bucket]} ${name}`;
 	}
 	return "";
 }
