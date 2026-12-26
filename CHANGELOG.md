@@ -449,6 +449,10 @@ tags.
 
 ### Fixed
 
+- A chart's horizontal axis title no longer overlaps its footnote (partial periods, rows not shown) on the small card.
+- A cell note's mark is in the cell's upper-right corner, as in other spreadsheets. Formula and typed-value marks moved to the lower-left.
+- A date row field (Month, Week) no longer offers *+ Top 10*, which would cut a trend. The Row ranking section still ranks dates.
+- A schedule's line says it is running while Run now works, instead of "not run yet".
 - The Views menu calls a restricted column "restricted", not hidden.
 - A calculated column's suggested format:
   - money over a worked-out amount of the same kind is a plain number (a compa-ratio such as `=[Pay] / IF([Grade]="A", 30000, 25000)`);

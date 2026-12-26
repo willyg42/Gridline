@@ -708,6 +708,17 @@ test("a step to or from a partial period is dashed, and its point hollow", () =>
 	assert.equal(linePoints(whole, cartesianScale(size, whole))[0].partialPath, undefined);
 });
 
+test("the axis title sits above a footnote, which keeps lines of its own at the foot", () => {
+	const config = { type: "line", showLegend: false, showLabels: false, xTitle: "Month" };
+	const partial = lineData({ config, categories: [{ label: "Sep", path: [] }, { label: "Oct*", path: [], partial: "Oct 2025 is a partial month: the data covers Oct 28 – Oct 31, 2025 only" }], series: [{ label: "Sales", path: [], values: [500, 67] }] });
+	const whole = lineData({ config, categories: [{ label: "Sep", path: [] }, { label: "Oct", path: [] }], series: [{ label: "Sales", path: [], values: [500, 510] }] });
+	const [noted, plain] = [cartesianScale(size, partial), cartesianScale(size, whole)];
+	const room = noted.plot.bottom - plain.plot.bottom;
+	assert.ok(room >= 15, "the plot leaves the footnote its lines");
+	assert.equal(noted.axisTitles[0].y, noted.height - 6 - room, "the title is lifted by as much");
+	assert.equal(plain.axisTitles[0].y, plain.height - 6, "without a footnote it stays at the foot");
+});
+
 test("a chart's summary names the highest, the lowest and the change over time", () => {
 	const month = (value) => [{ dimension: "business_date@month", value }];
 	const money = { format: "currency", decimals: 0 };

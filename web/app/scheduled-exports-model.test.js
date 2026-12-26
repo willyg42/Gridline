@@ -24,6 +24,8 @@ test("a monthly schedule sends its day", () => {
 test("the list says what is next and how the last run went", () => {
 	const fresh = { every: "day", at: "07:00", request: { format: "xlsx" }, next: "2026-12-28T07:00:00" };
 	assert.equal(scheduleDetail(fresh, count, "en-US"), "Every day at 7:00 AM · XLSX · next Mon, Dec 28, 7:00 AM · not run yet");
+	// While Run now is going, the line says so rather than "not run yet".
+	assert.match(scheduleDetail(fresh, count, "en-US", { running: true }), /next Mon, Dec 28, 7:00 AM · running now: reading the table in Snowflake and writing the file$/);
 	const ran = { ...fresh, lastRun: "2026-12-24T07:00:00", lastOutcome: "Written", lastFile: "Pack 2026-12-24 0700.xlsx", lastRows: 1250 };
 	assert.match(scheduleDetail(ran, count, "en-US"), /last run Thu, Dec 24, 7:00 AM: Written, 1,250 rows$/);
 	assert.match(scheduleDetail({ ...ran, lastQueryId: "01b2-c3" }, count, "en-US"), /: Written, 1,250 rows · query 01b2-c3$/, "the query the run read");

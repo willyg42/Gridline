@@ -534,7 +534,7 @@ formulas and says when it stopped there.
 Shift+F2, or **New note…** in a cell's right-click menu, writes a note on the
 active cell, such as "Checked with finance, refund pending". Enter starts a new
 line, and Save or Ctrl+Enter keeps the note. A cell with a note has an amber
-mark in its lower-left corner, and pointing at the cell shows the note. Shift+F2
+mark in its upper-right corner, and pointing at the cell shows the note. Shift+F2
 on that cell, or **Edit note…**, changes it, and **Delete note** removes it.
 Undo and redo cover notes. A note keeps to its row as a typed value does: on a
 table with a verified row key it follows the row through sorts and filters.

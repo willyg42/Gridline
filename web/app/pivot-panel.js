@@ -714,7 +714,9 @@ function renderPivotPanel() {
 					draftChanged();
 				}), menuButton, remove);
 			} else item.append(label, menuButton, remove);
-			if (axis === "rows") item.append(topRowsButton(draft, key));
+			// A Top 10 of months or weeks cuts a trend, so a date row does not
+			// offer one (one already set can still be taken off).
+			if (axis === "rows" && (baseColumn?.type !== "date" || topRowsActive(draft, key))) item.append(topRowsButton(draft, key));
 			container.append(item);
 		});
 	}
