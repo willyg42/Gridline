@@ -40,10 +40,29 @@
 		return wholeColumnCall.test(String(transformed || "").replace(/"(?:[^"]|"")*"/g, '""'));
 	}
 
+	// RANK([Pay], [Department]) reads as "rank pay by department", but a
+	// spreadsheet's second argument is the range ranked in: the same column.
+	// The warehouse refuses it, so the live check says so, with the formula
+	// that ranks within each group.
+	const rankWithAnotherColumn = /\b(RANK(?:\.EQ)?|PERCENTRANK(?:\.INC)?)\s*\(\s*\[([^\]]+)\]\s*,\s*\[([^\]]+)\]/gi;
+
+	function checkRankArguments(source, lookup) {
+		const text = source.replace(/"(?:[^"]|"")*"/g, '""');
+		for (const match of text.matchAll(rankWithAnotherColumn)) {
+			const [, call, ranked, range] = match;
+			const first = lookup.get(ranked.trim().toLocaleLowerCase());
+			const second = lookup.get(range.trim().toLocaleLowerCase());
+			if (!first || !second || first.key === second.key) continue;
+			const name = call.toUpperCase().replace(/\..*$/, "");
+			throw new Error(`${name} ranks a column among its own values. To rank within each ${second.label || range.trim()}, use WITHIN(${name}([${ranked.trim()}]), [${range.trim()}])`);
+		}
+	}
+
 	function compileCalculatedExpression(expression, columns) {
 		const source = String(expression || "").trim();
 		if (!source.startsWith("=")) throw new Error("Calculated-column formulas must start with =");
 		const lookup = columnLookup(columns);
+		checkRankArguments(source, lookup);
 		const references = {};
 		const referenceByKey = new Map();
 		let transformed = "";

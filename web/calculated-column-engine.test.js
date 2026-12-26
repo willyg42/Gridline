@@ -55,3 +55,11 @@ test("a calculated column may look up in a blank sheet's range", () => {
 	assert.equal(evaluateCalculatedExpression(compiled, () => "Casey", sheetRange), 0);
 	assert.equal(evaluateCalculatedExpression(compiled, () => "Blake"), "#REF!", "no sheets to read");
 });
+
+test("the live check refuses RANK by another column and offers WITHIN", () => {
+	const columns = [{ key: "net_sales", label: "Net sales", type: "currency" }, { key: "region", label: "Region", type: "text" }];
+	assert.throws(() => compileCalculatedExpression("=RANK([Net sales],[Region])", columns), /RANK ranks a column among its own values\. To rank within each Region, use WITHIN\(RANK\(\[Net sales\]\), \[Region\]\)/);
+	assert.throws(() => compileCalculatedExpression("=PERCENTRANK.INC([net_sales], [region])", columns), /use WITHIN\(PERCENTRANK\(\[net_sales\]\), \[region\]\)/);
+	assert.doesNotThrow(() => compileCalculatedExpression("=RANK([Net sales],[Net sales])", columns), "the range named as a spreadsheet does");
+	assert.doesNotThrow(() => compileCalculatedExpression('=IF([Region]="RANK([Net sales],[Region])",1,0)', columns), "text is not read");
+});

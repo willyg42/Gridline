@@ -148,7 +148,7 @@ func readWholeColumn(node *Node, groups []string) (WholeColumn, error) {
 		// spreadsheet does; it is the column itself.
 		if len(rest) > 0 && rest[0].Kind == "reference" {
 			if !strings.EqualFold(strings.TrimSpace(rest[0].Value), strings.TrimSpace(first.Value)) {
-				return WholeColumn{}, fmt.Errorf("%s ranks a column among its own values, such as %s", name, example)
+				return WholeColumn{}, fmt.Errorf("%s ranks a column among its own values. To rank within each %s, use WITHIN(%s([%s]), [%s])", name, strings.TrimSpace(rest[0].Value), name, strings.TrimSpace(first.Value), strings.TrimSpace(rest[0].Value))
 			}
 			rest = rest[1:]
 		}
