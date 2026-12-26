@@ -271,7 +271,7 @@ func headlineText(laid *model.SliceExportStream, sheet, filtered string) string 
 		}
 		text.WriteString(model.PlainName(filtered) + "\n")
 	}
-	if laid == nil || (len(laid.Headline) == 0 && laid.Period == "" && len(laid.Kept) == 0) {
+	if laid == nil || (len(laid.Headline) == 0 && laid.Period == "" && len(laid.Kept) == 0 && laid.Highest == nil) {
 		return text.String()
 	}
 	block := func(title string, items []model.ExportHeadline) {
@@ -285,9 +285,8 @@ func headlineText(laid *model.SliceExportStream, sheet, filtered string) string 
 			fmt.Fprintf(&text, "  %s: %s\n", mailLine(headlineName(item.Column)), headlineValue(item))
 		}
 	}
-	if laid.Period != "" {
-		block(laid.Period+", the latest complete period", laid.PeriodHeadline)
-		// The highest first, as a reader asks for it, then the lowest.
+	// The highest first, as a reader asks for it, then the lowest.
+	extremes := func() {
 		for _, extreme := range []struct {
 			name string
 			row  *model.ExportLowest
@@ -299,8 +298,15 @@ func headlineText(laid *model.SliceExportStream, sheet, filtered string) string 
 			if mark := mailLine(extreme.row.Mark); mark != "" {
 				value += " " + mark
 			}
+			for _, also := range extreme.row.Also {
+				value += " · " + mailLine(headlineName(also.Column)) + " " + headlineValue(also)
+			}
 			fmt.Fprintf(&text, "  %s %s: %s, %s %s\n", extreme.name, mailLine(extreme.row.Field), mailLine(extreme.row.Label), mailLine(headlineName(extreme.row.Item.Column)), value)
 		}
+	}
+	if laid.Period != "" {
+		block(laid.Period+", the latest complete period", laid.PeriodHeadline)
+		extremes()
 	}
 	// Named for the periods it covers, so it is not taken for the table's.
 	title := "Grand total"
@@ -316,6 +322,13 @@ func headlineText(laid *model.SliceExportStream, sheet, filtered string) string 
 	}
 	if len(laid.Headline) > 0 {
 		block(title, laid.Headline)
+	}
+	if laid.Period == "" && laid.Highest != nil {
+		if len(laid.Headline) == 0 {
+			// Shares only: no total to head them, so they are named by their field.
+			block("By "+laid.Highest.Field, nil)
+		}
+		extremes()
 	}
 	if len(laid.Kept) > 0 {
 		// The rows a filter keeps are often the point of the report (the

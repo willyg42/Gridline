@@ -65,6 +65,8 @@ test("the toggle clears a selection that has anything in it, otherwise selects a
 test("the summary counts the selection and says what the controls should do", () => {
 	assert.deepEqual(columnsSummary(8, 8), { text: "8 of 8 selected", openDisabled: false, toggleLabel: "Clear all" });
 	assert.deepEqual(columnsSummary(0, 8), { text: "0 of 8 selected", openDisabled: true, toggleLabel: "Select all" });
+	assert.equal(columnsSummary(7, 7, ["Net sales"]).text, "7 of 7 selected · Net sales is restricted on another sheet, so not offered");
+	assert.equal(columnsSummary(6, 6, ["Pay", "Bonus"]).text, "6 of 6 selected · Pay and Bonus are restricted on another sheet, so not offered");
 	assert.equal(columnsSummary(1250, 2000).text, "1,250 of 2,000 selected");
 });
 

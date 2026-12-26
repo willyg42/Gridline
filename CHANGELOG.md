@@ -453,6 +453,14 @@ tags.
 
 ### Fixed
 
+- A pivot's value filter on a value shown as a percentage reads as typed in its summary (*less than -2%*, not *less than -0.02*), and its words match the Value filter list (*at least 100*).
+- The new-sheet column picker names a column restricted on another sheet (*7 of 7 selected · Net sales is restricted on another sheet, so not offered*), so it does not seem to be missing.
+- An exported pivot's Provenance sheet says when a value is a share of a total (*Pay mix: sum of Share of dept as % of row total*), so a reader knows the numbers are row percentages.
+- On a chart with a footnote (partial periods) and a horizontal axis title, the names under the axis sit just below it instead of under the title, and a short chart leaves out every other value label (keeping zero) so they no longer run together.
+- A scheduled email of a one-field pivot without periods (a sheet of restaurants and their share of revenue) names its highest and lowest rows with all their values, not only the grand total of the first value.
+- *Latest data … days ago* counts calendar days, so it no longer moves on a day an hour before midnight after a clock change.
+- Screen readers: the **Chart** button says whether its panel is open; **Top 10** names its field (*Top 10 Region*); a formula suggestion is read as *SUM: Adds numbers…*; **Commands** gives its shortcut; the delete-worksheet dialog reads what will be removed; and Columns, Filter, Pivot and Chart are named without their symbols.
+- In the Pivot panel's field list, a pressed **Row** or **Column** button takes the field away when pressed again, and keeps one name (*Region in rows*) whether pressed or not. **Enter** or **Space** on **File** opens the menu on its first item, as **Views** does.
 - Typing a formula, a bracket, comma or operator no longer lists SUM, AVERAGE, MIN and MAX above the help of the function being typed (*=LOOKUP(*); functions are listed once a letter is typed, and at a bare **=**.
 - A scheduled pivot's email counts its total lines apart (*Written: 86 rows and a total line*), so the number matches the rows the pivot shows.
 - In a pivot, **Home** and **End** go to the first and last cell of the row, and **Ctrl+Home** and **Ctrl+End** to the pivot's first and last cell (with **Shift** to select), instead of leaving the selection where it was.
