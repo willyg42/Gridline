@@ -67,6 +67,9 @@ type PivotExportChart struct {
 	// Secondary measures the values drawn as lines (Lines) on an axis of
 	// their own at the right.
 	Secondary bool `json:"secondary,omitempty"`
+	// LeaveOutOther draws the rows kept without the Other line, as the chart
+	// on screen does when Include Other is cleared.
+	LeaveOutOther bool `json:"leaveOutOther,omitempty"`
 }
 
 // MaximumChartAxisTitle is how many characters an axis title may have.

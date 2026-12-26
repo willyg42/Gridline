@@ -122,6 +122,8 @@ export function exportChart(chart, positions) {
 		...(chart.switched && !lines.length && !["pie", "donut"].includes(chart.type) ? { switched: true } : {}),
 		// Its lines on an axis of their own at the right, as on screen.
 		...(chart.secondaryAxis && lines.length ? { secondary: true } : {}),
+		// Without the Other line, as on screen.
+		...(chart.leaveOutOther ? { leaveOutOther: true } : {}),
 	};
 }
 

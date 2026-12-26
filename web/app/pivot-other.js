@@ -91,7 +91,8 @@ export const otherKey = "\u0000other";
 // withOther is a pivot matrix with Other as a last row, for a chart: a slice
 // or a bar for the rest. It is the matrix itself when there is no Other.
 export function withOther(matrix, pivot, cutShort, count = null) {
-	if (!matrix || cutShort || !otherShown(pivot) || !matrix.rowFields.length) return matrix;
+	// count 0: the rule left nothing out, so there is no Other to add.
+	if (!matrix || cutShort || !otherShown(pivot) || !matrix.rowFields.length || count === 0) return matrix;
 	const top = matrix.rows;
 	const values = otherValues({
 		measures: matrix.measures, keyOf: matrix.aggregateKey, grand: matrix.grandTotal, columnTotals: matrix.columnTotals, columns: matrix.columns,
