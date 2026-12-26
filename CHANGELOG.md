@@ -450,6 +450,8 @@ tags.
 
 ### Fixed
 
+- **Esc** in an empty **Search rows** box goes back to the grid (with text in it, the first **Esc** clears it).
+- In the formula bar, one **Esc** closes the function help and leaves the edit; it takes two only when a list of suggestions is open.
 - The chart settings' *Categories* and *Series* boxes swap when **Switch rows/columns** is ticked, so they name what the chart draws along its axis.
 - A scheduled export that skipped its email because the file had no rows, as the schedule asks, is no longer shown as a problem.
 - After **Schedule**, the name box offers a new name (*Pivot (2)*), so a second schedule is not saved under the first one's name.
