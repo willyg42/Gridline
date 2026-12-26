@@ -776,7 +776,9 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .column-list-details { min-width: 0; }
 .column-list-details strong, .column-list-details span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .column-list-details strong { color: var(--blue-32); font-size: 11px; }
-.column-list-details span { margin-top: var(--space-half); color: var(--text-muted); font: 9px "JetBrains Mono", monospace; text-transform: uppercase; }
+.column-list-details span { margin-top: var(--space-half); color: var(--text-muted); font: 11px "JetBrains Mono", monospace; text-transform: uppercase; }
+/* The table column a field is read from keeps its own spelling. */
+.column-list-details span.column-list-source { text-transform: none; }
 .column-pin-button { min-width: 26px; height: 26px; padding: 0 var(--space-2); font-size: 11px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); }
 .column-pin-button:hover:not(:disabled, [aria-disabled="true"]), .column-pin-button.active { background: var(--blue-soft); color: var(--blue-text); }
 .column-pin-button:is(:disabled, [aria-disabled="true"]) { opacity: .3; cursor: default; }
