@@ -69,6 +69,30 @@ export function scheduleDetail(schedule, formatNumber, locale, { running = false
 	return parts.join(" · ");
 }
 
+// ownerText says who made a schedule and when: "Made by ANA on Dec 1, 2026",
+// or "Made Dec 1, 2026" on demo data, where no one is signed in.
+export function ownerText(schedule, locale) {
+	const moment = new Date(schedule?.created);
+	const day = Number.isNaN(moment.getTime()) ? "" : moment.toLocaleDateString(locale, { month: "short", day: "numeric", year: "numeric" });
+	const who = String(schedule?.createdBy || "").trim();
+	if (who) return day ? `Made by ${who} on ${day}` : `Made by ${who}`;
+	return day ? `Made ${day}` : "";
+}
+
+// runLines are a schedule's kept runs, newest first, one line each: when,
+// how it went, its rows, whether it was a Run now, and whom it emailed.
+export function runLines(schedule, formatNumber, locale) {
+	return (schedule?.runs || []).map((run) => {
+		const parts = [`${whenText(run.at, locale)}: ${run.outcome || "unknown"}`];
+		const rows = `${formatNumber(run.rows || 0)} ${run.rows === 1 ? "row" : "rows"}`;
+		// "cut short at the row limit (5,000 rows)" says it already.
+		if (run.file && !String(run.outcome || "").includes(rows)) parts.push(rows);
+		if (run.runNow) parts.push("Run now");
+		if (run.emailed) parts.push(run.emailed);
+		return parts.join(" · ");
+	});
+}
+
 // emailProblem is why the last run's file was not emailed, or "". A run
 // with no rows that was not emailed because the schedule says so is not a
 // problem: it is told in the detail like any other result.

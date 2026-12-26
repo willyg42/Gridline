@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- Each scheduled export says who made it (*Made by ANA on Dec 1, 2026*, the Snowflake user signed in) and lists its kept runs under **Runs**, each with when, how it went, its rows, a Run now and whom it emailed.
 - `TEXT` pads whole numbers with zeros: `TEXT(5, "00")` is `05` and `"W" & TEXT(ISOWEEKNUM([Business date]), "00")` gives *W05*, in cells, in calculated columns and in Snowflake.
 - `SUMIF`, `COUNTIF` and `AVERAGEIF` in calculated columns, worked out over the whole table in Snowflake: `=[Pay] / SUMIF([Status], "Active", [Pay])`, `=COUNTIF([Pay], ">=50000")`, and with `WITHIN` by group. Criteria are bound, never written into the SQL. A share over a SUMIF is shown as a percentage.
 - **NTILE** in a calculated column puts each row in one of a number of groups of about the same size by its value: `=NTILE([Pay], 4)` for quartiles, `=WITHIN(NTILE([Pay], 10), [Department])` for deciles within each department. It runs in Snowflake, and equal values share a group.
