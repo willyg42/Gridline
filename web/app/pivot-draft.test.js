@@ -792,8 +792,12 @@ test("the pivot's info bar names the latest whole month once, and says a range o
 test("a time comparison with no period to work along says so under Show values as", async () => {
 	const { timeShowAsNote } = await import("./pivot-draft.js");
 	assert.match(timeShowAsNote("percentDiffFromPriorYear", { rows: ["region", "month"], columns: [] }), /Needs a date field grouped by day/);
-	assert.equal(timeShowAsNote("percentDiffFromPriorYear", { rows: ["region", "month@month"], columns: [] }), "");
-	assert.equal(timeShowAsNote("percentDiffFromPriorYear", { rows: ["region"], columns: ["month@quarter"] }), "");
+	// first-time (round 25): which period last year is was said only in the cells' titles.
+	assert.equal(timeShowAsNote("percentDiffFromPriorYear", { rows: ["region", "month@month"], columns: [] }), "Each month is compared with the same month a year before. Where the pivot has no month a year before, the cell shows –.");
+	assert.match(timeShowAsNote("percentDiffFromPriorYear", { rows: ["region"], columns: ["month@quarter"] }), /^Each quarter is compared with the same quarter a year before/);
+	assert.match(timeShowAsNote("priorYear", { rows: ["month@week"], columns: [] }), /^Along weeks, last year is the same week 52 weeks back/);
+	assert.match(timeShowAsNote("priorYear", { rows: ["month@fy4"], columns: [] }), /same fiscal period a year before/);
+	assert.equal(timeShowAsNote("yearToDate", { rows: ["month@month"], columns: [] }), "");
 	assert.match(timeShowAsNote("priorYear", { rows: ["month@day"], columns: [] }), /52 weeks back, or the same date/);
 	assert.equal(timeShowAsNote("runningTotal", { rows: ["month@day"], columns: [] }), "");
 	assert.equal(timeShowAsNote("normal", { rows: ["region"], columns: [] }), "");

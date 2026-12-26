@@ -140,8 +140,8 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 	if len(ticket.Edits) > 0 {
 		lines = append(lines, [2]string{"Typed cells not in the data", fmt.Sprintf("%d (listed on the Edits sheet when the file type has one)", len(ticket.Edits))})
 	}
-	if ticket.RestrictedLeftOut > 0 {
-		lines = append(lines, [2]string{"Restricted columns left out", fmt.Sprintf("%d, restricted in the workbook: the file does not have their values", ticket.RestrictedLeftOut)})
+	if text := restrictedText(ticket); text != "" {
+		lines = append(lines, [2]string{"Restricted columns left out", text + ", restricted in the workbook: the file does not have their values"})
 	}
 	if ticket.NotesLeftOut > 0 {
 		lines = append(lines, [2]string{"Cell notes not in the file", fmt.Sprintf("%d, kept in the workbook (Show all notes lists them)", ticket.NotesLeftOut)})
@@ -372,6 +372,37 @@ func fieldName(labels map[string]string, key string) string {
 		return model.BucketedColumn(model.Column{Label: label}, key, bucket).Label
 	}
 	return label
+}
+
+// restrictedNames name the restricted columns a file leaves out as the grid
+// does, for whoever restricted them; a key the source does not have is not
+// named.
+func restrictedNames(ticket model.ExportTicket) []string {
+	var names []string
+	for _, key := range ticket.RestrictedColumns {
+		if label := ticket.Labels[key]; label != "" {
+			names = append(names, label)
+		}
+	}
+	return names
+}
+
+// restrictedText is how many restricted columns the file leaves out, named
+// where they can be ("2: Pay, Bonus"), or "" with none.
+func restrictedText(ticket model.ExportTicket) string {
+	names := restrictedNames(ticket)
+	count := max(ticket.RestrictedLeftOut, len(names))
+	if count == 0 {
+		return ""
+	}
+	if len(names) == 0 {
+		return fmt.Sprintf("%d", count)
+	}
+	text := strings.Join(names, ", ")
+	if more := count - len(names); more > 0 {
+		text += fmt.Sprintf(" and %d more", more)
+	}
+	return fmt.Sprintf("%d: %s", count, text)
 }
 
 func fieldNames(labels map[string]string, keys []string) []string {

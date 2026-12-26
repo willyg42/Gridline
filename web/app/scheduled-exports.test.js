@@ -64,7 +64,9 @@ test("scheduled exports: the form schedules the view that is showing", async () 
 	assert.equal(sent.export.format, "xlsx");
 	assert.deepEqual(sent.export.filters, [{ column: "region", operator: "equals", value: "West" }], "the view's own filters");
 	assert.equal(sent.export.pageSize, undefined, "no paging travels with an export");
-	assert.equal(elements.scheduledExportsStatus.textContent, "Scheduled West orders. Files are written to the Scheduled exports folder while Gridline is running.");
+	// first-time (round 25): the form starting afresh looked as if nothing was saved.
+	assert.equal(elements.scheduledExportsStatus.textContent, "Scheduled: West orders. Files are written to the Scheduled exports folder while Gridline is running.");
+	assert.equal(elements.scheduleName.value, "Orders - Weekly", "the next one is named for the sheet and how often it runs");
 
 	// A blank form is caught before anything is sent.
 	const posts = server.calls.filter((call) => call.method === "POST").length;

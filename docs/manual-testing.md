@@ -1480,12 +1480,12 @@ the owner and should be run on every release.
 2. Choose it: the pivot keeps the 100 restaurants with the largest Net sales, largest first, with Total of all rows, and the button goes away. Row ranking shows Top/Bottom 100.
 3. With a column field, a ranking already set, or no value, the button is not shown.
 
-## Email only when there are rows
+## Don't send an email when the export has no rows
 
-1. Set up Email settings, then schedule a pivot of Region then Restaurant, Sum of Net sales, with a value filter that keeps nothing, emailed to a test address with **Email only when there are rows** ticked.
-2. Run now: the file is written and the run log says *Not emailed: no rows this time, as asked*. The schedule's line reads *Emails …, only when there are rows*.
+1. Set up Email settings, then schedule a pivot of Region then Restaurant, Sum of Net sales, with a value filter that keeps nothing, emailed to a test address with **Don't send an email when the export has no rows** ticked.
+2. Run now: the file is written and the run log says *Not emailed: no rows this time, as asked*. The schedule's line reads *Emails …, but not when the export has no rows*.
 3. Loosen the filter so it keeps a few restaurants and Run now: the message is sent and lists each kept row named by its region and restaurant (*West · R1186*).
-4. Under **Email…**, untick **Only when there are rows** and Save: the line no longer says so.
+4. Under **Email…**, untick **Don't send an email when the export has no rows** and Save: the line no longer says so.
 
 ## Two schedules asked to delete at once
 
