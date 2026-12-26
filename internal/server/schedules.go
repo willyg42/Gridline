@@ -553,8 +553,11 @@ type scheduleRunRecord struct {
 
 func (store *scheduleStore) finish(id string, at time.Time, duration time.Duration, run scheduleRun) {
 	store.update(id, func(schedule *exportSchedule) {
-		schedule.LastRun, schedule.LastOutcome, schedule.LastFile, schedule.LastRows, schedule.LastQueryID, schedule.LastEmailed = at, run.Outcome, run.File, run.Rows, run.QueryID, run.Emailed
-		record := scheduleRunRecord{At: at, DurationMs: max(duration.Milliseconds(), 0), Outcome: run.Outcome, File: run.File, Rows: run.Rows, QueryID: run.QueryID, Emailed: run.Emailed, RunNow: run.RunNow}
+		// The rows a run is listed with are its data rows, as its email counts
+		// them: a pivot's total lines are not rows of data.
+		rows := dataRowsOf(run)
+		schedule.LastRun, schedule.LastOutcome, schedule.LastFile, schedule.LastRows, schedule.LastQueryID, schedule.LastEmailed = at, run.Outcome, run.File, rows, run.QueryID, run.Emailed
+		record := scheduleRunRecord{At: at, DurationMs: max(duration.Milliseconds(), 0), Outcome: run.Outcome, File: run.File, Rows: rows, QueryID: run.QueryID, Emailed: run.Emailed, RunNow: run.RunNow}
 		schedule.Runs = append([]scheduleRunRecord{record}, schedule.Runs[:min(len(schedule.Runs), maximumScheduleRuns-1)]...)
 		schedule.Waiting, schedule.Checked = "", at
 	})

@@ -454,6 +454,7 @@ tags.
 
 ### Fixed
 
+- A scheduled run is listed with its data rows, as its email counts them, not with the pivot's total lines too (*Written, 86 rows*, not 87).
 - An Excel file's chart along dates (51 weeks, say) plots the latest 50 rows instead of the first 50, so the latest week is on it; and its right-hand percentage axis shows the decimals small changes need (0.3%, not 0% at every tick).
 - Escape on a dropdown in the Pivot panel (or a docked panel) closes the dropdown, not the panel.
 - Escape closes an open File menu wherever focus is.
