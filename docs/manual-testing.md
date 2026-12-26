@@ -1622,7 +1622,18 @@ the owner and should be run on every release.
 4. On a pivot by month of data that ends mid-month, tick *Leave out partial periods*: *Latest data* in the header keeps the last day of the data.
 5. Make a whole-table read: the question's first lines say Continue covers such reads until the tab is closed.
 
+## Week over week in an Excel file
+
+1. Pivot Business date by week with Sum of Net sales, and a second Sum of Net sales shown as *% difference from the previous row* (name it WoW %).
+2. Schedule it as Excel and Run now: WoW % in the file is each week against the one before (blank in the first week and the grand total), with F or U, matching the screen.
+3. Schedule it as CSV: the column is the values, headed *(values, not % difference from the previous row)*.
 ## Shares within a group add up in a pivot
 
 1. On the demo add *Share* = `[Net sales] / WITHIN(SUM([Net sales]), [Region])` and *Band* = `IF([Net sales] < 25000, "Band 1", IF([Net sales] < 35000, "Band 2", "Band 3"))`.
 2. Pivot Region by Band with Sum of Share: each band is a part of its region, and each region's bands add up to 100%.
+
+## Cancelling a pivot keeps the one you had
+
+1. Build a pivot by Region, then change it to Business date by day and Restaurant and Update; press Esc while it builds.
+2. The Region pivot is back, with its values, and the toast says the rows you had stay.
+3. On a pivot sheet that follows its data sheet's search, change the search on the data sheet and go back: a toast says the rows changed and the pivot is being updated, as agreed for this tab.
