@@ -447,6 +447,7 @@ tags.
 
 ### Fixed
 
+- On the demo data, a pivot's Sum of a share column (*[Net sales] / WITHIN(SUM([Net sales]), [Region])*) adds up its tiny shares instead of rounding them to a whole number (0%, 0%, 100% by band, with totals of 100%, 200%, 300%).
 - Two pivot values with the same default name are numbered (*Sum of Net sales2*), on screen and in files.
 - A second schedule cannot take an existing schedule's name, so Schedule clicked twice makes one.
 - An unavailable toolbar button's tooltip keeps its own name above the reason, so each still says what it does.

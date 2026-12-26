@@ -1,6 +1,7 @@
 package demo
 
 import (
+	"context"
 	"errors"
 	"math"
 	"sort"
@@ -105,5 +106,39 @@ func TestWholeColumnFunctionsInTheDemoSayWhatTheyCannotRead(t *testing.T) {
 	}
 	if _, err := tableFor([]model.CalculatedColumnSpec{{Key: "x", Name: "X", Expression: "=RANK([Transactions] + 1)", Type: "number"}}); err == nil {
 		t.Fatal("RANK reads a column")
+	}
+}
+
+// TestSharesOfAGroupAddUpInAPivot sums a share of each region's total by
+// region: tiny shares (written with an exponent) are not rounded away.
+func TestSharesOfAGroupAddUpInAPivot(t *testing.T) {
+	specs := []model.CalculatedColumnSpec{
+		{Key: "__calculated__share", Name: "Share", Expression: "=[Net sales] / WITHIN(SUM([Net sales]), [Region])", Type: "percent"},
+		{Key: "__calculated__band", Name: "Band", Expression: `=IF([Net sales] < 25000, "Band 1", IF([Net sales] < 35000, "Band 2", "Band 3"))`, Type: "text"},
+	}
+	sum := model.AggregateMeasure{Function: "sum", Column: "__calculated__share"}
+	result, err := Provider{}.Aggregate(context.Background(), model.AggregateSpec{CalculatedColumns: specs, Dimensions: []string{"region", "__calculated__band"}, Limit: 100, Measures: []model.AggregateMeasure{sum}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Each region by band: parts of the region (a band's share of pay), adding up to it.
+	byRegion := map[string]float64{}
+	for _, row := range result.Rows {
+		share, ok := row[model.AggregateColumnKey(sum)].(float64)
+		if !ok || share <= 0 || share >= 1 {
+			t.Fatalf("a band's share of its region is a part of it: %v %v = %v", row["region"], row["__calculated__band"], row[model.AggregateColumnKey(sum)])
+		}
+		byRegion[row["region"].(string)] += share
+	}
+	if len(byRegion) == 0 {
+		t.Fatal("no regions")
+	}
+	for region, total := range byRegion {
+		if math.Abs(total-1) > 1e-6 {
+			t.Fatalf("%s's shares add up to %v, not the whole region", region, total)
+		}
+	}
+	if places := decimalPlaces("1.5e-09"); places <= 6 {
+		t.Fatalf("a number with an exponent has no usual scale: %d", places)
 	}
 }
