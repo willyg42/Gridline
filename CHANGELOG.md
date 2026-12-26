@@ -457,6 +457,7 @@ tags.
 
 ### Fixed
 
+- File › Pin every table to now on demo data says demo data has no history to pin, instead of asking to choose a table that is already open.
 - A file's Provenance counts the restricted columns it leaves out, and a pivot's *Source columns* include the columns its filters read (Region for a West-only pivot).
 - Saving a calculated column that reads a restricted column asks first: the first Save says which restricted column it shows values from and becomes **Save anyway**; editing the formula asks again.
 - Screen readers hear "+ Add value" add its value ("Sum of Net sales2 added to values"), and the pivot's status lines name keys as well as the mouse: "choose Update", "double-click a value, or press Enter on it".

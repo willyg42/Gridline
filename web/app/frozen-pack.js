@@ -28,8 +28,14 @@ function readAgain() {
 // freezeWorkbook pins every table to now and reads the one on screen again.
 export function freezeWorkbook() {
 	const table = activeConnectedTable();
-	if (!table?.source || (!primaryLabel() && !table.connection)) {
-		showToast("Connect to Snowflake and choose a table first. Demo data cannot be pinned.");
+	// A table open on demo data has no history to read at a time: say that,
+	// not "choose a table", which is already done.
+	if (!table?.source) {
+		showToast("Choose a table first, then pin it to now.");
+		return;
+	}
+	if (!primaryLabel() && !table.connection) {
+		showToast("Demo data cannot be pinned: it has no history to read at a time. Connect to Snowflake to pin a table to now.");
 		return;
 	}
 	saveWorksheetTable();
