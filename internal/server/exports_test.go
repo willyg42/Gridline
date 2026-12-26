@@ -632,6 +632,35 @@ func TestAnExcelPivotDrawsItsChartBesideIt(t *testing.T) {
 	}
 }
 
+func TestASwitchedChartDrawsALineForEachRowOverTheColumns(t *testing.T) {
+	stream := &model.SliceExportStream{
+		Header: []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Sep 2026", Type: "currency"}, {Header: "Oct 2026", Type: "currency"}, {Header: "Total", Type: "currency"}},
+		Rows:   [][]any{{"West", 1.5, 2.0, 3.5}, {"East", 2.5, 3.0, 5.5}, {totalCell{"Grand total"}, totalCell{4.0}, totalCell{5.0}, totalCell{9.0}}},
+		Chart:  &model.ExportChart{Type: "line", Switched: true, Series: []model.ExportChartSeries{{Name: "Sep 2026", Column: 1}, {Name: "Oct 2026", Column: 2}}},
+	}
+	recorder := httptest.NewRecorder()
+	format := exportFormats["xlsx"]
+	format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
+		return newXLSXSinkWithRecord(w, "Pivot", columns, nil, false)
+	}
+	if _, _, err := writeExport(context.Background(), recorder, stream, format, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	chart := sheetsOf(t, recorder.Body.Bytes())["xl/charts/chart1.xml"]
+	// Two series, West and East (not the Grand total), each over the months.
+	if strings.Count(chart, "<c:ser>") != 2 || !strings.Contains(chart, "<c:tx><c:v>West</c:v></c:tx>") || !strings.Contains(chart, "<c:tx><c:v>East</c:v></c:tx>") {
+		t.Fatalf("a series per region:\n%s", chart)
+	}
+	for _, want := range []string{`<c:pt idx="0"><c:v>Sep 2026</c:v></c:pt><c:pt idx="1"><c:v>Oct 2026</c:v></c:pt>`, `<c:pt idx="1"><c:v>3</c:v></c:pt>`, `<c:legend>`} {
+		if !strings.Contains(chart, want) {
+			t.Errorf("the chart holds %s:\n%s", want, chart)
+		}
+	}
+	if strings.Contains(chart, "Grand total") || strings.Contains(chart, "<c:v>3.5</c:v>") {
+		t.Errorf("neither the grand total nor the row totals are drawn:\n%s", chart)
+	}
+}
+
 func TestAComboChartIsDrawnAsBarsAndLinesOnOneAxis(t *testing.T) {
 	target := 3.0
 	stream := &model.SliceExportStream{

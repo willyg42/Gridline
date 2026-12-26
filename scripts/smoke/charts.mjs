@@ -419,6 +419,50 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("switches rows and columns in the Excel file's chart too", async () => {
+		await page.eval(`(async () => {
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
+			${pivotUi.field("Region", "Row")};
+			const date = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
+			const bucket = date.querySelector('select'); bucket.value = 'month'; fire(bucket, 'change');
+			[...date.querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Total')", "a Region by month pivot");
+		await page.eval("$('chartButton').click(); true");
+		await page.until("$('chartDialog').open", "the chart dialog");
+		await page.eval("$('chartType').value = 'line'; fire($('chartType'), 'change'); $('chartSwitch').checked = true; fire($('chartSwitch'), 'change'); $('chartTitle').value = 'Switched'; $('chartForm').requestSubmit(); true");
+		await page.until("!$('chartDialog').open", "the chart to be saved");
+		await page.eval("window.__exportLink = null; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.href.includes('/api/v1/exports/')) { window.__exportLink = this.href; return; } return click.call(this); }; true");
+		await page.until("!isOff(document.querySelector('[data-export-format]'))", "the export items to be ready", 10000);
+		await page.eval("fileMenu('[data-export-format=\"xlsx\"]')");
+		const link = await page.until("window.__exportLink", "the Excel download link", 60000);
+		// The chart part, read from the archive's central directory and inflated.
+		const chart = await page.eval(`fetch(${JSON.stringify(link)}).then((r) => r.arrayBuffer()).then(async (buffer) => {
+			const bytes = new Uint8Array(buffer), view = new DataView(buffer);
+			let end = bytes.length - 22; while (view.getUint32(end, true) !== 0x06054b50) end--;
+			let at = view.getUint32(end + 16, true);
+			for (let entry = 0; entry < view.getUint16(end + 10, true); entry++) {
+				const method = view.getUint16(at + 10, true), size = view.getUint32(at + 20, true), nameLength = view.getUint16(at + 28, true);
+				const extra = view.getUint16(at + 30, true), comment = view.getUint16(at + 32, true), local = view.getUint32(at + 42, true);
+				const name = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength));
+				if (name === 'xl/charts/chart1.xml') {
+					const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+					const data = bytes.subarray(start, start + size);
+					if (method === 0) return new TextDecoder().decode(data);
+					return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+				}
+				at += 46 + nameLength + extra + comment;
+			}
+			return '';
+		})`);
+		const series = [...chart.matchAll(/<c:ser>.*?<c:tx><c:v>([^<]*)<\/c:v>/g)].map((match) => match[1]);
+		assert(series.includes("Central") && series.includes("West") && series.length === 6, `a line for each region: ${JSON.stringify(series)}`);
+		assert(/<c:cat><c:strLit>.*?<c:v>[A-Z][a-z]{2} 20\d\d<\/c:v>/.test(chart), "the months run along the axis");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("draws a year of days as a line, named by every value it plots", async () => {
 		await page.eval(`(async () => {
 			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();

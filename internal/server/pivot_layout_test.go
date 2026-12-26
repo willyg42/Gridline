@@ -280,8 +280,30 @@ func TestAChartShownWithThePivotIsPlannedFromItsColumns(t *testing.T) {
 			t.Errorf("series %d: %+v (%s)", index, got, laid.Header[got.Column].Header)
 		}
 	}
+	// Switched, as on screen: the months along the axis, a line per region.
+	ticket.PivotOptions.Chart = &model.PivotExportChart{Type: "line", Value: 1, Switched: true}
+	if switched := buildLayout(ticket, leaf, level, 2).Chart; switched == nil || !switched.Switched || len(switched.Series) != 2 {
+		t.Errorf("a switched chart keeps every month as an axis label: %+v", switched)
+	}
+	// A year of months is more columns than a chart has series: all are kept.
+	var year [][]any
+	for month := 1; month <= 13; month++ {
+		year = append(year, []any{"West", fmt.Sprintf("%04d-%02d-01", 2025+(month-1)/12, (month-1)%12+1), float64(month), 1.0})
+	}
+	wide := &pivotLines{columns: leaf.columns, lines: year}
+	if long := buildLayout(ticket, wide, func(rows int, columns bool) *pivotLines {
+		if rows == 1 && columns {
+			return wide
+		}
+		return nil
+	}, 2).Chart; long == nil || len(long.Series) != 13 {
+		t.Errorf("a switched chart of 13 months keeps them all: %+v", long)
+	}
+	if notes := chartNotes(ticket, buildLayout(ticket, leaf, level, 2)); len(notes) != 1 || !strings.Contains(notes[0][1], "Line chart of Target across Jan 2026 and Feb 2026, a series for each Region") || !strings.Contains(notes[0][1], "switched as on screen") {
+		t.Errorf("the record says the chart is switched: %v", notes)
+	}
 	// A pie has a slice per row: the row totals of the value.
-	ticket.PivotOptions.Chart = &model.PivotExportChart{Type: "pie", Value: 0}
+	ticket.PivotOptions.Chart = &model.PivotExportChart{Type: "pie", Value: 0, Switched: true}
 	laid = buildLayout(ticket, leaf, level, 2)
 	if laid.Chart == nil || len(laid.Chart.Series) != 1 || laid.Header[laid.Chart.Series[0].Column].Header != "Total · Sales" || laid.Chart.Series[0].Name != "Sales" {
 		t.Errorf("a pie of the row totals: %+v", laid.Chart)
@@ -931,10 +953,10 @@ func TestFilteredTextNamesTheSearchAndFiltersOfTheMessage(t *testing.T) {
 
 func TestTheMessageSaysAnExcelFileHasAChart(t *testing.T) {
 	charted := sheetHeadline{laid: &model.SliceExportStream{Chart: &model.ExportChart{}}}
-	if got := chartNote([]sheetHeadline{charted}, "Weekly revenue.xlsx"); got != " It has a chart of the pivot on a sheet of its own." {
+	if got := chartNote([]sheetHeadline{charted}, "Weekly revenue.xlsx"); got != " It has a chart beside the pivot." {
 		t.Fatalf("one chart: %q", got)
 	}
-	if got := chartNote([]sheetHeadline{charted, charted}, "Pack.xlsx"); got != " It has 2 charts, each on a sheet of its own." {
+	if got := chartNote([]sheetHeadline{charted, charted}, "Pack.xlsx"); got != " It has 2 charts, each beside its pivot." {
 		t.Fatalf("a pack: %q", got)
 	}
 	if got := chartNote([]sheetHeadline{charted}, "Weekly revenue.csv"); got != "" {

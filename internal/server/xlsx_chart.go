@@ -352,8 +352,14 @@ func (sink *xlsxSink) chartXML() string {
 	if chart.Sorted && !chart.Grouped {
 		rows.axis = sortedAxis(rows, chart)
 	}
+	if chart.Switched && !chart.Grouped {
+		// A series for each row (a region), over the columns (the months).
+		for at := range rows.labels[:min(len(rows.labels), maximumChartSeries)] {
+			sink.writeSwitchedSeries(&out, at, asLines, rows)
+		}
+	}
 	for index, series := range chart.Series {
-		if chart.Grouped {
+		if chart.Grouped || chart.Switched {
 			break
 		}
 		// A line chart's other values are lines like its own.
@@ -408,11 +414,42 @@ func (sink *xlsxSink) chartXML() string {
 		out.WriteString(`<c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="` + valueAt + `"/><c:majorGridlines/>` + axisTitleXML(chart.YTitle) + sink.valueAxisFormat() + `<c:tickLblPos val="nextTo"/><c:crossAx val="1"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>`)
 	}
 	out.WriteString(`</c:plotArea>`)
-	if pie || len(chart.Series) > 1 || len(sink.chartRows.blocks) > 1 || chart.Target != nil {
+	if pie || len(chart.Series) > 1 || len(sink.chartRows.blocks) > 1 || chart.Target != nil || (chart.Switched && len(sink.chartRows.labels) > 1) {
 		out.WriteString(`<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>`)
 	}
 	out.WriteString(`<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`)
 	return out.String()
+}
+
+// writeSwitchedSeries writes row `at` as a series: named for its label, its
+// values those of the chart's columns, whose names run along the axis. They
+// are written with the chart, as the columns need not be side by side.
+func (sink *xlsxSink) writeSwitchedSeries(out *strings.Builder, at int, line bool, rows xlsxChartRows) {
+	series := sink.chart.Series
+	fmt.Fprintf(out, `<c:ser><c:idx val="%d"/><c:order val="%d"/><c:tx><c:v>%s</c:v></c:tx>`, at, at, xmlText(csvValue(rows.labels[at])))
+	if line {
+		out.WriteString(`<c:marker><c:symbol val="none"/></c:marker>`)
+	}
+	out.WriteString(`<c:cat><c:strLit>`)
+	fmt.Fprintf(out, `<c:ptCount val="%d"/>`, len(series))
+	for point, column := range series {
+		fmt.Fprintf(out, `<c:pt idx="%d"><c:v>%s</c:v></c:pt>`, point, xmlText(column.Name))
+	}
+	out.WriteString(`</c:strLit></c:cat><c:val><c:numLit><c:formatCode>General</c:formatCode>`)
+	fmt.Fprintf(out, `<c:ptCount val="%d"/>`, len(series))
+	for point, value := range rows.values[at] {
+		if total, isTotal := value.(totalCell); isTotal {
+			value = total.value
+		}
+		if number, isNumber := numericValue(value); isNumber {
+			fmt.Fprintf(out, `<c:pt idx="%d"><c:v>%s</c:v></c:pt>`, point, numberText(value, number, 'g'))
+		}
+	}
+	out.WriteString(`</c:numLit></c:val>`)
+	if line {
+		out.WriteString(`<c:smooth val="0"/>`)
+	}
+	out.WriteString(`</c:ser>`)
 }
 
 // writeLiteralSeries writes a series' labels and values with the chart, over

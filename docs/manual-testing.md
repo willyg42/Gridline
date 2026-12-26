@@ -796,7 +796,7 @@ happen. Anything else is a finding.
   across gives the same two blocks; Region then Month as rows names the run
   alone; Region by month across adds "Highest Region: …" and then "Lowest
   Region: …" under the latest month; with a chart card, the line naming the
-  attached Excel file adds "It has a chart of the pivot on a sheet of its own." A bar chart card sorted largest first is largest first in the file,
+  attached Excel file adds "It has a chart beside the pivot." A bar chart card sorted largest first is largest first in the file,
   and Provenance says its values are copied. `Jo Smith <rvp@example.com>` arrives with "Jo Smith" on the To line.
   Typing `dm south@example.com` in **Email to** names it whole as not an
   address. In **Email…**, Tab to Save and press Escape: the edit ends and the
@@ -1789,3 +1789,9 @@ the owner and should be run on every release.
 1. On the demo, click Pivot (a Pivot sheet is added), put Region in rows and Transactions in values, then Update and Continue.
 2. On Worksheet 1, search R4444. Go back to Pivot: it says the rows changed on the data sheet, with an Update button. Query history still lists one pivot run.
 3. Update: the pivot is built over the search.
+
+## A switched chart is switched in the Excel file too
+
+1. On the demo, build a pivot of Region in rows, Business date (month) in columns and Sum of Net sales, and add a Line chart with **Switch rows/columns** ticked.
+2. Schedule it as Excel: the form no longer says rows and columns are switched only on screen. Run now.
+3. Open the file: the chart has a line for each region with the months along the axis, and Provenance says *rows and columns switched as on screen*.

@@ -152,8 +152,8 @@ test("only parts scheduled from the sheet showing that changed since are flagged
 
 test("the schedule form says whether the file has the pivot's chart", () => {
 	const bar = { type: "bar", title: "Sum of Net sales by Region" };
-	assert.equal(chartFileNote({ format: "xlsx", chart: bar, drawn: true }), "Its bar chart, Sum of Net sales by Region, is drawn on a sheet of its own.");
-	assert.equal(chartFileNote({ format: "xlsx", chart: { type: "line", title: "" }, drawn: true }), "Its line chart is drawn on a sheet of its own.");
+	assert.equal(chartFileNote({ format: "xlsx", chart: bar, drawn: true }), "Its bar chart, Sum of Net sales by Region, is drawn beside the pivot in the file.");
+	assert.equal(chartFileNote({ format: "xlsx", chart: { type: "line", title: "" }, drawn: true }), "Its line chart is drawn beside the pivot in the file.");
 	assert.equal(chartFileNote({ format: "csv", chart: bar, drawn: true }), "Its bar chart is drawn only in an Excel file.");
 	assert.equal(chartFileNote({ format: "xlsx", chart: { type: "scatter", title: "x" }, drawn: false }), "Its scatter chart is not drawn in the file; bar, line, pie and donut charts are.");
 	assert.equal(chartFileNote({ format: "csv", chart: { type: "kpi" }, drawn: false }), "", "a CSV file says nothing about a chart it could never hold");
@@ -198,9 +198,10 @@ test("a second schedule cannot take an existing one's name", () => {
 	assert.equal(nameTaken("", existing), "", "an empty name is left to the form's own check");
 });
 
-test("a file's chart says it does not switch rows and columns", async () => {
+test("a file's chart switches rows and columns as on screen, except a combo chart", async () => {
 	const { chartFileNote } = await import("./scheduled-exports-model.js");
-	assert.match(chartFileNote({ format: "xlsx", chart: { type: "bar", switched: true }, drawn: true }), /rows and columns are switched only on screen/);
+	assert.doesNotMatch(chartFileNote({ format: "xlsx", chart: { type: "line", switched: true }, drawn: true }), /switched/);
+	assert.match(chartFileNote({ format: "xlsx", chart: { type: "bar", switched: true, lineMeasures: [1] }, drawn: true }), /rows and columns are switched only on screen/);
 	assert.doesNotMatch(chartFileNote({ format: "xlsx", chart: { type: "bar" }, drawn: true }), /switched/);
 });
 

@@ -450,6 +450,9 @@ tags.
 
 ### Fixed
 
+- An Excel file's chart now follows **Switch rows/columns**: a pivot of Region by month emails a line for each region across the months, as on screen, and the file's Provenance sheet says the chart is switched.
+- The schedule form and the email no longer say a pivot's chart is on a sheet of its own: it is drawn beside the pivot.
+- The Pivot panel no longer says *Changes not applied yet* (with Discard changes) after a successful Update.
 - A new chart of a pivot with dates across its columns (Region by Month) draws the dates along the axis, rows and columns switched, so every month shows. Before, it showed only the latest 8 as series. An older chart that still cuts them says to switch rows and columns.
 - With automatic updates off (a very large table), a pivot sheet no longer rebuilds by itself after a search or filter change on its data sheet. It says the rows changed and waits for **Update**.
 - A chart's horizontal axis title no longer overlaps its footnote (partial periods, rows not shown) on the small card.

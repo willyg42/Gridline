@@ -118,6 +118,8 @@ export function exportChart(chart, positions) {
 		...(lines.length ? { lines } : {}),
 		...(Number.isFinite(chart.target) ? { target: chart.target } : {}),
 		...(chart.sorted ? { sorted: true } : {}),
+		// Rows and columns switched, as on screen; a pie has no axis to switch.
+		...(chart.switched && !lines.length && !["pie", "donut"].includes(chart.type) ? { switched: true } : {}),
 	};
 }
 

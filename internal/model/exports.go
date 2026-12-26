@@ -158,6 +158,9 @@ type ExportChart struct {
 	Area bool
 	// XTitle and YTitle title the category and value axes.
 	XTitle, YTitle string
+	// Switched draws a series for each row, over Series' names along the
+	// axis: rows and columns switched, as on screen.
+	Switched bool
 }
 
 // ExportChartSeries is one series of a chart: its name and its column, and

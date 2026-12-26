@@ -168,9 +168,9 @@ func chartNote(headlines []sheetHeadline, file string) string {
 	case 0:
 		return ""
 	case 1:
-		return " It has a chart of the pivot on a sheet of its own."
+		return " It has a chart beside the pivot."
 	}
-	return fmt.Sprintf(" It has %d charts, each on a sheet of its own.", charts)
+	return fmt.Sprintf(" It has %d charts, each beside its pivot.", charts)
 }
 
 // filteredText is the search and filters an export reads with, as one line

@@ -61,6 +61,9 @@ type PivotExportChart struct {
 	// XTitle and YTitle title the category and value axes; empty means none.
 	XTitle string `json:"xTitle,omitempty"`
 	YTitle string `json:"yTitle,omitempty"`
+	// Switched draws the column labels (the months) along the axis and a
+	// series for each row (each region), as Switch rows/columns does on screen.
+	Switched bool `json:"switched,omitempty"`
 }
 
 // MaximumChartAxisTitle is how many characters an axis title may have.
