@@ -1746,6 +1746,12 @@ the owner and should be run on every release.
 1. Pivot by Region with Sum of Net sales, then press **+ Add value**: it adds *Sum of Net sales2*, not Sum of Transactions.
 2. On a new pivot showing Count of rows, **+ Add value** adds the Sum of the first amount.
 
+## Refresh cost, pivot counts, heading menu, name box
+
+1. Choose *Every 5 min* on the demo (auto-suspend 5 min): the note says it keeps the warehouse from suspending, about 1.00 credits an hour. Set it back to Manual.
+2. Pivot Region by Status: the footer and Query history both say 18 pivot cells.
+3. Right-click the Region heading: *Sort A to Z*, *Sort Z to A* and *Pivot settings…*. Z to A puts West first.
+4. Select column G: the name box reads G1:G250 in the interface font.
 ## NTILE, compa-ratio format, restricted in Views
 
 1. Add a calculated column `=WITHIN(NTILE([Net sales], 4), [Region])`: it is accepted, runs after the cost check, and shows 1 to 4.
@@ -1764,3 +1770,7 @@ the owner and should be run on every release.
 2. Insert a line chart with the horizontal axis title "Month". On the small card the title sits above the partial-month footnote.
 3. Add a note to a cell: its amber mark is in the upper-right corner.
 4. Run now on a small schedule: until it finishes, its line says "running now".
+## Wheel past the loaded rows
+
+1. On the demo, type E999999990 in the name box and press Enter.
+2. Turn the wheel down: the next rows load (1,000,000,001 onward) without a key press first.

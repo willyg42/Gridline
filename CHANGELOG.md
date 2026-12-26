@@ -453,6 +453,13 @@ tags.
 - A cell note's mark is in the cell's upper-right corner, as in other spreadsheets. Formula and typed-value marks moved to the lower-left.
 - A date row field (Month, Week) no longer offers *+ Top 10*, which would cut a trend. The Row ranking section still ranks dates.
 - A schedule's line says it is running while Run now works, instead of "not run yet".
+- The mouse wheel at the bottom (or top) of the loaded rows loads the next (or previous) page. Before, after a jump near the end of a table, the wheel did nothing until a key was pressed.
+- The auto-refresh estimate counts what the warehouse is billed for:
+  - an interval shorter than its auto-suspend keeps it running all hour (about 1 credit an hour on an X-Small);
+  - a longer interval pays at least a minute, plus the idle time, each time it wakes.
+- Query history counts a pivot's cells as the footer does (the cells drawn), so the two agree.
+- Right-clicking a pivot's row heading offers *Sort A to Z* and *Sort Z to A*, and a total's heading offers sorting by that value, as clicking them does.
+- The name box uses the interface font, so G1:G250 no longer reads like 61:6250.
 - The Views menu calls a restricted column "restricted", not hidden.
 - A calculated column's suggested format:
   - money over a worked-out amount of the same kind is a plain number (a compa-ratio such as `=[Pay] / IF([Grade]="A", 30000, 25000)`);

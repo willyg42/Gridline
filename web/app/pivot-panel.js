@@ -9,6 +9,7 @@ import { elements } from "./elements.js";
 import { dockPanel, openDocked, undockPanel } from "./docked-panels.js";
 import { announce } from "./announce.js";
 import { recordFailure, recordQuestion, recordRun } from "./run-history.js";
+import { drawnPivotCells } from "./page-render.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { editHistoryLimit, pushAction } from "./edit-history.js";
@@ -1164,8 +1165,9 @@ export async function loadPivot() {
 		state.pivotResult = result;
 		state.pivotCollapsed = new Set();
 		actions.render();
-		// The pivot's time is its queries that ran: cells, row, column and grand totals.
-		recordRun("pivot", result.leaf, { rows: result.leaf?.rows?.length, elapsedMs: pivotTiming(result).ms ?? undefined });
+		// The pivot's time is its queries that ran: cells, row, column and grand
+		// totals. Its size is the cells drawn, as the footer counts them.
+		recordRun("pivot", result.leaf, { rows: drawnPivotCells(elements.body) || result.leaf?.rows?.length, elapsedMs: pivotTiming(result).ms ?? undefined });
 		if (result.comparedRead) recordQuestion({ question: `Compare with ${result.comparedRead.name}`, ...result.comparedRead });
 		announce(`Pivot ready: ${elements.visibleRows.textContent}`);
 	} catch (error) {
