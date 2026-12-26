@@ -450,6 +450,7 @@ tags.
 
 ### Fixed
 
+- After a whole-column total over a search or filters, the Matching rows tile shows the count it found (*from a whole-column total*) instead of *Not counted*.
 - A screen reader no longer hears the query timer every second: only the status label (*Building pivot table in Snowflake…*) is a live region; the seconds and Cancel are left out of it.
 - A selected cell with a conditional fill keeps its fill under a blue tint, so its text stays readable in the dark theme (it was dark red on navy).
 - *Remove pivot* and the other pivot bar buttons meet text contrast in the dark theme.
