@@ -1757,3 +1757,8 @@ the owner and should be run on every release.
 2. Open Connect to Snowflake: the sign-in hint, the private key wording, *Counting all rows*, and the line about passwords not remembered all show.
 3. Open Schedule: *Runs only while Gridline is running.* shows under the time.
 4. In Email settings, send a test to a server that refuses it, then Save: the message says the last test failed and emails may not arrive.
+
+## Wheel past the loaded rows
+
+1. On the demo, type E999999990 in the name box and press Enter.
+2. Turn the wheel down: the next rows load (1,000,000,001 onward) without a key press first.

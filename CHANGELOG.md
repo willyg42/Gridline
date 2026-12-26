@@ -449,6 +449,7 @@ tags.
 
 ### Fixed
 
+- The mouse wheel at the bottom (or top) of the loaded rows loads the next (or previous) page. Before, after a jump near the end of a table, the wheel did nothing until a key was pressed.
 - The Views menu calls a restricted column "restricted", not hidden.
 - A calculated column's suggested format:
   - money over a worked-out amount of the same kind is a plain number (a compa-ratio such as `=[Pay] / IF([Grade]="A", 30000, 25000)`);
