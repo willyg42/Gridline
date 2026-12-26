@@ -11,6 +11,7 @@ import { formulaCellKey, getCellValue, overlayForCell } from "./cell-values.js";
 import { commitEditAction, overlayFromInput } from "./cell-edits.js";
 import { refuseSeparateCells, renderSelection, renderSelectionSummary, selectionBounds } from "./grid-selection.js";
 import { refuseEdit } from "./protection.js";
+import { setLiveText } from "./live-text.js";
 
 function seriesForFill(sourceBounds, direction, row, column, cache) {
 	const cacheKey = direction === "up" || direction === "down" ? `column:${column}` : `row:${row}`;
@@ -116,7 +117,7 @@ export function renderFillPreview(plan) {
 		if (row >= plan.fillBounds.startRow && row <= plan.fillBounds.endRow && column >= plan.fillBounds.startColumn && column <= plan.fillBounds.endColumn) cell.classList.add("fill-preview");
 	});
 	const cells = (plan.fillBounds.endRow - plan.fillBounds.startRow + 1) * (plan.fillBounds.endColumn - plan.fillBounds.startColumn + 1);
-	elements.selectionSummary.textContent = `Fill ${currentRangeReference(plan.selectionBounds)}  ·  ${number.format(cells)} new cells`;
+	setLiveText(elements.selectionSummary, `Fill ${currentRangeReference(plan.selectionBounds)}  ·  ${number.format(cells)} new cells`);
 }
 
 export function currentRangeReference(bounds) {

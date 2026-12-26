@@ -14,6 +14,7 @@ import { activeFormulaTarget, commitEditAction } from "./cell-edits.js";
 import { selectedCellCount, selectedCells, selectionBounds } from "./grid-selection.js";
 import { refuseEdit } from "./protection.js";
 import { formatPivotValues } from "./pivot-value-format.js";
+import { setLiveText } from "./live-text.js";
 
 // setFormattingControlsDisabled turns the formatting controls off with a
 // reason, or on again with an empty one.
@@ -27,7 +28,7 @@ export function renderFormattingToolbar(bounds = selectionBounds()) {
 	if (cells > 10000 && !columnKeys) {
 		setFormattingControlsDisabled("Select at most 10,000 cells to format them");
 		elements.numberFormat.value = "mixed";
-		elements.formattingStatus.textContent = "Selection exceeds the 10,000-cell format limit";
+		setLiveText(elements.formattingStatus, "Selection exceeds the 10,000-cell format limit");
 		showAlignment("");
 		return;
 	}
@@ -42,13 +43,13 @@ export function renderFormattingToolbar(bounds = selectionBounds()) {
 	showFormatCodeBox(numberFormat === "custom" && !preset && code !== "mixed", code);
 	showAlignment(alignment);
 	const explicitlyFormatted = formats.filter(Boolean).length;
-	if (!explicitlyFormatted) elements.formattingStatus.textContent = "Source defaults";
-	else if ([numberFormat, alignment, decimals, code].includes("mixed")) elements.formattingStatus.textContent = "Mixed formatting";
+	if (!explicitlyFormatted) setLiveText(elements.formattingStatus, "Source defaults");
+	else if ([numberFormat, alignment, decimals, code].includes("mixed")) setLiveText(elements.formattingStatus, "Mixed formatting");
 	else {
 		const parts = [numberFormat === "automatic" ? "Automatic" : numberFormat === "custom" ? presetLabels[preset] || "Custom" : numberFormat[0].toUpperCase() + numberFormat.slice(1)];
 		if (decimals !== "default" && numberFormat !== "custom") parts.push(`${decimals} decimal${decimals === 1 ? "" : "s"}`);
 		if (alignment !== "default") parts.push(`${alignment} aligned`);
-		elements.formattingStatus.textContent = parts.join(" · ");
+		setLiveText(elements.formattingStatus, parts.join(" · "));
 	}
 }
 
@@ -91,7 +92,7 @@ export function applyFormatCode(text) {
 	const parsed = parseFormatCode(text);
 	if (!parsed.ok) {
 		elements.formatCode.setAttribute("aria-invalid", "true");
-		elements.formattingStatus.textContent = parsed.error;
+		setLiveText(elements.formattingStatus, parsed.error);
 		showToast(parsed.error);
 		return false;
 	}

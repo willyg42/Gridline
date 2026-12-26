@@ -21,6 +21,7 @@ import { overlayKeysOfColumn } from "./calculated-column-model.js";
 import { pointAtActiveCell } from "./grid-a11y.js";
 import { nameForSelection } from "./name-manager.js";
 import { renderProtection } from "./protection.js";
+import { setLiveText } from "./live-text.js";
 
 
 export function selectCell(row, column, options = {}) {
@@ -166,7 +167,7 @@ function scrollColumnIntoView(columnIndex) {
 
 export function renderSelection(scroll = false, options = {}) {
 	if (!state.page?.rows.length || !state.page.columns.length) {
-		elements.selectionSummary.textContent = "No cells selected";
+		setLiveText(elements.selectionSummary, "No cells selected");
 		// With no rows there is no cell: the name box and formula bar do not
 		// keep the last result's range and value.
 		if (state.page && !(state.pivotResult && !elements.pivotBanner.hidden) && document.activeElement !== elements.reference && document.activeElement !== elements.formula) {
@@ -347,7 +348,7 @@ export function renderSelectionSummary(bounds) {
 	const whole = columns ? wholeColumnTotals(columns, () => renderSelectionSummary()) : null;
 	if (whole?.status === "ready") {
 		const single = bounds.startColumn === bounds.endColumn ? { column: state.page.columns[bounds.startColumn], cellFormat: null } : null;
-		elements.selectionSummary.textContent = totalsParts(whole.totals, (value) => number.format(value), summaryFormatter(single), null, typedIn(columns)).join("  ·  ");
+		setLiveText(elements.selectionSummary, totalsParts(whole.totals, (value) => number.format(value), summaryFormatter(single), null, typedIn(columns)).join("  ·  "));
 		renderColumnStatsButton();
 		return;
 	}
@@ -383,7 +384,7 @@ export function renderSelectionSummary(bounds) {
 	}
 	if (partial) parts.unshift(`Loaded rows only (${number.format(state.page.rows.length)})${whole?.status === "loading" ? ", totalling all rows…" : ""}`);
 	if (whole?.status === "failed") parts.push(whole.error);
-	elements.selectionSummary.textContent = parts.join("  ·  ");
+	setLiveText(elements.selectionSummary, parts.join("  ·  "));
 	renderColumnStatsButton();
 }
 
@@ -404,12 +405,12 @@ function renderSpanSummary(bounds) {
 	const whole = columns ? wholeColumnTotals(columns, () => renderSelectionSummary(), { rows: { from: span.from, to: span.to } }) : null;
 	if (whole?.status === "ready") {
 		const single = bounds.startColumn === bounds.endColumn ? { column: state.page.columns[bounds.startColumn], cellFormat: null } : null;
-		elements.selectionSummary.textContent = totalsParts(whole.totals, (value) => number.format(value), summaryFormatter(single), span, typedIn(columns)).join("  ·  ");
+		setLiveText(elements.selectionSummary, totalsParts(whole.totals, (value) => number.format(value), summaryFormatter(single), span, typedIn(columns)).join("  ·  "));
 		renderColumnStatsButton();
 		return true;
 	}
 	if (whole?.status === "loading") {
-		elements.selectionSummary.textContent = `Rows ${number.format(span.from)}–${number.format(span.to)}  ·  totalling in Snowflake…`;
+		setLiveText(elements.selectionSummary, `Rows ${number.format(span.from)}–${number.format(span.to)}  ·  totalling in Snowflake…`);
 		renderColumnStatsButton();
 		return true;
 	}

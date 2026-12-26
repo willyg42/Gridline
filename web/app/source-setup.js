@@ -2,6 +2,7 @@
 // source yet. Pick a database, schema, and table or view, choose which columns
 // to load, then open it. The decisions are in source-picker.js; this file does
 // the fetching and the DOM.
+import { setLiveText } from "./live-text.js";
 import { api } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
@@ -183,7 +184,7 @@ export async function showSourceSetup() {
 	renderConnectedTableHeader();
 	// The footer belongs to the table; with none chosen it has nothing to report.
 	elements.visibleRows.textContent = "";
-	elements.selectionSummary.textContent = "";
+	setLiveText(elements.selectionSummary, "");
 	setUnavailable(elements.previous, "Open a worksheet first");
 	setUnavailable(elements.next, "Open a worksheet first");
 	const label = activeConnectedTable()?.connection || "";
@@ -356,13 +357,17 @@ function renderSetupColumns() {
 		type.textContent = column.type;
 		label.append(checkbox, name, type);
 		const sample = state.setupSamples?.[column.key];
+		let example = null;
 		if (sample) {
-			const example = document.createElement("small");
+			example = document.createElement("small");
 			example.className = "source-column-sample";
 			example.textContent = `e.g. ${sampleText(sample, column.type)}`;
 			example.title = sample;
 			label.append(example);
 		}
+		// The box is named by its column, with its type and example after a
+		// pause, not "Order IDtexte.g. ORD-1".
+		checkbox.setAttribute("aria-label", [column.label, column.type, example?.textContent].filter(Boolean).join(", "));
 		elements.sourceColumnList.append(label);
 	});
 	if (!elements.sourceColumnList.children.length) {
