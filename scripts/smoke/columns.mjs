@@ -110,6 +110,19 @@ export async function run(page, baseUrl) {
 		// Freeze the first column, then freeze through the selected column.
 		await page.eval("$('freezeFirstColumnButton').click(); true");
 		await page.until(`JSON.stringify(${pinned}) === '["status"]'`, "the first column frozen");
+		// supply (round 24): with a column frozen, the grid scrolled to its
+		// right end was rounded back to a column's start, hiding the last column.
+		const end = await page.eval(`(async () => {
+			const grid = document.querySelector('#gridWrap, .grid-wrap') || $('grid');
+			const max = grid.scrollWidth - grid.clientWidth;
+			grid.scrollLeft = max;
+			grid.dispatchEvent(new Event('scroll'));
+			await new Promise((resolve) => setTimeout(resolve, 500));
+			const left = grid.scrollLeft;
+			grid.scrollLeft = 0;
+			return { max, left };
+		})()`);
+		assert(end.max <= 0 || Math.abs(end.left - end.max) <= 1, `the grid stays at its right end: ${JSON.stringify(end)}`);
 		// The label is worked out when the panel draws, so reopen it after changing the selection.
 		await page.eval("smokePick(0, 2); $('columnsButton').click(); true");
 		await page.until("$('columnsPanel').hidden", "the panel to close");
