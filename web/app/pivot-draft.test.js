@@ -769,3 +769,13 @@ test("the pivot's info bar names the latest whole month once, and says a range o
 	assert.equal((whole.match(/Nov 1, 2025 – Sep 30, 2026/g) || []).length, 1, whole);
 	assert.match(whole, /whole months only, Nov 1, 2025 – Sep 30, 2026/);
 });
+
+test("a time comparison with no period to work along says so under Show values as", async () => {
+	const { timeShowAsNote } = await import("./pivot-draft.js");
+	assert.match(timeShowAsNote("percentDiffFromPriorYear", { rows: ["region", "month"], columns: [] }), /Needs a date field grouped by day/);
+	assert.equal(timeShowAsNote("percentDiffFromPriorYear", { rows: ["region", "month@month"], columns: [] }), "");
+	assert.equal(timeShowAsNote("percentDiffFromPriorYear", { rows: ["region"], columns: ["month@quarter"] }), "");
+	assert.match(timeShowAsNote("priorYear", { rows: ["month@day"], columns: [] }), /52 weeks back, or the same date/);
+	assert.equal(timeShowAsNote("runningTotal", { rows: ["month@day"], columns: [] }), "");
+	assert.equal(timeShowAsNote("normal", { rows: ["region"], columns: [] }), "");
+});

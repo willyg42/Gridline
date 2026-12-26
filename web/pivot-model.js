@@ -217,6 +217,10 @@
 				quarterStart: dayNumber(fiscalYear, startMonth - 1 + Math.floor(monthsIn / 3) * 3, 1),
 				lastYear: 364,
 				twelveMonths: 364,
+				// The same date a year before (29 February a year on is 28
+				// February), for dates further apart than days: month-end or
+				// first-of-month figures read as days.
+				...(bucket !== "week" ? { sameDateLastYear: dayNumber(year - 1, month - 1, Math.min(day, new Date(Date.UTC(year - 1, month, 0)).getUTCDate())) } : {}),
 			};
 		}
 		if (["month", "quarter", "year"].includes(bucket) && date) {
@@ -298,7 +302,10 @@
 			const others = (entries) => entries.filter((entry) => entry.line !== line).map((entry) => entry.line);
 			if (kind === "priorYear" || kind === "diffFromPriorYear" || kind === "percentDiffFromPriorYear") {
 				const covered = earliest <= item.start - item.lastYear;
-				const before = series.find((entry) => entry.item.start === item.start - item.lastYear && entry.item.span === item.span);
+				// Along days, the same weekday 52 weeks back, or, for dates that
+				// are not every day (the first of each month), the same date.
+				const before = series.find((entry) => entry.item.start === item.start - item.lastYear && entry.item.span === item.span)
+					|| (item.sameDateLastYear !== undefined ? series.find((entry) => entry.item.start === item.sameDateLastYear && entry.item.span === item.span) : undefined);
 				const prior = before ? valueAt(before.line, other, aggKey) : covered ? 0 : null;
 				if (prior === null) return { reason: "The pivot does not go back a year" };
 				const drew = before ? [before.line] : [];
