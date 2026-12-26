@@ -451,6 +451,12 @@ tags.
 ### Fixed
 
 - A scheduled pivot's email counts its total lines apart (*Written: 86 rows and a total line*), so the number matches the rows the pivot shows.
+- In a pivot, **Home** and **End** go to the first and last cell of the row, and **Ctrl+Home** and **Ctrl+End** to the pivot's first and last cell (with **Shift** to select), instead of leaving the selection where it was.
+- The **No rows match** card goes while a new search or filter is read, instead of naming the previous search until the new rows arrive.
+- The **Commands** button shows a keyboard (⌨), not a magnifier, so it is not taken for the row search beside it.
+- Help and the user guide say that **Data freshness** names where the data ends once a pivot by a date has read the dates, as it does.
+- A new pivot sheet no longer copies the data sheet's sort: the rows it reads for its columns are the first rows as stored, so creating it does not sort the whole table in Snowflake. The pivot orders its own rows.
+- **Ctrl+End** before the rows are counted offers **Count rows** (or **Count matching rows** under a search or filters) beside its hint, so the next **Ctrl+End** reaches the last row.
 - **% difference from the same period last year** on monthly dates grouped by day compares 1 Oct 2026 with 1 Oct 2025, instead of showing – everywhere. A time comparison with no grouped date field last in Rows or Columns says so under **Show values as**.
 - An Excel file's Provenance describes a week-over-week value as *% difference from the row before*, and its F/U as against the period before, instead of as the value itself; the **Pivot values** line says *(headed Revenue)* for a value's heading.
 - **Esc** in an empty **Search rows** box goes back to the grid (with text in it, the first **Esc** clears it).

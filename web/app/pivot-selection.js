@@ -420,6 +420,18 @@ function onKeyDown(event) {
 		showToast(readOnlyMessage);
 		return;
 	}
+	// Home and End go along the row; with Ctrl, to the pivot's first and last
+	// cell. Shift extends the selection, as in a sheet.
+	if ((event.key === "Home" || event.key === "End") && !event.altKey) {
+		event.preventDefault();
+		const from = selection ? selection.focus : { row: 0, column: 0 };
+		const to = event.key === "Home"
+			? (modifier ? { row: 0, column: 0 } : { row: from.row, column: 0 })
+			: (modifier ? { row: size.rows - 1, column: size.columns - 1 } : { row: from.row, column: size.columns - 1 });
+		if (event.shiftKey && selection) select(selection.anchor, to);
+		else select(to);
+		return;
+	}
 	if (!event.key.startsWith("Arrow") || event.altKey) return;
 	event.preventDefault();
 	const from = selection ? selection.focus : { row: 0, column: 0 };
