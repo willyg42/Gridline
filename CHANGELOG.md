@@ -450,6 +450,7 @@ tags.
 
 ### Fixed
 
+- An Excel file's Provenance describes a week-over-week value as *% difference from the row before*, and its F/U as against the period before, instead of as the value itself; the **Pivot values** line says *(headed Revenue)* for a value's heading.
 - Removing the last field from a pivot zone moves the keyboard to that field's **Row** or **Column** button in the field list, to put it back, instead of an unnamed empty box. Removing a pivot filter moves it to the next filter, or to **Add filter**.
 - **Run now** keeps the keyboard on its button while the file is written (*Running now*), instead of sending it to the row's **Email…** button.
 - A pivot value saved without a function no longer stops the pivot settings from drawing; it is shown as *Value of …* to be fixed or removed.

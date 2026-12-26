@@ -1314,7 +1314,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   values** line numbers every value it reads, the compared table's too
   (*2. sum of Target sales from SALES_TARGETS*), and the **Value columns**
   line names each written value by them (*Attainment: sum of Net sales as % of
-  sum of Target sales from SALES_TARGETS*). **Sorted by** says the rows' order
+  sum of Target sales from SALES_TARGETS*, or *WoW: sum of Net sales as %
+  difference from the row before* for a week over week). **Sorted by** says the rows' order
   (*Attainment under Dec 2025, largest first, within each group*, or *Region,
   A to Z*), and an Excel file's **Flags** line says what its F/U columns mean:
   the direction, the on-plan band, and where they are left blank. A pack times

@@ -139,7 +139,7 @@ func TestAPivotExportRecordNamesItsMeasuresAndFilters(t *testing.T) {
 	_, id, _ = createExport(handler, "ana", body)
 	recorder := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+id.ID+"/download", "")
 	record := recordMap(sheetsOf(t, recorder.Body.Bytes())["xl/worksheets/sheet2.xml"])
-	if record["Kind"] != "Pivot table" || record["Pivot rows"] != "Region" || !strings.Contains(record["Pivot values"], "sum of Net sales (shown as Revenue)") || record["Filter 1"] != "Status equals On plan" {
+	if record["Kind"] != "Pivot table" || record["Pivot rows"] != "Region" || !strings.Contains(record["Pivot values"], "sum of Net sales (headed Revenue)") || record["Filter 1"] != "Status equals On plan" {
 		t.Errorf("pivot record: %v", record)
 	}
 }
