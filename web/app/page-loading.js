@@ -544,6 +544,10 @@ export function resetPaging(message, options = {}) {
 		forgetMatchingCounts();
 	}
 	actions.persistWorkbook();
+	// The "No rows match" card speaks of the search and filters that found
+	// nothing; while new ones are read it would name the old ones, so it goes
+	// until the new page says whether it is empty too.
+	if (elements.noRows) elements.noRows.hidden = true;
 	return loadPage("", { pageIndex: 1, history: newCursorHistory(), message, focusColumnKey: options.focusColumnKey, keepCell: options.focusColumnKey ? null : keptPlace(options), quietFailure: options.quietFailure });
 }
 

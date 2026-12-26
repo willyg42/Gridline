@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- `TEXT` pads whole numbers with zeros: `TEXT(5, "00")` is `05` and `"W" & TEXT(ISOWEEKNUM([Business date]), "00")` gives *W05*, in cells, in calculated columns and in Snowflake.
 - `SUMIF`, `COUNTIF` and `AVERAGEIF` in calculated columns, worked out over the whole table in Snowflake: `=[Pay] / SUMIF([Status], "Active", [Pay])`, `=COUNTIF([Pay], ">=50000")`, and with `WITHIN` by group. Criteria are bound, never written into the SQL. A share over a SUMIF is shown as a percentage.
 - **NTILE** in a calculated column puts each row in one of a number of groups of about the same size by its value: `=NTILE([Pay], 4)` for quartiles, `=WITHIN(NTILE([Pay], 10), [Department])` for deciles within each department. It runs in Snowflake, and equal values share a group.
 - **Switch rows/columns** on bar, horizontal bar, stacked bar and line charts puts a pivot's columns (months) along the axis and its rows (regions) as the series, without rebuilding the pivot.
@@ -445,12 +446,19 @@ tags.
 
 ### Changed
 
+- Selecting pivot cells of two values (actual and target) shows their Sum, Average, Min and Max in the status bar, as a sheet does, instead of *No sum: the cells hold 2 different values*.
 - A compared value's "Flag changes of at least" is now **Highlight changes of at least**, and says that smaller changes still read F or U unless they are within **On plan within**; a cell's tooltip says whether it is over or under the highlight.
 - A column's filter, opened from its heading or its right-click menu, drops down under that column's heading instead of under the toolbar's Filter button; opened from the toolbar it stays there.
 
 ### Fixed
 
 - In the Pivot panel's field list, a pressed **Row** or **Column** button takes the field away when pressed again, and keeps one name (*Region in rows*) whether pressed or not. **Enter** or **Space** on **File** opens the menu on its first item, as **Views** does.
+- Typing a formula, a bracket, comma or operator no longer lists SUM, AVERAGE, MIN and MAX above the help of the function being typed (*=LOOKUP(*); functions are listed once a letter is typed, and at a bare **=**.
+- A scheduled pivot's email counts its total lines apart (*Written: 86 rows and a total line*), so the number matches the rows the pivot shows.
+- In a pivot, **Home** and **End** go to the first and last cell of the row, and **Ctrl+Home** and **Ctrl+End** to the pivot's first and last cell (with **Shift** to select), instead of leaving the selection where it was.
+- The **No rows match** card goes while a new search or filter is read, instead of naming the previous search until the new rows arrive.
+- The **Commands** button shows a keyboard (⌨), not a magnifier, so it is not taken for the row search beside it.
+- Help and the user guide say that **Data freshness** names where the data ends once a pivot by a date has read the dates, as it does.
 - A new pivot sheet no longer copies the data sheet's sort: the rows it reads for its columns are the first rows as stored, so creating it does not sort the whole table in Snowflake. The pivot orders its own rows.
 - **Ctrl+End** before the rows are counted offers **Count rows** (or **Count matching rows** under a search or filters) beside its hint, so the next **Ctrl+End** reaches the last row.
 - **% difference from the same period last year** on monthly dates grouped by day compares 1 Oct 2026 with 1 Oct 2025, instead of showing – everywhere. A time comparison with no grouped date field last in Rows or Columns says so under **Show values as**.
