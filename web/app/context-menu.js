@@ -198,6 +198,9 @@ const runners = {
 	"note-list": () => openNoteList(),
 };
 
+// The grid's own keys for menu items, as aria-keyshortcuts names them.
+const menuShortcuts = { cut: "Control+X", copy: "Control+C", paste: "Control+V", "paste-special": "Control+Alt+V", clear: "Delete" };
+
 function buildMenu(items, context) {
 	const list = document.createElement("div");
 	list.className = "file-menu-list context-menu";
@@ -217,6 +220,9 @@ function buildMenu(items, context) {
 		button.setAttribute("role", "menuitem");
 		button.dataset.action = entry.id;
 		button.textContent = entry.label;
+		// The keys that do the same from the grid, said with the item.
+		const keys = menuShortcuts[entry.id];
+		if (keys) button.setAttribute("aria-keyshortcuts", keys);
 		setUnavailable(button, entry.disabled ? entry.reason || "Not available for this cell" : "");
 		const page = state.page;
 		button.addEventListener("click", () => {

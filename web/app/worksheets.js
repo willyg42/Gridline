@@ -178,7 +178,7 @@ function showWorksheet(sheet) {
 	state.selectedChartId = "";
 	// The last sheet's picked cells are not this one's: their sum goes until
 	// this sheet draws its own selection.
-	setLiveText(elements.selectionSummary, "");
+	setLiveText(elements.selectionSummary, "", { quiet: true });
 	elements.chartCards.replaceChildren();
 	elements.chartDock.hidden = true;
 	const table = connectedTableForWorksheet(sheet);

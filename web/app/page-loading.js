@@ -136,7 +136,8 @@ export async function loadPage(cursor = "", options = {}) {
 	countTableRows();
 	// Say what finished: the sort or filter that was asked for, and the rows now shown.
 	const asked = String(options.message || "").replace(/…$/, "");
-	if (state.page.rows.length) announce(asked && !asked.startsWith("Loading page") ? `${asked}: ${elements.visibleRows.textContent}` : elements.visibleRows.textContent);
+	// A pivot sheet says its pivot when it is built, not the rows under it first.
+	if (state.page.rows.length && !pivotActive()) announce(asked && !asked.startsWith("Loading page") ? `${asked}: ${elements.visibleRows.textContent}` : elements.visibleRows.textContent);
 	schedulePagePrefetch(state.page.nextCursor, state.prefetchGeneration, requestContext);
 	if (pivotActive()) await loadPivot({ automatic: true });
   } catch (error) {

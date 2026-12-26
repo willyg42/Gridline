@@ -30,7 +30,7 @@ import { setLiveText } from "./live-text.js";
 
 function disableFormattingForSummary() {
 	setFormattingControlsDisabled("Formatting is available in detail rows, not in a pivot");
-	setLiveText(elements.formattingStatus, "Formatting is available in detail rows");
+	setLiveText(elements.formattingStatus, "Formatting is available in detail rows", { quiet: true });
 }
 
 function renderPivotSummary() {

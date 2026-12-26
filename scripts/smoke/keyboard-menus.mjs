@@ -169,7 +169,7 @@ export async function run(page, baseUrl) {
 		await page.until(`${at} === 'A1'`, "back at A1", 20000);
 	});
 
-	await step("Escape closes the pivot panel from its search box, and Query history with the grid focused", async () => {
+	await step("Escape closes the pivot panel from its search box, back to the Pivot button, and Query history with the grid focused", async () => {
 		const seen = await page.eval(`(async () => {
 			const escape = (target) => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 			// From a data sheet the panel opens on a new pivot worksheet once its rows load.
@@ -180,7 +180,8 @@ export async function run(page, baseUrl) {
 			$('gridWrap').focus(); escape($('gridWrap')); await wait(50);
 			return { pivot, history: !$('runHistoryDialog').open };
 		})()`);
-		assert(seen.pivot.closed && seen.pivot.focus === "gridWrap" && seen.history, `Escape closes the panels: ${JSON.stringify(seen)}`);
+		// From inside the pivot panel, back to the Pivot button that opened it.
+		assert(seen.pivot.closed && seen.pivot.focus === "pivotButton" && seen.history, `Escape closes the panels: ${JSON.stringify(seen)}`);
 	});
 }
 
