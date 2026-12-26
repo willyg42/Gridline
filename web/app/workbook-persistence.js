@@ -1,6 +1,7 @@
 // Saving the workbook to browser storage, and opening a summary cell's detail
 // rows as a new worksheet.
-import { WORKBOOK_VERSION, createDetailWorksheet, defaultWorksheetView, serializeWorkbook, workbookStore } from "./globals.js";
+import { WORKBOOK_VERSION, connectedTableForWorksheet, createDetailWorksheet, defaultWorksheetView, serializeWorkbook, workbookStore } from "./globals.js";
+import { freshRuntime } from "./worksheet-state.js";
 import { workbookStorageKey, state } from "./state.js";
 import { showToast } from "./toast.js";
 import { pivotFiltersForRequest } from "./pivot-draft.js";
@@ -100,6 +101,21 @@ export function insertPivotWorksheet() {
 		followsWorksheetId: state.activeWorksheetId,
 		pivotSheet: true,
 	});
+	// A pivot sheet shows a pivot, or the prompt to build one, never its rows:
+	// it needs the columns of a page, not its rows. This sheet's page, read
+	// over the same rows, is handed over so making the sheet asks nothing of
+	// Snowflake. It is marked as read for the pivot, so removing the pivot
+	// reads the rows again in the new sheet's own order.
+	const table = connectedTableForWorksheet(sheet);
+	if (state.page && !state.unique && table) {
+		table.runtime = {
+			...freshRuntime({ view: table.view, columnLayout: table.columnLayout }),
+			page: { ...state.page, readForPivot: true },
+			availableColumns: state.availableColumns,
+			pageSegments: [...(state.pageSegments || [])],
+			pageRowNumbers: [...(state.pageRowNumbers || [])],
+		};
+	}
 	state.worksheets.push(sheet);
 	switchWorksheet(sheet.id);
 }

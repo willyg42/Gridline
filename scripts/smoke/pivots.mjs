@@ -1007,7 +1007,8 @@ export async function run(page, baseUrl) {
 		await page.until("$('searchInput').value === '' && dataRows().length > 3 && new Set(dataRows().map((tr) => tr.children[3]?.textContent)).size > 1", "every region again");
 		const tabsBefore = await page.eval("$('sheetTabs').children.length");
 		await page.eval("$('pivotPanel').hidden && $('pivotButton').click(); true");
-		await page.until(`$('sheetTabs').children.length === ${tabsBefore + 1} && dataRows().length > 3`, "a new pivot worksheet");
+		// The new sheet takes the data sheet's columns, so its panel opens at once.
+		await page.until(`$('sheetTabs').children.length === ${tabsBefore + 1} && !$('pivotPanel').hidden`, "a new pivot worksheet");
 		await page.eval("$('pivotPanel').hidden && $('pivotButton').click(); true");
 		await page.until("!$('pivotPanel').hidden && $('pivotFields').querySelectorAll('.pivot-field').length > 3", "the pivot panel");
 		await page.eval(`(async () => {

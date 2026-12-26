@@ -457,6 +457,9 @@ tags.
 
 ### Fixed
 
+- Screen readers hear "+ Add value" add its value ("Sum of Net sales2 added to values"), and the pivot's status lines name keys as well as the mouse: "choose Update", "double-click a value, or press Enter on it".
+- The toolbar keeps one line when the refresh status grows ("Refresh failed: …", "· 12 queries an hour", a query's progress), so the grid no longer moves; a long status is cut short, whole in its tooltip.
+- Making a pivot from a data sheet no longer reads its rows again in Snowflake before any field is chosen: the new pivot sheet takes the data sheet's columns, and its panel opens at once.
 - Ctrl+End under a search or filters whose matching rows are not counted yet counts them and goes to the last one, instead of stopping at the last loaded row.
 - Agreeing to total or describe a selected column under a search or filters no longer agrees to read the whole table: a larger read, such as the whole table once the search is cleared, asks again (Don't ask again still covers every read).
 - Sorting a pivot cut off at its limit A to Z or Z to A says that only the rows shown were sorted, and offers the largest rows where it can, instead of leaving a run of labels out without a word.
