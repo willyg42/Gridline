@@ -19,7 +19,7 @@ import { showSourceSetup } from "./source-setup.js";
 import { applyColumnLayoutToPage, normalizeColumnLayout } from "./columns-panel.js";
 import { loadPivot, pivotActive } from "./pivot-panel.js";
 import { warehouseCalculatedColumnMetadata } from "./calculated-columns.js";
-import { renderSelection, selectCell } from "./grid-selection.js";
+import { renderSelection, revealFocusColumn, selectCell } from "./grid-selection.js";
 import { renderVirtualRows } from "./grid-render.js";
 import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { loadSourceInfo, recordSpend } from "./freshness.js";
@@ -124,6 +124,9 @@ export async function loadPage(cursor = "", options = {}) {
 		state.selection = range;
 		renderSelection(false);
 	} else if (kept && (kept.row || kept.column)) selectCell(kept.row, kept.column, { focus: false });
+	// The view stays across where it was, but the active cell stays in sight:
+	// A1 active brings column A back.
+	if (kept) revealFocusColumn();
 	// A change that leaves the rows where they were (a calculated column added
 	// back or taken away) goes back to the active cell's row, past the first page too.
 	const keptRow = Number(options.keepCell?.row);
