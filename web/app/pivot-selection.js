@@ -20,6 +20,7 @@ import { openNoteEditor } from "./cell-notes.js";
 import { renderPivotFormatting } from "./pivot-value-format.js";
 import { redoEdit, undoEdit } from "./cell-edits.js";
 import { gridRangeClipboardType, rememberCopy } from "./clipboard-actions.js";
+import { setLiveText } from "./live-text.js";
 
 // cellGrid lists the pivot's body cells row by row, without the row
 // numbers, so a selection can be described by row and column index.
@@ -196,7 +197,7 @@ export function renderPivotSelection() {
 		pointAtActiveCell(null);
 		elements.formula.value = "";
 		if (elements.reference) elements.reference.value = "";
-		elements.selectionSummary.textContent = idleSummary;
+		setLiveText(elements.selectionSummary, idleSummary);
 		renderPivotFormatting();
 		return;
 	}
@@ -221,7 +222,7 @@ export function renderPivotSelection() {
 	elements.formula.value = formulaBarText(active);
 	if (elements.reference) elements.reference.value = blockReference(selection.anchor, selection.focus, elements.head?.querySelectorAll?.("tr").length || 1);
 	active?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-	elements.selectionSummary.textContent = summaryParts(values, undefined, shownLike(values, active?.dataset?.format)).join("  ·  ");
+	setLiveText(elements.selectionSummary, summaryParts(values, undefined, shownLike(values, active?.dataset?.format)).join("  ·  "));
 	renderPivotFormatting();
 }
 
