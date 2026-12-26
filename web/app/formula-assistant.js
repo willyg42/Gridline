@@ -153,7 +153,7 @@ function acceptFormulaSuggestion(input, index) {
 
 // handleFormulaAssistantKey handles the keys the assistant owns (arrows, Tab,
 // Enter, Escape) and returns whether it used the event.
-export function handleFormulaAssistantKey(event, input) {
+export function handleFormulaAssistantKey(event, input, { escapeLeavesHelp = false } = {}) {
 	const editor = formulaEditorState.get(input);
 	if (!editor || editor.panel.hidden) return false;
 	if (["ArrowDown", "ArrowUp"].includes(event.key) && editor.items.length) {
@@ -167,13 +167,18 @@ export function handleFormulaAssistantKey(event, input) {
 		event.preventDefault();
 		return acceptFormulaSuggestion(input, editor.selectedIndex);
 	}
+	// Escape closes a list of suggestions and stays in the formula. In the
+	// formula bar (escapeLeavesHelp), help about the function being typed is
+	// only closed, and the same Escape goes on to leave the edit, so one
+	// press is enough; in a dialog it stays one press per step.
 	if (event.key === "Escape") {
-		event.preventDefault();
+		const list = editor.items.length > 0 || !escapeLeavesHelp;
+		if (list) event.preventDefault();
 		editor.panel.hidden = true;
 		setOn(input, "aria-expanded", "false");
 		setOn(input, "aria-activedescendant", null);
 		editor.shownCount = 0;
-		return true;
+		return list;
 	}
 	return false;
 }

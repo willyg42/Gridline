@@ -547,3 +547,17 @@ test("F4 in the formula bar cycles the reference at the caret and keeps it selec
 	assert.equal(none.prevented, 1, "F4 never reaches the browser");
 	assert.equal(elements.formula.value, "=1+2");
 });
+
+test("Escape in the empty search box goes back to the grid; with text the box clears first", () => {
+	setUp();
+	let prevented = 0;
+	elements.search.value = "R2029";
+	events.onSearchKeydown({ key: "Escape", preventDefault() { prevented += 1; } });
+	assert.equal(focused, 0, "the browser clears the text first");
+	elements.search.value = "";
+	events.onSearchKeydown({ key: "Escape", preventDefault() { prevented += 1; } });
+	assert.equal(focused, 1);
+	assert.equal(prevented, 1);
+	events.onSearchKeydown({ key: "a", preventDefault() { prevented += 1; } });
+	assert.equal(focused, 1);
+});
