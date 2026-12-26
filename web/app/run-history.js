@@ -30,6 +30,15 @@ const listFor = (id = tableId()) => state.runHistory.get(id) || [];
 const labelFor = (key) => dimensionLabel(state.availableColumns, key);
 const columnFor = (key) => state.availableColumns.find((column) => column.key === key) || null;
 
+// columnsOfRun are the columns of the table a run read: another sheet's runs
+// are named by its own fields (Target sales, not target_sales).
+function columnsOfRun(run) {
+	if (!run.tableId || run.tableId === tableId()) return state.availableColumns;
+	const table = state.worksheets.map((sheet) => connectedTableForWorksheet(sheet)).find((candidate) => candidate?.id === run.tableId);
+	const columns = table?.runtime?.availableColumns;
+	return columns?.length ? columns : state.availableColumns;
+}
+
 // currentRun is the view on screen, as a run without its results.
 function currentRun() {
 	const pivot = state.pivotResult && state.pivot?.measures?.length ? state.pivot : null;
@@ -139,7 +148,10 @@ function entryFor(run, current) {
 		item.append(sheet);
 	}
 	const name = document.createElement("strong");
-	name.textContent = describeRun(run, labelFor, columnFor);
+	const columns = columnsOfRun(run);
+	name.textContent = columns === state.availableColumns
+		? describeRun(run, labelFor, columnFor)
+		: describeRun(run, (key) => dimensionLabel(columns, key), (key) => columns.find((column) => column.key === key) || null);
 	const facts = document.createElement("span");
 	facts.className = "run-history-facts";
 	const listed = runFacts(run, creditsText);

@@ -682,7 +682,7 @@ func (app application) runSchedule(schedule exportSchedule, runNow bool) {
 		store.wait(schedule.ID, started, "Waiting for Gridline to connect to "+schedule.Connection)
 		return
 	}
-	run := app.writeScheduledExport(schedule, started)
+	run := app.writeScheduledExport(schedule, started, runNow)
 	run.RunNow = runNow
 	switch {
 	case run.File == "" || len(schedule.EmailTo) == 0:
@@ -742,9 +742,18 @@ func requestSource(request exportRequest) string {
 // writeScheduledExport runs the export into a temporary file in the folder and
 // gives it its name once it is whole, so a half-written file is never left
 // looking complete. It returns a short outcome for the list.
-func (app application) writeScheduledExport(schedule exportSchedule, started time.Time) scheduleRun {
+// scheduleRunner names who wrote a schedule's file, for its record: the
+// schedule at its time, or someone pressing Run now.
+func scheduleRunner(schedule exportSchedule, runNow bool) string {
+	if runNow {
+		return "Run now of scheduled export: " + schedule.Name
+	}
+	return "scheduled export: " + schedule.Name
+}
+
+func (app application) writeScheduledExport(schedule exportSchedule, started time.Time, runNow bool) scheduleRun {
 	if len(schedule.Sheets) > 0 {
-		return app.writeScheduledPack(schedule, started)
+		return app.writeScheduledPack(schedule, started, runNow)
 	}
 	format, ok := exportFormats[schedule.Request.Format]
 	if !ok {
@@ -796,7 +805,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	if app.support != nil {
 		version = app.support.version
 	}
-	recordLines := append(exportRecordLines(ticket, "scheduled export: "+schedule.Name, version, format, started), notes...)
+	recordLines := append(exportRecordLines(ticket, scheduleRunner(schedule, runNow), version, format, started), notes...)
 	open := format.Open
 	if format.Name == "xlsx" {
 		open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
@@ -840,7 +849,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 // sheet in turn, on one connection, then a Provenance sheet describing every
 // sheet. Like a one-sheet run it is written to a temporary file and named only
 // once whole, and a sheet that fails fails the run.
-func (app application) writeScheduledPack(schedule exportSchedule, started time.Time) scheduleRun {
+func (app application) writeScheduledPack(schedule exportSchedule, started time.Time, runNow bool) scheduleRun {
 	ctx := context.Background()
 	provider, err := app.providerFor(ctx)
 	if err != nil {
@@ -884,7 +893,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	for _, sheet := range schedule.Sheets {
 		requests = append(requests, sheet.Request)
 	}
-	record := exportHeaderLines("scheduled export: "+schedule.Name, version, format, started)
+	record := exportHeaderLines(scheduleRunner(schedule, runNow), version, format, started)
 	var total int64
 	var queries, short []string
 	var headlines []sheetHeadline

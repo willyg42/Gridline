@@ -362,6 +362,9 @@ func TestAScheduledExcelPackWritesASheetPerExport(t *testing.T) {
 	if strings.Count(provenance, ">Exported by<") != 1 || strings.Count(provenance, ">Gridline version<") != 1 {
 		t.Errorf("the Provenance sheet says once who ran it and when: %s", provenance)
 	}
+	if !strings.Contains(provenance, ">Run now of scheduled export: ") {
+		t.Errorf("a Run now is named as one, not as the schedule's own run: %s", provenance)
+	}
 	if !strings.Contains(parts["xl/worksheets/sheet3.xml"], ">Target sales<") {
 		t.Errorf("a view's sheet is headed with the grid's names: %s", parts["xl/worksheets/sheet3.xml"])
 	}
@@ -587,5 +590,15 @@ func TestAScheduledFileNamesItsSheetAfterTheScheduleWhenTheTabKeptTheAppsName(t 
 		if got := schedule.sheetNames()[0]; got != test.want {
 			t.Errorf("tab %q: sheet %q, want %q", test.sheet, got, test.want)
 		}
+	}
+}
+
+func TestAScheduledRunAndARunNowAreNamedApart(t *testing.T) {
+	schedule := exportSchedule{Name: "West sales"}
+	if got := scheduleRunner(schedule, false); got != "scheduled export: West sales" {
+		t.Errorf("at its time: %q", got)
+	}
+	if got := scheduleRunner(schedule, true); got != "Run now of scheduled export: West sales" {
+		t.Errorf("Run now: %q", got)
 	}
 }
