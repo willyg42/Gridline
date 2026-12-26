@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { flatRowOrder, largestOffer, pivotPendingText, pivotRuleKey, sortByColumnValue, sortPivotRows, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { flatRowOrder, largestOffer, pivotPendingText, pivotRuleKey, sortByColumnValue, sortPivotColumn, sortPivotRows, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -41,6 +41,24 @@ test("sorting the same total again flips it, and a third time clears the ranking
 	assert.equal(state.pivot.rowRule.direction, "asc");
 	sortPivotRows(0);
 	assert.equal(state.pivot.rowRule, null);
+});
+
+// firstrun (round 24): a click on "Sep 2026" did not sort.
+test("a click on a column's heading sorts the rows by that column, then the other way, then not", () => {
+	setUp(undefined);
+	const sep = { key: "2026-09", label: "Sep 2026" };
+	sortPivotColumn(1, sep);
+	assert.deepEqual(state.pivot.columnSort, { key: "2026-09", label: "Sep 2026", measureIndex: 1, direction: "desc" });
+	assert.equal(state.pivot.rowRule.direction, "desc");
+	sortPivotColumn(1, sep);
+	assert.equal(state.pivot.columnSort.direction, "asc");
+	sortPivotColumn(1, sep);
+	assert.equal(state.pivot.columnSort, undefined);
+	assert.equal(state.pivot.rowRule, null, "back to the rows' own order");
+	sortPivotColumn(1, sep);
+	sortPivotColumn(1, { key: "2026-08", label: "Aug 2026" });
+	assert.equal(state.pivot.columnSort.key, "2026-08", "another column starts largest first");
+	assert.equal(state.pivot.columnSort.direction, "desc");
 });
 
 test("a header with no value to rank is ignored", () => {

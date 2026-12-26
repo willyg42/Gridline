@@ -76,6 +76,25 @@ export function sortPivotRowsBy(measureIndex, direction, column = null) {
 	actions.loadPivot();
 }
 
+// sortPivotColumn is a click on a value's heading under a column (Sep 2026):
+// the rows go largest first by that column's values, then smallest first,
+// then back to their own order, as a click on a total's heading cycles.
+export function sortPivotColumn(measureIndex, column) {
+	if (measureIndex < 0 || !column?.key) return;
+	const rule = state.pivot.rowRule;
+	const current = activeColumnSort(state.pivot)?.key === column.key && rule?.measureIndex === measureIndex ? rule.direction : "";
+	if (current !== "asc") {
+		sortPivotRowsBy(measureIndex, current === "desc" ? "asc" : "desc", column);
+		return;
+	}
+	const { labelSort, columnSort, ...rest } = state.pivot;
+	state.pivot = { ...rest, rowRule: keepsRows(rule) ? rule : null };
+	sortsInDraft();
+	actions.persistWorkbook();
+	state.pivotResult = null;
+	actions.loadPivot();
+}
+
 // The most rows a ranking keeps (the warehouse's limit for one).
 export const largestRowsKept = 100;
 
@@ -650,7 +669,12 @@ export function renderPivotGrid() {
 			const cell = document.createElement("th");
 			const full = `${column.label} · ${heading(measure, key)}`;
 			cell.textContent = `${oneValue ? column.label : full}${sortedColumn ? markFor(measure, column.key) : ""}`;
-			if (oneValue) cell.title = full;
+			// A click sorts the rows by this column, as the total's heading does.
+			const measureIndex = state.pivot.measures.indexOf(measure);
+			cell.className = "sortable";
+			cell.title = `${oneValue ? `${full}: ` : ""}Sort rows by this column`;
+			cell.dataset.measure = String(measureIndex);
+			cell.addEventListener("click", () => sortPivotColumn(measureIndex, { key: column.key, label: column.label }));
 			markPartial(cell, partialColumns.get(column.key));
 			header.append(cell);
 		}
