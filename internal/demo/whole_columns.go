@@ -198,6 +198,14 @@ func wholeAnswer(call formula.WholeColumn, group *wholeGroup, cell any) any {
 		return nil
 	}
 	below := group.rowsBelow(number)
+	if call.Function == "NTILE" {
+		// The group of the row's place in order, as NTILE deals rows out: ties
+		// take the group of the first of them.
+		if group.numbers == 0 || call.Buckets < 1 {
+			return nil
+		}
+		return float64(below*int64(call.Buckets)/group.numbers + 1)
+	}
 	if call.Function == "PERCENTRANK" {
 		if group.numbers <= 1 {
 			return 0.0

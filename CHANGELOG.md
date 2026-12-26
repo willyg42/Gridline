@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- **NTILE** in a calculated column puts each row in one of a number of groups of about the same size by its value: `=NTILE([Pay], 4)` for quartiles, `=WITHIN(NTILE([Pay], 10), [Department])` for deciles within each department. It runs in Snowflake, and equal values share a group.
 - **Switch rows/columns** on bar, horizontal bar, stacked bar and line charts puts a pivot's columns (months) along the axis and its rows (regions) as the series, without rebuilding the pivot.
 - The Columns panel shows the table column each field is read from and its declared type (*net_sales · NUMBER(18,2)*), and an exported file's Provenance has a *Source columns* line mapping each field to them.
 - Enter in the Columns panel's search goes to the first matching column on the sheet, and Shift+Enter to the next, for a wide sheet; the panel stays open.
@@ -454,6 +455,20 @@ tags.
 - Query history counts a pivot's cells as the footer does (the cells drawn), so the two agree.
 - Right-clicking a pivot's row heading offers *Sort A to Z* and *Sort Z to A*, and a total's heading offers sorting by that value, as clicking them does.
 - The name box uses the interface font, so G1:G250 no longer reads like 61:6250.
+- The Views menu calls a restricted column "restricted", not hidden.
+- A calculated column's suggested format:
+  - money over a worked-out amount of the same kind is a plain number (a compa-ratio such as `=[Pay] / IF([Grade]="A", 30000, 25000)`);
+  - `WITHIN(PERCENTRANK(…))` is a percentage even without the leading =.
+- A file's Provenance sheet and a schedule's email name filters as the filter panel does ("Region is one of West", "Net sales is greater than 1"), not by their internal names ("in list").
+- A scheduled file written by **Run now** says so in its Provenance sheet (*Run now of scheduled export: …*), apart from the schedule's own runs.
+- Query history on *All worksheets* names another sheet's fields by their labels (Sorted by Target sales), not by their table names.
+- A pivot by month (or week, quarter, year) whose last period is partial names the latest whole one in its info bar ("latest whole month Sep 2026"). With partial periods left out, the info bar gives the date range once rather than twice.
+- The connection form:
+  - hints that most companies use single sign-on;
+  - says what a private key looks like;
+  - names the row-count choices in plain words, saying the source data stays read-only;
+  - says that a connection not remembered keeps its password only until Gridline quits.
+- The schedule form says plainly that runs happen only while Gridline is running. Saving email settings right after a failed test send says the emails may not arrive.
 - Sorting from a column's ⌁ menu closes it, as a header menu does, and returns to the grid; Shift+click, which adds to the sort, keeps it open.
 - When nothing matches, the name box and formula bar are cleared rather than showing the last result's range and value.
 - The filter popover fits the window: a long value list scrolls inside it, so Apply and *Clear all filters* stay in view.

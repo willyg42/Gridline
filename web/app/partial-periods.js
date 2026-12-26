@@ -162,6 +162,36 @@ export function dataRangeText(spans, labelOf) {
 		.join(" · ");
 }
 
+// periodName names one period by its first day: "Sep 2026", "Q3 2026",
+// "2026", or "week of Sep 21, 2026".
+export function periodName(start, bucket) {
+	const [year, month] = String(start).split("-").map(Number);
+	if (bucket === "month") return `${monthNames[month - 1]} ${year}`;
+	if (bucket === "quarter") return `Q${Math.floor((month - 1) / 3) + 1} ${year}`;
+	if (bucket === "year") return String(year);
+	return `week of ${shortDate(String(start), true)}`;
+}
+
+// latestWholeText names the latest period the data covers in full, for the
+// first field grouped by a period whose last period is partial: "latest whole
+// month Sep 2026", so "last month" is read against the data. Empty when the
+// last period is whole, or no period is.
+export function latestWholeText(fields, spans) {
+	for (const field of fields || []) {
+		const position = String(field).lastIndexOf("@");
+		if (position <= 0) continue;
+		const column = field.slice(0, position);
+		const bucket = field.slice(position + 1).toLowerCase();
+		const span = coveredSpan((spans || []).find((item) => item?.column === column));
+		if (!periodNames[bucket] || !span?.last) continue;
+		const lastDay = String(span.last).slice(0, 10);
+		if (periodBounds(periodStartOf(lastDay, bucket), bucket)?.last === lastDay) return "";
+		const range = wholePeriodRange(span, bucket);
+		return range ? `latest whole ${periodNames[bucket]} ${periodName(periodStartOf(range.last, bucket), bucket)}` : "";
+	}
+	return "";
+}
+
 export function wholePeriodText(kept) {
 	return (kept || []).map((range) => `whole ${range.period}s only, ${shortDate(range.first, true)} – ${shortDate(range.last, true)}`).join("; ");
 }

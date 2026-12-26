@@ -18,7 +18,11 @@ import (
 var wholeColumnArguments = map[string][2]int{
 	"RANK": {1, 3}, "PERCENTRANK": {1, 2}, "MEDIAN": {1, 1}, "PERCENTILE": {2, 2},
 	"QUARTILE": {2, 2}, "SUM": {1, 1}, "AVERAGE": {1, 1}, "COUNT": {1, 1},
+	"NTILE": {2, 2},
 }
+
+// maximumBuckets bounds NTILE's number of groups.
+const maximumBuckets = 1000
 
 // dottedNames are the dotted names a spreadsheet also takes, by the function
 // each stands for.
@@ -38,13 +42,15 @@ func IsWholeColumn(name string) bool {
 
 // WholeColumn is one whole-column function call: the function, the column it
 // reads, and how. Order is "desc" (largest first) or "asc" for RANK; Fraction
-// is PERCENTILE's k and QUARTILE's quarter as a fraction (0.25 for 1). Groups
-// are the WITHIN columns around it, if any.
+// is PERCENTILE's k and QUARTILE's quarter as a fraction (0.25 for 1).
+// Buckets is NTILE's number of groups. Groups are the WITHIN columns around
+// it, if any.
 type WholeColumn struct {
 	Function string
 	Column   string
 	Order    string
 	Fraction float64
+	Buckets  int
 	Groups   []string
 }
 
@@ -55,7 +61,7 @@ func (call WholeColumn) Key() string {
 	for index, group := range call.Groups {
 		groups[index] = strings.ToLower(strings.TrimSpace(group))
 	}
-	return strings.Join([]string{call.Function, strings.ToLower(strings.TrimSpace(call.Column)), call.Order, strconv.FormatFloat(call.Fraction, 'g', -1, 64), strings.Join(groups, "\x1f")}, "\x1e")
+	return strings.Join([]string{call.Function, strings.ToLower(strings.TrimSpace(call.Column)), call.Order, strconv.FormatFloat(call.Fraction, 'g', -1, 64), strconv.Itoa(call.Buckets), strings.Join(groups, "\x1f")}, "\x1e")
 }
 
 // UsesWholeColumns says whether a formula has a whole-column function or WITHIN.
@@ -183,6 +189,15 @@ func readWholeColumn(node *Node, groups []string) (WholeColumn, error) {
 			return WholeColumn{}, fmt.Errorf("QUARTILE's quart is 0 to 4, such as QUARTILE([Pay], 1)")
 		}
 		call.Fraction = quarter / 4
+	case "NTILE":
+		// NTILE([Pay], 4) puts each row in one of 4 groups of about the same
+		// number of rows, 1 holding the smallest values: quartiles, or with 10
+		// deciles.
+		buckets, err := literalNumber(rest[0])
+		if err != nil || buckets != float64(int(buckets)) || buckets < 1 || buckets > maximumBuckets {
+			return WholeColumn{}, fmt.Errorf("NTILE's groups are a whole number from 1 to %d, such as NTILE([Pay], 4) for quartiles", maximumBuckets)
+		}
+		call.Buckets = int(buckets)
 	}
 	return call, nil
 }
@@ -209,6 +224,8 @@ func wholeColumnExample(name string) string {
 		return "PERCENTILE([Pay], 0.9)"
 	case "QUARTILE":
 		return "QUARTILE([Pay], 1)"
+	case "NTILE":
+		return "NTILE([Pay], 4)"
 	default:
 		return name + "([Pay])"
 	}

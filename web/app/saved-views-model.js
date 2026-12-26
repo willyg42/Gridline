@@ -94,14 +94,19 @@ export const renamedView = (views, id, name) => (views || []).map((view) => (vie
 export const updatedView = (views, id, definition) => (views || []).map((view) => (view.id === id ? { ...view, definition: viewDefinition(definition) } : view));
 export const withoutView = (views, id) => (views || []).filter((view) => view.id !== id);
 
-// viewSummary says in a few words what a view shows, for its menu entry.
-export function viewSummary(definition, columnLabel = (key) => key) {
+// viewSummary says in a few words what a view shows, for its menu entry. A
+// column restricted for the table (`restricted`) is called so, not hidden:
+// the view cannot show it.
+export function viewSummary(definition, columnLabel = (key) => key, restricted = new Set()) {
 	const view = viewDefinition(definition);
 	const parts = [];
 	if (view.filters.length) parts.push(view.filters.length === 1 ? "1 filter" : `${view.filters.length} filters`);
 	if (view.search) parts.push(`search “${view.search}”`);
 	if (view.sort) parts.push(`sorted by ${columnLabel(view.sort)}${view.direction === "desc" ? " (descending)" : ""}`);
 	if (view.unique) parts.push("unique rows");
-	if (view.hidden?.length) parts.push(view.hidden.length === 1 ? "1 hidden column" : `${view.hidden.length} hidden columns`);
+	const held = (view.hidden || []).filter((key) => restricted.has(key)).length;
+	const hidden = (view.hidden?.length || 0) - held;
+	if (hidden) parts.push(hidden === 1 ? "1 hidden column" : `${hidden} hidden columns`);
+	if (held) parts.push(held === 1 ? "1 restricted column" : `${held} restricted columns`);
 	return parts.length ? parts.join(" · ") : "all rows";
 }
