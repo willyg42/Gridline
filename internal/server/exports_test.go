@@ -715,23 +715,38 @@ func TestAFileChartAlongWeeksPlotsTheLatestAndReadsSmallPercents(t *testing.T) {
 		t.Fatal(err)
 	}
 	chart := sheetsOf(t, recorder.Body.Bytes())["xl/charts/chart1.xml"]
-	for _, want := range []string{`<c:f>&#39;Weeks&#39;!$A$3:$A$52</c:f>`, `<c:f>&#39;Weeks&#39;!$B$3:$B$52</c:f>`, `<c:numFmt formatCode="0.00%" sourceLinked="0"/>`} {
+	// marketing (round 25): all 51 weeks, as the chart on screen draws them.
+	for _, want := range []string{`<c:f>&#39;Weeks&#39;!$A$2:$A$52</c:f>`, `<c:f>&#39;Weeks&#39;!$B$2:$B$52</c:f>`, `<c:numFmt formatCode="0.00%" sourceLinked="0"/>`} {
 		if !strings.Contains(chart, want) {
 			t.Errorf("the chart holds %s:\n%s", want, chart)
 		}
 	}
-	// Regions keep their first rows: there is no latest among them.
-	var regions [][]any
-	for at := 0; at < 51; at++ {
-		regions = append(regions, []any{"R" + strconv.Itoa(100+at), float64(at)})
+	// Past the bars a chart holds (100), the latest weeks are drawn.
+	var weeks [][]any
+	for week := 0; week < 110; week++ {
+		weeks = append(weeks, []any{start.AddDate(0, 0, 7*week).Format("2006-01-02"), 1e6 + float64(week)})
 	}
-	stream = &model.SliceExportStream{Header: stream.Header[:2], Rows: regions, Chart: &model.ExportChart{Type: "bar", Series: []model.ExportChartSeries{{Name: "Revenue", Column: 1}}}}
+	stream = &model.SliceExportStream{Header: stream.Header[:2], Rows: weeks, Chart: &model.ExportChart{Type: "bar", Series: []model.ExportChartSeries{{Name: "Revenue", Column: 1}}}}
 	recorder = httptest.NewRecorder()
 	if _, _, err := writeExport(context.Background(), recorder, stream, format, func() {}); err != nil {
 		t.Fatal(err)
 	}
-	if chart := sheetsOf(t, recorder.Body.Bytes())["xl/charts/chart1.xml"]; !strings.Contains(chart, `!$A$2:$A$51</c:f>`) {
-		t.Errorf("the first 50 regions: %s", chart)
+	if chart := sheetsOf(t, recorder.Body.Bytes())["xl/charts/chart1.xml"]; !strings.Contains(chart, `!$A$12:$A$111</c:f>`) {
+		t.Errorf("the latest 100 weeks: %s", chart)
+	}
+	// Regions keep their first rows: there is no latest among them. Bars
+	// across the chart hold thirty.
+	var regions [][]any
+	for at := 0; at < 51; at++ {
+		regions = append(regions, []any{"R" + strconv.Itoa(100+at), float64(at)})
+	}
+	stream = &model.SliceExportStream{Header: stream.Header[:2], Rows: regions, Chart: &model.ExportChart{Type: "horizontal_bar", Series: []model.ExportChartSeries{{Name: "Revenue", Column: 1}}}}
+	recorder = httptest.NewRecorder()
+	if _, _, err := writeExport(context.Background(), recorder, stream, format, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	if chart := sheetsOf(t, recorder.Body.Bytes())["xl/charts/chart1.xml"]; !strings.Contains(chart, `!$A$2:$A$31</c:f>`) {
+		t.Errorf("the first 30 regions: %s", chart)
 	}
 }
 
