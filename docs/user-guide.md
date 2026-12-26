@@ -222,7 +222,9 @@ when you let go. A faint band marks the rows already loaded, which scroll
 without waiting. Until the exact count arrives, the scrollbar uses the
 estimate, and says "about". A filtered view uses it once you count its
 matching rows; before that the scrollbar spans the loaded rows. Ctrl+End goes
-to the table's last row once the rows are counted.
+to the table's last row once the rows are counted; under a search or filters
+it counts the matching rows first (Stop is on the Matching rows tile) and then
+goes to the last of them.
 
 Ctrl with an arrow goes to the edge of the data: the last filled cell before a
 blank, or across blanks to the next filled cell. When the run reaches the end of
@@ -287,7 +289,11 @@ selection.
   rules that rank, Unique rows, or pivots each ask on their own. A pivot asks
   when you first apply one to the table. Changing, sorting, collapsing or
   refreshing it after that does not ask again; Cancel leaves the pivot panel
-  open and builds nothing. Tick **Don't ask again
+  open and builds nothing. Agreeing to a selected column's statistics or
+  totals under a search or filters covers that many rows (or, before they
+  are counted, that search and those filters): a larger read, such as the
+  whole table once the search is cleared, asks again, and until then the
+  status bar keeps to the loaded rows. Tick **Don't ask again
   for any read of this table until this tab is closed** to agree to all of them
   at once. When an agreed formula reads the whole table again by itself, after
   a filter or a calculated column changes, a message says so.
