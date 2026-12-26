@@ -450,6 +450,7 @@ tags.
 
 ### Fixed
 
+- A new pivot sheet no longer copies the data sheet's sort: the rows it reads for its columns are the first rows as stored, so creating it does not sort the whole table in Snowflake. The pivot orders its own rows.
 - An Excel file's Provenance describes a week-over-week value as *% difference from the row before*, and its F/U as against the period before, instead of as the value itself; the **Pivot values** line says *(headed Revenue)* for a value's heading.
 - **Esc** in an empty **Search rows** box goes back to the grid (with text in it, the first **Esc** clears it).
 - In the formula bar, one **Esc** closes the function help and leaves the edit; it takes two only when a list of suggestions is open.
