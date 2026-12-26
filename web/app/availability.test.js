@@ -14,7 +14,7 @@ test("an unavailable button stays focusable, shows its reason and gets its own t
 	setUnavailable(button, "This is the first page");
 	assert.equal(button.disabled, false, "a disabled button could not be focused or show a tooltip everywhere");
 	assert.equal(button.ariaDisabled, "true");
-	assert.equal(button.title, "This is the first page");
+	assert.equal(button.title, "Previous page\nThis is the first page", "it still says what it is, above why it is off");
 	assert.equal(isUnavailable(button), true);
 	assert.equal(unavailableReason(button), "This is the first page");
 	setUnavailable(button, "This is the first page");

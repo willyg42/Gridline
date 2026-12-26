@@ -1608,3 +1608,11 @@ the owner and should be run on every release.
 1. On the demo's West sheet open Columns, type `labor` and press Enter: the active cell moves to Labor % on the same row, and the search keeps the focus.
 2. Type `sales` and press Shift+Enter twice: it moves to each column with "sales" in its name in turn.
 3. Type `zzz` and press Enter: the search says no column on the sheet matches.
+
+## First-run fixes (round 22)
+
+1. Build a pivot of Net sales, choose **+ Add value** and change its *Of* to Net sales: the second is *Sum of Net sales2*.
+2. Schedule a view, then click Schedule again with the same name: it says a schedule with that name already exists.
+3. With no pivot values selected, hover the decimals buttons: each tooltip names the button, then the reason.
+4. On a pivot by month of data that ends mid-month, tick *Leave out partial periods*: *Latest data* in the header keeps the last day of the data.
+5. Make a whole-table read: the question's first lines say Continue covers such reads until the tab is closed.

@@ -93,13 +93,17 @@ export function scanConfirmation({ rows, what, approved, warehouse = "", info = 
 		? `${what} reads about ${size} rows in Snowflake.`
 		: `${what} works over ${matched === null ? "the rows that match the filters and search" : `the ${rowsInWords(matched)} row${matched === 1 ? "" : "s"} that match the filters and search`}, which Snowflake finds by reading up to ${size} rows.`;
 	const scope = !narrowed ? (wholeTable ? " It reads every row, whatever the search and filters, each time the sheet loads a page." : " A filter or search narrows what it works over.") : "";
-	const covers = ` Continue covers ${scanScope(what)} on this table until this tab is closed; they then run again by themselves when the data or the formulas change.`;
+	// How long Continue lasts is said up front, so a later read that is not
+	// asked about again is not a surprise.
+	const lasts = `Continue covers ${scanScope(what)} on this table until this tab is closed.`;
+	const rerun = " They run again by themselves when the data or the formulas change.";
+	const covers = ` ${lasts.slice(0, -1)}; they then run again by themselves when the data or the formulas change.`;
 	return {
 		title: narrowed ? "Read the matching rows?" : "Read the whole table?",
 		text: `${first} It can take a while and uses warehouse credits.${warehouseNote(warehouse, info)}${scope}${covers}`,
 		// The dialog shows the read and its cost in one line, the rest folded away.
-		lead: `${first} ${costLine(warehouse, info)}`,
-		details: `It can take a while.${scope}${covers}`,
+		lead: `${first} ${costLine(warehouse, info)} ${lasts}`,
+		details: `It can take a while.${scope}${rerun}`,
 		confirm: "Continue",
 		what,
 	};

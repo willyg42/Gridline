@@ -1073,7 +1073,9 @@ async function pivotLeavingOutPartials(request, signal) {
 	const known = wholeRanges.get(key);
 	if (known) return build(known);
 	const first = await fetchPivot(request, signal);
-	const whole = wholePeriodFilters(fields, first.grandTotal?.spans);
+	// The dates the whole data covers stay with it, so the header's "Latest
+	// data" is where the data ends, not where the last whole period does.
+	const whole = { ...wholePeriodFilters(fields, first.grandTotal?.spans), dataSpans: first.grandTotal?.spans || [] };
 	if (whole.none) return { result: { ...first, wholePeriods: whole }, request };
 	wholeRanges.set(key, whole);
 	while (wholeRanges.size > maximumWholeRanges) wholeRanges.delete(wholeRanges.keys().next().value);

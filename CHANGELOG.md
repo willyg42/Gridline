@@ -447,6 +447,11 @@ tags.
 
 ### Fixed
 
+- Two pivot values with the same default name are numbered (*Sum of Net sales2*), on screen and in files.
+- A second schedule cannot take an existing schedule's name, so Schedule clicked twice makes one.
+- An unavailable toolbar button's tooltip keeps its own name above the reason, so each still says what it does.
+- *Latest data* in the header stays where the data ends when a pivot leaves out partial periods.
+- The *Read the whole table?* question says up front how long Continue lasts (until the tab is closed).
 - A restricted column is marked between the headings where it was, as a hidden one is, so the letters' jump is explained; its grey marker opens Columns rather than showing it.
 - *Read the whole table?* says in two lines what it reads and what the warehouse costs while it runs; how long it may take and what Continue covers are under *Details*.
 - The pivot panel's pinned footer is only the hint and *Update*, so it no longer covers the Columns well when the panel opens; *Clear pivot*, *Update automatically* and *Cell limit* scroll with the panel.

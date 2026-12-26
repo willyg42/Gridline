@@ -273,7 +273,7 @@ export function renderFreshness() {
 	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
 	const fresh = freshnessDisplay({ readAt: table?.lastRefreshedAt, info, nowMs: Date.now() });
 	// Data that ends well before today says so in place of the change time.
-	const ends = state.pivotResult ? latestDataNote(state.pivotResult.grandTotal?.spans, Date.now()) : "";
+	const ends = state.pivotResult ? latestDataNote(state.pivotResult.wholePeriods?.dataSpans || state.pivotResult.grandTotal?.spans, Date.now()) : "";
 	elements.freshness.textContent = fresh.value;
 	elements.freshnessDetail.textContent = ends || fresh.detail;
 	elements.freshnessMetric.title = ends ? `${fresh.title}. The newest date in this pivot is more than a month before today, so the latest months are not in the data.` : fresh.title;

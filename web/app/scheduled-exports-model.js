@@ -296,3 +296,11 @@ export function columnsNote(shown, all, listed = 8, { restricted = new Set(), de
 export function typedNote(count) {
 	return count > 0 ? `The ${count === 1 ? "value" : `${count} values`} typed on this sheet ${count === 1 ? "is" : "are"} not in the file: each run reads Snowflake's.` : "";
 }
+
+// nameTaken stops a second schedule with an existing one's name: Schedule
+// clicked twice would otherwise make two, and their files read alike.
+export function nameTaken(name, existing) {
+	const wanted = String(name || "").trim().toLowerCase();
+	const clash = wanted && existing.find((schedule) => String(schedule.name || "").trim().toLowerCase() === wanted);
+	return clash ? `A schedule named ${clash.name} already exists. Give this one another name, or change that one in the list.` : "";
+}

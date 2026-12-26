@@ -81,8 +81,32 @@ export const showAsLabel = (measure) => showAsOptions.find(([value]) => value ==
 // custom name alone, or else the default name and how it is shown, naming the
 // value it is compared with, as in "Sum of Net sales (Difference from Budget)".
 // Two values of one field shown differently can then be told apart.
+// Two values with the same default name are numbered, the second
+// "Sum of Net sales2", so a pivot never has two headers alike.
 export function shownMeasureLabel(measure, measures, columns) {
 	if (measureName(measure.name)) return measureName(measure.name);
+	const label = unnumberedLabel(measure, measures, columns);
+	const alike = sameNamedBefore(measure, measures, columns, label);
+	return alike ? `${label}${alike + 1}` : label;
+}
+
+// sameNamedBefore counts the values before this one with its default name.
+function sameNamedBefore(measure, measures, columns, label = unnumberedLabel(measure, measures, columns)) {
+	const list = measures || [];
+	const position = list.indexOf(measure);
+	if (position <= 0 || measureName(measure.name)) return 0;
+	return list.slice(0, position).filter((other) => !measureName(other.name) && unnumberedLabel(other, list, columns) === label).length;
+}
+
+// numberedMeasureName is the name a value takes in a file's header: its
+// custom name, or its numbered default name when an earlier value has the
+// same one, and "" when the file's own header will do.
+export function numberedMeasureName(measure, measures, columns) {
+	if (measureName(measure.name)) return measureName(measure.name);
+	return columns.length && sameNamedBefore(measure, measures, columns) ? shownMeasureLabel(measure, measures, columns) : "";
+}
+
+function unnumberedLabel(measure, measures, columns) {
 	const base = defaultMeasureLabel(measure, columns);
 	let shown = showAsLabel(measure);
 	if (shown.includes("another value")) {
