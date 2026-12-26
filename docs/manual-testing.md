@@ -1650,3 +1650,8 @@ the owner and should be run on every release.
 1. Build a pivot by Region, then change it to Business date by day and Restaurant and Update; press Esc while it builds.
 2. The Region pivot is back, with its values, and the toast says the rows you had stay.
 3. On a pivot sheet that follows its data sheet's search, change the search on the data sheet and go back: a toast says the rows changed and the pivot is being updated, as agreed for this tab.
+
+## Ranking by another column
+
+1. Add a calculated column `=RANK([Net sales],[Region])`: the hint says at once that RANK ranks a column among its own values, and suggests `WITHIN(RANK([Net sales]), [Region])`, and Save is refused.
+2. `=RANK([Net sales],[Net sales])` is still accepted.
