@@ -519,7 +519,7 @@
 		  </div>
 		  <button class="column-stats-button" id="columnStatsButton" type="button" title="Rows, blanks, distinct values, range and distribution for the whole column, computed in Snowflake" hidden>Column statistics</button>
           <div class="pagination">
-			<span id="visibleRows" aria-live="polite"></span>
+			<span id="visibleRows"></span>
 			<label class="page-size-label">Rows
 			  <select id="pageSize" aria-label="Rows per page">
 				<option value="100">100</option>
@@ -737,14 +737,15 @@
 		  <label>Database (optional)<input id="conn_database" placeholder="Pick after connecting"></label>
 		  <label>Schema (optional)<input id="conn_schema"></label>
 		</div>
-		<details class="connect-advanced"><summary>Row counts</summary>
-		  <label>Counting all rows<select id="conn_countMode"><option value="exact">When you ask, exactly (read-only)</option><option value="off">Never (no count queries)</option><option value="async">Ahead of time, saved in a table you own (needs write access there; your data stays read-only)</option></select></label>
-		  <label id="conn_cacheRow" hidden>Cache table you own<input id="conn_countCacheTable" placeholder="DB.SCHEMA.GRIDLINE_COUNTS"></label>
-		</details>
 		<label class="connect-remember"><input type="checkbox" id="conn_remember"> Remember this connection (secrets go to your system keychain)</label>
 		<p class="connect-hint">Not remembered, your password or key is held in Gridline's memory only until you quit it.</p>
 		<label id="conn_nameRow" hidden>Name<input id="conn_profileName" placeholder="Production"></label>
 		<label class="connect-remember" id="conn_addRow" hidden><input type="checkbox" id="conn_add"> Add as another connection (keeps the current one signed in)</label>
+		<!-- Settings most people leave as they are, at the end of the form. -->
+		<details class="connect-advanced" id="conn_more"><summary>More options</summary>
+		  <label>Counting all rows<select id="conn_countMode"><option value="exact">When you ask, exactly (read-only)</option><option value="off">Never (no count queries)</option><option value="async">Ahead of time, saved in a table you own (needs write access there; your data stays read-only)</option></select></label>
+		  <label id="conn_cacheRow" hidden>Cache table you own<input id="conn_countCacheTable" placeholder="DB.SCHEMA.GRIDLINE_COUNTS"></label>
+		</details>
 		<div class="connect-extras" id="conn_extras" hidden></div>
 		<p class="connect-status" id="connectionStatus" role="status"></p>
 		<div class="chart-dialog-actions">
@@ -897,13 +898,14 @@
 	  </div>
 	</form>
   </dialog>
-  <dialog class="delete-sheet-dialog save-changes-dialog" id="saveChangesDialog" aria-labelledby="saveChangesTitle">
+  <dialog class="delete-sheet-dialog save-changes-dialog" id="saveChangesDialog" aria-labelledby="saveChangesTitle" aria-describedby="saveChangesMessage">
 	<h2 id="saveChangesTitle">Save changes to this workbook?</h2>
 	<p id="saveChangesMessage">Your changes are not saved to a file. If you don't save them, they are replaced.</p>
 	<div class="delete-sheet-actions">
 	  <button class="button ghost" id="saveChangesCancel" type="button">Cancel</button>
 	  <button class="button ghost" id="saveChangesDiscard" type="button">Don't save</button>
-	  <button class="button primary" id="saveChangesSave" type="button">Save…</button>
+	  <!-- autofocus: the dialog opens on Save, the default, rather than on Cancel first. -->
+	  <button class="button primary" id="saveChangesSave" type="button" autofocus>Save…</button>
 	</div>
   </dialog>
 	<dialog class="paste-preview-dialog" id="pastePreviewDialog" aria-labelledby="pastePreviewTitle">

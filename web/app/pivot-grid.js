@@ -395,6 +395,9 @@ function labelCellFor(label, index, node, tabular, depth) {
 		drill.className = "pivot-drill";
 		drill.textContent = "↗";
 		drill.setAttribute("aria-label", `Show underlying rows for ${node.label}`);
+		// Not a Tab stop on every row: Enter on the label, or its context
+		// menu's "Show the rows behind this", does the same.
+		drill.tabIndex = -1;
 		drill.addEventListener("click", () => drillThroughPivot(node.path));
 		content.append(drill);
 	}

@@ -79,7 +79,8 @@ async function store() {
 		current = await request(path, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 		fill();
 		const warning = failedTest && failedTest.server === serverOf(body) ? ` The last test send failed (${failedTest.message.replace(/\.$/, "")}), so scheduled emails may not arrive.` : "";
-		setStatus(`Saved. Scheduled exports with people to email send through ${current.host}.${warning}`, Boolean(warning));
+		// The dialog closes on a save, so the scheduled exports behind it say
+		// so, once: writing it here too would be read from two places.
 		changed(`Email settings saved. Scheduled exports with people to email send through ${current.host}.${warning}`);
 		return true;
 	} catch (error) {

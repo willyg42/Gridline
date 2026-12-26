@@ -16,7 +16,9 @@ function regions() {
 		grid: { root: document.getElementById("gridWrap"), target: () => document.getElementById("gridWrap") },
 		// The charts under a pivot: the first chart's controls, else the strip's toggle.
 		charts: { root: document.getElementById("chartDock"), target: () => firstUsable(document.getElementById("chartCards")) || firstUsable(document.getElementById("chartDock")) },
-		panel: { root: panel, target: () => firstUsable(panel) },
+		// A side panel: its search box (the pivot's fields), where opening it
+		// puts the keyboard, else its first control.
+		panel: { root: panel, target: () => [...(panel?.querySelectorAll("input[type='search']") || [])].find(usable) || firstUsable(panel) },
 		tabs: { root: document.querySelector(".sheet-tabs"), target: () => document.querySelector('#sheetTabs [aria-selected="true"]') || firstUsable(document.querySelector(".sheet-tabs")) },
 		// The status bar is the footer past the sheet tabs: zoom and paging.
 		status: { root: document.querySelector(".zoom-control")?.parentElement, contains: (element) => Boolean(element.closest(".zoom-control, .pagination, #columnStatsButton")), target: () => firstUsable(document.querySelector(".zoom-control")) || firstUsable(document.querySelector(".pagination")) },

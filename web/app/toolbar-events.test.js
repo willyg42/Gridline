@@ -279,6 +279,29 @@ test("Escape closes whichever side panels are open", () => {
 	assert.equal(elements.columnsPanel.hidden, false);
 });
 
+// a11y (round 25): Escape in the pivot panel sent the keyboard to the grid.
+test("Escape inside the pivot panel goes back to the Pivot button", (t) => {
+	setUp();
+	const previous = globalThis.document.activeElement;
+	const field = { insidePanel: "pivot" };
+	const moved = [];
+	const { querySelector, querySelectorAll } = globalThis.document;
+	globalThis.document.activeElement = field;
+	// No dialog is open over the page.
+	Object.assign(globalThis.document, { querySelector: () => null, querySelectorAll: () => [] });
+	t.after(() => {
+		Object.assign(globalThis.document, { querySelector, querySelectorAll });
+		globalThis.document.activeElement = previous;
+		delete elements.pivotPanel;
+		delete elements.pivotButton;
+	});
+	elements.pivotPanel = { hidden: false, contains: (node) => node === field };
+	elements.pivotButton = { focus: () => moved.push("pivot button") };
+	events.onDocumentKeydown(key("Escape"));
+	assert.deepEqual(moved, ["pivot button"]);
+	assert.equal(focused, 0, "not the grid");
+});
+
 test("Escape inside a side panel returns focus to the button that opened it", () => {
 	setUp();
 	const previous = globalThis.document.activeElement;

@@ -1217,6 +1217,14 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .column-filter-button { flex: 0 0 auto; width: 22px; height: 22px; margin-left: var(--space-1); padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--text-muted); font-size: 12px; opacity: .7; }
 .data-grid th:hover .column-filter-button, .column-filter-button.active, .column-filter-button:focus-visible { opacity: 1; }
 .column-filter-button:hover, .column-filter-button.active { background: var(--blue-92); color: var(--blue-text); }
+/* Small buttons keep their look but take a click over at least 24 by 24 pixels
+   (WCAG 2.5.8): a filter chip's and a filter group's ×, a header's filter
+   button, a pivot label's open, close and ↗ buttons, a pivot filter's ×. */
+.filter-chip button:not(.filter-edit), .filter-group-clear, .column-filter-button, .pivot-label button, .pivot-filter-chip button { position: relative; }
+.filter-chip button:not(.filter-edit)::before, .filter-group-clear::before, .column-filter-button::before, .pivot-label button::before, .pivot-filter-chip button::before { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 24px); height: max(100%, 24px); transform: translate(-50%, -50%); }
+/* The column's resize handle starts at the filter button's right edge: its
+   extra width goes to the left, into the gap before it. */
+.column-filter-button::before { left: auto; right: 0; transform: translateY(-50%); }
 .column-resizer { position: absolute; top: 0; right: -3px; z-index: 5; width: 7px; height: 100%; cursor: col-resize; }
 .column-resizer:hover { background: var(--blue-46-a33); }
 .resizing-column, .resizing-column * { cursor: col-resize !important; user-select: none !important; }

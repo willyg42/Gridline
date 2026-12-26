@@ -29,7 +29,8 @@ export function renderPivotFormatting() {
 	const valueControls = [elements.numberFormat, elements.decreaseDecimals, elements.increaseDecimals];
 	if (!indexes.length) {
 		for (const control of [...valueControls, ...others]) setUnavailable(control, pickValuesFirst);
-		if (elements.formattingStatus) setLiveText(elements.formattingStatus, pickValuesFirst);
+		// A hint, written as the pivot is drawn: the announcer says the pivot.
+		if (elements.formattingStatus) setLiveText(elements.formattingStatus, pickValuesFirst, { quiet: true });
 		return;
 	}
 	for (const control of valueControls) setUnavailable(control, "");

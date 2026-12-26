@@ -207,7 +207,8 @@ export function renderPivotSelection() {
 		pointAtActiveCell(null);
 		elements.formula.value = "";
 		if (elements.reference) elements.reference.value = "";
-		setLiveText(elements.selectionSummary, idleSummary);
+		// The hint is written as the pivot is drawn, which the announcer says.
+		setLiveText(elements.selectionSummary, idleSummary, { quiet: true });
 		renderPivotFormatting();
 		return;
 	}
@@ -408,9 +409,13 @@ function onKeyDown(event) {
 		return;
 	}
 	if (event.key === "Enter" && selection) {
-		// Enter shows the rows behind a value, as a double-click does.
+		// Enter shows the rows behind a value, as a double-click does, and
+		// behind a row label, as its ↗ button does (no Tab stop of its own).
 		event.preventDefault();
-		cells[selection.focus.row]?.[selection.focus.column]?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+		const cell = cells[selection.focus.row]?.[selection.focus.column];
+		const drill = cell?.querySelector?.(".pivot-drill");
+		if (drill) drill.click();
+		else cell?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 		return;
 	}
 	// Shift+F2 writes a note on the value, as on a table's cell.
