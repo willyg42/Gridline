@@ -459,6 +459,7 @@ tags.
 
 ### Fixed
 
+- Scheduling a view of more than a million rows says how many it has, that each run writes as many as the export limit allows, and that a filter or a pivot keeps the file readable.
 - With a column frozen, a grid scrolled all the way right comes to rest on whole columns when there is room: the column beside the frozen one no longer shows only its last letters.
 - Removing the email settings clears the "Send a test to" address too, rather than keeping the old sender's address in the form.
 - A scheduled email counts the same rows as the schedule's card: a pack's "in all" and each pivot sheet leave its total lines out and name them beside it (64 rows in all had been 61 on the card).
