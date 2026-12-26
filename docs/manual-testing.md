@@ -1722,6 +1722,11 @@ the owner and should be run on every release.
 1. Add a calculated column `=RANK([Net sales],[Region])`: the hint says at once that RANK ranks a column among its own values, and suggests `WITHIN(RANK([Net sales]), [Region])`, and Save is refused.
 2. `=RANK([Net sales],[Net sales])` is still accepted.
 
+## Cell notes left out of files
+
+1. Add a note to a cell, then export the sheet as Excel: the message ends "The cell note on this sheet is not in the file: notes stay in the workbook (Show all notes lists them)."
+2. The file's Provenance sheet has *Cell notes not in the file: 1, kept in the workbook*.
+3. Open Schedule for the sheet: the form says the same.
 ## + Add value repeats the field
 
 1. Pivot by Region with Sum of Net sales, then press **+ Add value**: it adds *Sum of Net sales2*, not Sum of Transactions.

@@ -448,6 +448,7 @@ tags.
 
 ### Fixed
 
+- An export, and the schedule form, say when the sheet's cell notes are not in the file, and the file's record (Provenance) counts them under *Cell notes not in the file*. Notes stay in the workbook.
 - **+ Add value** in the Pivot panel adds the last value's field again (Sum of Net sales2), ready to show as a change or a share, instead of the next number field.
 - Accessibility:
   - While the table picker shows, the toolbar, panels and grid behind it are inert, so Tab stays in the picker.
