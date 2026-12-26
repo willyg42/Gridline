@@ -8,7 +8,7 @@ import { state } from "./state.js";
 import { number } from "./format.js";
 import { currentEdits, currentExportDefinition, exportLabel, fileChartTypes, sheetNoteCount } from "./export.js";
 import { notesNote } from "./edits-export.js";
-import { derivedFromRestricted, restrictedKeys } from "./restricted-columns.js";
+import { derivedFromRestricted, restrictedKeys, schedulesNote, schedulesSending, withoutColumns } from "./restricted-columns.js";
 import { exportedChart } from "./charts.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
@@ -593,6 +593,49 @@ async function open() {
 	} catch (error) {
 		setStatus(error.message, true);
 	}
+}
+
+// restrictInSchedules runs after a column is restricted: saved schedules keep
+// the export as it was when scheduled, so one over this table may still send
+// the column (`keys`, with the calculated columns built from it). The toast
+// says so; for views it offers to take the columns out of them, and a pivot
+// that uses one is named, to be changed in Scheduled exports.
+export async function restrictInSchedules(source, keys, label, toast) {
+	let list;
+	try {
+		list = (await request(path)).schedules || [];
+	} catch {
+		return;
+	}
+	const parts = schedulesSending(list, source, keys);
+	if (!parts.length) return;
+	const views = parts.filter((part) => !part.pivot);
+	const pivots = [...new Set(parts.filter((part) => part.pivot).map((part) => part.name))];
+	const pivotsLine = pivots.length ? `${pivots.join(", ")} ${pivots.length === 1 ? "uses" : "use"} it in a pivot: change ${pivots.length === 1 ? "it" : "them"} in File › Scheduled exports.` : "";
+	if (!views.length) {
+		toast(`${schedulesNote(label, parts)}. ${pivotsLine}`, { label: "Scheduled exports", run: () => open() });
+		return;
+	}
+	toast(`${schedulesNote(label, parts)}.`, {
+		label: "Take it out",
+		run: async () => {
+			const done = [];
+			for (const part of views) {
+				const format = part.sheet === null ? part.request.format : "xlsx";
+				const changed = withoutColumns(part.request, keys);
+				try {
+					const fingerprint = await definitionFingerprint(sendable(changed, format));
+					await request(`${path}/${encodeURIComponent(part.schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ export: changed, fingerprint, ...(part.sheet === null ? {} : { sheet: part.sheet }) }) });
+					done.push(part.name);
+				} catch (error) {
+					toast(`${label} could not be taken out of ${part.name}: ${error.message}`);
+					return;
+				}
+			}
+			const built = keys.length > 1 ? ` and ${keys.length - 1 === 1 ? "the column" : `the ${keys.length - 1} columns`} built from it` : "";
+			toast([`Took ${label}${built} out of ${done.join(", ")}, from ${done.length === 1 ? "its" : "their"} next run.`, pivotsLine].filter(Boolean).join(" "));
+		},
+	});
 }
 
 async function openFolder() {

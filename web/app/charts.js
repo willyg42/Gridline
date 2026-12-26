@@ -118,6 +118,7 @@ export function exportedChart() {
 		...(Number.isFinite(config?.target) ? { target: config.target } : {}),
 		...(config?.sort === "value" ? { sorted: true } : {}),
 		...(config?.switched ? { switched: true } : {}),
+		...(config?.secondaryAxis && lines.length ? { secondaryAxis: true } : {}),
 	};
 }
 

@@ -157,7 +157,11 @@ the source table.
   column), the line under it says so before you save. A file's
   Provenance names such a column without its formula (*Formula left out:
   built from a restricted column*), so a pay band's cut-offs do not travel
-  with the file. The restriction is saved with the workbook and covers the table on every sheet:
+  with the file. A scheduled export keeps the view or pivot as it was when it
+  was scheduled, so restricting a column a schedule still sends says so:
+  **Take it out** removes it (and the calculated columns built from it) from
+  the views those schedules send, from their next run; a schedule's pivot
+  that uses it is named, to change in File › Scheduled exports. The restriction is saved with the workbook and covers the table on every sheet:
   each sheet of the same table restricts it too, and a new sheet of that table
   neither offers it in its column list nor shows its sample values. To show
   the column again, choose **Lift** beside it in the Columns panel (on any of
@@ -1096,7 +1100,8 @@ them as** Lines makes a combo chart: the first value as bars, the others as
 lines over them. All values share one axis, in the first value's format,
 unless **Plot them on a secondary axis** is ticked (bar and line charts): the
 extra values then get a scale of their own at the right, in their own format,
-and the legend marks them "(right axis)". The legend keeps to two lines
+and the legend marks them "(right axis)"; an Excel file's chart draws those
+lines on a second axis at the right too. The legend keeps to two lines
 across the top of the card; entries that do not fit are counted in a last
 "+N more" entry, which names them when you point at it. A name such as
 *Sum of Net sales (Moving average)* is shown whole; a longer one is cut short

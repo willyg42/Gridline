@@ -453,6 +453,8 @@ tags.
 - The chart settings' *Categories* and *Series* boxes swap when **Switch rows/columns** is ticked, so they name what the chart draws along its axis.
 - A scheduled export that skipped its email because the file had no rows, as the schedule asks, is no longer shown as a problem.
 - After **Schedule**, the name box offers a new name (*Pivot (2)*), so a second schedule is not saved under the first one's name.
+- An Excel file's chart keeps **Plot them on a secondary axis**: values drawn as lines (a WoW % over revenue) are measured on a second axis at the right, in percent, instead of lying flat at $0 on the money axis. Provenance says so.
+- Restricting a column that a saved scheduled export still sends now says so, with **Take it out**, which removes it and the columns built from it from those schedules' views. A schedule's pivot that uses it is named. Before, the next run still wrote the column.
 - After a whole-column total over a search or filters, the Matching rows tile shows the count it found (*from a whole-column total*) instead of *Not counted*.
 - The File and Views menus open above the Pivot panel and the other side panels, instead of half under them.
 - A pivot by week names its latest whole week once: *latest whole week of Oct 19, 2026*, not *week week of*.

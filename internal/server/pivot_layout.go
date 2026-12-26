@@ -644,6 +644,9 @@ func chartNotes(ticket model.ExportTicket, stream model.ExportStream) [][2]strin
 		} else {
 			text += ", with " + strings.Join(lines, ", ") + drawn
 		}
+		if laid.Chart.Secondary {
+			text += " on a second axis at the right"
+		}
 	}
 	if laid.Chart.Target != nil {
 		text += ", and a dashed target line at " + targetText(*laid.Chart.Target, laid.Header[laid.Chart.Series[0].Column])
@@ -891,6 +894,9 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 	// A switched chart has no lines, and may hold more columns than series.
 	lines = lines[:min(len(lines), max(0, maximumChartSeries-len(plan.Series)))]
 	plan.Series = append(plan.Series, lines...)
+	// The lines on an axis of their own, as on screen: not for a stacked or
+	// horizontal bar chart, which draw them on the one axis.
+	plan.Secondary = chart.Secondary && len(lines) > 0 && (chart.Type == "bar" || (chart.Type == "line" && !chart.Area))
 	return plan
 }
 

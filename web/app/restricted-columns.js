@@ -125,3 +125,49 @@ export function restrictAcross(worksheets, source, key, restrict, except = null)
 		}
 	}
 }
+
+// schedulesSending are the parts of saved schedules (a schedule's own
+// export, sheet null, or a sheet of its pack, by index) over `source` that
+// still write one of `keys`: a column restricted after they were scheduled.
+// A view lists it among its columns; a pivot uses it as a field, a value or
+// a filter. Each part says which, as a view's column can be taken out and a
+// pivot's cannot without changing what it reports.
+export function schedulesSending(schedules, source, keys) {
+	const wanted = new Set(keys);
+	const parts = [];
+	for (const schedule of schedules || []) {
+		const all = [{ sheet: null, request: schedule.request }, ...(schedule.sheets || []).map((part, index) => ({ sheet: index, name: part.name, request: part.request }))];
+		for (const { sheet, name, request } of all) {
+			const pivot = request?.pivot;
+			if ((pivot?.source || request?.source) !== source) continue;
+			const filters = [...(pivot?.filters || request?.filters || []), ...(pivot?.pivotFilters || [])];
+			const used = pivot
+				? [...(pivot.rows || []), ...(pivot.columns || []), ...(pivot.measures || []).map((measure) => measure.column), ...filters.map((filter) => filter.column)].map((key) => String(key || "").split("@")[0])
+				: [...(request.columns || [])];
+			if (used.some((key) => wanted.has(key))) parts.push({ schedule, sheet, name: name || schedule.name, pivot: Boolean(pivot), request });
+		}
+	}
+	return parts;
+}
+
+// withoutColumns is a view's export request with `keys` taken out of its
+// columns, and its sort by one of them dropped.
+export function withoutColumns(request, keys) {
+	const gone = new Set(keys);
+	const kept = { ...request, columns: (request.columns || []).filter((key) => !gone.has(key)) };
+	if (gone.has(kept.sort)) {
+		delete kept.sort;
+		delete kept.direction;
+	}
+	if (kept.thenBy) kept.thenBy = kept.thenBy.filter((key) => !gone.has(key.column));
+	return kept;
+}
+
+// schedulesNote is the toast after restricting `label` when saved schedules
+// still send it, or "" when none do.
+export function schedulesNote(label, parts) {
+	const names = [...new Set(parts.map((part) => part.schedule.name))];
+	if (!names.length) return "";
+	const which = names.length === 1 ? `the scheduled export ${names[0]} still sends it` : `${names.length} scheduled exports still send it`;
+	return `Restricted ${label}, but ${which}`;
+}
