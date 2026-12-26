@@ -14,7 +14,7 @@ import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { addressesProblem, addSheetProblem, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { addressesProblem, addSheetProblem, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
 
@@ -467,7 +467,7 @@ function syncForm() {
 async function add(event) {
 	event.preventDefault();
 	const form = { name: elements.scheduleName.value, every: elements.scheduleEvery.value, weekday: elements.scheduleWeekday.value, monthDay: elements.scheduleMonthDay.value, at: elements.scheduleAt.value, emailTo: parseRecipients(elements.scheduleEmailTo?.value), onlyWithRows: Boolean(elements.scheduleOnlyWithRows?.checked) };
-	const problem = scheduleFormProblem(form) || recipientsProblem(form.emailTo, mailServer().configured);
+	const problem = scheduleFormProblem(form) || recipientsProblem(form.emailTo, mailServer().configured) || nameTaken(form.name, schedules);
 	if (problem) {
 		setStatus(problem, true);
 		return;

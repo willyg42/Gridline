@@ -10,7 +10,7 @@ import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { buildCsv, csvFileName, exportFileLabel, exportQualifier } from "./csv.js";
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
-import { exportOrder, exportValueColumns, measureName, pivotLayout } from "./pivot-draft.js";
+import { exportOrder, exportValueColumns, numberedMeasureName, pivotLayout } from "./pivot-draft.js";
 import { comparedPivot } from "./pivot-blend.js";
 import { exportedChart } from "./charts.js";
 import { chooseExport, prepareExport } from "./large-exports.js";
@@ -81,7 +81,7 @@ export function exportDefinition(snapshot, fileName, format = "csv") {
 // table's pivot request: with them the file leaves out the partial periods
 // the pivot does, and has its value columns, named and shown as there.
 export function pivotExportDefinition(pivot, fileName, format = "csv", shown = null, columns = [], compare = null, chart = null) {
-	const measureNames = (pivot.measures || []).map((measure) => measureName(measure.name));
+	const measureNames = (pivot.measures || []).map((measure, _, measures) => numberedMeasureName(measure, measures, columns));
 	const previousColumns = format === "xlsx" && (pivot.columns || []).length > 0;
 	const written = shown ? exportValueColumns(shown.measures, pivot.measures, columns, compare?.measures || [], { previousColumns }) : null;
 	const values = written?.values || [];

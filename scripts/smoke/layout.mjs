@@ -60,7 +60,7 @@ export async function run(page, baseUrl) {
 		// Visible controls that are off, in the grid and in the columns panel.
 		const unexplained = `[...document.querySelectorAll('button, input, select')].filter((e) => e.offsetParent !== null && isOff(e) && !(e.title || '').trim()).map((e) => e.id || e.className || e.textContent.trim())`;
 		await page.until("dataRows().length > 5 && isOff($('previousButton'))", "the first page");
-		assert(await page.eval("$('previousButton').title") === "This is the first page", `Previous gives its reason: ${await page.eval("$('previousButton').title")}`);
+		assert(/\nThis is the first page$/.test(await page.eval("$('previousButton').title")), `Previous gives its reason: ${await page.eval("$('previousButton').title")}`);
 		assert(await page.eval("document.activeElement !== $('previousButton') && ($('previousButton').focus(), document.activeElement === $('previousButton'))"), "an unavailable button can still take focus");
 		const pageBefore = await page.eval("$('visibleRows').textContent");
 		await page.eval("$('previousButton').click(); true");

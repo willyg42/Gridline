@@ -10,14 +10,22 @@ export function setUnavailable(control, reason = "") {
 	const memory = control.dataset || (control.dataset = {});
 	const title = control.title || "";
 	// Remember the control's own tooltip, unless what is showing is our reason.
-	if (!("unavailableReason" in memory) || title !== memory.unavailableReason) memory.availableTitle = title;
+	if (!("unavailableReason" in memory) || title !== (memory.unavailableTitle ?? memory.unavailableReason)) memory.availableTitle = title;
 	if (control.tagName === "BUTTON") {
 		control.disabled = false;
 		control.ariaDisabled = reason ? "true" : null;
 	} else control.disabled = Boolean(reason);
-	control.title = reason || memory.availableTitle || "";
-	if (reason) memory.unavailableReason = reason;
-	else delete memory.unavailableReason;
+	// An unavailable control keeps its own name above the reason, so each
+	// still says what it is: "Decrease decimals" then why it is off.
+	const shown = reason && memory.availableTitle && memory.availableTitle !== reason ? `${memory.availableTitle}\n${reason}` : reason;
+	control.title = shown || memory.availableTitle || "";
+	if (reason) {
+		memory.unavailableReason = reason;
+		memory.unavailableTitle = shown;
+	} else {
+		delete memory.unavailableReason;
+		delete memory.unavailableTitle;
+	}
 }
 
 export const isUnavailable = (control) => Boolean(control && (control.disabled || control.ariaDisabled === "true"));

@@ -302,6 +302,13 @@ test("show-as labels, layout switches and the label sort cycle", async () => {
 	assert.equal(shownMeasureLabel(sum, measures, fields), "Sum of Net sales");
 	assert.equal(shownMeasureLabel(running, measures, fields), "Sum of Net sales (Running total)", "two values of one field are told apart");
 	assert.equal(shownMeasureLabel(budget, measures, fields), "Budget", "a custom name stands alone");
+	const again = { function: "sum", column: "net_sales", showAs: "normal" };
+	const twice = [sum, running, again, { ...again }];
+	assert.equal(shownMeasureLabel(again, twice, fields), "Sum of Net sales2", "a second value with the same name is numbered");
+	assert.equal(shownMeasureLabel(twice[3], twice, fields), "Sum of Net sales3");
+	assert.equal(shownMeasureLabel(sum, twice, fields), "Sum of Net sales", "the first keeps its name");
+	const { numberedMeasureName } = await import("./pivot-draft.js");
+	assert.deepEqual(twice.map((measure) => numberedMeasureName(measure, twice, fields)), ["", "", "Sum of Net sales2", "Sum of Net sales3"], "a file's header is numbered the same");
 	assert.equal(shownMeasureLabel(versus, [budget, versus], fields), "Sum of Net sales (Difference from Budget)", "a comparison names the value it compares with");
 	assert.equal(shownMeasureLabel({ ...versus, compareTo: "missing" }, measures, fields), "Sum of Net sales (Difference from another value)");
 	assert.deepEqual(pivotLayout({}), { grandTotalRow: true, grandTotalColumn: true, subtotals: true, layout: "compact", subtotalsAt: "top", sparkline: "", flat: false });
