@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- A pivot's *Other* row says how many items it holds, *Other (8,412 items)*, on screen and in a chart, counted in the same warehouse query as the Top N.
 - Calculated columns can read a whole column: `=[Pay] / SUM([Pay])`, `=RANK([Pay])`, `=PERCENTRANK([Pay])`, `PERCENTILE`, `QUARTILE`, `MEDIAN`, `AVERAGE` and `COUNT`, with `WITHIN(…, [Department])` to work them out within each group. Snowflake works each out once per query as a window over the table; on a very large table Gridline asks once before saving one.
 - Conditional formatting has a *Formula is true* rule, such as `=[On hand] < [Reorder point]`, comparing a row's columns, and *Format the whole row* colors every cell of a matching row.
 - *Restore Snowflake value* on a cell's right-click menu takes away what was typed over it (one undo puts the typing back), and a typed-over cell's tooltip gives Snowflake's own value.

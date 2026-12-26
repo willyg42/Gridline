@@ -77,12 +77,20 @@ export function otherValues({ measures, keyOf, grand, columnTotals, columns, sho
 	return { total, byColumn };
 }
 
+// otherLabel names the Other row with how many items it holds, when the
+// warehouse counted them: "Other (8,412 items)".
+export function otherLabel(count) {
+	const items = Number(count);
+	if (count === null || count === undefined || !Number.isFinite(items) || items < 0) return "Other";
+	return `Other (${items.toLocaleString("en-US")} ${items === 1 ? "item" : "items"})`;
+}
+
 // otherKey is the Other row's key; no tuple of field values makes it.
 export const otherKey = "\u0000other";
 
 // withOther is a pivot matrix with Other as a last row, for a chart: a slice
 // or a bar for the rest. It is the matrix itself when there is no Other.
-export function withOther(matrix, pivot, cutShort) {
+export function withOther(matrix, pivot, cutShort, count = null) {
 	if (!matrix || cutShort || !otherShown(pivot) || !matrix.rowFields.length) return matrix;
 	const top = matrix.rows;
 	const values = otherValues({
@@ -90,7 +98,7 @@ export function withOther(matrix, pivot, cutShort) {
 		shown: top.map((node) => (node.leaf ? matrix.rowTotals.get(node.key) : matrix.parentTotals.get(node.key))),
 		shownCells: (column) => top.map((node) => (node.leaf ? matrix.cells : matrix.parentCells).get(`${node.key}\u001f${column.key}`)),
 	});
-	const node = { key: otherKey, level: 0, label: "Other", sortLabel: "Other", path: [], children: [], leaf: true, other: true };
+	const node = { key: otherKey, level: 0, label: otherLabel(count), sortLabel: "Other", path: [], children: [], leaf: true, other: true };
 	const cells = new Map(matrix.cells);
 	for (const column of matrix.columns) cells.set(`${otherKey}\u001f${column.key}`, values.byColumn.get(column.key));
 	// Other's values as a chart reads them: as they are, or as a share of the

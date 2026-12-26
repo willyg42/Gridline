@@ -1573,3 +1573,8 @@ the owner and should be run on every release.
 2. Add `=[Net sales] / WITHIN(SUM([Net sales]), [Region])` and `=PERCENTRANK([Net sales])`: both default to Percent.
 3. Type `=RANK([Net sales] * 2)`: saving says RANK reads a column of the table. Type `=RANK([Order ID])` on the demo: it says the demo can't rank the order ID.
 4. With a Snowflake connection, sort and filter on a rank column: the rank stays the one among every row of the table.
+
+## How many items Other holds
+
+1. On the demo, pivot Region with Sum of Net sales, Top 3, *Show the rest as Other*: the last row reads *Other (3 items)*, and its tooltip *The 3 rows the Top or value filter leaves out*.
+2. Rank a field within each parent (City within Region): no Other row is offered, as before.
