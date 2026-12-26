@@ -882,3 +882,17 @@ export function ratioFields(column, columns) {
 	const below = counts.find((candidate) => candidate.key !== column) || (columns || []).find((candidate) => candidate.key !== column);
 	return { column, denominator: below?.key || "" };
 }
+
+// timeShowAsNote says, under Show values as, when a choice worked out along
+// a period (year to date, the same period last year) has none to work along:
+// the last field in Rows or Columns must be a date grouped by day, week,
+// month, quarter, year or a fiscal period. Along days it says which day last
+// year is. "" when there is nothing to say.
+export function timeShowAsNote(showAs, draft) {
+	if (!timeKinds.includes(showAs)) return "";
+	const grouped = (field) => /@(day|week|month|quarter|year|f[yqp](1[0-2]|[1-9]))$/.exec(String(field || ""))?.[1] || "";
+	const along = grouped(draft?.rows?.at(-1)) || grouped(draft?.columns?.at(-1));
+	if (!along) return "Needs a date field grouped by day, week, month, quarter or year as the last field in Rows or Columns: until then every cell shows –.";
+	if (along === "day" && /PriorYear$|^priorYear$/.test(showAs)) return "Along days, last year is the same weekday 52 weeks back, or the same date for dates that are not every day (the first of each month).";
+	return "";
+}

@@ -338,6 +338,20 @@ test("places a day or a week on the day line, a year back being 52 weeks", () =>
 	assert.equal(timeItem("d@day", "2026-03-15", 4).quarterStart, day("2026-01-01"));
 });
 
+test("monthly dates grouped by day are compared with the same date last year", () => {
+	// The first of each month for 24 months from Jan 2025, month n reading n.
+	const months = Array.from({ length: 24 }, (_, index) => [new Date(Date.UTC(2025, index, 1)).toISOString().slice(0, 10), index + 1]);
+	for (const dimension of ["month@day"]) {
+		const { matrix, key, series } = monthlyPivot(months, dimension);
+		const east = leavesOf(matrix.rows).filter((node) => node.path[0].value === "East");
+		const at = (kind, index) => series.compute(kind, east[index], matrix.columns[0], key);
+		assert.match(at("priorYear", 11).reason, /go back a year/, `${dimension}: Dec 2025 has no year before it`);
+		assert.equal(at("priorYear", 21).value, 10, `${dimension}: 1 Oct 2026 against 1 Oct 2025`);
+		assert.equal(at("percentDiffFromPriorYear", 21).base, 10);
+	}
+	assert.equal(timeItem("d@day", "2028-02-29", 1).sameDateLastYear, Date.UTC(2027, 1, 28) / 86400000, "29 February a year on is 28 February");
+});
+
 test("a 4- or 13-week moving average, a running total and last year's week, along weeks", () => {
 	// Sixty weeks from Monday 5 Jan 2026, week n selling n.
 	const weeks = Array.from({ length: 60 }, (_, index) => [new Date(Date.UTC(2026, 0, 5 + index * 7)).toISOString().slice(0, 10), index + 1]);
