@@ -86,6 +86,17 @@ function activeCharts() {
 // title: the pivot's rows, or its columns once rows and columns are switched.
 const axisFieldLabels = (config) => ((config?.switched ? state.pivot?.columns : state.pivot?.rows) || []).map(columnLabel);
 
+// showAxisFields names the fields along the axis and the fields drawn as
+// series: the pivot's rows and columns, the other way round once Switch
+// rows/columns is ticked.
+function showAxisFields() {
+	const rows = state.pivot.rows.map(columnLabel).join(" → ") || "Pivot rows";
+	const columns = state.pivot.columns.map(columnLabel).join(" → ") || "Pivot columns";
+	const switched = !elements.chartSwitchLabel.hidden && elements.chartSwitch.checked;
+	elements.chartCategories.textContent = switched ? columns : rows;
+	elements.chartSeries.textContent = switched ? rows : columns;
+}
+
 export function exportedChart() {
 	const charts = activeCharts();
 	const chart = charts.find((item) => item.id === state.selectedChartId) || charts[0];
@@ -357,10 +368,9 @@ function openChartDialog(chart = null) {
 	elements.chartXTitle.value = chart?.config?.xTitle || "";
 	elements.chartYTitle.value = chart?.config?.yTitle || "";
 	elements.chartAxisMax.value = Number.isFinite(chart?.config?.axisMax) ? targetText(chart.config.axisMax, saved.measureIndex) : "";
-	elements.chartCategories.textContent = state.pivot.rows.map(columnLabel).join(" → ") || "Pivot rows";
-	elements.chartSeries.textContent = state.pivot.columns.map(columnLabel).join(" → ") || "Pivot columns";
 	elements.deleteChart.hidden = !chart;
 	updateChartDialogOptions();
+	showAxisFields();
 	chartDock().collapsed = false;
 	previewChart();
 	openDocked(elements.chartDialog, "chart", { returnTo: () => elements.chartCards.querySelector(`[data-chart-id="${CSS.escape(state.selectedChartId || "none")}"] button`) || elements.chartButton });
@@ -555,10 +565,17 @@ export function registerChartEvents() {
 	elements.chartButton.addEventListener("click", () => openChartDialog());
 	registerChartEnlargeEvents();
 	elements.chartForm.addEventListener("submit", saveChart);
-	elements.chartType.addEventListener("change", updateChartDialogOptions);
+	elements.chartType.addEventListener("change", () => {
+		updateChartDialogOptions();
+		// A pie has no switch: its slices are the rows again.
+		showAxisFields();
+	});
 	elements.chartMeasure.addEventListener("change", updateChartDialogOptions);
 	// Switched, the title names what is along the axis.
-	elements.chartSwitch.addEventListener("change", showDefaultTitle);
+	elements.chartSwitch.addEventListener("change", () => {
+		showAxisFields();
+		showDefaultTitle();
+	});
 	elements.chartAlsoList.addEventListener("change", () => {
 		limitAlsoValues();
 		showDefaultTitle();
