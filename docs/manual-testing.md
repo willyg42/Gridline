@@ -1528,7 +1528,7 @@ the owner and should be run on every release.
 ## Header letters, pivot field announcements, one drill-down filter
 
 1. With a screen reader, move across the first row: each heading is read with its letter (*Net sales, column E*).
-2. In the Pivot panel, tick Region or press *Add Region to rows*: *Region added to rows* is announced. The field list is read as *Available fields* with its arrow-key help.
+2. In the Pivot panel, tick Region or press Region's **Row** button (*Region in rows*, a toggle): *Region added to rows* is announced and the button reads as pressed; pressing it again announces *Region removed from rows*. The field list is read as *Available fields* with its arrow-key help.
 3. Filter Region to West, pivot by Region and press Enter on West's value: the detail sheet has one *Region Equals West* chip.
 
 ## Cancelled pivots, auto-refresh cost, Ctrl+K hint
