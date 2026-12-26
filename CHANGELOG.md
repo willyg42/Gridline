@@ -452,6 +452,7 @@ tags.
 
 ### Fixed
 
+- After Update on a pivot sorted by a value whose row fields changed, the panel no longer says *Changes not applied yet* or offers **Discard changes**.
 - An exported pivot's Provenance sheet says when a value is a share of a total (*Pay mix: sum of Share of dept as % of row total*), so a reader knows the numbers are row percentages.
 - On a chart with a footnote (partial periods) and a horizontal axis title, the names under the axis sit just below it instead of under the title, and a short chart leaves out every other value label (keeping zero) so they no longer run together.
 - A scheduled email of a one-field pivot without periods (a sheet of restaurants and their share of revenue) names its highest and lowest rows with all their values, not only the grand total of the first value.
