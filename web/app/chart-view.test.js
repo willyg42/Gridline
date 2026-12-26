@@ -4,7 +4,7 @@ import {
 	chartSummary,
 	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, donutCentreTitle, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
-	legendLabelWidth, scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, targetOutside, beyondBounds, truncationText, horizontalBarLayout, barColor, targetColoured,
+	legendLabelWidth, labelsSuggested, secondaryAxisSuits, wrappedLabel, scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, targetOutside, beyondBounds, truncationText, horizontalBarLayout, barColor, targetColoured,
 } from "./chart-view.js";
 
 const data = (overrides = {}) => ({
@@ -150,6 +150,17 @@ test("a small card still gets a usable plot", () => {
 	const scale = cartesianScale({ width: 100, height: 100 }, data());
 	assert.equal(scale.width, 280);
 	assert.equal(scale.height, 155);
+});
+
+// first-time (round 25): a short card shrank its chart to fit under a legend
+// drawn at full size, so the plot ran up under the legend and labels ran
+// together. The legend's room is kept at the size it is drawn.
+test("a short card keeps room for its legend at the size the legend is drawn", () => {
+	const short = { width: 640, height: 190 };
+	const shrunk = cartesianScale(short, data());
+	assert.equal(shrunk.height, 155);
+	assert.ok(Math.abs(shrunk.plot.top * (128 / 155) - 32) < .01, `the legend's 32px are kept at the size it is drawn: ${shrunk.plot.top}`);
+	assert.equal(cartesianScale({ width: 640, height: 360 }, data()).plot.top, 32, "a card tall enough is not shrunk");
 });
 
 test("the scale always includes zero, and maps the largest value to the top", () => {
@@ -473,9 +484,9 @@ test("axes skip zero for clustered values and keep tick labels distinct", () => 
 
 test("dragging the dock's top edge up grows it, within a minimum and most of the window", () => {
 	assert.equal(resizedDockHeight(300, 50, 1000), 350);
-	assert.equal(resizedDockHeight(300, -400, 1000), 140, "never smaller than a usable minimum");
+	assert.equal(resizedDockHeight(300, -400, 1000), 200, "never smaller than a card at its smallest");
 	assert.equal(resizedDockHeight(300, 900, 1000), 700, "never more than 70% of the space");
-	assert.equal(resizedDockHeight(300, 900, 100), 140, "a tiny window still gets the minimum");
+	assert.equal(resizedDockHeight(300, 900, 100), 200, "a tiny window still gets the minimum");
 });
 
 test("a named number format shows in chart values, without the alignment padding", () => {
@@ -759,4 +770,58 @@ test("a short plot keeps every other value label, and zero", () => {
 	assert.deepEqual(tall.map((tick) => tick.value), [4, 3, 2, 1, 0]);
 	const signed = axisTicks({ ticks: [-2, -1, 0, 1, 2], yFor: (value) => 50 - value * 9 });
 	assert.ok(signed.some((tick) => tick.value === 0), "zero stays");
+});
+
+// first-time (round 25): twelve months of bars named every other bar.
+test("a bar chart with few enough bars names every bar, wrapping a long name", () => {
+	const months = ["Oct 2025", "Nov 2025", "Dec 2025", "Jan 2026", "Feb 2026", "Mar 2026", "Apr 2026", "May 2026", "Jun 2026", "Jul 2026", "Aug 2026", "Sep 2026"];
+	const bars = data({ categories: months.map((label) => ({ label, path: [] })), series: [{ label: "Net sales", path: [], values: months.map((_, index) => index + 1) }] });
+	const labels = categoryLabels(bars, cartesianScale({ width: 560, height: 300 }, bars));
+	assert.equal(labels.length, 12, "every month is named");
+	assert.deepEqual(labels[0].lines, ["Oct", "2025"], "on two lines where one does not fit its bar");
+	assert.equal(labels[0].text, "Oct 2025");
+	const line = { ...bars, config: { ...bars.config, type: "line" } };
+	assert.ok(categoryLabels(line, cartesianScale({ width: 560, height: 300 }, line)).length < 12, "a line's points still take every nth name");
+	assert.deepEqual(wrappedLabel("Northeast region office", 9), ["Northeast", "region o…"]);
+	assert.deepEqual(wrappedLabel("Central", 9), ["Central"]);
+	assert.deepEqual(wrappedLabel("Northeast", 7), ["Northe…"], "a word too long is cut short, not split");
+});
+
+// first-time (round 25): a new bar chart of six nearly equal regions showed
+// six bars of the same height and nothing to tell them apart.
+test("a new bar chart starts with data labels on a few bars, or bars of nearly equal height", () => {
+	const few = data({ series: [{ label: "x", path: [], values: [10, 20] }] });
+	assert.equal(labelsSuggested(few), true);
+	const many = (values) => data({ categories: values.map((_, index) => ({ label: `c${index}`, path: [] })), series: [{ label: "x", path: [], values }] });
+	assert.equal(labelsSuggested(many(Array.from({ length: 20 }, (_, index) => 100 + index * 10))), false, "twenty bars of different heights need none");
+	assert.equal(labelsSuggested(many(Array.from({ length: 20 }, (_, index) => 1000 + index))), true, "twenty bars within a few percent");
+	assert.equal(labelsSuggested({ ...few, config: { type: "line" } }), false, "only bars");
+	assert.equal(labelsSuggested(null), false);
+});
+
+test("labels of nearly equal values take the decimals that tell them apart", () => {
+	const values = [6138255732597.4, 6138157332715.2, 6137668203068.6];
+	const currency = { format: "currency" };
+	assert.deepEqual(values.map((value) => chartLabelText(value, currency, values)), ["$6.1383T", "$6.1382T", "$6.1377T"]);
+	assert.equal(chartLabelText(1200000, currency, [1200000, 2500000]), "$1.2M", "values far apart keep one decimal");
+});
+
+test("side-by-side bars draw no data labels that would run into each other", () => {
+	const wide = data({ config: { type: "bar", showLabels: true }, series: [{ label: "a", path: [], values: [6138255732597.4, 6138157332715.2], measure: { format: "currency" } }, { label: "b", path: [], values: [0.6138, 0.6138], measure: { format: "percent" }, secondary: true }] });
+	assert.ok(barMarks(wide, cartesianScale({ width: 320, height: 300 }, wide)).every((bar) => bar.label === null), "two bars a category, as tall as each other on their own axes, on a narrow card");
+	const short = data({ config: { type: "bar", showLabels: true }, series: [{ label: "a", path: [], values: [12, 25] }, { label: "b", path: [], values: [0.4, 0.6], measure: { format: "percent" } }] });
+	assert.ok(barMarks(short, cartesianScale({ width: 1200, height: 300 }, short)).every((bar) => bar.label), "labels that fit over their bars are drawn");
+	const apart = data({ config: { type: "bar", showLabels: true }, series: [{ label: "a", path: [], values: [6138255732597.4, 6138157332715.2] }, { label: "b", path: [], values: [0.167, 0.167] }] });
+	assert.ok(barMarks(apart, cartesianScale({ width: 640, height: 300 }, apart)).every((bar) => bar.label), "labels at different heights do not meet");
+});
+
+// first-time (round 25): revenue and its % of total on one axis left the
+// percentages flat along zero.
+test("percentages beside amounts suit a secondary axis", () => {
+	const percent = { format: "percent" };
+	const mixed = data({ series: [{ label: "Net sales", path: [], values: [1, 2], measure: { format: "currency" } }, { label: "% of total", path: [], values: [0.4, 0.6], measure: percent, secondary: true }] });
+	assert.equal(secondaryAxisSuits(mixed), true);
+	assert.equal(secondaryAxisSuits({ ...mixed, series: mixed.series.map((series) => ({ ...series, measure: percent })) }), false, "all percentages share a scale");
+	assert.equal(secondaryAxisSuits({ ...mixed, series: [mixed.series[0]] }), false, "nothing on the right");
+	assert.equal(secondaryAxisSuits({ ...mixed, config: { type: "pie" } }), false);
 });

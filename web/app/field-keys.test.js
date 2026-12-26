@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aggregateFunctions, dimensionLabel, numericColumns, reconcileMeasure, splitDimension } from "./field-keys.js";
+import { aggregateFunctions, dimensionLabel, numericColumns, reconcileMeasure, splitDimension, timeRules } from "./field-keys.js";
 
 const columns = [
 	{ key: "region", label: "Region", type: "text" },
@@ -62,4 +62,10 @@ test("fiscal buckets are recognised only for a start month from 1 to 12", async 
 	assert.equal(withFiscalStart("region", 10), "region");
 	const dates = [{ key: "business_date", label: "Business date", type: "date" }];
 	assert.equal(dimensionLabel(dates, "business_date@fq4"), "Business date (fiscal quarter)");
+});
+
+// first-time (round 25): "Over dates: Add up every date" read as jargon.
+test("the ways a value is combined across dates read plainly", () => {
+	assert.deepEqual(timeRules.map(([, label]) => label), ["Sum all dates (sales, counts)", "Latest date only (closing balance)", "Earliest date only (opening balance)", "Average per date"]);
+	assert.deepEqual(timeRules.map(([value]) => value), ["", "last", "first", "average"], "the saved choices are unchanged");
 });

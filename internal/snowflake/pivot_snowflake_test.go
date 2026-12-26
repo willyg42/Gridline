@@ -264,6 +264,54 @@ func TestPivotExportReturnsOnlyLeafCellsUpToTheLimit(t *testing.T) {
 	if len(rows) != 2 || !stream.Truncated() || rows[1][1] != "Watch" || rows[1][2] != float64(20) {
 		t.Fatalf("expected two cells and a cut-short export, got %v (truncated %v)", rows, stream.Truncated())
 	}
+	if _, counted := stream.(model.OtherCounter).OtherGroups(); counted {
+		t.Fatal("an export with no Top N counts nothing left out")
+	}
+}
+
+// first-time (round 25): a file's Other row said only "Other". A ranked
+// export counts the rows its Top N leaves out in the same query, as the
+// pivot does, so the file can say "Other (N items)".
+func TestARankedPivotExportCountsTheRowsItLeavesOut(t *testing.T) {
+	spec := model.PivotSpec{Rows: []string{"region"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "net_sales"}}, Limit: 100, RowRule: &model.PivotRowRule{MeasureIndex: 0, Direction: "desc", Limit: 2}}
+	plan, err := pivotTestProvider(nil).pivotQueryPlanFor(spec, true, 11)
+	if err != nil || !plan.OtherGroups || !strings.Contains(plan.SQL, `AS "__other_groups", p."__grouping_id"`) {
+		t.Fatalf("a ranked export reads the count of rows left out: %v\n%s", err, plan.SQL)
+	}
+	db, err := sql.Open("gridline-pivot-contract", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	pivotContract.Lock()
+	pivotContract.columns = []string{"REGION", "__measure_0", "__other_groups", "__grouping_id"}
+	pivotContract.rows = [][]driver.Value{
+		{"West", float64(30), int64(9290), int64(0)},
+		{"Central", float64(20), int64(9290), int64(0)},
+	}
+	pivotContract.Unlock()
+	stream, err := pivotTestProvider(db).OpenPivotExport(context.Background(), spec, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	var rows [][]any
+	for {
+		row, ok, err := stream.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			break
+		}
+		rows = append(rows, row)
+	}
+	if len(rows) != 2 || len(rows[0]) != 2 || rows[0][0] != "West" || rows[0][1] != float64(30) {
+		t.Fatalf("the cells, without the count: %v", rows)
+	}
+	if count, counted := stream.(model.OtherCounter).OtherGroups(); !counted || count != 9290 {
+		t.Fatalf("rows left out = %d (%v), want 9290", count, counted)
+	}
 }
 
 func TestBuildOffsetQueryPlanBindsProjectionFiltersAndPaging(t *testing.T) {

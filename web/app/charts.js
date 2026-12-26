@@ -19,7 +19,7 @@ import { shownValueOrder } from "./pivot-grid.js";
 import { suggestedChart } from "./chart-table.js";
 import { dimensionLabel } from "./field-keys.js";
 import {
-	chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, needsPivotMessage, resizedDockHeight, resizedWidth,
+	categoryLimitFor, chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits,
 } from "./chart-view.js";
 import { parseFilterNumber } from "./filter-model.js";
 import { otherShown, withOther } from "./pivot-other.js";
@@ -199,6 +199,15 @@ function downloadBlob(blob, fileName) {
 	setTimeout(() => URL.revokeObjectURL(link.href), 0);
 }
 
+// chartMatrix is the pivot as charts draw it, or null with no pivot shown.
+// The chart takes the pivot's rows in the order the pivot shows them (a
+// pivot ranked by a shown value, such as attainment, is reordered here).
+// Other, when the pivot shows it, is the chart's last slice or bar.
+function chartMatrix() {
+	const built = state.pivotResult && pivotActive() ? buildPivotMatrix(state.pivotResult, state.pivot) : null;
+	return built && withOther({ ...built, rows: periodsInDateOrder(shownValueOrder(sortRowNodes(built.rows, state.pivot.labelSort), built, state.pivot.labelSort)) }, state.pivot, built.cutShort || Boolean(state.pivotResult?.rowTotals?.truncated), state.pivotResult?.otherGroups);
+}
+
 // kept in the workbook and come back when the pivot does.
 export function renderCharts() {
 	if (state.chartAfterPivot) {
@@ -209,18 +218,15 @@ export function renderCharts() {
 		if (ready && !elements.chartDialog.open) queueMicrotask(() => openChartDialog());
 	}
 	const allCharts = activeCharts();
-	const built = state.pivotResult && pivotActive() ? buildPivotMatrix(state.pivotResult, state.pivot) : null;
-	// The chart takes the pivot's rows in the order the pivot shows them (a
-	// pivot ranked by a shown value, such as attainment, is reordered here).
-	// Other, when the pivot shows it, is the chart's last slice or bar.
-	const matrix = built && withOther({ ...built, rows: periodsInDateOrder(shownValueOrder(sortRowNodes(built.rows, state.pivot.labelSort), built, state.pivot.labelSort)) }, state.pivot, built.cutShort || Boolean(state.pivotResult?.rowTotals?.truncated), state.pivotResult?.otherGroups);
+	const matrix = chartMatrix();
 	// The preview stands in for the chart being edited, or adds a new one.
 	const previewed = preview && pivotActive() ? [...allCharts.map((chart) => (chart.id === preview.id ? preview : chart)), ...(allCharts.some((chart) => chart.id === preview.id) ? [] : [preview])] : allCharts;
 	const charts = matrix ? previewed : [];
 	const dock = chartDock();
 	elements.chartDock.hidden = charts.length === 0;
 	elements.chartDock.classList.toggle("collapsed", dock.collapsed);
-	elements.chartDock.style.height = dock.height && !dock.collapsed ? `${dock.height}px` : "";
+	// A height saved before the minimum was raised is drawn at the minimum.
+	elements.chartDock.style.height = dock.height && !dock.collapsed ? `${Math.max(minimumDockHeight, dock.height)}px` : "";
 	elements.chartDockHandle.hidden = dock.collapsed;
 	elements.chartDockToggle.textContent = dockToggleLabel(charts.length, dock.collapsed);
 	elements.chartDockToggle.setAttribute("aria-expanded", String(!dock.collapsed));
@@ -340,6 +346,9 @@ function openChartDialog(chart = null) {
 		return;
 	}
 	preview = null;
+	// A new chart's data labels and secondary axis follow what it plots until
+	// they are chosen; a saved chart keeps its own.
+	chosenByHand.clear();
 	state.editingChartId = chart?.id || "";
 	if (chart) state.selectedChartId = chart.id;
 	elements.chartDialogTitle.textContent = chart ? "Edit chart" : "Create chart";
@@ -505,7 +514,31 @@ function chartFromForm(existing, id) {
 const editedChart = () => activeCharts().find((chart) => chart.id === state.editingChartId);
 
 // previewChart draws the chart the form describes, without saving it.
-function previewChart() {
+// chosenByHand are the new chart's options the user has set in the dialog,
+// which suggestions then leave alone.
+const chosenByHand = new Set();
+
+// suggestOptions sets a new chart's data labels and secondary axis from what
+// it would draw: labels on a few bars, or bars of nearly equal height, and
+// percentages beside amounts on a scale of their own. Either way, a hint under
+// the secondary axis says why when percentages share the amounts' scale.
+function suggestOptions() {
+	const matrix = chartMatrix();
+	if (!matrix) return;
+	const config = chartFromForm(editedChart(), "suggestion").config;
+	const draw = (choices) => buildChartData(matrix, { ...config, ...choices }, { maxCategories: categoryLimitFor(config.type), maxSeries: maximumChartSeries, measureLabel: pivotMeasureLabel });
+	const secondaryShown = !elements.chartSecondaryAxisLabel.hidden && !elements.chartAlso.hidden && (config.alsoMeasures || []).length > 0;
+	const suits = secondaryShown && secondaryAxisSuits(draw({ secondaryAxis: true }));
+	const fresh = !state.editingChartId;
+	if (fresh && !chosenByHand.has("secondary")) elements.chartSecondaryAxis.checked = suits;
+	if (elements.chartSecondaryHint) elements.chartSecondaryHint.hidden = !suits || elements.chartSecondaryAxis.checked;
+	if (fresh && !chosenByHand.has("labels") && !elements.chartShowLabels.disabled) elements.chartShowLabels.checked = labelsSuggested(draw({ showLabels: true }));
+}
+
+function previewChart(event) {
+	if (event?.target === elements.chartShowLabels) chosenByHand.add("labels");
+	if (event?.target === elements.chartSecondaryAxis) chosenByHand.add("secondary");
+	suggestOptions();
 	const existing = editedChart();
 	preview = chartFromForm(existing, existing?.id || preview?.id || crypto.randomUUID());
 	renderCharts();

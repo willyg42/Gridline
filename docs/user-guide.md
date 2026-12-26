@@ -874,9 +874,9 @@ starts it again.
   is blank. A condition uses one column and one operator; a list of values is
   not offered.
 - **Balances and ratios.** A balance (inventory on hand, an account balance,
-  headcount) must not be added up across dates. For a Sum, **Over dates** can
-  be **Last date (closing balance)**, **First date (opening balance)** or
-  **Average per date**, with the **Date field** that orders the rows. In each cell
+  headcount) must not be added up across dates. For a Sum, **Across dates** can
+  be **Sum all dates** (the default), **Latest date only (closing balance)**,
+  **Earliest date only (opening balance)** or **Average per date**, with the **Date field** that orders the rows. In each cell
   and total the warehouse adds up only the rows on that group's latest (or
   earliest) date, or divides the sum by the number of dates that have rows; other
   fields, such as region or account, are still added up. So a month column shows
@@ -1046,7 +1046,8 @@ starts it again.
   from a partial week (Oct 21 – Oct 25, 2026: 5 of 7 days)*. A change over a
   partial period, or from one, is also set in grey and never marked
   favourable or unfavourable, so October's drop to the 27th is not read as
-  news.
+  news. Each such change ends in an asterisk (*+650.9%\**), and the banner
+  explains it and offers **Leave out partial periods** with one click.
   On a chart of the pivot, a partial period's name gets an asterisk, its bar
   or point is drawn pale with a dashed outline, and the note under the chart
   says which days it covers.
@@ -1127,7 +1128,10 @@ lines over them. All values share one axis, in the first value's format,
 unless **Plot them on a secondary axis** is ticked (bar and line charts): the
 extra values then get a scale of their own at the right, in their own format,
 and the legend marks them "(right axis)"; an Excel file's chart draws those
-lines on a second axis at the right too. The legend keeps to two lines
+lines on a second axis at the right too. When the values are percentages on
+one side and amounts on the other (Sum of Net sales beside its % of grand
+total), a new chart ticks the secondary axis for you, and with it unticked a
+note under the box says the percentages look flat on one scale. The legend keeps to two lines
 across the top of the card; entries that do not fit are counted in a last
 "+N more" entry, which names them when you point at it. A name such as
 *Sum of Net sales (Moving average)* is shown whole; a longer one is cut short
@@ -1135,9 +1139,16 @@ and shown whole when you point at it. Use it for a percentage or a count
 beside dollars, such as attainment over net sales. Value labels are always in
 each value's own format, as its pivot cells show it (118.0%, $9,850.50); a
 series with values of 10,000 or more is labelled compactly with the same
-decimals throughout ($1.2M, $950.0K). Axes
-tick at round values, and a line whose values sit far from zero does not start
-at zero.
+decimals throughout ($1.2M, $950.0K), with more decimals, up to four, when
+values are too close for one to tell apart ($6.1383T, $6.1382T). A new bar
+chart starts with **Show data labels** ticked when it has up to 12 bars, or
+bars within 5% of each other, which on an axis from zero look the same
+height; side-by-side bars too narrow for their labels draw none. Axes
+tick at round values; bars always stand on zero, and a line whose values sit
+far from zero does not start at zero. A bar chart names every bar whose bar is
+at least 30 pixels wide, wrapping a two-word name onto a second line; a chart
+of more bars names every few. On a short card the plot keeps clear of the
+legend, and the chart area is never dragged shorter than one card.
 
 - **Switch rows/columns**, on bar, horizontal bar, stacked bar and line
   charts, puts the pivot's column fields along the axis and draws a series

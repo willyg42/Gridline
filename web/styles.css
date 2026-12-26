@@ -1106,6 +1106,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-options { display: flex; gap: var(--space-5); }
 .chart-also { display: grid; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: 8px; }
 .chart-also legend { padding: 0 var(--space-1); font-weight: 600; }
+.chart-dialog-hint { margin: 0; color: var(--text-muted); font-size: 12px; }
+.chart-dialog-hint[hidden] { display: none; }
 .chart-also-list { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 .chart-also-list label { display: flex; align-items: center; gap: var(--space-2); }
 /* The secondary-axis box sits beside its words, as the other boxes do. */
@@ -1166,6 +1168,9 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid td.pivot-value.pivot-partial-change { color: var(--text-muted); }
 /* A value worked out from a partial period (a change from it, an average over it). */
 .data-grid td.pivot-value.pivot-partial-drawn { text-decoration: underline dotted var(--grey-76); text-underline-offset: 3px; }
+/* A change that involves a partial period carries a mark the banner explains,
+   so it does not rely on italics or colour alone. Drawn, so a copy reads the value. */
+.data-grid td.pivot-value:is(.pivot-partial-drawn, .pivot-partial-change)::after { content: "*"; color: var(--text-muted); font-style: normal; font-weight: 700; }
 .pivot-label .pivot-drill { margin-left: auto; opacity: 0; background: transparent; color: var(--blue-text); font-size: 12px; }
 .pivot-label:hover .pivot-drill, .pivot-drill:focus-visible { opacity: 1; }
 .pivot-parent-row td { background: var(--grey-99); font-weight: 700; }

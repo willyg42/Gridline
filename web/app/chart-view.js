@@ -16,6 +16,19 @@ export const paletteColor = (index) => chartPalette[index] || "var(--series-othe
 export const minimumChartSize = { width: 320, height: 220 };
 export const maximumChartSize = { width: 1600, height: 1000 };
 export const defaultChartSize = { width: 560, height: 300 };
+// plotHeightFor is the drawing's height in a card of this size: the card less
+// its header and padding, but never so short that the plot has no room; a
+// shorter card shrinks the drawing to fit.
+export const plotHeightFor = (size) => Math.max(155, size.height - 62);
+// legendRoom is the room a plot leaves at its top for the legend: `base` and
+// a line for each of the legend's rows. The legend is drawn at its own size
+// over a drawing a short card shrinks, so its room is in the drawing's units;
+// otherwise the plot ran up under it.
+export function legendRoom(data, width, size, height, base) {
+	const shrunk = Math.min(1, Math.max(1, (size.height || height + 62) - 62) / height);
+	return (base + 18 * legendRows(data, width)) / shrunk;
+}
+
 export const maximumChartCategories = 30;
 // Bars standing up along an axis, often of dates, show more before they stop: a
 // year of weeks fits. A line or an area draws a year of days. Bars across the
@@ -53,7 +66,9 @@ export function chartValueText(value, measure, compact = false) {
 // chartLabelText is a data label: in the value's own format, as its pivot cell
 // shows it ("118.0%", "$9,850.00"), when every value of its series is short
 // enough; otherwise compact, with the same decimals on every label of the
-// series ("$1.2M", "$950.0K"), so neighbouring labels read alike.
+// series ("$1.2M", "$950.0K"), so neighbouring labels read alike. Values
+// too close for one decimal to tell apart ($6.1383T, $6.1382T) take more, up
+// to four, so the labels say what bars of the same height cannot.
 export function chartLabelText(value, measure, seriesValues = []) {
 	const largest = Math.max(0, ...seriesValues.filter((item) => item !== null && Number.isFinite(Number(item))).map((item) => Math.abs(Number(item))), Math.abs(Number(value)) || 0);
 	if (largest < 10_000) {
@@ -64,12 +79,18 @@ export function chartLabelText(value, measure, seriesValues = []) {
 	}
 	if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
 	const chosen = measure?.decimals === null || measure?.decimals === undefined || measure.decimals === "" ? NaN : Number(measure.decimals);
-	const decimals = Number.isInteger(chosen) ? Math.min(chosen, 2) : 1;
-	const options = { notation: "compact", minimumFractionDigits: decimals, maximumFractionDigits: decimals };
 	const format = measure?.format || "automatic";
-	if (format === "currency" || format === "accounting" || (measure?.money && Boolean(presetCodes[format]))) Object.assign(options, { style: "currency", currency: "USD" });
-	if (format === "percent") Object.assign(options, { style: "percent" });
-	return new Intl.NumberFormat("en-US", options).format(Number(value));
+	const formatter = (decimals) => {
+		const options = { notation: "compact", minimumFractionDigits: decimals, maximumFractionDigits: decimals };
+		if (format === "currency" || format === "accounting" || (measure?.money && Boolean(presetCodes[format]))) Object.assign(options, { style: "currency", currency: "USD" });
+		if (format === "percent") Object.assign(options, { style: "percent" });
+		return new Intl.NumberFormat("en-US", options);
+	};
+	if (Number.isInteger(chosen)) return formatter(Math.min(chosen, 2)).format(Number(value));
+	const distinct = [...new Set(seriesValues.filter((item) => item !== null && Number.isFinite(Number(item))).map(Number))];
+	let decimals = 1;
+	while (decimals < 4 && new Set(distinct.map((item) => formatter(decimals).format(item))).size < distinct.length) decimals += 1;
+	return formatter(decimals).format(Number(value));
 }
 
 // chartSummary is what a chart shows, said in a sentence or two for a screen
@@ -293,10 +314,10 @@ export function targetLine(data, scale) {
 // label sits past the end of its bar; a target is a line up the plot.
 export function horizontalBarLayout(size, data) {
 	const width = Math.max(280, size.width - 24);
-	const height = Math.max(155, size.height - 62);
+	const height = plotHeightFor(size);
 	const longest = Math.max(0, ...data.categories.map((category) => String(category.label).length));
 	const labelRoom = Math.min(Math.round(width * .32), Math.max(40, Math.min(22, longest) * 5 + 10));
-	const plot = { left: labelRoom, top: data.config.showLegend ? 14 + 18 * legendRows(data, width) : 14, right: data.config.showLabels ? 40 : 16, bottom: 24 };
+	const plot = { left: labelRoom, top: data.config.showLegend ? legendRoom(data, width, size, height, 14) : 14, right: data.config.showLabels ? 40 : 16, bottom: 24 };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
 	const plotted = data.series.flatMap((series) => series.values).filter((value) => value !== null);
@@ -380,14 +401,14 @@ export function legendRows(data, width) {
 // cartesianScale lays out the plot area and maps values to heights.
 export function cartesianScale(size, data) {
 	const width = Math.max(280, size.width - 24);
-	const height = Math.max(155, size.height - 62);
+	const height = plotHeightFor(size);
 	// Values on the secondary axis are measured at the right on a scale of their own.
 	const onRight = data.config.type === "stacked_bar" ? [] : data.series.filter((series) => series.secondary);
 	const rightValues = onRight.flatMap((series) => series.values).filter((value) => value !== null);
 	// An axis title takes a line of its own beside its axis, and a footnote
 	// (partial periods, rows not shown) the lines under it, so they never overlap.
 	const note = noteRoom(data, width);
-	const plot = { left: data.config.yTitle ? 64 : 48, top: data.config.showLegend ? 14 + 18 * legendRows(data, width) : 14, right: rightValues.length ? 52 : 12, bottom: (data.config.xTitle ? 58 : 42) + note };
+	const plot = { left: data.config.yTitle ? 64 : 48, top: data.config.showLegend ? legendRoom(data, width, size, height, 14) : 14, right: rightValues.length ? 52 : 12, bottom: (data.config.xTitle ? 58 : 42) + note };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
 	const plotted = data.steps ? data.steps.flatMap((step) => [step.from, step.to]) : data.config.type === "stacked_bar" ? stackedExtents(data) : data.series.filter((series) => !(rightValues.length && series.secondary)).flatMap((series) => series.values).filter((value) => value !== null);
@@ -507,6 +528,33 @@ export function axisTicks(scale) {
 	return kept.reverse().map((value) => ({ y: scale.yFor(value), value }));
 }
 
+// labelsSuggested says a new bar chart starts with its data labels on: few
+// enough bars to read each value (up to suggestedLabelBars), or values so
+// close that the bars, standing on zero, look the same height (within
+// nearlyEqualShare of each other). The axis is never cut to tell them apart.
+export const suggestedLabelBars = 12;
+export const nearlyEqualShare = .05;
+export function labelsSuggested(data) {
+	if (!data || !["bar", "horizontal_bar"].includes(data.config?.type)) return false;
+	const values = data.series.filter((series) => !series.line).flatMap((series) => series.values).filter((value) => Number.isFinite(value));
+	if (!values.length) return false;
+	if (values.length <= suggestedLabelBars) return true;
+	const high = Math.max(...values.map(Math.abs));
+	return values.length <= maximumChartCategories && high > 0 && Math.max(...values) - Math.min(...values) <= high * nearlyEqualShare;
+}
+
+// secondaryAxisSuits says a chart's values are percentages on one side and
+// amounts on the other (revenue beside its % of total), so on one scale the
+// percentages lie flat along zero. `data` is the chart with its also-plotted
+// values on the secondary axis.
+export function secondaryAxisSuits(data) {
+	if (!data || !["bar", "line"].includes(data.config?.type)) return false;
+	const percent = (series) => (series.measure || data.measure)?.format === "percent";
+	const left = new Set(data.series.filter((series) => !series.secondary).map(percent));
+	const right = new Set(data.series.filter((series) => series.secondary).map(percent));
+	return left.size === 1 && right.size === 1 && [...left][0] !== [...right][0];
+}
+
 const showsLabel = (data, scale) => Boolean(data.config.showLabels) && scale.categoryWidth >= 34;
 
 // barMarks places every bar: grouped by category, one per series, down from zero for negatives.
@@ -515,6 +563,7 @@ export function barMarks(data, scale) {
 	const bars = data.series.map((series, seriesIndex) => ({ series, seriesIndex })).filter(({ series }) => !series.line);
 	const groupWidth = Math.min(scale.categoryWidth * .76, 60);
 	const barWidth = Math.max(1, groupWidth / Math.max(1, bars.length));
+	const labelled = showsLabel(data, scale);
 	const marks = [];
 	data.categories.forEach((category, categoryIndex) => {
 		bars.forEach(({ series, seriesIndex }, slot) => {
@@ -526,12 +575,27 @@ export function barMarks(data, scale) {
 			const height = Math.max(1, Math.abs(axis.yFor(value) - axis.baseline));
 			marks.push({
 				categoryIndex, seriesIndex, value, x, y, width: Math.max(1, barWidth - 1), height,
-				label: showsLabel(data, scale) ? { x: x + barWidth / 2, y: value >= 0 ? y - 4 : y + height + 10 } : null,
+				label: labelled ? { x: x + barWidth / 2, y: value >= 0 ? y - 4 : y + height + 10, width: dataLabelWidth(chartLabelText(value, series.measure || data.measure, series.values)) } : null,
 			});
 		});
 	});
+	// Labels must not run into each other: when two side by side would
+	// overlap (wider than the gap between them, at about the same height), or
+	// one runs past its group, none is drawn, so every bar is labelled alike.
+	const collide = (left, right) => (left.width + right.width) / 2 > right.x - left.x && Math.abs(left.y - right.y) < 10;
+	const crowded = labelled && marks.some((mark, index) => {
+		const next = marks[index + 1];
+		return mark.label.width > scale.categoryWidth - 2 || (next?.categoryIndex === mark.categoryIndex && collide(mark.label, next.label));
+	});
+	for (const mark of marks) {
+		if (crowded) mark.label = null;
+		else if (mark.label) delete mark.label.width;
+	}
 	return marks;
 }
+
+// dataLabelWidth is about how wide a data label is: 8px monospaced text.
+export const dataLabelWidth = (text) => String(text).length * 4.9;
 
 // stackedBarMarks places one bar per category made of one segment per series,
 // positives stacked up from zero and negatives down. A segment is labelled only
@@ -670,9 +734,9 @@ function slicePath(cx, cy, radius, inner, start, end) {
 // `skipped`. A donut is a pie with its middle cut out.
 export function pieSlices(data, size) {
 	const width = Math.max(280, size.width - 24);
-	const height = Math.max(155, size.height - 62);
+	const height = plotHeightFor(size);
 	// The pie sits below its legend rather than under it.
-	const top = legendVisible(data) ? 6 + 18 * legendRows(data, width) : 0;
+	const top = legendVisible(data) ? legendRoom(data, width, size, height, 6) : 0;
 	const radius = Math.max(20, Math.min(width, height - top) / 2 - 10);
 	const inner = data.config.type === "donut" ? radius * .58 : 0;
 	const cx = width / 2;
@@ -747,8 +811,8 @@ export function axisTickTexts(values, measure) {
 // on each axis.
 export function scatterLayout(data, size) {
 	const width = Math.max(280, size.width - 24);
-	const height = Math.max(155, size.height - 62);
-	const plot = { left: 60, top: legendVisible(data) ? 14 + 18 * legendRows(data, width) : 14, right: 16, bottom: 40 };
+	const height = plotHeightFor(size);
+	const plot = { left: 60, top: legendVisible(data) ? legendRoom(data, width, size, height, 14) : 14, right: 16, bottom: 40 };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
 	const xAxis = niceAxis(data.points.map((point) => point.x));
@@ -819,20 +883,44 @@ export function sharedLeadingWords(labels) {
 // any axis title and footnote the plot leaves room for.
 export const categoryLabelY = (scale) => scale.height - scale.plot.bottom + 23;
 
+// A bar chart with few enough bars names every bar, as a spreadsheet's does:
+// a name too long for its bar wraps onto a second line. Bars narrower than
+// this take every nth name instead.
+export const everyBarLabelWidth = 30;
+// A 9px axis label is about 5px a character.
+const axisCharacterWidth = 5;
+
 export function categoryLabels(data, scale) {
-	const step = Math.max(1, Math.ceil(data.categories.length / Math.max(1, Math.floor(scale.plotWidth / 75))));
 	const leading = sharedLeadingWords(data.categories.map((category) => String(category.label)));
+	const everyBar = alongAxis.has(data.config.type) && scale.categoryWidth >= everyBarLabelWidth;
+	const step = everyBar ? 1 : Math.max(1, Math.ceil(data.categories.length / Math.max(1, Math.floor(scale.plotWidth / 75))));
+	// Spaced 75px or more apart, a name takes up to 16 letters on one line.
+	const perLine = step === 1 && scale.categoryWidth < 75 ? Math.max(3, Math.floor((scale.categoryWidth - 4) / axisCharacterWidth)) : 16;
 	const labels = [];
 	data.categories.forEach((category, index) => {
 		if (index % step) return;
 		const label = String(category.label).slice(leading.length);
+		const lines = perLine < 16 ? wrappedLabel(label, perLine) : [label.length > 16 ? `${label.slice(0, 15)}…` : label];
 		labels.push({
 			x: scale.plot.left + scale.categoryWidth * (index + .5),
 			y: categoryLabelY(scale),
-			text: label.length > 16 ? `${label.slice(0, 15)}…` : label,
+			text: lines.join(" "),
+			...(lines.length > 1 ? { lines } : {}),
 		});
 	});
 	return labels;
+}
+
+// wrappedLabel breaks a name into at most two lines of `width` letters at a
+// space, the second cut short with "…" when the name runs on. A word too long
+// for the line is cut short rather than split.
+export function wrappedLabel(label, width) {
+	if (label.length <= width) return [label];
+	const cut = (text) => (text.length > width ? `${text.slice(0, width - 1)}…` : text);
+	const space = label.lastIndexOf(" ", width);
+	if (space <= 0) return [cut(label)];
+	const rest = label.slice(space).trim();
+	return rest ? [label.slice(0, space), cut(rest)] : [label.slice(0, space)];
 }
 
 // markTitle is the hover text of a bar or point.
@@ -872,7 +960,9 @@ export function dockCardSize(chart, area) {
 // dockToggleLabel is the text of the button that collapses and expands the dock.
 export const dockToggleLabel = (count, collapsed) => `${collapsed ? "▸" : "▾"} Charts (${count})`;
 
-export const minimumDockHeight = 140;
+// The dock is never shorter than a card at its smallest (160px) under the
+// Charts bar and padding, so a card is never cut off at its foot.
+export const minimumDockHeight = 200;
 
 // resizedDockHeight is the dock's height after dragging its top edge up by
 // `deltaUp` pixels, between a usable minimum and most of the window.

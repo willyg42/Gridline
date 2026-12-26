@@ -183,7 +183,14 @@ function renderCartesianChart(body, chart, data, title) {
 	}
 	for (const label of categoryLabels(data, scale)) {
 		const text = svgElement("text", { x: label.x, y: label.y, "text-anchor": "middle", class: "chart-axis-label" });
-		text.textContent = label.text;
+		// A name wrapped to fit its bar takes a line under the first.
+		if (label.lines) {
+			label.lines.forEach((line, index) => {
+				const span = svgElement("tspan", { x: label.x, ...(index ? { dy: 10 } : {}) });
+				span.textContent = line;
+				text.append(span);
+			});
+		} else text.textContent = label.text;
 		svg.append(text);
 	}
 	body.append(navigableChart(svg, title, data));

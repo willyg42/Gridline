@@ -5,7 +5,7 @@ export const aggregateFunctions = [["count", "Count"], ["distinct", "Count disti
 
 // timeRules are the ways a sum can be combined across time, for a balance that
 // must not be added up across dates.
-export const timeRules = [["", "Add up every date (sales, counts)"], ["last", "Last date (closing balance)"], ["first", "First date (opening balance)"], ["average", "Average per date"]];
+export const timeRules = [["", "Sum all dates (sales, counts)"], ["last", "Latest date only (closing balance)"], ["first", "Earliest date only (opening balance)"], ["average", "Average per date"]];
 export const timeRuleNames = { last: "last date", first: "first date", average: "average per date" };
 
 const numericTypes = ["number", "currency", "percent"];
