@@ -456,6 +456,7 @@ tags.
 
 ### Fixed
 
+- Ctrl+End under a search or filters whose matching rows are not counted yet counts them and goes to the last one, instead of stopping at the last loaded row.
 - The line under a calculated column's formula refuses a `TEXT` format that Save would refuse, instead of calling the formula valid.
 - A scheduled run is listed with its data rows, as its email counts them, not with the pivot's total lines too (*Written, 86 rows*, not 87).
 - The columns count under the grid counts a restricted column as restricted, not as hidden (*2 hidden · 1 restricted*).
