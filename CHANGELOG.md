@@ -458,6 +458,7 @@ tags.
 
 ### Fixed
 
+- At a large zoom the table's name and the dataset figures are cut short rather than printed over the buttons and each other, and sheet tabs keep their names on one line (the tabs scroll when there are more than fit).
 - A pivot's change over a partial period (October to the 27th against all of September), or against one (November after a partial October), is shown muted and not marked favourable or unfavourable, and its tooltip says it is not a like-for-like comparison.
 - A pivot whose Top N or value filter leaves nothing out no longer draws an "Other (0 items)" row, on screen, in charts or in files.
 - Copying pivot cells keeps the Grand total and Other labels, which pasted as blank cells.

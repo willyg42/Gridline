@@ -464,7 +464,9 @@ button { cursor: pointer; }
 .workspace { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: var(--space-3) var(--space-8) var(--space-7); overflow: hidden; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-2); }
 .eyebrow { color: var(--text-muted); font-size: 11px; font-weight: 700; letter-spacing: .14em; }
-.title-row { min-width: 0; display: flex; align-items: center; gap: var(--space-3); }
+/* Clipped, a little past its edge for the title's focus ring, so at a large
+   zoom its words end under the buttons rather than print over them. */
+.title-row { min-width: 0; display: flex; align-items: center; gap: var(--space-3); overflow: clip; overflow-clip-margin: var(--space-1); }
 h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 /* The table's name is the page title; renaming it is typing over it. */
 .table-title { width: min(420px, 34vw); max-width: 100%; padding: var(--space-half) var(--space-1); margin-left: calc(-1 * var(--space-1)); border: 1px solid transparent; border-radius: 6px; outline: 0; background: transparent; color: var(--ink); font: inherit; text-overflow: ellipsis; }
@@ -557,6 +559,8 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .metrics.compact { display: flex; flex: none; flex-wrap: wrap; align-items: baseline; gap: var(--space-half) var(--space-5); margin: 0 0 var(--space-1); padding: 0 var(--space-half); white-space: nowrap; }
 .metrics.compact .metric, .metrics.compact .primary-metric { display: flex; flex: 0 0 auto; max-width: 100%; min-width: 0; align-items: baseline; gap: var(--space-1); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--ink); }
 .metrics.compact .metric > span, .metrics.compact .metric strong { flex: none; }
+/* A figure squeezed by its neighbours is cut short, never printed over them. */
+.metrics.compact .metric { overflow: clip; }
 .metrics.compact .metric small { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* An item wider than the whole strip shortens: the long compute detail (size
    and credits) first, so the short notes beside the counts and times stay
@@ -1341,7 +1345,9 @@ td.format-color-yellow { color: var(--format-yellow); }
 
 .sheet-footer { flex: 0 0 42px; height: 42px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); border-top: 1px solid var(--line); background: var(--grey-98); }
 .sheet-tabs, #sheetTabs { align-self: stretch; display: flex; align-items: center; }
-.sheet-tab { align-self: stretch; padding: 0 var(--space-4); border: 0; border-right: 1px solid var(--line); background: var(--surface); color: var(--blue-text); font-size: 11px; font-weight: 700; box-shadow: inset 0 2px var(--blue); }
+/* A tab keeps its name on one line; past the room there is, the tabs scroll. */
+#sheetTabs { min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.sheet-tab { flex: none; white-space: nowrap; align-self: stretch; padding: 0 var(--space-4); border: 0; border-right: 1px solid var(--line); background: var(--surface); color: var(--blue-text); font-size: 11px; font-weight: 700; box-shadow: inset 0 2px var(--blue); }
 .sheet-tab:not(.active) { color: var(--text-muted); background: var(--grey-98); box-shadow: none; }
 .sheet-tab.protected::before { content: "🔒\FE0E" / ""; margin-right: var(--space-1); font-size: 11px; }
 .protect-dialog { width: min(520px, calc(100vw - 32px)); }
