@@ -389,3 +389,22 @@ test("a partial period's category or series is starred and carries its note", ()
 	assert.equal(data.categories.some((item) => item.partial), false, "regions are not periods");
 	assert.equal(buildChartData(sampleMatrix(), { type: "bar", measureIndex: 0 }).series.some((item) => item.partial), false, "nothing is marked without the hook");
 });
+
+test("Switch rows/columns puts the pivot's columns along the axis and its rows as the series", () => {
+	const plain = buildChartData(sampleMatrix(), { type: "bar", measureIndex: 0 });
+	assert.deepEqual(plain.categories.map((item) => item.label), ["Central", "West"]);
+	const data = buildChartData(sampleMatrix(), { type: "bar", measureIndex: 0, switched: true });
+	assert.equal(data.config.switched, true);
+	assert.deepEqual(data.categories.map((item) => item.label), plain.series.map((item) => item.label), "the statuses along the axis");
+	assert.deepEqual(data.series.map((item) => item.label), ["Central", "West"], "a series per region");
+	const open = data.categories.findIndex((item) => item.label === "Open");
+	assert.equal(data.series[0].values[open], 20);
+	assert.equal(data.series[1].values[open], 12);
+	assert.deepEqual(data.categories[open].path, [{ dimension: "status", value: "Open" }], "clicking a bar still drills to its cell");
+	assert.deepEqual(data.series[0].path, [{ dimension: "region", value: "Central" }]);
+	assert.deepEqual(data.totals[open], 32, "each category's total is its column's");
+	const sorted = buildChartData(sampleMatrix(), { type: "bar", measureIndex: 0, switched: true, sort: "value" });
+	assert.deepEqual(sorted.categories.map((item) => item.label), ["Open", "Closed"], "largest first, by the column totals");
+	const { normalizeChartConfig } = require("./chart-model.js");
+	assert.equal(normalizeChartConfig({ type: "pie", switched: true }).switched, undefined, "a pie has no series to swap");
+});

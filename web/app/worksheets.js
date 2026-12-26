@@ -359,7 +359,7 @@ export function confirmDeleteWorksheet() {
 	const nextSheet = worksheetAfterDelete(state.worksheets, index);
 	state.activeWorksheetId = "";
 	switchWorksheet(nextSheet.id);
-	actions.showToast(`Deleted ${sheet.name}`);
+	actions.showToast(`Deleted ${sheet.name}. Now on ${nextSheet.name}`);
 }
 
 // onSheetTabKeydown moves along the tabs with the arrows, Home and End;

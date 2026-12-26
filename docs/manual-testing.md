@@ -1250,6 +1250,7 @@ the owner and should be run on every release.
   message says "Filtered: Region equals West" and has no "latest complete
   period" block (neither year is whole); its grand total says "(only part
   of 2025 and 2026)", and both years are marked (partial) in the file.
+
 ## Keyboard focus after a redraw
 
 - Reset the demo and use only the keyboard: Tab to Explore the demo data and
@@ -1265,17 +1266,20 @@ the owner and should be run on every release.
   Ctrl+Z has nothing to undo. Focus the formula bar and press Enter: A2 is
   active and nothing was edited. Type in the bar and press Tab: the value is
   entered and the next cell to the right is active.
+
 ## Donut centre
 
 - Pivot Restaurant by Sum of Net sales, keep the top 10, and add a Donut
   chart: the centre shows the ten slices' total (about $43.9B on the demo,
   not $36.8T), and its tooltip reads "Total of the slices shown: … · Grand
   total of every row: …".
+
 ## Sales targets export (demo)
 
 - Open DEMO.PUBLIC.SALES_TARGETS, hide Target transactions, filter Region =
   West, and schedule it as CSV; Run now. The run is Written with 13 rows,
   and the file has the region and target_sales columns only, every row West.
+
 ## Totals and typed values
 
 - Type 99999 over the first Net sales cell, select the Net sales column and
@@ -1290,6 +1294,7 @@ the owner and should be run on every release.
   "Central · Total: …". The arrow keys, Home and End move between bars with
   an outline; Tab leaves the chart. Enter on a bar opens its rows on a new
   sheet.
+
 ## Names and states for assistive technology
 
 - With a screen reader (or the browser's accessibility tree): the toolbar
@@ -1299,12 +1304,14 @@ the owner and should be run on every release.
   and Pivot report expanded or collapsed as their panel opens and closes,
   and the active worksheet tab is "current". Tab into the source picker's
   and the pivot panel's search fields: each shows a focus ring.
+
 ## Top N over many rows (demo)
 
 - Pivot Restaurant by Sum of Net sales and keep the top 10 (largest): ten
   rows, led by R2912 (about $4.44B), and the summary reads "Pivot:
   Restaurant · Top 10 · largest Sum of Net sales · totals cover the full
   filtered source", with no "only the first 500 cells" note.
+
 ## F6 between parts of the page
 
 - Open the demo worksheet with focus on the grid and press F6 repeatedly:
@@ -1325,11 +1332,13 @@ the owner and should be run on every release.
 
 1. Open a pivot sheet and note the header's **Query time**; its tooltip says how many queries ran.
 2. Open the Pivot panel and choose **Update** without changes. Parts reused from the cache are not added: the time falls (in the demo, from 168 ms to 84 ms) and the tooltip says how many were reused. Query history shows the same time for that run.
+
 ## The rows a filtered pivot shows, in its email
 
 1. Build a pivot of Region with a value filter (for example Sum of Net sales less than an amount that keeps two or three regions), and schedule it with an email to an address at example.com through a local test mail server.
 2. Choose **Run now**. Below the total of all rows, the message lists *The N rows the pivot shows*, each region with its values as the pivot formats them.
 3. With a Top N of more than 25 rows, the list stops at 25 and says how many more are in the file.
+
 ## Restricted columns
 
 1. On a table sheet, right-click the Net sales heading and choose **Restrict column…**. The dialog names Net sales and says a restriction is not access control. Choose **Restrict column**.
@@ -1337,14 +1346,17 @@ the owner and should be run on every release.
 3. Net sales is not in the filter column list, the search scope list or the calculated-column suggestions. A calculated column that names `[Net sales]` still works, and the Columns panel says it is built from a restricted column.
 4. Reload the page: Net sales is still restricted. Choose **Pivot** to make a pivot sheet: its field list has no Net sales.
 5. Back on the table sheet, choose **Lift** beside Net sales and confirm. The toast says it stays hidden. Tick it to show it again.
+
 ## Pivot updates after the first
 
 1. On the demo table, build a pivot and choose **Update**: Gridline asks before reading the whole table. Choose Continue.
 2. Change a field and choose **Update** again. It is not asked again, but a note (read out by a screen reader) says it is updating the pivot over the whole table, as agreed for this tab.
+
 ## The cost of automatic refresh
 
 1. On a table sheet, set the toolbar's refresh list to **Every 5 min**. A note says it runs 12 queries an hour while the page is open and showing and, once a query has run, about how many credits an hour that is at the last run's cost.
 2. Hover the list: its tooltip says the same. Set it back to **Manual refresh**; the tooltip returns to the plain description and no note appears.
+
 ## Area charts
 
 1. On a pivot with a chart, choose the chart's ✎ and set **Chart type** to **Area**. The chart below the pivot fills under its line, from $0, as you choose it.
@@ -1355,22 +1367,26 @@ the owner and should be run on every release.
 
 1. Build a pivot of Region then Restaurant with Sum of Net sales, and show it as **Rank largest to smallest**: restaurants are ranked 1, 2, 3… within each region.
 2. Change it to **Rank largest to smallest, across all groups**: each restaurant's rank is now its place among every restaurant shown, and the regions are still ranked among themselves.
+
 ## Filter values without repeated queries
 
 1. On a table, open **Filter** on Region and wait for its values; Query history shows one *List of values*.
 2. Close and open it again, or sort the grid and open it: no new *List of values* runs.
 3. Type part of a value: the list narrows with no new query while the first list was complete (it does not say *most common values*).
 4. Choose **Refresh**, then open the filter: the values are read again, once.
+
 ## A lookup on several keys (Snowflake)
 
 1. On a table with location and item columns, add a calculated column `=LOOKUP([Location], "DB.SCHEMA.FORECAST", "LOCATION", "UNITS", [Item], "ITEM")` against a reference table keyed by both. Each row shows the units of its location and item; a pair with no match is blank.
 2. Point it at a table where one location and item pair repeats: the column is refused, naming both key columns and an example pair.
 3. Give a value without its key column (five arguments): the usage message says what LOOKUP expects.
+
 ## Enlarging a chart
 
 1. On a pivot with a chart, choose ⤢ on the chart's card. The chart fills the window over a dimmed workbook, with its title and **Close** focused.
 2. Press Escape: the dialog closes and focus is back on ⤢.
 3. Enlarge it again and click a bar: the value's rows open on a new sheet and the dialog closes. Delete that sheet.
+
 ## Axis titles
 
 1. Open a bar chart's ✎ and type a horizontal and a vertical title under **Axis titles**. The chart shows the horizontal one under the category labels and the vertical one turned up beside the value labels, as you type.
@@ -1382,11 +1398,13 @@ the owner and should be run on every release.
 1. In the demo, open SALES_TARGETS (its rows have numeric keys), right-click Target sales on row 5 and add a note.
 2. Sort Target sales smallest to largest, then largest to smallest: the note's marker stays on the same region and month, wherever that row is, and no other row shows it.
 3. Type a value into another row's cell, sort again: the typed value moves with its row too.
+
 ## LOOKUP with several keys, and the argument help
 
 1. Add a calculated column and type `=LOOKUP(`: the help shows LOOKUP's arguments, not another function's. Type `MA`: it shows MAX, the first suggestion.
 2. Type `=IF(LOOKUP([Region], "T", "K", "R") > 1, `: the help shows IF, the call still open.
 3. In the demo, save `=LOOKUP([Region], "DEMO.PUBLIC.SALES_TARGETS", "REGION", "TARGET_SALES", [Business date], "MONTH")`: it is not refused as an invalid formula, and the message says LOOKUP runs once you connect to Snowflake.
+
 ## Partial periods on charts
 
 1. On the demo table, pivot by Business date grouped by Month with Sum of Net sales, and add a bar or line chart.
@@ -1399,11 +1417,13 @@ the owner and should be run on every release.
 2. Sort largest first by the value (Row ranking and filter, or the value header): rows are grouped by region.
 3. Tick *Sort as one list*: the largest region-month comes first whatever its region, and every row names its region.
 4. Schedule the pivot as Excel and Run now: the file lists the rows in the same order.
+
 ## Focus after deleting and closing
 
 1. Open **File › Scheduled exports…** with the keyboard and press Escape: focus is back on **File**.
 2. Make two schedules, delete the first (Delete, then Delete schedule): focus is on the remaining schedule's first button. Delete it: focus is on the schedule Name field.
 3. In Email settings, choose Remove: focus is on the Mail server field.
+
 ## Search leaves out a restricted column
 
 1. In the demo, search `29586.6`: rows whose Net sales is $29,586.60 come back.
@@ -1415,6 +1435,7 @@ the owner and should be run on every release.
 1. Search for one order ID: the result is one row on one page, and Matching rows shows 1 at once; its tooltip says every matching row is loaded.
 2. Filter Region equals West, select a number column by its letter and open Column statistics: once its Rows figure appears, Matching rows shows the same number, "from the column profile", with no Count matches run.
 3. Change the filter: the tile goes back to Not counted until it is counted or known again.
+
 ## A restriction covers every sheet of the table
 
 1. On a sheet of a table, right-click a number column's heading, choose Restrict column…, and confirm. The dialog says it is hidden on every sheet of this table.
@@ -1432,21 +1453,25 @@ the owner and should be run on every release.
 
 1. Pivot Region then Status, Sum of Net sales, Subtotals off, sorted largest first: the regions are ranked by their totals on screen.
 2. Schedule it as Excel and Run now: the file lists the regions in the same order, not alphabetically, each region's statuses largest first.
+
 ## Highlight changes is not the F or U mark
 
 1. Show a value as % difference from another value, Higher is favourable, and set **Highlight changes of at least (%)** to 2.
 2. A change of 5% is bold with a bar; its tooltip says it is at or over the 2% highlight. A change of -0.1% still reads U, and its tooltip says it is under the 2% highlight.
 3. Set **On plan within (±%)** to 2: the -0.1% change loses its U.
+
 ## A pivot sheet does not sort the rows it hides
 
 1. Sort a sheet by Net sales, largest first, and build a pivot on it. Reload the page and open that sheet: Query history lists the rows read without "Sorted by".
 2. With Update automatically off, change a field: until Update, the footer reads "Pivot not built", not a page of rows.
 3. Remove the pivot: the rows are read again, sorted by Net sales, largest first.
+
 ## A column's filter opens under its heading
 
 1. Choose a column heading's filter button (⌁), or right-click the heading and choose Filter: the filter panel opens just under that heading.
 2. Do it for the rightmost visible column: the panel stays inside the grid area.
 3. Choose Filter on the toolbar: the panel opens under the toolbar button.
+
 ## A cut-off pivot offers its largest rows
 
 1. Pivot Restaurant with Sum of Net sales on the large demo table: it stops at the cell limit (R10000, R10001…) and the banner shows **Show the 100 largest**.
@@ -1484,10 +1509,12 @@ the owner and should be run on every release.
 
 1. Make a scheduled export of a small pivot and press Run now on it.
 2. Open Query history › All worksheets: the run reads *Run now "<name>"*, followed by its file name (*<name> 2026-12-25 1550.csv*). Connected to Snowflake, it ends with *by <user>*; a run at its time reads *Scheduled export "<name>"*.
+
 ## Arithmetic on a text column is stopped at save
 
 1. Add a calculated column `=[Net sales] / [Order ID]` and press Save: the dialog stays open with *Order ID is text, and / needs numbers (character 16)…*, and no column is added.
 2. `=[Region] & " - " & [Net sales]`, `=LEN([Region]) * 2` and `=[Business date] + 7` are still accepted; `=[Business date] * 2` is stopped with a date message.
+
 ## Money charts keep $; mixed values are not summed
 
 1. Pivot Restaurant by Sum of Net sales with a bar or line chart, then set the value's format to Millions: the axis reads *$6B … $0* and a tooltip *$4,439.3M*.
@@ -1497,11 +1524,13 @@ the owner and should be run on every release.
 
 1. Pivot by Region with values 25th percentile, Median and 90th percentile of Net sales: each region reads lowest to highest across the three (Central $24,001.00 · $29,502.20 · $38,302.98 on the demo), and the grand total has its own values.
 2. The headings read *25th percentile of Net sales* and so on; the value's ⚙ offers the three percentiles beside Median.
+
 ## Header letters, pivot field announcements, one drill-down filter
 
 1. With a screen reader, move across the first row: each heading is read with its letter (*Net sales, column E*).
 2. In the Pivot panel, tick Region or press *Add Region to rows*: *Region added to rows* is announced. The field list is read as *Available fields* with its arrow-key help.
 3. Filter Region to West, pivot by Region and press Enter on West's value: the detail sheet has one *Region Equals West* chip.
+
 ## Cancelled pivots, auto-refresh cost, Ctrl+K hint
 
 1. Build a pivot and press Esc while it builds: Query history lists it as *Cancelled before it finished*. Building it again adds a separate entry.
@@ -1514,20 +1543,24 @@ the owner and should be run on every release.
 2. With Sum and Average of Net sales by month (13 months), the status bar reads *26 pivot cells*.
 3. Open Row ranking and filter: *Show the rest as Other* is a small checkbox beside its words. A row field's chip reads *+ Top 10*; choosing it opens the ranking settings and announces what it kept.
 4. In Scheduled exports, press Run now: it reads *Running…* and is disabled until the run's outcome shows.
+
 ## Go to a column by part of its name
 
 1. Press Ctrl+G and type *transac*: the box suggests Transactions; Enter goes to the Transactions column in the current row.
 2. Open the command palette and type *transac*: *Go to column Transactions · Column F* is listed; Enter goes there. *sales* offers Net sales; one letter offers no columns.
+
 ## First-run wording: connection form, schedule time and name, empty pivot sheet
 
 1. Open Connect to Snowflake: Account, User, Warehouse and Role each have a line of help; Warehouse and Role read *Your default*.
 2. Help › Words used here explains Account and Role.
 3. In File › Scheduled exports, the time reads *At (CST)* (this computer's zone). Schedule the sheet, close and reopen: the suggested name is *Name (2)*.
 4. Insert a pivot worksheet: before any field is chosen the status bar reads *No pivot fields yet*.
+
 ## Billions format
 
 1. Pivot Region by Sum of Net sales and set the value's format to Billions: Central reads *$6,138.3B* and the grand total *$36,827.9B*.
 2. Select table cells and pick Billions in the toolbar's format menu: they read in billions with one decimal.
+
 ## Latest data note and month-over-month help
 
 1. On the demo (data to Oct 27, 2026), pivot Region by Business date (month): Data freshness reads *Latest data Oct 27, 2026 · <n> days ago*, marked as stale. Back on the table, it reads *Demo data* again.
@@ -1537,6 +1570,7 @@ the owner and should be run on every release.
 
 1. Select E1:E5 and sort by a column from its menu: E1:E5 is still selected.
 2. Look over the toolbar, pivot panel, chart dock and status bar at 1400 px: no text is under 11 px, and the toolbar is one row.
+
 ## Monthly figures, ratio formats, restricted wording
 
 1. Open SALES_TARGETS and pivot by Month: Oct 2026 is not tagged partial (each row is dated the 1st).
@@ -1549,6 +1583,7 @@ the owner and should be run on every release.
 1. Open Conditional formatting, choose *Formula is true*: the value box is named Formula, and *Format the whole row* appears.
 2. Enter `=[Transactions] > 800`, tick *Format the whole row*, add it: every cell of each row with more than 800 transactions is filled, and the rule reads *=[Transactions] > 800 · whole row*.
 3. Enter `=[Reorder point] > 3` on a table without that column: the hint says *Unknown column [Reorder point]* and the rule is not added. Enter it without `=`: the hint asks for a formula that starts with =.
+
 ## Restore Snowflake value, export history, steady File menu
 
 1. Type 99999 over a number cell: its tooltip reads *Typed over Snowflake's value: 825*. Right-click › Restore Snowflake value: the cell shows 825 again; Ctrl+Z brings 99999 back.
@@ -1560,6 +1595,7 @@ the owner and should be run on every release.
 
 1. Open the pivot panel on a pivot worksheet at 1400×900: the Rows and Columns wells show in full above the pinned footer, which holds the hint, *Discard changes* and *Update*.
 2. Go to C1000, add a calculated column, go to C1000 again, press Ctrl+Z: the active cell stays on row 1000. Ctrl+Y keeps it there too.
+
 ## First-run wording (round 21)
 
 1. File › Scheduled exports… › Email settings…: Security reads *Encrypted after connecting: STARTTLS, port 587 (most servers)*, and a line below says what to pick when unsure.
@@ -1567,6 +1603,7 @@ the owner and should be run on every release.
 3. The header's Query time shows *Query ID …* with the full ID in its tooltip.
 4. Select two pivot values with different formats: the format box is empty and the status line says *Mixed formatting*.
 5. Open Scheduled exports on the *Pivot* tab, change File type to CSV and close; open it again: the name is the pivot's fields and File type is back to its default.
+
 ## Whole-column functions in calculated columns
 
 1. On the demo's West sheet add a calculated column `=WITHIN(RANK([Transactions]), [Region])`: Gridline asks *Read the whole table?*, saying it reads every row whatever the search and filters. Continue: the column shows each row's rank within its region over all 1.2 billion rows (about 207,545,698 on the first rows).
@@ -1578,14 +1615,17 @@ the owner and should be run on every release.
 
 1. On the demo, open a column's statistics: *Read the whole table?* reads *Column statistics reads about 1.2 billion rows in Snowflake. It uses warehouse credits: 1 credit an hour on DEMO_WH (X-Small) while it runs.*
 2. *Details* is closed; open it: it says the read can take a while, that a filter narrows it, and what Continue covers.
+
 ## How many items Other holds
 
 1. On the demo, pivot Region with Sum of Net sales, Top 3, *Show the rest as Other*: the last row reads *Other (3 items)*, and its tooltip *The 3 rows the Top or value filter leaves out*.
 2. Rank a field within each parent (City within Region): no Other row is offered, as before.
+
 ## A chart's spoken summary
 
 1. On the demo's Worksheet 1, Tab to the chart with a screen reader: it reads the chart's title, then *Total: highest May 2026 …, lowest Feb 2026 …; from Nov 2025 to Sep 2026 it rises … Partial periods are left out*, then how to move between its marks.
 2. A chart of regions (not dates) names the highest and lowest region and no change over time.
+
 ## Monthly targets spread over weeks
 
 1. On the demo, pivot Region → Business date (Week) with Sum of Net sales, then Compare with SALES_TARGETS and tick Target sales: every week has a target, a week inside November shows 7/30 of November's, and the banner reads *its months are shared out over each week by days*.
@@ -1598,11 +1638,13 @@ the owner and should be run on every release.
 1. On the demo's West sheet restrict Net sales: a grey marker sits between the headings where it was; its tooltip reads *1 restricted: Net sales, left out until lifted in the Columns panel*.
 2. Click it: the Columns panel opens, and Net sales is not shown again.
 3. Hide Transactions next to it: the marker turns blue, names both, and clicking shows Transactions only.
+
 ## Source columns behind each field
 
 1. On the demo open Columns: under each field's label and type is its table column and declared type (*net_sales · NUMBER(18,2)*); a calculated column has none.
 2. With a Snowflake connection, the types read as the table declares them (*NUMBER(38,0)*, *VARCHAR(16777216)*, *TIMESTAMP_NTZ*).
 3. Export a view or a pivot to Excel: its Provenance sheet has *Source columns*, such as *Net sales: net_sales, NUMBER(18,2); Region: region, VARCHAR(32)*.
+
 ## Enter in the Columns search
 
 1. On the demo's West sheet open Columns, type `labor` and press Enter: the active cell moves to Labor % on the same row, and the search keeps the focus.
@@ -1614,6 +1656,7 @@ the owner and should be run on every release.
 1. Pivot Region × Business date by week, add Sum of Target sales from SALES_TARGETS, and tick *Leave out partial periods*.
 2. The first weeks (in November) have a target, not "—".
 3. Each region's total and the grand total of Target sales equal the sum of its week rows; schedule it as Excel and the file's totals match too.
+
 ## First-run fixes (round 22)
 
 1. Build a pivot of Net sales, choose **+ Add value** and change its *Of* to Net sales: the second is *Sum of Net sales2*.
@@ -1627,6 +1670,7 @@ the owner and should be run on every release.
 1. Pivot Business date by week with Sum of Net sales, and a second Sum of Net sales shown as *% difference from the previous row* (name it WoW %).
 2. Schedule it as Excel and Run now: WoW % in the file is each week against the one before (blank in the first week and the grand total), with F or U, matching the screen.
 3. Schedule it as CSV: the column is the values, headed *(values, not % difference from the previous row)*.
+
 ## Shares within a group add up in a pivot
 
 1. On the demo add *Share* = `[Net sales] / WITHIN(SUM([Net sales]), [Region])` and *Band* = `IF([Net sales] < 25000, "Band 1", IF([Net sales] < 35000, "Band 2", "Band 3"))`.
@@ -1636,20 +1680,37 @@ the owner and should be run on every release.
 
 1. Restrict Net sales, add calculated columns from it (Pay band, Share of dept), and open File › Scheduled exports: the form names them, *Pay band, Share of dept are built from a restricted column and are in the file*.
 2. Pivot Region by Pay band with Sum of Share of dept and open the form again: it says *Pay band and Share of dept are restricted or built from a restricted column*.
+
 ## Filtering by a large amount, and typing before values load
 
 1. In the demo, open SALES_TARGETS, right-click a Target sales cell and choose *Filter by this value*: the rows with that target show (not *No rows match*).
 2. On the large demo table, open the Region filter and type *West* at once, before the values appear: within a moment the list shows Midwest, Southwest and West.
+
 ## Contrast of the row-count card and chart axes
 
 1. In the dark theme, the labels above and below the row count on the first card read clearly against the dark card.
 2. In either theme, chart axis labels are a darker grey than before (4.5:1 or more against the chart).
 3. Copy one cell: the toast reads *1 cell copied*.
+
 ## Cancelling a pivot keeps the one you had
 
 1. Build a pivot by Region, then change it to Business date by day and Restaurant and Update; press Esc while it builds.
 2. The Region pivot is back, with its values, and the toast says the rows you had stay.
 3. On a pivot sheet that follows its data sheet's search, change the search on the data sheet and go back: a toast says the rows changed and the pivot is being updated, as agreed for this tab.
+
+## Keyboard and screen reader slips (round 22)
+
+1. On the table picker, Tab past *Open worksheet*: focus stays in the picker, not the toolbar behind it.
+2. In Columns, focus a column's Show box and press Alt+↓ then Alt+↑: it moves down and back, focus stays on it, and its position is announced.
+3. In the Pivot panel, remove a Rows field with its ×: focus goes to the next field's × (or the Rows zone), and "… removed from rows" is announced.
+4. Add a formatting rule, save a chart, search the command palette for nonsense, and delete a worksheet: each is announced, the last naming the sheet you are now on.
+5. On a pivot, choose *Freeze first column*: a message says its row labels already stay in view.
+## Switch rows/columns, and the panel staying open
+
+1. Pivot Region by Business date (month) and press **Update**: the panel stays open; *Business date* reads in full in its field list.
+2. Click the Region heading to sort, then change a field and press **Update**: the rows stay sorted.
+3. Add a Line chart and tick **Switch rows/columns**: months run along the axis with a line per region, and the default title reads *… by Business date (month)*.
+4. Schedule it as Excel: the form says the file's chart puts the pivot's rows along the axis.
 
 ## Ratio default, a failed search's count, and an email's weeks
 
@@ -1666,3 +1727,7 @@ the owner and should be run on every release.
 1. Add a note to a cell, then export the sheet as Excel: the message ends "The cell note on this sheet is not in the file: notes stay in the workbook (Show all notes lists them)."
 2. The file's Provenance sheet has *Cell notes not in the file: 1, kept in the workbook*.
 3. Open Schedule for the sheet: the form says the same.
+## + Add value repeats the field
+
+1. Pivot by Region with Sum of Net sales, then press **+ Add value**: it adds *Sum of Net sales2*, not Sum of Transactions.
+2. On a new pivot showing Count of rows, **+ Add value** adds the Sum of the first amount.

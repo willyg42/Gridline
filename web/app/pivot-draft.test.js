@@ -145,8 +145,9 @@ test("a value can carry a custom name, which replaces its default name", async (
 	assert.deepEqual(measureForField("region", false), { function: "count", column: "region" });
 	const { nextMeasure } = await import("./pivot-draft.js");
 	assert.deepEqual(nextMeasure([], ["net_sales", "transactions"]), { function: "sum", column: "net_sales" }, "Add value sums the first number field");
-	assert.deepEqual(nextMeasure([{ function: "sum", column: "net_sales" }], ["net_sales", "transactions"]), { function: "sum", column: "transactions" }, "then the next one not yet summed");
-	assert.deepEqual(nextMeasure([{ function: "sum", column: "net_sales" }], ["net_sales"]), { function: "sum", column: "net_sales" }, "then the first again");
+	assert.deepEqual(nextMeasure([{ function: "sum", column: "net_sales" }], ["net_sales", "transactions"]), { function: "sum", column: "net_sales" }, "then the last value's field again, to show as a change or a share");
+	assert.deepEqual(nextMeasure([{ function: "count", column: "" }], ["net_sales", "transactions"]), { function: "sum", column: "net_sales" }, "after a count, the first number");
+	assert.deepEqual(nextMeasure([{ function: "count", column: "status" }], ["net_sales"]), { function: "sum", column: "net_sales" }, "after a count of a text field, the first number");
 	assert.deepEqual(nextMeasure([], []), { function: "count", column: "" }, "a table without numbers counts rows");
 });
 
@@ -591,8 +592,8 @@ test("a percentage becomes an average, and + Add value offers amounts first", as
 	const { measureForField, nextMeasure, tickField } = await import("./pivot-draft.js");
 	assert.deepEqual(measureForField("labor_pct", true, "percent"), { function: "average", column: "labor_pct" });
 	assert.deepEqual(measureForField("net_sales", true, "currency"), { function: "sum", column: "net_sales" });
-	assert.deepEqual(nextMeasure([{ function: "sum", column: "net_sales" }], ["labor_pct", "net_sales", "units"], ["labor_pct"]), { function: "sum", column: "units" });
-	assert.deepEqual(nextMeasure([{ function: "sum", column: "net_sales" }], ["labor_pct", "net_sales"], ["labor_pct"]), { function: "average", column: "labor_pct" });
+	assert.deepEqual(nextMeasure([{ function: "count", column: "" }], ["labor_pct", "net_sales", "units"], ["labor_pct"]), { function: "sum", column: "net_sales" });
+	assert.deepEqual(nextMeasure([{ function: "average", column: "labor_pct" }], ["labor_pct", "net_sales"], ["labor_pct"]), { function: "average", column: "labor_pct" }, "a percentage again is averaged");
 	const ticked = tickField({ rows: [], columns: [], measures: [] }, "labor_pct", "labor_pct", true, "percent");
 	assert.deepEqual(ticked.measures, [{ function: "average", column: "labor_pct" }]);
 });

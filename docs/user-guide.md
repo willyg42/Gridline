@@ -32,7 +32,8 @@ the source table.
   stays where it was after you add a field. Ctrl+Enter applies the pivot.
 - The grid shows 100, 250 or 500 rows at a time and loads more as you scroll.
   Only those rows are fetched; the rest stay in Snowflake.
-- **Columns** lets you search, hide, reorder, resize and freeze columns (up to
+- **Columns** lets you search, hide, reorder (drag, or Alt+↑ and Alt+↓ on a
+  column in the list), resize and freeze columns (up to
   12 frozen), and restore the default layout. Enter in its search goes to the
   first matching column on the sheet, on the row you are on, and Shift+Enter
   to the next one; the panel stays open. Drag a column heading's right
@@ -720,9 +721,10 @@ starts it again.
   values (Count, Count distinct, Sum, Average, Median, 25th, 75th or 90th
   percentile, Min or Max), each with
   its own format and Show as setting (% of grand, row or column total).
-  **+ Add value** adds the Sum of the next number field not yet used, amounts
-  before percentages (a Count of rows when the table has no numbers); its ⚙
-  changes it. A percentage field becomes an Average, however it is added, since
+  **+ Add value** adds the last value's field again (Sum of Net sales2), ready
+  to show as a change or a share; after a Count of rows it adds the Sum of the
+  first number field not yet used, amounts before percentages (a Count of rows
+  when the table has no numbers). Its ⚙ changes it. A percentage field becomes an Average, however it is added, since
   a sum of rates means nothing. A new pivot
   shows a Count of rows until you choose a value: the first value you add, by
   ticking, dragging to Values or **+ Add value**, takes its place. A count you
@@ -934,6 +936,8 @@ starts it again.
   the 100 largest**, which ranks the rows by the first value (Top 100, with a
   total of all rows), as the Row ranking section does.
 - Pivots update as you change fields; turn that off with Update automatically.
+  **Update** leaves the Pivot panel open, so you can keep changing fields;
+  close it with × or Esc. A sort made on the pivot's headings meanwhile is kept.
   With it off (or on a very large table), closing the Pivot panel before
   **Update** keeps your changes: a message says they are not applied yet, with
   an **Update** button; the bar above the pivot says "Changes waiting" until
@@ -1087,6 +1091,12 @@ decimals throughout ($1.2M, $950.0K). Axes
 tick at round values, and a line whose values sit far from zero does not start
 at zero.
 
+- **Switch rows/columns**, on bar, horizontal bar, stacked bar and line
+  charts, puts the pivot's column fields along the axis and draws a series
+  for each row: a pivot of Region by month charts the months along the axis,
+  a line or bar for each region, without rebuilding the pivot. Its default
+  title names the columns. An Excel file's chart still puts the pivot's rows
+  along its axis, and the Scheduled exports form says so.
 - **Horizontal bar** lays the bars across, with the row names down the left,
   for long names or a ranking: with **Largest first** the largest is at the
   top. Long names are cut to fit; point at a bar for its full name and value.

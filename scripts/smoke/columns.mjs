@@ -313,7 +313,7 @@ export async function run(page, baseUrl) {
 		})()`);
 		await page.until("$('filterChips').textContent.includes('Labor') && document.querySelector('#loadError').hidden && dataRows().length > 0 && dataRows().every((tr) => Number(tr.querySelector('td[data-column-key=GRIDLINE_ROWS]')?.textContent.replace(/,/g, '')) < 208065862)", "fewer rows in each combination, and no error", 15000);
 		// A pivot from here reads every row: it leaves the sort on the row count behind.
-		await page.eval("$('pivotButton').click(); true");
+		await page.eval("$('pivotPanel').hidden && $('pivotButton').click(); true");
 		await page.until("$('sheetTabs').children.length === 2 && !$('pivotPanel').hidden", "a pivot worksheet with its panel open", 20000);
 		const pivotView = await page.eval("({ error: $('loadError').hidden ? '' : $('loadError').textContent, chips: $('filterChips').textContent })");
 		assert(!pivotView.error && pivotView.chips.includes('Labor') && !/Rows/.test(pivotView.chips), `the pivot worksheet keeps the Labor filter but not the row-count sort: ${JSON.stringify(pivotView)}`);

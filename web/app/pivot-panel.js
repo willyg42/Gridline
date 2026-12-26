@@ -82,6 +82,21 @@ function liveUpdateEnabled() {
 
 // draftChanged redraws the panel and, with live update on, applies the draft
 // shortly after the last change.
+// focusAfterRemoving keeps the keyboard where a field was taken away: on the
+// Remove button of the field that took its place (or the one before it), or
+// on the zone once it is empty, and says what went.
+function focusAfterRemoving(zone, index, message) {
+	announce(message);
+	const buttons = [...(zone.querySelectorAll?.("button[aria-label^='Remove ']") || [])];
+	const next = buttons[Math.min(index, buttons.length - 1)];
+	if (next) {
+		next.focus?.();
+		return;
+	}
+	if (!zone.getAttribute?.("tabindex")) zone.tabIndex = -1;
+	zone.focus?.();
+}
+
 function draftChanged() {
 	// A format, decimals or name shows at once: the numbers are already here.
 	const restyled = restyledPivot(state.pivotDraft, state.pivot);
@@ -609,6 +624,7 @@ function renderPivotPanel() {
 		field.addEventListener("dragstart", () => { state.pivotDraggedField = pickedKey(); });
 		const name = document.createElement("span");
 		name.textContent = column.label;
+		name.title = column.label;
 		const rowButton = document.createElement("button");
 		rowButton.type = "button";
 		rowButton.textContent = "Row";
@@ -680,8 +696,10 @@ function renderPivotPanel() {
 			remove.title = `Remove ${label.textContent}`;
 			remove.setAttribute("aria-label", `Remove ${label.textContent}`);
 			remove.addEventListener("click", () => {
+				const removed = label.textContent;
 				removeAxisField(axis, index);
 				draftChanged();
+				focusAfterRemoving(container, index, `${removed} removed from ${axis}`);
 			});
 			const menuButton = fieldMenuButton(axis, () => key, dimensionLabel(state.availableColumns, key), index);
 			openMenuOnRightClick(item, menuButton);
@@ -758,8 +776,10 @@ function buildPivotMeasureControl(measure, index) {
 	remove.title = "Remove value";
 	remove.setAttribute("aria-label", `Remove ${name.textContent}`);
 	remove.addEventListener("click", () => {
+		const removed = name.textContent;
 		Object.assign(state.pivotDraft, withoutMeasure(state.pivotDraft, index));
 		draftChanged();
+		focusAfterRemoving(elements.pivotMeasures, index, `${removed} removed from values`);
 	});
 	const menuButton = fieldMenuButton("values", () => measure.column, name.textContent, index);
 	openMenuOnRightClick(row, menuButton);
@@ -1376,7 +1396,7 @@ export function registerPivotEvents() {
 		else state.pivotDraft.leafLimit = limit;
 		draftChanged();
 	});
-	elements.applyPivot.addEventListener("click", () => applyPivot());
+	elements.applyPivot.addEventListener("click", () => applyPivot({ keepOpen: true }));
 	elements.discardPivot?.addEventListener("click", () => {
 		clearTimeout(liveTimer);
 		state.pivotPendingDraft = null;
