@@ -1616,3 +1616,8 @@ the owner and should be run on every release.
 3. With no pivot values selected, hover the decimals buttons: each tooltip names the button, then the reason.
 4. On a pivot by month of data that ends mid-month, tick *Leave out partial periods*: *Latest data* in the header keeps the last day of the data.
 5. Make a whole-table read: the question's first lines say Continue covers such reads until the tab is closed.
+
+## Shares within a group add up in a pivot
+
+1. On the demo add *Share* = `[Net sales] / WITHIN(SUM([Net sales]), [Region])` and *Band* = `IF([Net sales] < 25000, "Band 1", IF([Net sales] < 35000, "Band 2", "Band 3"))`.
+2. Pivot Region by Band with Sum of Share: each band is a part of its region, and each region's bands add up to 100%.
