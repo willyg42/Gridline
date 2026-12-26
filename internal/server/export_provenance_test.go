@@ -294,3 +294,13 @@ func TestTheRecordSaysTheSheetsNotesAreLeftOut(t *testing.T) {
 		t.Errorf("the record names the notes left out: %v", record)
 	}
 }
+
+// steward (round 23): a file's recipient could not tell that typed values
+// on the sheet were not in it.
+func TestTheRecordSaysTheSheetsTypedValuesAreLeftOut(t *testing.T) {
+	_, data := downloadExport(t, "xlsx", `,"typedLeftOut":3`)
+	record := recordMap(sheetsOf(t, data)["xl/worksheets/sheet2.xml"])
+	if !strings.Contains(record["Typed values not in the file"], "3, kept in the workbook: the file has the values from Snowflake") {
+		t.Errorf("the record names the typed values left out: %v", record)
+	}
+}

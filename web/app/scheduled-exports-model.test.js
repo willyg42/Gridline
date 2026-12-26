@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote } from "./scheduled-exports-model.js";
+import { ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -104,6 +104,10 @@ test("typed recipients split as a mail program splits them, each once", () => {
 
 test("a schedule's row names whom it emails, and its last run whether it did", () => {
 	assert.equal(emailToText({}), "");
+	// supply (round 23): a line of the schedule's own opens each message.
+	assert.equal(emailToText({ emailTo: ["ana@example.com"], intro: "Please comment by Wednesday" }), "Emails ana@example.com, opening “Please comment by Wednesday”");
+	assert.equal(scheduleBody({ name: "Pack", every: "day", at: "07:00", emailTo: ["ana@example.com"], intro: "  Please comment  " }, {}).intro, "Please comment");
+	assert.equal("intro" in scheduleBody({ name: "Pack", every: "day", at: "07:00", intro: "No one to send it to" }, {}), false, "only with people to email");
 	assert.equal(emailToText({ emailTo: ["a@x.io", "b@x.io"] }), "Emails a@x.io, b@x.io");
 	assert.equal(emailToText({ emailTo: ["a@x.io", "b@x.io", "c@x.io", "d@x.io"] }), "Emails a@x.io, b@x.io and 2 more");
 	const detail = scheduleDetail({ every: "day", at: "07:00", lastRun: "2026-12-28T07:00:00Z", lastOutcome: "Written", lastFile: "x.csv", lastRows: 3, lastEmailed: "Emailed to a@x.io" }, count, "en-US");
@@ -216,4 +220,19 @@ test("a schedule names the columns built from a restricted one as the sheet does
 	const pivot = { rows: ["region"], columns: ["__calculated__be12"], measures: [{ function: "sum", column: "__calculated__c491" }] };
 	assert.equal(pivotRestrictedNote(pivot, shown, { restricted: new Set(["net_sales"]), derived }), "Pay band and Share of dept are restricted or built from a restricted column, and the file has what they show in this pivot.");
 	assert.equal(pivotRestrictedNote({ rows: ["region"], measures: [{ function: "count" }] }, shown, { derived }), "", "a pivot that uses none says nothing");
+});
+
+// steward (round 23): no schedule owner, and only the last run in the dialog.
+test("a schedule says who made it and lists its runs", () => {
+	const created = new Date(2026, 11, 1, 9, 0).toISOString();
+	assert.equal(ownerText({ created, createdBy: "ANA" }, "en-US"), "Made by ANA on Dec 1, 2026");
+	assert.equal(ownerText({ created }, "en-US"), "Made Dec 1, 2026", "demo data names no one");
+	assert.equal(ownerText({}, "en-US"), "");
+	const at = new Date(2026, 11, 7, 7, 0).toISOString();
+	const lines = runLines({ runs: [{ at, outcome: "complete", file: "a.csv", rows: 1, runNow: true, emailed: "Emailed to ana@example.com" }, { at, outcome: "failed" }] }, String, "en-US");
+	assert.equal(lines.length, 2);
+	assert.match(lines[0], /: complete · 1 row · Run now · Emailed to ana@example\.com$/);
+	assert.match(lines[1], /: failed$/);
+	assert.deepEqual(runLines({}, String), []);
+	assert.match(runLines({ runs: [{ at, outcome: "Written, cut short at the row limit (5000 rows)", file: "a.csv", rows: 5000 }] }, String, "en-US")[0], /\(5000 rows\)$/, "the count once");
 });

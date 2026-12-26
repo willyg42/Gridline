@@ -101,3 +101,19 @@ func TestACachedOnlyMatchingCountNeverReachesTheWarehouse(t *testing.T) {
 		t.Error("another person's count is not theirs to read")
 	}
 }
+
+// scale (round 23): Recount answered from the cache, not the warehouse.
+func TestAFreshMatchingCountAsksTheWarehouseAgain(t *testing.T) {
+	provider := &countingAggregator{}
+	app := identityApp()
+	app.provider = provider
+	handler := app.routes()
+	definition := `"source":"` + demoSource + `","search":"west"`
+	matchingCount(t, handler, "ana", `{`+definition+`}`)
+	if code, response, body := matchingCount(t, handler, "ana", `{`+definition+`,"fresh":true}`); code != http.StatusOK || response.Cached || provider.calls != 2 {
+		t.Fatalf("a fresh count runs again: %d %s (calls %d)", code, body, provider.calls)
+	}
+	if _, response, _ := matchingCount(t, handler, "ana", `{`+definition+`}`); !response.Cached || provider.calls != 2 {
+		t.Errorf("the new count is kept for the next ordinary request (calls %d)", provider.calls)
+	}
+}

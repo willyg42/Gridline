@@ -119,6 +119,12 @@ func (app application) cachedAggregate(ctx context.Context, spec model.Aggregate
 }
 
 func (app application) aggregate(ctx context.Context, spec model.AggregateSpec) (model.AggregateResult, error) {
+	return app.aggregateWith(ctx, spec, true)
+}
+
+// aggregateWith runs an aggregate; useCache false asks the warehouse again
+// even when a recent answer is held, as Recount does, and keeps the new one.
+func (app application) aggregateWith(ctx context.Context, spec model.AggregateSpec, useCache bool) (model.AggregateResult, error) {
 	provider, err := app.providerFor(ctx)
 	if err != nil {
 		return model.AggregateResult{}, err
@@ -139,7 +145,7 @@ func (app application) aggregate(ctx context.Context, spec model.AggregateSpec) 
 		return model.AggregateResult{}, err
 	}
 	now := time.Now()
-	if result, found := app.aggregates.get(key, now); found {
+	if result, found := app.aggregates.get(key, now); found && useCache {
 		return result, nil
 	}
 	result, err := aggregator.Aggregate(ctx, spec)

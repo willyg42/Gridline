@@ -62,6 +62,9 @@ type exportSchedule struct {
 	// exceptions report sends nothing on a clean week. The file is written
 	// either way.
 	OnlyWithRows bool `json:"onlyWithRows,omitempty"`
+	// Intro is a line of the schedule's own that opens each message ("DCs
+	// below forecast last week: please comment by Wednesday"), plain text.
+	Intro string `json:"intro,omitempty"`
 	// Connection is the connection the schedule runs on, such as
 	// "ACCOUNT as USER", or "demo data".
 	Connection string `json:"connection"`
@@ -73,6 +76,10 @@ type exportSchedule struct {
 	MonthDay int       `json:"monthDay,omitempty"`
 	At       string    `json:"at"`
 	Created  time.Time `json:"created"`
+	// CreatedBy is who made the schedule: the verified person in a deployment
+	// with one identity per person, else the Snowflake user signed in, or
+	// empty on demo data.
+	CreatedBy string `json:"createdBy,omitempty"`
 	// The last run: when, how it went, the file written and its rows.
 	LastRun     time.Time `json:"lastRun,omitzero"`
 	LastOutcome string    `json:"lastOutcome,omitempty"`
@@ -717,6 +724,20 @@ func dataRowsOf(run scheduleRun) int64 {
 
 // scheduleConnection names the main connection that is open: the demo, or a
 // Snowflake account and user. A schedule runs only on the one it was made on.
+// scheduleOwner is who a new schedule is recorded as made by.
+func (app application) scheduleOwner(r *http.Request) string {
+	if who := principalFrom(r.Context()); who.ID != localPrincipalID {
+		return who.ID
+	}
+	if app.connections == nil {
+		return ""
+	}
+	if info := app.connections.Info(); info.State == "connected" {
+		return info.User
+	}
+	return ""
+}
+
 func (app application) scheduleConnection() string {
 	if app.connections == nil {
 		return ""
@@ -771,7 +792,8 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	defer release()
 	ctx, cancel := context.WithTimeout(ctx, app.exports.timeout)
 	defer cancel()
-	ticket := model.ExportTicket{Spec: schedule.Request.QuerySpec, Pivot: schedule.Request.Pivot, MeasureNames: schedule.Request.MeasureNames, PivotOptions: schedule.Request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: format.Name}
+	ticket := model.ExportTicket{Spec: schedule.Request.QuerySpec, Pivot: schedule.Request.Pivot, MeasureNames: schedule.Request.MeasureNames, PivotOptions: schedule.Request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: format.Name,
+		NotesLeftOut: leftOutCount(schedule.Request.NotesLeftOut), TypedLeftOut: leftOutCount(schedule.Request.TypedLeftOut)}
 	ticket = app.withRecordContext(ctx, provider, ticket)
 	stream, notes, err := app.openExportStream(ctx, provider, ticket, format.Name)
 	if errors.Is(err, errNoWholePeriod) {
@@ -901,7 +923,8 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 		// Timed from before its queries: a laid-out pivot reads all it needs
 		// while opening.
 		sheetStarted := time.Now()
-		ticket := model.ExportTicket{Spec: request.QuerySpec, Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: "xlsx"}
+		ticket := model.ExportTicket{Spec: request.QuerySpec, Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: "xlsx",
+			NotesLeftOut: leftOutCount(request.NotesLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut)}
 		ticket = app.withRecordContext(ctx, provider, ticket)
 		stream, notes, err := app.openExportStream(ctx, provider, ticket, "xlsx")
 		if errors.Is(err, errNoWholePeriod) {
@@ -969,6 +992,7 @@ type scheduleRequest struct {
 	// EmailTo are the people each run's file is emailed to.
 	EmailTo      []string `json:"emailTo"`
 	OnlyWithRows bool     `json:"onlyWithRows"`
+	Intro        string   `json:"intro"`
 	scheduleOrigin
 }
 
@@ -1030,7 +1054,7 @@ func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Reque
 	// The stored request's file name is cleaned too, though runs name their
 	// files for the schedule, so the saved schedules read as typed.
 	export.FileName = model.PlainName(export.FileName)
-	schedule := exportSchedule{Name: request.Name, Sheet: truncateRunes(model.PlainName(request.Sheet), maximumScheduleNameSize), Every: request.Every, Weekday: request.Weekday, MonthDay: request.MonthDay, At: request.At, Request: export, Connection: app.scheduleConnection(), scheduleOrigin: cleanOrigin(request.scheduleOrigin)}
+	schedule := exportSchedule{Name: request.Name, Sheet: truncateRunes(model.PlainName(request.Sheet), maximumScheduleNameSize), Every: request.Every, Weekday: request.Weekday, MonthDay: request.MonthDay, At: request.At, Request: export, Connection: app.scheduleConnection(), CreatedBy: app.scheduleOwner(r), scheduleOrigin: cleanOrigin(request.scheduleOrigin)}
 	if err := validateSchedule(&schedule); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
@@ -1044,8 +1068,16 @@ func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "email runs only when Gridline runs on your computer"})
 		return
 	}
+	intro, err := cleanIntro(request.Intro)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	schedule.EmailTo = recipients
 	schedule.OnlyWithRows = request.OnlyWithRows && len(recipients) > 0
+	if len(recipients) > 0 {
+		schedule.Intro = intro
+	}
 	saved, err := app.schedules.add(schedule)
 	if errors.Is(err, errTooManySchedules) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})

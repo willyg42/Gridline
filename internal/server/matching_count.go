@@ -27,6 +27,9 @@ type matchingCountRequest struct {
 	// reaches the warehouse, so a reopened worksheet can show the count it had
 	// without running it again. Not found is answered with found false.
 	CachedOnly bool `json:"cachedOnly,omitempty"`
+	// Fresh asks the warehouse again even when a recent count is held: the
+	// tile's Recount.
+	Fresh bool `json:"fresh,omitempty"`
 }
 
 type matchingCountResponse struct {
@@ -75,7 +78,7 @@ func (app application) handleMatchingCount(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusOK, matchingCountResponse{Rows: rows, Exact: true, Cached: true, ElapsedMS: time.Since(started).Milliseconds(), Found: new(true)})
 		return
 	}
-	result, err := app.aggregate(r.Context(), spec)
+	result, err := app.aggregateWith(r.Context(), spec, !request.Fresh)
 	if err != nil {
 		app.writeProviderError(w, "count matching rows", err)
 		return

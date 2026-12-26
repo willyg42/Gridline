@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Each scheduled export says who made it (*Made by ANA on Dec 1, 2026*, the Snowflake user signed in) and lists its kept runs under **Runs**, each with when, how it went, its rows, a Run now and whom it emailed.
+- A scheduled export that emails its file can have a **Message** of its own, set when scheduling or under **Email…**, that opens each email above the summary.
 - `TEXT` pads whole numbers with zeros: `TEXT(5, "00")` is `05` and `"W" & TEXT(ISOWEEKNUM([Business date]), "00")` gives *W05*, in cells, in calculated columns and in Snowflake.
 - `SUMIF`, `COUNTIF` and `AVERAGEIF` in calculated columns, worked out over the whole table in Snowflake: `=[Pay] / SUMIF([Status], "Active", [Pay])`, `=COUNTIF([Pay], ">=50000")`, and with `WITHIN` by group. Criteria are bound, never written into the SQL. A share over a SUMIF is shown as a percentage.
 - **NTILE** in a calculated column puts each row in one of a number of groups of about the same size by its value: `=NTILE([Pay], 4)` for quartiles, `=WITHIN(NTILE([Pay], 10), [Department])` for deciles within each department. It runs in Snowflake, and equal values share a group.
@@ -453,6 +455,14 @@ tags.
 ### Fixed
 
 - Zoomed to 200% in the browser, or in a window under 920 pixels wide, the page no longer scrolls sideways: the top bar's buttons, the figures and the footer's zoom and paging wrap to stay in view.
+- An Excel file and a schedule's email name weeks and the Other row as the pivot does: *Week of Oct 19, 2026* (still a date in the file) and *Other (9,290 items)*.
+- **Recount** on the matching-rows card asks Snowflake again instead of answering from a recent count, and keeps the new count.
+- A pivot no longer marks a change in, or from, a partial period favourable or unfavourable: a partial October against last October reads *+577.3%* without **F** and its colour, as the exported file already did.
+- A scheduled file's Provenance sheet says the sheet's cell notes are not in it, as a download's does, and every file's says how many typed values it leaves out (*Typed values not in the file*).
+- With frozen columns, the grid scrolls sideways a whole column at a time, so the column beside the frozen ones never shows a slice (*ess date*, *entral*), including when it scrolls to a new calculated column by itself.
+- A pivot's value filter on a value shown as a percentage reads as typed in its summary (*less than -2%*, not *less than -0.02*), and its words match the Value filter list (*at least 100*).
+- The new-sheet column picker names a column restricted on another sheet (*7 of 7 selected · Net sales is restricted on another sheet, so not offered*), so it does not seem to be missing.
+- An exported pivot's Provenance sheet says when a value is a share of a total (*Pay mix: sum of Share of dept as % of row total*), so a reader knows the numbers are row percentages.
 - On a chart with a footnote (partial periods) and a horizontal axis title, the names under the axis sit just below it instead of under the title, and a short chart leaves out every other value label (keeping zero) so they no longer run together.
 - A scheduled email of a one-field pivot without periods (a sheet of restaurants and their share of revenue) names its highest and lowest rows with all their values, not only the grand total of the first value.
 - *Latest data … days ago* counts calendar days, so it no longer moves on a day an hour before midnight after a clock change.
