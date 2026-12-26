@@ -28,6 +28,7 @@ const known = [
 	"renderFormattingToolbar",
 	"restoreColumnLayout",
 	"restoreCalculatedColumns",
+	"goToReference",
 	"restorePivot",
 	"restorePivotStyle",
 	"refreshPivotPanel",
