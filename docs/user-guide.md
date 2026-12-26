@@ -1454,7 +1454,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   part of Oct 2026)*), and a rise in a difference reads with its "+". With one
   row field, the latest period also names its highest and lowest rows by
   attainment (or the value the rows are ranked by): *Highest Region: West,
-  Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A pivot without column fields cut by a Top N or value filter (the regions
+  Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A list
+  of one row field without periods (restaurants, regions) names its highest and
+  lowest rows by the first value, with their other values beside it: *Highest
+  Restaurant: R1186, Sum of Net sales $3.1M · Share of revenue 2.4%*. A pivot without column fields cut by a Top N or value filter (the regions
   under target, or the stores under target in each region) lists the rows it
   shows with their values, up to 25, each named by all its row fields (*West ·
   R1186*), under *The 2 rows the pivot shows*. Tick **Email only when there are
