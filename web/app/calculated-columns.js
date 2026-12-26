@@ -204,7 +204,7 @@ async function saveCalculatedColumn(event) {
 		state.editingCalculatedColumnId = "";
 		state.connectedTableError = "";
 		// A new column lands at the far right: scroll to it and select it so it is seen.
-		const loading = actions.resetPaging(index >= 0 ? `Updating ${column.name}…` : `Adding ${column.name}…`, { ...(index >= 0 ? {} : { focusColumnKey: column.key }), quietFailure: true });
+		const loading = actions.resetPaging(index >= 0 ? `Updating ${column.name}…` : `Adding ${column.name}…`, { ...(index >= 0 ? { sameRows: true } : { focusColumnKey: column.key }), quietFailure: true });
 		Promise.resolve(loading).then(() => putBackIfItFailed(before, column, typed, index >= 0));
 	} catch (error) {
 		setHint({ error: true, message: error.message });
@@ -224,7 +224,7 @@ function putBackIfItFailed(before, column, typed, editing) {
 	const top = state.editUndo.at(-1);
 	if (top?.domain === "calculated" && top.next?.columns?.some((candidate) => candidate.id === column.id)) state.editUndo.pop();
 	restoreCalculatedColumns(before, null, false);
-	actions.resetPaging(`${column.name} could not be worked out; putting the sheet back…`, { recordHistory: false });
+	actions.resetPaging(`${column.name} could not be worked out; putting the sheet back…`, { recordHistory: false, sameRows: true });
 	openCalculatedColumnDialog(editing ? calculatedColumnDefinition(column.id) || null : null);
 	elements.calculatedColumnName.value = typed.name;
 	elements.calculatedColumnFormula.value = typed.formula;
@@ -281,7 +281,7 @@ function deleteCalculatedColumn() {
 	actions.persistWorkbook();
 	elements.calculatedColumnDialog.close();
 	state.editingCalculatedColumnId = "";
-	actions.resetPaging(`Removing ${column.name}…`);
+	actions.resetPaging(`Removing ${column.name}…`, { sameRows: true });
 }
 
 // restoreCalculatedColumns puts a remembered set of calculated columns and layout
@@ -308,7 +308,7 @@ export function restoreCalculatedColumns(snapshot, removed, bringBack) {
 	state.formulaValueCache?.clear();
 	refreshCalculatedColumnMetadata();
 	actions.persistWorkbook();
-	actions.resetPaging("Restoring calculated columns…", { recordHistory: false });
+	actions.resetPaging("Restoring calculated columns…", { recordHistory: false, sameRows: true });
 }
 
 export function registerCalculatedColumnEvents() {

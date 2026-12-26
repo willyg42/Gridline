@@ -443,6 +443,13 @@ tags.
 
 ### Fixed
 
+- The pivot panel's pinned footer is only the hint and *Update*, so it no longer covers the Columns well when the panel opens; *Clear pivot*, *Update automatically* and *Cell limit* scroll with the panel.
+- Undoing or redoing a calculated column, or changing or removing one, keeps the active cell on its row, past the first page too, instead of sending it to row 1.
+- Email settings say what each security choice means in plain words, and that most mail servers take STARTTLS on port 587.
+- Value settings' *Across dates* reads *When a cell spans several dates*, with *Add up every date (sales, counts)* as its first choice.
+- The query under *Query time* is labelled *Query ID*, shortened, with the whole ID in its tooltip for a Snowflake admin.
+- The number format box is empty, not *Mixed formats*, when the selection mixes formats; the status line still says so.
+- *Scheduled exports* starts a fresh form each time it opens, so a new schedule no longer takes the last one's file type and days with a new name; a pivot on a tab still named *Pivot* suggests its fields (*Region by Business date*).
 - A range of cells stays selected after a sort or filter when both corners are still on the first page, as one cell already did.
 - No text in the app is smaller than 11 px: about a hundred labels, hints, tags and status lines that were 8 to 10 px are larger, and the toolbar still fits one row at 1400 px.
 - A line chart draws the step to or from a partial period (a month the data covers only in part) dashed, with a hollow point, so a short month does not look like a fall.

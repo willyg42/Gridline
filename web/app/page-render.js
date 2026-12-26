@@ -40,7 +40,7 @@ function renderPivotSummary() {
 	const time = pivotTimeText(state.pivotResult, (value) => number.format(value));
 	elements.queryTime.textContent = time.text;
 	elements.queryTime.title = time.title;
-	elements.queryId.textContent = `Query ${state.pivotResult.leaf.queryId}`;
+	showQueryId(state.pivotResult.leaf.queryId);
 	renderFreshness();
 	// The cells drawn: every value of every row shown (an Other row too), not
 	// the groups read, so a second value doubles it. The totals are not counted.
@@ -52,6 +52,14 @@ function renderPivotSummary() {
 	renderPivotSelection();
 	renderPivotFormatting();
 	renderFilterControls();
+}
+
+// showQueryId names the query under Query time as Snowflake's ID for it,
+// shortened, with the whole ID to give a Snowflake admin in its tooltip.
+function showQueryId(id) {
+	const text = String(id || "");
+	elements.queryId.textContent = text ? `Query ID ${text.length > 12 ? `${text.slice(0, 8)}…` : text}` : "";
+	elements.queryId.title = text ? `Snowflake's ID for this query, which your Snowflake admin can look up: ${text}. Query history lists every query.` : "";
 }
 
 export function renderRowCount() {
@@ -123,7 +131,7 @@ export function render() {
 	renderVirtualRows(true);
 	elements.queryTime.textContent = `${state.page.elapsedMs} ms`;
 	elements.queryTime.title = "";
-	elements.queryId.textContent = `Query ${state.page.queryId}`;
+	showQueryId(state.page.queryId);
 	renderFreshness();
 	renderColumnStatus();
 	renderPagination();

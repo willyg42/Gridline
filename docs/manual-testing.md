@@ -1556,6 +1556,17 @@ the owner and should be run on every release.
 3. Export the view as CSV, then open Query history: the export is listed with its file name and *no query*.
 4. Pivot by Region with a calculated column on the sheet the pivot does not use: the file's record does not list it.
 
+## Pivot panel footer and the active row after a calculated-column undo
+
+1. Open the pivot panel on a pivot worksheet at 1400×900: the Rows and Columns wells show in full above the pinned footer, which holds the hint, *Discard changes* and *Update*.
+2. Go to C1000, add a calculated column, go to C1000 again, press Ctrl+Z: the active cell stays on row 1000. Ctrl+Y keeps it there too.
+## First-run wording (round 21)
+
+1. File › Scheduled exports… › Email settings…: Security reads *Encrypted after connecting: STARTTLS, port 587 (most servers)*, and a line below says what to pick when unsure.
+2. On a pivot, ⚙ on a Sum value with a date field: the setting reads *When a cell spans several dates*, first choice *Add up every date (sales, counts)*.
+3. The header's Query time shows *Query ID …* with the full ID in its tooltip.
+4. Select two pivot values with different formats: the format box is empty and the status line says *Mixed formatting*.
+5. Open Scheduled exports on the *Pivot* tab, change File type to CSV and close; open it again: the name is the pivot's fields and File type is back to its default.
 ## Whole-column functions in calculated columns
 
 1. On the demo's West sheet add a calculated column `=WITHIN(RANK([Transactions]), [Region])`: Gridline asks *Read the whole table?*, saying it reads every row whatever the search and filters. Continue: the column shows each row's rank within its region over all 1.2 billion rows (about 207,545,698 on the first rows).

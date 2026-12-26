@@ -202,7 +202,7 @@
           </div>
           <div class="format-bar" aria-label="Cell formatting">
             <select id="cellNumberFormat" aria-label="Number format">
-              <option value="mixed" disabled hidden>Mixed formats</option>
+              <option value="mixed" disabled hidden label=" "></option>
               <option value="automatic">Automatic</option>
               <option value="number">Number</option>
               <option value="currency">Currency</option>
@@ -409,11 +409,13 @@
 			  </details>
 			</div>
 		  </div>
-		  <div class="pivot-panel-actions">
+		  <div class="pivot-panel-options">
 			<button class="button ghost" id="clearPivotButton" type="button">Clear pivot</button>
 			<label class="pivot-live" title="Re-run the pivot a moment after each change"><input type="checkbox" id="pivotLive"> Update automatically</label>
 			<label class="pivot-live" title="How many cells Snowflake returns; totals are always exact">Cell limit <select id="pivotLeafLimit"><option value="500">500</option><option value="1000">1,000</option><option value="2000">2,000</option><option value="5000">5,000</option></select></label>
 			<span class="pivot-cost" id="pivotCost"></span>
+		  </div>
+		  <div class="pivot-panel-actions">
 			<span id="pivotHint">Choose row, column, and value fields.</span>
 			<button class="button" id="discardPivotButton" type="button" hidden title="Go back to the pivot as it is shown">Discard changes</button>
 			<button class="button primary" id="applyPivotButton" type="button">Apply</button>
@@ -536,7 +538,7 @@
 		<label>Summarize with<select id="pivotValueFunction"></select></label>
 		<label>Of<select id="pivotValueColumn"></select></label>
 		<label id="pivotValueDenominatorLabel" hidden>Divided by<select id="pivotValueDenominator" title="A ratio divides the sum of the first field by the sum of this one in every cell and total, so it is never an average of row-level ratios."></select></label>
-		<label id="pivotValueTimeRuleLabel" hidden>Across dates<select id="pivotValueTimeRule" title="For a balance, such as inventory or an account balance, that must not be added up across dates. Other fields are still added up."></select></label>
+		<label id="pivotValueTimeRuleLabel" hidden>When a cell spans several dates<select id="pivotValueTimeRule" title="For a balance, such as inventory or an account balance, that must not be added up across dates. Other fields are still added up."></select></label>
 		<label id="pivotValueTimeColumnLabel" hidden>Date field<select id="pivotValueTimeColumn"></select></label>
 		<label>Only rows where<select id="pivotValueWhenColumn" title="Limit this value to the rows that meet a condition, for example Status equals Actual."></select></label>
 		<div id="pivotValueWhenFields" class="value-when" hidden>
@@ -857,9 +859,10 @@
 	<form class="schedule-form mail-settings-form" id="mailSettingsForm">
 	  <div class="schedule-when">
 		<label>Mail server<input id="mailHost" type="text" autocomplete="off" spellcheck="false" placeholder="smtp.company.com" required></label>
-		<label>Security<select id="mailSecurity"><option value="starttls">STARTTLS (port 587)</option><option value="tls">TLS (port 465)</option><option value="none">None (a server on this computer)</option></select></label>
+		<label>Security<select id="mailSecurity"><option value="starttls">Encrypted after connecting: STARTTLS, port 587 (most servers)</option><option value="tls">Encrypted from the start: TLS, port 465</option><option value="none">None: a mail server on this computer</option></select></label>
 		<label>Port<input id="mailPort" type="number" min="1" max="65535" placeholder="587"></label>
 	  </div>
+	  <p class="schedule-what" id="mailSecurityHint">Not sure? Most company and hosted mail servers take STARTTLS on port 587; leave Port empty to use the usual one. <b>Send test email</b> says whether it works before any schedule uses it.</p>
 	  <label>Send from<input id="mailFrom" type="email" autocomplete="off" spellcheck="false" placeholder="reports@company.com" required></label>
 	  <div class="schedule-when">
 		<label>User name<input id="mailUsername" type="text" autocomplete="off" spellcheck="false" placeholder="Often the same address"></label>
