@@ -629,6 +629,9 @@ async function open() {
 	// Each time it opens the form starts afresh, its name included, so a second
 	// schedule is not made from the last one's choices by accident.
 	elements.scheduleForm.reset?.();
+	// A pivot is sent as Excel by default: laid out as it is shown, with its
+	// chart beside it, which no other file type keeps.
+	if (state.pivotResult && pivotActive()) elements.scheduleFormat.value = "xlsx";
 	elements.scheduleName.value = suggestedName();
 	// A run left watching when the dialog closed is shown by its outcome now.
 	running.clear();

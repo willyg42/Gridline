@@ -110,13 +110,15 @@ async function test() {
 		return;
 	}
 	await whileBusy(elements.mailTest, async () => {
-		// The test uses the settings as typed, so save them first.
-		if (!(await store())) return;
+		// The test uses the settings as typed, without saving them: Save
+		// (or Close, to leave them as they were) is still the choice.
+		const settings = formBody();
 		setStatus(`Sending a test to ${to}…`);
 		try {
-			await request(`${path}/test`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to }) });
+			await request(`${path}/test`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to, settings }) });
 			failedTest = null;
-			setStatus(`Sent a test to ${to}. If it does not arrive, look in its junk folder.`);
+			const unsaved = !current.configured || serverOf(settings) !== serverOf(current) || Boolean(settings.password);
+			setStatus(`Sent a test to ${to}. If it does not arrive, look in its junk folder.${unsaved ? " Save keeps these settings." : ""}`);
 		} catch (error) {
 			failedTest = { server: serverOf(formBody()), message: String(error.message || "it could not be sent") };
 			setStatus(error.message, true);
