@@ -459,6 +459,7 @@ tags.
 
 ### Fixed
 
+- Removing the email settings clears the "Send a test to" address too, rather than keeping the old sender's address in the form.
 - Clicking the ranked value's heading on a Top 10 pivot (or Sort smallest to largest) puts the same 10 rows in the other order, at once, rather than asking for a Bottom 10 under a chart still titled Top 10; rows sorted by label no longer show a second arrow on the value.
 - A scheduled export of a view records the rows it wrote again: its card, Runs list and Query history said 0 rows (the email said 78), and a pack of a view and a pivot was counted short.
 - A new pivot sheet shows its data sheet's row count and read time, rather than "Counting…" that never finished and "Not queried yet"; a pivot that queries Snowflake updates the refresh time, data freshness and query ID.

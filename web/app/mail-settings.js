@@ -130,6 +130,8 @@ async function remove() {
 	try {
 		await request(path, { method: "DELETE" });
 		current = { configured: false, sessionOnly: current.sessionOnly };
+		// Nothing of the settings removed stays in the form, the test address included.
+		elements.mailTestTo.value = "";
 		fill();
 		setStatus("Removed, with its password. Schedules keep their people but send nothing until email is set up again.");
 		changed();
