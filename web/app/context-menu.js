@@ -13,7 +13,7 @@ import { clearSelectionOverlays, restoreSelectionValues } from "./cell-edits.js"
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { formulaForCell, noteForCell, overlayForCell } from "./cell-values.js";
 import { removeTrace, showTrace, tracing } from "./trace.js";
-import { onGridCopy, onGridCut } from "./grid-events.js";
+import { onGridCopy, onGridCopyWithHeaders, onGridCut } from "./grid-events.js";
 import { lastCopiedPayload, requestPaste } from "./clipboard-actions.js";
 import { columnNeighbour } from "./column-layout.js";
 import { autoFitColumn, freezeThroughColumn, groupSelectedColumns, hideColumn, moveColumnBeside, selectionIsGrouped, ungroupSelectedColumns, unfreezeColumns } from "./columns-panel.js";
@@ -157,6 +157,7 @@ function applySort(next, message) {
 const runners = {
 	cut: () => clipboard("cut", onGridCut),
 	copy: () => clipboard("copy", onGridCopy),
+	"copy-headers": () => clipboard("copy", onGridCopyWithHeaders),
 	paste,
 	clear: () => clearSelectionOverlays("Clear range"),
 	"filter-value": filterByValue,

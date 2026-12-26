@@ -942,13 +942,18 @@ export function ratioFields(column, columns) {
 // timeShowAsNote says, under Show values as, when a choice worked out along
 // a period (year to date, the same period last year) has none to work along:
 // the last field in Rows or Columns must be a date grouped by day, week,
-// month, quarter, year or a fiscal period. Along days it says which day last
-// year is. "" when there is nothing to say.
+// month, quarter, year or a fiscal period. For the same period last year it
+// says which period it is compared with, as the cells' titles do. "" when
+// there is nothing to say.
 export function timeShowAsNote(showAs, draft) {
 	if (!timeKinds.includes(showAs)) return "";
 	const grouped = (field) => /@(day|week|month|quarter|year|f[yqp](1[0-2]|[1-9]))$/.exec(String(field || ""))?.[1] || "";
 	const along = grouped(draft?.rows?.at(-1)) || grouped(draft?.columns?.at(-1));
 	if (!along) return "Needs a date field grouped by day, week, month, quarter or year as the last field in Rows or Columns: until then every cell shows –.";
-	if (along === "day" && /PriorYear$|^priorYear$/.test(showAs)) return "Along days, last year is the same weekday 52 weeks back, or the same date for dates that are not every day (the first of each month).";
-	return "";
+	if (!/PriorYear$|^priorYear$/.test(showAs)) return "";
+	const period = { day: "day", week: "week", month: "month", quarter: "quarter", year: "year" }[along] || "fiscal period";
+	const missing = ` Where the pivot has no ${period} a year before, the cell shows –.`;
+	if (along === "day") return `Along days, last year is the same weekday 52 weeks back, or the same date for dates that are not every day (the first of each month).${missing}`;
+	if (along === "week") return `Along weeks, last year is the same week 52 weeks back.${missing}`;
+	return `Each ${period} is compared with the same ${period} a year before.${missing}`;
 }

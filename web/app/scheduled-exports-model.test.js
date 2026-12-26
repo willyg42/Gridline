@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote } from "./scheduled-exports-model.js";
+import { ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote, viewDifferences, suggestedScheduleName, savedText } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -187,7 +187,7 @@ test("an exceptions report can email only when it has rows", () => {
 	const body = scheduleBody({ name: "Late stores", every: "day", at: "07:00", emailTo: ["ana@example.com"], onlyWithRows: true }, {});
 	assert.equal(body.onlyWithRows, true);
 	assert.equal("onlyWithRows" in scheduleBody({ name: "Late stores", every: "day", at: "07:00", onlyWithRows: true }, {}), false, "no one to email, nothing to hold back");
-	assert.equal(emailToText({ emailTo: ["ana@example.com"], onlyWithRows: true }), "Emails ana@example.com, only when there are rows");
+	assert.equal(emailToText({ emailTo: ["ana@example.com"], onlyWithRows: true }), "Emails ana@example.com, but not when the export has no rows");
 	assert.equal(emailToText({ emailTo: ["ana@example.com"] }), "Emails ana@example.com");
 });
 
@@ -248,4 +248,40 @@ test("a schedule of a view past a spreadsheet's size says so, and how to keep it
 	assert.match(viewSizeNote(2_000_000, { estimated: true, formatNumber: format }), /^This view has about 2,000,000 rows/);
 	assert.equal(viewSizeNote(86), "");
 	assert.equal(viewSizeNote(null), "");
+});
+
+// steward (round 25): after a restricted column was taken out of a schedule
+// it still said "the view has changed", as the server keeps the request
+// without its empty parts; when something else differs it now says what.
+test("a view that differs only as the server keeps it, or not at all, has no differences", () => {
+	const scheduled = { source: "S", columns: ["order_id", "region"], direction: "asc", filters: [], limit: 250, search: "", sort: "", format: "csv" };
+	const current = { source: "S", columns: ["order_id", "region"], direction: "asc", filters: [], search: "", sort: "", calculatedColumns: [], thenBy: [], searchColumns: ["order_id", "region"], format: "csv" };
+	assert.deepEqual(viewDifferences(scheduled, current), []);
+	const label = (key) => ({ net_sales: "Net sales", pay: "Pay" })[key] || key;
+	assert.deepEqual(viewDifferences(scheduled, { ...current, columns: ["order_id", "region", "net_sales"] }, label), ["now shows Net sales"]);
+	assert.deepEqual(viewDifferences({ ...scheduled, columns: ["order_id", "region", "pay"] }, current, label), ["no longer shows Pay"]);
+	assert.deepEqual(viewDifferences(scheduled, { ...current, columns: ["region", "order_id"] }), ["column order"]);
+	assert.deepEqual(viewDifferences(scheduled, { ...current, sort: "region", direction: "desc", filters: [{ column: "region", operator: "equals", value: "West" }], search: "R1" }), ["sort", "filters", "search"]);
+	const calc = { key: "c1", name: "Band", formula: "=[Pay]>1" };
+	assert.deepEqual(viewDifferences({ ...scheduled, calculatedColumns: [calc] }, { ...current, calculatedColumns: [{ ...calc, formulaLeftOut: true }] }), [], "a formula marked as left out is no change");
+	assert.deepEqual(viewDifferences({ ...scheduled, calculatedColumns: [calc] }, { ...current, calculatedColumns: [{ ...calc, formula: "=[Pay]>2" }] }), ["calculated columns"]);
+	assert.equal(viewDifferences({ ...scheduled, pivot: { rows: [] } }, current), null, "a pivot is not compared field by field");
+	assert.equal(changedText({ sheet: null }, { name: "Daily" }, false, ["now shows Net sales", "sort"]), "The view on this sheet has changed since Daily was scheduled (now shows Net sales; sort); runs still send it as it was then.");
+});
+
+// hr (round 25): two schedules of one sheet were both named for the table.
+test("a new schedule is named for its sheet and how often it runs", () => {
+	assert.equal(suggestedScheduleName("Worksheet 1", "day"), "Worksheet 1 - Daily");
+	assert.equal(suggestedScheduleName("Pay review", "weekday"), "Pay review - Weekdays");
+	assert.equal(suggestedScheduleName("Pay review", "week"), "Pay review - Weekly");
+	assert.equal(suggestedScheduleName("Pay review", "month"), "Pay review - Monthly");
+	assert.equal(suggestedScheduleName(" ", undefined), "Export");
+});
+
+// first-time (round 25): after Schedule the form started afresh and it looked as if nothing was saved.
+test("a saved schedule is named with when it next runs", () => {
+	const next = new Date(2026, 11, 27, 7, 0).toISOString();
+	const text = savedText({ name: "Worksheet 1 - Daily", next, emailTo: ["ana@example.com"], onlyWithRows: true }, "Scheduled exports", "en-US");
+	assert.match(text, /^Scheduled: Worksheet 1 - Daily, next run Sun, Dec 27, 7:00\sAM\. Files are written to the Scheduled exports folder while Gridline is running\. Each one is emailed to ana@example\.com, except when it has no rows\.$/);
+	assert.equal(savedText({ name: "A" }, "X"), "Scheduled: A. Files are written to the X folder while Gridline is running.");
 });

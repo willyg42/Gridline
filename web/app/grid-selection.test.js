@@ -113,6 +113,51 @@ test("a column selection is totalled over every row in Snowflake, saying so whil
 	state.exactCount = null;
 });
 
+test("a whole-column total read elsewhere answers the summary at once and is not asked again", async () => {
+	setUp();
+	forgetColumnTotals();
+	const { expectWholeColumnTotals } = await import("./column-totals.js");
+	state.page.nextCursor = "more";
+	state.exactCount = 5000;
+	const asked = [];
+	querySessionClient.totals = async (query, columns) => { asked.push(columns); return null; };
+	state.selection = { mode: "columns", anchorRow: 0, anchorColumn: 0, focusRow: 3, focusColumn: 0 };
+	const share = expectWholeColumnTotals(["net"], () => sel.renderSelectionSummary());
+	sel.renderSelectionSummary();
+	assert.match(elements.selectionSummary.textContent, /^Loaded rows only \(4\), totalling all rows…/);
+	share.settle({ rows: 5000, count: 4990, numbers: 4990, sum: 1234.5, average: 0.25, minimum: 0, maximum: 9 });
+	assert.match(elements.selectionSummary.textContent, /^All 5,000 rows  ·  Count 4,990  ·  Sum 1,234\.5/, "shown as soon as it arrives");
+	sel.selectCell(0, 1);
+	sel.selectColumn(0);
+	sel.renderSelectionSummary();
+	await new Promise((resolve) => setTimeout(resolve, 260));
+	assert.deepEqual(asked, [], "selecting the column again reuses the total");
+	assert.match(elements.selectionSummary.textContent, /^All 5,000 rows/);
+	state.exactCount = null;
+});
+
+test("whole-column totals follow the columns' shown format", async () => {
+	setUp();
+	forgetColumnTotals();
+	state.page.nextCursor = "more";
+	state.exactCount = 5000;
+	state.page.columns[0] = { key: "net", label: "Net", type: "currency" };
+	querySessionClient.totals = async () => ({ rows: 5000, count: 4990, numbers: 4990, sum: 35055128205.1282, average: 29500.17123, minimum: 1.5, maximum: 9 });
+	state.selection = { mode: "columns", anchorRow: 0, anchorColumn: 0, focusRow: 3, focusColumn: 0 };
+	sel.renderSelectionSummary();
+	await new Promise((resolve) => setTimeout(resolve, 260));
+	assert.match(elements.selectionSummary.textContent, /Sum \$35,055,128,205\.13  ·  Average \$29,500\.17  ·  Min \$1\.50/);
+	// A number format set on the whole column is followed too.
+	forgetColumnTotals();
+	state.page.columns[0] = { key: "net", label: "Net", type: "number" };
+	const { columnFormatKey } = await import("./cell-values.js");
+	state.formats = { [columnFormatKey("net")]: { numberFormat: "number", decimals: 0 } };
+	sel.renderSelectionSummary();
+	await new Promise((resolve) => setTimeout(resolve, 260));
+	assert.match(elements.selectionSummary.textContent, /Sum 35,055,128,205  ·  Average 29,500  ·/);
+	state.exactCount = null;
+});
+
 test("a column selection says when only loaded rows are counted", () => {
 	setUp();
 	forgetColumnTotals();

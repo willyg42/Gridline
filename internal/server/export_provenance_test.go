@@ -325,10 +325,51 @@ func TestTheRecordNamesAPivotsFilterColumnAndRestrictedColumnsLeftOut(t *testing
 	if lines["Restricted columns left out"] != "2, restricted in the workbook: the file does not have their values" {
 		t.Errorf("restricted line = %q", lines["Restricted columns left out"])
 	}
+	// steward (round 25): the record counted them without naming them.
+	ticket.Labels["pay"], ticket.Labels["bonus"] = "Pay", "Bonus"
+	for _, test := range []struct {
+		keys []string
+		want string
+	}{
+		{[]string{"pay", "bonus"}, "2: Pay, Bonus"},
+		{[]string{"pay", "gone"}, "2: Pay and 1 more"},
+		{[]string{"pay", "bonus", "region"}, "3: Pay, Bonus, Region"},
+	} {
+		ticket.RestrictedColumns = test.keys
+		lines = map[string]string{}
+		for _, line := range exportRecordLines(ticket, "ana", "", exportFormats["xlsx"], time.Now()) {
+			lines[line[0]] = line[1]
+		}
+		if want := test.want + ", restricted in the workbook: the file does not have their values"; lines["Restricted columns left out"] != want {
+			t.Errorf("%v: restricted line = %q, want %q", test.keys, lines["Restricted columns left out"], want)
+		}
+	}
+	ticket.RestrictedColumns = nil
 	ticket.RestrictedLeftOut = 0
 	for _, line := range exportRecordLines(ticket, "ana", "", exportFormats["xlsx"], time.Now()) {
 		if line[0] == "Restricted columns left out" {
 			t.Error("no line when none is restricted")
 		}
+	}
+}
+
+func TestAScheduledMessageNamesTheRestrictedColumnsLeftOut(t *testing.T) {
+	for _, test := range []struct {
+		run  scheduleRun
+		want string
+	}{
+		{scheduleRun{}, ""},
+		{scheduleRun{LeftOut: []string{"Pay", "Bonus"}}, "Left out: Pay, Bonus (restricted).\n"},
+		{scheduleRun{LeftOut: []string{"Pay"}, Unnamed: 1}, "Left out: Pay and 1 more (restricted).\n"},
+		{scheduleRun{Unnamed: 1}, "Left out: 1 restricted column.\n"},
+		{scheduleRun{Unnamed: 3}, "Left out: 3 restricted columns.\n"},
+		{scheduleRun{LeftOut: []string{"Pay\r\nBcc: x"}}, "Left out: Pay Bcc: x (restricted).\n"},
+	} {
+		if got := leftOutText(test.run); got != test.want {
+			t.Errorf("leftOutText(%+v) = %q, want %q", test.run, got, test.want)
+		}
+	}
+	if got := restrictedKeys([]string{" pay ", "pay", "", "bonus"}); strings.Join(got, ",") != "pay,bonus" {
+		t.Errorf("restrictedKeys = %v", got)
 	}
 }
