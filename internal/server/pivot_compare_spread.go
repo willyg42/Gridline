@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -135,4 +136,139 @@ func (spread *comparedSpread) values(cells *comparedCells, fields []any) ([]any,
 		}
 	}
 	return out, true
+}
+
+// spreadTotals makes a laid-out pivot's totals of a compared table shared out
+// over weeks or days add up its lines, as the pivot on screen does: a Sum or
+// Count of a total is the sum of what its weeks were given, so it covers the
+// same days, not the whole months, which can run past the first and last
+// week shown. Any other summary (an Average) keeps the compared table's own.
+type spreadTotals struct {
+	full   *comparedCells
+	leaf   [][]any
+	rows   int
+	fields int
+}
+
+// forLevel is how a level's compared cells are made to add up its weeks, or
+// nil when the level has the spread field itself (or there is no spread).
+func (totals *spreadTotals) forLevel(rows int, columns bool) func(*comparedCells) *comparedCells {
+	if totals == nil {
+		return nil
+	}
+	var kept []int
+	for index := 0; index < totals.fields; index++ {
+		if index < rows || (columns && index >= totals.rows) {
+			kept = append(kept, index)
+		}
+	}
+	for _, index := range kept {
+		if index == totals.full.spread.field {
+			return nil
+		}
+	}
+	return func(level *comparedCells) *comparedCells { return totals.respread(level, kept) }
+}
+
+func (totals *spreadTotals) respread(level *comparedCells, kept []int) *comparedCells {
+	if level == nil || level.fields != len(kept) {
+		return level
+	}
+	additive := totals.full.spread.additive
+	width := len(level.columns)
+	type sum struct {
+		fields []any
+		values []float64
+		found  []bool
+	}
+	var order []string
+	sums := map[string]*sum{}
+	for _, line := range totals.leaf {
+		if len(line) < totals.fields {
+			continue
+		}
+		values, ok := totals.full.spread.values(totals.full, line[:totals.fields])
+		if !ok {
+			continue
+		}
+		fields := make([]any, len(kept))
+		for at, index := range kept {
+			fields[at] = line[index]
+		}
+		key := fieldsKey(fields)
+		group := sums[key]
+		if group == nil {
+			group = &sum{fields: fields, values: make([]float64, width), found: make([]bool, width)}
+			sums[key] = group
+			order = append(order, key)
+		}
+		for value := 0; value < width && value < len(values); value++ {
+			if number, ok := numericValue(values[value]); ok && value < len(additive) && additive[value] {
+				group.values[value] += number
+				group.found[value] = true
+			}
+		}
+	}
+	out := &comparedCells{columns: level.columns, fields: level.fields, byFields: map[string]int{}, truncated: level.truncated || totals.full.truncated, queryID: level.queryID}
+	for _, key := range order {
+		group := sums[key]
+		line := make([]any, level.fields+width)
+		copy(line, group.fields)
+		if index, ok := level.byFields[key]; ok {
+			copy(line[level.fields:], level.lines[index][level.fields:])
+		}
+		for value := 0; value < width; value++ {
+			if value < len(additive) && additive[value] {
+				line[level.fields+value] = nil
+				if group.found[value] {
+					line[level.fields+value] = group.values[value]
+				}
+			}
+		}
+		out.byFields[key] = len(out.lines)
+		out.lines = append(out.lines, line)
+	}
+	// A total no week reached keeps the compared table's own line.
+	for _, line := range level.lines {
+		key := fieldsKey(line[:level.fields])
+		if _, ok := out.byFields[key]; ok {
+			continue
+		}
+		out.byFields[key] = len(out.lines)
+		out.lines = append(out.lines, line)
+	}
+	out.used = make([]bool, len(out.lines))
+	return out
+}
+
+// spreadTotalsOf is how a laid-out pivot's totals add up its lines when a
+// compared table by month is shared out over its weeks or days, or nil.
+func (app application) spreadTotalsOf(ctx context.Context, provider any, ticket model.ExportTicket, leaf *pivotLines) (*spreadTotals, error) {
+	compare := ticket.PivotOptions.Compare
+	if compare == nil || leaf == nil || ticket.Pivot == nil {
+		return nil, nil
+	}
+	fields := len(ticket.Pivot.Rows) + len(ticket.Pivot.Columns)
+	if len(compare.Rows)+len(compare.Columns) != fields {
+		return nil, nil
+	}
+	spreads := false
+	theirs := append(append([]string(nil), compare.Rows...), compare.Columns...)
+	for index, field := range append(append([]string(nil), ticket.Pivot.Rows...), ticket.Pivot.Columns...) {
+		if bucket := fieldBucket(field); (bucket == "week" || bucket == "day") && fieldBucket(theirs[index]) == "month" {
+			spreads = true
+		}
+	}
+	if !spreads {
+		return nil, nil
+	}
+	full, err := app.readComparedCells(ctx, provider, *compare)
+	if err != nil {
+		return nil, err
+	}
+	spreadComparedCells(full, *ticket.Pivot, *compare)
+	if full.spread == nil {
+		return nil, nil
+	}
+	return &spreadTotals{full: full, leaf: leaf.lines, rows: len(ticket.Pivot.Rows), fields: fields}, nil
 }

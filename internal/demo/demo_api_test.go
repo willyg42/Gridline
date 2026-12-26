@@ -51,3 +51,18 @@ func TestAdvancedFiltersAndGroups(t *testing.T) {
 		t.Fatal("expected the AND group to reject the row")
 	}
 }
+
+func TestALargeAmountEqualsItsWrittenValue(t *testing.T) {
+	if !matchesDemoFilter(542000000000.0, model.Filter{Operator: "equals", Value: "542000000000"}) {
+		t.Error("542000000000 is the cell's value, though it prints as 5.42e+11")
+	}
+	if matchesDemoFilter(542000000000.0, model.Filter{Operator: "not_equals", Value: "542000000000.00"}) {
+		t.Error("not equal to itself")
+	}
+	if !matchesDemoFilter(542000000000.0, model.Filter{Operator: "in_list", Values: []string{"1", "542000000000"}}) {
+		t.Error("in a list of values")
+	}
+	if !matchesDemoFilter("East", model.Filter{Operator: "equals", Value: "east"}) {
+		t.Error("text still ignores case")
+	}
+}

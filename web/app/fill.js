@@ -4,7 +4,7 @@ import { columnIndexToLetters, inferSeries, projectSeries, translateFormula } fr
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
-import { number } from "./format.js";
+import { cellsText, number } from "./format.js";
 import { showToast } from "./toast.js";
 import { sourceCoordinateForFill } from "./selection.js";
 import { formulaCellKey, getCellValue, overlayForCell } from "./cell-values.js";
@@ -82,7 +82,7 @@ export function applyFillPlan(plan, label = "Fill range") {
 	state.selection = { mode: "cells", anchorRow: bounds.startRow, anchorColumn: bounds.startColumn, focusRow: bounds.endRow, focusColumn: bounds.endColumn };
 	actions.persistWorkbook();
 	actions.render();
-	showToast(`${number.format(changes.length)} cells filled`);
+	showToast(`${cellsText(changes.length)} filled`);
 	return true;
 }
 

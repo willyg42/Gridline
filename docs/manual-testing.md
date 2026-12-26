@@ -1609,6 +1609,11 @@ the owner and should be run on every release.
 2. Type `sales` and press Shift+Enter twice: it moves to each column with "sales" in its name in turn.
 3. Type `zzz` and press Enter: the search says no column on the sheet matches.
 
+## Weekly targets add up with partial periods left out
+
+1. Pivot Region × Business date by week, add Sum of Target sales from SALES_TARGETS, and tick *Leave out partial periods*.
+2. The first weeks (in November) have a target, not "—".
+3. Each region's total and the grand total of Target sales equal the sum of its week rows; schedule it as Excel and the file's totals match too.
 ## First-run fixes (round 22)
 
 1. Build a pivot of Net sales, choose **+ Add value** and change its *Of* to Net sales: the second is *Sum of Net sales2*.
@@ -1631,3 +1636,17 @@ the owner and should be run on every release.
 
 1. Restrict Net sales, add calculated columns from it (Pay band, Share of dept), and open File › Scheduled exports: the form names them, *Pay band, Share of dept are built from a restricted column and are in the file*.
 2. Pivot Region by Pay band with Sum of Share of dept and open the form again: it says *Pay band and Share of dept are restricted or built from a restricted column*.
+## Filtering by a large amount, and typing before values load
+
+1. In the demo, open SALES_TARGETS, right-click a Target sales cell and choose *Filter by this value*: the rows with that target show (not *No rows match*).
+2. On the large demo table, open the Region filter and type *West* at once, before the values appear: within a moment the list shows Midwest, Southwest and West.
+## Contrast of the row-count card and chart axes
+
+1. In the dark theme, the labels above and below the row count on the first card read clearly against the dark card.
+2. In either theme, chart axis labels are a darker grey than before (4.5:1 or more against the chart).
+3. Copy one cell: the toast reads *1 cell copied*.
+## Cancelling a pivot keeps the one you had
+
+1. Build a pivot by Region, then change it to Business date by day and Restaurant and Update; press Esc while it builds.
+2. The Region pivot is back, with its values, and the toast says the rows you had stay.
+3. On a pivot sheet that follows its data sheet's search, change the search on the data sheet and go back: a toast says the rows changed and the pivot is being updated, as agreed for this tab.
