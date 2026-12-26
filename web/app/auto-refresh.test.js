@@ -8,10 +8,13 @@ test("choosing an interval says how many queries an hour it runs, and about what
 	assert.equal(refreshCostNote(0, 1000, 1), "", "manual refresh costs nothing");
 	const priced = refreshCostNote(5, 3_600, 1);
 	assert.match(priced, /every 5 min runs 12 queries an hour/);
-	assert.match(priced, /about 0\.012 credits an hour at the last run's 0\.0010 credits/);
-	assert.match(priced, /billed for at least a minute/);
-	assert.match(refreshCostNote(60, 0, 1), /runs 1 query an hour on your warehouse while this page is open and showing\. /, "no run yet: no price");
+	// A short query is still billed a minute each time the warehouse wakes.
+	assert.match(priced, /up to about 0\.200 credits an hour, as each run that wakes the warehouse is billed for at least a minute/);
 	assert.doesNotMatch(refreshCostNote(15, 3_600, 0), /credits/, "a rate the role cannot see: no price");
+	// An interval no longer than the auto-suspend keeps the warehouse up all hour.
+	assert.match(refreshCostNote(5, 3_600, 1, 600), /keeps the warehouse from suspending \(it waits 10 min idle first\), so it runs the whole hour: about 1\.00 credits an hour/);
+	// A longer interval wakes it each time, for the query and the idle time after.
+	assert.match(refreshCostNote(15, 3_600, 1, 60), /up to about 0\.071 credits an hour, as each run wakes the warehouse, which then stays up 1 min before it suspends/);
 });
 
 const minute = 60_000;

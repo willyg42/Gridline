@@ -78,8 +78,41 @@ function run(id, cell, measure) {
 	else if (id === "settings") openPivotSettings();
 }
 
+// headingMenu is the menu of a pivot's heading: a row field's heading sorts
+// the rows by label, a total's by that value, as clicking them does.
+function headingMenu(heading, event) {
+	const labels = heading.dataset.sortsLabels !== undefined;
+	const measure = heading.dataset.measure === undefined ? -1 : Number(heading.dataset.measure);
+	if (!labels && measure < 0) return false;
+	event.preventDefault();
+	const rule = state.pivot.rowRule;
+	const byTotal = rule && !rule.limit && !rule.operator && !activeColumnSort(state.pivot);
+	const entries = labels
+		? [
+			{ id: "label-asc", label: "Sort A to Z", disabled: state.pivot.labelSort === "asc", reason: "The rows are in this order" },
+			{ id: "label-desc", label: "Sort Z to A", disabled: state.pivot.labelSort === "desc", reason: "The rows are in this order" },
+		]
+		: [
+			{ id: "sort-desc", label: "Sort largest to smallest", disabled: byTotal && rule.measureIndex === measure && rule.direction === "desc", reason: "The rows are in this order" },
+			{ id: "sort-asc", label: "Sort smallest to largest", disabled: byTotal && rule.measureIndex === measure && rule.direction === "asc", reason: "The rows are in this order" },
+		];
+	entries.push({ id: "settings", label: "Pivot settings…" });
+	const rect = heading.getBoundingClientRect();
+	const x = event.clientX || rect.left + 12;
+	const y = event.clientY || rect.bottom;
+	const anchor = { getBoundingClientRect: () => ({ left: x, bottom: y - 2 }), focus: () => elements.grid.focus({ preventScroll: true }) };
+	openPivotFieldMenu(anchor, "", entries, (id) => {
+		if (id === "label-asc" || id === "label-desc") sortPivotLabelsTo(id === "label-asc" ? "asc" : "desc");
+		else if (id === "sort-desc" || id === "sort-asc") sortPivotRowsBy(measure, id === "sort-desc" ? "desc" : "asc");
+		else if (id === "settings") openPivotSettings();
+	}, "Pivot heading actions");
+	return true;
+}
+
 function onContextMenu(event) {
 	if (!state.pivotResult || elements.pivotBanner.hidden) return;
+	const heading = event.target?.closest?.("thead th");
+	if (heading && elements.grid.contains?.(heading) && headingMenu(heading, event)) return;
 	const fromKeyboard = event.target === elements.grid;
 	const cell = pickPivotCell(fromKeyboard ? null : event.target);
 	if (!cell) return;
