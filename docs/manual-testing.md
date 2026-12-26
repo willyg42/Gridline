@@ -46,7 +46,7 @@ whatever it touches.
 7. **It is honest about scale.** Counts, totals and ranges say whether they
    cover the whole table or only the loaded rows. Nothing presents a page or a
    filtered subset as the full table.
-8. **It is documented**: a CHANGELOG entry, `current-state.md` if what works
+8. **It is documented**: a changelog entry in `changes/`, `current-state.md` if what works
    changed, and an item added to or removed from `backlog.md`.
 
 ### How we define usable

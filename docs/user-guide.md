@@ -133,7 +133,9 @@ the source table.
   distribution; text gets its ten most common values. If you pick another
   column or change the search or filters, press **Compute** to update.
 - A column of numbers also gets its **Sum** and **Average** there. When the
-  table has more rows than are loaded, the button reads **Total all rows**.
+  table has more rows than are loaded, the button reads **Total all rows**,
+  and its answer also replaces the loaded-rows figures in the status bar;
+  selecting the column again reuses it rather than reading the table again.
 - **Check against a figure.** Below a number column's summary, type the total
   you expect from your source system (commas, a currency sign or brackets for a
   negative are fine). The panel says whether the sum matches or how far off it
@@ -354,6 +356,9 @@ selection.
   XLOOKUP's fourth argument.
 - **INDEX** returns the value at a row (and column) of a range, counted from 1:
   `=INDEX(E2:E40, MATCH("R1042", D2:D40, 0))`. It works within ranges.
+- Ctrl/Cmd+C copies the selected cells (numbers as plain numbers, without
+  headings). **Copy with headers** in the right-click menu adds a first line
+  of the columns' names.
 - Paste tabular data with Ctrl/Cmd+V. A paste of several cells shows a preview
   and is checked before anything changes. Cells copied in Gridline bring their
   formulas, with references moved, and their formats.

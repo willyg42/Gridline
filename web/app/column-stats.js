@@ -12,7 +12,10 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
-import { formatStatisticValue, statisticsBars, statisticsColumn, statisticsDefinition, statisticsSummary, wholeTableDefinition } from "./column-stats-model.js";
+import { formatStatisticValue, statisticsBars, statisticsColumn, statisticsDefinition, statisticsSummary, statisticsTotals, wholeTableDefinition } from "./column-stats-model.js";
+import { expectWholeColumnTotals } from "./column-totals.js";
+// A cycle (the summary shows this panel's button); used only once both have loaded.
+import { renderSelectionSummary } from "./grid-selection.js";
 import { controlComparison } from "./control-total.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
@@ -25,6 +28,8 @@ const expectedFigures = new Map();
 // Whole-table totals fetched on request: { key, status, sum, error }.
 let tableTotal = null;
 let tableController = null;
+// The selection summary's whole-column total this profile will answer.
+let sharing = null;
 
 const selectedColumn = () => statisticsColumn(state.selection, state.page, state.pivotResult);
 const keyFor = (column) => JSON.stringify(statisticsDefinition({ ...state, calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets) }, column));
@@ -55,16 +60,32 @@ export function closeColumnStats() {
 	tableController?.abort();
 	tableController = null;
 	tableTotal = null;
+	const share = sharing;
+	sharing = null;
 	shown = null;
 	elements.columnStatsPanel.hidden = true;
+	share?.settle(null);
+}
+
+// sharesTotals is whether this column's profile can stand for the selection
+// summary's whole-column total: the table has rows beyond those loaded, and
+// Snowflake can total the column (not one worked out only in the browser).
+function sharesTotals(column) {
+	if (!(state.page?.nextCursor || state.page?.previousCursor)) return false;
+	return !column.calculated || state.page.supportsWarehouseFormulas === true;
 }
 
 async function loadColumnStats(column) {
 	controller?.abort();
+	sharing?.settle(null);
 	const current = new AbortController();
 	controller = current;
 	const key = keyFor(column);
 	shown = { key, source: state.source, column, status: "loading" };
+	// The profile answers the status bar's total too, so it is not asked twice.
+	const share = sharesTotals(column) ? expectWholeColumnTotals([column.key], () => renderSelectionSummary()) : null;
+	sharing = share;
+	if (share) renderSelectionSummary();
 	renderColumnStatsPanel();
 	// The profile counts the rows of the search and filters it was asked with.
 	const matching = matchingFiltered() ? currentMatchingKey() : "";
@@ -79,11 +100,15 @@ async function loadColumnStats(column) {
 		if (current.signal.aborted) return;
 		shown = { ...shown, status: "ready", result };
 		if (matching) noteKnownMatching(matching, Number(result.rows), "from the column profile");
+		share?.settle(statisticsTotals(result));
 	} catch (error) {
 		if (error.name === "AbortError" || current.signal.aborted) return;
 		shown = { ...shown, status: "failed", error: error.message };
 	} finally {
 		if (controller === current) controller = null;
+		// Aborted or failed: the summary keeps to the loaded rows, as before.
+		share?.settle(null);
+		if (sharing === share) sharing = null;
 	}
 	renderColumnStatsPanel();
 }

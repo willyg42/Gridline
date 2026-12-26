@@ -44,8 +44,10 @@ try {
     $jsTests = Get-ChildItem web -Recurse -Filter *.test.js | ForEach-Object { $_.FullName }
     node --test --test-isolation=none @jsTests
     if ($LASTEXITCODE -ne 0) { throw "JavaScript tests failed with exit code $LASTEXITCODE" }
-    node --test scripts/check-secrets.test.mjs
-    if ($LASTEXITCODE -ne 0) { throw "Secret scanner tests failed with exit code $LASTEXITCODE" }
+    node --test scripts/check-secrets.test.mjs scripts/changelog.test.mjs
+    if ($LASTEXITCODE -ne 0) { throw "Script tests failed with exit code $LASTEXITCODE" }
+    node scripts/changelog.mjs --check
+    if ($LASTEXITCODE -ne 0) { throw "A file in changes/ is malformed" }
     node scripts/check-secrets.mjs
     if ($LASTEXITCODE -ne 0) { throw "Secret scan found credentials or account details" }
     foreach ($smokeScript in @(Get-Item scripts/smoke.mjs) + @(Get-ChildItem scripts/smoke -Filter *.mjs)) {
