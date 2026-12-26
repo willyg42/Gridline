@@ -1043,7 +1043,10 @@ starts it again.
   a partial week before, a moving average or running total that takes one in,
   or last year's value for a week that was partial then. It is set in italics
   with a dotted underline, and pointing at it names the period: *Worked out
-  from a partial week (Oct 21 – Oct 25, 2026: 5 of 7 days)*.
+  from a partial week (Oct 21 – Oct 25, 2026: 5 of 7 days)*. A change over a
+  partial period, or from one, is also set in grey and never marked
+  favourable or unfavourable, so October's drop to the 27th is not read as
+  news.
   On a chart of the pivot, a partial period's name gets an asterisk, its bar
   or point is drawn pale with a dashed outline, and the note under the chart
   says which days it covers.

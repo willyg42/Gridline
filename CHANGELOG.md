@@ -458,6 +458,7 @@ tags.
 
 ### Fixed
 
+- A pivot's change over a partial period (October to the 27th against all of September), or against one (November after a partial October), is shown muted and not marked favourable or unfavourable, and its tooltip says it is not a like-for-like comparison.
 - A pivot whose Top N or value filter leaves nothing out no longer draws an "Other (0 items)" row, on screen, in charts or in files.
 - Copying pivot cells keeps the Grand total and Other labels, which pasted as blank cells.
 - The daily credit alert's help follows the figures as they are typed ("…reaches 2.50 credits", "…stop for the day once the estimate reaches 4.00 credits"), rather than describing the ones last saved.
