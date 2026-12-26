@@ -6,7 +6,8 @@ import { scopedFetch } from "./connection-scope.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
-import { currentEdits, currentExportDefinition, exportLabel, fileChartTypes } from "./export.js";
+import { currentEdits, currentExportDefinition, exportLabel, fileChartTypes, sheetNoteCount } from "./export.js";
+import { notesNote } from "./edits-export.js";
 import { derivedFromRestricted, restrictedKeys } from "./restricted-columns.js";
 import { exportedChart } from "./charts.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
@@ -461,6 +462,7 @@ function syncForm() {
 	// A run reads Snowflake, so values typed on this sheet are not in its file.
 	const typed = blank ? 0 : currentEdits().length;
 	if (typed) elements.scheduleWhat.textContent += ` ${typedNote(typed)}`;
+	if (!blank) elements.scheduleWhat.textContent += notesNote(sheetNoteCount());
 	// A pack is several views in one Excel file, added one by one.
 	if (!blank) elements.scheduleWhat.textContent += " For several sheets in one file, schedule it as Excel, then show each other view or pivot and choose Add this view on the schedule.";
 	elements.scheduleAdd.disabled = blank;

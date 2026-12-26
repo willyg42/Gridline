@@ -447,6 +447,7 @@ tags.
 
 ### Fixed
 
+- An export, and the schedule form, say when the sheet's cell notes are not in the file, and the file's record (Provenance) counts them under *Cell notes not in the file*. Notes stay in the workbook.
 - Choosing **Ratio (sum ÷ sum)** for a value fills in an amount over a count (Net sales divided by Transactions), as revenue per order is, rather than the other way up.
 - After a search or filter fails (the credit cap, say), *Matching rows* no longer shows the count of the search before it.
 - An email's *Total of all rows* names every week (or day) the total covers, not only those of the rows listed, and a run of weeks ends on the last week's Sunday (2025-11-03 – 2026-10-25), as the pivot shows it.

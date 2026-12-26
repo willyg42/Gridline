@@ -572,8 +572,9 @@ changes its status as one undoable step.
 Notes are saved with the workbook, beside typed values and formats, so they
 travel with a saved workbook file. They are not written to Snowflake: the table
 stays as it is, and someone who opens the same table in another workbook does
-not see them. Go To Special can select every cell with a note. A note holds up
-to 2,000 characters.
+not see them. Exported and scheduled files leave notes out, and say so: the
+export message and the file's Provenance sheet count the notes left out. Go To
+Special can select every cell with a note. A note holds up to 2,000 characters.
 
 ### Calculated columns
 

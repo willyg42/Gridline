@@ -98,3 +98,12 @@ test("a file's record leaves out formulas built from a restricted column", () =>
 	const plain = { source: "S", calculatedColumns: [band] };
 	assert.equal(withFormulasLeftOut(plain, new Set()), plain, "nothing restricted, nothing changed");
 });
+
+test("an export says the sheet's cell notes are not in the file", async () => {
+	const { notesNote } = await import("./edits-export.js");
+	assert.equal(notesNote(0), "");
+	assert.match(notesNote(1), /The cell note on this sheet is not in the file: notes stay in the workbook/);
+	assert.match(notesNote(3), /The 3 cell notes on this sheet are not in the file/);
+	const body = { rowLimit: 1000000, fileName: "Sheet-1.xlsx" };
+	assert.match(exportStartedText(body, true, String, null, 0, false, 1), /downloads as Sheet-1\.xlsx The cell note on this sheet is not in the file/);
+});
