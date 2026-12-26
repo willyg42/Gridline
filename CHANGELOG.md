@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- A column heading's menu has **Move column left** and **Move column right**, which move it past the column shown beside it (hidden columns aside, frozen columns among themselves) and keep it selected.
 - `TEXT` takes the date formats `dd` (the day), `ddd` (the weekday) and `yy`, in Snowflake and in the demo.
 - Each scheduled export says who made it (*Made by ANA on Dec 1, 2026*, the Snowflake user signed in) and lists its kept runs under **Runs**, each with when, how it went, its rows, a Run now and whom it emailed.
 - A scheduled export that emails its file can have a **Message** of its own, set when scheduling or under **Email…**, that opens each email above the summary.
@@ -457,6 +458,10 @@ tags.
 ### Fixed
 
 - A file's Provenance counts the restricted columns it leaves out, and a pivot's *Source columns* include the columns its filters read (Region for a West-only pivot).
+- Saving a calculated column that reads a restricted column asks first: the first Save says which restricted column it shows values from and becomes **Save anyway**; editing the formula asks again.
+- Screen readers hear "+ Add value" add its value ("Sum of Net sales2 added to values"), and the pivot's status lines name keys as well as the mouse: "choose Update", "double-click a value, or press Enter on it".
+- The toolbar keeps one line when the refresh status grows ("Refresh failed: …", "· 12 queries an hour", a query's progress), so the grid no longer moves; a long status is cut short, whole in its tooltip.
+- Making a pivot from a data sheet no longer reads its rows again in Snowflake before any field is chosen: the new pivot sheet takes the data sheet's columns, and its panel opens at once.
 - Ctrl+End under a search or filters whose matching rows are not counted yet counts them and goes to the last one, instead of stopping at the last loaded row.
 - Agreeing to total or describe a selected column under a search or filters no longer agrees to read the whole table: a larger read, such as the whole table once the search is cleared, asks again (Don't ask again still covers every read).
 - Sorting a pivot cut off at its limit A to Z or Z to A says that only the rows shown were sorted, and offers the largest rows where it can, instead of leaving a run of labels out without a word.

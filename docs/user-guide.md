@@ -33,7 +33,9 @@ the source table.
 - The grid shows 100, 250 or 500 rows at a time and loads more as you scroll.
   Only those rows are fetched; the rest stay in Snowflake.
 - **Columns** lets you search, hide, reorder (drag, or Alt+↑ and Alt+↓ on a
-  column in the list), resize and freeze columns (up to
+  column in the list; a column heading's right-click menu also has **Move
+  column left** and **Move column right**, past hidden columns and within the
+  frozen ones), resize and freeze columns (up to
   12 frozen), and restore the default layout. Enter in its search goes to the
   first matching column on the sheet, on the row you are on, and Shift+Enter
   to the next one; the panel stays open. Drag a column heading's right
@@ -154,7 +156,9 @@ the source table.
   used it keeps working. A calculated column built from it keeps working too,
   and the Columns panel says it is built from a restricted column; while you
   type a formula that reads one (`=[Pay]*1`, or through another calculated
-  column), the line under it says so before you save. A file's
+  column), the line under it says so, and Save asks once more (**Save
+  anyway**) before adding a column, or an edit, that reads a restricted
+  column it did not read before. A file's
   Provenance names such a column without its formula (*Formula left out:
   built from a restricted column*), so a pay band's cut-offs do not travel
   with the file. A scheduled export keeps the view or pivot as it was when it

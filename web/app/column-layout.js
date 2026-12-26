@@ -61,6 +61,17 @@ export function normalizeLayout(layout, availableKeys, maximumPinned) {
 	return { order, hidden, pinned, widths, ...(groups.length ? { groups } : {}), ...(restricted.length ? { restricted } : {}) };
 }
 
+// columnNeighbour is the column shown beside `key`, a step to the left (-1)
+// or right (1), past hidden ones, among the frozen columns or the others; null
+// at the edge.
+export function columnNeighbour(columns, pinnedKeys, key, step) {
+	const index = (columns || []).findIndex((column) => column.key === key);
+	const neighbour = index < 0 ? null : columns[index + step];
+	if (!neighbour) return null;
+	const pinned = new Set(pinnedKeys || []);
+	return pinned.has(key) === pinned.has(neighbour.key) ? neighbour : null;
+}
+
 // moveColumn puts `sourceKey` where `targetKey` is. It returns the new order, or
 // null when there is nothing to do.
 export function moveColumn(order, sourceKey, targetKey) {

@@ -47,7 +47,7 @@ export const startHere = [
 		steps: [
 			"Build a pivot first: a chart draws the pivot on its worksheet.",
 			"Choose Chart, pick a kind (bar, line, pie and more) and Save chart.",
-			"Click a bar to see the rows behind it.",
+			"Click a bar, or press Enter on it, to see the rows behind it.",
 		],
 	},
 	{

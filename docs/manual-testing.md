@@ -781,7 +781,7 @@ happen. Anything else is a finding.
   formula kept). Values typed on the blank sheet have no "Snowflake source"
   tooltip.
 - On a Pivot worksheet with Update automatically off, add a field and close
-  the panel: the bar reads "Changes waiting: open Pivot and click Update",
+  the panel: the bar reads "Changes waiting: open Pivot and choose Update",
   and the panel's heading reads "Changes not applied yet". Opening the panel
   takes the bar's note away.
 - Run a local test mail server. In **File › Scheduled exports… › Email
