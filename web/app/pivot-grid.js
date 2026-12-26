@@ -814,7 +814,8 @@ export function renderPivotGrid() {
 	}
 	// Other adds up what the Top or value filter leaves out, when every kept row
 	// came back (a cut-short pivot would count the unread rows as Other).
-	const other = otherShown(state.pivot) && !matrix.cutShort && !state.pivotResult?.rowTotals?.truncated && !columnsOnly
+	// None when the rule left nothing out ("Other (0 items)" adds nothing).
+	const other = otherShown(state.pivot) && !matrix.cutShort && !state.pivotResult?.rowTotals?.truncated && !columnsOnly && state.pivotResult?.otherGroups !== 0
 		? otherValues({
 			measures: matrix.measures, keyOf: matrix.aggregateKey, grand, columnTotals: matrix.columnTotals, columns: valueColumns,
 			shown: sortedRows.map((node) => (node.leaf ? matrix.rowTotals.get(node.key) : matrix.parentTotals.get(node.key))),

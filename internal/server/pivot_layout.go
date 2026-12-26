@@ -1605,6 +1605,8 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	}
 
 	var rows [][]any
+	// Where the Other line is written, for a chart that leaves it out.
+	otherAt := -1
 	line := func(labels []any, depth int, total bool) {
 		row := make([]any, len(header))
 		mark := func(value any) any {
@@ -1707,7 +1709,9 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 				kept = append(kept, model.ExportKeptRow{Label: strings.Join(names, " · "), Items: headline(valueColumns, row[rowCount:], signed)})
 			}
 		}
-		if writeOther {
+		// Nothing left out, nothing to add up: no "Other (0 items)".
+		if writeOther && otherItems != 0 {
+			otherAt = len(rows)
 			rows = append(rows, otherLine(ticket, root, rowCount, len(header), values, hasColumns, totalColumn, columnTuples, byColumns, byRow, otherItems))
 		}
 		if !layout.HideGrandTotalRow {
@@ -1722,6 +1726,9 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	}
 	signed := differenceColumns(ticket.PivotOptions.Values)
 	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, withoutShares(grand, ticket.PivotOptions.Values), signed), AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore, DataRows: int64(len(leaves))}
+	if laid.Chart != nil && !laid.Chart.Grouped && otherAt >= 0 && ticket.PivotOptions.Chart != nil && ticket.PivotOptions.Chart.LeaveOutOther {
+		laid.Chart.SkipRow = &otherAt
+	}
 	// A list of one field (restaurants, regions) without periods: the message
 	// names its highest and lowest rows, with their values, beside the total.
 	if rowCount == 1 && !hasColumns && len(kept) == 0 && periodRow(rowFields) < 0 {

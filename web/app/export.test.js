@@ -116,5 +116,6 @@ test("a file's record is told how many notes and typed cells stay in the workboo
 	const definition = { format: "csv", source: "S" };
 	assert.deepEqual(withLeftOut(definition, 1, 2), { format: "csv", source: "S", notesLeftOut: 1, typedLeftOut: 2 });
 	assert.deepEqual(withLeftOut(definition, 0, 0), definition, "none: nothing added");
+	assert.deepEqual(withLeftOut(definition, 0, 0, 2), { format: "csv", source: "S", restrictedLeftOut: 2 }, "restricted columns are counted");
 	assert.equal(definition.notesLeftOut, undefined, "the definition itself is not changed");
 });

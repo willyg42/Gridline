@@ -30,6 +30,9 @@ type ExportTicket struct {
 	// TypedLeftOut counts the cells typed over on that sheet that the file
 	// does not list (a file type with no Edits sheet, or a pivot).
 	TypedLeftOut int `json:"typedLeftOut,omitempty"`
+	// RestrictedLeftOut counts the sheet's restricted columns: the file
+	// leaves them out, and its record says how many.
+	RestrictedLeftOut int `json:"restrictedLeftOut,omitempty"`
 	// Sheet names an Excel file's data sheet: the worksheet tab exported.
 	Sheet string `json:"sheet,omitempty"`
 	// Labels name the source's fields as the grid does, for the file's record
