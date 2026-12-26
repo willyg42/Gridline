@@ -623,6 +623,14 @@ func chartNotes(ticket model.ExportTicket, stream model.ExportStream) [][2]strin
 		} else {
 			text += fmt.Sprintf(", a line for each %s (up to %d)", laid.Header[0].Header, maximumChartSeries)
 		}
+	} else if laid.Chart.Switched {
+		// Rows and columns switched: the column labels along the axis.
+		value := strings.TrimPrefix(laid.Header[laid.Chart.Series[0].Column].Header, names[0]+" · ")
+		across := joinedNames(names)
+		if len(names) > 3 {
+			across = names[0] + " to " + names[len(names)-1]
+		}
+		text = fmt.Sprintf("%s chart of %s across %s, a series for each %s (up to %d)", chart.Name(), value, across, category, maximumChartSeries)
 	} else if len(names) > 1 {
 		text = fmt.Sprintf("%s chart by %s, a series for each of %s", chart.Name(), category, strings.Join(names, ", "))
 	}
@@ -641,6 +649,8 @@ func chartNotes(ticket model.ExportTicket, stream model.ExportStream) [][2]strin
 		text += ", and a dashed target line at " + targetText(*laid.Chart.Target, laid.Header[laid.Chart.Series[0].Column])
 	}
 	switch {
+	case laid.Chart.Switched:
+		text += ", " + where + " the pivot, rows and columns switched as on screen; its values are copied into the chart, so it does not follow edits to the sheet"
 	case laid.Chart.Sorted:
 		text += ", " + where + " the pivot, largest first as on screen; its values are copied into the chart, so it does not follow edits to the sheet"
 	case groupedCopied(laid):
@@ -846,6 +856,14 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 	if len(lines) > 0 && len(ticket.Pivot.Columns) > 0 {
 		room = max(1, maximumChartSeries/(1+len(chart.Lines)))
 	}
+	// Switched, the columns run along the axis, as many as a chart has
+	// categories, and each row is a series of its own.
+	if chart.Switched && !pie && len(lines) == 0 && len(ticket.Pivot.Columns) > 0 {
+		plan.Switched = true
+		plan.Sorted = false
+		plan.OrderBy = nil
+		room = maximumChartCategories
+	}
 	if len(plan.Series) > room {
 		// Periods as columns keep the latest, as the chart on screen does.
 		if columns := ticket.Pivot.Columns; len(columns) > 0 && strings.Contains(columns[len(columns)-1], "@") {
@@ -870,7 +888,8 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 		}
 		lines = shown
 	}
-	lines = lines[:min(len(lines), maximumChartSeries-len(plan.Series))]
+	// A switched chart has no lines, and may hold more columns than series.
+	lines = lines[:min(len(lines), max(0, maximumChartSeries-len(plan.Series)))]
 	plan.Series = append(plan.Series, lines...)
 	return plan
 }
