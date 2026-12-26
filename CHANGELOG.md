@@ -456,6 +456,7 @@ tags.
 
 ### Fixed
 
+- The toolbar keeps one line when the refresh status grows ("Refresh failed: …", "· 12 queries an hour", a query's progress), so the grid no longer moves; a long status is cut short, whole in its tooltip.
 - Screen readers: the status bar and formatting status are not read again when their words have not changed; the scheduled-exports status names its folder, not the whole path, and no longer replaces a run's progress; the pivot's "Bring in values from another table" hint is no longer announced on every change; command-palette options and the table picker's columns are read with pauses between their name, group or type, and example.
 - A pivot's share (% of grand, row or column total) keeps, in an Excel file and its email, the decimals the pivot showed it with: one store's 0.012% is no longer 0.0%.
 - The line under a calculated column's formula refuses a `TEXT` format that Save would refuse, instead of calling the formula valid.
