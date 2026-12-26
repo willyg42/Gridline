@@ -154,7 +154,9 @@ the source table.
   used it keeps working. A calculated column built from it keeps working too,
   and the Columns panel says it is built from a restricted column; while you
   type a formula that reads one (`=[Pay]*1`, or through another calculated
-  column), the line under it says so before you save. A file's
+  column), the line under it says so, and Save asks once more (**Save
+  anyway**) before adding a column, or an edit, that reads a restricted
+  column it did not read before. A file's
   Provenance names such a column without its formula (*Formula left out:
   built from a restricted column*), so a pay band's cut-offs do not travel
   with the file. A scheduled export keeps the view or pivot as it was when it
