@@ -771,12 +771,12 @@ function renderPivotPanel() {
 	// Said at the top too, where it stays in view when the buttons scroll away.
 	if (elements.pivotPanelNote) {
 		const waiting = unappliedDraft(draft);
-		elements.pivotPanelNote.textContent = waiting ? "Changes not applied yet: click Update" : "Summarized in Snowflake";
+		elements.pivotPanelNote.textContent = waiting ? "Changes not applied yet: choose Update" : "Summarized in Snowflake";
 		elements.pivotPanelNote.classList.toggle("pending", waiting);
 	}
 	const sourceRows = Number(state.exactCount ?? state.page?.approximateRows);
 	// A pivot over a large table states what Update reads, as other full reads ask.
-	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && sourceRows >= largeSourceRows) elements.pivotHint.textContent = `Large source: automatic updates are off. Change fields, then click Update, which reads ${state.search || state.filters?.length ? `the rows matching the filters, found among up to ${rowsInWords(sourceRows)}` : `about ${rowsInWords(sourceRows)}`} rows in Snowflake.`;
+	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && sourceRows >= largeSourceRows) elements.pivotHint.textContent = `Large source: automatic updates are off. Change fields, then choose Update, which reads ${state.search || state.filters?.length ? `the rows matching the filters, found among up to ${rowsInWords(sourceRows)}` : `about ${rowsInWords(sourceRows)}`} rows in Snowflake.`;
 }
 
 // buildPivotMeasureControl is a value row: its name, a settings button and remove.
@@ -1372,8 +1372,12 @@ export function registerPivotEvents() {
 		if (!state.pivotDraft || state.pivotDraft.measures.length >= maximumPivotMeasures) return;
 		const numbers = numericColumns(offered().filter((column) => pivotFieldUsable(column, warehouseFormulas())), warehouseFormulas());
 		const percentKeys = numbers.filter((column) => column.type === "percent").map((column) => column.key);
+		const before = state.pivotDraft.measures.length;
 		state.pivotDraft.measures = withAddedMeasure(state.pivotDraft.measures, nextMeasure(state.pivotDraft.measures, numbers.map((column) => column.key), percentKeys));
 		draftChanged();
+		// Said, as removing one is: the new value appears below the button.
+		const added = state.pivotDraft.measures.length > before ? state.pivotDraft.measures.at(-1) : null;
+		if (added) announce(`${pivotMeasureLabel(added, state.pivotDraft.measures)} added to values`);
 	});
 	for (const zone of [elements.pivotRows, elements.pivotColumns]) {
 		zone.addEventListener("dragover", (event) => {
