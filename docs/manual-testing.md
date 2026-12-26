@@ -1588,3 +1588,9 @@ the owner and should be run on every release.
 2. A week across two months (Mon 27 Oct 2025) takes 5/31 of October's and 2/30 of November's.
 3. Export the pivot as Excel: the file's weeks carry the same targets, and its record says *each month shared out over its days*.
 4. Group the date by month again: the targets match month for month, as before.
+
+## Enter in the Columns search
+
+1. On the demo's West sheet open Columns, type `labor` and press Enter: the active cell moves to Labor % on the same row, and the search keeps the focus.
+2. Type `sales` and press Shift+Enter twice: it moves to each column with "sales" in its name in turn.
+3. Type `zzz` and press Enter: the search says no column on the sheet matches.

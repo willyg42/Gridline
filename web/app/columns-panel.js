@@ -517,6 +517,29 @@ function restoreDefaultColumns() {
 	actions.resetPaging("Restoring the default column layout…");
 }
 
+// jumpToSearchedColumn, on Enter in the Columns search, goes to the first
+// shown column that matches, on the row the selection is on, as Go To does;
+// the panel stays open, so the search can be refined. Shift+Enter takes the
+// next match after the one the selection is in.
+function jumpToSearchedColumn(event) {
+	if (event.key !== "Enter" || event.isComposing || !state.page) return;
+	const query = elements.columnSearch.value.trim().toLowerCase();
+	if (!query) return;
+	event.preventDefault();
+	const metadata = new Map(state.availableColumns.map((column) => [column.key, column]));
+	const shown = state.page.columns.map((column, index) => ({ column: metadata.get(column.key) || column, index })).filter(({ column }) => columnMatchesQuery(column, query));
+	if (!shown.length) {
+		elements.columnSearch.setCustomValidity?.("No column on the sheet matches");
+		elements.columnSearch.reportValidity?.();
+		elements.columnSearch.setCustomValidity?.("");
+		return;
+	}
+	const at = state.selection.focusColumn;
+	const next = event.shiftKey ? shown.find(({ index }) => index > at) || shown[0] : shown[0];
+	const row = state.pageRowNumbers?.[state.selection.focusRow] ?? state.pageRowNumbers?.[0] ?? 1;
+	Promise.resolve(actions.goToReference(`${columnIndexToLetters(next.index)}${row}`)).then(() => elements.columnSearch.focus()).catch(() => {});
+}
+
 export function registerColumnsPanelEvents() {
 	registerPanel("columns", closeColumnsPanel);
 	elements.columnsButton.addEventListener("click", () => {
@@ -525,6 +548,7 @@ export function registerColumnsPanelEvents() {
 	});
 	elements.closeColumns.addEventListener("click", closeColumnsPanel);
 	elements.columnSearch.addEventListener("input", renderColumnPanel);
+	elements.columnSearch.addEventListener("keydown", jumpToSearchedColumn);
 	elements.resetColumns.addEventListener("click", restoreDefaultColumns);
 	elements.freezeFirstColumn.addEventListener("click", freezeFirstColumn);
 	elements.freezeToSelection.addEventListener("click", freezeThroughSelection);
