@@ -2,6 +2,7 @@
 // their width with the pointer, and the dialog to create, edit and delete one.
 // Sizes and decisions are in chart-view.js and the drawing inside a card is in
 // chart-render.js; this file reads and writes the live state and the DOM.
+import { announce } from "./announce.js";
 import { cardImage, chartImageFileName, pngBlob } from "./chart-image.js";
 import { openPivotFieldMenu } from "./pivot-field-menu.js";
 import { buildPivotMatrix, buildChartData, maximumAlsoMeasures, measureKeysFor, normalizeChartObject, resolveMeasures, sortRowNodes } from "./globals.js";
@@ -81,6 +82,10 @@ function activeCharts() {
 // exportedChart is the chart an Excel file of this worksheet's pivot draws
 // beside it: the one selected, or else the first, by its type, title and the
 // value it plots. null when the worksheet shows no chart.
+// axisFieldLabels name the fields along a chart's axis, for its default
+// title: the pivot's rows, or its columns once rows and columns are switched.
+const axisFieldLabels = (config) => ((config?.switched ? state.pivot?.columns : state.pivot?.rows) || []).map(columnLabel);
+
 export function exportedChart() {
 	const charts = activeCharts();
 	const chart = charts.find((item) => item.id === state.selectedChartId) || charts[0];
@@ -96,11 +101,12 @@ export function exportedChart() {
 		...(config?.xTitle ? { xTitle: config.xTitle } : {}),
 		...(config?.yTitle ? { yTitle: config.yTitle } : {}),
 		// The title the card shows: its own, or "<values> by <row fields>".
-		title: chartTitleText({ ...chart, config }, plottedLabels(state.pivot?.measures?.[config?.measureIndex || 0], config), (state.pivot?.rows || []).map(columnLabel)) || "",
+		title: chartTitleText({ ...chart, config }, plottedLabels(state.pivot?.measures?.[config?.measureIndex || 0], config), axisFieldLabels(config)) || "",
 		measureIndex: config?.measureIndex || 0,
 		...(lines.length ? { lineMeasures: lines } : {}),
 		...(Number.isFinite(config?.target) ? { target: config.target } : {}),
 		...(config?.sort === "value" ? { sorted: true } : {}),
+		...(config?.switched ? { switched: true } : {}),
 	};
 }
 
@@ -221,7 +227,7 @@ export function renderCharts() {
 		header.className = "chart-card-header";
 		const title = document.createElement("strong");
 		const data = buildChartData(matrix, chart.config, { measureLabel: pivotMeasureLabel });
-		title.textContent = data ? chartTitleText(chart, plottedLabels(data.measure, chart.config), state.pivot.rows.map(columnLabel)) : chart.title || chart.name;
+		title.textContent = data ? chartTitleText(chart, plottedLabels(data.measure, chart.config), axisFieldLabels(chart.config)) : chart.title || chart.name;
 		const edit = document.createElement("button");
 		edit.type = "button";
 		edit.textContent = "✎";
@@ -297,7 +303,7 @@ export function renderCharts() {
 	}
 	refreshEnlargedChart(charts, matrix, (chart) => {
 		const data = buildChartData(matrix, chart.config, { measureLabel: pivotMeasureLabel });
-		return data ? chartTitleText(chart, plottedLabels(data.measure, chart.config), state.pivot.rows.map(columnLabel)) : chart.title || chart.name;
+		return data ? chartTitleText(chart, plottedLabels(data.measure, chart.config), axisFieldLabels(chart.config)) : chart.title || chart.name;
 	});
 	elements.chartButton.classList.toggle("active", allCharts.length > 0);
 	// Its highlight says the sheet has charts; its name says so too.
@@ -329,6 +335,7 @@ function openChartDialog(chart = null) {
 	// An area chart is a line chart with the space under its lines filled.
 	elements.chartType.value = chart?.config?.type === "line" && chart.config.area ? "area" : chart?.config?.type || suggested.type;
 	elements.chartSort.value = (chart ? chart.config?.sort : suggested.sort) || "pivot";
+	elements.chartSwitch.checked = chart?.config?.switched === true;
 	elements.chartMeasure.replaceChildren();
 	state.pivot.measures.forEach((measure, index) => elements.chartMeasure.append(new Option(pivotMeasureLabel(measure), String(index))));
 	// The chart's values where they are in the pivot now.
@@ -398,6 +405,8 @@ function updateChartDialogOptions() {
 	elements.chartAlsoAsLabel.hidden = chosenChartType() !== "bar";
 	// A second scale suits bars and lines; stacked bars add up on one.
 	elements.chartSecondaryAxisLabel.hidden = !["bar", "line"].includes(chosenChartType());
+	// Categories and series swap where both are drawn.
+	elements.chartSwitchLabel.hidden = !["bar", "horizontal_bar", "stacked_bar", "line"].includes(chosenChartType());
 	// A waterfall may start from a balance (budget) and step to the end (actual).
 	if (elements.chartWaterfallStartLabel) elements.chartWaterfallStartLabel.hidden = chosenChartType() !== "waterfall";
 	// Bars, upright or across, can be coloured by whether they meet the target.
@@ -418,7 +427,7 @@ function updateChartDialogOptions() {
 function showDefaultTitle() {
 	const measure = state.pivot.measures[Number(elements.chartMeasure.value)] || state.pivot.measures[0];
 	const also = elements.chartAlso.hidden ? [] : checkedAlsoValues();
-	elements.chartTitle.placeholder = measure ? chartTitleText({}, plottedLabels(measure, { alsoMeasures: also }), state.pivot.rows.map(columnLabel)) : "Chart title";
+	elements.chartTitle.placeholder = measure ? chartTitleText({}, plottedLabels(measure, { alsoMeasures: also }), axisFieldLabels({ switched: !elements.chartSwitchLabel.hidden && elements.chartSwitch.checked })) : "Chart title";
 }
 
 // plottedLabels names the charted value and the values it also plots.
@@ -465,6 +474,7 @@ function chartFromForm(existing, id) {
 			showLegend: elements.chartShowLegend.checked,
 			showLabels: elements.chartShowLabels.checked,
 			sort: elements.chartSort.value,
+			switched: !elements.chartSwitchLabel.hidden && elements.chartSwitch.checked,
 			showTable: existing?.config?.showTable === true,
 			target: elements.chartTargetLabel.hidden ? null : typedTarget(),
 			axisMin: elements.chartAxisBounds.hidden ? null : typedTarget(elements.chartAxisMin),
@@ -517,6 +527,7 @@ function saveChart(event) {
 	elements.chartDialog.close();
 	actions.persistWorkbook();
 	renderCharts();
+	announce(`${existing ? "Chart saved" : "Chart added"}: ${chartTitleText(chart, plottedLabels(state.pivot?.measures?.[chart.config?.measureIndex || 0], chart.config), (state.pivot?.rows || []).map(columnLabel)) || chart.title || "chart"}`);
 }
 
 // removeChart deletes a chart from the open worksheet and redraws.
@@ -545,6 +556,8 @@ export function registerChartEvents() {
 	elements.chartForm.addEventListener("submit", saveChart);
 	elements.chartType.addEventListener("change", updateChartDialogOptions);
 	elements.chartMeasure.addEventListener("change", updateChartDialogOptions);
+	// Switched, the title names what is along the axis.
+	elements.chartSwitch.addEventListener("change", showDefaultTitle);
 	elements.chartAlsoList.addEventListener("change", () => {
 		limitAlsoValues();
 		showDefaultTitle();

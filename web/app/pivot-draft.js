@@ -860,3 +860,18 @@ export function toggleTopRows(draft, field = draft.rows[0]) {
 	const rule = draft.rowRule;
 	return { rowRule: { measureIndex: rule?.measureIndex ?? 0, direction: rule?.direction || "desc", limit: rule?.limit || 10, operator: rule?.operator || "", value: rule?.value || 0, field } };
 }
+
+// ratioFields are the fields a value takes when Ratio (sum ÷ sum) is chosen
+// for it: an amount over a count, as revenue per order is Net sales divided
+// by Transactions. A value already of an amount keeps it and is divided by
+// the first count-like number; a value of a count becomes the first amount
+// divided by that count. `columns` are the table's number columns, each with
+// its type; with no amount among them, the value keeps its field.
+export function ratioFields(column, columns) {
+	const money = (columns || []).filter((candidate) => candidate.type === "currency");
+	const counts = (columns || []).filter((candidate) => candidate.type !== "currency");
+	const own = (columns || []).find((candidate) => candidate.key === column);
+	if (own && own.type !== "currency" && money.length) return { column: money[0].key, denominator: own.key };
+	const below = counts.find((candidate) => candidate.key !== column) || (columns || []).find((candidate) => candidate.key !== column);
+	return { column, denominator: below?.key || "" };
+}

@@ -6,6 +6,7 @@
 // (the lowest and highest value, or the Nth), once per query and rules, and
 // the loaded rows stand in until it does. A very large table waits until the
 // person has agreed to read the whole table once.
+import { announce } from "./announce.js";
 import { elements } from "./elements.js";
 import { setUnavailable } from "./availability.js";
 import { state } from "./state.js";
@@ -391,6 +392,7 @@ export function submitRule() {
 	// A refused save keeps the draft, so it can be saved after unprotecting.
 	if (saveRules(rules) === false) return false;
 	resetForm();
+	announce(`Rule ${index >= 0 ? "saved" : "added"}: ${describeRule(rule, columnLabel(rule.column))}`);
 	return true;
 }
 

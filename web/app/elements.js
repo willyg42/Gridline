@@ -515,6 +515,8 @@ export const elements = {
 	chartXTitle: document.querySelector("#chartXTitle"),
 	chartYTitle: document.querySelector("#chartYTitle"),
 	chartSort: document.querySelector("#chartSort"),
+	chartSwitch: document.querySelector("#chartSwitch"),
+	chartSwitchLabel: document.querySelector("#chartSwitchLabel"),
 	deleteChart: document.querySelector("#deleteChartButton"),
 	cancelChart: document.querySelector("#cancelChartButton"),
 	columnsButton: document.querySelector("#columnsButton"),

@@ -13,6 +13,8 @@
 	const secondaryAxisTypes = new Set(["bar", "line"]);
 	// Charts with a value axis, which a target line can cross.
 	const targetTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line"]);
+	// Charts with categories along an axis and series beside them can swap the two.
+	const switchTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line"]);
 	// Charts whose value axis runs up the side, which can be given fixed bounds.
 	const axisBoundTypes = new Set(["bar", "stacked_bar", "line"]);
 	// Charts with a category axis along the bottom and a value axis up the
@@ -68,6 +70,8 @@
 			// Titles under the categories and beside the values.
 			...(axisTitleTypes.has(source.type) && axisTitle(source.xTitle) ? { xTitle: axisTitle(source.xTitle) } : {}),
 			...(axisTitleTypes.has(source.type) && axisTitle(source.yTitle) ? { yTitle: axisTitle(source.yTitle) } : {}),
+			// The pivot's columns along the axis and its rows as the series.
+			...(switchTypes.has(source.type) && source.switched === true ? { switched: true } : {}),
 			// A waterfall whose first row is a starting balance, not a change.
 			...(source.type === "waterfall" && source.waterfallStart === true ? { waterfallStart: true } : {}),
 		};
@@ -146,6 +150,30 @@
 		};
 	}
 
+	// switchedMatrix is a pivot matrix with its rows and columns swapped, so a
+	// chart of Region by month can draw the months along its axis and a line
+	// per region. Each cell keeps the value the grid shows for it.
+	function switchedMatrix(matrix) {
+		const swap = (key) => {
+			const [row, column] = String(key).split("\u001f");
+			return `${column}\u001f${row}`;
+		};
+		const total = (key, measure) => (matrix.columnTotals?.get?.(key) || {})[matrix.aggregateKey(measure)];
+		return {
+			...matrix,
+			rowFields: matrix.columnFields,
+			columnFields: matrix.rowFields,
+			rows: (matrix.columns || []).map((column) => ({ key: column.key, label: column.label, path: column.path || [] })),
+			columns: leafNodes(matrix.rows).map((node) => ({ key: node.key, label: (node.path?.length && matrix.labelFor ? matrix.labelFor(node.path) : "") || node.label, path: node.path || [] })),
+			cells: { get: (key) => matrix.cells?.get?.(swap(key)) },
+			rowTotals: matrix.columnTotals,
+			columnTotals: matrix.rowTotals,
+			shownValue: matrix.shownValue ? (measure, rowKey, columnKey) => matrix.shownValue(measure, columnKey, rowKey) : undefined,
+			// A column's total, as its rows' totals stand for them unswitched.
+			shownRowTotal: (measure, key) => total(key, measure),
+		};
+	}
+
 	function leafNodes(nodes) {
 		const leaves = [];
 		const visit = (items) => {
@@ -158,8 +186,9 @@
 		return leaves;
 	}
 
-	function buildChartData(matrix, chartConfig, limits = {}) {
-		const config = normalizeChartConfig(resolveMeasures(normalizeChartConfig(chartConfig), matrix?.measures), matrix?.measures?.length || 0);
+	function buildChartData(pivotMatrix, chartConfig, limits = {}) {
+		const config = normalizeChartConfig(resolveMeasures(normalizeChartConfig(chartConfig), pivotMatrix?.measures), pivotMatrix?.measures?.length || 0);
+		const matrix = config.switched && pivotMatrix ? switchedMatrix(pivotMatrix) : pivotMatrix;
 		const measure = matrix?.measures?.[config.measureIndex];
 		if (!matrix || !measure) return null;
 		const measureKey = matrix.aggregateKey(measure);

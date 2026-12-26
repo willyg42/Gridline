@@ -39,6 +39,11 @@ type ExportTicket struct {
 	// periods of its date fields, so an Excel file can mark the others
 	// "(partial)" as the pivot does. The server fills it.
 	Partial *WholePeriods `json:"-"`
+	// Covered is, for a pivot by a period, the days each date field's rows
+	// cover (First to Last): its whole periods when only they are kept, else
+	// the data's first and last day. A total of all rows names them, as the
+	// rows listed (a Top 25) may cover fewer. The server fills it.
+	Covered *WholePeriods `json:"-"`
 	// FlagFields are, for an Excel pivot, all its row and column fields: the
 	// file then has the pivot's F and U beside the values that ask for them.
 	// The server fills it.

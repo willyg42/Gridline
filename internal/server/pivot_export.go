@@ -157,6 +157,7 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 			return ticket, nil, fmt.Errorf("%w: the data covers no whole %s", errNoWholePeriod, periods.Period)
 		}
 		spec.PivotFilters = append(append([]model.Filter(nil), spec.PivotFilters...), periods.Filters()...)
+		ticket.Covered = &periods
 		if err := model.ValidatePivotSpec(&spec); err != nil {
 			return ticket, nil, err
 		}
@@ -179,6 +180,7 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 			// With no whole period at all every period is marked partial, so
 			// none is called the latest complete one.
 			ticket.Partial = &periods
+			ticket.Covered = dataSpan(periods)
 			if text := partialPeriodsText(periods); text != "" {
 				notes = append(notes, [2]string{"Partial periods", text})
 			}
@@ -221,6 +223,17 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 		}
 	}
 	return withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(spec), flagsOf(ticket, append(append([]string(nil), spec.Rows...), spec.Columns...))), notes, nil
+}
+
+// dataSpan is the days the data covers, field by field: its first to its
+// last, partial periods and all.
+func dataSpan(periods model.WholePeriods) *model.WholePeriods {
+	covered := model.WholePeriods{Period: periods.Period}
+	for _, period := range periods.Kept {
+		period.First, period.Last = period.DataFirst, period.DataLast
+		covered.Kept = append(covered.Kept, period)
+	}
+	return &covered
 }
 
 // wholePeriodsOf works out, from the first and last date of the rows the
