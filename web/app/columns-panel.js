@@ -217,6 +217,15 @@ export function renderColumnPanel() {
 		const type = document.createElement("span");
 		type.textContent = [column.calculated ? "calculated" : "", restricted.has(key) ? "restricted" : "", column.type, derived.has(key) ? "built from a restricted column" : ""].filter(Boolean).join(" · ");
 		details.append(label, type);
+		// The table column it is read from, as the warehouse declares it, for
+		// tracing a field to its source.
+		if (!column.calculated && column.sourceType) {
+			const source = document.createElement("span");
+			source.className = "column-list-source";
+			source.textContent = `${key} · ${column.sourceType}`;
+			source.title = `Read from the table's column ${key}, declared ${column.sourceType}`;
+			details.append(source);
+		}
 		if (restricted.has(key)) {
 			const lift = document.createElement("button");
 			lift.type = "button";

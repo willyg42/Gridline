@@ -253,3 +253,22 @@ func TestARecordLeavesOutAFormulaBuiltFromARestrictedColumn(t *testing.T) {
 		}
 	}
 }
+
+func TestTheRecordNamesTheTableColumnBehindEachField(t *testing.T) {
+	labels := map[string]string{"NET_SALES": "Net sales", "BUSINESS_DATE": "Business date", "pay_band": "Pay band"}
+	types := map[string]string{"NET_SALES": "NUMBER(18,2)", "BUSINESS_DATE": "DATE"}
+	got := sourceColumnsText(labels, types, []string{"BUSINESS_DATE@month", "NET_SALES", "pay_band", "NET_SALES"})
+	if got != "Business date: BUSINESS_DATE, DATE; Net sales: NET_SALES, NUMBER(18,2)" {
+		t.Fatalf("source columns = %q", got)
+	}
+	if sourceColumnsText(labels, nil, []string{"NET_SALES"}) != "" {
+		t.Fatal("no types, no line")
+	}
+}
+
+func TestSnowflakeTypesReadAsDeclared(t *testing.T) {
+	// The Snowflake package names them; here only the record's use is checked.
+	if got := sourceColumnsText(nil, map[string]string{"REGION": "VARCHAR(32)"}, []string{"REGION"}); got != "REGION: REGION, VARCHAR(32)" {
+		t.Fatalf("a field with no label keeps its key: %q", got)
+	}
+}

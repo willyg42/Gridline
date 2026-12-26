@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- The Columns panel shows the table column each field is read from and its declared type (*net_sales · NUMBER(18,2)*), and an exported file's Provenance has a *Source columns* line mapping each field to them.
 - Enter in the Columns panel's search goes to the first matching column on the sheet, and Shift+Enter to the next, for a wide sheet; the panel stays open.
 - A pivot's *Other* row says how many items it holds, *Other (8,412 items)*, on screen and in a chart, counted in the same warehouse query as the Top N.
 - A chart tells a screen reader what it shows before its marks: each series' highest and lowest value and, across dates, the change from the first whole period to the last (*Total: highest May 2026 $3.1T, lowest Feb 2026 $2.8T; from Nov 2025 to Sep 2026 it rises 0.1% to $3.0T*).
