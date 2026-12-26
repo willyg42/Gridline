@@ -154,7 +154,9 @@ the source table.
   used it keeps working. A calculated column built from it keeps working too,
   and the Columns panel says it is built from a restricted column; while you
   type a formula that reads one (`=[Pay]*1`, or through another calculated
-  column), the line under it says so before you save. A file's
+  column), the line under it says so, and Save asks once more (**Save
+  anyway**) before adding a column, or an edit, that reads a restricted
+  column it did not read before. A file's
   Provenance names such a column without its formula (*Formula left out:
   built from a restricted column*), so a pay band's cut-offs do not travel
   with the file. A scheduled export keeps the view or pivot as it was when it
@@ -222,7 +224,9 @@ when you let go. A faint band marks the rows already loaded, which scroll
 without waiting. Until the exact count arrives, the scrollbar uses the
 estimate, and says "about". A filtered view uses it once you count its
 matching rows; before that the scrollbar spans the loaded rows. Ctrl+End goes
-to the table's last row once the rows are counted.
+to the table's last row once the rows are counted; under a search or filters
+it counts the matching rows first (Stop is on the Matching rows tile) and then
+goes to the last of them.
 
 Ctrl with an arrow goes to the edge of the data: the last filled cell before a
 blank, or across blanks to the next filled cell. When the run reaches the end of

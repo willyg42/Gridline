@@ -379,7 +379,7 @@ export function pivotPendingText(status) {
 	if (!status || status === "building") return { text: "Building the pivot table in Snowflake…", action: "" };
 	if (status === "cancelled") return { text: "The pivot table was not built: it was cancelled.", action: "Build it" };
 	// The data sheet's search or filters changed, and automatic updates are off.
-	if (status === "outdated") return { text: "The rows changed on the data sheet (search or filters). Click Update to build the pivot again over them in Snowflake.", action: "Update" };
+	if (status === "outdated") return { text: "The rows changed on the data sheet (search or filters). Choose Update to build the pivot again over them in Snowflake.", action: "Update" };
 	return { text: `The pivot table could not be built: ${status}`, action: "Try again" };
 }
 
@@ -782,7 +782,7 @@ export function renderPivotGrid() {
 				if (source && node.leaf) {
 					cell.dataset.drill = "";
 					// A change cell keeps what it compares, with how to drill under it.
-					cell.title = cell.title ? `${cell.title}\nDouble-click to show underlying rows` : "Double-click to show underlying rows";
+					cell.title = cell.title ? `${cell.title}\nDouble-click, or press Enter, to show underlying rows` : "Double-click, or press Enter, to show underlying rows";
 					cell.addEventListener("dblclick", () => drillThroughPivot([...node.path, ...column.path]));
 				}
 				if (showValues) markDrawnPartial(cell, drawnFrom(measure, timeResult, before, valueColumns[columnIndex - 1]), spans);
@@ -929,7 +929,7 @@ export function renderPivotGrid() {
 // pendingChangesNote tells the banner that Pivot panel changes on this
 // worksheet are waiting for Update, once the message about them has gone.
 function pendingChangesNote() {
-	return state.pivotPendingDraft?.sheetId === state.activeWorksheetId ? " · Changes waiting: open Pivot and click Update" : "";
+	return state.pivotPendingDraft?.sheetId === state.activeWorksheetId ? " · Changes waiting: open Pivot and choose Update" : "";
 }
 
 function followedWorksheetName() {
