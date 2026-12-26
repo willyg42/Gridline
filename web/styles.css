@@ -751,7 +751,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .frozen-bar button { border: 0; background: transparent; color: var(--purple-40); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .follow-bar button { border: 0; background: transparent; color: var(--purple-40); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .pivot-banner span { flex: 1; }
-.pivot-banner button { border: 0; background: transparent; color: var(--purple-40); font-size: 11px; font-weight: 700; }
+.pivot-banner button { border: 0; background: transparent; color: var(--purple-33-2); font-size: 11px; font-weight: 700; }
 .filter-chip { display: inline-flex; align-items: center; gap: var(--space-1); height: 25px; padding: 0 var(--space-1) 0 var(--space-2); border: 1px solid var(--blue-87); border-radius: 14px; background: var(--grey-98-5); color: var(--blue-text); font-size: 11px; font-weight: 600; }
 .filter-group-chip { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: 17px; background: var(--surface); }
 .filter-group-chip > strong { color: var(--text-muted); font-size: 11px; }
@@ -1207,6 +1207,9 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid .virtual-loading-row td span { display: inline-block; vertical-align: middle; }
 .data-grid .virtual-loading-row .loading-spinner { width: 13px; height: 13px; margin-right: var(--space-2); }
 .data-grid td.range-selected { background: var(--blue-soft) !important; }
+/* A conditional fill keeps its colour when selected, under a blue tint, so
+   the text chosen for that fill stays readable in either theme. */
+.data-grid td.range-selected.cf-fill { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--blue) 20%, transparent); }
 .data-grid td.range-top { border-top: 2px solid var(--blue); }
 .data-grid td.range-bottom { border-bottom: 2px solid var(--blue); }
 .data-grid td.range-left { border-left: 2px solid var(--blue); }
