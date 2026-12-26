@@ -39,7 +39,7 @@ export const startHere = [
 		steps: [
 			"Build the pivot with the months across the top: drag the date field to Columns and group it by month.",
 			"Choose ⚙ on the value, then Show values as › % difference from the previous column. Each month shows its change from the one before.",
-			"Last month means the last month in the data: Data freshness says where the data ends when that is over a month ago.",
+			"Last month means the last month in the data: Data freshness says where the data ends when that is over a month ago, and a pivot by month names the latest whole month in its info bar.",
 		],
 	},
 	{

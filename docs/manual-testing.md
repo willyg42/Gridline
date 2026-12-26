@@ -1737,3 +1737,10 @@ the owner and should be run on every release.
 
 1. Pivot by Region with Sum of Net sales, then press **+ Add value**: it adds *Sum of Net sales2*, not Sum of Transactions.
 2. On a new pivot showing Count of rows, **+ Add value** adds the Sum of the first amount.
+
+## Latest whole month, connection and schedule wording
+
+1. Pivot the demo by Business date (month): the info bar reads *… · Business date: Oct 28, 2025 – Oct 27, 2026 · latest whole month Sep 2026*. Tick *Leave out partial periods* and Update: it reads *whole months only, Nov 1, 2025 – Sep 30, 2026* once.
+2. Open Connect to Snowflake: the sign-in hint, the private key wording, *Counting all rows*, and the line about passwords not remembered all show.
+3. Open Schedule: *Runs only while Gridline is running.* shows under the time.
+4. In Email settings, send a test to a server that refuses it, then Save: the message says the last test failed and emails may not arrive.
