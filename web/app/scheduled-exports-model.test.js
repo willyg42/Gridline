@@ -238,3 +238,14 @@ test("a schedule says who made it and lists its runs", () => {
 	assert.match(runLines({ runs: [{ at, outcome: "Written", rows: 2, columns: ["Region", "Net sales"] }] }, String, "en-US")[0], / · Columns: Region, Net sales$/);
 	assert.match(runLines({ runs: [{ at, outcome: "Written, cut short at the row limit (5000 rows)", file: "a.csv", rows: 5000 }] }, String, "en-US")[0], /\(5000 rows\)$/, "the count once");
 });
+
+// firstrun (round 25): a daily CSV of the 1.2 billion-row sheet was offered
+// with no word of its size.
+test("a schedule of a view past a spreadsheet's size says so, and how to keep it small", async () => {
+	const { viewSizeNote } = await import("./scheduled-exports-model.js");
+	const format = (value) => value.toLocaleString("en-US");
+	assert.match(viewSizeNote(1_248_395_172, { formatNumber: format }), /^This view has 1,248,395,172 rows: every run writes as many as the export limit allows.+Filter the view, or schedule a pivot of it/);
+	assert.match(viewSizeNote(2_000_000, { estimated: true, formatNumber: format }), /^This view has about 2,000,000 rows/);
+	assert.equal(viewSizeNote(86), "");
+	assert.equal(viewSizeNote(null), "");
+});

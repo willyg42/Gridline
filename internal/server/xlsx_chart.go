@@ -14,9 +14,24 @@ import (
 	"github.com/willyg42/gridline/internal/model"
 )
 
-// maximumChartCategories is how many rows a chart in a file plots; a longer
-// pivot is drawn for its first rows, or along dates for its latest.
+// maximumChartCategories is how many columns a switched chart in a file
+// draws as categories.
 const maximumChartCategories = 50
+
+// chartCategoryLimit is how many rows a chart in a file plots, as many as the
+// same chart on screen: a line or area draws a year of days, bars standing
+// along an axis a year of weeks, and bars across or slices thirty. A longer
+// pivot is drawn for its first rows, or along dates for its latest.
+func chartCategoryLimit(chartType string) int {
+	switch chartType {
+	case "line":
+		return 400
+	case "bar", "stacked_bar", "":
+		return 100
+	default:
+		return 30
+	}
+}
 
 // xlsxContentTypes are a workbook's content types. They are written last,
 // once the sheets have said which charts they draw.
@@ -182,7 +197,7 @@ func (sink *xlsxSink) collectChart(row []any) {
 		return
 	}
 	excelRow := sink.headerRows + int(sink.rows)
-	if len(rows.labels) >= maximumChartCategories {
+	if len(rows.labels) >= chartCategoryLimit(chart.Type) {
 		rows.cut = true
 		// Along dates (weeks, months), the latest rows are the ones that
 		// matter: the chart moves on to them, dropping the earliest. Other
@@ -246,7 +261,7 @@ func (sink *xlsxSink) collectGroupedChart(row []any) {
 		at++
 	}
 	block := &rows.blocks[at]
-	if len(block.labels) >= maximumChartCategories {
+	if len(block.labels) >= chartCategoryLimit(chart.Type) {
 		rows.cut = true
 		return
 	}

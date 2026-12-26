@@ -1018,7 +1018,10 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
    numbers and any frozen columns. */
 .grid-wrap { scroll-padding-top: var(--header-height); scroll-padding-left: calc(var(--row-number-width, 52px) + var(--frozen-width, 0px)); }
 .grid-wrap { position: relative; flex: 1 1 auto; width: 100%; height: auto; min-height: 0; overflow: auto; outline: 0; }
-.chart-dock { flex: 0 0 auto; box-sizing: border-box; display: flex; flex-direction: column; height: clamp(200px, 38%, 340px); border-top: 1px solid var(--line-strong); background: var(--canvas); }
+.chart-dock { flex: 0 1 auto; box-sizing: border-box; display: flex; flex-direction: column; height: clamp(200px, 38%, 340px); min-height: 29px; border-top: 1px solid var(--line-strong); background: var(--canvas); }
+/* In a short window (zoomed in), the dock gives way before the grid does:
+   a few rows stay in view, and the dock keeps at least its toggle. */
+.grid-area:has(~ .chart-dock:not([hidden])) { min-height: 60px; }
 .chart-dock.collapsed { height: auto; }
 .chart-dock-toggle { flex: 0 0 auto; display: flex; align-items: center; gap: var(--space-1); width: 100%; height: 28px; padding: 0 var(--space-3); border: 0; background: transparent; color: var(--blue-41); font-size: 11px; font-weight: 700; text-align: left; }
 .chart-dock-toggle:hover { background: var(--grey-95-2); color: var(--blue-text); }

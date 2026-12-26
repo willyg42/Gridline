@@ -189,13 +189,16 @@ test("the controls show the draft's rule only while its value exists", () => {
 	assert.equal(rowRuleForControls({ measures: [{}], rowRule: null }), null);
 });
 
-test("the ranking in words", () => {
+test("the ranking in words", async () => {
 	const pivot = { measures: [{ function: "sum", column: "net_sales" }], rowRule: { measureIndex: 0, direction: "desc", limit: 5, operator: "", value: 0 } };
 	assert.equal(ruleDescription(pivot, columns, format), "Top 5 · largest Sum of Net sales");
 	const share = { ...pivot, measures: [...pivot.measures, { function: "sum", column: "net_sales", showAs: "percentOfColumn" }], rowRule: { measureIndex: pivot.measures.length, direction: "desc", limit: 0 } };
 	assert.match(ruleDescription(share, columns, format), /^largest Sum of Net sales \(.+\)$/, "a value shown as a share is named as shown");
 	pivot.rowRule = { measureIndex: 0, direction: "asc", limit: 0, operator: "greater_than_or_equal", value: 100 };
 	assert.equal(ruleDescription(pivot, columns, format), "smallest Sum of Net sales · at least 100");
+	const { valueFilterText } = await import("./pivot-draft.js");
+	assert.equal(valueFilterText(pivot, columns, format), "Sum of Net sales at least 100");
+	assert.equal(valueFilterText({ ...pivot, rowRule: { ...pivot.rowRule, operator: "" } }, columns, format), "");
 	// supply (round 23): typed as -2 in "Threshold (%)", it read "less than -0.02".
 	const change = { ...pivot, measures: [{ function: "sum", column: "net_sales", showAs: "percentDiffFromPreviousRow" }], rowRule: { measureIndex: 0, direction: "asc", limit: 0, operator: "less_than", value: -0.02 } };
 	assert.match(ruleDescription(change, columns, format), / · less than -2%$/);
