@@ -130,10 +130,16 @@ export function summaryParts(values, formatCount = (value) => number.format(valu
 }
 
 // cellText is what a cell shows: a row label without its open and close
-// buttons, otherwise its text.
+// buttons, otherwise its text. A label with no name of its own (Grand total,
+// Other) is its words, less any button's.
 export function cellText(cell) {
 	if (!cell) return "";
-	if (cell.classList.contains("pivot-row-label") || cell.classList.contains("pivot-field-label")) return cell.getAttribute("aria-label") || "";
+	if (cell.classList.contains("pivot-row-label") || cell.classList.contains("pivot-field-label")) {
+		const named = cell.getAttribute("aria-label");
+		if (named) return named;
+		const buttons = [...(cell.querySelectorAll?.("button") || [])];
+		return buttons.reduce((text, button) => text.replace(button.textContent, ""), cell.textContent || "").trim();
+	}
 	return cell.textContent.trim();
 }
 
