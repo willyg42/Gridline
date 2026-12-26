@@ -497,6 +497,8 @@ async function add(event) {
 		await refresh();
 		const emailed = saved.emailTo?.length ? ` Each one is emailed to ${saved.emailTo.join(", ")}${saved.onlyWithRows ? " when it has rows" : ""}.` : "";
 		setStatus(`Scheduled ${saved.name}. Files are written to ${folder} while Gridline is running.${emailed}`);
+		// The next schedule gets a name of its own, not this one's again.
+		elements.scheduleName.value = freeName(suggestedName(), schedules.map((schedule) => schedule.name));
 		if (elements.scheduleEmailTo) elements.scheduleEmailTo.value = "";
 		if (elements.scheduleOnlyWithRows) elements.scheduleOnlyWithRows.checked = false;
 	} catch (error) {

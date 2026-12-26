@@ -453,6 +453,10 @@ tags.
 - Removing the last field from a pivot zone moves the keyboard to that field's **Row** or **Column** button in the field list, to put it back, instead of an unnamed empty box. Removing a pivot filter moves it to the next filter, or to **Add filter**.
 - **Run now** keeps the keyboard on its button while the file is written (*Running now*), instead of sending it to the row's **Email…** button.
 - A pivot value saved without a function no longer stops the pivot settings from drawing; it is shown as *Value of …* to be fixed or removed.
+- The chart settings' *Categories* and *Series* boxes swap when **Switch rows/columns** is ticked, so they name what the chart draws along its axis.
+- A scheduled export that skipped its email because the file had no rows, as the schedule asks, is no longer shown as a problem.
+- After **Schedule**, the name box offers a new name (*Pivot (2)*), so a second schedule is not saved under the first one's name.
+- An Excel file's chart keeps **Plot them on a secondary axis**: values drawn as lines (a WoW % over revenue) are measured on a second axis at the right, in percent, instead of lying flat at $0 on the money axis. Provenance says so.
 - Restricting a column that a saved scheduled export still sends now says so, with **Take it out**, which removes it and the columns built from it from those schedules' views. A schedule's pivot that uses it is named. Before, the next run still wrote the column.
 - After a whole-column total over a search or filters, the Matching rows tile shows the count it found (*from a whole-column total*) instead of *Not counted*.
 - The File and Views menus open above the Pivot panel and the other side panels, instead of half under them.

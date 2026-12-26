@@ -362,8 +362,9 @@ func (sink *xlsxSink) chartXML() string {
 		if chart.Grouped || chart.Switched {
 			break
 		}
-		// A line chart's other values are lines like its own.
-		if series.Line && chart.Type != "line" {
+		// A line chart's other values are lines like its own, unless they are
+		// measured on the right, in a line chart of their own.
+		if series.Line && (chart.Type != "line" || chart.Secondary) {
 			lines = true
 			continue
 		}
@@ -387,14 +388,25 @@ func (sink *xlsxSink) chartXML() string {
 		}
 	case chart.Type == "line":
 		out.WriteString(`<c:marker val="1"/><c:axId val="1"/><c:axId val="2"/></c:lineChart>`)
+		if chart.Secondary {
+			sink.writeSecondaryLines(&out, rows)
+		}
 	default:
 		out.WriteString(`<c:gapWidth val="150"/>`)
 		if chart.Type == "stacked_bar" {
 			out.WriteString(`<c:overlap val="100"/>`)
 		}
 		out.WriteString(`<c:axId val="1"/><c:axId val="2"/></c:barChart>`)
-		// Lines over the bars (a combo chart) and the target, on the same axes.
-		if lines {
+		// Lines over the bars (a combo chart) and the target, on the same axes,
+		// or the lines on the right-hand axis and the target on the bars'.
+		if lines && chart.Secondary {
+			sink.writeSecondaryLines(&out, rows)
+			if chart.Target != nil {
+				out.WriteString(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>`)
+				sink.writeTarget(&out)
+				out.WriteString(`<c:marker val="1"/><c:axId val="1"/><c:axId val="2"/></c:lineChart>`)
+			}
+		} else if lines {
 			out.WriteString(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>`)
 			for index, series := range chart.Series {
 				if series.Line {
@@ -412,6 +424,11 @@ func (sink *xlsxSink) chartXML() string {
 		}
 		out.WriteString(`<c:catAx><c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="` + categoryAt + `"/>` + axisTitleXML(chart.XTitle) + `<c:numFmt formatCode="General" sourceLinked="1"/><c:tickLblPos val="nextTo"/><c:crossAx val="2"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`)
 		out.WriteString(`<c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="` + valueAt + `"/><c:majorGridlines/>` + axisTitleXML(chart.YTitle) + sink.valueAxisFormat() + `<c:tickLblPos val="nextTo"/><c:crossAx val="1"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>`)
+		if chart.Secondary {
+			// A hidden category axis for the lines, and their value axis at the right.
+			out.WriteString(`<c:catAx><c:axId val="3"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="1"/><c:axPos val="b"/><c:tickLblPos val="nextTo"/><c:crossAx val="4"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`)
+			out.WriteString(`<c:valAx><c:axId val="4"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="r"/>` + sink.secondaryAxisFormat() + `<c:tickLblPos val="nextTo"/><c:crossAx val="3"/><c:crosses val="max"/><c:crossBetween val="between"/></c:valAx>`)
+		}
 	}
 	out.WriteString(`</c:plotArea>`)
 	if pie || len(chart.Series) > 1 || len(sink.chartRows.blocks) > 1 || chart.Target != nil || (chart.Switched && len(sink.chartRows.labels) > 1) {
@@ -419,6 +436,34 @@ func (sink *xlsxSink) chartXML() string {
 	}
 	out.WriteString(`<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`)
 	return out.String()
+}
+
+// writeSecondaryLines writes the series drawn as lines in a line chart of
+// their own, measured on the right-hand axis (axes 3 and 4).
+func (sink *xlsxSink) writeSecondaryLines(out *strings.Builder, rows xlsxChartRows) {
+	out.WriteString(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>`)
+	for index, series := range sink.chart.Series {
+		if series.Line {
+			sink.writeSeries(out, index, series, true, rows, index)
+		}
+	}
+	out.WriteString(`<c:marker val="1"/><c:axId val="3"/><c:axId val="4"/></c:lineChart>`)
+}
+
+// secondaryAxisFormat is the right-hand axis's number format: a percentage
+// as one (5%), else as the cells are.
+func (sink *xlsxSink) secondaryAxisFormat() string {
+	for _, series := range sink.chart.Series {
+		if !series.Line {
+			continue
+		}
+		column := sink.columns[series.Column]
+		if column.Type == "percent" || strings.Contains(column.Format, "%") {
+			return `<c:numFmt formatCode="0%" sourceLinked="0"/>`
+		}
+		break
+	}
+	return `<c:numFmt formatCode="General" sourceLinked="1"/>`
 }
 
 // writeSwitchedSeries writes row `at` as a series: named for its label, its

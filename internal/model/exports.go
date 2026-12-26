@@ -158,6 +158,9 @@ type ExportChart struct {
 	Area bool
 	// XTitle and YTitle title the category and value axes.
 	XTitle, YTitle string
+	// Secondary measures the series drawn as lines (Line) on a value axis of
+	// their own at the right, as a percentage over money is on screen.
+	Secondary bool
 	// Switched draws a series for each row, over Series' names along the
 	// axis: rows and columns switched, as on screen.
 	Switched bool

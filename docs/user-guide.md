@@ -1100,7 +1100,8 @@ them as** Lines makes a combo chart: the first value as bars, the others as
 lines over them. All values share one axis, in the first value's format,
 unless **Plot them on a secondary axis** is ticked (bar and line charts): the
 extra values then get a scale of their own at the right, in their own format,
-and the legend marks them "(right axis)". The legend keeps to two lines
+and the legend marks them "(right axis)"; an Excel file's chart draws those
+lines on a second axis at the right too. The legend keeps to two lines
 across the top of the card; entries that do not fit are counted in a last
 "+N more" entry, which names them when you point at it. A name such as
 *Sum of Net sales (Moving average)* is shown whole; a longer one is cut short
