@@ -451,6 +451,7 @@ tags.
 
 ### Fixed
 
+- The new-sheet column picker names a column restricted on another sheet (*7 of 7 selected · Net sales is restricted on another sheet, so not offered*), so it does not seem to be missing.
 - A scheduled pivot's email counts its total lines apart (*Written: 86 rows and a total line*), so the number matches the rows the pivot shows.
 - In a pivot, **Home** and **End** go to the first and last cell of the row, and **Ctrl+Home** and **Ctrl+End** to the pivot's first and last cell (with **Shift** to select), instead of leaving the selection where it was.
 - The **No rows match** card goes while a new search or filter is read, instead of naming the previous search until the new rows arrive.
