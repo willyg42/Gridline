@@ -26,6 +26,10 @@ type pivotExport struct {
 	truncated  bool
 	done       bool
 	queryIDs   <-chan string
+	// counted says each line also carries how many rows a Top N or value
+	// filter left out; others is that count, once a line is read.
+	counted bool
+	others  *int64
 }
 
 func (provider *Provider) OpenPivotExport(parent context.Context, spec model.PivotSpec, limit int64) (model.ExportStream, error) {
@@ -61,7 +65,7 @@ func (provider *Provider) OpenPivotExport(parent context.Context, spec model.Piv
 	for _, column := range plan.MeasureColumns {
 		columns = append(columns, model.ExportColumn{Header: column.Label, Type: column.Type})
 	}
-	return &pivotExport{rows: rows, cancel: cancel, columns: columns, dimensions: plan.DimensionColumns, measures: len(plan.MeasureColumns), limit: limit, queryIDs: queryIDs}, nil
+	return &pivotExport{rows: rows, cancel: cancel, columns: columns, dimensions: plan.DimensionColumns, measures: len(plan.MeasureColumns), limit: limit, queryIDs: queryIDs, counted: plan.OtherGroups}, nil
 }
 
 func (export *pivotExport) Columns() []model.ExportColumn { return export.columns }
@@ -83,10 +87,20 @@ func (export *pivotExport) Next() ([]any, bool, error) {
 		export.truncated, export.done = true, true
 		return nil, false, nil
 	}
-	// Each row is the dimensions, the measures and the grouping id, which is dropped.
-	values, err := scanRowValues(export.rows, len(export.columns)+1)
+	// Each row is the dimensions, the measures, the count of rows a rule left
+	// out (when it is read) and the grouping id, which is dropped.
+	extra := 1
+	if export.counted {
+		extra = 2
+	}
+	values, err := scanRowValues(export.rows, len(export.columns)+extra)
 	if err != nil {
 		return nil, false, err
+	}
+	if export.counted && export.others == nil {
+		if count, err := pivotGroupingID(values[len(export.columns)]); err == nil && count >= 0 {
+			export.others = &count
+		}
 	}
 	row := make([]any, len(export.columns))
 	for index := range export.columns {
@@ -101,6 +115,15 @@ func (export *pivotExport) Next() ([]any, bool, error) {
 }
 
 func (export *pivotExport) Truncated() bool { return export.truncated }
+
+// OtherGroups is how many rows the pivot's Top N or value filter left out,
+// when the query counted them (a rule with no parent field).
+func (export *pivotExport) OtherGroups() (int64, bool) {
+	if export.others == nil {
+		return 0, false
+	}
+	return *export.others, true
+}
 
 func (export *pivotExport) QueryID() string { return receivedQueryID(export.queryIDs) }
 

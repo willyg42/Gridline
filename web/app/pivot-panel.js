@@ -3,7 +3,7 @@
 // and the grid that shows the result is in pivot-grid.js; this file reads and
 // writes the live state and the DOM.
 import { setLiveText } from "./live-text.js";
-import { keepLargestRows, pivotPendingText } from "./pivot-grid.js";
+import { keepLargestRows, leaveOutPartialPeriods, pivotPendingText } from "./pivot-grid.js";
 import { api, measureIdentity, measureKeysFor, resolveMeasures } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
@@ -1481,5 +1481,6 @@ export function registerPivotEvents() {
 	elements.clearPivot.addEventListener("click", clearPivot);
 	elements.exitPivot.addEventListener("click", clearPivot);
 	elements.pivotLargest?.addEventListener("click", keepLargestRows);
+	elements.pivotWholeOffer?.addEventListener("click", leaveOutPartialPeriods);
 	elements.pivotStaleButton?.addEventListener("click", () => loadPivot());
 }

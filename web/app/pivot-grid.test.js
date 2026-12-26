@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { cutShortSortNote, flatRowOrder, largestOffer, pivotPendingText, pivotRuleKey, sortByColumnValue, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { cutShortSortNote, flatRowOrder, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -168,6 +168,23 @@ test("sorting a cut-off pivot by its labels says only the rows shown were sorted
 	assert.match(note.text, /^Sorted the rows shown\. The pivot is cut off/);
 	assert.equal(note.action, "Show the 100 largest", "and offers the largest rows");
 	assert.equal(cutShortSortNote({ ...pivot, columns: ["b"] }, { leaf: { rows: [], truncated: true } }, columns).action, undefined, "no offer with column fields");
+});
+
+// first-time (round 25): a month's % change against a partial first month
+// (+645%) was marked only by italics. Such changes carry a * the banner
+// explains, with Leave out partial periods offered beside it.
+test("the banner explains the * on a change worked out from a partial period, and leaves partial periods out", () => {
+	assert.equal(partialComparisonNote({ rows: ["d@month"] }, 2), " · * worked out from a partial period, not like for like");
+	assert.equal(partialComparisonNote({ rows: ["d@month"] }, 0), "", "nothing marked, no note");
+	assert.equal(partialComparisonNote({ rows: ["d@month"], wholePeriods: true }, 1), "", "partial periods already left out");
+	const calls = setUp(undefined);
+	state.pivotDraft = { rows: ["a"], columns: ["b"], measures: [] };
+	leaveOutPartialPeriods();
+	assert.equal(state.pivot.wholePeriods, true);
+	assert.equal(state.pivotDraft.wholePeriods, true, "the panel's box says so too");
+	assert.equal(state.pivotResult, null);
+	assert.ok(calls.some(([name]) => name === "loadPivot"), "the pivot runs again");
+	state.pivotDraft = null;
 });
 
 // scale (round 25): changing the data sheet emptied the pivot until the new one

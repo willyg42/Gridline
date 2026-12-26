@@ -105,6 +105,17 @@ type SliceExportStream struct {
 	// DataRows is how many innermost lines were written: the data, without
 	// the subtotal, Other and total lines.
 	DataRows int64
+	// Others is, for a pivot's cells under a Top N or value filter ranked in
+	// the warehouse, how many rows it left out, when that was counted.
+	Others *int64
+}
+
+// OtherCounter is an export stream of a pivot's cells that knows how many
+// rows a Top N or value filter left out, for the Other row's name ("Other
+// (9,290 items)"). ok is false when it was not counted. Valid once Next has
+// returned ok=false.
+type OtherCounter interface {
+	OtherGroups() (count int64, ok bool)
 }
 
 // MaximumKeptRows is how many kept rows a message lists.
@@ -193,5 +204,11 @@ func (stream *SliceExportStream) Next() ([]any, bool, error) {
 	return stream.Rows[stream.position-1], true, nil
 }
 func (stream *SliceExportStream) Truncated() bool { return stream.Cut }
+func (stream *SliceExportStream) OtherGroups() (int64, bool) {
+	if stream.Others == nil {
+		return 0, false
+	}
+	return *stream.Others, true
+}
 func (stream *SliceExportStream) QueryID() string { return stream.QueryText }
 func (stream *SliceExportStream) Close() error    { return nil }

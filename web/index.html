@@ -426,6 +426,7 @@
 		  <span id="pivotBannerText"></span>
 		  <button type="button" id="pivotStaleButton" hidden title="Build the pivot again over the rows as they are now">Update</button>
 		  <button type="button" id="pivotLargestButton" hidden>Show the 100 largest</button>
+		  <button type="button" id="pivotWholeOfferButton" hidden title="Show only the weeks, months, quarters or years the data covers in full, so no change is worked out from a partial one">Leave out partial periods</button>
 		  <button type="button" id="exitPivotButton" title="Turn this worksheet back into a plain data view">Remove pivot</button>
 		</div>
 
@@ -540,7 +541,7 @@
 		<label>Summarize with<select id="pivotValueFunction"></select></label>
 		<label>Of<select id="pivotValueColumn"></select></label>
 		<label id="pivotValueDenominatorLabel" hidden>Divided by<select id="pivotValueDenominator" title="A ratio divides the sum of the first field by the sum of this one in every cell and total, so it is never an average of row-level ratios."></select></label>
-		<label id="pivotValueTimeRuleLabel" hidden>Over dates<select id="pivotValueTimeRule" title="For a balance, such as inventory or an account balance, that must not be added up across dates. Other fields are still added up."></select></label>
+		<label id="pivotValueTimeRuleLabel" hidden>Across dates<select id="pivotValueTimeRule" title="When a cell covers several dates, such as a month: sum them, as for sales, or take one date, as for inventory or an account balance that must not be added up. Other fields are still added up."></select></label>
 		<label id="pivotValueTimeColumnLabel" hidden>Date field<select id="pivotValueTimeColumn"></select></label>
 		<label>Only rows where<select id="pivotValueWhenColumn" title="Limit this value to the rows that meet a condition, for example Status equals Actual."></select></label>
 		<div id="pivotValueWhenFields" class="value-when" hidden>
@@ -643,7 +644,8 @@
 		  <legend>Also plot</legend>
 		  <div class="chart-also-list" id="chartAlsoList"></div>
 		  <label id="chartAlsoAsLabel">Draw them as<select id="chartAlsoAs"><option value="same">Bars</option><option value="line">Lines (combo chart)</option></select></label>
-		  <label id="chartSecondaryAxisLabel"><input id="chartSecondaryAxis" type="checkbox"> Plot them on a secondary axis (a scale of their own, at the right)</label>
+		  <label id="chartSecondaryAxisLabel"><input id="chartSecondaryAxis" type="checkbox" aria-describedby="chartSecondaryHint"> Plot them on a secondary axis (a scale of their own, at the right)</label>
+		  <p class="chart-dialog-hint" id="chartSecondaryHint" hidden>Percentages beside amounts look flat on one scale. Tick this to measure them at the right.</p>
 		</fieldset>
 		<div class="chart-field-summary"><span>Categories</span><strong id="chartCategories">Pivot rows</strong><span>Series</span><strong id="chartSeries">Pivot columns</strong></div>
 		<div class="chart-options">

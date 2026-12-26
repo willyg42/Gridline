@@ -105,7 +105,7 @@ func (app application) openPivotExport(ctx context.Context, provider any, spec m
 		}
 		rows = append(rows, row)
 	}
-	return &model.SliceExportStream{Header: header, Rows: rows, Cut: leaf.Truncated, QueryText: leaf.QueryID}, nil
+	return &model.SliceExportStream{Header: header, Rows: rows, Cut: leaf.Truncated, QueryText: leaf.QueryID, Others: result.OtherGroups}, nil
 }
 
 var (
@@ -222,7 +222,21 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 			return nil, nil, err
 		}
 	}
-	return withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(spec), flagsOf(ticket, append(append([]string(nil), spec.Rows...), spec.Columns...))), notes, nil
+	return otherCounting{withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(spec), flagsOf(ticket, append(append([]string(nil), spec.Rows...), spec.Columns...))), stream}, notes, nil
+}
+
+// otherCounting keeps, through the streams that rename and add value
+// columns, the count of rows the warehouse's Top N or value filter left out.
+type otherCounting struct {
+	model.ExportStream
+	cells model.ExportStream
+}
+
+func (stream otherCounting) OtherGroups() (int64, bool) {
+	if counter, ok := stream.cells.(model.OtherCounter); ok {
+		return counter.OtherGroups()
+	}
+	return 0, false
 }
 
 // dataSpan is the days the data covers, field by field: its first to its

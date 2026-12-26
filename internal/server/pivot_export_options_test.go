@@ -381,3 +381,29 @@ func TestACSVPivotWritesItsShares(t *testing.T) {
 		t.Errorf("the regions' shares add up to %v", all)
 	}
 }
+
+// first-time (round 25): an Excel file of a Top 5 restaurants pivot named its
+// Other row "Other"; the pivot shows how many restaurants it holds.
+func TestAnExcelPivotNamesItsOtherRowWithTheRestaurantsLeftOut(t *testing.T) {
+	app := identityApp()
+	spec := model.PivotSpec{Source: demoSource, Rows: []string{"restaurant"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "net_sales"}}, Limit: 500, RowRule: &model.PivotRowRule{MeasureIndex: 0, Direction: "desc", Limit: 5}}
+	if err := model.ValidatePivotSpec(&spec); err != nil {
+		t.Fatal(err)
+	}
+	ticket := model.ExportTicket{Pivot: &spec, RowLimit: 1000}
+	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0}}
+	ticket.PivotOptions.Layout.Order = &model.PivotExportOrder{Value: 0, Direction: "desc"}
+	ticket.PivotOptions.Layout.Other = true
+	shown, err := app.pivotFromAggregates(context.Background(), spec)
+	if err != nil || shown.OtherGroups == nil || *shown.OtherGroups < 1 {
+		t.Fatalf("the pivot counts the restaurants left out: %v %v", shown.OtherGroups, err)
+	}
+	stream, _, err := app.openExportStream(context.Background(), demo.Provider{}, ticket, "xlsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := drain(t, stream)
+	if len(rows) != 7 || rows[5][0] != otherName(int(*shown.OtherGroups)) {
+		t.Fatalf("five restaurants, Other (%d items), then the total: %v", *shown.OtherGroups, rows)
+	}
+}

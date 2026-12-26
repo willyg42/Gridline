@@ -1019,6 +1019,38 @@ func TestATopNFileAddsUpTheRestAsOther(t *testing.T) {
 	}
 }
 
+// first-time (round 25): a file of a pivot whose Top N Snowflake ranks named
+// its Other row "Other", where the pivot shows "Other (9,290 items)".
+func TestAFileNamesTheOtherRowWithTheRowsTheWarehouseLeftOut(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Restaurant", Type: "text"}, {Header: "Sum of Net sales", Type: "currency"}}
+	left := int64(9290)
+	leaf := &pivotLines{columns: columns, lines: [][]any{{"R1", "103.30"}, {"R2", "99.20"}}, others: &left}
+	grand := &pivotLines{columns: columns[1:], lines: [][]any{{"1000.00"}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"restaurant"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "net_sales"}}, RowRule: &model.PivotRowRule{MeasureIndex: 0, Direction: "desc", Limit: 2}}}
+	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0}}
+	ticket.PivotOptions.Layout.Order = &model.PivotExportOrder{Value: 0, Direction: "desc"}
+	ticket.PivotOptions.Layout.Other = true
+	levels := func(depth int, _ bool) *pivotLines {
+		if depth == 1 {
+			return leaf
+		}
+		return grand
+	}
+	laid := buildLayout(ticket, leaf, levels, 1)
+	if len(laid.Rows) != 4 || laid.Rows[2][0] != "Other (9,290 items)" || laid.Rows[2][1] != 797.5 {
+		t.Fatalf("the top 2, Other with its count and the rest, then the total: %v", laid.Rows)
+	}
+	none := int64(0)
+	leaf.others = &none
+	if laid := buildLayout(ticket, leaf, levels, 1); len(laid.Rows) != 3 {
+		t.Errorf("a rule that left nothing out writes no Other (0 items): %v", laid.Rows)
+	}
+	leaf.others = nil
+	if laid := buildLayout(ticket, leaf, levels, 1); laid.Rows[2][0] != "Other" {
+		t.Errorf("uncounted, the row is Other: %v", laid.Rows)
+	}
+}
+
 // marketing (round 24): a Top N chart could not leave out Other. A chart
 // that leaves it out on screen skips the Other line in the file's chart too.
 func TestAFileChartLeavesOutOtherAsOnScreen(t *testing.T) {

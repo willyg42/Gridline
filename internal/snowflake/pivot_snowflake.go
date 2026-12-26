@@ -250,8 +250,9 @@ ORDER BY %s`, strings.Join(innerProjection, ", "), fromSQL, whereSearch, whereFi
 		}
 		// With no parent field the ranked items are one group: those it leaves
 		// out are what an Other row stands for, counted from the groups already
-		// read, with no second pass over the table. An export reads only cells.
-		otherGroups = len(parentRef) == 0 && !leafOnly
+		// read, with no second pass over the table. An export counts them too,
+		// so a file's Other row is named as the pivot's is.
+		otherGroups = len(parentRef) == 0
 		if otherGroups {
 			prefixedProjection = append(prefixedProjection, fmt.Sprintf("(SELECT COUNT(*) FROM pivot_groups WHERE %s = %d) - (SELECT COUNT(*) FROM eligible_rows) AS %s", groupingAlias, rankMask, quoteSnowflakeIdentifier("__other_groups")))
 		}

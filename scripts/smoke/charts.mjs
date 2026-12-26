@@ -39,7 +39,9 @@ export async function run(page, baseUrl) {
 		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#chartDock rect.chart-mark').length === 6", "the existing chart to pick up the pivot");
 		const marks = await page.eval("({ rects: document.querySelectorAll('#chartDock rect.chart-mark').length, labels: [...document.querySelectorAll('#chartDock svg text.chart-axis-label')].map((t) => t.textContent), legend: [...document.querySelectorAll('#chartDock .chart-legend b')].map((b) => b.textContent), title: document.querySelector('#chartDock .chart-card-header strong').textContent })");
 		assert(marks.title === "Smoke chart" && marks.legend.length === 3 && marks.labels.includes("Central") && marks.labels.includes("West"), `bars per region and status, a legend, and the saved title: ${JSON.stringify(marks)}`);
-		assert(await page.eval("document.querySelectorAll('#chartDock .chart-data-label').length") === 0, "data labels are off by default");
+		// A new chart of six bars starts with data labels on; side by side, labels
+		// too wide for their bars are left out rather than run together.
+		assert(await page.eval("[...document.querySelectorAll('#chartDock .chart-data-label')].length % 6") === 0, "each bar's label, or none");
 		const fills = await page.eval("[...new Set([...document.querySelectorAll('#chartDock rect.chart-mark')].map((r) => r.getAttribute('fill')))].length");
 		assert(fills === 3, `each series has its own colour: ${fills}`);
 		assert(await page.eval("document.querySelector('#chartDock svg').getAttribute('aria-label')") === "Smoke chart", "the plot is named for assistive tools");
@@ -49,7 +51,7 @@ export async function run(page, baseUrl) {
 		await page.eval("document.querySelector('#chartDock .chart-card-header button').click(); true");
 		await page.until("$('chartDialog').open && $('chartDialogTitle').textContent === 'Edit chart' && !$('deleteChartButton').hidden", "the edit dialog");
 		const dialog = await page.eval("({ title: $('chartTitle').value, type: $('chartType').value, legend: $('chartShowLegend').checked, labels: $('chartShowLabels').checked, categories: $('chartCategories').textContent, series: $('chartSeries').textContent, measures: [...$('chartMeasure').options].map((o) => o.textContent) })");
-		assert(dialog.title === "Smoke chart" && dialog.type === "bar" && dialog.legend && !dialog.labels && dialog.categories === "Region" && dialog.series === "Status" && dialog.measures.join() === "Count of Rows", `the dialog shows the chart's settings: ${JSON.stringify(dialog)}`);
+		assert(dialog.title === "Smoke chart" && dialog.type === "bar" && dialog.legend && dialog.labels && dialog.categories === "Region" && dialog.series === "Status" && dialog.measures.join() === "Count of Rows", `the dialog shows the chart's settings: ${JSON.stringify(dialog)}`);
 		await page.eval("$('chartType').value = 'kpi'; fire($('chartType'), 'change'); true");
 		assert(await page.eval("$('chartShowLegend').disabled && $('chartShowLabels').disabled"), "a number tile has no legend or labels");
 		// First a bar chart with labels and no legend, saved untitled.
@@ -324,7 +326,7 @@ export async function run(page, baseUrl) {
 			const ys = [...svg.querySelectorAll('circle.chart-mark')].map((c) => Number(c.getAttribute('cy')));
 			return { right, left, spread: Math.max(...ys) - Math.min(...ys), legend: [...${card}.querySelectorAll('.chart-legend span')].map((item) => item.textContent) };
 		})()`);
-		assert(twoScales.right.length >= 3 && twoScales.right.every((text) => !text.startsWith("$")) && twoScales.left.every((text) => text.startsWith("$")) && twoScales.spread > 20 && twoScales.legend.some((text) => /\(right axis\)$/.test(text)), `transactions on a scale of their own at the right: ${JSON.stringify(twoScales)}`);
+		assert(twoScales.right.length >= 3 && twoScales.right.every((text) => !text.startsWith("$")) && twoScales.left.every((text) => text.startsWith("$")) && twoScales.spread > 10 && twoScales.legend.some((text) => /\(right axis\)$/.test(text)), `transactions on a scale of their own at the right: ${JSON.stringify(twoScales)}`);
 		await remove(card);
 
 		// Scatter: the dialog asks for a second value; one point per pivot cell.

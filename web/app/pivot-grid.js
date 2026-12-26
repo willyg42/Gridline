@@ -130,6 +130,26 @@ export function keepLargestRows() {
 	actions.loadPivot();
 }
 
+// partialComparisonNote is the banner's note when shown changes compare a
+// partial period (a month with only some of its days) with a whole one: the
+// cells are marked * and the note says what the mark means. With partial
+// periods already left out, or nothing marked, there is none.
+export function partialComparisonNote(pivot, marked) {
+	if (!marked || pivot?.wholePeriods) return "";
+	return " · * worked out from a partial period, not like for like";
+}
+
+// leaveOutPartialPeriods takes the banner's offer: the pivot shows only the
+// periods the data covers in full, as the panel's Leave out partial periods does.
+export function leaveOutPartialPeriods() {
+	if (!state.pivot || state.pivot.wholePeriods) return;
+	state.pivot = { ...state.pivot, wholePeriods: true };
+	if (state.pivotDraft) state.pivotDraft.wholePeriods = true;
+	actions.persistWorkbook();
+	state.pivotResult = null;
+	actions.loadPivot();
+}
+
 // cutShortSortNote says, when a pivot cut off at its limit is put in label
 // order, that only the groups shown were sorted, and offers the largest rows
 // instead where it can: the groups past the cut are not in the order at all.
@@ -1001,6 +1021,12 @@ function finishPivotGrid(fragment, header, bodyRows, matrix) {
 	elements.pivotBannerText.textContent = pivotBannerText({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length, filtered: state.pivotResult.filtered ?? Boolean(state.search || state.filters?.length || state.pivot.filters?.length) }, state.availableColumns, (value) => number.format(value));
 	const followed = followedWorksheetName();
 	if (followed) elements.pivotBannerText.textContent += ` · ${followNote(followed)}`;
+	// Changes worked out from a partial period are marked *; the banner says
+	// what the mark means and offers to leave partial periods out.
+	const marked = elements.body.querySelectorAll("td.pivot-partial-drawn, td.pivot-partial-change").length;
+	const partialNote = partialComparisonNote(state.pivot, marked);
+	elements.pivotBannerText.textContent += partialNote;
+	if (elements.pivotWholeOffer) elements.pivotWholeOffer.hidden = !partialNote;
 	elements.pivotBannerText.textContent += pendingChangesNote();
 	const stale = staleText(state.pivotStale, state.pivotStatus);
 	if (stale) elements.pivotBannerText.textContent = `${stale} ${elements.pivotBannerText.textContent}`;

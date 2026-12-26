@@ -39,6 +39,9 @@ type totalCell struct{ value any }
 type pivotLines struct {
 	columns []model.ExportColumn
 	lines   [][]any
+	// others is how many rows the warehouse's Top N or value filter left
+	// out, when it counted them; nil otherwise.
+	others *int64
 }
 
 // openExportStream opens what a ticket exports, in the shape its format
@@ -531,6 +534,11 @@ func (app application) readLevel(ctx context.Context, provider any, ticket model
 	}
 	if stream.Truncated() {
 		return nil, nil, "", false, nil
+	}
+	if counter, ok := stream.(model.OtherCounter); ok {
+		if count, counted := counter.OtherGroups(); counted && count >= 0 {
+			read.others = &count
+		}
 	}
 	return read, notes, stream.QueryID(), true, nil
 }
@@ -1410,6 +1418,10 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	// otherItems is how many rows a Top N or value filter leaves out, for
 	// the Other row's name; -1 when none are left out this way.
 	otherItems := -1
+	// A rule the warehouse applied counted what it left out, as on screen.
+	if leaf.others != nil && rule != nil {
+		otherItems = int(*leaf.others)
+	}
 	if orderBy.Keeps() && rowCount > 0 {
 		before := leafCount(root, rowCount)
 		// A Top N or value filter on a value as written keeps only some rows,
