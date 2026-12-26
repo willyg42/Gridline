@@ -806,7 +806,11 @@ starts it again.
   across the columns, subtotal rows and the grand total row show them too, from
   their own totals; with the periods down the rows, subtotals and totals are not
   shown for these. Along days or weeks, last year is 52 weeks back, so a week
-  is compared with the same week and a day with the same weekday; a week
+  is compared with the same week and a day with the same weekday; dates that
+  are not every day (the first of each month, grouped by day) are compared
+  with the same date a year before. Until a date field grouped by day, week,
+  month, quarter or year is last in Rows or Columns, the value's settings say
+  so under **Show values as**; a week
   belongs to the year it starts in, and a 4- or 13-week moving average reads
   four or thirteen weeks.
 - **Selecting and copying.** Pivot cells are picked like a sheet's: click a
@@ -1314,7 +1318,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   values** line numbers every value it reads, the compared table's too
   (*2. sum of Target sales from SALES_TARGETS*), and the **Value columns**
   line names each written value by them (*Attainment: sum of Net sales as % of
-  sum of Target sales from SALES_TARGETS*). **Sorted by** says the rows' order
+  sum of Target sales from SALES_TARGETS*, or *WoW: sum of Net sales as %
+  difference from the row before* for a week over week). **Sorted by** says the rows' order
   (*Attainment under Dec 2025, largest first, within each group*, or *Region,
   A to Z*), and an Excel file's **Flags** line says what its F/U columns mean:
   the direction, the on-plan band, and where they are left blank. A pack times

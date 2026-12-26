@@ -451,6 +451,8 @@ tags.
 ### Fixed
 
 - **Ctrl+End** before the rows are counted offers **Count rows** (or **Count matching rows** under a search or filters) beside its hint, so the next **Ctrl+End** reaches the last row.
+- **% difference from the same period last year** on monthly dates grouped by day compares 1 Oct 2026 with 1 Oct 2025, instead of showing – everywhere. A time comparison with no grouped date field last in Rows or Columns says so under **Show values as**.
+- An Excel file's Provenance describes a week-over-week value as *% difference from the row before*, and its F/U as against the period before, instead of as the value itself; the **Pivot values** line says *(headed Revenue)* for a value's heading.
 - **Esc** in an empty **Search rows** box goes back to the grid (with text in it, the first **Esc** clears it).
 - In the formula bar, one **Esc** closes the function help and leaves the edit; it takes two only when a list of suggestions is open.
 - Removing the last field from a pivot zone moves the keyboard to that field's **Row** or **Column** button in the field list, to put it back, instead of an unnamed empty box. Removing a pivot filter moves it to the next filter, or to **Add filter**.
