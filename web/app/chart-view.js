@@ -175,7 +175,8 @@ function shownText(data) {
 	const categories = data.latestCategories ? `latest ${data.categories.length} periods` : `first ${data.categories.length} categories`;
 	const rest = " · narrow the pivot to chart the rest";
 	if (!data.truncatedSeries) return `Showing ${categories}${rest}`;
-	if (data.latestSeries && !data.truncatedCategories) return `Showing the latest ${data.series.length} periods${rest}`;
+	// Periods as series stop at a few; along the axis every one is drawn.
+	if (data.latestSeries && !data.truncatedCategories) return `Showing the latest ${data.series.length} periods · Switch rows/columns to draw them all along the axis`;
 	const series = data.latestSeries ? `the latest ${data.series.length} periods as series` : `${data.series.length} series`;
 	return `Showing ${categories} and ${series}${rest}`;
 }

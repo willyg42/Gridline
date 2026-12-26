@@ -449,6 +449,7 @@ tags.
 
 ### Fixed
 
+- A new chart of a pivot with dates across its columns (Region by Month) draws the dates along the axis, rows and columns switched, so every month shows. Before, it showed only the latest 8 as series. An older chart that still cuts them says to switch rows and columns.
 - With automatic updates off (a very large table), a pivot sheet no longer rebuilds by itself after a search or filter change on its data sheet. It says the rows changed and waits for **Update**.
 - A chart's horizontal axis title no longer overlaps its footnote (partial periods, rows not shown) on the small card.
 - A cell note's mark is in the cell's upper-right corner, as in other spreadsheets. Formula and typed-value marks moved to the lower-left.

@@ -48,4 +48,7 @@ test("a new chart starts as the kind its pivot suggests", () => {
 	assert.equal(suggestedChart(pivot(["region"], { measures }), columns).type, "bar", "two values start as bars, not a scatter");
 	assert.equal(suggestedChart(pivot(["region"], { measures, columns: ["day"] }), columns).type, "bar");
 	assert.equal(suggestedChart(pivot([]), columns).type, "bar");
+	// Months across the columns go along the axis: a line per region over every month.
+	assert.deepEqual(suggestedChart(pivot(["region"], { columns: ["day@month"] }), columns), { type: "line", sort: "pivot", switched: true });
+	assert.equal(suggestedChart(pivot(["region"], { columns: ["region"] }), columns).switched, undefined, "not for other columns");
 });
