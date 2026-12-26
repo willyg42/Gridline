@@ -459,6 +459,7 @@ tags.
 
 ### Fixed
 
+- Deleting a chart can be undone from the message that says so, which puts it back at its place, and focus moves to the next chart (or the Chart button) rather than to the page; a screen reader hears which chart was deleted.
 - A new pivot sheet shows its data sheet's row count and read time, rather than "Counting…" that never finished and "Not queried yet"; a pivot that queries Snowflake updates the refresh time, data freshness and query ID.
 - The status bar's sum, average, minimum and maximum of a calculated column are rounded as its cells are (*Sum 2.33*, not *2.333308*).
 - File › Pin every table to now on demo data says demo data has no history to pin, instead of asking to choose a table that is already open.

@@ -547,24 +547,50 @@ function saveChart(event) {
 	announce(`${existing ? "Chart saved" : "Chart added"}: ${chartTitleText(chart, plottedLabels(state.pivot?.measures?.[chart.config?.measureIndex || 0], chart.config), (state.pivot?.rows || []).map(columnLabel)) || chart.title || "chart"}`);
 }
 
-// removeChart deletes a chart from the open worksheet and redraws.
+// removeChart deletes a chart from the open worksheet and redraws. The toast
+// offers Undo, which puts it back where it was, and focus moves to the chart
+// beside it (or the Chart button), not to the page.
 function removeChart(chartId) {
 	const sheet = activeWorksheet();
 	const index = sheet?.objects?.findIndex((object) => object.type === "chart" && object.id === chartId) ?? -1;
 	if (index < 0) return false;
-	sheet.objects.splice(index, 1);
+	const name = elements.chartCards?.querySelector?.(`[data-chart-id="${CSS.escape(chartId)}"] .chart-card-header strong`)?.textContent || "";
+	const [removed] = sheet.objects.splice(index, 1);
 	state.selectedChartId = "";
 	actions.persistWorkbook();
 	renderCharts();
-	actions.showToast("Chart deleted");
+	focusAfterRemoval(index);
+	actions.showToast("Chart deleted", { label: "Undo", run: () => restoreChart(sheet, removed, index) });
+	announce(`Chart deleted${name ? `: ${name}` : ""}. Undo is in the message.`);
 	return true;
+}
+
+// restoreChart puts a deleted chart back on its worksheet, at its place.
+export function restoreChart(sheet, chart, index) {
+	if (!sheet || !chart || (sheet.objects || []).some((object) => object.id === chart.id)) return false;
+	sheet.objects = sheet.objects || [];
+	sheet.objects.splice(Math.min(index, sheet.objects.length), 0, chart);
+	actions.persistWorkbook();
+	if (activeWorksheet() === sheet) {
+		renderCharts();
+		elements.chartCards?.querySelector?.(`[data-chart-id="${CSS.escape(chart.id)}"] button`)?.focus();
+	}
+	announce("Chart restored");
+	return true;
+}
+
+function focusAfterRemoval(index) {
+	const cards = [...(elements.chartCards?.querySelectorAll?.(".chart-card") || [])];
+	const next = cards[Math.min(index, cards.length - 1)];
+	(next?.querySelector("button") || elements.chartButton)?.focus?.();
 }
 
 function deleteEditingChart() {
 	const editing = state.editingChartId;
 	state.editingChartId = "";
-	if (!removeChart(editing)) return;
+	// Closed first, so focus goes where the deletion puts it, not back to the dialog's opener.
 	elements.chartDialog.close();
+	removeChart(editing);
 }
 
 export function registerChartEvents() {
