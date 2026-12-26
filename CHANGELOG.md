@@ -447,6 +447,8 @@ tags.
 
 ### Fixed
 
+- In the dark theme the *Rows available* and *Full source table* labels on the row-count card are readable (about 6:1, from about 2:1), and chart axis labels meet 4.5:1 in both themes.
+- Toasts count one cell as *1 cell* (*1 cell copied*), not *1 cells*.
 - On the demo data, a pivot's Sum of a share column (*[Net sales] / WITHIN(SUM([Net sales]), [Region])*) adds up its tiny shares instead of rounding them to a whole number (0%, 0%, 100% by band, with totals of 100%, 200%, 300%).
 - Two pivot values with the same default name are numbered (*Sum of Net sales2*), on screen and in files.
 - A second schedule cannot take an existing schedule's name, so Schedule clicked twice makes one.
