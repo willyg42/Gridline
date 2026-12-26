@@ -329,6 +329,31 @@ export async function run(page, baseUrl) {
 		await page.eval("$('resetColumnsButton').click(); $('closeColumnsButton').click(); true");
 		await page.until("document.querySelector('#gridHead th[data-column-key=order_id]')", "the columns back");
 	});
+
+	// steward (round 24): a schedule made before a restriction kept sending the column.
+	await step("restricting a column offers to take it out of a schedule that still sends it", async () => {
+		await page.eval(`(async () => {
+			const { currentExportDefinition } = await import('/app/export.js');
+			const definition = await currentExportDefinition('csv');
+			const response = await fetch('/api/v1/export-schedules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Smoke restrict', every: 'day', at: '07:00', export: definition }) });
+			if (!response.ok) throw new Error(await response.text());
+			(await import('/app/restrict-column.js')).askToRestrict('status');
+			return true;
+		})()`);
+		await page.until("!$('restrictSchedules').hidden && $('restrictSchedulesLabel').textContent.includes('Smoke restrict') && $('restrictSchedulesCheck').checked", "the dialog names the schedule, with taking it out ticked");
+		await page.eval("$('confirmRestrictColumnButton').click(); true");
+		await page.until("$('toast').textContent.includes('out of Smoke restrict')", "a toast says it was taken out");
+		const left = await page.eval(`(async () => {
+			const list = (await (await fetch('/api/v1/export-schedules')).json()).schedules.filter((each) => each.name === 'Smoke restrict');
+			const sends = list.some((each) => each.request.columns.includes('status'));
+			for (const each of list) await fetch('/api/v1/export-schedules/' + each.id, { method: 'DELETE' });
+			const { askToRestrict } = await import('/app/restrict-column.js');
+			askToRestrict('status');
+			$('confirmRestrictColumnButton').click();
+			return sends;
+		})()`);
+		assert(!left, "the schedule no longer sends Status");
+	});
 }
 
 runFeature(import.meta.url, { name, run });
