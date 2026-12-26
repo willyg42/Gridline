@@ -246,6 +246,19 @@ test("clicking another value's Total header switches to it and keeps the limit a
 	assert.deepEqual(nextHeaderRule(rule, 2), { measureIndex: 2, direction: "desc", limit: 5, operator: "greater_than", value: 100 });
 });
 
+test("clicking the ranked value's header on a Top 10 turns the kept rows round, never into a Bottom 10", async () => {
+	const { shownOrder } = await import("./pivot-draft.js");
+	const top = { measureIndex: 0, direction: "desc", limit: 10, operator: "", value: 0 };
+	const once = nextHeaderRule(top, 0);
+	assert.deepEqual(once, { ...top, shownDirection: "asc" });
+	assert.equal(once.direction, "desc", "still the 10 largest");
+	assert.equal(shownOrder(once), "asc");
+	assert.deepEqual(nextHeaderRule(once, 0), top, "a second click puts them back largest first");
+	const { requestRowRule } = await import("./pivot-blend-model.js");
+	const measures = [{ function: "sum", column: "net_sales" }];
+	assert.deepEqual(requestRowRule({ measures, rowRule: once }, measures, (m) => `${m.function}:${m.column}`), top, "the query asks for the same rows");
+});
+
 test("a date column sits on the pivot once, whatever its bucket, and is labelled with it", async () => {
 	const { placeField, pivotRowHeading } = await import("./pivot-draft.js");
 	const placed = placeField({ rows: ["region", "business_date@month"], columns: [] }, "columns", "business_date@year");

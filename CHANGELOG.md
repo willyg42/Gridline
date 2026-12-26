@@ -459,6 +459,7 @@ tags.
 
 ### Fixed
 
+- Clicking the ranked value's heading on a Top 10 pivot (or Sort smallest to largest) puts the same 10 rows in the other order, at once, rather than asking for a Bottom 10 under a chart still titled Top 10; rows sorted by label no longer show a second arrow on the value.
 - The status bar's sum, average, minimum and maximum of a calculated column are rounded as its cells are (*Sum 2.33*, not *2.333308*).
 - File › Pin every table to now on demo data says demo data has no history to pin, instead of asking to choose a table that is already open.
 - At a large zoom the table's name and the dataset figures are cut short rather than printed over the buttons and each other, and sheet tabs keep their names on one line (the tabs scroll when there are more than fit).
