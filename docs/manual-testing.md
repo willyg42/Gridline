@@ -1729,6 +1729,12 @@ the owner and should be run on every release.
 1. Filter Region to West with the value list, schedule the sheet as Excel with an email, and Run now: the email and the Provenance sheet say *Region is one of West*, and *Exported by* reads *Run now of scheduled export: …*.
 2. Open a second sheet on SALES_TARGETS, sort it by Target sales, go back to the first sheet, and open Query history on *All worksheets*: the entry reads *Sorted by Target sales*.
 
+## Sort closes the menu, empty results, and screen-reader details
+
+1. Open a column's ⌁ menu and choose *Largest to smallest*: the menu closes and the grid has focus. Shift+click keeps it open.
+2. Search for text no row has: the name box and formula bar are empty.
+3. At a short window, open Region's ⌁ menu: its foot stays in view and the list scrolls.
+4. With a screen reader, a cell coloured by a rule reads "Highlighted: …". Type `=FOO(1)` in the formula bar and press Enter: the bar is announced as invalid until you type again.
 ## Cell notes left out of files
 
 1. Add a note to a cell, then export the sheet as Excel: the message ends "The cell note on this sheet is not in the file: notes stay in the workbook (Show all notes lists them)."
@@ -1739,3 +1745,10 @@ the owner and should be run on every release.
 
 1. Pivot by Region with Sum of Net sales, then press **+ Add value**: it adds *Sum of Net sales2*, not Sum of Transactions.
 2. On a new pivot showing Count of rows, **+ Add value** adds the Sum of the first amount.
+
+## Latest whole month, connection and schedule wording
+
+1. Pivot the demo by Business date (month): the info bar reads *… · Business date: Oct 28, 2025 – Oct 27, 2026 · latest whole month Sep 2026*. Tick *Leave out partial periods* and Update: it reads *whole months only, Nov 1, 2025 – Sep 30, 2026* once.
+2. Open Connect to Snowflake: the sign-in hint, the private key wording, *Counting all rows*, and the line about passwords not remembered all show.
+3. Open Schedule: *Runs only while Gridline is running.* shows under the time.
+4. In Email settings, send a test to a server that refuses it, then Save: the message says the last test failed and emails may not arrive.

@@ -63,6 +63,7 @@ function placeFilterPanel(columnKey) {
 	const panel = elements.filterPanel;
 	panel.style.left = "";
 	panel.style.top = "";
+	fitFilterPanel();
 	const heading = columnKey ? [...document.querySelectorAll("#dataGrid thead th")].find((cell) => cell.dataset.columnKey === columnKey && cell.getClientRects().length) : null;
 	const area = panel.offsetParent;
 	if (!heading || !area) return;
@@ -70,6 +71,16 @@ function placeFilterPanel(columnKey) {
 	if (!place) return;
 	panel.style.left = `${place.left}px`;
 	panel.style.top = `${place.top}px`;
+	fitFilterPanel();
+}
+
+// fitFilterPanel keeps the panel's foot (Apply, Clear all filters) inside the
+// window: a long value list scrolls within the panel instead.
+function fitFilterPanel() {
+	const panel = elements.filterPanel;
+	const top = panel.getBoundingClientRect?.().top;
+	if (!Number.isFinite(top) || !globalThis.innerHeight) return;
+	panel.style.maxHeight = `${Math.max(240, Math.floor(globalThis.innerHeight - top - 12))}px`;
 }
 
 export function openFilterPanel(columnKey = "", filterIndex = -1) {
@@ -151,9 +162,15 @@ export function renderFilterSort() {
 	}
 }
 
+// A sort closes the panel, as a header menu does, so the next click lands on
+// the grid; Shift+click, which adds a column to the sort, keeps it open.
 function sortChosenColumn(direction, addToSort) {
 	sortColumn(chosenColumn(), direction, addToSort);
 	renderFilterSort();
+	if (addToSort) return;
+	const inPanel = elements.filterPanel.contains?.(document.activeElement);
+	closeFilterPanel();
+	if (inPanel) elements.grid.focus?.({ preventScroll: true });
 }
 
 // sortColumn sorts by one column, or with addToSort adds it after the other keys.

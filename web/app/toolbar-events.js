@@ -129,6 +129,8 @@ export function onConnectedTableFrameMouseDown() {
 export function onFormulaInput() {
 	// Typing ends pointing: the arrows move the caret again.
 	pointing = null;
+	// A refused formula being corrected is no longer marked invalid.
+	elements.formula.removeAttribute?.("aria-invalid");
 	state.formulaEditing = true;
 	renderFormulaAssistant(elements.formula, elements.cellFormulaAssistant, "cell");
 }
@@ -393,6 +395,7 @@ export function registerToolbarEvents() {
 	}
 	elements.clearFormatting.addEventListener("click", clearSelectionFormatting);
 	elements.formula.addEventListener("input", onFormulaInput);
+	elements.formula.addEventListener("blur", () => elements.formula.removeAttribute?.("aria-invalid"));
 	elements.formula.addEventListener("focus", onFormulaFocus);
 	elements.formula.addEventListener("keydown", onFormulaKeydown);
 	// "Ask again" on a #BLOCKED! cell enters its formula again, which asks again.

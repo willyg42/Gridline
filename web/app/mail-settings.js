@@ -68,12 +68,19 @@ function formBody() {
 	};
 }
 
+// failedTest is the server, as typed, whose last test send failed, so saving
+// the same settings says the email may not arrive.
+let failedTest = null;
+const serverOf = (body) => JSON.stringify([body.host, body.port || 0, body.security, body.from, body.username]);
+
 async function store() {
 	try {
-		current = await request(path, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(formBody()) });
+		const body = formBody();
+		current = await request(path, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 		fill();
-		setStatus(`Saved. Scheduled exports with people to email send through ${current.host}.`);
-		changed(`Email settings saved. Scheduled exports with people to email send through ${current.host}.`);
+		const warning = failedTest && failedTest.server === serverOf(body) ? ` The last test send failed (${failedTest.message.replace(/\.$/, "")}), so scheduled emails may not arrive.` : "";
+		setStatus(`Saved. Scheduled exports with people to email send through ${current.host}.${warning}`, Boolean(warning));
+		changed(`Email settings saved. Scheduled exports with people to email send through ${current.host}.${warning}`);
 		return true;
 	} catch (error) {
 		setStatus(error.message, true);
@@ -108,8 +115,10 @@ async function test() {
 		setStatus(`Sending a test to ${to}…`);
 		try {
 			await request(`${path}/test`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to }) });
+			failedTest = null;
 			setStatus(`Sent a test to ${to}. If it does not arrive, look in its junk folder.`);
 		} catch (error) {
+			failedTest = { server: serverOf(formBody()), message: String(error.message || "it could not be sent") };
 			setStatus(error.message, true);
 		}
 	});

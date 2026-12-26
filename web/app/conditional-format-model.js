@@ -337,6 +337,7 @@ export function cellStyle(rules, context, column, value, row = null) {
 	let barRule = null;
 	let iconRule = null;
 	let style = null;
+	let matched = null;
 	for (const rule of rules) {
 		// A whole-row formula rule formats every cell of its row.
 		if (rule.column !== column.key && !(rule.condition === "formula" && rule.wholeRow)) continue;
@@ -346,6 +347,7 @@ export function cellStyle(rules, context, column, value, row = null) {
 		else if (!style && matches(rule, value, column.type, context, row)) {
 			const chosen = styleByValue.get(rule.style);
 			style = { fill: chosen.fill, text: chosen.text };
+			matched = rule;
 		}
 	}
 	const cell = comparable(value, column.type);
@@ -364,6 +366,9 @@ export function cellStyle(rules, context, column, value, row = null) {
 		const band = iconBand(cell, iconRange.min, iconRange.max);
 		style = { fill: "", text: "", ...style, icon: { ...orderedIcons(iconRule)[iconBands.indexOf(band)], band } };
 	}
+	// The highlight rule goes with the style, so the cell can say why it is
+	// marked. It is not enumerable, so a style still compares as its colours.
+	if (style && matched) Object.defineProperty(style, "rule", { value: matched });
 	return style;
 }
 
