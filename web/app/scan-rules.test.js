@@ -79,8 +79,8 @@ test("a read of every row says no filter narrows it", () => {
 
 test("the question leads with the read and its cost, and folds the rest away", () => {
 	const question = scanConfirmation({ rows: 1_248_395_172, what: "Column statistics", approved: false, warehouse: "DEMO_WH", info: { warehouseSize: "X-Small", creditsPerHour: 1 } });
-	assert.equal(question.lead, "Column statistics reads about 1.2 billion rows in Snowflake. It uses warehouse credits: 1 credit an hour on DEMO_WH (X-Small) while it runs.");
-	assert.match(question.details, /^It can take a while\. A filter or search narrows what it works over\. Continue covers/);
+	assert.equal(question.lead, "Column statistics reads about 1.2 billion rows in Snowflake. It uses warehouse credits: 1 credit an hour on DEMO_WH (X-Small) while it runs. Continue covers column statistics and totals on this table until this tab is closed.", "how long Continue lasts is said up front");
+	assert.match(question.details, /^It can take a while\. A filter or search narrows what it works over\. They run again by themselves/);
 	assert.equal(costLine("", null), "It uses warehouse credits.");
 	assert.equal(costLine("ANALYTICS_WH", null), "It uses warehouse credits on ANALYTICS_WH.");
 });

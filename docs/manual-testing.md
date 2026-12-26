@@ -1614,3 +1614,10 @@ the owner and should be run on every release.
 1. Pivot Region × Business date by week, add Sum of Target sales from SALES_TARGETS, and tick *Leave out partial periods*.
 2. The first weeks (in November) have a target, not "—".
 3. Each region's total and the grand total of Target sales equal the sum of its week rows; schedule it as Excel and the file's totals match too.
+## First-run fixes (round 22)
+
+1. Build a pivot of Net sales, choose **+ Add value** and change its *Of* to Net sales: the second is *Sum of Net sales2*.
+2. Schedule a view, then click Schedule again with the same name: it says a schedule with that name already exists.
+3. With no pivot values selected, hover the decimals buttons: each tooltip names the button, then the reason.
+4. On a pivot by month of data that ends mid-month, tick *Leave out partial periods*: *Latest data* in the header keeps the last day of the data.
+5. Make a whole-table read: the question's first lines say Continue covers such reads until the tab is closed.

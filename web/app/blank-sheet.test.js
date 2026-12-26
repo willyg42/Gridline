@@ -12,7 +12,7 @@ test("a blank sheet says why the warehouse controls are unavailable, and a table
 	state.source = blankSheetSource;
 	renderBlankSheetControls();
 	assert.equal(elements.pivotButton.ariaDisabled, "true");
-	assert.equal(elements.pivotButton.title, blankSheetReason);
+	assert.equal(elements.pivotButton.title, `Pivot table\n${blankSheetReason}`);
 	assert.equal(elements.search.disabled, true);
 	state.source = "DEMO.PUBLIC.RESTAURANT_PERFORMANCE";
 	renderBlankSheetControls();
