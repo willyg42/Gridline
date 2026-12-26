@@ -6,9 +6,9 @@
 import { elements } from "./elements.js";
 import { nextClose } from "./dialog-close.js";
 import { state } from "./state.js";
-import { scanApprovalKey, scanApprovedFor, scanConfirmation, storedApprovals } from "./scan-rules.js";
+import { scanApprovalKey, scanApprovedFor, scanConfirmation, scanReadRows, storedApprovals } from "./scan-rules.js";
 import { actions } from "./actions.js";
-import { currentMatching } from "./row-count.js";
+import { currentMatching, currentMatchingKey } from "./row-count.js";
 
 const storageKey = "gridline:scan-approved";
 let loaded = false;
@@ -34,14 +34,25 @@ function keepApprovals() {
 	}
 }
 
-// With wholeTable the action reads every row whatever the search and filters.
-function questionFor(what, approved, { wholeTable = false } = {}) {
+// readOf is what a read of the sheet on screen covers. With wholeTable the
+// action reads every row whatever the search and filters.
+function readOf(what, { wholeTable = false } = {}) {
 	const rows = state.exactCount ?? state.page?.approximateRows;
-	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
-	const warehouse = (state.pivotResult?.leaf || state.page)?.warehouse || "";
 	const narrowed = !wholeTable && Boolean(state.search || state.filters?.length);
 	const matching = narrowed ? currentMatching() : null;
-	return scanConfirmation({ rows, what, approved, warehouse, info, narrowed, wholeTable, matching: matching?.status === "ready" ? matching.rows : null });
+	return { rows, what, narrowed, wholeTable, matching: matching?.status === "ready" ? matching.rows : null, scope: narrowed ? currentMatchingKey() : "" };
+}
+
+// An agreement to read the whole table covers any narrower read of it.
+function approvedRead(what, options) {
+	const read = readOf(what, options);
+	return scanApprovedFor(approvals(), state.source, what, scanReadRows(read)) || scanApprovedFor(approvals(), state.source, what, Number(read.rows ?? Number.NaN));
+}
+
+function questionFor(what, approved, options = {}) {
+	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
+	const warehouse = (state.pivotResult?.leaf || state.page)?.warehouse || "";
+	return scanConfirmation({ ...readOf(what, options), what, approved, warehouse, info });
 }
 
 // largeScanQuestionFor is the question before reading another worksheet's
@@ -69,13 +80,13 @@ export function largeScanQuestionFor({ source, rows, warehouse, narrowed }, what
 export function largeScanQuestion(what, options = {}) {
 	const dialog = elements.scanDialog;
 	if (!dialog?.showModal) return null;
-	return questionFor(what, scanApprovedFor(approvals(), state.source, what), options);
+	return questionFor(what, approvedRead(what, options), options);
 }
 
 // agreedLargeScan says whether `what` reads a very large table that the person
 // already agreed to read, so it may run without asking but should say so.
 export function agreedLargeScan(what) {
-	return Boolean(questionFor(what, false)) && scanApprovedFor(approvals(), state.source, what);
+	return Boolean(questionFor(what, false)) && approvedRead(what);
 }
 
 // askLargeScan shows the question and resolves true when the action may go ahead.
@@ -103,7 +114,7 @@ export async function askLargeScan(question) {
 	await closed;
 	const answer = dialog.returnValue === "confirm";
 	if (answer) {
-		approvals().add(scanApprovalKey(question.source || state.source, question.what, Boolean(elements.scanDialogAll?.checked)));
+		approvals().add(scanApprovalKey(question.source || state.source, question.what, Boolean(elements.scanDialogAll?.checked), question.reads));
 		keepApprovals();
 		// Colors that rank the whole table, and whole-column formulas, can now ask for it.
 		state.formulaValueCache?.clear();
