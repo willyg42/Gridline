@@ -447,6 +447,7 @@ tags.
 
 ### Fixed
 
+- The Scheduled exports form names the calculated columns built from a restricted column as the sheet shows them (Pay band), not by their internal IDs, and a pivot's form says which of its fields and values are restricted or built from one.
 - In the demo, *Filter by this value* (and *equals*, *does not equal*, a list of values) on a large amount, such as $542,000,000,000, matches its rows; it compared the number's short printed form.
 - Typing in a filter's value search while the column's values are still loading no longer leaves it on *Loading values from Snowflake…*: the values on their way are narrowed to what was typed.
 - In the dark theme the *Rows available* and *Full source table* labels on the row-count card are readable (about 6:1, from about 2:1), and chart axis labels meet 4.5:1 in both themes.
