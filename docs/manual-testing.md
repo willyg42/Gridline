@@ -1632,6 +1632,14 @@ the owner and should be run on every release.
 1. On the demo add *Share* = `[Net sales] / WITHIN(SUM([Net sales]), [Region])` and *Band* = `IF([Net sales] < 25000, "Band 1", IF([Net sales] < 35000, "Band 2", "Band 3"))`.
 2. Pivot Region by Band with Sum of Share: each band is a part of its region, and each region's bands add up to 100%.
 
+## Restricted columns in the schedule form
+
+1. Restrict Net sales, add calculated columns from it (Pay band, Share of dept), and open File › Scheduled exports: the form names them, *Pay band, Share of dept are built from a restricted column and are in the file*.
+2. Pivot Region by Pay band with Sum of Share of dept and open the form again: it says *Pay band and Share of dept are restricted or built from a restricted column*.
+## Filtering by a large amount, and typing before values load
+
+1. In the demo, open SALES_TARGETS, right-click a Target sales cell and choose *Filter by this value*: the rows with that target show (not *No rows match*).
+2. On the large demo table, open the Region filter and type *West* at once, before the values appear: within a moment the list shows Midwest, Southwest and West.
 ## Contrast of the row-count card and chart axes
 
 1. In the dark theme, the labels above and below the row count on the first card read clearly against the dark card.
@@ -1650,3 +1658,7 @@ the owner and should be run on every release.
 3. In the Pivot panel, remove a Rows field with its ×: focus goes to the next field's × (or the Rows zone), and "… removed from rows" is announced.
 4. Add a formatting rule, save a chart, search the command palette for nonsense, and delete a worksheet: each is announced, the last naming the sheet you are now on.
 5. On a pivot, choose *Freeze first column*: a message says its row labels already stay in view.
+## Ranking by another column
+
+1. Add a calculated column `=RANK([Net sales],[Region])`: the hint says at once that RANK ranks a column among its own values, and suggests `WITHIN(RANK([Net sales]), [Region])`, and Save is refused.
+2. `=RANK([Net sales],[Net sales])` is still accepted.
