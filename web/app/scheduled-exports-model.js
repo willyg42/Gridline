@@ -286,9 +286,26 @@ export function columnsNote(shown, all, listed = 8, { restricted = new Set(), de
 	const parts = [`${shown.length === 1 ? "Column" : `${shown.length} columns`}: ${names(shown)}.`];
 	if (leftRestricted.length) parts.push(`Left out, as ${leftRestricted.length === 1 ? "it is" : "they are"} restricted: ${names(leftRestricted)}.`);
 	if (leftHidden.length) parts.push(`Left out, as they are hidden: ${names(leftHidden)}.`);
-	const sentDerived = (derived || []).filter((column) => kept.has(column.key));
+	// Named as the sheet shows them: a calculated column's own key is an ID.
+	const derivedKeys = new Set((derived || []).map((column) => column.key));
+	const sentDerived = shown.filter((column) => derivedKeys.has(column.key));
 	if (sentDerived.length) parts.push(`${names(sentDerived)} ${sentDerived.length === 1 ? "is" : "are"} built from a restricted column and ${sentDerived.length === 1 ? "is" : "are"} in the file.`);
 	return parts.join(" ");
+}
+
+// pivotRestrictedNote says which of a pivot's fields and values are built
+// from a restricted column, as the view's note does for its columns: the file
+// carries what they show. `columns` names them; a field may carry a date
+// grouping (business_date@month).
+export function pivotRestrictedNote(pivot, columns, { restricted = new Set(), derived = [] } = {}) {
+	const flagged = new Set([...restricted, ...(derived || []).map((column) => column.key)]);
+	if (!flagged.size) return "";
+	const byKey = new Map((columns || []).map((column) => [column.key, column]));
+	const keys = [...(pivot?.rows || []), ...(pivot?.columns || []), ...(pivot?.measures || []).map((measure) => measure.column)].map((key) => String(key || "").split("@")[0]);
+	const used = [...new Set(keys)].filter((key) => flagged.has(key)).map((key) => byKey.get(key)?.label || byKey.get(key)?.name || key);
+	if (!used.length) return "";
+	const list = used.length === 1 ? used[0] : `${used.slice(0, -1).join(", ")} and ${used.at(-1)}`;
+	return `${list} ${used.length === 1 ? "is" : "are"} restricted or built from a restricted column, and the file has what ${used.length === 1 ? "it shows" : "they show"} in this pivot.`;
 }
 
 // typedNote says that a scheduled run, which reads Snowflake, leaves out the

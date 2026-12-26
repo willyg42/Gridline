@@ -195,3 +195,13 @@ test("a second schedule cannot take an existing one's name", () => {
 	assert.equal(nameTaken("Monthly sales", existing), "");
 	assert.equal(nameTaken("", existing), "", "an empty name is left to the form's own check");
 });
+
+test("a schedule names the columns built from a restricted one as the sheet does", async () => {
+	const { columnsNote, pivotRestrictedNote } = await import("./scheduled-exports-model.js");
+	const shown = [{ key: "region", label: "Region" }, { key: "__calculated__be12", label: "Pay band" }, { key: "__calculated__c491", label: "Share of dept" }];
+	const derived = [{ key: "__calculated__be12", name: "Pay band" }, { key: "__calculated__c491", name: "Share of dept" }];
+	assert.match(columnsNote(shown, shown, 8, { restricted: new Set(["net_sales"]), derived }), /Pay band, Share of dept are built from a restricted column/);
+	const pivot = { rows: ["region"], columns: ["__calculated__be12"], measures: [{ function: "sum", column: "__calculated__c491" }] };
+	assert.equal(pivotRestrictedNote(pivot, shown, { restricted: new Set(["net_sales"]), derived }), "Pay band and Share of dept are restricted or built from a restricted column, and the file has what they show in this pivot.");
+	assert.equal(pivotRestrictedNote({ rows: ["region"], measures: [{ function: "count" }] }, shown, { derived }), "", "a pivot that uses none says nothing");
+});

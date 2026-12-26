@@ -447,6 +447,7 @@ tags.
 
 ### Fixed
 
+- The Scheduled exports form names the calculated columns built from a restricted column as the sheet shows them (Pay band), not by their internal IDs, and a pivot's form says which of its fields and values are restricted or built from one.
 - An Excel file of a pivot works out a value shown as a difference or % difference from the previous row (week over week) down its rows, as on screen, instead of writing the values again; its email summary and chart read the change too.
 - On the demo data, a pivot's Sum of a share column (*[Net sales] / WITHIN(SUM([Net sales]), [Region])*) adds up its tiny shares instead of rounding them to a whole number (0%, 0%, 100% by band, with totals of 100%, 200%, 300%).
 - Two pivot values with the same default name are numbered (*Sum of Net sales2*), on screen and in files.

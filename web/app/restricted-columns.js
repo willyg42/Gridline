@@ -37,7 +37,7 @@ export function derivedFromRestricted(calculatedColumns, layout) {
 // derivedNote says which calculated columns are built from a restricted
 // column, or "" when none are.
 export function derivedNote(derived) {
-	const names = (derived || []).map((column) => column.label || column.key);
+	const names = (derived || []).map((column) => column.label || column.name || column.key);
 	if (!names.length) return "";
 	const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 	return `${list} ${names.length === 1 ? "is" : "are"} built from a restricted column.`;
