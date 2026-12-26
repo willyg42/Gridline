@@ -8,7 +8,7 @@ import { showToast } from "./toast.js";
 import { contextMenuItems } from "./context-menu-model.js";
 import { sortWith, sortWithout } from "./sort-model.js";
 import { nextFilterGroup, groupLogic, normalizedFilter } from "./filter-model.js";
-import { selectCell, selectColumn, selectRow, selectionBounds } from "./grid-selection.js";
+import { revealFocusColumn, selectCell, selectColumn, selectRow, selectionBounds } from "./grid-selection.js";
 import { clearSelectionOverlays, restoreSelectionValues } from "./cell-edits.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { formulaForCell, noteForCell, overlayForCell } from "./cell-values.js";
@@ -28,6 +28,9 @@ import { openValidationDialog, validationFor } from "./validation.js";
 
 const maximumFilters = 24;
 let menu = null;
+// Where the grid was scrolled when the menu opened: a heading brought into
+// view as the menu opens scrolls the grid, and that scroll keeps the menu.
+let openedAt = null;
 
 export function closeContextMenu(refocus = false) {
 	if (!menu) return;
@@ -46,7 +49,10 @@ function targetOf(event) {
 	if (header) {
 		if (header.dataset.column === undefined) return null;
 		const column = Number(header.dataset.column);
-		if (state.selection.mode !== "columns" || !within(column, bounds.startColumn, bounds.endColumn)) selectColumn(column);
+		if (state.selection.mode !== "columns" || !within(column, bounds.startColumn, bounds.endColumn)) {
+			selectColumn(column);
+			revealFocusColumn();
+		}
 		return { kind: "header", column, element: header };
 	}
 	if (cell?.dataset.rowHeader !== undefined) {
@@ -266,6 +272,7 @@ export function onGridContextMenu(event) {
 	menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - menu.offsetWidth - 4))}px`;
 	menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - menu.offsetHeight - 4))}px`;
 	menu.querySelector(".menu-item:not(:disabled)")?.focus({ preventScroll: true });
+	openedAt = { left: elements.grid.scrollLeft, top: elements.grid.scrollTop };
 }
 
 export function registerContextMenuEvents() {
@@ -279,7 +286,10 @@ export function registerContextMenuEvents() {
 	document.addEventListener("mousedown", (event) => {
 		if (menu && !menu.contains(event.target)) closeContextMenu();
 	}, true);
-	elements.grid.addEventListener("scroll", () => closeContextMenu(), { passive: true });
+	elements.grid.addEventListener("scroll", () => {
+		if (openedAt && Math.abs(elements.grid.scrollLeft - openedAt.left) < 1 && Math.abs(elements.grid.scrollTop - openedAt.top) < 1) return;
+		closeContextMenu();
+	}, { passive: true });
 	window.addEventListener("resize", () => closeContextMenu());
 	window.addEventListener("blur", () => closeContextMenu());
 }

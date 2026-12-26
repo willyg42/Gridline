@@ -73,6 +73,23 @@ function parseOrNamedColumn(rawReference) {
 	}
 }
 
+// loadRowsAround reads the page after (or before) the destination when it
+// lands within a screen of the loaded rows' edge, so the destination can sit
+// where Go to puts it and the first wheel turn scrolls at once, rather than
+// stopping at the edge while the next page is read. It says whether it read one.
+async function loadRowsAround(startIndex, endIndex) {
+	const margin = Math.ceil((elements.grid.clientHeight || 0) / virtualRowHeight);
+	let loaded = false;
+	const room = () => state.pageSegments.length < rollingPageLimit;
+	if (room() && state.pageRowNumbers.length - 1 - endIndex < margin && state.pageSegments.at(-1)?.page.nextCursor) {
+		loaded = (await loadRollingPage("next")) || loaded;
+	}
+	if (room() && startIndex < margin && state.pageSegments[0]?.pageIndex > 1) {
+		loaded = (await loadRollingPage("previous")) || loaded;
+	}
+	return loaded;
+}
+
 export async function goToReference(rawReference, options = {}) {
 	if (!state.page || !state.source) return false;
 	const destination = parseOrNamedColumn(rawReference);
@@ -144,6 +161,10 @@ export async function goToReference(rawReference, options = {}) {
 		while (destination.endRow > state.pageRowNumbers.at(-1) && state.pageSegments.length < rollingPageLimit && state.pageSegments.at(-1).page.nextCursor) {
 			if (!await loadRollingPage("next")) break;
 		}
+		startIndex = state.pageRowNumbers.indexOf(destination.startRow);
+		endIndex = state.pageRowNumbers.indexOf(destination.endRow);
+	}
+	if (startIndex >= 0 && endIndex >= 0 && await loadRowsAround(startIndex, endIndex)) {
 		startIndex = state.pageRowNumbers.indexOf(destination.startRow);
 		endIndex = state.pageRowNumbers.indexOf(destination.endRow);
 	}

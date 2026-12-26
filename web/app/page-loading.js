@@ -19,7 +19,7 @@ import { showSourceSetup } from "./source-setup.js";
 import { applyColumnLayoutToPage, normalizeColumnLayout } from "./columns-panel.js";
 import { loadPivot, pivotActive } from "./pivot-panel.js";
 import { warehouseCalculatedColumnMetadata } from "./calculated-columns.js";
-import { renderSelection, selectCell } from "./grid-selection.js";
+import { renderSelection, revealFocusColumn, selectCell } from "./grid-selection.js";
 import { renderVirtualRows } from "./grid-render.js";
 import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { loadSourceInfo, recordSpend } from "./freshness.js";
@@ -95,15 +95,18 @@ export async function loadPage(cursor = "", options = {}) {
 		loadSourceInfo();
 	}
 	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
+	// A sort or filter keeps the active cell, so the view stays across as it
+	// was, as a spreadsheet's does: the column just sorted stays in sight.
+	const keptScrollLeft = options.keepCell ? elements.grid.scrollLeft : 0;
 	actions.render();
 	if (options.scrollPosition === "end") {
 		elements.grid.scrollTop = Math.max(0, elements.grid.scrollHeight - elements.grid.clientHeight - 2);
 	} else {
 		elements.grid.scrollTop = 1;
 	}
-	// The selection went back to A1, so column A is brought into view with it,
-	// unless the caller lands on a column of its own (below).
-	if (!Number.isInteger(options.focusColumn)) elements.grid.scrollLeft = 0;
+	// Otherwise the selection went back to A1, so column A is brought into view
+	// with it, unless the caller lands on a column of its own (below).
+	if (!Number.isInteger(options.focusColumn)) elements.grid.scrollLeft = keptScrollLeft;
 	state.lastGridScrollTop = elements.grid.scrollTop;
 	renderVirtualRows(true);
 	updateVisiblePageFromViewport();
@@ -121,6 +124,9 @@ export async function loadPage(cursor = "", options = {}) {
 		state.selection = range;
 		renderSelection(false);
 	} else if (kept && (kept.row || kept.column)) selectCell(kept.row, kept.column, { focus: false });
+	// The view stays across where it was, but the active cell stays in sight:
+	// A1 active brings column A back.
+	if (kept) revealFocusColumn();
 	// A change that leaves the rows where they were (a calculated column added
 	// back or taken away) goes back to the active cell's row, past the first page too.
 	const keptRow = Number(options.keepCell?.row);
