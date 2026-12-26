@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+	chartSummary,
 	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, donutCentreTitle, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
 	legendLabelWidth, scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, targetOutside, beyondBounds, truncationText, horizontalBarLayout, barColor, targetColoured,
@@ -705,4 +706,22 @@ test("a step to or from a partial period is dashed, and its point hollow", () =>
 	assert.doesNotMatch(line.path, / L /, "no solid step touches it");
 	const whole = lineData({ categories: [{ label: "Sep", path: [] }, { label: "Oct", path: [] }], series: [{ label: "Sales", path: [], values: [500, 510] }] });
 	assert.equal(linePoints(whole, cartesianScale(size, whole))[0].partialPath, undefined);
+});
+
+test("a chart's summary names the highest, the lowest and the change over time", () => {
+	const month = (value) => [{ dimension: "business_date@month", value }];
+	const money = { format: "currency", decimals: 0 };
+	const data = {
+		categories: [{ label: "Aug 2026", path: month("2026-08-01") }, { label: "Sep 2026", path: month("2026-09-01") }, { label: "Oct 2026*", path: month("2026-10-01"), partial: "a partial month" }],
+		series: [{ label: "West", values: [100, 120, 40], measure: money }, { label: "East", values: [null, null, null], measure: money }],
+	};
+	assert.equal(chartSummary(data), "West: highest Sep 2026 $120, lowest Aug 2026 $100; from Aug 2026 to Sep 2026 it rises 20.0% to $120. Partial periods are left out.");
+	const short = { ...data, categories: data.categories.slice(1), series: [{ label: "West", values: [120, 40], measure: money }] };
+	assert.equal(chartSummary(short), "West: highest Sep 2026 $120, lowest Oct 2026 (partial) $40; from Sep 2026 to Oct 2026 (partial) it falls 66.7% to $40.", "with one whole period the partial one is named");
+	const regions = { categories: [{ label: "West", path: [{ dimension: "region", value: "West" }] }, { label: "East", path: [{ dimension: "region", value: "East" }] }], series: [1, 2, 3, 4].map((index) => ({ label: `S${index}`, values: [index, index * 2] })) };
+	const text = chartSummary(regions);
+	assert.doesNotMatch(text, /from West/, "regions are not a time line");
+	assert.match(text, /^S1: highest East 2(\.00)?, lowest West 1(\.00)?\. S2:/);
+	assert.match(text, /1 more series is in the legend\.$/);
+	assert.equal(chartSummary({ categories: [], series: [] }), "");
 });

@@ -1578,6 +1578,10 @@ the owner and should be run on every release.
 
 1. On the demo, open a column's statistics: *Read the whole table?* reads *Column statistics reads about 1.2 billion rows in Snowflake. It uses warehouse credits: 1 credit an hour on DEMO_WH (X-Small) while it runs.*
 2. *Details* is closed; open it: it says the read can take a while, that a filter narrows it, and what Continue covers.
+## A chart's spoken summary
+
+1. On the demo's Worksheet 1, Tab to the chart with a screen reader: it reads the chart's title, then *Total: highest May 2026 …, lowest Feb 2026 …; from Nov 2025 to Sep 2026 it rises … Partial periods are left out*, then how to move between its marks.
+2. A chart of regions (not dates) names the highest and lowest region and no change over time.
 ## Monthly targets spread over weeks
 
 1. On the demo, pivot Region → Business date (Week) with Sum of Net sales, then Compare with SALES_TARGETS and tick Target sales: every week has a target, a week inside November shows 7/30 of November's, and the banner reads *its months are shared out over each week by days*.
