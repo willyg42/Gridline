@@ -146,6 +146,8 @@ func TestSharesOfAGroupAddUpInAPivot(t *testing.T) {
 func TestNtileDealsRowsIntoGroupsByTheirPlaceInOrder(t *testing.T) {
 	table, err := tableFor([]model.CalculatedColumnSpec{
 		{Key: "quartile", Name: "Quartile", Expression: "=NTILE([Transactions], 4)", Type: "number"},
+		// The number of groups first, as SQL writes it, is the same.
+		{Key: "quartile_sql", Name: "Quartile SQL", Expression: "=NTILE(4, [Transactions])", Type: "number"},
 		{Key: "rank_up", Name: "Rank up", Expression: "=RANK([Transactions], 1)", Type: "number"},
 	})
 	if err != nil {
@@ -157,6 +159,9 @@ func TestNtileDealsRowsIntoGroupsByTheirPlaceInOrder(t *testing.T) {
 		quartile, ok := row["quartile"].(float64)
 		if !ok || quartile < 1 || quartile > 4 {
 			t.Fatalf("row %d: quartile %v", index, row["quartile"])
+		}
+		if row["quartile_sql"] != row["quartile"] {
+			t.Fatalf("row %d: NTILE(4, [Transactions]) %v, NTILE([Transactions], 4) %v", index, row["quartile_sql"], row["quartile"])
 		}
 		// The rank's place among every row, smallest first, sets the group.
 		want := math.Floor((row["rank_up"].(float64)-1)*4/float64(RowCount)) + 1
