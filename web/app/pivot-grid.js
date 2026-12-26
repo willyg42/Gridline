@@ -9,7 +9,7 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { pivotRowPlan } from "./pivot-rows.js";
-import { addsUp, otherShown, otherValues } from "./pivot-other.js";
+import { addsUp, otherLabel as otherRowLabel, otherShown, otherValues } from "./pivot-other.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
@@ -741,8 +741,9 @@ export function renderPivotGrid() {
 		otherNumber.textContent = number.format(++visibleIndex);
 		const otherLabel = document.createElement("td");
 		otherLabel.className = "pivot-row-label";
-		otherLabel.textContent = "Other";
-		otherLabel.title = "Every row the Top or value filter leaves out, added up. An average, distinct count or ratio cannot be worked out this way, so it is blank.";
+		const leftOut = state.pivotResult?.otherGroups;
+		otherLabel.textContent = otherRowLabel(leftOut);
+		otherLabel.title = `${leftOut === undefined || leftOut === null ? "Every row" : `The ${Number(leftOut).toLocaleString("en-US")} ${Number(leftOut) === 1 ? "row" : "rows"}`} the Top or value filter leaves out, added up. An average, distinct count or ratio cannot be worked out this way, so it is blank.`;
 		otherRow.append(otherNumber, otherLabel);
 		for (let extra = 1; extra < labelHeadings.length; extra += 1) {
 			const blank = document.createElement("td");
