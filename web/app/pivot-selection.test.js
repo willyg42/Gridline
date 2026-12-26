@@ -97,6 +97,10 @@ test("mixed picked values are summed in the active cell's format, else the first
 	assert.deepEqual(summaryFormat(picked, JSON.stringify(["percent", null])), { type: "currency", cellFormat: null }, "an active format none of the numbers has is not used");
 	assert.deepEqual(summaryFormat([{ number: 1, format: currency }, { number: 2, format: currency }], plain), { type: "currency", cellFormat: null }, "a shared format wins");
 	assert.equal(summaryFormat([{ number: 1, format: undefined }, { number: 2, format: undefined }]), null);
+	// marketing (round 25): revenue beside a share, the share active, read as a huge percentage.
+	const share = JSON.stringify(["percent", null]);
+	assert.equal(summaryFormat([{ number: 4e9, format: currency }, { number: 0.2, format: share }], share), null, "a mixed sum is no percentage");
+	assert.deepEqual(summaryFormat([{ number: 0.1, format: share }, { number: 0.2, format: share }], share), { type: "percent", cellFormat: null }, "shares alone stay shares");
 });
 
 test("a copied pivot value pastes as its number in the format it is shown in", () => {

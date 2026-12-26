@@ -459,6 +459,7 @@ tags.
 
 ### Fixed
 
+- The status bar adds up pivot cells of a value and its share as plain numbers, not as a percentage such as 7,365,572,902,270,480.0%.
 - A chart in an Excel file plots as many rows as the same chart on screen (a year of days on a line, 100 bars along an axis, 30 bars across or slices), so a 51-week chart no longer drops its first week.
 - Clear all rules in Conditional formatting says how many rules it cleared, aloud too, and offers Undo.
 - A pivot whose value filter keeps no row says so ("No rows have Var % less than -10%, the pivot's value filter") rather than naming where the data ends.

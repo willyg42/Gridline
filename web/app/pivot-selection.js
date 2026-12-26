@@ -101,7 +101,11 @@ export function summaryFormat(values, activeFormat = "") {
 	if (shared) return shared;
 	const numbers = values.filter((value) => Number.isFinite(value.number));
 	const format = numbers.some((value) => value.format === activeFormat) && activeFormat ? activeFormat : numbers[0]?.format;
-	return format ? sharedFormat([{ number: 0, format }]) : null;
+	const chosen = format ? sharedFormat([{ number: 0, format }]) : null;
+	// Sales added to a share are no percentage: such a sum is shown plain,
+	// not as 7,365,572,902,270,480.0%.
+	const percent = (shown) => shown?.type === "percent" || shown?.cellFormat?.numberFormat === "percent";
+	return percent(chosen) ? null : chosen;
 }
 
 // shownLike formats a sum the way the picked cells show numbers, as in a
