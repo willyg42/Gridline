@@ -6,7 +6,7 @@ import { scopedFetch } from "./connection-scope.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
-import { currentEdits, currentExportDefinition, exportLabel, fileChartTypes, sheetNoteCount } from "./export.js";
+import { currentEdits, currentExportDefinition, exportLabel, fileChartTypes, sheetNoteCount, withLeftOut } from "./export.js";
 import { notesNote } from "./edits-export.js";
 import { derivedFromRestricted, restrictedKeys, schedulesNote, schedulesSending, withoutColumns } from "./restricted-columns.js";
 import { exportedChart } from "./charts.js";
@@ -15,7 +15,7 @@ import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { addressesProblem, addSheetProblem, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
 
@@ -170,6 +170,15 @@ function scheduleItem(schedule) {
 		info.append(to);
 	}
 	info.append(...changedNotes(schedule));
+	const owner = ownerText(schedule);
+	if (owner) {
+		const made = document.createElement("span");
+		made.className = "detail schedule-owner";
+		made.textContent = owner;
+		info.append(made);
+	}
+	const runs = runLines(schedule, (value) => number.format(value));
+	if (runs.length > 1) info.append(runList(schedule, runs));
 	const sheets = packSheets(schedule);
 	if (sheets.length > 1) info.append(sheetList(schedule, sheets));
 	const deleteButton = rowAction("Delete", `Delete the schedule ${schedule.name}; files already written stay`, () => askRemove(schedule, item, line, actions, deleteButton), schedule.name);
@@ -189,6 +198,24 @@ function scheduleItem(schedule) {
 }
 
 // sheetList names a pack's sheets in order; each added sheet can be removed.
+// runList is a schedule's earlier runs, folded away under "Runs (5)", so
+// whoever looks after it sees each run, not only the last.
+function runList(schedule, runs) {
+	const box = document.createElement("details");
+	box.className = "schedule-runs";
+	const summary = document.createElement("summary");
+	summary.textContent = `Runs (${runs.length})`;
+	summary.setAttribute("aria-label", `Runs of ${schedule.name} (${runs.length})`);
+	const list = document.createElement("ol");
+	for (const text of runs) {
+		const entry = document.createElement("li");
+		entry.textContent = text;
+		list.append(entry);
+	}
+	box.append(summary, list);
+	return box;
+}
+
 function sheetList(schedule, sheets) {
 	const list = document.createElement("ol");
 	list.className = "schedule-sheets";
@@ -302,6 +329,13 @@ function editEmail(schedule, item, line, actions) {
 	onlyBox.type = "checkbox";
 	onlyBox.checked = Boolean(schedule.onlyWithRows);
 	only.append(onlyBox, " Only when there are rows");
+	const intro = document.createElement("input");
+	intro.type = "text";
+	intro.className = "schedule-email-edit schedule-intro-edit";
+	intro.maxLength = 300;
+	intro.value = schedule.intro || "";
+	intro.placeholder = "Message (optional)";
+	intro.setAttribute("aria-label", `Message each email from ${schedule.name} opens with`);
 	checkAddresses(input, (problem) => {
 		line.textContent = problem || detail;
 		line.classList.toggle("schedule-problem", Boolean(problem));
@@ -314,6 +348,7 @@ function editEmail(schedule, item, line, actions) {
 		line.classList.remove("schedule-problem");
 		input.remove();
 		only.remove();
+		intro.remove();
 		save.remove();
 		cancel.remove();
 		item.append(...actions);
@@ -328,7 +363,7 @@ function editEmail(schedule, item, line, actions) {
 			input.focus();
 			return;
 		}
-		const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/email`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to, onlyWithRows: onlyBox.checked }) });
+		const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/email`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to, onlyWithRows: onlyBox.checked, intro: intro.value.trim() }) });
 		// Saved: the row is drawn afresh with its new addresses.
 		delete item.dataset.asking;
 		await refresh();
@@ -341,7 +376,7 @@ function editEmail(schedule, item, line, actions) {
 	cancel.textContent = "Cancel";
 	cancel.setAttribute("aria-label", `Cancel: ${schedule.name}`);
 	cancel.addEventListener("click", restore);
-	input.addEventListener("keydown", (event) => {
+	const onFieldKey = (event) => {
 		if (event.key === "Enter") {
 			event.preventDefault();
 			save.click();
@@ -350,7 +385,9 @@ function editEmail(schedule, item, line, actions) {
 			event.stopPropagation();
 			restore();
 		}
-	});
+	};
+	input.addEventListener("keydown", onFieldKey);
+	intro.addEventListener("keydown", onFieldKey);
 	// Escape on Save or Cancel ends the edit too, not the whole dialog.
 	for (const button of [save, cancel, onlyBox]) {
 		button.addEventListener("keydown", (event) => {
@@ -362,7 +399,7 @@ function editEmail(schedule, item, line, actions) {
 	}
 	line.textContent = "Email each file to (empty to stop):";
 	for (const action of actions) action.remove();
-	line.after(input, only);
+	line.after(input, only, intro);
 	item.append(save, cancel);
 	input.focus();
 }
@@ -483,7 +520,7 @@ function syncForm() {
 
 async function add(event) {
 	event.preventDefault();
-	const form = { name: elements.scheduleName.value, every: elements.scheduleEvery.value, weekday: elements.scheduleWeekday.value, monthDay: elements.scheduleMonthDay.value, at: elements.scheduleAt.value, emailTo: parseRecipients(elements.scheduleEmailTo?.value), onlyWithRows: Boolean(elements.scheduleOnlyWithRows?.checked) };
+	const form = { name: elements.scheduleName.value, every: elements.scheduleEvery.value, weekday: elements.scheduleWeekday.value, monthDay: elements.scheduleMonthDay.value, at: elements.scheduleAt.value, emailTo: parseRecipients(elements.scheduleEmailTo?.value), onlyWithRows: Boolean(elements.scheduleOnlyWithRows?.checked), intro: elements.scheduleIntro?.value || "" };
 	const problem = scheduleFormProblem(form) || recipientsProblem(form.emailTo, mailServer().configured) || nameTaken(form.name, schedules);
 	if (problem) {
 		setStatus(problem, true);
@@ -493,7 +530,10 @@ async function add(event) {
 	if (!definition) return;
 	await whileBusy(elements.scheduleAdd, async () => {
 	try {
-		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, definition, sheetLabel()), ...(await originOf(definition)) }) });
+		// The file's record says what stays in the workbook. Kept out of the
+		// origin, so a note added later does not mark the schedule changed.
+		const origin = await originOf(definition);
+		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, withLeftOut(definition, sheetNoteCount(), currentEdits().length), sheetLabel()), ...origin }) });
 		await refresh();
 		const emailed = saved.emailTo?.length ? ` Each one is emailed to ${saved.emailTo.join(", ")}${saved.onlyWithRows ? " when it has rows" : ""}.` : "";
 		setStatus(`Scheduled ${saved.name}. Files are written to ${folder} while Gridline is running.${emailed}`);
@@ -501,6 +541,7 @@ async function add(event) {
 		elements.scheduleName.value = freeName(suggestedName(), schedules.map((schedule) => schedule.name));
 		if (elements.scheduleEmailTo) elements.scheduleEmailTo.value = "";
 		if (elements.scheduleOnlyWithRows) elements.scheduleOnlyWithRows.checked = false;
+		if (elements.scheduleIntro) elements.scheduleIntro.value = "";
 	} catch (error) {
 		setStatus(error.message, true);
 	}
@@ -531,7 +572,7 @@ function checkAddresses(input, show) {
 function syncEmail() {
 	const server = mailServer();
 	const offered = !server.unavailable;
-	for (const element of [elements.scheduleEmailTo?.parentElement, elements.scheduleOnlyWithRows?.parentElement, elements.scheduleEmailHint, elements.mailSettingsButton]) {
+	for (const element of [elements.scheduleEmailTo?.parentElement, elements.scheduleOnlyWithRows?.parentElement, elements.scheduleIntro?.parentElement, elements.scheduleEmailHint, elements.mailSettingsButton]) {
 		if (element) element.hidden = !offered;
 	}
 	if (!offered || !elements.scheduleEmailHint) return;

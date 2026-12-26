@@ -1247,11 +1247,14 @@ async function applyPivot({ keepOpen = false } = {}) {
 	// the panel was opened again (a fresh copy) meanwhile. Only a change of
 	// worksheet drops it.
 	if (state.activeWorksheetId !== sheetId) return;
-	state.pivotDraft = draft;
+	// A sort by a value that the new rows do not keep goes from the draft as
+	// well as from the pivot, so the panel does not still say changes wait.
+	const shape = withoutCarriedSort(appliedShape(draft), state.pivot);
+	state.pivotDraft = shape.rowRule || !draft.rowRule ? draft : { ...draft, rowRule: null };
 	// Cancelled, the pivot that was showing comes back, as the rows of a
 	// cancelled query stay on screen.
 	const before = { pivot: structuredClone(state.pivot), result: state.pivotResult, collapsed: state.pivotCollapsed };
-	adoptPivot(withoutCarriedSort(appliedShape(draft), state.pivot));
+	adoptPivot(shape);
 	actions.persistWorkbook();
 	if (!keepOpen) closePivotPanel();
 	// The panel, open beside the pivot, no longer has changes waiting.

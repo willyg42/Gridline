@@ -64,6 +64,8 @@ type exportRequest struct {
 	Edits []model.ExportEdit `json:"edits,omitempty"`
 	// NotesLeftOut counts the sheet's cell notes, which the file leaves out.
 	NotesLeftOut int `json:"notesLeftOut,omitempty"`
+	// TypedLeftOut counts the sheet's typed cells the file does not list.
+	TypedLeftOut int `json:"typedLeftOut,omitempty"`
 	// Sheet is the worksheet tab's name, for an Excel file's data sheet.
 	Sheet string `json:"sheet,omitempty"`
 }
@@ -405,7 +407,7 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 	}
 	ticket := model.ExportTicket{
 		Owner: principalFrom(r.Context()).ID, Connection: connectionFrom(r.Context()), AsOf: asOfText(r.Context()), Spec: spec,
-		Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Edits: request.Edits, NotesLeftOut: max(0, min(request.NotesLeftOut, 1_000_000)), FileName: fileName,
+		Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Edits: request.Edits, NotesLeftOut: leftOutCount(request.NotesLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut), FileName: fileName,
 		Sheet: truncateRunes(strings.TrimSpace(request.Sheet), maximumScheduleNameSize),
 	}
 	id, expires, err := app.exports.create(r.Context(), ticket, format)
@@ -654,3 +656,6 @@ func neutralizeCSV(text, columnType string) string {
 	}
 	return text
 }
+
+// leftOutCount keeps a count the browser reports in a sensible range.
+func leftOutCount(count int) int { return max(0, min(count, 1_000_000)) }

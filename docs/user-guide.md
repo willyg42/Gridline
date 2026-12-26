@@ -116,7 +116,7 @@ the source table.
   it does not move when Matching rows appears. A count
   already made for the same search and filters comes back by itself after a
   reload, or when you return to that filter, without running again (until the
-  app is restarted). An exact count the app already has is shown without
+  app is restarted); **Recount** asks Snowflake again. An exact count the app already has is shown without
   asking: when every matching row is loaded (the last row's number), or when
   the column profile has counted the rows of the same search and filters;
   hover the number to see where it came from. Adding or changing a calculated column keeps the count
@@ -580,7 +580,8 @@ Notes are saved with the workbook, beside typed values and formats, so they
 travel with a saved workbook file. They are not written to Snowflake: the table
 stays as it is, and someone who opens the same table in another workbook does
 not see them. Exported and scheduled files leave notes out, and say so: the
-export message and the file's Provenance sheet count the notes left out. Go To
+export message and the file's Provenance sheet count the notes left out, as
+does a scheduled file's, along with any typed values the file leaves out. Go To
 Special can select every cell with a note. A note holds up to 2,000 characters.
 
 ### Calculated columns
@@ -904,9 +905,10 @@ starts it again.
   plan: shown with its sign but without F or U, and its tooltip says so. The band is one setting
   for every value compared with the same one (Attainment, Var vs target and
   Var % against Target sales): setting or clearing it on one sets it on all,
-  and a value newly compared with it takes it. Compared with another
-  value, such as a whole month's target, a partial period (and a total that
-  includes one) is shown but not marked F or U. A percentage is not shown
+  and a value newly compared with it takes it. A change in a partial
+  period, or worked out from one (against a whole month's target, last year's
+  month or the month before, and a total that includes one), is shown but not
+  marked F or U, as in an exported file. A percentage is not shown
   when the compared value is zero. These are worked out in the browser from the
   pivot's exact totals, so they never query again, and a value that is blank in
   a subtotal row stays blank.
@@ -990,7 +992,7 @@ starts it again.
   so the rows shown and Other make up the total: the top 5 restaurants and the
   rest. It says how many items it holds, *Other (8,412 items)*, counted in the
   same warehouse query. A chart of the pivot draws Other as its last bar or slice, and an
-  Excel file has the Other line. Sums and counts are worked out to the cent,
+  Excel file has the Other line, named as it is here. Sums and counts are worked out to the cent,
   as the total less the rows shown, and so are shares of the grand total. An
   average, a distinct count, a median or a ratio cannot be worked out that
   way, so it is blank for Other. It applies to whole rows or to the first row
@@ -1348,7 +1350,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   run, so this week's leader comes first. Each total is worked out by the
   warehouse for its group, so an average, a distinct count or a % of a target
   is right for the group, not a sum of the lines. Months, years, weeks and days
-  are dates shown as the pivot shows them (May 2026, 2026), so a spreadsheet
+  are dates shown as the pivot shows them (May 2026, Week of Oct 19, 2026, 2026), so a spreadsheet
   still sorts and filters them as dates. A pivot with more than 5,000 cells is
   written one line per cell instead, and the Provenance sheet says so. A CSV
   file is always one line per cell; a value shown as a share of a total (% of
@@ -1463,7 +1465,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   R1186*), under *The 2 rows the pivot shows*. Tick **Email only when there are
   rows** (or set it under **Email…**) and a run with no data rows, only its
   totals, is not sent: the run log says *Not emailed: no rows this time, as
-  asked*, and the file is still written. The message also says what the file was filtered by (*Filtered: Region equals
+  asked*, and the file is still written. A **Message** of your own, up to 300
+  characters (set when scheduling or under **Email…**), opens each email above
+  the summary: *DCs below forecast last week: please comment by Wednesday*.
+  The message also says what the file was filtered by (*Filtered: Region equals
   West*), and that an Excel file has a chart sheet when it has one. A pack
   gives each pivot sheet's, named for its sheet. Addresses typed with a name
   (*Jo Smith <jo@example.com>*) keep the name on the message's To line. The file is attached (a file over 20 MB is named instead, as it stays in the
@@ -1593,7 +1598,9 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   more rows and columns fit on screen, and the row at the top stays there.
   Each worksheet keeps its own zoom, saved with the workbook; new worksheets,
   detail worksheets and pivots open at 100%. Ctrl with + and − still zooms
-  the whole page in the browser.
+  the whole page in the browser; at 200%, or in a narrow window, the page
+  does not scroll sideways: the top bar's buttons and the footer wrap onto a
+  second line, and the sheet tabs scroll on their own.
 - **Greyed-out controls** say why they are unavailable: hover it, or click it and the
   reason appears at the foot of the window (for example "This is the first
   page"). It stays in the Tab order, so the keyboard reaches it too.
@@ -1662,7 +1669,9 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   **Return to this** asks Snowflake for that view again;
   Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and the list
   clears when the page closes. Scheduled exports of the table are listed too, from their
-  own run log (each schedule keeps its latest 10 runs): *Scheduled export
+  own run log (each schedule keeps its latest 10 runs, also listed under
+  **Runs** on its row in **Scheduled exports**, which says who made it:
+  *Made by ANA on Dec 1, 2026*): *Scheduled export
   "Daily sales"* with the date and time it ran, how long it took, how it went,
   its rows and its query ID. Under **All worksheets** they are listed as
   *Scheduled*. Their credit estimate reads *at most*, since their time

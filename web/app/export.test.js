@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ exportChart, exportDefinition, withFormulasLeftOut, exportHeading, exportLayout, exportRecordFileName, exportRecordText, exportSavedText, exportStartedText, pivotExportDefinition }] = await loadBrowserModules(["./export.js"]);
+const [{ exportChart, exportDefinition, withFormulasLeftOut, withLeftOut, exportHeading, exportLayout, exportRecordFileName, exportRecordText, exportSavedText, exportStartedText, pivotExportDefinition }] = await loadBrowserModules(["./export.js"]);
 
 test("with a pivot showing, the export asks for every pivot cell and says so", () => {
 	const pivot = { source: "S", rows: ["region"], columns: [], measures: [{ function: "count" }], limit: 500 };
@@ -110,4 +110,11 @@ test("an export says the sheet's cell notes are not in the file", async () => {
 	assert.match(notesNote(3), /The 3 cell notes on this sheet are not in the file/);
 	const body = { rowLimit: 1000000, fileName: "Sheet-1.xlsx" };
 	assert.match(exportStartedText(body, true, String, null, 0, false, 1), /downloads as Sheet-1\.xlsx The cell note on this sheet is not in the file/);
+});
+
+test("a file's record is told how many notes and typed cells stay in the workbook", () => {
+	const definition = { format: "csv", source: "S" };
+	assert.deepEqual(withLeftOut(definition, 1, 2), { format: "csv", source: "S", notesLeftOut: 1, typedLeftOut: 2 });
+	assert.deepEqual(withLeftOut(definition, 0, 0), definition, "none: nothing added");
+	assert.equal(definition.notesLeftOut, undefined, "the definition itself is not changed");
 });

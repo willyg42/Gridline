@@ -1094,6 +1094,25 @@ export async function run(page, baseUrl) {
 		await page.eval("$('scheduledExportsClose').click(); $('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
+
+	await step("after Update the panel has no changes waiting, even when a sort by a value was let go", async () => {
+		await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; await wait(50); $('applyPivotButton').click(); return true; })()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody td.pivot-value').length >= 6", "a pivot by region");
+		// Sorted by its value, as a click on the value's heading does.
+		await page.eval("$('pivotPanel').hidden || $('closePivotButton').click(); true");
+		const sorted = "import('/app/state.js').then(({ state }) => Boolean(state.pivot?.rowRule))";
+		for (let tries = 0; tries < 3 && !(await page.eval(sorted)); tries += 1) {
+			await page.eval("[...document.querySelectorAll('#gridHead th')].find((th) => /Count/.test(th.textContent)).click(); true");
+			await page.until("!$('pivotBanner').hidden", "the sorted pivot", 5000);
+		}
+		assert(await page.eval(sorted), "the pivot is sorted by its value");
+		// A new row field lets that sort go, from the pivot and the panel alike.
+		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Status", "Row")}; await wait(50); $('applyPivotButton').click(); return true; })()`);
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.includes('Status')", "the pivot by region and status");
+		await page.until("$('pivotPanelNote').textContent === 'Summarized in Snowflake' && $('discardPivotButton').hidden", "no changes waiting after Update");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
 }
 
 runFeature(import.meta.url, { name, run });

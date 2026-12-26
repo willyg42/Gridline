@@ -18,9 +18,24 @@ import (
 	"github.com/willyg42/gridline/internal/model"
 )
 
+// maximumIntro is the most characters a schedule's own opening line holds.
+const maximumIntro = 300
+
+// cleanIntro is a schedule's opening line as one plain paragraph: line breaks
+// and control characters become spaces, so it cannot add lines or headers of
+// its own; one too long is refused rather than cut.
+func cleanIntro(text string) (string, error) {
+	cleaned := model.PlainName(text)
+	if utf8.RuneCountInString(cleaned) > maximumIntro {
+		return "", fmt.Errorf("keep the message to %d characters", maximumIntro)
+	}
+	return cleaned, nil
+}
+
 // setEmail changes whom a schedule emails its files to; none stops emailing.
-// onlyWithRows, when given, says whether a file without data rows is emailed.
-func (store *scheduleStore) setEmail(id string, to []string, onlyWithRows *bool) (exportSchedule, error) {
+// onlyWithRows, when given, says whether a file without data rows is emailed,
+// and intro, when given, the line each message opens with.
+func (store *scheduleStore) setEmail(id string, to []string, onlyWithRows *bool, intro *string) (exportSchedule, error) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	index := slices.IndexFunc(store.schedules, func(schedule exportSchedule) bool { return schedule.ID == id })
@@ -31,8 +46,12 @@ func (store *scheduleStore) setEmail(id string, to []string, onlyWithRows *bool)
 	if onlyWithRows != nil {
 		store.schedules[index].OnlyWithRows = *onlyWithRows
 	}
+	if intro != nil {
+		store.schedules[index].Intro = *intro
+	}
 	if len(to) == 0 {
 		store.schedules[index].OnlyWithRows = false
+		store.schedules[index].Intro = ""
 	}
 	if err := store.saveLocked(); err != nil {
 		return exportSchedule{}, err
@@ -47,6 +66,7 @@ func (app application) handleScheduleEmail(w http.ResponseWriter, r *http.Reques
 	var request struct {
 		To           []string `json:"to"`
 		OnlyWithRows *bool    `json:"onlyWithRows"`
+		Intro        *string  `json:"intro"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, mailRequestMaxBytes)).Decode(&request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "give the addresses to email"})
@@ -57,7 +77,16 @@ func (app application) handleScheduleEmail(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	saved, err := app.schedules.setEmail(r.PathValue("id"), to, request.OnlyWithRows)
+	var intro *string
+	if request.Intro != nil {
+		cleaned, err := cleanIntro(*request.Intro)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		intro = &cleaned
+	}
+	saved, err := app.schedules.setEmail(r.PathValue("id"), to, request.OnlyWithRows, intro)
 	app.writeScheduleChange(w, saved, err)
 }
 
@@ -72,6 +101,10 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		Subject: fmt.Sprintf("%s · %s", mailLine(schedule.Name), at.Format("Mon 2 Jan 2006")),
 	}
 	var text strings.Builder
+	// The schedule's own line first, as a person's note above a report.
+	if intro, err := cleanIntro(schedule.Intro); err == nil && intro != "" {
+		text.WriteString(intro + "\n\n")
+	}
 	fmt.Fprintf(&text, "%s, written by Gridline at %s.\n\n", mailLine(schedule.Name), at.Format("15:04 on Monday 2 January 2006"))
 	text.WriteString(runSummary(run, scheduleSource(schedule), schedule.Connection))
 	for _, headline := range run.Headlines {
