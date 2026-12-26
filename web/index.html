@@ -23,7 +23,7 @@
         </div>
         <div class="topbar-actions">
           <span class="autosave-state" id="autosaveState" hidden></span>
-          <button class="button ghost help-button" id="commandPaletteButton" type="button" title="Commands and shortcuts (Ctrl+Shift+P)" aria-label="Commands" aria-haspopup="dialog">⌨</button>
+          <button class="button ghost help-button" id="commandPaletteButton" type="button" title="Commands and shortcuts (Ctrl+Shift+P)" aria-label="Commands" aria-keyshortcuts="Control+Shift+P" aria-haspopup="dialog">⌨</button>
           <button class="button ghost help-button" id="themeButton" type="button" title="Theme" aria-label="Theme">◐</button>
           <button class="button ghost help-button" id="helpButton" type="button" title="Help: start here, words used here and keyboard shortcuts (?)" aria-label="Help" aria-haspopup="dialog">?</button>
           <details class="file-menu" id="fileMenu">
@@ -163,8 +163,8 @@
 		</div>
         <div class="toolbar">
           <div class="toolbar-left">
-            <button class="tool-button" id="columnsButton" aria-controls="columnsPanel" aria-expanded="false"><span aria-hidden="true">▤</span> Columns</button>
-            <button class="tool-button" id="filterButton" aria-controls="filterPanel" aria-expanded="false"><span aria-hidden="true">⌁</span> Filter</button>
+            <button class="tool-button" id="columnsButton" aria-label="Columns" aria-controls="columnsPanel" aria-expanded="false"><span aria-hidden="true">▤</span> Columns</button>
+            <button class="tool-button" id="filterButton" aria-label="Filter" aria-controls="filterPanel" aria-expanded="false"><span aria-hidden="true">⌁</span> Filter</button>
             <details class="file-menu views-menu" id="viewsMenu">
               <summary class="tool-button" id="viewsMenuButton" aria-haspopup="menu" title="Saved views: a sort, filters, search and hidden columns kept by name"><span aria-hidden="true">☰</span> <span id="viewsMenuLabel">Views</span></summary>
               <div class="file-menu-list views-menu-list" id="viewsMenuList" role="menu" aria-label="Saved views">
@@ -180,8 +180,8 @@
                 <button class="menu-item" id="showAllRowsButton" type="button" role="menuitem">Show all rows</button>
               </div>
             </details>
-			<button class="tool-button" id="pivotButton" aria-controls="pivotPanel" aria-expanded="false"><span aria-hidden="true">▦</span> Pivot</button>
-			<button class="tool-button" id="chartButton" aria-haspopup="dialog"><span aria-hidden="true">▥</span> Chart</button>
+			<button class="tool-button" id="pivotButton" aria-label="Pivot" aria-controls="pivotPanel" aria-expanded="false"><span aria-hidden="true">▦</span> Pivot</button>
+			<button class="tool-button" id="chartButton" aria-label="Chart" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">▥</span> Chart</button>
             <div class="divider"></div>
             <label class="search">
               <span aria-hidden="true">⌕</span>
@@ -751,10 +751,10 @@
 		</div>
 	  </form>
 	</dialog>
-  <dialog class="delete-sheet-dialog" id="deleteWorksheetDialog" aria-labelledby="deleteWorksheetTitle">
+  <dialog class="delete-sheet-dialog" id="deleteWorksheetDialog" aria-labelledby="deleteWorksheetTitle" aria-describedby="deleteWorksheetDescription">
 	<div class="delete-sheet-icon" aria-hidden="true">×</div>
 	<h2 id="deleteWorksheetTitle">Delete worksheet?</h2>
-	<p><strong id="deleteWorksheetName">This worksheet</strong> and its value, formula, and formatting overlays, saved layout, and settings will be removed from this browser.</p>
+	<p id="deleteWorksheetDescription"><strong id="deleteWorksheetName">This worksheet</strong> and its value, formula, and formatting overlays, saved layout, and settings will be removed from this browser.</p>
 	<div class="delete-sheet-actions">
 	  <button class="button ghost" id="cancelDeleteWorksheetButton" type="button">Cancel</button>
 	  <button class="button danger" id="confirmDeleteWorksheetButton" type="button">Delete worksheet</button>
@@ -851,6 +851,7 @@
 	  <p class="schedule-what schedule-caveat"><strong>Runs only while Gridline is running.</strong> On a laptop, keep Gridline open and the computer awake at that time; a run missed while it was closed happens once when Gridline next starts.</p>
 	  <label>Email to (optional)<input id="scheduleEmailTo" type="text" autocomplete="off" spellcheck="false" placeholder="name@company.com, another@company.com" aria-describedby="scheduleEmailHint"></label>
 	  <label class="check-field" id="scheduleOnlyWithRowsField"><input id="scheduleOnlyWithRows" type="checkbox"> Email only when there are rows</label>
+	  <label id="scheduleIntroField">Message (optional)<input id="scheduleIntro" type="text" maxlength="300" autocomplete="off" placeholder="DCs below forecast last week: please comment by Wednesday"></label>
 	  <p class="schedule-what" id="scheduleEmailHint"></p>
 	  <div class="delete-sheet-actions">
 		<button class="button ghost" id="mailSettingsButton" type="button">Email settings…</button>

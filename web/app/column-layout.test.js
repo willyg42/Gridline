@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
+import { snappedScrollLeft,
 	clampColumnWidth, columnMatchesQuery, columnPinnedOffsets, defaultLayout, layoutedColumns, moveColumn, normalizeLayout,
 	hiddenRuns, visibleColumnCount, withFrozen, withoutRestriction, withPinToggled, withRestriction, withVisibility,
 } from "./column-layout.js";
@@ -181,4 +181,16 @@ test("a restricted column is hidden, stays hidden, and is not offered to be show
 	assert.deepEqual(withVisibility(lifted, "c", true).hidden, [], "then it can be shown");
 	assert.equal(withRestriction(layout({ hidden: ["a", "b", "c"] }), "d"), null, "the last column showing cannot be restricted");
 	assert.deepEqual(withRestriction(layout({ hidden: ["b"] }), "b").restricted, ["b"], "a hidden column can be restricted");
+});
+
+// supply (round 23): scrolled sideways past a frozen column, the next column
+// showed a slice ("ess date", "entral"). The scroll stops at a column's start.
+test("past frozen columns the grid scrolls a whole column at a time", () => {
+	const columns = [{ key: "id", width: 80, pinned: true }, { key: "region", width: 100 }, { key: "date", width: 120 }, { key: "sales", width: 90 }];
+	assert.equal(snappedScrollLeft(columns, 30), 0, "a third of Region hidden: back to its start");
+	assert.equal(snappedScrollLeft(columns, 70), 100, "most of it hidden: on to Date");
+	assert.equal(snappedScrollLeft(columns, 130, Infinity, "up"), 220, "brought into view at the right: the next start");
+	assert.equal(snappedScrollLeft(columns, 130, 150), 100, "the nearest start, within the scroll");
+	assert.equal(snappedScrollLeft(columns, 200, 150), 150, "never past the end");
+	assert.equal(snappedScrollLeft(columns.map((column) => ({ ...column, pinned: false })), 30), 30, "without frozen columns, unchanged");
 });

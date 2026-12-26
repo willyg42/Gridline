@@ -104,6 +104,10 @@ test("typed recipients split as a mail program splits them, each once", () => {
 
 test("a schedule's row names whom it emails, and its last run whether it did", () => {
 	assert.equal(emailToText({}), "");
+	// supply (round 23): a line of the schedule's own opens each message.
+	assert.equal(emailToText({ emailTo: ["ana@example.com"], intro: "Please comment by Wednesday" }), "Emails ana@example.com, opening “Please comment by Wednesday”");
+	assert.equal(scheduleBody({ name: "Pack", every: "day", at: "07:00", emailTo: ["ana@example.com"], intro: "  Please comment  " }, {}).intro, "Please comment");
+	assert.equal("intro" in scheduleBody({ name: "Pack", every: "day", at: "07:00", intro: "No one to send it to" }, {}), false, "only with people to email");
 	assert.equal(emailToText({ emailTo: ["a@x.io", "b@x.io"] }), "Emails a@x.io, b@x.io");
 	assert.equal(emailToText({ emailTo: ["a@x.io", "b@x.io", "c@x.io", "d@x.io"] }), "Emails a@x.io, b@x.io and 2 more");
 	const detail = scheduleDetail({ every: "day", at: "07:00", lastRun: "2026-12-28T07:00:00Z", lastOutcome: "Written", lastFile: "x.csv", lastRows: 3, lastEmailed: "Emailed to a@x.io" }, count, "en-US");
