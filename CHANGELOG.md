@@ -450,6 +450,7 @@ tags.
 
 ### Fixed
 
+- *Latest data … days ago* counts calendar days, so it no longer moves on a day an hour before midnight after a clock change.
 - In a pivot, **Home** and **End** go to the first and last cell of the row, and **Ctrl+Home** and **Ctrl+End** to the pivot's first and last cell (with **Shift** to select), instead of leaving the selection where it was.
 - The **No rows match** card goes while a new search or filter is read, instead of naming the previous search until the new rows arrive.
 - The **Commands** button shows a keyboard (⌨), not a magnifier, so it is not taken for the row search beside it.
