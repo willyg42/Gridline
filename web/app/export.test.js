@@ -117,5 +117,7 @@ test("a file's record is told how many notes and typed cells stay in the workboo
 	assert.deepEqual(withLeftOut(definition, 1, 2), { format: "csv", source: "S", notesLeftOut: 1, typedLeftOut: 2 });
 	assert.deepEqual(withLeftOut(definition, 0, 0), definition, "none: nothing added");
 	assert.deepEqual(withLeftOut(definition, 0, 0, 2), { format: "csv", source: "S", restrictedLeftOut: 2 }, "restricted columns are counted");
+	// steward (round 25): the record and the email name them, by key.
+	assert.deepEqual(withLeftOut(definition, 0, 0, ["pay", "bonus"]), { format: "csv", source: "S", restrictedLeftOut: 2, restrictedColumns: ["pay", "bonus"] }, "restricted columns are named");
 	assert.equal(definition.notesLeftOut, undefined, "the definition itself is not changed");
 });

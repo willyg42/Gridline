@@ -7,16 +7,16 @@ import { scopedFetch } from "./connection-scope.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
-import { currentEdits, currentExportDefinition, exportLabel, fileChartTypes, restrictedCount, sheetNoteCount, withLeftOut } from "./export.js";
+import { currentEdits, currentExportDefinition, exportLabel, fileChartTypes, restrictedColumnKeys, sheetNoteCount, withLeftOut } from "./export.js";
 import { notesNote } from "./edits-export.js";
-import { derivedFromRestricted, restrictedKeys, schedulesNote, schedulesSending, withoutColumns } from "./restricted-columns.js";
+import { derivedFromRestricted, restrictedKeys, schedulesNote, schedulesSending, withoutColumns, withRestrictedNamed } from "./restricted-columns.js";
 import { exportedChart } from "./charts.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, viewDifferences } from "./scheduled-exports-model.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
 import { exportRows } from "./large-export-client.js";
@@ -68,12 +68,14 @@ async function showingNow(list) {
 		if ((schedule.sheets || []).some((sheet) => sheet.origin === origin)) formats.add("xlsx");
 	}
 	const prints = new Map();
+	const definitions = new Map();
 	for (const format of formats) {
 		if (!format) continue;
 		const definition = await currentExportDefinition(format).catch(() => null);
+		definitions.set(format, definition);
 		prints.set(format, definition ? await definitionFingerprint(sendable(definition, format)) : "");
 	}
-	return { origin, pivot: Boolean(state.pivotResult && pivotActive()), fingerprint: (format) => prints.get(format) || "" };
+	return { origin, pivot: Boolean(state.pivotResult && pivotActive()), fingerprint: (format) => prints.get(format) || "", definition: (format) => definitions.get(format) || null };
 }
 
 // sendable is a definition as the schedule is sent it: a sheet of a pack is
@@ -89,14 +91,20 @@ async function originOf(definition) {
 }
 
 // changedNotes are the lines (and Update buttons) of a schedule's parts
-// whose sheet has changed since they were scheduled.
+// whose sheet has changed since they were scheduled. A view that differs
+// in nothing a run sends (a restriction already taken out of the schedule,
+// or the server's way of keeping it) is no change; one that does says what.
 function changedNotes(schedule) {
 	const pivot = Boolean(state.pivotResult && pivotActive());
-	return changedParts(schedule, showing).map((part) => {
+	const labelOf = (key) => dimensionLabel(state.availableColumns, key);
+	return changedParts(schedule, showing).flatMap((part) => {
+		const scheduled = part.sheet === null ? schedule.request : schedule.sheets?.[part.sheet]?.request;
+		const differences = viewDifferences(scheduled, showing.definition?.(part.format), labelOf);
+		if (differences && !differences.length) return [];
 		const note = document.createElement("span");
 		note.className = "detail schedule-changed";
 		note.setAttribute("role", "status");
-		note.textContent = changedText(part, schedule, pivot);
+		note.textContent = changedText(part, schedule, pivot, differences || []);
 		const update = rowAction(pivot ? "Use this pivot" : "Use this view", `Send the ${pivot ? "pivot" : "view"} as it is now from the next run of ${schedule.name}`, () => updatePart(schedule, part), schedule.name);
 		update.classList.add("schedule-changed-update");
 		note.append(" ", update);
@@ -110,7 +118,7 @@ async function updatePart(schedule, part) {
 	if (!definition) return;
 	const fingerprint = await definitionFingerprint(sendable(definition, format));
 	try {
-		const body = { export: definition, fingerprint, ...(part.sheet === null ? {} : { sheet: part.sheet }) };
+		const body = { export: withLeftOut(definition, sheetNoteCount(), currentEdits().length, restrictedColumnKeys()), fingerprint, ...(part.sheet === null ? {} : { sheet: part.sheet }) };
 		const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 		await refresh();
 		const where = part.sheet === null ? "" : `'s sheet ${part.name}`;
@@ -158,6 +166,12 @@ function scheduleItem(schedule) {
 	const item = document.createElement("li");
 	item.className = "with-action";
 	item.dataset.scheduleId = schedule.id;
+	// The schedule just saved stands out, so the form below starting afresh
+	// is not taken for nothing having been saved.
+	if (schedule.id === justSaved) {
+		item.classList.add("schedule-saved");
+		item.setAttribute("aria-current", "true");
+	}
 	const info = document.createElement("div");
 	info.className = "stacked large-export-info";
 	const name = document.createElement("span");
@@ -209,6 +223,9 @@ function scheduleItem(schedule) {
 	item.append(info, ...actions);
 	return item;
 }
+
+// justSaved is the schedule the form last saved, marked in the list.
+let justSaved = "";
 
 // sheetList names a pack's sheets in order; each added sheet can be removed.
 // runList is a schedule's earlier runs, folded away under "Runs (5)", so
@@ -341,7 +358,7 @@ function editEmail(schedule, item, line, actions) {
 	const onlyBox = document.createElement("input");
 	onlyBox.type = "checkbox";
 	onlyBox.checked = Boolean(schedule.onlyWithRows);
-	only.append(onlyBox, " Only when there are rows");
+	only.append(onlyBox, " Don't send an email when the export has no rows");
 	const intro = document.createElement("input");
 	intro.type = "text";
 	intro.className = "schedule-email-edit schedule-intro-edit";
@@ -380,7 +397,7 @@ function editEmail(schedule, item, line, actions) {
 		// Saved: the row is drawn afresh with its new addresses.
 		delete item.dataset.asking;
 		await refresh();
-		setStatus(to.length ? `${saved.name} emails each file to ${to.join(", ")}${saved.onlyWithRows ? " when it has rows" : ""}.` : `${saved.name} no longer emails its file.`);
+		setStatus(to.length ? `${saved.name} emails each file to ${to.join(", ")}${saved.onlyWithRows ? ", except when it has no rows" : ""}.` : `${saved.name} no longer emails its file.`);
 	}, schedule.name);
 	save.classList.add("primary-action");
 	const cancel = document.createElement("button");
@@ -554,12 +571,17 @@ async function add(event) {
 		// The file's record says what stays in the workbook. Kept out of the
 		// origin, so a note added later does not mark the schedule changed.
 		const origin = await originOf(definition);
-		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, withLeftOut(definition, sheetNoteCount(), currentEdits().length, restrictedCount()), sheetLabel()), ...origin }) });
+		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, withLeftOut(definition, sheetNoteCount(), currentEdits().length, restrictedColumnKeys()), sheetLabel()), ...origin }) });
+		justSaved = saved.id;
 		await refresh();
-		const emailed = saved.emailTo?.length ? ` Each one is emailed to ${saved.emailTo.join(", ")}${saved.onlyWithRows ? " when it has rows" : ""}.` : "";
-		setStatus(`Scheduled ${saved.name}. Files are written to the ${folderName(folder)} folder while Gridline is running.${emailed}`);
+		setStatus(savedText(saved, folderName(folder)));
+		// The saved schedule is shown where the list is, with the status above it.
+		const row = [...elements.scheduledExportsList.children].find((item) => item.dataset.scheduleId === saved.id);
+		row?.scrollIntoView?.({ block: "nearest" });
+		elements.scheduledExportsStatus.scrollIntoView?.({ block: "nearest" });
 		// The next schedule gets a name of its own, not this one's again.
 		elements.scheduleName.value = freeName(suggestedName(), schedules.map((schedule) => schedule.name));
+		lastSuggested = elements.scheduleName.value;
 		if (elements.scheduleEmailTo) elements.scheduleEmailTo.value = "";
 		if (elements.scheduleOnlyWithRows) elements.scheduleOnlyWithRows.checked = false;
 		if (elements.scheduleIntro) elements.scheduleIntro.value = "";
@@ -628,14 +650,27 @@ export function zoneText(date = new Date(), locale = undefined) {
 }
 
 // suggestedName is a new schedule's name: the tab's own name, or for a tab
-// still named as it was made ("Pivot (2)", "Worksheet 3") a pivot's fields.
+// still named as it was made ("Pivot (2)", "Worksheet 3") a pivot's fields,
+// and how often it runs: "Worksheet 1 - Daily".
 function suggestedName() {
-	const generic = /^(?:Pivot|Worksheet)(?: \(?\d+\)?)?$/i.test(String(state.worksheetName || "").trim());
+	const tab = String(state.worksheetName || "").trim();
+	const generic = /^(?:Pivot|Worksheet)(?: \(?\d+\)?)?$/i.test(tab);
+	let base = tab || exportLabel();
 	if (generic && state.pivotResult && pivotActive()) {
 		const label = (keys) => (keys || []).map((key) => dimensionLabel(state.availableColumns, key));
-		return pivotSheetName(label(state.pivot.rows), label(state.pivot.columns));
+		base = pivotSheetName(label(state.pivot.rows), label(state.pivot.columns));
 	}
-	return exportLabel();
+	return suggestedScheduleName(base, elements.scheduleEvery?.value);
+}
+
+// lastSuggested is the name the form last suggested: while the name is
+// still that one, choosing how often it runs names it afresh.
+let lastSuggested = "";
+
+function renameForCadence() {
+	if (elements.scheduleName.value !== lastSuggested) return;
+	elements.scheduleName.value = freeName(suggestedName(), schedules.map((schedule) => schedule.name));
+	lastSuggested = elements.scheduleName.value;
 }
 
 // openScheduledExports opens the dialog (from a toast elsewhere).
@@ -654,6 +689,8 @@ async function open() {
 	// chart beside it, which no other file type keeps.
 	if (state.pivotResult && pivotActive()) elements.scheduleFormat.value = "xlsx";
 	elements.scheduleName.value = suggestedName();
+	lastSuggested = elements.scheduleName.value;
+	justSaved = "";
 	// A run left watching when the dialog closed is shown by its outcome now.
 	running.clear();
 	if (elements.scheduleAtZone) {
@@ -669,7 +706,10 @@ async function open() {
 	try {
 		await refresh();
 		// Unless it was already changed, the name is one no schedule has.
-		if (elements.scheduleName.value === suggested) elements.scheduleName.value = freeName(suggested, schedules.map((schedule) => schedule.name));
+		if (elements.scheduleName.value === suggested) {
+			elements.scheduleName.value = freeName(suggested, schedules.map((schedule) => schedule.name));
+			lastSuggested = elements.scheduleName.value;
+		}
 	} catch (error) {
 		setStatus(error.message, true);
 	}
@@ -699,7 +739,8 @@ export async function takeOutOfSchedules(parts, keys, label, toast) {
 	const done = [];
 	for (const part of parts.filter((each) => !each.pivot)) {
 		const format = part.sheet === null ? part.request.format : "xlsx";
-		const changed = withoutColumns(part.request, keys);
+		// keys[0] is the column restricted; the others are built from it.
+		const changed = withRestrictedNamed(withoutColumns(part.request, keys), keys[0]);
 		try {
 			const fingerprint = await definitionFingerprint(sendable(changed, format));
 			await request(`${path}/${encodeURIComponent(part.schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ export: changed, fingerprint, ...(part.sheet === null ? {} : { sheet: part.sheet }) }) });
@@ -750,6 +791,7 @@ export async function registerScheduledExportEvents() {
 	});
 	elements.scheduledExportsDialog.addEventListener("close", () => clearTimeout(poll));
 	elements.scheduleEvery.addEventListener("change", syncForm);
+	elements.scheduleEvery.addEventListener("change", renameForCadence);
 	elements.scheduleFormat.addEventListener("change", syncForm);
 	elements.scheduleForm.addEventListener("submit", add);
 	if (elements.scheduleEmailTo) checkAddresses(elements.scheduleEmailTo, (problem) => {

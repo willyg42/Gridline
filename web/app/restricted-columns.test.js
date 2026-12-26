@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { derivedFromRestricted, derivedNote, offeredColumns, restrictAcross, restrictedFormulaNote, restrictedKeys, restrictedReached, schedulesNote, schedulesSending, withoutColumns, searchScopeWithout, sharedRestrictions, withSharedRestrictions } from "./restricted-columns.js";
+import { derivedFromRestricted, derivedNote, offeredColumns, restrictAcross, restrictedFormulaNote, restrictedKeys, restrictedReached, schedulesNote, schedulesSending, withoutColumns, withRestrictedNamed, searchScopeWithout, sharedRestrictions, withSharedRestrictions } from "./restricted-columns.js";
 
 const columns = [
 	{ key: "name", label: "Name", type: "text" },
@@ -94,4 +94,12 @@ test("schedules that still send a column restricted later are found, views and p
 	assert.equal(schedulesNote("Pay", parts), "Restricted Pay, but 2 scheduled exports still send it");
 	assert.equal(schedulesNote("Pay", parts.slice(0, 1)), "Restricted Pay, but the scheduled export Leaders still sends it");
 	assert.equal(schedulesNote("Pay", []), "");
+});
+
+// steward (round 25): a column taken out of a schedule is named among the restricted columns its file leaves out.
+test("a column taken out of a schedule is named as restricted", () => {
+	const request = { columns: ["region"], restrictedLeftOut: 1, restrictedColumns: ["bonus"] };
+	assert.deepEqual(withRestrictedNamed(request, "pay"), { columns: ["region"], restrictedLeftOut: 2, restrictedColumns: ["bonus", "pay"] });
+	assert.equal(withRestrictedNamed(request, "bonus"), request, "named once");
+	assert.deepEqual(withRestrictedNamed({ columns: [] }, "pay"), { columns: [], restrictedLeftOut: 1, restrictedColumns: ["pay"] });
 });
