@@ -442,6 +442,7 @@ tags.
 
 ### Fixed
 
+- *Read the whole table?* says in two lines what it reads and what the warehouse costs while it runs; how long it may take and what Continue covers are under *Details*.
 - Email settings say what each security choice means in plain words, and that most mail servers take STARTTLS on port 587.
 - Value settings' *Across dates* reads *When a cell spans several dates*, with *Add up every date (sales, counts)* as its first choice.
 - The query under *Query time* is labelled *Query ID*, shortened, with the whole ID in its tooltip for a Snowflake admin.

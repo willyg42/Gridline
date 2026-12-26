@@ -1569,3 +1569,8 @@ the owner and should be run on every release.
 2. Add `=[Net sales] / WITHIN(SUM([Net sales]), [Region])` and `=PERCENTRANK([Net sales])`: both default to Percent.
 3. Type `=RANK([Net sales] * 2)`: saving says RANK reads a column of the table. Type `=RANK([Order ID])` on the demo: it says the demo can't rank the order ID.
 4. With a Snowflake connection, sort and filter on a rank column: the rank stays the one among every row of the table.
+
+## A short large-read question
+
+1. On the demo, open a column's statistics: *Read the whole table?* reads *Column statistics reads about 1.2 billion rows in Snowflake. It uses warehouse credits: 1 credit an hour on DEMO_WH (X-Small) while it runs.*
+2. *Details* is closed; open it: it says the read can take a while, that a filter narrows it, and what Continue covers.

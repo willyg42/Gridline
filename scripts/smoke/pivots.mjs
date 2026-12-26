@@ -18,7 +18,8 @@ export async function run(page, baseUrl) {
 			const build = `(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; await wait(50); $('applyPivotButton').click(); return true; })()`;
 			await page.eval(build);
 			await page.until("$('scanDialog').open", "the question before the pivot");
-			const text = await page.eval("$('scanDialogText').textContent");
+			// The read and its cost lead; what agreeing covers is under Details.
+			const text = await page.eval("$('scanDialogText').textContent + ' ' + $('scanDialogDetailsText').textContent");
 			assert(/^Building a pivot reads about 1\.2 billion rows in Snowflake/.test(text) && /Continue covers pivots, and changes to them, on this table/.test(text), `the question names the read and what agreeing covers: ${text}`);
 			await page.eval("[...$('scanDialog').querySelectorAll('button')].find((b) => b.value === 'cancel').click(); true");
 			await page.until("!$('scanDialog').open", "the question closed");

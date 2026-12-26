@@ -56,6 +56,17 @@ export function warehouseNote(warehouse, info) {
 	return ` It runs on ${[name, size && `(${size}${credits})`].filter(Boolean).join(" ")}.`;
 }
 
+// costLine is what a read costs, as briefly as it can be said: the warehouse's
+// rate while the read runs, when the server reported it.
+export function costLine(warehouse, info) {
+	const name = warehouse || info?.warehouse || "";
+	const size = info?.warehouseSize || "";
+	const rate = Number(info?.creditsPerHour) || 0;
+	const where = [name, size && `(${size})`].filter(Boolean).join(" ");
+	if (rate > 0) return `It uses warehouse credits: ${rate.toLocaleString("en-US")} credit${rate === 1 ? "" : "s"} an hour${where ? ` on ${where}` : ""} while it runs.`;
+	return `It uses warehouse credits${where ? ` on ${where}` : ""}.`;
+}
+
 // rowsInWords is a large row count as a person says it: 1.2 billion, 17.5 million.
 export function rowsInWords(count) {
 	if (count >= 1_000_000_000) return `${(count / 1_000_000_000).toFixed(1).replace(/\.0$/, "")} billion`;
@@ -78,12 +89,17 @@ export function scanConfirmation({ rows, what, approved, warehouse = "", info = 
 	if (what === "Totalling the whole table") narrowed = false;
 	const size = rowsInWords(count);
 	const matched = Number.isFinite(Number(matching)) && matching !== null ? Number(matching) : null;
-	const reads = !narrowed
-		? `${what} reads about ${size} rows in Snowflake. It can take a while and uses warehouse credits.${warehouseNote(warehouse, info)}${wholeTable ? " It reads every row, whatever the search and filters, each time the sheet loads a page." : " A filter or search narrows what it works over."}`
-		: `${what} works over ${matched === null ? "the rows that match the filters and search" : `the ${rowsInWords(matched)} row${matched === 1 ? "" : "s"} that match the filters and search`}, which Snowflake finds by reading up to ${size} rows. It can take a while and uses warehouse credits.${warehouseNote(warehouse, info)}`;
+	const first = !narrowed
+		? `${what} reads about ${size} rows in Snowflake.`
+		: `${what} works over ${matched === null ? "the rows that match the filters and search" : `the ${rowsInWords(matched)} row${matched === 1 ? "" : "s"} that match the filters and search`}, which Snowflake finds by reading up to ${size} rows.`;
+	const scope = !narrowed ? (wholeTable ? " It reads every row, whatever the search and filters, each time the sheet loads a page." : " A filter or search narrows what it works over.") : "";
+	const covers = ` Continue covers ${scanScope(what)} on this table until this tab is closed; they then run again by themselves when the data or the formulas change.`;
 	return {
 		title: narrowed ? "Read the matching rows?" : "Read the whole table?",
-		text: `${reads} Continue covers ${scanScope(what)} on this table until this tab is closed; they then run again by themselves when the data or the formulas change.`,
+		text: `${first} It can take a while and uses warehouse credits.${warehouseNote(warehouse, info)}${scope}${covers}`,
+		// The dialog shows the read and its cost in one line, the rest folded away.
+		lead: `${first} ${costLine(warehouse, info)}`,
+		details: `It can take a while.${scope}${covers}`,
 		confirm: "Continue",
 		what,
 	};
