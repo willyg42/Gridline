@@ -441,8 +441,11 @@ function renderLoadingStatus() {
 	elements.loading.classList.toggle("hidden", !loading.active);
 	elements.loading.classList.toggle("quiet", loading.active && !view.visible);
 	elements.loading.classList.toggle("covering", view.covering);
-	elements.loadingLabel.textContent = view.long ? `${loading.message.replace(/…$/, "")} · still running in Snowflake` : loading.message;
-	elements.loadingElapsed.textContent = view.elapsed;
+	// Written only when it changes, so a screen reader hears it once, not on
+	// every tick of the timer.
+	const label = view.long ? `${loading.message.replace(/…$/, "")} · still running in Snowflake` : loading.message;
+	if (elements.loadingLabel.textContent !== label) elements.loadingLabel.textContent = label;
+	if (elements.loadingElapsed.textContent !== view.elapsed) elements.loadingElapsed.textContent = view.elapsed;
 	elements.loadingCancel.hidden = !loading.cancel;
 }
 

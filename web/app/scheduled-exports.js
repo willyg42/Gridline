@@ -256,6 +256,9 @@ function askRemove(schedule, item, line, actions, deleteButton) {
 	keep.textContent = "Keep";
 	keep.setAttribute("aria-label", `Keep: ${schedule.name}`);
 	keep.addEventListener("click", restore);
+	// The question is read with the focused button, not only seen beside it.
+	line.id ||= `schedule-question-${String(schedule.id).replace(/[^\w-]/g, "")}`;
+	for (const button of [confirm, keep]) button.setAttribute("aria-describedby", line.id);
 	for (const button of [confirm, keep]) {
 		button.addEventListener("keydown", (event) => {
 			if (event.key !== "Escape") return;
