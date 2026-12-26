@@ -448,6 +448,7 @@ tags.
 
 ### Fixed
 
+- **+ Add value** in the Pivot panel adds the last value's field again (Sum of Net sales2), ready to show as a change or a share, instead of the next number field.
 - Accessibility:
   - While the table picker shows, the toolbar, panels and grid behind it are inert, so Tab stays in the picker.
   - In the Columns panel, Alt+↑ and Alt+↓ move a column one place, keeping focus on it and saying its new position.
