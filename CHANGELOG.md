@@ -459,6 +459,7 @@ tags.
 
 ### Fixed
 
+- A chart in an Excel file plots as many rows as the same chart on screen (a year of days on a line, 100 bars along an axis, 30 bars across or slices), so a 51-week chart no longer drops its first week.
 - Clear all rules in Conditional formatting says how many rules it cleared, aloud too, and offers Undo.
 - A pivot whose value filter keeps no row says so ("No rows have Var % less than -10%, the pivot's value filter") rather than naming where the data ends.
 - In a short window (zoomed to 200%), an open chart dock gives way before the grid: a row of the grid and the dock's Charts toggle stay in view, where the grid had no height at all.
