@@ -32,6 +32,7 @@ import { normalizeProtection, worksheetLockLabel } from "./protection-model.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { calculatedColumnSpecs, sheetRangesSignature } from "./calculated-specs.js";
 import { announceFirst } from "./announce.js";
+import { setLiveText } from "./live-text.js";
 
 export function renderWorksheetName() {
 	elements.activeViewName.textContent = state.worksheetName;
@@ -177,7 +178,7 @@ function showWorksheet(sheet) {
 	state.selectedChartId = "";
 	// The last sheet's picked cells are not this one's: their sum goes until
 	// this sheet draws its own selection.
-	elements.selectionSummary.textContent = "";
+	setLiveText(elements.selectionSummary, "");
 	elements.chartCards.replaceChildren();
 	elements.chartDock.hidden = true;
 	const table = connectedTableForWorksheet(sheet);

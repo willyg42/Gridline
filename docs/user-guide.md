@@ -289,7 +289,11 @@ selection.
   rules that rank, Unique rows, or pivots each ask on their own. A pivot asks
   when you first apply one to the table. Changing, sorting, collapsing or
   refreshing it after that does not ask again; Cancel leaves the pivot panel
-  open and builds nothing. Tick **Don't ask again
+  open and builds nothing. Agreeing to a selected column's statistics or
+  totals under a search or filters covers that many rows (or, before they
+  are counted, that search and those filters): a larger read, such as the
+  whole table once the search is cleared, asks again, and until then the
+  status bar keeps to the loaded rows. Tick **Don't ask again
   for any read of this table until this tab is closed** to agree to all of them
   at once. When an agreed formula reads the whole table again by itself, after
   a filter or a calculated column changes, a message says so.

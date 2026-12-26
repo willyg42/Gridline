@@ -8,12 +8,13 @@ import { bracketsNegatives } from "./number-format-code.js";
 import { emptyPivotText } from "./no-rows-model.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
+import { showToast } from "./toast.js";
 import { number } from "./format.js";
 import { pivotRowPlan } from "./pivot-rows.js";
 import { addsUp, otherLabel as otherRowLabel, otherShown, otherValues } from "./pivot-other.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable } from "./workbook-access.js";
-import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
+import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotBannerText, pivotLayout, pivotRowHeading, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
 import { isPivotNoteKey, noteMeta, noteOverdue, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
@@ -120,6 +121,21 @@ export function keepLargestRows() {
 	actions.loadPivot();
 }
 
+// cutShortSortNote says, when a pivot cut off at its limit is put in label
+// order, that only the groups shown were sorted, and offers the largest rows
+// instead where it can: the groups past the cut are not in the order at all.
+export function cutShortSortNote(pivot, result, columns) {
+	if (!pivot?.labelSort || !result?.leaf?.truncated) return null;
+	const offer = largestOffer({ ...pivot, labelSort: undefined }, result, columns);
+	const text = "Sorted the rows shown. The pivot is cut off, so rows past the cut are left out of the order; Top N on a row field keeps the largest instead.";
+	return offer ? { text, action: offer.text } : { text };
+}
+
+function noteCutShortSort() {
+	const note = cutShortSortNote(state.pivot, state.pivotResult, state.availableColumns);
+	if (note) showToast(note.text, note.action ? { label: note.action, run: keepLargestRows } : undefined);
+}
+
 // sortPivotLabelsTo puts the rows in order of their labels, A to Z ("asc") or Z to A.
 export function sortPivotLabelsTo(direction) {
 	const { labelSort, columnSort, ...rest } = state.pivot;
@@ -133,6 +149,7 @@ export function sortPivotLabelsTo(direction) {
 		state.pivotResult = null;
 		actions.loadPivot();
 	} else actions.render();
+	noteCutShortSort();
 }
 
 // sortPivotLabels cycles the row heading's sort (ascending, descending, off).
@@ -150,6 +167,7 @@ export function sortPivotLabels() {
 		state.pivotResult = null;
 		actions.loadPivot();
 	} else actions.render();
+	noteCutShortSort();
 }
 
 // fillValue writes one value into a cell: its own number, or a share of the
@@ -190,7 +208,11 @@ function fillValue(cell, measure, key, value, totals, type, context = {}) {
 	if (measure.showAs && measure.showAs !== "normal") {
 		const fraction = showAsFraction(measure.showAs, value, { grand: totals.grand?.[key], row: totals.row?.[key], column: totals.column?.[key] });
 		if (fraction === null) cell.textContent = "—";
-		else show(cell, fraction, "percent", "", { numberFormat: "percent", decimals: percentDecimals(measure, fraction) });
+		else {
+			const decimals = percentDecimals(measure, fraction);
+			noteShownShareDecimals(measure, decimals);
+			show(cell, fraction, "percent", "", { numberFormat: "percent", decimals });
+		}
 		return;
 	}
 	const automatic = format?.decimals === undefined && Number.isFinite(Number(value)) && !Number.isInteger(Number(value));
@@ -553,6 +575,7 @@ function reorderHere(nextRule) {
 const latestSeen = new Map();
 
 export function renderPivotGrid() {
+	forgetShownShareDecimals();
 	const matrix = buildPivotMatrix(state.pivotResult, state.pivot);
 	// The first and last dates under the pivot's filters, for partial periods.
 	const spans = state.pivotResult?.grandTotal?.spans || [];

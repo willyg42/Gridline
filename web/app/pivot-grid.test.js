@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { flatRowOrder, largestOffer, pivotPendingText, pivotRuleKey, sortByColumnValue, sortPivotColumn, sortPivotRows, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { cutShortSortNote, flatRowOrder, largestOffer, pivotPendingText, pivotRuleKey, sortByColumnValue, sortPivotColumn, sortPivotRows, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -155,4 +155,17 @@ test("a pivot cut off at the cell limit offers its largest rows instead", () => 
 	assert.equal(largestOffer({ ...pivot, rowRule: { measureIndex: 0, direction: "desc", limit: 10 } }, cut, columns), null, "it already ranks its rows");
 	assert.equal(largestOffer({ ...pivot, columns: ["status"] }, cut, columns), null, "cells, not rows, fill the limit");
 	assert.equal(largestOffer({ ...pivot, measures: [] }, cut, columns), null, "nothing to rank by");
+});
+
+// scale (round 24): A to Z on a pivot cut off at its limit reordered only the
+// rows it had, so a run of labels was missing without a word.
+test("sorting a cut-off pivot by its labels says only the rows shown were sorted", () => {
+	const columns = [{ key: "a", label: "Restaurant" }];
+	const pivot = { rows: ["a"], columns: [], measures: [{ function: "count", column: "" }], labelSort: "asc" };
+	assert.equal(cutShortSortNote(pivot, { leaf: { rows: [], truncated: false } }, columns), null, "not cut off: nothing to say");
+	assert.equal(cutShortSortNote({ ...pivot, labelSort: undefined }, { leaf: { rows: [], truncated: true } }, columns), null, "not sorted by label");
+	const note = cutShortSortNote(pivot, { leaf: { rows: [], truncated: true } }, columns);
+	assert.match(note.text, /^Sorted the rows shown\. The pivot is cut off/);
+	assert.equal(note.action, "Show the 100 largest", "and offers the largest rows");
+	assert.equal(cutShortSortNote({ ...pivot, columns: ["b"] }, { leaf: { rows: [], truncated: true } }, columns).action, undefined, "no offer with column fields");
 });

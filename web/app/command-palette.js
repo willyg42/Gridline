@@ -177,6 +177,9 @@ function render() {
 			why.textContent = reason;
 			item.append(why);
 		} else item.append(group);
+		// Read as one name with pauses ("Filter rows, Data, Ctrl+Shift+L"),
+		// not its parts run together.
+		item.setAttribute("aria-label", [command.name, reason || group.textContent, command.shortcut ? shortcutText(command.shortcut, apple()) : ""].filter(Boolean).join(", "));
 		item.addEventListener("mousemove", () => {
 			if (active !== index) select(index);
 		});

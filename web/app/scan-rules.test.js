@@ -84,3 +84,31 @@ test("the question leads with the read and its cost, and folds the rest away", (
 	assert.equal(costLine("", null), "It uses warehouse credits.");
 	assert.equal(costLine("ANALYTICS_WH", null), "It uses warehouse credits on ANALYTICS_WH.");
 });
+
+// scale (round 24): one Continue for a total under a search covered a SUM of the whole table once the search was cleared.
+test("an agreement to total the matching rows covers reads of up to that many rows", async () => {
+	const { scanApprovalKey, scanApprovedFor, scanConfirmation, scanReadRows } = await import("./scan-rules.js");
+	const what = "Totalling the selection";
+	const question = scanConfirmation({ rows: 1_248_395_172, what, approved: false, narrowed: true, matching: 132_246 });
+	assert.equal(question.reads, 132_246);
+	assert.match(question.lead, /over up to 132,246 rows, until this tab is closed; a larger read, such as the whole table, asks again\./);
+	const approved = new Set([scanApprovalKey("orders", what, false, question.reads)]);
+	assert.equal(scanApprovedFor(approved, "orders", what, 132_246), true);
+	assert.equal(scanApprovedFor(approved, "orders", "Column statistics", 9_000), true, "a smaller read of the same kind");
+	assert.equal(scanApprovedFor(approved, "orders", what, 1_248_395_172), false, "the whole table asks again");
+	assert.equal(scanApprovedFor(approved, "orders", what, null), false, "a read of unknown size asks again");
+	assert.equal(scanApprovedFor(approved, "other", what, 10), false, "another table");
+	assert.equal(scanReadRows({ rows: 500, what, narrowed: true, matching: null }), 500, "uncounted, with nothing to name it by: up to the whole table");
+	const uncounted = scanConfirmation({ rows: 1_248_395_172, what, approved: false, narrowed: true, scope: "search R4444" });
+	assert.equal(uncounted.reads, "q:search R4444");
+	assert.match(uncounted.lead, /Continue covers column statistics and totals under this search and these filters until this tab is closed; other rows ask again\./);
+	const underSearch = new Set([scanApprovalKey("orders", what, false, uncounted.reads)]);
+	assert.equal(scanApprovedFor(underSearch, "orders", what, "q:search R4444"), true);
+	assert.equal(scanApprovedFor(underSearch, "orders", what, "q:search R2029"), false, "another search asks again");
+	assert.equal(scanApprovedFor(underSearch, "orders", what, 10), false, "it gives no row allowance");
+	const whole = scanConfirmation({ rows: 1_248_395_172, what, approved: false });
+	assert.equal(whole.reads, 1_248_395_172);
+	assert.match(whole.lead, /Continue covers column statistics and totals on this table until this tab is closed\./);
+	assert.equal(scanApprovedFor(new Set([scanApprovalKey("orders", what, true)]), "orders", what, 1_248_395_172), true, "Don't ask again covers every read");
+	assert.equal(scanApprovedFor(new Set(["orders\u001fColumns"]), "orders", what, 1_248_395_172), true, "an agreement kept from before covers the table");
+});
