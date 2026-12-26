@@ -455,7 +455,7 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; overflow: hidden; }
-body { margin: 0; min-width: 920px; background: var(--canvas); color: var(--ink); }
+body { margin: 0; background: var(--canvas); color: var(--ink); }
 button, input, select { font: inherit; }
 button { cursor: pointer; }
 
@@ -1397,6 +1397,17 @@ td.format-color-yellow { color: var(--format-yellow); }
 @media (max-width: 1100px) {
   .workspace { padding: var(--space-5) var(--space-5) var(--space-7); }
   .metrics { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* In a narrow window, or zoomed to 200%, nothing scrolls sideways: the top
+   bar's buttons and the footer wrap onto a second line, and the sheet tabs
+   scroll on their own. */
+@media (max-width: 900px) {
+  .topbar { flex-wrap: wrap; }
+  .topbar-actions { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+  .sheet-footer { flex: 0 0 auto; flex-wrap: wrap; height: auto; min-height: 42px; row-gap: 0; }
+  .sheet-footer > .sheet-tabs { flex: 1 1 100%; min-width: 0; min-height: 40px; overflow-x: auto; }
+  .selection-summary { min-width: 0; }
 }
 
 /* In a narrow window the table's name gets the room: the source path and the

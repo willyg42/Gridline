@@ -1598,7 +1598,9 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   more rows and columns fit on screen, and the row at the top stays there.
   Each worksheet keeps its own zoom, saved with the workbook; new worksheets,
   detail worksheets and pivots open at 100%. Ctrl with + and − still zooms
-  the whole page in the browser.
+  the whole page in the browser; at 200%, or in a narrow window, the page
+  does not scroll sideways: the top bar's buttons and the footer wrap onto a
+  second line, and the sheet tabs scroll on their own.
 - **Greyed-out controls** say why they are unavailable: hover it, or click it and the
   reason appears at the foot of the window (for example "This is the first
   page"). It stays in the Tab order, so the keyboard reaches it too.
