@@ -450,6 +450,8 @@ tags.
 
 ### Fixed
 
+- The **Commands** button shows a keyboard (⌨), not a magnifier, so it is not taken for the row search beside it.
+- Help and the user guide say that **Data freshness** names where the data ends once a pivot by a date has read the dates, as it does.
 - An Excel file's Provenance describes a week-over-week value as *% difference from the row before*, and its F/U as against the period before, instead of as the value itself; the **Pivot values** line says *(headed Revenue)* for a value's heading.
 - **Esc** in an empty **Search rows** box goes back to the grid (with text in it, the first **Esc** clears it).
 - In the formula bar, one **Esc** closes the function help and leaves the edit; it takes two only when a list of suggestions is open.
