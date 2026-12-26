@@ -94,6 +94,18 @@ export async function run(page, baseUrl) {
 		await page.eval("$('densityButton').click(); true");
 		await page.until(`${sizes} === "28 36 12px"`, "standard rows again");
 	});
+
+	await step("zoomed to 200%, the page does not scroll sideways and its controls stay in view", async () => {
+		// A 1280-pixel window at 200% is 640 CSS pixels wide.
+		await page.send("Emulation.setDeviceMetricsOverride", { width: 640, height: 450, deviceScaleFactor: 2, mobile: false });
+		try {
+			const outside = `(() => { const width = document.documentElement.clientWidth; return document.documentElement.scrollWidth <= width
+				&& ['connectionButton', 'fileMenuButton', 'nextButton', 'zoomInButton'].every((id) => { const box = $(id).getBoundingClientRect(); return box.width > 0 && box.right <= width + 1; }); })()`;
+			await page.until(outside, "every control within the 640-pixel page");
+		} finally {
+			await page.send("Emulation.clearDeviceMetricsOverride");
+		}
+	});
 }
 
 runFeature(import.meta.url, { name, run });

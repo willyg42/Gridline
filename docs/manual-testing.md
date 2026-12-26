@@ -1739,7 +1739,8 @@ the owner and should be run on every release.
 
 1. Add a note to a cell, then export the sheet as Excel: the message ends "The cell note on this sheet is not in the file: notes stay in the workbook (Show all notes lists them)."
 2. The file's Provenance sheet has *Cell notes not in the file: 1, kept in the workbook*.
-3. Open Schedule for the sheet: the form says the same.
+3. Open Schedule for the sheet: the form says the same. Schedule it as Excel and Run now: its file's Provenance sheet also has the line.
+4. Type over a cell, then export as CSV, or schedule it: the Provenance record has *Typed values not in the file: 1, kept in the workbook: the file has the values from Snowflake*.
 
 ## + Add value repeats the field
 

@@ -27,6 +27,9 @@ type ExportTicket struct {
 	// NotesLeftOut counts the cell notes on the sheet exported, which live in
 	// the workbook and are not written; the file's record says so.
 	NotesLeftOut int `json:"notesLeftOut,omitempty"`
+	// TypedLeftOut counts the cells typed over on that sheet that the file
+	// does not list (a file type with no Edits sheet, or a pivot).
+	TypedLeftOut int `json:"typedLeftOut,omitempty"`
 	// Sheet names an Excel file's data sheet: the worksheet tab exported.
 	Sheet string `json:"sheet,omitempty"`
 	// Labels name the source's fields as the grid does, for the file's record
