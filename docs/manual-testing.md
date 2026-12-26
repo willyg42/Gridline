@@ -1569,3 +1569,8 @@ the owner and should be run on every release.
 2. Add `=[Net sales] / WITHIN(SUM([Net sales]), [Region])` and `=PERCENTRANK([Net sales])`: both default to Percent.
 3. Type `=RANK([Net sales] * 2)`: saving says RANK reads a column of the table. Type `=RANK([Order ID])` on the demo: it says the demo can't rank the order ID.
 4. With a Snowflake connection, sort and filter on a rank column: the rank stays the one among every row of the table.
+
+## A chart's spoken summary
+
+1. On the demo's Worksheet 1, Tab to the chart with a screen reader: it reads the chart's title, then *Total: highest May 2026 …, lowest Feb 2026 …; from Nov 2025 to Sep 2026 it rises … Partial periods are left out*, then how to move between its marks.
+2. A chart of regions (not dates) names the highest and lowest region and no change over time.
