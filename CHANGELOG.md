@@ -447,6 +447,8 @@ tags.
 
 ### Fixed
 
+- Cancelling a pivot's Update puts back the pivot that was showing, as the toast says, instead of leaving an empty sheet.
+- A pivot built again because its rows changed (its data sheet's search or filters) says so, as an agreed Update does, rather than running silently.
 - An Excel file of a pivot works out a value shown as a difference or % difference from the previous row (week over week) down its rows, as on screen, instead of writing the values again; its email summary and chart read the change too.
 - On the demo data, a pivot's Sum of a share column (*[Net sales] / WITHIN(SUM([Net sales]), [Region])*) adds up its tiny shares instead of rounding them to a whole number (0%, 0%, 100% by band, with totals of 100%, 200%, 300%).
 - Two pivot values with the same default name are numbered (*Sum of Net sales2*), on screen and in files.
