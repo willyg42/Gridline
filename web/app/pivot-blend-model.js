@@ -6,6 +6,8 @@
 
 // The groupings at which a monthly table lines up with a date field.
 const alignedBuckets = /^(month|quarter|year|f[yqp](1[0-2]|[1-9]))$/;
+// The finer groupings a monthly table is spread over, by the days of each month.
+const spreadBuckets = /^(week|day)$/;
 
 const splitField = (field) => {
 	const text = String(field || "");
@@ -26,6 +28,9 @@ export function matchField(field, columns, otherColumns) {
 	const dates = otherColumns.filter((candidate) => candidate.type === "date");
 	const date = named?.type === "date" ? named : dates.length === 1 ? dates[0] : null;
 	if (!date) return { field, problem: `has no date to match ${column?.label || key}` };
+	// By week or by day, the other table is read by month and each month is
+	// shared out over its days, as a plan phased evenly through the month.
+	if (spreadBuckets.test(bucket)) return { field, other: `${date.key}@month`, spread: bucket };
 	if (!alignedBuckets.test(bucket)) return { field, problem: `is by month; group ${column?.label || key} by month, quarter or year to compare` };
 	return { field, other: `${date.key}@${bucket}` };
 }
@@ -130,11 +135,14 @@ const textOf = (value) => (value === null || value === undefined ? "\u0000" : St
 // where the pivot has none) and the rows below them have none of its values.
 export function blendResults(result, other, matches, depth = (result.rows || []).length, { ownRowsOnly = false } = {}) {
 	const mapped = new Map(matches.map((match) => [match.field, match.other]));
+	const spreadOf = new Map(matches.filter((match) => match.spread).map((match) => [match.field, match.spread]));
 	const blendPart = (part, otherPart, fields) => {
 		if (!part) return part;
 		const keys = valueKeys(otherPart);
 		const tuple = (row, names) => names.map((name) => textOf(row[name])).join("\u001f");
 		const otherFields = fields.map((field) => mapped.get(field));
+		const spreadAt = fields.findIndex((field) => spreadOf.has(field));
+		if (spreadAt >= 0) return { ...part, rows: spreadRows(part.rows || [], otherPart?.rows || [], keys, fields, otherFields, spreadAt, spreadOf.get(fields[spreadAt])), columns: withTheirColumns(part, otherPart) };
 		const byTuple = new Map((otherPart?.rows || []).map((row) => [tuple(row, otherFields), row]));
 		const seen = new Set();
 		const rows = (part.rows || []).map((row) => {
@@ -197,6 +205,47 @@ export function blendResults(result, other, matches, depth = (result.rows || [])
 		grandTotal: blendPart(result.grandTotal, other.grandTotal, []),
 		...(levelTotals.length ? { levelTotals } : {}),
 	};
+}
+
+const dayMs = 86400000;
+const monthOf = (value) => String(value ?? "").slice(0, 7);
+// additiveKey is a value that adds up over days (a Sum or Count), so a month's
+// is shared out by days; any other (an Average, a Max) holds for each day.
+const additiveKey = (key) => /^__aggregate__(sum|count)__/.test(key);
+
+// spreadRows gives each week or day of the pivot the other table's values by
+// month: a Sum or Count shared out by the days of each month it covers (a week
+// across Sep and Oct takes 3/30 of September's and 4/31 of October's), any
+// other value the average over its days. A month the pivot shows no week of
+// is not added as a row, as it has no week to be shown in.
+function spreadRows(rows, otherRows, keys, fields, otherFields, at, bucket) {
+	const keyOf = (values) => values.join("\u001f");
+	const byMonth = new Map(otherRows.map((row) => [keyOf(otherFields.map((name, index) => (index === at ? monthOf(row[name]) : textOf(row[name])))), row]));
+	const days = bucket === "week" ? 7 : 1;
+	return rows.map((row) => {
+		const start = Date.parse(`${String(row[fields[at]] ?? "").slice(0, 10)}T00:00:00Z`);
+		if (!Number.isFinite(start)) return row;
+		const sums = new Map();
+		const counts = new Map();
+		for (let offset = 0; offset < days; offset += 1) {
+			const day = new Date(start + offset * dayMs);
+			const month = day.toISOString().slice(0, 7);
+			const match = byMonth.get(keyOf(fields.map((field, index) => (index === at ? month : textOf(row[field])))));
+			if (!match) continue;
+			const monthDays = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0)).getUTCDate();
+			for (const key of keys) {
+				if (match[key] === null || match[key] === undefined || match[key] === "") continue;
+				const value = Number(match[key]);
+				if (!Number.isFinite(value)) continue;
+				sums.set(key, (sums.get(key) || 0) + (additiveKey(key) ? value / monthDays : value));
+				counts.set(key, (counts.get(key) || 0) + 1);
+			}
+		}
+		if (!sums.size) return row;
+		const blended = { ...row };
+		for (const [key, sum] of sums) blended[otherKey(key)] = additiveKey(key) ? sum : sum / counts.get(key);
+		return blended;
+	});
 }
 
 // requestRowRule points a pivot's ranking at its value among the values the

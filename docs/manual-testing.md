@@ -1562,3 +1562,10 @@ the owner and should be run on every release.
 2. Add `=[Net sales] / WITHIN(SUM([Net sales]), [Region])` and `=PERCENTRANK([Net sales])`: both default to Percent.
 3. Type `=RANK([Net sales] * 2)`: saving says RANK reads a column of the table. Type `=RANK([Order ID])` on the demo: it says the demo can't rank the order ID.
 4. With a Snowflake connection, sort and filter on a rank column: the rank stays the one among every row of the table.
+
+## Monthly targets spread over weeks
+
+1. On the demo, pivot Region → Business date (Week) with Sum of Net sales, then Compare with SALES_TARGETS and tick Target sales: every week has a target, a week inside November shows 7/30 of November's, and the banner reads *its months are shared out over each week by days*.
+2. A week across two months (Mon 27 Oct 2025) takes 5/31 of October's and 2/30 of November's.
+3. Export the pivot as Excel: the file's weeks carry the same targets, and its record says *each month shared out over its days*.
+4. Group the date by month again: the targets match month for month, as before.
