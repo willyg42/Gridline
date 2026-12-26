@@ -580,7 +580,8 @@ Notes are saved with the workbook, beside typed values and formats, so they
 travel with a saved workbook file. They are not written to Snowflake: the table
 stays as it is, and someone who opens the same table in another workbook does
 not see them. Exported and scheduled files leave notes out, and say so: the
-export message and the file's Provenance sheet count the notes left out. Go To
+export message and the file's Provenance sheet count the notes left out, as
+does a scheduled file's, along with any typed values the file leaves out. Go To
 Special can select every cell with a note. A note holds up to 2,000 characters.
 
 ### Calculated columns
@@ -1455,13 +1456,19 @@ desktop app, after **File › Save**, it autosaves to that file.
   part of Oct 2026)*), and a rise in a difference reads with its "+". With one
   row field, the latest period also names its highest and lowest rows by
   attainment (or the value the rows are ranked by): *Highest Region: West,
-  Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A pivot without column fields cut by a Top N or value filter (the regions
+  Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A list
+  of one row field without periods (restaurants, regions) names its highest and
+  lowest rows by the first value, with their other values beside it: *Highest
+  Restaurant: R1186, Sum of Net sales $3.1M · Share of revenue 2.4%*. A pivot without column fields cut by a Top N or value filter (the regions
   under target, or the stores under target in each region) lists the rows it
   shows with their values, up to 25, each named by all its row fields (*West ·
   R1186*), under *The 2 rows the pivot shows*. Tick **Email only when there are
   rows** (or set it under **Email…**) and a run with no data rows, only its
   totals, is not sent: the run log says *Not emailed: no rows this time, as
-  asked*, and the file is still written. The message also says what the file was filtered by (*Filtered: Region equals
+  asked*, and the file is still written. A **Message** of your own, up to 300
+  characters (set when scheduling or under **Email…**), opens each email above
+  the summary: *DCs below forecast last week: please comment by Wednesday*.
+  The message also says what the file was filtered by (*Filtered: Region equals
   West*), and that an Excel file has a chart sheet when it has one. A pack
   gives each pivot sheet's, named for its sheet. Addresses typed with a name
   (*Jo Smith <jo@example.com>*) keep the name on the message's To line. The file is attached (a file over 20 MB is named instead, as it stays in the
@@ -1660,7 +1667,9 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   **Return to this** asks Snowflake for that view again;
   Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and the list
   clears when the page closes. Scheduled exports of the table are listed too, from their
-  own run log (each schedule keeps its latest 10 runs): *Scheduled export
+  own run log (each schedule keeps its latest 10 runs, also listed under
+  **Runs** on its row in **Scheduled exports**, which says who made it:
+  *Made by ANA on Dec 1, 2026*): *Scheduled export
   "Daily sales"* with the date and time it ran, how long it took, how it went,
   its rows and its query ID. Under **All worksheets** they are listed as
   *Scheduled*. Their credit estimate reads *at most*, since their time

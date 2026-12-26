@@ -69,6 +69,30 @@ export function scheduleDetail(schedule, formatNumber, locale, { running = false
 	return parts.join(" · ");
 }
 
+// ownerText says who made a schedule and when: "Made by ANA on Dec 1, 2026",
+// or "Made Dec 1, 2026" on demo data, where no one is signed in.
+export function ownerText(schedule, locale) {
+	const moment = new Date(schedule?.created);
+	const day = Number.isNaN(moment.getTime()) ? "" : moment.toLocaleDateString(locale, { month: "short", day: "numeric", year: "numeric" });
+	const who = String(schedule?.createdBy || "").trim();
+	if (who) return day ? `Made by ${who} on ${day}` : `Made by ${who}`;
+	return day ? `Made ${day}` : "";
+}
+
+// runLines are a schedule's kept runs, newest first, one line each: when,
+// how it went, its rows, whether it was a Run now, and whom it emailed.
+export function runLines(schedule, formatNumber, locale) {
+	return (schedule?.runs || []).map((run) => {
+		const parts = [`${whenText(run.at, locale)}: ${run.outcome || "unknown"}`];
+		const rows = `${formatNumber(run.rows || 0)} ${run.rows === 1 ? "row" : "rows"}`;
+		// "cut short at the row limit (5,000 rows)" says it already.
+		if (run.file && !String(run.outcome || "").includes(rows)) parts.push(rows);
+		if (run.runNow) parts.push("Run now");
+		if (run.emailed) parts.push(run.emailed);
+		return parts.join(" · ");
+	});
+}
+
 // emailProblem is why the last run's file was not emailed, or "". A run
 // with no rows that was not emailed because the schedule says so is not a
 // problem: it is told in the detail like any other result.
@@ -82,7 +106,7 @@ export function emailToText(schedule) {
 	const to = schedule.emailTo || [];
 	if (!to.length) return "";
 	const people = to.length <= 3 ? to.join(", ") : `${to.slice(0, 2).join(", ")} and ${to.length - 2} more`;
-	return `Emails ${people}${schedule.onlyWithRows ? ", only when there are rows" : ""}`;
+	return `Emails ${people}${schedule.onlyWithRows ? ", only when there are rows" : ""}${schedule.intro ? `, opening “${schedule.intro.length > 60 ? `${schedule.intro.slice(0, 59)}…` : schedule.intro}”` : ""}`;
 }
 
 // parseRecipients splits typed addresses on commas, semicolons or new lines,
@@ -183,7 +207,7 @@ export function uniqueSheetName(name, schedule) {
 
 // scheduleBody is what is sent to save a schedule: its sheet's name is sent
 // too, for when more sheets are added to it.
-export function scheduleBody({ name, every, weekday, monthDay, at, emailTo = [], onlyWithRows = false }, definition, sheet = "") {
+export function scheduleBody({ name, every, weekday, monthDay, at, emailTo = [], onlyWithRows = false, intro = "" }, definition, sheet = "") {
 	const body = { name: String(name || "").trim(), every, weekday: every === "week" ? Number(weekday) : 0, at, export: definition };
 	if (every === "month") body.monthDay = Number(monthDay);
 	if (String(sheet).trim()) body.sheet = String(sheet).trim();
@@ -191,6 +215,8 @@ export function scheduleBody({ name, every, weekday, monthDay, at, emailTo = [],
 	// Only with people to email: an exceptions report sends nothing on a
 	// clean run, but its file is written either way.
 	if (emailTo.length && onlyWithRows) body.onlyWithRows = true;
+	// The line each message opens with, of the schedule's own.
+	if (emailTo.length && String(intro).trim()) body.intro = String(intro).trim();
 	return body;
 }
 

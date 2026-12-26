@@ -496,8 +496,15 @@ function stackedExtents(data) {
 }
 
 // axisTicks are the grid lines, top down, at the scale's round values.
+// On a short plot (a small card with a footnote) every other tick is left
+// out, keeping zero, so the value labels are a line of text apart.
 export function axisTicks(scale) {
-	return [...scale.ticks].reverse().map((value) => ({ y: scale.yFor(value), value }));
+	const ticks = [...scale.ticks];
+	const gap = ticks.length > 1 ? Math.abs(scale.yFor(ticks[0]) - scale.yFor(ticks[1])) : Infinity;
+	const every = gap >= 14 ? 1 : Math.ceil(14 / Math.max(1, gap));
+	const zero = Math.max(0, ticks.indexOf(0));
+	const kept = every === 1 ? ticks : ticks.filter((_, index) => (index - zero) % every === 0);
+	return kept.reverse().map((value) => ({ y: scale.yFor(value), value }));
 }
 
 const showsLabel = (data, scale) => Boolean(data.config.showLabels) && scale.categoryWidth >= 34;
@@ -617,7 +624,7 @@ export function waterfallMarks(data, scale) {
 // room, the one nearest it gives way.
 export function waterfallCategoryLabels(data, scale) {
 	const labels = categoryLabels(data, scale);
-	const total = { x: scale.plot.left + scale.categoryWidth * (data.categories.length - .5), y: scale.height - 19, text: waterfallKindLabels.total };
+	const total = { x: scale.plot.left + scale.categoryWidth * (data.categories.length - .5), y: categoryLabelY(scale), text: waterfallKindLabels.total };
 	if (labels.at(-1)?.text === total.text && Math.abs(labels.at(-1).x - total.x) < 1) return labels;
 	return [...labels.slice(0, -1).filter((label) => total.x - label.x >= 60), total];
 }
@@ -808,6 +815,10 @@ export function sharedLeadingWords(labels) {
 // collide, shortened if long. Words every label starts with ("Week of ") are
 // left out of the axis, so the part that differs shows; the hover text keeps
 // the whole label.
+// categoryLabelY is where the names under the axis sit: just below it, above
+// any axis title and footnote the plot leaves room for.
+export const categoryLabelY = (scale) => scale.height - scale.plot.bottom + 23;
+
 export function categoryLabels(data, scale) {
 	const step = Math.max(1, Math.ceil(data.categories.length / Math.max(1, Math.floor(scale.plotWidth / 75))));
 	const leading = sharedLeadingWords(data.categories.map((category) => String(category.label)));
@@ -817,7 +828,7 @@ export function categoryLabels(data, scale) {
 		const label = String(category.label).slice(leading.length);
 		labels.push({
 			x: scale.plot.left + scale.categoryWidth * (index + .5),
-			y: scale.height - 19,
+			y: categoryLabelY(scale),
 			text: label.length > 16 ? `${label.slice(0, 15)}…` : label,
 		});
 	});
