@@ -459,6 +459,7 @@ tags.
 
 ### Fixed
 
+- A scheduled email counts the same rows as the schedule's card: a pack's "in all" and each pivot sheet leave its total lines out and name them beside it (64 rows in all had been 61 on the card).
 - A scheduled export of a view records the rows it wrote again: its card, Runs list and Query history said 0 rows (the email said 78), and a pack of a view and a pivot was counted short.
 - A new pivot sheet shows its data sheet's row count and read time, rather than "Counting…" that never finished and "Not queried yet"; a pivot that queries Snowflake updates the refresh time, data freshness and query ID.
 - The status bar's sum, average, minimum and maximum of a calculated column are rounded as its cells are (*Sum 2.33*, not *2.333308*).
