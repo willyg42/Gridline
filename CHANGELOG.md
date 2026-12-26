@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- A scheduled export's **Runs** list names the columns each run sent (*Columns: Region, Net sales*), so a column restricted after a run shows when it stopped being sent.
+- **Include Other** in a pivot chart's settings: clear it to chart the top rows without the Other row, on screen and in the Excel file's chart.
 - A column heading's menu has **Move column left** and **Move column right**, which move it past the column shown beside it (hidden columns aside, frozen columns among themselves) and keep it selected.
 - `TEXT` takes the date formats `dd` (the day), `ddd` (the weekday) and `yy`, in Snowflake and in the demo.
 - Each scheduled export says who made it (*Made by ANA on Dec 1, 2026*, the Snowflake user signed in) and lists its kept runs under **Runs**, each with when, how it went, its rows, a Run now and whom it emailed.
@@ -458,6 +460,12 @@ tags.
 ### Fixed
 
 - File › Pin every table to now on demo data says demo data has no history to pin, instead of asking to choose a table that is already open.
+- At a large zoom the table's name and the dataset figures are cut short rather than printed over the buttons and each other, and sheet tabs keep their names on one line (the tabs scroll when there are more than fit).
+- A pivot's change over a partial period (October to the 27th against all of September), or against one (November after a partial October), is shown muted and not marked favourable or unfavourable, and its tooltip says it is not a like-for-like comparison.
+- A pivot whose Top N or value filter leaves nothing out no longer draws an "Other (0 items)" row, on screen, in charts or in files.
+- Copying pivot cells keeps the Grand total and Other labels, which pasted as blank cells.
+- The daily credit alert's help follows the figures as they are typed ("…reaches 2.50 credits", "…stop for the day once the estimate reaches 4.00 credits"), rather than describing the ones last saved.
+- The Columns panel shows a column's kinds in full, wrapping onto a second line, so "built from a restricted column" is no longer cut to "BUILT FRO…".
 - A file's Provenance counts the restricted columns it leaves out, and a pivot's *Source columns* include the columns its filters read (Region for a West-only pivot).
 - Saving a calculated column that reads a restricted column asks first: the first Save says which restricted column it shows values from and becomes **Save anyway**; editing the formula asks again.
 - Screen readers hear "+ Add value" add its value ("Sum of Net sales2 added to values"), and the pivot's status lines name keys as well as the mouse: "choose Update", "double-click a value, or press Enter on it".

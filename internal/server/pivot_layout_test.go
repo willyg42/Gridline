@@ -1008,9 +1008,50 @@ func TestATopNFileAddsUpTheRestAsOther(t *testing.T) {
 	if label, ok := laid.Rows[3][0].(totalCell); !ok || label.value != "Grand total" || laid.AllRowsTotal {
 		t.Errorf("with Other the total is the rows' total again: %#v", laid.Rows[3][0])
 	}
+	ticket.PivotOptions.Layout.Order.Limit = 3
+	if laid := buildLayout(ticket, leaf, levels, 2); len(laid.Rows) != 4 || laid.Rows[2][0] != "East" {
+		t.Errorf("a rule that leaves nothing out writes no Other (0 items): %v", laid.Rows)
+	}
+	ticket.PivotOptions.Layout.Order.Limit = 2
 	ticket.PivotOptions.Layout.Other = false
 	if laid := buildLayout(ticket, leaf, levels, 2); len(laid.Rows) != 3 || !laid.AllRowsTotal {
 		t.Errorf("without Other the total says it covers every row: %v", laid.Rows)
+	}
+}
+
+// marketing (round 24): a Top N chart could not leave out Other. A chart
+// that leaves it out on screen skips the Other line in the file's chart too.
+func TestAFileChartLeavesOutOtherAsOnScreen(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Sum of Net sales", Type: "currency"}}
+	lines := [][]any{{"East", "96.10"}, {"North", "99.20"}, {"West", "103.30"}}
+	leaf := &pivotLines{columns: columns, lines: lines}
+	grand := &pivotLines{columns: columns[1:], lines: [][]any{{"298.60"}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "net_sales"}}}}
+	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0}}
+	ticket.PivotOptions.Layout.Order = &model.PivotExportOrder{Value: 0, Direction: "desc", Limit: 2}
+	ticket.PivotOptions.Layout.Other = true
+	ticket.PivotOptions.Chart = &model.PivotExportChart{Type: "bar", Value: 0, LeaveOutOther: true}
+	levels := func(depth int, _ bool) *pivotLines {
+		if depth == 1 {
+			return leaf
+		}
+		return grand
+	}
+	laid := buildLayout(ticket, leaf, levels, 1)
+	if laid.Chart == nil || laid.Chart.SkipRow == nil || *laid.Chart.SkipRow != 2 || laid.Rows[2][0] != "Other (1 item)" {
+		t.Fatalf("the chart skips the Other line, row 3: %+v %v", laid.Chart, laid.Rows)
+	}
+	sink := &xlsxSink{chart: laid.Chart, headerRows: 1}
+	for _, row := range laid.Rows {
+		sink.rows++
+		sink.collectChart(row)
+	}
+	if got := sink.chartRows.labels; len(got) != 2 || got[0] != "West" || got[1] != "North" || sink.chartRows.broken {
+		t.Errorf("the chart draws the top 2 alone: %v", got)
+	}
+	ticket.PivotOptions.Chart.LeaveOutOther = false
+	if laid := buildLayout(ticket, leaf, levels, 1); laid.Chart == nil || laid.Chart.SkipRow != nil {
+		t.Errorf("Other is charted unless left out: %+v", laid.Chart)
 	}
 }
 

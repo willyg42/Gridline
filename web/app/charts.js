@@ -22,7 +22,7 @@ import {
 	chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, needsPivotMessage, resizedDockHeight, resizedWidth,
 } from "./chart-view.js";
 import { parseFilterNumber } from "./filter-model.js";
-import { withOther } from "./pivot-other.js";
+import { otherShown, withOther } from "./pivot-other.js";
 
 // The chart being set up in the settings panel, drawn as it will look. Nothing
 // is saved until Save; closing the panel drops it.
@@ -119,6 +119,7 @@ export function exportedChart() {
 		...(config?.sort === "value" ? { sorted: true } : {}),
 		...(config?.switched ? { switched: true } : {}),
 		...(config?.secondaryAxis && lines.length ? { secondaryAxis: true } : {}),
+		...(config?.leaveOutOther ? { leaveOutOther: true } : {}),
 	};
 }
 
@@ -362,6 +363,9 @@ function openChartDialog(chart = null) {
 	if (elements.chartWaterfallStart) elements.chartWaterfallStart.checked = chart?.config?.waterfallStart === true;
 	if (elements.chartTargetColors) elements.chartTargetColors.checked = chart?.config?.targetColors === true;
 	elements.chartShowLegend.checked = chart?.config?.showLegend !== false;
+	// Offered while the pivot shows an Other row.
+	elements.chartIncludeOtherLabel.hidden = !otherShown(state.pivot) || state.pivotResult?.otherGroups === 0;
+	elements.chartIncludeOther.checked = chart?.config?.leaveOutOther !== true;
 	elements.chartShowLabels.checked = chart?.config?.showLabels === true;
 	elements.chartTarget.value = Number.isFinite(chart?.config?.target) ? targetText(chart.config.target, saved.measureIndex) : "";
 	elements.chartAxisMin.value = Number.isFinite(chart?.config?.axisMin) ? targetText(chart.config.axisMin, saved.measureIndex) : "";
@@ -484,6 +488,8 @@ function chartFromForm(existing, id) {
 			targetColors: Boolean(elements.chartTargetColorsLabel && !elements.chartTargetColorsLabel.hidden && elements.chartTargetColors.checked),
 			showLegend: elements.chartShowLegend.checked,
 			showLabels: elements.chartShowLabels.checked,
+			// Kept while Other is not shown, so it comes back with Other.
+			leaveOutOther: elements.chartIncludeOtherLabel.hidden ? existing?.config?.leaveOutOther === true : !elements.chartIncludeOther.checked,
 			sort: elements.chartSort.value,
 			switched: !elements.chartSwitchLabel.hidden && elements.chartSwitch.checked,
 			showTable: existing?.config?.showTable === true,
