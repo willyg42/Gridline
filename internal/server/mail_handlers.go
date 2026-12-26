@@ -71,8 +71,11 @@ func (app application) handleTestMailServer(w http.ResponseWriter, r *http.Reque
 	if app.mailUnavailable(w) {
 		return
 	}
+	// With settings, the test uses them as typed in the form, without
+	// saving them: Save is what keeps them.
 	var request struct {
-		To string `json:"to"`
+		To       string             `json:"to"`
+		Settings *mailServerRequest `json:"settings"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, mailRequestMaxBytes)).Decode(&request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "give the address to send the test to"})
@@ -87,7 +90,21 @@ func (app application) handleTestMailServer(w http.ResponseWriter, r *http.Reque
 		Subject: "Gridline test email",
 		Text:    "This is a test from Gridline's email settings. Scheduled exports set to email will arrive like this, with their file attached.\n\nSent " + time.Now().Format("Monday 2 January 2006 at 15:04") + ".",
 	}
-	if err := app.mail.deliver(r.Context(), []string{to}, message); err != nil {
+	deliver := func() error { return app.mail.deliver(r.Context(), []string{to}, message) }
+	if typed := request.Settings; typed != nil {
+		if len(typed.Password) > 1024 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the password is too long"})
+			return
+		}
+		if err := validateMailSettings(&typed.mailSettings); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		deliver = func() error {
+			return app.mail.tryDeliver(r.Context(), typed.mailSettings, typed.Password, typed.ClearPassword, []string{to}, message)
+		}
+	}
+	if err := deliver(); err != nil {
 		app.logger.Warn("test email not sent", "error", err)
 		status := http.StatusBadGateway
 		if errors.Is(err, errNoMailServer) {

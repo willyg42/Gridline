@@ -1418,7 +1418,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   always downloaded directly.
 - **Scheduled exports** (when Gridline runs on your own computer). **File ›
   Scheduled exports…** schedules the view or pivot that is showing: give it a
-  name, a file type, and when it runs: every day, every weekday (Monday to
+  name, a file type (Excel to start with for a pivot, laid out with its
+  chart), and when it runs: every day, every weekday (Monday to
   Friday), once a week, or once a month on a day you choose (1st to 31st, or
   the last day), at a time of day. A monthly schedule on a day a month lacks,
   such as the 31st, runs on that month's last day. Each run reads the table as it is
@@ -1445,7 +1446,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   all at once, until they are fixed. Set up
   the mail server once with **Email settings…**: its name, STARTTLS (port 587)
   or TLS (port 465), the address files are sent from, and the user name and
-  password if it needs them; **Send test email** checks them. The password is
+  password if it needs them; **Send test email** checks them as typed, before
+  **Save** keeps them (a kept password is used only for the same server and
+  user name). The password is
   kept in your computer's credential store, never in a file, and **Remove**
   forgets it. Each message names the schedule, its rows and when it ran; for
   a pivot laid out in Excel it also gives the grand total of each value

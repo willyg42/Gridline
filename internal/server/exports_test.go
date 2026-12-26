@@ -681,7 +681,7 @@ func TestAComboChartsLinesCanBeMeasuredOnTheRight(t *testing.T) {
 	if right < 0 || !strings.Contains(chart[:right], "<c:v>WoW %</c:v>") {
 		t.Fatalf("WoW %% is a line on axes 3 and 4:\n%s", chart)
 	}
-	for _, want := range []string{`<c:axId val="4"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="r"/><c:numFmt formatCode="0%" sourceLinked="0"/>`, `<c:crosses val="max"/>`, `<c:v>Target $3</c:v>`} {
+	for _, want := range []string{`<c:axId val="4"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="r"/><c:numFmt formatCode="0.0%" sourceLinked="0"/>`, `<c:crosses val="max"/>`, `<c:v>Target $3</c:v>`} {
 		if !strings.Contains(chart, want) {
 			t.Errorf("the chart holds %s:\n%s", want, chart)
 		}
@@ -689,6 +689,49 @@ func TestAComboChartsLinesCanBeMeasuredOnTheRight(t *testing.T) {
 	// The target is on the bars' axes, not the right-hand one.
 	if target := strings.Index(chart, "Target $3"); target < right {
 		t.Errorf("the target is drawn after the right-hand lines, on axes 1 and 2")
+	}
+}
+
+// marketing (round 24): a 51-week chart left out the latest week, and its
+// right-hand axis read 0% at every tick of a ±0.3% change.
+func TestAFileChartAlongWeeksPlotsTheLatestAndReadsSmallPercents(t *testing.T) {
+	var rows [][]any
+	start := time.Date(2025, 11, 3, 0, 0, 0, 0, time.UTC)
+	for week := 0; week < 51; week++ {
+		rows = append(rows, []any{start.AddDate(0, 0, 7*week).Format("2006-01-02"), 1e6 + float64(week), 0.003 * float64(week%3-1)})
+	}
+	rows = append(rows, []any{totalCell{"Grand total"}, totalCell{5.1e7}, totalCell{0.0}})
+	stream := &model.SliceExportStream{
+		Header: []model.ExportColumn{{Header: "Week", Type: "date"}, {Header: "Revenue", Type: "currency"}, {Header: "WoW %", Type: "percent"}},
+		Rows:   rows,
+		Chart:  &model.ExportChart{Type: "bar", Secondary: true, Series: []model.ExportChartSeries{{Name: "Revenue", Column: 1}, {Name: "WoW %", Column: 2, Line: true}}},
+	}
+	recorder := httptest.NewRecorder()
+	format := exportFormats["xlsx"]
+	format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
+		return newXLSXSinkWithRecord(w, "Weeks", columns, nil, false)
+	}
+	if _, _, err := writeExport(context.Background(), recorder, stream, format, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	chart := sheetsOf(t, recorder.Body.Bytes())["xl/charts/chart1.xml"]
+	for _, want := range []string{`<c:f>&#39;Weeks&#39;!$A$3:$A$52</c:f>`, `<c:f>&#39;Weeks&#39;!$B$3:$B$52</c:f>`, `<c:numFmt formatCode="0.00%" sourceLinked="0"/>`} {
+		if !strings.Contains(chart, want) {
+			t.Errorf("the chart holds %s:\n%s", want, chart)
+		}
+	}
+	// Regions keep their first rows: there is no latest among them.
+	var regions [][]any
+	for at := 0; at < 51; at++ {
+		regions = append(regions, []any{"R" + strconv.Itoa(100+at), float64(at)})
+	}
+	stream = &model.SliceExportStream{Header: stream.Header[:2], Rows: regions, Chart: &model.ExportChart{Type: "bar", Series: []model.ExportChartSeries{{Name: "Revenue", Column: 1}}}}
+	recorder = httptest.NewRecorder()
+	if _, _, err := writeExport(context.Background(), recorder, stream, format, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	if chart := sheetsOf(t, recorder.Body.Bytes())["xl/charts/chart1.xml"]; !strings.Contains(chart, `!$A$2:$A$51</c:f>`) {
+		t.Errorf("the first 50 regions: %s", chart)
 	}
 }
 

@@ -1069,7 +1069,10 @@ export async function run(page, baseUrl) {
 		await page.until("!$('scheduledExportsButton').hidden", "the Scheduled exports item on a local run");
 		await page.eval("fileMenu('#scheduledExportsButton'); true");
 		await page.until("$('scheduledExportsDialog').open && /No scheduled exports yet/.test($('scheduledExportsStatus').textContent)", "the empty list");
-		assert(await page.eval("$('scheduleHeading').textContent === 'Schedule this pivot' && /^Every cell of this pivot/.test($('scheduleWhat').textContent)"), "the form says it schedules the pivot");
+		// A pivot starts as Excel, laid out as shown; CSV has every cell.
+		assert(await page.eval("$('scheduleHeading').textContent === 'Schedule this pivot' && $('scheduleFormat').value === 'xlsx' && /^This pivot laid out as it is shown/.test($('scheduleWhat').textContent)"), "the form schedules the pivot, as Excel to start with");
+		await page.eval("$('scheduleFormat').value = 'csv'; fire($('scheduleFormat'), 'change'); true");
+		assert(await page.eval("/^Every cell of this pivot/.test($('scheduleWhat').textContent)"), "as CSV, every cell of the pivot");
 		await page.eval("$('scheduleName').value = 'Region pack'; $('scheduleEvery').value = 'week'; fire($('scheduleEvery'), 'change'); $('scheduleWeekday').value = '1'; $('scheduleAt').value = '06:30'; $('scheduleAdd').click(); true");
 		await page.until("$('scheduledExportsList').children.length === 1", "the new schedule in the list");
 		const line = await page.eval("$('scheduledExportsList').textContent");
