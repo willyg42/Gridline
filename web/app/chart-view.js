@@ -26,7 +26,7 @@ const alongAxis = new Set(["bar", "stacked_bar"]);
 export const categoryLimitFor = (type) => (type === "line" || type === "area" ? maximumLineCategories : alongAxis.has(type) ? maximumColumnCategories : maximumChartCategories);
 export const maximumChartSeries = 8;
 
-export const needsPivotMessage = "A chart summarises a pivot. Choose rows and values here, then click Chart.";
+export const needsPivotMessage = "A chart summarises a pivot. Choose rows and values here, then choose Chart.";
 
 // chartValueText formats a value the way the pivot value it charts is formatted.
 // The compact form is for axis and data labels.

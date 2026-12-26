@@ -147,7 +147,7 @@ export function typesIntoCell(event) {
 	return event.ctrlKey === event.altKey;
 }
 
-export const idleSummary = "Pivot table · select cells to copy them, double-click a value for detail rows";
+export const idleSummary = "Pivot table · select cells to copy them; double-click a value, or press Enter on it, for detail rows";
 
 // The sheet's own selection look: a shaded block with an edge, and the active cell.
 const markClasses = ["range-selected", "range-top", "range-bottom", "range-left", "range-right", "active-cell"];

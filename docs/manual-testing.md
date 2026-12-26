@@ -264,8 +264,10 @@ happen. Anything else is a finding.
 - Arrow keys, Tab, Shift+Tab, Enter and Shift+Enter move as in a spreadsheet.
 - Home, End, Page Up, Page Down, Ctrl+arrows, Ctrl+Home and Ctrl+End move the
   **active cell** (not just the scroll position), and the cell stays in view.
-  Ctrl+End stops at the last loaded row, by design; Ctrl+Home returns to row 1
-  even after paging.
+  Ctrl+End goes to the last row once the rows are counted; under an uncounted
+  search or filter it counts the matching rows, then goes to the last one
+  (unless the cell was moved meanwhile). Ctrl+Home returns to row 1 even
+  after paging.
 - Clicking a column letter selects the column; clicking a row number selects
   the row; the corner selects all loaded cells.
 - Status bar shows Count, Sum, Average, Min and Max for numeric selections.
@@ -779,7 +781,7 @@ happen. Anything else is a finding.
   formula kept). Values typed on the blank sheet have no "Snowflake source"
   tooltip.
 - On a Pivot worksheet with Update automatically off, add a field and close
-  the panel: the bar reads "Changes waiting: open Pivot and click Update",
+  the panel: the bar reads "Changes waiting: open Pivot and choose Update",
   and the panel's heading reads "Changes not applied yet". Opening the panel
   takes the bar's note away.
 - Run a local test mail server. In **File › Scheduled exports… › Email
