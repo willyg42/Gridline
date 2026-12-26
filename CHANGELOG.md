@@ -449,6 +449,10 @@ tags.
 
 ### Fixed
 
+- A chart's horizontal axis title no longer overlaps its footnote (partial periods, rows not shown) on the small card.
+- A cell note's mark is in the cell's upper-right corner, as in other spreadsheets. Formula and typed-value marks moved to the lower-left.
+- A date row field (Month, Week) no longer offers *+ Top 10*, which would cut a trend. The Row ranking section still ranks dates.
+- A schedule's line says it is running while Run now works, instead of "not run yet".
 - The mouse wheel at the bottom (or top) of the loaded rows loads the next (or previous) page. Before, after a jump near the end of a table, the wheel did nothing until a key was pressed.
 - The auto-refresh estimate counts what the warehouse is billed for:
   - an interval shorter than its auto-suspend keeps it running all hour (about 1 credit an hour on an X-Small);

@@ -43,13 +43,17 @@ function whenText(value, locale) {
 }
 
 // scheduleDetail is the line under a schedule's name: when it runs, when it
-// runs next, and how the last run went.
-export function scheduleDetail(schedule, formatNumber, locale) {
+// runs next, and how the last run went, or that it is running now.
+export function scheduleDetail(schedule, formatNumber, locale, { running = false } = {}) {
 	const sheets = packSheets(schedule).length;
 	const format = String(schedule.request?.format || "csv").toUpperCase();
 	const parts = [cadenceText(schedule, locale), sheets > 1 ? `${format}, ${sheets} sheets` : format];
 	const next = whenText(schedule.next, locale);
 	if (next) parts.push(`next ${next}`);
+	if (running) {
+		parts.push("running now: reading the table in Snowflake and writing the file");
+		return parts.join(" · ");
+	}
 	if (schedule.waiting) parts.push(schedule.waiting);
 	if (schedule.lastRun) {
 		const rows = schedule.lastFile ? `, ${formatNumber(schedule.lastRows || 0)} ${schedule.lastRows === 1 ? "row" : "rows"}` : "";

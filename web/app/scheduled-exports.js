@@ -143,7 +143,7 @@ function scheduleItem(schedule) {
 	name.textContent = `${schedule.name} — ${sourceText(schedule)}`;
 	const line = document.createElement("span");
 	line.className = "detail";
-	line.textContent = scheduleDetail(schedule, (value) => number.format(value));
+	line.textContent = scheduleDetail(schedule, (value) => number.format(value), undefined, { running: running.has(schedule.id) });
 	info.append(name, line);
 	const problem = emailProblem(schedule);
 	if (problem) {
