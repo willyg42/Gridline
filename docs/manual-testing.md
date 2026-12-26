@@ -1651,6 +1651,11 @@ the owner and should be run on every release.
 2. The Region pivot is back, with its values, and the toast says the rows you had stay.
 3. On a pivot sheet that follows its data sheet's search, change the search on the data sheet and go back: a toast says the rows changed and the pivot is being updated, as agreed for this tab.
 
+## Ratio default, a failed search's count, and an email's weeks
+
+1. Add a value of Net sales, open its ⚙ and choose *Ratio (sum ÷ sum)*: it reads Net sales divided by Transactions.
+2. Search, count the matches, then search again while the cap blocks queries: *Matching rows* reads *Not counted*, not the earlier count.
+3. Schedule a pivot by week, ranked Top 25 with whole weeks only, and Run now: the email's *Total of all rows, …* names the first Monday to the last Sunday of every week, as the pivot does.
 ## Ranking by another column
 
 1. Add a calculated column `=RANK([Net sales],[Region])`: the hint says at once that RANK ranks a column among its own values, and suggests `WITHIN(RANK([Net sales]), [Region])`, and Save is refused.
