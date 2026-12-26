@@ -447,6 +447,12 @@ tags.
 
 ### Fixed
 
+- Accessibility:
+  - While the table picker shows, the toolbar, panels and grid behind it are inert, so Tab stays in the picker.
+  - In the Columns panel, Alt+↑ and Alt+↓ move a column one place, keeping focus on it and saying its new position.
+  - Removing a pivot field or value keeps focus in the panel (the next field, or the empty zone) and says what was removed.
+  - Adding a formatting rule, saving a chart, an empty command search and deleting a worksheet (which now names the sheet you are on) are announced.
+  - *Freeze first column* on a pivot says its row labels already stay in view, instead of doing nothing.
 - In the dark theme the *Rows available* and *Full source table* labels on the row-count card are readable (about 6:1, from about 2:1), and chart axis labels meet 4.5:1 in both themes.
 - Toasts count one cell as *1 cell* (*1 cell copied*), not *1 cells*.
 - A pivot by week compared with a monthly table, with partial periods left out, no longer loses the first month's target, and its subtotals and grand total add up its weeks (on screen, in files and in emails), so a total cannot read favourable while every row reads unfavourable.

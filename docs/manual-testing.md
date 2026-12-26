@@ -1642,3 +1642,11 @@ the owner and should be run on every release.
 1. Build a pivot by Region, then change it to Business date by day and Restaurant and Update; press Esc while it builds.
 2. The Region pivot is back, with its values, and the toast says the rows you had stay.
 3. On a pivot sheet that follows its data sheet's search, change the search on the data sheet and go back: a toast says the rows changed and the pivot is being updated, as agreed for this tab.
+
+## Keyboard and screen reader slips (round 22)
+
+1. On the table picker, Tab past *Open worksheet*: focus stays in the picker, not the toolbar behind it.
+2. In Columns, focus a column's Show box and press Alt+↓ then Alt+↑: it moves down and back, focus stays on it, and its position is announced.
+3. In the Pivot panel, remove a Rows field with its ×: focus goes to the next field's × (or the Rows zone), and "… removed from rows" is announced.
+4. Add a formatting rule, save a chart, search the command palette for nonsense, and delete a worksheet: each is announced, the last naming the sheet you are now on.
+5. On a pivot, choose *Freeze first column*: a message says its row labels already stay in view.

@@ -155,6 +155,24 @@ async function chooseSource(source) {
 	elements.sourceSetupStatus.textContent = `Selected ${source.table}`;
 }
 
+// The table picker covers the sheet: while it shows, the toolbar, panels and
+// grid behind it are inert, so Tab stays in the picker rather than reaching
+// controls hidden under its blur. The sheet tabs below it stay usable.
+let coverWatched = false;
+function keepFocusInPicker() {
+	if (coverWatched || !elements.sourceSetup || typeof MutationObserver === "undefined") return;
+	coverWatched = true;
+	const cover = () => {
+		const showing = !elements.sourceSetup.hidden;
+		for (const sibling of elements.sourceSetup.parentElement?.children || []) {
+			if (sibling === elements.sourceSetup || sibling.matches?.(".sheet-footer")) continue;
+			sibling.inert = showing;
+		}
+	};
+	new MutationObserver(cover).observe(elements.sourceSetup, { attributes: true, attributeFilter: ["hidden"] });
+	cover();
+}
+
 export async function showSourceSetup() {
 	actions.closeColumnsPanel();
 	actions.closeFilterPanel();
@@ -409,6 +427,7 @@ function openSelectedSource() {
 }
 
 export function registerSourceSetupEvents() {
+	keepFocusInPicker();
 	elements.blankSheetButton.addEventListener("click", openBlankSheet);
 	elements.sourceConnection.addEventListener("change", () => chooseConnection(elements.sourceConnection.value));
 	elements.sourceDatabase.addEventListener("change", async () => {

@@ -1,6 +1,8 @@
 // The Columns panel (order, visibility, pinning) and how a column layout is
 // applied to the grid. The rules are in column-layout.js; this file reads and
 // writes the live state and the DOM.
+import { announce } from "./announce.js";
+import { isPivotActive } from "./worksheet-state.js";
 import { columnIndexToLetters } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
@@ -196,6 +198,12 @@ export function renderColumnPanel() {
 			event.preventDefault();
 			moveColumn(state.draggedColumn, key);
 		});
+		// Alt+Up and Alt+Down move it one place, for the keyboard, as dragging does.
+		item.addEventListener("keydown", (event) => {
+			if (!event.altKey || event.ctrlKey || event.metaKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+			event.preventDefault();
+			moveColumnByKeyboard(key, event.key === "ArrowUp" ? -1 : 1, event.target);
+		});
 
 		const handle = document.createElement("span");
 		handle.className = "column-drag-handle";
@@ -265,6 +273,30 @@ export function renderColumnPanel() {
 		empty.textContent = "No matching columns";
 		elements.columnList.append(empty);
 	}
+}
+
+// moveColumnByKeyboard moves a column one place up or down the list, keeps
+// the focus on the same control of its item, and says where it went.
+function moveColumnByKeyboard(key, step, from) {
+	const order = state.columnLayout.order;
+	const index = order.indexOf(key);
+	const target = order[index + step];
+	const name = [...(state.page?.columns || []), ...(state.availableColumns || [])].find((column) => column.key === key)?.label || key;
+	if (index < 0 || !target) {
+		announce(`${name} is already ${step < 0 ? "first" : "last"}`);
+		return;
+	}
+	const control = from?.getAttribute?.("aria-label") || "";
+	moveColumn(key, target);
+	announce(`${name} moved to position ${state.columnLayout.order.indexOf(key) + 1} of ${state.columnLayout.order.length}`);
+	// The list is drawn again: focus the same control once it is.
+	const refocus = () => {
+		const item = [...(elements.columnList.children || [])].find((child) => child.dataset?.columnKey === key);
+		const again = [...(item?.querySelectorAll?.("input, button") || [])].find((element) => element.getAttribute("aria-label") === control) || item?.querySelector?.("input");
+		again?.focus?.();
+	};
+	refocus();
+	setTimeout(refocus, 0);
 }
 
 function moveColumn(sourceKey, targetKey) {
@@ -482,6 +514,11 @@ export const selectionIsGrouped = () => {
 };
 
 function freezeFirstColumn() {
+	// A pivot's row labels already stay in view; freezing is for a sheet's columns.
+	if (isPivotActive(state.pivot) && state.pivotResult) {
+		actions.showToast("A pivot's row labels already stay in view as you scroll. Freezing applies to the columns of a data sheet.");
+		return;
+	}
 	if (!state.page?.columns.length) return;
 	freezeColumns([state.page.columns[0].key]);
 }

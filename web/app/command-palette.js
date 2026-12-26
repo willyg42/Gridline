@@ -2,6 +2,7 @@
 // button opens a search over the command registry. Arrow keys move, Enter
 // runs, Escape closes, and focus goes back to where it was. A command that is
 // unavailable is listed greyed out with its reason; running it says the reason.
+import { announce } from "./announce.js";
 import { actions } from "./actions.js";
 import { elements } from "./elements.js";
 import { moveToRegion } from "./regions.js";
@@ -182,6 +183,8 @@ function render() {
 		item.addEventListener("click", () => run(index));
 		list.append(item);
 	});
+	// Said once as the list empties, as a list's own count would be.
+	if (!shown.length && elements.commandEmpty.hidden) announce("No commands match");
 	elements.commandEmpty.hidden = shown.length > 0;
 	const current = list.children[active];
 	if (current) elements.commandSearch.setAttribute("aria-activedescendant", current.id);
