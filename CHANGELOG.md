@@ -442,6 +442,8 @@ tags.
 
 ### Fixed
 
+- The pivot panel's pinned footer is only the hint and *Update*, so it no longer covers the Columns well when the panel opens; *Clear pivot*, *Update automatically* and *Cell limit* scroll with the panel.
+- Undoing or redoing a calculated column, or changing or removing one, keeps the active cell on its row, past the first page too, instead of sending it to row 1.
 - Email settings say what each security choice means in plain words, and that most mail servers take STARTTLS on port 587.
 - Value settings' *Across dates* reads *When a cell spans several dates*, with *Add up every date (sales, counts)* as its first choice.
 - The query under *Query time* is labelled *Query ID*, shortened, with the whole ID in its tooltip for a Snowflake admin.

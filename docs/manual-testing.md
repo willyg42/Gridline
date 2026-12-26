@@ -1556,6 +1556,10 @@ the owner and should be run on every release.
 3. Export the view as CSV, then open Query history: the export is listed with its file name and *no query*.
 4. Pivot by Region with a calculated column on the sheet the pivot does not use: the file's record does not list it.
 
+## Pivot panel footer and the active row after a calculated-column undo
+
+1. Open the pivot panel on a pivot worksheet at 1400×900: the Rows and Columns wells show in full above the pinned footer, which holds the hint, *Discard changes* and *Update*.
+2. Go to C1000, add a calculated column, go to C1000 again, press Ctrl+Z: the active cell stays on row 1000. Ctrl+Y keeps it there too.
 ## First-run wording (round 21)
 
 1. File › Scheduled exports… › Email settings…: Security reads *Encrypted after connecting: STARTTLS, port 587 (most servers)*, and a line below says what to pick when unsure.
