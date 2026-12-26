@@ -1085,12 +1085,29 @@ async function pivotLeavingOutPartials(request, signal) {
 	return build(whole);
 }
 
+// It says whether the person cancelled it.
+// readRows remembers, by worksheet, which rows (search and filters) its pivot
+// was last built over, so a build over changed rows says why it runs.
+const readRows = new Map();
+const rowsKeyOf = (request) => JSON.stringify({ search: request.search || "", searchColumns: request.searchColumns || [], filters: request.filters || [] });
+
 export async function loadPivot() {
+	let cancelled = false;
 	if (!pivotActive() || !state.source) {
 		state.pivotResult = null;
 		if (state.page) actions.render();
-		return;
+		return cancelled;
 	}
+	// A pivot sheet follows its data sheet's search: once that changes, the
+	// pivot is built again over the rows it now reads. On a large table that
+	// was agreed to for this tab, but it is said, as an Update says it.
+	const sheet = state.activeWorksheetId;
+	const rowsKey = rowsKeyOf(pivotRequest());
+	if (readRows.has(sheet) && readRows.get(sheet) !== rowsKey && agreedLargeScan("Building a pivot")) {
+		actions.showToast("The rows changed (search or filters): updating the pivot over the whole table in Snowflake, as agreed for this tab");
+	}
+	readRows.set(sheet, rowsKey);
+	while (readRows.size > 100) readRows.delete(readRows.keys().next().value);
 	state.pivotController?.abort();
 	const controller = new AbortController();
 	state.pivotController = controller;
@@ -1123,7 +1140,10 @@ export async function loadPivot() {
 	} catch (error) {
 		// Only this request's own outcome: a newer request has its own status.
 		if (state.pivotController === controller) state.pivotStatus = error.name === "AbortError" ? "cancelled" : error.message;
-		if (error.name === "AbortError" && stoppedByPerson) recordFailure("pivot", "", { cancelled: true });
+		if (error.name === "AbortError" && stoppedByPerson) {
+			recordFailure("pivot", "", { cancelled: true });
+			cancelled = true;
+		}
 		if (error.name !== "AbortError") {
 			actions.showToast(error.message);
 			if (epoch === state.requestEpoch) recordFailure("pivot", error.message);
@@ -1135,6 +1155,7 @@ export async function loadPivot() {
 			if (!state.pivotResult && state.page && epoch === state.requestEpoch) actions.render();
 		}
 	}
+	return cancelled;
 }
 
 async function applyPivot({ keepOpen = false } = {}) {
@@ -1159,10 +1180,21 @@ async function applyPivot({ keepOpen = false } = {}) {
 	// worksheet drops it.
 	if (state.activeWorksheetId !== sheetId) return;
 	state.pivotDraft = draft;
+	// Cancelled, the pivot that was showing comes back, as the rows of a
+	// cancelled query stay on screen.
+	const before = { pivot: structuredClone(state.pivot), result: state.pivotResult, collapsed: state.pivotCollapsed };
 	adoptPivot(withoutCarriedSort(appliedShape(draft), state.pivot));
 	actions.persistWorkbook();
 	if (!keepOpen) closePivotPanel();
-	loadPivot();
+	const cancelled = await loadPivot();
+	if (cancelled && before.result && state.activeWorksheetId === sheetId && !state.pivotResult && !state.pivotController) {
+		state.pivot = before.pivot;
+		state.pivotResult = before.result;
+		state.pivotCollapsed = before.collapsed;
+		state.pivotStatus = "";
+		actions.persistWorkbook();
+		actions.render();
+	}
 }
 
 // pivotSnapshot is what removing a pivot takes away, for Ctrl+Z to put back.

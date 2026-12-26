@@ -447,6 +447,8 @@ tags.
 
 ### Fixed
 
+- Cancelling a pivot's Update puts back the pivot that was showing, as the toast says, instead of leaving an empty sheet.
+- A pivot built again because its rows changed (its data sheet's search or filters) says so, as an agreed Update does, rather than running silently.
 - On the demo data, a pivot's Sum of a share column (*[Net sales] / WITHIN(SUM([Net sales]), [Region])*) adds up its tiny shares instead of rounding them to a whole number (0%, 0%, 100% by band, with totals of 100%, 200%, 300%).
 - Two pivot values with the same default name are numbered (*Sum of Net sales2*), on screen and in files.
 - A second schedule cannot take an existing schedule's name, so Schedule clicked twice makes one.
