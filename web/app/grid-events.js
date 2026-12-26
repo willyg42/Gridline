@@ -5,7 +5,7 @@ import { groupSelectedColumns, ungroupSelectedColumns } from "./columns-panel.js
 import { edgeNavigation, calculateFillTarget, columnIndexToLetters } from "./globals.js";
 import { elements } from "./elements.js";
 import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
-import { number } from "./format.js";
+import { cellsText, number } from "./format.js";
 import { showToast } from "./toast.js";
 import { clearSelectionOverlays, commitFormulaToSelection, focusFormulaBar, redoEdit, startTypingInCell, undoEdit } from "./cell-edits.js";
 import {
@@ -426,7 +426,7 @@ export function onGridCopy(event) {
 	if (!clipboardEventUsable(event)) return;
 	event.preventDefault();
 	if (refuseSeparateCells("Copy")) return;
-	showToast(`${number.format(writeSelectionToClipboard(event))} cells copied`);
+	showToast(`${cellsText(writeSelectionToClipboard(event))} copied`);
 }
 
 export function onGridCut(event) {
@@ -437,11 +437,11 @@ export function onGridCut(event) {
 	// A protected sheet still copies, but keeps its cells.
 	const refusal = editRefusal("content");
 	if (refusal) {
-		showToast(`${number.format(cells)} cells copied, not cut. ${refusal}`);
+		showToast(`${cellsText(cells)} copied, not cut. ${refusal}`);
 		return;
 	}
 	const cleared = clearSelectionOverlays("Cut range");
-	showToast(cleared ? `${number.format(cells)} cells cut` : `${number.format(cells)} source cells copied · source unchanged`);
+	showToast(cleared ? `${cellsText(cells)} cut` : `${number.format(cells)} source cells copied · source unchanged`);
 }
 
 export function onGridPaste(event) {

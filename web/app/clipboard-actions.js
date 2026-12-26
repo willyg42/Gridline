@@ -4,7 +4,7 @@ import { columnIndexToLetters, parseTabularText, translateFormula, validateMatri
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
-import { number } from "./format.js";
+import { cellsText, number } from "./format.js";
 import { showToast } from "./toast.js";
 import { selectionToTSV } from "./clipboard.js";
 import { formatForCell, formulaCellKey, getCellValue, overlayForCell, ownFormatForCell } from "./cell-values.js";
@@ -121,7 +121,7 @@ export function requestPaste(text, encodedPayload = "", options = {}) {
 		return;
 	}
 	state.pendingPaste = prepared;
-	elements.pastePreviewSummary.textContent = `${number.format(prepared.dimensions.rows)} rows × ${number.format(prepared.dimensions.columns)} columns · ${number.format(prepared.dimensions.cells)} cells`;
+	elements.pastePreviewSummary.textContent = `${number.format(prepared.dimensions.rows)} rows × ${number.format(prepared.dimensions.columns)} columns · ${cellsText(prepared.dimensions.cells)}`;
 	const start = prepared.target;
 	const endRow = start.row + prepared.dimensions.rows - 1;
 	const endColumn = start.column + prepared.dimensions.columns - 1;
@@ -155,5 +155,5 @@ export function applyPreparedPaste(prepared) {
 	state.selection = { mode: "cells", anchorRow: prepared.target.row, anchorColumn: prepared.target.column, focusRow: endRow, focusColumn: endColumn };
 	actions.persistWorkbook();
 	actions.render();
-	showToast(`${number.format(prepared.dimensions.cells)} cells pasted`);
+	showToast(`${cellsText(prepared.dimensions.cells)} pasted`);
 }

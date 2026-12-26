@@ -4,7 +4,7 @@ import { applyFormatChanges, applyOverlayChanges, closedFormula, evaluateFormula
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
-import { number } from "./format.js";
+import { cellsText, number } from "./format.js";
 import { effectiveChanges, pushAction, sameOverlay } from "./edit-history.js";
 import { valueOverlayFromText } from "./cell-input.js";
 import { createFormulaRecord, formulaCellKey, getCellValue, overlayForCell } from "./cell-values.js";
@@ -119,7 +119,7 @@ export function commitFormulaToSelection() {
 		actions.render();
 	}
 	const warned = [...warnings][0];
-	if (cells.length > 1) actions.showToast(`${number.format(cells.length)} cells filled${warned ? `. ${warned}` : ""}`);
+	if (cells.length > 1) actions.showToast(`${cellsText(cells.length)} filled${warned ? `. ${warned}` : ""}`);
 	else if (warned) actions.showToast(warned);
 	return true;
 }
@@ -268,7 +268,7 @@ export function restoreSelectionValues() {
 	}
 	actions.persistWorkbook();
 	actions.render();
-	actions.showToast(changes.length === 1 ? "Snowflake's value is back" : `Snowflake's values are back in ${number.format(changes.length)} cells`);
+	actions.showToast(changes.length === 1 ? "Snowflake's value is back" : `Snowflake's values are back in ${cellsText(changes.length)}`);
 	return true;
 }
 
@@ -286,7 +286,7 @@ export function clearSelectionOverlays(label = "Clear range") {
 	}
 	actions.persistWorkbook();
 	actions.render();
-	actions.showToast(`${number.format(changes.length)} cells cleared`);
+	actions.showToast(`${cellsText(changes.length)} cleared`);
 	return true;
 }
 
