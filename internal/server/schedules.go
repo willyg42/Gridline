@@ -717,19 +717,24 @@ func dataRowsOf(run scheduleRun) int64 {
 	}
 	var rows int64
 	for _, headline := range run.Headlines {
-		switch {
-		// A laid-out pivot counts its data lines, without its totals. Rows
-		// read straight into a file (the demo hands them over as a slice too)
-		// have no total lines, and are counted as written.
-		case headline.laid != nil && (headline.laid.DataRows > 0 || totalLines(headline.laid) > 0):
-			rows += headline.laid.DataRows
-		case len(run.Headlines) == 1:
-			rows += run.Rows
-		default:
-			rows += headline.rows
-		}
+		rows += headlineDataRows(run, headline)
 	}
 	return rows
+}
+
+// headlineDataRows is how many data rows one sheet of a run wrote. A
+// laid-out pivot counts its data lines, without its totals. Rows read
+// straight into a file (the demo hands them over as a slice too) have no
+// total lines, and are counted as written.
+func headlineDataRows(run scheduleRun, headline sheetHeadline) int64 {
+	switch {
+	case headline.laid != nil && (headline.laid.DataRows > 0 || totalLines(headline.laid) > 0):
+		return headline.laid.DataRows
+	case len(run.Headlines) == 1:
+		return run.Rows
+	default:
+		return headline.rows
+	}
 }
 
 // scheduleConnection names the main connection that is open: the demo, or a
@@ -1296,6 +1301,12 @@ func sentColumns(ticket model.ExportTicket) []string {
 	var keys []string
 	if pivot := ticket.Pivot; pivot != nil {
 		keys = append(append(keys, pivot.Rows...), pivot.Columns...)
+		// The value columns as the file heads them, when it names them: a
+		// compared table's (Target sales) and a value shown against it (Var %)
+		// are in the file too, and are not columns of this source.
+		if named := valueColumnNames(ticket.PivotOptions.Values); len(named) > 0 {
+			return appendNew(nil, append(fieldNames(ticket.Labels, keys), named...))
+		}
 		for _, measure := range pivot.Measures {
 			if measure.Column != "" {
 				keys = append(keys, measure.Column)
@@ -1305,6 +1316,19 @@ func sentColumns(ticket model.ExportTicket) []string {
 		keys = ticket.Spec.Columns
 	}
 	return appendNew(nil, fieldNames(ticket.Labels, keys))
+}
+
+// valueColumnNames are the headers of the value columns a pivot's file writes,
+// or none when a column is not named (the file then heads it by its summary).
+func valueColumnNames(values []model.PivotExportValue) []string {
+	names := make([]string, 0, len(values))
+	for _, value := range values {
+		if strings.TrimSpace(value.Name) == "" {
+			return nil
+		}
+		names = append(names, strings.TrimSpace(value.Name))
+	}
+	return names
 }
 
 // appendNew adds the names not in list yet, up to maximumRunColumns.

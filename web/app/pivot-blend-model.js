@@ -291,7 +291,8 @@ function spreadRows(rows, otherRows, keys, fields, otherFields, at, bucket) {
 // the amount. Those keep their rows in the browser (keepShownRows).
 export function requestRowRule(pivot, measures, keyOf) {
 	// Other is drawn from the result, so the query never carries it.
-	const { other, ...rule } = pivot.rowRule || {};
+	// Nor the order a Top N's kept rows are shown in, which is drawn here.
+	const { other, shownDirection, ...rule } = pivot.rowRule || {};
 	if (!pivot.rowRule) return undefined;
 	const ranked = pivot.measures[rule.measureIndex];
 	if (!ranked) return rule;

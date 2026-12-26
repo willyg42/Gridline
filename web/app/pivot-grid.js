@@ -14,7 +14,7 @@ import { pivotRowPlan } from "./pivot-rows.js";
 import { addsUp, otherLabel as otherRowLabel, otherShown, otherValues } from "./pivot-other.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable } from "./workbook-access.js";
-import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotBannerText, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
+import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, shownInOrder, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotBannerText, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
 import { isPivotNoteKey, noteMeta, noteOverdue, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
@@ -27,7 +27,7 @@ export function sortPivotRows(measureIndex) {
 	if (measureIndex < 0) return;
 	const { labelSort, columnSort, ...rest } = state.pivot;
 	const rowRule = nextHeaderRule(state.pivot.rowRule, measureIndex);
-	const here = reorderHere(rowRule);
+	const here = reorderHere(rowRule) || sameRowsKept(state.pivot.rowRule, rowRule);
 	state.pivot = { ...rest, rowRule };
 	sortsInDraft();
 	actions.persistWorkbook();
@@ -63,6 +63,15 @@ export function sortPivotRowsBy(measureIndex, direction, column = null) {
 	if (measureIndex < 0) return;
 	const { labelSort, columnSort, ...rest } = state.pivot;
 	const rule = state.pivot.rowRule;
+	// The rows a Top or Bottom N kept, by the value it ranks: put in this order
+	// here, keeping the same rows.
+	if (rule?.limit > 0 && rule.measureIndex === measureIndex && !column?.key) {
+		state.pivot = { ...rest, rowRule: shownInOrder(rule, direction) };
+		sortsInDraft();
+		actions.persistWorkbook();
+		actions.render();
+		return;
+	}
 	const byColumn = column?.key && !rule?.limit && !rule?.operator ? { columnSort: { key: column.key, label: column.label || "", measureIndex, direction } } : {};
 	const rowRule = { measureIndex, direction, limit: rule?.limit || 0, operator: rule?.operator || "", value: rule?.value || 0, ...(rule?.field ? { field: rule.field } : {}) };
 	const here = reorderHere(rowRule);
@@ -539,8 +548,9 @@ export function shownValueOrder(rows, matrix, labelSort) {
 	}
 	// Ranked here without asking Snowflake again (see reorderHere): the rows are
 	// put in order of their totals, blanks last.
-	if (!measure.showAs || measure.showAs === "normal") return rule.limit || rule.operator ? rows : sortByColumnValue(rows, (node) => matrix.shownRowTotal(measure, node.key), rule.direction);
-	return sortRowNodesByValue(rows, (node) => matrix.shownRowTotal(measure, node.key), rule.direction);
+	const order = shownOrder(rule);
+	if (!measure.showAs || measure.showAs === "normal") return (rule.limit || rule.operator) && order === rule.direction ? rows : sortByColumnValue(rows, (node) => matrix.shownRowTotal(measure, node.key), order);
+	return sortRowNodesByValue(rows, (node) => matrix.shownRowTotal(measure, node.key), order);
 }
 
 // flatRowOrder is the pivot's rows as one list, for "Sort as one list": each
@@ -557,7 +567,7 @@ export function flatRowOrder(rows, matrix, pivot = state.pivot) {
 	if (rule?.direction && measure) {
 		const column = columnSortOf(pivot, matrix);
 		const valueOf = (node) => (column ? matrix.shownValue(measure, node.key, column.key) : matrix.shownRowTotal(measure, node.key));
-		ordered = sortByColumnValue(chains.map((chain) => ({ ...chain.at(-1), children: [], chain })), valueOf, rule.direction).map((node) => node.chain);
+		ordered = sortByColumnValue(chains.map((chain) => ({ ...chain.at(-1), children: [], chain })), valueOf, shownOrder(rule)).map((node) => node.chain);
 	}
 	return ordered.map((chain) => chain.slice(0, -1).reduceRight((inner, node) => ({ ...node, children: [inner] }), chain.at(-1)));
 }
@@ -566,6 +576,15 @@ export function flatRowOrder(rows, matrix, pivot = state.pivot) {
 // result already here: every row is here (none cut off), and neither the old
 // nor the new ranking keeps only some rows (Top N, or a value rule), which
 // Snowflake must choose. Then a sort is instant, as in a desktop pivot.
+// sameRowsKept says a new rule keeps the rows the old one did and only shows
+// them in another order: the result here is drawn again, not asked for.
+function sameRowsKept(previous, next) {
+	if (!previous || !next || !state.pivotResult) return false;
+	const { shownDirection: a, ...left } = previous;
+	const { shownDirection: b, ...right } = next;
+	return JSON.stringify(left) === JSON.stringify(right);
+}
+
 function reorderHere(nextRule) {
 	const result = state.pivotResult;
 	const previous = state.pivot?.rowRule;
@@ -682,8 +701,10 @@ export function renderPivotGrid() {
 	const sortedColumn = columnSortOf(state.pivot, matrix)?.key || "";
 	const markFor = (measure, columnKey) => {
 		const rule = state.pivot.rowRule;
-		if (rule?.measureIndex !== state.pivot.measures.indexOf(measure) || columnKey !== sortedColumn) return "";
-		return rule.direction === "desc" ? " ↓" : rule.direction === "asc" ? " ↑" : "";
+		// Rows sorted A to Z by label carry the arrow on the label alone.
+		if (labelSort || rule?.measureIndex !== state.pivot.measures.indexOf(measure) || columnKey !== sortedColumn) return "";
+		const order = shownOrder(rule);
+		return order === "desc" ? " ↓" : order === "asc" ? " ↑" : "";
 	};
 	// With one value, a column is headed by its label alone (Central, not
 	// "Central · Sum of Revenue" across every column), as in a spreadsheet; the
