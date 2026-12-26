@@ -33,7 +33,7 @@ import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, nextMeasure, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
 	appliedShape, draftIsApplied, restyledPivot, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, shownAsPercentage, thresholdText, tickField, untickField, withoutMeasure,
 	fieldGrouping, regroupField, regroupPlace, summaryForNewField,
-	ratioFields,
+	ratioFields, timeShowAsNote,
 } from "./pivot-draft.js";
 import { keepShownRows, rankedHere } from "./pivot-shown-rule.js";
 import { otherProblem } from "./pivot-other.js";
@@ -912,6 +912,11 @@ function openValueSettings(measure) {
 	const syncShared = () => {
 		measure.format = elements.pivotValueFormat.value;
 		measure.showAs = elements.pivotValueShowAs.value;
+		if (elements.pivotValueShowAsNote) {
+			const note = timeShowAsNote(measure.showAs, state.pivotDraft);
+			elements.pivotValueShowAsNote.textContent = note;
+			elements.pivotValueShowAsNote.hidden = !note;
+		}
 		const variance = varianceChoice(measure);
 		elements.pivotValueCompareLabel.hidden = !variance.needsValue;
 		elements.pivotValueDirectionLabel.hidden = !variance.variance;

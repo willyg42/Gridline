@@ -806,7 +806,11 @@ starts it again.
   across the columns, subtotal rows and the grand total row show them too, from
   their own totals; with the periods down the rows, subtotals and totals are not
   shown for these. Along days or weeks, last year is 52 weeks back, so a week
-  is compared with the same week and a day with the same weekday; a week
+  is compared with the same week and a day with the same weekday; dates that
+  are not every day (the first of each month, grouped by day) are compared
+  with the same date a year before. Until a date field grouped by day, week,
+  month, quarter or year is last in Rows or Columns, the value's settings say
+  so under **Show values as**; a week
   belongs to the year it starts in, and a 4- or 13-week moving average reads
   four or thirteen weeks.
 - **Selecting and copying.** Pivot cells are picked like a sheet's: click a

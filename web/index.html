@@ -548,7 +548,8 @@
 			<input id="pivotValueWhenValueTo" type="text" aria-label="Condition upper value" placeholder="And" hidden>
 		</div>
 		<label>Number format<select id="pivotValueFormat"></select></label>
-		<label>Show values as<select id="pivotValueShowAs"></select></label>
+		<label>Show values as<select id="pivotValueShowAs" aria-describedby="pivotValueShowAsNote"></select></label>
+		<p id="pivotValueShowAsNote" class="pivot-value-note" hidden></p>
 		<label id="pivotValueCompareLabel" hidden>Compared with<select id="pivotValueCompare"></select></label>
 		<label id="pivotValueDirectionLabel" hidden>Favourable when the value is<select id="pivotValueDirection"><option value="higher">Higher (revenue, profit)</option><option value="lower">Lower (cost, expense)</option></select></label>
 		<label id="pivotValueFlagLabel" hidden>Highlight changes of at least (%)<input id="pivotValueFlag" type="number" min="0" max="100000" step="any" placeholder="None" title="Cells whose change is at least this percent of the compared value are shown bold with a bar, so they can be commented on. Smaller changes are still marked F or U: to leave them unmarked, set On plan within."></label>
