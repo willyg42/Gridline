@@ -456,6 +456,7 @@ tags.
 
 ### Fixed
 
+- A pivot's share (% of grand, row or column total) keeps, in an Excel file and its email, the decimals the pivot showed it with: one store's 0.012% is no longer 0.0%.
 - The line under a calculated column's formula refuses a `TEXT` format that Save would refuse, instead of calling the formula valid.
 - A scheduled run is listed with its data rows, as its email counts them, not with the pivot's total lines too (*Written, 86 rows*, not 87).
 - The columns count under the grid counts a restricted column as restricted, not as hidden (*2 hidden · 1 restricted*).

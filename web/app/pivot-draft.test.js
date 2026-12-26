@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	activeColumnSort, keepsRows, decimalsFromInput, draftFromPivot, exportValueColumns, valueFileCode, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText,
+	activeColumnSort, forgetShownShareDecimals, noteShownShareDecimals, keepsRows, decimalsFromInput, draftFromPivot, exportValueColumns, valueFileCode, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText,
 	pivotFields, pivotHint, pivotRowHeading, placeField, rowRuleForControls, rowRuleFromControls, ruleDescription, withoutMeasure,
 } from "./pivot-draft.js";
 import { aggregateKey } from "./globals.js";
@@ -781,4 +781,18 @@ test("a time comparison with no period to work along says so under Show values a
 	assert.match(timeShowAsNote("priorYear", { rows: ["month@day"], columns: [] }), /52 weeks back, or the same date/);
 	assert.equal(timeShowAsNote("runningTotal", { rows: ["month@day"], columns: [] }), "");
 	assert.equal(timeShowAsNote("normal", { rows: ["region"], columns: [] }), "");
+});
+
+// marketing (round 24): a store's 0.012% share read 0.0% in the file and the email.
+test("a share's file format has the decimals its cells were shown with", () => {
+	const share = { function: "sum", column: "sales", showAs: "percentOfGrand" };
+	forgetShownShareDecimals();
+	assert.equal(valueFileCode(share, "percentOfValue"), "0.0%");
+	noteShownShareDecimals(share, 1);
+	noteShownShareDecimals(share, 3);
+	noteShownShareDecimals(share, 1);
+	assert.equal(valueFileCode(share, "percentOfValue"), "0.000%", "the most any cell needed");
+	assert.equal(valueFileCode({ ...share, showAs: "percentOfRow" }, "percentOfValue"), "0.0%", "another way of showing it is apart");
+	forgetShownShareDecimals();
+	assert.equal(valueFileCode(share, "percentOfValue"), "0.0%", "a new drawing starts again");
 });
