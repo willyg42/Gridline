@@ -195,3 +195,9 @@ test("a second schedule cannot take an existing one's name", () => {
 	assert.equal(nameTaken("Monthly sales", existing), "");
 	assert.equal(nameTaken("", existing), "", "an empty name is left to the form's own check");
 });
+
+test("a file's chart says it does not switch rows and columns", async () => {
+	const { chartFileNote } = await import("./scheduled-exports-model.js");
+	assert.match(chartFileNote({ format: "xlsx", chart: { type: "bar", switched: true }, drawn: true }), /rows and columns are switched only on screen/);
+	assert.doesNotMatch(chartFileNote({ format: "xlsx", chart: { type: "bar" }, drawn: true }), /switched/);
+});

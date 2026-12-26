@@ -9,7 +9,7 @@ export async function run(page, baseUrl) {
 
 	await step("builds a pivot and a linked chart", async () => {
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await pivotReady();
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
 			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
 			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
 			[...field('Status').querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
@@ -233,7 +233,7 @@ export async function run(page, baseUrl) {
 	await step("draws stacked bar, pie, donut and scatter charts", async () => {
 		// Rows Status, columns Region, values Sum of Net sales and Sum of Transactions. In the demo data each status appears in two regions.
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await pivotReady();
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
 			${pivotUi.field("Status", "Row")}; ${pivotUi.field("Region", "Column")};
 			const sales = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Net sales');
 			sales.querySelector('input[type=checkbox]').click(); await wait(50);
@@ -344,7 +344,7 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 	await step("starts a chart as its pivot suggests, largest first, and shows it as a table", async () => {
-		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; $('applyPivotButton').click(); return true; })()`);
+		await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; $('applyPivotButton').click(); return true; })()`);
 		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Region')", "the pivot");
 		await page.eval("$('chartButton').click(); true");
 		await page.until("$('chartDialog').open", "the chart dialog");
@@ -371,7 +371,7 @@ export async function run(page, baseUrl) {
 	});
 
 	await step("colours bars by whether they meet a target", async () => {
-		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; await ${pivotUi.setMeasure(0, "sum", "", "number", 0)}; $('applyPivotButton').click(); return true; })()`);
+		await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; await ${pivotUi.setMeasure(0, "sum", "", "number", 0)}; $('applyPivotButton').click(); return true; })()`);
 		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Sum of Net sales')", "a pivot of net sales by region");
 		await page.eval("$('chartButton').click(); true");
 		await page.until("$('chartDialog').open", "the chart dialog");
@@ -398,7 +398,7 @@ export async function run(page, baseUrl) {
 
 	await step("charts Region then month as a line per region", async () => {
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await pivotReady();
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
 			${pivotUi.field("Region", "Row")};
 			const date = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
 			const bucket = date.querySelector('select'); bucket.value = 'month'; fire(bucket, 'change');
@@ -421,7 +421,7 @@ export async function run(page, baseUrl) {
 
 	await step("draws a year of days as a line, named by every value it plots", async () => {
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await pivotReady();
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
 			const rows = () => [...$('pivotRows').querySelectorAll('.pivot-axis-field span')].map((span) => span.textContent);
 			if (rows().includes('Region')) ${pivotUi.field("Region", "Row")};
 			await wait(50);
@@ -455,7 +455,7 @@ export async function run(page, baseUrl) {
 
 	await step("resizes and collapses the chart dock, and keeps both in the workbook", async () => {
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await pivotReady();
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
 			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
 			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
 			await wait(100); $('applyPivotButton').click();
@@ -495,7 +495,7 @@ export async function run(page, baseUrl) {
 	});
 
 	await step("previews a chart beside its settings, and Cancel leaves nothing behind", async () => {
-		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; $('applyPivotButton').click(); return true; })()`);
+		await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; $('applyPivotButton').click(); return true; })()`);
 		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Region')", "the pivot");
 		await page.eval("$('chartButton').focus(); $('chartButton').click(); true");
 		await page.until("$('chartDialog').open && document.querySelectorAll('#chartDock .chart-card.preview rect.chart-mark').length > 2", "a preview of the new chart");

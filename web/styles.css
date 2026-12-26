@@ -692,7 +692,10 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); max-height: 220px; margin-top: var(--space-2); overflow-x: hidden; overflow-y: auto; }
 .pivot-field input[type=checkbox] { margin: 0; }
 .pivot-field, .pivot-axis-field { display: flex; align-items: center; gap: var(--space-1); min-height: 31px; padding: var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: 7px; background: var(--canvas); font-size: 11px; }
-.pivot-field { cursor: grab; }
+/* A field keeps room for its name: its buttons go below it before the name
+   is cut to a few letters (Business date and its grouping). */
+.pivot-field { cursor: grab; flex-wrap: wrap; }
+.pivot-fields .pivot-field > span { min-width: 8em; }
 .pivot-field span, .pivot-axis-field span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pivot-field button, .pivot-axis-field button { border: 0; border-radius: 5px; background: var(--grey-95-3); color: var(--blue-41); font-size: 11px; }
 .pivot-other-table { display: grid; gap: var(--space-1); margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--line-strong); font-size: 11px; }
@@ -1027,6 +1030,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-zero-line { stroke: var(--blue-54); stroke-width: 1; }
 /* The thin step from the end of one waterfall bar to the start of the next. */
 .chart-waterfall-connector { stroke: var(--grey-76); stroke-width: 1; stroke-dasharray: 2 2; }
+/* A checkbox among the dialog's selects, level with them. */
+.chart-switch { display: flex; flex-direction: row; align-items: center; gap: var(--space-1); align-self: end; min-height: 34px; }
 .chart-axis-label { fill: var(--blue-54); font: 9px "DM Sans", sans-serif; }
 .chart-axis-title { fill: var(--blue-41); font: 600 10px "DM Sans", sans-serif; }
 .chart-data-label { fill: var(--blue-35); font: 8px "JetBrains Mono", monospace; pointer-events: none; }

@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- **Switch rows/columns** on bar, horizontal bar, stacked bar and line charts puts a pivot's columns (months) along the axis and its rows (regions) as the series, without rebuilding the pivot.
 - The Columns panel shows the table column each field is read from and its declared type (*net_sales · NUMBER(18,2)*), and an exported file's Provenance has a *Source columns* line mapping each field to them.
 - Enter in the Columns panel's search goes to the first matching column on the sheet, and Shift+Enter to the next, for a wide sheet; the panel stays open.
 - A pivot's *Other* row says how many items it holds, *Other (8,412 items)*, on screen and in a chart, counted in the same warehouse query as the Top N.
@@ -447,6 +448,8 @@ tags.
 
 ### Fixed
 
+- The Pivot panel stays open after **Update**, as a field list does, and a sort made on the pivot's headings while it is open is kept by the next Update.
+- A field's name in the Pivot panel is no longer cut to a few letters (*Bus…*) by its grouping and buttons: they move below it.
 - Cancelling a pivot's Update puts back the pivot that was showing, as the toast says, instead of leaving an empty sheet.
 - A pivot built again because its rows changed (its data sheet's search or filters) says so, as an agreed Update does, rather than running silently.
 - An Excel file of a pivot works out a value shown as a difference or % difference from the previous row (week over week) down its rows, as on screen, instead of writing the values again; its email summary and chart read the change too.

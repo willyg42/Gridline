@@ -1632,3 +1632,10 @@ the owner and should be run on every release.
 1. Build a pivot by Region, then change it to Business date by day and Restaurant and Update; press Esc while it builds.
 2. The Region pivot is back, with its values, and the toast says the rows you had stay.
 3. On a pivot sheet that follows its data sheet's search, change the search on the data sheet and go back: a toast says the rows changed and the pivot is being updated, as agreed for this tab.
+
+## Switch rows/columns, and the panel staying open
+
+1. Pivot Region by Business date (month) and press **Update**: the panel stays open; *Business date* reads in full in its field list.
+2. Click the Region heading to sort, then change a field and press **Update**: the rows stay sorted.
+3. Add a Line chart and tick **Switch rows/columns**: months run along the axis with a line per region, and the default title reads *… by Business date (month)*.
+4. Schedule it as Excel: the form says the file's chart puts the pivot's rows along the axis.
