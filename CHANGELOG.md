@@ -447,6 +447,7 @@ tags.
 
 ### Fixed
 
+- A calculated column's live check refuses `RANK([Net sales], [Region])` and `PERCENTRANK` with another column as you type, instead of after the cost question, and offers `WITHIN(RANK([Net sales]), [Region])`, as Snowflake's message now does too.
 - Cancelling a pivot's Update puts back the pivot that was showing, as the toast says, instead of leaving an empty sheet.
 - A pivot built again because its rows changed (its data sheet's search or filters) says so, as an agreed Update does, rather than running silently.
 - An Excel file of a pivot works out a value shown as a difference or % difference from the previous row (week over week) down its rows, as on screen, instead of writing the values again; its email summary and chart read the change too.
