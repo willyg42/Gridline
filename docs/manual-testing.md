@@ -1609,6 +1609,11 @@ the owner and should be run on every release.
 2. Type `sales` and press Shift+Enter twice: it moves to each column with "sales" in its name in turn.
 3. Type `zzz` and press Enter: the search says no column on the sheet matches.
 
+## Weekly targets add up with partial periods left out
+
+1. Pivot Region × Business date by week, add Sum of Target sales from SALES_TARGETS, and tick *Leave out partial periods*.
+2. The first weeks (in November) have a target, not "—".
+3. Each region's total and the grand total of Target sales equal the sum of its week rows; schedule it as Excel and the file's totals match too.
 ## First-run fixes (round 22)
 
 1. Build a pivot of Net sales, choose **+ Add value** and change its *Of* to Net sales: the second is *Sum of Net sales2*.

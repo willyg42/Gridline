@@ -135,7 +135,7 @@ func (app application) openShareLines(ctx context.Context, provider any, ticket 
 	wants := func(kind string) bool {
 		return slices.ContainsFunc(lines.shares, func(share shareColumn) bool { return share.kind == kind })
 	}
-	grand, _, _, ok, err := app.readLevel(ctx, provider, levelTicket(ticket, 0, false), ticket)
+	grand, _, _, ok, err := app.readLevel(ctx, provider, levelTicket(ticket, 0, false), ticket, nil)
 	if err != nil || !ok {
 		return nil, nil, false, err
 	}
@@ -143,7 +143,7 @@ func (app application) openShareLines(ctx context.Context, provider any, ticket 
 		lines.grand = grand.lines[0]
 	}
 	totals := func(rows int, columns bool, labels int) (map[string][]any, bool, error) {
-		level, _, _, ok, err := app.readLevel(ctx, provider, levelTicket(ticket, rows, columns), ticket)
+		level, _, _, ok, err := app.readLevel(ctx, provider, levelTicket(ticket, rows, columns), ticket, nil)
 		if err != nil || !ok {
 			return nil, false, err
 		}
@@ -480,12 +480,12 @@ func levelTicket(ticket model.ExportTicket, rows int, columns bool) model.Export
 // readLevel reads one level of the pivot in full, or reports it too large.
 // The level with no fields at all, the grand total, is read as the pivot's
 // own grand total, since a pivot needs a field.
-func (app application) readLevel(ctx context.Context, provider any, ticket model.ExportTicket, grand model.ExportTicket) (*pivotLines, [][2]string, string, bool, error) {
+func (app application) readLevel(ctx context.Context, provider any, ticket model.ExportTicket, grand model.ExportTicket, respread func(*comparedCells) *comparedCells) (*pivotLines, [][2]string, string, bool, error) {
 	if len(ticket.Pivot.Rows)+len(ticket.Pivot.Columns) == 0 {
-		lines, err := app.readGrandLine(ctx, grand)
+		lines, err := app.readGrandLine(ctx, grand, respread)
 		return lines, nil, "", err == nil, err
 	}
-	stream, notes, err := app.openPivotLines(ctx, provider, ticket)
+	stream, notes, err := app.openPivotLines(ctx, provider, ticket, respread)
 	if err != nil {
 		return nil, nil, "", false, err
 	}
@@ -557,8 +557,9 @@ func (app application) layOutPivot(ctx context.Context, provider any, ticket mod
 	levels := map[levelKey]*pivotLines{}
 	var notes [][2]string
 	var queryID string
+	var totals *spreadTotals
 	read := func(rows int, columns bool) (bool, error) {
-		lines, more, id, ok, err := app.readLevel(ctx, provider, levelTicket(ticket, rows, columns), ticket)
+		lines, more, id, ok, err := app.readLevel(ctx, provider, levelTicket(ticket, rows, columns), ticket, totals.forLevel(rows, columns))
 		if err != nil || !ok {
 			return ok, err
 		}
@@ -569,9 +570,16 @@ func (app application) layOutPivot(ctx context.Context, provider any, ticket mod
 		return true, nil
 	}
 	wanted := wantedLevels(len(rowFields), hasColumns, layout)
-	for _, level := range wanted {
+	for index, level := range wanted {
 		if ok, err := read(level.rows, level.columns); err != nil || !ok {
 			return nil, nil, err
+		}
+		if index == 0 {
+			// The lines read first; totals shared out over weeks add them up.
+			var err error
+			if totals, err = app.spreadTotalsOf(ctx, provider, ticket, levels[level]); err != nil {
+				return nil, nil, err
+			}
 		}
 	}
 	leaf := levels[wanted[0]]
@@ -926,7 +934,7 @@ type chartSlot struct {
 
 // readGrandLine is the pivot's grand total as one line of its value columns,
 // with a compared table's grand total beside it, shown as the pivot shows it.
-func (app application) readGrandLine(ctx context.Context, ticket model.ExportTicket) (*pivotLines, error) {
+func (app application) readGrandLine(ctx context.Context, ticket model.ExportTicket, respread func(*comparedCells) *comparedCells) (*pivotLines, error) {
 	grandOf := func(spec model.PivotSpec) ([]model.ExportColumn, []any, error) {
 		spec.Limit = 1
 		result, err := app.pivot(ctx, spec)
@@ -956,6 +964,9 @@ func (app application) readGrandLine(ctx context.Context, ticket model.ExportTic
 			return nil, err
 		}
 		cells := &comparedCells{columns: comparedColumns, byFields: map[string]int{fieldsKey(nil): 0}, lines: [][]any{comparedValues}, used: []bool{false}}
+		if respread != nil {
+			cells = respread(cells)
+		}
 		if stream, err = withComparedCells(stream, cells, len(ticket.Pivot.Measures)); err != nil {
 			return nil, err
 		}
