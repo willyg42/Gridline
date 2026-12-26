@@ -19,7 +19,8 @@ test("fields match by name, and a date by month, quarter or year matches the oth
 	assert.deepEqual(matchField("region", columns, targets), { field: "region", other: "region" });
 	assert.deepEqual(matchField("business_date@month", columns, targets), { field: "business_date@month", other: "month@month" });
 	assert.deepEqual(matchField("business_date@quarter", columns, targets), { field: "business_date@quarter", other: "month@quarter" });
-	assert.match(matchField("business_date@week", columns, targets).problem, /by month; group Business date by month, quarter or year/);
+	assert.deepEqual(matchField("business_date@week", columns, targets), { field: "business_date@week", other: "month@month", spread: "week" }, "by week, the monthly table is read by month and spread");
+	assert.deepEqual(matchField("business_date@day", columns, targets), { field: "business_date@day", other: "month@month", spread: "day" });
 	assert.equal(matchField("status", columns, targets).problem, "has no Status field");
 	assert.equal(matchField("business_date@month", columns, [{ key: "region", label: "Region", type: "text" }]).problem, "has no date to match Business date");
 	const labelled = [{ key: "REGION_NAME", label: "region", type: "text" }];
@@ -148,4 +149,44 @@ test("kept to the pivot's own rows, a target-only row is left out", () => {
 	const matches = [{ field: "region", other: "region" }];
 	assert.deepEqual(blendResults(result, other, matches, 1, { ownRowsOnly: true }).rowTotals.rows.map((row) => row.region), ["Midwest"]);
 	assert.deepEqual(blendResults(result, other, matches, 1).rowTotals.rows.map((row) => row.region), ["Midwest", "West"], "otherwise it is a row of its own");
+});
+
+test("a monthly table is shared out over weeks and days by the days of each month", () => {
+	const matches = [{ field: "region", other: "region" }, { field: "business_date@week", other: "month@month", spread: "week" }];
+	const sum = "__aggregate__sum__target_sales";
+	const average = "__aggregate__avg__target_sales";
+	const part = (rows) => ({ columns: [{ key: "region" }, { key: "business_date@week" }], rows });
+	const theirs = (rows) => ({ columns: [{ key: "region" }, { key: "month@month" }, { key: sum, label: "Sum of Target sales", type: "currency" }, { key: average, label: "Average of Target sales", type: "currency" }], rows });
+	const result = {
+		rows: ["region", "business_date@week"],
+		columns: [],
+		leaf: part([
+			{ region: "West", "business_date@week": "2026-09-28", net_sales: 10 },
+			{ region: "West", "business_date@week": "2026-10-05", net_sales: 12 },
+			{ region: "East", "business_date@week": "2026-10-05", net_sales: 9 },
+		]),
+		rowTotals: part([]),
+		columnTotals: { columns: [], rows: [] },
+		grandTotal: { columns: [], rows: [{}] },
+	};
+	const other = {
+		leaf: theirs([
+			{ region: "West", "month@month": "2026-09-01", [sum]: 300, [average]: 30 },
+			{ region: "West", "month@month": "2026-10-01", [sum]: 310, [average]: 62 },
+			{ region: "North", "month@month": "2026-10-01", [sum]: 999, [average]: 1 },
+		]),
+		rowTotals: theirs([]),
+		columnTotals: { columns: [], rows: [] },
+		grandTotal: { columns: [{ key: sum }], rows: [{ [sum]: 1609 }] },
+	};
+	const blended = blendResults(result, other, matches);
+	const [across, october, east] = blended.leaf.rows;
+	// Mon 28 Sep to Sun 4 Oct: 3 of September's 30 days and 4 of October's 31.
+	assert.ok(Math.abs(across[otherKey(sum)] - (300 * 3 / 30 + 310 * 4 / 31)) < 1e-9);
+	assert.ok(Math.abs(across[otherKey(average)] - (30 * 3 + 62 * 4) / 7) < 1e-9, "an average holds for each day");
+	assert.ok(Math.abs(october[otherKey(sum)] - 310 * 7 / 31) < 1e-9);
+	assert.equal(east[otherKey(sum)], undefined, "a region with no target has none");
+	assert.equal(blended.leaf.rows.length, 3, "a month with no week shown is not added as a row");
+	assert.equal(blended.grandTotal.rows[0][otherKey(sum)], 1609, "the grand total is the other table's own");
+	assert.ok(blended.leaf.columns.some((column) => column.key === otherKey(sum)));
 });

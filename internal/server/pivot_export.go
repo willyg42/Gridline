@@ -202,6 +202,7 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 		if compared, err = app.readComparedCells(ctx, provider, *compare); err != nil {
 			return nil, nil, err
 		}
+		spreadComparedCells(compared, spec, *compare)
 		notes = append(notes, comparedNote(*compare, compared, ticket.CompareLabels))
 	}
 	stream, err := app.openPivotExport(ctx, provider, spec, ticket.RowLimit)
@@ -447,6 +448,9 @@ type comparedCells struct {
 	used      []bool
 	truncated bool
 	queryID   string
+	// spread, for a pivot by week or day compared with a table by month,
+	// shares each month out over its days.
+	spread *comparedSpread
 }
 
 func (app application) readComparedCells(ctx context.Context, provider any, spec model.PivotSpec) (*comparedCells, error) {
@@ -499,6 +503,9 @@ func comparedNote(spec model.PivotSpec, cells *comparedCells, labels map[string]
 	if cells.truncated {
 		text += fmt.Sprintf("; only its first %d cells, as on screen", model.MaximumPivotLeafCells)
 	}
+	if cells.spread != nil {
+		text += "; each month shared out over its days"
+	}
 	if cells.queryID != "" {
 		text += "; warehouse query ID " + cells.queryID
 	}
@@ -546,7 +553,11 @@ func (export *comparedExport) Next() ([]any, bool, error) {
 			}
 			line := make([]any, width)
 			copy(line, row[:export.fields+export.measures])
-			if index, found := export.cells.byFields[fieldsKey(row[:export.fields])]; found {
+			if spread := export.cells.spread; spread != nil {
+				if values, found := spread.values(export.cells, row[:export.fields]); found {
+					copy(line[export.fields+export.measures:], values)
+				}
+			} else if index, found := export.cells.byFields[fieldsKey(row[:export.fields])]; found {
 				export.cells.used[index] = true
 				copy(line[export.fields+export.measures:], export.cells.lines[index][export.cells.fields:])
 			}
@@ -554,7 +565,8 @@ func (export *comparedExport) Next() ([]any, bool, error) {
 		}
 		export.done = true
 	}
-	for export.next < len(export.cells.lines) {
+	// Shared out over weeks, a month with no week in the pivot has none to be shown in.
+	for export.cells.spread == nil && export.next < len(export.cells.lines) {
 		index := export.next
 		export.next++
 		if export.cells.used[index] {

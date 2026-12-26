@@ -1556,6 +1556,10 @@ the owner and should be run on every release.
 3. Export the view as CSV, then open Query history: the export is listed with its file name and *no query*.
 4. Pivot by Region with a calculated column on the sheet the pivot does not use: the file's record does not list it.
 
+## Pivot panel footer and the active row after a calculated-column undo
+
+1. Open the pivot panel on a pivot worksheet at 1400×900: the Rows and Columns wells show in full above the pinned footer, which holds the hint, *Discard changes* and *Update*.
+2. Go to C1000, add a calculated column, go to C1000 again, press Ctrl+Z: the active cell stays on row 1000. Ctrl+Y keeps it there too.
 ## First-run wording (round 21)
 
 1. File › Scheduled exports… › Email settings…: Security reads *Encrypted after connecting: STARTTLS, port 587 (most servers)*, and a line below says what to pick when unsure.
@@ -1574,3 +1578,9 @@ the owner and should be run on every release.
 
 1. On the demo, open a column's statistics: *Read the whole table?* reads *Column statistics reads about 1.2 billion rows in Snowflake. It uses warehouse credits: 1 credit an hour on DEMO_WH (X-Small) while it runs.*
 2. *Details* is closed; open it: it says the read can take a while, that a filter narrows it, and what Continue covers.
+## Monthly targets spread over weeks
+
+1. On the demo, pivot Region → Business date (Week) with Sum of Net sales, then Compare with SALES_TARGETS and tick Target sales: every week has a target, a week inside November shows 7/30 of November's, and the banner reads *its months are shared out over each week by days*.
+2. A week across two months (Mon 27 Oct 2025) takes 5/31 of October's and 2/30 of November's.
+3. Export the pivot as Excel: the file's weeks carry the same targets, and its record says *each month shared out over its days*.
+4. Group the date by month again: the targets match month for month, as before.
