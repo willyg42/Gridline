@@ -223,6 +223,7 @@ export function renderColumnPanel() {
 		const label = document.createElement("strong");
 		label.textContent = column.label;
 		const type = document.createElement("span");
+		type.className = "column-list-type";
 		type.textContent = [column.calculated ? "calculated" : "", restricted.has(key) ? "restricted" : "", column.type, derived.has(key) ? "built from a restricted column" : ""].filter(Boolean).join(" · ");
 		details.append(label, type);
 		// The table column it is read from, as the warehouse declares it, for

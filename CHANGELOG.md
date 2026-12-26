@@ -456,6 +456,7 @@ tags.
 
 ### Fixed
 
+- The Columns panel shows a column's kinds in full, wrapping onto a second line, so "built from a restricted column" is no longer cut to "BUILT FRO…".
 - Making a pivot from a data sheet no longer reads its rows again in Snowflake before any field is chosen: the new pivot sheet takes the data sheet's columns, and its panel opens at once.
 - Ctrl+End under a search or filters whose matching rows are not counted yet counts them and goes to the last one, instead of stopping at the last loaded row.
 - Agreeing to total or describe a selected column under a search or filters no longer agrees to read the whole table: a larger read, such as the whole table once the search is cleared, asks again (Don't ask again still covers every read).
