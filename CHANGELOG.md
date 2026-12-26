@@ -456,6 +456,7 @@ tags.
 
 ### Fixed
 
+- Agreeing to total or describe a selected column under a search or filters no longer agrees to read the whole table: a larger read, such as the whole table once the search is cleared, asks again (Don't ask again still covers every read).
 - Sorting a pivot cut off at its limit A to Z or Z to A says that only the rows shown were sorted, and offers the largest rows where it can, instead of leaving a run of labels out without a word.
 - Screen readers: the status bar and formatting status are not read again when their words have not changed; the scheduled-exports status names its folder, not the whole path, and no longer replaces a run's progress; the pivot's "Bring in values from another table" hint is no longer announced on every change; command-palette options and the table picker's columns are read with pauses between their name, group or type, and example.
 - A pivot's share (% of grand, row or column total) keeps, in an Excel file and its email, the decimals the pivot showed it with: one store's 0.012% is no longer 0.0%.
