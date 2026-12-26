@@ -1584,3 +1584,9 @@ the owner and should be run on every release.
 2. A week across two months (Mon 27 Oct 2025) takes 5/31 of October's and 2/30 of November's.
 3. Export the pivot as Excel: the file's weeks carry the same targets, and its record says *each month shared out over its days*.
 4. Group the date by month again: the targets match month for month, as before.
+
+## A marker where a restricted column was
+
+1. On the demo's West sheet restrict Net sales: a grey marker sits between the headings where it was; its tooltip reads *1 restricted: Net sales, left out until lifted in the Columns panel*.
+2. Click it: the Columns panel opens, and Net sales is not shown again.
+3. Hide Transactions next to it: the marker turns blue, names both, and clicking shows Transactions only.

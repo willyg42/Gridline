@@ -1106,6 +1106,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 /* A notch on a heading's edge where columns are hidden; it shows them on click. */
 .hidden-columns-marker { position: absolute; top: 6px; bottom: 6px; z-index: 2; width: 7px; padding: 0; border: 0; border-radius: 3px; background: var(--blue); opacity: .55; cursor: pointer; }
 .hidden-columns-marker:hover, .hidden-columns-marker:focus-visible { opacity: 1; }
+/* Restricted columns: marked where they are, but only Lift shows them. */
+.hidden-columns-marker.hidden-columns-restricted { background: var(--text-muted); }
 .hidden-columns-before { left: -4px; }
 .hidden-columns-after { right: -4px; }
 .sort-chips strong { color: var(--text-muted); }

@@ -17,7 +17,8 @@ import { columnPinnedOffsets, hiddenRuns, rowNumberWidth } from "./column-layout
 import { errorHint } from "./error-hints.js";
 import { applyReferenceColour } from "./formula-highlight.js";
 import { highlightCell, searchesColumn } from "./search-highlight.js";
-import { applyColumnLayoutToPage, applyPinnedCellStyle, showColumns, showOutlineLevel, startColumnResize, toggleColumnGroup } from "./columns-panel.js";
+import { applyColumnLayoutToPage, applyPinnedCellStyle, openColumnsPanel, showColumns, showOutlineLevel, startColumnResize, toggleColumnGroup } from "./columns-panel.js";
+import { restrictedKeys } from "./restricted-columns.js";
 import { outlineDepth, outlineMarks } from "./column-groups.js";
 import { applyOutlineDepth, outlineRowHeight } from "./row-density.js";
 import { fitNewColumns } from "./column-fit.js";
@@ -271,23 +272,31 @@ function buildHeader(window) {
 	if (depth) corner.append(outlineLevelButtons(depth));
 	const marks = outlineMarks(groups, columns.map((column) => column.key), state.columnLayout.order, labelOf);
 	const collapsedKeys = new Set(groups.filter((group) => group.collapsed).flatMap((group) => group.keys));
-	const runs = hiddenRuns({ ...state.columnLayout, hidden: state.columnLayout.hidden.filter((key) => !collapsedKeys.has(key)) }, columns.map((column) => column.key));
+	// Restricted columns are marked where they are too, so the letters'
+	// jump is explained, but the marker cannot show them: only Lift can.
+	const restricted = restrictedKeys(state.columnLayout);
+	const runs = hiddenRuns({ ...state.columnLayout, restricted: [], hidden: state.columnLayout.hidden.filter((key) => !collapsedKeys.has(key)) }, columns.map((column) => column.key));
   const createCell = (columnIndex) => {
 	const column = columns[columnIndex];
     const cell = document.createElement("th");
 	// A marker where columns are hidden: before this column, or after the last one.
 	for (const [edge, keys] of [["before", runs.before.get(column.key) || []], ["after", columnIndex === columns.length - 1 ? runs.after : []]]) {
 		if (!keys.length) continue;
+		const showable = keys.filter((key) => !restricted.has(key));
+		const held = keys.filter((key) => restricted.has(key));
 		const marker = document.createElement("button");
 		marker.type = "button";
-		marker.className = `hidden-columns-marker hidden-columns-${edge}`;
-		const names = keys.map(labelOf).join(", ");
-		marker.title = `${keys.length} hidden: ${names}. Click to show ${keys.length === 1 ? "it" : "them"}.`;
-		marker.setAttribute("aria-label", `Show ${keys.length} hidden column${keys.length === 1 ? "" : "s"}: ${names}`);
+		marker.className = `hidden-columns-marker hidden-columns-${edge}${showable.length ? "" : " hidden-columns-restricted"}`;
+		const names = showable.map(labelOf).join(", ");
+		const heldNames = held.map(labelOf).join(", ");
+		const heldText = held.length ? `${held.length} restricted: ${heldNames}, left out until lifted in the Columns panel.` : "";
+		marker.title = showable.length ? `${showable.length} hidden: ${names}. Click to show ${showable.length === 1 ? "it" : "them"}.${heldText ? ` ${heldText}` : ""}` : `${heldText} Click to open Columns.`;
+		marker.setAttribute("aria-label", showable.length ? `Show ${showable.length} hidden column${showable.length === 1 ? "" : "s"}: ${names}${heldText ? `. ${heldText}` : ""}` : `${heldText} Open Columns`);
 		marker.addEventListener("mousedown", (event) => event.stopPropagation());
 		marker.addEventListener("click", (event) => {
 			event.stopPropagation();
-			showColumns(keys);
+			if (showable.length) showColumns(showable);
+			else openColumnsPanel();
 		});
 		cell.append(marker);
 	}
