@@ -465,10 +465,31 @@ var textDateFormats = map[string]string{
 	"mmm yyyy": "MON YYYY", "mmmm yyyy": "MMMM YYYY", "yyyy-mm": "YYYY-MM", "yyyy": "YYYY", "mmm": "MON", "mmmm": "MMMM",
 }
 
-var textNumberFormat = regexp.MustCompile(`^(#,##)?0(?:\.(0{1,6}))?(%)?$`)
+// textNumberFormat is 0, 0.00, #,##0 or #,##0.00, any with a trailing %;
+// more zeros before the point write at least as many digits (00: 05).
+var textNumberFormat = regexp.MustCompile(`^(#,##)?(0{1,10})(?:\.(0{1,6}))?(%)?$`)
+
+// numberModel is the warehouse's number format for 15 whole digits, the last
+// `forced` always written (0) and the others only when needed (9), grouped
+// by thousands when asked: 2 forced gives 999999999999900, writing 5 as 05.
+func numberModel(forced int, grouped bool) string {
+	var model strings.Builder
+	for index := 0; index < 15; index++ {
+		if grouped && index > 0 && (15-index)%3 == 0 {
+			model.WriteByte(',')
+		}
+		if index >= 15-forced {
+			model.WriteByte('0')
+		} else {
+			model.WriteByte('9')
+		}
+	}
+	return model.String()
+}
 
 // textFormatSQL turns a value into text in one of a short list of formats: numbers as
-// 0, 0.00, #,##0, #,##0.00 or either with a trailing %, and dates as listed in
+// 0, 0.00, #,##0, #,##0.00 or either with a trailing %, with more zeros before the
+// point for at least as many digits (00), and dates as listed in
 // textDateFormats. Anything else is refused with the list, so a format is never
 // guessed at.
 func textFormatSQL(value, format string) (string, error) {
@@ -477,20 +498,17 @@ func textFormatSQL(value, format string) (string, error) {
 		return "TO_VARCHAR(TRY_TO_DATE(TO_VARCHAR(" + value + ")), '" + layout + "')", nil
 	}
 	if match := textNumberFormat.FindStringSubmatch(strings.TrimSpace(format)); match != nil {
-		digits := "999999999999990"
-		if match[1] != "" {
-			digits = "999,999,999,999,990"
-		}
-		if match[2] != "" {
-			digits += "." + match[2]
+		digits := numberModel(len(match[2]), match[1] != "")
+		if match[3] != "" {
+			digits += "." + match[3]
 		}
 		number := "TRY_TO_DOUBLE(TO_VARCHAR(" + value + "))"
-		if match[3] != "" {
+		if match[4] != "" {
 			return "(TO_VARCHAR(" + number + " * 100, 'FM" + digits + "') || '%')", nil
 		}
 		return "TO_VARCHAR(" + number + ", 'FM" + digits + "')", nil
 	}
-	return "", fmt.Errorf("TEXT does not support the format %q; use 0, 0.00, #,##0, #,##0.00 (any of them with %% at the end) or one of the dates yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy, dd-mmm-yyyy, mmm yyyy, mmmm yyyy, yyyy-mm, yyyy, mmm, mmmm", format)
+	return "", fmt.Errorf("TEXT does not support the format %q; use 0, 00, 0.00, #,##0, #,##0.00 (any of them with %% at the end) or one of the dates yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy, dd-mmm-yyyy, mmm yyyy, mmmm yyyy, yyyy-mm, yyyy, mmm, mmmm", format)
 }
 
 // blankEmptyResults turns an "" result into a blank (NULL) when another result

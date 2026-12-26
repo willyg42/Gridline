@@ -74,6 +74,9 @@ test("no function suggestions inside a reference or quoted text", () => {
 	assert.deepEqual(after("=$B"), []);
 	assert.deepEqual(after('=COUNTIF(A:A, "Co'), []);
 	assert.ok(after("=SUM(A2, CO").includes("COUNT"), "a name after a comma is still a function");
+	assert.deepEqual(after("=LOOKUP("), [], "after a bracket, only the help of LOOKUP shows");
+	assert.deepEqual(after("=A1+"), [], "nor after an operator");
+	assert.ok(after("=").includes("SUM"), "at the start, the functions are offered");
 });
 
 test("a calculated column that does arithmetic on a text column is stopped with the reason", () => {

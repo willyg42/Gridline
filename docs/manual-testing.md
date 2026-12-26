@@ -1518,7 +1518,7 @@ the owner and should be run on every release.
 ## Money charts keep $; mixed values are not summed
 
 1. Pivot Restaurant by Sum of Net sales with a bar or line chart, then set the value's format to Millions: the axis reads *$6B … $0* and a tooltip *$4,439.3M*.
-2. Add Average of Net sales and select a cell of each value: the status bar reads *Count 2 · No sum: the cells hold 2 different values*. Cells of one value still show Sum, Average, Min and Max in its format.
+2. Add Average of Net sales and select a cell of each value: the status bar adds them up, as a sheet does (*Count 2 · Sum … · Average …*), in the active cell's format.
 
 ## Percentile values in a pivot
 
@@ -1528,7 +1528,7 @@ the owner and should be run on every release.
 ## Header letters, pivot field announcements, one drill-down filter
 
 1. With a screen reader, move across the first row: each heading is read with its letter (*Net sales, column E*).
-2. In the Pivot panel, tick Region or press *Add Region to rows*: *Region added to rows* is announced. The field list is read as *Available fields* with its arrow-key help.
+2. In the Pivot panel, tick Region or press Region's **Row** button (*Region in rows*, a toggle): *Region added to rows* is announced and the button reads as pressed; pressing it again announces *Region removed from rows*. The field list is read as *Available fields* with its arrow-key help.
 3. Filter Region to West, pivot by Region and press Enter on West's value: the detail sheet has one *Region Equals West* chip.
 
 ## Cancelled pivots, auto-refresh cost, Ctrl+K hint

@@ -184,7 +184,8 @@ function formatISODate(year, month, day) {
 	const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 	// textFormat writes a value in one of the short list of formats TEXT accepts: numbers as 0, 0.00,
-	// #,##0 or #,##0.00 (any with a trailing %), and a few dates. Anything else is refused.
+	// #,##0 or #,##0.00 (any with a trailing %), with more zeros before the point for at least as many
+	// digits (00 writes 5 as 05), and a few dates. Anything else is refused.
 	function textFormat(value, format) {
 		const layout = String(format ?? "").trim();
 		const dateFormats = {
@@ -198,18 +199,19 @@ function formatISODate(year, month, day) {
 			if (isBlank(value)) return "";
 			return dateFormat(isoDate(value));
 		}
-		const match = /^(#,##)?0(?:\.(0{1,6}))?(%)?$/.exec(layout);
+		const match = /^(#,##)?(0{1,10})(?:\.(0{1,6}))?(%)?$/.exec(layout);
 		if (!match) throw new Error("#VALUE!");
 		if (isBlank(value)) return "";
 		let number = toNumber(value);
-		if (match[3]) number *= 100;
-		const decimals = match[2] ? match[2].length : 0;
+		if (match[4]) number *= 100;
+		const decimals = match[3] ? match[3].length : 0;
 		const factor = 10 ** decimals;
 		const rounded = Math.sign(number) * Math.round((Math.abs(number) + Number.EPSILON) * factor) / factor;
-		const [whole, fraction] = Math.abs(rounded).toFixed(decimals).split(".");
+		const [digits, fraction] = Math.abs(rounded).toFixed(decimals).split(".");
+		const whole = digits.padStart(match[2].length, "0");
 		const grouped = match[1] ? whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") : whole;
 		const negative = rounded < 0;
-		return `${negative ? "-" : ""}${grouped}${fraction ? `.${fraction}` : ""}${match[3] ? "%" : ""}`;
+		return `${negative ? "-" : ""}${grouped}${fraction ? `.${fraction}` : ""}${match[4] ? "%" : ""}`;
 	}
 
 	function pad2(number) {
