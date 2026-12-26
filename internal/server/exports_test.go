@@ -661,6 +661,37 @@ func TestASwitchedChartDrawsALineForEachRowOverTheColumns(t *testing.T) {
 	}
 }
 
+func TestAComboChartsLinesCanBeMeasuredOnTheRight(t *testing.T) {
+	target := 3.0
+	stream := &model.SliceExportStream{
+		Header: []model.ExportColumn{{Header: "Week", Type: "text"}, {Header: "Revenue", Type: "currency"}, {Header: "WoW %", Type: "percent"}},
+		Rows:   [][]any{{"W1", 1.5e9, 0.02}, {"W2", 1.6e9, -0.01}},
+		Chart:  &model.ExportChart{Type: "bar", Secondary: true, Target: &target, Series: []model.ExportChartSeries{{Name: "Revenue", Column: 1}, {Name: "WoW %", Column: 2, Line: true}}},
+	}
+	recorder := httptest.NewRecorder()
+	format := exportFormats["xlsx"]
+	format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
+		return newXLSXSinkWithRecord(w, "Pivot", columns, nil, false)
+	}
+	if _, _, err := writeExport(context.Background(), recorder, stream, format, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	chart := sheetsOf(t, recorder.Body.Bytes())["xl/charts/chart1.xml"]
+	right := strings.Index(chart, `<c:axId val="3"/><c:axId val="4"/></c:lineChart>`)
+	if right < 0 || !strings.Contains(chart[:right], "<c:v>WoW %</c:v>") {
+		t.Fatalf("WoW %% is a line on axes 3 and 4:\n%s", chart)
+	}
+	for _, want := range []string{`<c:axId val="4"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="r"/><c:numFmt formatCode="0%" sourceLinked="0"/>`, `<c:crosses val="max"/>`, `<c:v>Target $3</c:v>`} {
+		if !strings.Contains(chart, want) {
+			t.Errorf("the chart holds %s:\n%s", want, chart)
+		}
+	}
+	// The target is on the bars' axes, not the right-hand one.
+	if target := strings.Index(chart, "Target $3"); target < right {
+		t.Errorf("the target is drawn after the right-hand lines, on axes 1 and 2")
+	}
+}
+
 func TestAComboChartIsDrawnAsBarsAndLinesOnOneAxis(t *testing.T) {
 	target := 3.0
 	stream := &model.SliceExportStream{

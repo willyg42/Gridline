@@ -450,6 +450,7 @@ tags.
 
 ### Fixed
 
+- An Excel file's chart keeps **Plot them on a secondary axis**: values drawn as lines (a WoW % over revenue) are measured on a second axis at the right, in percent, instead of lying flat at $0 on the money axis. Provenance says so.
 - Restricting a column that a saved scheduled export still sends now says so, with **Take it out**, which removes it and the columns built from it from those schedules' views. A schedule's pivot that uses it is named. Before, the next run still wrote the column.
 - After a whole-column total over a search or filters, the Matching rows tile shows the count it found (*from a whole-column total*) instead of *Not counted*.
 - The File and Views menus open above the Pivot panel and the other side panels, instead of half under them.
