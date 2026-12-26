@@ -119,13 +119,8 @@ export function summaryParts(values, formatCount = (value) => number.format(valu
 	const filled = values.filter((value) => value.text !== "" && value.text !== "—");
 	const numbers = filled.map((value) => value.number).filter((value) => Number.isFinite(value));
 	const parts = [`Count ${formatCount(filled.length)}`];
-	// Cells of different values (sales and sales per order) are not added up:
-	// their sum would mean nothing.
-	const measures = new Set(filled.filter((value) => Number.isFinite(value.number) && value.measure !== undefined).map((value) => value.measure));
-	if (measures.size > 1) {
-		parts.push(`No sum: the cells hold ${measures.size} different values`);
-		return parts;
-	}
+	// Every picked number is added up, of one value or several (forecast
+	// beside actual), as a sheet's status bar does.
 	if (numbers.length) {
 		const sum = numbers.reduce((total, value) => total + value, 0);
 		parts.push(`Sum ${formatNumber(sum)}`, `Average ${formatNumber(sum / numbers.length)}`, `Min ${formatNumber(Math.min(...numbers))}`, `Max ${formatNumber(Math.max(...numbers))}`);

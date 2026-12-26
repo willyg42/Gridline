@@ -142,6 +142,18 @@ func runSummary(run scheduleRun, source, connection string) string {
 		}
 	}
 	if sheets < 2 {
+		// A pivot laid out as shown counts its total lines apart, so the
+		// number matches the rows the pivot shows.
+		if len(run.Headlines) == 1 && run.Headlines[0].laid != nil {
+			if totals := int64(totalLines(run.Headlines[0].laid)); totals > 0 && totals < run.Rows {
+				rows := run.Rows - totals
+				lines := "a total line"
+				if totals > 1 {
+					lines = fmt.Sprintf("%d total lines", totals)
+				}
+				return fmt.Sprintf("%s: %s %s and %s from %s, on %s.\n", run.Outcome, groupDigits(rows), rowsWord(rows), lines, source, connection)
+			}
+		}
 		return fmt.Sprintf("%s: %s %s from %s, on %s.\n", run.Outcome, groupDigits(run.Rows), rowsWord(run.Rows), source, connection)
 	}
 	var text strings.Builder
@@ -150,6 +162,23 @@ func runSummary(run scheduleRun, source, connection string) string {
 		fmt.Fprintf(&text, "  %s: %s %s from %s\n", mailLine(headline.sheet), groupDigits(headline.rows), rowsWord(headline.rows), headline.source)
 	}
 	return text.String()
+}
+
+// totalLines counts a laid-out pivot's total lines (Grand total, a group's
+// Total): the rows whose label is a total.
+func totalLines(laid *model.SliceExportStream) int {
+	count := 0
+	for _, row := range laid.Rows {
+		for _, value := range row {
+			if total, ok := value.(totalCell); ok {
+				if _, label := total.value.(string); label {
+					count++
+					break
+				}
+			}
+		}
+	}
+	return count
 }
 
 // chartNote says that an Excel file holds a chart of its pivot, which a
