@@ -25,6 +25,22 @@ export function wholeTableDefinition(snapshot, column) {
 	return statisticsDefinition({ ...snapshot, search: "", searchColumns: [], filters: [] }, column);
 }
 
+// statisticsTotals is a column profile read as the selection summary's
+// whole-column totals (rows, filled cells, and for numbers the sum, average,
+// minimum and maximum), or null when it cannot stand for them.
+export function statisticsTotals(result) {
+	const rows = Number(result?.rows);
+	const blank = Number(result?.blank);
+	if (!Number.isFinite(rows) || !Number.isFinite(blank)) return null;
+	const numeric = (value) => (value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value));
+	const numbers = result.kind === "number";
+	return {
+		rows, count: rows - blank, numbers: numbers ? rows - blank : 0,
+		sum: numbers ? numeric(result.sum) : null, average: numbers ? numeric(result.average) : null,
+		minimum: numbers ? numeric(result.minimum) : null, maximum: numbers ? numeric(result.maximum) : null,
+	};
+}
+
 const numberKinds = ["number", "currency", "percent"];
 
 function formatNumber(value, column) {

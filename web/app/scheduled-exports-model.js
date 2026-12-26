@@ -108,7 +108,7 @@ export function emailToText(schedule) {
 	const to = schedule.emailTo || [];
 	if (!to.length) return "";
 	const people = to.length <= 3 ? to.join(", ") : `${to.slice(0, 2).join(", ")} and ${to.length - 2} more`;
-	return `Emails ${people}${schedule.onlyWithRows ? ", only when there are rows" : ""}${schedule.intro ? `, opening “${schedule.intro.length > 60 ? `${schedule.intro.slice(0, 59)}…` : schedule.intro}”` : ""}`;
+	return `Emails ${people}${schedule.onlyWithRows ? ", but not when the export has no rows" : ""}${schedule.intro ? `, opening “${schedule.intro.length > 60 ? `${schedule.intro.slice(0, 59)}…` : schedule.intro}”` : ""}`;
 }
 
 // parseRecipients splits typed addresses on commas, semicolons or new lines,
@@ -283,11 +283,66 @@ export function changedParts(schedule, showing) {
 	});
 }
 
-// changedText says what a changed part means for the next run.
-export function changedText(part, schedule, pivot) {
+// changedText says what a changed part means for the next run, naming what
+// differs when `differences` (from viewDifferences) can.
+export function changedText(part, schedule, pivot, differences = []) {
 	const what = pivot ? "pivot" : "view";
 	const where = part.sheet === null ? "" : ` (its sheet ${part.name})`;
-	return `The ${what} on this sheet has changed since ${schedule.name}${where} was scheduled; runs still send it as it was then.`;
+	const named = differences.length ? ` (${differences.join("; ")})` : "";
+	return `The ${what} on this sheet has changed since ${schedule.name}${where} was scheduled${named}; runs still send it as it was then.`;
+}
+
+// viewDifferences names how the view showing (`current`, its export's
+// definition) differs from the one a schedule sends (`scheduled`, as the
+// server keeps it): "now shows Net sales", "sort". The server drops empty
+// lists and blank settings, and a restricted calculated column only marks
+// its formula as left out, so those are no difference. Null for a pivot,
+// whose settings are too many to name.
+export function viewDifferences(scheduled, current, labelOf = (key) => key) {
+	if (!scheduled || !current || scheduled.pivot || current.pivot) return null;
+	const list = (value) => (Array.isArray(value) ? value : []);
+	// As the server keeps a setting: without its empty parts.
+	const compact = (value) => {
+		if (Array.isArray(value)) return value.map(compact);
+		if (!value || typeof value !== "object") return value;
+		return Object.fromEntries(Object.entries(value).map(([key, part]) => [key, compact(part)]).filter(([, part]) => part !== "" && part !== false && part !== null && part !== undefined && !(Array.isArray(part) && !part.length) && !(typeof part === "object" && !Array.isArray(part) && !Object.keys(part).length)));
+	};
+	const same = (a, b) => stableText({ value: compact(a) }) === stableText({ value: compact(b) });
+	const differences = [];
+	const before = list(scheduled.columns);
+	const after = list(current.columns);
+	const added = after.filter((key) => !before.includes(key));
+	const removed = before.filter((key) => !after.includes(key));
+	const names = (keys) => keys.map(labelOf).join(", ");
+	if (added.length) differences.push(`now shows ${names(added)}`);
+	if (removed.length) differences.push(`no longer shows ${names(removed)}`);
+	if (!added.length && !removed.length && !same(before, after)) differences.push("column order");
+	const sortOf = (request) => ({ sort: request.sort || "", direction: request.sort ? request.direction || "asc" : "", thenBy: list(request.thenBy) });
+	if (!same(sortOf(scheduled), sortOf(current))) differences.push("sort");
+	if (!same(list(scheduled.filters), list(current.filters))) differences.push("filters");
+	if ((scheduled.search || "") !== (current.search || "")) differences.push("search");
+	const formulas = (request) => list(request.calculatedColumns).map(({ formulaLeftOut, ...column }) => (void formulaLeftOut, column));
+	if (!same(formulas(scheduled), formulas(current))) differences.push("calculated columns");
+	// Which columns a search reads is kept only when it is not the automatic choice.
+	if ((scheduled.search || current.search) && Array.isArray(scheduled.searchColumns) && !same(list(scheduled.searchColumns), list(current.searchColumns))) differences.push("columns searched");
+	return differences;
+}
+
+// suggestedScheduleName is a new schedule's name: the sheet's (or the
+// view's) name and how often it runs, "Worksheet 1 - Daily", so several
+// schedules of one table can be told apart.
+export function suggestedScheduleName(base, every) {
+	const often = { day: "Daily", weekday: "Weekdays", week: "Weekly", month: "Monthly" }[every] || "";
+	const name = String(base || "").trim() || "Export";
+	return often ? `${name} - ${often}` : name;
+}
+
+// savedText is what the dialog says once a schedule is saved: its name and
+// when it next runs, where its files go, and whom they are emailed to.
+export function savedText(saved, folderName, locale) {
+	const next = whenText(saved.next, locale);
+	const emailed = saved.emailTo?.length ? ` Each one is emailed to ${saved.emailTo.join(", ")}${saved.onlyWithRows ? ", except when it has no rows" : ""}.` : "";
+	return `Scheduled: ${saved.name}${next ? `, next run ${next}` : ""}. Files are written to the ${folderName} folder while Gridline is running.${emailed}`;
 }
 
 const chartKinds = { bar: "bar chart", horizontal_bar: "horizontal bar chart", stacked_bar: "stacked bar chart", line: "line chart", pie: "pie chart", donut: "donut chart", scatter: "scatter chart", kpi: "KPI card", waterfall: "waterfall chart" };

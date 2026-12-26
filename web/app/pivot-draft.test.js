@@ -219,10 +219,18 @@ test("row fields are joined with slashes, falling back to the key", () => {
 
 test("the banner lists rows by columns, the ranking, truncation, and an empty result", () => {
 	const base = { rowFields: ["region"], columnFields: ["status", "net_sales"], pivot: { measures: [] }, result: { leaf: { truncated: false } }, empty: false };
-	assert.equal(pivotBannerText(base, columns, format), "Pivot: Region by Status → Net sales · totals cover the full filtered source");
-	assert.equal(pivotBannerText({ ...base, result: { leaf: {}, grandTotal: { spans: [{ column: "region", first: "2025-10-01", last: "2026-10-27" }] } } }, columns, format), "Pivot: Region by Status → Net sales · Region: Oct 1, 2025 – Oct 27, 2026 · totals cover the full filtered source", "the dates the data covers, so last month is read against them");
+	assert.equal(pivotBannerText(base, columns, format), "Pivot: Region by Status → Net sales · totals cover the whole table");
+	assert.match(pivotBannerText({ ...base, filtered: true }, columns, format), /· totals cover every row the search and filters keep$/, "with a search or filter the totals cover the rows they keep");
+	assert.equal(pivotBannerText({ ...base, result: { leaf: {}, grandTotal: { spans: [{ column: "region", first: "2025-10-01", last: "2026-10-27" }] } } }, columns, format), "Pivot: Region by Status → Net sales · Region: Oct 1, 2025 – Oct 27, 2026 · totals cover the whole table", "the dates the data covers, so last month is read against them");
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, grandTotal: { spans: [{ column: "region", first: "", last: "" }] } } }, columns, format), /→ Net sales · totals/, "no dates, no range");
-	assert.match(pivotBannerText({ ...base, result: { leaf: { truncated: true } } }, columns, format), /· only the first 500 cells are shown \(raise the cell limit in the Pivot panel\) · totals/);
+	assert.match(pivotBannerText({ ...base, result: { leaf: { truncated: true } } }, columns, format), /· cell limit reached: only the first 500 cells were read, the rest show – \(raise the cell limit in the Pivot panel\) · totals/);
+	// scale (round 25): a cut pivot sorted by a column or its labels says the sort covers only what was read.
+	const columnSorted = { ...base, pivot: { measures: [{ function: "sum", column: "net_sales" }], rowRule: { measureIndex: 0, direction: "desc", limit: 0, operator: "", value: 0 }, columnSort: { key: JSON.stringify(["2025-12-01"]), label: "Dec 2025", measureIndex: 0, direction: "desc" } }, result: { leaf: { truncated: true } } };
+	assert.match(pivotBannerText(columnSorted, columns, format), /the rest show – \(raise the cell limit in the Pivot panel\); the sort by Dec 2025 orders only the cells read · /);
+	assert.match(pivotBannerText({ ...base, pivot: { measures: [], labelSort: "asc" }, result: { leaf: { truncated: true } } }, columns, format), /\); the sort orders only the rows read · /);
+	const totalSorted = { ...columnSorted, pivot: { ...columnSorted.pivot, columnSort: undefined } };
+	assert.doesNotMatch(pivotBannerText(totalSorted, columns, format), /the sort/, "a sort by the totals ranks every row Snowflake read");
+	assert.match(pivotBannerText({ ...totalSorted, result: { leaf: { truncated: true }, rowTotals: { truncated: true } } }, columns, format), /the sort orders only the rows read/, "unless there were more rows than could be ranked");
 	const rankedCut = { ...base, pivot: { ...base.pivot, measures: [{ function: "sum", column: "net_sales", showAs: "rankLargest" }] }, result: { leaf: { truncated: true } } };
 	assert.match(pivotBannerText(rankedCut, columns, format), /Pivot panel\), and ranks count only these · totals/, "a rank on a cut pivot says it counts only the rows shown");
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, wholePeriods: { kept: [{ period: "month", first: "2025-11-01", last: "2026-09-30" }] } } }, columns, format), /→ Net sales · whole months only, Nov 1, 2025 – Sep 30, 2026 · totals/);
@@ -230,7 +238,7 @@ test("the banner lists rows by columns, the ranking, truncation, and an empty re
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, blendedWith: "DEMO.PUBLIC.SALES_TARGETS" } }, columns, format), /→ Net sales · compared with SALES_TARGETS · totals/);
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, blendedWith: "DEMO.PUBLIC.SALES_TARGETS", blendMissing: { problem: "has no Status field", label: "Status" } } }, columns, format), /· compared with SALES_TARGETS; it has no Status field, so its values show on the subtotals above Status · totals/);
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, blendProblem: "SALES_TARGETS has no Status field" } }, columns, format), /· SALES_TARGETS has no Status field, so its values are blank · totals/);
-	assert.match(pivotBannerText({ ...base, pivot: { ...base.pivot, leafLimit: 5000 }, result: { leaf: { truncated: true } } }, columns, format), /first 5000 cells are shown \(add a filter to narrow it\)/);
+	assert.match(pivotBannerText({ ...base, pivot: { ...base.pivot, leafLimit: 5000 }, result: { leaf: { truncated: true } } }, columns, format), /first 5000 cells were read, the rest show – \(add a filter to narrow it\)/);
 	assert.match(pivotBannerText({ ...base, empty: true }, columns, format), /· no rows matched · totals/);
 	const ranked = { ...base, pivot: { measures: [{ function: "count", column: "" }], rowRule: { measureIndex: 0, direction: "desc", limit: 3, operator: "", value: 0 } } };
 	assert.match(pivotBannerText(ranked, columns, format), /by Status → Net sales · Top 3 · largest Count of Rows · totals/);
@@ -520,6 +528,20 @@ test("a sort by value made on one set of rows is not carried to new row fields",
 	assert.deepEqual(withoutCarriedSort({ rows: ["restaurant"], rowRule: chosen }, applied).rowRule, chosen, "a sort chosen with the new rows stays");
 });
 
+// scale (round 25): after A to Z on Restaurant, a Top 10 by Count of Rows still
+// showed the rows by label, with the arrow on Restaurant.
+test("a Top N newly chosen orders the rows by its value, dropping an earlier sort by label or column", async () => {
+	const { withoutCarriedSort } = await import("./pivot-draft.js");
+	const top = { measureIndex: 0, direction: "desc", limit: 10, operator: "", value: 0, field: "restaurant" };
+	const labelled = withoutCarriedSort({ rows: ["restaurant"], rowRule: top, labelSort: "asc" }, { rows: ["restaurant"], rowRule: null, labelSort: "asc" });
+	assert.equal(labelled.labelSort, undefined);
+	assert.deepEqual(labelled.rowRule, top, "the Top 10 stays");
+	const byColumn = { key: JSON.stringify(["Central"]), label: "Central", measureIndex: 0, direction: "desc" };
+	assert.equal(withoutCarriedSort({ rows: ["restaurant"], rowRule: top, columnSort: byColumn }, { rows: ["restaurant"], rowRule: { ...top, limit: 0 } }).columnSort, undefined);
+	// Put in label order after the Top 10, the kept rows stay in label order.
+	assert.equal(withoutCarriedSort({ rows: ["restaurant"], rowRule: top, labelSort: "asc" }, { rows: ["restaurant"], rowRule: { ...top, shownDirection: "asc" } }).labelSort, "asc");
+});
+
 test("the first value chosen takes the starting Count of Rows' place, however it is added", async () => {
 	const { withAddedMeasure, newPivotDraft } = await import("./pivot-draft.js");
 	const sum = { function: "sum", column: "net" };
@@ -792,8 +814,12 @@ test("the pivot's info bar names the latest whole month once, and says a range o
 test("a time comparison with no period to work along says so under Show values as", async () => {
 	const { timeShowAsNote } = await import("./pivot-draft.js");
 	assert.match(timeShowAsNote("percentDiffFromPriorYear", { rows: ["region", "month"], columns: [] }), /Needs a date field grouped by day/);
-	assert.equal(timeShowAsNote("percentDiffFromPriorYear", { rows: ["region", "month@month"], columns: [] }), "");
-	assert.equal(timeShowAsNote("percentDiffFromPriorYear", { rows: ["region"], columns: ["month@quarter"] }), "");
+	// first-time (round 25): which period last year is was said only in the cells' titles.
+	assert.equal(timeShowAsNote("percentDiffFromPriorYear", { rows: ["region", "month@month"], columns: [] }), "Each month is compared with the same month a year before. Where the pivot has no month a year before, the cell shows –.");
+	assert.match(timeShowAsNote("percentDiffFromPriorYear", { rows: ["region"], columns: ["month@quarter"] }), /^Each quarter is compared with the same quarter a year before/);
+	assert.match(timeShowAsNote("priorYear", { rows: ["month@week"], columns: [] }), /^Along weeks, last year is the same week 52 weeks back/);
+	assert.match(timeShowAsNote("priorYear", { rows: ["month@fy4"], columns: [] }), /same fiscal period a year before/);
+	assert.equal(timeShowAsNote("yearToDate", { rows: ["month@month"], columns: [] }), "");
 	assert.match(timeShowAsNote("priorYear", { rows: ["month@day"], columns: [] }), /52 weeks back, or the same date/);
 	assert.equal(timeShowAsNote("runningTotal", { rows: ["month@day"], columns: [] }), "");
 	assert.equal(timeShowAsNote("normal", { rows: ["region"], columns: [] }), "");

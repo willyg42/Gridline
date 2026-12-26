@@ -161,7 +161,25 @@ function followDataWorksheet(table) {
 	const current = table.runtime || table.view;
 	if (!scopeDiffers(current, scope)) return;
 	table.view = { ...table.view, search: scope.search, searchColumns: [...scope.searchColumns], filters: structuredClone(scope.filters) };
+	// The pivot it showed stays in view, marked out of date, until the one
+	// over the new rows arrives.
+	if (table.runtime?.pivotResult) stalePivots.set(table, { result: table.runtime.pivotResult, collapsed: table.runtime.pivotCollapsed, pivot: JSON.stringify(table.runtime.pivot || null) });
 	table.runtime = null;
+}
+
+// stalePivots holds, for a pivot worksheet whose rows changed while another
+// was shown, the pivot it last showed: runtime only, never saved.
+const stalePivots = new WeakMap();
+
+// restoreStalePivot puts that pivot back on screen, marked out of date, when
+// the worksheet still has the same pivot.
+function restoreStalePivot(table) {
+	const kept = stalePivots.get(table);
+	stalePivots.delete(table);
+	if (!kept || !isPivotActive(state.pivot) || kept.pivot !== JSON.stringify(state.pivot)) return;
+	state.pivotResult = kept.result;
+	state.pivotCollapsed = kept.collapsed || new Set();
+	state.pivotStale = true;
 }
 
 // showWorksheet makes `sheet` the active worksheet: loads its saved state (or a
@@ -208,6 +226,7 @@ function showWorksheet(sheet) {
 	state.connectedTableError = "";
 	hideLoadFailure();
 	Object.assign(state, table.runtime || freshRuntime({ view: table.view, columnLayout: state.columnLayout }));
+	restoreStalePivot(table);
 	if (!state.countState) state.countState = state.exactCount !== null ? "ready" : "idle";
 	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
 	state.virtualRenderFrame = 0;

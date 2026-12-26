@@ -426,6 +426,7 @@ export function renderPivotPending(status = state.pivotStatus) {
 	elements.pivotBannerText.textContent = status === "unbuilt" ? "Pivot: no fields yet" : building ? "Pivot: building…" : "Pivot: not built";
 	elements.pivotBannerText.textContent += pendingChangesNote();
 	elements.visibleRows.textContent = building ? "Building pivot…" : "";
+	if (elements.pivotStaleButton) elements.pivotStaleButton.hidden = true;
 	elements.pivotButton.classList.add("active");
 }
 
@@ -997,10 +998,24 @@ function finishPivotGrid(fragment, header, bodyRows, matrix) {
 		elements.pivotLargest.hidden = !offer;
 		if (offer) Object.assign(elements.pivotLargest, { textContent: offer.text, title: offer.title });
 	}
-	elements.pivotBannerText.textContent = pivotBannerText({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length }, state.availableColumns, (value) => number.format(value));
+	elements.pivotBannerText.textContent = pivotBannerText({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length, filtered: state.pivotResult.filtered ?? Boolean(state.search || state.filters?.length || state.pivot.filters?.length) }, state.availableColumns, (value) => number.format(value));
 	const followed = followedWorksheetName();
 	if (followed) elements.pivotBannerText.textContent += ` · ${followNote(followed)}`;
 	elements.pivotBannerText.textContent += pendingChangesNote();
+	const stale = staleText(state.pivotStale, state.pivotStatus);
+	if (stale) elements.pivotBannerText.textContent = `${stale} ${elements.pivotBannerText.textContent}`;
+	if (elements.pivotStaleButton) elements.pivotStaleButton.hidden = !state.pivotStale || state.pivotStatus === "building";
 	elements.pivotButton.classList.add("active");
+}
+
+// staleText leads the banner of a pivot kept on screen after the rows under it
+// changed: it is being built again, or waits for Update, or could not be.
+export function staleText(stale, status) {
+	if (!stale) return "";
+	if (status === "building") return "Updating… showing the pivot from before the rows changed ·";
+	if (status === "outdated") return "Out of date: the search or filters changed; choose Update ·";
+	if (status === "cancelled") return "Not updated (cancelled): showing the pivot from before the rows changed ·";
+	if (status) return `Not updated (${status}): showing the pivot from before the rows changed ·`;
+	return "Out of date: the rows changed; choose Update ·";
 }
 

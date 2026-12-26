@@ -14,6 +14,7 @@ import { renderFilterControls } from "./filters-panel.js";
 import { renderPivotGrid, renderPivotPending } from "./pivot-grid.js";
 import { paintPivotCells } from "./conditional-format.js";
 import { isPivotActive } from "./worksheet-state.js";
+import { leafCap } from "./pivot-draft.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { renderCharts } from "./charts.js";
 import { renderSelection } from "./grid-selection.js";
@@ -49,10 +50,10 @@ function renderPivotSummary() {
 	elements.activeColumnCount.textContent = `${number.format(cells)} pivot cells`;
 	setUnavailable(elements.previous, "A pivot table is one page");
 	setUnavailable(elements.next, "A pivot table is one page");
-	// Cut off, the pivot has more groups than were read: how many is not
-	// known, so the footer says where it stopped, not a second count.
-	const groups = state.pivotResult.leaf.rows.length;
-	elements.visibleRows.textContent = `${number.format(cells)} ${cells === 1 ? "pivot cell" : "pivot cells"}${state.pivotResult.leaf.truncated ? ` · cut off at ${number.format(groups)} ${groups === 1 ? "group" : "groups"}, more not shown` : ""}`;
+	// Cut off, the pivot has more cells than were read: how many is not
+	// known, so the footer says where it stopped, in the banner's words.
+	const cap = leafCap(state.pivot);
+	elements.visibleRows.textContent = `${number.format(cells)} ${cells === 1 ? "pivot cell" : "pivot cells"}${state.pivotResult.leaf.truncated ? ` · cell limit reached: only the first ${number.format(cap)} read` : ""}`;
 	renderPivotSelection();
 	renderPivotFormatting();
 	renderFilterControls();
@@ -108,6 +109,7 @@ export function render() {
 	// A sheet made for a pivot shows a prompt, not its rows, until fields are chosen.
 	const pivotUnbuilt = !state.pivotResult && !pivotPending && Boolean(activeConnectedTable()?.pivotSheet);
 	elements.connectedTableFrame.classList.toggle("summary-view", Boolean(state.pivotResult) || pivotPending || pivotUnbuilt);
+	elements.connectedTableFrame.classList.toggle("pivot-stale", Boolean(state.pivotResult && state.pivotStale));
 	elements.pivotBanner.hidden = !state.pivotResult && !pivotPending && !pivotUnbuilt;
 	// The Pivot button is lit only for a pivot on screen or its panel open, not
 	// on a worksheet of rows after leaving a pivot worksheet.

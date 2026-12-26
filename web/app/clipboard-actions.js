@@ -6,7 +6,7 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { cellsText, number } from "./format.js";
 import { showToast } from "./toast.js";
-import { selectionToTSV } from "./clipboard.js";
+import { formatTSVValue, selectionToTSV } from "./clipboard.js";
 import { formatForCell, formulaCellKey, getCellValue, overlayForCell, ownFormatForCell } from "./cell-values.js";
 import { arrangePaste, pasteContent, pastesFormats, transposeMatrix, validPasteMode } from "./paste-special-model.js";
 import { activeFormulaTarget, commitEditAction, overlayFromInput } from "./cell-edits.js";
@@ -17,6 +17,15 @@ export const gridRangeClipboardType = "application/x-gridline-range+json";
 
 export function selectionTSV() {
 	return selectionToTSV(selectionBounds(), (row, column) => getCellValue(row, column));
+}
+
+// selectionTSVWithHeaders is the same text led by a line of the columns'
+// names, for Copy with headers.
+export function selectionTSVWithHeaders() {
+	const bounds = selectionBounds();
+	const { text, cells } = selectionTSV();
+	const names = state.page.columns.slice(bounds.startColumn, bounds.endColumn + 1).map((column) => formatTSVValue(column.label || column.key));
+	return { text: `${names.join("\t")}\r\n${text}`, cells };
 }
 
 // The last range copied here, so a menu paste, which can only read plain text,
