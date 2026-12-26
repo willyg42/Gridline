@@ -457,6 +457,7 @@ tags.
 
 ### Fixed
 
+- The daily credit alert's help follows the figures as they are typed ("…reaches 2.50 credits", "…stop for the day once the estimate reaches 4.00 credits"), rather than describing the ones last saved.
 - The Columns panel shows a column's kinds in full, wrapping onto a second line, so "built from a restricted column" is no longer cut to "BUILT FRO…".
 - A file's Provenance counts the restricted columns it leaves out, and a pivot's *Source columns* include the columns its filters read (Region for a West-only pivot).
 - Saving a calculated column that reads a restricted column asks first: the first Save says which restricted column it shows values from and becomes **Save anyway**; editing the formula asks again.
