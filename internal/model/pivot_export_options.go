@@ -64,6 +64,9 @@ type PivotExportChart struct {
 	// Switched draws the column labels (the months) along the axis and a
 	// series for each row (each region), as Switch rows/columns does on screen.
 	Switched bool `json:"switched,omitempty"`
+	// Secondary measures the values drawn as lines (Lines) on an axis of
+	// their own at the right.
+	Secondary bool `json:"secondary,omitempty"`
 }
 
 // MaximumChartAxisTitle is how many characters an axis title may have.

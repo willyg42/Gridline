@@ -302,6 +302,22 @@ func TestAChartShownWithThePivotIsPlannedFromItsColumns(t *testing.T) {
 	if notes := chartNotes(ticket, buildLayout(ticket, leaf, level, 2)); len(notes) != 1 || !strings.Contains(notes[0][1], "Line chart of Target across Jan 2026 and Feb 2026, a series for each Region") || !strings.Contains(notes[0][1], "switched as on screen") {
 		t.Errorf("the record says the chart is switched: %v", notes)
 	}
+	// A line of Target measured at the right, as on screen.
+	ticket.PivotOptions.Chart = &model.PivotExportChart{Type: "bar", Value: 0, Lines: []int{1}, Secondary: true}
+	ticket.Pivot.Columns = nil
+	flat := &pivotLines{columns: []model.ExportColumn{column("Region", "text"), column("Sales", "currency"), column("Target", "currency")}, lines: [][]any{{"West", 1.0, 2.0}, {"East", 3.0, 4.0}}}
+	onRight := buildLayout(ticket, flat, func(rows int, columns bool) *pivotLines {
+		if rows == 1 && !columns {
+			return flat
+		}
+		return nil
+	}, 2)
+	if onRight.Chart == nil || !onRight.Chart.Secondary {
+		t.Errorf("the lines are measured at the right: %+v", onRight.Chart)
+	} else if notes := chartNotes(ticket, onRight); !strings.Contains(notes[0][1], "on a second axis at the right") {
+		t.Errorf("the record says so: %v", notes)
+	}
+	ticket.Pivot.Columns = []string{"business_date@month"}
 	// A pie has a slice per row: the row totals of the value.
 	ticket.PivotOptions.Chart = &model.PivotExportChart{Type: "pie", Value: 0, Switched: true}
 	laid = buildLayout(ticket, leaf, level, 2)
