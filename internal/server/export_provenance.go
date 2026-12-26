@@ -139,6 +139,9 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 	if ticket.NotesLeftOut > 0 {
 		lines = append(lines, [2]string{"Cell notes not in the file", fmt.Sprintf("%d, kept in the workbook (Show all notes lists them)", ticket.NotesLeftOut)})
 	}
+	if ticket.TypedLeftOut > 0 {
+		lines = append(lines, [2]string{"Typed values not in the file", fmt.Sprintf("%d, kept in the workbook: the file has the values from Snowflake", ticket.TypedLeftOut)})
+	}
 	return lines
 }
 
