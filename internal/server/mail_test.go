@@ -262,7 +262,7 @@ func TestAScheduledFileIsEmailedToItsPeople(t *testing.T) {
 	if bad := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"Rows","every":"day","at":"07:00","emailTo":["nope"],"export":{"format":"csv","source":"`+demoSource+`","limit":100,"offset":0}}`); bad.Code != http.StatusBadRequest {
 		t.Fatalf("a bad address is refused: %d", bad.Code)
 	}
-	created := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"Monday rows","every":"day","at":"07:00","emailTo":["ana@example.com","ben@example.com"],"intro":"DCs below forecast:\r\nBcc: eve@example.com please comment","export":{"format":"csv","source":"`+demoSource+`","limit":100,"offset":0}}`)
+	created := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"Monday rows","every":"day","at":"07:00","emailTo":["ana@example.com","ben@example.com"],"intro":"DCs below forecast:\r\nBcc: eve@example.com please comment","export":{"format":"csv","source":"`+demoSource+`","limit":100,"offset":0,"columns":["order_id","region"],"restrictedLeftOut":1,"restrictedColumns":["net_sales"]}}`)
 	var schedule exportSchedule
 	if err := json.NewDecoder(created.Body).Decode(&schedule); err != nil || created.Code != http.StatusCreated || len(schedule.EmailTo) != 2 {
 		t.Fatalf("created: %d %v %+v", created.Code, err, schedule.EmailTo)
@@ -305,6 +305,9 @@ func TestAScheduledFileIsEmailedToItsPeople(t *testing.T) {
 	// break in it cannot start a header of its own.
 	if text, _ := io.ReadAll(body); !strings.HasPrefix(string(text), "DCs below forecast: Bcc: eve@example.com please comment\r\n\r\nMonday rows, written by Gridline") || parsed.Header.Get("Bcc") != "" {
 		t.Errorf("the message opens with the schedule's line: %q", text)
+	} else if !strings.Contains(string(text), "\r\nLeft out: Net sales (restricted).\r\n") {
+		// hr (round 25): the message did not say a restricted column was left out.
+		t.Errorf("the message names the restricted column left out: %q", text)
 	}
 	if file, err := parts.NextPart(); err != nil || file.FileName() != run.LastFile {
 		t.Errorf("the file is attached by its name %q: %v", run.LastFile, err)

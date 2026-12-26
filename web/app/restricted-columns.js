@@ -163,6 +163,15 @@ export function withoutColumns(request, keys) {
 	return kept;
 }
 
+// withRestrictedNamed is a schedule's export request once `key`, a column
+// restricted since, is taken out of it: its file's record and email then
+// name it among the restricted columns left out.
+export function withRestrictedNamed(request, key) {
+	const named = request.restrictedColumns || [];
+	if (!key || named.includes(key)) return request;
+	return { ...request, restrictedColumns: [...named, key], restrictedLeftOut: (request.restrictedLeftOut || 0) + 1 };
+}
+
 // schedulesNote is the toast after restricting `label` when saved schedules
 // still send it, or "" when none do.
 export function schedulesNote(label, parts) {
