@@ -450,6 +450,7 @@ tags.
 
 ### Fixed
 
+- On a chart with a footnote (partial periods) and a horizontal axis title, the names under the axis sit just below it instead of under the title, and a short chart leaves out every other value label (keeping zero) so they no longer run together.
 - A scheduled pivot's email counts its total lines apart (*Written: 86 rows and a total line*), so the number matches the rows the pivot shows.
 - In a pivot, **Home** and **End** go to the first and last cell of the row, and **Ctrl+Home** and **Ctrl+End** to the pivot's first and last cell (with **Shift** to select), instead of leaving the selection where it was.
 - The **No rows match** card goes while a new search or filter is read, instead of naming the previous search until the new rows arrive.

@@ -736,3 +736,27 @@ test("a chart's summary names the highest, the lowest and the change over time",
 	assert.match(text, /1 more series is in the legend\.$/);
 	assert.equal(chartSummary({ categories: [], series: [] }), "");
 });
+
+// marketing (round 23): with a footnote, the names under the axis were drawn
+// at the card's foot, under the axis title, which overlapped them.
+test("the names under the axis sit above the axis title and the footnote", () => {
+	const categories = ["Oct 2025", "Nov 2025", "Dec 2025"].map((label, index) => ({ label, partial: index === 0 ? "Oct 2025: Oct 28 – Oct 31 only" : "" }));
+	const data = { config: { type: "line", xTitle: "Month" }, categories, series: [{ label: "Net sales", values: [1, 2, 3] }], measure: {}, totals: [1, 2, 3] };
+	const scale = cartesianScale({ width: 420, height: 260 }, data);
+	const [title] = scale.axisTitles;
+	const labels = categoryLabels(data, scale);
+	assert.ok(labels[0].y > scale.height - scale.plot.bottom, "below the axis");
+	assert.ok(labels[0].y + 6 < title.y - 6, `above the axis title: ${labels[0].y} vs ${title.y}`);
+	const plain = cartesianScale({ width: 420, height: 260 }, { ...data, config: { type: "line" }, categories: categories.map((category) => ({ ...category, partial: "" })) });
+	assert.equal(categoryLabels(data, plain)[0].y, plain.height - 19, "where they were without a title or footnote");
+});
+
+test("a short plot keeps every other value label, and zero", () => {
+	const ticks = [0, 1, 2, 3, 4];
+	const short = axisTicks({ ticks, yFor: (value) => 50 - value * 9 });
+	assert.deepEqual(short.map((tick) => tick.value), [4, 2, 0]);
+	const tall = axisTicks({ ticks, yFor: (value) => 200 - value * 40 });
+	assert.deepEqual(tall.map((tick) => tick.value), [4, 3, 2, 1, 0]);
+	const signed = axisTicks({ ticks: [-2, -1, 0, 1, 2], yFor: (value) => 50 - value * 9 });
+	assert.ok(signed.some((tick) => tick.value === 0), "zero stays");
+});
