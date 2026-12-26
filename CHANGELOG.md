@@ -455,6 +455,9 @@ tags.
 
 ### Fixed
 
+- The columns count under the grid counts a restricted column as restricted, not as hidden (*2 hidden · 1 restricted*).
+- A pivot cut off at the cell limit says so in the footer (*cut off at 500 groups, more not shown*) instead of repeating its count.
+- A pivot value's rule for balances is labelled **Over dates** (Add up every date, Last date, …), which reads plainly on a pivot without a date field too.
 - **Send test email** tests the email settings as typed without saving them; before, it saved them first, so Close no longer left them as they were.
 - With a column frozen, End, → or Go to onto the last column keeps it in view: the grid no longer rounds back to a column's start at its right end, which scrolled the last column out again.
 - An Excel file's chart along dates (51 weeks, say) plots the latest 50 rows instead of the first 50, so the latest week is on it; and its right-hand percentage axis shows the decimals small changes need (0.3%, not 0% at every tick).
