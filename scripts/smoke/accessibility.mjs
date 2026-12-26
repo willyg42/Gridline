@@ -93,7 +93,7 @@ export async function run(page, baseUrl) {
 		await page.eval("(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); [...[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click(); $('applyPivotButton').click(); return true; })()");
 		await page.until(`/^Pivot ready: [\\d,]+ pivot cells?/.test(${said})`, "the pivot to be announced");
 		// The field list is one Tab stop, and Row says whether the field is a row.
-		const fields = await page.eval("(() => { const controls = [...$('pivotFields').querySelectorAll('[data-part]')]; const row = controls.find((c) => c.getAttribute('aria-label') === 'Add Region to rows'); return { stops: controls.filter((c) => c.tabIndex === 0).length, pressed: row && row.getAttribute('aria-pressed') }; })()");
+		const fields = await page.eval("(() => { const controls = [...$('pivotFields').querySelectorAll('[data-part]')]; const row = controls.find((c) => c.getAttribute('aria-label') === 'Region in rows'); return { stops: controls.filter((c) => c.tabIndex === 0).length, pressed: row && row.getAttribute('aria-pressed') }; })()");
 		assert(fields.stops === 1 && fields.pressed === "true", `the field list is one Tab stop and Row shows pressed: ${JSON.stringify(fields)}`);
 		// With the keyboard on the grid, the new pivot's top-left cell is the active
 		// cell: never one left over from the table's grid.
