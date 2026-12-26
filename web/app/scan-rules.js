@@ -36,13 +36,39 @@ export function storedApprovals(text) {
 
 // scanApprovalKey is what one agreement covers: one kind of read of one table,
 // or, with all, every kind of read of that table, for the rest of the session.
-export function scanApprovalKey(source, what, all = false) {
-	return all ? `${source}\u001f*` : `${source}\u001f${scanKind(what)}`;
+// Column statistics and totals agreed to over `rows` rows cover reads of up
+// to that many: a total under a search does not agree to one of the whole
+// table once the search is cleared.
+// Over matching rows not yet counted, `rows` is the search and filters they
+// match ("q:…"), and the agreement covers reads under those alone.
+export function scanApprovalKey(source, what, all = false, rows = null) {
+	if (all) return `${source}\u001f*`;
+	const kind = scanKind(what);
+	if (kind === "Columns" && typeof rows === "string" && rows.startsWith("q:")) return `${source}\u001f${kind}\u001f${rows}`;
+	const count = Number(rows ?? Number.NaN);
+	return kind === "Columns" && Number.isFinite(count) && count >= 0 ? `${source}\u001f${kind}\u001f${Math.ceil(count)}` : `${source}\u001f${kind}`;
 }
 
-// scanApprovedFor says whether a read of `what` over `source` was agreed to.
-export function scanApprovedFor(approved, source, what) {
-	return Boolean(approved?.has(scanApprovalKey(source, what, true)) || approved?.has(scanApprovalKey(source, what)));
+// scanApprovedFor says whether a read of `what` over `source`, of `rows` rows
+// when known, was agreed to.
+export function scanApprovedFor(approved, source, what, rows = null) {
+	if (approved?.has(scanApprovalKey(source, what, true)) || approved?.has(scanApprovalKey(source, what))) return true;
+	if (scanKind(what) !== "Columns" || !approved) return false;
+	if (typeof rows === "string") return approved.has(scanApprovalKey(source, what, false, rows));
+	const count = Number(rows ?? Number.NaN);
+	if (!Number.isFinite(count)) return false;
+	const prefix = `${source}\u001f${scanKind(what)}\u001f`;
+	return [...approved].some((key) => key.startsWith(prefix) && !key.startsWith(`${prefix}q:`) && Number(key.slice(prefix.length)) >= count);
+}
+
+// scanReadRows is what a read covers, for what an agreement to it covers: the
+// matching rows when they are counted, the search and filters (`scope`) when
+// they are not, else the whole table.
+export function scanReadRows({ rows, what, narrowed = false, matching = null, scope = "" }) {
+	const matched = Number(matching ?? Number.NaN);
+	if (!narrowed || what === "Totalling the whole table") return Number(rows ?? Number.NaN);
+	if (Number.isFinite(matched)) return matched;
+	return scope ? `q:${scope}` : Number(rows ?? Number.NaN);
 }
 
 // warehouseNote names the warehouse a read runs on and what it costs to run,
@@ -82,7 +108,7 @@ export function rowsInWords(count) {
 // that is known (`matching`): the work is over those, though Snowflake may
 // read the whole table to find them.
 // wholeTable is a read of every row that no filter or search narrows.
-export function scanConfirmation({ rows, what, approved, warehouse = "", info = null, narrowed = false, matching = null, wholeTable = false }) {
+export function scanConfirmation({ rows, what, approved, warehouse = "", info = null, narrowed = false, matching = null, wholeTable = false, scope: matchingScope = "" }) {
 	const count = Number(rows);
 	if (!Number.isFinite(count) || count < largeSourceRows || approved) return null;
 	// A total of the whole table, for comparing, leaves the filters aside.
@@ -95,7 +121,13 @@ export function scanConfirmation({ rows, what, approved, warehouse = "", info = 
 	const scope = !narrowed ? (wholeTable ? " It reads every row, whatever the search and filters, each time the sheet loads a page." : " A filter or search narrows what it works over.") : "";
 	// How long Continue lasts is said up front, so a later read that is not
 	// asked about again is not a surprise.
-	const lasts = `Continue covers ${scanScope(what)} on this table until this tab is closed.`;
+	const reads = scanReadRows({ rows: count, what, narrowed, matching: matched, scope: matchingScope });
+	const bounded = scanKind(what) === "Columns" && narrowed;
+	const lasts = !bounded
+		? `Continue covers ${scanScope(what)} on this table until this tab is closed.`
+		: typeof reads === "string"
+			? `Continue covers ${scanScope(what)} under this search and these filters until this tab is closed; other rows ask again.`
+			: `Continue covers ${scanScope(what)} on this table, over up to ${rowsInWords(reads)} rows, until this tab is closed; a larger read, such as the whole table, asks again.`;
 	const rerun = " They run again by themselves when the data or the formulas change.";
 	const covers = ` ${lasts.slice(0, -1)}; they then run again by themselves when the data or the formulas change.`;
 	return {
@@ -106,5 +138,6 @@ export function scanConfirmation({ rows, what, approved, warehouse = "", info = 
 		details: `It can take a while.${scope}${rerun}`,
 		confirm: "Continue",
 		what,
+		reads,
 	};
 }

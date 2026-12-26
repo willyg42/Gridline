@@ -455,6 +455,7 @@ tags.
 
 ### Fixed
 
+- Agreeing to total or describe a selected column under a search or filters no longer agrees to read the whole table: a larger read, such as the whole table once the search is cleared, asks again (Don't ask again still covers every read).
 - A scheduled run is listed with its data rows, as its email counts them, not with the pivot's total lines too (*Written, 86 rows*, not 87).
 - The columns count under the grid counts a restricted column as restricted, not as hidden (*2 hidden · 1 restricted*).
 - A pivot cut off at the cell limit says so in the footer (*cut off at 500 groups, more not shown*) instead of repeating its count.
