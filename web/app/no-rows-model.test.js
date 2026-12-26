@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { noRowsView } from "./no-rows-model.js";
+import { emptyPivotText, noRowsView } from "./no-rows-model.js";
 
 test("an empty result lists the search and each filter that narrowed it", () => {
 	const view = noRowsView({ search: "zz", filters: [{ column: "region", operator: "equals", value: "Mars" }], columns: [{ key: "region", label: "Region", type: "text" }] });
@@ -17,4 +17,13 @@ test("several filters are counted, and a table with nothing narrowing it is just
 	const filters = [{ column: "a", operator: "is_blank" }, { column: "b", operator: "is_blank" }];
 	assert.equal(noRowsView({ filters }).detail, "No rows meet the 2 filters. Remove one, or clear them all.");
 	assert.deepEqual(noRowsView({}), { title: "This table has no rows", detail: "Snowflake returned no rows for this table.", items: [], canClear: false });
+});
+
+// supply (round 23): a pivot of last week, after the data ends, showed only a
+// total line of dashes.
+test("an empty pivot says which filters keep no rows and where the data ends", () => {
+	const columns = [{ key: "business_date", label: "Business date", type: "date" }];
+	const text = emptyPivotText({ filters: [{ column: "business_date", operator: "last_week" }], columns, latest: "2026-10-27" });
+	assert.match(text, /^No rows match the filter: Business date .+\. The latest data is Oct 27, 2026\.$/);
+	assert.equal(emptyPivotText({}), "No rows to summarize.");
 });

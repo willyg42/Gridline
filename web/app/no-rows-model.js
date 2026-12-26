@@ -14,3 +14,13 @@ export function noRowsView({ search = "", filters = [], columns = [] } = {}) {
 	const what = [search ? "search" : "", filters.length === 1 ? "filter" : filters.length ? `${filters.length} filters` : ""].filter(Boolean).join(" and ");
 	return { title: "No rows match", detail: `No rows meet the ${what}. Remove one, or clear them all.`, items, canClear: true };
 }
+
+// emptyPivotText says why a pivot has no rows: the filters it lists keep none
+// of the data, and, when known, where the data ends ("Last week" after the
+// data stops is a common cause).
+export function emptyPivotText({ filters = [], columns = [], latest = "" } = {}) {
+	const named = filters.map((filter) => describeFilter(filter, columns.find((column) => column.key === filter.column)));
+	const why = named.length ? `No rows match the ${named.length === 1 ? "filter" : "filters"}: ${named.join("; ")}` : "No rows to summarize";
+	const day = /^\d{4}-\d{2}-\d{2}/.test(latest) ? new Date(`${latest.slice(0, 10)}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
+	return `${why}.${day ? ` The latest data is ${day}.` : ""}`;
+}

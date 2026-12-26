@@ -5,6 +5,7 @@ import { dimensionLabel } from "./field-keys.js";
 import { buildPivotMatrix, buildTimeSeries, measureIdentity, periodText, previousRows, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, varianceOf } from "./globals.js";
 import { elements } from "./elements.js";
 import { bracketsNegatives } from "./number-format-code.js";
+import { emptyPivotText } from "./no-rows-model.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
@@ -528,10 +529,17 @@ function reorderHere(nextRule) {
 	return Boolean(nextRule?.direction) && nextRule.measureIndex < (state.pivot?.measures?.length || 0);
 }
 
+// latestSeen is, for each source, the last day its pivots have read, so an
+// empty pivot (filtered past the end of the data) can say where the data ends.
+const latestSeen = new Map();
+
 export function renderPivotGrid() {
 	const matrix = buildPivotMatrix(state.pivotResult, state.pivot);
 	// The first and last dates under the pivot's filters, for partial periods.
 	const spans = state.pivotResult?.grandTotal?.spans || [];
+	const sourceKey = state.pivotResult?.source || activeConnectedTable()?.source || "";
+	const lastDay = [...(state.pivotResult?.wholePeriods?.dataSpans || []), ...spans].map((span) => String(span?.last || "").slice(0, 10)).filter((day) => /^\d{4}-\d{2}-\d{2}$/.test(day)).sort().at(-1);
+	if (lastDay && lastDay > (latestSeen.get(sourceKey) || "")) latestSeen.set(sourceKey, lastDay);
 	const measureMetadata = new Map(state.pivotResult.leaf.columns.map((column) => [column.key, column]));
 	const typeOf = (key) => measureMetadata.get(key)?.type || "number";
 	const layout = pivotLayout(state.pivot);
@@ -846,6 +854,17 @@ export function renderPivotGrid() {
 		}
 	}
 	if (trend) trendCells(totalRow, grand, () => valueColumns.map((column) => ({ source: matrix.columnTotals.get(column.key), column: matrix.columnTotals.get(column.key) })));
+	if (!matrix.rows.length && matrix.rowFields.length) {
+		// An empty pivot says why, above its empty total line.
+		const note = document.createElement("tr");
+		note.className = "pivot-empty-note";
+		const cell = document.createElement("td");
+		cell.colSpan = Math.max(1, header.children.length);
+		cell.setAttribute("role", "status");
+		cell.textContent = emptyPivotText({ filters: [...(state.pivot?.filters || []), ...(state.filters || [])], columns: state.availableColumns, latest: latestSeen.get(state.pivotResult?.source || activeConnectedTable()?.source || "") || "" });
+		note.append(cell);
+		fragment.append(note);
+	}
 	fragment.append(totalRow);
 	finishPivotGrid(fragment, header, visibleIndex + 1, matrix);
 }
