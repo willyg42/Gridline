@@ -136,3 +136,15 @@ test("a percent rank or a column over its own total is shown as a percentage", (
 	assert.equal(inheritedCalculatedType("=WITHIN(RANK.EQ([Pay]), [Department])", columns), "");
 	assert.equal(inheritedCalculatedType("=MEDIAN([Pay])", columns), "currency", "a median of money is money");
 });
+
+test("a compa-ratio is a plain number, and a percent rank within a group a percentage", async () => {
+	const { inheritedCalculatedType } = await import("./calculated-column-model.js");
+	const columns = [{ key: "net_sales", label: "Net sales", type: "currency" }, { key: "region", label: "Region", type: "text" }, { key: "transactions", label: "Transactions", type: "number" }];
+	assert.equal(inheritedCalculatedType('=[NET_SALES]/IF([REGION]="West",30000,25000)', columns), "", "pay over a midpoint is a ratio");
+	assert.equal(inheritedCalculatedType("=[Net sales]/AVERAGE([Net sales])", columns), "");
+	assert.equal(inheritedCalculatedType("=[Net sales]/ROUND([Transactions],0)", columns), "currency", "money per transaction stays money");
+	assert.equal(inheritedCalculatedType("=[Net sales]/COUNT([Transactions])", columns), "currency");
+	assert.equal(inheritedCalculatedType("=[Net sales]/12", columns), "currency");
+	assert.equal(inheritedCalculatedType("WITHIN(PERCENTRANK([NET_SALES]),[REGION])", columns), "percent", "with or without the =");
+	assert.equal(inheritedCalculatedType("=WITHIN(PERCENTRANK([NET_SALES]),[REGION])", columns), "percent");
+});

@@ -54,6 +54,8 @@ func TestWholeColumnFunctionsSayWhatTheyRead(t *testing.T) {
 		"=RANK([NET_SALES], 2)":                                 "0 for largest first or 1 for smallest first",
 		"=PERCENTILE([NET_SALES], 1.5)":                         "from 0 to 1",
 		"=QUARTILE([NET_SALES], 5)":                             "0 to 4",
+		"=NTILE([NET_SALES], 0)":                                "from 1 to 1000",
+		"=NTILE([NET_SALES], 2.5)":                              "from 1 to 1000",
 		"=WITHIN([NET_SALES], [REGION])":                        "works out a whole-column function by group",
 		"=WITHIN(SUM([NET_SALES]), 1)":                          "groups by columns",
 		"=SUM([Missing])":                                       "unknown column [Missing]",
@@ -72,5 +74,20 @@ func TestWholeColumnFunctionsSayWhatTheyRead(t *testing.T) {
 	plain, err := provider.withWholeColumns([]model.CalculatedColumnSpec{{Key: "double", Name: "Double", Expression: "=[NET_SALES] * 2", Type: "number"}})
 	if err != nil || plain != provider {
 		t.Fatalf("a sheet without whole-column functions reads the table itself: %v", err)
+	}
+}
+
+func TestNtileGroupsRowsByRankSoTiesShareAGroup(t *testing.T) {
+	db, fake := fakesql.New(t, fakesql.Response{Match: "__GRIDLINE_WHOLE_", Columns: []string{"REGION", "band"}, Rows: [][]driver.Value{{"West", int64(4)}}})
+	provider := pivotTestProvider(db)
+	spec := model.QuerySpec{Limit: 250, Columns: []string{"region", "band"}, CalculatedColumns: []model.CalculatedColumnSpec{
+		{Key: "band", Name: "Band", Expression: "=WITHIN(NTILE([NET_SALES], 4), [REGION])", Type: "number"},
+	}}
+	if _, err := provider.Query(context.Background(), spec); err != nil {
+		t.Fatal(err)
+	}
+	want := `IFF("NET_SALES" IS NULL, NULL, FLOOR((RANK() OVER (PARTITION BY "REGION", ("NET_SALES" IS NULL) ORDER BY "NET_SALES" ASC) - 1) * 4 / COUNT("NET_SALES") OVER (PARTITION BY "REGION", ("NET_SALES" IS NULL))) + 1)`
+	if query := fake.LastCall().Query; !strings.Contains(query, want) {
+		t.Fatalf("missing %q in:\n%s", want, query)
 	}
 }

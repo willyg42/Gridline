@@ -1731,3 +1731,9 @@ the owner and should be run on every release.
 
 1. Pivot by Region with Sum of Net sales, then press **+ Add value**: it adds *Sum of Net sales2*, not Sum of Transactions.
 2. On a new pivot showing Count of rows, **+ Add value** adds the Sum of the first amount.
+
+## NTILE, compa-ratio format, restricted in Views
+
+1. Add a calculated column `=WITHIN(NTILE([Net sales], 4), [Region])`: it is accepted, runs after the cost check, and shows 1 to 4.
+2. Add `=[Net sales]/IF([Region]="West",30000,25000)`: Format suggests Number, not Currency.
+3. Restrict Net sales, save a view, and open Views: its entry says "1 restricted column".

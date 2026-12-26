@@ -67,6 +67,7 @@
 		LARGE: "A k below 1 or past the count of numbers is #NUM!. A fraction of k is rounded up.",
 		SMALL: "A k below 1 or past the count of numbers is #NUM!. A fraction of k is rounded up.",
 		PERCENTILE: "k must be from 0 to 1, else #NUM!. Between two of the range's numbers, the value is worked out between them, as PERCENTILE.INC does. In a calculated column, PERCENTILE([Pay], 0.9) reads the whole table: the column's 90th percentile. Wrap it in WITHIN to work it out within each group.",
+		NTILE: "Only in a calculated column, where it reads the whole table. The groups are a whole number from 1 to 1000. Each row's group comes from its place in order, so equal values share a group and groups can differ a little in size. Wrap it in WITHIN for groups within each department.",
 		QUARTILE: "quart must be from 0 to 4, else #NUM!; a fraction is cut to a whole quartile. In a calculated column, QUARTILE([Pay], 1) reads the whole table: the column's first quartile. Wrap it in WITHIN to work it out within each group.",
 		PERCENTRANK: "A value outside the range's smallest and largest is #N/A. Between two of its numbers, the rank is worked out between theirs. In a calculated column, PERCENTRANK([Pay]) reads the whole table: where each row's value falls, from 0 to 1, among every row. Wrap it in WITHIN to work it out within each group.",
 		WEEKNUM: "Types 1 and 2 count week 1 from 1 January, so the year's first week may be short and its last is 53 or 54. Type 21 is the ISO week, the same as ISOWEEKNUM. Any other type is #NUM! in a cell and refused in a column.",

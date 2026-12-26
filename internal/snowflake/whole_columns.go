@@ -154,6 +154,12 @@ func wholeColumnSQL(call formula.WholeColumn, resolve func(string) (sqlExpressio
 	}
 	v := value.SQL
 	switch call.Function {
+	case "NTILE":
+		// The group of each row's place in order, from its rank: equal values
+		// share a group, and every read of a page gives the same groups, which
+		// NTILE's own dealing of ties does not promise. Blank values stay out.
+		partition = append(partition, "("+v+" IS NULL)")
+		return fmt.Sprintf("IFF(%s IS NULL, NULL, FLOOR((RANK() %s - 1) * %d / COUNT(%s) %s) + 1)", v, over(v+" ASC"), call.Buckets, v, over("")), nil
 	case "RANK", "PERCENTRANK":
 		// Blank values rank apart, so they neither take a rank nor move the others'.
 		partition = append(partition, "("+v+" IS NULL)")

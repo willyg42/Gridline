@@ -34,7 +34,7 @@
 	// Whole-column functions (RANK([Pay]), [Pay] / SUM([Pay]), WITHIN(…)) read a
 	// column of the whole table, which only the warehouse holds: the browser
 	// shows the values it returns and checks the formula when it is saved.
-	const wholeColumnCall = /\b(?:RANK(?:\.EQ)?|PERCENTRANK(?:\.INC)?|PERCENTILE(?:\.INC)?|QUARTILE(?:\.INC)?|MEDIAN|SUM|AVERAGE|COUNT|WITHIN)\s*\(/i;
+	const wholeColumnCall = /\b(?:RANK(?:\.EQ)?|PERCENTRANK(?:\.INC)?|PERCENTILE(?:\.INC)?|QUARTILE(?:\.INC)?|NTILE|MEDIAN|SUM|AVERAGE|COUNT|WITHIN)\s*\(/i;
 
 	function usesWholeColumns(transformed) {
 		return wholeColumnCall.test(String(transformed || "").replace(/"(?:[^"]|"")*"/g, '""'));

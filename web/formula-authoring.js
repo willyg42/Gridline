@@ -92,6 +92,7 @@
 		["PERCENTRANK", "PERCENTRANK(column)", "Where each row's value falls in the whole column, from 0 (the smallest) to 1 (the largest). PERCENTRANK.INC is the same.", "=PERCENTRANK([Pay])", ["calculated"]],
 		["PERCENTILE", "PERCENTILE(column, k)", "The value below which the fraction k (0 to 1) of the whole column falls, between the nearest two. PERCENTILE.INC is the same.", "=PERCENTILE([Pay], 0.9)", ["calculated"]],
 		["QUARTILE", "QUARTILE(column, quart)", "A quartile of the whole column: 0 the smallest, 1 the 25th percentile, 2 the median, 3 the 75th, 4 the largest. QUARTILE.INC is the same.", "=QUARTILE([Pay], 3)", ["calculated"]],
+		["NTILE", "NTILE(column, groups)", "Puts each row in one of a number of groups of about the same size by its value, 1 holding the smallest: 4 for quartiles, 10 for deciles. Equal values share a group; a blank stays blank.", "=WITHIN(NTILE([Pay], 4), [Department])", ["calculated"]],
 		["MEDIAN", "MEDIAN(column)", "The middle value of the whole column.", "=[Pay] - MEDIAN([Pay])", ["calculated"]],
 		["SUM", "SUM(column)", "The total of the whole column, so [Pay] / SUM([Pay]) is each row's share of the total.", "=[Pay] / SUM([Pay])", ["calculated"]],
 		["AVERAGE", "AVERAGE(column)", "The average of the whole column.", "=[Pay] - AVERAGE([Pay])", ["calculated"]],
