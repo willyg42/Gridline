@@ -57,3 +57,14 @@ test("a chart keeps a sum shown other ways apart from the plain sum when the piv
 	const changed = { ...sum, showAs: "percent_difference_previous" };
 	assert.deepEqual(chartMeasuresAfter({ measureIndex: 0, alsoMeasures: [1] }, [sum, average], [sum, changed], key, identity).alsoMeasures, [1]);
 });
+
+// first-time (round 26): a date by month across the top took two steps.
+test("a date in the field list can go to Columns or Rows by month in one step", () => {
+	const fresh = { rows: ["region"], columns: [], measures: [{ function: "sum", column: "sales" }] };
+	const menu = pivotFieldMenu(fresh, "list", "business_date", 0, { dateField: true });
+	assert.deepEqual(menu.filter((entry) => entry.id.endsWith("@month")).map((entry) => [entry.id, entry.label, Boolean(entry.disabled)]), [["columns@month", "Add to Columns by month", false], ["rows@month", "Add to Rows by month", false]]);
+	assert.ok(!pivotFieldMenu(fresh, "list", "business_date@week", 0, { dateField: true }).some((entry) => entry.id.endsWith("@month")), "a date already grouped is added as it is grouped");
+	assert.ok(!pivotFieldMenu(fresh, "list", "region", 0).some((entry) => entry.id.endsWith("@month")), "only a date");
+	const placed = pivotFieldMenu({ ...fresh, columns: ["business_date@month"] }, "list", "business_date", 0, { dateField: true });
+	assert.equal(placed.find((entry) => entry.id === "columns@month").reason, "Already in Columns");
+});

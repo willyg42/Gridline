@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { cutShortSortNote, flatRowOrder, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { markerLegend, cutShortSortNote, flatRowOrder, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -195,4 +195,10 @@ test("a pivot kept after its rows changed says whether it is updating or waits f
 	assert.match(staleText(true, "outdated"), /^Out of date: the search or filters changed; choose Update/);
 	assert.match(staleText(true, "cancelled"), /^Not updated \(cancelled\)/);
 	assert.match(staleText(true, "Warehouse suspended"), /^Not updated \(Warehouse suspended\)/);
+});
+
+// first-time (round 26): "-3.2% U" read as a typo, with nothing saying what U means.
+test("the banner explains F and U once they are shown", () => {
+	assert.equal(markerLegend(3), " · F favourable · U unfavourable");
+	assert.equal(markerLegend(0), "");
 });

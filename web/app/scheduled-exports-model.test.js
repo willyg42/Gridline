@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote, viewDifferences, suggestedScheduleName, savedText } from "./scheduled-exports-model.js";
+import { ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote, viewDifferences, suggestedScheduleName, savedText } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -284,4 +284,16 @@ test("a saved schedule is named with when it next runs", () => {
 	const text = savedText({ name: "Worksheet 1 - Daily", next, emailTo: ["ana@example.com"], onlyWithRows: true }, "Scheduled exports", "en-US");
 	assert.match(text, /^Scheduled: Worksheet 1 - Daily, next run Sun, Dec 27, 7:00\sAM\. Files are written to the Scheduled exports folder while Gridline is running\. Each one is emailed to ana@example\.com, except when it has no rows\.$/);
 	assert.equal(savedText({ name: "A" }, "X"), "Scheduled: A. Files are written to the X folder while Gridline is running.");
+});
+
+// first-time (round 26): Add this pivot stayed on for a schedule already sending it.
+test("a schedule holds the sheet showing when a part came from it unchanged", () => {
+	const showing = { origin: "sheet-1", pivot: true, fingerprint: (format) => (format === "xlsx" ? "f-now" : "") };
+	const pivotRequest = { format: "xlsx", pivot: { rows: ["region"] } };
+	assert.equal(holdsShowing({ origin: "sheet-1", fingerprint: "f-now", request: pivotRequest }, showing), true);
+	assert.equal(holdsShowing({ origin: "sheet-1", fingerprint: "f-old", request: pivotRequest }, showing), false, "changed since: adding it is how to send both");
+	assert.equal(holdsShowing({ origin: "sheet-2", fingerprint: "f-now", request: pivotRequest }, showing), false, "from another worksheet");
+	assert.equal(holdsShowing({ origin: "sheet-9", fingerprint: "x", request: { format: "xlsx" }, sheets: [{ origin: "sheet-1", fingerprint: "f-now", request: { pivot: {} } }] }, showing), true, "as an added sheet");
+	assert.equal(holdsShowing({ origin: "sheet-1", fingerprint: "f-now", request: { format: "xlsx" } }, showing), false, "a view from the sheet is not the pivot");
+	assert.equal(holdsShowing({ origin: "sheet-1", fingerprint: "f-now", request: pivotRequest }, null), false);
 });

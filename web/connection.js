@@ -309,7 +309,12 @@
 				button.textContent = "Connect to Snowflake";
 				button.title = "Currently showing demo data";
 			}
-			button.classList.toggle("primary", current.state !== "connected");
+			// The welcome card's Connect is the first choice; while the demo is
+			// explored, the header says it is demo data at no charge and keeps
+			// Connect at hand without pressing it on every screen.
+			button.classList.remove("primary");
+			const badge = $("demoBadge");
+			if (badge) badge.hidden = current.state === "connected" || Boolean(current.managed);
 			$("connectionDisconnect").hidden = current.state !== "connected";
 		}
 

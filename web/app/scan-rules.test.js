@@ -112,3 +112,15 @@ test("an agreement to total the matching rows covers reads of up to that many ro
 	assert.equal(scanApprovedFor(new Set([scanApprovalKey("orders", what, true)]), "orders", what, 1_248_395_172), true, "Don't ask again covers every read");
 	assert.equal(scanApprovedFor(new Set(["orders\u001fColumns"]), "orders", what, 1_248_395_172), true, "an agreement kept from before covers the table");
 });
+
+// first-time (round 26): the demo asked about warehouse credits it never charges.
+test("on demo data the question says nothing is charged, not what credits it uses", () => {
+	const info = { warehouseSize: "X-Small", creditsPerHour: 1, sample: true };
+	const question = scanConfirmation({ rows: 1_200_000_000, what: "Building a pivot", approved: false, warehouse: "DEMO_WH", info });
+	assert.match(question.lead, /^Building a pivot reads about 1\.2 billion rows in Snowflake\. This is demo data: nothing is charged\. Continue covers/);
+	assert.doesNotMatch(`${question.lead} ${question.text} ${question.details}`, /credit/);
+	const elsewhere = scanConfirmation({ rows: 1_200_000_000, what: "Building a pivot", approved: false, demo: true });
+	assert.match(elsewhere.text, /nothing is charged/);
+	const real = scanConfirmation({ rows: 1_200_000_000, what: "Building a pivot", approved: false, warehouse: "WH", info: { ...info, sample: false } });
+	assert.match(real.lead, /uses warehouse credits/, "a real account still says what it costs");
+});

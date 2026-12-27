@@ -495,6 +495,8 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .metrics.empty > .metrics-empty { display: block !important; }
 .topbar-actions { display: flex; flex: 0 0 auto; gap: var(--space-2); align-items: center; }
 .topbar-actions .button { white-space: nowrap; }
+/* Says, while the demo is explored, that its tables cost nothing. */
+.demo-badge { padding: var(--space-1) var(--space-3); border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--blue-27); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .button { border: 1px solid var(--line-strong); border-radius: 9px; padding: var(--space-2) var(--space-4); font-size: 13px; font-weight: 600; background: var(--surface); color: var(--blue-27); }
 .button.primary { border-color: var(--accent-edge); background: var(--blue); color: var(--on-accent); box-shadow: 0 4px 10px var(--focus-ring); }
 /* A button that can't act now looks it; its title says why. */

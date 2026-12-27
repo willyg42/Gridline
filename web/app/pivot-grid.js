@@ -419,6 +419,8 @@ export function pivotPendingText(status) {
 // cancelled or failed, with a way to build it again.
 export function renderPivotPending(status = state.pivotStatus) {
 	const { text, action } = pivotPendingText(status);
+	// Where the pivot was scrolled, for it to come back there once built.
+	if (!pendingScroll && pivotOnScreen()) pendingScroll = { sheet: drawnSheet, left: elements.grid.scrollLeft || 0, top: elements.grid.scrollTop || 0 };
 	elements.head.replaceChildren();
 	const row = document.createElement("tr");
 	const cell = document.createElement("td");
@@ -621,8 +623,22 @@ function reorderHere(nextRule) {
 // empty pivot (filtered past the end of the data) can say where the data ends.
 const latestSeen = new Map();
 
+// keptScroll is where the grid was scrolled before a pivot is drawn again on
+// the same worksheet: a rebuild (a value added, Update) leaves the view where
+// it was rather than back at the top left, as the body is replaced.
+// While it builds, the grid shows a message instead (pendingScroll keeps it).
+let keptScroll = null;
+let pendingScroll = null;
+let drawnSheet = "";
+// pivotOnScreen says the grid shows this worksheet's pivot now, so its scroll is the pivot's.
+const pivotOnScreen = () => drawnSheet === state.activeWorksheetId && Boolean(elements.grid) && Boolean(elements.body?.querySelector?.("td.pivot-value, td.pivot-row-label, td.pivot-pending"));
+
 export function renderPivotGrid() {
 	forgetShownShareDecimals();
+	const sameSheet = pivotOnScreen();
+	keptScroll = !sameSheet ? null : pendingScroll?.sheet === drawnSheet ? pendingScroll : { left: elements.grid.scrollLeft || 0, top: elements.grid.scrollTop || 0 };
+	pendingScroll = null;
+	drawnSheet = state.activeWorksheetId;
 	const matrix = buildPivotMatrix(state.pivotResult, state.pivot);
 	// The first and last dates under the pivot's filters, for partial periods.
 	const spans = state.pivotResult?.grandTotal?.spans || [];
@@ -1007,6 +1023,10 @@ function markPivotNotes() {
 
 function finishPivotGrid(fragment, header, bodyRows, matrix) {
 	elements.body.replaceChildren(fragment);
+	if (keptScroll && elements.grid) {
+		elements.grid.scrollLeft = keptScroll.left;
+		elements.grid.scrollTop = keptScroll.top;
+	}
 	markPivotNotes();
 	labelGridRoles();
 	describeGrid({ rows: bodyRows, columns: header.children.length, readOnly: true });
@@ -1018,7 +1038,7 @@ function finishPivotGrid(fragment, header, bodyRows, matrix) {
 		elements.pivotLargest.hidden = !offer;
 		if (offer) Object.assign(elements.pivotLargest, { textContent: offer.text, title: offer.title });
 	}
-	elements.pivotBannerText.textContent = pivotBannerText({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length, filtered: state.pivotResult.filtered ?? Boolean(state.search || state.filters?.length || state.pivot.filters?.length) }, state.availableColumns, (value) => number.format(value));
+	elements.pivotBannerText.textContent = pivotBannerText({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length, filtered: state.pivotResult.filtered ?? Boolean(state.search || state.filters?.length || state.pivot.filters?.length), today: localDay() }, state.availableColumns, (value) => number.format(value));
 	const followed = followedWorksheetName();
 	if (followed) elements.pivotBannerText.textContent += ` · ${followNote(followed)}`;
 	// Changes worked out from a partial period are marked *; the banner says
@@ -1026,6 +1046,8 @@ function finishPivotGrid(fragment, header, bodyRows, matrix) {
 	const marked = elements.body.querySelectorAll("td.pivot-partial-drawn, td.pivot-partial-change").length;
 	const partialNote = partialComparisonNote(state.pivot, marked);
 	elements.pivotBannerText.textContent += partialNote;
+	// F and U beside a difference are explained once, where they are shown.
+	elements.pivotBannerText.textContent += markerLegend(elements.body.querySelectorAll("td.variance-favourable, td.variance-unfavourable").length);
 	if (elements.pivotWholeOffer) elements.pivotWholeOffer.hidden = !partialNote;
 	elements.pivotBannerText.textContent += pendingChangesNote();
 	const stale = staleText(state.pivotStale, state.pivotStatus);
@@ -1033,6 +1055,14 @@ function finishPivotGrid(fragment, header, bodyRows, matrix) {
 	if (elements.pivotStaleButton) elements.pivotStaleButton.hidden = !state.pivotStale || state.pivotStatus === "building";
 	elements.pivotButton.classList.add("active");
 }
+
+// localDay is today's date where the person is, as YYYY-MM-DD.
+function localDay(now = new Date()) {
+	return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+// markerLegend explains the F and U marks beside differences, when any show.
+export const markerLegend = (marked) => (marked > 0 ? " · F favourable · U unfavourable" : "");
 
 // staleText leads the banner of a pivot kept on screen after the rows under it
 // changed: it is being built again, or waits for Update, or could not be.

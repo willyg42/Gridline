@@ -195,6 +195,44 @@ export function latestWholeText(fields, spans) {
 	return "";
 }
 
+// dataEndsText says plainly, for the first field grouped by week, month or
+// quarter, that the data stops a whole period or more before today: "Data
+// ends Oct 27, 2026: there is no data for Nov or Dec", so "last month" is not
+// read as a month the table does not have. `today` is the local date
+// (YYYY-MM-DD). Empty when the data reaches into the last whole period.
+export function dataEndsText(fields, spans, today) {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(String(today || ""))) return "";
+	for (const field of fields || []) {
+		const position = String(field).lastIndexOf("@");
+		if (position <= 0) continue;
+		const column = field.slice(0, position);
+		const bucket = field.slice(position + 1).toLowerCase();
+		if (!["week", "month", "quarter"].includes(bucket)) continue;
+		const span = coveredSpan((spans || []).find((item) => item?.column === column));
+		const lastDay = String(span?.last || "").slice(0, 10);
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(lastDay)) continue;
+		// The periods after the data's last one, up to the one holding today.
+		const missing = [];
+		let start = iso(dateOf(periodBounds(periodStartOf(lastDay, bucket), bucket).last) + dayMs);
+		while (start <= today && missing.length < 1000) {
+			missing.push(start);
+			start = iso(dateOf(periodBounds(start, bucket).last) + dayMs);
+		}
+		// Only a gap of a whole period: the first missing one is over by today.
+		if (!missing.length || periodBounds(missing[0], bucket).last >= today) return "";
+		const plural = `${periodNames[bucket]}s`;
+		let names;
+		if (missing.length > 3) names = `the ${missing.length} ${plural} after it`;
+		else {
+			const sameYear = missing.every((each) => each.slice(0, 4) === lastDay.slice(0, 4));
+			const named = missing.map((each) => (bucket === "month" && sameYear ? monthNames[Number(each.slice(5, 7)) - 1] : periodName(each, bucket)));
+			names = named.length > 1 ? `${named.slice(0, -1).join(", ")} or ${named.at(-1)}` : named[0];
+		}
+		return `Data ends ${shortDate(lastDay, true)}: there is no data for ${names}`;
+	}
+	return "";
+}
+
 export function wholePeriodText(kept) {
 	return (kept || []).map((range) => `whole ${range.period}s only, ${shortDate(range.first, true)} – ${shortDate(range.last, true)}`).join("; ");
 }

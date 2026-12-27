@@ -300,6 +300,17 @@ test("Escape inside the pivot panel goes back to the Pivot button", (t) => {
 	events.onDocumentKeydown(key("Escape"));
 	assert.deepEqual(moved, ["pivot button"]);
 	assert.equal(focused, 0, "not the grid");
+	// first-time (round 26): after Update, Escape went to the Pivot button, so
+	// Ctrl+End did nothing. With a pivot built and shown, it goes to the pivot.
+	const banner = elements.pivotBanner;
+	const result = state.pivotResult;
+	t.after(() => { elements.pivotBanner = banner; state.pivotResult = result; });
+	elements.pivotBanner = { hidden: false };
+	state.pivotResult = { leaf: { rows: [] } };
+	moved.length = 0;
+	events.onDocumentKeydown(key("Escape"));
+	assert.deepEqual(moved, [], "not the Pivot button");
+	assert.equal(focused, 1, "the grid, where Ctrl+End then works");
 });
 
 test("Escape inside a side panel returns focus to the button that opened it", () => {

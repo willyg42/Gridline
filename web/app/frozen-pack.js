@@ -31,11 +31,11 @@ export function freezeWorkbook() {
 	// A table open on demo data has no history to read at a time: say that,
 	// not "choose a table", which is already done.
 	if (!table?.source) {
-		showToast("Choose a table first, then pin it to now.");
+		showToast("Choose a table first, then freeze it at this moment.");
 		return;
 	}
 	if (!primaryLabel() && !table.connection) {
-		showToast("Demo data cannot be pinned: it has no history to read at a time. Connect to Snowflake to pin a table to now.");
+		showToast("Demo data cannot be frozen at a moment: it has no history to read at a time. Connect to Snowflake to freeze your own tables.");
 		return;
 	}
 	saveWorksheetTable();

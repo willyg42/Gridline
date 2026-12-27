@@ -19,7 +19,9 @@ the source table.
   sales and transactions for each month the sales cover. Opened on its own,
   SALES_TARGETS browses, sorts, filters, pivots, exports and schedules like
   any table. Column statistics, whole-column totals, unique rows and find
-  cover only the large table, and say so.
+  cover only the large table, and say so. The demo costs nothing: the header
+  says *Demo data · no charge*, and its questions before a large read say so
+  in place of warehouse credits.
 - F6 moves focus to the next part of the page: the header (File, Help,
   Connect), the toolbar, the formula bar, the grid, the charts under a pivot,
   an open side panel, the sheet tabs and the status bar (zoom and paging);
@@ -917,7 +919,7 @@ starts it again.
   more than once, so Sum of Net sales can sit beside the same sum shown as a %
   difference from the previous column. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**
-  and coloured. A rise reads +20,094.0, or plainly 20,094.0M in a format that
+  and coloured; the banner then reads *F favourable · U unfavourable*. A rise reads +20,094.0, or plainly 20,094.0M in a format that
   brackets a fall, such as (9,785.1M). A change that rounds to zero, such as
   0.0%, is shown as no change, unmarked. Set **Highlight changes of at least (%)** and changes at least that large
   are shown bold with a bar so they can be commented on; smaller ones keep
@@ -1073,6 +1075,9 @@ starts it again.
   starts in October), the partial ones are shown and the banner says so. The
   first build costs two queries; the range is remembered for the session, so
   changing values or the layout asks once. Fiscal periods are not covered yet.
+- A pivot by week, month or quarter whose data stops a whole period or more
+  before today says so in its banner, such as *Data ends Oct 27, 2026: there is
+  no data for Nov or Dec*, so "last month" is read against the data.
 - Double-click any value or total to open the rows behind it in a new worksheet.
 
 ## Charts
@@ -1600,7 +1605,9 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   Snowflake anything again.
 - **Moving fields without dragging.** The ⋯ button on a field, or a right-click,
   lists every move: to Rows, Columns, Values or Filters, up or down, or off the
-  pivot. Arrow keys and Enter choose; Escape closes the menu.
+  pivot. On a date not yet grouped it also offers **Add to Columns by month**
+  and **Add to Rows by month**, in one step. Arrow keys and Enter choose;
+  Escape closes the menu.
 - **Keyboard.** A chart is one Tab stop. The arrow keys, Home and End move
   between its bars, points or slices, each read with its value, and Enter or
   Space shows a mark's rows, as a click does.
@@ -1679,7 +1686,7 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   time, up to 90 days back and only as far as the table's history reaches. The
   time is saved with the workbook, and exports from the table say it in their
   record.
-- **Frozen packs.** **File › Pin every table to now** pins every table in the
+- **Frozen packs.** **File › Freeze all tables at this moment** pins every table in the
   workbook to the same moment (a couple of seconds ago, since Snowflake reads
   only a time that has passed), so a month-end pack gives the same numbers when
   it is opened later. A bar then says the workbook is a frozen pack and the time

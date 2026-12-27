@@ -52,11 +52,18 @@ test("views, unknown change times and unread tables say so", () => {
 test("compute shows size, this query and the session as estimates", () => {
 	const out = fresh.computeDisplay({ warehouse: "WH", info: { warehouseSize: "Small", creditsPerHour: 2 }, lastMs: 1800, spend: { queries: 3, elapsedMs: 3_600_000 } });
 	assert.equal(out.value, "WH");
-	assert.equal(out.detail, "Small · ≈0.0010 credits · session ≈2.00 credits");
+	assert.equal(out.detail, "Small · last query about 0.0010 credits · this session about 2.00 credits");
 	assert.match(out.title, /shared/);
 	const hidden = fresh.computeDisplay({ warehouse: "WH", info: { warehouse: "WH" }, lastMs: 100, spend: null });
 	assert.equal(hidden.detail, "Query warehouse");
 	assert.match(hidden.title, /not visible/);
+});
+
+test("on demo data the compute tile says nothing is charged, with no estimate", () => {
+	const out = fresh.computeDisplay({ warehouse: "DEMO_WH", info: { warehouseSize: "X-Small", creditsPerHour: 1, sample: true }, lastMs: 1800, spend: { queries: 3, elapsedMs: 3_600_000 }, today: { credits: 0.5, queries: 4 } });
+	assert.equal(out.value, "DEMO_WH");
+	assert.equal(out.detail, "X-Small · demo data, no charge");
+	assert.match(out.title, /^This is demo data: nothing is charged\. On your own Snowflake account this shows an estimate/);
 });
 
 test("the session tally counts uncached warehouse time once and restarts per source", () => {
@@ -105,7 +112,7 @@ test("today's estimate replaces the session figure and names the alert", () => {
 		warehouse: "WH", info: { warehouseSize: "Small", creditsPerHour: 2 }, lastMs: 0,
 		spend: { queries: 1, elapsedMs: 1000 }, today: { credits: 1.5, queries: 12 }, limit: 3,
 	});
-	assert.equal(out.detail, "Small · today ≈1.50 credits");
+	assert.equal(out.detail, "Small · today about 1.50 credits");
 	assert.match(out.title, /Today in this browser: about 1\.50 credits over 12 queries, against your alert at 3\.00 credits/);
 });
 
@@ -130,7 +137,7 @@ test("the workbook's running figure is shown once it says more than today's", ()
 	const info = { warehouseSize: "Small", creditsPerHour: 2 };
 	const today = { queries: 2, credits: 0.1 };
 	const more = fresh.computeDisplay({ warehouse: "WH", info, lastMs: 0, spend: null, today, workbook: { queries: 9, credits: 0.6, since: "2026-12-10T09:00:00Z" } });
-	assert.match(more.detail, /today ≈0\.100 credits · workbook ≈0\.600 credits/);
+	assert.match(more.detail, /today about 0\.100 credits · this workbook about 0\.600 credits/);
 	assert.match(more.title, /This workbook in this browser: about 0\.600 credits over 9 queries since /);
 	const same = fresh.computeDisplay({ warehouse: "WH", info, lastMs: 0, spend: null, today, workbook: { queries: 2, credits: 0.1, since: "2026-12-19T09:00:00Z" } });
 	assert.doesNotMatch(same.detail, /workbook/);

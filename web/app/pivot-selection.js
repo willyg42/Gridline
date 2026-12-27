@@ -189,6 +189,46 @@ function clamp(position, size) {
 	return { row: Math.min(size.rows - 1, Math.max(0, position.row)), column: Math.min(size.columns - 1, Math.max(0, position.column)) };
 }
 
+// A picked cell is remembered by what it is for, not only where it was: its
+// row by the row fields' items (or its label's words), its column by the
+// column fields' items and the value (or, for a label, its place). After a
+// rebuild (a value added, a field moved) the selection stays on the same
+// labels where they still exist, as a spreadsheet's does, else nearby.
+const pathKey = (path, keep) => JSON.stringify((path || []).filter((step) => keep(step.dimension)).map((step) => [step.dimension, step.value]));
+
+export function cellIdentity(cells, position, rowFields) {
+	const line = cells[position.row] || [];
+	const isRowField = (dimension) => rowFields.includes(dimension);
+	const valued = line.find((cell) => Array.isArray(cell?.pivotPath));
+	const row = valued ? `p:${pathKey(valued.pivotPath, isRowField)}` : `t:${line.map((cell) => cellText(cell)).join("\u001f")}`;
+	const cell = line[position.column];
+	const column = Array.isArray(cell?.pivotPath) ? `p:${pathKey(cell.pivotPath, (dimension) => !isRowField(dimension))}:${cell.dataset?.measure ?? ""}` : `c:${position.column}`;
+	return { row, column };
+}
+
+// placeOf finds a remembered cell in the pivot as drawn now: its row and
+// column where both are still there, else the one that is, else null.
+export function placeOf(cells, identity, rowFields) {
+	if (!identity) return null;
+	const rowIndex = cells.findIndex((line, index) => cellIdentity(cells, { row: index, column: 0 }, rowFields).row === identity.row);
+	const searched = rowIndex >= 0 ? [rowIndex, ...cells.keys()] : [...cells.keys()];
+	let columnIndex = -1;
+	for (const index of searched) {
+		columnIndex = (cells[index] || []).findIndex((cell, column) => cellIdentity(cells, { row: index, column }, rowFields).column === identity.column);
+		if (columnIndex >= 0) break;
+	}
+	if (rowIndex < 0 && columnIndex < 0) return null;
+	return { row: rowIndex, column: columnIndex };
+}
+
+// followed is a position after a rebuild: where its labels went, keeping the
+// old place for whatever part of them is gone.
+function followed(position, identity, cells, rowFields, size) {
+	const found = placeOf(cells, identity, rowFields);
+	const next = { row: found && found.row >= 0 ? found.row : position.row, column: found && found.column >= 0 ? found.column : position.column };
+	return clamp(next, size);
+}
+
 // renderPivotSelection marks the picked block and describes it in the status
 // bar. It runs after every pivot render, so a selection survives a refresh
 // (kept inside the pivot if it shrank).
@@ -212,7 +252,14 @@ export function renderPivotSelection() {
 		renderPivotFormatting();
 		return;
 	}
-	selection = { anchor: clamp(selection.anchor, size), focus: clamp(selection.focus, size) };
+	// A selection made just now is shown, scrolled into view; one carried
+	// over a redraw follows its labels and leaves the view where it is.
+	const rowFields = state.pivot?.rows || [];
+	const carried = selection.identity;
+	selection = carried
+		? { anchor: followed(selection.anchor, carried.anchor, cells, rowFields, size), focus: followed(selection.focus, carried.focus, cells, rowFields, size) }
+		: { anchor: clamp(selection.anchor, size), focus: clamp(selection.focus, size) };
+	selection.identity = { anchor: cellIdentity(cells, selection.anchor, rowFields), focus: cellIdentity(cells, selection.focus, rowFields) };
 	const block = blockOf(selection.anchor, selection.focus);
 	const values = [];
 	for (let row = block.top; row <= block.bottom; row += 1) {
@@ -232,7 +279,7 @@ export function renderPivotSelection() {
 	pointAtActiveCell(active || null);
 	elements.formula.value = formulaBarText(active);
 	if (elements.reference) elements.reference.value = blockReference(selection.anchor, selection.focus, elements.head?.querySelectorAll?.("tr").length || 1);
-	active?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+	if (!carried) active?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 	setLiveText(elements.selectionSummary, summaryParts(values, undefined, shownLike(values, active?.dataset?.format)).join("  ·  "));
 	renderPivotFormatting();
 }

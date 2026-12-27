@@ -6,7 +6,7 @@
 import { elements } from "./elements.js";
 import { nextClose } from "./dialog-close.js";
 import { state } from "./state.js";
-import { scanApprovalKey, scanApprovedFor, scanConfirmation, scanReadRows, storedApprovals } from "./scan-rules.js";
+import { demoCostLine, scanApprovalKey, scanApprovedFor, scanConfirmation, scanReadRows, storedApprovals } from "./scan-rules.js";
 import { actions } from "./actions.js";
 import { currentMatching, currentMatchingKey } from "./row-count.js";
 
@@ -49,6 +49,10 @@ function approvedRead(what, options) {
 	return scanApprovedFor(approvals(), state.source, what, scanReadRows(read)) || scanApprovedFor(approvals(), state.source, what, Number(read.rows ?? Number.NaN));
 }
 
+// onDemoData says the app is showing the demo's tables, which cost nothing:
+// the demo marks what it reports of its tables as sample figures.
+const onDemoData = () => state.sourceInfo?.info?.sample === true;
+
 function questionFor(what, approved, options = {}) {
 	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
 	const warehouse = (state.pivotResult?.leaf || state.page)?.warehouse || "";
@@ -66,13 +70,13 @@ export function largeScanQuestionFor({ source, rows, warehouse, narrowed }, what
 	if (!approved && !Number.isFinite(Number(rows ?? NaN))) {
 		return {
 			title: narrowed ? "Read the matching rows?" : "Read the whole table?",
-			text: `${what} reads ${source} in Snowflake, which may be a very large table: it can take a while and uses warehouse credits. Continue covers formulas like this one on that table until this tab is closed.`,
+			text: `${what} reads ${source} in Snowflake, which may be a very large table: it can take a while${onDemoData() ? `. ${demoCostLine}` : " and uses warehouse credits."} Continue covers formulas like this one on that table until this tab is closed.`,
 			confirm: "Continue",
 			what,
 			source,
 		};
 	}
-	const question = scanConfirmation({ rows, what, approved, warehouse, info: null, narrowed, matching: null });
+	const question = scanConfirmation({ rows, what, approved, warehouse, info: null, narrowed, matching: null, demo: onDemoData() });
 	return question ? { ...question, source } : null;
 }
 
