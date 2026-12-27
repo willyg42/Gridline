@@ -13,16 +13,19 @@ export const cellsText = (count) => `${number.format(count)} ${Number(count) ===
 // chosen (whole numbers stay whole).
 export const calculatedDecimals = 2;
 
+// formatters keeps each way of writing a number: making one takes far longer
+// than using it, and a large pivot writes tens of thousands. The key has
+// everything numberOptions reads.
 const formatters = new Map();
-// numberFormatter keeps each way of writing a number: making one takes far
-// longer than using it, and a large pivot writes tens of thousands.
-function numberFormatter(options) {
-	const key = JSON.stringify(options);
-	if (!formatters.has(key)) formatters.set(key, new Intl.NumberFormat("en-US", options));
-	return formatters.get(key);
-}
 
 export function formatNumericValue(value, kind, decimals, calculated = false) {
+	const way = `${kind}|${Number.isInteger(decimals) ? decimals : ""}|${calculated ? 1 : 0}|${typeof value === "string" ? "text" : Number.isInteger(value) ? "whole" : ""}`;
+	let formatter = formatters.get(way);
+	if (!formatter) formatters.set(way, formatter = new Intl.NumberFormat("en-US", numberOptions(value, kind, decimals, calculated)));
+	return formatter.format(value);
+}
+
+function numberOptions(value, kind, decimals, calculated) {
 	const options = {};
 	if (kind === "currency") Object.assign(options, { style: "currency", currency: "USD" });
 	if (kind === "percent") options.style = "percent";
@@ -31,7 +34,7 @@ export function formatNumericValue(value, kind, decimals, calculated = false) {
 	else if (calculated && kind === "number") options.maximumFractionDigits = calculatedDecimals;
 	else if (kind === "number" && typeof value === "string") options.maximumFractionDigits = 20;
 	else if (kind === "number" && !Number.isInteger(value)) options.maximumSignificantDigits = 15;
-	return numberFormatter(options).format(value);
+	return options;
 }
 
 // formatDateValue accepts YYYYMMDD, ISO dates (with or without a time), or

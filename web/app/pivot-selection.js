@@ -27,8 +27,10 @@ import { formatTSVValue } from "./clipboard.js";
 import { blockHtml } from "./clipboard-html.js";
 import { setLiveText } from "./live-text.js";
 import { headingRows } from "./pivot-band.js";
-import { revealPivotColumn } from "./pivot-scroll.js";
-import { drawnPivotCell, groupsInPlan, registerPivotWindow, revealPivotRow, whenPivotRowsDraw, windowedPivot } from "./pivot-window.js";
+import { pivotColumnShown, revealPivotColumn, whenPivotRoomChanges } from "./pivot-scroll.js";
+import { drawnPivotCell, groupsInPlan, pivotRowAt, registerPivotWindow, revealPivotRow, whenPivotRowsDraw, windowedPivot } from "./pivot-window.js";
+import { gridScale } from "./zoom.js";
+import { exactOf } from "./light-cell.js";
 import { groupToToggle } from "./pivot-rows.js";
 import { setGroupCollapsed } from "./pivot-grid.js";
 
@@ -37,6 +39,8 @@ import { setGroupCollapsed } from "./pivot-grid.js";
 export function cellGrid(rows) {
 	return rows.map((row) => [...row.children].filter((cell) => !cell.classList.contains("row-number")));
 }
+
+const span = (first, last) => Array.from({ length: last - first + 1 }, (_, index) => first + index);
 
 // blockOf is the rectangle between two picked positions.
 export function blockOf(anchor, focus) {
@@ -123,7 +127,10 @@ function unitOf(format) {
 // mixedUnits says whether the picked numbers count different things (revenue
 // beside its share of the total), which no one sum or minimum describes.
 export function mixedUnits(values) {
-	return new Set(values.filter((value) => Number.isFinite(value.number)).map((value) => unitOf(value.format))).size > 1;
+	// The ways first, a handful, so each is read once however many cells are picked.
+	const formats = new Set();
+	for (const value of values) if (Number.isFinite(value.number)) formats.add(value.format);
+	return new Set([...formats].map(unitOf)).size > 1;
 }
 
 // shownLike formats a sum the way the picked cells show numbers, as in a
@@ -138,20 +145,71 @@ function shownLike(values, activeFormat) {
 	};
 }
 
-export function summaryParts(values, formatCount = (value) => number.format(value), formatNumber = formatSummaryNumber) {
-	const filled = values.filter((value) => value.text !== "" && value.text !== "—");
-	const numbers = filled.map((value) => value.number).filter((value) => Number.isFinite(value));
-	const parts = [`Count ${formatCount(filled.length)}`];
+export function summaryParts(values, formatCount, formatNumber) {
+	return figureParts(values.reduce(addFigure, noFigures()), formatCount, formatNumber);
+}
+
+// The figures of picked cells, added one at a time: a very large pivot has too
+// many to keep. `ways` has the first number shown each way.
+const noFigures = () => ({ filled: 0, numbers: 0, sum: 0, min: 0, max: 0, ways: new Map() });
+function addFigure(figures, { text, number: value, format }) {
+	if (text === "" || text === "—") return figures;
+	figures.filled += 1;
+	if (!Number.isFinite(value)) return figures;
+	figures.min = figures.numbers ? Math.min(figures.min, value) : value;
+	figures.max = figures.numbers ? Math.max(figures.max, value) : value;
+	figures.numbers += 1;
+	figures.sum += value;
+	if (!figures.ways.has(format)) figures.ways.set(format, { number: value, format });
+	return figures;
+}
+
+function figureParts({ filled, numbers, sum, min, max, ways }, formatCount = (value) => number.format(value), formatNumber = formatSummaryNumber) {
+	const parts = [`Count ${formatCount(filled)}`];
 	// Every picked number is added up, of one value or several (forecast
 	// beside actual), as a sheet's status bar does, unless they are in
 	// different units: revenue and a share make no sum.
-	if (numbers.length && !mixedUnits(filled)) {
-		const sum = numbers.reduce((total, value) => total + value, 0);
-		// Not Math.min(...numbers), which a large pivot has too many cells for.
-		const extreme = (pick) => numbers.reduce((so, value) => pick(so, value));
-		parts.push(`Sum ${formatNumber(sum)}`, `Average ${formatNumber(sum / numbers.length)}`, `Min ${formatNumber(extreme(Math.min))}`, `Max ${formatNumber(extreme(Math.max))}`);
-	}
+	if (numbers && !mixedUnits([...ways.values()])) parts.push(`Sum ${formatNumber(sum)}`, `Average ${formatNumber(sum / numbers)}`, `Min ${formatNumber(min)}`, `Max ${formatNumber(max)}`);
 	return parts;
+}
+
+const figureOf = (cell) => ({ text: cellText(cell), number: cell.dataset.value === undefined ? Number.NaN : Number(cell.dataset.value), format: cell.dataset.format, measure: cell.dataset.measure });
+const summaryText = (figures, activeFormat) => figureParts(figures, undefined, shownLike([...figures.ways.values()], activeFormat)).join("  ·  ");
+
+// Past this many picked cells the figures are added up a slice at a time, so
+// the page never stops, and the rows read for it are not kept.
+const cellsAddedAtOnce = 200_000;
+const sliceMs = 40;
+let adding = { pivot: null, key: "", text: "", timer: 0 };
+
+function addUpInSlices(pivot, block, activeFormat) {
+	const key = JSON.stringify([block, activeFormat]);
+	if (adding.pivot === pivot && adding.key === key) {
+		if (adding.text) setLiveText(elements.selectionSummary, adding.text, { quiet: true });
+		return;
+	}
+	clearTimeout(adding.timer);
+	const mine = { pivot, key, text: "", timer: 0 };
+	adding = mine;
+	const figures = noFigures();
+	let row = block.top;
+	const slice = () => {
+		if (adding !== mine || windowedPivot() !== pivot) return;
+		const until = performance.now() + sliceMs;
+		while (row <= block.bottom && performance.now() < until) {
+			const line = pivot.passing(row);
+			for (let column = block.left; column <= block.right; column += 1) if (line[column]) addFigure(figures, figureOf(line[column]));
+			row += 1;
+		}
+		if (row <= block.bottom) {
+			mine.timer = setTimeout(slice, 0);
+			return;
+		}
+		mine.text = summaryText(figures, activeFormat);
+		setLiveText(elements.selectionSummary, mine.text);
+	};
+	setLiveText(elements.selectionSummary, `Adding up ${number.format((block.bottom - block.top + 1) * (block.right - block.left + 1))} cells…`, { quiet: true });
+	mine.timer = setTimeout(slice, 0);
 }
 
 // cellText is what a cell shows: a row label without its open and close
@@ -286,12 +344,27 @@ export function placeOf(cells, identity, rowFields) {
 	return { row: rowIndex, column: columnIndex };
 }
 
+// placeInWindow is placeOf for a large pivot, whose rows are not all worked
+// out: a row is found by the field items it is for, and a column in one row,
+// as every row of values has the same ones.
+function placeInWindow(cells, identity, rowFields) {
+	const { plan, count } = windowedPivot();
+	const row = pivotRowAt((path) => `p:${pathKey(path, (dimension) => rowFields.includes(dimension))}` === identity.row, (index) => cellIdentity(cells, { row: index, column: 0 }, rowFields).row === identity.row);
+	const rows = [...new Set([row, plan.findIndex((entry) => entry.values), count - 1])].filter((index) => index >= 0);
+	const place = placeOf(rows.map((index) => cells[index]), identity, rowFields);
+	return place && { row, column: place.column };
+}
+
+// Whether the last cell followed still has its row or its column.
+let labelsFound = true;
+
 // followed is a position after a rebuild: where its labels went, keeping the
 // old place for whatever part of them is gone.
 function followed(position, identity, cells, rowFields, size) {
 	// Where it was is looked at first: most redraws move nothing.
 	const here = cells[position.row]?.[position.column] ? cellIdentity(cells, position, rowFields) : null;
-	const found = here && here.row === identity.row && here.column === identity.column ? position : placeOf(cells, identity, rowFields);
+	const found = here && here.row === identity.row && here.column === identity.column ? position : windowedPivot() ? placeInWindow(cells, identity, rowFields) : placeOf(cells, identity, rowFields);
+	labelsFound = Boolean(found);
 	const next = { row: found && found.row >= 0 ? found.row : position.row, column: found && found.column >= 0 ? found.column : position.column };
 	return clamp(next, size);
 }
@@ -354,28 +427,49 @@ function markSelection(cells = currentGrid()) {
 let selectedValues = [];
 export const selectedValueIndexes = () => selectedValues;
 
-// activeCellInView says whether the active cell is on screen now.
-function activeCellInView() {
+// activeCellShown is how much of the active cell is on screen now, from 0 to 1
+// down and across: under the headings, past the fixed labels.
+function activeCellShown() {
 	const cell = elements.body?.querySelector?.("td.active-cell");
-	if (!cell?.getBoundingClientRect || !elements.grid?.getBoundingClientRect) return false;
+	if (!selection || !cell?.getBoundingClientRect || !elements.grid?.getBoundingClientRect) return { down: 0, across: 0 };
 	const box = cell.getBoundingClientRect();
-	const view = elements.grid.getBoundingClientRect();
-	return box.bottom > view.top && box.top < view.bottom;
+	const top = elements.grid.getBoundingClientRect().top + (elements.head?.getBoundingClientRect?.().height || 0);
+	const bottom = elements.grid.getBoundingClientRect().top + (elements.grid.clientHeight * gridScale());
+	const seen = Math.min(box.bottom, bottom) - Math.max(box.top, top);
+	return { down: Math.max(0, Math.min(1, seen / Math.max(1, box.height))), across: pivotColumnShown(selection.focus.column) };
 }
 
-// The result last drawn, and whether its active cell was then in view: when
-// an Update moves the cell (a higher limit puts the grand total further down)
-// the view follows it, as it was looking at it.
+// The result last drawn, and how much of its active cell was then in view:
+// when an Update moves the cell (a higher limit puts the grand total further
+// down) or a docked panel takes its room, the view follows it, as the person
+// was looking at it. One scrolled out of view before stays out of view.
 let drawnResult = null;
-let wasInView = false;
+let lastShown = { down: 0, across: 0 };
+// The grid's size it was noted at: a panel just opened has not settled yet.
+let notedRoom = "";
+const roomNow = () => `${elements.grid?.clientWidth}x${elements.grid?.clientHeight}`;
 export function noteActiveCellInView() {
-	if (!elements.body?.querySelector?.("td.pivot-pending")) wasInView = activeCellInView();
+	if (!pivotShown() || elements.body?.querySelector?.("td.pivot-pending")) return;
+	if (notedRoom && notedRoom !== roomNow()) return;
+	notedRoom = roomNow();
+	lastShown = activeCellShown();
+}
+
+// leftView says the active cell was in view and now less of it is.
+function leftView() {
+	if (!(lastShown.down > 0 && lastShown.across > 0)) return false;
+	const now = activeCellShown();
+	return now.down < lastShown.down - 0.05 || now.across < lastShown.across - 0.05;
 }
 
 // renderPivotSelection marks the picked block and describes it in the status
 // bar. It runs after every pivot render, so a selection survives a refresh
-// (kept inside the pivot if it shrank).
-export function renderPivotSelection() {
+// (kept inside the pivot if it shrank). `moved` says what a rebuild did to the
+// rows: "reordered" (a new ranking or sort) starts at the first row, in the
+// same column, so the worst or the best is what is seen; "reshaped" (other
+// fields) starts at the top left, going to the active cell if it was in view
+// and part of it is still there, else to the first one.
+export function renderPivotSelection({ moved: change = "" } = {}) {
 	renderProtection();
 	followSheet();
 	// Kept while the pivot is not shown (building, or a sheet's rows), so the
@@ -405,28 +499,42 @@ export function renderPivotSelection() {
 	selection = carried
 		? { anchor: followed(selection.anchor, carried.anchor, cells, rowFields, size), focus: followed(selection.focus, carried.focus, cells, rowFields, size) }
 		: { anchor: clamp(selection.anchor, size), focus: clamp(selection.focus, size) };
+	if (change === "reordered") selection = { anchor: { row: 0, column: selection.focus.column }, focus: { row: 0, column: selection.focus.column } };
 	selection.identity = { anchor: cellIdentity(cells, selection.anchor, rowFields), focus: cellIdentity(cells, selection.focus, rowFields) };
 	const block = blockOf(selection.anchor, selection.focus);
+	const large = windowedPivot() && (block.bottom - block.top + 1) * (block.right - block.left + 1) > cellsAddedAtOnce ? windowedPivot() : null;
 	const values = [];
-	for (let row = block.top; row <= block.bottom; row += 1) {
-		for (let column = block.left; column <= block.right; column += 1) {
-			const cell = cells[row]?.[column];
-			if (!cell) continue;
-			values.push({ text: cellText(cell), number: cell.dataset.value === undefined ? Number.NaN : Number(cell.dataset.value), format: cell.dataset.format, measure: cell.dataset.measure });
-		}
+	// Every row has the same values in the same columns, so of a very large
+	// block the first and last rows tell which values are picked.
+	for (const row of large ? [block.top, block.top + 1, block.top + 2, block.bottom - 1, block.bottom] : span(block.top, block.bottom)) {
+		const line = cells[row];
+		for (let column = block.left; column <= block.right; column += 1) if (line?.[column]) values.push(figureOf(line[column]));
 	}
+	if (!large) adding = { pivot: null, key: "", text: "", timer: clearTimeout(adding.timer) };
 	const active = cells[selection.focus.row]?.[selection.focus.column];
 	selectedValues = [...new Set(values.flatMap(({ measure }) => (measure === undefined ? [] : [Number(measure)])))];
 	markSelection(cells);
 	elements.formula.value = formulaBarText(active);
 	if (elements.reference) elements.reference.value = blockReference(selection.anchor, selection.focus, headingRowCount());
 	// Opening another pivot sheet also shows its active cell.
-	const rebuilt = carried && drawnResult !== state.pivotResult && wasInView && !activeCellInView();
-	if (!carried || selectionSheet !== shownSheet || rebuilt) showCell(active, selection.focus);
+	const sameSheet = carried && selectionSheet === shownSheet;
+	const rebuilt = drawnResult !== state.pivotResult;
 	shownSheet = selectionSheet;
 	drawnResult = state.pivotResult;
+	if (sameSheet && change === "reshaped") {
+		const now = activeCellShown();
+		if (now.down < 0.95 || now.across < 0.95) {
+			if (!labelsFound || !(lastShown.down > 0 && lastShown.across > 0)) {
+				select({ row: 0, column: 0 });
+				return;
+			}
+			showCell(active, selection.focus);
+		}
+	} else if (!sameSheet || ((change || rebuilt) && leftView())) showCell(active, selection.focus);
+	noteActiveCellInView();
 	// One cell's figures only repeat its value: shown, not said.
-	setLiveText(elements.selectionSummary, summaryParts(values, undefined, shownLike(values, active?.dataset?.format)).join("  ·  "), { quiet: values.length === 1 });
+	if (large) addUpInSlices(large, block, active?.dataset?.format);
+	else setLiveText(elements.selectionSummary, summaryText(values.reduce(addFigure, noFigures()), active?.dataset?.format), { quiet: values.length === 1 });
 	renderPivotFormatting();
 }
 
@@ -512,7 +620,7 @@ function blockReference(anchor, focus, headingRows) {
 // amount drawn without its cents is written here with them.
 export function formulaBarText(cell) {
 	if (!cell) return "";
-	return cell.dataset?.exact || cellText(cell);
+	return exactOf(cell) || cellText(cell);
 }
 
 // rememberDrawnPivot keeps the pivot's values as drawn, for formulas on other
@@ -848,6 +956,18 @@ export function writePivotShown(clipboardData) {
 }
 
 export function registerPivotSelection() {
+	let frame = 0;
+	elements.grid.addEventListener("scroll", () => {
+		frame ||= requestAnimationFrame(() => {
+			frame = 0;
+			noteActiveCellInView();
+		});
+	}, { passive: true });
+	whenPivotRoomChanges(() => {
+		if (leftView()) showActivePivotCell();
+		notedRoom = "";
+		noteActiveCellInView();
+	});
 	registerPivotWindow();
 	whenPivotRowsDraw(() => markSelection());
 	elements.grid.addEventListener("focus", () => selectFirstCellIfFocused());

@@ -155,21 +155,6 @@ func TestAPivotReportsTheSpanOfEachCalendarPeriodField(t *testing.T) {
 	}
 }
 
-func TestOnlyARankingMayReadMoreGroupsThanAPivotShows(t *testing.T) {
-	spec := AggregateSpec{Source: "DB.S.T", Dimensions: []string{"store"}, Measures: []AggregateMeasure{{Function: "sum", Column: "sales"}}, Limit: MaximumRankedGroups}
-	if err := ValidateAggregateSpec(&spec); err == nil {
-		t.Fatal("a request may not read a ranking's groups")
-	}
-	spec.ForRanking = true
-	if err := ValidateAggregateSpec(&spec); err != nil {
-		t.Fatalf("a ranking reads up to %d groups: %v", MaximumRankedGroups, err)
-	}
-	spec.Limit = MaximumRankedGroups + 1
-	if err := ValidateAggregateSpec(&spec); err == nil {
-		t.Fatal("a ranking is bounded too")
-	}
-}
-
 func TestARatioOfMoneyPerUnitIsMoney(t *testing.T) {
 	for _, c := range [][3]string{{"currency", "number", "currency"}, {"currency", "currency", "number"}, {"number", "number", "number"}, {"number", "currency", "number"}, {"currency", "percent", "currency"}} {
 		if got := RatioType(c[0], c[1]); got != c[2] {

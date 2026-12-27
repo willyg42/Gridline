@@ -552,3 +552,8 @@ test("a worksheet's restricted columns are kept, and so are those of a sheet mad
 	assert.deepEqual(connectedTableForWorksheet(saved.worksheets[0]).columnLayout.restricted, ["pay"], "saved and read back");
 	assert.equal(connectedTableForWorksheet(createDetailWorksheet({ index: 3, columnLayout: { ...layout, restricted: [] } })).columnLayout.restricted, undefined, "none is no list");
 });
+
+test("a workbook keeps a pivot's raised cell limit, and only those offered", () => {
+	const kept = (leafLimit) => normalizeWorkbook({ version: WORKBOOK_VERSION, worksheets: [{ id: "w", name: "Sheet", objects: [{ id: "t", type: "connectedTable", view: { pivot: { rows: ["region"], columns: [], measures: [{ function: "count", column: "" }], leafLimit } } }] }] }).worksheets[0].objects[0].view.pivot.leafLimit;
+	assert.deepEqual([500, 5000, 10_000, 25_000, 100_000, 100_001, "25000"].map(kept), [undefined, 5000, 10_000, 25_000, 100_000, undefined, undefined]);
+});

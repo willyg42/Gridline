@@ -67,6 +67,16 @@ export class LightCell {
 let light = false;
 export const newElement = (tag) => (light ? new LightCell(tag) : document.createElement(tag));
 
+// setExact keeps the full text of an amount drawn without its cents, for the
+// formula bar: worked out at once for a drawn cell, when asked for a light one.
+export function setExact(cell, textOf) {
+	if (cell instanceof LightCell) cell.exact = textOf;
+	else cell.dataset.exact = textOf();
+}
+
+// exactOf is that text, or "" when the cell shows its amount in full.
+export const exactOf = (cell) => cell.exact?.() || cell.dataset?.exact || "";
+
 // lightly runs `build` with every cell it makes a light one.
 export function lightly(build) {
 	const before = light;

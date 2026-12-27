@@ -33,7 +33,7 @@ import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, isFiscalBuck
 const warehouseFormulas = () => state.page?.supportsWarehouseFormulas === true;
 import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, addValueChoices, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
-	appliedShape, draftIsApplied, restyledPivot, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, shownAsPercentage, thresholdText, tickField, untickField, withoutMeasure,
+	appliedShape, draftIsApplied, restyledPivot, rankedField, toggleTopRows, topRowsActive, leafCap, largestLeafLimit, widerLimit, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, shownAsPercentage, thresholdText, tickField, untickField, withoutMeasure,
 	addedKey, fieldGrouping, regroupField, regroupPlace, summaryForNewField, summaryType,
 	ratioFields, timeShowAsNote,
 } from "./pivot-draft.js";
@@ -45,7 +45,8 @@ import { fieldListMove, samePart } from "./pivot-field-keys.js";
 import { addChange, chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
 import { keptCollapsed } from "./pivot-rows.js";
-import { manyValuesWarning, notePivotGroups } from "./unique-fields.js";
+import { manyValuesWarning, noteDistinct, notePivotGroups, uncheckedField, uncheckedWarning } from "./unique-fields.js";
+import { statisticsDefinition } from "./column-stats-model.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { cleanLatestPeriods, latestPeriodFilters, registerLatestPeriods } from "./latest-periods.js";
 import { onSettledChange } from "./typed-select.js";
@@ -587,6 +588,50 @@ function updateFromPanel() {
 	applyPivot({ keepOpen: true });
 }
 
+// rowsReadInWords is what building a pivot reads: the whole table, or the rows
+// its search and filters leave, found among all of them.
+const narrowed = (pivot) => Boolean(state.search || state.filters?.length || pivot?.filters?.length);
+function rowsReadInWords(pivot = state.pivot) {
+	if (!narrowed(pivot)) return "the whole table";
+	const rows = Number(state.exactCount ?? state.page?.approximateRows);
+	return `the rows matching ${state.search ? "the search and filters" : "the filters"}${rows > 0 ? `, found among up to ${rowsInWords(rows)} rows` : ""}`;
+}
+
+// waitingDraft is the panel's changes not applied yet on this worksheet: those
+// in the open panel, or those kept when it was closed. Null when there are none.
+function waitingDraft() {
+	if (!elements.pivotPanel.hidden) return state.pivotDraft && !draftIsApplied(state.pivotDraft, state.pivot) ? state.pivotDraft : null;
+	const kept = state.pivotPendingDraft;
+	return kept?.sheetId === state.activeWorksheetId && kept.pivot === JSON.stringify(state.pivot) ? kept.draft : null;
+}
+
+// updateFromBanner is Update above the grid: with changes waiting it does what
+// the panel's Update does, so one build serves both; else it reads the rows again.
+function updateFromBanner() {
+	const open = !elements.pivotPanel.hidden;
+	const draft = waitingDraft();
+	if (!draft && !(open && filterFormFilled())) return loadPivot();
+	const problem = draft ? draftProblem(draft) : "";
+	if (problem) actions.showToast(problem);
+	if (open) return updateFromPanel();
+	state.pivotDraft = draft;
+	state.pivotPendingDraft = null;
+	return applyPivot({ keepOpen: true });
+}
+
+// raiseCellLimit takes the banner's offer to read more of a pivot that was cut
+// short, with any changes waiting in the panel, as Update does.
+function raiseCellLimit() {
+	const limit = widerLimit(state.pivot, state.pivotResult);
+	if (!limit) return;
+	// The button goes with the offer: the grid keeps the keyboard.
+	elements.grid.focus({ preventScroll: true });
+	state.pivotDraft = waitingDraft() || draftFromPivot(state.pivot, true);
+	state.pivotDraft.leafLimit = limit;
+	state.pivotPendingDraft = null;
+	applyPivot({ keepOpen: true });
+}
+
 // topRowsButton is the Top 10 action on a row field.
 function topRowsButton(draft, field) {
 	const button = document.createElement("button");
@@ -890,6 +935,11 @@ function renderPivotPanel() {
 	setUnavailable(elements.addPivotMeasure, draft.measures.length >= maximumPivotMeasures ? `A pivot takes at most ${maximumPivotMeasures} values` : "");
 	elements.pivotHint.textContent = pivotHint(draft);
 	elements.pivotLive.checked = liveUpdateEnabled();
+	// 100,000 cells take one or two values (see largestLeafLimit).
+	for (const option of elements.pivotLeafLimit.options || []) {
+		option.disabled = Number(option.value) > largestLeafLimit(draft);
+		option.textContent = `${Number(option.value).toLocaleString("en-US")}${option.disabled ? " (one or two values)" : ""}`;
+	}
 	elements.pivotLeafLimit.value = String(leafCap(draft));
 	renderPivotCost();
 	elements.applyPivot.textContent = liveUpdateEnabled() ? "Apply" : "Update";
@@ -904,10 +954,55 @@ function renderPivotPanel() {
 	}
 	const sourceRows = Number(state.exactCount ?? state.page?.approximateRows);
 	// A pivot over a large table states what Update reads, as other full reads ask.
-	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && sourceRows >= largeSourceRows) elements.pivotHint.textContent = `Large source: changes wait for Update, which reads ${state.search || state.filters?.length ? `the rows matching the filters, found among up to ${rowsInWords(sourceRows)}` : `about ${rowsInWords(sourceRows)}`} rows in Snowflake.`;
-	const many = manyValuesWarning(state.source, draft, { columns: state.availableColumns, filters: [...(draft.filters || []), ...(state.filters || [])], cells: leafCap(draft).toLocaleString("en-US") });
+	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && sourceRows >= largeSourceRows) elements.pivotHint.textContent = `Large source: changes wait for Update, which reads ${narrowed(draft) ? rowsReadInWords(draft) : `about ${rowsInWords(sourceRows)} rows`} in Snowflake.`;
+	const about = { columns: state.availableColumns, filters: [...(draft.filters || []), ...(state.filters || [])] };
+	const counted = manyValuesWarning(state.source, draft, { ...about, cells: leafCap(draft).toLocaleString("en-US") });
+	uncheckedNow = counted ? null : uncheckedField(state.source, draft, { ...about, rows: state.page?.rows || [], tableRows: sourceRows });
+	const many = counted || uncheckedWarning(uncheckedNow);
 	elements.pivotHint.classList?.toggle("warning", Boolean(many));
 	if (many) elements.pivotHint.textContent = many;
+	if (elements.pivotCountValues) {
+		elements.pivotCountValues.hidden = !uncheckedNow;
+		if (uncheckedNow) {
+			const { label } = uncheckedNow;
+			const busy = countingValues === uncheckedNow.column;
+			elements.pivotCountValues.textContent = busy ? "Counting…" : `Count ${label} values`;
+			elements.pivotCountValues.title = `Ask Snowflake how many different values ${label} has, reading that column of the whole table`;
+			setUnavailable(elements.pivotCountValues, busy ? "Counting in Snowflake" : "");
+		}
+	}
+}
+
+// The field that looks nearly unique, and the column being counted.
+let uncheckedNow = null;
+let countingValues = "";
+
+// countFieldValues asks how many different values that field has over the whole
+// table, once the person agrees to the read, as Column statistics does.
+async function countFieldValues() {
+	const field = uncheckedNow;
+	if (!field || countingValues) return;
+	const { source } = state;
+	const question = largeScanQuestion("Column statistics", { wholeTable: true });
+	if (question && !(await askLargeScan(question))) return;
+	if (state.source !== source) return;
+	countingValues = field.column;
+	if (state.pivotDraft) renderPivotPanel();
+	try {
+		const result = await api("/api/v1/column-statistics", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(statisticsDefinition({ source, calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets) }, { key: field.column })),
+			fallbackMessage: `Could not count the values of ${field.label}`,
+		});
+		noteDistinct(source, field.column, { distinct: result.distinct, rows: result.rows });
+		announce(`${field.label} has ${number.format(result.distinct)} different values`);
+	} catch (error) {
+		actions.showToast(error.message);
+	} finally {
+		countingValues = "";
+		if (state.pivotDraft && !elements.pivotPanel.hidden) renderPivotPanel();
+	}
 }
 
 // buildPivotMeasureControl is a value row: its name, a settings button and remove.
@@ -1316,7 +1411,7 @@ export async function loadPivot({ automatic = false } = {}) {
 		return cancelled;
 	}
 	if (readRows.has(sheet) && readRows.get(sheet) !== rowsKey && agreedLargeScan("Building a pivot")) {
-		actions.showToast("The rows changed (search or filters): updating the pivot over the whole table in Snowflake, as agreed for this tab");
+		actions.showToast(`The rows changed (search or filters): updating the pivot over ${rowsReadInWords()} in Snowflake, as agreed for this tab`);
 	}
 	readRows.set(sheet, rowsKey);
 	// The search and filters the pivot is built over are where the next change
@@ -1417,7 +1512,7 @@ async function applyPivot({ keepOpen = false } = {}) {
 	if (question && !(await askLargeScan(question))) return;
 	// Once agreed, the question is not asked again on this tab; saying so keeps
 	// every Update telling the person (and a screen reader) what it does.
-	if (!question && agreedLargeScan("Building a pivot")) actions.showToast("Updating the pivot over the whole table in Snowflake, as agreed for this tab");
+	if (!question && agreedLargeScan("Building a pivot")) actions.showToast(`Updating the pivot over ${rowsReadInWords(draft)} in Snowflake, as agreed for this tab`);
 	// The question is modal, so the draft is still the one agreed to, even if
 	// the panel was opened again (a fresh copy) meanwhile. Only a change of
 	// worksheet drops it.
@@ -1430,7 +1525,7 @@ async function applyPivot({ keepOpen = false } = {}) {
 	state.pivotDraft = shape.rowRule || !draft.rowRule ? draft : { ...draft, rowRule: null };
 	// Cancelled, the pivot that was showing comes back, as the rows of a
 	// cancelled query stay on screen.
-	const before = { pivot: structuredClone(state.pivot), result: state.pivotResult, collapsed: state.pivotCollapsed };
+	const before = { pivot: structuredClone(state.pivot), result: state.pivotResult, collapsed: state.pivotCollapsed, stale: state.pivotStale };
 	adoptPivot(shape);
 	actions.persistWorkbook();
 	if (!keepOpen) closePivotPanel();
@@ -1441,7 +1536,9 @@ async function applyPivot({ keepOpen = false } = {}) {
 		state.pivot = before.pivot;
 		state.pivotResult = before.result;
 		state.pivotCollapsed = before.collapsed;
-		state.pivotStatus = "";
+		// Out of date before Update, it still is.
+		state.pivotStale = before.stale;
+		state.pivotStatus = before.stale ? "outdated" : "";
 		actions.persistWorkbook();
 		actions.render();
 		// The changes are waiting again, as before Update.
@@ -1691,5 +1788,7 @@ export function registerPivotEvents() {
 	elements.exitPivot.addEventListener("click", clearPivot);
 	elements.pivotLargest?.addEventListener("click", keepLargestRows);
 	elements.pivotWholeOffer?.addEventListener("click", leaveOutPartialPeriods);
-	elements.pivotStaleButton?.addEventListener("click", () => loadPivot());
+	elements.pivotStaleButton?.addEventListener("click", updateFromBanner);
+	elements.pivotCountValues?.addEventListener("click", countFieldValues);
+	elements.pivotWider?.addEventListener("click", raiseCellLimit);
 }

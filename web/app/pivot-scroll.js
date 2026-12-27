@@ -41,7 +41,13 @@ export function pivotCutRule({ gutter, columns }, { scrollLeft, viewportWidth })
 
 const grid = () => elements.grid;
 
+// Where the grid was scrolled when the cut column's rule was last worked out:
+// a rebuild replaces the columns and puts the scroll back, which may report no
+// scroll of its own, so the rule is checked against this, not the last event.
+let cutAt = null;
+
 function showCut(drawn = drawnColumns()) {
+	cutAt = grid().scrollLeft;
 	showCutRule(pivotCutRule(drawn, { scrollLeft: grid().scrollLeft, viewportWidth: grid().clientWidth }));
 }
 
@@ -61,6 +67,23 @@ export function fitPivotEdges() {
 	showCut(drawn);
 }
 
+// pivotColumnShown is how much of a column is in view past the fixed labels,
+// from 0 to 1; a fixed label is always in view.
+export function pivotColumnShown(index) {
+	const { gutter, columns } = drawnColumns();
+	return columnShown({ gutter, columns }, index, { scrollLeft: grid().scrollLeft, viewportWidth: grid().clientWidth });
+}
+
+export function columnShown({ gutter, columns }, index, { scrollLeft, viewportWidth }) {
+	const column = columns[index];
+	if (!column) return 0;
+	if (column.pinned) return 1;
+	const frozen = gutter + columns.reduce((total, each) => total + (each.pinned ? each.width : 0), 0);
+	const left = frozen - scrollLeft + columns.slice(0, index).reduce((total, each) => total + (each.pinned ? 0 : each.width), 0);
+	const seen = Math.min(left + column.width, viewportWidth) - Math.max(left, frozen);
+	return Math.max(0, Math.min(1, seen / Math.max(1, column.width)));
+}
+
 // revealPivotColumn scrolls across until a column is wholly in view past the
 // fixed labels. The label column itself is always in view.
 export function revealPivotColumn(index) {
@@ -75,16 +98,15 @@ export function revealPivotColumn(index) {
 export function settlePivotScroll() {
 	const next = snappedScrollLeft(drawnColumns().columns, grid().scrollLeft, grid().scrollWidth - grid().clientWidth);
 	if (Math.abs(next - grid().scrollLeft) >= 1) grid().scrollLeft = next;
+	if (cutAt !== grid().scrollLeft) showCut();
 }
 
 // A sideways scroll by hand settles on a column's start too.
 let snapTimer = 0;
-let lastScrollLeft = 0;
 let frame = 0;
 
 function onScroll() {
-	if (!pivotShown() || grid().scrollLeft === lastScrollLeft) return;
-	lastScrollLeft = grid().scrollLeft;
+	if (!pivotShown() || grid().scrollLeft === cutAt) return;
 	frame ||= requestAnimationFrame(() => {
 		frame = 0;
 		if (pivotShown()) showCut();
@@ -95,14 +117,27 @@ function onScroll() {
 	}, 150);
 }
 
+// whenPivotRoomChanges is told once the pivot is fitted to a grid of another
+// size: a docked panel or the charts beside it opened or closed.
+let onRoomChanged = () => {};
+export function whenPivotRoomChanges(listener) {
+	onRoomChanged = listener;
+}
+
 export function registerPivotScroll() {
 	grid().addEventListener("scroll", onScroll, { passive: true });
 	if (typeof ResizeObserver !== "function") return;
 	// A docked panel opening or closing changes the room the pivot has.
 	let width = 0;
+	let height = 0;
 	new ResizeObserver(() => {
-		if (grid().clientWidth === width) return;
+		if (grid().clientWidth === width && grid().clientHeight === height) return;
+		const wider = grid().clientWidth !== width;
 		width = grid().clientWidth;
-		requestAnimationFrame(fitPivotEdges);
+		height = grid().clientHeight;
+		requestAnimationFrame(() => {
+			if (wider) fitPivotEdges();
+			if (pivotShown()) onRoomChanged();
+		});
 	}).observe(grid());
 }

@@ -802,6 +802,19 @@ func TestEveryCountAgreesWithTheRowCount(t *testing.T) {
 	}
 }
 
+func TestGroupsByOrderIDCountEveryMatchingRow(t *testing.T) {
+	spec := model.AggregateSpec{Source: demoSource, Dimensions: []string{"order_id"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 10}
+	result, err := Provider{}.Aggregate(context.Background(), spec)
+	if err != nil || !result.Truncated || result.Groups == nil || *result.Groups != RowCount || len(result.Rows) != 10 {
+		t.Fatalf("groups = %+v (%v), want every row's own order (%d)", result.Groups, err, RowCount)
+	}
+	spec.Filters = regionFilter("West")
+	west, _, _, _ := tally(func(row map[string]any) bool { return row["region"] == "West" }, "net_sales")
+	if result, err = (Provider{}).Aggregate(context.Background(), spec); err != nil || result.Groups == nil || *result.Groups != west {
+		t.Fatalf("filtered groups = %+v (%v), want %d", result.Groups, err, west)
+	}
+}
+
 func TestADistinctCountAndAMedianAgreeWithTheRows(t *testing.T) {
 	provider := Provider{}
 	measures := []model.AggregateMeasure{{Function: "distinct", Column: "region"}, {Function: "distinct", Column: "order_id"}, {Function: "median", Column: "transactions"}}

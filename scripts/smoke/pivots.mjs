@@ -657,7 +657,7 @@ export async function run(page, baseUrl) {
 		await page.eval("document.querySelector('#pivotRows .pivot-top').click(); true");
 		await page.until("!$('pivotBannerText').textContent.includes('Top 10') && document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label').length > 10", "all rows again");
 		await page.eval("$('pivotLeafLimit').value = '2000'; fire($('pivotLeafLimit'), 'change'); true");
-		await page.until("$('pivotHint').textContent.includes('at most 2000 pivot cells')", "the hint to state the raised limit");
+		await page.until("$('pivotHint').textContent.includes('at most 2,000 pivot cells')", "the hint to state the raised limit");
 		await page.eval("$('exitPivotButton').click(); localStorage.setItem('gridline:pivot-live', 'off'); true");
 	});
 
@@ -1163,6 +1163,60 @@ export async function run(page, baseUrl) {
 		await page.press("Home", { ctrl: true });
 		const place = JSON.parse(await page.eval("(() => { const cell = document.querySelector('#gridBody td.active-cell'); const heading = document.querySelector('#gridHead tr:not(.pivot-band) th:nth-child(2)'); return JSON.stringify([Math.round(cell.getBoundingClientRect().top - heading.getBoundingClientRect().bottom), cell.parentElement.children[0].textContent, cell.parentElement.getAttribute('aria-rowindex')]); })()"));
 		assert(Math.abs(place[0]) <= 1 && place[1] === "2" && place[2] === "2", `the first row is right under the headings, numbered 2: ${place.join(", ")}`);
+		// scale (round 29): a rebuild left the totals cut to "$3,93…", the panel or
+		// a rebuild could hide the active cell, and a new order was followed down.
+		const settled = "import('/app/state.js').then(async ({ state }) => { await wait(400); return !state.pivotController && Boolean(state.pivotResult) && document.querySelectorAll('#gridBody td.pivot-value').length > 0; })";
+		const where = async () => JSON.parse(await page.eval(`(() => { const grid = $('gridWrap'); const view = grid.getBoundingClientRect(); const cell = document.querySelector('#gridBody td.active-cell'); const box = cell?.getBoundingClientRect(); return JSON.stringify({ ref: $('cellReference').value, label: cell?.parentElement.querySelector('.pivot-label')?.textContent || '', top: grid.scrollTop, left: grid.scrollLeft, seen: Boolean(box) && box.top >= $('gridHead').getBoundingClientRect().bottom - 1 && box.bottom <= view.top + grid.clientHeight + 1 && box.left >= view.left && box.right <= view.left + grid.clientWidth + 1 }); })()`));
+		const rebuild = async (change) => {
+			await page.eval(`(async () => { const { state } = await import('/app/state.js'); const { actions } = await import('/app/actions.js'); state.pivot = { ...state.pivot, ...(${change}) }; await actions.loadPivot(); return true; })()`);
+			await page.until(settled, "the pivot built again", 30000);
+		};
+		// The value cut by the right edge is drawn in the part that shows.
+		const cut = "(() => { const grid = $('gridWrap'); const edge = grid.getBoundingClientRect().left + grid.clientWidth; const cell = [...document.querySelector('#gridBody td.active-cell').parentElement.querySelectorAll('td.pivot-value')].find((each) => { const box = each.getBoundingClientRect(); return box.left < edge - 1 && box.right > edge + 1; }); return JSON.stringify(cell ? [Math.round(cell.getBoundingClientRect().right - edge), Math.round(parseFloat(getComputedStyle(cell).paddingRight))] : null); })()";
+		await page.eval(`(async () => { const grid = $('gridWrap'); grid.scrollLeft = 200; await wait(200); const edge = grid.getBoundingClientRect().left + grid.clientWidth; const cell = [...document.querySelectorAll('#gridBody tr:nth-child(3) td.pivot-value')].find((each) => each.getBoundingClientRect().right > edge + 1); grid.scrollLeft += Math.round(cell.getBoundingClientRect().right - edge) - 30; await wait(200); return true; })()`);
+		for (const when of ["scrolled there", "built again"]) {
+			const [hidden, padding] = JSON.parse(await page.eval(cut)) || [];
+			assert(hidden > 0 && padding >= hidden, `${when}, the half-seen value is drawn clear of the edge: ${hidden} px hidden, ${padding} px of room`);
+			if (when === "scrolled there") await rebuild("{}");
+		}
+		// The active cell is followed while the order stays, and a new order opens on its first row.
+		await page.eval("$('gridWrap').scrollLeft = 0; $('gridWrap').scrollTop = 1500; true");
+		await page.until(`${blank} === 0`, "rows drawn further down");
+		await page.eval("(() => { const cell = document.querySelectorAll('#gridBody tr:not(.virtual-spacer)')[20].querySelectorAll('td.pivot-value')[1]; for (const type of ['mousedown', 'mouseup', 'click']) cell.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0 })); })(); true");
+		const picked = await where();
+		await rebuild("{ measures: state.pivot.measures.slice(0, 1) }");
+		const followed = await where();
+		assert(followed.seen && followed.label === picked.label && followed.top > 1000, `another value keeps the active cell, in view: ${JSON.stringify([picked, followed])}`);
+		await rebuild("{ rowRule: { measureIndex: 0, direction: 'asc', limit: 0, operator: '', value: 0 } }");
+		const ranked = await where();
+		assert(ranked.seen && ranked.top === 0 && ranked.ref === followed.ref.replace(/\d+$/, "2"), `a new order opens on its first row, in the same column: ${JSON.stringify([followed, ranked])}`);
+		// The panel opening over the active cell's room moves the view with it, and not one left behind.
+		await page.eval("$('pivotPanel').hidden || $('closePivotButton').click(); $('gridWrap').focus(); true");
+		await page.press("End");
+		await page.eval("wait(400)");
+		await page.eval("$('pivotButton').click(); true");
+		await page.eval("wait(600)");
+		assert((await where()).seen, `the active cell stays in view beside the panel: ${JSON.stringify(await where())}`);
+		await page.eval("$('closePivotButton').click(); wait(600)");
+		await page.eval("$('gridWrap').scrollTop = 3000; wait(300)");
+		await page.eval("$('pivotButton').click(); true");
+		await page.eval("wait(600)");
+		assert((await where()).top === 3000, `a view scrolled away from the active cell stays where it is: ${JSON.stringify(await where())}`);
+		// Other fields open at the top left.
+		await rebuild("{ rows: ['region', 'status'], rowRule: null }");
+		const reshaped = await where();
+		assert(reshaped.seen && reshaped.top === 0 && reshaped.left === 0, `a pivot of other fields opens at its top left: ${JSON.stringify(reshaped)}`);
+		// Update in the banner applies what waits in the panel, open or closed.
+		const rows = "import('/app/state.js').then(({ state }) => state.pivot.rows.concat(state.pivot.columns).join())";
+		const stale = "import('/app/state.js').then(async ({ state }) => { const { actions } = await import('/app/actions.js'); state.pivotStale = true; actions.render(); $('pivotStaleButton').click(); return true; })";
+		await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); if (!$('discardPivotButton').hidden) $('discardPivotButton').click(); await wait(100); ${pivotUi.field("Status", "Row")}; await wait(50); return true; })()`);
+		await page.eval(stale);
+		await page.until(`${rows}.then((text) => text === 'region,business_date@month')`, "the panel's change applied by the banner's Update");
+		await page.until(settled, "the pivot by region", 30000);
+		await page.eval(`(async () => { ${pivotUi.field("Status", "Row")}; await wait(50); $('closePivotButton').click(); await wait(200); return true; })()`);
+		await page.eval(stale);
+		await page.until(`${rows}.then((text) => text === 'region,status,business_date@month')`, "and with the panel closed");
+		await page.until(settled, "the pivot by region and status", 30000);
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});

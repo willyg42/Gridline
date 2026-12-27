@@ -419,11 +419,12 @@
 		  <div class="pivot-panel-options">
 			<button class="button ghost" id="clearPivotButton" type="button">Clear pivot</button>
 			<label class="pivot-live" title="Re-run the pivot a moment after each change"><input type="checkbox" id="pivotLive"> Update automatically</label>
-			<label class="pivot-live" title="How many cells Snowflake returns; totals are always exact">Cell limit <select id="pivotLeafLimit"><option value="500">500</option><option value="1000">1,000</option><option value="2000">2,000</option><option value="5000">5,000</option></select></label>
+			<label class="pivot-live" title="How many cells Snowflake returns; totals are always exact">Cell limit <select id="pivotLeafLimit"><option value="500">500</option><option value="1000">1,000</option><option value="2000">2,000</option><option value="5000">5,000</option><option value="10000">10,000</option><option value="25000">25,000</option><option value="100000">100,000</option></select></label>
 			<span class="pivot-cost" id="pivotCost"></span>
 		  </div>
 		  <div class="pivot-panel-actions">
 			<span id="pivotHint">Choose row, column, and value fields.</span>
+			<button class="button ghost" id="pivotCountValues" type="button" hidden>Count them</button>
 			<button class="button" id="discardPivotButton" type="button" hidden title="Go back to the pivot as it is shown">Discard changes</button>
 			<button class="button primary" id="applyPivotButton" type="button">Apply</button>
 		  </div>
@@ -432,6 +433,7 @@
 		<div class="pivot-banner" id="pivotBanner" hidden>
 		  <span id="pivotBannerText"></span>
 		  <button type="button" id="pivotStaleButton" hidden title="Build the pivot again over the rows as they are now">Update</button>
+		  <button type="button" id="pivotWiderButton" hidden></button>
 		  <button type="button" id="pivotLargestButton" hidden>Show the 100 largest</button>
 		  <div id="pivotPeriodOffers" hidden></div>
 		  <button type="button" id="pivotWholeOfferButton" hidden title="Show only the weeks, months, quarters or years the data covers in full, so no change is worked out from a partial one">Leave out partial periods</button>
