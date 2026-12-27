@@ -47,14 +47,27 @@ export function lastCopiedPayload(text) {
 	return lastCopy.text && plainLines(text) === plainLines(lastCopy.text) ? lastCopy.payload : "";
 }
 
-export function selectionClipboardPayload() {
+// copiedFormat is the format a copied cell carries: its own and its column's,
+// and, for a table's money or percentage column, that number format, so the
+// cells pasted into a blank sheet still read $1,200.00 or 12.0%.
+function copiedFormat(row, column) {
+	const format = formatForCell(row, column);
+	const shown = state.page.columns[column];
+	if (format?.numberFormat || !["currency", "percent"].includes(shown?.type) || shown?.format === "plain") return format;
+	return { ...format, numberFormat: shown.type };
+}
+
+// selectionClipboardPayload is the copied block as Gridline reads it back on
+// paste; with headers, its first row is the columns' names, as plain values.
+export function selectionClipboardPayload({ withHeaders = false } = {}) {
 	const bounds = selectionBounds();
 	const matrix = [];
+	if (withHeaders) matrix.push(state.page.columns.slice(bounds.startColumn, bounds.endColumn + 1).map((column) => ({ value: column.label || column.key })));
 	for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
 		const values = [];
 		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
 			const overlay = overlayForCell(row, column);
-			const format = formatForCell(row, column);
+			const format = copiedFormat(row, column);
 			const value = getCellValue(row, column);
 			// A formula keeps what it shows too, for pasting values only.
 			const cell = overlay?.kind === "formula" ? { formula: overlay.value.expression, value } : { value };
@@ -62,7 +75,8 @@ export function selectionClipboardPayload() {
 		}
 		matrix.push(values);
 	}
-	return { version: 1, startGlobalRow: actions.globalRowNumber(bounds.startRow), startColumn: bounds.startColumn, matrix };
+	// A formula's rows are counted from the first copied row, the names' row included.
+	return { version: 1, startGlobalRow: actions.globalRowNumber(bounds.startRow) - (withHeaders ? 1 : 0), startColumn: bounds.startColumn, matrix };
 }
 
 // readPayload is the copied block from Gridline's own clipboard data, or null

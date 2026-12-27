@@ -394,7 +394,10 @@ test("copy with headers leads the plain text with the columns' names", () => {
 	events.onGridCopyWithHeaders(event);
 	assert.equal(event.prevented, 1);
 	assert.equal(event.stored["text/plain"], "B\tC\r\n0\t0\r\n0\t0", "numbers stay plain numbers");
-	assert.equal(event.stored[gridRangeClipboardType], undefined, "pasted back here, the names are values");
+	const payload = JSON.parse(event.stored[gridRangeClipboardType]);
+	assert.deepEqual(payload.matrix[0], [{ value: "B" }, { value: "C" }], "pasted back here, the names are the first row, as values");
+	assert.equal(payload.matrix.length, 3);
+	assert.equal(payload.startGlobalRow, 0, "formulas move by the rows below the names");
 	assert.deepEqual(toasts, ["4 cells copied with headers"]);
 });
 

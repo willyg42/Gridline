@@ -75,6 +75,8 @@ func TestDemoCalculatedColumnsGiveTheWarehouseAnswers(t *testing.T) {
 		{`="W" & TEXT(ISOWEEKNUM([Business date]), "00")`, "W44"},
 		{`=TEXT([Business date], "mmm yyyy")`, "Oct 2026"},
 		{`=TEXT(DATE(2026, 10, 25), "dd") & " " & TEXT(DATE(2026, 10, 25), "ddd") & " " & TEXT(DATE(2026, 10, 25), "yy")`, "25 Sun 26"},
+		{`=TEXT(DATE(2026, 10, 26), "dddd") & ", " & TEXT(DATE(2026, 10, 26), "mmmm")`, "Monday, October"},
+		{`="Q" & QUARTER(DATE(2026, 10, 26)) & " " & "Q" & ROUNDUP(MONTH(DATE(2026, 5, 1)) / 3, 0)`, "Q4 Q2"},
 		{`=TEXTJOIN(", ", TRUE, [Region], "", [Status])`, "Central, On plan"},
 		{`=SWITCH([Region], "West", 1, "Central", 2, 0)`, 2.0},
 		{`=CHOOSE(2, "a", "b")`, "b"},
@@ -237,6 +239,21 @@ func TestADemoPageSortsACalculatedNumberAsANumber(t *testing.T) {
 		if page.Rows[index-1]["__calculated__ticket"].(float64) < page.Rows[index]["__calculated__ticket"].(float64) {
 			t.Fatalf("row %d (%v) sorts above a larger ticket (%v)", index-1, page.Rows[index-1]["__calculated__ticket"], page.Rows[index]["__calculated__ticket"])
 		}
+	}
+}
+
+func TestADemoCalculatedColumnLooksUpOnTwoJoinedColumns(t *testing.T) {
+	// Row 0 is Central.
+	table, err := tableFor([]model.CalculatedColumnSpec{{
+		Key: "__calculated__t", Name: "Target", Type: "currency",
+		Expression: `=XLOOKUP(UPPER([Region])&"|"&"x", Targets!A2:A3&"|"&Targets!B2:B3, Targets!C2:C3)`,
+		Ranges:     map[string][]any{"targets!A2:A3": {"Central", "Central"}, "targets!B2:B3": {"y", "x"}, "targets!C2:C3": {1.0, 2.0}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := table.row(0)["__calculated__t"]; got != 2.0 {
+		t.Fatalf("Central|x = %#v, want 2", got)
 	}
 }
 

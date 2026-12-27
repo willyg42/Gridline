@@ -361,7 +361,9 @@ selection.
   of the columns' names.
 - Paste tabular data with Ctrl/Cmd+V. A paste of several cells shows a preview
   and is checked before anything changes. Cells copied in Gridline bring their
-  formulas, with references moved, and their formats.
+  formulas, with references moved, and their formats: a table's money and
+  percentage columns stay money and percentages on a blank sheet. Pasted here,
+  cells copied with headers bring the names as their first row.
 - **Paste Special** (Ctrl/Cmd+Alt+V, or **Paste special…** in the right-click
   menu) chooses what to paste: **All**, **Values** (what the cells show,
   without formulas or formats), **Formulas** (keeping the formats already
@@ -697,9 +699,12 @@ which respects case and counts from 1; and `TEXT(value, format)`. `TEXT` accepts
 before the point, as in `00` or `000`, write at least that many digits, so
 `TEXT(5, "00")` is `05`) and the date
 formats `yyyy-mm-dd`, `dd/mm/yyyy`, `mm/dd/yyyy`, `dd-mmm-yyyy`, `mmm yyyy`,
-`mmmm yyyy`, `yyyy-mm`, `yyyy`, `yy`, `mmm`, `mmmm`, `dd` (the day, `05`) and
-`ddd` (the weekday, `Mon`); any other format is refused rather than guessed,
-and the line under a calculated column's formula says so as you type. When `DATEDIF` has an end before the start, or `FIND` does not
+`mmmm yyyy`, `yyyy-mm`, `yyyy`, `yy`, `mmm`, `mmmm` (the month, `January`),
+`dd` (the day, `05`), `ddd` (the weekday, `Mon`) and `dddd` (`Monday`); any
+other format is refused rather than guessed, and the line under a calculated
+column's formula says so as you type. As in a spreadsheet, `TEXT` has no
+quarter format: write `="Q" & QUARTER([Business date]) & " " & YEAR([Business date])`
+for `Q4 2026`. When `DATEDIF` has an end before the start, or `FIND` does not
 find the text, a cell formula shows an error and a calculated column is blank.
 
 Cells and calculated columns also have `MID(text, start, count)`; `PROPER(text)`,
@@ -1287,7 +1292,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   a row not on the sheet gets (blank if left out). Each range can have up to
   1,000 cells. The sheet's values are sent with the query, so after changing
   the sheet the table is read again when you go back to it. Pivots and charts
-  can use the column like any other.
+  can use the column like any other. It takes the format of the cells it
+  returns, so a lookup of a money column is money.
+- To match on two columns, such as Region and Month, join them with `&` on
+  both sides: `=XLOOKUP([Region] & "|" & TEXT([Business date], "yyyy-mm"),
+  Targets!A:A & "|" & Targets!B:B, Targets!C:C, 0)`, where column B holds
+  months written as `2026-10`. The joined ranges must be the same size.
 - Workbook files end in `.gridline`. They hold definitions only, never query
   results or credentials. Drop one on the window to open it; on Windows,
   double-click it.

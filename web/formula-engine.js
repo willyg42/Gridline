@@ -184,14 +184,15 @@ function formatISODate(year, month, day) {
 	const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 	// The date formats TEXT accepts, and its number formats.
-	const weekdayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+	const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 	const textDateFormats = {
 		"yyyy-mm-dd": (d) => `${d.year}-${pad2(d.month)}-${pad2(d.day)}`, "dd/mm/yyyy": (d) => `${pad2(d.day)}/${pad2(d.month)}/${d.year}`,
 		"mm/dd/yyyy": (d) => `${pad2(d.month)}/${pad2(d.day)}/${d.year}`, "dd-mmm-yyyy": (d) => `${pad2(d.day)}-${monthNames[d.month - 1].slice(0, 3)}-${d.year}`,
 		"mmm yyyy": (d) => `${monthNames[d.month - 1].slice(0, 3)} ${d.year}`, "mmmm yyyy": (d) => `${monthNames[d.month - 1]} ${d.year}`,
 		"yyyy-mm": (d) => `${d.year}-${pad2(d.month)}`, "yyyy": (d) => String(d.year), "mmm": (d) => monthNames[d.month - 1].slice(0, 3), "mmmm": (d) => monthNames[d.month - 1],
-		// The day (05), its weekday (Mon) and a two-digit year (26).
-		"dd": (d) => pad2(d.day), "ddd": (d) => weekdayNames[new Date(Date.UTC(d.year, d.month - 1, d.day)).getUTCDay()], "yy": (d) => pad2(d.year % 100),
+		// The day (05), its weekday (Mon or Monday) and a two-digit year (26).
+		"dd": (d) => pad2(d.day), "ddd": (d) => weekdayNames[new Date(Date.UTC(d.year, d.month - 1, d.day)).getUTCDay()].slice(0, 3),
+		"dddd": (d) => weekdayNames[new Date(Date.UTC(d.year, d.month - 1, d.day)).getUTCDay()], "yy": (d) => pad2(d.year % 100),
 	};
 	const textNumberFormat = /^(#,##)?(0{1,10})(?:\.(0{1,6}))?(%)?$/;
 
@@ -1100,6 +1101,32 @@ function formatISODate(year, month, day) {
 				if (value === "#REF!" || value === "#N/A") throw new Error(value);
 				return value;
 			};
+			// rangeOperand reads a range written after & in a lookup, or null.
+			const rangeOperand = () => {
+				if (current()?.type === "sheetrange") {
+					const token = consume("sheetrange");
+					if (!resolvers.sheetRange) throw new Error("#REF!");
+					return resolvers.sheetRange(token.sheet, token.start, token.end);
+				}
+				if (current()?.type === "cell" && tokens[position + 1]?.type === "punctuation" && tokens[position + 1].value === ":" && tokens[position + 2]?.type === "cell") {
+					const start = consume("cell").value; consume("punctuation", ":"); const end = consume("cell").value;
+					return resolvers.range(start, end);
+				}
+				return null;
+			};
+			const joinedRanges = (first) => {
+				let values = first;
+				while (at("&")) {
+					consume("operator", "&");
+					const range = rangeOperand();
+					const next = Array.isArray(range) ? range : parseAdd();
+					if (Array.isArray(next) && next.length !== values.length) throw new Error("#VALUE!");
+					const text = (value) => String(value ?? "");
+					values = values.map((value, index) => text(value) + text(Array.isArray(next) ? next[index] : next));
+				}
+				values.width = 1;
+				return values;
+			};
 			const parseFunction = () => {
 				const typedName = consume("identifier").value.toUpperCase();
 				const name = functionAliases[typedName] || typedName;
@@ -1152,6 +1179,10 @@ function formatISODate(year, month, day) {
 							args.push(values);
 						} else if (name === "IFERROR" || name === "ISNUMBER") args.push(parseGuarded());
 						else args.push(parseExpression());
+						// Ranges joined with & in a lookup, such as
+						// Targets!A2:A9&"|"&Targets!B2:B9, are joined cell by cell,
+						// so it can match on two columns at once.
+						if (lookupFunctions.includes(name) && Array.isArray(args.at(-1)) && at("&")) args.push(joinedRanges(args.pop()));
 						if (!at(",")) break;
 						consume("punctuation", ",");
 					}
