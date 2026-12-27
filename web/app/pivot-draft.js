@@ -885,8 +885,29 @@ function cutText(pivot, result, formatNumber, missing = []) {
 		: pivot?.labelSort || (rule?.direction && !keepsRows(rule) && result.rowTotals?.truncated) ? "; the sort orders only the rows read" : "";
 	const ranks = (pivot?.measures || []).some((measure) => measure.showAs?.startsWith("rank")) ? ", and ranks count only these" : "";
 	const of = cellsInAll(pivot, result);
-	return ` · cell limit reached: only the first ${formatNumber(cap)}${of ? ` of ${of.upTo ? "up to " : ""}${formatNumber(of.count)}` : ""} cells were read, the rest show … (${widen})${missingText(missing, formatNumber)}${sorted}${ranks}`;
+	const rows = rowsLeftOut(pivot, result);
+	// Rows on an axis alone are left out whole: there is no cell to show … in.
+	const unread = pivot?.columns?.length || !rows ? `, ${rows ? "others in these rows" : "the rest"} show …` : "";
+	return ` · cell limit reached: ${rows ? `${missingRowsText(rows, formatNumber)}; ` : ""}only the first ${formatNumber(cap)}${of ? ` of ${of.upTo ? "up to " : ""}${formatNumber(of.count)}` : ""} cells were read${unread} (${widen})${missingText(missing, formatNumber)}${sorted}${ranks}`;
 }
+
+// rowsLeftOut is the rows a pivot cut short does not list at all, as
+// { shown, all, left }: `all` and `left` are null when the warehouse did not
+// count them. Null when every row is listed. The rows are listed from their
+// totals, which stop at the cell limit too. Under a value filter the
+// count is of the rows before it, so it is not given; a Top N lists its rows.
+export function rowsLeftOut(pivot, result) {
+	const totals = result?.rowTotals;
+	if (!result?.leaf?.truncated || !totals?.truncated || !pivot?.rows?.length || !totals.rows?.length || pivot.rowRule?.limit > 0) return null;
+	const shown = totals.rows.length;
+	const counted = Number(totals.groups);
+	const all = !keepsRows(pivot.rowRule) && counted > shown ? counted : null;
+	return { shown, all, left: all && all - shown };
+}
+
+const missingRowsText = ({ shown, all, left }, formatNumber) => (all
+	? `${formatNumber(left)} of ${formatNumber(all)} rows are missing, though the grand total counts them`
+	: `only ${formatNumber(shown)} rows are listed and more are missing, though the grand total counts them`);
 
 // cellsInAll is how many cells the whole pivot has: as the warehouse counted
 // them, or else from its totals, exactly with fields on one axis only and at

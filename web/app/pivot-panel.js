@@ -18,7 +18,8 @@ import { rowsInWords, valuesRead } from "./scan-rules.js";
 import { blendPivot, comparedSource, otherTableColumns, otherTableName } from "./pivot-blend.js";
 import { matchFields, requestRowRule } from "./pivot-blend-model.js";
 import { agreedLargeScan, askLargeScan, largeScanQuestion } from "./scan-guard.js";
-import { noteWait, pivotTiming } from "./pivot-timing.js";
+import { noteWait, pivotReadAge, pivotTiming } from "./pivot-timing.js";
+import { heldPivot, holdPivot, keepResult, keptResult, noteRestored, pivotSnapshot, putBackHeld, recordPivotStep } from "./pivot-steps.js";
 import { applyQueryDefinition, definitionOf, rememberLoadedQuery, stopFollowingIfChanged } from "./query-history.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { renderPivotCost } from "./freshness.js";
@@ -435,6 +436,10 @@ function syncFlatRows(draft) {
 // so a pivot in force changes at once, without another query.
 function setLayoutOption(field, value) {
 	if (!state.pivotDraft) return;
+	const previous = pivotSnapshot();
+	// The numbers are the same, so undoing it reads nothing.
+	keepResult();
+	if (pivotActive()) state.pivot = { ...state.pivot };
 	for (const pivot of [state.pivotDraft, ...(pivotActive() ? [state.pivot] : [])]) {
 		if (value === undefined) delete pivot[field];
 		else pivot[field] = value;
@@ -442,6 +447,7 @@ function setLayoutOption(field, value) {
 	setUnavailable(elements.pivotSubtotalsAt, elements.pivotSubtotals.checked ? "" : "Turn on Subtotals first");
 	syncFlatRows(state.pivotDraft);
 	if (!pivotActive()) return;
+	recordPivotStep("Pivot layout", previous);
 	actions.persistWorkbook();
 	if (state.pivotResult) actions.render();
 }
@@ -645,7 +651,8 @@ function waitingDraft() {
 function updateFromBanner() {
 	const open = !elements.pivotPanel.hidden;
 	const draft = waitingDraft();
-	if (!draft && !(open && filterFormFilled())) return loadPivot();
+	// Asked for again as it is, it is read again; over changed rows it is an update.
+	if (!draft && !(open && filterFormFilled())) return loadPivot({ fresh: !state.pivotStale });
 	const problem = draft ? draftProblem(draft) : "";
 	if (problem) actions.showToast(problem);
 	if (open) return updateFromPanel();
@@ -1368,7 +1375,6 @@ export function pivotRequest() {
 	};
 }
 
-
 // distinctAggregates is each different summary the values need, once. A value
 // shown twice, such as Sum of Net sales and the same sum as a % difference,
 // reads one result column; how each copy is named, formatted and shown is
@@ -1383,11 +1389,13 @@ export function distinctAggregates(measures) {
 	});
 }
 
-function fetchPivot(request, signal) {
+// `fresh` reads again though the server holds an answer from the last few
+// minutes: a refresh asks for that, an update does not.
+function fetchPivot(request, signal, fresh = false) {
 	return api("/api/v1/pivot", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(request),
+		body: JSON.stringify(fresh ? { ...request, fresh } : request),
 		signal,
 		fallbackMessage: "Pivot table failed",
 	});
@@ -1405,19 +1413,20 @@ const maximumWholeRanges = 50;
 // periods. result.wholePeriods says what it covers, for the banner. It returns
 // the result and the request that built it, so a compared table is matched on
 // the same periods.
-async function pivotLeavingOutPartials(request, signal) {
-	if (!state.pivot.wholePeriods) return { result: await fetchPivot(request, signal), request };
+async function pivotLeavingOutPartials(request, signal, fresh) {
+	if (!state.pivot.wholePeriods) return { result: await fetchPivot(request, signal, fresh), request };
 	const fields = [...(request.rows || []), ...(request.columns || [])];
 	const latest = cleanLatestPeriods(state.pivot.latestPeriods);
 	const key = JSON.stringify({ source: request.source, search: request.search, searchColumns: request.searchColumns, filters: request.filters, pivotFilters: request.pivotFilters, calculatedColumns: request.calculatedColumns, fields, latest });
 	const narrowed = (whole) => ({ ...request, pivotFilters: [...(request.pivotFilters || []), ...whole.filters] });
 	const build = async (whole) => {
 		const narrowedRequest = narrowed(whole);
-		return { result: { ...(await fetchPivot(narrowedRequest, signal)), wholePeriods: whole }, request: narrowedRequest };
+		return { result: { ...(await fetchPivot(narrowedRequest, signal, fresh)), wholePeriods: whole }, request: narrowedRequest };
 	};
-	const known = wholeRanges.get(key);
+	// Read again, the data may end on a later day.
+	const known = fresh ? null : wholeRanges.get(key);
 	if (known) return build(known);
-	const first = await fetchPivot(request, signal);
+	const first = await fetchPivot(request, signal, fresh);
 	// The dates the whole data covers stay with it, so the header's "Latest
 	// data" is where the data ends, not where the last whole period does.
 	const whole = { ...latestPeriodFilters(fields, first.grandTotal?.spans, latest), dataSpans: first.grandTotal?.spans || [] };
@@ -1439,7 +1448,8 @@ const rowsKeyOf = (request) => JSON.stringify({ search: request.search || "", se
 // `automatic` is a build nobody asked for here: a page read again, or a sheet
 // shown again. With automatic updates off (a large table), a change to the rows
 // it reads waits for Update, as a pivot in other spreadsheets waits for Refresh.
-export async function loadPivot({ automatic = false } = {}) {
+// `fresh` is a refresh: the pivot is read again, not answered from the cache.
+export async function loadPivot({ automatic = false, fresh = false } = {}) {
 	let cancelled = false;
 	if (!pivotActive() || !state.source) {
 		state.pivotResult = null;
@@ -1464,6 +1474,8 @@ export async function loadPivot({ automatic = false } = {}) {
 		actions.showToast(`The rows changed (search or filters): updating the pivot over ${rowsReadInWords()} in Snowflake, as agreed for this tab`);
 	}
 	readRows.set(sheet, rowsKey);
+	// A pivot kept from before a change of the rows is no longer what Cancel goes back to.
+	if (!heldPivot()) state.pivotHeld = null;
 	// The search and filters the pivot is built over are where the next change
 	// to them starts from: a pivot sheet that never read rows has no other, and
 	// without one, clearing its filters would not give it its own (it would
@@ -1486,13 +1498,13 @@ export async function loadPivot({ automatic = false } = {}) {
 	try {
 		const askedAt = performance.now();
 		const asked = pivotRequest();
-		const own = await pivotLeavingOutPartials(asked, controller.signal);
+		const own = await pivotLeavingOutPartials(asked, controller.signal, fresh);
 		// The same days last year as a partial latest period, when a value asks.
 		const sameDays = sameDaysRequest(own.request, state.pivot, own.result.grandTotal?.spans);
-		if (sameDays) own.result = { ...own.result, sameDays: { ...sameDays, request: undefined, result: sameDays.request && await fetchPivot(sameDays.request, controller.signal) } };
+		if (sameDays) own.result = { ...own.result, sameDays: { ...sameDays, request: undefined, result: sameDays.request && await fetchPivot(sameDays.request, controller.signal, fresh) } };
 		// Values from a table the pivot is compared with join its cells by field
 		// values, over the same periods.
-		const blended = await blendPivot(own.result, own.request, controller.signal);
+		const blended = await blendPivot(own.result, own.request, controller.signal, fresh);
 		// A Top N or value filter on a value as it is shown (a % difference from
 		// the target) keeps its rows here, once the other table's values are in.
 		const result = rankedHere(state.pivot, own.request.rowRule) ? keepShownRows(blended, state.pivot) : blended;
@@ -1503,15 +1515,15 @@ export async function loadPivot({ automatic = false } = {}) {
 		result.filtered = Boolean(asked.search || asked.filters?.length || asked.pivotFilters?.length);
 		// And those conditions, for what the dates cover.
 		result.conditions = [...(asked.filters || []), ...(asked.pivotFilters || [])];
+		result.rowsKey = rowsKey;
+		// When its figures were read: a while ago for an answer the server held.
+		const age = pivotReadAge(result);
+		result.readAt = new Date(Date.now() - age).toISOString();
+		result.readBefore = age > 0 ? (pivotTiming(result).ms === null ? "all" : "some") : "";
 		state.pivotResult = result;
 		state.pivotStale = false;
-		// A pivot that queried Snowflake is a read of the table: the refresh
-		// time, data freshness and query ID say so, not "Not queried yet".
-		const table = activeConnectedTable();
-		if (table && (pivotTiming(result).ms !== null || !table.lastRefreshedAt)) {
-			table.lastRefreshedAt = new Date().toISOString();
-			if (result.leaf?.queryId) table.lastQueryId = result.leaf.queryId;
-		}
+		state.pivotHeld = null;
+		notePivotRead();
 		actions.render();
 		// Read once laid out, so the time covers the drawing too.
 		void elements.grid?.offsetHeight;
@@ -1531,7 +1543,15 @@ export async function loadPivot({ automatic = false } = {}) {
 		if (error.name === "AbortError" && stoppedByPerson) {
 			recordFailure("pivot", "", { cancelled: true });
 			cancelled = true;
-		}
+			// The pivot that was showing comes back, as the rows of a cancelled
+			// query stay on screen, and the change is waiting again.
+			if (state.pivotController === controller && putBackHeld()) {
+				notePivotRead();
+				actions.persistWorkbook();
+				actions.render();
+				refreshPivotPanel();
+			}
+		} else if (state.pivotController === controller) state.pivotHeld = null;
 		if (error.name !== "AbortError") {
 			actions.showToast(error.message);
 			if (epoch === state.requestEpoch) recordFailure("pivot", error.message);
@@ -1573,32 +1593,15 @@ async function applyPivot({ keepOpen = false } = {}) {
 	// A sort the new ranking replaced goes from the draft too.
 	for (const key of ["labelSort", "columnSort"]) if (!(key in shape)) delete draft[key];
 	state.pivotDraft = shape.rowRule || !draft.rowRule ? draft : { ...draft, rowRule: null };
-	// Cancelled, the pivot that was showing comes back, as the rows of a
-	// cancelled query stay on screen.
-	const before = { pivot: structuredClone(state.pivot), result: state.pivotResult, collapsed: state.pivotCollapsed, stale: state.pivotStale };
+	const before = pivotSnapshot();
+	holdPivot();
 	adoptPivot(shape);
+	recordPivotStep("Pivot update", before);
 	actions.persistWorkbook();
 	if (!keepOpen) closePivotPanel();
 	// The panel, open beside the pivot, no longer has changes waiting.
 	refreshPivotPanel();
-	const cancelled = await loadPivot();
-	if (cancelled && before.result && state.activeWorksheetId === sheetId && !state.pivotResult && !state.pivotController) {
-		state.pivot = before.pivot;
-		state.pivotResult = before.result;
-		state.pivotCollapsed = before.collapsed;
-		// Out of date before Update, it still is.
-		state.pivotStale = before.stale;
-		state.pivotStatus = before.stale ? "outdated" : "";
-		actions.persistWorkbook();
-		actions.render();
-		// The changes are waiting again, as before Update.
-		refreshPivotPanel();
-	}
-}
-
-// pivotSnapshot is what removing a pivot takes away, for Ctrl+Z to put back.
-function pivotSnapshot() {
-	return { pivot: structuredClone(state.pivot), pivotSheet: Boolean(activeConnectedTable()?.pivotSheet), collapsed: [...(state.pivotCollapsed || [])] };
+	await loadPivot();
 }
 
 // clearPivot removes the pivot (Clear pivot, Remove pivot). It goes on the
@@ -1618,24 +1621,54 @@ function clearPivot() {
 
 const pivotHasFields = (pivot) => Boolean(pivot?.rows?.length || pivot?.columns?.length || pivot?.measures?.length);
 
-// restorePivot puts a remembered pivot back (undo and redo of removing it).
+// restorePivot puts a remembered pivot back: undo and redo of removing it, of
+// an update and of a sort. One whose result is still kept is drawn at once;
+// another is read, with the one that was showing in view meanwhile.
 export function restorePivot(snapshot) {
 	if (!pivotHasFields(snapshot.pivot)) {
-		removePivot();
+		removePivot({ keepSheet: snapshot.pivotSheet });
 		return;
 	}
 	clearTimeout(liveTimer);
-	state.pivotController?.abort();
-	state.pivot = structuredClone(snapshot.pivot);
-	state.pivotResult = null;
-	state.pivotDraft = null;
+	const building = state.pivotController;
+	state.pivotController = null;
+	if (building) {
+		building.abort();
+		actions.setLoading(false);
+	}
+	const shown = pivotActive();
+	holdPivot();
+	if (shown) adoptPivot(snapshot.pivot);
+	else state.pivot = structuredClone(snapshot.pivot);
+	noteRestored(snapshot);
+	state.pivotDraft = elements.pivotPanel?.hidden === false ? draftFromPivot(state.pivot, true) : null;
 	state.pivotCollapsed = new Set(snapshot.collapsed || []);
 	const table = activeConnectedTable();
 	if (table) table.pivotSheet = snapshot.pivotSheet;
-	clearPivotSelection();
+	if (!shown) clearPivotSelection();
 	actions.persistWorkbook();
+	refreshPivotPanel();
+	const kept = keptResult();
+	if (!kept) {
+		actions.render();
+		loadPivot();
+		return;
+	}
+	state.pivotResult = kept;
+	state.pivotHeld = null;
+	state.pivotStatus = "";
+	notePivotRead();
 	actions.render();
-	loadPivot();
+}
+
+// notePivotRead has the table's refresh time, data freshness and query ID say
+// when the pivot shown was read, which may be before now.
+function notePivotRead() {
+	const table = activeConnectedTable();
+	const result = state.pivotResult;
+	if (!table || !result?.readAt) return;
+	table.lastRefreshedAt = result.readAt;
+	if (result.leaf?.queryId) table.lastQueryId = result.leaf.queryId;
 }
 
 // viewSnapshot is a pivot worksheet's whole view: its pivot, and the search,
@@ -1673,20 +1706,30 @@ export function restorePivotView(snapshot, message) {
 	return applyQueryDefinition(snapshot.definition, message);
 }
 
-function removePivot() {
+// `keepSheet` leaves the empty pivot sheet it was built on: undoing its first
+// Update, not removing it.
+function removePivot({ keepSheet = false } = {}) {
+	keepResult();
 	// Chart settings describe the pivot that is going away.
 	closeOtherPanels("pivot");
 	clearTimeout(liveTimer);
 	state.pivotController?.abort();
 	state.pivot = { rows: [], columns: [], measures: [] };
 	state.pivotResult = null;
+	state.pivotHeld = null;
 	state.pivotDraft = null;
 	state.pivotCollapsed = new Set();
 	// Removing the pivot goes back to the rows, even on a sheet made for one.
 	const table = activeConnectedTable();
-	if (table) table.pivotSheet = false;
+	if (table) table.pivotSheet = keepSheet;
 	clearPivotSelection();
 	actions.persistWorkbook();
+	if (keepSheet) {
+		if (elements.pivotPanel?.hidden === false) state.pivotDraft = draftFromPivot(state.pivot, false);
+		refreshPivotPanel();
+		actions.render();
+		return;
+	}
 	closePivotPanel();
 	// The rows were read for the pivot, unsorted: read them in the sheet's order.
 	if (state.page?.readForPivot) actions.resetPaging("Reading the rows…");

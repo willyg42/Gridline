@@ -2,6 +2,7 @@
 import { elements } from "./elements.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { state } from "./state.js";
+import { shownRead } from "./pivot-steps.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { isOpen } from "./connection-scope.js";
 import { renderAsOf } from "./as-of.js";
@@ -85,15 +86,17 @@ export function renderConnectedTableHeader() {
 		elements.connectedTableRefreshState.title = refreshFailureLabel(state.connectedTableError, Infinity);
 		return;
 	}
-	if (!table.lastRefreshedAt) {
+	const read = shownRead(table);
+	if (!read.at) {
 		elements.connectedTableRefreshState.textContent = "Not queried yet";
 		elements.connectedTableRefreshState.title = "";
 		return;
 	}
-	const refreshed = new Date(table.lastRefreshedAt);
+	const refreshed = new Date(read.at);
 	// Refreshing by itself, it says how often in queries, so the cost stays in view.
 	const every = table.asOf ? 0 : Number(table.autoRefreshMinutes) || 0;
-	const text = `Refreshed ${refreshed.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${autoRefreshText(every)}`;
+	const time = refreshed.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+	const text = `${read.before ? `Read ${time} (${read.before === "some" ? "partly " : ""}cached)` : `Refreshed ${time}`}${autoRefreshText(every)}`;
 	elements.connectedTableRefreshState.textContent = text;
 	// The line may be cut short in the toolbar; its tooltip has all of it.
 	elements.connectedTableRefreshState.title = table.lastQueryId ? `${text}\nSnowflake query ${table.lastQueryId}` : `${text}\n${refreshed.toLocaleString()}`;

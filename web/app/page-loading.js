@@ -18,6 +18,7 @@ import { activeConnectedTable } from "./workbook-access.js";
 import { showSourceSetup } from "./source-setup.js";
 import { applyColumnLayoutToPage, normalizeColumnLayout } from "./columns-panel.js";
 import { loadPivot, pivotActive } from "./pivot-panel.js";
+import { forgetResults } from "./pivot-steps.js";
 import { warehouseCalculatedColumnMetadata } from "./calculated-columns.js";
 import { renderSelection, renderSelectionSummary, revealFocusColumn, selectCell } from "./grid-selection.js";
 import { renderVirtualRows } from "./grid-render.js";
@@ -100,14 +101,19 @@ export async function loadPage(cursor = "", options = {}) {
 	// was, as a spreadsheet's does: the column just sorted stays in sight.
 	const keptScrollLeft = options.keepCell ? elements.grid.scrollLeft : 0;
 	actions.render();
-	if (options.scrollPosition === "end") {
+	// The rows read here are behind a pivot: one on screen stays where it is.
+	const behindPivot = Boolean(state.pivotResult) && pivotActive();
+	if (behindPivot) {
+		if (state.pivotReturn) Object.assign(elements.grid, { scrollTop: state.pivotReturn.top || 0, scrollLeft: state.pivotReturn.left || 0 });
+		state.pivotReturn = null;
+	} else if (options.scrollPosition === "end") {
 		elements.grid.scrollTop = Math.max(0, elements.grid.scrollHeight - elements.grid.clientHeight - 2);
 	} else {
 		elements.grid.scrollTop = 1;
 	}
 	// Otherwise the selection went back to A1, so column A is brought into view
 	// with it, unless the caller lands on a column of its own (below).
-	if (!Number.isInteger(options.focusColumn)) elements.grid.scrollLeft = keptScrollLeft;
+	if (!behindPivot && !Number.isInteger(options.focusColumn)) elements.grid.scrollLeft = keptScrollLeft;
 	state.lastGridScrollTop = elements.grid.scrollTop;
 	renderVirtualRows(true);
 	updateVisiblePageFromViewport();
@@ -127,7 +133,7 @@ export async function loadPage(cursor = "", options = {}) {
 	} else if (kept && (kept.row || kept.column)) selectCell(kept.row, kept.column, { focus: false });
 	// The view stays across where it was, but the active cell stays in sight:
 	// A1 active brings column A back.
-	if (kept) revealFocusColumn();
+	if (kept && !behindPivot) revealFocusColumn();
 	// A change that leaves the rows where they were (a calculated column added
 	// back or taken away) goes back to the active cell's row, past the first page too.
 	const keptRow = Number(options.keepCell?.row);
@@ -149,7 +155,7 @@ export async function loadPage(cursor = "", options = {}) {
 		announce(asked && !asked.startsWith("Loaded page") ? `${asked}: ${shown}` : shown);
 	}
 	schedulePagePrefetch(state.page.nextCursor, state.prefetchGeneration, requestContext);
-	if (pivotActive()) await loadPivot({ automatic: true });
+	if (pivotActive()) await loadPivot({ automatic: true, fresh: options.freshPivot });
   } catch (error) {
 	if (error.name !== "AbortError" && state.layoutReady && !options.projectionFallback && error.message.includes("unknown projected column")) {
 		state.columnLayout = { order: [], hidden: [], pinned: [], widths: {} };
@@ -570,13 +576,14 @@ export function resetPaging(message, options = {}) {
 		forgetSheetTotals();
 		forgetMatchingCounts();
 		forgetColumnTotals();
+		forgetResults();
 	}
 	actions.persistWorkbook();
 	// The "No rows match" card speaks of the search and filters that found
 	// nothing; while new ones are read it would name the old ones, so it goes
 	// until the new page says whether it is empty too.
 	if (elements.noRows) elements.noRows.hidden = true;
-	return loadPage("", { pageIndex: 1, history: newCursorHistory(), message, focusColumnKey: options.focusColumnKey, keepCell: options.focusColumnKey ? null : keptPlace(options), quietFailure: options.quietFailure });
+	return loadPage("", { pageIndex: 1, history: newCursorHistory(), message, freshPivot: Boolean(options.clearCache), focusColumnKey: options.focusColumnKey, keepCell: options.focusColumnKey ? null : keptPlace(options), quietFailure: options.quietFailure });
 }
 
 // keptPlace is the active cell's place, marked when the change keeps the rows

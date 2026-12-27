@@ -359,16 +359,12 @@ function placeInWindow(cells, identity, rowFields) {
 	return place && { row, column: place.column };
 }
 
-// Whether the last cell followed still has its row or its column.
-let labelsFound = true;
-
 // followed is a position after a rebuild: where its labels went, keeping the
 // old place for whatever part of them is gone.
 function followed(position, identity, cells, rowFields, size) {
 	// Where it was is looked at first: most redraws move nothing.
 	const here = cells[position.row]?.[position.column] ? cellIdentity(cells, position, rowFields) : null;
 	const found = here && here.row === identity.row && here.column === identity.column ? position : windowedPivot() ? placeInWindow(cells, identity, rowFields) : placeOf(cells, identity, rowFields);
-	labelsFound = Boolean(found);
 	const next = { row: found && found.row >= 0 ? found.row : position.row, column: found && found.column >= 0 ? found.column : position.column };
 	return clamp(next, size);
 }
@@ -469,10 +465,9 @@ function leftView() {
 // renderPivotSelection marks the picked block and describes it in the status
 // bar. It runs after every pivot render, so a selection survives a refresh
 // (kept inside the pivot if it shrank). `moved` says what a rebuild did to the
-// rows: "reordered" (a new ranking or sort) starts at the first row, in the
-// same column, so the worst or the best is what is seen; "reshaped" (other
-// fields) starts at the top left, going to the active cell if it was in view
-// and part of it is still there, else to the first one.
+// rows: "reordered" (sorted from the grid) starts at the first row, in the same
+// column, so the worst or the best is what is seen; "reshaped" (other fields,
+// filters, periods or ranking) starts at the first cell, as a new pivot does.
 export function renderPivotSelection({ moved: change = "" } = {}) {
 	renderProtection();
 	followSheet();
@@ -503,7 +498,8 @@ export function renderPivotSelection({ moved: change = "" } = {}) {
 	selection = carried
 		? { anchor: followed(selection.anchor, carried.anchor, cells, rowFields, size), focus: followed(selection.focus, carried.focus, cells, rowFields, size) }
 		: { anchor: clamp(selection.anchor, size), focus: clamp(selection.focus, size) };
-	if (change === "reordered") selection = { anchor: { row: 0, column: selection.focus.column }, focus: { row: 0, column: selection.focus.column } };
+	if (change === "reshaped") selection = { anchor: { row: 0, column: 0 }, focus: { row: 0, column: 0 } };
+	else if (change === "reordered") selection = { anchor: { row: 0, column: selection.focus.column }, focus: { row: 0, column: selection.focus.column } };
 	selection.identity = { anchor: cellIdentity(cells, selection.anchor, rowFields), focus: cellIdentity(cells, selection.focus, rowFields) };
 	const block = blockOf(selection.anchor, selection.focus);
 	const large = windowedPivot() && (block.bottom - block.top + 1) * (block.right - block.left + 1) > cellsAddedAtOnce ? windowedPivot() : null;
@@ -525,16 +521,7 @@ export function renderPivotSelection({ moved: change = "" } = {}) {
 	const rebuilt = drawnResult !== state.pivotResult;
 	shownSheet = selectionSheet;
 	drawnResult = state.pivotResult;
-	if (sameSheet && change === "reshaped") {
-		const now = activeCellShown();
-		if (now.down < 0.95 || now.across < 0.95) {
-			if (!labelsFound || !(lastShown.down > 0 && lastShown.across > 0)) {
-				select({ row: 0, column: 0 });
-				return;
-			}
-			showCell(active, selection.focus);
-		}
-	} else if (!sameSheet || ((change || rebuilt) && leftView())) showCell(active, selection.focus);
+	if (!sameSheet || ((change || rebuilt) && leftView())) showCell(active, selection.focus);
 	noteActiveCellInView();
 	// One cell's figures only repeat its value: shown, not said.
 	if (large) addUpInSlices(large, block, active?.dataset?.format);

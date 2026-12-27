@@ -1175,6 +1175,9 @@ export async function run(page, baseUrl) {
 		// Closing the group above the total, from a row at the foot of the pivot.
 		const rowsBefore = await page.eval(all);
 		await page.press("ArrowUp");
+		const left = await page.eval("document.querySelector('#gridBody td.active-cell').parentElement.textContent");
+		assert(/[\d,]+ more rows not shown$/.test(left) && /[\d,]+ of [\d,]+ rows are missing, though the grand total counts them/.test(await page.eval("$('pivotBannerText').textContent")), `the rows past the cell limit are said to be missing: ${left}`);
+		await page.press("ArrowUp");
 		await page.press("ArrowLeft", { alt: true, shift: true });
 		await page.until(`${all} < ${rowsBefore} - 50 && document.querySelector('#gridBody td.active-cell')?.parentElement.querySelector('button[data-group]')?.getAttribute('aria-expanded') === 'false'`, "the group closed, its own row the active one");
 		await page.press("ArrowRight", { alt: true, shift: true });
@@ -1230,7 +1233,7 @@ export async function run(page, baseUrl) {
 		assert(followed.seen && followed.label === picked.label && followed.top > 1000, `another value keeps the active cell, in view: ${JSON.stringify([picked, followed])}`);
 		await rebuild("{ rowRule: { measureIndex: 0, direction: 'asc', limit: 0, operator: '', value: 0 } }");
 		const ranked = await where();
-		assert(ranked.seen && ranked.top === 0 && ranked.ref === followed.ref.replace(/\d+$/, "2"), `a new order opens on its first row, in the same column: ${JSON.stringify([followed, ranked])}`);
+		assert(ranked.seen && ranked.top === 0 && ranked.left === 0 && /^A\d$/.test(ranked.ref), `a new order opens at its top left: ${JSON.stringify([followed, ranked])}`);
 		// The panel opening over the active cell's room moves the view with it, and not one left behind.
 		await page.eval("$('pivotPanel').hidden || $('closePivotButton').click(); $('gridWrap').focus(); true");
 		await page.press("End");
@@ -1315,8 +1318,58 @@ export async function run(page, baseUrl) {
 		const heads = await page.eval("({ rows: document.querySelectorAll('#gridHead tr').length, band: [...document.querySelectorAll('#gridHead .pivot-band-text')].map((text) => text.textContent), first: document.querySelector('#gridHead tr:last-child').children[2].textContent, number: document.querySelector('#gridBody .row-number').textContent })");
 		assert(heads.rows === 2 && heads.band.join() === "Aug 2026,Sep 2026,Total" && heads.first === "Aug 2026 · Sum of Net sales" && heads.number === "2", `each month once, its values named in full for copying, and row numbers as before: ${JSON.stringify(heads)}`);
 		const moved = await page.eval(edges);
-		assert(moved.active.left >= moved.labels[0].right - 2 && moved.active.right <= moved.width + 2, `the active cell is in view after the month moved to Columns: ${JSON.stringify(moved)}`);
+		assert(Math.abs(moved.active.left - moved.labels[0].left) <= 2 && await page.eval("$('gridWrap').scrollLeft === 0 && $('gridWrap').scrollTop === 0"), `the pivot opens at its top left after the month moved to Columns: ${JSON.stringify(moved)}`);
 		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	await step("keeps the old pivot greyed while a new one is built, undoes updates and sorts without a read, and Refresh reads again", async () => {
+		const build = (columns) => page.eval(`(async () => {
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
+			const { state } = await import('/app/state.js');
+			state.pivotDraft = { ...state.pivotDraft, rows: ["region"], columns: ${JSON.stringify(columns)}, measures: [{ function: "sum", column: "net_sales" }] };
+			$('applyPivotButton').click(); return true;
+		})()`);
+		const built = (columns) => page.until(`import('/app/state.js').then(({ state }) => !state.pivotController && Boolean(state.pivotResult) && state.pivot.columns.join() === ${JSON.stringify(columns.join())} && document.querySelectorAll('#gridBody td.pivot-value').length > 5)`, `the pivot by ${columns.join() || "rows only"}`, 30000);
+		await build([]);
+		await built([]);
+		const labels = "[...document.querySelectorAll('#gridBody tr')].map((row) => row.textContent).join('|')";
+		const first = await page.eval(labels);
+		// The next request to Snowflake waits until it is let go, and each is counted.
+		await page.eval("(() => { window.pivotReads = []; window.letGo = null; const real = window.fetch; window.plainFetch = real; window.fetch = async (url, options = {}) => { if (!/\\/api\\/v1\\/pivot$/.test(String(url))) return real(url, options); window.pivotReads.push(JSON.parse(options.body).fresh === true); if (window.holdPivots) await new Promise((resolve, reject) => { window.letGo = resolve; options.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))); }); return real(url, options); }; window.holdPivots = true; return true; })()");
+		await build(["status"]);
+		await page.until("Boolean(window.letGo)", "the new pivot being read");
+		const during = await page.eval(`({ text: ${labels}, greyed: Boolean(document.querySelector('.connected-table-frame.pivot-updating')), inert: $('gridBody').inert, banner: $('pivotBannerText').textContent })`);
+		assert(during.text === first && during.greyed && during.inert && /^Updating… the numbers below are from before the change/.test(during.banner), `the old pivot stays, greyed: ${JSON.stringify(during)}`);
+		await page.eval("$('loadingCancel').click(); true");
+		await built([]);
+		const cancelled = await page.eval(`({ text: ${labels}, greyed: Boolean(document.querySelector('.connected-table-frame.pivot-updating')), inert: $('gridBody').inert })`);
+		assert(cancelled.text === first && !cancelled.greyed && !cancelled.inert, `Cancel puts it back: ${JSON.stringify(cancelled)}`);
+		await page.eval("window.holdPivots = false; true");
+		await build(["status"]);
+		await built(["status"]);
+		// Undo and redo through the update draw the results kept, with no read.
+		const reads = await page.eval("window.pivotReads.length");
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("z", { ctrl: true });
+		await built([]);
+		assert(await page.eval(labels) === first, "undo puts the earlier pivot back");
+		await page.press("y", { ctrl: true });
+		await built(["status"]);
+		const unsorted = await page.eval(labels);
+		await page.eval("import('/app/pivot-grid.js').then(({ sortPivotRowsBy }) => { sortPivotRowsBy(0, 'asc'); return true; })");
+		await page.until(`${labels} !== ${JSON.stringify(unsorted)}`, "the rows sorted");
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("z", { ctrl: true });
+		await page.until(`${labels} === ${JSON.stringify(unsorted)}`, "the sort undone");
+		assert(await page.eval("window.pivotReads.length") === reads, "undo, redo and the sort asked Snowflake nothing");
+		// Refresh reads again rather than showing the answer held for a few minutes.
+		await page.eval("$('refreshButton').click(); true");
+		await page.until(`window.pivotReads.length > ${reads}`, "Refresh reading the pivot");
+		await built(["status"]);
+		const refreshed = await page.eval("({ fresh: window.pivotReads.at(-1), time: $('queryTime').textContent })");
+		assert(refreshed.fresh && refreshed.time !== "Cached", `Refresh reads again: ${JSON.stringify(refreshed)}`);
+		await page.eval("window.fetch = window.plainFetch; $('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 

@@ -312,7 +312,7 @@ function closePanelsOnEscape(event) {
 // table), refreshing is asking for it too, unless the refresh was automatic.
 export async function onRefreshClick({
 	automatic = false,
-	updatePivot = () => actions.loadPivot(),
+	updatePivot = () => actions.loadPivot({ fresh: true }),
 	reset = () => resetPaging("Refreshing query result…", { clearCache: true }),
 	current = currentSelectionReference,
 	goTo = (place) => goToReference(place, { recordHistory: false }),

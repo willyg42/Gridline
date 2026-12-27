@@ -203,3 +203,13 @@ test("data that ends more than a month before today says where it ends", () => {
 	assert.match(fresh.latestDataNote(spans, Date.parse("2026-12-25T23:30:00")), /59 days ago$/);
 	assert.match(fresh.latestDataNote(spans, Date.parse("2026-12-26T00:30:00")), /60 days ago$/);
 });
+
+// steward (round 30): an answer the server held was said to be read just now.
+test("a reused answer says when it was read and that Refresh reads it again", () => {
+	const now = Date.parse("2026-12-04T12:00:00Z");
+	const shown = (reused) => fresh.freshnessDisplay({ readAt: new Date(now - 4 * 60_000).toISOString(), info: null, nowMs: now, reused });
+	assert.match(shown("all").value, /4 min ago/);
+	assert.match(shown("all").title, /^Read from Snowflake at .* and reused \(answers are kept for up to 5 minutes\); Refresh reads them again/);
+	assert.match(shown("some").title, /^Some of these figures were read from Snowflake at /);
+	assert.doesNotMatch(shown("").title, /reused/);
+});

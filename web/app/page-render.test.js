@@ -170,3 +170,17 @@ test("the cell tools are hidden in pivot views and back in detail rows", () => {
 	render();
 	assert.equal(elements.connectedTableFrame.classes.has("summary-view"), false);
 });
+
+// steward (round 30): an empty pivot sheet kept "Cached" and "2 pivot cells" of the pivot shown before.
+test("a pivot sheet with no pivot shows no other pivot's figures", (t) => {
+	setUp();
+	const { worksheets } = state;
+	const virtualColumnWindow = { pinnedIndices: [], visibleIndices: [], renderedIndices: [], leftSpacer: 0, rightSpacer: 0, signature: "" };
+	t.after(() => Object.assign(state, { worksheets, virtualColumnWindow }));
+	state.worksheets = [{ id: "w1", objects: [{ type: "connectedTable", id: "t1", name: "Orders", pivotSheet: true }], activeObjectId: "t1" }];
+	elements.queryTime.textContent = "Cached";
+	elements.queryTime.title = "Every part was reused";
+	elements.activeColumnCount.textContent = "2 pivot cells";
+	render();
+	assert.deepEqual([elements.queryTime.textContent, elements.queryTime.title, elements.activeColumnCount.textContent], ["—", "", "No pivot yet"]);
+});

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { markerLegend, cutShortSortNote, keptAcross, flatRowOrder, largeMoney, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { layoutOf, markerLegend, cutShortSortNote, keptAcross, flatRowOrder, largeMoney, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -234,4 +234,17 @@ test("a pivot that loses the columns in view starts at its first column", () => 
 	assert.equal(keptAcross(30, { before: 28, now: 6, room: 40 }), 0, "two months of thirteen: the first is not left hidden");
 	assert.equal(keptAcross(300, { before: 28, now: 26, room: 900 }), 300, "one month fewer keeps its place");
 	assert.equal(keptAcross(300, { before: 6, now: 6, room: 200 }), 300);
+});
+
+// supply (round 30): after a filter or a new layout the pivot opened at row 68 or column FA.
+test("a pivot of other rows or columns is another layout; a refresh, a value or a cell limit is not", () => {
+	const pivot = { rows: ["region"], columns: ["month"], measures: [{ function: "count", column: "" }], rowRule: null };
+	const same = (change, key) => layoutOf({ ...pivot, ...change }, key) === layoutOf(pivot);
+	assert.ok(same({}));
+	assert.ok(same({ measures: [{ function: "sum", column: "n" }], leafLimit: 5000 }));
+	assert.ok(same({ rowRule: { measureIndex: 0, direction: "asc", limit: 0, operator: "" } }), "a plain sort is an order, told apart by rowOrderOf");
+	for (const change of [{ columns: [] }, { rows: ["month"], columns: ["region"] }, { filters: [{ column: "region", operator: "equals", value: "West" }] }, { wholePeriods: true }, { latestPeriods: 2 }, { layout: "tabular" }, { rowRule: { measureIndex: 0, direction: "desc", limit: 10 } }]) {
+		assert.ok(!same(change), JSON.stringify(change));
+	}
+	assert.ok(!same({}, "another search"), "nor over other rows");
 });

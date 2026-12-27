@@ -6,6 +6,7 @@ import { elements } from "./elements.js";
 import { splitDimension } from "./field-keys.js";
 import { latestPeriodOffers } from "./partial-periods.js";
 import { state } from "./state.js";
+import { changePivot } from "./pivot-steps.js";
 
 // periodOffers are the latest periods to offer in place of the first relative
 // date of the filters (a pivot's own, then the sheet's) that reaches past the
@@ -49,10 +50,9 @@ function useOfferedPeriod(filter, offer) {
 		actions.resetPaging("Updating filters…");
 		return;
 	}
-	state.pivot = { ...state.pivot, filters: replaced(state.pivot.filters) };
+	changePivot({ ...state.pivot, filters: replaced(state.pivot.filters) }, "Pivot dates");
 	if (state.pivotDraft?.filters) state.pivotDraft.filters = replaced(state.pivotDraft.filters);
 	actions.refreshPivotPanel();
 	actions.persistWorkbook();
-	state.pivotResult = null;
 	actions.loadPivot();
 }

@@ -1077,7 +1077,10 @@ starts it again.
   total of all rows), as the Row ranking section does.
 - A pivot cut short at its cell limit says so in the banner and the status
   bar, with how many cells there are in all when Snowflake counted them
-  (*only the first 500 of 80,604 cells were read*). Cells it did not read
+  (*only the first 500 of 80,604 cells were read*). When whole rows are
+  missing it says how many (*1,050 of 1,550 rows are missing, though the grand
+  total counts them*), and a line above the grand total says so too; **Read up
+  to … cells** in the banner builds it again with more. Cells it did not read
   show **…** on a hatched grey background, with the tip *Not read: past the
   cell limit*; a cell with no rows shows —.
 - Pivots update as you change fields; turn that off with Update automatically.
@@ -1094,7 +1097,19 @@ starts it again.
   from before stays on screen in a dashed frame, marked out of date, with an
   **Update** button in the bar above it, as a pivot in other spreadsheets
   waits for Refresh. Alt+F5, **Update pivot** in the right-click menu or the
-  command palette, and **Refresh data** update it too. While it is built again it stays, marked as updating.
+  command palette, and **Refresh data** update it too. While a pivot is built
+  again, whatever was changed, the one before stays on screen, greyed and
+  marked as updating, until the new one is ready; **Cancel** goes back to it.
+- Each update, sort or change of layout of a pivot is a step for Ctrl+Z and
+  Ctrl+Y. The last few results are kept while the page is open, so stepping
+  back usually asks Snowflake nothing. Refresh and changed rows drop them.
+- A pivot sorted, filtered or laid out another way opens at its top left (one
+  sorted from a heading keeps that column in view). Refreshed, or with another
+  value or cell limit, it stays where you were.
+- A pivot asked for again within 5 minutes may be answered from the results
+  Gridline still holds, which costs nothing: Query time says *Cached*, and Data
+  freshness and the time above the grid say when the figures were really read.
+  **Refresh data** always reads again.
   Changing the search or filters on the pivot sheet itself gives it its own,
   even the first time, so they stay as you left them.
   Very large tables start with it off.

@@ -184,6 +184,9 @@ type AggregateResult struct {
 	Dimensions []string           `json:"dimensions"`
 	Measures   []AggregateMeasure `json:"measures"`
 	Cached     bool               `json:"cached,omitempty"`
+	// AgeMS, on a cached result, is how long ago it was read, so the browser
+	// can say when whatever its own clock shows.
+	AgeMS int64 `json:"ageMs,omitempty"`
 	// Spans answer AggregateSpec.Spans, in the same order.
 	Spans []DateSpan `json:"spans,omitempty"`
 }

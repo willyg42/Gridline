@@ -12,7 +12,7 @@ import { currentResultSize, renderMatchingCount, renderPagination } from "./row-
 import { describeGrid, nameGrid } from "./grid-a11y.js";
 import { renderColumnPanel } from "./columns-panel.js";
 import { renderFilterControls } from "./filters-panel.js";
-import { renderPivotGrid, renderPivotPending } from "./pivot-grid.js";
+import { renderPivotGrid, renderPivotPending, showPivotUpdating } from "./pivot-grid.js";
 import { paintPivotCells } from "./conditional-format.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { cellsInAll, leafCap } from "./pivot-draft.js";
@@ -42,6 +42,17 @@ export function renderPivotTime() {
 	const time = pivotTimeText(state.pivotResult, (value) => number.format(value));
 	elements.queryTime.textContent = time.text;
 	elements.queryTime.title = time.title;
+}
+
+// clearPivotFigures empties the tiles on a pivot sheet with no pivot to show,
+// which would keep the figures of the sheet shown before.
+function clearPivotFigures() {
+	elements.queryTime.textContent = "—";
+	elements.queryTime.title = "";
+	elements.activeColumnCount.textContent = "No pivot yet";
+	elements.visibleRows.title = "";
+	showQueryId("");
+	renderFreshness();
 }
 
 function renderPivotSummary() {
@@ -124,6 +135,11 @@ export function render() {
 	const pivotUnbuilt = !state.pivotResult && !pivotPending && Boolean(activeConnectedTable()?.pivotSheet);
 	elements.connectedTableFrame.classList.toggle("summary-view", Boolean(state.pivotResult) || pivotPending || pivotUnbuilt);
 	elements.connectedTableFrame.classList.toggle("pivot-stale", Boolean(state.pivotResult && state.pivotStale));
+	// The old pivot stays, greyed and at rest, while the new one is built.
+	const updating = pivotPending && showPivotUpdating();
+	elements.connectedTableFrame.classList.toggle("pivot-updating", updating || Boolean(state.pivotResult && state.pivotStale && state.pivotStatus === "building"));
+	elements.head.inert = updating;
+	elements.body.inert = updating;
 	elements.pivotBanner.hidden = !state.pivotResult && !pivotPending && !pivotUnbuilt;
 	// The Pivot button is lit only for a pivot on screen or its panel open, not
 	// on a worksheet of rows after leaving a pivot worksheet.
@@ -131,8 +147,14 @@ export function render() {
 	renderNoRows();
 	// The rows behind a pivot are not what a pivot worksheet shows, so until the
 	// pivot arrives the grid says it is building rather than showing them.
+	if (updating) {
+		renderColumnStatsButton();
+		renderFilterControls();
+		return;
+	}
 	if (pivotPending || pivotUnbuilt) {
 		applyOutlineDepth(0);
+		clearPivotFigures();
 		renderPivotPending(pivotUnbuilt ? "unbuilt" : state.pivotStatus);
 		renderColumnStatsButton();
 		disableFormattingForSummary();

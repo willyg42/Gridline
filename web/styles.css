@@ -1255,7 +1255,10 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .summary-view .data-grid { min-width: 0; }
 /* A pivot built over rows that have since changed stays until the new one arrives: a dashed frame
    and the bar above say it is out of date, and its figures keep their full contrast. */
-.connected-table-frame.pivot-stale { border: 2px dashed var(--warning); box-shadow: none; }
+.connected-table-frame:is(.pivot-stale, .pivot-updating) { border: 2px dashed var(--warning); box-shadow: none; }
+/* The old pivot, while a new one is built: greyed, its text still readable. */
+.connected-table-frame.pivot-updating .data-grid :is(thead th, tbody td, tbody td *) { color: var(--text-muted) !important; }
+.connected-table-frame.pivot-updating .data-grid tbody td { background: var(--grey-97-3) !important; }
 .pivot-banner:has(#pivotStaleButton:not([hidden])) { border-inline-start: 4px solid var(--warning); background: var(--grey-97-5); color: var(--ink); }
 .pivot-banner #pivotStaleButton { padding: var(--space-1) var(--space-3); border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); }
 .summary-view .data-grid th:not(.row-number) { min-width: 150px; }
@@ -1330,7 +1333,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .no-rows .pivot-period-offers { justify-content: center; margin: 0; }
 .pivot-period-offers { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
 .pivot-period-offer { padding: var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 11px; font-style: normal; }
-.data-grid tr.pivot-other-row td.pivot-row-label { font-style: italic; color: var(--text-muted); }
+.data-grid tr:is(.pivot-other-row, .pivot-more-row) td.pivot-row-label { font-style: italic; color: var(--text-muted); }
 /* A cell past the cell limit was not read: greyed and hatched, unlike an empty cell (—). */
 .data-grid td.pivot-value.pivot-unread { color: var(--text-muted); background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--text-muted) 14%, transparent) 5px 6px); }
 .data-grid .pivot-subtotal-row td { border-top: 1px solid var(--text-muted); }
