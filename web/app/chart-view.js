@@ -35,6 +35,14 @@ const alongAxis = new Set(["bar", "stacked_bar"]);
 export const categoryLimitFor = (type) => (type === "line" || type === "area" ? maximumLineCategories : alongAxis.has(type) ? maximumColumnCategories : maximumChartCategories);
 export const maximumChartSeries = 8;
 
+// builtPivotOf is the latest worksheet with a pivot of the worksheet `id`'s
+// rows, which a chart asked for there can draw. `pivotOf` gives a worksheet's
+// { follows, built }.
+export const builtPivotOf = (worksheets, id, pivotOf) => (worksheets || []).findLast((sheet) => {
+	const { follows, built } = pivotOf(sheet) || {};
+	return sheet.id !== id && follows === id && built;
+}) || null;
+
 export const needsPivotMessage = "A chart summarises a pivot. Choose rows and values here, then choose Chart.";
 
 // chartValueText formats a value the way the pivot value it charts is formatted.

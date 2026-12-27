@@ -1,7 +1,7 @@
 import test from "node:test";
 import { seriesColor } from "./chart-palettes.js";
 import assert from "node:assert/strict";
-import {
+import { builtPivotOf,
 	chartSummary,
 	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartTitleText, chartValueText, donutCentreTitle, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, pieSlices, pointTitle, resizedDockHeight, keyedDockHeight, dockHeightBounds, resizedWidth,
@@ -916,4 +916,10 @@ test("a Top 10 beside a far taller Other keeps its data labels", () => {
 test("an axis whose bounds are too close for their size still ends", () => {
 	const { ticks } = boundedAxis({ low: 0, high: 1 }, 1e17, 1e17 + 16);
 	assert.ok(ticks.length > 0 && ticks.length <= 21);
+});
+
+test("a chart asked for on a table's sheet finds the pivot already made from it", () => {
+	const sheets = [{ id: "w1" }, { id: "p1", follows: "w1", built: true }, { id: "p2", follows: "w1", built: true }, { id: "p3", follows: "w1", built: false }, { id: "p4", follows: "w9", built: true }];
+	assert.equal(builtPivotOf(sheets, "w1", (sheet) => sheet).id, "p2", "the latest one that is built");
+	assert.equal(builtPivotOf(sheets, "w2", (sheet) => sheet), null);
 });

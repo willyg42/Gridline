@@ -57,4 +57,12 @@ test("a new chart starts as the kind its pivot suggests", () => {
 	// Months across the columns go along the axis: a line per region over every month.
 	assert.deepEqual(suggestedChart(pivot(["region"], { columns: ["day@month"] }), columns), { type: "line", sort: "pivot", switched: true });
 	assert.equal(suggestedChart(pivot(["region"], { columns: ["region"] }), columns).switched, undefined, "not for other columns");
+	// firstrun (round 29): two months of six regions were six lines of two points.
+	const months = pivot(["region"], { columns: ["day@month"] });
+	assert.deepEqual(suggestedChart(months, columns, { rows: 6, columns: 2 }), { type: "bar", sort: "pivot" }, "a cluster of months for each region");
+	assert.deepEqual(suggestedChart(months, columns, { rows: 6, columns: 3 }), { type: "bar", sort: "pivot" });
+	assert.equal(suggestedChart(months, columns, { rows: 6, columns: 4 }).type, "line");
+	assert.equal(suggestedChart(months, columns, { rows: 1, columns: 2 }).type, "line", "one series");
+	assert.deepEqual(suggestedChart(pivot(["day@month"], { columns: ["region"] }), columns, { rows: 2, columns: 6 }), { type: "bar", sort: "pivot" });
+	assert.equal(suggestedChart(pivot(["day@month"]), columns, { rows: 2, columns: 1 }).type, "line");
 });

@@ -12,11 +12,11 @@ import { notesNote } from "./edits-export.js";
 import { derivedFromRestricted, restrictedKeys, schedulesNote, schedulesSending, withoutColumns, withRestrictedNamed } from "./restricted-columns.js";
 import { exportedChart } from "./charts.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
-import { pivotActive, pivotRequest } from "./pivot-panel.js";
+import { pivotActive, pivotMeasureLabel, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote } from "./scheduled-exports-model.js";
+import { automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
@@ -399,7 +399,7 @@ function editEmail(schedule, item, line, actions) {
 	};
 	const save = rowAction("Save", `Save whom ${schedule.name} emails`, async () => {
 		const to = parseRecipients(input.value);
-		const problem = recipientsProblem(to, mailServer().configured);
+		const problem = recipientsProblem(to, mailServer().configured) || endingQuestion(to, "choose Save");
 		if (problem) {
 			setStatus(problem, true);
 			input.focus();
@@ -494,7 +494,7 @@ function watchRun(id, before) {
 			if (now.waiting) setStatus(`${now.name}: ${now.waiting}.`, true);
 			else {
 				const problem = emailProblem(now);
-				const written = `${now.name}: ${now.lastOutcome}${now.lastFile ? ` — ${now.lastFile}` : ""}`;
+				const written = ranText(now);
 				setStatus(problem ? `${written}. ${problem}.` : written, Boolean(problem) || !/^Written/.test(now.lastOutcome || ""));
 			}
 			return;
@@ -654,7 +654,8 @@ async function add(event) {
 	event.preventDefault();
 	const form = { name: elements.scheduleName.value, every: elements.scheduleEvery.value, weekday: elements.scheduleWeekday.value, monthDay: elements.scheduleMonthDay.value, at: elements.scheduleAt.value, emailTo: parseRecipients(elements.scheduleEmailTo?.value), onlyWithRows: Boolean(elements.scheduleOnlyWithRows?.checked), intro: elements.scheduleIntro?.value || "" };
 	const others = editing ? schedules.filter((schedule) => schedule.id !== editing.id) : schedules;
-	const problem = scheduleFormProblem(form) || (editing ? "" : recipientsProblem(form.emailTo, mailServer().configured)) || nameTaken(form.name, others);
+	const problem = scheduleFormProblem(form) || (editing ? "" : recipientsProblem(form.emailTo, mailServer().configured)) || nameTaken(form.name, others)
+		|| (editing ? "" : endingQuestion(form.emailTo, "choose Schedule"));
 	if (problem) {
 		setStatus(problem, true);
 		return;
@@ -696,9 +697,11 @@ async function add(event) {
 function checkAddresses(input, show) {
 	let checked = false;
 	const check = () => {
-		const problem = addressesProblem(parseRecipients(input.value));
+		const list = parseRecipients(input.value);
+		const problem = addressesProblem(list);
 		input.setAttribute("aria-invalid", problem ? "true" : "false");
-		show(problem);
+		const cut = problem ? "" : list.find(missingEnding);
+		show(cut ? missingEndingText(cut) : problem);
 	};
 	input.addEventListener("blur", () => {
 		checked = true;
@@ -761,7 +764,8 @@ export function zoneText(date = new Date(), locale = undefined) {
 }
 
 // suggestedName is a new schedule's name: the tab's own name, or for a tab
-// still named as it was made ("Pivot (2)", "Worksheet 3") a pivot's fields,
+// still named as it was made ("Pivot (2)", "Worksheet 3") a pivot's values and
+// fields ("Net sales by Region"),
 // and how often it runs: "Worksheet 1 - Daily".
 function suggestedName() {
 	const tab = String(state.worksheetName || "").trim();
@@ -769,7 +773,11 @@ function suggestedName() {
 	let base = tab || exportLabel();
 	if (generic && state.pivotResult && pivotActive()) {
 		const label = (keys) => (keys || []).map((key) => dimensionLabel(state.availableColumns, key));
-		base = pivotSheetName(label(state.pivot.rows), label(state.pivot.columns));
+		// The values themselves name it, not how else they are shown (% change).
+		const measures = state.pivot.measures || [];
+		const plain = measures.filter((measure) => (measure.showAs || "normal") === "normal");
+		const values = (plain.length ? plain : measures).map((measure) => (measure.function === "sum" && !measure.name && state.availableColumns.find((column) => column.key === measure.column)?.label) || pivotMeasureLabel(measure));
+		base = pivotSubject(values, label(state.pivot.rows), label(state.pivot.columns)).slice(0, 60);
 	}
 	return suggestedScheduleName(base, elements.scheduleEvery?.value);
 }

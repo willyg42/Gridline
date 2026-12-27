@@ -82,3 +82,45 @@ test("without IndexedDB the store uses local storage", async () => {
 	assert.equal(await store.getItem("wb"), "text");
 	assert.equal(await store.usesIndexedDB(), false);
 });
+
+// firstrun (round 29): a change made just before a reload was lost, because the
+// page went while it was being written.
+test("a change kept as the page goes is read first on the next visit, and then stored", async () => {
+	const indexedDB = fakeIndexedDB();
+	const localStorage = memoryStorage();
+	const page = createWorkbookStore({ indexedDB, localStorage });
+	await page.setItem("wb", "first");
+	assert.equal(page.keepUnfinished("wb", "last"), true);
+	const next = createWorkbookStore({ indexedDB, localStorage });
+	assert.equal(await next.getItem("wb"), "last");
+	assert.equal(indexedDB.data.get("wb"), "last");
+	assert.equal(localStorage.getItem("wb:unfinished"), null, "the copy is gone once it is stored");
+	await next.setItem("wb", "newer");
+	assert.equal(await createWorkbookStore({ indexedDB, localStorage }).getItem("wb"), "newer");
+});
+
+test("an older write that finishes late does not remove the kept change, but its own write does", async () => {
+	const indexedDB = fakeIndexedDB();
+	const localStorage = memoryStorage();
+	const page = createWorkbookStore({ indexedDB, localStorage });
+	const older = page.setItem("wb", "older");
+	page.keepUnfinished("wb", "last");
+	await older;
+	assert.equal(localStorage.getItem("wb:unfinished"), "last");
+	await page.setItem("wb", "last");
+	assert.equal(localStorage.getItem("wb:unfinished"), null);
+});
+
+test("a change too large to keep at once leaves what is stored alone", async () => {
+	const indexedDB = fakeIndexedDB();
+	const localStorage = { ...memoryStorage(), setItem() { throw new Error("quota"); } };
+	const page = createWorkbookStore({ indexedDB, localStorage });
+	await page.setItem("wb", "stored");
+	assert.equal(page.keepUnfinished("wb", "large"), false);
+	assert.equal(await page.getItem("wb"), "stored");
+	const removing = memoryStorage();
+	const store = createWorkbookStore({ indexedDB, localStorage: removing });
+	store.keepUnfinished("wb", "x");
+	await store.removeItem("wb");
+	assert.equal(removing.getItem("wb:unfinished"), null);
+});

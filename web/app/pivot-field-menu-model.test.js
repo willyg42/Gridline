@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addChange, addDifference, changeAlong, chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
+import { addChange, addDifference, changeAlong, chartMeasuresAfter, moveMeasure, pivotFieldMenu, keepLatestPeriods } from "./pivot-field-menu-model.js";
 
 const draft = () => ({ rows: ["region", "status"], columns: ["date@month"], measures: [{ function: "count", column: "" }, { function: "sum", column: "sales" }] });
 const ids = (entries) => entries.map((entry) => entry.id).join();
@@ -9,7 +9,7 @@ const find = (entries, id) => entries.find((entry) => entry.id === id);
 test("every place a field can be offers the moves dragging can make", () => {
 	assert.equal(ids(pivotFieldMenu(draft(), "list", "sales")), "rows,columns,values,filters");
 	assert.equal(ids(pivotFieldMenu(draft(), "rows", "region", 0)), "columns,values,filters,up,down,remove");
-	assert.equal(ids(pivotFieldMenu(draft(), "columns", "date@month", 0)), "rows,values,filters,up,down,remove");
+	assert.equal(ids(pivotFieldMenu(draft(), "columns", "date@month", 0)), "latest,rows,values,filters,up,down,remove");
 	assert.equal(ids(pivotFieldMenu(draft(), "values", "", 0)), "change,percentDiffFromValue:1,diffFromValue:1,up,down,settings,remove");
 });
 
@@ -132,4 +132,19 @@ test("a difference is added after both values, named and formatted as a variance
 	const full = { ...planned(), measures: [...planned().measures, ...Array(6).fill({ function: "count", column: "" })] };
 	assert.equal(addDifference(full, 0, "percentDiffFromValue:1"), null);
 	assert.match(find(pivotFieldMenu(full, "values", "net_sales", 0), "percentDiffFromValue:1").reason, /at most 8/);
+});
+
+// firstrun (round 29): the box that keeps the latest periods was found by accident.
+test("a date field's menu keeps the latest two whole periods, and brings them all back", () => {
+	const latest = (more, key = "date@month", place = "columns") => pivotFieldMenu({ ...draft(), ...more }, place, key, 0, { isDate: (column) => column === "date" }).find((entry) => ["latest", "everyPeriod"].includes(entry.id));
+	assert.equal(latest().label, "Latest 2 whole months");
+	assert.equal(latest({ columns: ["date@week"] }, "date@week").label, "Latest 2 whole weeks");
+	assert.equal(latest({ columns: ["date@year", "date@quarter"] }, "date@year").label, "Latest 2 whole quarters", "counted by the shortest period, as they are kept");
+	assert.match(latest({ columns: ["date"] }, "date").reason, /Group it by week, month/);
+	assert.equal(latest({ columns: ["date@monthofyear"] }, "date@monthofyear"), undefined);
+	assert.equal(latest({}, "region", "rows"), undefined);
+	const kept = keepLatestPeriods(draft(), "latest");
+	assert.deepEqual([kept.wholePeriods, kept.latestPeriods], [true, 2]);
+	assert.equal(latest(kept).label, "Show every month again");
+	assert.deepEqual(keepLatestPeriods(kept, "everyPeriod"), draft());
 });

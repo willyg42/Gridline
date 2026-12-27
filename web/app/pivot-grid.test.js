@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { markerLegend, cutShortSortNote, flatRowOrder, largeMoney, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { markerLegend, cutShortSortNote, keptAcross, flatRowOrder, largeMoney, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -222,4 +222,11 @@ test("money in the millions drops its cents only when left on Automatic", () => 
 	assert.equal(largeMoney(sum, "number", [1250000.5]), false);
 	assert.equal(largeMoney({ ...sum, format: "currency" }, "currency", [1250000.5]), false, "a format someone chose stays");
 	assert.equal(largeMoney({ ...sum, decimals: 2 }, "currency", [1250000.5]), false, "so do decimals someone chose");
+});
+
+test("a pivot that loses the columns in view starts at its first column", () => {
+	assert.equal(keptAcross(1200, { before: 28, now: 6, room: 40 }), 0);
+	assert.equal(keptAcross(30, { before: 28, now: 6, room: 40 }), 0, "two months of thirteen: the first is not left hidden");
+	assert.equal(keptAcross(300, { before: 28, now: 26, room: 900 }), 300, "one month fewer keeps its place");
+	assert.equal(keptAcross(300, { before: 6, now: 6, room: 200 }), 300);
 });

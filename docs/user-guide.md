@@ -21,7 +21,8 @@ the source table.
   any table. Column statistics, whole-column totals, unique rows and find
   cover only the large table, and say so. The demo costs nothing: the header
   says *Demo data · no charge*, and its questions before a large read say so
-  in place of warehouse credits.
+  in place of warehouse credits. Agreeing to one there covers every kind of
+  read of that table until the tab is closed.
 - F6 moves focus to the next part of the page: the header (File, Help,
   Connect), the toolbar, the formula bar, the grid, the charts under a pivot,
   an open side panel, the sheet tabs and the status bar (zoom and paging);
@@ -632,7 +633,8 @@ Special can select every cell with a note. A note holds up to 2,000 characters.
 ### Calculated columns
 
 **+ Add calculated column**, after the last column of the grid (or *Add
-calculated column…* in the command palette), applies one formula
+calculated column…* in the command palette, or a formula typed in the empty
+area beside the table, then Enter), applies one formula
 to every row of the table, computed in Snowflake. Typing `=` suggests functions
 and typing `[` searches columns, for example
 `=ROUND([Net sales] / [Transactions], 2)`. A cell named by letter reads that
@@ -1149,6 +1151,12 @@ starts it again.
   more and its format is Automatic, the pivot leaves the cents off. The formula
   bar, copied cells and exported files keep them; a format or decimals you
   choose are kept as chosen.
+- **Latest 2 whole months**, in the ⋯ menu of a date in Rows or Columns, keeps
+  only the latest two months (or weeks, quarters, years) the data covers in
+  full; **Show every month again** undoes it.
+- **The bar above a pivot** says what the pivot is of and anything that changes
+  how its numbers read. **Details** shows the rest: the dates the data covers,
+  what the totals cover, and what F and U mean.
 - **Leave out partial periods** (in Layout) keeps only the weeks, months,
   quarters or years the data covers in full. The pivot first reads which dates
   its search and filters leave, then, if a period at either end is partial,
@@ -1752,7 +1760,8 @@ Escape leaves it as it was. Switching worksheets closes open settings.
 - **View as table.** The ▦ button on a chart switches between the chart and its
   numbers. A new chart starts as a line for dates along its axis (a line per
   region for months by region, or for Region then Month down the rows), or
-  bars with the largest first; *Order* in the chart's settings changes that.
+  bars with the largest first. Two or three dates with several series start as
+  bars side by side, with the pivot's rows along the axis; *Order* in the chart's settings changes that.
 - **Chart height.** The charts under a pivot keep a readable height however
   long the pivot is (at least 240 px, or half the space in a short window).
   Drag the line above them, or Tab to it and press the Up and Down arrows
@@ -1822,7 +1831,9 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   reliably. With nothing loaded yet, the status covers the grid instead.
 - **No rows match.** When a search or filters leave no rows, the grid says so
   and lists each of them with a button to remove it, and **Clear all** removes
-  them all at once.
+  them all at once. Under a date filter it also says where the data ends and
+  offers the latest periods that have data; on a very large table no pivot has
+  read yet, **Find where the data ends** asks before it reads the table.
 - **Data freshness** shows when the rows on screen were read and when the table
   last changed. Once a pivot by a date has read the dates, it also says where
   the data ends when that is more than a month ago (*Latest data Oct 27, 2026*).
