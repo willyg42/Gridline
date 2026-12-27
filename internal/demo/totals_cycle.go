@@ -84,7 +84,7 @@ func (t table) rowTotals(spec model.QuerySpec, request model.TotalsRequest, visi
 	}
 	rows := int64(0)
 	columns := make([]model.ColumnTotals, len(request.Columns))
-	sums := make([]float64, len(request.Columns))
+	sums := make([]exactSum, len(request.Columns))
 	visit(func(row map[string]any, weight int64) {
 		if (spec.Search != "" && !rowMatches(row, spec.Search, spec.SearchColumns)) || !RowMatchesFilters(row, spec.Filters) {
 			return
@@ -107,7 +107,7 @@ func (t table) rowTotals(spec model.QuerySpec, request model.TotalsRequest, visi
 				continue
 			}
 			totals.Numbers += weight
-			sums[index] += number * float64(weight)
+			sums[index].add(number, weight)
 			if totals.Minimum == nil || number < *totals.Minimum {
 				minimum := number
 				totals.Minimum = &minimum
@@ -120,7 +120,7 @@ func (t table) rowTotals(spec model.QuerySpec, request model.TotalsRequest, visi
 	})
 	for index := range columns {
 		if columns[index].Numbers > 0 {
-			sum := sums[index]
+			sum := sums[index].value()
 			columns[index].Sum = &sum
 		}
 	}

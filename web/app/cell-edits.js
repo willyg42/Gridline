@@ -211,6 +211,10 @@ export function undoEdit() {
 		actions.restorePivot(action.previous);
 		return;
 	}
+	if (action.domain === "pivotView") {
+		actions.restorePivotView(action.previous, "Going back to the view before…");
+		return;
+	}
 	if (action.domain === "pivotStyle") {
 		actions.restorePivotStyle(action.previous);
 		return;
@@ -244,6 +248,10 @@ export function redoEdit() {
 	}
 	if (action.domain === "pivot") {
 		actions.restorePivot(action.next);
+		return;
+	}
+	if (action.domain === "pivotView") {
+		actions.restorePivotView(action.next, "Returning to an earlier view…");
 		return;
 	}
 	if (action.domain === "pivotStyle") {

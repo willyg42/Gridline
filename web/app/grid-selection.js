@@ -392,6 +392,12 @@ export function renderSelectionSummary(bounds) {
 	// A whole-column total can finish after the grid's page has gone (a pivot
 	// or another worksheet is shown); there is nothing to describe then.
 	if (!state.page) return;
+	// The rows asked for could not be read: the ones behind the message are the
+	// view before, and their figures are not this search's or these filters'.
+	if (state.connectedTableError) {
+		setLiveText(elements.selectionSummary, "", { quiet: true });
+		return;
+	}
 	bounds ??= selectionBounds();
 	if (state.selection.span && renderSpanSummary(bounds)) return;
 	const picked = pickedCells();
