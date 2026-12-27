@@ -411,14 +411,14 @@
 				  <label>Fiscal year starts in <select id="pivotFiscalStart" title="Used by the fiscal year, quarter and period groupings of a date field."></select></label>
 				</div>
 			  </section>
-			  <details class="pivot-row-rules" id="pivotRankingDetails"><summary><strong>Row ranking and filter</strong> <span>Based on row totals; use Top 10 on a row field for the common case</span></summary>
+			  <details class="pivot-row-rules" id="pivotRankingDetails"><summary><strong>Sort and filter rows</strong> <span id="pivotSortBasis">By each row's total. To sort by one column, such as a month, click its heading in the pivot</span></summary>
 				<div class="pivot-rule-grid">
-				  <label>Measure<select id="pivotSortMeasure"></select></label>
-				  <label>Rank<select id="pivotRankField"></select></label>
+				  <label>Sort by<select id="pivotSortMeasure"></select></label>
+				  <label>Within<select id="pivotRankField"></select></label>
 				  <label>Order<select id="pivotSortDirection"><option value="desc">Largest first</option><option value="asc">Smallest first</option></select></label>
-				  <label>Rows<select id="pivotRankLimit"><option value="0">All eligible</option><option value="5">Top/Bottom 5</option><option value="10">Top/Bottom 10</option><option value="25">Top/Bottom 25</option><option value="100">Top/Bottom 100</option></select></label>
-				  <label>Value filter<select id="pivotValueOperator"><option value="">None</option><option value="greater_than">Greater than</option><option value="greater_than_or_equal">At least</option><option value="less_than">Less than</option><option value="less_than_or_equal">At most</option></select></label>
-				  <label><span id="pivotValueThresholdLabel">Threshold</span><input id="pivotValueThreshold" type="number" step="any" value="0"></label>
+				  <label>Rows to keep<select id="pivotRankLimit"><option value="0">All</option><option value="5">Top/Bottom 5</option><option value="10">Top/Bottom 10</option><option value="25">Top/Bottom 25</option><option value="100">Top/Bottom 100</option></select></label>
+				  <label>Only where the value is<select id="pivotValueOperator"><option value="">Anything</option><option value="greater_than">Greater than</option><option value="greater_than_or_equal">At least</option><option value="less_than">Less than</option><option value="less_than_or_equal">At most</option></select></label>
+				  <label><span id="pivotValueThresholdLabel">This amount</span><input id="pivotValueThreshold" type="number" step="any" value="0"></label>
 				  <label class="pivot-rule-other" title="Add up the rows the Top or value filter leaves out as one Other row"><input id="pivotRankOther" type="checkbox"> Show the rest as Other</label>
 				</div>
 			  </details>
@@ -899,6 +899,7 @@
 	<ul class="server-workbook-list" id="scheduledExportsList" aria-label="Scheduled exports"></ul>
 	<form class="schedule-form" id="scheduleForm">
 	  <h3 id="scheduleHeading">Schedule this view</h3>
+	  <p class="schedule-what" id="scheduleNeeds" hidden>Sending it by email needs Gridline open at that time and your mail server: ask IT for its name, port, security type and sign-in.</p>
 	  <p class="schedule-what" id="scheduleWhat"></p>
 	  <p class="schedule-what schedule-restricted" id="scheduleRestricted" hidden></p>
 	  <p class="schedule-what schedule-warning" id="scheduleFixedDates" hidden></p>

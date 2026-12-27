@@ -1741,8 +1741,8 @@ td.pivot-value.variance-flag { font-weight: 700; box-shadow: inset 3px 0 0 curre
 /* Headed as the panel's other sections are (Rows, Layout), not larger. */
 .pivot-row-rules > summary > strong { font-size: 11px; }
 .pivot-row-rules > summary > span { color: var(--muted); font-size: 11px; }
-.pivot-axis-field .pivot-top { border: 1px solid var(--line-strong); border-radius: 10px; background: var(--canvas); font-size: 11px; padding: var(--space-half) var(--space-1); color: var(--blue-41); }
-.pivot-axis-field .pivot-top.active { background: var(--grey-95-2); border-color: var(--blue-75); color: var(--blue-text); }
+.pivot-axis-field :is(.pivot-top, .pivot-compare) { border: 1px solid var(--line-strong); border-radius: 10px; background: var(--canvas); font-size: 11px; padding: var(--space-half) var(--space-1); color: var(--blue-41); }
+.pivot-axis-field :is(.pivot-top, .pivot-compare).active { background: var(--grey-95-2); border-color: var(--blue-75); color: var(--blue-text); }
 
 .file-menu { position: relative; }
 .file-menu summary { list-style: none; cursor: pointer; }

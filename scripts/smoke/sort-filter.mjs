@@ -1,6 +1,6 @@
 // Smoke test: sorting, filters and filter groups, and value suggestions.
 // Run on its own with: node scripts/smoke/sort-filter.mjs
-import { agreeToPivots, assert, fresh, helpers, runFeature, step } from "./harness.mjs";
+import { agreeToPivots, assert, billReads, fresh, helpers, runFeature, step } from "./harness.mjs";
 
 export const name = "sort-filter";
 
@@ -142,13 +142,13 @@ export async function run(page, baseUrl) {
 		assert(await page.eval("$('filterChips').hidden && $('filterGroupControls').hidden"), "no group controls before the first condition");
 		// Group 1 matches any of two regions.
 		await submit("region", "equals", first, { logic: "or" });
-		await page.until(`$('filterChips').textContent.includes('Group 1 · Any') && dataRows().length > 3 && ${regionsOnScreen}.join() === ${JSON.stringify(first)}`, "the first region only");
+		await page.until(`!$('filterChips').textContent.includes('Group') && dataRows().length > 3 && ${regionsOnScreen}.join() === ${JSON.stringify(first)}`, "the first region only");
 		assert(await page.eval("(async () => { $('filterButton').click(); await wait(150); const shown = !$('filterGroupControls').hidden; $('closeFilterButton').click(); return shown; })()"), "the group controls appear once a condition exists");
 		await submit("region", "equals", second, { logic: "or" });
 		await page.until(`${regionsOnScreen}.join() === ${JSON.stringify([first, second].join())} && document.querySelectorAll('#filterChips .filter-chip').length === 2`, "rows from either region");
 		// A second group is combined with the first by AND.
 		await submit("region", "not_equals", second, { group: "__new__", logic: "and" });
-		await page.until(`document.querySelectorAll('#filterChips .filter-group-chip').length === 2 && $('filterChips').textContent.includes('Group 2 · All') && ${regionsOnScreen}.join() === ${JSON.stringify(first)}`, "the groups to be combined with AND");
+		await page.until(`document.querySelectorAll('#filterChips .filter-group-chip').length === 2 && /Group 1 · Any of/.test($('filterChips').textContent) && /Group 2(?! ·)/.test($('filterChips').textContent) && ${regionsOnScreen}.join() === ${JSON.stringify(first)}`, "the groups to be combined with AND");
 		assert((await page.eval("$('filterChips').textContent")).includes("Does not equal"), "chips use the operator's label");
 		// Editing a chip reopens the panel on that condition and updates it in place.
 		await page.eval("document.querySelectorAll('#filterChips .filter-edit')[1].click(); true");
@@ -175,7 +175,7 @@ export async function run(page, baseUrl) {
 		// Removing one condition, then clearing a whole group.
 		await page.eval("document.querySelectorAll('#filterChips .filter-chip button[title=\"Remove filter\"]')[1].click(); true");
 		await page.until(`document.querySelectorAll('#filterChips .filter-chip').length === 2 && ${regionsOnScreen}.join() === ${JSON.stringify(first)}`, "the removed condition to stop applying");
-		await page.eval("document.querySelectorAll('#filterChips .filter-group-clear')[1].click(); true");
+		await page.eval("document.querySelectorAll('#filterChips .filter-group-chip')[1].querySelector('button:not(.filter-edit)').click(); true");
 		await page.until(`document.querySelectorAll('#filterChips .filter-group-chip').length === 1 && document.querySelectorAll('#filterChips .filter-chip').length === 1`, "group 2 to be cleared");
 		// Range conditions show both ends in the chip.
 		await submit("net_sales", "between", "100", { group: "group-1", valueTo: "200" });
@@ -200,6 +200,7 @@ export async function run(page, baseUrl) {
 	});
 
 	await step("a text column's menu sorts and filters with no question; only its list of values asks", async () => {
+		await billReads(page);
 		await page.eval("(async () => { const { state } = await import('/app/state.js'); state.scanApproved?.clear(); sessionStorage.removeItem('gridline:scan-approved'); (await import('/app/value-list-cache.js')).valueListCache.clear(); return true; })()");
 		const open = "document.querySelector('#gridHead th[data-column-key=region] .column-filter-button').click(); true";
 		try {
@@ -236,6 +237,7 @@ export async function run(page, baseUrl) {
 			$('filterOperator').value = 'today'; fire($('filterOperator'), 'change'); await wait(100); return true;
 		})()`);
 		await page.until("$('filterValueStatus').textContent === ''", "no hint about typing a value for a condition with none");
+		await billReads(page);
 		await page.eval("$('applyFilterButton').click(); true");
 		await page.until("!$('noRows').hidden && $('noRowsPeriods').textContent !== ''", "the empty grid", 20000);
 		if (await page.eval("/Find where the data ends/.test($('noRowsPeriods').textContent)")) {

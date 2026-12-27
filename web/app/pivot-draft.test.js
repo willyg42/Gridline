@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	asFlatList, exactDateToGroup, fieldsNote, flatProblem, flatRows, missingText, activeColumnSort, forgetShownShareDecimals, noteShownShareDecimals, keepsRows, decimalsFromInput, draftFromPivot, exportValueColumns, valueFileCode, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText, rowsLeftOut,
+	sortBasisText, asFlatList, exactDateToGroup, fieldsNote, flatProblem, flatRows, missingText, activeColumnSort, forgetShownShareDecimals, noteShownShareDecimals, keepsRows, decimalsFromInput, draftFromPivot, exportValueColumns, valueFileCode, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText, rowsLeftOut,
 	pivotFields, pivotHint, pivotRowHeading, placeField, rowRuleForControls, rowRuleFromControls, ruleDescription, withoutMeasure,
 } from "./pivot-draft.js";
 import { aggregateKey } from "./globals.js";
@@ -1019,4 +1019,14 @@ test("the field list says what it leaves out", () => {
 	assert.equal(fieldsNote(columns, ["sales"], "zzz", true), "No field matches “zzz”.");
 	assert.equal(fieldsNote(columns, [], "region", true), "");
 	assert.match(fieldsNote(columns, [], "", false), /^Double txn is a calculated column worked out in the browser/);
+});
+
+// firstrun (round 31): nothing in the pivot's ranking section said which of its lists sorts, nor by what.
+test("Sort and filter rows says whether the totals or one column sort the rows", () => {
+	const draft = { rows: ["region"], columns: ["date@month"], measures: [{ function: "sum", column: "sales" }], rowRule: { measureIndex: 0, direction: "desc", limit: 0 } };
+	assert.match(sortBasisText(draft), /^By each row's total\. To sort by one column/);
+	const sorted = { ...draft, columnSort: { key: "k", label: "Sep 2026", measureIndex: 0, direction: "desc" } };
+	assert.match(sortBasisText(sorted), /^Sorted by Sep 2026, whose heading was clicked/);
+	assert.match(sortBasisText({ ...sorted, rowRule: { ...draft.rowRule, limit: 10 } }), /^By each row's total/, "a Top 10 goes by the totals");
+	assert.equal(sortBasisText({ ...draft, columns: [] }), "By the value you choose");
 });

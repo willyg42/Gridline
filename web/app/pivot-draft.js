@@ -810,6 +810,14 @@ export function activeColumnSort(pivot) {
 	return sort.measureIndex === rule.measureIndex && sort.direction === rule.direction ? sort : null;
 }
 
+// sortBasisText says under Sort and filter rows which figures sort the rows:
+// one column's, once its heading was clicked, else each row's total.
+export function sortBasisText(draft) {
+	const label = activeColumnSort(draft)?.label;
+	if (label) return `Sorted by ${label}, whose heading was clicked. Choose another value or order here to go by each row's total`;
+	return draft.columns?.length ? "By each row's total. To sort by one column, such as a month, click its heading in the pivot" : "By the value you choose";
+}
+
 // rowOrderOf is what decides the order of a pivot's rows, as text: the same
 // for two pivots whose rows come in the same order, so a refresh, another
 // value or another cell limit is told from a new ranking or sort.
@@ -1160,7 +1168,7 @@ export function topRowsActive(draft, field) {
 // above it; used again on the same field it removes the ranking. It is the same
 // row rule the ranking section edits, so it replaces a ranking on another field.
 export function toggleTopRows(draft, field = draft.rows[0]) {
-	if (!draft.rows.length || !draft.measures.length) return { refused: "Add a value to rank by first." };
+	if (!draft.rows.length || !draft.measures.length) return { refused: "Add a value to sort by first." };
 	if (topRowsActive(draft, field)) return { rowRule: null };
 	const rule = draft.rowRule;
 	return { rowRule: { measureIndex: rule?.measureIndex ?? 0, direction: rule?.direction || "desc", limit: rule?.limit || 10, operator: rule?.operator || "", value: rule?.value || 0, field } };

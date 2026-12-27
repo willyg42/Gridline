@@ -9,7 +9,7 @@ import { showToast } from "./toast.js";
 import { openPivotFieldMenu } from "./pivot-field-menu.js";
 import { pickPivotCell, pivotGroupAt, togglePivotGroup, writePivotSelection, writePivotShown } from "./pivot-selection.js";
 import { sortPivotLabelsTo, sortPivotRowsBy, sortProblem } from "./pivot-grid.js";
-import { openPivotSettings, openPivotValueSettings, updatePivotNow } from "./pivot-panel.js";
+import { compareFromHeading, headingComparison, openPivotSettings, openPivotValueSettings, updatePivotNow } from "./pivot-panel.js";
 import { openConditionalFormatPanel } from "./conditional-format.js";
 import { openNoteEditor } from "./cell-notes.js";
 import { activeColumnSort, shownOrder } from "./pivot-draft.js";
@@ -129,7 +129,9 @@ export function sortedBy(pivot, measure, column) {
 function headingMenu(heading, event) {
 	const labels = heading.dataset.sortsLabels !== undefined;
 	const measure = heading.dataset.measure === undefined ? -1 : Number(heading.dataset.measure);
-	if (!labels && measure < 0) return false;
+	// The line above the values' names: Sep 2026, over its sales and change.
+	const band = heading.classList.contains("pivot-band-cell") && !heading.classList.contains("pivot-total-cell");
+	if (!labels && !band && measure < 0) return false;
 	event.preventDefault();
 	const column = heading.pivotColumn || null;
 	const entries = labels
@@ -137,14 +139,20 @@ function headingMenu(heading, event) {
 			{ id: "label-asc", label: "Sort A to Z", disabled: state.pivot.labelSort === "asc", reason: "The rows are in this order" },
 			{ id: "label-desc", label: "Sort Z to A", disabled: state.pivot.labelSort === "desc", reason: "The rows are in this order" },
 		]
-		: valueSorts(sortedBy(state.pivot, measure, column), sortProblem(measure, column?.key));
+		: band ? [] : valueSorts(sortedBy(state.pivot, measure, column), sortProblem(measure, column?.key));
+	const comparison = labels || band || column ? headingComparison(labels ? "rows" : "columns") : null;
+	if (comparison) entries.push({ id: "compare", label: comparison.label });
 	entries.push({ id: "settings", label: "Pivot settings…" });
 	const rect = heading.getBoundingClientRect();
 	const x = event.clientX || rect.left + 12;
 	const y = event.clientY || rect.bottom;
 	const anchor = { getBoundingClientRect: () => ({ left: x, bottom: y - 2 }), focus: () => elements.grid.focus({ preventScroll: true }) };
 	openPivotFieldMenu(anchor, "", entries, (id) => {
-		if (!sorts(id, measure, column) && id === "settings") openPivotSettings();
+		if (sorts(id, measure, column)) return;
+		if (id === "compare") {
+			elements.grid.focus({ preventScroll: true });
+			compareFromHeading(comparison.column);
+		} else if (id === "settings") openPivotSettings();
 	}, "Pivot heading actions");
 	return true;
 }

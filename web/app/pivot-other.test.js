@@ -39,7 +39,7 @@ test("Other is offered for a Top N or value filter of whole rows or the first fi
 	assert.equal(otherShown({ rows: ["region", "restaurant"], rowRule: { ...top, field: "restaurant" } }), false, "within each region");
 	assert.equal(otherShown({ rows: ["region", "restaurant"], rowRule: { ...top, field: "region" } }), true);
 	assert.equal(otherShown({ rows: ["region", "restaurant"], rowRule: top }), true, "whole rows");
-	assert.equal(otherProblem({ rows: ["r"], rowRule: null }), "Choose a value to rank by first");
+	assert.equal(otherProblem({ rows: ["r"], rowRule: null }), "Choose a value to sort by first");
 	assert.equal(otherProblem({ rows: ["r"], rowRule: { measureIndex: 0 } }), "Choose Top/Bottom rows or a value filter first");
 	assert.equal(otherProblem({ rows: ["region", "restaurant"], rowRule: { ...top, field: "restaurant" } }), "Other adds up whole rows or the first row field's items");
 	assert.equal(otherProblem({ rows: ["r"], rowRule: top }), "");

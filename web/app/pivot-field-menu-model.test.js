@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addChange, addDifference, changeAlong, chartMeasuresAfter, moveMeasure, pivotFieldMenu, keepLatestPeriods } from "./pivot-field-menu-model.js";
+import { addChange, addDifference, changeAlong, chartMeasuresAfter, comparePeriods, comparisonLabel, periodComparison, moveMeasure, pivotFieldMenu, keepLatestPeriods } from "./pivot-field-menu-model.js";
 
 const draft = () => ({ rows: ["region", "status"], columns: ["date@month"], measures: [{ function: "count", column: "" }, { function: "sum", column: "sales" }] });
 const ids = (entries) => entries.map((entry) => entry.id).join();
@@ -9,7 +9,7 @@ const find = (entries, id) => entries.find((entry) => entry.id === id);
 test("every place a field can be offers the moves dragging can make", () => {
 	assert.equal(ids(pivotFieldMenu(draft(), "list", "sales")), "rows,columns,values,filters");
 	assert.equal(ids(pivotFieldMenu(draft(), "rows", "region", 0)), "columns,values,filters,up,down,remove");
-	assert.equal(ids(pivotFieldMenu(draft(), "columns", "date@month", 0)), "latest,rows,values,filters,up,down,remove");
+	assert.equal(ids(pivotFieldMenu(draft(), "columns", "date@month", 0)), "compare,latest,rows,values,filters,up,down,remove");
 	assert.equal(ids(pivotFieldMenu(draft(), "values", "", 0)), "change,percentDiffFromValue:1,diffFromValue:1,up,down,settings,remove");
 });
 
@@ -168,4 +168,30 @@ test("a date in the field list grouped already says how it goes in", () => {
 	assert.deepEqual(labels("date@month").slice(0, 2), ["Add to Rows by month", "Add to Columns by month"]);
 	assert.deepEqual(labels("date@fq4").slice(0, 1), ["Add to Rows by fiscal quarter"]);
 	assert.deepEqual(labels("date").slice(0, 3), ["Add to Rows", "Add to Columns", "Add to Columns by month"]);
+});
+
+// firstrun (round 31): a comparison with last month took two menus, neither found without Help.
+test("a placed date compares its latest whole period with the one before in one step, and stops again", () => {
+	const isDate = (column) => column === "date";
+	const sales = { function: "sum", column: "sales" };
+	const orders = { function: "sum", column: "orders" };
+	const pivot = (more = {}) => ({ rows: ["region"], columns: ["date@month"], measures: [sales, orders], rowRule: { measureIndex: 1, direction: "desc" }, columnSort: { key: "k", measureIndex: 1, direction: "desc" }, ...more });
+	const label = (more) => comparisonLabel(periodComparison(pivot(more), "date", isDate));
+	assert.deepEqual(["week", "month", "quarter", "year"].map((period) => label({ columns: [`date@${period}`] })), ["week", "month", "quarter", "year"].map((period) => `Compare with the previous ${period}`), "in the words of its grouping");
+	assert.equal(periodComparison(pivot({ columns: ["date"] }), "date", isDate), null, "single dates have no period to compare");
+	assert.match(periodComparison(pivot({ rows: ["date@month", "region"], columns: [] }), "date", isDate).reason, /last in Columns or in Rows/);
+
+	const on = comparePeriods(pivot(), "date", isDate);
+	assert.deepEqual(on.measures.map((measure) => [measure.column, measure.showAs || "normal"]), [["sales", "normal"], ["sales", "percentDiffFromPreviousColumn"], ["orders", "normal"], ["orders", "percentDiffFromPreviousColumn"]]);
+	assert.deepEqual([on.wholePeriods, on.latestPeriods, on.rowRule.measureIndex, on.columnSort.measureIndex], [true, 2, 2, 2], "the latest two, still sorted by the orders");
+	assert.equal(label(on), "Stop comparing with the previous month");
+	assert.equal(find(pivotFieldMenu(on, "columns", "date@month", 0, { isDate }), "compare").label, "Stop comparing with the previous month");
+	assert.deepEqual(comparePeriods(on, "date", isDate), pivot(), "off again, as it was");
+
+	const down = comparePeriods({ rows: ["region", "date@week"], columns: [], measures: [sales], rowRule: null }, "date", isDate);
+	assert.deepEqual([down.measures[1].showAs, down.measures[1].name], ["percentDiffFromPreviousRow", "% change"], "down the rows too");
+	const sortedByChange = comparePeriods({ ...on, rowRule: { measureIndex: 1, direction: "desc" }, columnSort: { key: "k", measureIndex: 1, direction: "desc" } }, "date", isDate);
+	assert.deepEqual([sortedByChange.rowRule, sortedByChange.columnSort], [null, undefined], "a sort by the change goes with it");
+	const full = pivot({ measures: Array.from({ length: 7 }, (_, index) => ({ function: "sum", column: `c${index}` })) });
+	assert.equal(comparePeriods(full, "date", isDate).measures.length, 8, "as many changes as a pivot has room for");
 });

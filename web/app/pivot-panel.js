@@ -17,7 +17,7 @@ import { editHistoryLimit, pushAction } from "./edit-history.js";
 import { rowsInWords, valuesRead } from "./scan-rules.js";
 import { blendPivot, comparedSource, otherTableColumns, otherTableName } from "./pivot-blend.js";
 import { matchFields, requestRowRule } from "./pivot-blend-model.js";
-import { agreedLargeScan, askLargeScan, largeScanQuestion } from "./scan-guard.js";
+import { agreedLargeScan, agreedScanNoted, askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { noteWait, pivotReadAge, pivotTiming } from "./pivot-timing.js";
 import { heldPivot, holdPivot, keepResult, keptResult, noteRestored, pivotSnapshot, putBackHeld, recordPivotStep } from "./pivot-steps.js";
 import { applyQueryDefinition, definitionOf, rememberLoadedQuery, stopFollowingIfChanged } from "./query-history.js";
@@ -37,14 +37,13 @@ import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, addValueChoices, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
 	appliedShape, draftIsApplied, restyledPivot, rankedField, toggleTopRows, topRowsActive, leafCap, largestLeafLimit, widerLimit, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, shownAsPercentage, thresholdText, tickField, untickField, withoutMeasure,
 	addedKey, fieldGrouping, regroupField, regroupPlace, summaryForNewField, summaryType,
-	ratioFields, timeShowAsNote, asFlatList, exactDateToGroup, fieldsNote, flatProblem, flatRows,
-} from "./pivot-draft.js";
+	ratioFields, timeShowAsNote, asFlatList, exactDateToGroup, fieldsNote, flatProblem, flatRows,sortBasisText } from "./pivot-draft.js";
 import { keepShownRows, rankedHere } from "./pivot-shown-rule.js";
 import { otherProblem } from "./pivot-other.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { comparesSameDays, sameDaysRequest } from "./same-days.js";
 import { fieldListMove, samePart } from "./pivot-field-keys.js";
-import { addChange, addDifference, chartMeasuresAfter, keptPeriodOf, moveMeasure, pivotFieldMenu, keepLatestPeriods } from "./pivot-field-menu-model.js";
+import { addChange, addDifference, chartMeasuresAfter, comparePeriods, comparisonLabel, keptPeriodOf, moveMeasure, periodComparison, pivotFieldMenu, keepLatestPeriods } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
 import { keptCollapsed } from "./pivot-rows.js";
 import { manyValuesWarning, noteDistinct, notePivotGroups, uncheckedField, uncheckedWarning } from "./unique-fields.js";
@@ -422,6 +421,8 @@ function runFieldMove(id, place, key, index) {
 	} else if (id === "filters") {
 		startFilterOn(key);
 		return;
+	} else if (id === "compare") {
+		compareInDraft(key);
 	} else if (id === "latest" || id === "everyPeriod") {
 		state.pivotDraft = keepLatestPeriods(draft, id);
 		draftChanged();
@@ -803,9 +804,66 @@ function topRowsButton(draft, field) {
 		draftChanged();
 		// Its settings open beside it, so the count or the order can be changed.
 		if (next.rowRule) elements.pivotRankingDetails.open = true;
-		announce(next.rowRule ? `Top ${next.rowRule.limit} ${label} kept. Change it under Row ranking and filter.` : `All ${label} rows shown again`);
+		announce(next.rowRule ? `Top ${next.rowRule.limit} ${label} kept. Change it under Sort and filter rows.` : `All ${label} rows shown again`);
 	});
 	return button;
+}
+
+// compareInDraft turns the comparison of a placed date's latest whole period
+// with the one before on or off in the panel, and says which.
+function compareInDraft(key) {
+	const { column } = splitDimension(key);
+	state.pivotDraft = comparePeriods(state.pivotDraft, column, isDateColumn);
+	draftChanged();
+	announce(comparisonText(periodComparison(state.pivotDraft, column, isDateColumn)));
+}
+
+const comparisonText = ({ period, on }) => (on ? `Comparing the latest two whole ${period}s, with the % change` : `Every ${period} is shown again, without the % change`);
+
+// compareButton is the same on the date's own chip, as Top 10 is on a row
+// field's: one click, and highlighted while it is on. Null where it cannot be
+// done as the fields stand; the field's menu says why.
+function compareButton(draft, key) {
+	const comparison = periodComparison(draft, splitDimension(key).column, isDateColumn);
+	if (!comparison || (comparison.reason && !comparison.on)) return null;
+	const button = document.createElement("button");
+	button.type = "button";
+	button.className = comparison.on ? "pivot-compare active" : "pivot-compare";
+	button.textContent = comparison.on ? `Compared with the previous ${comparison.period}` : `+ ${comparisonLabel(comparison)}`;
+	button.setAttribute("aria-pressed", String(comparison.on));
+	button.title = comparison.on ? `Stop comparing: show every ${comparison.period} again, without the % change` : `Show the latest 2 whole ${comparison.period}s and the % change between them`;
+	button.addEventListener("click", () => {
+		const place = [...elements.pivotPanel.querySelectorAll(".pivot-compare")].indexOf(button);
+		compareInDraft(key);
+		// The redraw replaced the button: the keyboard stays on it.
+		elements.pivotPanel.querySelectorAll(".pivot-compare")[place]?.focus({ preventScroll: true });
+	});
+	return button;
+}
+
+// headingComparison is the comparison a pivot's heading offers, for the date
+// across the columns ("columns") or down the rows ("rows"), or null.
+export function headingComparison(axis) {
+	const key = state.pivot?.[axis]?.at(-1);
+	const comparison = key ? periodComparison(state.pivot, splitDimension(key).column, isDateColumn) : null;
+	return comparison && (comparison.on || !comparison.reason) ? { label: comparisonLabel(comparison), column: splitDimension(key).column } : null;
+}
+
+// compareFromHeading turns it on or off in the pivot itself, as one step for
+// Ctrl+Z, and in the panel when it is open.
+export function compareFromHeading(column) {
+	const next = comparePeriods(state.pivot, column, isDateColumn);
+	if (next === state.pivot) return;
+	const { on, period } = periodComparison(next, column, isDateColumn);
+	const before = pivotSnapshot();
+	holdPivot();
+	adoptPivot(next);
+	recordPivotStep(on ? `Compare with the previous ${period}` : `Stop comparing with the previous ${period}`, before);
+	if (state.pivotDraft && Boolean(periodComparison(state.pivotDraft, column, isDateColumn)?.on) !== on) state.pivotDraft = comparePeriods(state.pivotDraft, column, isDateColumn);
+	refreshPivotPanel();
+	actions.persistWorkbook();
+	announce(comparisonText({ on, period }));
+	loadPivot();
 }
 
 // The tables a pivot can be compared with: the others in its database.
@@ -1058,6 +1116,8 @@ function renderPivotPanel() {
 					mark.textContent = kept;
 					item.append(mark);
 				}
+				const compare = compareButton(draft, key);
+				if (compare) item.append(compare);
 			} else item.append(label, menuButton, remove);
 			// A Top 10 of months or weeks cuts a trend, so a date row does not
 			// offer one (one already set can still be taken off).
@@ -1441,21 +1501,22 @@ function renderPivotRowRule(draft) {
 	elements.pivotSortMeasure.replaceChildren(new Option("Default row order", "-1"));
 	draft.measures.forEach((measure, index) => elements.pivotSortMeasure.append(new Option(pivotMeasureLabel(measure), String(index))));
 	elements.pivotSortMeasure.value = rule ? String(rule.measureIndex) : "-1";
-	// Rank: whole rows, or one row field within the field above it.
-	elements.pivotRankField.replaceChildren(new Option(draft.rows.length > 1 ? "Whole rows" : "Rows", ""));
+	if (elements.pivotSortBasis) elements.pivotSortBasis.textContent = sortBasisText(draft);
+	// Within: whole rows, or one row field within the field above it.
+	elements.pivotRankField.replaceChildren(new Option(draft.rows.length > 1 ? "Whole rows" : "All rows", ""));
 	if (draft.rows.length > 1) draft.rows.forEach((key, index) => elements.pivotRankField.append(new Option(index ? `${dimensionLabel(state.availableColumns, key)} in each ${dimensionLabel(state.availableColumns, draft.rows[index - 1])}` : dimensionLabel(state.availableColumns, key), key)));
 	elements.pivotRankField.value = draft.rows.length > 1 ? rankedField(rule, draft.rows) : "";
-	setUnavailable(elements.pivotRankField, !rule ? "Choose a value to rank by first" : draft.rows.length < 2 ? "Ranking within a field needs two row fields" : "");
+	setUnavailable(elements.pivotRankField, !rule ? "Choose a value to sort by first" : draft.rows.length < 2 ? "Sorting within a field needs two row fields" : "");
 	elements.pivotSortDirection.value = rule?.direction || "desc";
 	elements.pivotRankLimit.value = String(rule?.limit || 0);
 	elements.pivotValueOperator.value = rule?.operator || "";
 	const ranked = rule ? draft.measures[rule.measureIndex] : null;
 	// Something typed that is not a number stays, with its message, to be put right.
 	if (!rule || !numberBoxProblem(elements.pivotValueThreshold)) elements.pivotValueThreshold.value = thresholdText(rule, ranked);
-	elements.pivotValueThresholdLabel.textContent = shownAsPercentage(ranked) ? "Threshold (%)" : "Threshold";
-	setUnavailable(elements.pivotSortMeasure, draft.rows.length ? "" : "Add a row field to rank its rows");
+	elements.pivotValueThresholdLabel.textContent = shownAsPercentage(ranked) ? "This amount (%)" : "This amount";
+	setUnavailable(elements.pivotSortMeasure, draft.rows.length ? "" : "Add a row field to sort its rows");
 	if (rule) elements.pivotRankingDetails.open = true;
-	for (const control of [elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold]) setUnavailable(control, rule ? "" : "Choose a value to rank by first");
+	for (const control of [elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold]) setUnavailable(control, rule ? "" : "Choose a value to sort by first");
 	elements.pivotRankOther.checked = Boolean(rule?.other);
 	setUnavailable(elements.pivotRankOther, otherProblem({ ...draft, rowRule: rule }));
 }
@@ -1602,7 +1663,7 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		announce(pivotPendingText("outdated").text);
 		return cancelled;
 	}
-	if (readRows.has(sheet) && readRows.get(sheet) !== rowsKey && agreedLargeScan("Building a pivot")) {
+	if (readRows.has(sheet) && readRows.get(sheet) !== rowsKey && agreedScanNoted("Building a pivot")) {
 		actions.showToast(`The rows changed (search or filters): updating the pivot over ${rowsReadInWords()} in Snowflake, as agreed for this tab`);
 	}
 	readRows.set(sheet, rowsKey);
@@ -1716,7 +1777,7 @@ async function applyPivot({ keepOpen = false } = {}) {
 	if (question && !(await askLargeScan(question))) return;
 	// Once agreed, the question is not asked again on this tab; saying so keeps
 	// every Update telling the person (and a screen reader) what it does.
-	if (!question && agreedLargeScan("Building a pivot")) actions.showToast(`Updating the pivot over ${rowsReadInWords(draft)} in Snowflake, as agreed for this tab`);
+	if (!question && agreedScanNoted("Building a pivot")) actions.showToast(`Updating the pivot over ${rowsReadInWords(draft)} in Snowflake, as agreed for this tab`);
 	// The question is modal, so the draft is still the one agreed to, even if
 	// the panel was opened again (a fresh copy) meanwhile. Only a change of
 	// worksheet drops it.

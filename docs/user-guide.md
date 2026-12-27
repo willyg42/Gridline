@@ -20,9 +20,8 @@ the source table.
   SALES_TARGETS browses, sorts, filters, pivots, exports and schedules like
   any table. Column statistics, whole-column totals, unique rows and find
   cover only the large table, and say so. The demo costs nothing: the header
-  says *Demo data · no charge*, and its questions before a large read say so
-  in place of warehouse credits. Agreeing to one there covers every kind of
-  read of that table until the tab is closed.
+  says *Demo data · no charge*, and very large reads there go ahead without the
+  question asked on your own Snowflake account.
 - F6 moves focus to the next part of the page: the header (File, Help,
   Connect), the toolbar, the formula bar, the grid (or the table picker of a
   new worksheet), the charts under a pivot, an open side panel, the sheet tabs and the status bar (zoom and paging);
@@ -312,7 +311,7 @@ selection.
   of loaded cells does include them, and says how many: *Includes 1 typed
   value*; so does the tooltip of a formula that totals a range.) On a table of more than
   100 million rows the formula asks before the first whole-table read
-  (**Read the whole table?**), naming the warehouse it runs on and its credits
+  (**Read the whole table?**; not on the demo data, which costs nothing), naming the warehouse it runs on and its credits
   an hour. With a filter or search on it asks **Read the matching rows?**
   instead, giving the number of matching rows once they are counted, and noting
   that Snowflake may read the whole table to find them; a whole-table total
@@ -1029,7 +1028,9 @@ starts it again.
   period out, the change is blank. A percentage change shows one decimal unless the value's
   format is Percentage with its own. The same field can be a value
   more than once, so Sum of Net sales can sit beside the same sum shown as a %
-  difference from the previous column. Say whether a higher or a lower
+  difference from the previous column. The first column and the total have
+  nothing before them, so the change has no column there, in the grid, in
+  charts and in Excel files. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**
   and coloured; the bar above the pivot then says what the letters mean, *F
   favourable · U unfavourable*. Untick
@@ -1102,7 +1103,7 @@ starts it again.
   cover the whole filtered table. A pivot of row fields only that has more rows
   than that stops at the first rows by label; the banner then offers **Show
   the 100 largest**, which ranks the rows by the first value (Top 100, with a
-  total of all rows), as the Row ranking section does.
+  total of all rows), as the Sort and filter rows section does.
 - A pivot cut short at its cell limit says so in the banner and the status
   bar, with how many cells there are in all when Snowflake counted them
   (*only the first 500 of 80,604 cells were read*). When whole rows are
@@ -1148,14 +1149,15 @@ starts it again.
   click, and filter rows by a threshold. Clicking a total's heading, or a
   column's (*Sep 2026*, to sort by that month), sorts largest first, then
   smallest first, then not at all; **Default row order**
-  in Row ranking turns a sort off too. A sort belongs to the row fields it was
+  under Sort and filter rows turns a sort off too. A sort belongs to the row fields it was
   made on: change them and the new rows come in their own order.
 - Top 10 works on any row field. On an inner field it keeps the top members
   within each member of the field above (the ten largest months in each
   status); on an outer field it keeps the top members with every row beneath
-  them. In Row ranking and filter, Rank chooses the field, or Whole rows to rank
-  each full row.
-- **Show the rest as Other** (in Row ranking and filter) adds up the rows a
+  them. In Sort and filter rows, Within chooses the field, or Whole rows to sort
+  each full row. The line beside that heading says whether each row's total or
+  one column sorts the rows.
+- **Show the rest as Other** (in Sort and filter rows) adds up the rows a
   Top N or value filter leaves out as one **Other** row above the grand total,
   so the rows shown and Other make up the total: the top 5 restaurants and the
   rest. It says how many items it holds, *Other (8,412 items)*, counted in the
@@ -1176,7 +1178,7 @@ starts it again.
 - Rank or filter by a value as it is shown, such as a Var % (% difference from
   a compared target) under -2%, to list only the exceptions. The threshold of
   a value shown as a percentage is typed in percent (the box reads
-  **Threshold (%)**). The rows are kept by their totals as shown, and a
+  **This amount (%)**). The rows are kept by their totals as shown, and a
   scheduled Excel file keeps the same rows; a value the file writes as plain
   values (a share of the grand total) cannot be ranked there, and the
   Scheduled exports form says the file has every row. The grand total still
@@ -1222,7 +1224,12 @@ starts it again.
   On a chart of the pivot, a partial period's name gets an asterisk, its bar
   or point is drawn pale with a dashed outline, and the note under the chart
   says which days it covers.
-- **This period against the one before.** Open **⋯** on a value in the Pivot
+- **This period against the one before.** **+ Compare with the previous
+  month** on a date placed in Rows or Columns (or week, quarter or year, as it is
+  grouped) shows the latest two whole months and the % change between them.
+  The button stays lit while it is on; choose it again, or press Ctrl+Z, to go
+  back. The right-click menu of a month's heading has it too.
+- **A % change for every period.** Open **⋯** on a value in the Pivot
   panel and choose **Add % change from the previous month** (or week, quarter
   or year, as the pivot is grouped); it sits beside the value. It runs across a
   date in Columns, or down a date that is the last field in Rows; with the month
@@ -1278,7 +1285,7 @@ the pivot on the current worksheet. Rows become categories, columns become
 series, and you choose the value. A line chart of two row fields and no column
 fields, such as Region then Business date by week, draws a line per region
 across the weeks; with several values (sales and its moving average), a line
-for each value of each region, such as *Central · Sum of Net sales*. Titles, legends, labels and widths are saved;
+for each value of each region, such as *Central · Sum of Net sales*. A chart you give no title is named for what it draws, with its periods (*Sum of Net sales by Region, Aug 2026 and Sep 2026*). Titles, legends, labels and widths are saved;
 the numbers are not, so a chart always shows the current pivot. A chart keeps
 the values it plots when the pivot's values are reordered, others are added,
 or fields are added (Sum of Net sales and the same sum as a moving average stay
@@ -1370,7 +1377,8 @@ decimals throughout ($1.2M, $950.0K), with more decimals, up to four, when
 values are too close for one to tell apart ($6.1383T, $6.1382T). A new bar
 chart starts with **Show data labels** ticked when it has up to 12 bars, or
 bars within 5% of each other, which on an axis from zero look the same
-height. Bars widen to hold their labels, and where those still meet, every
+height; a note under the tick box says so, and that a **Minimum** under
+Vertical axis shows the differences larger. Bars widen to hold their labels, and where those still meet, every
 second one sits a line higher; when fewer than half fit, none is drawn, and a
 note under **Show data labels** says so. Axes
 tick at round values; bars always stand on zero, and a line whose values sit
@@ -1650,8 +1658,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   place, so a pivot set up to show pay only as shares never sends the pay.
   The Scheduled exports form says so. In an Excel file, a difference
   or % difference from the previous column (this month against last) is
-  worked out across the columns as on screen, blank in the first column and
-  the Total column, with its F or U (none beside a partial period), and the
+  worked out across the columns as on screen, with no column of its own under
+  the first period and the Total, with its F or U (none beside a partial period), and the
   email's summary reads it too. A difference or % difference from the
   previous row (this week against last) is worked out down the rows, each
   period against the period before whatever the rows' order (other rows in the

@@ -144,6 +144,18 @@
 	// in the same cell, rather than the previous column, row or year.
 	const comparesWithValue = (kind) => kind.endsWith("FromValue") || kind === "percentOfValue";
 
+	// measuresUnder are the values a pivot shows under its column at place `at`
+	// of `count` (-1 for the total): not a change from the previous column where
+	// there is none before it, as in the first column and the total, which would
+	// be blank in every row. They stay where the column would have nothing left,
+	// and in the only column, so that each value is somewhere. A file leaves out
+	// the same ones (withoutBlankChanges in internal/server/pivot_layout.go).
+	function measuresUnder(measures, at, count) {
+		if (at > 0 || (at === 0 && count === 1)) return measures;
+		const shown = measures.filter((measure) => !String(measure?.showAs || "").endsWith("FromPreviousColumn"));
+		return shown.length ? shown : measures;
+	}
+
 	// periodPlace is where a row's own value lies in time, and where the period
 	// after it starts, or null for a value that is not a period or a date.
 	function periodPlace(node) {
@@ -661,6 +673,9 @@
 			rowFields,
 			columnFields,
 			measures,
+			// measuresAt are the values shown under a column, by its place, or -1
+			// for the total: all of them in a pivot without column fields.
+			measuresAt: (at) => (columnFields.length ? measuresUnder(measures, at, columns.length) : measures),
 			// sameDays is the pivot again over last year's same days as the
 			// latest, partial period, when a value asks for them. Without a
 			// matrix the pivot does not go back to those days.
@@ -697,5 +712,5 @@
 		return matrix;
 	}
 
-	return { aggregateKey, previousRows, ruleLeavesOut, buildPivotMatrix, buildTimeSeries, labelFor, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
+	return { aggregateKey, measuresUnder, previousRows, ruleLeavesOut, buildPivotMatrix, buildTimeSeries, labelFor, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
 });
