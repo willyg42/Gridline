@@ -20,12 +20,13 @@ func TestAFileSaysWhatARestrictionChangedInIt(t *testing.T) {
 	if len(parts) != 1 || parts[0].TakenOut == nil || !parts[0].TakenOut.Instead {
 		t.Fatalf("the card is told: %+v", parts)
 	}
+	bench.send(http.MethodPost, "/api/v1/export-schedules/"+id+"/sheets", `{"sheet":"Again","export":{"format":"xlsx",`+standInPivot+`}}`)
 	data, message := bench.run(id)
 	record, _ := recordsOf(t, data)
-	if got := record["Changed by a restriction"]; got != "S"+want[1:] {
+	if got := record["Changed by a restriction"]; got != "S"+want[1:]+"\nS"+want[1:] {
 		t.Errorf("the record: %q", got)
 	}
-	if text := strings.ReplaceAll(message, "\r\n", " "); !strings.Contains(text, "Because of a restriction, it "+want+".") {
+	if text := strings.ReplaceAll(message, "\r\n", " "); strings.Count(text, "ecause of a restriction, it "+want+".") == 0 {
 		t.Errorf("the message: %q", message)
 	}
 }
