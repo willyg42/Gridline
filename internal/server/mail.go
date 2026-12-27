@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"log/slog"
 	"mime"
 	"mime/quotedprintable"
@@ -419,15 +420,86 @@ func cleanRecipients(list []string) ([]string, error) {
 	return out, nil
 }
 
-// mailMessage is a plain-text message with at most one file attached.
+// mailMessage is a plain-text message with at most one file attached. With
+// Charts it is also written as a page, the same text with each chart's
+// picture in it after its first ChartsAfter paragraphs; the plain text stays
+// for a reader that shows no pages.
 type mailMessage struct {
-	Subject  string
-	Text     string
-	FileName string
-	File     []byte
+	Subject     string
+	Text        string
+	Charts      []mailChartImage
+	ChartsAfter int
+	FileName    string
+	File        []byte
 }
 
-// build writes the message as MIME: headers, the text, and the file.
+// mailChartImage is a chart's picture, as a PNG, and its title.
+type mailChartImage struct {
+	Title string
+	PNG   []byte
+}
+
+// writeQuotedPrintable writes text as a quoted-printable part's body.
+func writeQuotedPrintable(out *bytes.Buffer, text string) error {
+	writer := quotedprintable.NewWriter(out)
+	if _, err := writer.Write([]byte(strings.ReplaceAll(text, "\n", "\r\n"))); err != nil {
+		return err
+	}
+	if err := writer.Close(); err != nil {
+		return err
+	}
+	out.WriteString("\r\n")
+	return nil
+}
+
+// writeBase64 writes data in base64, in lines of 76 characters.
+func writeBase64(out *bytes.Buffer, data []byte) {
+	encoded := base64.StdEncoding.EncodeToString(data)
+	for len(encoded) > 76 {
+		out.WriteString(encoded[:76] + "\r\n")
+		encoded = encoded[76:]
+	}
+	out.WriteString(encoded + "\r\n")
+}
+
+// chartPage is the message's text as a simple page, every character of it
+// escaped, with each chart's picture (by its Content-ID) after the first
+// `after` paragraphs. It loads nothing from elsewhere.
+func chartPage(text string, after int, charts []mailChartImage, ids []string) string {
+	var page strings.Builder
+	page.WriteString("<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head>\n<body style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:#1f2a44\">\n")
+	pictures := func() {
+		for index, chart := range charts {
+			fmt.Fprintf(&page, "<p style=\"margin:0 0 14px\"><img src=\"cid:%s\" alt=\"%s\" width=\"640\" style=\"display:block;width:100%%;max-width:640px;height:auto;border:1px solid #e3e7ee\"></p>\n", html.EscapeString(ids[index]), html.EscapeString("Chart: "+chart.Title))
+		}
+	}
+	paragraphs := 0
+	for _, block := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n\n") {
+		block = strings.Trim(block, "\n")
+		if block == "" {
+			continue
+		}
+		if paragraphs == after {
+			pictures()
+		}
+		paragraphs++
+		lines := strings.Split(block, "\n")
+		for at, line := range lines {
+			// Indented lines (a headline's values) keep their indent.
+			trimmed := strings.TrimLeft(line, " ")
+			lines[at] = strings.Repeat("&nbsp;", len(line)-len(trimmed)) + html.EscapeString(trimmed)
+		}
+		page.WriteString("<p style=\"margin:0 0 12px\">" + strings.Join(lines, "<br>\n") + "</p>\n")
+	}
+	if paragraphs <= after {
+		pictures()
+	}
+	page.WriteString("</body></html>\n")
+	return page.String()
+}
+
+// build writes the message as MIME: headers, the text (and its page with
+// the charts), and the file.
 func (message mailMessage) build(from string, to []string, at time.Time) ([]byte, error) {
 	var out bytes.Buffer
 	boundary, err := randomToken(12)
@@ -451,15 +523,46 @@ func (message mailMessage) build(from string, to []string, at time.Time) ([]byte
 	header("MIME-Version", "1.0")
 	header("Content-Type", `multipart/mixed; boundary="`+boundary+`"`)
 	out.WriteString("\r\n--" + boundary + "\r\n")
-	out.WriteString("Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n")
-	text := quotedprintable.NewWriter(&out)
-	if _, err := text.Write([]byte(strings.ReplaceAll(message.Text, "\n", "\r\n"))); err != nil {
-		return nil, err
+	const plainHeader = "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n"
+	if len(message.Charts) == 0 {
+		out.WriteString(plainHeader)
+		if err := writeQuotedPrintable(&out, message.Text); err != nil {
+			return nil, err
+		}
+	} else {
+		// The text, or the same text as a page with the charts in it.
+		// Boundaries of their own: none may begin another's.
+		alternative, err := randomToken(12)
+		if err != nil {
+			return nil, err
+		}
+		related, err := randomToken(12)
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]string, len(message.Charts))
+		for index := range message.Charts {
+			ids[index] = fmt.Sprintf("chart%d.%s@%s", index+1, id, domain)
+		}
+		out.WriteString(`Content-Type: multipart/alternative; boundary="` + alternative + "\"\r\n\r\n--" + alternative + "\r\n" + plainHeader)
+		if err := writeQuotedPrintable(&out, message.Text); err != nil {
+			return nil, err
+		}
+		out.WriteString("--" + alternative + "\r\n")
+		out.WriteString(`Content-Type: multipart/related; type="text/html"; boundary="` + related + "\"\r\n\r\n--" + related + "\r\n")
+		out.WriteString("Content-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n")
+		if err := writeQuotedPrintable(&out, chartPage(message.Text, message.ChartsAfter, message.Charts, ids)); err != nil {
+			return nil, err
+		}
+		for index, chart := range message.Charts {
+			out.WriteString("--" + related + "\r\n")
+			out.WriteString("Content-Type: image/png\r\nContent-Transfer-Encoding: base64\r\n")
+			out.WriteString("Content-ID: <" + ids[index] + ">\r\n")
+			out.WriteString("Content-Disposition: " + mime.FormatMediaType("inline", map[string]string{"filename": fmt.Sprintf("chart-%d.png", index+1)}) + "\r\n\r\n")
+			writeBase64(&out, chart.PNG)
+		}
+		out.WriteString("--" + related + "--\r\n--" + alternative + "--\r\n")
 	}
-	if err := text.Close(); err != nil {
-		return nil, err
-	}
-	out.WriteString("\r\n")
 	if message.FileName != "" && message.File != nil {
 		name := strings.Map(func(r rune) rune {
 			if r < 0x20 || r == '"' || r == '\\' {
@@ -471,12 +574,7 @@ func (message mailMessage) build(from string, to []string, at time.Time) ([]byte
 		out.WriteString("Content-Type: " + attachmentType(name) + "\r\n")
 		out.WriteString("Content-Transfer-Encoding: base64\r\n")
 		out.WriteString("Content-Disposition: " + mime.FormatMediaType("attachment", map[string]string{"filename": name}) + "\r\n\r\n")
-		encoded := base64.StdEncoding.EncodeToString(message.File)
-		for len(encoded) > 76 {
-			out.WriteString(encoded[:76] + "\r\n")
-			encoded = encoded[76:]
-		}
-		out.WriteString(encoded + "\r\n")
+		writeBase64(&out, message.File)
 	}
 	out.WriteString("--" + boundary + "--\r\n")
 	return out.Bytes(), nil

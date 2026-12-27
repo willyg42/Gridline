@@ -22,6 +22,7 @@ import { restrictedKeys } from "./restricted-columns.js";
 import { outlineDepth, outlineMarks } from "./column-groups.js";
 import { applyOutlineDepth, outlineRowHeight } from "./row-density.js";
 import { fitNewColumns } from "./column-fit.js";
+import { showCutColumn } from "./cut-column.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
 import { formatForCell, formulaForCell, getCellValue, hiddenColumnReason, storedNoteForCell, valueForCell } from "./cell-values.js";
@@ -104,6 +105,8 @@ export function renderVirtualRows(force = false) {
 		reservedWidth: gridReservedWidth,
 		overscanPixels: virtualColumnOverscan,
 	});
+	// Every scroll moves the right edge across the column it cuts.
+	showCutColumn(state.page.columns, { scrollLeft: elements.grid.scrollLeft, viewportWidth: elements.grid.clientWidth, gutter: gutterWidth() });
 	const rowsChanged = nextRowWindow.start !== state.virtualWindow.start || nextRowWindow.end !== state.virtualWindow.end;
 	const columnsChanged = nextColumnWindow.signature !== state.virtualColumnWindow.signature;
 	if (!force && !rowsChanged && !columnsChanged) return;

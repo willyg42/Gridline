@@ -64,9 +64,51 @@ const percentRankFormula = /^\s*=?\s*(?:WITHIN\s*\(\s*)?PERCENTRANK(?:\.INC)?\s*
 const sumifOf = String.raw`SUMIF\s*\(\s*\[[^\]]+\]\s*,[^,()]*,\s*\[([^\]]+)\]\s*\)`;
 const shareOfTotal = new RegExp(String.raw`(?:\[([^\]]+)\]|${sumifOf})\s*\/\s*\(?\s*(?:WITHIN\s*\(\s*)?(?:SUM\s*\(\s*\[([^\]]+)\]\s*\)|${sumifOf})`, "i");
 
-export function inheritedCalculatedType(expression, columns) {
+// A lookup (XLOOKUP's results, INDEX's range) answers with the cells it
+// returns, so it takes their format: a [column]'s type, or, through
+// `rangeType(sheet, start, end)`, a blank sheet's cells.
+const lookupFormula = /^\s*=?\s*(?:IFERROR\s*\(\s*)?(XLOOKUP|INDEX)\s*\(/i;
+const sheetRange = /^(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(\$?[A-Za-z]{1,3}\$?\d*):(\$?[A-Za-z]{1,3}\$?\d*)$/;
+
+// topLevelArguments splits a call's arguments, from just after its "(", at the
+// commas outside brackets.
+function topLevelArguments(source, start) {
+	const found = [];
+	let depth = 0;
+	let current = "";
+	for (let index = start; index < source.length; index += 1) {
+		const character = source[index];
+		if ("([".includes(character)) depth += 1;
+		else if (")]".includes(character) && depth-- === 0) break;
+		if (character === "," && depth === 0) {
+			found.push(current.trim());
+			current = "";
+		} else current += character;
+	}
+	found.push(current.trim());
+	return found;
+}
+
+function lookupResultType(source, columns, rangeType) {
+	const lookup = lookupFormula.exec(source);
+	if (!lookup) return null;
+	const returned = topLevelArguments(source, lookup.index + lookup[0].length)[lookup[1].toUpperCase() === "XLOOKUP" ? 2 : 0] || "";
+	const column = /^\[([^\]]+)\]$/.exec(returned);
+	if (column) {
+		const wanted = column[1].trim().toLowerCase();
+		const found = (columns || []).find((item) => String(item.label || "").toLowerCase() === wanted) || (columns || []).find((item) => String(item.key || "").toLowerCase() === wanted);
+		return ["currency", "percent"].includes(found?.type) ? found.type : "";
+	}
+	const range = sheetRange.exec(returned);
+	if (range && rangeType) return rangeType(range[1] !== undefined ? range[1].replaceAll("''", "'") : range[2], range[3], range[4]) || "";
+	return "";
+}
+
+export function inheritedCalculatedType(expression, columns, rangeType = null) {
 	const source = String(expression || "").replace(/"[^"]*"/g, (text) => " ".repeat(text.length));
 	if (percentRankFormula.test(source)) return "percent";
+	const looked = lookupResultType(source, columns, rangeType);
+	if (looked !== null) return looked;
 	const share = shareOfTotal.exec(source);
 	const [part, whole] = share ? [share[1] || share[2], share[3] || share[4]] : [];
 	if (share && part.trim().toLowerCase() === whole.trim().toLowerCase()) return "percent";

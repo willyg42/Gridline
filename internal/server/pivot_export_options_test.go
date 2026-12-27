@@ -406,4 +406,16 @@ func TestAnExcelPivotNamesItsOtherRowWithTheRestaurantsLeftOut(t *testing.T) {
 	if len(rows) != 7 || rows[5][0] != otherName(int(*shown.OtherGroups)) {
 		t.Fatalf("five restaurants, Other (%d items), then the total: %v", *shown.OtherGroups, rows)
 	}
+	// first-time (round 26): with its value renamed (Revenue) and a share
+	// beside it, the file said "Other" again: the renamed stream lost the count.
+	ticket.MeasureNames = []string{"Revenue"}
+	ticket.PivotOptions.Values = append(ticket.PivotOptions.Values, model.PivotExportValue{Measure: 0, Name: "Share", Kind: "percentOfGrand"})
+	stream, _, err = app.openExportStream(context.Background(), demo.Provider{}, ticket, "xlsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows = drain(t, stream)
+	if len(rows) != 7 || rows[5][0] != otherName(int(*shown.OtherGroups)) {
+		t.Fatalf("renamed, the Other row still says how many it holds: %v", rows)
+	}
 }

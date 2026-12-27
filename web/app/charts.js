@@ -19,7 +19,7 @@ import { shownValueOrder } from "./pivot-grid.js";
 import { suggestedChart } from "./chart-table.js";
 import { dimensionLabel } from "./field-keys.js";
 import {
-	categoryLimitFor, chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits,
+	categoryLimitFor, chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dockCardSize, dockHeightBounds, dockToggleLabel, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits,
 } from "./chart-view.js";
 import { parseFilterNumber } from "./filter-model.js";
 import { otherShown, withOther } from "./pivot-other.js";
@@ -61,16 +61,30 @@ function startDockResize(event) {
 	window.addEventListener("pointerup", finish, { once: true });
 }
 
-// nudgeDockHeight resizes the dock from the keyboard (arrow keys), 24 px a step.
+// nudgeDockHeight resizes the dock from the keyboard, as a window splitter:
+// ArrowUp and ArrowDown 24 px a step, Home and End to its smallest and largest.
 function nudgeDockHeight(event) {
-	if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+	if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
 	event.preventDefault();
 	const dock = chartDock();
 	const current = elements.chartDock.getBoundingClientRect().height;
 	const available = elements.chartDock.parentElement?.getBoundingClientRect().height || window.innerHeight;
-	dock.height = resizedDockHeight(current, event.key === "ArrowUp" ? 24 : -24, available);
+	dock.height = keyedDockHeight(event.key, current, available);
 	actions.persistWorkbook();
 	renderCharts();
+}
+
+// describeDockHandle tells a screen reader the dock's height, as a separator's value.
+function describeDockHandle() {
+	const handle = elements.chartDockHandle;
+	if (!handle || elements.chartDock.hidden || chartDock().collapsed) return;
+	const height = Math.round(elements.chartDock.getBoundingClientRect().height);
+	const available = elements.chartDock.parentElement?.getBoundingClientRect().height || window.innerHeight;
+	const bounds = dockHeightBounds(available);
+	handle.setAttribute("aria-valuemin", String(bounds.min));
+	handle.setAttribute("aria-valuemax", String(bounds.max));
+	handle.setAttribute("aria-valuenow", String(Math.min(bounds.max, Math.max(bounds.min, height))));
+	handle.setAttribute("aria-valuetext", `Charts ${height} pixels tall`);
 }
 
 // activeCharts are the charts on the open worksheet that belong to its table.
@@ -231,6 +245,7 @@ export function renderCharts() {
 	elements.chartDockToggle.textContent = dockToggleLabel(charts.length, dock.collapsed);
 	elements.chartDockToggle.setAttribute("aria-expanded", String(!dock.collapsed));
 	elements.chartDockToggle.title = dock.collapsed ? "Show charts" : "Hide charts";
+	describeDockHandle();
 	const fragment = document.createDocumentFragment();
 	// The card area is measured once it is visible, so the cards fit it. A
 	// collapsed dock draws nothing and redraws when it is expanded.

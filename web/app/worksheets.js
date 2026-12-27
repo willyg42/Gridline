@@ -84,18 +84,29 @@ function beginWorksheetRename() {
 	elements.sheetNameInput.select();
 }
 
+// headingFollowsTab says whether a sheet's heading is renamed with its tab: a
+// blank sheet's always (it has no table of its own), and a pivot sheet's
+// while it still has the name it was made with ("SALES pivot") or the tab's.
+export function headingFollowsTab(table, previousTabName = "") {
+	if (!table) return false;
+	if (isBlankSheetSource(table.source)) return true;
+	return table.pivotSheet === true && (/\spivot$/i.test(String(table.name || "")) || table.name === previousTabName);
+}
+
 // renameActiveWorksheet gives the active worksheet a new name, ignoring a blank
 // one. A blank sheet has no table of its own, so its heading is the sheet's
-// name and changes with it.
+// name and changes with it; so does a pivot sheet's made-up heading.
 export function renameActiveWorksheet(input) {
 	const nextName = renamedWorksheetName(input);
 	if (!nextName) return false;
+	const previous = activeWorksheet().name;
 	state.worksheetName = nextName;
 	activeWorksheet().name = nextName;
 	const table = activeConnectedTable();
-	if (table && isBlankSheetSource(table.source)) {
+	if (headingFollowsTab(table, previous)) {
 		table.name = nextName;
 		if (document.activeElement !== elements.connectedTableName) elements.connectedTableName.value = nextName;
+		elements.connectedTableName.closest?.("h1")?.setAttribute("aria-label", nextName);
 	}
 	actions.persistWorkbook();
 	renderWorksheetName();
@@ -143,7 +154,7 @@ export function saveWorksheetTable() {
 function captureActiveRuntime() {
 	const { sheet, table } = saveWorksheetTable();
 	if (!sheet || !table) return;
-	table.runtime = snapshotRuntime(state, elements.grid.scrollTop);
+	table.runtime = snapshotRuntime(state, elements.grid.scrollTop, elements.grid.scrollLeft);
 }
 
 // followDataWorksheet brings a pivot worksheet's search and filters up to date
@@ -251,6 +262,8 @@ function showWorksheet(sheet) {
 		elements.sourceSetup.hidden = true;
 		actions.render();
 		elements.grid.scrollTop = state.gridScrollTop || 0;
+		// Across too, so the active cell (J1, say) is where it was left.
+		elements.grid.scrollLeft = state.gridScrollLeft || 0;
 		state.lastGridScrollTop = elements.grid.scrollTop;
 		actions.renderVirtualRows(true);
 		if (state.page.countMode === "async" && state.exactCount === null) loadAsyncExactCount(state.countState === "idle");

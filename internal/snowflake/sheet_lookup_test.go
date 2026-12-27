@@ -48,6 +48,32 @@ func TestASheetLookupBecomesACaseOfBoundKeysAndResults(t *testing.T) {
 	}
 }
 
+// supply (round 26): a lookup on Region and Month needed a pasted key column.
+func TestASheetLookupMatchesOnRangesJoinedWithAmpersand(t *testing.T) {
+	ranges := map[string][]any{
+		"targets!A2:A3": {"Central", "West"},
+		"targets!B2:B3": {"2026-10", "2026-11"},
+		"targets!C2:C3": {501.0, 77.0},
+	}
+	got, err := compileWithRanges(t, `=XLOOKUP([Region]&"|"&[Month], Targets!A2:A3&"|"&Targets!B2:B3, Targets!C2:C3)`, ranges)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantArgs := []any{"|", "CENTRAL|2026-10", 501.0, "WEST|2026-11", 77.0}
+	if !strings.Contains(got.SQL, "WHEN ? THEN ? WHEN ? THEN ?") || !reflect.DeepEqual(got.Args, wantArgs) {
+		t.Fatalf("got %q %#v", got.SQL, got.Args)
+	}
+	for formulaText, want := range map[string]string{
+		`=XLOOKUP([Region], Targets!A2:A3&Targets!C2:C3&Targets!B2:B2, Targets!C2:C3)`: "same size",
+		`=XLOOKUP([Region], Targets!A2:A3&[Region], Targets!C2:C3)`:                    "looks up in a range of a blank sheet",
+		`=XLOOKUP([Region], Targets!A2:A3+1, Targets!C2:C3)`:                           "looks up in a range of a blank sheet",
+	} {
+		if _, err := compileWithRanges(t, formulaText, map[string][]any{"targets!A2:A3": {"a", "b"}, "targets!C2:C3": {1.0, 2.0}, "targets!B2:B2": {"x"}}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%s: got %v, want an error with %q", formulaText, err, want)
+		}
+	}
+}
+
 func TestASheetRangeIsRefusedOutsideALookupOrWhenNotSent(t *testing.T) {
 	ranges := map[string][]any{"quotas!A2:A3": {"a", "b"}, "quotas!B2:B4": {1.0, 2.0, 3.0}}
 	for formulaText, want := range map[string]string{

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
 	chartSummary,
 	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, donutCentreTitle, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
-	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
+	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, keyedDockHeight, dockHeightBounds, resizedWidth,
 	legendLabelWidth, labelsSuggested, secondaryAxisSuits, wrappedLabel, scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, targetOutside, beyondBounds, truncationText, horizontalBarLayout, barColor, targetColoured,
 } from "./chart-view.js";
 
@@ -487,6 +487,12 @@ test("dragging the dock's top edge up grows it, within a minimum and most of the
 	assert.equal(resizedDockHeight(300, -400, 1000), 200, "never smaller than a card at its smallest");
 	assert.equal(resizedDockHeight(300, 900, 1000), 700, "never more than 70% of the space");
 	assert.equal(resizedDockHeight(300, 900, 100), 200, "a tiny window still gets the minimum");
+	// The handle is a window splitter from the keyboard too.
+	assert.equal(keyedDockHeight("ArrowUp", 300, 1000), 324);
+	assert.equal(keyedDockHeight("ArrowDown", 300, 1000), 276);
+	assert.equal(keyedDockHeight("Home", 300, 1000), 200, "Home: its smallest");
+	assert.equal(keyedDockHeight("End", 300, 1000), 700, "End: its largest");
+	assert.deepEqual(dockHeightBounds(1000), { min: 200, max: 700 });
 });
 
 test("a named number format shows in chart values, without the alignment padding", () => {
@@ -797,6 +803,18 @@ test("a new bar chart starts with data labels on a few bars, or bars of nearly e
 	assert.equal(labelsSuggested(many(Array.from({ length: 20 }, (_, index) => 1000 + index))), true, "twenty bars within a few percent");
 	assert.equal(labelsSuggested({ ...few, config: { type: "line" } }), false, "only bars");
 	assert.equal(labelsSuggested(null), false);
+});
+
+test("labels of a value in millions read in millions, as its cells do", () => {
+	// marketing (round 26): "$4.4393B" on a bar beside "$4,439.3M" in the pivot.
+	const millions = { format: "millions", money: true };
+	const apart = [4_439_300_000, 3_120_450_000];
+	assert.deepEqual(apart.map((value) => chartLabelText(value, millions, apart)), ["$4,439.3M", "$3,120.5M"]);
+	const close = [4_439_312_000, 4_439_348_000];
+	assert.deepEqual(close.map((value) => chartLabelText(value, millions, close)), ["$4,439.31M", "$4,439.35M"], "a decimal more where they would read alike");
+	assert.equal(chartLabelText(52_400, { format: "thousands" }, [52_400]), "52K");
+	assert.equal(chartLabelText(52_400, { format: "thousands", decimals: 1 }, [52_400]), "52.4K", "the value's own decimals");
+	assert.equal(chartLabelText(null, millions, [1]), "—");
 });
 
 test("labels of nearly equal values take the decimals that tell them apart", () => {

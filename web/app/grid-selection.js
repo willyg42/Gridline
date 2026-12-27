@@ -5,9 +5,9 @@ import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { keepListPickerAt, renderListButton } from "./validation.js";
 import { errorExplanation } from "./error-hints.js";
 import { refreshFormulaHighlight } from "./formula-highlight.js";
-import { state, virtualRowHeight, virtualHeaderHeight, gridReservedWidth } from "./state.js";
+import { state, virtualRowHeight, virtualHeaderHeight } from "./state.js";
 import { actions } from "./actions.js";
-import { snappedScrollLeft } from "./column-layout.js";
+import { rowNumberWidth, snappedScrollLeft } from "./column-layout.js";
 import { columnIndexToLetters } from "./globals.js";
 import { formatNumericValue, formatSummaryNumber, number } from "./format.js";
 import { formatWithCode } from "./number-format-code.js";
@@ -152,22 +152,28 @@ export function revealFocusColumn() {
 	return scrollColumnIntoView(clampColumn(state.selection.focusColumn));
 }
 
+// scrollColumnIntoView brings a column wholly into view past the row numbers
+// and any frozen columns, from the widths alone, so a column drawn ahead of
+// the right edge (or a calculated one) is measured the same as any other.
+// With frozen columns it lands on a column's start, as the wheel does.
 function scrollColumnIntoView(columnIndex) {
 	const column = state.page.columns[columnIndex];
 	if (!column || column.pinned) return false;
-	const pinnedWidth = state.page.columns.filter((candidate) => candidate.pinned).reduce((total, candidate) => total + candidate.width, 0);
-	const availableWidth = Math.max(1, elements.grid.clientWidth - gridReservedWidth - pinnedWidth);
+	const width = (candidate) => Number(candidate.width) || 0;
+	const pinnedWidth = state.page.columns.filter((candidate) => candidate.pinned).reduce((total, candidate) => total + width(candidate), 0);
+	const availableWidth = Math.max(1, (Number(elements.grid.clientWidth) || 0) - rowNumberWidth(state.pageRowNumbers?.at?.(-1)) - pinnedWidth);
 	let offset = 0;
 	for (let index = 0; index < columnIndex; index += 1) {
-		if (!state.page.columns[index].pinned) offset += state.page.columns[index].width;
+		if (!state.page.columns[index].pinned) offset += width(state.page.columns[index]);
 	}
-	const columnEnd = offset + column.width;
-	let nextScrollLeft = elements.grid.scrollLeft;
+	const columnEnd = offset + width(column);
+	const scrollLeft = Number(elements.grid.scrollLeft) || 0;
+	let nextScrollLeft = scrollLeft;
 	if (offset < nextScrollLeft) nextScrollLeft = offset;
 	// Brought in at the right, past frozen columns, the grid stops at a
 	// column's start, so the one at the frozen edge is never cut.
 	else if (columnEnd > nextScrollLeft + availableWidth) nextScrollLeft = Math.min(offset, snappedScrollLeft(state.page.columns, columnEnd - availableWidth, elements.grid.scrollWidth - elements.grid.clientWidth, "up"));
-	if (Math.abs(nextScrollLeft - elements.grid.scrollLeft) < 1) return false;
+	if (Math.abs(nextScrollLeft - scrollLeft) < 1) return false;
 	elements.grid.scrollLeft = Math.max(0, nextScrollLeft);
 	actions.renderVirtualRows(true);
 	return true;
@@ -197,7 +203,10 @@ export function renderSelection(scroll = false, options = {}) {
 		state.lastGridScrollTop = elements.grid.scrollTop;
 		actions.renderVirtualRows(true);
 	}
-	if (scroll && !state.virtualColumnWindow.renderedIndices.includes(state.selection.focusColumn)) scrollColumnIntoView(state.selection.focusColumn);
+	// Sideways the grid scrolls itself, even to a column already drawn past
+	// the right edge: the browser's own scrolling would stop part-way across a
+	// column, which the frozen-column snap then rounds back out of view.
+	if (scroll) scrollColumnIntoView(state.selection.focusColumn);
 	document.querySelectorAll("#dataGrid .fill-handle").forEach((element) => element.remove());
 	document.querySelectorAll("#dataGrid .range-selected, #dataGrid .active-cell, #dataGrid .range-top, #dataGrid .range-bottom, #dataGrid .range-left, #dataGrid .range-right, #dataGrid .range-fill-corner, #dataGrid .fill-preview, #dataGrid .header-selected")
 		.forEach((element) => element.classList.remove("range-selected", "active-cell", "range-top", "range-bottom", "range-left", "range-right", "range-fill-corner", "fill-preview", "header-selected"));
@@ -253,7 +262,12 @@ export function renderSelection(scroll = false, options = {}) {
 			cornerCell.append(handle);
 		}
 	}
-	if (scroll) activeCell?.scrollIntoView({ block: "nearest", inline: "nearest" });
+	if (scroll && activeCell) {
+		// Up and down only: across was settled above.
+		const scrollLeft = elements.grid.scrollLeft;
+		activeCell.scrollIntoView({ block: "nearest", inline: "nearest" });
+		if (elements.grid.scrollLeft !== scrollLeft) elements.grid.scrollLeft = scrollLeft;
+	}
 	actions.renderFormattingToolbar(bounds);
 	if (options.updateInspector === false) {
 		// Redrawn rows leave the formula bar alone, but the note beside it follows

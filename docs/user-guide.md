@@ -363,7 +363,9 @@ selection.
   of the columns' names.
 - Paste tabular data with Ctrl/Cmd+V. A paste of several cells shows a preview
   and is checked before anything changes. Cells copied in Gridline bring their
-  formulas, with references moved, and their formats.
+  formulas, with references moved, and their formats: a table's money and
+  percentage columns stay money and percentages on a blank sheet. Pasted here,
+  cells copied with headers bring the names as their first row.
 - **Paste Special** (Ctrl/Cmd+Alt+V, or **Paste special…** in the right-click
   menu) chooses what to paste: **All**, **Values** (what the cells show,
   without formulas or formats), **Formulas** (keeping the formats already
@@ -699,9 +701,12 @@ which respects case and counts from 1; and `TEXT(value, format)`. `TEXT` accepts
 before the point, as in `00` or `000`, write at least that many digits, so
 `TEXT(5, "00")` is `05`) and the date
 formats `yyyy-mm-dd`, `dd/mm/yyyy`, `mm/dd/yyyy`, `dd-mmm-yyyy`, `mmm yyyy`,
-`mmmm yyyy`, `yyyy-mm`, `yyyy`, `yy`, `mmm`, `mmmm`, `dd` (the day, `05`) and
-`ddd` (the weekday, `Mon`); any other format is refused rather than guessed,
-and the line under a calculated column's formula says so as you type. When `DATEDIF` has an end before the start, or `FIND` does not
+`mmmm yyyy`, `yyyy-mm`, `yyyy`, `yy`, `mmm`, `mmmm` (the month, `January`),
+`dd` (the day, `05`), `ddd` (the weekday, `Mon`) and `dddd` (`Monday`); any
+other format is refused rather than guessed, and the line under a calculated
+column's formula says so as you type. As in a spreadsheet, `TEXT` has no
+quarter format: write `="Q" & QUARTER([Business date]) & " " & YEAR([Business date])`
+for `Q4 2026`. When `DATEDIF` has an end before the start, or `FIND` does not
 find the text, a cell formula shows an error and a calculated column is blank.
 
 Cells and calculated columns also have `MID(text, start, count)`; `PROPER(text)`,
@@ -842,18 +847,23 @@ starts it again.
 - **Selecting and copying.** Pivot cells are picked like a sheet's: click a
   cell, drag or Shift+click for a block, click a row number for the whole row,
   or press Ctrl+A for the whole pivot. Arrow keys move (Shift extends, Ctrl
-  goes to the edge). The formula bar shows the active cell's full value, and
+  goes to the edge). A new pivot sheet starts with its first cell selected, and
+  each pivot sheet keeps its own selection. The formula bar shows the active
+  cell as it is shown ($4,439.3M, or a row's label), and
   the name box names the cell as if the pivot started at A1 with its headings
   in row 1 (the first value under one heading row is B2). The status bar shows the Count, Sum, Average, Min and Max
-  of what is picked, in the value's format, and Ctrl+C copies it as shown (as
-  text and as a table), ready to paste into another sheet, a message or slides.
+  of what is picked, in the value's format, and Ctrl+C copies the numbers
+  themselves, unformatted, as a sheet's cells copy (as text and as a table),
+  ready to paste into another sheet, a message or slides. **Copy with
+  headers** in the right-click menu adds the pivot's heading row and, beside
+  the picked values, their row labels.
   Pasted into a worksheet here, the values arrive as numbers in the format they
   were shown in, so $503,214.9M is still 503,214,900,000 shown in millions and
   =SUM adds the pasted cells. Enter on a value, like a double-click, opens the rows behind it. The
   pivot itself stays read-only: typing into a cell says so, and points to the
   Pivot panel or copying the cells into a worksheet.
 - **Right-click a pivot cell** (or press the menu key, or Shift+F10) for
-  **Copy**; on a value, **Sort largest to smallest** and **Sort smallest to
+  **Copy** and **Copy with headers**; on a value, **Sort largest to smallest** and **Sort smallest to
   largest** by that value (a value shown as a difference, a percentage or a
   share is ranked by what it shows, within each group of rows). On a value
   under a column field, the rows are put in order of that column's values (a
@@ -1155,7 +1165,9 @@ across the top of the card; entries that do not fit are counted in a last
 and shown whole when you point at it. Use it for a percentage or a count
 beside dollars, such as attainment over net sales. Value labels are always in
 each value's own format, as its pivot cells show it (118.0%, $9,850.50); a
-series with values of 10,000 or more is labelled compactly with the same
+value shown in thousands, millions or billions is labelled in those units
+($4,439.3M), with a decimal more where neighbouring values would read alike;
+otherwise a series with values of 10,000 or more is labelled compactly with the same
 decimals throughout ($1.2M, $950.0K), with more decimals, up to four, when
 values are too close for one to tell apart ($6.1383T, $6.1382T). A new bar
 chart starts with **Show data labels** ticked when it has up to 12 bars, or
@@ -1292,7 +1304,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   a row not on the sheet gets (blank if left out). Each range can have up to
   1,000 cells. The sheet's values are sent with the query, so after changing
   the sheet the table is read again when you go back to it. Pivots and charts
-  can use the column like any other.
+  can use the column like any other. It takes the format of the cells it
+  returns, so a lookup of a money column is money.
+- To match on two columns, such as Region and Month, join them with `&` on
+  both sides: `=XLOOKUP([Region] & "|" & TEXT([Business date], "yyyy-mm"),
+  Targets!A:A & "|" & Targets!B:B, Targets!C:C, 0)`, where column B holds
+  months written as `2026-10`. The joined ranges must be the same size.
 - Workbook files end in `.gridline`. They hold definitions only, never query
   results or credentials. Drop one on the window to open it; on Windows,
   double-click it.
@@ -1509,7 +1526,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   complete period*); with months nested in another row field (Region then
   Month), its grand total alone. The grand total names the run it covers and
   any period it holds only part of (*Grand total, Nov 2025 – Oct 2026 (only
-  part of Oct 2026)*), and a rise in a difference reads with its "+". With one
+  part of Oct 2026)*; by weeks or days, its first and last day: *Nov 3, 2025 – Oct
+  25, 2026*), and a rise in a difference reads with its "+". With one
   row field, the latest period also names its highest and lowest rows by
   attainment (or the value the rows are ranked by): *Highest Region: West,
   Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A list
@@ -1527,7 +1545,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   characters (set when scheduling or under **Email…**), opens each email above
   the summary: *DCs below forecast last week: please comment by Wednesday*.
   The message also says what the file was filtered by (*Filtered: Region equals
-  West*), and that an Excel file has a chart sheet when it has one. A pack
+  West*), and that an Excel file has a chart sheet when it has one. When the
+  Excel file draws a bar, horizontal bar, stacked bar or line chart beside a
+  pivot, the email shows that chart as a picture under its opening lines (up to
+  four in a pack), drawn from the same rows; a reader whose mail shows only
+  plain text gets the text alone, and a pie or donut stays in the file. A pack
   gives each pivot sheet's, named for its sheet. Addresses typed with a name
   (*Jo Smith <jo@example.com>*) keep the name on the message's To line. The file is attached (a file over 20 MB is named instead, as it stays in the
   folder). The list and Query history say whom the last run went to; a file
@@ -1612,8 +1634,14 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   between its bars, points or slices, each read with its value, and Enter or
   Space shows a mark's rows, as a click does.
 - **View as table.** The ▦ button on a chart switches between the chart and its
-  numbers. A new chart starts as a line for dates, or bars with the largest
-  first; *Order* in the chart's settings changes that.
+  numbers. A new chart starts as a line for dates along its axis (a line per
+  region for months by region, or for Region then Month down the rows), or
+  bars with the largest first; *Order* in the chart's settings changes that.
+- **Chart height.** The charts under a pivot keep a readable height however
+  long the pivot is (at least 240 px, or half the space in a short window).
+  Drag the line above them, or Tab to it and press the Up and Down arrows
+  (Home and End for the smallest and largest), to resize them;
+  double-click it for the default height.
 - **A chart as a picture.** The ⤓ button on a chart has **Copy as picture**,
   for pasting into a slide, document or email, and **Download PNG** and
   **Download SVG**. The picture has the chart's title, legend and plot on a

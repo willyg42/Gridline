@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ cellIdentity, placeOf, blockHtml, blockOf, copiedCell, blockText, cellGrid, cellText, formulaBarText, moved, pivotCellReference, sharedFormat, summaryFormat, summaryParts, typesIntoCell }] = await loadBrowserModules(["./pivot-selection.js"]);
+const [{ cellIdentity, placeOf, blockHtml, blockOf, copiedCell, copiedColumns, copiedText, headingText, sheetSelection, blockText, cellGrid, cellText, formulaBarText, moved, pivotCellReference, sharedFormat, summaryFormat, summaryParts, typesIntoCell }] = await loadBrowserModules(["./pivot-selection.js"]);
 
 const cell = (className, text, attributes = {}) => ({
 	classList: { contains: (name) => className.split(" ").includes(name) },
@@ -10,13 +10,37 @@ const cell = (className, text, attributes = {}) => ({
 	getAttribute: (name) => attributes[name] ?? null,
 });
 
-test("the formula bar shows a pivot value as its number and a label as its text", () => {
-	const value = { ...cell("pivot-value", "$24,043.40"), dataset: { value: "24043.399999999998" } };
-	assert.equal(formulaBarText(value), "24043.4", "to 15 significant digits, without float noise");
+test("the formula bar shows a pivot cell as it is shown", () => {
+	// marketing (round 26): "1" or 4439300000 in the formula bar beside $4,439.3M in the cell.
+	const value = { ...cell("pivot-value", "$4,439.3M"), dataset: { value: "4439300000" } };
+	assert.equal(formulaBarText(value), "$4,439.3M");
 	const label = { ...cell("pivot-row-label", "Central↗"), dataset: {} };
 	assert.equal(formulaBarText({ ...label, getAttribute: () => "Central" }), "Central");
 	assert.equal(formulaBarText({ ...cell("pivot-value", "—"), dataset: { value: "" } }), "—", "a cell with no number shows what it shows");
 	assert.equal(formulaBarText(null), "");
+});
+
+test("copied pivot cells are plain numbers, and headers bring the row labels", () => {
+	// marketing (round 26): pasted as "$4,439.3M" text that would not add up.
+	const millions = { ...cell("pivot-value", "$4,439.3M"), dataset: { value: "4439300000", format: JSON.stringify(["currency", { numberFormat: "currency", decimals: 1, scale: "millions" }]) } };
+	assert.equal(copiedText(millions), "4439300000");
+	assert.equal(copiedText({ ...cell("pivot-value", "24,043.40"), dataset: { value: "24043.399999999998" } }), "24043.4", "to 15 significant digits");
+	assert.equal(copiedText({ ...cell("pivot-row-label", "Central↗", { "aria-label": "Central" }), dataset: {} }), "Central");
+	assert.equal(copiedText({ ...cell("pivot-value", "—"), dataset: { value: "" } }), "");
+	assert.equal(headingText({ textContent: "Central ↓" }), "Central", "the sort mark is not copied");
+	assert.equal(headingText({ textContent: " Business date (month) " }), "Business date (month)");
+	assert.deepEqual(copiedColumns({ left: 2, right: 3 }, 1), [2, 3], "a plain copy is the block");
+	assert.deepEqual(copiedColumns({ left: 2, right: 3 }, 1, true), [0, 2, 3], "with headers, led by the row labels");
+	assert.deepEqual(copiedColumns({ left: 1, right: 2 }, 2, true), [0, 1, 2], "a row label already in the block is not doubled");
+	assert.deepEqual(copiedColumns({ left: 0, right: 1 }, 1, true), [0, 1]);
+});
+
+test("a pivot sheet opens at its first cell, then with its own selection", () => {
+	// marketing (round 26): the block picked on another sheet was summed on a new pivot sheet.
+	assert.deepEqual(sheetSelection(undefined, false), { anchor: { row: 0, column: 0 }, focus: { row: 0, column: 0 } });
+	const own = { anchor: { row: 2, column: 1 }, focus: { row: 4, column: 3 } };
+	assert.equal(sheetSelection(own, true), own);
+	assert.equal(sheetSelection(null, true), null, "cleared with Escape, it stays cleared");
 });
 
 test("a block is the rectangle between the two picked cells, whichever way it was dragged", () => {

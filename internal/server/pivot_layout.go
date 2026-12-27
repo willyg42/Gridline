@@ -1756,17 +1756,9 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		}
 		// A run of weeks is the days from the first one's Monday to the
 		// last one's Sunday.
-		span := field
-		if column, bucket := model.SplitDimension(field); strings.EqualFold(bucket, "week") {
-			span = column + "@day"
-		}
-		laid.Periods = periodLabel(labels[0], span)
-		last := periodLabel(labels[len(labels)-1], span)
-		if _, bucket := model.SplitDimension(field); strings.EqualFold(bucket, "week") {
-			if monday, err := time.Parse("2006-01-02", last); err == nil {
-				last = monday.AddDate(0, 0, 6).Format("2006-01-02")
-			}
-		}
+		// Days read as the rest of the message reads them: Nov 3, 2025.
+		laid.Periods = spanLabel(labels[0], field, false)
+		last := spanLabel(labels[len(labels)-1], field, true)
 		if last != laid.Periods {
 			laid.Periods += " – " + last
 		}
@@ -2065,10 +2057,44 @@ func coveredDays(covered *model.WholePeriods, field string) string {
 	column, _ := model.SplitDimension(field)
 	for _, period := range covered.Kept {
 		if strings.EqualFold(period.Column, column) && period.First != "" && period.Last != "" {
-			return period.First[:min(10, len(period.First))] + " – " + period.Last[:min(10, len(period.Last))]
+			return readableDay(period.First) + " – " + readableDay(period.Last)
 		}
 	}
 	return ""
+}
+
+// readableDay is a date as a message reads it, "Nov 3, 2025", or the text as
+// it is when it is not a date.
+func readableDay(text string) string {
+	day, err := time.Parse("2006-01-02", text[:min(10, len(text))])
+	if err != nil {
+		return text
+	}
+	return day.Format("Jan 2, 2006")
+}
+
+// spanLabel is one end of the run of periods a grand total covers: a month,
+// quarter or year as its label; a run of days or weeks as days (the last
+// week's end is its Sunday), "Nov 3, 2025".
+func spanLabel(label any, field string, end bool) string {
+	_, bucket := model.SplitDimension(field)
+	switch {
+	case label == nil:
+		return periodLabel(label, field)
+	case strings.EqualFold(bucket, "week"):
+		text := csvValue(label)
+		monday, err := time.Parse("2006-01-02", text[:min(10, len(text))])
+		if err != nil {
+			return text
+		}
+		if end {
+			monday = monday.AddDate(0, 0, 6)
+		}
+		return monday.Format("Jan 2, 2006")
+	case strings.EqualFold(bucket, "day"):
+		return readableDay(csvValue(label))
+	}
+	return periodLabel(label, field)
 }
 
 func periodLabel(label any, field string) string {

@@ -54,6 +54,28 @@ test("the rich payload carries formulas as formulas and everything else as value
 	assert.deepEqual(payload, { version: 1, startGlobalRow: 101, startColumn: 0, matrix: [[{ value: 10 }, { value: "x" }], [{ formula: "=A101*2", value: 20 }, { value: "y" }]] });
 });
 
+// supply (round 26): cells copied from a table pasted into a blank sheet lost
+// their Currency format.
+test("the rich payload carries a money or percentage column's number format", () => {
+	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 2 });
+	state.page.columns[0].type = "currency";
+	state.page.columns[2] = { key: "qty", label: "Qty", type: "percent", format: "plain" };
+	state.formats[key("a", "net")] = { decimals: 0 };
+	const { matrix } = clip.selectionClipboardPayload();
+	assert.deepEqual(matrix[0].map((cell) => cell.format), [{ decimals: 0, numberFormat: "currency" }, undefined, undefined], "a plain column, and text, carry nothing");
+	state.formats[key("a", "net")] = { numberFormat: "number" };
+	assert.deepEqual(clip.selectionClipboardPayload().matrix[0][0].format, { numberFormat: "number" }, "a cell's own format wins");
+});
+
+test("with headers, the payload's first row is the columns' names", () => {
+	setUp({ anchorRow: 1, anchorColumn: 0, focusRow: 2, focusColumn: 1 });
+	state.page.columns[0].type = "currency";
+	const payload = clip.selectionClipboardPayload({ withHeaders: true });
+	assert.deepEqual(payload.matrix[0], [{ value: "Net" }, { value: "Name" }]);
+	assert.deepEqual(payload.matrix[1][0], { value: 20, format: { numberFormat: "currency" } });
+	assert.equal(payload.startGlobalRow, 102 - 1);
+});
+
 test("the rich payload remembers where the range started", () => {
 	setUp({ anchorRow: 2, anchorColumn: 1, focusRow: 2, focusColumn: 2 });
 	const payload = clip.selectionClipboardPayload();
