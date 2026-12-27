@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { keepEntry, loadHistory, sendHistory, startKeepingHistory } from "./history-store.js";
+import { clearHistory, keepEntry, loadHistory, sendHistory, startKeepingHistory } from "./history-store.js";
 
 const reply = (status, body = {}) => ({ status, ok: status < 400, json: async () => body });
 
@@ -27,6 +27,32 @@ test("entries wait, go together once each in the order last changed, and are rea
 	sent.length = 0;
 	await sendHistory({ fetchFn });
 	assert.deepEqual(sent.map((batch) => batch.length), [100, 30]);
+
+	// A clear waits for what is on its way, and drops the queries still waiting.
+	const order = [];
+	let arrive;
+	const slow = async (_url, init) => {
+		if (init.method === "POST") await new Promise((resolve) => { arrive = resolve; });
+		order.push(init.method === "POST" ? JSON.parse(init.body).entries.map((entry) => entry.id).join() : init.method);
+		return reply(init.method === "POST" ? 200 : 204);
+	};
+	keepEntry({ id: "going", kind: "rows" });
+	sendHistory({ fetchFn: slow });
+	keepEntry({ id: "query", kind: "rows" });
+	keepEntry({ id: "restriction", kind: "change" });
+	const cleared = clearHistory(slow);
+	arrive();
+	await cleared;
+	assert.deepEqual(order, ["going", "DELETE"]);
+	sent.length = 0;
+	await sendHistory({ fetchFn });
+	assert.deepEqual(sent, [[{ id: "restriction", kind: "change" }]], "the query does not come back; the change is still recorded");
+
+	keepEntry({ id: "stays", kind: "rows" });
+	await assert.rejects(clearHistory(async () => reply(500, { error: "Nothing was cleared." })), /Nothing was cleared/);
+	sent.length = 0;
+	await sendHistory({ fetchFn });
+	assert.equal(sent[0][0].id, "stays", "a clear that failed drops nothing");
 
 	let asked = 0;
 	const none = async () => { asked += 1; return reply(404); };

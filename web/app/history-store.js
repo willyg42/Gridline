@@ -8,6 +8,8 @@ const batchLimit = 100;
 
 const waiting = new Map();
 let timer = null;
+// The sending under way, for a clear to wait for.
+let sending = null;
 // Off until the panel is registered, and for good once the server has none.
 let keeping = false;
 
@@ -24,11 +26,21 @@ export function keepEntry(entry) {
 }
 
 // sendHistory sends what is waiting now; `closing` lets it outlive the page.
-export async function sendHistory({ closing = false, fetchFn = (...args) => fetch(...args) } = {}) {
+export function sendHistory(options = {}) {
 	clearTimeout(timer);
 	timer = null;
-	while (keeping && waiting.size) {
-		const entries = [...waiting.values()].slice(0, batchLimit);
+	const mine = Promise.all([sending, sendWaiting(options)]).then(() => {
+		if (sending === mine) sending = null;
+	});
+	sending = mine;
+	return mine;
+}
+
+async function sendWaiting({ closing = false, fetchFn = (...args) => fetch(...args) }) {
+	// What arrives meanwhile waits for its own turn.
+	for (let left = waiting.size; keeping && left > 0; left -= batchLimit) {
+		const entries = [...waiting.values()].slice(0, Math.min(left, batchLimit));
+		if (!entries.length) return;
 		for (const { id } of entries) waiting.delete(id);
 		try {
 			const response = await fetchFn(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ entries }), keepalive: closing });
@@ -37,6 +49,23 @@ export async function sendHistory({ closing = false, fetchFn = (...args) => fetc
 			return;
 		}
 	}
+}
+
+const dropQueries = () => {
+	for (const [id, entry] of waiting) if (entry.kind !== "change") waiting.delete(id);
+};
+
+// clearHistory deletes this person's queries from the server and from what
+// waits to be sent; the changes they made stay. It throws when the server
+// could not, and what waited then still goes.
+export async function clearHistory(fetchFn = (...args) => fetch(...args)) {
+	if (!keeping) return;
+	// What is on its way arrives first, so it is there to be deleted.
+	await sending;
+	const response = await fetchFn(url, { method: "DELETE" });
+	if (response.status === 404) keeping = false;
+	else if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "The history could not be cleared.");
+	dropQueries();
 }
 
 // loadHistory is { entries, who } as the server keeps them, with what was

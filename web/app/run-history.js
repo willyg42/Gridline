@@ -14,7 +14,7 @@ import { openDocked } from "./docked-panels.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { definitionOf } from "./query-history.js";
 import { queryHistoryLink } from "./query-info.js";
-import { byTime, describeRun, runFacts, runKey, scheduledRuns, keptRun, keptRuns, withRows, withRun, workbookRuns } from "./run-history-model.js";
+import { byTime, describeRun, runFacts, runKey, scheduledRuns, keptRun, keptRuns, onlyChanges, withRows, withRun, workbookRuns } from "./run-history-model.js";
 import { connectedTableForWorksheet } from "./globals.js";
 import { updateSearchScope } from "./search-scope-view.js";
 import { openPivotSettings, returnToPivotView } from "./pivot-panel.js";
@@ -22,7 +22,7 @@ import { registerPanel } from "./panels.js";
 import { creditsFor, formatCredits } from "./freshness.js";
 import { questionHooks } from "./warehouse-questions.js";
 import { dimensionLabel } from "./field-keys.js";
-import { keepEntry, loadHistory, sendHistory, startKeepingHistory } from "./history-store.js";
+import { clearHistory, keepEntry, loadHistory, sendHistory, startKeepingHistory } from "./history-store.js";
 import { changeHooks } from "./change-log.js";
 import { scopeFor } from "./connection-scope.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
@@ -326,9 +326,34 @@ async function loadAccount() {
 	if (elements.runHistoryDialog.open) renderRunHistory();
 }
 
+let clears = 0;
+
+// clearQueries deletes this person's queries, here and on the server; the
+// changes they made stay. Nothing goes here when the server's could not.
+async function clearQueries() {
+	elements.confirmClearHistory.disabled = true;
+	try {
+		await clearHistory();
+	} catch (error) {
+		showToast(`History not cleared: ${error.message}`);
+		return;
+	} finally {
+		elements.confirmClearHistory.disabled = false;
+		elements.clearHistoryDialog.close();
+	}
+	clears += 1;
+	state.runHistory = onlyChanges(state.runHistory);
+	earlier = earlier.filter((entry) => entry.kind === "change");
+	renderRunHistory();
+	showToast("Query history cleared. Restrictions, typed values and notes are kept.");
+}
+
 // loadEarlier reads what the server keeps for the person signed in.
 async function loadEarlier() {
+	const asked = clears;
 	const history = await loadHistory();
+	// Read before a clear that has happened since: what it holds is gone.
+	if (asked !== clears) return;
 	earlier = history.entries;
 	person = history.who || person;
 	if (elements.runHistoryDialog.open) renderRunHistory();
@@ -377,6 +402,12 @@ export function registerRunHistoryEvents() {
 		if (elements.runHistoryDialog.open) elements.runHistoryDialog.close();
 		else openRunHistory();
 	});
+	elements.runHistoryClear?.addEventListener("click", () => {
+		elements.clearHistoryDialog.showModal();
+		elements.cancelClearHistory.focus();
+	});
+	elements.cancelClearHistory?.addEventListener("click", () => elements.clearHistoryDialog.close());
+	elements.confirmClearHistory?.addEventListener("click", clearQueries);
 	elements.runHistoryClose.addEventListener("click", () => elements.runHistoryDialog.close());
 	elements.runHistoryDialog.addEventListener("close", () => {
 		const back = pivotPanelOf && pivotPanelOf === state.activeWorksheetId && !elements.runHistoryDialog.open;

@@ -231,6 +231,12 @@ export function keptRuns(entries, sources, histories) {
 	return (entries || []).filter((entry) => wanted.has(entry.source) && !held.has(entry.id)).map((entry) => ({ ...entry, kept: true })).reverse();
 }
 
+// onlyChanges is every table's runs without the queries: what a cleared
+// history still holds.
+export function onlyChanges(histories) {
+	return new Map([...histories].map(([id, runs]) => [id, runs.filter((run) => run.kind === "change")]));
+}
+
 // workbookRuns lists every worksheet's runs together, newest first, each
 // labelled with its worksheet, for an auditor's view of the whole workbook.
 // histories maps a connected table's id to its runs; sheets are the

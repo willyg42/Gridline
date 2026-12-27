@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { describeRun, keptRun, keptRuns, questionFor, runFacts, runHistoryLimit, runKey, withRows, withRun } from "./run-history-model.js";
+import { describeRun, keptRun, keptRuns, onlyChanges, questionFor, runFacts, runHistoryLimit, runKey, withRows, withRun } from "./run-history-model.js";
 
 const view = (over = {}) => ({ sort: "", direction: "asc", thenBy: [], search: "", searchColumns: [], filters: [], ...over });
 const run = (over = {}) => ({ kind: "rows", definition: view(), at: "2026-12-22T10:15:30Z", elapsedMs: 120, queryId: "q1", ...over });
@@ -223,4 +223,9 @@ test("kept entries are listed newest first for their own table, without those th
 	const entries = [{ id: "1", source: "T" }, { id: "2", source: "U" }, { id: "3", source: "T" }, { id: "4", source: "T" }];
 	assert.deepEqual(keptRuns(entries, ["T", ""], new Map([["t1", [{ id: "4" }]]])).map((entry) => [entry.id, entry.kept]), [["3", true], ["1", true]]);
 	assert.deepEqual(keptRuns(null, ["T"]), []);
+});
+
+test("clearing leaves the changes of every table", () => {
+	const left = onlyChanges(new Map([["t1", [run({ id: "a" }), { id: "b", kind: "change" }]], ["t2", [run({ kind: "export", id: "c" })]]]));
+	assert.deepEqual([...left].map(([id, runs]) => [id, runs.map((each) => each.id)]), [["t1", ["b"]], ["t2", []]]);
 });

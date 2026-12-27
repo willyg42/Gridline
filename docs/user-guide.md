@@ -1946,7 +1946,11 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   Gridline's settings folder. It is each person's own list, not an audit log
   across people, and it keeps no rows, typed values, note or search text, nor
   the value of a filter on a hidden or restricted column. Entries from before
-  the page was opened cannot be returned to. A hosted deployment keeps none. Scheduled exports of the table are listed too, from their
+  the page was opened cannot be returned to. A hosted deployment keeps none.
+  **Clear history…** asks first, then deletes your queries on every table, from
+  this session and from the file, for good. Restrictions, typed values and notes
+  stay, as the record of what was changed.
+  Scheduled exports of the table are listed too, from their
   own run log (each schedule keeps its latest 10 runs, also listed under
   **Runs** on its row in **Scheduled exports**, which says who made it:
   *Made by ANA on Dec 1, 2026*, and the columns each run sent:

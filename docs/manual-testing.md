@@ -1835,6 +1835,7 @@ the owner and should be run on every release.
 2. Choose Save, then **Save and restrict**: the column is added hidden and restricted. Ctrl+Z takes it away and Ctrl+Y brings it back still restricted.
 3. Type a number over a cell and add a note, then open **Query history** and tick **Changes only**: the restriction, the typed value and the note are listed by cell and column, with who and when, and without the number or the note's words.
 4. Reload the page and open the table again: the earlier entries are still listed, with their dates. `query-history.json` in Gridline's settings folder holds neither the number, the note's words nor any search text.
-5. Select the cells around the typed value: the status bar says *Includes 1 typed value*. A formula over that range says so in its tooltip.
-6. On RESTAURANT_PERFORMANCE sort by Net sales and go to row 1,000,000,000: Query history lists *Jump to row 1,000,000,000*.
-7. Save two views with different filters, build a pivot on one, and switch the worksheet to the other: the pivot says which view it was built from and which Update will use.
+5. Choose **Clear history…**: it asks first, naming what goes and what stays. Confirm: only the restriction, typed value and note are left, here, after a reload, and in the file.
+6. Select the cells around the typed value: the status bar says *Includes 1 typed value*. A formula over that range says so in its tooltip.
+7. On RESTAURANT_PERFORMANCE sort by Net sales and go to row 1,000,000,000: Query history lists *Jump to row 1,000,000,000*.
+8. Save two views with different filters, build a pivot on one, and switch the worksheet to the other: the pivot says which view it was built from and which Update will use.

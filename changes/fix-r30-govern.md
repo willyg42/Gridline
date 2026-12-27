@@ -2,6 +2,7 @@
 
 - Saving a calculated column built from a restricted column now offers **Save and restrict**, which adds it hidden and left out of files like the column it reads. **Save anyway** is still there.
 - Query history lists columns restricted or their restriction lifted, values typed over cells, and notes, each with who, when and which cell or column, but never what was typed. **Changes only** shows just those.
+- **Clear history…** in Query history deletes your queries, from the session and from the file kept on your computer, after asking. Restrictions, typed values and notes stay.
 - Query history lists a jump to a row far down a table, with how long it took.
 
 ### Changed

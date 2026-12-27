@@ -84,8 +84,11 @@ type queryHistory struct {
 	mu     sync.Mutex
 	path   string // empty keeps the history in memory only
 	people map[string][]historyEntry
-	logger *slog.Logger
-	now    func() time.Time
+	// cleared is when each person last cleared their queries: one asked before
+	// then and sent late, by this page or another tab, is not kept again.
+	cleared map[string]time.Time
+	logger  *slog.Logger
+	now     func() time.Time
 }
 
 // newQueryHistory opens the history file; a missing file starts empty and an
@@ -94,7 +97,7 @@ func newQueryHistory(path string, logger *slog.Logger) *queryHistory {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	history := &queryHistory{path: path, people: map[string][]historyEntry{}, logger: logger, now: time.Now}
+	history := &queryHistory{path: path, people: map[string][]historyEntry{}, cleared: map[string]time.Time{}, logger: logger, now: time.Now}
 	if path == "" {
 		return history
 	}
@@ -182,6 +185,9 @@ func (history *queryHistory) Add(person string, entries []historyEntry) {
 	defer history.mu.Unlock()
 	list := history.people[person]
 	for _, entry := range entries {
+		if entry.Kind != historyChange && history.beforeClearing(person, entry) {
+			continue
+		}
 		index := slices.IndexFunc(list, func(kept historyEntry) bool { return kept.ID == entry.ID })
 		switch {
 		case index < 0:
@@ -196,7 +202,45 @@ func (history *queryHistory) Add(person string, entries []historyEntry) {
 	history.people[person] = list
 	history.trimLocked(person)
 	history.dropPeopleLocked(person)
-	history.save()
+	if err := history.save(); err != nil {
+		history.logger.Warn("the query history could not be saved", "error", err)
+	}
+}
+
+func (history *queryHistory) beforeClearing(person string, entry historyEntry) bool {
+	cleared, ok := history.cleared[person]
+	if !ok {
+		return false
+	}
+	at, err := time.Parse(time.RFC3339, entry.At)
+	return err != nil || !at.After(cleared)
+}
+
+// Clear deletes one person's queries, and keeps the changes they made: those
+// are the record a data steward asks about. When the file cannot be written
+// nothing is cleared, so what is listed is what is on disk.
+func (history *queryHistory) Clear(person string) error {
+	history.mu.Lock()
+	defer history.mu.Unlock()
+	before := history.people[person]
+	changes := make([]historyEntry, 0, len(before))
+	for _, entry := range before {
+		if entry.Kind == historyChange {
+			changes = append(changes, entry)
+		}
+	}
+	history.people[person] = changes
+	if len(changes) == 0 {
+		delete(history.people, person)
+	}
+	if err := history.save(); err != nil {
+		if len(before) > 0 {
+			history.people[person] = before
+		}
+		return err
+	}
+	history.cleared[person] = history.now()
+	return nil
 }
 
 func forgetFilterValues(list []historyEntry, source string, columns []string) {
@@ -261,9 +305,9 @@ func (history *queryHistory) dropPeopleLocked(current string) {
 	}
 }
 
-func (history *queryHistory) save() {
+func (history *queryHistory) save() error {
 	if history.path == "" {
-		return
+		return nil
 	}
 	data, err := json.Marshal(history.people)
 	if err == nil {
@@ -275,9 +319,7 @@ func (history *queryHistory) save() {
 			err = os.Rename(temp, history.path)
 		}
 	}
-	if err != nil {
-		history.logger.Warn("the query history could not be saved", "error", err)
-	}
+	return err
 }
 
 // ---- HTTP ---------------------------------------------------------------
@@ -323,6 +365,20 @@ func (app application) handleGetQueryHistory(w http.ResponseWriter, r *http.Requ
 	if history := app.historyOr404(w); history != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"entries": history.List(app.historyPerson(r)), "who": app.historyUser(r, "")})
 	}
+}
+
+// handleClearQueryHistory deletes the queries of the person asking, no one else's.
+func (app application) handleClearQueryHistory(w http.ResponseWriter, r *http.Request) {
+	history := app.historyOr404(w)
+	if history == nil {
+		return
+	}
+	if err := history.Clear(app.historyPerson(r)); err != nil {
+		app.logger.Error("the query history could not be cleared", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "The history file could not be written, so nothing was cleared."})
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (app application) handleAddQueryHistory(w http.ResponseWriter, r *http.Request) {

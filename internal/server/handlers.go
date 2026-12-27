@@ -151,6 +151,7 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/spend/import", app.handleImportSpend)
 	mux.HandleFunc("GET /api/v1/query-history", app.handleGetQueryHistory)
 	mux.HandleFunc("POST /api/v1/query-history", app.handleAddQueryHistory)
+	mux.HandleFunc("DELETE /api/v1/query-history", app.handleClearQueryHistory)
 	mux.HandleFunc("GET /api/v1/query-stats", app.handleQueryStats)
 	mux.HandleFunc("GET /api/v1/support-bundle", app.handleSupportBundle)
 	mux.HandleFunc("POST /api/v1/open-log-folder", app.handleOpenLogFolder)

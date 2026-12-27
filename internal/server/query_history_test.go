@@ -169,3 +169,59 @@ func TestADeploymentWithOneIdentityKeepsNoHistory(t *testing.T) {
 		t.Fatalf("people who cannot be told apart would share it: %d", got.Code)
 	}
 }
+
+func clearHistory(t *testing.T, handler http.Handler, person string, want int) {
+	t.Helper()
+	if got := do(handler, person, http.MethodDelete, "/api/v1/query-history", ""); got.Code != want {
+		t.Fatalf("clear: %d %s", got.Code, got.Body.String())
+	}
+}
+
+func TestClearingTheHistoryDeletesQueriesFromTheFileAndKeepsChanges(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "query-history.json")
+	runtime := historyRuntime(t, path, false)
+	query := `{"id":"a","at":"` + time.Now().UTC().Format(time.RFC3339Nano) + `","kind":"rows","source":"T","text":"Region Equals West"}`
+	sendHistory(t, runtime.Handler, "", query+`,{"id":"b","kind":"change","action":"restrict","source":"T","text":"Restricted Pay","columns":["pay"]}`)
+	time.Sleep(20 * time.Millisecond)
+	clearHistory(t, runtime.Handler, "", http.StatusNoContent)
+	data, err := os.ReadFile(path)
+	if err != nil || strings.Contains(string(data), "West") || !strings.Contains(string(data), "Restricted Pay") {
+		t.Fatalf("on disk: %s %v", data, err)
+	}
+	// Sent late, by a tab that still holds it: it was asked before the clear.
+	sendHistory(t, runtime.Handler, "", query)
+	if entries := readHistory(t, runtime.Handler, ""); len(entries) != 1 || entries[0].Text != "Restricted Pay" {
+		t.Fatalf("after the clear: %+v", entries)
+	}
+	time.Sleep(20 * time.Millisecond)
+	sendHistory(t, runtime.Handler, "", `{"id":"c","at":"`+time.Now().UTC().Format(time.RFC3339Nano)+`","kind":"rows","source":"T","text":"All rows"}`)
+	if entries := readHistory(t, runtime.Handler, ""); len(entries) != 2 {
+		t.Fatalf("a query asked since is kept: %+v", entries)
+	}
+}
+
+func TestClearingTheHistoryIsOnlyForThePersonAsking(t *testing.T) {
+	app := identityApp()
+	app.history = newQueryHistory("", discardLogger())
+	handler := app.routes()
+	for _, person := range []string{"ana", "bob"} {
+		sendHistory(t, handler, person, `{"id":"a","kind":"rows","source":"T","text":"All rows"}`)
+	}
+	clearHistory(t, handler, "ana", http.StatusNoContent)
+	if ana, bob := readHistory(t, handler, "ana"), readHistory(t, handler, "bob"); len(ana) != 0 || len(bob) != 1 {
+		t.Fatalf("ana %+v, bob %+v", ana, bob)
+	}
+}
+
+func TestAHistoryThatCannotBeWrittenIsNotCleared(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "query-history.json")
+	runtime := historyRuntime(t, path, false)
+	sendHistory(t, runtime.Handler, "", `{"id":"a","kind":"rows","source":"T","text":"All rows"}`)
+	if err := os.Mkdir(path+".tmp", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	clearHistory(t, runtime.Handler, "", http.StatusInternalServerError)
+	if entries := readHistory(t, runtime.Handler, ""); len(entries) != 1 {
+		t.Fatalf("listed as cleared while still on disk: %+v", entries)
+	}
+}
