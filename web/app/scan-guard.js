@@ -35,11 +35,12 @@ function keepApprovals() {
 }
 
 // readOf is what a read of the sheet on screen covers. With wholeTable the
-// action reads every row whatever the search and filters.
-function readOf(what, { wholeTable = false } = {}) {
+// action reads every row whatever the search and filters. A list of values for
+// a filter being edited is read under the other filters alone (`filters`).
+function readOf(what, { wholeTable = false, filters = state.filters } = {}) {
 	const rows = state.exactCount ?? state.page?.approximateRows;
-	const narrowed = !wholeTable && Boolean(state.search || state.filters?.length);
-	const matching = narrowed ? currentMatching() : null;
+	const narrowed = !wholeTable && Boolean(state.search || filters?.length);
+	const matching = narrowed && (filters?.length || 0) === (state.filters?.length || 0) ? currentMatching() : null;
 	return { rows, what, narrowed, wholeTable, matching: matching?.status === "ready" ? matching.rows : null, scope: narrowed ? currentMatchingKey() : "" };
 }
 

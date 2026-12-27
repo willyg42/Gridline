@@ -10,7 +10,9 @@ import { columnLookup, columnTotals } from "./page-loading.js";
 import { agreedLargeScan, askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { showToast } from "./toast.js";
 import { scanStep } from "./column-totals-model.js";
-import { currentMatchingKey, matchingFiltered, noteKnownMatching } from "./row-count.js";
+import { countReadsCalculated, currentMatchingKey, matchingFiltered, noteKnownMatching } from "./row-count.js";
+import { calculatedColumnSpecs } from "./calculated-specs.js";
+import { activeConnectedTable } from "./workbook-access.js";
 
 const settleMs = 200;
 const maximumPending = 8;
@@ -21,7 +23,26 @@ let summaryKey = null;
 // Whether the whole-table question is open for a formula.
 let asking = false;
 
-const keyFor = (columns, when) => JSON.stringify([state.requestEpoch, state.source, columns, when || null]);
+// keyFor names a whole-column question by what its answer depends on: the
+// table (its connection and as-of time), the search and filters, unique rows,
+// and the calculated columns where one is read. A sort changes no total, so
+// it is part of the key only where the order matters (`ordered`: a stretch of
+// rows, or a lookup's first match). Sorting, or coming back to the sheet,
+// therefore reuses the total; Refresh forgets it (forgetColumnTotals).
+function keyFor(columns, when, { ordered = false, reads = columns } = {}) {
+	const table = activeConnectedTable();
+	const calculatedKeys = (state.calculatedColumns || []).map((column) => column.key);
+	const keys = [...reads, ...(when || []).map((condition) => condition.column)];
+	const calculated = calculatedKeys.length > 0 && (ordered || keys.some((key) => calculatedKeys.includes(key))
+		|| countReadsCalculated({ filters: state.filters, search: state.search, searchColumns: state.searchColumns, unique: state.unique === true, calculatedKeys }));
+	return JSON.stringify([
+		state.source, table?.connection || "", table?.asOf || "", columns, when || null,
+		state.search || "", state.search ? state.searchColumns || [] : [], state.filters || [],
+		state.unique ? (state.page?.columns || []).map((column) => column.key) : null,
+		calculated ? calculatedColumnSpecs(state.calculatedColumns, state.worksheets) : null,
+		ordered ? [state.sort || "", state.direction || "asc", state.thenBy || []] : null,
+	]);
+}
 
 // wholeColumnTotals is { status: "ready", totals } once known, { status:
 // "loading" } while Snowflake works, or null when the loaded rows are all
@@ -37,7 +58,8 @@ export function wholeColumnTotals(columns, rerender, { summary = true, when = nu
 		if (matching && totals && !totals.unavailable && Number.isFinite(Number(totals.rows))) noteKnownMatching(matching, Number(totals.rows), "from a whole-column total");
 		return totals;
 	});
-	return askWhole(keyFor(columns, rows ? { when, rows } : when), ask, rerender, summary);
+	const key = () => (rows ? JSON.stringify([keyFor(columns, when, { ordered: true }), rows]) : keyFor(columns, when));
+	return askWhole(key, ask, rerender, summary);
 }
 
 // expectWholeColumnTotals lets another whole-column read (the column
@@ -49,7 +71,7 @@ export function wholeColumnTotals(columns, rerender, { summary = true, when = nu
 export function expectWholeColumnTotals(columns, rerender) {
 	if (!columns) return { settle() {} };
 	const key = keyFor(columns, null);
-	if (remembered.has(key) || pending.has(key)) return { settle() {} };
+	if (knownAnswer(key) || pending.has(key)) return { settle() {} };
 	let open = true;
 	pending.set(key, { cancel: () => { open = false; pending.delete(key); } });
 	return {
@@ -74,11 +96,13 @@ export function wholeColumnTotalKnown(columns) {
 // { status: "ready", totals } carries { found, values } once Snowflake has
 // looked the value up.
 export function wholeColumnLookup(question, rerender) {
-	return askWhole(keyFor(["lookup", question.column, question.returns], question.value), (signal) => columnLookup(question, signal), rerender, false, "Looking values up across the table");
+	const key = () => JSON.stringify(["lookup", question.value, keyFor([question.column, ...question.returns], null, { ordered: true })]);
+	return askWhole(key, (signal) => columnLookup(question, signal), rerender, false, "Looking values up across the table");
 }
 
-function askWhole(key, ask, rerender, summary, action = "Totalling whole columns") {
-	const known = remembered.get(key);
+function askWhole(currentKey, ask, rerender, summary, action = "Totalling whole columns") {
+	const key = currentKey();
+	const known = knownAnswer(key);
 	if (known) return known.status === "unsupported" ? null : known;
 	// A selection's summary is a read of the selected columns, not a formula.
 	const question = largeScanQuestion(summary ? "Totalling the selection" : action);
@@ -94,6 +118,13 @@ function askWhole(key, ask, rerender, summary, action = "Totalling whole columns
 	if (!summary && agreedLargeScan(action)) noteRerun(action);
 	const controller = new AbortController();
 	const timer = setTimeout(() => {
+		// The view moved on while this waited: what would be asked now is
+		// another question, and its answer must not be kept under this one.
+		if (currentKey() !== key) {
+			pending.delete(key);
+			rerender();
+			return;
+		}
 		ask(controller.signal)
 			.then((totals) => {
 				if (totals === undefined || controller.signal.aborted) return;
@@ -152,12 +183,20 @@ function noteRerun(action) {
 	showToast(`${action} in Snowflake over the whole table, as agreed for this tab`);
 }
 
+// A question that failed, or that this view could not answer, is asked again
+// once the rows have been read again; a total is kept.
+function knownAnswer(key) {
+	const answer = remembered.get(key);
+	return answer && (answer.status === "ready" || answer.epoch === state.requestEpoch) ? answer : null;
+}
+
 function remember(key, answer) {
-	remembered.set(key, answer);
+	remembered.delete(key);
+	remembered.set(key, answer.status === "ready" ? answer : { ...answer, epoch: state.requestEpoch });
 	if (remembered.size > 50) remembered.delete(remembered.keys().next().value);
 }
 
-// forgetColumnTotals drops what is known, for tests.
+// forgetColumnTotals drops what is known: Refresh reads the data again.
 export function forgetColumnTotals() {
 	for (const request of [...pending.values()]) request.cancel();
 	summaryKey = null;

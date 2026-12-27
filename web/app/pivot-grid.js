@@ -1053,7 +1053,7 @@ function finishPivotGrid(fragment, header, bodyRows, matrix) {
 		elements.pivotLargest.hidden = !offer;
 		if (offer) Object.assign(elements.pivotLargest, { textContent: offer.text, title: offer.title });
 	}
-	elements.pivotBannerText.textContent = pivotBannerText({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length, filtered: state.pivotResult.filtered ?? Boolean(state.search || state.filters?.length || state.pivot.filters?.length), today: localDay() }, state.availableColumns, (value) => number.format(value));
+	elements.pivotBannerText.textContent = pivotBannerText({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length, missing: matrix.missingGroups, filtered: state.pivotResult.filtered ?? Boolean(state.search || state.filters?.length || state.pivot.filters?.length), today: localDay() }, state.availableColumns, (value) => number.format(value));
 	const followed = followedWorksheetName();
 	if (followed) elements.pivotBannerText.textContent += ` · ${followNote(followed)}`;
 	// Changes worked out from a partial period are marked *; the banner says

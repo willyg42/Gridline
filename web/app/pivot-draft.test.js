@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
+import { missingText,
 	activeColumnSort, forgetShownShareDecimals, noteShownShareDecimals, keepsRows, decimalsFromInput, draftFromPivot, exportValueColumns, valueFileCode, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText,
 	pivotFields, pivotHint, pivotRowHeading, placeField, rowRuleForControls, rowRuleFromControls, ruleDescription, withoutMeasure,
 } from "./pivot-draft.js";
@@ -879,4 +879,11 @@ test("+ Add value offers the fields to add, the likeliest first, then a count", 
 	assert.deepEqual(choices[2].measure, { function: "average", column: "labor_pct" });
 	assert.deepEqual(addValueChoices([{ function: "count", column: "" }], numbers, ["labor_pct"]).map((choice) => choice.id), ["field:net_sales", "field:transactions", "field:labor_pct", "count"]);
 	assert.deepEqual(addValueChoices([], [], []).map((choice) => choice.label), ["Count of Rows"], "a table without numbers offers a count");
+});
+
+test("a cut-short pivot names the outer groups it does not show, a few at most", () => {
+	assert.equal(missingText([]), "");
+	assert.equal(missingText(["West"]), "; West not shown");
+	assert.equal(missingText(["Southwest", "West"]), "; Southwest and West not shown");
+	assert.equal(missingText(["A", "B", "C", "D", "E"]), "; A, B, C and 2 more not shown");
 });
