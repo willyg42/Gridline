@@ -22,6 +22,7 @@ import { addsUp, otherLabel as otherRowLabel, otherShown, otherValues } from "./
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
 import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice, rowOrderOf, widerLimit, pivotBannerParts } from "./pivot-draft.js";
+import { renderFormulaError } from "./grid-selection.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { noteActiveCellInView, numberPivotRows, renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
 import { isPivotNoteKey, noteMeta, noteOverdue, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
@@ -561,6 +562,7 @@ export function renderPivotPending(status = state.pivotStatus) {
 	// No cell is selected on a sheet with nothing to show, so nothing from the
 	// sheet shown before stays in the formula bar or the name box.
 	elements.formula.value = "";
+	renderFormulaError(null);
 	if (elements.reference) elements.reference.value = "";
 	const building = status !== "unbuilt" && (status === "building" || !status);
 	showBanner([bannerPart(status === "unbuilt" ? (picked ? "Pivot: not built yet" : "Pivot: no fields yet") : building ? "Pivot: building…" : "Pivot: not built"), bannerPart(pendingChangesNote())].flat());

@@ -146,7 +146,8 @@ function keepDraft() {
 }
 
 // openCalculatedColumnDialog opens the panel for a new column, or `column` to
-// change it. `formula` is one already typed elsewhere: only a name is missing.
+// change it. `formula` is one already typed elsewhere: for a new column only a
+// name is missing; for `column` it is its formula changed, not saved yet.
 export function openCalculatedColumnDialog(column = null, { formula = "" } = {}) {
 	if (refuseEdit("calculated")) return;
 	// Opened for another column with one half typed.
@@ -156,7 +157,7 @@ export function openCalculatedColumnDialog(column = null, { formula = "" } = {})
 	const texts = calculatedColumnTexts(Boolean(column));
 	elements.calculatedColumnDialogTitle.textContent = texts.title;
 	elements.calculatedColumnName.value = column?.name || column?.label || "";
-	elements.calculatedColumnFormula.value = column?.expression || formula;
+	elements.calculatedColumnFormula.value = column?.expression || "";
 	elements.calculatedColumnFormula.placeholder = formulaPlaceholder(state.availableColumns, state.columnLayout?.restricted);
 	elements.calculatedColumnType.value = column ? shownType(column) : "number";
 	typeChosen = Boolean(column);
@@ -165,8 +166,10 @@ export function openCalculatedColumnDialog(column = null, { formula = "" } = {})
 	elements.calculatedColumnHint.textContent = texts.hint;
 	elements.calculatedColumnFormula.setAttribute("aria-invalid", "false");
 	openDocked(elements.calculatedColumnDialog, "calculated-column", { onReplaced: keepDraft });
-	elements.calculatedColumnName.focus();
-	openedDraft = draftTexts();
+	(column && formula ? elements.calculatedColumnFormula : elements.calculatedColumnName).focus();
+	if (column) openedDraft = draftTexts();
+	if (formula) elements.calculatedColumnFormula.value = formula;
+	if (!column) openedDraft = draftTexts();
 	escapeWarned = false;
 	resetSaveButton();
 	if (formula) {

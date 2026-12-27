@@ -44,6 +44,15 @@ export function dismissToast(message) {
 	hide();
 }
 
+// placeToast keeps the message above the status bar, whose counts and page
+// buttons stay readable and in reach under it. Where the bar is not on screen
+// (no table chosen, or scrolled away) the message sits at the window's foot.
+export function placeToast() {
+	const bar = elements.toast.ownerDocument?.querySelector?.(".sheet-footer")?.getBoundingClientRect?.();
+	const above = bar?.height ? window.innerHeight - bar.top : 0;
+	elements.toast.style?.setProperty?.("--toast-clear", `${above > 0 && above < window.innerHeight / 2 ? Math.round(above) : 0}px`);
+}
+
 // A toast may carry an action, { label, run }, or a list of them, each shown as
 // a button; such a toast stays longer so the buttons can be reached. quiet shows
 // it without its being read out, when what it says is about to be announced with
@@ -64,6 +73,7 @@ export function showToast(message, action = null, { quiet = false } = {}) {
 		elements.toast.append(button);
 		elements.toast.classList.add("has-action");
 	}
+	placeToast();
 	elements.toast.classList.add("show");
 	clearTimeout(hideTimer);
 	pendingHide = false;

@@ -233,6 +233,21 @@ test("the banner's Update applies what waits in the panel, open or closed", (t) 
 	assert.deepEqual(update({}, false), ["Region"], "nothing waits: the same pivot is read again");
 });
 
+// firstrun (round 30): the panel and then a dialog gave the same warning.
+test("a large table's warning is left to the question Update asks, until it is agreed to", (t) => {
+	const kept = { page: state.page, source: state.source, exactCount: state.exactCount, scanApproved: state.scanApproved, measures: state.availableColumns };
+	t.after(() => Object.assign(state, { page: kept.page, source: kept.source, exactCount: kept.exactCount, scanApproved: kept.scanApproved, availableColumns: kept.measures }));
+	const hint = (approved) => {
+		setUp({ rows: ["Region"], columns: [], measures: [{ column: "Sales", function: "sum" }] });
+		elements.scanDialog.showModal = () => {};
+		Object.assign(state, { source: "DB.S.BIG", exactCount: 1_200_000_000, scanApproved: new Set(approved ? ["DB.S.BIG\u001f*"] : []) });
+		elements.pivotFieldSearch.fire("input");
+		return elements.pivotHint.textContent;
+	};
+	assert.equal(hint(false), "Large source: changes wait until you choose Update.");
+	assert.match(hint(true), /which reads about 1\.2 billion rows/);
+});
+
 // firstrun (round 30): ticking a date over a year of data listed every day.
 test("a date ticked over a long span goes in by month, with its exact dates one step away", (t) => {
 	const before = { page: state.page, filters: state.filters, source: state.source };

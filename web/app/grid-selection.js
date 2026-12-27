@@ -12,7 +12,7 @@ import { columnIndexToLetters } from "./globals.js";
 import { formatNumericValue, formatSummaryNumber, number } from "./format.js";
 import { formatWithCode } from "./number-format-code.js";
 import { activeCellOf, cellCount, clampIndex, rangeReference, selectionBoundsFor } from "./selection.js";
-import { columnFormatFor, formatForCell, formulaForCell, getCellValue, hiddenColumnReason } from "./cell-values.js";
+import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, hiddenColumnReason } from "./cell-values.js";
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
 import { wholeColumnTotals } from "./column-totals.js";
@@ -292,8 +292,11 @@ export function renderSelection(scroll = false, options = {}) {
 	const formula = formulaForCell(activeRow, activeColumn);
 	const value = getCellValue(activeRow, activeColumn);
 	elements.reference.value = nameForSelection() || currentSelectionReference();
-	elements.formula.value = formula?.expression || (value === null || value === undefined ? "" : String(value));
-	elements.formula.classList.toggle("has-formula", Boolean(formula));
+	// A calculated column's cell holds the column's formula, as a spreadsheet's
+	// formula cell does; the grid shows its value.
+	const expression = formula?.expression || calculatedFormulaForCell(activeRow, activeColumn);
+	elements.formula.value = expression || (value === null || value === undefined ? "" : String(value));
+	elements.formula.classList.toggle("has-formula", Boolean(expression));
 	renderFormulaError(value, value === "#REF!" ? hiddenColumnReason(formula) : "");
 	state.formulaEditing = false;
 	refreshFormulaHighlight();
@@ -335,7 +338,7 @@ function renderPickedCells(cells) {
 
 // renderFormulaError explains an error in the active cell at the end of the
 // formula bar, so the reason is on screen without hovering.
-function renderFormulaError(value, hidden = "") {
+export function renderFormulaError(value, hidden = "") {
 	const target = elements.formulaError;
 	if (!target) return;
 	const explanation = errorExplanation(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, hidden);
