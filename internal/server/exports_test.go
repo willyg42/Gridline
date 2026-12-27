@@ -994,3 +994,71 @@ func TestAnExcelSheetHeadsColumnsWithTheirGridNames(t *testing.T) {
 		t.Errorf("a CSV file keeps the column names: %q", csv)
 	}
 }
+
+// marketing (round 27): the emailed workbook set no column widths, so its
+// weeks and revenue opened as ########.
+func TestAnExcelSheetsColumnsFitTheirHeadingsAndFormattedValues(t *testing.T) {
+	widthsOf := func(sheet string) []int {
+		t.Helper()
+		cols, data := strings.Index(sheet, "<cols>"), strings.Index(sheet, "<sheetData>")
+		if cols < 0 || cols > data || cols < strings.Index(sheet, "</sheetViews>") {
+			t.Fatalf("the widths come after the view and before the rows:\n%.600s", sheet)
+		}
+		var widths []int
+		for _, part := range strings.Split(sheet[cols:data], ` width="`)[1:] {
+			width, err := strconv.Atoi(part[:strings.Index(part, `"`)])
+			if err != nil {
+				t.Fatal(err)
+			}
+			widths = append(widths, width)
+		}
+		return widths
+	}
+	write := func(stream model.ExportStream) string {
+		t.Helper()
+		recorder := httptest.NewRecorder()
+		if _, _, err := writeExport(context.Background(), recorder, stream, exportFormats["xlsx"], func() {}); err != nil {
+			t.Fatal(err)
+		}
+		sheet := sheetsOf(t, recorder.Body.Bytes())["xl/worksheets/sheet1.xml"]
+		var parsed struct {
+			Rows []struct{} `xml:"sheetData>row"`
+		}
+		if err := xml.Unmarshal([]byte(sheet), &parsed); err != nil || len(parsed.Rows) < 2 {
+			t.Fatalf("the sheet is whole: %v, %d rows", err, len(parsed.Rows))
+		}
+		return sheet
+	}
+	weekly := &model.SliceExportStream{
+		Header: []model.ExportColumn{
+			{Header: "Business date (week)", Type: "date", Format: `[<45962]"Week of "mmm d, yyyy" (partial)";"Week of "mmm d, yyyy`},
+			{Header: "Revenue", Type: "currency", Format: `"$"#,##0.0,,"M"`},
+			{Header: "WoW", Type: "percent"},
+			{Header: "Note", Type: "text"},
+		},
+	}
+	for range 500 {
+		weekly.Rows = append(weekly.Rows, []any{"2025-11-03", 704930379235.0, 0.012, "ok"})
+	}
+	weekly.Rows[3][3] = strings.Repeat("long ", 100)
+	// The total is past the rows held back, and is the widest.
+	weekly.Rows = append(weekly.Rows, []any{totalCell{"Grand total"}, totalCell{35946444939011235.0}, nil, nil})
+	widths := widthsOf(write(weekly))
+	if len(widths) != 4 {
+		t.Fatalf("a width for each column: %v", widths)
+	}
+	if want := len("Week of Nov 13, 2025 (partial)"); widths[0] < want || widths[0] > want+5 {
+		t.Errorf("a week and its mark fit: %d, want about %d", widths[0], want)
+	}
+	if want := len("$35,946,444,939.0M"); widths[1] < want || widths[1] > want+5 {
+		t.Errorf("the grand total fits as it is shown, not as its digits: %d, want about %d", widths[1], want)
+	}
+	if widths[2] != narrowestColumn || widths[3] != widestColumn {
+		t.Errorf("widths are bounded: %v", widths)
+	}
+	// Months over one value each: the month fits over it.
+	months := &model.SliceExportStream{Header: []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "September 2026 (partial) · N", Above: "September 2026 (partial)", Type: "number"}}, Rows: [][]any{{"West", 1.0}}}
+	if widths := widthsOf(write(months)); widths[1] < len("September 2026 (partial)") {
+		t.Errorf("a month fits over its one value: %v", widths)
+	}
+}
