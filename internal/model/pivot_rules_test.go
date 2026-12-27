@@ -214,3 +214,52 @@ func TestAPivotRowRuleLeavesTheRowsItWasGivenInTheirOrder(t *testing.T) {
 		t.Fatalf("the shared row totals were reordered: %v", got)
 	}
 }
+
+// scale (round 26): ties at the Nth place were broken by label order with
+// nothing saying so. The rule counts the items it leaves out that tie.
+func TestATopNCountsTheTiesItLeavesOut(t *testing.T) {
+	totals := map[string]float64{"A": 10, "B": 30, "C": 10, "D": 10, "E": 5}
+	order := []string{"A", "B", "C", "D", "E"}
+	result := &PivotResult{RowTotals: AggregateResult{Rows: regionRows(salesSum, totals, order)}}
+	spec := PivotSpec{Rows: []string{"region"}, Measures: []AggregateMeasure{salesSum}, RowRule: &PivotRowRule{Direction: "desc", Limit: 2}}
+	ApplyPivotRowRule(result, spec, nil)
+	if got := regionNames(result.RowTotals.Rows); !reflect.DeepEqual(got, []string{"B", "A"}) {
+		t.Fatalf("kept %v", got)
+	}
+	if result.TiedPastLimit == nil || *result.TiedPastLimit != 2 {
+		t.Fatalf("C and D tie with A: %v", result.TiedPastLimit)
+	}
+	result = &PivotResult{RowTotals: AggregateResult{Rows: regionRows(salesSum, totals, order)}}
+	spec.RowRule.Limit = 1
+	ApplyPivotRowRule(result, spec, nil)
+	if result.TiedPastLimit == nil || *result.TiedPastLimit != 0 {
+		t.Fatalf("nothing ties with B: %v", result.TiedPastLimit)
+	}
+	result = &PivotResult{RowTotals: AggregateResult{Rows: regionRows(salesSum, totals, order)}}
+	spec.RowRule = &PivotRowRule{Direction: "desc", Operator: "greater_than", Value: 1}
+	ApplyPivotRowRule(result, spec, nil)
+	if result.TiedPastLimit != nil {
+		t.Fatalf("a value filter alone has no Nth place: %v", *result.TiedPastLimit)
+	}
+}
+
+// The cells of a Top N are read for its kept rows alone, through a list
+// filter on each plain text row field.
+func TestARankingNarrowsItsCellsToTheRowsItKeeps(t *testing.T) {
+	spec := PivotSpec{Rows: []string{"region", "restaurant", "business_date@month", "units"}}
+	kept := []map[string]any{
+		{"region": "West", "restaurant": "R1", "business_date@month": "2025-01-01", "units": 4.0},
+		{"region": "West", "restaurant": nil, "business_date@month": "2025-02-01", "units": 5.0},
+	}
+	columns := []Column{{Key: "region", Type: "text"}, {Key: "restaurant", Type: "status"}, {Key: "business_date@month", Type: "date"}, {Key: "units", Type: "number"}}
+	filters := PivotRankNarrowing(spec, kept, columns)
+	if len(filters) != 2 || filters[0].Column != "region" || !reflect.DeepEqual(filters[0].Values, []string{"West"}) || filters[1].Column != "restaurant" || !reflect.DeepEqual(filters[1].Values, []string{"R1", ""}) {
+		t.Fatalf("narrowing: %#v", filters)
+	}
+	if filters[0].Operator != "in_list" || filters[0].Group == filters[1].Group || filters[0].Group == "" {
+		t.Fatalf("each list is a filter group of its own: %#v", filters)
+	}
+	if filters := PivotRankNarrowing(spec, nil, columns); len(filters) != 0 {
+		t.Fatalf("nothing kept narrows nothing: %#v", filters)
+	}
+}

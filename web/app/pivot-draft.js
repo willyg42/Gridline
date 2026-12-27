@@ -82,12 +82,12 @@ export const showAsLabel = (measure) => showAsOptions.find(([value]) => value ==
 // value it is compared with, as in "Sum of Net sales (Difference from Budget)".
 // Two values of one field shown differently can then be told apart.
 // Two values with the same default name are numbered, the second
-// "Sum of Net sales2", so a pivot never has two headers alike.
+// "Sum of Net sales (2)", so a pivot never has two headers alike.
 export function shownMeasureLabel(measure, measures, columns) {
 	if (measureName(measure.name)) return measureName(measure.name);
 	const label = unnumberedLabel(measure, measures, columns);
 	const alike = sameNamedBefore(measure, measures, columns, label);
-	return alike ? `${label}${alike + 1}` : label;
+	return alike ? `${label} (${alike + 1})` : label;
 }
 
 // sameNamedBefore counts the values before this one with its default name.
@@ -562,11 +562,30 @@ export function nextMeasure(measures, numberKeys, percentKeys = []) {
 	const used = new Set(measures.map((measure) => measure.column));
 	const percent = new Set(percentKeys);
 	// The field of the last value again, as a second copy of a field is added
-	// beside the first (Sum of Net sales2), to show as a change or a share.
+	// beside the first (Sum of Net sales (2)), to show as a change or a share.
 	const last = measures.at(-1);
 	if (last?.column && numberKeys.includes(last.column)) return measureForField(last.column, true, percent.has(last.column) ? "percent" : "");
 	const column = numberKeys.find((key) => !used.has(key) && !percent.has(key)) || numberKeys.find((key) => !used.has(key)) || numberKeys[0];
 	return column ? measureForField(column, true, percent.has(column) ? "percent" : "") : { function: "count", column: "" };
+}
+
+// addValueChoices are the fields "+ Add value" offers, as a spreadsheet's
+// field list does rather than adding one unasked: the value nextMeasure would
+// add first, then every other number field, then a count of rows. `numbers`
+// are the number columns ({ key, label, type }).
+export function addValueChoices(measures, numbers, percentKeys = []) {
+	const percent = new Set(percentKeys);
+	const suggested = nextMeasure(measures, numbers.map((column) => column.key), percentKeys);
+	const choices = [];
+	const offer = (measure) => {
+		const id = measure.function === "count" && !measure.column ? "count" : `field:${measure.column}`;
+		if (choices.some((choice) => choice.id === id)) return;
+		choices.push({ id, label: defaultMeasureLabel(measure, numbers), measure });
+	};
+	if (suggested.column) offer(suggested);
+	for (const column of numbers) offer(measureForField(column.key, true, percent.has(column.key) ? "percent" : ""));
+	offer({ function: "count", column: "" });
+	return choices;
 }
 
 // withoutMeasure removes a value and keeps the ranking rule pointing at the
@@ -779,7 +798,40 @@ function cutText(pivot, result, formatNumber) {
 	const sorted = column ? `; the sort by ${column.label || "that column"} orders only the cells read`
 		: pivot?.labelSort || (rule?.direction && !keepsRows(rule) && result.rowTotals?.truncated) ? "; the sort orders only the rows read" : "";
 	const ranks = (pivot?.measures || []).some((measure) => measure.showAs?.startsWith("rank")) ? ", and ranks count only these" : "";
-	return ` · cell limit reached: only the first ${formatNumber(cap)} cells were read, the rest show – (${widen})${sorted}${ranks}`;
+	const of = cellsInAll(pivot, result);
+	return ` · cell limit reached: only the first ${formatNumber(cap)}${of ? ` of ${of.upTo ? "up to " : ""}${formatNumber(of.count)}` : ""} cells were read, the rest show … (${widen})${sorted}${ranks}`;
+}
+
+// cellsInAll is how many cells the whole pivot has: as the warehouse counted
+// them, or else from its totals, exactly with fields on one axis only and at
+// most rows × columns with both (not every row has every column). Null when
+// neither tells.
+export function cellsInAll(pivot, result) {
+	const counted = Number(result?.leaf?.groups);
+	if (result?.leaf?.groups !== undefined && result?.leaf?.groups !== null && Number.isFinite(counted) && counted > leafCap(pivot)) return { count: counted, upTo: false };
+	const rows = result?.rowTotals, columns = result?.columnTotals;
+	const rowCount = pivot?.rows?.length ? rows?.rows?.length : 1;
+	const columnCount = pivot?.columns?.length ? columns?.rows?.length : 1;
+	if ((pivot?.rows?.length && (rows?.truncated || !rowCount)) || (pivot?.columns?.length && (columns?.truncated || !columnCount))) return null;
+	const count = rowCount * columnCount;
+	if (!Number.isFinite(count) || count <= leafCap(pivot)) return null;
+	return { count, upTo: Boolean(pivot?.rows?.length && pivot?.columns?.length) };
+}
+
+// ordinal is 1st, 2nd, 3rd, 4th ... 11th, 12th, 13th, 21st.
+function ordinal(value) {
+	const tens = value % 100;
+	const suffix = tens >= 11 && tens <= 13 ? "th" : { 1: "st", 2: "nd", 3: "rd" }[value % 10] || "th";
+	return `${value}${suffix}`;
+}
+
+// tieText says, under a Top N, how many rows it leaves out that tie with the
+// last one it keeps: the tie is broken by label order, as the rows are listed.
+export function tieText(pivot, result, formatNumber = String) {
+	const rule = pivot?.rowRule;
+	const ties = Number(result?.tiedPastLimit);
+	if (!rule?.limit || !Number.isFinite(ties) || ties < 1) return "";
+	return ` · ${formatNumber(ties)} more ${ties === 1 ? "row ties" : "rows tie"} with the ${ordinal(rule.limit)}, left out by label order`;
 }
 
 // `filtered` says whether a search or filter narrows the rows the pivot reads,
@@ -797,7 +849,7 @@ export function pivotBannerText({ rowFields, columnFields, pivot, result, empty,
 	const range = dataRangeText((result.grandTotal?.spans || []).filter((span) => !kept.has(span?.column)), (key) => labelOf(columns, key));
 	const latest = result.wholePeriods ? "" : latestWholeText([...rowFields, ...columnFields], result.grandTotal?.spans);
 	const ends = dataEndsText([...rowFields, ...columnFields], result.grandTotal?.spans, today);
-	return `Pivot: ${fields}${range ? ` · ${range}` : ""}${latest ? ` · ${latest}` : ""}${ends ? ` · ${ends}` : ""}${rule ? ` · ${rule}` : ""}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${cutText(pivot, result, formatNumber)}${empty ? " · no rows matched" : ""}${wholeText(result.wholePeriods)}${compareText(result)} · totals cover ${filtered ? "every row the search and filters keep" : "the whole table"}`;
+	return `Pivot: ${fields}${range ? ` · ${range}` : ""}${latest ? ` · ${latest}` : ""}${ends ? ` · ${ends}` : ""}${rule ? ` · ${rule}` : ""}${tieText(pivot, result, formatNumber)}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${cutText(pivot, result, formatNumber)}${empty ? " · no rows matched" : ""}${wholeText(result.wholePeriods)}${compareText(result)} · totals cover ${filtered ? "every row the search and filters keep" : "the whole table"}`;
 }
 
 export const valueLimitMessage = `Use at most ${maximumPivotMeasures} values.`;

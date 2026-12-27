@@ -1189,6 +1189,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid .pivot-total-row td { border-top: 2px solid var(--text-muted); }
 .data-grid .pivot-empty-note td { color: var(--text-muted); font-style: italic; white-space: normal; }
 .data-grid tr.pivot-other-row td.pivot-row-label { font-style: italic; color: var(--text-muted); }
+/* A cell past the cell limit was not read: greyed and hatched, unlike an empty cell (—). */
+.data-grid td.pivot-value.pivot-unread { color: var(--text-muted); background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--text-muted) 14%, transparent) 5px 6px); }
 .data-grid .pivot-subtotal-row td { border-top: 1px solid var(--text-muted); }
 .data-grid :not(.pivot-total-cell) + .pivot-total-cell:not(.pivot-only-value) { border-left: 1px solid var(--text-muted); }
 .data-grid .pivot-field-label { min-width: 150px; font-weight: 600; text-align: left; }

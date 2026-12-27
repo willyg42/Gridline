@@ -212,6 +212,19 @@ function show(cell, value, type, format, cellFormat) {
 	}
 }
 
+// unreadText is what a cell the pivot did not read shows, and its tooltip.
+export const unreadText = "…";
+export const unreadTitle = "Not read: past the cell limit. Raise the cell limit in the Pivot panel, or add a filter, to see it.";
+
+// markUnread shows a cell past the cell limit as not read, unlike a cell
+// with no rows, which shows —.
+function markUnread(cell) {
+	cell.textContent = unreadText;
+	cell.classList.add("pivot-unread");
+	cell.title = unreadTitle;
+	cell.setAttribute("aria-label", "Not read");
+}
+
 function fillValue(cell, measure, key, value, totals, type, context = {}) {
 	if (timeKinds.includes(measure.showAs)) {
 		fillTime(cell, measure, key, type, context);
@@ -832,6 +845,8 @@ export function renderPivotGrid() {
 				cell.className = partialColumns.get(column.key)?.length ? "pivot-value pivot-partial" : "pivot-value";
 				let timeResult;
 				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { rank: () => matrix.shownValue(measure, node.key, column.key), source, previous, partial: Boolean(partialColumns.get(column.key)?.length) || rowPartial, previousPartial: columnIndex > 0 && Boolean(partialColumns.get(valueColumns[columnIndex - 1]?.key)?.length), previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, column, key)) : undefined });
+				// Past the cell limit a cell was not read: it looks unlike an empty one.
+				if (showValues && node.leaf && !source && matrix.unread?.(node.key, column.key)) markUnread(cell);
 				// Colour rules cover the body, not subtotals or totals, as in other spreadsheets.
 				if (showValues && node.leaf) cell.dataset.ruleColumn = pivotRuleKey(key, measure);
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));

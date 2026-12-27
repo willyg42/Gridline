@@ -28,8 +28,8 @@ func dateTestProvider(db *sql.DB) *Provider {
 func TestAPivotGroupedByADateLabelsRowsWithTheDateAlone(t *testing.T) {
 	day := time.Date(2026, 4, 23, 0, 0, 0, 0, time.UTC)
 	db, _ := fakesql.New(t, fakesql.Response{
-		Match: "GROUPING SETS", Columns: []string{"BUSINESS_DATE", "__measure_0", "__grouping_id"},
-		Rows: [][]driver.Value{{day, int64(10), int64(0)}, {nil, int64(10), int64(1)}},
+		Match: "GROUPING SETS", Columns: []string{"BUSINESS_DATE", "__measure_0", "__groups", "__grouping_id"},
+		Rows: [][]driver.Value{{day, int64(10), int64(9), int64(0)}, {nil, int64(10), int64(9), int64(1)}},
 	})
 	result, err := dateTestProvider(db).Pivot(context.Background(), model.PivotSpec{Rows: []string{"business_date"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 100})
 	if err != nil {
@@ -76,8 +76,8 @@ func TestAPivotByADateBucketNamesItByAliasAfterGrouping(t *testing.T) {
 func TestAPivotByADateBucketLabelsRowsWithTheDateAlone(t *testing.T) {
 	month := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	db, _ := fakesql.New(t, fakesql.Response{
-		Match: "GROUPING SETS", Columns: []string{"__dimension_0", "__measure_0", "__first_0", "__last_0", "__monthly_0", "__grouping_id"},
-		Rows: [][]driver.Value{{month, int64(10), "2026-03-04", "2026-03-28", false, int64(0)}, {nil, int64(10), "2026-03-04", "2026-03-28", false, int64(1)}},
+		Match: "GROUPING SETS", Columns: []string{"__dimension_0", "__measure_0", "__first_0", "__last_0", "__monthly_0", "__groups", "__grouping_id"},
+		Rows: [][]driver.Value{{month, int64(10), "2026-03-04", "2026-03-28", false, int64(9), int64(0)}, {nil, int64(10), "2026-03-04", "2026-03-28", false, int64(9), int64(1)}},
 	})
 	result, err := dateTestProvider(db).Pivot(context.Background(), model.PivotSpec{Rows: []string{"business_date@month"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 100})
 	if err != nil {
@@ -133,7 +133,7 @@ func TestAPivotByWeekReportsItsFirstAndLastDateButAnExportDoesNot(t *testing.T) 
 	}
 	ranked := spec
 	ranked.RowRule = &model.PivotRowRule{MeasureIndex: 0, Direction: "desc", Limit: 5}
-	if plan, err = provider.buildPivotQueryPlan(ranked); err != nil || !strings.Contains(plan.SQL, `p."__first_0", p."__last_0", p."__monthly_0", (SELECT COUNT(*) FROM pivot_groups WHERE "__grouping_id" = 1) - (SELECT COUNT(*) FROM eligible_rows) AS "__other_groups", p."__grouping_id"`) || !plan.OtherGroups {
+	if plan, err = provider.buildPivotQueryPlan(ranked); err != nil || !strings.Contains(plan.SQL, `p."__first_0", p."__last_0", p."__monthly_0", (SELECT COUNT(*) FROM pivot_groups WHERE "__grouping_id" = 1) - (SELECT COUNT(*) FROM eligible_rows) AS "__other_groups", `) || !strings.Contains(plan.SQL, `AS "__tied_past_limit", COUNT(*) OVER (PARTITION BY p."__grouping_id") AS "__groups", p."__grouping_id"`) || !plan.OtherGroups {
 		t.Fatalf("a ranked pivot carries the span through its ranking: %v\n%s", err, plan.SQL)
 	}
 	if plan, err = provider.pivotQueryPlanFor(spec, true, 101); err != nil || strings.Contains(plan.SQL, "__first_") || len(plan.Spans) != 0 {

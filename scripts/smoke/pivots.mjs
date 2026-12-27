@@ -421,7 +421,7 @@ export async function run(page, baseUrl) {
 			seen.dateShown = !$('pivotValueTimeColumnLabel').hidden && $('pivotValueTimeColumn').value === 'business_date';
 			seen.name = $('pivotValueName').placeholder;
 			$('pivotValueDialog').close(); await wait(20);
-			$('addPivotMeasureButton').click(); await wait(20);
+			$('addPivotMeasureButton').click(); document.querySelector('[role=menu][aria-label="Add a value"] .menu-item').click(); await wait(20);
 			const settings = $('pivotMeasures').querySelectorAll('.pivot-measure-settings');
 			settings[settings.length - 1].click(); await wait(20);
 			$('pivotValueFunction').value = 'ratio'; fire($('pivotValueFunction'), 'change');
@@ -454,7 +454,7 @@ export async function run(page, baseUrl) {
 			$('pivotValueColumn').value = 'status'; fire($('pivotValueColumn'), 'change');
 			const name = $('pivotValueName').placeholder;
 			$('pivotValueDialog').close(); await wait(20);
-			$('addPivotMeasureButton').click(); await wait(20);
+			$('addPivotMeasureButton').click(); document.querySelector('[role=menu][aria-label="Add a value"] .menu-item').click(); await wait(20);
 			const settings = $('pivotMeasures').querySelectorAll('.pivot-measure-settings');
 			settings[settings.length - 1].click(); await wait(20);
 			$('pivotValueFunction').value = 'median'; fire($('pivotValueFunction'), 'change');
@@ -843,7 +843,7 @@ export async function run(page, baseUrl) {
 		await page.eval(pivotUi.setMeasure(0, "sum", "", "currency", 0));
 		const sum = (await page.eval(pivotUi.measures))[0];
 		assert(sum.fn === "sum" && sum.column === "net_sales" && sum.format === "currency" && sum.decimals === "0", `a value takes a function, column, format and decimals: ${JSON.stringify(sum)}`);
-		for (let i = 0; i < 7; i += 1) await page.eval("$('addPivotMeasureButton').click(); true");
+		for (let i = 0; i < 7; i += 1) await page.eval("$('addPivotMeasureButton').click(); document.querySelector('[role=menu][aria-label=\"Add a value\"] .menu-item').click(); true");
 		assert((await page.eval(pivotUi.measures)).length === 8 && await page.eval("isOff($('addPivotMeasureButton'))"), "eight values is the limit");
 		// A ranking rule follows the value it ranks, even when earlier values are removed.
 		assert(await page.eval("$('pivotSortDirection').disabled && $('pivotRankLimit').disabled && $('pivotValueOperator').disabled && $('pivotValueThreshold').disabled"), "ranking controls are off until a value is chosen");
@@ -879,7 +879,7 @@ export async function run(page, baseUrl) {
 			${pivotUi.field("Region", "Row")}; ${pivotUi.field("Status", "Column")};
 			// A count given a format of its own was chosen, so the value added next goes beside it.
 			await ${pivotUi.setMeasure(0, "count", "", "number", 0)};
-			$('addPivotMeasureButton').click();
+			$('addPivotMeasureButton').click(); document.querySelector('[role=menu][aria-label="Add a value"] .menu-item').click();
 			await ${pivotUi.setMeasure(1, "sum", "", "currency", 1)};
 			$('pivotSortMeasure').value = '1'; fire($('pivotSortMeasure'), 'change');
 			$('pivotRankLimit').value = '5'; fire($('pivotRankLimit'), 'change');

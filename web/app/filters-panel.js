@@ -387,7 +387,10 @@ function scheduleDistinctFilterValues() {
 
 // loadDistinctFilterValues suggests values for the chosen column from the full
 // dataset, narrowed by the text typed so far and by the other active filters.
-async function loadDistinctFilterValues() {
+// For a typed condition (Equals, Contains) the list is only a suggestion, so
+// it is read once the person asks for it (`requested`: a click or Down arrow in
+// the value box) or types; Is one of reads it at once, being the list to tick.
+async function loadDistinctFilterValues(requested = false) {
 	if (elements.filterPanel.hidden || !elements.filterColumn.value || !filterNeedsValue(elements.filterOperator.value)) return;
 	// A comparison's bound is typed: no list of values is read for it.
 	if (!suggestsValues(elements.filterOperator.value)) {
@@ -403,6 +406,10 @@ async function loadDistinctFilterValues() {
 		return;
 	}
 	const typed = elements.filterValue.value.trim();
+	if (!picking() && !requested && !typed) {
+		deferValueList();
+		return;
+	}
 	const context = JSON.stringify([elements.filterColumn.value, picking(), state.filters, state.editingFilterIndex, state.search, activeConnectedTable()?.asOf || ""]);
 	const asked = JSON.stringify([context, typed]);
 	// The same values already on their way are not asked for again.
@@ -499,9 +506,9 @@ export function registerFilterEvents() {
 	elements.filterOperator.addEventListener("change", updateFilterOperators);
 	elements.filterValue.addEventListener("input", scheduleDistinctFilterValues);
 	// Asking for the list of the column the panel opened on reads its values.
-	elements.filterValue.addEventListener("pointerdown", () => loadDistinctFilterValues());
+	elements.filterValue.addEventListener("pointerdown", () => loadDistinctFilterValues(true));
 	elements.filterValue.addEventListener("keydown", (event) => {
-		if (event.key === "ArrowDown") loadDistinctFilterValues();
+		if (event.key === "ArrowDown") loadDistinctFilterValues(true);
 	});
 	elements.filterGroup.addEventListener("change", () => {
 		if (elements.filterGroup.value === "__new__") renderFilterGroupOptions(nextFilterGroup(state.filters));

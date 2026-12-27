@@ -233,7 +233,10 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 	}
 	sort.Strings(keys)
 	truncated := len(keys) > spec.Limit
+	var total *int64
 	if truncated {
+		count := int64(len(keys))
+		total = &count
 		keys = keys[:spec.Limit]
 	}
 	rows := make([]map[string]any, 0, len(keys))
@@ -305,7 +308,7 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 	for index := range spans {
 		spans[index].MonthStarts = spans[index].First != "" && !notMonthly[index]
 	}
-	return model.AggregateResult{Columns: resultColumns, Rows: rows, Source: t.source, QueryID: "demo-group", ElapsedMS: 42, Warehouse: "DEMO_WH", Truncated: truncated, Dimensions: spec.Dimensions, Measures: spec.Measures, Spans: nonEmptySpans(spans)}, nil
+	return model.AggregateResult{Columns: resultColumns, Rows: rows, Source: t.source, QueryID: "demo-group", ElapsedMS: 42, Warehouse: "DEMO_WH", Truncated: truncated, Groups: total, Dimensions: spec.Dimensions, Measures: spec.Measures, Spans: nonEmptySpans(spans)}, nil
 }
 
 // weightedMedian is the middle value of numbers that each stand for several

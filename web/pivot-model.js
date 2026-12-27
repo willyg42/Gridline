@@ -427,6 +427,11 @@
 		const rowTupleMap = new Map();
 		const columnTupleMap = new Map();
 		const cells = new Map();
+		// The rows the cells were read for, and the cells read of the last one:
+		// the warehouse returns a row's cells together, so a pivot cut short
+		// stopped within that row, and every row after it was not read.
+		const readRows = new Set();
+		const lastRead = { row: null, columns: new Set() };
 		for (const row of result?.rowTotals?.rows || []) {
 			const tuple = rowFields.map((field) => row[field] ?? null);
 			rowTupleMap.set(tupleKey(tuple), tuple);
@@ -443,6 +448,10 @@
 			if (!rowTupleMap.has(rowKey)) rowTupleMap.set(rowKey, rowTuple);
 			if (!columnTupleMap.has(columnKey)) columnTupleMap.set(columnKey, columnTuple);
 			cells.set(`${rowKey}\u001f${columnKey}`, row);
+			readRows.add(rowKey);
+			if (rowKey !== lastRead.row) lastRead.columns = new Set();
+			lastRead.row = rowKey;
+			lastRead.columns.add(columnKey);
 		}
 		const rowTotals = new Map((result?.rowTotals?.rows || []).map((row) => [tupleKey(rowFields.map((field) => row[field] ?? null)), row]));
 		const columnTotals = new Map((result?.columnTotals?.rows || []).map((row) => [tupleKey(columnFields.map((field) => row[field] ?? null)), row]));
@@ -594,6 +603,16 @@
 			// cutShort says the cells stopped at the cell limit: a cell that is not
 			// there may not have been read, rather than had no rows.
 			cutShort: Boolean(result?.leaf?.truncated),
+			// unread says a leaf cell has no value because the pivot stopped at its
+			// cell limit before it, not because no rows have it.
+			unread: (rowKey, columnKey) => {
+				if (!result?.leaf?.truncated || cells.has(`${rowKey}\u001f${columnKey}`)) return false;
+				if (!readRows.has(rowKey)) return true;
+				if (rowKey !== lastRead.row) return false;
+				const index = columns.findIndex((column) => column.key === columnKey);
+				const lastIndex = Math.max(...columns.flatMap((column, at) => (lastRead.columns.has(column.key) ? [at] : [])));
+				return index > lastIndex;
+			},
 			aggregateKey,
 			labelFor,
 			shownValue,

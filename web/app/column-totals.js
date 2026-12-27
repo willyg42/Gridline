@@ -63,6 +63,13 @@ export function expectWholeColumnTotals(columns, rerender) {
 	};
 }
 
+// wholeColumnTotalKnown says the whole-column totals of `columns` (under the
+// filters and search on screen) are known, so the summary shows them and
+// Total all rows has nothing left to add.
+export function wholeColumnTotalKnown(columns) {
+	return Boolean(columns) && remembered.get(keyFor(columns, null))?.status === "ready";
+}
+
 // wholeColumnLookup is the same for XLOOKUP and VLOOKUP over whole columns:
 // { status: "ready", totals } carries { found, values } once Snowflake has
 // looked the value up.

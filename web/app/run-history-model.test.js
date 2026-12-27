@@ -170,3 +170,15 @@ test("a whole-column total names the columns it added up", () => {
 	assert.match(describeRun(run, (key) => labels[key] || key), /^Whole-column total of Net sales/);
 	assert.notEqual(runKey(run), runKey({ ...run, columns: ["transactions"] }), "totals of different columns are different questions");
 });
+
+// scale (round 26): two runs of one layout, with and without Top 10 and
+// Other, had the same name; their variant is named too.
+test("pivots of the same fields are told apart by their Top N, Other and cell limit", () => {
+	const pivot = (over) => describeRun(run({ kind: "pivot", pivot: { rows: ["region"], columns: ["status"], measures: [{}], ...over } }), label, column);
+	assert.equal(pivot({}), "Pivot by Region across Status · 1 value");
+	assert.equal(pivot({ rowRule: { measureIndex: 0, direction: "desc", limit: 10, other: true } }), "Pivot by Region across Status · 1 value · Top 10 · with Other");
+	assert.equal(pivot({ rowRule: { measureIndex: 0, direction: "asc", limit: 5 }, leafLimit: 2000 }), "Pivot by Region across Status · 1 value · Bottom 5 · 2,000-cell limit");
+	assert.equal(pivot({ rows: ["region", "status"], rowRule: { measureIndex: 0, direction: "desc", limit: 3, field: "status" } }), "Pivot by Region, Status across Status · 1 value · Top 3 Status");
+	assert.equal(pivot({ rowRule: { measureIndex: 0, direction: "desc", operator: "greater_than", value: 5, other: true } }), "Pivot by Region across Status · 1 value · value filter · with Other");
+	assert.equal(pivot({ rowRule: { measureIndex: 0, direction: "desc", other: true } }), "Pivot by Region across Status · 1 value", "a sort alone leaves nothing out");
+});

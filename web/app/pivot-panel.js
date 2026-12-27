@@ -32,7 +32,7 @@ import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, isFiscalBuck
 // so a pivot can group by and summarize them.
 const warehouseFormulas = () => state.page?.supportsWarehouseFormulas === true;
 import {
-	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, nextMeasure, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
+	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, addValueChoices, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
 	appliedShape, draftIsApplied, restyledPivot, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, shownAsPercentage, thresholdText, tickField, untickField, withoutMeasure,
 	fieldGrouping, regroupField, regroupPlace, summaryForNewField,
 	ratioFields, timeShowAsNote,
@@ -237,6 +237,13 @@ function addPivotField(axis, key, targetIndex = null) {
 	draft.columns = placed.columns;
 	draftChanged();
 	announce(`${dimensionLabel(state.availableColumns, key)} added to ${axis}`);
+	// A number in Rows is kept, as asked, but is often meant as a value: the
+	// message offers to move it there.
+	const { column: columnKey, bucket } = splitDimension(key);
+	const column = state.availableColumns.find((candidate) => candidate.key === columnKey);
+	if (axis === "rows" && !bucket && column && numericColumns([column], warehouseFormulas()).length && pivotFieldUsable(column, warehouseFormulas()) && draft.rows.includes(key)) {
+		actions.showToast(`${column.label} is a number field, added to Rows: each of its values is a row`, { label: "Use as a value instead", run: () => addValueFromField(key) });
+	}
 }
 
 // addValueFromField is a field dropped on Values: the sum of a number field or
@@ -1400,16 +1407,24 @@ export function registerPivotEvents() {
 	for (const control of [elements.pivotSortMeasure, elements.pivotRankField, elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold, elements.pivotRankOther]) {
 		control.addEventListener("change", updatePivotRowRule);
 	}
+	// + Add value asks which field, as a spreadsheet's field list does: a menu
+	// of the number fields (the one it would have added first) and a count.
+	elements.addPivotMeasure.setAttribute("aria-haspopup", "menu");
 	elements.addPivotMeasure.addEventListener("click", () => {
 		if (!state.pivotDraft || state.pivotDraft.measures.length >= maximumPivotMeasures) return;
 		const numbers = numericColumns(offered().filter((column) => pivotFieldUsable(column, warehouseFormulas())), warehouseFormulas());
 		const percentKeys = numbers.filter((column) => column.type === "percent").map((column) => column.key);
-		const before = state.pivotDraft.measures.length;
-		state.pivotDraft.measures = withAddedMeasure(state.pivotDraft.measures, nextMeasure(state.pivotDraft.measures, numbers.map((column) => column.key), percentKeys));
-		draftChanged();
-		// Said, as removing one is: the new value appears below the button.
-		const added = state.pivotDraft.measures.length > before ? state.pivotDraft.measures.at(-1) : null;
-		if (added) announce(`${pivotMeasureLabel(added, state.pivotDraft.measures)} added to values`);
+		const choices = addValueChoices(state.pivotDraft.measures, numbers, percentKeys);
+		openPivotFieldMenu(elements.addPivotMeasure, "value", choices.map(({ id, label }) => ({ id, label })), (id) => {
+			const choice = choices.find((entry) => entry.id === id);
+			if (!choice || !state.pivotDraft) return;
+			const before = state.pivotDraft.measures.length;
+			state.pivotDraft.measures = withAddedMeasure(state.pivotDraft.measures, choice.measure);
+			draftChanged();
+			// Said, as removing one is: the new value appears below the button.
+			const added = state.pivotDraft.measures.length > before ? state.pivotDraft.measures.at(-1) : null;
+			if (added) announce(`${pivotMeasureLabel(added, state.pivotDraft.measures)} added to values`);
+		}, "Add a value");
 	});
 	for (const zone of [elements.pivotRows, elements.pivotColumns]) {
 		zone.addEventListener("dragover", (event) => {

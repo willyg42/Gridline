@@ -158,14 +158,17 @@ type DateSpan struct {
 }
 
 type AggregateResult struct {
-	Columns    []Column           `json:"columns"`
-	Rows       []map[string]any   `json:"rows"`
-	Source     DataSource         `json:"source"`
-	QueryID    string             `json:"queryId"`
-	SQL        string             `json:"sql,omitempty"`
-	ElapsedMS  int64              `json:"elapsedMs"`
-	Warehouse  string             `json:"warehouse"`
-	Truncated  bool               `json:"truncated"`
+	Columns   []Column         `json:"columns"`
+	Rows      []map[string]any `json:"rows"`
+	Source    DataSource       `json:"source"`
+	QueryID   string           `json:"queryId"`
+	SQL       string           `json:"sql,omitempty"`
+	ElapsedMS int64            `json:"elapsedMs"`
+	Warehouse string           `json:"warehouse"`
+	Truncated bool             `json:"truncated"`
+	// Groups, on a result cut short, is how many groups there are in all,
+	// when the provider counted them in the same query. Nil when not known.
+	Groups     *int64             `json:"groups,omitempty"`
 	Dimensions []string           `json:"dimensions"`
 	Measures   []AggregateMeasure `json:"measures"`
 	Cached     bool               `json:"cached,omitempty"`
@@ -205,6 +208,58 @@ type PivotResult struct {
 	// row field, is how many of those items the rule leaves out: what an
 	// Other row stands for ("Other (8,412 items)"). Nil when not known.
 	OtherGroups *int64 `json:"otherGroups,omitempty"`
+	// TiedPastLimit, under a Top N of whole rows or the first row field, is
+	// how many items left out have the same value as the last one kept: a tie
+	// at the Nth place is broken by label order. Nil when not known.
+	TiedPastLimit *int64 `json:"tiedPastLimit,omitempty"`
+}
+
+// PivotRankNarrowing is, for a rule's kept rows, a filter on each row field
+// that holds plain text, so the cells of the kept rows can be read alone
+// rather than every cell of every row (a Top 10 of 9,000 restaurants by
+// month reads 130 cells, not 117,000). Fields that are dates, numbers,
+// grouped dates or hold too many kept values are left out; the filters
+// may let through more rows than are kept, which the rule then drops.
+func PivotRankNarrowing(spec PivotSpec, kept []map[string]any, columns []Column) []Filter {
+	types := make(map[string]string, len(columns))
+	for _, column := range columns {
+		types[strings.ToLower(column.Key)] = column.Type
+	}
+	var filters []Filter
+	for index, field := range spec.Rows {
+		if _, bucket := SplitDimension(field); bucket != "" {
+			continue
+		}
+		if kind := types[strings.ToLower(field)]; kind != "text" && kind != "status" {
+			continue
+		}
+		seen := map[string]bool{}
+		values := []string{}
+		plain := true
+		for _, row := range kept {
+			var text string
+			switch value := row[field].(type) {
+			case nil:
+				text = ""
+			case string:
+				text = value
+			default:
+				plain = false
+			}
+			if !plain {
+				break
+			}
+			if !seen[text] {
+				seen[text] = true
+				values = append(values, text)
+			}
+		}
+		if !plain || len(values) == 0 || len(values) > MaximumListValues {
+			continue
+		}
+		filters = append(filters, Filter{Column: field, Operator: "in_list", Values: values, Group: fmt.Sprintf("pivot-rank:%d", index)})
+	}
+	return filters
 }
 
 // PivotLevelTotals are the subtotals of the first Depth row fields: Rows by
@@ -471,6 +526,20 @@ func knownRuleOperator(operator string) bool {
 	return false
 }
 
+// tiesPast counts the ranked items after the first limit whose value equals
+// the last one kept: rows a Top N leaves out only because of the tie-break.
+func tiesPast(count, limit int, valueAt func(int) string) int64 {
+	if limit < 1 || count <= limit {
+		return 0
+	}
+	last := valueAt(limit - 1)
+	ties := int64(0)
+	for index := limit; index < count && valueAt(index) == last; index++ {
+		ties++
+	}
+	return ties
+}
+
 func ruleKeeps(rule *PivotRowRule, value float64) bool {
 	switch rule.Operator {
 	case "greater_than":
@@ -522,8 +591,13 @@ func ApplyPivotRowRule(result *PivotResult, spec PivotSpec, levelTotals []map[st
 		}
 		return a < b
 	})
+	ties := int64(0)
 	if rule.Limit > 0 && len(filtered) > rule.Limit {
+		ties = tiesPast(len(filtered), rule.Limit, func(index int) string { return fmt.Sprint(filtered[index][measureKey]) })
 		filtered = filtered[:rule.Limit]
+	}
+	if rule.Limit > 0 {
+		result.TiedPastLimit = &ties
 	}
 	left := int64(len(rows) - len(filtered))
 	result.OtherGroups = &left
@@ -580,6 +654,10 @@ func applyFieldRule(result *PivotResult, spec PivotSpec, level int, levelTotals 
 			return a < b
 		})
 		if rule.Limit > 0 && len(members) > rule.Limit {
+			if level == 0 {
+				ties := tiesPast(len(members), rule.Limit, func(index int) string { return strconv.FormatFloat(members[index].value, 'g', -1, 64) })
+				result.TiedPastLimit = &ties
+			}
 			members = members[:rule.Limit]
 		}
 		for index, kept := range members {
@@ -614,6 +692,10 @@ func applyFieldRule(result *PivotResult, spec PivotSpec, level int, levelTotals 
 	if level == 0 {
 		left := int64(len(levelTotals) - len(rank))
 		result.OtherGroups = &left
+		if rule.Limit > 0 && result.TiedPastLimit == nil {
+			none := int64(0)
+			result.TiedPastLimit = &none
+		}
 	}
 }
 

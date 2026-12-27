@@ -129,10 +129,10 @@ func TestAggregateExecutesAndMarksTruncation(t *testing.T) {
 
 func TestPivotExecutesThroughTheProvider(t *testing.T) {
 	db, _ := fakesql.New(t, fakesql.Response{
-		Match: "GROUPING SETS", Columns: []string{"REGION", "STATUS", "__measure_0", "__grouping_id"},
+		Match: "GROUPING SETS", Columns: []string{"REGION", "STATUS", "__measure_0", "__groups", "__grouping_id"},
 		Rows: [][]driver.Value{
-			{"Central", "Strong", int64(10), int64(0)},
-			{nil, nil, int64(10), int64(3)},
+			{"Central", "Strong", int64(10), int64(9), int64(0)},
+			{nil, nil, int64(10), int64(9), int64(3)},
 		},
 	})
 	provider := pivotTestProvider(db)
