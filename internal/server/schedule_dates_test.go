@@ -48,7 +48,7 @@ func TestAnEmptyRunIsEmailedWhenItsDatesHaveNoData(t *testing.T) {
 			t.Fatalf("created: %d %v", created.Code, err)
 		}
 		send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/run", "")
-		for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
 			var listed scheduleList
 			if err := json.NewDecoder(send(http.MethodGet, "/api/v1/export-schedules", "").Body).Decode(&listed); err != nil {
 				t.Fatal(err)

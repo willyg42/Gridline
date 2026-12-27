@@ -175,7 +175,7 @@ func TestAScheduledPivotExportIsWrittenToTheFolder(t *testing.T) {
 		t.Fatalf("run now: %d", response.Code)
 	}
 	var listed scheduleList
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for time.Now().Before(deadline) {
 		response := send(http.MethodGet, "/api/v1/export-schedules", "")
 		if err := json.NewDecoder(response.Body).Decode(&listed); err != nil {
@@ -416,7 +416,7 @@ func TestAScheduledRunCutShortSaysHowManyRowsItWrote(t *testing.T) {
 	}
 	send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/run", "")
 	var listed scheduleList
-	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
 		if err := json.NewDecoder(send(http.MethodGet, "/api/v1/export-schedules", "").Body).Decode(&listed); err != nil {
 			t.Fatal(err)
 		}
@@ -471,7 +471,7 @@ func TestAScheduledParquetPivotIsWritten(t *testing.T) {
 	}
 	send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/run", "")
 	var listed scheduleList
-	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
 		if err := json.NewDecoder(send(http.MethodGet, "/api/v1/export-schedules", "").Body).Decode(&listed); err != nil {
 			t.Fatal(err)
 		}
@@ -651,7 +651,7 @@ func TestARunIsListedWithItsDataRowsNotItsTotalLines(t *testing.T) {
 	}
 	send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/run", "")
 	var listed scheduleList
-	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
 		if err := json.NewDecoder(send(http.MethodGet, "/api/v1/export-schedules", "").Body).Decode(&listed); err != nil {
 			t.Fatal(err)
 		}

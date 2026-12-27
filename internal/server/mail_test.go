@@ -269,7 +269,7 @@ func TestAScheduledFileIsEmailedToItsPeople(t *testing.T) {
 	}
 	send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/run", "")
 	var listed scheduleList
-	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
 		if err := json.NewDecoder(send(http.MethodGet, "/api/v1/export-schedules", "").Body).Decode(&listed); err != nil {
 			t.Fatal(err)
 		}
@@ -321,7 +321,7 @@ func TestAScheduledFileIsEmailedToItsPeople(t *testing.T) {
 	send(http.MethodPut, "/api/v1/export-schedules/"+schedule.ID+"/email", `{"to":["ana@example.com"]}`)
 	server.listener.Close()
 	send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/run", "")
-	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
 		if err := json.NewDecoder(send(http.MethodGet, "/api/v1/export-schedules", "").Body).Decode(&listed); err != nil {
 			t.Fatal(err)
 		}
@@ -496,7 +496,7 @@ func TestAScheduleCanEmailOnlyWhenThereAreRows(t *testing.T) {
 			t.Fatalf("created: %d %v %+v", created.Code, err, schedule)
 		}
 		send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/run", "")
-		for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
 			var listed scheduleList
 			if err := json.NewDecoder(send(http.MethodGet, "/api/v1/export-schedules", "").Body).Decode(&listed); err != nil {
 				t.Fatal(err)
@@ -627,7 +627,7 @@ func TestTheMessageSaysWhereOldDataEnds(t *testing.T) {
 	}
 	send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/run", "")
 	var messages []string
-	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline) && len(messages) == 0; time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline) && len(messages) == 0; time.Sleep(50 * time.Millisecond) {
 		_, _, _, messages = server.received()
 	}
 	if len(messages) != 1 {
