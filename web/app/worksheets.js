@@ -304,7 +304,7 @@ export function switchWorksheet(id) {
 // no table (Cancel or Escape) goes back.
 let addedWorksheet = null;
 
-function addWorksheet() {
+export function addWorksheet() {
 	actions.invalidateAsyncRequests();
 	captureActiveRuntime();
 	const sheet = createWorksheet(nextWorksheetNumber(state.worksheets));

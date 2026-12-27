@@ -701,30 +701,36 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-panel-heading button { border: 0; background: transparent; color: var(--muted); font-size: 18px; }
 .pivot-search { display: flex; align-items: center; gap: var(--space-1); height: 32px; margin-bottom: var(--space-2); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 7px; color: var(--muted); }
 .pivot-search input { width: 100%; border: 0; outline: 0; font-size: 11px; }
-.pivot-builder { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.pivot-builder { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .pivot-builder section > strong, .pivot-wells section > strong { font-size: 11px; }
-.pivot-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); max-height: 220px; margin-top: var(--space-2); overflow-x: hidden; overflow-y: auto; }
+.pivot-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-half); max-height: clamp(116px, 18vh, 320px); margin-top: var(--space-1); scrollbar-width: thin; overflow-x: hidden; overflow-y: auto; }
 .pivot-field input[type=checkbox] { margin: 0; }
 .pivot-field, .pivot-axis-field { display: flex; align-items: center; gap: var(--space-1); min-height: 31px; padding: var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: 7px; background: var(--canvas); font-size: 11px; }
 /* A field keeps room for its name: its buttons go below it before the name
    is cut to a few letters (Business date and its grouping). */
-.pivot-field { cursor: grab; flex-wrap: wrap; }
-.pivot-fields .pivot-field > span { min-width: 8em; }
+.pivot-field { cursor: grab; flex-wrap: wrap; min-height: 28px; padding: var(--space-half) var(--space-1); }
+.pivot-fields .pivot-field > button { padding: 0 var(--space-1); }
+.pivot-fields .pivot-field > span { min-width: 6.5em; }
+/* As wide as its own choice where the browser can, so a date keeps one line; a long one (Month of year) is cut, and named in its tooltip. */
+.pivot-fields .pivot-field > .pivot-bucket { field-sizing: content; max-width: 76px; text-overflow: ellipsis; }
 .pivot-field span, .pivot-axis-field span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pivot-field button, .pivot-axis-field button { border: 0; border-radius: 5px; background: var(--grey-95-3); color: var(--blue-41); font-size: 11px; }
 /* Row and Column show whether the field is there: outlined and bold, not by colour alone. */
 .pivot-field button[aria-pressed="true"] { background: var(--blue-soft); color: var(--blue-text); font-weight: 700; box-shadow: inset 0 0 0 1px currentColor; }
-.pivot-other-table { display: grid; gap: var(--space-1); margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--line-strong); font-size: 11px; }
-.pivot-other-table label { display: grid; gap: var(--space-half); font-weight: 600; }
-.pivot-other-table .pivot-fields { max-height: 120px; margin-top: 0; }
+.pivot-other-table { margin-top: var(--space-1); font-size: 11px; }
+.pivot-other-table > summary { cursor: pointer; padding: var(--space-half) 0; color: var(--blue-text); font-weight: 600; }
+.pivot-other-table > :not(summary) { margin-top: var(--space-1); }
+.pivot-other-table label { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; }
+.pivot-other-table label select { flex: 1; min-width: 0; }
+.pivot-other-table .pivot-fields { max-height: 120px; }
 .pivot-other-table .pivot-fields:empty { display: none; }
 .pivot-other-table .pivot-field { cursor: default; }
-.pivot-other-hint { margin: 0; color: var(--muted); }
+.pivot-other-table .pivot-other-hint { margin-bottom: 0; color: var(--muted); }
 .pivot-other-hint:empty { display: none; }
 .pivot-wells { display: grid; gap: var(--space-2); }
 .pivot-wells section { position: relative; }
 .pivot-wells section > button { float: right; border: 0; background: transparent; color: var(--blue-text); font-size: 11px; font-weight: 700; }
-.pivot-drop-zone { display: flex; flex-wrap: wrap; gap: var(--space-1); min-height: 42px; margin-top: var(--space-1); padding: var(--space-1); border: 1px dashed var(--grey-85); border-radius: 8px; background: var(--grey-99); }
+.pivot-drop-zone { display: flex; flex-wrap: wrap; gap: var(--space-1); min-height: 38px; margin-top: var(--space-half); padding: var(--space-half) var(--space-1); border: 1px dashed var(--grey-85); border-radius: 8px; background: var(--grey-99); }
 .pivot-drop-zone.drag-over { border-color: var(--blue-68); background: var(--grey-97-2); }
 .pivot-axis-field { min-width: 110px; cursor: grab; background: var(--surface); }
 .pivot-measures { display: grid; gap: var(--space-1); margin-top: var(--space-1); }
@@ -751,7 +757,9 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-panel-options .pivot-cost { flex: 1; }
 .pivot-panel-actions { position: sticky; bottom: -14px; z-index: 1; flex-wrap: wrap; background: var(--surface); margin: var(--space-2) calc(-1 * var(--space-3)) 0; padding: var(--space-2) var(--space-3) var(--space-3); border-top: 1px solid var(--grey-95); box-shadow: 0 -6px 10px -8px var(--shadow-strong); }
 .pivot-panel-actions span { flex: 1; }
-.pivot-panel-actions #pivotHint { flex: 1 0 100%; order: -1; }
+/* Beside Update where it fits; above it once Discard changes is there too. */
+.pivot-panel-actions #pivotHint { flex: 1 1 150px; order: -1; }
+.pivot-panel-actions:has(#discardPivotButton:not([hidden])) #pivotHint { flex-basis: 100%; }
 .pivot-panel-actions #applyPivotButton { margin-left: auto; }
 /* The banner grows with its text rather than cutting its first and last lines. */
 .pivot-banner { flex: 0 0 auto; min-height: 34px; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--purple-83); background: var(--grey-96); color: var(--purple-33-2); font-size: 11px; font-weight: 600; }
@@ -764,6 +772,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .follow-bar button { border: 0; background: transparent; color: var(--purple-40); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .pivot-banner span { flex: 1; min-width: 0; }
 .pivot-banner button { flex: 0 0 auto; }
+#pivotPeriodOffers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); }
+#pivotPeriodOffers[hidden] { display: none; }
 .pivot-banner button { border: 0; background: transparent; color: var(--purple-33-2); font-size: 11px; font-weight: 700; }
 .filter-chip { display: inline-flex; align-items: center; gap: var(--space-1); height: 25px; padding: 0 var(--space-1) 0 var(--space-2); border: 1px solid var(--blue-87); border-radius: 14px; background: var(--grey-98-5); color: var(--blue-text); font-size: 11px; font-weight: 600; }
 .filter-group-chip { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: 17px; background: var(--surface); }
@@ -1239,6 +1249,12 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 /* Spaced from the select handle, so each 22px target has 24px to itself (WCAG 2.5.8). */
 .column-filter-button { flex: 0 0 auto; width: 22px; height: 22px; margin-left: var(--space-1); padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--text-muted); font-size: 12px; opacity: .7; }
 .data-grid th:hover .column-filter-button, .column-filter-button.active, .column-filter-button:focus-visible { opacity: 1; }
+.funnel-icon { vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.tool-button .funnel-icon { margin-right: var(--space-1); color: var(--text-muted); }
+.column-filter-button.active .funnel-icon { fill: currentColor; }
+.align-default-icon { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+/* A press beside the cells: the selection stays, quietened, as typing does not go to it. */
+.outside-cells .data-grid td:is(.active-cell, .range-selected) { filter: grayscale(1); }
 .column-filter-button:hover, .column-filter-button.active { background: var(--blue-92); color: var(--blue-text); }
 /* Small buttons keep their look but take a click over at least 24 by 24 pixels
    (WCAG 2.5.8): a filter chip's and a filter group's ×, a header's filter
@@ -1656,6 +1672,8 @@ body.blank-sheet .views-menu { display: none; }
 .schedule-when { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .schedule-when label { flex: 1 1 120px; }
 .schedule-form p.schedule-what[hidden], .schedule-form label[hidden] { display: none; }
+/* Fixed dates in a schedule: easy to miss among the notes, so marked as a warning (text stays body colour for contrast). */
+.schedule-form p.schedule-warning { padding: var(--space-2) var(--space-3); border-inline-start: 4px solid var(--warning); border-radius: 0 6px 6px 0; background: var(--grey-97-5); color: var(--ink); }
 .schedule-form .schedule-what.schedule-problem { color: var(--red-40); font-weight: 600; }
 .schedule-form input[aria-invalid="true"], .schedule-email-edit[aria-invalid="true"] { border-color: var(--red-40); }
 .server-workbook-list .schedule-email-edit { width: 100%; height: 28px; margin-top: var(--space-1); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; }
@@ -1723,6 +1741,8 @@ circle.chart-mark:focus-visible { r: 6px; }
 /* Text fields show the same clear 2px ring as buttons and selects, not only a
    faint glow (WCAG 1.4.11); inside the formula bar it sits within the field. */
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visible, textarea:focus-visible { outline: 2px solid var(--blue-text); outline-offset: -1px; }
+/* A search box is outlined once, around its icon and input together (above). */
+:is(.search, .column-search, .source-column-search, .pivot-search) input[type="search"]:focus:focus-visible { outline: 0; }
 .formula-bar input:focus-visible, .formula-bar .cell-reference:focus-visible { outline-offset: -2px; }
 
 /* People who ask their system for less motion get none. */

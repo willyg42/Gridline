@@ -166,7 +166,7 @@
         <div class="toolbar">
           <div class="toolbar-left">
             <button class="tool-button" id="columnsButton" aria-label="Columns" aria-controls="columnsPanel" aria-expanded="false"><span aria-hidden="true">▤</span> Columns</button>
-            <button class="tool-button" id="filterButton" aria-label="Filter" aria-controls="filterPanel" aria-expanded="false"><span aria-hidden="true">⌁</span> Filter</button>
+            <button class="tool-button" id="filterButton" aria-label="Filter" aria-controls="filterPanel" aria-expanded="false"><svg class="funnel-icon" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2 3h12L9.5 8.5v4.5l-3-1.5v-3z"/></svg> Filter</button>
             <details class="file-menu views-menu" id="viewsMenu">
               <summary class="tool-button" id="viewsMenuButton" aria-haspopup="menu" title="Saved views: a sort, filters, search and hidden columns kept by name"><span aria-hidden="true">☰</span> <span id="viewsMenuLabel">Views</span></summary>
               <div class="file-menu-list views-menu-list" id="viewsMenuList" role="menu" aria-label="Saved views">
@@ -225,7 +225,7 @@
             <button class="alignment-button" data-alignment="left" type="button" aria-pressed="false" title="Align left" aria-label="Align left">≡</button>
             <button class="alignment-button align-center-icon" data-alignment="center" type="button" aria-pressed="false" title="Align center" aria-label="Align center">≡</button>
             <button class="alignment-button align-right-icon" data-alignment="right" type="button" aria-pressed="false" title="Align right" aria-label="Align right">≡</button>
-            <button class="alignment-button" data-alignment="default" type="button" title="Use default alignment" aria-label="Use default alignment">↺</button>
+            <button class="alignment-button" data-alignment="default" type="button" title="Default alignment: text left, numbers right" aria-label="Use default alignment"><svg class="align-default-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.5 3.5h7M1.5 8h4.5M1.5 12.5h7M14.5 8H10M11.5 5.8v4.4M12.2 12.5h2.3"/></svg></button>
             <button id="conditionalFormatButton" class="format-icon-button" type="button" title="Conditional formatting: color cells that meet a rule" aria-label="Conditional formatting">◧</button>
             <button id="clearFormattingButton" class="clear-formatting" type="button" aria-label="Clear formatting" title="Clear formatting">Clear<span class="wide-only"> formatting</span></button>
             <span id="formattingStatus" class="formatting-status" aria-live="polite">Source defaults</span>
@@ -364,11 +364,11 @@
 		  <label class="pivot-search"><span aria-hidden="true">⌕</span><input id="pivotFieldSearch" type="search" aria-label="Search fields" placeholder="Search fields" autocomplete="off"></label>
 		  <div class="pivot-builder">
 			<section><strong id="pivotFieldsTitle">Available fields</strong><div class="pivot-fields" id="pivotFields" role="group" aria-labelledby="pivotFieldsTitle" aria-describedby="pivotFieldsKeys"></div><span class="visually-hidden" id="pivotFieldsKeys">Up and Down arrows move between fields; Right arrow reaches a field's buttons; Space ticks it.</span>
-			  <div class="pivot-other-table">
+			  <details class="pivot-other-table" id="pivotOtherTable"><summary>Compare with another table</summary>
 				<label>Compare with <select id="pivotOtherSource"><option value="">No other table</option></select></label>
 				<div class="pivot-fields" id="pivotOtherFields"></div>
 				<p class="pivot-other-hint" id="pivotOtherHint"></p>
-			  </div>
+			  </details>
 			</section>
 			<div class="pivot-wells">
 			  <section><strong>Rows</strong><span>Up to four</span><div class="pivot-drop-zone" id="pivotRows" data-axis="rows"></div></section>
@@ -429,6 +429,7 @@
 		  <span id="pivotBannerText"></span>
 		  <button type="button" id="pivotStaleButton" hidden title="Build the pivot again over the rows as they are now">Update</button>
 		  <button type="button" id="pivotLargestButton" hidden>Show the 100 largest</button>
+		  <div id="pivotPeriodOffers" hidden></div>
 		  <button type="button" id="pivotWholeOfferButton" hidden title="Show only the weeks, months, quarters or years the data covers in full, so no change is worked out from a partial one">Leave out partial periods</button>
 		  <button type="button" id="exitPivotButton" title="Turn this worksheet back into a plain data view">Remove pivot</button>
 		</div>
@@ -764,7 +765,7 @@
   <dialog class="delete-sheet-dialog" id="deleteWorksheetDialog" aria-labelledby="deleteWorksheetTitle" aria-describedby="deleteWorksheetDescription">
 	<div class="delete-sheet-icon" aria-hidden="true">×</div>
 	<h2 id="deleteWorksheetTitle">Delete worksheet?</h2>
-	<p id="deleteWorksheetDescription"><strong id="deleteWorksheetName">This worksheet</strong> and its value, formula, and formatting overlays, saved layout, and settings will be removed from this browser.</p>
+	<p id="deleteWorksheetDescription"><strong id="deleteWorksheetName">This worksheet</strong> and its typed values, formulas, formatting, saved layout and settings will be removed from this browser.</p>
 	<div class="delete-sheet-actions">
 	  <button class="button ghost" id="cancelDeleteWorksheetButton" type="button">Cancel</button>
 	  <button class="button danger" id="confirmDeleteWorksheetButton" type="button">Delete worksheet</button>
@@ -854,19 +855,19 @@
 	<form class="schedule-form" id="scheduleForm">
 	  <h3 id="scheduleHeading">Schedule this view</h3>
 	  <p class="schedule-what" id="scheduleWhat"></p>
-	  <p class="schedule-what schedule-caveat" id="scheduleFixedDates" hidden></p>
+	  <p class="schedule-what schedule-warning" id="scheduleFixedDates" hidden></p>
 	  <label>Name<input id="scheduleName" type="text" maxlength="80" autocomplete="off" required autofocus></label>
 	  <div class="schedule-when">
 		<label>File type<select id="scheduleFormat"><option value="csv">CSV</option><option value="xlsx">Excel (.xlsx)</option><option value="parquet">Parquet</option><option value="jsonl">JSON Lines</option><option value="tsv">TSV</option></select></label>
 		<label>Every<select id="scheduleEvery"><option value="day">Day</option><option value="weekday">Weekday (Monday to Friday)</option><option value="week">Week</option><option value="month">Month</option></select></label>
 		<label id="scheduleWeekdayField" hidden>On<select id="scheduleWeekday"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select></label>
 		<label id="scheduleMonthDayField" hidden>On the<select id="scheduleMonthDay"><option value="1">1st</option><option value="2">2nd</option><option value="3">3rd</option><option value="4">4th</option><option value="5">5th</option><option value="6">6th</option><option value="7">7th</option><option value="8">8th</option><option value="9">9th</option><option value="10">10th</option><option value="11">11th</option><option value="12">12th</option><option value="13">13th</option><option value="14">14th</option><option value="15">15th</option><option value="16">16th</option><option value="17">17th</option><option value="18">18th</option><option value="19">19th</option><option value="20">20th</option><option value="21">21st</option><option value="22">22nd</option><option value="23">23rd</option><option value="24">24th</option><option value="25">25th</option><option value="26">26th</option><option value="27">27th</option><option value="28">28th</option><option value="29">29th</option><option value="30">30th</option><option value="31">31st</option><option value="-1">Last day</option></select></label>
-		<label>At <span id="scheduleAtZone"></span><input id="scheduleAt" type="time" value="07:00" required></label>
+		<label><span>At <span id="scheduleAtZone"></span></span><input id="scheduleAt" type="time" value="07:00" required></label>
 	  </div>
 	  <p class="schedule-what schedule-caveat"><strong>Runs only while Gridline is running.</strong> On a laptop, keep Gridline open and the computer awake at that time; a run missed while it was closed happens once when Gridline next starts.</p>
 	  <label>Email to (optional)<input id="scheduleEmailTo" type="text" autocomplete="off" spellcheck="false" placeholder="name@company.com, another@company.com" aria-describedby="scheduleEmailHint"></label>
 	  <label class="check-field" id="scheduleOnlyWithRowsField"><input id="scheduleOnlyWithRows" type="checkbox"> Don't send an email when the export has no rows, unless its dates have no data at all</label>
-	  <label id="scheduleIntroField">Message (optional)<input id="scheduleIntro" type="text" maxlength="300" autocomplete="off" placeholder="DCs below forecast last week: please comment by Wednesday"></label>
+	  <label id="scheduleIntroField">Message (optional)<input id="scheduleIntro" type="text" maxlength="300" autocomplete="off" placeholder="Weekly sales by region: please send questions by Wednesday"></label>
 	  <p class="schedule-what" id="scheduleEmailHint"></p>
 	  <div class="delete-sheet-actions">
 		<button class="button ghost" id="mailSettingsButton" type="button">Email settings…</button>

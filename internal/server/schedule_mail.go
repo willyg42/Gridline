@@ -106,6 +106,10 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		message.Subject = "Check the data: " + message.Subject
 		text.WriteString(warning + "\n\n")
 		message.ChartsAfter++
+	} else if note := dataAgeText(run, at); note != "" {
+		// Old data next, above the numbers it is behind.
+		text.WriteString(note + "\n\n")
+		message.ChartsAfter++
 	}
 	// The schedule's own line first, as a person's note above a report.
 	if intro, err := cleanIntro(schedule.Intro); err == nil && intro != "" {
@@ -140,7 +144,7 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		fmt.Fprintf(&text, "\nThe file is attached: %s.%s\n", run.File, chartNote(run.Headlines, run.File))
 	}
 	if run.QueryID != "" {
-		fmt.Fprintf(&text, "Warehouse query ID: %s\n", run.QueryID)
+		fmt.Fprintf(&text, "Snowflake query ID: %s\n", run.QueryID)
 	}
 	message.Text = text.String()
 	if err := app.mail.deliver(context.Background(), schedule.EmailTo, message); err != nil {
@@ -153,6 +157,38 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		return "Not emailed: " + problem
 	}
 	return emailedText(schedule.EmailTo) + run.Dates.record()
+}
+
+// dataEndsText says where a pivot's data ends, "the data ends Oct 27, 2026",
+// and of which rows when filters narrowed them.
+func dataEndsText(end model.DataEnd) string {
+	if end.Filtered {
+		return "the data under its filters ends " + readableDay(end.Day)
+	}
+	return "the data ends " + readableDay(end.Day)
+}
+
+// dataAgeText is the message's own paragraph about data that ends well before
+// the run, so its latest month is not read as last month: "" when the data
+// reaches the last whole period, or it is not known where it ends. A pack
+// says it once for the sheets that agree.
+func dataAgeText(run scheduleRun, at time.Time) string {
+	var notes []string
+	for _, headline := range run.Headlines {
+		if headline.laid == nil || headline.laid.DataEnd == nil {
+			continue
+		}
+		end := *headline.laid.DataEnd
+		if days := end.Late(at); days > 0 {
+			if note := fmt.Sprintf("%s, %d days before this run", dataEndsText(end), days); !slices.Contains(notes, note) {
+				notes = append(notes, note)
+			}
+		}
+	}
+	if len(notes) == 0 {
+		return ""
+	}
+	return "NOTE: " + strings.Join(notes, "; ") + ". Nothing newer is in this report."
 }
 
 // mailCharts are the pictures of the charts a run's Excel file draws, for the
@@ -414,7 +450,11 @@ func headlineParts(laid *model.SliceExportStream, sheet, filtered string) (strin
 		end()
 	}
 	if laid.Period != "" {
-		block(laid.Period+", the latest complete period", laid.PeriodHeadline)
+		title := laid.Period + ", the latest complete period"
+		if laid.DataEnd != nil {
+			title += " (" + dataEndsText(*laid.DataEnd) + ")"
+		}
+		block(title, laid.PeriodHeadline)
 		extremes()
 	}
 	// Named for the periods it covers, so it is not taken for the table's.

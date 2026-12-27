@@ -365,7 +365,7 @@ async function loadSetupColumns() {
 		state.setupSamples = {};
 		state.setupSelectedColumns = new Set(offeredSetupColumns().map((column) => column.key));
 		renderSetupColumns();
-		elements.sourceSetupStatus.textContent = "Ready to query Snowflake";
+		elements.sourceSetupStatus.textContent = document.querySelector("#demoBadge")?.hidden === false ? "Ready to open the demo data" : "Ready to query Snowflake";
 		loadSetupSamples(source, controller);
 	} catch (error) {
 		if (error.name !== "AbortError" && source === elements.sourceTableSelect.value) {
@@ -448,7 +448,7 @@ function renderOpenAvailability() {
 
 // openBlankSheet makes this worksheet a blank sheet to type into: nothing is
 // read from the warehouse, and what is typed is kept with the workbook.
-async function openBlankSheet() {
+export async function openBlankSheet() {
 	actions.invalidateAsyncRequests();
 	const page = blankSheetPage();
 	Object.assign(state, sourceChangeState({ source: blankSheetSource, columns: page.columns, selectedKeys: new Set(page.columns.map((column) => column.key)) }), { search: "", searchColumns: [], filters: [] });

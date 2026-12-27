@@ -1095,6 +1095,8 @@ export async function run(page, baseUrl) {
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete').click(); true");
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete schedule').click(); true");
 		await page.until("$('scheduledExportsList').children.length === 0", "the pack deleted");
+		// firstrun (round 28): with none left it still said "Schedule another pivot", with no name.
+		assert(await page.eval("$('scheduleHeading').textContent === 'Schedule this pivot' && $('scheduleName').value !== ''"), "with no schedules left the form is a first schedule's again, with a name");
 		await page.eval("$('scheduledExportsClose').click(); $('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
