@@ -14,7 +14,7 @@ import { setUnavailable } from "./availability.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import {
 	describeFilter, firstFilterOperator, listedRowCount, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, filterPanelPlace, suggestsValues, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor, parseFilterNumber, filterValueText,
-	hasSameFilter, nextFilterGroup, normalizedFilter, operatorsFor, valueLabelFor,
+	hasSameFilter, isRollingDate, nextFilterGroup, normalizedFilter, operatorsFor, relativeDatesNote, rollingMost, rollingProblem, valueLabelFor,
 } from "./filter-model.js";
 import { pickSearchMatches, pickedValues, registerValueListEvents, renderValueList, resetPickedValues } from "./filter-values.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
@@ -129,10 +129,12 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 	}
 	if (editing) {
 		elements.filterOperator.value = editing.operator;
-		updateSecondFilterValue();
+		// The value box suits the condition before its value goes in.
+		updateFilterOperators();
 		const columnType = knownColumns().find((item) => item.key === editing.column)?.type;
 		elements.filterValue.value = editing.operator === "in_list" ? "" : filterValueText(editing.value || "", columnType);
 		elements.filterValueTo.value = filterValueText(editing.valueTo || "", columnType);
+		elements.filterHint.textContent = hintFor(columnType);
 	}
 	elements.applyFilter.textContent = editing ? "Update filter" : "Apply filter";
 	elements.cancelFilterEdit.hidden = !editing;
@@ -204,7 +206,7 @@ export function sortColumn(column, direction, addToSort = false) {
 	}
 }
 
-const hintFor = (columnType) => (picking() ? "Tick the values to keep." : filterHint(columnType, elements.filterOperator.value));
+const hintFor = (columnType) => (picking() ? "Tick the values to keep." : [filterHint(columnType, elements.filterOperator.value), relativeDatesNote(elements.filterOperator.value, elements.filterValue.value)].filter(Boolean).join(" "));
 
 // updateFilterOperators fills the condition list for the chosen column and sets
 // the value inputs to suit it, keeping the chosen condition when the new column offers it.
@@ -225,7 +227,9 @@ function updateFilterOperators() {
 	const inputType = picking() ? "search" : inputTypeFor(column.type, elements.filterOperator.value);
 	elements.filterValue.type = inputType;
 	elements.filterValueTo.type = inputType;
-	elements.filterValue.step = inputType === "number" ? "any" : "";
+	elements.filterValue.step = isRollingDate(elements.filterOperator.value) ? "1" : inputType === "number" ? "any" : "";
+	elements.filterValue.min = isRollingDate(elements.filterOperator.value) ? "1" : "";
+	elements.filterValue.max = isRollingDate(elements.filterOperator.value) ? String(rollingMost(elements.filterOperator.value)) : "";
 	// Amounts are typed as text (for 30% and 1,250) but still bring up a number keyboard.
 	const amount = !picking() && ["number", "currency", "percent"].includes(column.type) && inputType === "text";
 	for (const input of [elements.filterValue, elements.filterValueTo]) {
@@ -546,7 +550,11 @@ export function registerFilterEvents() {
 		declinedValues = false;
 		updateFilterOperators();
 	});
-	elements.filterValue.addEventListener("input", scheduleDistinctFilterValues);
+	elements.filterValue.addEventListener("input", () => {
+		scheduleDistinctFilterValues();
+		// The dates a rolling condition covers follow its count.
+		if (isRollingDate(elements.filterOperator.value)) elements.filterHint.textContent = hintFor(chosenColumn()?.type);
+	});
 	// Asking for the list of the column the panel opened on reads its values.
 	elements.filterValue.addEventListener("pointerdown", () => loadDistinctFilterValues(true));
 	elements.filterValue.addEventListener("keydown", (event) => {
@@ -585,6 +593,12 @@ export function registerFilterEvents() {
 				}
 				filter[field] = parsed;
 			}
+		}
+		const rolling = rollingProblem(filter.operator, filter.value);
+		if (rolling) {
+			elements.filterValueStatus.textContent = rolling;
+			elements.filterValue.focus();
+			return;
 		}
 		if (filter.operator === "in_list") {
 			pickSearchMatches(elements.filterValue.value);

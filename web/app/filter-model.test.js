@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	describeFilter, relativeDateSpan, filterGroupKeys, filterHint, filterNeedsValue, filterOperators, filterUsesRangeInput, groupLogic, groupedFilters,
+	hasFixedDates, isRollingDate, relativeDatesNote, rollingProblem, suggestsValues, typedFilter, describeFilter, relativeDateSpan, filterGroupKeys, filterHint, filterNeedsValue, filterOperators, filterUsesRangeInput, groupLogic, groupedFilters,
 	hasSameFilter, inputTypeFor, parseFilterNumber, filterValueText, nextFilterGroup, normalizedFilter, operatorLabel, operatorsFor, valueLabelFor,
 } from "./filter-model.js";
 
@@ -251,4 +251,43 @@ test("a filter ticked from the list counts its rows from the counts the list sho
 	assert.equal(listedRowCount(counts, ["Central", "West"]), null, "a value the list did not count leaves it uncounted");
 	assert.equal(listedRowCount(new Map(), ["Central"]), null);
 	assert.equal(listedRowCount(counts, []), null);
+});
+
+test("the last N weeks and months are whole ones before this one, and the last N days end today", () => {
+	const today = new Date(2026, 11, 27); // a Sunday
+	const days = (operator, count) => relativeDateSpan(operator, today, count).map((day) => day.toISOString().slice(0, 10));
+	assert.deepEqual(days("last_n_months", 2), ["2026-10-01", "2026-11-30"]);
+	assert.deepEqual(days("last_n_months", 12), ["2025-12-01", "2026-11-30"]);
+	assert.deepEqual(days("last_n_months", 1), relativeDateSpan("last_month", today).map((day) => day.toISOString().slice(0, 10)));
+	assert.deepEqual(days("last_n_weeks", 2), ["2026-12-07", "2026-12-20"]);
+	assert.deepEqual(days("last_n_days", 7), ["2026-12-21", "2026-12-27"]);
+	assert.equal(relativeDateSpan("last_n_months", today, 0), null);
+	const column = { key: "day", label: "Business date", type: "date" };
+	assert.equal(describeFilter({ column: "day", operator: "last_n_months", value: "2" }, column, today), "Business date Last 2 months (Oct 1 \u2013 Nov 30, 2026)");
+	assert.match(relativeDatesNote("last_n_months", "2", today), /^Today that is Oct 1 \u2013 Nov 30, 2026\.$/);
+	assert.equal(relativeDatesNote("last_n_months", "", today), "");
+	assert.match(filterHint("date", "last_n_months"), /this month is not counted/);
+	assert.ok(isRollingDate("last_n_weeks") && !isRollingDate("last_week") && !suggestsValues("last_n_weeks"));
+	assert.equal(inputTypeFor("date", "last_n_weeks"), "number");
+});
+
+test("a rolling count is a whole number in the server's range", () => {
+	assert.equal(rollingProblem("last_n_months", "120"), "");
+	for (const value of ["", "0", "121", "1.5", "-2", "two"]) assert.equal(rollingProblem("last_n_months", value), "Type how many months, from 1 to 120.", value);
+	assert.equal(rollingProblem("last_month", ""), "");
+});
+
+test("a filter form reads as a condition or says what is missing", () => {
+	assert.deepEqual(typedFilter({ column: "d", operator: "last_month", value: "left over" }, "date"), { filter: { column: "d", operator: "last_month", value: "" } });
+	assert.deepEqual(typedFilter({ column: "d", operator: "last_n_weeks", value: " 4 " }, "date"), { filter: { column: "d", operator: "last_n_weeks", value: "4" } });
+	assert.equal(typedFilter({ column: "d", operator: "last_n_weeks" }, "date").field, "value");
+	assert.deepEqual(typedFilter({ column: "d", operator: "between", value: "2026-09-01" }, "date"), { problem: "Type both dates for this filter.", field: "valueTo" });
+	assert.equal(typedFilter({ column: "n", operator: "greater_than", value: "lots" }, "currency").field, "value");
+	assert.equal(typedFilter({ column: "n", operator: "equals", value: "" }, "text").problem, "Type a value for this filter.");
+});
+
+test("fixed dates are those a condition ends on", () => {
+	for (const operator of ["equals", "between", "before", "on_or_before"]) assert.ok(hasFixedDates({ operator }, "date"), operator);
+	for (const operator of ["last_month", "last_n_days", "on_or_after", "after"]) assert.ok(!hasFixedDates({ operator }, "date"), operator);
+	assert.ok(!hasFixedDates({ operator: "between" }, "number"));
 });

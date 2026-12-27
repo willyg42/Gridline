@@ -22,6 +22,32 @@ func TestRelativeDateAndListFilters(t *testing.T) {
 	}
 }
 
+func TestRollingDateFiltersMatchTheirSpan(t *testing.T) {
+	now := time.Now()
+	day := func(date time.Time) string { return date.Format("2006-01-02") }
+	months := model.Filter{Operator: "last_n_months", Value: "2"}
+	thisMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	for _, test := range []struct {
+		filter model.Filter
+		date   time.Time
+		want   bool
+	}{
+		{months, thisMonth, false},
+		{months, thisMonth.AddDate(0, 0, -1), true},
+		{months, thisMonth.AddDate(0, -2, 0), true},
+		{months, thisMonth.AddDate(0, -2, -1), false},
+		{model.Filter{Operator: "last_n_days", Value: "7"}, now, true},
+		{model.Filter{Operator: "last_n_days", Value: "7"}, now.AddDate(0, 0, -6), true},
+		{model.Filter{Operator: "last_n_days", Value: "7"}, now.AddDate(0, 0, -7), false},
+		{model.Filter{Operator: "last_n_weeks", Value: "1"}, now, false},
+		{model.Filter{Operator: "last_n_weeks", Value: "1"}, now.AddDate(0, 0, -7), true},
+	} {
+		if got := matchesDemoFilter(day(test.date), test.filter); got != test.want {
+			t.Errorf("%s %s on %s = %v, want %v", test.filter.Operator, test.filter.Value, day(test.date), got, test.want)
+		}
+	}
+}
+
 func TestDemoProjectionIgnoresWarehouseCalculatedKeys(t *testing.T) {
 	selected, err := plainTable.selectColumns([]string{"region", "__calculated__margin"})
 	if err != nil {

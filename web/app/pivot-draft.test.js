@@ -884,6 +884,12 @@ test("+ Add value offers the fields to add, the likeliest first, then a count", 
 	assert.deepEqual(addValueChoices([], [], []).map((choice) => choice.label), ["Count of Rows"], "a table without numbers offers a count");
 });
 
+test("a value's rolling condition needs a count the server takes", () => {
+	const draft = (value) => ({ rows: ["region"], columns: [], measures: [{ function: "sum", column: "net_sales", when: { column: "day", operator: "last_n_months", value } }] });
+	assert.equal(draftProblem(draft("3")), "");
+	assert.equal(draftProblem(draft("500")), "A value's condition: Type how many months, from 1 to 120.");
+});
+
 test("a cut-short pivot names the outer groups it does not show, a few at most", () => {
 	assert.equal(missingText([]), "");
 	assert.equal(missingText(["West"]), "; West not shown");

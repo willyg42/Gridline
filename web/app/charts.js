@@ -21,7 +21,7 @@ import { shownValueOrder } from "./pivot-grid.js";
 import { suggestedChart } from "./chart-table.js";
 import { dimensionLabel } from "./field-keys.js";
 import {
-	categoryLimitFor, chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dockCardSize, dockHeightBounds, dockToggleLabel, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits,
+	categoryLimitFor, chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockToggleLabel, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits,
 } from "./chart-view.js";
 import { parseFilterNumber } from "./filter-model.js";
 import { otherShown, withOther } from "./pivot-other.js";
@@ -136,6 +136,7 @@ export function exportedChart() {
 		...(config?.switched ? { switched: true } : {}),
 		...(config?.secondaryAxis && lines.length ? { secondaryAxis: true } : {}),
 		...(config?.leaveOutOther ? { leaveOutOther: true } : {}),
+		...(config?.showLabels ? { showLabels: true } : {}),
 	};
 }
 
@@ -317,6 +318,7 @@ export function renderCharts() {
 		const body = document.createElement("div");
 		body.className = "chart-card-body";
 		renderChartBody(body, { ...chart, size }, matrix, title.textContent);
+		if (chart === preview) noteLabelsFit(chart.config, size, matrix);
 		// A KPI and the table view have no plot to make a picture of.
 		const drawable = Boolean(body.querySelector("svg"));
 		setUnavailable(picture, drawable ? "" : showing ? "Switch back to the chart to copy it as a picture" : "A KPI card has no picture to copy");
@@ -559,6 +561,15 @@ function suggestOptions() {
 	if (fresh && !chosenByHand.has("secondary")) elements.chartSecondaryAxis.checked = suits;
 	if (elements.chartSecondaryHint) elements.chartSecondaryHint.hidden = !suits || elements.chartSecondaryAxis.checked;
 	if (fresh && !chosenByHand.has("labels") && !elements.chartShowLabels.disabled) elements.chartShowLabels.checked = labelsSuggested(draw({ showLabels: true }));
+}
+
+// noteLabelsFit says beside Show data labels that the card has no room for
+// them (ticked and not drawn is not left unexplained), at the size it is drawn.
+function noteLabelsFit(config, size, matrix) {
+	if (!elements.chartLabelsHint) return;
+	const note = elements.chartShowLabels.disabled || config.showTable ? "" : dataLabelsNote(size, buildChartData(matrix, config, { maxCategories: categoryLimitFor(config.type), maxSeries: maximumChartSeries, measureLabel: pivotMeasureLabel }));
+	elements.chartLabelsHint.textContent = note;
+	elements.chartLabelsHint.hidden = !note;
 }
 
 function previewChart(event) {

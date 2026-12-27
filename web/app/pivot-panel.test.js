@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { loadBrowserModules, fakeActions } from "./test-env.js";
+import { registerActions } from "./actions.js";
 
 // A DOM node that remembers its listeners and children, so a drag and drop can
 // be replayed against the real panel code.
@@ -149,6 +150,28 @@ test("a value shown twice asks the warehouse for its summary once", () => {
 	const sent = panel.distinctAggregates(measures);
 	assert.deepEqual(sent.map((measure) => measure.name || `${measure.function}:${measure.column}${measure.when ? ":West" : ""}`), ["sum:Sales", "count:", "sum:Sales:West"]);
 	assert.deepEqual(panel.distinctAggregates([]), []);
+});
+
+// first-time (round 27): a filter filled in but not added was dropped by Update.
+test("Update takes the filter typed in the form, or says what it is missing", () => {
+	const typed = (operator, value = "") => {
+		setUp({ rows: ["Region"], columns: [], measures: [{ function: "count", column: "" }], filters: [] });
+		// The build itself, which reads the warehouse, is not part of this.
+		registerActions({ setLoading() {} });
+		globalThis.fetch = () => new Promise(() => {});
+		state.availableColumns = [...columns, { key: "Day", label: "Day", type: "date" }];
+		elements.pivotFilterColumn.value = "Day";
+		elements.pivotFilterOperator.value = operator;
+		elements.pivotFilterValue.value = value;
+		elements.applyPivot.fire("click");
+		return (state.pivotDraft?.filters || state.pivot?.filters || []).map((filter) => filter.operator);
+	};
+	assert.deepEqual(typed("equals"), [], "a form left alone adds nothing");
+	assert.equal(elements.pivotFilterNote.textContent, "");
+	assert.deepEqual(typed("last_n_months"), []);
+	assert.equal(elements.pivotFilterNote.textContent, "Type how many months, from 1 to 120.");
+	assert.deepEqual(typed("last_month"), ["last_month"]);
+	assert.deepEqual(typed("last_n_months", "2"), ["last_n_months"]);
 });
 
 // scale (round 27): Return to this on a pivot left nothing to undo.

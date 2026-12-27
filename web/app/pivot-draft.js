@@ -5,7 +5,7 @@
 
 import { dimensionLabel, pivotFieldUsable, splitDimension, timeRuleNames } from "./field-keys.js";
 import { decimalsOf, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
-import { describeFilter, filterNeedsValue, filterUsesRangeInput } from "./filter-model.js";
+import { describeFilter, filterNeedsValue, filterUsesRangeInput, rollingProblem } from "./filter-model.js";
 import { aggregateKey as measureKeyOf, timeKinds, varianceKinds } from "./globals.js";
 import { dataEndsText, dataRangeText, latestWholeText, wholePeriodText } from "./partial-periods.js";
 
@@ -360,6 +360,8 @@ export function draftProblem(draft) {
 	if (draft.measures.some((measure) => measure.function === "ratio" && !measure.denominator)) return "A ratio needs a field to divide by.";
 	if (draft.measures.some((measure) => measure.timeRule && !measure.timeColumn)) return "A value combined across dates needs a date field.";
 	if (draft.measures.some((measure) => measure.when && ((filterNeedsValue(measure.when.operator) && !String(measure.when.value ?? "").trim()) || (filterUsesRangeInput(measure.when.operator) && !String(measure.when.valueTo ?? "").trim())))) return "A value's condition needs a value to compare with.";
+	const rolling = draft.measures.map((measure) => (measure.when ? rollingProblem(measure.when.operator, measure.when.value) : "")).find(Boolean);
+	if (rolling) return `A value's condition: ${rolling}`;
 	return "";
 }
 

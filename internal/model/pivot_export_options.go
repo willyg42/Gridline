@@ -70,6 +70,9 @@ type PivotExportChart struct {
 	// LeaveOutOther draws the rows kept without the Other line, as the chart
 	// on screen does when Include Other is cleared.
 	LeaveOutOther bool `json:"leaveOutOther,omitempty"`
+	// Labels says the chart on screen shows data labels, for its picture in
+	// a scheduled email.
+	Labels bool `json:"labels,omitempty"`
 }
 
 // MaximumChartAxisTitle is how many characters an axis title may have.

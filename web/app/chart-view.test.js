@@ -4,7 +4,7 @@ import {
 	chartSummary,
 	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, donutCentreTitle, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, keyedDockHeight, dockHeightBounds, resizedWidth,
-	legendLabelWidth, labelsSuggested, secondaryAxisSuits, wrappedLabel, scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, targetOutside, beyondBounds, truncationText, horizontalBarLayout, barColor, targetColoured,
+	dataLabelsDrawn, dataLabelsNote, dataLabelWidth, legendLabelWidth, labelsSuggested, secondaryAxisSuits, wrappedLabel, scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, targetOutside, beyondBounds, truncationText, horizontalBarLayout, barColor, targetColoured,
 } from "./chart-view.js";
 
 const data = (overrides = {}) => ({
@@ -237,7 +237,7 @@ test("data labels appear only when asked for and there is room", () => {
 	const labelled = data({ config: { type: "bar", showLegend: true, showLabels: true } });
 	assert.ok(barMarks(labelled, cartesianScale(size, labelled)).every((bar) => bar.label));
 	assert.ok(barMarks(data(), cartesianScale(size, data())).every((bar) => bar.label === null));
-	const crowded = data({ config: { type: "bar", showLegend: true, showLabels: true }, categories: Array.from({ length: 30 }, (_, i) => ({ label: `c${i}`, path: [] })), series: [{ label: "x", path: [], values: Array.from({ length: 30 }, () => 1) }] });
+	const crowded = data({ config: { type: "bar", showLegend: true, showLabels: true }, categories: Array.from({ length: 90 }, (_, i) => ({ label: `c${i}`, path: [] })), series: [{ label: "x", path: [], values: Array.from({ length: 90 }, () => 1e12) }] });
 	assert.ok(barMarks(crowded, cartesianScale(size, crowded)).every((bar) => bar.label === null), "no labels once categories are too narrow");
 });
 
@@ -826,7 +826,11 @@ test("labels of nearly equal values take the decimals that tell them apart", () 
 
 test("side-by-side bars draw no data labels that would run into each other", () => {
 	const wide = data({ config: { type: "bar", showLabels: true }, series: [{ label: "a", path: [], values: [6138255732597.4, 6138157332715.2], measure: { format: "currency" } }, { label: "b", path: [], values: [0.6138, 0.6138], measure: { format: "percent" }, secondary: true }] });
-	assert.ok(barMarks(wide, cartesianScale({ width: 320, height: 300 }, wide)).every((bar) => bar.label === null), "two bars a category, as tall as each other on their own axes, on a narrow card");
+	const drawn = barMarks(wide, cartesianScale({ width: 320, height: 300 }, wide)).map((bar, index) => ({ ...bar.label, width: dataLabelWidth(index % 2 ? "61.4%" : "$6.1383T") }));
+	for (let index = 1; index < drawn.length; index += 1) {
+		const [left, right] = [drawn[index - 1], drawn[index]];
+		if (left.x && right.x) assert.ok(Math.abs(left.y - right.y) >= 9 || right.x - left.x >= (left.width + right.width) / 2, "two bars as tall as each other on a narrow card: every second label is a line higher");
+	}
 	const short = data({ config: { type: "bar", showLabels: true }, series: [{ label: "a", path: [], values: [12, 25] }, { label: "b", path: [], values: [0.4, 0.6], measure: { format: "percent" } }] });
 	assert.ok(barMarks(short, cartesianScale({ width: 1200, height: 300 }, short)).every((bar) => bar.label), "labels that fit over their bars are drawn");
 	const apart = data({ config: { type: "bar", showLabels: true }, series: [{ label: "a", path: [], values: [6138255732597.4, 6138157332715.2] }, { label: "b", path: [], values: [0.167, 0.167] }] });
@@ -842,4 +846,30 @@ test("percentages beside amounts suit a secondary axis", () => {
 	assert.equal(secondaryAxisSuits({ ...mixed, series: mixed.series.map((series) => ({ ...series, measure: percent })) }), false, "all percentages share a scale");
 	assert.equal(secondaryAxisSuits({ ...mixed, series: [mixed.series[0]] }), false, "nothing on the right");
 	assert.equal(secondaryAxisSuits({ ...mixed, config: { type: "pie" } }), false);
+});
+
+// first-time (round 27): two months by region had Show data labels ticked and
+// none drawn, with nothing saying why.
+test("two months by region show their data labels, and a chart too full for them says so", () => {
+	const months = (count, width) => [{ width, height: 300 }, data({
+		config: { type: "bar", showLegend: true, showLabels: true },
+		categories: Array.from({ length: count }, (_, index) => ({ label: `Region ${index}`, path: [] })),
+		series: ["Sep", "Oct"].map((label, at) => ({ label, path: [], values: Array.from({ length: count }, (_, index) => 9e8 + index * 1e7 + at * 3e6), measure: { format: "currency" } })),
+	})];
+	const [size, six] = months(6, 760);
+	assert.deepEqual(dataLabelsDrawn(size, six), { values: 12, labels: 12 });
+	assert.equal(dataLabelsNote(size, six), "");
+	const [narrow, thirty] = months(30, 400);
+	assert.equal(dataLabelsDrawn(narrow, thirty).labels, 0);
+	assert.match(dataLabelsNote(narrow, thirty), /^The data labels do not fit at this size, so none is drawn\. Make the chart larger, or choose Horizontal bar/);
+	assert.equal(dataLabelsNote(narrow, { ...thirty, config: { type: "bar" } }), "", "labels not asked for");
+});
+
+test("a Top 10 beside a far taller Other keeps its data labels", () => {
+	const top = data({
+		config: { type: "bar", showLabels: true },
+		categories: Array.from({ length: 11 }, (_, index) => ({ label: index === 10 ? "Other" : `Restaurant ${index}`, path: [] })),
+		series: [{ label: "Net sales", path: [], values: [...Array.from({ length: 10 }, (_, index) => 412345 - index * 987), 6.4e9], measure: { format: "currency" } }],
+	});
+	assert.equal(dataLabelsDrawn({ width: 640, height: 300 }, top).labels, 11);
 });
