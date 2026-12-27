@@ -699,13 +699,14 @@ holding 1 January, or the ISO week with type 21; `ISOWEEKNUM(date)`, the ISO wee
 where 1 January can be in week 52 or 53 of the year before; `DAYS(end, start)`; `DATEDIF(start, end, "D")`
 (or `"M"`, `"Y"`) for whole days, months or years; `FIND(find, within, [start])`,
 which respects case and counts from 1; and `TEXT(value, format)`. `TEXT` accepts
-`0`, `0.00`, `#,##0` and `#,##0.00` (add `%` to show a percentage; more zeros
-before the point, as in `00` or `000`, write at least that many digits, so
-`TEXT(5, "00")` is `05`) and the date
-formats `yyyy-mm-dd`, `dd/mm/yyyy`, `mm/dd/yyyy`, `dd-mmm-yyyy`, `mmm yyyy`,
-`mmmm yyyy`, `yyyy-mm`, `yyyy`, `yy`, `mmm`, `mmmm` (the month, `January`),
-`dd` (the day, `05`), `ddd` (the weekday, `Mon`) and `dddd` (`Monday`); any
-other format is refused rather than guessed, and the line under a calculated
+`0`, `0.00`, `#,##0` and `#,##0.00`, with `$` in front for dollars (`$#,##0`)
+or `%` after to show a percentage; more zeros before the point, as in `00` or
+`000`, write at least that many digits, so `TEXT(5, "00")` is `05`. It also
+accepts a date made of `d` (the day, `5`), `dd` (`05`), `ddd` (the weekday,
+`Mon`), `dddd` (`Monday`), `m`, `mm`, `mmm` (`Jan`), `mmmm` (`January`), `yy`
+and `yyyy`, with spaces, commas, dots, `-` or `/` between them: `mmm d`,
+`mmm d, yyyy`, `dd-mmm-yyyy` or `yyyy-mm-dd`. Any other format is refused
+rather than guessed, and the line under a calculated
 column's formula says so as you type. As in a spreadsheet, `TEXT` has no
 quarter format: write `="Q" & QUARTER([Business date]) & " " & YEAR([Business date])`
 for `Q4 2026`. When `DATEDIF` has an end before the start, or `FIND` does not

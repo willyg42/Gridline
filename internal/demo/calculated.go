@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"math/big"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -1107,53 +1106,54 @@ func textSplit(name string, nodes []*formula.Node, arguments []evaluator) (evalu
 	}, nil
 }
 
-// textDateLayouts are the date formats TEXT accepts.
-var textDateLayouts = map[string]string{
-	"yyyy-mm-dd": "2006-01-02", "dd/mm/yyyy": "02/01/2006", "mm/dd/yyyy": "01/02/2006", "dd-mmm-yyyy": "02-Jan-2006",
-	"mmm yyyy": "Jan 2006", "mmmm yyyy": "January 2006", "yyyy-mm": "2006-01", "yyyy": "2006", "mmm": "Jan", "mmmm": "January",
-	"dd": "02", "ddd": "Mon", "dddd": "Monday", "yy": "06",
-}
-
-// textNumberFormat is 0, 0.00, #,##0 or #,##0.00, any with a trailing %;
-// more zeros before the point write at least as many digits (00: 05).
-var textNumberFormat = regexp.MustCompile(`^(#,##)?(0{1,10})(?:\.(0{1,6}))?(%)?$`)
+// textDateLayouts writes each part of a date format.
+var textDateLayouts = map[string]string{"yyyy": "2006", "yy": "06", "mmmm": "January", "mmm": "Jan", "mm": "01", "m": "1", "dddd": "Monday", "ddd": "Mon", "dd": "02", "d": "2"}
 
 // textFormatter writes a value in one of the formats TEXT accepts.
 func textFormatter(format string) (func(any) any, error) {
-	if layout, ok := textDateLayouts[strings.ToLower(strings.TrimSpace(format))]; ok {
+	parsed, err := formula.ParseTextFormat(format)
+	if err != nil {
+		return nil, err
+	}
+	if len(parsed.Date) > 0 {
 		return func(value any) any {
 			date, ok := asDate(value)
 			if !ok {
 				return nil
 			}
-			return date.Format(layout)
+			var written strings.Builder
+			for _, part := range parsed.Date {
+				if layout, ok := textDateLayouts[part]; ok {
+					part = date.Format(layout)
+				}
+				written.WriteString(part)
+			}
+			return written.String()
 		}, nil
 	}
-	match := textNumberFormat.FindStringSubmatch(strings.TrimSpace(format))
-	if match == nil {
-		return nil, fmt.Errorf("TEXT does not support the format %q; use 0, 00, 0.00, #,##0, #,##0.00 (any of them with %% at the end) or one of the dates yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy, dd-mmm-yyyy, mmm yyyy, mmmm yyyy, yyyy-mm, yyyy, yy, mmm, mmmm, dd, ddd, dddd", format)
-	}
-	grouped, width, decimals, percent := match[1] != "", len(match[2]), len(match[3]), match[4] != ""
 	return func(value any) any {
 		number, ok := asNumber(value)
 		if !ok {
 			return nil
 		}
-		if percent {
+		if parsed.Percent {
 			number *= 100
 		}
-		rounded, _ := roundTo("ROUND", number, decimals).(float64)
-		written := strconv.FormatFloat(math.Abs(rounded), 'f', decimals, 64)
-		if whole, _, _ := strings.Cut(written, "."); len(whole) < width {
-			written = strings.Repeat("0", width-len(whole)) + written
+		rounded, _ := roundTo("ROUND", number, parsed.Decimals).(float64)
+		written := strconv.FormatFloat(math.Abs(rounded), 'f', parsed.Decimals, 64)
+		if whole, _, _ := strings.Cut(written, "."); len(whole) < parsed.Whole {
+			written = strings.Repeat("0", parsed.Whole-len(whole)) + written
 		}
-		if grouped {
+		if parsed.Grouped {
 			written = groupThousands(written)
+		}
+		if parsed.Dollars {
+			written = "$" + written
 		}
 		if rounded < 0 {
 			written = "-" + written
 		}
-		if percent {
+		if parsed.Percent {
 			written += "%"
 		}
 		return written

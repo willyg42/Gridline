@@ -72,6 +72,8 @@ func TestDemoCalculatedColumnsGiveTheWarehouseAnswers(t *testing.T) {
 		{`=TEXTBEFORE("a-b-c", "-", 3, 0, 1)`, "a-b-c"},
 		{`=TEXT([Net sales], "#,##0.00")`, "18,500.00"},
 		{`=TEXT([Labor %], "0.0%")`, "20.5%"},
+		{`=TEXT([Net sales], "$#,##0") & TEXT(-1234.5, " $#,##0.00")`, "$18,500-$1,234.50"},
+		{`=TEXT(DATE(2026, 10, 5), "mmm d") & "|" & TEXT(DATE(2026, 10, 5), "MMM D, YYYY") & "|" & TEXT(DATE(2026, 10, 5), "dddd, m/d/yy")`, "Oct 5|Oct 5, 2026|Monday, 10/5/26"},
 		{`="W" & TEXT(ISOWEEKNUM([Business date]), "00")`, "W44"},
 		{`=TEXT([Business date], "mmm yyyy")`, "Oct 2026"},
 		{`=TEXT(DATE(2026, 10, 25), "dd") & " " & TEXT(DATE(2026, 10, 25), "ddd") & " " & TEXT(DATE(2026, 10, 25), "yy")`, "25 Sun 26"},
@@ -107,11 +109,13 @@ func TestDemoCalculatedColumnsReadEachOtherAndRefuseWhatCannotWork(t *testing.T)
 		t.Fatalf("column = %#v", column)
 	}
 	for expression, message := range map[string]string{
-		`=[Missing] + 1`:              "unknown column",
-		`=LOOKUP("a", "b", "c", "d")`: "runs once you connect to Snowflake",
-		`=TEXT([Net sales], "0.0x")`:  "does not support",
-		`=NOPE(1)`:                    "not supported",
-		`=[X] + 1`:                    "circular",
+		`=[Missing] + 1`:                    "unknown column",
+		`=LOOKUP("a", "b", "c", "d")`:       "runs once you connect to Snowflake",
+		`=TEXT([Net sales], "0.0x")`:        "does not support",
+		`=TEXT([Net sales], "$0%")`:         "does not support",
+		`=TEXT([Business date], "mmm d q")`: "such as mmm d, yyyy",
+		`=NOPE(1)`:                          "not supported",
+		`=[X] + 1`:                          "circular",
 	} {
 		_, err := tableFor([]model.CalculatedColumnSpec{{Key: "__calculated__x", Name: "X", Expression: expression, Type: "number"}})
 		if err == nil || !strings.Contains(err.Error(), message) {

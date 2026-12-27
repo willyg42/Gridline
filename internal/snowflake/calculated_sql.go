@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/willyg42/gridline/internal/formula"
-	"regexp"
 	"strconv"
 	"strings"
 )
@@ -308,11 +307,11 @@ func compileFormulaFunction(name string, nodes []*formula.Node, resolveReference
 		if nodes[1].Kind != "string" {
 			return sqlExpression{}, errors.New("function TEXT expects its format as text, such as \"#,##0.00\" or \"yyyy-mm-dd\"")
 		}
-		sql, err := textFormatSQL(arguments[0].SQL, nodes[1].Value)
+		sql, uses, err := textFormatSQL(arguments[0].SQL, nodes[1].Value)
 		if err != nil {
 			return sqlExpression{}, err
 		}
-		return sqlExpression{SQL: sql, Args: reorderedArgs(arguments, 0)}, nil
+		return sqlExpression{SQL: sql, Args: reorderedArgs(arguments, make([]int, uses)...)}, nil
 	case "CONCAT":
 		for index := range sqlArguments {
 			sqlArguments[index] = "COALESCE(TO_VARCHAR(" + sqlArguments[index] + "), '')"
@@ -459,18 +458,26 @@ func containsString(values []string, candidate string) bool {
 	return false
 }
 
-// textDateFormats are the date formats TEXT accepts, with the warehouse's format for each.
-var textDateFormats = map[string]string{
-	"yyyy-mm-dd": "YYYY-MM-DD", "dd/mm/yyyy": "DD/MM/YYYY", "mm/dd/yyyy": "MM/DD/YYYY", "dd-mmm-yyyy": "DD-MON-YYYY",
-	"mmm yyyy": "MON YYYY", "mmmm yyyy": "MMMM YYYY", "yyyy-mm": "YYYY-MM", "yyyy": "YYYY", "mmm": "MON", "mmmm": "MMMM",
-	// The day (05), its weekday (Mon) and a two-digit year (26); the full
-	// weekday (dddd) is written in textFormatSQL.
-	"dd": "DD", "ddd": "DY", "yy": "YY",
-}
+// textDateFormats is the warehouse's format for each part of a date TEXT
+// writes. It has none for a day or month without a leading zero (5), or for
+// the weekday in full (Monday): datePartSQL works those out.
+var textDateFormats = map[string]string{"yyyy": "YYYY", "yy": "YY", "mmmm": "MMMM", "mmm": "MON", "mm": "MM", "ddd": "DY", "dd": "DD"}
 
-// textNumberFormat is 0, 0.00, #,##0 or #,##0.00, any with a trailing %;
-// more zeros before the point write at least as many digits (00: 05).
-var textNumberFormat = regexp.MustCompile(`^(#,##)?(0{1,10})(?:\.(0{1,6}))?(%)?$`)
+func datePartSQL(date, part string) string {
+	switch part {
+	case "d":
+		return "TO_VARCHAR(DAY(" + date + "))"
+	case "m":
+		return "TO_VARCHAR(MONTH(" + date + "))"
+	}
+	// The warehouse's formats only name the weekday short (Mon), so the full
+	// name (Monday) comes from that short name.
+	sql := "DECODE(DAYNAME(" + date + ")"
+	for _, day := range []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"} {
+		sql += ", '" + day[:3] + "', '" + day + "'"
+	}
+	return sql + ")"
+}
 
 // numberModel is the warehouse's number format for 15 whole digits, the last
 // `forced` always written (0) and the others only when needed (9), grouped
@@ -490,37 +497,61 @@ func numberModel(forced int, grouped bool) string {
 	return model.String()
 }
 
-// textFormatSQL turns a value into text in one of a short list of formats: numbers as
-// 0, 0.00, #,##0, #,##0.00 or either with a trailing %, with more zeros before the
-// point for at least as many digits (00), and dates as listed in
-// textDateFormats. Anything else is refused with the list, so a format is never
-// guessed at.
-func textFormatSQL(value, format string) (string, error) {
-	lowered := strings.ToLower(strings.TrimSpace(format))
-	if lowered == "dddd" {
-		// The warehouse's formats only name the weekday short (Mon), so the
-		// full name (Monday) comes from that short name.
-		sql := "DECODE(DAYNAME(TRY_TO_DATE(TO_VARCHAR(" + value + ")))"
-		for _, day := range []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"} {
-			sql += ", '" + day[:3] + "', '" + day + "'"
-		}
-		return sql + ")", nil
+// textFormatSQL turns a value into text in one of the formats TEXT accepts
+// (formula.ParseTextFormat). It also says how many times the value is written
+// in the expression, since its arguments are bound once for each.
+func textFormatSQL(value, format string) (sql string, uses int, err error) {
+	parsed, err := formula.ParseTextFormat(format)
+	if err != nil {
+		return "", 0, err
 	}
-	if layout, ok := textDateFormats[lowered]; ok {
-		return "TO_VARCHAR(TRY_TO_DATE(TO_VARCHAR(" + value + ")), '" + layout + "')", nil
-	}
-	if match := textNumberFormat.FindStringSubmatch(strings.TrimSpace(format)); match != nil {
-		digits := numberModel(len(match[2]), match[1] != "")
-		if match[3] != "" {
-			digits += "." + match[3]
+	if len(parsed.Date) == 0 {
+		digits := numberModel(parsed.Whole, parsed.Grouped)
+		if parsed.Decimals > 0 {
+			digits += "." + strings.Repeat("0", parsed.Decimals)
 		}
 		number := "TRY_TO_DOUBLE(TO_VARCHAR(" + value + "))"
-		if match[4] != "" {
-			return "(TO_VARCHAR(" + number + " * 100, 'FM" + digits + "') || '%')", nil
+		switch {
+		case parsed.Percent:
+			return "(TO_VARCHAR(" + number + " * 100, 'FM" + digits + "') || '%')", 1, nil
+		case parsed.Dollars:
+			// The sign goes before the dollar: -$1,234.
+			return "REPLACE('$' || TO_VARCHAR(" + number + ", 'FM" + digits + "'), '$-', '-$')", 1, nil
 		}
-		return "TO_VARCHAR(" + number + ", 'FM" + digits + "')", nil
+		return "TO_VARCHAR(" + number + ", 'FM" + digits + "')", 1, nil
 	}
-	return "", fmt.Errorf("TEXT does not support the format %q; use 0, 00, 0.00, #,##0, #,##0.00 (any of them with %% at the end) or one of the dates yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy, dd-mmm-yyyy, mmm yyyy, mmmm yyyy, yyyy-mm, yyyy, yy, mmm, mmmm, dd, ddd, dddd", format)
+	date := "TRY_TO_DATE(TO_VARCHAR(" + value + "))"
+	var pieces []string
+	// run is the warehouse's own format for the parts since the last piece.
+	run, dated := "", false
+	endRun := func() {
+		switch {
+		case dated:
+			pieces = append(pieces, "TO_VARCHAR("+date+", '"+run+"')")
+			uses++
+		case run != "":
+			pieces = append(pieces, "'"+run+"'")
+		}
+		run, dated = "", false
+	}
+	for _, part := range parsed.Date {
+		switch layout, known := textDateFormats[part]; {
+		case known:
+			run, dated = run+layout, true
+		case part == "d" || part == "m" || part == "dddd":
+			endRun()
+			pieces = append(pieces, datePartSQL(date, part))
+			uses++
+		default:
+			// Only spaces, commas, dots, dashes and slashes come between parts.
+			run += part
+		}
+	}
+	endRun()
+	if len(pieces) == 1 {
+		return pieces[0], uses, nil
+	}
+	return "(" + strings.Join(pieces, " || ") + ")", uses, nil
 }
 
 // blankEmptyResults turns an "" result into a blank (NULL) when another result
