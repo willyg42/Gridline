@@ -194,7 +194,7 @@ test("clearing a range that has no formatting changes nothing", () => {
 	assert.deepEqual(toasts, ["The selection already uses source defaults"]);
 });
 
-test("decimals start from the column type and move one step at a time within 0 to 6", () => {
+test("decimals start from the column type and move one step at a time", () => {
 	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
 	toolbar.adjustSelectionDecimals(1);
 	assert.equal(state.formats[key("a", "net")].decimals, 1, "a plain number starts at 0");
@@ -211,11 +211,11 @@ test("decimals start from the column type and move one step at a time within 0 t
 	assert.equal(state.editUndo[0].label, "Increase decimals");
 });
 
-test("decimals never go below 0 or above 6, and follow an explicit format", () => {
+test("decimals never go below 0 or above 15, and follow an explicit format", () => {
 	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
-	state.formats[key("a", "net")] = { decimals: 6 };
+	state.formats[key("a", "net")] = { decimals: 15 };
 	toolbar.adjustSelectionDecimals(1);
-	assert.equal(state.formats[key("a", "net")].decimals, 6);
+	assert.equal(state.formats[key("a", "net")].decimals, 15);
 	state.formats[key("a", "net")] = { decimals: 0 };
 	toolbar.adjustSelectionDecimals(-1);
 	assert.equal(state.formats[key("a", "net")].decimals, 0);
@@ -256,4 +256,28 @@ test("the toolbar describes a whole column by the column's format", async () => 
 	toolbar.renderFormattingToolbar();
 	assert.equal(elements.numberFormat.value, "percent");
 	assert.equal(elements.formattingStatus.textContent, "Percent · 2 decimals");
+});
+
+test("on Automatic each step adds or takes one place from what the cell shows", () => {
+	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
+	state.page.columns[0].calculated = true;
+	state.page.rows[0].net = 0.62706551;
+	toolbar.adjustSelectionDecimals(-1);
+	assert.equal(state.formats[key("a", "net")].decimals, 1, "0.63 becomes 0.6");
+	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
+	state.page.columns[0].calculated = true;
+	state.page.rows[0].net = 0.62706551;
+	toolbar.adjustSelectionDecimals(1);
+	assert.equal(state.formats[key("a", "net")].decimals, 3, "0.63 becomes 0.627");
+});
+
+test("digits cut off by a narrow column do not count as shown", (t) => {
+	const before = globalThis.getComputedStyle;
+	t.after(() => { globalThis.getComputedStyle = before; });
+	globalThis.getComputedStyle = () => ({ paddingLeft: "8px", paddingRight: "8px" });
+	const cell = (clientWidth, scrollWidth) => ({ clientWidth, scrollWidth });
+	assert.equal(toolbar.textInView("0.73730407523511", cell(200, 200)), "0.73730407523511", "it fits");
+	assert.equal(toolbar.textInView("0.73730407523511", cell(116, 136)), "0.737304075", "less what is past the edge and the dots");
+	assert.equal(toolbar.textInView("123456789.25", cell(40, 110)), "123456789.25", "the point itself is out of sight");
+	assert.equal(toolbar.textInView("0.5", null), "0.5");
 });

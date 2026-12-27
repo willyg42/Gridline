@@ -442,9 +442,11 @@ export function measureFormat(measure, type = "") {
 
 // formattedMeasures is the pivot's values with the toolbar's change made to
 // those at `indexes` (the values under the selection): a number format, which
-// brings back its own decimals, or a step of decimals from those shown. Null
-// when nothing changes or the format is not one a pivot's value takes.
-export function formattedMeasures(measures, indexes, { format, decimalsStep = 0 } = {}) {
+// brings back its own decimals, or a step of decimals from those shown.
+// `shown` has, by index, how a value's cell reads now: { decimals, percent },
+// since Automatic shows as many as the number has. Null when nothing changes
+// or the format is not one a pivot's value takes.
+export function formattedMeasures(measures, indexes, { format, decimalsStep = 0, shown = new Map() } = {}) {
 	if (format !== undefined && !pivotMeasureFormats.some(([value]) => value === format)) return null;
 	let changed = false;
 	const next = (measures || []).map((measure, index) => {
@@ -455,10 +457,16 @@ export function formattedMeasures(measures, indexes, { format, decimalsStep = 0 
 			updated.decimals = null;
 		}
 		if (decimalsStep) {
-			const shown = Number.isInteger(updated.decimals) ? updated.decimals : impliedDecimals(updated.format);
-			const stepped = Math.max(0, Math.min(maximumDecimals, shown + decimalsStep));
+			const seen = shown.get(index);
+			const from = seen?.decimals ?? (Number.isInteger(updated.decimals) ? updated.decimals : impliedDecimals(updated.format));
+			const stepped = Math.max(0, Math.min(maximumDecimals, from + decimalsStep));
 			// At the end of the range the value shows as it did: left alone.
-			if (stepped !== shown) updated.decimals = stepped;
+			if (stepped !== from) {
+				updated.decimals = stepped;
+				// A share or a % change takes its decimals from Percentage only
+				// (percentDecimals), which is how it is shown already.
+				if (seen?.percent) updated.format = "percent";
+			}
 		}
 		if ((updated.format || "automatic") !== (measure.format || "automatic") || (updated.decimals ?? null) !== (measure.decimals ?? null)) changed = true;
 		return updated;

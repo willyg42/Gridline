@@ -148,7 +148,8 @@ the source table.
   the current search and filters. Numbers and dates get a ten-bar
   distribution; text gets its ten most common values. If you pick another
   column or change the search or filters, press **Compute** to update.
-- A column of numbers also gets its **Sum** and **Average** there. When the
+- A column of numbers also gets its **Sum**, **Average** and **Median** there
+  (the median is an estimate on Snowflake, marked ≈). When the
   table has more rows than are loaded, the button reads **Total all rows**,
   and its answer also replaces the loaded-rows figures in the status bar;
   selecting the column again, sorting, or coming back from another sheet
@@ -446,7 +447,9 @@ shows `#REF!`.
 Select cells to show them as numbers, currency, percentages, dates or plain
 text, change decimal places and alignment, or clear formatting. Formatting
 changes only how values look. Plain numbers show every decimal the value has;
-currency and percentages round to their usual places.
+currency and percentages round to their usual places. Each press of a decimal
+button adds or takes away one place from what the cell or pivot value shows: 0.63
+becomes 0.6 or 0.627. A cell shows up to 15 decimals and a pivot value up to 6.
 
 Finance formats: **Accounting** shows whole numbers with negatives in brackets and
 a dash for zero; **Thousands**, **Millions** and **Billions** show the number
@@ -679,9 +682,13 @@ or after a delimiter, for example `=TEXTAFTER([Account], "-")`; they respect
 case and give a blank when the delimiter is not there.
 `INDEX(TEXTSPLIT([Campaign], "_"), 2)` is the second part of a name split at
 every underscore, blank past the last part; in a column and in a cell,
-`TEXTSPLIT` works only inside `INDEX`.
+`TEXTSPLIT` works only inside `INDEX`; on its own it says so.
 
-`REGEXMATCH(text, pattern)` says whether a pattern is found in a text,
+A calculated column whose formula gives text (`TEXT`, `LEFT`, `RIGHT`, `MID`, `&`
+and the like) starts with the type Text, so `03` keeps its zero.
+
+`REGEXMATCH(text, pattern)`, also called `REGEXTEST`, says whether a pattern is
+found in a text (`TRUE` or `FALSE`),
 `REGEXEXTRACT(text, pattern)` gives the first piece it matches (or what its
 first group in brackets matched), and `REGEXREPLACE(text, pattern,
 replacement)` replaces every match. They work in cells and in calculated
@@ -752,7 +759,9 @@ where 1 January can be in week 52 or 53 of the year before; `DAYS(end, start)`; 
 which respects case and counts from 1; and `TEXT(value, format)`. `TEXT` accepts
 `0`, `0.00`, `#,##0` and `#,##0.00`, with `$` in front for dollars (`$#,##0`)
 or `%` after to show a percentage; more zeros before the point, as in `00` or
-`000`, write at least that many digits, so `TEXT(5, "00")` is `05`. It also
+`000`, write at least that many digits, so `TEXT(5, "00")` is `05`. Each comma
+after the digits divides by 1,000, and K, M, B or a text in quotes behind it is
+written after the number: `TEXT(705600000000, "$#,##0.0,,,B")` is `$705.6B`. It also
 accepts a date made of `d` (the day, `5`), `dd` (`05`), `ddd` (the weekday,
 `Mon`), `dddd` (`Monday`), `m`, `mm`, `mmm` (`Jan`), `mmmm` (`January`), `yy`
 and `yyyy`, with spaces, commas, dots, `-` or `/` between them: `mmm d`,

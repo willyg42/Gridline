@@ -9,12 +9,12 @@ import { elements } from "./elements.js";
 import { showsNullMarker } from "./loading-model.js";
 import { state, virtualRowHeight, virtualHeaderHeight, virtualOverscan, virtualColumnOverscan, gridReservedWidth } from "./state.js";
 import { actions } from "./actions.js";
-import { formatDateValue, formatNumericValue, number } from "./format.js";
-import { formatWithCode } from "./number-format-code.js";
+import { booleanText, formatDateValue, formatNumericValue, hasLeadingZero, number } from "./format.js";
+import { formatWithCode, withDecimals } from "./number-format-code.js";
 import { showToast } from "./toast.js";
 import { sortArrow } from "./sort-model.js";
 import { columnPinnedOffsets, hiddenRuns, rowNumberWidth } from "./column-layout.js";
-import { errorHint } from "./error-hints.js";
+import { errorHint, formulaProblem } from "./error-hints.js";
 import { applyReferenceColour } from "./formula-highlight.js";
 import { highlightCell, searchesColumn } from "./search-highlight.js";
 import { applyColumnLayoutToPage, applyPinnedCellStyle, openColumnsPanel, showColumns, showOutlineLevel, startColumnResize, toggleColumnGroup } from "./columns-panel.js";
@@ -51,6 +51,17 @@ function shownCellFormat(rowIndex, columnIndex, columns, depth = 0) {
 	const ownFormat = formatForCell(rowIndex, columnIndex);
 	const formula = formulaForCell(rowIndex, columnIndex);
 	if (!formula || ownFormat?.numberFormat) return ownFormat;
+	return withOwnDecimals(formulaFormat(formula, ownFormat, rowIndex, columnIndex, columns, depth), ownFormat);
+}
+
+// withOwnDecimals keeps the decimals chosen for a formula's cell over those
+// that come with the format it takes from the cells it reads.
+function withOwnDecimals(format, ownFormat) {
+	if (!Number.isInteger(ownFormat?.decimals) || !format?.numberFormat) return format;
+	return format.numberFormat === "custom" ? { ...format, code: withDecimals(format.code, ownFormat.decimals) } : { ...format, decimals: ownFormat.decimals };
+}
+
+function formulaFormat(formula, ownFormat, rowIndex, columnIndex, columns, depth) {
 	const shown = readFormat(formula, ownFormat, rowIndex, columnIndex, columns, depth);
 	// Money divided by money is a ratio (attainment, growth), shown as a
 	// percentage; multiplied up (=B4/B3*100) it is a plain number.
@@ -522,7 +533,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.classList.add("invalid-value");
 		cell.title = invalid;
 	}
-	const hint = errorHint(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, value === "#REF!" ? hiddenColumnReason(formula) : "");
+	const hint = errorHint(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, value === "#REF!" ? hiddenColumnReason(formula) : formulaProblem(value, formula?.expression));
 	if (hint) {
 		cell.title = formula ? `${hint}\n${formula.expression}` : hint;
 		cell.classList.add("error-value");
@@ -572,19 +583,20 @@ export function setCellContent(cell, value, type, format = "", cellFormat = null
 	const numberFormat = cellFormat?.numberFormat || (format === "plain" ? "text" : type);
 	if (value === null || value === undefined || value === "") cell.textContent = "";
 	else if (typeof value === "string" && value.startsWith("#")) cell.textContent = value;
+	else if (typeof value === "boolean") cell.textContent = booleanText(value);
 	// A worked-out number shows at most 15 significant digits, as in any
 	// spreadsheet, so 0.1 + 0.2 reads 0.3 in a text or date column too.
-	else if (typeof value === "number" && Number.isFinite(value) && !Number.isInteger(value) && !cellFormat?.numberFormat && !["currency", "number", "percent"].includes(numberFormat)) cell.textContent = String(Number(value.toPrecision(15)));
+	else if (typeof value === "number" && Number.isFinite(value) && !Number.isInteger(value) && !cellFormat?.numberFormat && !["currency", "number", "percent"].includes(numberFormat)) cell.textContent = Number.isInteger(cellFormat?.decimals) ? formatNumericValue(value, "number", cellFormat.decimals) : String(Number(value.toPrecision(15)));
 	else if (numberFormat === "text") cell.textContent = String(value);
 	// A blank sheet's cell shows a number as a number, right-aligned, and text as typed.
 	else if (numberFormat === "general") {
 		const numeric = typeof value === "number" && Number.isFinite(value);
 		cell.classList.toggle("number", numeric);
-		cell.textContent = numeric ? formatNumericValue(value, "number", undefined) : String(value);
+		cell.textContent = numeric ? formatNumericValue(value, "number", cellFormat?.decimals) : String(value);
 	}
 	else if (cellFormat?.numberFormat === "date") cell.textContent = formatDateValue(value) || String(value);
 	else if (cellFormat?.numberFormat === "custom") setCustomContent(cell, value, cellFormat.code);
-	else if (["currency", "number", "percent"].includes(numberFormat) && Number.isFinite(Number(value))) cell.textContent = formatNumericValue(typeof value === "string" && plainDecimal.test(value) ? value : Number(value), numberFormat, numberDecimals(numberFormat, cellFormat), calculated);
+	else if (["currency", "number", "percent"].includes(numberFormat) && !hasLeadingZero(value) && Number.isFinite(Number(value))) cell.textContent = formatNumericValue(typeof value === "string" && plainDecimal.test(value) ? value : Number(value), numberFormat, numberDecimals(numberFormat, cellFormat), calculated);
   else if (!cellFormat?.numberFormat && type === "status") {
     const badge = document.createElement("span");
     badge.className = `status-value ${String(value).toLowerCase().replace(" ", "-")}`;

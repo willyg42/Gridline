@@ -2,7 +2,7 @@
 // by a formula. The rules are in calculated-column-model.js and the formula
 // assistant is in formula-assistant.js; this file reads and writes the live
 // state and the DOM.
-import { calculatedColumnMetadata, compileCalculatedExpression, createCalculatedColumn, evaluateCalculatedExpression, textFormatSupported } from "./globals.js";
+import { calculatedColumnMetadata, compileCalculatedExpression, createCalculatedColumn, evaluateCalculatedExpression, returnsText, textFormatSupported } from "./globals.js";
 import { elements } from "./elements.js";
 import { openDocked } from "./docked-panels.js";
 import { refreshFormulaHighlight } from "./formula-highlight.js";
@@ -11,7 +11,7 @@ import { actions } from "./actions.js";
 import { announce } from "./announce.js";
 import { normalizeColumnLayout } from "./columns-panel.js";
 import { authoringColumns, handleFormulaAssistantKey, onSuggestionAccepted, overrideDiagnostic, renderFormulaAssistant } from "./formula-assistant.js";
-import { calculatedFormulaHint, textFormatProblem } from "./formula-assistant-model.js";
+import { calculatedFormulaHint, splitAloneProblem, textFormatProblem } from "./formula-assistant-model.js";
 import { calculatedState, collectOverlays, recordCalculatedChange } from "./calculated-history.js";
 import { columnFormatFor, columnFormatKey } from "./cell-values.js";
 import { presetCodes, presetFor } from "./number-format-code.js";
@@ -29,7 +29,7 @@ import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
 // can be sent with it.
 function compileWithSheets(expression, columns) {
 	const compiled = compileCalculatedExpression(expression, columns);
-	const problem = sheetRangeProblem(expression, state.worksheets) || textFormatProblem(expression, textFormatSupported);
+	const problem = sheetRangeProblem(expression, state.worksheets) || splitAloneProblem(expression, "[Campaign]") || textFormatProblem(expression, textFormatSupported);
 	if (problem) throw new Error(problem);
 	return compiled;
 }
@@ -50,6 +50,15 @@ function sampleResults(expression) {
 		return (state.page?.rows || []).slice(0, 25).map((row) => evaluateCalculatedExpression(compiled, (key) => row[key], readSheetRange));
 	} catch {
 		return [];
+	}
+}
+
+// alwaysText says whether the formula's answer is text on every row.
+function alwaysText(expression) {
+	try {
+		return returnsText(compileCalculatedExpression(expression, authoringColumns()));
+	} catch {
+		return false;
 	}
 }
 
@@ -455,7 +464,7 @@ export function registerCalculatedColumnEvents() {
 	elements.calculatedColumnFormula.addEventListener("input", () => {
 		if (typeChosen || state.pivotResult || elements.calculatedColumnHint.classList.contains("error")) return;
 		const { expression } = rowCells();
-		elements.calculatedColumnType.value = guessedCalculatedType(sampleResults(expression), inheritedCalculatedType(expression, authoringColumns(), (sheet, start, end) => rangeNumberFormat(state.worksheets, sheet, start, end)));
+		elements.calculatedColumnType.value = guessedCalculatedType(sampleResults(expression), inheritedCalculatedType(expression, authoringColumns(), (sheet, start, end) => rangeNumberFormat(state.worksheets, sheet, start, end)), alwaysText(expression));
 	});
 	elements.calculatedColumnType.addEventListener("change", () => { typeChosen = true; });
 	elements.calculatedColumnFormula.addEventListener("focus", validateCalculatedFormulaDraft);

@@ -588,6 +588,9 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .metric strong { display: block; margin: var(--space-half) 0 var(--space-half); font-size: 17px; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .metric small { color: var(--text-muted); font-size: 11px; }
 .metrics.with-matching { grid-template-columns: 1.1fr 1fr .8fr 1.1fr 1fr 1fr; }
+/* What is wrong with a number box; gone as soon as the box holds a number. */
+.number-box-error { display: none; color: var(--red-46); font-size: 11px; font-weight: 400; }
+input:invalid + .number-box-error { display: block; }
 .field-error { margin: var(--space-1) 0 0; font-size: 11px; color: var(--red-40); }
 .metric small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .metric.stale small { color: var(--orange-47-2); font-weight: 700; }
@@ -840,7 +843,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-measure input { min-width: 0; height: 31px; padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 7px; font-size: 11px; }
 .pivot-row-rules { padding-top: var(--space-2); border-top: 1px solid var(--grey-95); }
 .pivot-rule-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); margin-top: var(--space-1); }
-.pivot-rule-grid label { display: grid; gap: var(--space-1); color: var(--text-muted); font-size: 11px; font-weight: 700; }
+.pivot-rule-grid label { display: grid; align-content: start; gap: var(--space-1); color: var(--text-muted); font-size: 11px; font-weight: 700; }
 .pivot-rule-grid select, .pivot-rule-grid input { min-width: 0; height: 30px; padding: 0 var(--space-1); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 11px; }
 /* The Other choice is a checkbox beside its words, across the whole row. */
 .pivot-rule-grid .pivot-rule-other { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-1); color: var(--text); font-weight: 600; }

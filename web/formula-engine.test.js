@@ -514,3 +514,16 @@ test("RANK, LARGE, SMALL, PERCENTILE, QUARTILE and PERCENTRANK rank a range as a
 	assert.deepEqual(["=PERCENTRANK(D1:D7, 5)", "=PERCENTRANK(D1:D7, 3)", "=PERCENTRANK.INC(D1:D7, 8)", "=PERCENTRANK(D1:D7, 6, 2)", "=PERCENTRANK(D1:D7, 10)"].map(run), [0.5, 0, 0.875, 0.62, "#N/A"], "between two values it is interpolated, then cut to its digits");
 	assert.equal(run("=RANK(1)"), "#FORMULA!");
 });
+
+test("TEXT writes thousands, millions and billions", () => {
+	const run = (expression) => evaluateFormulaExpression(expression, () => null);
+	for (const [expression, expected] of Object.entries({
+		'=TEXT(705600000000,"$#,##0.0,,,")': "$705.6",
+		'=TEXT(1234567,"0.00,,")': "1.23",
+		'=TEXT(18500,"$#,##0.0,K")': "$18.5K",
+		'=TEXT(-1234567890,"$#,##0.0,, M")': "-$1,234.6 M",
+		'=TEXT(-1000,"0.0,,,")': "0.0",
+		'=REGEXTEST("Open","^Op")': true,
+	})) assert.equal(run(expression), expected, expression);
+	assert.equal(run('=TEXT(705600000000,"$#,##0.0,,,""bn""")'), "$705.6bn");
+});

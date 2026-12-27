@@ -23,6 +23,7 @@ import { applyQueryDefinition, definitionOf, rememberLoadedQuery, stopFollowingI
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { renderPivotCost } from "./freshness.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
+import { firstBadNumber, numberBoxProblem } from "./number-boxes.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { describeFilter, filterHint, filterNeedsValue, filterUsesRangeInput, hasSameFilter, inputTypeFor, isRollingDate, operatorsFor, relativeDatesNote, rollingMost, typedFilter, valueLabelFor } from "./filter-model.js";
 import { aggregateKey as measureKeyOf } from "./globals.js";
@@ -1312,7 +1313,8 @@ function renderPivotRowRule(draft) {
 	elements.pivotRankLimit.value = String(rule?.limit || 0);
 	elements.pivotValueOperator.value = rule?.operator || "";
 	const ranked = rule ? draft.measures[rule.measureIndex] : null;
-	elements.pivotValueThreshold.value = thresholdText(rule, ranked);
+	// Something typed that is not a number stays, with its message, to be put right.
+	if (!rule || !numberBoxProblem(elements.pivotValueThreshold)) elements.pivotValueThreshold.value = thresholdText(rule, ranked);
 	elements.pivotValueThresholdLabel.textContent = shownAsPercentage(ranked) ? "Threshold (%)" : "Threshold";
 	setUnavailable(elements.pivotSortMeasure, draft.rows.length ? "" : "Add a row field to rank its rows");
 	if (rule) elements.pivotRankingDetails.open = true;
@@ -1826,12 +1828,18 @@ export function registerPivotEvents() {
 		else state.pivotDraft.leafLimit = limit;
 		draftChanged();
 	});
-	elements.applyPivot.addEventListener("click", updateFromPanel);
+	elements.applyPivot.addEventListener("click", () => {
+		const bad = firstBadNumber(elements.pivotPanel);
+		if (bad) bad.focus();
+		else updateFromPanel();
+	});
 	elements.discardPivot?.addEventListener("click", () => {
 		clearTimeout(liveTimer);
 		state.pivotPendingDraft = null;
 		state.pivotDraft = draftFromPivot(state.pivot, pivotActive());
 		clearFilterForm();
+		// Not kept to be put right: it goes with the other changes.
+		elements.pivotValueThreshold.value = "";
 		renderPivotPanel();
 	});
 	elements.clearPivot.addEventListener("click", clearPivot);

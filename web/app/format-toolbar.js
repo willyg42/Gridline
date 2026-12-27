@@ -1,11 +1,12 @@
 // The formatting toolbar: showing the selection's number format, alignment and
 // decimals, applying or clearing a format on the selected range.
-import { commonFormatValue, mergeCellFormat } from "./globals.js";
+import { commonFormatValue, maximumCellDecimals, mergeCellFormat } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
-import { cellsText, number } from "./format.js";
+import { cellsText, number, shownDecimals } from "./format.js";
+import { cellShownText } from "./grid-render.js";
 import { adjustCodeDecimals, decimalsOf, parseFormatCode, presetCodes, presetFor, presetLabels } from "./number-format-code.js";
 import { showToast } from "./toast.js";
 import { columnFormatFor, columnFormatKey, formatForCell, formulaCellKey, getCellValue, ownFormatForCell } from "./cell-values.js";
@@ -201,16 +202,31 @@ export function clearSelectionFormatting() {
 	showToast(`${cellsText(changes.length)} restored to source defaults`);
 }
 
-function defaultDecimalsForActiveCell() {
+// textInView is the part of a number its column has room for: the digits past
+// the "…" of a long ratio are not on screen, so taking those away first would
+// look as if nothing had happened.
+export function textInView(text, cell) {
+	if (!cell || !(cell.scrollWidth > cell.clientWidth)) return text;
+	const { paddingLeft = "0", paddingRight = "0" } = getComputedStyle(cell);
+	const left = Number.parseFloat(paddingLeft) || 0;
+	const room = cell.clientWidth - left - (Number.parseFloat(paddingRight) || 0);
+	const fits = Math.floor(text.length * room / (cell.scrollWidth - left)) - 1;
+	return fits > text.indexOf(".") ? text.slice(0, fits) : text;
+}
+
+// The decimals a step starts from: those the active cell shows, whatever its
+// format, so each press adds or takes away one place of what is on screen.
+function decimalsShownInActiveCell() {
 	const { row, column } = activeFormulaTarget();
 	const format = formatForCell(row, column);
 	if (Number.isInteger(format?.decimals)) return format.decimals;
+	const value = getCellValue(row, column);
+	if (!state.showFormulas && value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value))) return shownDecimals(textInView(cellShownText(row, column), elements.body?.querySelector?.(`td[data-row="${row}"][data-column="${column}"]`)));
 	if (format?.numberFormat === "custom") return decimalsOf(format.code);
 	const kind = format?.numberFormat || state.page.columns[column]?.type;
 	if (kind === "currency") return 2;
 	if (kind === "percent") return 1;
-	const shown = /\.(\d+)$/.exec(String(getCellValue(row, column) ?? ""));
-	return Math.min(6, shown ? shown[1].length : 0);
+	return shownDecimals(value);
 }
 
 export function adjustSelectionDecimals(delta) {
@@ -231,7 +247,7 @@ export function adjustSelectionDecimals(delta) {
 			return;
 		}
 	}
-	const next = Math.max(0, Math.min(6, defaultDecimalsForActiveCell() + delta));
+	const next = Math.max(0, Math.min(maximumCellDecimals, decimalsShownInActiveCell() + delta));
 	applySelectionFormat({ decimals: next }, delta > 0 ? "Increase decimals" : "Decrease decimals");
 }
 

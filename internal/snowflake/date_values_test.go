@@ -97,8 +97,8 @@ func TestColumnStatisticsOfADateShowTheRangeAsDates(t *testing.T) {
 	last := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
 	db, _ := fakesql.New(t,
 		fakesql.Response{
-			Match: "APPROX_COUNT_DISTINCT", Columns: []string{"ROWS", "BLANK", "DISTINCT", "MIN_V", "MAX_V", "MIN_N", "MAX_N", "SUM_V", "AVG_V"},
-			Rows: [][]driver.Value{{int64(100), int64(0), int64(365), first, last, float64(first.Unix()), float64(last.Unix()), nil, nil}},
+			Match: "APPROX_COUNT_DISTINCT", Columns: []string{"ROWS", "BLANK", "DISTINCT", "MIN_V", "MAX_V", "MIN_N", "MAX_N", "SUM_V", "AVG_V", "MEDIAN_N"},
+			Rows: [][]driver.Value{{int64(100), int64(0), int64(365), first, last, float64(first.Unix()), float64(last.Unix()), nil, nil, nil}},
 		},
 		fakesql.Response{Match: "BUCKET", Columns: []string{"BUCKET", "COUNT"}, Rows: [][]driver.Value{{int64(0), int64(100)}}},
 	)

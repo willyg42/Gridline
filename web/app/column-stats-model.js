@@ -77,6 +77,10 @@ export function statisticsSummary(result, column) {
 			{ label: "Sum", value: formatStatisticValue(result.sum, "number", column) },
 			{ label: "Average", value: formatAverage(result.average, column) },
 		]),
+		...(result.median === null || result.median === undefined ? [] : [{
+			label: "Median", value: `${result.medianApproximate ? "≈ " : ""}${formatAverage(result.median, column)}`,
+			title: result.medianApproximate ? "Estimated by Snowflake: close to the middle value, without sorting the whole column" : "",
+		}]),
 		{ label: "Blank", value: `${number.format(result.blank)}${share(result.blank, result.rows)}` },
 		{
 			label: "Distinct values", value: `${result.distinctApproximate ? "≈ " : ""}${number.format(result.distinct)}`,

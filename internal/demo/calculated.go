@@ -1204,6 +1204,7 @@ func textFormatter(format string) (func(any) any, error) {
 		if parsed.Percent {
 			number *= 100
 		}
+		number /= math.Pow(1000, float64(parsed.Thousands))
 		rounded, _ := roundTo("ROUND", number, parsed.Decimals).(float64)
 		written := strconv.FormatFloat(math.Abs(rounded), 'f', parsed.Decimals, 64)
 		if whole, _, _ := strings.Cut(written, "."); len(whole) < parsed.Whole {
@@ -1221,7 +1222,7 @@ func textFormatter(format string) (func(any) any, error) {
 		if parsed.Percent {
 			written += "%"
 		}
-		return written
+		return written + parsed.Suffix
 	}, nil
 }
 

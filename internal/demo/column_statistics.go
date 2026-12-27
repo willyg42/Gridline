@@ -80,7 +80,7 @@ func (Provider) ColumnStatistics(_ context.Context, spec model.ColumnStatisticsS
 					rows += number.rows
 				}
 				total := sum.value()
-				result.Sum, result.Average = total, total/float64(rows)
+				result.Sum, result.Average, result.Median = total, total/float64(rows), weightedMedian(numbers)
 			}
 		}
 	}
