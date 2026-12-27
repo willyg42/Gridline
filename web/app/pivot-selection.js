@@ -22,7 +22,7 @@ import { activeWorksheet } from "./workbook-access.js";
 import { openNoteEditor } from "./cell-notes.js";
 import { renderPivotFormatting } from "./pivot-value-format.js";
 import { redoEdit, undoEdit } from "./cell-edits.js";
-import { gridRangeClipboardType, rememberCopy } from "./clipboard-actions.js";
+import { gridRangeClipboardType, rememberCopy, writeShownTexts } from "./clipboard-actions.js";
 import { formatTSVValue } from "./clipboard.js";
 import { blockHtml } from "./clipboard-html.js";
 import { setLiveText } from "./live-text.js";
@@ -814,6 +814,19 @@ export function writePivotSelection(clipboardData, { headers = false } = {}) {
 	rememberCopy(text, payload);
 	const count = (block.bottom - block.top + 1) * (block.right - block.left + 1);
 	showToast(`${number.format(count)} ${count === 1 ? "cell" : "cells"} copied from the pivot${headers ? " with headers" : ""}`);
+	return true;
+}
+
+// writePivotShown puts the selected cells on a copy's clipboard as the text
+// they show ($704.9M), for a message or slides. False when nothing is selected.
+export function writePivotShown(clipboardData) {
+	if (!pivotShown() || !selection || !clipboardData) return false;
+	const cells = currentGrid();
+	const block = blockOf(selection.anchor, selection.focus);
+	const texts = cells.slice(block.top, block.bottom + 1).map((row) => row.slice(block.left, block.right + 1).map(cellText));
+	writeShownTexts(clipboardData, texts);
+	const count = texts.reduce((total, row) => total + row.length, 0);
+	showToast(`${number.format(count)} ${count === 1 ? "cell" : "cells"} copied from the pivot as shown`);
 	return true;
 }
 

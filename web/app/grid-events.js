@@ -13,11 +13,11 @@ import {
 	activeCell, clampColumn, clampRow, extendCellSelection, refuseSeparateCells, revealFirstColumns, revealFocusColumn, selectedCellCount, renderSelection, selectAllCells, selectCell, selectColumn, selectRow, selectionBounds,
 } from "./grid-selection.js";
 import { spanSelection } from "./selection.js";
-import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste, selectionClipboardPayload, selectionTSV, selectionTSVWithHeaders } from "./clipboard-actions.js";
+import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste, selectionClipboardPayload, selectionTSV, selectionTSVWithHeaders, writeShownTexts } from "./clipboard-actions.js";
 import { blockHtml } from "./clipboard-html.js";
 import { countTableRows, fillViewport, findDataEdge, globalRowNumber, loadRollingPage, setLoading, updateVisiblePageFromViewport } from "./page-loading.js";
 import { currentResultSize, loadMatchingCount, matchingFiltered, whenAgreedToCount } from "./row-count.js";
-import { renderVirtualRows } from "./grid-render.js";
+import { cellShownText, renderVirtualRows } from "./grid-render.js";
 import { applyFillPlan, fillSelection, renderFillPreview } from "./fill.js";
 import { openFillByExample } from "./fill-by-example.js";
 import { openNoteEditor } from "./cell-notes.js";
@@ -533,6 +533,18 @@ export function onGridCopyWithHeaders(event) {
 	const payload = writeRange(event, selectionClipboardPayload({ withHeaders: true }));
 	rememberCopy(text, payload);
 	showToast(`${cellsText(cells)} copied with headers`);
+}
+
+// onGridCopyAsShown copies the selection as the text its cells show ($704.9M),
+// for a message or slides, where the plain number would be a long one.
+export function onGridCopyAsShown(event) {
+	if (!clipboardEventUsable(event)) return;
+	event.preventDefault();
+	if (refuseSeparateCells("Copy")) return;
+	const { startRow, endRow, startColumn, endColumn } = selectionBounds();
+	const texts = Array.from({ length: endRow - startRow + 1 }, (_, row) => Array.from({ length: endColumn - startColumn + 1 }, (_, column) => cellShownText(startRow + row, startColumn + column)));
+	writeShownTexts(event.clipboardData, texts);
+	showToast(`${cellsText(texts.length * texts[0].length)} copied as shown`);
 }
 
 export function onGridCut(event) {

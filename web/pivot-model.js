@@ -319,8 +319,10 @@
 				const before = series.find((entry) => entry.item.start === item.start - item.lastYear && entry.item.span === item.span)
 					|| (item.sameDateLastYear !== undefined ? series.find((entry) => entry.item.start === item.sameDateLastYear && entry.item.span === item.span) : undefined);
 				// The latest period, partial, against the same days of it last year.
-				const days = sameDays ? matrix.sameDays : null;
-				if (days && before && days.field === field && days.period === String(line.path.at(-1)?.value).slice(0, 10)) {
+				const days = sameDays && matrix.sameDays?.field === field && matrix.sameDays.period === String(line.path.at(-1)?.value).slice(0, 10) ? matrix.sameDays : null;
+				// Days the pivot does not have are not compared with the ones it has.
+				if (days && !days.matrix) return { reason: days.text };
+				if (days && before) {
 					const value = valueAt(before.line, other, aggKey, days.matrix);
 					if (value === null && days.matrix.cutShort) return { reason: cutReason };
 					if (value === null && !additive(aggKey)) return { reason: "No values on the same days last year" };
@@ -428,14 +430,14 @@
 	// sortRowNodesByValue orders each group of sibling rows by `valueOf(node)`,
 	// largest first for "desc", as a value shown as a % difference or a share
 	// is ranked by what it shows rather than by the amount Snowflake ordered
-	// by. A group where any row has no value keeps its order.
+	// by. Rows with no value come last, either way; a group with none keeps
+	// its order.
 	function sortRowNodesByValue(nodes, valueOf, direction) {
 		if (direction !== "asc" && direction !== "desc") return nodes;
 		const sign = direction === "asc" ? 1 : -1;
-		const values = nodes.map((node) => Number(valueOf(node)));
-		const ordered = values.every((value) => Number.isFinite(value))
-			? nodes.map((node, index) => ({ node, value: values[index], index })).sort((a, b) => sign * (a.value - b.value) || a.index - b.index).map(({ node }) => node)
-			: nodes;
+		const values = nodes.map(valueOf).map((value) => (value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value)));
+		const compare = (a, b) => (a.value === null || b.value === null ? Number(a.value === null) - Number(b.value === null) : sign * (a.value - b.value)) || a.index - b.index;
+		const ordered = nodes.map((node, index) => ({ node, value: values[index], index })).sort(compare).map(({ node }) => node);
 		return ordered.map((node) => (node.children.length ? { ...node, children: sortRowNodesByValue(node.children, valueOf, direction) } : node));
 	}
 
@@ -619,8 +621,9 @@
 			columnFields,
 			measures,
 			// sameDays is the pivot again over last year's same days as the
-			// latest, partial period, when a value asks for them.
-			sameDays: result?.sameDays?.result ? { ...result.sameDays, matrix: buildPivotMatrix(result.sameDays.result, config) } : null,
+			// latest, partial period, when a value asks for them. Without a
+			// matrix the pivot does not go back to those days.
+			sameDays: result?.sameDays ? { ...result.sameDays, matrix: result.sameDays.result ? buildPivotMatrix(result.sameDays.result, config) : null } : null,
 			rows,
 			parentTotals,
 			parentCells,

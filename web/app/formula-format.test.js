@@ -67,12 +67,12 @@ test("a formula's first single-cell reference on this sheet", async () => {
 });
 
 test("money over money is a ratio; over a number or a count it stays money", async () => {
-	const { isMoneyFormat, isRatio } = await import("./formula-format.js");
-	for (const formula of ["=B2/C2", "=A2/GETPIVOTDATA(\"Sum of Target sales\",Pivot!A1,\"Region\",\"West\")", "=SUM(E:E)/SUM(F:F)", "=Pivot!B2/Pivot!C2", "='Q4 pack'!B2 / $C$2"]) assert.equal(isRatio(formula), true, formula);
-	for (const formula of ["=A2/12", "=SUM(E:E)/COUNT(E:E)", "=B2-C2", "=B2/C2*100", "=(B2-C2)/C2", "=B2/C2/D2", "=SUM(B2/C2)"]) assert.equal(isRatio(formula), false, formula);
+	const { isMoneyFormat, isScaledCountFormat } = await import("./formula-format.js");
 	assert.equal(isMoneyFormat({ numberFormat: "currency" }), true);
 	assert.equal(isMoneyFormat({ numberFormat: "custom", code: '"$"#,##0.0,,"M"' }), true, "money in millions");
 	assert.equal(isMoneyFormat({ numberFormat: "custom", code: '#,##0.0,,"M"' }), false, "a count in millions");
+	assert.equal(isScaledCountFormat({ numberFormat: "custom", code: '#,##0.0,,"M"' }), true);
+	assert.equal(isScaledCountFormat({ numberFormat: "custom", code: "#,##0.0" }), false, "a thousands separator is not a scale");
 	assert.equal(isMoneyFormat({ numberFormat: "number" }), false);
 });
 

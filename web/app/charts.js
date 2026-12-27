@@ -21,8 +21,9 @@ import { shownValueOrder } from "./pivot-grid.js";
 import { suggestedChart } from "./chart-table.js";
 import { dimensionLabel } from "./field-keys.js";
 import {
-	categoryLimitFor, chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockToggleLabel, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits,
+	categoryLimitFor, chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockToggleLabel, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
 } from "./chart-view.js";
+import { paletteLabels, seriesColor, seriesColorLabels } from "./chart-palettes.js";
 import { parseFilterNumber } from "./filter-model.js";
 import { otherShown, withOther } from "./pivot-other.js";
 import { pivotMatrix } from "./pivot-matrix.js";
@@ -130,6 +131,7 @@ export function exportedChart() {
 		...(type === "line" && config?.area ? { area: true } : {}),
 		...(config?.xTitle ? { xTitle: config.xTitle } : {}),
 		...(config?.yTitle ? { yTitle: config.yTitle } : {}),
+		...Object.fromEntries(["axisMin", "axisMax", "palette", "seriesColors", "trendline", ...(config?.secondaryAxis && lines.length ? ["rightTitle", "rightMin", "rightMax"] : [])].filter((key) => config?.[key] !== undefined).map((key) => [key, config[key]])),
 		// The title the card shows: its own, or "<values> by <row fields>".
 		title: chartTitleText({ ...chart, config }, plottedLabels(state.pivot?.measures?.[config?.measureIndex || 0], config), axisFieldLabels(config)) || "",
 		measureIndex: config?.measureIndex || 0,
@@ -418,6 +420,15 @@ function openChartDialog(chart = null) {
 	elements.chartXTitle.value = chart?.config?.xTitle || "";
 	elements.chartYTitle.value = chart?.config?.yTitle || "";
 	elements.chartAxisMax.value = Number.isFinite(chart?.config?.axisMax) ? targetText(chart.config.axisMax, saved.measureIndex) : "";
+	// The right axis's bounds read as its own values do.
+	const right = saved?.alsoMeasures?.[0] ?? saved?.measureIndex;
+	elements.chartRightMin.value = Number.isFinite(chart?.config?.rightMin) ? targetText(chart.config.rightMin, right) : "";
+	elements.chartRightMax.value = Number.isFinite(chart?.config?.rightMax) ? targetText(chart.config.rightMax, right) : "";
+	elements.chartRightTitle.value = chart?.config?.rightTitle || "";
+	elements.chartTrendline.checked = chart?.config?.trendline === true;
+	elements.chartPalette.replaceChildren(...Object.entries(paletteLabels).map(([value, label]) => new Option(label, value)));
+	elements.chartPalette.value = chart?.config?.palette || "standard";
+	chosenColors = [...(chart?.config?.seriesColors || [])];
 	elements.deleteChart.hidden = !chart;
 	updateChartDialogOptions();
 	showAxisFields();
@@ -474,6 +485,8 @@ function updateChartDialogOptions() {
 	if (elements.chartWaterfallStartLabel) elements.chartWaterfallStartLabel.hidden = chosenChartType() !== "waterfall";
 	// Bars, upright or across, can be coloured by whether they meet the target.
 	if (elements.chartTargetColorsLabel) elements.chartTargetColorsLabel.hidden = !["bar", "horizontal_bar"].includes(chosenChartType());
+	elements.chartTrendlineLabel.hidden = !["bar", "line"].includes(chosenChartType());
+	elements.chartColors.hidden = ["kpi", "waterfall"].includes(chosenChartType());
 	if (several) renderAlsoValues();
 	setUnavailable(elements.chartShowLegend, options.legendDisabled ? "This kind of chart has no legend" : "");
 	setUnavailable(elements.chartShowLabels, options.labelsDisabled ? "This kind of chart has no value labels" : "");
@@ -502,13 +515,59 @@ function plottedLabels(measure, config) {
 // A target is typed as an amount is in a cell: $25,000, 1,250 or 30%. For a
 // value shown as a percent, a number is a percentage, as in a percent filter.
 const percentValue = (index) => state.pivot.measures[Number(index)]?.format === "percent";
-function typedTarget(input = elements.chartTarget) {
+function typedTarget(input = elements.chartTarget, measure = elements.chartMeasure.value) {
 	const text = input.value.trim();
 	if (!text) return null;
-	const parsed = parseFilterNumber(text, percentValue(elements.chartMeasure.value) ? "percent" : "");
+	const parsed = parseFilterNumber(text, percentValue(measure) ? "percent" : "");
 	return parsed === null ? null : Number(parsed);
 }
 const targetText = (value, index) => (percentValue(index) ? `${Number((value * 100).toPrecision(15))}%` : String(value));
+
+// The right-hand axis's bounds are typed as its own values are.
+const rightAxisShown = () => !elements.chartAlso.hidden && !elements.chartSecondaryAxisLabel.hidden && elements.chartSecondaryAxis.checked && checkedAlsoValues().length > 0;
+const typedRight = (input) => typedTarget(input, checkedAlsoValues()[0]);
+
+// chosenColors are the colours chosen for single series, by place.
+let chosenColors = [];
+
+// renderSeriesColors lists the chart's series (or a pie's slices), each with
+// its colour to choose, as they are drawn. The list is only made again when
+// the series change, so the keyboard keeps its place in it.
+function renderSeriesColors(config, matrix) {
+	if (elements.chartColors.hidden) return;
+	const data = matrix ? drawnData(matrix, config) : null;
+	const items = data ? (["pie", "donut"].includes(config.type) ? data.categories : data.series).slice(0, 8) : [];
+	const byTarget = data ? targetColoured(data) : false;
+	const labels = items.map((item) => item.label);
+	const rows = [...elements.chartSeriesColors.children];
+	if (rows.map((row) => row.dataset.label).join("\u001f") !== labels.join("\u001f")) {
+		elements.chartSeriesColors.replaceChildren(...labels.map((text, index) => {
+			const row = document.createElement("label");
+			row.dataset.label = text;
+			const name = document.createElement("span");
+			name.textContent = text;
+			name.title = text;
+			const choice = document.createElement("select");
+			choice.append(new Option("From palette", ""), ...Object.entries(seriesColorLabels).map(([value, label]) => new Option(label, value)));
+			choice.setAttribute("aria-label", `Color of ${text}`);
+			choice.addEventListener("input", () => {
+				while (chosenColors.length < index) chosenColors.push("");
+				chosenColors[index] = choice.value;
+			});
+			row.append(document.createElement("i"), name, choice);
+			return row;
+		}));
+	}
+	for (const [index, row] of [...elements.chartSeriesColors.children].entries()) {
+		row.querySelector("select").value = config.seriesColors?.[index] || "";
+		// Bars coloured by the target are green and red instead.
+		setUnavailable(row.querySelector("select"), byTarget && !data.series[index]?.line ? "These bars are colored by the target" : "");
+		row.querySelector("i").style.background = seriesColor(config, index);
+	}
+}
+
+// drawnData is what a chart of these settings draws from the pivot.
+const drawnData = (matrix, config) => buildChartData(matrix, config, { maxCategories: categoryLimitFor(config.type), maxSeries: maximumChartSeries, measureLabel: pivotMeasureLabel });
 
 // chartFromForm is the chart the settings describe.
 function chartFromForm(existing, id) {
@@ -546,6 +605,10 @@ function chartFromForm(existing, id) {
 			axisMax: elements.chartAxisBounds.hidden ? null : typedTarget(elements.chartAxisMax),
 			xTitle: elements.chartAxisTitles.hidden ? "" : elements.chartXTitle.value,
 			yTitle: elements.chartAxisTitles.hidden ? "" : elements.chartYTitle.value,
+			...(rightAxisShown() ? { rightMin: typedRight(elements.chartRightMin), rightMax: typedRight(elements.chartRightMax), rightTitle: elements.chartRightTitle.value } : {}),
+			trendline: !elements.chartTrendlineLabel.hidden && elements.chartTrendline.checked,
+			palette: elements.chartPalette.value,
+			seriesColors: chosenColors,
 		},
 	});
 }
@@ -565,7 +628,7 @@ function suggestOptions() {
 	const matrix = chartMatrix();
 	if (!matrix) return;
 	const config = chartFromForm(editedChart(), "suggestion").config;
-	const draw = (choices) => buildChartData(matrix, { ...config, ...choices }, { maxCategories: categoryLimitFor(config.type), maxSeries: maximumChartSeries, measureLabel: pivotMeasureLabel });
+	const draw = (choices) => drawnData(matrix, { ...config, ...choices });
 	const secondaryShown = !elements.chartSecondaryAxisLabel.hidden && !elements.chartAlso.hidden && (config.alsoMeasures || []).length > 0;
 	const suits = secondaryShown && secondaryAxisSuits(draw({ secondaryAxis: true }));
 	const fresh = !state.editingChartId;
@@ -578,7 +641,7 @@ function suggestOptions() {
 // them (ticked and not drawn is not left unexplained), at the size it is drawn.
 function noteLabelsFit(config, size, matrix) {
 	if (!elements.chartLabelsHint) return;
-	const note = elements.chartShowLabels.disabled || config.showTable ? "" : dataLabelsNote(size, buildChartData(matrix, config, { maxCategories: categoryLimitFor(config.type), maxSeries: maximumChartSeries, measureLabel: pivotMeasureLabel }));
+	const note = elements.chartShowLabels.disabled || config.showTable ? "" : dataLabelsNote(size, drawnData(matrix, config));
 	elements.chartLabelsHint.textContent = note;
 	elements.chartLabelsHint.hidden = !note;
 }
@@ -595,6 +658,8 @@ function previewChart(event) {
 	// would replace the card the keyboard is on its way to.
 	if (event?.type === "change" && preview && JSON.stringify(next) === JSON.stringify(preview)) return;
 	preview = next;
+	elements.chartRightAxis.hidden = !rightAxisShown();
+	renderSeriesColors(preview.config, chartMatrix());
 	renderCharts();
 }
 
@@ -608,10 +673,11 @@ function saveChart(event) {
 		return;
 	}
 	// So is an axis bound that is not an amount, or a minimum at or above the maximum.
-	if (!elements.chartAxisBounds.hidden) {
-		const [low, high] = [typedTarget(elements.chartAxisMin), typedTarget(elements.chartAxisMax)];
-		const bad = [elements.chartAxisMin, elements.chartAxisMax].find((input) => input.value.trim() && typedTarget(input) === null);
-		const problem = bad ? [bad, "Type an amount such as 600,000 or 30%, or leave it empty for Auto."] : low !== null && high !== null && low >= high ? [elements.chartAxisMin, "The minimum must be below the maximum."] : null;
+	for (const [least, most, typed, shown] of [[elements.chartAxisMin, elements.chartAxisMax, typedTarget, !elements.chartAxisBounds.hidden], [elements.chartRightMin, elements.chartRightMax, typedRight, rightAxisShown()]]) {
+		if (!shown) continue;
+		const [low, high] = [typed(least), typed(most)];
+		const bad = [least, most].find((input) => input.value.trim() && typed(input) === null);
+		const problem = bad ? [bad, "Type an amount such as 600,000 or 30%, or leave it empty for Auto."] : low !== null && high !== null && low >= high ? [least, "The minimum must be below the maximum."] : null;
 		if (problem) {
 			problem[0].setCustomValidity?.(problem[1]);
 			problem[0].reportValidity?.();
@@ -725,7 +791,8 @@ export function registerChartEvents() {
 	});
 	elements.chartForm.addEventListener("input", previewChart);
 	elements.chartTarget.addEventListener("input", () => elements.chartTarget.setCustomValidity?.(""));
-	for (const input of [elements.chartAxisMin, elements.chartAxisMax]) input.addEventListener("input", () => [elements.chartAxisMin, elements.chartAxisMax].forEach((item) => item.setCustomValidity?.("")));
+	const bounds = [elements.chartAxisMin, elements.chartAxisMax, elements.chartRightMin, elements.chartRightMax];
+	for (const input of bounds) input.addEventListener("input", () => bounds.forEach((item) => item.setCustomValidity?.("")));
 	elements.chartForm.addEventListener("change", previewChart);
 	// The Chart button says whether its panel is open, however it opened or closed.
 	if (typeof MutationObserver === "function" && elements.chartButton) {

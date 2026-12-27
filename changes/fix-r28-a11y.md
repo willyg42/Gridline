@@ -34,3 +34,5 @@
 - Ctrl+Page Up and Ctrl+Page Down change sheets from the toolbar's and status
   bar's dropdowns too.
 - Emails with tables state their language and mark row and column headings.
+- The formula bar and the Pivot panel's field search are no longer grey boxes
+  in the dark theme.

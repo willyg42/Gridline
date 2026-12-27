@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -581,6 +582,9 @@ func calculatedColumnLines(columns []model.CalculatedColumnSpec) [][2]string {
 	return lines
 }
 
+// quotedText is a formula's quoted text, whose brackets name no column.
+var quotedText = regexp.MustCompile(`"(?:[^"]|"")*"`)
+
 // pivotCalculatedColumns are the calculated columns a pivot reads: grouped by,
 // summarized, filtered or searched, or read by another that is. The others
 // the worksheet defines play no part in the file, so its record leaves them out.
@@ -620,7 +624,7 @@ func pivotCalculatedColumns(pivot model.PivotSpec) []model.CalculatedColumnSpec 
 			if !used[strings.ToLower(column.Key)] {
 				continue
 			}
-			expression := strings.ToLower(column.Expression)
+			expression := strings.ToLower(quotedText.ReplaceAllString(column.Expression, `""`))
 			for _, other := range pivot.CalculatedColumns {
 				key := strings.ToLower(other.Key)
 				if used[key] {

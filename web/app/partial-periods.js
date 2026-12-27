@@ -67,7 +67,8 @@ export function partialPeriod(value, dimension, spans) {
 // chartPartialNote is what a chart says of a category or series whose path
 // holds a partial period, such as "Oct 2026 is a partial month: the data
 // covers Oct 1 – Oct 27, 2026 only", or "" when it holds none.
-export function chartPartialNote(path, spans, labelOf = () => "") {
+export function chartPartialNote(steps, spans, labelOf = () => "") {
+	const path = monthsWithYears(steps);
 	const index = (path || []).findIndex((step) => partialPeriod(step.value, step.dimension, spans));
 	if (index < 0) return "";
 	const step = partialPeriod(path[index].value, path[index].dimension, spans);
@@ -75,9 +76,32 @@ export function chartPartialNote(path, spans, labelOf = () => "") {
 	return `${label ? `${label} is a` : "A"} partial ${step.period}: the data covers ${step.range} only`;
 }
 
+// monthsWithYears reads a path that holds a date's month of year and its year
+// (or quarter) as the one month they name: October beside 2025 is October
+// 2025, partial or whole whatever the rest of the year is.
+export function monthsWithYears(path) {
+	let steps = path || [];
+	for (const step of steps) {
+		const column = /^(.+)@monthofyear$/.exec(step.dimension || "")?.[1];
+		const month = column && /^\d{1,2}$/.exec(String(step.value ?? ""))?.[0];
+		const beside = month && steps.find((other) => [`${column}@year`, `${column}@quarter`].includes(other.dimension) && dateOf(other.value) !== null);
+		if (!beside) continue;
+		const named = { ...step, dimension: `${column}@month`, value: `${String(beside.value).slice(0, 4)}-${month.padStart(2, "0")}-01` };
+		steps = steps.filter((other) => other === step || ![`${column}@year`, `${column}@quarter`, `${column}@month`].includes(other.dimension)).map((other) => (other === step ? named : other));
+	}
+	return steps;
+}
+
+// crossesMonths says whether a pivot has a date's months of the year on one
+// axis and its years on the other, so each cell is a month of its own.
+export function crossesMonths(rows, columns) {
+	const crosses = (one, other) => (one || []).some((field) => String(field).endsWith("@monthofyear") && (other || []).some((item) => [field.replace(/monthofyear$/, "year"), field.replace(/monthofyear$/, "quarter")].includes(item)));
+	return crosses(rows, columns) || crosses(columns, rows);
+}
+
 // partialSteps are the partial periods among a pivot path's values.
 export function partialSteps(path, spans) {
-	return (path || []).map((step) => partialPeriod(step.value, step.dimension, spans)).filter(Boolean);
+	return monthsWithYears(path).map((step) => partialPeriod(step.value, step.dimension, spans)).filter(Boolean);
 }
 
 // drawnPartials are the partial periods among the other periods a value was

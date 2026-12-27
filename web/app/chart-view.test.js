@@ -1,10 +1,12 @@
 import test from "node:test";
+import { seriesColor } from "./chart-palettes.js";
 import assert from "node:assert/strict";
 import {
 	chartSummary,
-	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, donutCentreTitle, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
-	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, keyedDockHeight, dockHeightBounds, resizedWidth,
+	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartTitleText, chartValueText, donutCentreTitle, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
+	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, pieSlices, pointTitle, resizedDockHeight, keyedDockHeight, dockHeightBounds, resizedWidth,
 	dataLabelsDrawn, dataLabelsNote, dataLabelWidth, legendLabelWidth, labelsSuggested, secondaryAxisSuits, wrappedLabel, scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, targetOutside, beyondBounds, truncationText, horizontalBarLayout, barColor, targetColoured,
+	trendLines, trendOf,
 } from "./chart-view.js";
 
 const data = (overrides = {}) => ({
@@ -16,10 +18,42 @@ const data = (overrides = {}) => ({
 });
 const size = { width: 640, height: 360 };
 
-test("the palette repeats after twelve colours", () => {
-	assert.equal(paletteColor(0), chartPalette[0]);
-	assert.equal(chartPalette.length, 8);
-	assert.equal(paletteColor(8), "var(--series-other)", "a ninth colour is never a repeat");
+test("a series takes its own colour, else its palette's by place", () => {
+	assert.equal(seriesColor({}, 0), "var(--series-1)");
+	assert.equal(seriesColor({}, 8), "var(--series-other)", "a ninth colour is never a repeat");
+	assert.equal(seriesColor({ palette: "cool" }, 2), "var(--cool-3)");
+	assert.equal(seriesColor({ palette: "cool", seriesColors: ["", "red", "grey"] }, 0), "var(--cool-1)");
+	assert.equal(seriesColor({ palette: "cool", seriesColors: ["", "red", "grey"] }, 1), "var(--series-8)");
+	assert.equal(seriesColor({ seriesColors: ["", "red", "grey"] }, 2), "var(--series-other)");
+	assert.equal(seriesColor({ palette: "toString", seriesColors: ["url(x)"] }, 0), "var(--series-1)", "only names it knows");
+	const items = legendItems(data({ config: { type: "bar", showLegend: true, palette: "warm", seriesColors: ["teal"] } }));
+	assert.deepEqual(items.map((item) => item.color), ["var(--series-3)", "var(--warm-2)"], "the legend follows");
+});
+
+test("a second axis has its own title and bounds", () => {
+	const config = { type: "line", showLegend: false, secondaryAxis: true, rightTitle: "Average check", rightMin: 10, rightMax: 20 };
+	const both = data({ config, series: [{ label: "Sales", path: [], values: [100, 400] }, { label: "Check", path: [], secondary: true, values: [14, 25] }] });
+	const scale = cartesianScale(size, both);
+	assert.deepEqual([scale.secondary.minimum, scale.secondary.maximum], [10, 20]);
+	assert.equal(scale.secondary.yFor(25), scale.plot.top, "a value past the bound stops at the edge");
+	assert.equal(beyondBounds(both), 1);
+	const title = scale.axisTitles.find((place) => place.text === "Average check");
+	assert.ok(title.rotate === 90 && title.x > scale.width - scale.plot.right + 40, "beside the right axis's labels");
+	assert.equal(beyondBounds(data({ config: { type: "line" } })), 0);
+});
+
+test("a trendline is the least-squares line through a series' values, gaps left out", () => {
+	assert.deepEqual(trendOf({ values: [1, 3, null, 7] }), { first: 0, last: 3, from: 1, to: 7, slope: 2 });
+	assert.equal(trendOf({ values: [null, 3] }), null);
+	const drawn = data({ config: { type: "line", trendline: true }, series: [{ label: "Sales", path: [], values: [10, 30] }] });
+	const scale = cartesianScale(size, drawn);
+	const [line] = trendLines(drawn, scale);
+	assert.ok(Math.abs(line.y1 - scale.yFor(10)) < 1e-9 && Math.abs(line.y2 - scale.yFor(30)) < 1e-9);
+	assert.match(line.title, /^Sales: linear trend from 10 to 30\.$/);
+	const cut = { ...drawn, config: { ...drawn.config, axisMin: 20 } };
+	const [short] = trendLines(cut, cartesianScale(size, cut));
+	assert.ok(Math.abs(short.x1 - (line.x1 + line.x2) / 2) < 1e-6, "it starts where it enters the axis");
+	assert.deepEqual(trendLines(data(), cartesianScale(size, data())), []);
 });
 
 test("values are shown in full, or compactly for axis labels", () => {
@@ -477,7 +511,9 @@ test("axes skip zero for clustered values and keep tick labels distinct", () => 
 	const texts = axisTickTexts(clustered.ticks, { function: "count" });
 	assert.equal(new Set(texts).size, texts.length, `labels differ: ${texts}`);
 	assert.deepEqual(axisTickTexts([0, 5000, 10000], { function: "count" }), ["0", "5K", "10K"], "compact labels when they already differ");
-	assert.deepEqual(axisTickTexts([491600000, 491650000, 491700000], { function: "sum" }), ["491.6M", "491.65M", "491.7M"], "compact labels gain decimals before going long");
+	assert.deepEqual(axisTickTexts([491600000, 491650000, 491700000], { function: "sum" }), ["491.60M", "491.65M", "491.70M"], "compact labels gain decimals before going long, the same on each");
+	assert.deepEqual(axisTickTexts([0, 14.58, 14.6, 14.62], { format: "currency" }), ["$0", "$14.58", "$14.60", "$14.62"]);
+	assert.deepEqual(axisTickTexts([500000, 1000000, 1500000], { format: "currency" }), ["$500K", "$1.0M", "$1.5M"]);
 	assert.deepEqual(niceAxis([-30, -10]).ticks.at(-1), 0, "negative values run up to zero");
 	assert.deepEqual(niceAxis([5, 5]).ticks.length > 1, true, "a single value still has an axis");
 });
@@ -635,7 +671,7 @@ test("bars coloured by the target say which side of it they are on", () => {
 	assert.deepEqual(legendItems(above).map((item) => item.label), ["At or above target"], "only the colours drawn");
 	const two = data({ config: { type: "bar", target: 30, targetColors: true } });
 	assert.equal(targetColoured(two), false, "with two series the colours tell them apart");
-	assert.equal(barColor(two, { seriesIndex: 1, value: 40 }), paletteColor(1));
+	assert.equal(barColor(two, { seriesIndex: 1, value: 40 }), seriesColor({}, 1));
 	const withLine = data({ config: { type: "bar", target: 30, targetColors: true }, series: [{ label: "Sales", path: [], values: [20, 40] }, { label: "Margin", path: [], values: [1, 2], line: true }] });
 	assert.deepEqual(legendItems(withLine).map((item) => [item.label, Boolean(item.line)]), [["At or above target", false], ["Below target", false], ["Margin", true]], "a line keeps its own entry");
 	assert.equal(markTitle(withLine, 0, 1, 1), "Central · Margin: 1.00", "a line's point is not measured against the target");
@@ -811,7 +847,7 @@ test("labels of a value in millions read in millions, as its cells do", () => {
 	const apart = [4_439_300_000, 3_120_450_000];
 	assert.deepEqual(apart.map((value) => chartLabelText(value, millions, apart)), ["$4,439.3M", "$3,120.5M"]);
 	const close = [4_439_312_000, 4_439_348_000];
-	assert.deepEqual(close.map((value) => chartLabelText(value, millions, close)), ["$4,439.31M", "$4,439.35M"], "a decimal more where they would read alike");
+	assert.deepEqual(close.map((value) => chartLabelText(value, millions, close)), ["$4,439.3M", "$4,439.3M"], "as the pivot shows them");
 	assert.equal(chartLabelText(52_400, { format: "thousands" }, [52_400]), "52K");
 	assert.equal(chartLabelText(52_400, { format: "thousands", decimals: 1 }, [52_400]), "52.4K", "the value's own decimals");
 	assert.equal(chartLabelText(null, millions, [1]), "—");
@@ -821,6 +857,9 @@ test("labels of nearly equal values take the decimals that tell them apart", () 
 	const values = [6138255732597.4, 6138157332715.2, 6137668203068.6];
 	const currency = { format: "currency" };
 	assert.deepEqual(values.map((value) => chartLabelText(value, currency, values)), ["$6.1383T", "$6.1382T", "$6.1377T"]);
+	const five = [29501.5, 29501.03];
+	assert.deepEqual(five.map((value) => chartLabelText(value, { format: "currency", decimals: 2 }, five)), ["$29,501.50", "$29,501.03"], "as their cells, not $29.50K twice");
+	assert.deepEqual(axisTickTexts([29498, 29499, 29500], { format: "currency", decimals: 2 }), ["$29,498", "$29,499", "$29,500"]);
 	assert.equal(chartLabelText(1200000, currency, [1200000, 2500000]), "$1.2M", "values far apart keep one decimal");
 });
 
@@ -872,4 +911,9 @@ test("a Top 10 beside a far taller Other keeps its data labels", () => {
 		series: [{ label: "Net sales", path: [], values: [...Array.from({ length: 10 }, (_, index) => 412345 - index * 987), 6.4e9], measure: { format: "currency" } }],
 	});
 	assert.equal(dataLabelsDrawn({ width: 640, height: 300 }, top).labels, 11);
+});
+
+test("an axis whose bounds are too close for their size still ends", () => {
+	const { ticks } = boundedAxis({ low: 0, high: 1 }, 1e17, 1e17 + 16);
+	assert.ok(ticks.length > 0 && ticks.length <= 21);
 });

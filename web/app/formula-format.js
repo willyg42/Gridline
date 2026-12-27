@@ -103,24 +103,8 @@ export function isMoneyFormat(format) {
 	return format.numberFormat === "custom" && /[$\u00a3\u20ac\u00a5]/.test(String(format.code || ""));
 }
 
-// isRatio says whether a formula is one amount divided by another, as
-// =B2/C2, =A2/GETPIVOTDATA(…) or =SUM(E:E)/SUM(F:F): money over money is then
-// a ratio, not money. Dividing by a plain number or a count (=A2/12,
-// =SUM(E:E)/COUNT(E:E)) keeps the amount's format.
-const amount = String.raw`(?:(?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?\$?[A-Za-z]{1,3}\$?\d+|(?:GETPIVOTDATA|SUM|SUMIF|SUMIFS)\s*\(.*\)`;
-const ratioShape = new RegExp(String.raw`^=\s*(?:${amount})\s*/\s*(${amount})\s*$`, "i");
-export function isRatio(expression) {
-	const source = String(expression || "");
-	const match = ratioShape.exec(source);
-	if (!match) return false;
-	// One division at the top: no other operator outside parentheses and quotes.
-	let depth = 0;
-	let divisions = 0;
-	for (const character of source.slice(1).replace(/"[^"]*"/g, "")) {
-		if (character === "(") depth += 1;
-		else if (character === ")") depth -= 1;
-		else if (depth === 0 && character === "/") divisions += 1;
-		else if (depth === 0 && "+-*^&".includes(character)) return false;
-	}
-	return divisions === 1;
+// isScaledCountFormat says whether a cell format shows a count in thousands or
+// millions (#,##0.0,,"M"), which a ratio of two counts does not take either.
+export function isScaledCountFormat(format) {
+	return format?.numberFormat === "custom" && !isMoneyFormat(format) && /[0#],+(?![0#])/.test(String(format.code || "").replace(/"[^"]*"/g, '""'));
 }
