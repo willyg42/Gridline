@@ -562,9 +562,12 @@ export function setCellContent(cell, value, type, format = "", cellFormat = null
 	}
 }
 
+// funnelIcon is the sign of a filter, as on the toolbar's Filter button.
+const funnelIcon = '<svg class="funnel-icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2 3h12L9.5 8.5v4.5l-3-1.5v-3z"/></svg>';
+
 function setUpFilterButton(button, column) {
 	if (state.filters.some((filter) => filter.column === column.key)) button.classList.add("active");
-	button.textContent = "⌁";
+	button.innerHTML = funnelIcon;
 	button.title = `Filter ${column.label} (Alt+Down from its cells)`;
 	button.setAttribute("aria-label", `Filter ${column.label}`);
 	button.tabIndex = -1;

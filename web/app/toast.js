@@ -44,21 +44,22 @@ export function dismissToast(message) {
 	hide();
 }
 
-// A toast may carry one action, { label, run }, shown as a button; such a
-// toast stays longer so the button can be reached. quiet shows it without its
-// being read out, when what it says is about to be announced with its result.
+// A toast may carry an action, { label, run }, or a list of them, each shown as
+// a button; such a toast stays longer so the buttons can be reached. quiet shows
+// it without its being read out, when what it says is about to be announced with
+// its result.
 export function showToast(message, action = null, { quiet = false } = {}) {
 	clearTimeout(clearTimer);
 	elements.toast.setAttribute?.("aria-live", quiet ? "off" : "polite");
 	elements.toast.textContent = message;
 	elements.toast.classList.remove("has-action");
-	if (action) {
+	for (const each of action ? [action].flat() : []) {
 		const button = document.createElement("button");
 		button.type = "button";
-		button.textContent = action.label;
+		button.textContent = each.label;
 		button.addEventListener("click", () => {
 			elements.toast.classList.remove("show");
-			action.run();
+			each.run();
 		});
 		elements.toast.append(button);
 		elements.toast.classList.add("has-action");

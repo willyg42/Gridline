@@ -417,10 +417,11 @@ function blockReference(anchor, focus, headingRows) {
 
 // formulaBarText is what the formula bar shows for a pivot cell: what the
 // cell shows, a value as formatted ($4,439.3M) and a label as its words. A
-// pivot cell has no formula or typed value behind it to show instead.
+// pivot cell has no formula or typed value behind it to show instead. A large
+// amount drawn without its cents is written here with them.
 export function formulaBarText(cell) {
 	if (!cell) return "";
-	return cellText(cell);
+	return cell.dataset?.exact || cellText(cell);
 }
 
 // rememberDrawnPivot keeps the pivot's values as drawn, for formulas on other
