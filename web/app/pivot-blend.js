@@ -3,6 +3,7 @@
 // pivot's result. The rules are in pivot-blend-model.js.
 import { state } from "./state.js";
 import { aggregateKey, api } from "./globals.js";
+import { pivotReadAge } from "./pivot-timing.js";
 import { blendResults, keptToOwnRows, matchFields, narrowedOnlyHere, otherRequest } from "./pivot-blend-model.js";
 
 const columnCache = new Map();
@@ -56,14 +57,15 @@ export async function comparedPivot(request, signal, own = null) {
 // blendPivot adds the compared table's values to a pivot's result. When a
 // pivot field has no match in that table the result comes back as it is, with
 // blendProblem saying why, and its values show as blank.
-export async function blendPivot(result, request, signal) {
+// `fresh` reads that table again too.
+export async function blendPivot(result, request, signal, fresh = false) {
 	const compared = await comparedPivot(request, signal, result);
 	if (!compared) return result;
 	if (compared.problem) return { ...result, blendProblem: compared.problem };
 	const other = await api("/api/v1/pivot", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(compared.request),
+		body: JSON.stringify(fresh ? { ...compared.request, fresh } : compared.request),
 		signal,
 		fallbackMessage: `Could not read ${compared.name}`,
 	});
@@ -71,7 +73,7 @@ export async function blendPivot(result, request, signal) {
 	const parts = [other?.leaf, other?.rowTotals, other?.columnTotals, other?.grandTotal].filter((part) => part && !part.cached && Number.isFinite(part.elapsedMs));
 	return {
 		...blendResults(result, other, compared.matches, compared.depth, { ownRowsOnly: compared.ownRowsOnly }),
-		comparedRead: { name: compared.name, elapsedMs: parts.length ? parts.reduce((total, part) => total + part.elapsedMs, 0) : undefined, queryId: other?.leaf?.queryId || "", cached: !parts.length && Boolean(other?.leaf?.cached) },
+		comparedRead: { name: compared.name, elapsedMs: parts.length ? parts.reduce((total, part) => total + part.elapsedMs, 0) : undefined, queryId: other?.leaf?.queryId || "", cached: !parts.length && Boolean(other?.leaf?.cached), ageMs: pivotReadAge(other) },
 		blendedWith: compared.source,
 		...(compared.missing ? { blendMissing: { problem: compared.missing, label: compared.missingLabel } } : {}),
 		...(compared.matches.some((match) => match.spread) ? { blendSpread: compared.matches.find((match) => match.spread).spread } : {}),

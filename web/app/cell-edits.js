@@ -9,7 +9,7 @@ import { effectiveChanges, pushAction, sameOverlay } from "./edit-history.js";
 import { valueOverlayFromText } from "./cell-input.js";
 import { calculatedFormulaForCell, createFormulaRecord, formulaCellKey, getCellValue, noteLocation, overlayForCell, traceLocator } from "./cell-values.js";
 import { applyQueryDefinition, restoreFollowing } from "./query-history.js";
-import { activeCell, currentSelectionReference, renderSelection, revealFocusColumn, selectedCells } from "./grid-selection.js";
+import { activeCell, renderSelection, revealFocusColumn, selectedCells } from "./grid-selection.js";
 import { announce } from "./announce.js";
 import { applyNoteChanges } from "./cell-notes-model.js";
 import { validateEntry } from "./validation.js";
@@ -111,7 +111,10 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 	const shownCell = elements.body.querySelector?.(`td[data-row="${row}"][data-column="${column}"]`);
 	const icon = shownCell?.querySelector?.(".cf-icon")?.textContent || "";
 	const shown = shownCell ? (icon ? shownCell.textContent.replace(icon, "") : shownCell.textContent) : undefined;
-	if (nextOverlay?.kind === "formula" && shown !== undefined) announce(`${currentSelectionReference()} is ${shown || "empty"}`);
+	// With a range selected, only the active cell was filled, as Enter does.
+	const cell = `${columnIndexToLetters(column)}${actions.globalRowNumber(row)}`;
+	const several = selectedCells().length > 1;
+	if (nextOverlay?.kind === "formula" && shown !== undefined) announce(`${cell} is ${shown || "empty"}${several ? `. Only ${cell} was filled, not the rest of the selection` : ""}`);
 	return true;
 }
 
@@ -328,10 +331,10 @@ export function onUndoKeydown(event) {
 	else undoEdit();
 }
 
-// saidWithRows is true for a sort, filter or search taken back on a sheet of
-// rows: "Undid the filter: Rows 1-21" is announced once they are read, so the
+// saidWithRows is true for a sort, filter, search or calculated column taken
+// back on a sheet of rows: "Undid the filter: Rows 1-21" is announced once they are read, so the
 // message on screen is not read out as well. A pivot announces only itself.
-const saidWithRows = (action) => action.domain === "query" && !isPivotActive(state.pivot);
+const saidWithRows = (action) => ["query", "calculated"].includes(action.domain) && !isPivotActive(state.pivot);
 
 // Steps that change cells: what is in them, their formats or their notes.
 const cellDomains = new Set(["content", "format", "note"]);

@@ -175,7 +175,7 @@ function followDataWorksheet(table) {
 	table.view = { ...table.view, search: scope.search, searchColumns: [...scope.searchColumns], filters: structuredClone(scope.filters) };
 	// The pivot it showed stays in view, marked out of date, until the one
 	// over the new rows arrives.
-	if (table.runtime?.pivotResult) stalePivots.set(table, { result: table.runtime.pivotResult, collapsed: table.runtime.pivotCollapsed, pivot: JSON.stringify(table.runtime.pivot || null) });
+	if (table.runtime?.pivotResult) stalePivots.set(table, { result: table.runtime.pivotResult, collapsed: table.runtime.pivotCollapsed, pivot: JSON.stringify(table.runtime.pivot || null), scroll: { top: table.runtime.gridScrollTop, left: table.runtime.gridScrollLeft } });
 	table.runtime = null;
 }
 
@@ -186,12 +186,15 @@ const stalePivots = new WeakMap();
 // restoreStalePivot puts that pivot back on screen, marked out of date, when
 // the worksheet still has the same pivot.
 function restoreStalePivot(table) {
+	state.pivotReturn = null;
 	const kept = stalePivots.get(table);
 	stalePivots.delete(table);
 	if (!kept || !isPivotActive(state.pivot) || kept.pivot !== JSON.stringify(state.pivot)) return;
 	state.pivotResult = kept.result;
 	state.pivotCollapsed = kept.collapsed || new Set();
 	state.pivotStale = true;
+	// It is drawn once its page is read, where it was left.
+	state.pivotReturn = kept.scroll;
 }
 
 // showWorksheet makes `sheet` the active worksheet: loads its saved state (or a

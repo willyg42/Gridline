@@ -27,8 +27,8 @@ the source table.
   Connect), the toolbar, the formula bar, the grid (or the table picker of a
   new worksheet), the charts under a pivot, an open side panel, the sheet tabs and the status bar (zoom and paging);
   Shift+F6 goes back. Over an out-of-date pivot it stops at **Update** too.
-  Inside the grid, Tab and the arrows keep moving
-  between cells. Where a browser keeps F6 for itself, the command palette's
+  From the line of figures it goes to the toolbar. Inside the grid, a pivot's
+  too, Tab and the arrows keep moving between cells. Where a browser keeps F6 for itself, the command palette's
   **Go to the next part of the page** does the same. The side panel is
   whichever is open: Columns, Filter, Pivot, Conditional formatting, or the
   settings for a chart or a calculated column. Running a panel's command from
@@ -57,7 +57,9 @@ the source table.
   ones to keep and apply. The list shows the 100 most common; search to find
   others, and your ticks stay while you search. With nothing ticked, pressing
   Enter after a search keeps the values it lists (type `Southeast`, press
-  Enter). Up to 500 can be ticked. On an
+  Enter). Down goes from the search box into the list, which is one Tab stop:
+  the arrows, Home, End or a value's first letters move through it, and Space
+  ticks. Up to 500 can be ticked. On an
   amount (a number, currency or percent column) it starts on **Greater than**
   with a box for the amount instead; pick **Is one of** to tick values.
 - **Filter** also builds conditions by column type: text, ranges, blanks and
@@ -401,9 +403,10 @@ selection.
   as shown with headers** puts the columns' names above it. In a
   pivot, the first Escape after a copy keeps the selection; the next one goes
   back to one cell.
-- Paste tabular data with Ctrl/Cmd+V. Over a table, a paste of several cells
-  shows a preview and is checked before anything changes; on a blank sheet it
-  goes straight in, and one undo takes it back. Cells copied in Gridline bring their
+- Paste tabular data with Ctrl/Cmd+V. It goes straight in and one undo takes it
+  back. Over a table, a paste of several cells that would replace something you
+  typed, a value or a formula, first shows a preview and says how many cells it
+  replaces. Cells copied in Gridline bring their
   formulas, with references moved, and their formats: a table's money and
   percentage columns stay money and percentages on a blank sheet. Pasted here,
   cells copied with headers bring the names as their first row.
@@ -951,8 +954,9 @@ starts it again.
   =SUM adds the pasted cells. Enter on a value, like a double-click, opens the rows behind it. The
   pivot itself stays read-only: typing into a cell says so, and points to the
   Pivot panel or copying the cells into a worksheet.
-- **Collapse a group of rows** with the ▼ beside its label, or from any cell in
-  it with Alt+Shift+Left; Alt+Shift+Right opens it again. Both are in the
+- **Collapse a group of rows** with the ▼ beside its label, or with Space on
+  the label's cell, which also opens it again. From any cell in the group,
+  Alt+Shift+Left collapses it and Alt+Shift+Right opens it. Both are in the
   cell's right-click menu and the command palette too. Groups stay collapsed
   after Update while the row fields they belong to are unchanged.
 - **Right-click a pivot cell** (or press the menu key, or Shift+F10) for
@@ -1101,7 +1105,10 @@ starts it again.
   total of all rows), as the Row ranking section does.
 - A pivot cut short at its cell limit says so in the banner and the status
   bar, with how many cells there are in all when Snowflake counted them
-  (*only the first 500 of 80,604 cells were read*). Cells it did not read
+  (*only the first 500 of 80,604 cells were read*). When whole rows are
+  missing it says how many (*1,050 of 1,550 rows are missing, though the grand
+  total counts them*), and a line above the grand total says so too; **Read up
+  to … cells** in the banner builds it again with more. Cells it did not read
   show **…** on a hatched grey background, with the tip *Not read: past the
   cell limit*; a cell with no rows shows —.
 - Pivots update as you change fields; turn that off with Update automatically.
@@ -1118,7 +1125,19 @@ starts it again.
   from before stays on screen in a dashed frame, marked out of date, with an
   **Update** button in the bar above it, as a pivot in other spreadsheets
   waits for Refresh. Alt+F5, **Update pivot** in the right-click menu or the
-  command palette, and **Refresh data** update it too. While it is built again it stays, marked as updating.
+  command palette, and **Refresh data** update it too. While a pivot is built
+  again, whatever was changed, the one before stays on screen, greyed and
+  marked as updating, until the new one is ready; **Cancel** goes back to it.
+- Each update, sort or change of layout of a pivot is a step for Ctrl+Z and
+  Ctrl+Y. The last few results are kept while the page is open, so stepping
+  back usually asks Snowflake nothing. Refresh and changed rows drop them.
+- A pivot sorted, filtered or laid out another way opens at its top left (one
+  sorted from a heading keeps that column in view). Refreshed, or with another
+  value or cell limit, it stays where you were.
+- A pivot asked for again within 5 minutes may be answered from the results
+  Gridline still holds, which costs nothing: Query time says *Cached*, and Data
+  freshness and the time above the grid say when the figures were really read.
+  **Refresh data** always reads again.
   Changing the search or filters on the pivot sheet itself gives it its own,
   even the first time, so they stay as you left them.
   Very large tables start with it off.
@@ -1716,7 +1735,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   all at once, until they are fixed. Set up
   the mail server once with **Email settings…**: its name, STARTTLS (port 587)
   or TLS (port 465), the address files are sent from, and the user name and
-  password if it needs them; **Send test email** checks them as typed, before
+  password if it needs them; **Send test email**, or Enter in the address
+  beside it, checks them as typed, before
   **Save** keeps them (a kept password is used only for the same server and
   user name). The password is
   kept in your computer's credential store, never in a file, and **Remove**

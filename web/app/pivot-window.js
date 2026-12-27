@@ -12,6 +12,7 @@ import { lightly } from "./light-cell.js";
 import { bandClass, headingRows } from "./pivot-band.js";
 import { showFrozenRules } from "./pivot-frozen.js";
 import { pivotColumnsOf } from "./pivot-scroll.js";
+import { asHeld, heldPivot } from "./pivot-steps.js";
 import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
 import { gridScale } from "./zoom.js";
 
@@ -219,6 +220,9 @@ export function whenPivotRowsDraw(listener) {
 
 // drawPivotWindow draws the rows near the view, keeping those already there.
 export function drawPivotWindow({ scrollTop } = {}) {
+	// Rows of a pivot kept in view while another builds are drawn as that one's.
+	const held = heldPivot();
+	if (held) return asHeld(held, () => drawPivotWindow({ scrollTop }));
 	const pivot = windowedPivot();
 	if (!pivot) return;
 	const view = gridView(pivot);

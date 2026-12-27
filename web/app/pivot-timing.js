@@ -14,6 +14,14 @@ export function pivotTiming(result) {
 	};
 }
 
+// pivotReadAge is how long before now a pivot's figures were read, in ms: 0
+// for one read now, and for one answered from the server's cache the age of
+// its oldest part, so no figure is said to be newer than it is.
+export function pivotReadAge(result) {
+	const parts = [result?.leaf, result?.rowTotals, result?.columnTotals, result?.grandTotal, ...(result?.levelTotals || []).flatMap((level) => [level.rows, level.cells]), result?.sameDays?.result?.leaf, result?.comparedRead];
+	return Math.max(0, ...parts.map((part) => Number(part?.ageMs) || 0));
+}
+
 // noteWait keeps, with a result, how long it took from asking until it was on
 // screen, so the header does not pass the queries' time off as the whole wait.
 const waits = new WeakMap();
@@ -38,7 +46,7 @@ export function pivotTimeText(result, format = (value) => value.toLocaleString("
 
 function queryTimeText(result, format) {
 	const { ms, ran, reused } = pivotTiming(result);
-	if (ms === null) return { text: reused ? "Cached" : "—", title: reused ? "Every part of this pivot was reused from the cache, so no query ran." : "" };
+	if (ms === null) return { text: reused ? "Cached" : "—", title: reused ? "Every part of this pivot was reused from the cache, so no query ran. Refresh reads it again." : "" };
 	const queries = `${ran} ${ran === 1 ? "query" : "queries"}`;
 	return { text: `${format(ms)} ms`, title: `${queries} in Snowflake${reused ? `; ${reused} reused from the cache` : ""}.` };
 }

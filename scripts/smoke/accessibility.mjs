@@ -152,9 +152,11 @@ export async function run(page, baseUrl) {
 			let list = [made('a', 'Alpha'), made('b', 'Beta')];
 			const answer = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 			window.scheduleCalls = [];
+			window.mailCalls = [];
 			window.restoreFetch = () => { window.fetch = real; };
 			window.fetch = async (url, options = {}) => {
 				const path = String(url);
+				if (path.includes('/api/v1/mail-server')) window.mailCalls.push(options.method || 'GET');
 				if (path.includes('/api/v1/mail-server')) return answer({ configured: true, host: '127.0.0.1', from: 'reports@example.com' });
 				if (!path.includes('/api/v1/export-schedules')) return real(url, options);
 				const id = path.split('/')[4];
@@ -182,7 +184,19 @@ export async function run(page, baseUrl) {
 		await page.press("Enter");
 		await page.until("$('scheduledExportsList').children.length === 1 && document.activeElement.getAttribute('aria-label') === 'Edit…: Beta'", "focus on the next schedule's Edit…");
 		assert(!(await page.eval("window.scheduleCalls.some((call) => /run$/.test(call))")), "nothing was run");
-		await page.eval("window.restoreFetch(); $('scheduledExportsDialog').close(); true");
+		// A delete question left open is not still waiting when the dialog comes back.
+		await page.eval(`${button(0, "Delete")}.click(); true`);
+		await page.until("$('scheduledExportsList').textContent.includes('Delete this schedule?')", "the question");
+		await page.eval("$('scheduledExportsDialog').close(); fileMenu('#scheduledExportsButton'); true");
+		await page.until("$('scheduledExportsDialog').open && $('scheduledExportsList').children.length === 1 && !$('scheduledExportsList').textContent.includes('Delete this schedule?')", "the schedule without the question");
+		// Enter in the test's address sends the test, and leaves the settings open.
+		await page.eval("$('mailSettingsButton').click(); true");
+		await page.until("$('mailSettingsDialog').open && document.activeElement === $('mailTestTo')", "the email settings");
+		await page.eval("$('mailTestTo').value = 'ana@example.com'; true");
+		await page.press("Enter");
+		await page.until("/^Sent a test to ana@example.com/.test($('mailSettingsStatus').textContent)", "the test sent");
+		assert(await page.eval("$('mailSettingsDialog').open && window.mailCalls.at(-1) === 'POST' && !window.mailCalls.includes('PUT')"), `sent, not saved: ${await page.eval("window.mailCalls.join()")}`);
+		await page.eval("window.restoreFetch(); $('mailSettingsDialog').close(); $('scheduledExportsDialog').close(); true");
 	});
 
 	await step("an out-of-date pivot keeps its contrast, says so, and F6 or Alt+F5 reaches Update", async () => {
@@ -203,6 +217,77 @@ export async function run(page, baseUrl) {
 		await page.press("F5", { alt: true });
 		await page.until("$('pivotStaleButton').hidden && !document.querySelector('.connected-table-frame').classList.contains('pivot-stale')", "Alt+F5 to update it", 20000);
 		assert(await page.eval("document.activeElement.id") === "gridWrap", "the keyboard stays on the pivot");
+	});
+
+	await step("on a pivot Tab goes from cell to cell, Space closes and opens a group, and a filter added is said", async () => {
+		await fresh(page, baseUrl);
+		await page.eval("(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); for (const name of ['Region', 'Status']) { [...[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name).querySelectorAll('button')].find((b) => b.textContent === 'Row').click(); await wait(50); } $('applyPivotButton').click(); return true; })()");
+		await page.until(`/^Pivot ready: /.test(${said}) && document.querySelectorAll('#gridBody button[data-group]').length > 2`, "the pivot with its groups");
+		await page.eval("$('closePivotButton').click(); $('gridWrap').focus(); true");
+		assert(await page.eval("[...document.querySelectorAll('#gridWrap button')].every((button) => button.tabIndex < 0)"), "nothing in the grid is a Tab stop of its own");
+		await page.press("Home", { ctrl: true });
+		const at = "$('cellReference').value";
+		const first = await page.eval(at);
+		await page.press("Tab");
+		assert(await page.eval(`document.activeElement === $('gridWrap') && ${at}`) === first.replace("A", "B"), `Tab goes to the next cell, got ${await page.eval(at)}`);
+		await page.press("Tab", { shift: true });
+		assert(await page.eval(at) === first, "Shift+Tab goes back");
+		const rows = await page.eval("document.querySelectorAll('#gridBody tr').length");
+		const label = await page.eval(`${active}.getAttribute('aria-label')`);
+		assert(await page.eval(`${active}.getAttribute('aria-expanded') === 'true' && ${active}.getAttribute('aria-keyshortcuts') === 'Space'`), "the group's cell says it is open, and its key");
+		await page.press(" ");
+		await page.until(`document.querySelectorAll('#gridBody tr').length < ${rows} && ${said} === '${label} collapsed' && ${active}.getAttribute('aria-expanded') === 'false'`, "the group closed, and said");
+		await page.press(" ");
+		await page.until(`document.querySelectorAll('#gridBody tr').length === ${rows} && ${said} === '${label} expanded' && ${at} === '${first}' && document.activeElement === $('gridWrap')`, "the group open again, on the same cell");
+		await page.press("ArrowDown", { alt: true });
+		await page.until("document.activeElement === $('pivotFilterValue')", "the filter on Region");
+		await page.eval("$('pivotFilterValue').value = 'Central'; true");
+		await page.press("Enter");
+		await page.until(`${said} === 'Filter Region Equals Central added'`, "the filter to be said");
+	});
+
+	await step("a filter's list of values is one Tab stop, moved through with the arrows and by typing", async () => {
+		await fresh(page, baseUrl);
+		await page.eval("smokePick(3, 2); $('gridWrap').focus(); true");
+		await page.press("ArrowDown", { alt: true });
+		await page.until("document.querySelectorAll('#filterPickList input').length === 6 && document.activeElement === $('filterValue')", "the regions");
+		const focused = "document.activeElement.closest('label')?.textContent";
+		await page.press("Tab");
+		assert(/^Select all/.test(await page.eval(focused)), "Tab reaches the list");
+		await page.press("Tab");
+		assert(await page.eval("!$('filterPick').contains(document.activeElement)"), "and the next Tab leaves it");
+		await page.eval("$('filterValue').focus(); true");
+		await page.press("ArrowDown");
+		await page.press("ArrowDown");
+		assert(/^Central/.test(await page.eval(focused)), `the arrows go into it, got ${await page.eval(focused)}`);
+		await page.press("w");
+		assert(/^West/.test(await page.eval(focused)), "a letter goes to the value it starts");
+		await page.press(" ");
+		assert(await page.eval("document.querySelectorAll('#filterPickList input:checked').length === 1 && document.activeElement.checked"), "Space ticks it");
+		await page.press("Enter");
+		await page.until("$('filterPanel').hidden && $('filterChips').textContent.includes('West')", "Enter to apply it");
+	});
+
+	await step("a filter with no rows undone goes back to the cell, a new column undone is named, and a range's formula says its one cell", async () => {
+		await fresh(page, baseUrl);
+		await page.eval("smokePick(3, 4); $('gridWrap').focus(); true");
+		await page.eval("$('searchInput').value = 'no such row'; fire($('searchInput'), 'input'); true");
+		await page.until("!$('noRows').hidden", "no rows", 20000);
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("z", { ctrl: true });
+		await page.until("$('noRows').hidden && dataRows().length > 5 && $('cellReference').value === 'E4'", "E4 again", 20000);
+		// E1:E3 selected, a formula fills E1 alone.
+		await page.eval("smokePick(0, 4); $('gridWrap').focus(); true");
+		await page.press("ArrowDown", { shift: true });
+		await page.press("ArrowDown", { shift: true });
+		for (const key of "=5+6") await page.press(key);
+		await page.press("Enter");
+		await page.until(`/^E1 is \\$?11(\\.00)?\\. Only E1 was filled, not the rest of the selection$/.test(${said})`, "the one cell filled");
+		await page.eval("(async () => { const { addCalculatedColumns } = await import('/app/calculated-columns.js'); addCalculatedColumns([{ name: 'Twice', expression: '=[Net sales]*2', type: 'number' }]); return true; })()");
+		await page.until("Boolean(document.querySelector('#gridHead [data-calculated-column-key]'))", "the new column", 20000);
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("z", { ctrl: true });
+		await page.until(`/^Undid the calculated column: Rows/.test(${said})`, "the undo to be named", 20000);
 	});
 }
 

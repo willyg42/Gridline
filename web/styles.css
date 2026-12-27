@@ -274,21 +274,21 @@
   --grey-99-2: #04192d;
   --orange-36: #f4c478;
   --orange-42: #c68623;
-  --orange-47: #bf8223;
+  --orange-47: #d6983c;
   --orange-47-2: #e5690b;
-  --purple-33: #8570b6;
+  --purple-33: #a08dcb;
   --purple-33-2: #9f8cc0;
-  --purple-37: #785fb1;
+  --purple-37: #a38ddb;
   --purple-40: #a78bd6;
   --purple-42: #9d84d6;
-  --purple-44: #6d52a4;
+  --purple-44: #a287da;
   --purple-49: #9b83ed;
   --purple-83: #2b1b4c;
   --purple-94: #14053a;
   --red-39: #cb4152;
-  --red-40: #e12c1e;
-  --red-42: #cb5262;
-  --red-46: #cf626f;
+  --red-40: #f0796d;
+  --red-42: #e07f8b;
+  --red-46: #e07f8a;
   --red-47: #e08a92;
   --red-47-2: #e08a8a;
   --teal-43: #82dcc1;
@@ -442,21 +442,21 @@
     --grey-99-2: #04192d;
     --orange-36: #f4c478;
     --orange-42: #c68623;
-    --orange-47: #bf8223;
+    --orange-47: #d6983c;
     --orange-47-2: #e5690b;
-    --purple-33: #8570b6;
+    --purple-33: #a08dcb;
     --purple-33-2: #9f8cc0;
-    --purple-37: #785fb1;
+    --purple-37: #a38ddb;
     --purple-40: #a78bd6;
     --purple-42: #9d84d6;
-    --purple-44: #6d52a4;
+    --purple-44: #a287da;
     --purple-49: #9b83ed;
     --purple-83: #2b1b4c;
     --purple-94: #14053a;
     --red-39: #cb4152;
-    --red-40: #e12c1e;
-    --red-42: #cb5262;
-    --red-46: #cf626f;
+    --red-40: #f0796d;
+    --red-42: #e07f8b;
+    --red-46: #e07f8a;
     --red-47: #e08a92;
     --red-47-2: #e08a8a;
     --teal-43: #82dcc1;
@@ -1263,7 +1263,10 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .summary-view .data-grid { min-width: 0; }
 /* A pivot built over rows that have since changed stays until the new one arrives: a dashed frame
    and the bar above say it is out of date, and its figures keep their full contrast. */
-.connected-table-frame.pivot-stale { border: 2px dashed var(--warning); box-shadow: none; }
+.connected-table-frame:is(.pivot-stale, .pivot-updating) { border: 2px dashed var(--warning); box-shadow: none; }
+/* The old pivot, while a new one is built: greyed, its text still readable. */
+.connected-table-frame.pivot-updating .data-grid :is(thead th, tbody td, tbody td *) { color: var(--text-muted) !important; }
+.connected-table-frame.pivot-updating .data-grid tbody td { background: var(--grey-97-3) !important; }
 .pivot-banner:has(#pivotStaleButton:not([hidden])) { border-inline-start: 4px solid var(--warning); background: var(--grey-97-5); color: var(--ink); }
 .pivot-banner #pivotStaleButton { padding: var(--space-1) var(--space-3); border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); }
 .summary-view .data-grid th:not(.row-number) { min-width: 150px; }
@@ -1338,7 +1341,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .no-rows .pivot-period-offers { justify-content: center; margin: 0; }
 .pivot-period-offers { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
 .pivot-period-offer { padding: var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 11px; font-style: normal; }
-.data-grid tr.pivot-other-row td.pivot-row-label { font-style: italic; color: var(--text-muted); }
+.data-grid tr:is(.pivot-other-row, .pivot-more-row) td.pivot-row-label { font-style: italic; color: var(--text-muted); }
 /* A cell past the cell limit was not read: greyed and hatched, unlike an empty cell (—). */
 .data-grid td.pivot-value.pivot-unread { color: var(--text-muted); background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--text-muted) 14%, transparent) 5px 6px); }
 .data-grid .pivot-subtotal-row td { border-top: 1px solid var(--text-muted); }
@@ -1805,7 +1808,7 @@ body.blank-sheet .views-menu { display: none; }
 .server-workbook-list .row-action:hover, .server-workbook-list .row-action:focus-visible { background: var(--grey-97-2); }
 .server-workbook-list .row-action:disabled { background: transparent; color: var(--text-muted); opacity: 0.6; cursor: default; }
 .server-workbook-list .row-action[aria-disabled="true"] { color: var(--text-muted); cursor: progress; }
-.server-workbook-list .row-action.danger { border-color: var(--danger-fill); color: var(--danger-fill); }
+.server-workbook-list .row-action.danger { border-color: var(--danger-fill); color: var(--red-46); }
 .scheduled-exports-dialog { width: min(640px, calc(100vw - 32px)); }
 /* A schedule's buttons go under its text, which needs the width. */
 #scheduledExportsList > li { flex-wrap: wrap; row-gap: var(--space-1); padding-bottom: var(--space-2); }
@@ -1993,7 +1996,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visib
 .column-outline-toggle { position: absolute; z-index: 2; }
 .column-outline-toggle.side-end { right: calc(var(--space-2) + (var(--outline-slot, 0) * 20px)); }
 .column-outline-toggle.side-start { left: calc(var(--space-half) + (var(--outline-slot, 0) * 20px)); }
-.column-outline-toggle:hover, .outline-level-button:hover, .column-outline-toggle:focus-visible, .outline-level-button:focus-visible { border-color: var(--blue); color: var(--blue); }
+.column-outline-toggle:hover, .outline-level-button:hover, .column-outline-toggle:focus-visible, .outline-level-button:focus-visible { border-color: var(--blue); color: var(--blue-text); }
 .outline-levels { position: absolute; top: var(--space-half); left: var(--space-half); display: flex; flex-wrap: wrap; gap: var(--space-half); width: 40px; }
 
 /* Print: the dialog, and the print-only copy of the grid (print.js). The copy

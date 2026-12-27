@@ -852,6 +852,9 @@ async function open() {
 	justSaved = "";
 	// A run left watching when the dialog closed is shown by its outcome now.
 	running.clear();
+	// A question left open (Delete this schedule?) is asked afresh, not waiting
+	// for a stray Enter.
+	for (const item of elements.scheduledExportsList.children || []) if (item.dataset.asking === "delete") delete item.dataset.asking;
 	if (elements.scheduleAtZone) {
 		elements.scheduleAtZone.textContent = zoneText();
 		elements.scheduleAtZone.title = "This computer's time: schedules run while Gridline runs here";

@@ -47,9 +47,17 @@ export async function run(page, baseUrl) {
 			const data = new DataTransfer(); data.setData('text/plain', 'A\\tB\\nC\\tD');
 			cell(4, 2).dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); return true;
 		})()`);
-		await page.until("$('pastePreviewDialog').open && $('pastePreviewSummary').textContent.includes('4 cells')", "the paste preview");
+		await page.until("!$('pastePreviewDialog').open && cellText(4, 2) === 'A' && cellText(4, 3) === 'B' && cellText(5, 2) === 'C' && cellText(5, 3) === 'D'", "the values pasted at once over cells nobody typed in");
+		// Over those, it asks first; one undo puts them back.
+		await page.eval(`(() => {
+			const data = new DataTransfer(); data.setData('text/plain', 'E\\tF');
+			cell(4, 2).dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); return true;
+		})()`);
+		await page.until("$('pastePreviewDialog').open && $('pastePreviewSummary').textContent.includes('2 cells') && /^This replaces what was typed in 2 cells\\./.test($('pastePreviewNote').textContent)", "the paste preview, with what it replaces");
 		await page.eval("$('confirmPastePreviewButton').click(); true");
-		await page.until("cellText(4, 2) === 'A' && cellText(4, 3) === 'B' && cellText(5, 2) === 'C' && cellText(5, 3) === 'D'", "the pasted values");
+		await page.until("cellText(4, 2) === 'E' && cellText(4, 3) === 'F'", "the values replaced");
+		await page.press("z", { ctrl: true });
+		await page.until("cellText(4, 2) === 'A' && cellText(4, 3) === 'B'", "one undo to put them back");
 	});
 
 	await step("evaluates formulas, fills down, copies a range, and validates typed numbers", async () => {

@@ -85,6 +85,37 @@ for (const [name, theme] of Object.entries(themes)) {
 	});
 }
 
+// Rules whose colour is not text to read at 4.5:1 on the page's surfaces: a
+// control that is switched off, an icon (3:1, in cuePairs), text on a coloured
+// fill set by another rule, and the printed page, which is always white.
+const notOnSurface = [/:disabled/, /\.source-star/, /\.primary-metric/, /\.toast button/, /\.on-pale-fill/, /^#printView/];
+// Shown on a dialog's surface only, never on the page behind it.
+const onSurfaceOnly = [/\.sql-dialog-actions/];
+
+// Every rule that names a text colour, with the background it sets itself or
+// else the page's two surfaces, so a token used in a new place is covered too.
+for (const [name, theme] of Object.entries(themes)) {
+	test(`every text colour in the style sheet reads at 4.5:1 in the ${name} theme`, () => {
+		const body = css.slice(css.indexOf("\n}\n", css.indexOf(':root:not([data-theme="light"]) {'))).replace(/\/\*[\s\S]*?\*\//g, "");
+		const failures = [];
+		let read = 0;
+		for (const [, selector, rules] of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+			const text = /(?:^|[;\s])color:\s*var\((--[\w-]+)\)/.exec(rules)?.[1];
+			const own = /(?:^|[;\s])background(?:-color)?:\s*([^;]+)/.exec(rules)?.[1].trim();
+			const back = /^var\((--[\w-]+)\)$/.exec(own || "")?.[1];
+			// A colour given by the script (a cell's bar) is no theme's token.
+			if (!text || ![text, back || text].every((token) => theme.has(token)) || notOnSurface.some((each) => each.test(selector.trim()))) continue;
+			for (const surface of back ? [back] : onSurfaceOnly.some((each) => each.test(selector)) ? ["--surface"] : ["--surface", "--canvas"]) {
+				read += 1;
+				const ratio = contrast(text, surface, theme);
+				if (ratio < 4.5) failures.push(`${selector.trim().slice(0, 60)}: ${text} on ${surface} ${ratio.toFixed(2)}`);
+			}
+		}
+		assert.ok(read > 300, `the rules were read: ${read}`);
+		assert.deepEqual(failures, []);
+	});
+}
+
 test("no literal colour is written outside the token blocks", () => {
 	const body = css.slice(css.indexOf("\n}\n", css.indexOf(':root:not([data-theme="light"]) {')));
 	const literals = [...body.matchAll(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|\b(?:white|black)\b(?!-)/gi)].map((match) => {

@@ -38,6 +38,7 @@ export const shortcutGroups = [
 			{ keys: ["Alt", "Shift", "←"], label: "Ungroup the selected columns", handler: "grid", combos: ["Alt+Shift+ArrowLeft"] },
 			{ keys: ["Alt", "Shift", "←"], label: "On a pivot: collapse the group the cell is in", handler: "pivot" },
 			{ keys: ["Alt", "Shift", "→"], label: "On a pivot: expand the group", handler: "pivot" },
+			{ keys: ["Space"], label: "On a pivot: collapse or expand the group named in the cell", handler: "pivot" },
 			{ keys: ["Alt", "↓"], label: "On a pivot: filter the field the cell is under, in the Pivot panel", handler: "pivot" },
 			{ keys: ["Alt", "F5"], label: "Update the pivot, or on a table refresh its data", handler: "document", combos: ["Alt+F5"] },
 			{ keys: ["Ctrl", "Enter"], label: "In the Pivot panel: update the pivot", handler: "pivot" },

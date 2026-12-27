@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadBrowserModules } from "./test-env.js";
 
-const [scroll, frozen] = await loadBrowserModules(["./pivot-scroll.js", "./pivot-frozen.js"]);
+const [scroll, frozen, { state }, { elements }] = await loadBrowserModules(["./pivot-scroll.js", "./pivot-frozen.js", "./state.js", "./elements.js"]);
 
 const heading = (className, width) => ({ classList: { contains: (name) => name === className }, getBoundingClientRect: () => ({ width }) });
 // The judge's pivot (supply, round 27): Region, week, Net sales, Target, Var %.
@@ -56,4 +56,29 @@ test("how much of a column shows is counted past the fixed labels and up to the 
 	assert.deepEqual([0, 1, 2, 3].map((index) => shown(index, 0)), [1, 1, 0.5, 0]);
 	assert.deepEqual([0, 1, 2, 3].map((index) => shown(index, 75)), [1, 0.25, 1, 0.25]);
 	assert.equal(shown(9, 0), 0, "no such column");
+});
+
+// scale (round 30): totals stayed cut to "$3,93…" with room to spare. A resize
+// refits the columns, narrower meanwhile: a grid at its end was moved back,
+// the rule worked out for there, and the scroll put right without an event.
+test("a refit leaves the grid where it was scrolled, though its columns are narrower meanwhile", (t) => {
+	const before = { ...elements, pivotResult: state.pivotResult };
+	t.after(() => { Object.assign(elements, { grid: before.grid, head: before.head, pivotBanner: before.pivotBanner }); state.pivotResult = before.pivotResult; });
+	const row = { children: [heading("row-number", 50), heading("pivot-row-label", 200), heading("sortable", 400), heading("sortable", 400)], classList: { contains: () => false } };
+	const widths = [];
+	let left = 150;
+	elements.head = { querySelector: () => row, querySelectorAll: () => [row], children: [row] };
+	elements.pivotBanner = { hidden: false };
+	elements.grid = {
+		clientWidth: 900, scrollWidth: 1050, style: { setProperty() {} }, classList: { toggle() {} },
+		get scrollLeft() {
+			// Measured without its rules, the grid ends sooner.
+			if (widths.push(left) === 2) left = 101;
+			return left;
+		},
+		set scrollLeft(value) { left = value; },
+	};
+	state.pivotResult = {};
+	scroll.fitPivotEdges();
+	assert.equal(left, 150);
 });

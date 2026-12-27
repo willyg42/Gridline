@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asFlatList, exactDateToGroup, fieldsNote, flatProblem, flatRows, missingText,
-	activeColumnSort, forgetShownShareDecimals, noteShownShareDecimals, keepsRows, decimalsFromInput, draftFromPivot, exportValueColumns, valueFileCode, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText,
+import {
+	asFlatList, exactDateToGroup, fieldsNote, flatProblem, flatRows, missingText, activeColumnSort, forgetShownShareDecimals, noteShownShareDecimals, keepsRows, decimalsFromInput, draftFromPivot, exportValueColumns, valueFileCode, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText, rowsLeftOut,
 	pivotFields, pivotHint, pivotRowHeading, placeField, rowRuleForControls, rowRuleFromControls, ruleDescription, withoutMeasure,
 } from "./pivot-draft.js";
 import { aggregateKey } from "./globals.js";
@@ -958,6 +958,21 @@ test("a pivot's order changes with its ranking or sort, not with a value or a li
 	assert.notEqual(rowOrderOf({ ...pivot, rowRule: { ...rule, limit: 10 } }), order);
 	assert.notEqual(rowOrderOf({ ...pivot, rowRule: null }), order);
 	assert.notEqual(rowOrderOf({ ...pivot, rowRule: null, labelSort: "desc" }), rowOrderOf({ ...pivot, rowRule: null }));
+});
+
+// scale (round 30): 500 of 1,550 restaurants were listed under a grand total of them all, unsaid.
+test("a cut pivot says how many of its rows are missing", () => {
+	const pivot = { rows: ["region", "restaurant"], columns: [], measures: [{ function: "count", column: "" }], leafLimit: 500 };
+	const totals = (rows, more) => ({ rows: Array.from({ length: rows }, () => ({})), truncated: true, ...more });
+	const cut = (more = {}) => ({ leaf: { rows: [], truncated: true }, rowTotals: totals(500, more) });
+	assert.deepEqual(rowsLeftOut(pivot, cut({ groups: 1550 })), { shown: 500, all: 1550, left: 1050 });
+	assert.deepEqual(rowsLeftOut(pivot, cut()), { shown: 500, all: null, left: null }, "not counted, no number");
+	assert.equal(rowsLeftOut(pivot, { ...cut(), rowTotals: { rows: [{}], truncated: false } }), null, "every row is listed");
+	assert.equal(rowsLeftOut(pivot, { leaf: {}, rowTotals: totals(500) }), null, "nothing was cut");
+	const text = (result, of = pivot) => pivotBannerText({ rowFields: ["region", "restaurant"], columnFields: of.columns, pivot: of, result }, [], String);
+	assert.match(text(cut({ groups: 1550 })), /cell limit reached: 1050 of 1550 rows are missing, though the grand total counts them; only the first 500 .*cells were read \(raise/);
+	assert.match(text(cut()), /only 500 rows are listed and more are missing, though the grand total counts them/);
+	assert.match(text(cut({ groups: 1550 }), { ...pivot, columns: ["status"] }), /cells were read, others in these rows show … \(raise/);
 });
 
 test("a step of decimals starts from what the value shows on Automatic", async () => {

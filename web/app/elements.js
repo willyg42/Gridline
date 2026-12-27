@@ -351,6 +351,7 @@ export const elements = {
 	pastePreviewDialog: document.querySelector("#pastePreviewDialog"),
 	pastePreviewSummary: document.querySelector("#pastePreviewSummary"),
 	pastePreviewRange: document.querySelector("#pastePreviewRange"),
+	pastePreviewNote: document.querySelector("#pastePreviewNote"),
 	pastePreviewTable: document.querySelector("#pastePreviewTable"),
 	cancelPastePreview: document.querySelector("#cancelPastePreviewButton"),
 	confirmPastePreview: document.querySelector("#confirmPastePreviewButton"),

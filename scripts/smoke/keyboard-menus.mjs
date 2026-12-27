@@ -36,6 +36,30 @@ export async function run(page, baseUrl) {
 		}
 	});
 
+	await step("Escape from Filter or Columns run from the palette on a cell goes back to the cell", async () => {
+		for (const [words, panel] of [["filter rows", "filterPanel"], ["columns: show", "columnsPanel"]]) {
+			await page.eval("smokePick(2, 1); $('gridWrap').focus(); true");
+			await page.eval("pressKey('P', { ctrlKey: true, shiftKey: true }); true");
+			await page.until("$('commandPalette').open", "the palette");
+			await page.eval(`$('commandSearch').value = '${words}'; fire($('commandSearch'), 'input'); true`);
+			await page.press("Enter");
+			await page.until(`!$('${panel}').hidden && $('${panel}').contains(document.activeElement)`, `${panel} to open`);
+			await page.press("Escape");
+			await page.until(`$('${panel}').hidden`, `${panel} to close`);
+			assert(await active() === "gridWrap", `Escape should go back to the cell, got ${await active()}`);
+		}
+	});
+
+	await step("F6 from the figures line goes to the toolbar, and Shift+F6 to the header", async () => {
+		const within = (selector) => page.eval(`Boolean(document.activeElement.closest('${selector}'))`);
+		await page.eval("$('metricsToggle').focus(); true");
+		await page.press("F6");
+		assert(await within(".toolbar"), `F6 reaches the toolbar, got ${await active()}`);
+		await page.eval("$('metricsToggle').focus(); true");
+		await page.press("F6", { shift: true });
+		assert(await within(".topbar-actions"), `Shift+F6 reaches the header, got ${await active()}`);
+	});
+
 	await step("the connection dialog takes focus when opened and returns it on Escape", async () => {
 		await page.eval("$('connectionButton').focus(); true");
 		await page.press("Enter");

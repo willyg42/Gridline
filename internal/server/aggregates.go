@@ -78,6 +78,7 @@ func (cache *aggregateResultCache) get(key [32]byte, now time.Time) (model.Aggre
 	// list; the cached one keeps the warehouse's order.
 	result.Rows = slices.Clone(result.Rows)
 	result.Cached = true
+	result.AgeMS = max(0, now.Sub(entry.createdAt).Milliseconds())
 	return result, true
 }
 
@@ -112,7 +113,7 @@ func (cache *aggregateResultCache) put(key [32]byte, result model.AggregateResul
 		held -= cache.entries[oldestKey].values
 		delete(cache.entries, oldestKey)
 	}
-	result.Cached = false
+	result.Cached, result.AgeMS = false, 0
 	cache.entries[key] = aggregateCacheEntry{result: result, createdAt: now, expiresAt: now.Add(cache.ttl), values: size}
 }
 
@@ -140,6 +141,25 @@ func (app application) aggregate(ctx context.Context, spec model.AggregateSpec) 
 	return app.aggregateWith(ctx, spec, true)
 }
 
+type readSinceKey struct{}
+
+// readingAgain marks a request that asked for a new read (Refresh): an answer
+// held from before it is not good enough. One read for this same request is,
+// so a grouping the pivot needs twice still runs once.
+func readingAgain(ctx context.Context, since time.Time) context.Context {
+	return context.WithValue(ctx, readSinceKey{}, since)
+}
+
+// recentAggregate is the held answer to key, unless the request asked for a
+// newer read than it.
+func (app application) recentAggregate(ctx context.Context, key [32]byte, now time.Time) (model.AggregateResult, bool) {
+	result, found := app.aggregates.get(key, now)
+	if since, again := ctx.Value(readSinceKey{}).(time.Time); found && again && now.Add(-time.Duration(result.AgeMS)*time.Millisecond).Before(since) {
+		return model.AggregateResult{}, false
+	}
+	return result, found
+}
+
 // aggregateWith runs an aggregate; useCache false asks the warehouse again
 // even when a recent answer is held, as Recount does, and keeps the new one.
 func (app application) aggregateWith(ctx context.Context, spec model.AggregateSpec, useCache bool) (model.AggregateResult, error) {
@@ -163,7 +183,7 @@ func (app application) aggregateWith(ctx context.Context, spec model.AggregateSp
 		return model.AggregateResult{}, err
 	}
 	now := time.Now()
-	if result, found := app.aggregates.get(key, now); found && useCache {
+	if result, found := app.recentAggregate(ctx, key, now); found && useCache {
 		return result, nil
 	}
 	result, err := aggregator.Aggregate(ctx, spec)
@@ -175,22 +195,30 @@ func (app application) aggregateWith(ctx context.Context, spec model.AggregateSp
 }
 
 func (app application) handlePivot(w http.ResponseWriter, r *http.Request) {
-	var spec model.PivotSpec
+	// fresh asks Snowflake again even when a recent answer is held.
+	var request struct {
+		model.PivotSpec
+		Fresh bool `json:"fresh"`
+	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024))
-	if err := decoder.Decode(&spec); err != nil {
+	if err := decoder.Decode(&request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "pivot table requires a valid JSON specification"})
 		return
 	}
+	spec, ctx := request.PivotSpec, r.Context()
 	if err := model.ValidatePivotSpec(&spec); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	result, err := app.pivot(r.Context(), spec)
+	if request.Fresh {
+		ctx = readingAgain(ctx, time.Now())
+	}
+	result, err := app.pivot(ctx, spec)
 	if err != nil {
 		app.writeProviderError(w, "build pivot table", err)
 		return
 	}
-	levels, err := app.pivotLevelTotals(r.Context(), spec)
+	levels, err := app.pivotLevelTotals(ctx, spec)
 	if err != nil {
 		app.writeProviderError(w, "build pivot table", err)
 		return
@@ -213,12 +241,13 @@ func (app application) pivot(ctx context.Context, spec model.PivotSpec) (model.P
 		return model.PivotResult{}, err
 	}
 	if pivoter, ok := provider.(model.TablePivoter); ok {
+		asked := time.Now()
 		result, err := pivoter.Pivot(ctx, spec)
 		if err != nil {
 			return model.PivotResult{}, err
 		}
 		if spec.RowRule == nil {
-			app.cachePivot(ctx, requests, result)
+			app.cachePivot(ctx, requests, result, asked)
 		}
 		return result, nil
 	}
@@ -383,7 +412,7 @@ func (app application) cachedPivot(ctx context.Context, requests []model.Aggrega
 		if err != nil {
 			return model.PivotResult{}, false
 		}
-		result, found := app.aggregates.get(key, time.Now())
+		result, found := app.recentAggregate(ctx, key, time.Now())
 		if !found {
 			return model.PivotResult{}, false
 		}
@@ -392,12 +421,11 @@ func (app application) cachedPivot(ctx context.Context, requests []model.Aggrega
 	return model.PivotResult{Leaf: results[0], RowTotals: results[1], ColumnTotals: results[2], GrandTotal: results[3], Rows: spec.Rows, Columns: spec.Columns}, true
 }
 
-func (app application) cachePivot(ctx context.Context, requests []model.AggregateSpec, result model.PivotResult) {
+func (app application) cachePivot(ctx context.Context, requests []model.AggregateSpec, result model.PivotResult, now time.Time) {
 	if app.aggregates == nil {
 		return
 	}
 	results := []model.AggregateResult{result.Leaf, result.RowTotals, result.ColumnTotals, result.GrandTotal}
-	now := time.Now()
 	for index, request := range requests {
 		key, err := aggregateCacheKey(Principal{ID: ownerFrom(ctx)}, request)
 		if err == nil {

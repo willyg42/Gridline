@@ -8,10 +8,13 @@ import { cutColumnAtRight, revealingScrollLeft, snappedScrollLeft } from "./colu
 import { showCutRule } from "./cut-column.js";
 import { elements } from "./elements.js";
 import { frozenRules, showFrozenRules, tailWidths, withFrozenLabels } from "./pivot-frozen.js";
+import { heldPivot } from "./pivot-steps.js";
 import { state } from "./state.js";
 import { gridScale } from "./zoom.js";
 
-const pivotShown = () => Boolean(state.pivotResult) && !elements.pivotBanner.hidden;
+// Drawn, though it may be the old one kept while a new one is built.
+const pivotDrawn = () => Boolean(state.pivotResult || heldPivot());
+const pivotShown = () => pivotDrawn() && !elements.pivotBanner.hidden;
 
 // pivotColumnsOf reads a pivot's columns from its heading cells: the row
 // numbers' width (gutter), then each column's width and whether it is a row
@@ -51,14 +54,24 @@ function showCut(drawn = drawnColumns()) {
 	showCutRule(pivotCutRule(drawn, { scrollLeft: grid().scrollLeft, viewportWidth: grid().clientWidth }));
 }
 
+// recut works the rule out again when the grid is not where it was then. A
+// scroll there and back within one frame (a refit, then the active cell
+// brought into view) reports no scroll event, so it is not left to onScroll.
+function recut() {
+	if (cutAt !== grid().scrollLeft) showCut();
+}
+
 // fitPivotEdges runs once a pivot is drawn or its room changes.
 export function fitPivotEdges() {
-	if (!state.pivotResult || !grid()?.style?.setProperty || !elements.head?.querySelector) return;
-	// Measured without the last rules, which hold columns' widths.
+	if (!pivotDrawn() || !grid()?.style?.setProperty || !elements.head?.querySelector) return;
+	// Measured without the last rules, which hold columns' widths. The columns
+	// are narrower meanwhile, and a grid scrolled to its end would be moved.
+	const { scrollLeft } = grid();
 	showCutRule("");
 	showFrozenRules("");
 	let drawn = drawnColumns();
 	showFrozenRules(frozenRules(drawn, tailWidths(drawn, grid().clientWidth)));
+	if (grid().scrollLeft !== scrollLeft) grid().scrollLeft = scrollLeft;
 	drawn = drawnColumns();
 	const frozen = drawn.columns.filter((column) => column.pinned).reduce((total, column) => total + column.width, drawn.gutter);
 	grid().style.setProperty("--pivot-frozen", `${Math.round(frozen)}px`);
@@ -91,6 +104,7 @@ export function revealPivotColumn(index) {
 	const scrollLeft = grid().scrollLeft;
 	const next = revealingScrollLeft(columns, index, { scrollLeft, viewportWidth: grid().clientWidth, gutter, maxScroll: grid().scrollWidth - grid().clientWidth });
 	if (Math.abs(next - scrollLeft) >= 1) grid().scrollLeft = next;
+	recut();
 }
 
 // settlePivotScroll moves the view to a column's start, so none is cut at the
@@ -98,7 +112,7 @@ export function revealPivotColumn(index) {
 export function settlePivotScroll() {
 	const next = snappedScrollLeft(drawnColumns().columns, grid().scrollLeft, grid().scrollWidth - grid().clientWidth);
 	if (Math.abs(next - grid().scrollLeft) >= 1) grid().scrollLeft = next;
-	if (cutAt !== grid().scrollLeft) showCut();
+	recut();
 }
 
 // A sideways scroll by hand settles on a column's start too.
@@ -127,17 +141,17 @@ export function whenPivotRoomChanges(listener) {
 export function registerPivotScroll() {
 	grid().addEventListener("scroll", onScroll, { passive: true });
 	if (typeof ResizeObserver !== "function") return;
-	// A docked panel opening or closing changes the room the pivot has.
+	// A docked panel opening or closing changes the room the pivot has, and so
+	// does the banner above it going from two lines to one.
 	let width = 0;
 	let height = 0;
 	new ResizeObserver(() => {
 		if (grid().clientWidth === width && grid().clientHeight === height) return;
-		const wider = grid().clientWidth !== width;
 		width = grid().clientWidth;
 		height = grid().clientHeight;
 		requestAnimationFrame(() => {
-			if (wider) fitPivotEdges();
-			if (pivotShown()) onRoomChanged();
+			fitPivotEdges();
+			if (state.pivotResult && pivotShown()) onRoomChanged();
 		});
 	}).observe(grid());
 }

@@ -54,6 +54,18 @@ export function recordQueryChange() {
 	return true;
 }
 
+// takeBackQueryChange takes the last change off the undo stack when it did not
+// happen after all (Snowflake refused it and the rows went back), so Ctrl+Z
+// undoes what the person did before it. `redo` is what could be redone then.
+export function takeBackQueryChange(action, redo = []) {
+	if (!action || state.editUndo.at(-1) !== action) return false;
+	state.editUndo.pop();
+	state.editRedo = redo;
+	state.queryBaseline = copy(action.previous);
+	restoreFollowing(action, true);
+	return true;
+}
+
 // stopFollowingIfChanged gives a pivot worksheet its own search and filters
 // once they are edited there. Kept as a pause, so the pivot bar can offer to
 // follow the worksheet again. Says whether this change ended the link.

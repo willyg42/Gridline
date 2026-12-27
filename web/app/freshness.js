@@ -9,6 +9,7 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { agoText, number } from "./format.js";
 import { tableSpans } from "./partial-periods.js";
+import { shownRead } from "./pivot-steps.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
 import { showToast } from "./toast.js";
 import { renderChangeNotice } from "./change-notice.js";
@@ -48,11 +49,13 @@ export function latestDataNote(spans, nowMs) {
 	return `Latest data ${shown} · ${days} days ago`;
 }
 
-export function freshnessDisplay({ readAt, info, nowMs }) {
+// `reused` says that "all" or "some" of a pivot's figures came from the
+// server's cache: read at readAt, not when the pivot was asked for.
+export function freshnessDisplay({ readAt, info, nowMs, reused = "" }) {
 	if (!readAt) return { value: "—", detail: "Not queried yet", title: "" };
 	const read = Date.parse(readAt);
 	const value = `Read ${agoText(nowMs, read)}`;
-	const readTitle = `Read from Snowflake at ${new Date(read).toLocaleString()}`;
+	const readTitle = `${reused === "some" ? "Some of these figures were read" : "Read"} from Snowflake at ${new Date(read).toLocaleString()}${reused ? " and reused (answers are kept for up to 5 minutes); Refresh reads them again" : ""}`;
 	if (!info) return { value, detail: "Checking the source…", title: readTitle };
 	const type = String(info.type || "").toUpperCase();
 	if (info.lastChangedAt) {
@@ -284,7 +287,8 @@ export function pivotCostNote(lastPivot, source, creditsPerHour) {
 export function renderFreshness() {
 	const table = activeConnectedTable();
 	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
-	const fresh = freshnessDisplay({ readAt: table?.lastRefreshedAt, info, nowMs: Date.now() });
+	const read = shownRead(table);
+	const fresh = freshnessDisplay({ readAt: read.at, info, nowMs: Date.now(), reused: read.before });
 	// Data that ends well before today says so in place of the change time.
 	const ends = state.pivotResult ? latestDataNote(tableSpans(state.pivotResult, tableReadKey(state.pivotResult)), Date.now()) : "";
 	elements.freshness.textContent = fresh.value;

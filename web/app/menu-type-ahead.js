@@ -7,7 +7,7 @@
 
 export const typeAheadMs = 1000;
 
-const plain = (text) => String(text || "").replace(/\s+/g, " ").trim().toLowerCase();
+export const plain = (text) => String(text || "").replace(/\s+/g, " ").trim().toLowerCase();
 
 // matchFrom is the index of the item the typed text goes to, or -1: the item
 // the keyboard is on (`current`) while it still matches, else the next one

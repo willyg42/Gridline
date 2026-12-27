@@ -167,6 +167,12 @@ export function registerMailSettingsEvents(onChange = () => {}) {
 	elements.mailSettingsForm.addEventListener("submit", save);
 	elements.mailSecurity.addEventListener("change", syncPort);
 	elements.mailTest.addEventListener("click", test);
+	// Enter in the test's address sends the test, not Save, which closes the dialog.
+	elements.mailTestTo.addEventListener("keydown", (event) => {
+		if (event.key !== "Enter" || event.isComposing) return;
+		event.preventDefault();
+		if (!elements.mailTest.disabled && !event.repeat) test();
+	});
 	elements.mailRemove.addEventListener("click", remove);
 	elements.mailClose.addEventListener("click", () => elements.mailSettingsDialog.close());
 }

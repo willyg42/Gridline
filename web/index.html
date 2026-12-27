@@ -962,14 +962,14 @@
 	  <button class="button primary" id="saveChangesSave" type="button" autofocus>Save…</button>
 	</div>
   </dialog>
-	<dialog class="paste-preview-dialog" id="pastePreviewDialog" aria-labelledby="pastePreviewTitle">
+	<dialog class="paste-preview-dialog" id="pastePreviewDialog" aria-labelledby="pastePreviewTitle" aria-describedby="pastePreviewSummary pastePreviewNote">
 	  <div class="paste-preview-heading">
 		<div class="paste-preview-icon" aria-hidden="true">▦</div>
 		<div><h2 id="pastePreviewTitle">Preview paste</h2><p id="pastePreviewSummary">0 cells</p></div>
 	  </div>
 	  <div class="paste-preview-target">Target range <strong id="pastePreviewRange">A1</strong></div>
 	  <div class="paste-preview-grid"><table><tbody id="pastePreviewTable"></tbody></table></div>
-	  <p class="paste-preview-note">Values and formulas are saved as worksheet overlays. The Snowflake source remains unchanged.</p>
+	  <p class="paste-preview-note" id="pastePreviewNote"></p>
 	  <div class="paste-preview-actions">
 		<button class="button ghost" id="cancelPastePreviewButton" type="button">Cancel</button>
 		<button class="button primary" id="confirmPastePreviewButton" type="button">Paste range</button>

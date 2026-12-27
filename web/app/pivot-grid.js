@@ -18,10 +18,11 @@ import { showToast } from "./toast.js";
 import { announce } from "./announce.js";
 import { number } from "./format.js";
 import { pivotRowPlan } from "./pivot-rows.js";
+import { changePivot, heldPivot } from "./pivot-steps.js";
 import { addsUp, otherLabel as otherRowLabel, otherShown, otherValues } from "./pivot-other.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
-import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice, rowOrderOf, widerLimit, pivotBannerParts } from "./pivot-draft.js";
+import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice, rowOrderOf, rowsLeftOut, widerLimit, pivotBannerParts } from "./pivot-draft.js";
 import { renderFormulaError } from "./grid-selection.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { noteActiveCellInView, numberPivotRows, renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
@@ -42,10 +43,17 @@ export function sortPivotRows(measureIndex) {
 	const { labelSort, columnSort, ...rest } = state.pivot;
 	const rowRule = nextHeaderRule(state.pivot.rowRule, measureIndex);
 	const here = reorderHere(rowRule) || sameRowsKept(state.pivot.rowRule, rowRule);
-	state.pivot = { ...rest, rowRule };
+	applySort({ ...rest, rowRule }, !here);
+}
+
+// applySort puts the rows in a new order, as one step for Ctrl+Z: drawn from
+// the result here or, with `ask`, as Snowflake returns them.
+function applySort(next, ask) {
+	sortedOnGrid = true;
+	changePivot(next, "Pivot sort", { read: ask });
 	sortsInDraft();
 	actions.persistWorkbook();
-	showSorted(!here);
+	showSorted(ask);
 }
 
 // sortedText says the rows' order after a sort, as a screen reader hears it.
@@ -68,7 +76,6 @@ function showSorted(ask) {
 		return;
 	}
 	const sheet = state.activeWorksheetId;
-	state.pivotResult = null;
 	Promise.resolve(actions.loadPivot()).then((cancelled) => {
 		if (cancelled || !state.pivotResult || state.activeWorksheetId !== sheet) return;
 		// In place of "Pivot ready" alone, said a moment ago.
@@ -105,19 +112,13 @@ export function sortPivotRowsBy(measureIndex, direction, column = null) {
 	// The rows a Top or Bottom N kept, by the value it ranks: put in this order
 	// here, keeping the same rows.
 	if (rule?.limit > 0 && rule.measureIndex === measureIndex && !column?.key) {
-		state.pivot = { ...rest, rowRule: shownInOrder(rule, direction) };
-		sortsInDraft();
-		actions.persistWorkbook();
-		showSorted(false);
+		applySort({ ...rest, rowRule: shownInOrder(rule, direction) }, false);
 		return;
 	}
 	const byColumn = column?.key && !rule?.limit && !rule?.operator ? { columnSort: { key: column.key, label: column.label || "", measureIndex, direction } } : {};
 	const rowRule = { measureIndex, direction, limit: rule?.limit || 0, operator: rule?.operator || "", value: rule?.value || 0, ...(rule?.field ? { field: rule.field } : {}) };
 	const here = reorderHere(rowRule);
-	state.pivot = { ...rest, ...byColumn, rowRule };
-	sortsInDraft();
-	actions.persistWorkbook();
-	showSorted(!here);
+	applySort({ ...rest, ...byColumn, rowRule }, !here);
 }
 
 // sortPivotColumn is a click on a value's heading under a column (Sep 2026):
@@ -132,10 +133,7 @@ export function sortPivotColumn(measureIndex, column) {
 		return;
 	}
 	const { labelSort, columnSort, ...rest } = state.pivot;
-	state.pivot = { ...rest, rowRule: keepsRows(rule) ? rule : null };
-	sortsInDraft();
-	actions.persistWorkbook();
-	showSorted(true);
+	applySort({ ...rest, rowRule: keepsRows(rule) ? rule : null }, true);
 }
 
 // The most rows a ranking keeps (the warehouse's limit for one).
@@ -156,10 +154,9 @@ export function largestOffer(pivot, result, columns) {
 // keepLargestRows takes the offer: the pivot keeps its largest rows.
 export function keepLargestRows() {
 	if (!largestOffer(state.pivot, state.pivotResult, state.availableColumns)) return;
-	state.pivot = { ...state.pivot, rowRule: { measureIndex: 0, direction: "desc", limit: largestRowsKept, operator: "", value: 0, field: state.pivot.rows[0] } };
+	changePivot({ ...state.pivot, rowRule: { measureIndex: 0, direction: "desc", limit: largestRowsKept, operator: "", value: 0, field: state.pivot.rows[0] } }, "Pivot ranking");
 	if (state.pivotDraft) state.pivotDraft.rowRule = { ...state.pivot.rowRule };
 	actions.persistWorkbook();
-	state.pivotResult = null;
 	actions.loadPivot();
 }
 
@@ -188,12 +185,11 @@ function appendPeriodOffers(note) {
 // periods the data covers in full, as the panel's Leave out partial periods does.
 export function leaveOutPartialPeriods() {
 	if (!state.pivot || state.pivot.wholePeriods) return;
-	state.pivot = { ...state.pivot, wholePeriods: true };
+	changePivot({ ...state.pivot, wholePeriods: true }, "Leave out partial periods");
 	if (state.pivotDraft) state.pivotDraft.wholePeriods = true;
 	// The panel, open beside the pivot, ticks its box.
 	actions.refreshPivotPanel();
 	actions.persistWorkbook();
-	state.pivotResult = null;
 	actions.loadPivot();
 }
 
@@ -218,10 +214,7 @@ export function sortPivotLabelsTo(direction) {
 	// A Top N or value filter stays: the rows it keeps are put in label order.
 	const kept = keepsRows(state.pivot.rowRule);
 	const hadRule = Boolean(state.pivot.rowRule) && !kept;
-	state.pivot = { ...rest, rowRule: kept ? state.pivot.rowRule : null, labelSort: direction };
-	sortsInDraft();
-	actions.persistWorkbook();
-	showSorted(hadRule);
+	applySort({ ...rest, rowRule: kept ? state.pivot.rowRule : null, labelSort: direction }, hadRule);
 	noteCutShortSort();
 }
 
@@ -233,10 +226,7 @@ export function sortPivotLabels() {
 	const { labelSort, columnSort, ...rest } = state.pivot;
 	const kept = keepsRows(state.pivot.rowRule);
 	const hadRule = Boolean(state.pivot.rowRule) && !kept;
-	state.pivot = { ...rest, rowRule: kept ? state.pivot.rowRule : null, ...(next ? { labelSort: next } : {}) };
-	sortsInDraft();
-	actions.persistWorkbook();
-	showSorted(hadRule);
+	applySort({ ...rest, rowRule: kept ? state.pivot.rowRule : null, ...(next ? { labelSort: next } : {}) }, hadRule);
 	noteCutShortSort();
 }
 
@@ -475,12 +465,14 @@ function labelCellFor(label, index, node, tabular, depth) {
 		toggle.dataset.group = group.key;
 		cell.setAttribute("aria-expanded", String(!shut));
 		toggle.pivotGroup = group;
-		toggle.addEventListener("click", (event) => {
+		// The grid is one Tab stop: Space on the label's cell, or
+		// Alt+Shift+Left and Right in the group, does the same.
+		toggle.tabIndex = -1;
+		cell.setAttribute("aria-keyshortcuts", "Space");
+		toggle.addEventListener("click", () => {
 			setGroupCollapsed(group, !shut);
-			// The redraw replaced the button. Pressed from the keyboard, focus
-			// stays on it; clicked, the grid keeps the keyboard.
-			const again = event.detail ? null : [...elements.body.querySelectorAll("button[data-group]")].find((button) => button.dataset.group === group.key);
-			(again || elements.grid)?.focus({ preventScroll: true });
+			// The redraw replaced the button: the grid keeps the keyboard.
+			elements.grid?.focus({ preventScroll: true });
 		});
 		content.append(toggle);
 	} else {
@@ -528,6 +520,24 @@ export function pivotPendingText(status, picked = null) {
 	return { text: `The pivot table could not be built: ${status}`, action: "Try again" };
 }
 
+// showPivotUpdating keeps the pivot on screen while the one replacing it is
+// built: greyed, its headings and cells at rest, and said to be the old one.
+// False when it is not there to keep, for a message instead.
+export function showPivotUpdating() {
+	if (!heldPivot() || (state.pivotStatus && state.pivotStatus !== "building") || !pivotOnScreen() || elements.body.querySelector("td.pivot-pending")) return false;
+	if (elements.head.contains?.(document.activeElement) || elements.body.contains?.(document.activeElement)) elements.grid.focus({ preventScroll: true });
+	showBanner([bannerPart(updatingText), bannerPart(pendingChangesNote())].flat());
+	elements.visibleRows.textContent = "Updating pivot…";
+	hideOffers();
+	return true;
+}
+export const updatingText = "Updating… the numbers below are from before the change";
+
+// Offers made about a pivot drawn before are not this one's.
+function hideOffers() {
+	for (const offer of [elements.pivotStaleButton, elements.pivotLargest, elements.pivotWider, elements.pivotWholeOffer, elements.pivotPeriodOffers]) if (offer) offer.hidden = true;
+}
+
 // renderPivotPending fills the grid while a pivot builds, or after it was
 // cancelled or failed, with a way to build it again.
 export function renderPivotPending(status = state.pivotStatus) {
@@ -568,8 +578,7 @@ export function renderPivotPending(status = state.pivotStatus) {
 	const building = status !== "unbuilt" && (status === "building" || !status);
 	showBanner([bannerPart(status === "unbuilt" ? (picked ? "Pivot: not built yet" : "Pivot: no fields yet") : building ? "Pivot: building…" : "Pivot: not built"), bannerPart(pendingChangesNote())].flat());
 	elements.visibleRows.textContent = building ? "Building pivot…" : "";
-	// Offers made about a pivot drawn before are not this one's.
-	for (const offer of [elements.pivotStaleButton, elements.pivotLargest, elements.pivotWider, elements.pivotWholeOffer, elements.pivotPeriodOffers]) if (offer) offer.hidden = true;
+	hideOffers();
 	elements.pivotButton.classList.add("active");
 }
 
@@ -779,9 +788,21 @@ export function keptAcross(left, { before, now, room }) {
 }
 let pendingScroll = null;
 let drawnSheet = "";
-// The row and column fields of the pivot last drawn, and the order of its rows.
+// What the pivot last drawn is laid out by (layoutOf), and the order of its rows.
 let drawnShape = "";
 let drawnOrder = "";
+// Whether the order was just changed on the grid itself, from a heading or a menu.
+let sortedOnGrid = false;
+
+// layoutOf is what decides which rows and columns a pivot has, as text: its
+// fields, its filters and those of the rows under it, its periods and the rows
+// a rule keeps. The same for two pivots says the second is the first one
+// refreshed, with other values or a higher cell limit.
+export function layoutOf(pivot, rowsKey = "") {
+	const { rows, columns, filters, wholePeriods, latestPeriods, layout, rowRule } = pivot || {};
+	const { shownDirection, ...rule } = keepsRows(rowRule) ? rowRule : {};
+	return JSON.stringify([rows || [], columns || [], filters || [], Boolean(wholePeriods), latestPeriods || 0, layout || "", rule, rowsKey]);
+}
 // pivotOnScreen says the grid shows this worksheet's pivot now, so its scroll is the pivot's.
 const pivotOnScreen = () => drawnSheet === state.activeWorksheetId && Boolean(elements.grid) && Boolean(elements.body?.querySelector?.("td.pivot-value, td.pivot-row-label, td.pivot-pending"));
 
@@ -1112,6 +1133,27 @@ export function renderPivotGrid() {
 		if (showTotalColumn) for (const measure of matrix.measures) otherRow.append(otherCell(measure, other.total[matrix.aggregateKey(measure)], { grand, row: other.total, column: grand }, true));
 		fragment.append(otherRow);
 	}
+	// Rows past the cell limit are said to be missing where they would be: the
+	// grand total under them covers those too.
+	const missing = columnsOnly ? null : rowsLeftOut(state.pivot, state.pivotResult);
+	if (missing) {
+		const moreRow = document.createElement("tr");
+		moreRow.className = "pivot-more-row";
+		const moreNumber = document.createElement("td");
+		moreNumber.className = "row-number";
+		moreNumber.textContent = number.format(++visibleIndex);
+		const moreLabel = document.createElement("td");
+		moreLabel.className = "pivot-row-label";
+		moreLabel.textContent = missing.left ? `${number.format(missing.left)} more ${missing.left === 1 ? "row" : "rows"} not shown` : "More rows not shown";
+		moreLabel.title = "The pivot stopped at its cell limit before these rows. The totals include them.";
+		moreRow.append(moreNumber, moreLabel);
+		for (let column = 2; column < header.children.length; column += 1) {
+			const blank = document.createElement("td");
+			blank.className = "pivot-more-cell";
+			moreRow.append(blank);
+		}
+		fragment.append(moreRow);
+	}
 	if (columnsOnly || !layout.grandTotalRow) return finishPivotGrid(fragment, header, visibleIndex, matrix, comparison, inWindow);
 	const totalRow = document.createElement("tr");
 	totalRow.className = "pivot-total-row";
@@ -1240,11 +1282,13 @@ function comparisonNote(matrix, comparison, offered) {
 }
 
 function finishPivotGrid(fragment, header, bodyRows, matrix, comparison, inWindow = null) {
-	// Rows in a new order are seen from the first one, and other fields from the
-	// top left; otherwise the view stays where it was (see renderPivotSelection).
-	const shape = JSON.stringify([matrix.rowFields, matrix.columnFields]);
+	// Another layout or order opens at the top left, except that rows sorted
+	// from the grid keep the column sorted by in view; a refresh stays where it
+	// was (see renderPivotSelection).
+	const shape = layoutOf(state.pivot, state.pivotResult.rowsKey);
 	const order = rowOrderOf(state.pivot);
-	const moved = !keptScroll || !drawnShape ? "" : shape !== drawnShape ? "reshaped" : order !== drawnOrder ? "reordered" : "";
+	const moved = !keptScroll || !drawnShape ? "" : shape !== drawnShape ? "reshaped" : order !== drawnOrder ? (sortedOnGrid ? "reordered" : "reshaped") : "";
+	sortedOnGrid = false;
 	if (moved) keptScroll = { left: moved === "reshaped" ? 0 : keptScroll.left, top: 0 };
 	drawnShape = shape;
 	drawnOrder = order;

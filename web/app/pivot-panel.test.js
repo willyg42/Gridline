@@ -282,3 +282,22 @@ test("a date ticked over a long span goes in by month, with its exact dates one 
 	// What was to be read out is, so the next test's words are not held back.
 	t.mock.timers.tick(100);
 });
+
+// a11y (round 30): the chip appeared and nothing was said.
+test("adding a pivot filter is said, and so is one already there", (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	setUp({ rows: ["Region"], columns: [], measures: [{ function: "count", column: "" }], filters: [] });
+	const add = () => {
+		elements.pivotFilterColumn.value = "Region";
+		elements.pivotFilterOperator.value = "equals";
+		elements.pivotFilterValue.value = "Central";
+		elements.gridAnnouncer.textContent = "";
+		elements.addPivotFilter.fire("click");
+		t.mock.timers.tick(100);
+		return elements.gridAnnouncer.textContent;
+	};
+	assert.equal(add(), "Filter Region Equals Central added");
+	assert.equal(state.pivotDraft.filters.length, 1);
+	assert.equal(add(), "Filter Region Equals Central is already there");
+	assert.equal(state.pivotDraft.filters.length, 1);
+});
