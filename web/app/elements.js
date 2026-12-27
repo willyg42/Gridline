@@ -438,6 +438,8 @@ export const elements = {
 	pivotValueTimeColumnLabel: document.querySelector("#pivotValueTimeColumnLabel"),
 	pivotValueFormat: document.querySelector("#pivotValueFormat"),
 	pivotValueShowAs: document.querySelector("#pivotValueShowAs"),
+	pivotValueSameDays: document.querySelector("#pivotValueSameDays"),
+	pivotValueSameDaysLabel: document.querySelector("#pivotValueSameDaysLabel"),
 	pivotValueShowAsNote: document.querySelector("#pivotValueShowAsNote"),
 	pivotValueWhenColumn: document.querySelector("#pivotValueWhenColumn"),
 	pivotValueWhenFields: document.querySelector("#pivotValueWhenFields"),

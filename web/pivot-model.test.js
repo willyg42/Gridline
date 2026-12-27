@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { aggregateKey, buildPivotMatrix, buildTimeSeries, timeItem } = require("./pivot-model.js");
+const { aggregateKey, buildPivotMatrix, buildTimeSeries, periodText, sortRowNodes, timeItem } = require("./pivot-model.js");
 
 test("builds a row hierarchy and bounded pivot matrix with totals", () => {
 	const measures = [{ function: "count", column: "" }, { function: "sum", column: "sales" }];
@@ -561,6 +561,26 @@ test("a pivot cut short tells cells not read from cells with no rows", () => {
 	assert.equal(matrix.unread(row("C"), column("Jan")), true, "a row after the cut was not read");
 	const whole = buildPivotMatrix({ ...result, leaf: { ...result.leaf, truncated: false } }, { rows: ["store"], columns: ["month"], measures: [measure] });
 	assert.equal(whole.unread(row("C"), column("Jan")), false, "a pivot read in full has only empty cells");
+});
+
+// marketing (round 27): weekdays down the rows read Friday, Monday, Saturday.
+test("days of the week and months of the year are named, in calendar order", () => {
+	const measure = { function: "count", column: "" };
+	const key = aggregateKey(measure);
+	const result = {
+		leaf: { rows: ["01", "02", "10"].map((month) => ({ "d@monthofyear": month, "d@year": "2026-01-01", [key]: 1 })) },
+		rowTotals: { rows: [] }, columnTotals: { rows: [] }, grandTotal: { rows: [{ [key]: 3 }] },
+	};
+	const matrix = buildPivotMatrix(result, { rows: ["d@monthofyear"], columns: ["d@year"], measures: [measure] });
+	assert.deepEqual(matrix.rows.map((node) => node.label), ["January", "February", "October"]);
+	assert.deepEqual(sortRowNodes(matrix.rows, "desc").map((node) => node.label), ["October", "February", "January"], "Z to A is the calendar backwards");
+	assert.equal(periodText("7", "d@weekday"), "Sunday");
+	assert.equal(periodText("8", "d@weekday"), null);
+	const days = buildPivotMatrix({ leaf: { rows: [{ "d@weekday": "1", [key]: 1 }, { "d@weekday": "2", [key]: 2 }] } }, { rows: ["d@weekday"], columns: [], measures: [measure] });
+	const series = buildTimeSeries(days);
+	assert.equal(series.axis, null, "Tuesday has no Tuesday of last year");
+	assert.ok(series.problem);
+	assert.equal(timeItem("d@weekday", "1"), null);
 });
 
 // scale (round 27): Southwest and West were left out of a pivot at its cell

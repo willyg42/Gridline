@@ -4,6 +4,7 @@
 // the SVG and the cards that use them live in chart-render.js and charts.js.
 // (The shaping of pivot data into series is in web/chart-model.js.)
 
+import { isPeriodField } from "./field-keys.js";
 import { decimalsOf, formatWithCode, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { formatNumericValue } from "./format.js";
 
@@ -117,7 +118,7 @@ export function chartLabelText(value, measure, seriesValues = []) {
 export function chartSummary(data) {
 	const categories = data?.categories || [];
 	const name = (index) => String(categories[index]?.label ?? "").replace(/\*$/, " (partial)");
-	const overTime = categories.length > 1 && categories.every((category) => String(category.path?.at?.(-1)?.dimension || "").includes("@"));
+	const overTime = categories.length > 1 && categories.every((category) => isPeriodField(category.path?.at?.(-1)?.dimension));
 	const all = data?.series || [];
 	let leftOut = false;
 	const parts = all.slice(0, 3).map((series) => {

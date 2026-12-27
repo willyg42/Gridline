@@ -1,5 +1,6 @@
 // Naming and ordering rules for worksheets. Pure functions.
-import { isFiscalBucket, splitDimension } from "./field-keys.js";
+import { isCalendarBucket, isFiscalBucket, splitDimension } from "./field-keys.js";
+import { periodText } from "./globals.js";
 
 // nextWorksheetNumber is one more than the highest "Worksheet N" in use, so a
 // new sheet never collides with an existing default name. Renamed sheets do not
@@ -36,6 +37,7 @@ export function drillDetailFilters(path) {
 	return path.flatMap(({ dimension, value }) => {
 		const { column, bucket } = splitDimension(dimension);
 		if (isBlank(value)) return [{ column, operator: "is_blank", value: "" }];
+		if (isCalendarBucket(bucket)) return [{ column, operator: bucket === "weekday" ? "on_weekday" : "in_month", value: periodText(value, dimension) ?? String(value) }];
 		if (bucket) {
 			const range = bucketRange(String(value), bucket);
 			if (range) return [{ column, operator: "between", value: range[0], valueTo: range[1] }];

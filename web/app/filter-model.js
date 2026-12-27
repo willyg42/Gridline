@@ -11,7 +11,7 @@ export const filterOperators = {
 	number: [["equals", "Equals"], ["not_equals", "Does not equal"], ["greater_than", "Greater than"], ["greater_than_or_equal", "Greater than or equal"], ["less_than", "Less than"], ["less_than_or_equal", "Less than or equal"], ["between", "Between"], ["not_between", "Not between"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
 	currency: [["equals", "Equals"], ["not_equals", "Does not equal"], ["greater_than", "Greater than"], ["greater_than_or_equal", "Greater than or equal"], ["less_than", "Less than"], ["less_than_or_equal", "Less than or equal"], ["between", "Between"], ["not_between", "Not between"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
 	percent: [["equals", "Equals"], ["not_equals", "Does not equal"], ["greater_than", "Greater than"], ["greater_than_or_equal", "Greater than or equal"], ["less_than", "Less than"], ["less_than_or_equal", "Less than or equal"], ["between", "Between"], ["not_between", "Not between"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
-	date: [["equals", "On"], ["not_equals", "Not on"], ["after", "After"], ["on_or_after", "On or after"], ["before", "Before"], ["on_or_before", "On or before"], ["between", "Between"], ["not_between", "Not between"], ["today", "Today"], ["yesterday", "Yesterday"], ["this_week", "This week"], ["last_week", "Last week"], ["this_month", "This month"], ["last_month", "Last month"], ["this_quarter", "This quarter"], ["last_quarter", "Last quarter"], ["this_year", "This year"], ["last_year", "Last year"], ["year_to_date", "Year to date"], ["last_n_days", "Last N days"], ["last_n_weeks", "Last N weeks"], ["last_n_months", "Last N months"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
+	date: [["equals", "On"], ["not_equals", "Not on"], ["after", "After"], ["on_or_after", "On or after"], ["before", "Before"], ["on_or_before", "On or before"], ["between", "Between"], ["not_between", "Not between"], ["today", "Today"], ["yesterday", "Yesterday"], ["this_week", "This week"], ["last_week", "Last week"], ["this_month", "This month"], ["last_month", "Last month"], ["this_quarter", "This quarter"], ["last_quarter", "Last quarter"], ["this_year", "This year"], ["last_year", "Last year"], ["year_to_date", "Year to date"], ["last_n_days", "Last N days"], ["last_n_weeks", "Last N weeks"], ["last_n_months", "Last N months"], ["on_weekday", "Day of week is"], ["in_month", "Month of year is"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
 };
 
 const numericTypes = ["number", "currency", "percent"];
@@ -92,7 +92,7 @@ export function rollingProblem(operator, value) {
 // for an exact match or a pick of values, not for a comparison or a range,
 // whose bound is typed. A list of a number column's values costs a query and
 // rarely holds the bound wanted.
-const comparisons = new Set(["greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal", "between", "not_between", "after", "on_or_after", "before", "on_or_before"]);
+const comparisons = new Set(["greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal", "between", "not_between", "after", "on_or_after", "before", "on_or_before", "on_weekday", "in_month"]);
 export const suggestsValues = (operator) => !comparisons.has(operator) && !isRollingDate(operator);
 
 export function filterNeedsValue(operator) {
@@ -128,6 +128,7 @@ export function groupLogic(filters, group) {
 // then read with parseFilterNumber.
 export function inputTypeFor(columnType, operator) {
 	const list = operator === "in_list";
+	if (operator === "on_weekday" || operator === "in_month") return "text";
 	if (isRollingDate(operator)) return "number";
 	return columnType === "date" && !list ? "date" : "text";
 }
@@ -172,7 +173,8 @@ function chipNumberText(value, columnType) {
 
 export function valueLabelFor(operator) {
 	const unit = rollingDateUnits[operator]?.unit;
-	return unit ? `${unit[0].toUpperCase()}${unit.slice(1)}s` : "Value";
+	if (unit) return `${unit[0].toUpperCase()}${unit.slice(1)}s`;
+	return { on_weekday: "Day", in_month: "Month" }[operator] || "Value";
 }
 
 // relativeDatesNote says which dates a relative condition covers today, before
@@ -185,6 +187,8 @@ export function relativeDatesNote(operator, value, today = new Date()) {
 
 export function filterHint(columnType, operator) {
 	if (columnType === "percent") return "Type a percentage such as 20.5 or 20.5%.";
+	if (operator === "on_weekday") return "Type a day, such as Monday or Mon.";
+	if (operator === "in_month") return "Type a month, such as January or Jan.";
 	if (operator === "last_n_days") return "Days up to today, counting today. Worked out again each time it runs.";
 	if (isRollingDate(operator)) return `Whole ${rollingDateUnits[operator].unit}s before this one, as Last ${rollingDateUnits[operator].unit} is; this ${rollingDateUnits[operator].unit} is not counted. Worked out again each time it runs.`;
 	return operator === "in_list" ? "Separate up to 50 values with commas." : "Filters run against the full dataset in Snowflake.";

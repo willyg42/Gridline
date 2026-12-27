@@ -92,6 +92,7 @@ test("a group matches any condition only if its first condition says so", () => 
 test("numbers and percentages use number inputs, dates use date inputs, everything else text", () => {
 	for (const type of ["number", "currency", "percent"]) assert.equal(inputTypeFor(type, "equals"), "text", `${type}: typed as text so 30% and 1,250 work`);
 	assert.equal(inputTypeFor("date", "after"), "date");
+	assert.equal(inputTypeFor("date", "on_weekday"), "text", "a day is typed by name");
 	assert.equal(inputTypeFor("text", "contains"), "text");
 	assert.equal(inputTypeFor("status", "equals"), "text");
 });

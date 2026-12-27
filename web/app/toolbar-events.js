@@ -37,6 +37,7 @@ import { registerFillByExample } from "./fill-by-example.js";
 import { registerPrint } from "./print.js";
 import { registerProtection } from "./protection.js";
 import { registerCellNotes } from "./cell-notes.js";
+import { goToPivotReference, pivotReference, pivotShown } from "./pivot-selection.js";
 import { registerPasteSpecial } from "./paste-special.js";
 import { registerValidation } from "./validation.js";
 import { registerGoToSpecial } from "./go-to-special.js";
@@ -64,7 +65,7 @@ export async function onReferenceKeydown(event) {
 		}
 	}
 	if (event.key === "Escape") {
-		elements.reference.value = currentSelectionReference();
+		elements.reference.value = pivotReference() ?? currentSelectionReference();
 		elements.grid.focus({ preventScroll: true });
 	}
 }
@@ -74,7 +75,8 @@ export async function onGoToSubmit(event) {
 	elements.goToHint.classList.remove("error");
 	elements.goToInput.ariaInvalid = "false";
 	try {
-		await goToReference(elements.goToInput.value);
+		if (pivotShown()) goToPivotReference(elements.goToInput.value);
+		else await goToReference(elements.goToInput.value);
 		elements.goToDialog.close();
 	} catch (error) {
 		elements.goToHint.textContent = error.message;

@@ -70,3 +70,52 @@ func TestFiscalBucketsNameTheYearByTheCalendarYearItEndsIn(t *testing.T) {
 		t.Fatalf("column = %+v", bucketed)
 	}
 }
+
+func TestCalendarBucketsGroupAcrossWeeksAndYearsInCalendarOrder(t *testing.T) {
+	for _, test := range []struct{ date, bucket, value, name string }{
+		{"2026-10-26", "weekday", "1", "Monday"},
+		{"2026-10-25", "weekday", "7", "Sunday"},
+		{"2025-01-31 09:00:00", "monthofyear", "01", "January"},
+		{"2026-10-26", "monthofyear", "10", "October"},
+	} {
+		value, ok := BucketDateText(test.date, test.bucket)
+		name, named := CalendarName(value, test.bucket)
+		if !ok || !named || value != test.value || name != test.name {
+			t.Errorf("%s by %s = %q %q, want %q %q", test.date, test.bucket, value, name, test.value, test.name)
+		}
+	}
+	if place, ok := CalendarNumber(" sun ", "weekday"); !ok || place != 7 {
+		t.Errorf("Sun is %d", place)
+	}
+	for _, bad := range []string{"", "8", "Noday", "January"} {
+		if _, ok := CalendarNumber(bad, "weekday"); ok {
+			t.Errorf("%q is no day", bad)
+		}
+	}
+	column := BucketedColumn(Column{Label: "Business date", Type: "date", Format: "date"}, "business_date@weekday", "weekday")
+	if column.Type != "text" || column.Label != "Business date (day of week)" {
+		t.Errorf("column = %+v", column)
+	}
+	// They are no periods: no partial marks, no latest one.
+	if IsPeriodField("business_date@weekday") || IsPeriodField("business_date") || !IsPeriodField("business_date@month") || !IsPeriodField("business_date@fq4") {
+		t.Error("periods are the buckets that follow one another")
+	}
+	spans := []DateSpan{{Column: "business_date", First: "2025-10-28", Last: "2026-10-27"}}
+	if spans := PivotSpans(PivotSpec{Rows: []string{"business_date@monthofyear"}}); len(spans) != 0 {
+		t.Errorf("no span is read for partial marks: %v", spans)
+	}
+	if whole := WholePeriodsOf([]string{"business_date@weekday"}, spans); whole.None || len(whole.Kept) != 0 {
+		t.Errorf("whole periods = %+v", whole)
+	}
+	if err := ValidateFilter(Column{Key: "d", Type: "date"}, Filter{Column: "d", Operator: "on_weekday", Value: "Monday"}); err != nil {
+		t.Error(err)
+	}
+	for _, bad := range []Filter{{Operator: "on_weekday", Value: "October"}, {Operator: "in_month", Value: "13"}} {
+		if err := ValidateFilter(Column{Key: "d", Type: "date"}, bad); err == nil {
+			t.Errorf("%+v is refused", bad)
+		}
+	}
+	if err := ValidateFilter(Column{Key: "t", Type: "text"}, Filter{Operator: "on_weekday", Value: "Monday"}); err == nil {
+		t.Error("only a date falls on a weekday")
+	}
+}

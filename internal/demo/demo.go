@@ -353,6 +353,12 @@ func matchesDemoFilter(value any, filter model.Filter) bool {
 		return value != nil && strings.TrimSpace(fmt.Sprint(value)) != ""
 	}
 	left := fmt.Sprint(value)
+	if bucket := model.CalendarFilterBucket(filter.Operator); bucket != "" {
+		part, ok := model.BucketDateText(left, bucket)
+		wanted, known := model.CalendarNumber(filter.Value, bucket)
+		number, err := strconv.Atoi(part)
+		return ok && known && err == nil && number == wanted
+	}
 	switch filter.Operator {
 	case "contains":
 		return strings.Contains(strings.ToLower(left), strings.ToLower(filter.Value))

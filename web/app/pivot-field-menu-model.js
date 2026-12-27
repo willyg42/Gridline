@@ -1,6 +1,6 @@
 // What the menu on a pivot field offers. Everything dragging can do in the
 // pivot panel has an entry here, so it can be done from the keyboard. Pure.
-import { splitDimension } from "./field-keys.js";
+import { isCalendarBucket, splitDimension } from "./field-keys.js";
 import { fieldUsage, maximumPivotFilters, maximumPivotMeasures, placeField } from "./pivot-draft.js";
 
 const entry = (id, label, reason = "") => (reason ? { id, label, disabled: true, reason } : { id, label });
@@ -24,11 +24,21 @@ export function pivotFieldMenu(draft, place, key, index = 0, { dateField = false
 		const used = fieldUsage(draft, column);
 		return entry(`${id}@month`, `Add to ${name} by month`, used === id ? `Already in ${name}` : placeField(draft, id, `${column}@month`)?.refused || "");
 	};
+	// Months of the year (or days of the week) placed alone go with the years
+	// beside them: January to December, a line for each year.
+	const byYear = (id, name) => {
+		if (place !== "list" || !dateField) return null;
+		const placed = [...draft.rows, ...draft.columns].map(splitDimension).filter((field) => field.column === column);
+		if (placed.length !== 1 || !isCalendarBucket(placed[0].bucket) || fieldUsage(draft, column) === id) return null;
+		return entry(`${id}@year`, `Add to ${name} by year`, placeField(draft, id, `${column}@year`)?.refused || "");
+	};
 	return [
 		axis("rows", "Rows"),
 		axis("columns", "Columns"),
 		byMonth("columns", "Columns"),
 		byMonth("rows", "Rows"),
+		byYear("columns", "Columns"),
+		byYear("rows", "Rows"),
 		entry("values", `${verb} to Values`, draft.measures.length >= maximumPivotMeasures ? `A pivot takes at most ${maximumPivotMeasures} values` : ""),
 		entry("filters", "Add to Filters…", (draft.filters || []).length >= maximumPivotFilters ? `A pivot takes at most ${maximumPivotFilters} filters` : ""),
 		...(place === "list" ? [] : [...moveEntries(index, draft[place].length), entry("remove", "Remove")]),

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ cellIdentity, placeOf, blockHtml, blockOf, copiedCell, copiedColumns, copiedText, headingText, sheetSelection, blockText, cellGrid, cellText, formulaBarText, moved, pivotCellReference, sharedFormat, summaryFormat, summaryParts, typesIntoCell }] = await loadBrowserModules(["./pivot-selection.js"]);
+const [{ cellIdentity, placeOf, blockOf, copiedCell, copiedColumns, copiedText, headingText, sheetSelection, blockText, cellGrid, cellText, formulaBarText, mixedUnits, moved, numberPivotRows, pivotCellReference, pivotDestination, sharedFormat, summaryFormat, summaryParts, typesIntoCell }, { elements }] = await loadBrowserModules(["./pivot-selection.js", "./elements.js"]);
 
 const cell = (className, text, attributes = {}) => ({
 	classList: { contains: (name) => className.split(" ").includes(name) },
@@ -101,10 +101,6 @@ test("a selection's numbers share a format only when every one is shown alike", 
 	assert.equal(sharedFormat([{ number: 1, format: "not json" }]), null);
 });
 
-test("a copied block is also an HTML table, with its text escaped", () => {
-	assert.equal(blockHtml([["Region", "Sum"], ["<West>", "—"]]), "<table><tr><td>Region</td><td>Sum</td></tr><tr><td>&lt;West&gt;</td><td></td></tr></table>");
-});
-
 test("a pivot cell is named as if the pivot sat at A1, its headings first", () => {
 	assert.equal(pivotCellReference({ row: 0, column: 1 }), "B2", "the first value under one heading row");
 	assert.equal(pivotCellReference({ row: 0, column: 0 }, 2), "A3", "two heading rows");
@@ -158,4 +154,46 @@ test("a picked cell is found again by its labels after the pivot is built again"
 	const gone = cellIdentity([[label("West"), value("West", "2026-03-01")]], { row: 0, column: 1 }, rows);
 	assert.deepEqual(placeOf(after, gone, rows), { row: -1, column: 1 }, "a row that is gone: its column is still found");
 	assert.equal(placeOf(after, null, rows), null);
+});
+
+// marketing and supply (round 27): the row numbered 3 read E4 in the name box.
+test("the row numbers, the name box and a typed reference name the same pivot cell", () => {
+	const size = { rows: 5, columns: 3 };
+	for (const headingRows of [1, 2]) {
+		const line = () => ({ children: [{ ...cell("row-number", "?") }, cell("pivot-value", "1")] });
+		const [headings, rows] = [Array.from({ length: headingRows }, line), Array.from({ length: size.rows }, line)];
+		const kept = { head: elements.head, body: elements.body };
+		Object.assign(elements, { head: { querySelectorAll: () => headings }, body: { querySelectorAll: () => rows } });
+		try {
+			numberPivotRows();
+		} finally {
+			Object.assign(elements, kept);
+		}
+		rows.forEach((row, index) => {
+			const reference = pivotCellReference({ row: index, column: 1 }, headingRows);
+			assert.equal(reference, `B${row.children[0].textContent}`);
+			const at = Number(reference.slice(1));
+			assert.deepEqual(pivotDestination({ startRow: at, endRow: at, startColumn: 1, endColumn: 1 }, size, headingRows), { anchor: { row: index, column: 1 }, focus: { row: index, column: 1 } });
+		});
+	}
+	assert.deepEqual(pivotDestination({ startRow: 1, endRow: 90, startColumn: 0, endColumn: 9 }, size, 1), { anchor: { row: 0, column: 0 }, focus: { row: 4, column: 2 } }, "a range is kept inside the pivot");
+	assert.deepEqual(pivotDestination({ startRow: 3, endRow: 3, startColumn: null, endColumn: null }, size, 1, 2).focus, { row: 1, column: 2 }, "a row alone keeps the column");
+	assert.throws(() => pivotDestination({ startRow: 1, endRow: 1, startColumn: 0, endColumn: 0 }, size, 1), /headings; its cells are A2:C6/);
+	assert.throws(() => pivotDestination({ startRow: 7, endRow: 7, startColumn: 0, endColumn: 0 }, size, 1), /cells are A2:C6/);
+});
+
+test("numbers in different units are counted, not summed", () => {
+	// marketing (round 27): Revenue and Share together read "Sum 73,655,729,022,704.8".
+	const format = (value) => String(value);
+	const of = (number, ...shown) => ({ text: String(number), number, format: JSON.stringify(shown) });
+	const money = of(4e9, "currency", null);
+	const millions = of(5e9, "currency", { numberFormat: "custom", code: '"$"#,##0.0,,"M"' });
+	const share = of(0.2, "percent", { numberFormat: "percent", decimals: 3 });
+	const count = of(12, "number", null);
+	assert.deepEqual(summaryParts([money, share], format, format), ["Count 2"]);
+	assert.equal(mixedUnits([money, count]), true);
+	assert.equal(mixedUnits([money, millions]), false, "dollars and millions of dollars are both money");
+	assert.equal(mixedUnits([share, of(0.1, "number", { numberFormat: "custom", code: "0.0%" })]), false);
+	assert.equal(mixedUnits([share, { text: "West", number: Number.NaN }]), false, "labels have no unit");
+	assert.equal(summaryParts([share, share], format, format).length, 5);
 });

@@ -3,6 +3,7 @@ package server
 import (
 	"archive/zip"
 	"bufio"
+	"bytes"
 	"encoding/csv"
 	"encoding/json"
 	"encoding/xml"
@@ -367,6 +368,10 @@ type xlsxSink struct {
 	// chart, when set, is drawn beside the data from chartRows.
 	chart     *model.ExportChart
 	chartRows xlsxChartRows
+	// widths are the columns' widths, measured from the headings and the
+	// first rows, which wait in held until the widths are written.
+	widths *columnWidths
+	held   *bytes.Buffer
 }
 
 // setChart asks the sheet to draw a chart from its rows.
@@ -444,7 +449,8 @@ func startXLSXSheet(archive *zip.Writer, number int, columns []model.ExportColum
 	if err != nil {
 		return nil, err
 	}
-	sink := &xlsxSink{zip: archive, number: number, headerRows: 1, sheet: sheet, out: bufio.NewWriterSize(sheet, 64*1024), columns: columns, styles: styles, columnStyles: make([]int, len(columns))}
+	sink := &xlsxSink{zip: archive, number: number, headerRows: 1, sheet: sheet, held: &bytes.Buffer{}, columns: columns, styles: styles, columnStyles: make([]int, len(columns))}
+	sink.out = bufio.NewWriterSize(sink.held, 64*1024)
 	for index, column := range columns {
 		sink.columnStyles[index] = styles.forColumn(column)
 	}
@@ -453,17 +459,31 @@ func startXLSXSheet(archive *zip.Writer, number int, columns []model.ExportColum
 		above = above || column.Above != ""
 	}
 	if !above {
-		sink.out.WriteString(xlsxHeader + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData><row>`)
-		for _, column := range columns {
-			sink.text(column.Shown(), true)
+		if _, err := io.WriteString(sheet, xlsxHeader+`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`); err != nil {
+			return nil, err
 		}
+		sink.out.WriteString("<sheetData><row>")
+		headings := make([]string, len(columns))
+		for index, column := range columns {
+			headings[index] = column.Shown()
+			sink.text(headings[index], true)
+		}
+		sink.widths = newColumnWidths(columns, headings)
 		sink.out.WriteString("</row>")
 		return sink, nil
 	}
 	// Two header rows, as a pivot is laid out: each heading above (a month)
 	// merged across its values, then the values' own names under it.
 	sink.headerRows = 2
-	sink.out.WriteString(xlsxHeader + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData><row>`)
+	if _, err := io.WriteString(sheet, xlsxHeader+`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`); err != nil {
+		return nil, err
+	}
+	sink.out.WriteString("<sheetData><row>")
+	headings := make([]string, len(columns))
+	for index, column := range columns {
+		headings[index] = strings.TrimPrefix(column.Header, column.Above+" · ")
+	}
+	sink.widths = newColumnWidths(columns, headings)
 	for index := 0; index < len(columns); {
 		end := index
 		for end+1 < len(columns) && columns[index].Above != "" && columns[end+1].Above == columns[index].Above {
@@ -473,14 +493,18 @@ func startXLSXSheet(archive *zip.Writer, number int, columns []model.ExportColum
 		for blank := index + 1; blank <= end; blank++ {
 			sink.out.WriteString(`<c s="1"/>`)
 		}
+		// A heading above is spread over the columns it is merged across.
+		for over := index; over <= end; over++ {
+			sink.widths.see(over, charactersWide(columns[index].Above)*11/10/(end-index+1)+1)
+		}
 		if end > index {
 			sink.merges = append(sink.merges, fmt.Sprintf("%s1:%s1", xlsxColumnName(index), xlsxColumnName(end)))
 		}
 		index = end + 1
 	}
 	sink.out.WriteString("</row><row>")
-	for _, column := range columns {
-		sink.text(strings.TrimPrefix(column.Header, column.Above+" · "), true)
+	for _, heading := range headings {
+		sink.text(heading, true)
 	}
 	sink.out.WriteString("</row>")
 	return sink, nil
@@ -497,6 +521,9 @@ func xlsxColumnName(index int) string {
 
 // endSheet closes a data sheet's rows.
 func (sink *xlsxSink) endSheet() error {
+	if err := sink.writeHeld(); err != nil {
+		return err
+	}
 	sink.out.WriteString("</sheetData>")
 	if len(sink.merges) > 0 {
 		sink.out.WriteString(fmt.Sprintf(`<mergeCells count="%d">`, len(sink.merges)))
@@ -542,6 +569,9 @@ func (sink *xlsxSink) text(value string, header bool) {
 func (sink *xlsxSink) WriteRow(row []any) error {
 	sink.rows++
 	sink.collectChart(row)
+	if sink.held != nil {
+		sink.widths.measure(row)
+	}
 	sink.out.WriteString("<row>")
 	for index, value := range row {
 		// A total (of a laid-out pivot) is the same value in bold.
@@ -582,6 +612,9 @@ func (sink *xlsxSink) WriteRow(row []any) error {
 		}
 	}
 	_, err := sink.out.WriteString("</row>")
+	if err == nil && (sink.rows >= widthSampleRows || (sink.held != nil && sink.held.Len() >= widthSampleBytes)) {
+		err = sink.writeHeld()
+	}
 	return err
 }
 
@@ -618,7 +651,7 @@ func (sink *xlsxSink) writeEditsSheet() error {
 		return err
 	}
 	out := bufio.NewWriter(entry)
-	out.WriteString(xlsxHeader + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData><row>`)
+	out.WriteString(xlsxHeader + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="24" customWidth="1"/><col min="2" max="2" width="12" customWidth="1"/><col min="3" max="3" width="24" customWidth="1"/><col min="4" max="4" width="12" customWidth="1"/><col min="5" max="5" width="50" customWidth="1"/></cols><sheetData><row>`)
 	cell := func(value string, style string) {
 		out.WriteString(`<c t="inlineStr"` + style + `><is><t xml:space="preserve">` + xmlText(value) + `</t></is></c>`)
 	}

@@ -1,0 +1,47 @@
+package server
+
+import "github.com/willyg42/gridline/internal/model"
+
+// calendarNamed is a pivot written one line per cell with its days of the week
+// and months of the year by name (Monday), as a laid-out pivot has them.
+type calendarNamed struct {
+	model.ExportStream
+	// fields are the calendar fields among the leading label columns.
+	fields map[int]string
+}
+
+// withCalendarNames names the calendar labels of a stream whose first columns
+// are the given fields' labels.
+func withCalendarNames(stream model.ExportStream, fields []string) model.ExportStream {
+	named := map[int]string{}
+	for index, field := range fields {
+		if _, bucket := model.SplitDimension(field); model.IsCalendarBucket(bucket) {
+			named[index] = field
+		}
+	}
+	if len(named) == 0 {
+		return stream
+	}
+	return calendarNamed{ExportStream: stream, fields: named}
+}
+
+func (stream calendarNamed) Next() ([]any, bool, error) {
+	row, ok, err := stream.ExportStream.Next()
+	if !ok || err != nil {
+		return row, ok, err
+	}
+	for index, field := range stream.fields {
+		if index < len(row) && row[index] != nil {
+			row[index] = periodLabel(row[index], field)
+		}
+	}
+	return row, true, nil
+}
+
+// OtherGroups passes on the count of rows a Top N left out, when it is known.
+func (stream calendarNamed) OtherGroups() (int64, bool) {
+	if counter, ok := stream.ExportStream.(model.OtherCounter); ok {
+		return counter.OtherGroups()
+	}
+	return 0, false
+}

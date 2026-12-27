@@ -14,6 +14,7 @@ import {
 } from "./grid-selection.js";
 import { spanSelection } from "./selection.js";
 import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste, selectionClipboardPayload, selectionTSV, selectionTSVWithHeaders } from "./clipboard-actions.js";
+import { blockHtml } from "./clipboard-html.js";
 import { countTableRows, fillViewport, findDataEdge, globalRowNumber, loadRollingPage, setLoading, updateVisiblePageFromViewport } from "./page-loading.js";
 import { currentResultSize, loadMatchingCount, matchingFiltered, whenAgreedToCount } from "./row-count.js";
 import { renderVirtualRows } from "./grid-render.js";
@@ -486,11 +487,20 @@ function moveSelectionBy(movement, extend) {
 	}
 }
 
+// writeRange adds the copied cells beside the plain text: as a table whose
+// numbers carry the formats they are shown in, for other programs, and as
+// Gridline's own range, for a paste here. It returns the latter's text.
+function writeRange(event, range) {
+	event.clipboardData.setData("text/html", blockHtml(range.matrix));
+	const payload = JSON.stringify(range);
+	event.clipboardData.setData(gridRangeClipboardType, payload);
+	return payload;
+}
+
 function writeSelectionToClipboard(event) {
 	const { text, cells } = selectionTSV();
 	event.clipboardData.setData("text/plain", text);
-	const payload = JSON.stringify(selectionClipboardPayload());
-	event.clipboardData.setData(gridRangeClipboardType, payload);
+	const payload = writeRange(event, selectionClipboardPayload());
 	rememberCopy(text, payload);
 	return cells;
 }
@@ -511,8 +521,7 @@ export function onGridCopyWithHeaders(event) {
 	if (refuseSeparateCells("Copy")) return;
 	const { text, cells } = selectionTSVWithHeaders();
 	event.clipboardData.setData("text/plain", text);
-	const payload = JSON.stringify(selectionClipboardPayload({ withHeaders: true }));
-	event.clipboardData.setData(gridRangeClipboardType, payload);
+	const payload = writeRange(event, selectionClipboardPayload({ withHeaders: true }));
 	rememberCopy(text, payload);
 	showToast(`${cellsText(cells)} copied with headers`);
 }

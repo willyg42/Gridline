@@ -17,7 +17,7 @@ import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
 import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotBannerText, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
-import { renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
+import { numberPivotRows, renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
 import { isPivotNoteKey, noteMeta, noteOverdue, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
 import { fillSparkline, fillSparklineNote } from "./sparkline.js";
 import { drawnPartialText, drawnPartials, partialSteps, latestPeriodOffers, tableSpans } from "./partial-periods.js";
@@ -328,7 +328,9 @@ function fillTime(cell, measure, key, type, context) {
 	const format = measureFormat(measure, type);
 	const choice = varianceChoice(measure);
 	if (choice.variance) {
-		fillVariance(cell, measure, key, result.value, { base: result.base, partial: context.partial }, type, format, choice);
+		fillVariance(cell, measure, key, result.value, { base: result.base, partial: context.partial && !result.sameDays }, type, format, choice);
+		// Like for like, though its period is partial.
+		if (result.sameDays) cell.title = cell.title ? `${cell.title}\n${result.sameDays}` : result.sameDays;
 		return;
 	}
 	// An average over periods is rarely whole: on Automatic it keeps two decimals
@@ -521,7 +523,8 @@ export function renderPivotPending(status = state.pivotStatus) {
 	elements.pivotBannerText.textContent = status === "unbuilt" ? "Pivot: no fields yet" : building ? "Pivot: building…" : "Pivot: not built";
 	elements.pivotBannerText.textContent += pendingChangesNote();
 	elements.visibleRows.textContent = building ? "Building pivot…" : "";
-	if (elements.pivotStaleButton) elements.pivotStaleButton.hidden = true;
+	// Offers made about a pivot drawn before are not this one's.
+	for (const offer of [elements.pivotStaleButton, elements.pivotLargest, elements.pivotWholeOffer]) if (offer) offer.hidden = true;
 	elements.pivotButton.classList.add("active");
 }
 
@@ -912,7 +915,7 @@ export function renderPivotGrid() {
 				const cell = document.createElement("td");
 				cell.className = partialColumns.get(column.key)?.length ? "pivot-value pivot-partial" : "pivot-value";
 				let timeResult;
-				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { rank: () => matrix.shownValue(measure, node.key, column.key), source, previous, partial: Boolean(partialColumns.get(column.key)?.length) || rowPartial, previousPartial: columnIndex > 0 && Boolean(partialColumns.get(valueColumns[columnIndex - 1]?.key)?.length), previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, column, key)) : undefined });
+				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { rank: () => matrix.shownValue(measure, node.key, column.key), source, previous, partial: Boolean(partialColumns.get(column.key)?.length) || rowPartial, previousPartial: columnIndex > 0 && Boolean(partialColumns.get(valueColumns[columnIndex - 1]?.key)?.length), previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, column, key, measure.sameDays)) : undefined });
 				// Past the cell limit a cell was not read: it looks unlike an empty one.
 				if (showValues && node.leaf && !source && matrix.unread?.(node.key, column.key)) markUnread(cell);
 				// Colour rules cover the body, not subtotals or totals, as in other spreadsheets.
@@ -939,7 +942,7 @@ export function renderPivotGrid() {
 				const cell = document.createElement("td");
 				cell.className = `pivot-value pivot-total-cell${rowsOnly ? " pivot-only-value" : ""}`;
 				let timeResult;
-				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { rank: () => matrix.shownRowTotal(measure, node.key), partial: rowPartial || anyPartialColumn, source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: timeSeries && node.leaf && (rowsOnly || timeSeries.axis === "rows") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, rowsOnly ? matrix.columns[0] : timeSeries.rowTotalColumn, key)) : undefined });
+				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { rank: () => matrix.shownRowTotal(measure, node.key), partial: rowPartial || anyPartialColumn, source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: timeSeries && node.leaf && (rowsOnly || timeSeries.axis === "rows") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, rowsOnly ? matrix.columns[0] : timeSeries.rowTotalColumn, key, measure.sameDays)) : undefined });
 				// With no column field these are the pivot's values themselves.
 				if (showValues && node.leaf && rowsOnly) cell.dataset.ruleColumn = pivotRuleKey(key, measure);
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
@@ -1029,7 +1032,7 @@ export function renderPivotGrid() {
 			const cell = document.createElement("td");
 			cell.className = "pivot-value";
 			// Along periods in the columns, the grand total row runs and averages its own totals.
-			fillValue(cell, measure, key, columnTotal?.[key], { grand, row: grand, column: columnTotal }, typeOf(key), { partial: Boolean(partialColumns.get(column.key)?.length) || anyPartialRow, source: columnTotal, previous: previousTotal, time: timeSeries?.axis === "columns" ? () => timeSeries.compute(measure.showAs, null, column, key) : undefined });
+			fillValue(cell, measure, key, columnTotal?.[key], { grand, row: grand, column: columnTotal }, typeOf(key), { partial: Boolean(partialColumns.get(column.key)?.length) || anyPartialRow, source: columnTotal, previous: previousTotal, time: timeSeries?.axis === "columns" ? () => timeSeries.compute(measure.showAs, null, column, key, measure.sameDays) : undefined });
 			cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
 			cell.pivotPath = column.path;
 			cell.valueKey = pivotRuleKey(key, measure);
@@ -1110,6 +1113,7 @@ function markPivotNotes() {
 
 function finishPivotGrid(fragment, header, bodyRows, matrix) {
 	elements.body.replaceChildren(fragment);
+	numberPivotRows();
 	if (keptScroll && elements.grid) {
 		elements.grid.scrollLeft = keptScroll.left;
 		elements.grid.scrollTop = keptScroll.top;

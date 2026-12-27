@@ -50,23 +50,31 @@ func (app application) openExportStream(ctx context.Context, provider any, ticke
 	if ticket.Pivot == nil {
 		return app.openTicketStream(ctx, provider, ticket)
 	}
+	// Days of the week and months of the year are named in one line per cell.
+	fields := append(append([]string(nil), ticket.Pivot.Rows...), ticket.Pivot.Columns...)
 	if format != "xlsx" {
 		// One line per cell divides each share by the totals it reads first,
 		// as the laid-out pivot does; with too many totals to read it leaves
 		// the shares out, never writing their amounts.
 		if slices.ContainsFunc(ticket.PivotOptions.Values, func(value model.PivotExportValue) bool { return model.ShareKinds[value.Kind] }) {
 			stream, notes, ok, err := app.openShareLines(ctx, provider, ticket)
-			if err != nil || ok {
-				return stream, notes, err
+			if err != nil {
+				return nil, nil, err
+			}
+			if ok {
+				return withCalendarNames(stream, fields), notes, nil
 			}
 		}
 		var left bool
 		ticket.PivotOptions.Values, left = leftOutShares(ticket.PivotOptions.Values)
 		stream, notes, err := app.openTicketStream(ctx, provider, ticket)
-		if err == nil && left {
+		if err != nil {
+			return nil, nil, err
+		}
+		if left {
 			notes = append(notes, [2]string{"Values", "A value shown as a share of a total is left out: an Excel file has the shares"})
 		}
-		return stream, notes, err
+		return withCalendarNames(stream, fields), notes, nil
 	}
 	ticket.FlagFields = append(append([]string(nil), ticket.Pivot.Rows...), ticket.Pivot.Columns...)
 	ticket.PivotOptions.Layout.Order = withFlagColumns(ticket.PivotOptions.Layout.Order, ticket.PivotOptions.Values)
@@ -99,7 +107,7 @@ func (app application) openExportStream(ctx context.Context, provider any, ticke
 	if ticket.PivotOptions.Chart != nil {
 		notes = append(notes, [2]string{"Chart", "Left out: a chart is drawn beside a pivot laid out as it is shown"})
 	}
-	return stream, append(notes, more...), nil
+	return withCalendarNames(stream, fields), append(notes, more...), nil
 }
 
 // shareLines is a pivot written one line per cell with each value shown as a
@@ -902,7 +910,7 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 	}
 	if len(plan.Series) > room {
 		// Periods as columns keep the latest, as the chart on screen does.
-		if columns := ticket.Pivot.Columns; len(columns) > 0 && strings.Contains(columns[len(columns)-1], "@") {
+		if columns := ticket.Pivot.Columns; len(columns) > 0 && model.IsPeriodField(columns[len(columns)-1]) {
 			plan.Series = plan.Series[len(plan.Series)-room:]
 		} else {
 			plan.Series = plan.Series[:room]
@@ -1783,7 +1791,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			}
 		}
 	}
-	if columnCount == 1 && strings.Contains(columnFields[0], "@") {
+	if columnCount == 1 && model.IsPeriodField(columnFields[0]) {
 		// Periods across: each one's total is its grand total row cell.
 		labels := make([]any, len(columnTuples))
 		for at, tuple := range columnTuples {
@@ -1795,7 +1803,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		if rowCount == 1 && latest != nil {
 			laid.Lowest, laid.Highest = extremeRows(ticket, header[0].Header, valueColumns, signed, leaf.lines, latest)
 		}
-	} else if at := periodRow(rowFields); at >= 0 && !(columnCount > 0 && strings.Contains(columnFields[0], "@")) {
+	} else if at := periodRow(rowFields); at >= 0 && !(columnCount > 0 && model.IsPeriodField(columnFields[0])) {
 		// Periods down: each one's total is its row (or its subtotal row) when
 		// it is the outer field; nested inside another field, a period has no
 		// total of its own, so only its run and partial periods are named.
@@ -1984,7 +1992,7 @@ func extremeLeaves(field string, columns []model.ExportColumn, signed []bool, ro
 func periodRow(fields []string) int {
 	found := -1
 	for at, field := range fields {
-		if strings.Contains(field, "@") {
+		if model.IsPeriodField(field) {
 			if found >= 0 {
 				return -1
 			}
@@ -2103,6 +2111,9 @@ func periodLabel(label any, field string) string {
 	}
 	_, bucket := model.SplitDimension(field)
 	text := csvValue(label)
+	if name, ok := model.CalendarName(text, bucket); ok {
+		return name
+	}
 	day, err := time.Parse("2006-01-02", text[:min(10, len(text))])
 	if err != nil {
 		return text

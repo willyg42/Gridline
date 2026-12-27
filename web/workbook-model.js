@@ -78,6 +78,8 @@
 					const tolerance = Number(measure.tolerance);
 					if (measure.tolerance !== null && measure.tolerance !== "" && measure.tolerance !== undefined && Number.isFinite(tolerance) && tolerance > 0 && tolerance <= 1000) normalized.tolerance = tolerance;
 				}
+				// A partial latest period compared with the same days last year.
+				if (["priorYear", "diffFromPriorYear", "percentDiffFromPriorYear"].includes(normalized.showAs) && measure.sameDays === true && !normalized.from) normalized.sameDays = true;
 				// A condition limiting the value to some rows. It names a column and an operator; a list of values is not allowed.
 				const when = measure.when;
 				if (when && typeof when === "object" && typeof when.column === "string" && when.column && typeof when.operator === "string" && when.operator && when.operator !== "in_list") {

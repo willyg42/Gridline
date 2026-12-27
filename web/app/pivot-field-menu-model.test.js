@@ -68,3 +68,12 @@ test("a date in the field list can go to Columns or Rows by month in one step", 
 	const placed = pivotFieldMenu({ ...fresh, columns: ["business_date@month"] }, "list", "business_date", 0, { dateField: true });
 	assert.equal(placed.find((entry) => entry.id === "columns@month").reason, "Already in Columns");
 });
+
+test("months of the year offer the years beside them, from the same date", () => {
+	const monthly = { rows: ["date@monthofyear"], columns: [], measures: [{ function: "count", column: "" }] };
+	const offered = find(pivotFieldMenu(monthly, "list", "date@monthofyear", 0, { dateField: true }), "columns@year");
+	assert.equal(offered?.label, "Add to Columns by year");
+	assert.ok(!offered.disabled);
+	assert.equal(find(pivotFieldMenu({ ...monthly, columns: ["date@year"] }, "list", "date", 0, { dateField: true }), "columns@year"), undefined, "already there");
+	assert.equal(find(pivotFieldMenu({ ...monthly, rows: ["date@month"] }, "list", "date", 0, { dateField: true }), "columns@year"), undefined);
+});

@@ -24,6 +24,13 @@ func (provider *Provider) resolveDimension(key string, scope columnScope) (model
 	if kind, start, ok := model.FiscalBucket(bucket); ok {
 		return model.BucketedColumn(column.ui, key, bucket), fiscalBucketSQL(kind, start, fmt.Sprintf("TO_DATE(%s)", identifier)), nil
 	}
+	switch bucket {
+	case "weekday":
+		// ISO days count from Monday whatever the session's WEEK_START.
+		return model.BucketedColumn(column.ui, key, bucket), fmt.Sprintf("TO_VARCHAR(DAYOFWEEKISO(TO_DATE(%s)))", identifier), nil
+	case "monthofyear":
+		return model.BucketedColumn(column.ui, key, bucket), fmt.Sprintf("LPAD(TO_VARCHAR(MONTH(TO_DATE(%s))), 2, '0')", identifier), nil
+	}
 	return model.BucketedColumn(column.ui, key, bucket), fmt.Sprintf("DATE_TRUNC('%s', TO_DATE(%s))", model.DateBuckets[bucket], identifier), nil
 }
 

@@ -62,7 +62,9 @@ the source table.
   filter moves on with the calendar. Last N weeks and Last N months are whole
   ones before this one (in December, *Last 2 months* is October and November);
   Last N days ends today, counting today. The same conditions are in a pivot's
-  filters, and a schedule works them out again at each run. A relative date's chip says which dates it covers today
+  filters, and a schedule works them out again at each run.
+  **Day of week is** and **Month of year is** keep every Monday or every
+  January, whatever the year. A relative date's chip says which dates it covers today
   (*Business date Last quarter (Jul 1 – Sep 30, 2026)*). Click a filter chip to
   edit it. Amounts can be typed as you would in a cell: `30%`, `1,250`,
   `$1,250.50` or `(40)`; in a percent column every number is a percentage, so
@@ -374,7 +376,8 @@ selection.
 - **INDEX** returns the value at a row (and column) of a range, counted from 1:
   `=INDEX(E2:E40, MATCH("R1042", D2:D40, 0))`. It works within ranges.
 - Ctrl/Cmd+C copies the selected cells (numbers as plain numbers, without
-  headings). **Copy with headers** in the right-click menu adds a first line
+  headings). Pasted into a spreadsheet, a number also brings the format it is
+  shown in (dollars, percent, decimals). **Copy with headers** in the right-click menu adds a first line
   of the columns' names.
 - Paste tabular data with Ctrl/Cmd+V. A paste of several cells shows a preview
   and is checked before anything changes. Cells copied in Gridline bring their
@@ -714,13 +717,14 @@ holding 1 January, or the ISO week with type 21; `ISOWEEKNUM(date)`, the ISO wee
 where 1 January can be in week 52 or 53 of the year before; `DAYS(end, start)`; `DATEDIF(start, end, "D")`
 (or `"M"`, `"Y"`) for whole days, months or years; `FIND(find, within, [start])`,
 which respects case and counts from 1; and `TEXT(value, format)`. `TEXT` accepts
-`0`, `0.00`, `#,##0` and `#,##0.00` (add `%` to show a percentage; more zeros
-before the point, as in `00` or `000`, write at least that many digits, so
-`TEXT(5, "00")` is `05`) and the date
-formats `yyyy-mm-dd`, `dd/mm/yyyy`, `mm/dd/yyyy`, `dd-mmm-yyyy`, `mmm yyyy`,
-`mmmm yyyy`, `yyyy-mm`, `yyyy`, `yy`, `mmm`, `mmmm` (the month, `January`),
-`dd` (the day, `05`), `ddd` (the weekday, `Mon`) and `dddd` (`Monday`); any
-other format is refused rather than guessed, and the line under a calculated
+`0`, `0.00`, `#,##0` and `#,##0.00`, with `$` in front for dollars (`$#,##0`)
+or `%` after to show a percentage; more zeros before the point, as in `00` or
+`000`, write at least that many digits, so `TEXT(5, "00")` is `05`. It also
+accepts a date made of `d` (the day, `5`), `dd` (`05`), `ddd` (the weekday,
+`Mon`), `dddd` (`Monday`), `m`, `mm`, `mmm` (`Jan`), `mmmm` (`January`), `yy`
+and `yyyy`, with spaces, commas, dots, `-` or `/` between them: `mmm d`,
+`mmm d, yyyy`, `dd-mmm-yyyy` or `yyyy-mm-dd`. Any other format is refused
+rather than guessed, and the line under a calculated
 column's formula says so as you type. As in a spreadsheet, `TEXT` has no
 quarter format: write `="Q" & QUARTER([Business date]) & " " & YEAR([Business date])`
 for `Q4 2026`. When `DATEDIF` has an end before the start, or `FIND` does not
@@ -857,7 +861,13 @@ starts it again.
   shown for these. Along days or weeks, last year is 52 weeks back, so a week
   is compared with the same week and a day with the same weekday; dates that
   are not every day (the first of each month, grouped by day) are compared
-  with the same date a year before. The value's settings say under **Show
+  with the same date a year before. When the data covers only part of the
+  latest week, month, quarter or year, **Compare a partial latest period with
+  the same days last year** in the value's settings compares, say, October 1 to
+  27 with October 1 to 27 a year before, not with the whole month. It asks
+  Snowflake one more question, over those days alone, and needs the pivot to
+  cover them (the line above the pivot says so when it does not); an exported
+  file has the values themselves. The value's settings say under **Show
   values as** which period a value is compared with. Until a date field grouped by day, week,
   month, quarter or year is last in Rows or Columns, they say
   so instead; a week
@@ -870,9 +880,13 @@ starts it again.
   each pivot sheet keeps its own selection. The formula bar shows the active
   cell as it is shown ($4,439.3M, or a row's label), and
   the name box names the cell as if the pivot started at A1 with its headings
-  in row 1 (the first value under one heading row is B2). The status bar shows the Count, Sum, Average, Min and Max
-  of what is picked, in the value's format, and Ctrl+C copies the numbers
-  themselves, unformatted, as a sheet's cells copy (as text and as a table),
+  in row 1 (the first value under one heading row is B2). The row numbers count
+  the same way, and a reference typed in the name box or Go To selects that
+  cell of the pivot. The status bar shows the Count, Sum, Average, Min and Max
+  of what is picked, in the value's format (the Count alone when dollars,
+  percentages and plain numbers are picked together), and Ctrl+C copies the
+  numbers themselves, as a sheet's cells copy (as text, and as a table whose
+  numbers keep the format they are shown in),
   ready to paste into another sheet, a message or slides. **Copy with
   headers** in the right-click menu adds the pivot's heading row and, beside
   the picked values, their row labels.
@@ -1079,7 +1093,11 @@ starts it again.
   leaves out".
 - Date fields can be grouped by day, week, month, quarter or year, and read as
   periods: *Week of Oct 27, 2025*, *Oct 2025*, *Q4 2025*, *2025*. Sorting by
-  label still runs in date order. A value you rename is headed by its new name
+  label still runs in date order. **Day of week** (Monday first) and **Month of
+  year** group the same day or month of every week or year together, in calendar
+  order; they are not periods, so none is marked partial and time calculations
+  do not run along them. With Month of year in Rows, the date's menu in the field
+  list offers **Add to Columns by year**: a column for each year. A value you rename is headed by its new name
   alone, such as *Oct 2025 · MoM %*. The grouping beside a date in the field
   list and the one on its Rows or Columns chip are the same setting: change
   either and both show it. A date placed twice (by year in Rows and by month in

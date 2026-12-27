@@ -341,6 +341,12 @@ func TestAScheduledExcelPackWritesASheetPerExport(t *testing.T) {
 		t.Fatal(err)
 	}
 	parts := sheetsOf(t, data)
+	// Each sheet opens with its columns wide enough, a scheduled file's as any other's.
+	for index := 1; index <= 3; index++ {
+		if sheet := parts[fmt.Sprintf("xl/worksheets/sheet%d.xml", index)]; !strings.Contains(sheet, "<cols><col ") {
+			t.Fatalf("sheet %d has no column widths", index)
+		}
+	}
 	book := parts["xl/workbook.xml"]
 	// A colon is not allowed in a sheet name, so it is left out.
 	if !strings.Contains(book, `<sheet name="Region pivot" sheetId="1" r:id="rId1"/><sheet name="Targets by month" sheetId="2" r:id="rId2"/><sheet name="Targets rows" sheetId="3" r:id="rId3"/><sheet name="Provenance" sheetId="4" r:id="rId4"/>`) {

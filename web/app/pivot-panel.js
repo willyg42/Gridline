@@ -40,6 +40,7 @@ import {
 import { keepShownRows, rankedHere } from "./pivot-shown-rule.js";
 import { otherProblem } from "./pivot-other.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
+import { comparesSameDays, sameDaysRequest } from "./same-days.js";
 import { fieldListMove, samePart } from "./pivot-field-keys.js";
 import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
@@ -308,6 +309,11 @@ function runFieldMove(id, place, key, index) {
 		fieldBuckets.set(column, "month");
 		addPivotField(axis, monthly);
 		home = [axis, draft[axis].indexOf(monthly)];
+	} else if (id === "rows@year" || id === "columns@year") {
+		const [axis] = id.split("@");
+		const yearly = keyWithBucket(splitDimension(key).column, "year");
+		addPivotField(axis, yearly);
+		home = [axis, draft[axis].indexOf(yearly)];
 	} else if (id === "rows" || id === "columns") {
 		addPivotField(id, key);
 		home = [id, draft[id].indexOf(key)];
@@ -924,6 +930,7 @@ function openValueSettings(measure) {
 		elements.pivotValueWhenValue.value = "";
 		elements.pivotValueWhenValueTo.value = "";
 	}
+	elements.pivotValueSameDays.checked = measure.sameDays === true;
 	elements.pivotValueDirection.value = varianceChoice(measure).direction;
 	elements.pivotValueFlag.value = varianceChoice(measure).flagAbove ?? "";
 	elements.pivotValueTolerance.value = varianceChoice(measure).tolerance ?? "";
@@ -995,6 +1002,10 @@ function openValueSettings(measure) {
 			elements.pivotValueShowAsNote.textContent = note;
 			elements.pivotValueShowAsNote.hidden = !note;
 		}
+		const sameDays = !fromOther && comparesSameDays(measure.showAs, state.pivotDraft);
+		elements.pivotValueSameDaysLabel.hidden = !sameDays;
+		if (sameDays && elements.pivotValueSameDays.checked) measure.sameDays = true;
+		else delete measure.sameDays;
 		const variance = varianceChoice(measure);
 		elements.pivotValueCompareLabel.hidden = !variance.needsValue;
 		elements.pivotValueDirectionLabel.hidden = !variance.variance;
@@ -1055,7 +1066,7 @@ function openValueSettings(measure) {
 	// A new field brings its own summary, unless one was chosen for the old.
 	let shownColumn = measure.column || "";
 	const typeOf = (key) => state.availableColumns.find((column) => column.key === key)?.type || "";
-	for (const control of [elements.pivotValueWhenOperator, elements.pivotValueWhenValue, elements.pivotValueWhenValueTo, elements.pivotValueFunction, elements.pivotValueDenominator, elements.pivotValueTimeRule, elements.pivotValueTimeColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueFlag, elements.pivotValueTolerance]) control.onchange = () => { sync(); draftChanged(); };
+	for (const control of [elements.pivotValueSameDays, elements.pivotValueWhenOperator, elements.pivotValueWhenValue, elements.pivotValueWhenValueTo, elements.pivotValueFunction, elements.pivotValueDenominator, elements.pivotValueTimeRule, elements.pivotValueTimeColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueFlag, elements.pivotValueTolerance]) control.onchange = () => { sync(); draftChanged(); };
 	// The on-plan band is one setting for every value compared with the same one.
 	elements.pivotValueTolerance.onchange = () => {
 		sync();
@@ -1266,6 +1277,9 @@ export async function loadPivot({ automatic = false } = {}) {
 	try {
 		const asked = pivotRequest();
 		const own = await pivotLeavingOutPartials(asked, controller.signal);
+		// The same days last year as a partial latest period, when a value asks.
+		const sameDays = sameDaysRequest(own.request, state.pivot, own.result.grandTotal?.spans);
+		if (sameDays) own.result = { ...own.result, sameDays: { ...sameDays, request: undefined, result: sameDays.request && await fetchPivot(sameDays.request, controller.signal) } };
 		// Values from a table the pivot is compared with join its cells by field
 		// values, over the same periods.
 		const blended = await blendPivot(own.result, own.request, controller.signal);
@@ -1291,6 +1305,7 @@ export async function loadPivot({ automatic = false } = {}) {
 		// The pivot's time is its queries that ran: cells, row, column and grand
 		// totals. Its size is the cells drawn, as the footer counts them.
 		recordRun("pivot", result.leaf, { rows: drawnPivotCells(elements.body) || result.leaf?.rows?.length, elapsedMs: pivotTiming(result).ms ?? undefined });
+		if (result.sameDays?.result) recordQuestion({ question: "Same days last year", elapsedMs: pivotTiming(result.sameDays.result).ms ?? undefined, queryId: result.sameDays.result.leaf?.queryId || "", cached: Boolean(result.sameDays.result.leaf?.cached) });
 		if (result.comparedRead) recordQuestion({ question: `Compare with ${result.comparedRead.name}`, ...result.comparedRead });
 		announce(`Pivot ready: ${elements.visibleRows.textContent}`);
 	} catch (error) {
