@@ -677,6 +677,21 @@ function ruleType(measure, type) {
 	return ["currency", "number", "percent"].includes(chosen) ? chosen : type;
 }
 
+// nothingToSort says why the rows cannot be put in order of a value there: a
+// change from the column before has none in the first column or the total, and
+// one along the periods across has no total. "" when they can. `at` is the
+// column's place, or -1 for the total.
+export function nothingToSort(measure, at, { axis = "" } = {}) {
+	const kind = measure?.showAs || "";
+	if (kind.endsWith("FromPreviousColumn") && at <= 0) return at < 0 ? "A change from the column before has no total to sort by: sort by one of the columns" : "Nothing to sort by: the first column has none before it";
+	if (timeKinds.includes(kind) && at < 0 && axis === "columns") return "This value has no total to sort by: sort by one of the columns";
+	return "";
+}
+
+// The headings that cannot sort, as drawn: "measure|column key" to the reason.
+let unsortable = new Map();
+export const sortProblem = (measureIndex, columnKey = "") => unsortable.get(`${measureIndex}|${columnKey}`) || "";
+
 // columnSortOf is the column the rows are sorted by, while the pivot still
 // has it (a filter may have taken it away), or null.
 export function columnSortOf(pivot, matrix) {
@@ -709,12 +724,10 @@ export function shownValueOrder(rows, matrix, labelSort) {
 	const rule = state.pivot?.rowRule;
 	const measure = matrix.measures[rule?.measureIndex];
 	if (labelSort || !rule?.direction || !measure) return rows;
-	// Sorted by one column's values: each row by its cell there, a group by its subtotal there.
+	// Sorted by one column's values: each row by its cell there, a group by its
+	// subtotal there, both as they are shown.
 	const column = columnSortOf(state.pivot, matrix);
-	if (column) {
-		const key = matrix.aggregateKey(measure);
-		return sortByColumnValue(rows, (node) => (node.children.length ? matrix.parentCells.get(`${node.key}\u001f${column.key}`)?.[key] : matrix.shownValue(measure, node.key, column.key)), rule.direction);
-	}
+	if (column) return sortByColumnValue(rows, (node) => matrix.shownValue(measure, node.key, column.key), rule.direction);
 	// Ranked here without asking Snowflake again (see reorderHere): the rows are
 	// put in order of their totals, blanks last.
 	const order = shownOrder(rule);
@@ -935,7 +948,21 @@ export function renderPivotGrid() {
 	const oneValue = matrix.measures.length === 1 && showTotalColumn;
 	// Otherwise each column's label stands once above its values (pivot-band.js).
 	const banded = valueColumns.length > 0 && !oneValue;
-	for (const column of valueColumns) {
+	// Running totals and prior-year values are worked out along the pivot's time field.
+	const timeSeries = matrix.measures.some((measure) => timeKinds.includes(measure.showAs)) ? buildTimeSeries(matrix, state.pivot.fiscalStart || 1) : null;
+	unsortable = new Map();
+	// sortsBy makes a heading sort the rows on a click, or say why it cannot.
+	const sortsBy = (cell, measure, at, columnKey, title, sort) => {
+		const measureIndex = state.pivot.measures.indexOf(measure);
+		cell.dataset.measure = String(measureIndex);
+		const problem = rowsOnly ? "" : nothingToSort(measure, at, { axis: timeSeries?.axis });
+		if (problem) unsortable.set(`${measureIndex}|${columnKey}`, problem);
+		cell.title = problem || title;
+		if (problem) return;
+		cell.classList.add("sortable");
+		cell.addEventListener("click", () => sort(measureIndex));
+	};
+	for (const [columnIndex, column] of valueColumns.entries()) {
 		for (const measure of matrix.measures) {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("th");
@@ -943,12 +970,10 @@ export function renderPivotGrid() {
 			const mark = sortedColumn ? markFor(measure, column.key) : "";
 			setHeading(cell, banded ? column.label : "", `${oneValue ? column.label : heading(measure, key)}${mark}`);
 			sayOrder(cell, mark);
-			// A click sorts the rows by this column, as the total's heading does.
-			const measureIndex = state.pivot.measures.indexOf(measure);
-			cell.className = "sortable";
-			cell.title = `${full}: Sort rows by this column`;
-			cell.dataset.measure = String(measureIndex);
-			cell.addEventListener("click", () => sortPivotColumn(measureIndex, { key: column.key, label: column.label }));
+			// A click sorts the rows by this column, as the total's heading does,
+			// and so does the heading's menu.
+			cell.pivotColumn = { key: column.key, label: column.label };
+			sortsBy(cell, measure, columnIndex, column.key, `${full}: Sort rows by this column`, (index) => sortPivotColumn(index, cell.pivotColumn));
 			markPartial(cell, partialColumns.get(column.key), !banded);
 			header.append(cell);
 		}
@@ -957,13 +982,10 @@ export function renderPivotGrid() {
 		for (const measure of matrix.measures) {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("th");
-			cell.className = "pivot-total-cell sortable";
-			const measureIndex = state.pivot.measures.indexOf(measure);
+			cell.className = "pivot-total-cell";
 			setHeading(cell, banded ? "Total" : "", `${rowsOnly || banded ? "" : "Total · "}${heading(measure, key)}${markFor(measure, "")}`);
 			sayOrder(cell, markFor(measure, ""));
-			cell.title = "Sort rows by this total";
-			cell.dataset.measure = String(measureIndex);
-			cell.addEventListener("click", () => sortPivotRows(measureIndex));
+			sortsBy(cell, measure, -1, "", "Sort rows by this total", sortPivotRows);
 			header.append(cell);
 		}
 	}
@@ -987,8 +1009,6 @@ export function renderPivotGrid() {
 	elements.head.replaceChildren(...(band ? [band.row] : []), header);
 	const fragment = document.createDocumentFragment();
 	const grand = matrix.grandTotal;
-	// Running totals and prior-year values are worked out along the pivot's time field.
-	const timeSeries = matrix.measures.some((measure) => timeKinds.includes(measure.showAs)) ? buildTimeSeries(matrix, state.pivot.fiscalStart || 1) : null;
 	let visibleIndex = 0;
 	const sortedRows = shownValueOrder(sortRowNodes(matrix.rows, labelSort), matrix, labelSort);
 	const anyPartialRow = sortedRows.some(partialWithin);

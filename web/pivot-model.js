@@ -590,7 +590,9 @@
 		}
 		function shownValue(measure, rowKey, columnKey) {
 			const key = aggregateKey(measure);
-			const cell = cells.get(`${rowKey}\u001f${columnKey}`);
+			// An outer row (a region over its months) uses its subtotals.
+			const cellAt = (at) => cells.get(`${rowKey}\u001f${at}`) ?? parentCells.get(`${rowKey}\u001f${at}`);
+			const cell = cellAt(columnKey);
 			const value = cell?.[key];
 			const kind = measure?.showAs;
 			if (!kind || kind === "normal") return value;
@@ -609,11 +611,11 @@
 					base = before ? (before.children?.length ? parentCells : cells).get(`${before.key}\u001f${columnKey}`)?.[key] : undefined;
 				} else {
 					const index = columns.findIndex((column) => column.key === columnKey);
-					base = index > 0 ? cells.get(`${rowKey}\u001f${columns[index - 1].key}`)?.[key] : undefined;
+					base = index > 0 ? cellAt(columns[index - 1].key)?.[key] : undefined;
 				}
 				return varianceOf(kind, value, base)?.amount ?? null;
 			}
-			return showAsFraction(kind, value, { grand: grandTotal[key], row: rowTotals.get(rowKey)?.[key], column: columnTotals.get(columnKey)?.[key] });
+			return showAsFraction(kind, value, { grand: grandTotal[key], row: (rowTotals.get(rowKey) ?? parentTotals.get(rowKey))?.[key], column: columnTotals.get(columnKey)?.[key] });
 		}
 		// shownRowTotal is a row's total as its "show values as" setting shows
 		// it, as the row-total column does: a share of the grand total (a row's

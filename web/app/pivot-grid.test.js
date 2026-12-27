@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { layoutOf, markerLegend, cutShortSortNote, keptAcross, flatRowOrder, largeMoney, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { layoutOf, markerLegend, nothingToSort, cutShortSortNote, keptAcross, flatRowOrder, largeMoney, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -259,4 +259,15 @@ test("a sort from a heading redraws the open panel with the new order", (t) => {
 	sortPivotRows(1);
 	sortPivotRows(1);
 	assert.deepEqual(calls.filter(([name]) => name === "refreshPivotPanel").map(([, direction]) => direction), ["desc", "asc"]);
+});
+
+// firstrun (round 31): sorted by a blank change, the rows were A to Z and said "largest".
+test("a change from the column before does not sort by its first column or its total", () => {
+	const change = { showAs: "percentDiffFromPreviousColumn" };
+	assert.match(nothingToSort(change, -1), /no total/);
+	assert.match(nothingToSort(change, 0), /first column/);
+	assert.equal(nothingToSort(change, 1), "");
+	assert.equal(nothingToSort({ showAs: "normal" }, -1), "");
+	assert.match(nothingToSort({ showAs: "runningTotal" }, -1, { axis: "columns" }), /no total/);
+	assert.equal(nothingToSort({ showAs: "runningTotal" }, -1, { axis: "rows" }), "");
 });
