@@ -245,4 +245,11 @@ test("a table described once is known again as soon as its sheet is shown", asyn
 	show("DEMO.S.THREE");
 	await settled();
 	assert.deepEqual([state.sourceInfo.source, state.sourceInfo.info], ["DEMO.S.THREE", null]);
+	// Nor is a table of the same name on another connection, which is asked
+	// about once and not over and over.
+	show("DEMO.S.ONE");
+	asked.length = 0;
+	show("DEMO.S.ONE", "finance");
+	await settled();
+	assert.deepEqual([state.sourceInfo.info, asked], [null, ["DEMO.S.ONE"]]);
 });

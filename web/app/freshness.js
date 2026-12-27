@@ -295,6 +295,9 @@ export function pivotCostNote(lastPivot, source, creditsPerHour) {
 const describedSources = new Map();
 const describedKey = (source) => JSON.stringify([activeConnectedTable()?.connection || "", source]);
 let describing = "";
+// describes says state.sourceInfo is of this table on its own connection: two
+// connections can have a table of the same name.
+const describes = (source, key) => state.sourceInfo?.source === source && (state.sourceInfo.key ?? key) === key;
 
 // recallSourceInfo makes state.sourceInfo that of the table on screen, asking
 // for it when this visit has not had it.
@@ -302,7 +305,7 @@ export function recallSourceInfo() {
 	const { source } = state;
 	if (!source || isBlankSheetSource(source)) return;
 	const key = describedKey(source);
-	if (state.sourceInfo?.source === source && (state.sourceInfo.key ?? key) === key) return;
+	if (describes(source, key)) return;
 	const known = describedSources.get(key);
 	if (known) state.sourceInfo = known;
 	if (describing !== key) loadSourceInfo();
@@ -336,7 +339,7 @@ export function renderFreshness() {
 export async function loadSourceInfo(force = false) {
 	const source = state.source;
 	const key = describedKey(source);
-	const recent = state.sourceInfo?.source === source && state.sourceInfo.info && Date.now() - state.sourceInfo.fetchedAt < 120_000;
+	const recent = describes(source, key) && state.sourceInfo.info && Date.now() - state.sourceInfo.fetchedAt < 120_000;
 	// A blank sheet has no table to ask about.
 	if (!source || isBlankSheetSource(source) || (!force && recent)) return;
 	state.sourceInfoController?.abort();
@@ -354,7 +357,7 @@ export async function loadSourceInfo(force = false) {
 		if (controller.signal.aborted) return;
 		// The stamps are a courtesy: without them the grid works as before. A
 		// failed look-again keeps what was known rather than blanking it.
-		if (key === describedKey(state.source) && (state.sourceInfo?.source !== source || !state.sourceInfo.info)) state.sourceInfo = { source, key, info: null };
+		if (key === describedKey(state.source) && (!describes(source, key) || !state.sourceInfo.info)) state.sourceInfo = { source, key, info: null };
 	} finally {
 		if (state.sourceInfoController === controller) {
 			state.sourceInfoController = null;
