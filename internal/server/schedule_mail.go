@@ -501,15 +501,13 @@ func headlineParts(laid *model.SliceExportStream, sheet, filtered string, look *
 			if extreme.row == nil {
 				continue
 			}
-			value := headlineValue(extreme.row.Item)
-			if mark := mailLine(extreme.row.Mark); mark != "" {
-				value += " " + mark
+			label, value := extremeLine(extreme.name, extreme.row)
+			fmt.Fprintf(&text, "  %s, %s\n", label, value)
+			line(label, value)
+			if extreme.row.All {
+				// One line says it of both.
+				break
 			}
-			for _, also := range extreme.row.Also {
-				value += " · " + mailLine(headlineName(also.Column)) + " " + headlineValue(also)
-			}
-			fmt.Fprintf(&text, "  %s %s: %s, %s %s\n", extreme.name, mailLine(extreme.row.Field), mailLine(extreme.row.Label), mailLine(headlineName(extreme.row.Item.Column)), value)
-			line(fmt.Sprintf("%s %s: %s", extreme.name, mailLine(extreme.row.Field), mailLine(extreme.row.Label)), mailLine(headlineName(extreme.row.Item.Column))+" "+value)
 		}
 		end()
 	}

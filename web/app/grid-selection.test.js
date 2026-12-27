@@ -446,6 +446,13 @@ test("the selection is named like a spreadsheet range", () => {
 	assert.equal(sel.currentSelectionReference(), "B2");
 	state.selection = { mode: "cells", anchorRow: 3, anchorColumn: 2, focusRow: 1, focusColumn: 0 };
 	assert.equal(sel.currentSelectionReference(), "A2:C4");
+	// scale (round 32): a whole column read F1:F250.
+	sel.selectColumn(1);
+	assert.equal(sel.currentSelectionReference(), "B:B");
+	assert.equal(elements.reference.value, "B:B");
+	sel.selectColumn(2, true);
+	assert.equal(sel.currentSelectionReference(), "B:C");
+	state.selection = { mode: "cells", anchorRow: 3, anchorColumn: 2, focusRow: 1, focusColumn: 0 };
 	state.page.rows = [];
 	assert.equal(sel.currentSelectionReference(), "A1");
 });
@@ -576,4 +583,41 @@ test("an error explained beside the formula bar can be taken away", (t) => {
 	assert.match(elements.formulaError.title, /#VALUE!/);
 	sel.renderFormulaError(null);
 	assert.deepEqual([elements.formulaError.hidden, elements.formulaError.title, elements.formulaError.children], [true, "", []]);
+});
+
+// scale (round 32): the exact total went, unexplained, once a table was sorted.
+test("a stretch that cannot be totalled says why, and asks nothing where its order is not fixed", async (t) => {
+	setUp();
+	forgetColumnTotals();
+	const totals = querySessionClient.totals;
+	t.after(() => { querySessionClient.totals = totals; Object.assign(state, { exactCount: null, sort: "", filters: [], requestEpoch: 1 }); forgetColumnTotals(); });
+	Object.assign(state, { exactCount: 5000, sort: "", filters: [], requestEpoch: 1 });
+	Object.assign(state.page, { nextCursor: "more", unfixedOrder: true });
+	const asked = [];
+	let answer = { unavailable: true, reason: "the demo cannot place these rows" };
+	querySessionClient.totals = async (query, columns, signal, epoch, when, rows) => { asked.push(rows); return answer; };
+	const waited = () => new Promise((resolve) => setTimeout(resolve, 260));
+	const select = (from, to) => {
+		state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 3, focusColumn: 0, span: { from, to, anchor: from, focus: to } };
+		sel.renderSelectionSummary();
+	};
+	select(1, 900);
+	await waited();
+	assert.deepEqual(asked, [], "rows in no fixed order may not be the ones on screen");
+	assert.match(elements.selectionSummary.textContent, /^Loaded rows only: 4 of the 900 selected  ·  No exact total: the rows have no fixed order until you sort, search or filter  ·  Count 3/);
+	assert.equal(sel.selectionTotalQuestion(), null, "no button offers what cannot be done");
+	select(1, 5000);
+	await waited();
+	assert.deepEqual(asked, [null], "every row is every row, whatever their order");
+	forgetColumnTotals();
+	delete state.page.unfixedOrder;
+	select(1, 900);
+	await waited();
+	assert.deepEqual(asked.at(-1), { from: 1, to: 900 });
+	assert.match(elements.selectionSummary.textContent, /No exact total: the demo cannot place these rows/);
+	forgetColumnTotals();
+	answer = { rows: 900, count: 900, numbers: 900, sum: 77, average: 1, minimum: 0, maximum: 9 };
+	select(1, 900);
+	await waited();
+	assert.match(elements.selectionSummary.textContent, /^Rows 1–900 .*Sum 77/);
 });

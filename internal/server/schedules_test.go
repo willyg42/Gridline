@@ -610,6 +610,29 @@ func TestAScheduledFileNamesItsSheetAfterTheScheduleWhenTheTabKeptTheAppsName(t 
 	}
 }
 
+// hr (round 32): the card listed "Pivot (3)" and "Pivot (2)", and the file's
+// tabs were "MoM pack" and "Pivot (2)".
+func TestAPackNamesEachTabAfterItsOwnSheet(t *testing.T) {
+	for _, test := range []struct {
+		sheet string
+		more  []string
+		want  []string
+	}{
+		{"Pivot (3)", []string{"Pivot (2)"}, []string{"Pivot (3)", "Pivot (2)"}},
+		{"Pay: bands/2026", []string{"pay bands 2026"}, []string{"Pay bands 2026", "pay bands 2026 (2)"}},
+		// Saved before the sheet's name was kept.
+		{"", []string{"Pivot (2)"}, []string{"MoM pack", "Pivot (2)"}},
+	} {
+		schedule := exportSchedule{Name: "MoM pack", Sheet: test.sheet}
+		for _, name := range test.more {
+			schedule.Sheets = append(schedule.Sheets, scheduleSheet{Name: name})
+		}
+		if got := schedule.sheetNames(); !slices.Equal(got, test.want) {
+			t.Errorf("tabs = %q, want %q", got, test.want)
+		}
+	}
+}
+
 func TestAScheduledRunAndARunNowAreNamedApart(t *testing.T) {
 	schedule := exportSchedule{Name: "West sales"}
 	if got := scheduleRunner(schedule, false); got != "scheduled export: West sales" {

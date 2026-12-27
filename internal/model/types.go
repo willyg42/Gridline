@@ -90,6 +90,10 @@ type QueryPage struct {
 	// key, whose values together differ on every row: a view that shows
 	// them all is already one row per combination. Empty when none is known.
 	UniqueKey []string `json:"uniqueKey,omitempty"`
+	// UnfixedOrder says nothing settles which row is at which position (no
+	// sort, search, filter or known key), so another query over "rows 500 to
+	// 900" need not read the rows this page would show there.
+	UnfixedOrder bool `json:"unfixedOrder,omitempty"`
 	// DefaultSearchColumns are the columns a search reads when the request
 	// names none, by key, so the page can say what its search covers.
 	DefaultSearchColumns []string `json:"defaultSearchColumns,omitempty"`

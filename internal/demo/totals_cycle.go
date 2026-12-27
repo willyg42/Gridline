@@ -55,13 +55,16 @@ func (t table) cycleTotals(spec model.QuerySpec, request model.TotalsRequest) (m
 // fixedTotals sums columns over every row of a small table that the view
 // shows and the criteria keep: a handful of rows, read whole, exactly.
 func (t table) fixedTotals(spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
-	if spec.Unique || request.Rows != nil {
+	if spec.Unique {
 		return model.Totals{Unavailable: true}, nil
 	}
 	for _, key := range totalsColumns(request) {
 		if !t.has(key) {
 			return model.Totals{Unavailable: true}, nil
 		}
+	}
+	if request.Rows != nil {
+		return t.fixedStretchTotals(spec, request)
 	}
 	return t.rowTotals(spec, request, func(each func(map[string]any, int64)) {
 		for index := int64(0); index < t.rowCount(); index++ {

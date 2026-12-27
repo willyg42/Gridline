@@ -105,7 +105,7 @@ func (provider Provider) everyRowTotals(ctx context.Context, spec model.QuerySpe
 		}
 		columns = append(columns, key)
 	}
-	totals, err := provider.Totals(ctx, plain, model.TotalsRequest{Columns: columns})
+	totals, err := provider.Totals(ctx, plain, model.TotalsRequest{Columns: columns, Rows: request.Rows})
 	if err != nil || !counted || totals.Unavailable {
 		return totals, err
 	}

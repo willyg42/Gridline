@@ -67,3 +67,14 @@ func TestValidateQuerySpecChecksFurtherSorts(t *testing.T) {
 		}
 	}
 }
+
+func TestADirectionWithoutASortColumnIsDropped(t *testing.T) {
+	spec := QuerySpec{Source: "A.B.C", Limit: 25, Direction: "desc"}
+	if err := ValidateQuerySpec(&spec); err != nil || spec.Direction != "asc" {
+		t.Fatalf("direction = %q, err = %v; want asc", spec.Direction, err)
+	}
+	spec.Sort, spec.Direction = "amount", "desc"
+	if err := ValidateQuerySpec(&spec); err != nil || spec.Direction != "desc" {
+		t.Fatalf("direction = %q, err = %v; want desc", spec.Direction, err)
+	}
+}

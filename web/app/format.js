@@ -22,14 +22,17 @@ export const calculatedDecimals = 2;
 // everything numberOptions reads.
 const formatters = new Map();
 
-export function formatNumericValue(value, kind, decimals, calculated = false) {
-	const way = `${kind}|${Number.isInteger(decimals) ? decimals : ""}|${calculated ? 1 : 0}|${typeof value === "string" ? "text" : Number.isInteger(value) ? "whole" : ""}`;
+// `least` is the fewest decimals a plain number shows, so a column lines up.
+export function formatNumericValue(value, kind, decimals, calculated = false, least = 0) {
+	// Its reliable digits as text, which is written digit for digit.
+	if (least && typeof value === "number" && !calculated) value = String(Number(value.toPrecision(15)));
+	const way = `${kind}|${Number.isInteger(decimals) ? decimals : ""}|${calculated ? 1 : 0}|${typeof value === "string" ? "text" : Number.isInteger(value) ? "whole" : ""}|${least}`;
 	let formatter = formatters.get(way);
-	if (!formatter) formatters.set(way, formatter = new Intl.NumberFormat("en-US", { ...noNegativeZero, ...numberOptions(value, kind, decimals, calculated) }));
+	if (!formatter) formatters.set(way, formatter = new Intl.NumberFormat("en-US", { ...noNegativeZero, ...numberOptions(value, kind, decimals, calculated, least) }));
 	return formatter.format(value);
 }
 
-function numberOptions(value, kind, decimals, calculated) {
+function numberOptions(value, kind, decimals, calculated, least) {
 	const options = {};
 	if (kind === "currency") Object.assign(options, { style: "currency", currency: "USD" });
 	if (kind === "percent") options.style = "percent";
@@ -38,6 +41,10 @@ function numberOptions(value, kind, decimals, calculated) {
 	else if (calculated && kind === "number") options.maximumFractionDigits = calculatedDecimals;
 	else if (kind === "number" && typeof value === "string") options.maximumFractionDigits = 20;
 	else if (kind === "number" && !Number.isInteger(value)) options.maximumSignificantDigits = 15;
+	if (least && kind === "number" && !Number.isInteger(decimals)) {
+		options.minimumFractionDigits = least;
+		options.maximumFractionDigits = Math.max(options.maximumFractionDigits ?? least, least);
+	}
 	return options;
 }
 

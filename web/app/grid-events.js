@@ -5,19 +5,19 @@ import { groupSelectedColumns, ungroupSelectedColumns } from "./columns-panel.js
 import { edgeNavigation, calculateFillTarget, columnIndexToLetters } from "./globals.js";
 import { elements } from "./elements.js";
 import { rightEndSnap, snappedScrollLeft } from "./column-layout.js";
-import { rollingPageLimit, state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
+import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
 import { cellsText, number } from "./format.js";
 import { dismissToast, showToast } from "./toast.js";
 import { clearSelectionOverlays, commitFormulaToSelection, focusFormulaBar, redoEdit, startTypingInCell, undoEdit } from "./cell-edits.js";
 import {
-	activeCell, activeCellAway, clampColumn, extendCellSelection, refuseSeparateCells, revealFirstColumns, revealFocusColumn, selectedCellCount, renderSelection, selectAllCells, selectCell, selectColumn, selectRow, selectionBounds,
+	activeCell, activeCellAway, clampColumn, extendCellSelection, refuseSeparateCells, revealFirstColumns, revealFocusColumn, selectedCellCount, renderSelection, selectAllCells, selectCell, selectColumn, selectRow, selectionBounds, summarySubject,
 } from "./grid-selection.js";
 import { placeSelection, rowSpan, selectionEnds, spanSelection } from "./selection.js";
-import { bringBack, farEndAway, loadSelectionFirst, selectedRowsMissing } from "./selection-rows.js";
-import { rowsFitWindow } from "./paging.js";
-import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste, selectionClipboardPayload, selectionTSV, selectionTSVWithHeaders, writeShownTexts } from "./clipboard-actions.js";
+import { bringBack, farEndAway, loadSelectionFirst } from "./selection-rows.js";
+import { copyFits, copyLimitText, readRowsToCopy, rowsToCopy, withRows, writeWhenReady } from "./copy-rows.js";
+import { applyPreparedPaste, gridRangeClipboardType, lastCopiedPayload, rememberCopy, requestPaste, selectionClipboardPayload, selectionTSV, selectionTSVWithHeaders, shownTexts } from "./clipboard-actions.js";
 import { blockHtml } from "./clipboard-html.js";
-import { countTableRows, fillViewport, findDataEdge, globalRowNumber, loadRollingPage, setLoading, updateVisiblePageFromViewport } from "./page-loading.js";
+import { countTableRows, fillViewport, findDataEdge, globalRowNumber, loadRollingPage, setLoading, updateLoading, updateVisiblePageFromViewport } from "./page-loading.js";
 import { currentResultSize, loadMatchingCount, matchingFiltered, whenAgreedToCount } from "./row-count.js";
 import { cellShownText, renderVirtualRows } from "./grid-render.js";
 import { applyFillPlan, fillSelection, renderFillPreview } from "./fill.js";
@@ -609,88 +609,119 @@ async function followFarEnd() {
 	renderSelection(true);
 }
 
-// copyScope handles a copy of rows that are not all loaded: "" when they are;
-// the words for a copy of the loaded part alone; or null when nothing is
-// copied, because the rows are being read first or none of them is loaded.
-function copyScope() {
-	const { mode } = state.selection;
-	const loaded = state.page.rows.length;
-	if (mode === "columns" || mode === "all") return state.page.nextCursor || state.page.previousCursor ? `: the ${number.format(loaded)} loaded rows only, not the whole column${mode === "all" ? "s" : ""}` : "";
-	if (!selectedRowsMissing()) return "";
-	const { from, to } = rowSpan(state.selection);
-	const all = number.format(to - from + 1);
-	if (rowsFitWindow(from, to, state.pageSize, rollingPageLimit)) {
-		// The clipboard only takes what is ready at the key press.
-		loadSelectionFirst("Copy", () => showToast(from === to ? "The selected row is loaded again. Press Ctrl+C once more to copy." : `All ${all} selected rows are loaded now. Press Ctrl+C once more to copy them.`));
-		return null;
-	}
-	const { startRow, endRow } = selectionBounds();
-	if (endRow < startRow) {
-		showToast(`Nothing copied: ${all} rows are selected, and none of them is loaded here`);
-		return null;
-	}
-	return `: rows ${number.format(globalRowNumber(startRow))}–${number.format(globalRowNumber(endRow))} only, of the ${all} selected`;
-}
+// The copies there are: what each puts on the clipboard, and its words. Each
+// reads the selection from the rows in the grid, or those a long copy puts in
+// their place (see copy-rows.js).
+const copies = {
+	range: { build: () => rangeCopy(selectionTSV(), selectionClipboardPayload()), said: "copied", again: "Press Ctrl+C once more" },
+	// Led by the columns' names: pasted back here, they are the first row, as
+	// values like any other, and the cells under them keep their formats.
+	headers: { build: () => rangeCopy(selectionTSVWithHeaders(), selectionClipboardPayload({ withHeaders: true })), said: "copied with headers", again: "Choose Copy with headers once more" },
+	shown: { build: () => shownCopy(false), said: "copied as shown", again: "Choose Copy as shown once more" },
+	shownHeaders: { build: () => shownCopy(true), said: "copied as shown with headers", again: "Choose the same copy once more" },
+};
 
-// writeRange adds the copied cells beside the plain text: as a table whose
-// numbers carry the formats they are shown in, for other programs, and as
-// Gridline's own range, for a paste here. It returns the latter's text.
-function writeRange(event, range) {
-	event.clipboardData.setData("text/html", blockHtml(range.matrix));
-	const payload = JSON.stringify(range);
-	event.clipboardData.setData(gridRangeClipboardType, payload);
-	return payload;
-}
+// rangeCopy is the plain text, a table whose numbers carry the formats they
+// are shown in, for other programs, and Gridline's own range, for a paste here.
+const rangeCopy = ({ text, cells }, range) => ({ text, cells, html: blockHtml(range.matrix), payload: JSON.stringify(range) });
 
-function writeSelectionToClipboard(event) {
-	const { text, cells } = selectionTSV();
-	event.clipboardData.setData("text/plain", text);
-	const payload = writeRange(event, selectionClipboardPayload());
-	rememberCopy(text, payload);
-	return cells;
-}
-
-export function onGridCopy(event) {
-	if (!clipboardEventUsable(event)) return;
-	event.preventDefault();
-	if (refuseSeparateCells("Copy")) return;
-	const scope = copyScope();
-	if (scope === null) return;
-	showToast(`${cellsText(writeSelectionToClipboard(event))} copied${scope}`);
-}
-
-// onGridCopyWithHeaders copies the selection led by its columns' names:
-// pasted back here, the names are the first row, as values like any other,
-// and the cells under them keep their formats.
-export function onGridCopyWithHeaders(event) {
-	if (!clipboardEventUsable(event)) return;
-	event.preventDefault();
-	if (refuseSeparateCells("Copy")) return;
-	const scope = copyScope();
-	if (scope === null) return;
-	const { text, cells } = selectionTSVWithHeaders();
-	event.clipboardData.setData("text/plain", text);
-	const payload = writeRange(event, selectionClipboardPayload({ withHeaders: true }));
-	rememberCopy(text, payload);
-	showToast(`${cellsText(cells)} copied with headers${scope}`);
-}
-
-// onGridCopyAsShown copies the selection as the text its cells show ($704.9M),
-// for a message or slides, where the plain number would be a long one; with
-// headers, under a line of the columns' names.
-export function onGridCopyAsShown(event, { headers = false } = {}) {
-	if (!clipboardEventUsable(event)) return;
-	event.preventDefault();
-	if (refuseSeparateCells("Copy")) return;
-	const scope = copyScope();
-	if (scope === null) return;
+// shownCopy is the selection as the text its cells show ($704.9M), for a
+// message or slides, where the plain number would be a long one. No range of
+// ours goes with it, so a paste here takes the texts too.
+function shownCopy(headers) {
 	const { startRow, endRow, startColumn, endColumn } = selectionBounds();
 	const texts = Array.from({ length: endRow - startRow + 1 }, (_, row) => Array.from({ length: endColumn - startColumn + 1 }, (_, column) => cellShownText(startRow + row, startColumn + column)));
 	const cells = texts.length * texts[0].length;
 	if (headers) texts.unshift(state.page.columns.slice(startColumn, endColumn + 1).map((column) => column.label || column.key));
-	writeShownTexts(event.clipboardData, texts);
-	showToast(`${cellsText(cells)} copied as shown${headers ? " with headers" : ""}${scope}`);
+	return { ...shownTexts(texts), cells };
 }
+
+function putOnClipboard(clipboardData, { text, html, payload }) {
+	clipboardData.setData("text/plain", text);
+	clipboardData.setData("text/html", html);
+	if (payload) clipboardData.setData(gridRangeClipboardType, payload);
+	rememberCopy(text, payload);
+}
+
+function copySelection(event, kind) {
+	if (!clipboardEventUsable(event)) return;
+	event.preventDefault();
+	if (refuseSeparateCells("Copy")) return;
+	const rows = rowsToCopy();
+	if (rows && copyFits(rows)) {
+		copyUnloadedRows(event, kind, rows);
+		return;
+	}
+	let part = "";
+	if (rows) {
+		// Too much for one copy: the loaded part, saying which it is.
+		const all = rows.to === null ? "" : number.format(rows.to - rows.from + 1);
+		const { startRow, endRow } = selectionBounds();
+		if (endRow < startRow) {
+			showToast(`Nothing copied: ${all} rows are selected. ${copyLimitText}`);
+			return;
+		}
+		part = rows.whole
+			? `: the ${number.format(state.page.rows.length)} loaded rows only, not ${all ? `all ${all} rows` : "the whole column"}. ${copyLimitText}`
+			: `: rows ${number.format(globalRowNumber(startRow))}–${number.format(globalRowNumber(endRow))} only, of the ${all} selected. ${copyLimitText}`;
+	}
+	const copy = copies[kind].build();
+	putOnClipboard(event.clipboardData, copy);
+	showToast(`${cellsText(copy.cells)} ${copies[kind].said}${part}`);
+}
+
+// The copy whose rows are being read, and one read in full that the browser
+// would not take later than the key press: the next press of it writes it.
+let copying = false;
+let readyCopy = null;
+
+// copyUnloadedRows reads the rows a copy lacks, says how far it is, and puts
+// the copy on the clipboard. Escape or Cancel leaves the clipboard as it was.
+async function copyUnloadedRows(event, kind, rows) {
+	const subject = JSON.stringify([kind, summarySubject()]);
+	if (readyCopy?.subject === subject) {
+		const { copy } = readyCopy;
+		readyCopy = null;
+		putOnClipboard(event.clipboardData, copy);
+		showToast(`${cellsText(copy.cells)} ${copies[kind].said}`);
+		return;
+	}
+	if (copying) {
+		showToast("The last copy is still reading its rows. Press Escape to stop it");
+		return;
+	}
+	copying = true;
+	readyCopy = null;
+	const controller = new AbortController();
+	const selection = structuredClone(state.selection);
+	const all = number.format(rows.to - rows.from + 1);
+	setLoading(true, `Reading ${all} rows to copy…`, () => controller.abort());
+	const work = readRowsToCopy(rows, controller.signal, (read) => updateLoading(`Reading rows to copy: ${number.format(read)} of ${all}`))
+		.then((loaded) => withRows(loaded, selection, copies[kind].build));
+	const written = writeWhenReady(work);
+	try {
+		const copy = await work;
+		updateLoading("Copying…");
+		if (await written) {
+			rememberCopy(copy.text, copy.payload);
+			showToast(`${cellsText(copy.cells)} ${copies[kind].said}`);
+		} else {
+			// Reading may have opened a new query session, which the subject names.
+			const same = JSON.stringify(state.selection) === JSON.stringify(selection);
+			readyCopy = { subject: same ? JSON.stringify([kind, summarySubject()]) : subject, copy };
+			showToast(`All ${all} rows are read. ${copies[kind].again} to copy them`);
+		}
+	} catch (error) {
+		showToast(controller.signal.aborted ? "Copy cancelled. The clipboard is as it was" : `Nothing copied: ${error.message}`);
+	} finally {
+		copying = false;
+		setLoading(false);
+	}
+}
+
+export const onGridCopy = (event) => copySelection(event, "range");
+export const onGridCopyWithHeaders = (event) => copySelection(event, "headers");
+export const onGridCopyAsShown = (event, { headers = false } = {}) => copySelection(event, headers ? "shownHeaders" : "shown");
 
 export function onGridCut(event) {
 	if (!clipboardEventUsable(event)) return;
@@ -698,7 +729,9 @@ export function onGridCut(event) {
 	if (outsideCells()) return sayNoCells();
 	if (refuseSeparateCells("Cut")) return;
 	if (loadSelectionFirst("Cut", () => showToast("The selected rows are loaded now. Press Ctrl+X once more to cut them."))) return;
-	const cells = writeSelectionToClipboard(event);
+	const copy = copies.range.build();
+	putOnClipboard(event.clipboardData, copy);
+	const { cells } = copy;
 	// A protected sheet still copies, but keeps its cells.
 	const refusal = editRefusal("content");
 	if (refusal) {
@@ -713,7 +746,10 @@ export function onGridPaste(event) {
 	if (!clipboardEventUsable(event)) return;
 	event.preventDefault();
 	if (outsideCells()) return sayNoCells();
-	requestPaste(event.clipboardData.getData("text/plain"), event.clipboardData.getData(gridRangeClipboardType));
+	const text = event.clipboardData.getData("text/plain");
+	// A copy whose rows had to be read first carries its text alone: its
+	// formulas and formats are the ones kept here.
+	requestPaste(text, event.clipboardData.getData(gridRangeClipboardType) || lastCopiedPayload(text));
 }
 
 // onGridMouseDown notes a press on the ruled area that holds no cells, and

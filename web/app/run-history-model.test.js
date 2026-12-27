@@ -245,3 +245,12 @@ test("a cleared history is listed on every table, and a tiny cost reads in words
 	assert.ok(runFacts({ kind: "scheduled", at: "2026-12-27T10:00:00Z", elapsedMs: 5 }, tiny).includes("under 0.0001 credits"));
 	assert.ok(runFacts({ kind: "rows", at: "2026-12-27T10:00:00Z", elapsedMs: 5 }, tiny).includes("under 0.0001 credits"));
 });
+
+// scale (round 32): 1,988 rows were listed as a whole-column total.
+test("a total of a range names the range and its rows", () => {
+	const run = (range) => ({ kind: "question", question: "Whole-column total", columns: ["transactions"], range, definition: { sort: "net", direction: "desc", filters: [] } });
+	const label = (key) => ({ transactions: "Transactions", net: "Net sales" })[key];
+	assert.match(describeRun(run({ from: 5000, to: 6987, reference: "F5000:F6987" }), label), /^Total of Transactions, F5000:F6987 \(1,988 rows\) · sorted by Net sales/);
+	assert.match(describeRun(run({ from: 5000, to: 6987 }), label), /^Total of Transactions, rows 5,000–6,987 \(1,988 rows\)/);
+	assert.notEqual(runKey(run({ from: 1, to: 9 })), runKey(run({ from: 1, to: 10 })));
+});

@@ -2,8 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
 	activeFunctionName, calculatedFormulaHint, movedSuggestionIndex, selectedSuggestionIndex, shouldShowAssistant,
-	suggestionsAnnouncement,
-} from "./formula-assistant-model.js";
+	suggestionsAnnouncement, wholeTableNote } from "./formula-assistant-model.js";
 
 test("the active function is the last one opened before the caret, in upper case", () => {
 	assert.equal(activeFunctionName("=sum("), "SUM");
@@ -88,4 +87,11 @@ test("a TEXT format typed in a formula is checked as Save checks it", async () =
 	assert.equal(textFormatProblem('=TEXT([Date], [Format column])', supported), "", "a format from other values waits for Save");
 	assert.equal(textFormatProblem('=TEXT([Name], "a, b") & ")"', supported) !== "", true, "a comma inside the format is part of it");
 	assert.equal(textFormatProblem('=CONCAT("TEXT(", [Name])', supported), "", "TEXT( inside a string is not a call");
+});
+
+test("a whole-column formula on a filtered sheet says it covers the whole table", () => {
+	const filters = [{ column: "region", operator: "equals", value: "West" }];
+	assert.equal(wholeTableNote("=[Pay] / WITHIN(SUM([Pay]), [Department])", { filters }), "WITHIN covers every row of each group in the whole table, not only the rows this sheet's filters keep.");
+	assert.equal(wholeTableNote("=RANK([Pay WITHIN (x)])", { filters, search: "a" }), "This covers every row of the table, not only the rows this sheet's search and filters keep.");
+	assert.equal(wholeTableNote("=WITHIN(SUM([Pay]), [Department])", { filters: [], search: "" }), "", "nothing is left out");
 });

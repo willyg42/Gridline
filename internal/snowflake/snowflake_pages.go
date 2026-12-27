@@ -65,9 +65,7 @@ func (provider *Provider) QueryAt(parent context.Context, spec model.QuerySpec, 
 // source, as the questions that read rows onward (find, data edges) need: a
 // unique-rows provider cannot be found again by source name.
 func (provider *Provider) queryAtCurrent(parent context.Context, spec model.QuerySpec, offset int64) (model.QueryPage, error) {
-	if spec.Sort == "" && len(provider.cursorColumns) > 0 {
-		spec.Sort = provider.cursorColumns[0].name
-	}
+	spec = provider.inKeyOrder(spec)
 	spec.Cursor = encodeSnowflakeCursor(snowflakeCursor{Offset: offset})
 	page, err := provider.queryOffsetCurrent(parent, spec)
 	if err != nil {
@@ -76,6 +74,27 @@ func (provider *Provider) queryAtCurrent(parent context.Context, spec model.Quer
 	page.CurrentCursor = spec.Cursor
 	page.StartRow = offset + 1
 	return page, nil
+}
+
+// inKeyOrder sorts an unsorted definition by the configured key, when there is
+// one: the order its pages are in.
+func (provider *Provider) inKeyOrder(spec model.QuerySpec) model.QuerySpec {
+	if spec.Sort == "" && len(provider.cursorColumns) > 0 {
+		spec.Sort = provider.cursorColumns[0].name
+	}
+	return spec
+}
+
+// rowOrderSQL is the order a definition's offset pages are read in, ties
+// settled, as expressions, for a statement that must cover the very rows a
+// page would show; "" when nothing fixes that order. Its values are
+// plan.windowArgs. The definition is one inKeyOrder has been over.
+func (provider *Provider) rowOrderSQL(plan offsetQueryPlan, spec model.QuerySpec) string {
+	terms := provider.stableTieTerms(spec)
+	if plan.windowOrder != "" {
+		terms = append([]string{plan.windowOrder}, terms...)
+	}
+	return strings.Join(terms, ", ")
 }
 
 // seekQueryPlan is the SQL and bound arguments for one seek-paginated page,
@@ -195,7 +214,8 @@ func (provider *Provider) queryCurrent(parent context.Context, spec model.QueryS
 		return model.QueryPage{}, model.ErrSearchDisabled
 	}
 	if len(provider.cursorColumns) == 0 || len(spec.CalculatedColumns) > 0 || len(spec.ThenBy) > 0 {
-		return provider.queryOffsetCurrent(parent, spec)
+		// Unsorted rows are in the key's order here too, as seek pages and jumps read them.
+		return provider.queryOffsetCurrent(parent, provider.inKeyOrder(spec))
 	}
 	plan, err := provider.buildSeekQueryPlan(spec)
 	if err != nil {
@@ -431,6 +451,7 @@ func (provider *Provider) queryOffsetCurrent(parent context.Context, spec model.
 		Columns: returnedColumns, AvailableColumns: availableColumns, Rows: result, RowIDs: rowIDs, ApproximateRows: provider.approximateRows,
 		Source: provider.sourceMetadata, QueryID: queryID, SQL: displaySQL(statement, arguments), ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse,
 		CountMode: provider.countMode, SupportsWarehouseFormulas: true, UniqueKey: provider.uniqueKey(spec), DefaultSearchColumns: provider.defaultSearchColumns(),
+		UnfixedOrder: provider.rowOrderSQL(plan, spec) == "",
 	}
 	if plan.Cursor.Offset > 0 {
 		previousOffset := max(int64(0), plan.Cursor.Offset-int64(spec.Limit))

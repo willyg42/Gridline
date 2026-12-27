@@ -18,7 +18,7 @@ export const usualCellLimit = 500;
 export function runKey(run) {
 	// Each file made in the browser is its own entry, never folded into the last.
 	if (run.kind === "change") return run.id;
-	return JSON.stringify([run.kind, run.definition, run.pivot || null, run.kind === "question" ? [run.question, ...(run.columns || []), ...(Number.isFinite(run.row) ? [run.row] : [])].join("|") : null, Boolean(run.failed), Boolean(run.cancelled), ...(run.kind === "export" ? [run.at] : [])]);
+	return JSON.stringify([run.kind, run.definition, run.pivot || null, run.kind === "question" ? [run.question, ...(run.columns || []), ...(Number.isFinite(run.row) ? [run.row] : []), ...(run.range ? [`${run.range.from}-${run.range.to}`] : [])].join("|") : null, Boolean(run.failed), Boolean(run.cancelled), ...(run.kind === "export" ? [run.at] : [])]);
 }
 
 // warehouseQuestions name the questions, other than reading rows or building
@@ -78,6 +78,15 @@ function pivotVariant(pivot, labelOf) {
 	return parts;
 }
 
+// rangeTotalText words a total of a stretch of rows: "Total of Transactions,
+// F5000:F6987 (1,988 rows)".
+function rangeTotalText({ range, columns }, labelFor) {
+	const count = (value) => value.toLocaleString("en-US");
+	const rows = range.to - range.from + 1;
+	const of = columns?.length ? ` of ${columns.map(labelFor).join(", ")}` : "";
+	return `Total${of}, ${range.reference ? `${range.reference} ` : `rows ${count(range.from)}–${count(range.to)} `}(${count(rows)} ${rows === 1 ? "row" : "rows"})`;
+}
+
 // describeRun names a run the way the chips above the grid do. An entry kept
 // from an earlier session, or a change, comes with its words. `filterText` and
 // `searchText` word its conditions otherwise, as keptRun does.
@@ -93,6 +102,8 @@ export function describeRun(run, labelFor, columnFor = () => null, { filterText 
 	const parts = [];
 	// A total names the columns it added up: "Whole-column total of Net sales".
 	if (Number.isFinite(run.row)) parts.push(`${run.question} ${run.row.toLocaleString("en-US")}`);
+	// Of part of a column, it names the range and its rows.
+	else if (run.range) parts.push(rangeTotalText(run, labelFor));
 	else if (run.kind === "question") parts.push(run.columns?.length ? `${run.question} of ${run.columns.map(labelFor).join(", ")}` : run.question);
 	// Asked of the whole table while a search or filter narrowed the view.
 	if (run.wholeTable) parts.push("whole table");
@@ -109,7 +120,7 @@ export function describeRun(run, labelFor, columnFor = () => null, { filterText 
 		for (const filter of run.pivot?.filters || []) parts.push(filterText(filter, columnFor(filter.column)));
 	}
 	const sort = describeSort(definition, labelOf);
-	if (sort && (run.kind === "rows" || Number.isFinite(run.row))) parts.push(`sorted by ${sort}`);
+	if (sort && (run.kind === "rows" || run.range || Number.isFinite(run.row))) parts.push(`sorted by ${sort}`);
 	for (const filter of definition.filters || []) parts.push(filterText(filter, columnFor(filter.column)));
 	if (definition.search) parts.push(searchText(definition.search));
 	const text = parts.join(" · ");
