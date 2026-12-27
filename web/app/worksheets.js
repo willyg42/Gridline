@@ -3,6 +3,7 @@
 // loads the one being entered (see worksheet-state.js for exactly what), then
 // shows its data, or the source picker if it has none yet.
 import { sharedRestrictions, withSharedRestrictions } from "./restricted-columns.js";
+import { hideRestrictedPivot } from "./pivot-panel.js";
 import { hideLoadFailure } from "./load-error.js";
 import { normalizeValidations } from "./validation-model.js";
 import { forgetValidationView } from "./validation.js";
@@ -244,6 +245,8 @@ function showWorksheet(sheet) {
 	hideLoadFailure();
 	Object.assign(state, table.runtime || freshRuntime({ view: table.view, columnLayout: state.columnLayout }));
 	restoreStalePivot(table);
+	// Read before a column was restricted on another sheet: read again without it.
+	hideRestrictedPivot();
 	if (!state.countState) state.countState = state.exactCount !== null ? "ready" : "idle";
 	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
 	state.virtualRenderFrame = 0;

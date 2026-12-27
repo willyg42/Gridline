@@ -27,8 +27,10 @@ export function rememberPivotValues(worksheetId, grid) {
 	while (grids.size > maximumRememberedPivots) grids.delete(grids.keys().next().value);
 }
 
+// forgetPivotValues drops both what a worksheet's pivot showed and its lookup.
 export function forgetPivotValues(worksheetId) {
 	grids.delete(worksheetId);
+	data.delete(worksheetId);
 }
 
 // pivotValuesOf is the worksheet's remembered grid, or null.

@@ -249,25 +249,63 @@ type sheetHeadline struct {
 	look *sheetLook
 }
 
-// leftOutText is the message's line naming the restricted columns the file
-// left out, "Left out: Pay, Bonus (restricted).", or "" with none. Names
-// only: whoever restricted them knows them, and no value is sent.
+// leftOutText is the message's lines on the restricted columns: those the
+// file uses, "Uses restricted columns: Pay (shown as Sum of Pay).", and those
+// it left out, "Left out: Bonus (restricted).", or "" with none. A pack whose
+// sheets differ says it sheet by sheet. Names only: whoever restricted them
+// knows them, and no value is sent.
 func leftOutText(run scheduleRun) string {
-	names := make([]string, 0, len(run.LeftOut))
-	for _, name := range run.LeftOut {
+	var texts []string
+	sheets := map[string][]string{}
+	for _, restricted := range run.Restricted {
+		for _, text := range restricted.sentences() {
+			if sheets[text] == nil {
+				texts = append(texts, text)
+			}
+			sheets[text] = append(sheets[text], mailLine(restricted.Sheet))
+		}
+	}
+	var out strings.Builder
+	for _, text := range texts {
+		if len(sheets[text]) < len(run.Restricted) {
+			out.WriteString(strings.Join(sheets[text], ", ") + ": ")
+			text = strings.ToLower(text[:1]) + text[1:]
+		}
+		out.WriteString(text + "\n")
+	}
+	return out.String()
+}
+
+// sentences are what a message says of one sheet's restricted columns.
+func (restricted sheetRestricted) sentences() []string {
+	columns := func(count int) string {
+		if count == 1 {
+			return "1 restricted column"
+		}
+		return fmt.Sprintf("%d restricted columns", count)
+	}
+	var out []string
+	if restricted.Uses != "" {
+		// Whole, however long: one cut short would leave a column unsaid.
+		out = append(out, "Uses restricted columns: "+model.PlainName(restricted.Uses)+".")
+	}
+	names := make([]string, 0, len(restricted.Left))
+	for _, name := range restricted.Left {
 		names = append(names, mailLine(name))
 	}
 	switch {
-	case len(names) == 0 && run.Unnamed == 0:
-		return ""
-	case len(names) == 0 && run.Unnamed == 1:
-		return "Left out: 1 restricted column.\n"
+	case len(names) == 0 && restricted.Unnamed == 0:
 	case len(names) == 0:
-		return fmt.Sprintf("Left out: %d restricted columns.\n", run.Unnamed)
-	case run.Unnamed > 0:
-		return fmt.Sprintf("Left out: %s and %d more (restricted).\n", strings.Join(names, ", "), run.Unnamed)
+		out = append(out, "Left out: "+columns(restricted.Unnamed)+".")
+	case restricted.Unnamed > 0:
+		out = append(out, fmt.Sprintf("Left out: %s and %d more (restricted).", strings.Join(names, ", "), restricted.Unnamed))
+	default:
+		out = append(out, fmt.Sprintf("Left out: %s (restricted).", strings.Join(names, ", ")))
 	}
-	return fmt.Sprintf("Left out: %s (restricted).\n", strings.Join(names, ", "))
+	if restricted.Unchecked > 0 {
+		out = append(out, "Not checked: "+columns(restricted.Unchecked)+", saved without a name.")
+	}
+	return out
 }
 
 // rowsWord is "row" for one row and "rows" for any other number.
@@ -386,14 +424,16 @@ func chartNote(headlines []sheetHeadline, file string) string {
 // of a message ("Filtered: Region equals West"), or empty with none. It
 // names them as the file's Provenance sheet does.
 func filteredText(ticket model.ExportTicket) string {
-	search, filters := ticket.Spec.Search, ticket.Spec.Filters
+	search, searchColumns, filters := ticket.Spec.Search, ticket.Spec.SearchColumns, ticket.Spec.Filters
 	if ticket.Pivot != nil {
-		search = ticket.Pivot.Search
+		search, searchColumns = ticket.Pivot.Search, ticket.Pivot.SearchColumns
 		filters = append(append([]model.Filter{}, ticket.Pivot.Filters...), ticket.Pivot.PivotFilters...)
 	}
 	var parts []string
-	for _, line := range searchAndFilterLines(ticket.Labels, search, filters) {
+	for _, line := range searchAndFilterLines(ticket.Labels, restrictionsOf(ticket), search, searchColumns, filters) {
 		switch {
+		case line[0] == "Search" && line[1] == searchNotKept:
+			parts = append(parts, "search "+searchNotKept)
 		case line[0] == "Search" && line[1] != "none":
 			parts = append(parts, "search \""+mailLine(line[1])+"\"")
 		case strings.HasPrefix(line[0], "Filter "):

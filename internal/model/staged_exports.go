@@ -47,6 +47,9 @@ type StagedExport struct {
 	ID    string    `json:"-"`
 	Owner string    `json:"-"`
 	Spec  QuerySpec `json:"spec"`
+	// RestrictedColumns are the columns the workbook restricts, by key, for
+	// the job's record to say which the file uses and which it leaves out.
+	RestrictedColumns []string `json:"restrictedColumns,omitempty"`
 	// Connection names the added connection the job runs on; empty is the main
 	// one. Every later step (checking, downloading, removing) uses it.
 	Connection string `json:"connection,omitempty"`

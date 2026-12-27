@@ -67,16 +67,28 @@ type exportRequest struct {
 	NotesLeftOut int `json:"notesLeftOut,omitempty"`
 	// TypedLeftOut counts the sheet's typed cells the file does not list.
 	TypedLeftOut int `json:"typedLeftOut,omitempty"`
-	// RestrictedLeftOut counts the sheet's restricted columns, which the
-	// file leaves out.
+	// RestrictedLeftOut counts the sheet's restricted columns. Whether the
+	// file is without them is worked out from the file (restricted_use.go).
 	RestrictedLeftOut int `json:"restrictedLeftOut,omitempty"`
 	// RestrictedColumns are those columns' keys, for the file's record and a
 	// scheduled run's email to name them (names only, never values).
 	RestrictedColumns []string `json:"restrictedColumns,omitempty"`
+	// RestrictedKept are those of RestrictedColumns a scheduled view still
+	// writes: scheduled before they were restricted, and not taken out since.
+	RestrictedKept []string `json:"restrictedKept,omitempty"`
+	// RestrictedCompared are the restricted columns of the table a pivot is
+	// compared with, by that table's keys.
+	RestrictedCompared []string `json:"restrictedCompared,omitempty"`
 	// Sheet is the worksheet tab's name, for an Excel file's data sheet.
 	Sheet string `json:"sheet,omitempty"`
 	// ConditionalFormats are the sheet's conditional formatting rules.
 	ConditionalFormats []model.ExportRule `json:"conditionalFormats,omitempty"`
+}
+
+// leavesOut are the restricted columns a view's file is written without.
+func (request exportRequest) leavesOut() []string {
+	kept := restrictedKeys(request.RestrictedKept)
+	return slices.DeleteFunc(restrictedKeys(request.RestrictedColumns), func(key string) bool { return slices.Contains(kept, key) })
 }
 
 // exportRules are a request's rules for its file: those on a column the file
@@ -364,7 +376,7 @@ func (app application) checkExportRequest(r *http.Request, request *exportReques
 		// A pivot carries its own source, search and filters.
 		spec = model.QuerySpec{Source: request.Pivot.Source}
 	} else {
-		left, err := withoutRestricted(spec, request.RestrictedColumns)
+		left, err := withoutRestricted(spec, request.leavesOut())
 		if err != nil {
 			return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
 		}
@@ -480,7 +492,7 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 	}
 	ticket := model.ExportTicket{
 		Owner: principalFrom(r.Context()).ID, Connection: connectionFrom(r.Context()), AsOf: asOfText(r.Context()), Spec: spec,
-		Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Edits: request.Edits, NotesLeftOut: leftOutCount(request.NotesLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), TypedLeftOut: leftOutCount(request.TypedLeftOut), FileName: fileName,
+		Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Edits: request.Edits, NotesLeftOut: leftOutCount(request.NotesLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), RestrictedCompared: restrictedKeys(request.RestrictedCompared), TypedLeftOut: leftOutCount(request.TypedLeftOut), FileName: fileName,
 		Sheet: truncateRunes(strings.TrimSpace(request.Sheet), maximumScheduleNameSize), Rules: request.ConditionalFormats,
 	}
 	id, expires, err := app.exports.create(r.Context(), ticket, format)

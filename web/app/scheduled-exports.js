@@ -7,9 +7,11 @@ import { scopedFetch } from "./connection-scope.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
-import { currentEdits, currentExportDefinition, exportLabel, fileChartTypes, restrictedColumnKeys, sheetNoteCount, withLeftOut, withShownRules } from "./export.js";
+import { currentEdits, currentExportDefinition, exportLabel, fileChartTypes, sheetNoteCount, withSheetLeftOut, withShownRules } from "./export.js";
 import { notesNote } from "./edits-export.js";
 import { derivedFromRestricted, restrictedKeys, schedulesNote, schedulesSending, withoutColumns, withRestrictedNamed } from "./restricted-columns.js";
+import { plainColumnName, withoutPivotFields } from "./pivot-restricted.js";
+import { shownViewName } from "./saved-views.js";
 import { exportedChart } from "./charts.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { pivotActive, pivotMeasureLabel, pivotRequest } from "./pivot-panel.js";
@@ -17,7 +19,7 @@ import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.j
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
 import { fileRulesNote } from "./conditional-format-model.js";
-import { automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText } from "./scheduled-exports-model.js";
+import { automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, queryRestrictedNote, restrictedUses, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { noteSchedule } from "./change-log.js";
@@ -123,7 +125,7 @@ async function updatePart(schedule, part) {
 	if (!definition) return;
 	const fingerprint = await definitionFingerprint(sendable(definition, format));
 	try {
-		const body = { export: withLeftOut(definition, sheetNoteCount(), currentEdits().length, restrictedColumnKeys()), fingerprint, ...(part.sheet === null ? {} : { sheet: part.sheet }) };
+		const body = { export: withSheetLeftOut(definition, currentEdits().length), fingerprint, ...(part.sheet === null ? {} : { sheet: part.sheet }) };
 		const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 		noteSchedule(`Changed ${part.sheet === null ? "" : `the sheet ${part.name} of `}the schedule ${saved.name} to send the ${showing?.pivot ? "pivot" : "view"} on ${state.worksheetName} as it was then`, saved, state.source);
 		await refresh();
@@ -179,6 +181,13 @@ function render() {
 	}
 }
 
+// columnName names a column of a schedule's table: as the sheet does for the
+// table showing, else by its key in plain words.
+function columnName(key, source) {
+	const known = source === state.source && state.availableColumns.find((column) => column.key === key);
+	return known ? known.label || known.name || key : plainColumnName(key);
+}
+
 function scheduleItem(schedule) {
 	const item = document.createElement("li");
 	item.className = "with-action";
@@ -211,6 +220,12 @@ function scheduleItem(schedule) {
 		to.className = "detail schedule-emails";
 		to.textContent = emails;
 		info.append(to);
+	}
+	for (const text of restrictedUses(schedule, columnName)) {
+		const uses = document.createElement("span");
+		uses.className = "detail schedule-problem schedule-uses-restricted";
+		uses.textContent = text;
+		info.append(uses);
 	}
 	info.append(...changedNotes(schedule));
 	// Said, not only on the unavailable Add button's tooltip.
@@ -313,7 +328,7 @@ async function addSheet(schedule) {
 	if (!definition) return;
 	const wanted = sheetLabel();
 	const sheet = uniqueSheetName(wanted, schedule);
-	const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/sheets`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sheet, export: definition, ...(await originOf(sendable(definition, "xlsx"))) }) });
+	const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/sheets`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sheet, export: withSheetLeftOut(definition, currentEdits().length), ...(await originOf(sendable(definition, "xlsx"))) }) });
 	noteSchedule(`Added the ${showing?.pivot ? "pivot" : "view"} on ${state.worksheetName} to the schedule ${saved.name}, as its sheet ${sheet}`, saved, state.source);
 	await refresh();
 	// The same worksheet added twice is most often a slip: say so.
@@ -575,6 +590,11 @@ function showRestricted(pivotShowing, blank) {
 	const facts = blank || editing ? [] : pivotShowing
 		? [pivotRestrictedNote(state.pivot, [...(state.availableColumns || []), ...(state.page?.columns || [])], known)].filter(Boolean)
 		: restrictedLines(state.page.columns, state.availableColumns, 8, known);
+	if (!blank && !editing) {
+		const pivotConditions = pivotShowing ? [...(state.pivot.filters || []), ...(state.pivot.measures || []).filter((measure) => !measure.from).map((measure) => measure.when).filter(Boolean)] : [];
+		const query = queryRestrictedNote({ ...state, ...(pivotShowing ? { sort: "", thenBy: [] } : {}), filters: [...(state.filters || []), ...pivotConditions] }, known, (key) => dimensionLabel(state.availableColumns, key));
+		if (query) facts.push(query);
+	}
 	line.replaceChildren(...facts.map((text) => {
 		const fact = document.createElement("span");
 		fact.className = "schedule-fact";
@@ -713,7 +733,7 @@ async function add(event) {
 		// The file's record says what stays in the workbook. Kept out of the
 		// origin, so a note added later does not mark the schedule changed.
 		const origin = await originOf(definition);
-		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, withLeftOut(definition, sheetNoteCount(), currentEdits().length, restrictedColumnKeys()), sheetLabel()), ...origin }) });
+		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, withSheetLeftOut(definition, currentEdits().length), sheetLabel()), ...origin }) });
 		justSaved = saved.id;
 		noteSchedule(`Created the schedule ${saved.name}: ${cadenceText(saved)}`, saved);
 		await refresh();
@@ -811,7 +831,7 @@ export function zoneText(date = new Date(), locale = undefined) {
 
 // suggestedName is a new schedule's name: the tab's own name, or for a tab
 // still named as it was made ("Pivot (2)", "Worksheet 3") a pivot's values and
-// fields ("Net sales by Region"),
+// fields ("Net sales by Region"), or the saved view showing,
 // and how often it runs: "Worksheet 1 - Daily".
 function suggestedName() {
 	const tab = String(state.worksheetName || "").trim();
@@ -825,6 +845,7 @@ function suggestedName() {
 		const values = (plain.length ? plain : measures).map((measure) => (measure.function === "sum" && !measure.name && state.availableColumns.find((column) => column.key === measure.column)?.label) || pivotMeasureLabel(measure));
 		base = pivotSubject(values, label(state.pivot.rows), label(state.pivot.columns)).slice(0, 60);
 	}
+	else if (generic) base = shownViewName() || base;
 	return suggestedScheduleName(base, elements.scheduleEvery?.value);
 }
 
@@ -874,6 +895,7 @@ async function open() {
 	elements.scheduledExportsDialog.showModal();
 	const suggested = elements.scheduleName.value;
 	try {
+		await noteRestrictions();
 		await refresh();
 		// Unless it was already changed, the name is one no schedule has.
 		if (elements.scheduleName.value === suggested) {
@@ -896,23 +918,48 @@ export async function schedulesSendingColumns(source, keys) {
 	}
 }
 
-// pivotsLineFor names the scheduled pivots that use the column, which are
-// changed in Scheduled exports, not here.
-function pivotsLineFor(parts) {
-	const pivots = [...new Set(parts.filter((part) => part.pivot).map((part) => part.name))];
-	return pivots.length ? `${pivots.join(", ")} ${pivots.length === 1 ? "uses" : "use"} it in a pivot: change ${pivots.length === 1 ? "it" : "them"} in File › Scheduled exports.` : "";
+// tellRestrictions tells the schedules that read `source` which of its
+// columns are restricted, or no longer are: their cards, files and emails then
+// say what they still send of them, and keep a filter's value to themselves.
+export async function tellRestrictions(source, { restrict = [], lift = [] }) {
+	if (elements.scheduledExportsButton?.hidden) return;
+	await request(`${path}/restrictions`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source, restrict, lift }) });
 }
 
-// takeOutOfSchedules takes the columns (`keys`) out of the saved views among
-// `parts`, from their next run, and says what it did.
-export async function takeOutOfSchedules(parts, keys, label, toast) {
+// noteRestrictions tells them of every restriction in the workbook: one made
+// before schedules were told, or while they could not be.
+async function noteRestrictions() {
+	const tables = new Map();
+	for (const sheet of state.worksheets || []) {
+		for (const table of sheet.objects || []) {
+			const restricted = table.type === "connectedTable" && table.source && !table.connection ? table.columnLayout?.restricted || [] : [];
+			if (restricted.length) tables.set(table.source, new Set([...(tables.get(table.source) || []), ...restricted]));
+		}
+	}
+	for (const [source, keys] of tables) await tellRestrictions(source, { restrict: [...keys] }).catch(() => {});
+}
+
+// takenOut is a schedule's part without the columns, or null when nothing
+// would be left of it.
+function takenOut(part, source, keys) {
+	const changed = part.pivot ? withoutPivotFields(part.request, source, keys) : withoutColumns(part.request, keys);
+	if (!changed) return null;
+	// keys[0] is the column restricted; the others are built from it.
+	const own = (part.request.pivot?.source || part.request.source) === source;
+	if (changed.restrictedKept) changed.restrictedKept = changed.restrictedKept.filter((key) => !keys.includes(key));
+	return own ? withRestrictedNamed(changed, keys[0]) : { ...changed, restrictedCompared: [...new Set([...(changed.restrictedCompared || []), keys[0]])] };
+}
+
+// takeOutOfSchedules takes the columns (`keys`) of `source` out of the saved
+// views and pivots in `parts`, from their next run, and says what it did.
+export async function takeOutOfSchedules(parts, source, keys, label, toast) {
 	const done = [];
 	const failed = [];
-	for (const part of parts.filter((each) => !each.pivot)) {
+	for (const part of parts) {
 		const format = part.sheet === null ? part.request.format : "xlsx";
-		// keys[0] is the column restricted; the others are built from it.
-		const changed = withRestrictedNamed(withoutColumns(part.request, keys), keys[0]);
+		const changed = takenOut(part, source, keys);
 		try {
+			if (!changed) throw new Error("the pivot would have no row or column field left");
 			const fingerprint = await definitionFingerprint(sendable(changed, format));
 			await request(`${path}/${encodeURIComponent(part.schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ export: changed, fingerprint, ...(part.sheet === null ? {} : { sheet: part.sheet }) }) });
 			done.push(part.name);
@@ -924,21 +971,16 @@ export async function takeOutOfSchedules(parts, keys, label, toast) {
 	}
 	const built = keys.length > 1 ? ` and ${keys.length - 1 === 1 ? "the column" : `the ${keys.length - 1} columns`} built from it` : "";
 	const took = done.length ? `Took ${label}${built} out of ${done.join(", ")}, from ${done.length === 1 ? "its" : "their"} next run.` : "";
-	toast([`Restricted ${label}.`, ...failed, took, pivotsLineFor(parts)].filter(Boolean).join(" "));
+	toast([`Restricted ${label}.`, ...failed, took].filter(Boolean).join(" "));
 }
 
 // restrictInSchedules runs after a column is restricted without the dialog's
 // choice (the schedules were not read in time): the toast says which still
-// send it, and for views offers to take it out.
+// send it, and offers to take it out.
 export async function restrictInSchedules(source, keys, label, toast) {
 	const parts = await schedulesSendingColumns(source, keys);
 	if (!parts.length) return;
-	const pivotsLine = pivotsLineFor(parts);
-	if (!parts.some((part) => !part.pivot)) {
-		toast(`${schedulesNote(label, parts)}. ${pivotsLine}`, { label: "Scheduled exports", run: () => open() });
-		return;
-	}
-	toast(`${schedulesNote(label, parts)}.`, { label: "Take it out", run: () => takeOutOfSchedules(parts, keys, label, toast) });
+	toast(`${schedulesNote(label, parts)}.`, { label: "Take it out", run: () => takeOutOfSchedules(parts, source, keys, label, toast) });
 }
 
 async function openFolder() {
@@ -991,6 +1033,7 @@ export async function registerScheduledExportEvents() {
 		const body = await request(path);
 		elements.scheduledExportsButton.hidden = false;
 		registerScheduleNotice(open, body.schedules);
+		noteRestrictions();
 	} catch {
 		elements.scheduledExportsButton.hidden = true;
 	}

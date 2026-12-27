@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { forgetPivotValues, getPivotData, maximumRememberedPivots, pivotDataFrom, pivotFormatAt, pivotGridFromCells, pivotGridValue, pivotValueFormat, pivotValuesOf, rememberPivotValues, shownCellFormat } from "./pivot-values.js";
+import { forgetPivotValues, getPivotData, maximumRememberedPivots, pivotDataFrom, pivotDataOf, pivotFormatAt, pivotGridFromCells, pivotGridValue, pivotValueFormat, pivotValuesOf, rememberPivotData, rememberPivotValues, shownCellFormat } from "./pivot-values.js";
 
 test("a drawn pivot is laid out from A1, headings first, a spanning heading in its first column", () => {
 	const grid = pivotGridFromCells(
@@ -19,8 +19,10 @@ test("pivots are remembered by worksheet, the oldest dropped past the limit", ()
 	for (let index = 0; index < maximumRememberedPivots; index += 1) rememberPivotValues(`other-${index}`, [[index]]);
 	assert.equal(pivotValuesOf("sheet-a"), null, "dropped");
 	rememberPivotValues("sheet-b", [["B"]]);
+	rememberPivotData("sheet-b", { cells: [] });
 	forgetPivotValues("sheet-b");
 	assert.equal(pivotValuesOf("sheet-b"), null);
+	assert.equal(pivotDataOf("sheet-b"), null, "what GETPIVOTDATA reads goes too");
 	assert.equal(pivotValuesOf(undefined), null);
 });
 

@@ -298,7 +298,7 @@ func TestTheDateCheckReadsRollingDates(t *testing.T) {
 	if len(kept) != 1 || kept[0].Operator != "last_n_months" {
 		t.Fatalf("kept %v, want the rolling filter alone", kept)
 	}
-	text := datesText(kept, columns, time.Date(2026, 12, 27, 8, 0, 0, 0, time.UTC))
+	text := datesText(kept, columns, exportRequest{}, time.Date(2026, 12, 27, 8, 0, 0, 0, time.UTC))
 	if want := "(Oct 1, 2026 to Nov 30, 2026)"; !strings.Contains(text, want) {
 		t.Fatalf("%q does not say %q", text, want)
 	}

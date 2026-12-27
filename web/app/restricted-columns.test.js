@@ -114,3 +114,11 @@ test("the Restrict dialog's tick box names the columns built from it that go too
 	assert.equal(takeOutLabel(["Daily", "Weekly"], ["Share", "Band"]), "Take it, and Share and Band, which are built from it, out of 2 scheduled exports too, from the next run");
 	assert.equal(takeOutLabel(["Daily"], ["A", "B", "C", "D"]), "Take it, and the 4 columns built from it, out of Daily too, from the next run");
 });
+
+// steward (round 31): a pivot's divisor and a compared table's value were missed.
+test("a schedule sending a column as a divisor or from a compared table is found", () => {
+	const compared = { pivot: { source: "OTHER", rows: ["region"], measures: [{ function: "count" }] }, pivotOptions: { compare: { source: "PAY", rows: ["region"], measures: [{ function: "sum", column: "pay" }] } } };
+	const ratio = { pivot: { source: "PAY", rows: ["region"], measures: [{ function: "ratio", column: "sales", denominator: "pay" }] } };
+	const filtered = { pivot: { source: "PAY", rows: ["region"], measures: [{ function: "count" }], filters: [{ column: "pay" }] } };
+	assert.deepEqual(schedulesSending([compared, ratio, filtered].map((request, index) => ({ name: `S${index}`, request })), "PAY", ["pay"]).map((part) => part.name), ["S0", "S1"]);
+});

@@ -1823,6 +1823,13 @@ the owner and should be run on every release.
 2. Restrict Transactions: the toast says the schedule still sends it, with **Take it out**.
 3. Take it out: the toast says it was taken out (with the columns built from it), and Run now writes a file without it.
 
+## A pivot, a filter and a pack with a restricted column
+
+1. On the demo, pivot Region with Sum of Net sales and Sum of Transactions, schedule it as Excel, then restrict Transactions on the rows sheet with **Take it out** unticked. The pivot sheet says Transactions is restricted since it was built; Update builds it without Transactions and says so.
+2. The schedule's card says *Uses restricted columns: Transactions (shown as Sum of Transactions)*. Run now: the email and Provenance say the same, and neither says it was left out.
+3. Filter SALES_TARGETS by Target transactions, restrict it and schedule the view: the form warns, and the email and Provenance say *Target transactions filter (value not kept)*.
+4. On another view of that table choose **Add this view**: the email and Provenance name that sheet's columns left out.
+
 ## Latest periods, empty cells and old data
 
 1. On the demo, pivot Region by Business date (month) with Sum of Net sales, then ⋯ on the value › **Add % change from the previous month**. Add the filter Business date Last month: the info bar offers *Use Aug and Sep 2026, the latest two whole months* first. With Last 2 months it says why the change is blank and makes the same offer.

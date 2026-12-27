@@ -11,7 +11,7 @@ import (
 	"github.com/willyg42/gridline/internal/model"
 )
 
-const provenanceBody = `{"source":"` + demoSource + `","fileName":"Sales","format":"FORMAT","columns":["order_id","region"],"search":"","sort":"region","direction":"desc","filters":[{"column":"region","operator":"equals","value":"West"},{"column":"net_sales","operator":"greater_than","value":"1"}],"calculatedColumns":[{"key":"__calculated__x","name":"Double","expression":"=[net_sales]*2","type":"number"}]%s}`
+const provenanceBody = `{"source":"` + demoSource + `","fileName":"Sales","format":"FORMAT","columns":["order_id","region","__calculated__x"],"search":"","sort":"region","direction":"desc","filters":[{"column":"region","operator":"equals","value":"West"},{"column":"net_sales","operator":"greater_than","value":"1"}],"calculatedColumns":[{"key":"__calculated__x","name":"Double","expression":"=[net_sales]*2","type":"number"}]%s}`
 
 func downloadExport(t *testing.T, format, extra string) (exportResponse, []byte) {
 	t.Helper()
@@ -274,7 +274,7 @@ func TestSnowflakeTypesReadAsDeclared(t *testing.T) {
 }
 
 func TestFiltersAreNamedAsThePanelNamesThem(t *testing.T) {
-	lines := searchAndFilterLines(map[string]string{"region": "Region", "business_date": "Business date"}, "", []model.Filter{
+	lines := searchAndFilterLines(map[string]string{"region": "Region", "business_date": "Business date"}, restrictions{}, "", nil, []model.Filter{
 		{Column: "region", Operator: "in_list", Values: []string{"West", "East"}},
 		{Column: "business_date", Operator: "last_n_days", Value: "30"},
 		{Column: "region", Operator: "starts_with", Value: "W"},
@@ -323,8 +323,9 @@ func TestTheRecordNamesAPivotsFilterColumnAndRestrictedColumnsLeftOut(t *testing
 	if !strings.Contains(lines["Source columns"], "Region: region, TEXT") {
 		t.Errorf("source columns = %q", lines["Source columns"])
 	}
-	if lines["Restricted columns left out"] != "2, restricted in the workbook: the file does not have their values" {
-		t.Errorf("restricted line = %q", lines["Restricted columns left out"])
+	// Counted without their keys, the file cannot be checked for them.
+	if lines["Restricted columns left out"] != "" || !strings.HasPrefix(lines["Restricted columns not checked"], "2, ") {
+		t.Errorf("restricted lines = %q, %q", lines["Restricted columns left out"], lines["Restricted columns not checked"])
 	}
 	// steward (round 25): the record counted them without naming them.
 	ticket.Labels["pay"], ticket.Labels["bonus"] = "Pay", "Bonus"
@@ -334,7 +335,8 @@ func TestTheRecordNamesAPivotsFilterColumnAndRestrictedColumnsLeftOut(t *testing
 	}{
 		{[]string{"pay", "bonus"}, "2: Pay, Bonus"},
 		{[]string{"pay", "gone"}, "2: Pay and 1 more"},
-		{[]string{"pay", "bonus", "region"}, "3: Pay, Bonus, Region"},
+		// The pivot is filtered by Region: that one is not left out.
+		{[]string{"pay", "bonus", "region"}, "2: Pay, Bonus"},
 	} {
 		ticket.RestrictedColumns = test.keys
 		lines = map[string]string{}
@@ -360,11 +362,17 @@ func TestAScheduledMessageNamesTheRestrictedColumnsLeftOut(t *testing.T) {
 		want string
 	}{
 		{scheduleRun{}, ""},
-		{scheduleRun{LeftOut: []string{"Pay", "Bonus"}}, "Left out: Pay, Bonus (restricted).\n"},
-		{scheduleRun{LeftOut: []string{"Pay"}, Unnamed: 1}, "Left out: Pay and 1 more (restricted).\n"},
-		{scheduleRun{Unnamed: 1}, "Left out: 1 restricted column.\n"},
-		{scheduleRun{Unnamed: 3}, "Left out: 3 restricted columns.\n"},
-		{scheduleRun{LeftOut: []string{"Pay\r\nBcc: x"}}, "Left out: Pay Bcc: x (restricted).\n"},
+		{scheduleRun{Restricted: []sheetRestricted{{Left: []string{"Pay", "Bonus"}}}}, "Left out: Pay, Bonus (restricted).\n"},
+		{scheduleRun{Restricted: []sheetRestricted{{Left: []string{"Pay"}, Unnamed: 1}}}, "Left out: Pay and 1 more (restricted).\n"},
+		{scheduleRun{Restricted: []sheetRestricted{{Unnamed: 1}}}, "Left out: 1 restricted column.\n"},
+		{scheduleRun{Restricted: []sheetRestricted{{Unnamed: 3}}}, "Left out: 3 restricted columns.\n"},
+		{scheduleRun{Restricted: []sheetRestricted{{Unchecked: 1}}}, "Not checked: 1 restricted column, saved without a name.\n"},
+		{scheduleRun{Restricted: []sheetRestricted{{Left: []string{"Pay\r\nBcc: x"}}}}, "Left out: Pay Bcc: x (restricted).\n"},
+		// A long list is not cut short: the last column would go unsaid.
+		{scheduleRun{Restricted: []sheetRestricted{{Uses: strings.Repeat("Pay (shown as Sum of Pay), ", 9) + "Bonus"}}}, "Uses restricted columns: " + strings.Repeat("Pay (shown as Sum of Pay), ", 9) + "Bonus.\n"},
+		// A pack says it once where its sheets agree, else sheet by sheet.
+		{scheduleRun{Restricted: []sheetRestricted{{Sheet: "A", Left: []string{"Pay"}}, {Sheet: "B", Left: []string{"Pay"}}}}, "Left out: Pay (restricted).\n"},
+		{scheduleRun{Restricted: []sheetRestricted{{Sheet: "A", Left: []string{"Pay"}}, {Sheet: "B", Uses: "Pay (shown as Sum of Pay)"}}}, "A: left out: Pay (restricted).\nB: uses restricted columns: Pay (shown as Sum of Pay).\n"},
 	} {
 		if got := leftOutText(test.run); got != test.want {
 			t.Errorf("leftOutText(%+v) = %q, want %q", test.run, got, test.want)
