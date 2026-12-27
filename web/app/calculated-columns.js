@@ -9,7 +9,7 @@ import { refreshFormulaHighlight } from "./formula-highlight.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { normalizeColumnLayout } from "./columns-panel.js";
-import { authoringColumns, handleFormulaAssistantKey, onSuggestionAccepted, renderFormulaAssistant } from "./formula-assistant.js";
+import { authoringColumns, handleFormulaAssistantKey, onSuggestionAccepted, overrideDiagnostic, renderFormulaAssistant } from "./formula-assistant.js";
 import { calculatedFormulaHint, textFormatProblem } from "./formula-assistant-model.js";
 import { calculatedState, collectOverlays, recordCalculatedChange } from "./calculated-history.js";
 import { columnFormatFor, columnFormatKey } from "./cell-values.js";
@@ -19,7 +19,7 @@ import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, form
 import { editRefusal, refuseEdit } from "./protection.js";
 import { cellsAsColumnNames } from "./formula-columns.js";
 import { sheetRangeProblem } from "./calculated-specs.js";
-import { sheetReader } from "./sheet-references.js";
+import { rangeNumberFormat, sheetReader } from "./sheet-references.js";
 import { restrictedFormulaNote, restrictedReached } from "./restricted-columns.js";
 import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
 
@@ -99,6 +99,7 @@ function validateCalculatedFormulaDraft() {
 	const diagnostic = renderFormulaAssistant(elements.calculatedColumnFormula, elements.calculatedFormulaAssistant, "calculated");
 	const cells = rowCells();
 	const hint = calculatedFormulaHint(diagnostic, () => compileWithSheets(cells.expression, authoringColumns()));
+	if (diagnostic.state === "ready" && hint.error) overrideDiagnostic(elements.calculatedFormulaAssistant, { state: "error", message: hint.message });
 	if (hint.valid && cells.changed.length) {
 		const named = [...new Map(cells.changed.map((cell) => [cell.reference, cell])).values()];
 		hint.message = `Each row reads its own ${named.map((cell) => `${cell.label} (${cell.reference.replace(/\d+$/, "")})`).join(", ")}. Saved as ${cells.expression}`;
@@ -391,7 +392,7 @@ export function registerCalculatedColumnEvents() {
 	elements.calculatedColumnFormula.addEventListener("input", () => {
 		if (typeChosen || state.pivotResult || elements.calculatedColumnHint.classList.contains("error")) return;
 		const { expression } = rowCells();
-		elements.calculatedColumnType.value = guessedCalculatedType(sampleResults(expression), inheritedCalculatedType(expression, authoringColumns()));
+		elements.calculatedColumnType.value = guessedCalculatedType(sampleResults(expression), inheritedCalculatedType(expression, authoringColumns(), (sheet, start, end) => rangeNumberFormat(state.worksheets, sheet, start, end)));
 	});
 	elements.calculatedColumnType.addEventListener("change", () => { typeChosen = true; });
 	elements.calculatedColumnFormula.addEventListener("focus", validateCalculatedFormulaDraft);

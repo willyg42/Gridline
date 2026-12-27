@@ -21,7 +21,7 @@ export function freshRuntime({ view, columnLayout }) {
 		page: null, cursor: "", pageIndex: 1, cursorHistory: newCursorHistory(), ...view, unique: view.unique === true,
 		exactCount: null, countState: "idle", selection: defaultSelection(), pageCache: new Map(), prefetches: new Map(),
 		prefetchGeneration: 0, availableColumns: [], layoutReady: columnLayout.order.length > 0,
-		editUndo: [], editRedo: [], queryBaseline: null, formulaEditing: false, querySession: null, gridScrollTop: 0,
+		editUndo: [], editRedo: [], queryBaseline: null, formulaEditing: false, querySession: null, gridScrollTop: 0, gridScrollLeft: 0,
 		pageSegments: [], pageRowNumbers: [], locationBack: [], locationForward: [],
 		pivotResult: null, pivotCollapsed: new Set(), pivotStale: false,
 	};
@@ -29,8 +29,9 @@ export function freshRuntime({ view, columnLayout }) {
 
 // snapshotRuntime is what to remember about the live worksheet before leaving
 // it. In-flight prefetches are not kept (they are aborted on the way out), and a
-// query session is kept only once the server has given it an id.
-export function snapshotRuntime(state, gridScrollTop) {
+// query session is kept only once the server has given it an id. The scroll
+// position, down and across, brings the sheet back as it was left.
+export function snapshotRuntime(state, gridScrollTop, gridScrollLeft = 0) {
 	return {
 		page: state.page, cursor: state.cursor, pageIndex: state.pageIndex, cursorHistory: state.cursorHistory,
 		sort: state.sort, direction: state.direction, thenBy: state.thenBy, search: state.search, searchColumns: state.searchColumns, filters: state.filters, unique: state.unique,
@@ -41,6 +42,7 @@ export function snapshotRuntime(state, gridScrollTop) {
 		calculatedColumns: state.calculatedColumns,
 		querySession: state.querySession?.id ? state.querySession : null,
 		gridScrollTop,
+		gridScrollLeft,
 		pageSegments: state.pageSegments,
 		pageRowNumbers: state.pageRowNumbers,
 		locationBack: state.locationBack,

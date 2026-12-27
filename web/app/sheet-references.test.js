@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ findWorksheet, sheetReader }, { pivotDataFrom }] = await loadBrowserModules(["./sheet-references.js", "./pivot-values.js"]);
+const [{ findWorksheet, rangeNumberFormat, sheetReader }, { pivotDataFrom }] = await loadBrowserModules(["./sheet-references.js", "./pivot-values.js"]);
 
 const key = (row, letter) => `sheet:${row}\u001f${letter}`;
 const blank = (name, values, formulas = {}) => ({ id: name, name, activeObjectId: `${name}-t`, objects: [{ id: `${name}-t`, type: "connectedTable", source: "gridline:sheet", values, formulas }] });
@@ -74,4 +74,16 @@ test("GETPIVOTDATA reads a pivot sheet's values by field items from a blank shee
 	assert.equal(reader.reference("Summary", "A5"), "#REF!", "a sheet that is not a pivot");
 	const notDrawn = sheetReader([pivotSheet, summary], { pivotValues: () => null, pivotData: () => null });
 	assert.equal(notDrawn.reference("Summary", "A1"), "#N/A", "until the pivot is drawn this session");
+});
+
+// supply (round 26): an XLOOKUP of a pasted currency column came out as Number.
+test("a blank sheet's range is money when every number in it is shown as money", () => {
+	const values = { [key(1, "C")]: "Target", [key(2, "C")]: 100, [key(3, "C")]: 200, [key(2, "D")]: 0.5 };
+	const sheet = blank("Targets", values);
+	sheet.objects[0].formats = { [key(2, "C")]: { numberFormat: "currency" }, [key(3, "C")]: { numberFormat: "currency", decimals: 0 }, "\u001ecolumn\u001fD": { numberFormat: "percent" } };
+	assert.equal(rangeNumberFormat([sheet], "targets", "C1", "C3"), "currency", "the heading is text, not counted");
+	assert.equal(rangeNumberFormat([sheet], "Targets", "C", "C"), "currency", "whole columns");
+	assert.equal(rangeNumberFormat([sheet], "Targets", "D2", "D2"), "percent", "the column's format");
+	assert.equal(rangeNumberFormat([sheet], "Targets", "C2", "D3"), "", "mixed");
+	assert.equal(rangeNumberFormat([sheet], "Missing", "C2", "C3"), "");
 });

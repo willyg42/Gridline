@@ -7,6 +7,7 @@
 // like the page itself.
 import { state } from "./state.js";
 import { gridScale } from "./zoom.js";
+import { withoutCutPadding } from "./cut-column.js";
 
 export const maximumFittedWidth = 360;
 // Room for the sort arrow, so sorting a fitted column does not cut its name.
@@ -39,7 +40,13 @@ export function currentFittedWidths() {
 // measureGrid reads, from the drawn grid, the width each of the given columns
 // needs: its header's full name with the header's controls, and its widest
 // drawn value.
+// measureGrid measures with the right-edge column's extra padding lifted
+// (see cut-column.js), which is not part of its values.
 function measureGrid(grid, keys) {
+	return withoutCutPadding(() => measureDrawn(grid, keys));
+}
+
+function measureDrawn(grid, keys) {
 	const measured = new Map();
 	const need = (key, width) => measured.set(key, Math.max(measured.get(key) || 0, width));
 	// The width of what an element holds, however wide the element is drawn

@@ -137,6 +137,8 @@ func TestCompileCalculatedFormulaFinanceFunctions(t *testing.T) {
 		{`=TEXT([A], "00")`, `TO_VARCHAR(TRY_TO_DOUBLE(TO_VARCHAR("A")), 'FM999999999999900')`, nil},
 		{`=TEXT([D], "mmm yyyy")`, `TO_VARCHAR(TRY_TO_DATE(TO_VARCHAR("D")), 'MON YYYY')`, nil},
 		{`=TEXT([D], "ddd")`, `TO_VARCHAR(TRY_TO_DATE(TO_VARCHAR("D")), 'DY')`, nil},
+		{`=TEXT([D], "dddd")`, `DECODE(DAYNAME(TRY_TO_DATE(TO_VARCHAR("D"))), 'Mon', 'Monday', 'Tue', 'Tuesday', 'Wed', 'Wednesday', 'Thu', 'Thursday', 'Fri', 'Friday', 'Sat', 'Saturday', 'Sun', 'Sunday')`, nil},
+		{`=TEXT([D], "mmmm")`, `TO_VARCHAR(TRY_TO_DATE(TO_VARCHAR("D")), 'MMMM')`, nil},
 		{`=MID([T], 2, 3)`, `IFF(? >= 1 AND ? >= 0, SUBSTR(TO_VARCHAR("T"), TRUNC(?), TRUNC(?)), NULL)`, []any{float64(2), float64(3), float64(2), float64(3)}},
 		{`=PROPER([T])`, `INITCAP(TO_VARCHAR("T"), ?)`, []any{properDelimiters}},
 		{`=ROUNDUP([A], 2)`, `(SIGN(TRY_TO_DECIMAL(TO_VARCHAR("A"), 38, 12)) * CEIL(ABS(TRY_TO_DECIMAL(TO_VARCHAR("A"), 38, 12)), TRUNC(?)::INTEGER))`, []any{float64(2)}},
@@ -161,7 +163,7 @@ func TestCompileCalculatedFormulaFinanceFunctions(t *testing.T) {
 			t.Fatalf("%s\n got  %q %#v\n want %q %#v", test.formula, got.SQL, got.Args, test.sql, test.args)
 		}
 	}
-	for _, bad := range []string{`=IFS([A])`, `=IFS([A], 1, [A])`, `=MOD([A])`, `=EDATE([A])`, `=SUBSTITUTE([A], "x")`, `=SWITCH([A], 1)`, `=WEEKDAY([D], 5)`, `=WEEKDAY([D], [A])`, `=DATEDIF([D], [E], "Q")`, `=DATEDIF([D], [E], [A])`, `=TEXT([A], [A])`, `=TEXT([A], "0.0000000")`, `=TEXT([A], "dddd")`, `=FIND("a")`, `=DATE(1, 2)`, `=TEXTBEFORE([T])`, `=TEXTBEFORE([T], "-", 1, 1)`, `=TEXTAFTER([T], "-", 1, 0, 2)`, `=TEXTAFTER([T], "-", 1, 0, [A])`, `=MID([T], 1)`, `=TODAY(1)`, `=CHOOSE(1)`, `=NETWORKDAYS([D], [E], [F])`, `=TEXTJOIN(",", [A], [T])`, `=PROPER()`} {
+	for _, bad := range []string{`=IFS([A])`, `=IFS([A], 1, [A])`, `=MOD([A])`, `=EDATE([A])`, `=SUBSTITUTE([A], "x")`, `=SWITCH([A], 1)`, `=WEEKDAY([D], 5)`, `=WEEKDAY([D], [A])`, `=DATEDIF([D], [E], "Q")`, `=DATEDIF([D], [E], [A])`, `=TEXT([A], [A])`, `=TEXT([A], "0.0000000")`, `=TEXT([A], "q")`, `=FIND("a")`, `=DATE(1, 2)`, `=TEXTBEFORE([T])`, `=TEXTBEFORE([T], "-", 1, 1)`, `=TEXTAFTER([T], "-", 1, 0, 2)`, `=TEXTAFTER([T], "-", 1, 0, [A])`, `=MID([T], 1)`, `=TODAY(1)`, `=CHOOSE(1)`, `=NETWORKDAYS([D], [E], [F])`, `=TEXTJOIN(",", [A], [T])`, `=PROPER()`} {
 		if _, err := compileCalculatedFormula(bad, resolve); err == nil {
 			t.Fatalf("%s should be refused", bad)
 		}
