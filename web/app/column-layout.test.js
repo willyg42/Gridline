@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rightEndSnap, snappedScrollLeft,
+import { cutColumnAtRight, rightEndSnap, snappedScrollLeft,
 	clampColumnWidth, columnMatchesQuery, columnNeighbour, columnPinnedOffsets, defaultLayout, layoutedColumns, moveColumn, normalizeLayout,
 	hiddenRuns, visibleColumnCount, withFrozen, withoutRestriction, withPinToggled, withRestriction, withVisibility,
 } from "./column-layout.js";
@@ -193,6 +193,21 @@ test("past frozen columns the grid scrolls a whole column at a time", () => {
 	assert.equal(snappedScrollLeft(columns, 130, 150), 100, "the nearest start, within the scroll");
 	assert.equal(snappedScrollLeft(columns, 200, 150), 150, "never past the end");
 	assert.equal(snappedScrollLeft(columns.map((column) => ({ ...column, pinned: false })), 30), 30, "without frozen columns, unchanged");
+});
+
+// supply (round 26): a calculated column cut by the right edge showed its
+// heading over blank cells: its numbers sit against the side out of view.
+test("the column cut by the right edge, and how much of it is out of view", () => {
+	const columns = [{ key: "id", width: 100, pinned: true }, { key: "region", width: 100 }, { key: "avg", width: 170, calculated: true }, { key: "var", width: 160 }];
+	// Gutter 52, frozen 100: Region at 152-252, Avg ticket at 252-422.
+	assert.deepEqual(cutColumnAtRight(columns, { viewportWidth: 350, gutter: 52 }), { index: 2, key: "avg", hidden: 72 });
+	assert.deepEqual(cutColumnAtRight(columns, { scrollLeft: 100, viewportWidth: 350, gutter: 52 }), { index: 3, key: "var", hidden: 132 }, "scrolled: the next one");
+	assert.equal(cutColumnAtRight(columns, { viewportWidth: 422, gutter: 52 }), null, "ends at the edge: nothing cut");
+	assert.equal(cutColumnAtRight(columns, { viewportWidth: 262, gutter: 52 }), null, "a sliver too narrow to hold a value");
+	assert.equal(cutColumnAtRight(columns, { viewportWidth: 2000, gutter: 52 }), null, "everything in view");
+	// A column wider than the space past the frozen ones is cut at both ends.
+	const wide = [{ key: "id", width: 100, pinned: true }, { key: "notes", width: 600 }];
+	assert.deepEqual(cutColumnAtRight(wide, { scrollLeft: 50, viewportWidth: 400, gutter: 52 }), { index: 1, key: "notes", hidden: 302 });
 });
 
 // supply (round 24): the column menu moves a column beside the one shown next to it.

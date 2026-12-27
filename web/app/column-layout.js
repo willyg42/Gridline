@@ -211,6 +211,30 @@ export function rightEndSnap(columns, scrollLeft, spareRight) {
 	return scrollLeft;
 }
 
+// cutColumnAtRight finds the column cut by the grid's right edge and how
+// many of its pixels lie past it, so its values can be drawn in the part that
+// shows: a number is set against the cell's right side, which is out of view.
+// Positions are in the grid's own pixels: the row-number gutter, then the
+// frozen columns, then the others scrolled by scrollLeft. Null when no column
+// is cut, or too little of it shows to hold anything (minimumShown).
+export function cutColumnAtRight(columns, { scrollLeft = 0, viewportWidth = 0, gutter = 52, minimumShown = 24 } = {}) {
+	const pinnedWidth = (columns || []).filter((column) => column.pinned).reduce((total, column) => total + (Number(column.width) || 0), 0);
+	const frozenEdge = gutter + pinnedWidth;
+	let offset = 0;
+	for (const [index, column] of (columns || []).entries()) {
+		if (column.pinned) continue;
+		const width = Number(column.width) || 0;
+		const left = frozenEdge + offset - scrollLeft;
+		offset += width;
+		const right = left + width;
+		if (right <= viewportWidth) continue;
+		if (left >= viewportWidth) return null;
+		const shown = viewportWidth - Math.max(left, frozenEdge);
+		return shown >= minimumShown ? { index, key: column.key, hidden: right - viewportWidth } : null;
+	}
+	return null;
+}
+
 // hiddenRuns finds, for each shown column, the hidden columns just before it in
 // the layout's order, and the hidden columns after the last shown one, so the
 // header can mark where columns were hidden.
