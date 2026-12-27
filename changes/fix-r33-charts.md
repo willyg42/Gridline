@@ -10,3 +10,4 @@
 
 - Choosing Chart before there is a pivot now adds the chart by itself as soon as the pivot has figures. The Pivot panel says so until then, with a button to give it up.
 - Choosing Chart on a worksheet whose pivot already has a chart goes to that chart instead of adding a second one like it. A second chart added on the pivot's own sheet says that it is like the first.
+- Restricting a column that a pivot groups by also removes its values from the colors that pivot's charts remember, so the workbook file no longer keeps those names. Colors chosen for them by hand go too.

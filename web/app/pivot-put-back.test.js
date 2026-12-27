@@ -71,6 +71,25 @@ test("a sort by one restricted field's value is not remembered: it holds that va
 	assert.doesNotMatch(JSON.stringify(next.record), /123456/);
 });
 
+test("a chart's remembered colours keep no value of a restricted field, and its settings still come back", () => {
+	const pivot = { rows: ["region"], columns: ["status"], measures: [sum("sales", { name: "Sales" })] };
+	const table = {};
+	const charts = bar({ axisMax: 9, seriesColors: [{ name: "West", place: 0 }, { name: "Central", place: 1, color: "#123456" }, { name: "Sales", place: 2 }] });
+	const saved = JSON.stringify(charts);
+	const next = putting.leaveOut(table, pivot, charts, own("region"));
+	assert.doesNotMatch(JSON.stringify([next.record, next.charts]), /West|Central/);
+	assert.deepEqual(next.charts[0].config.seriesColors, [{ name: "Sales", place: 2 }]);
+	assert.equal(JSON.stringify(charts), saved, "asking what would happen changes nothing");
+	table.pivotLeftOut = next.record;
+	// Drawn since, the chart remembers what it shows now: that is no change by hand.
+	const drawn = [{ ...charts[0], ...structuredClone(next.charts[0]) }];
+	drawn[0].config.seriesColors = [{ name: "Open", place: 0 }];
+	const back = putting.putBack(table, next.pivot, drawn, own());
+	assert.deepEqual([back.pivot, back.charts[0].title, back.charts[0].config.axisMax], [pivot, "Pay by region", 9]);
+	const unchanged = putting.leaveOut({}, { ...pivot, measures: [sum("sales"), sum("pay")] }, charts, own("pay"));
+	assert.match(JSON.stringify(unchanged.charts), /West/, "colours of a field that stays are kept");
+});
+
 // The schedule's request without a column is what the changed pivot exports:
 // otherwise its card says the pivot changed, though only the restriction did.
 test("taking a column out of a schedule gives what the pivot on screen exports", () => {
