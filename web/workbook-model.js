@@ -121,6 +121,7 @@
 			...(["line", "column"].includes(source.sparkline) ? { sparkline: source.sparkline } : {}),
 			...(Number.isInteger(source.fiscalStart) && source.fiscalStart > 1 && source.fiscalStart <= 12 ? { fiscalStart: source.fiscalStart } : {}),
 			...(source.wholePeriods === true ? { wholePeriods: true } : {}),
+			...(source.wholePeriods === true && Number.isInteger(source.latestPeriods) && source.latestPeriods >= 1 && source.latestPeriods <= 120 ? { latestPeriods: source.latestPeriods } : {}),
 			...([1000, 2000, 5000].includes(source.leafLimit) ? { leafLimit: source.leafLimit } : {}),
 			...(source.labelSort === "asc" || source.labelSort === "desc" ? { labelSort: source.labelSort } : {}),
 		};

@@ -237,3 +237,39 @@ func TestAValueAgainstThePreviousColumnComparesWithItself(t *testing.T) {
 		t.Errorf("a change too small to show at its percent precision has no mark: %q", got)
 	}
 }
+
+// supply (round 28): "the latest whole week that has data", whatever today is.
+func TestTheLatestWholePeriodsAreCountedBackFromTheData(t *testing.T) {
+	span := []DateSpan{{Column: "d", First: "2025-10-28", Last: "2026-10-27"}}
+	for _, check := range []struct {
+		fields      []string
+		latest      int
+		first, last string
+		kept        int
+	}{
+		{[]string{"d@week"}, 1, "2026-10-19", "2026-10-25", 1},
+		{[]string{"region", "d@month"}, 2, "2026-08-01", "2026-09-30", 2},
+		{[]string{"d@month"}, 60, "2025-11-01", "2026-09-30", 11},
+		{[]string{"d@quarter"}, 2, "2026-04-01", "2026-09-30", 2},
+		// Two months of a year that is not over.
+		{[]string{"d@year", "d@month"}, 2, "2026-08-01", "2026-09-30", 2},
+		{[]string{"d@month"}, 0, "2025-11-01", "2026-09-30", 0},
+	} {
+		periods := LatestWholePeriodsOf(check.fields, span, check.latest)
+		if len(periods.Kept) != 1 || periods.Kept[0].First != check.first || periods.Kept[0].Last != check.last || periods.Kept[0].Latest != check.kept {
+			t.Errorf("%v, latest %d: %+v", check.fields, check.latest, periods)
+		}
+	}
+	if none := LatestWholePeriodsOf([]string{"d@year"}, span, 1); !none.None {
+		t.Errorf("no whole year: %+v", none)
+	}
+	// Monthly figures dated by the first of the month cover the whole month.
+	if monthly := LatestWholePeriodsOf([]string{"d@month"}, []DateSpan{{Column: "d", First: "2025-11-01", Last: "2026-10-01", MonthStarts: true}}, 1); monthly.None || monthly.Kept[0].First != "2026-10-01" || monthly.Kept[0].Last != "2026-10-31" {
+		t.Errorf("monthly data: %+v", monthly)
+	}
+	for _, options := range []PivotExportOptions{{WholePeriods: true, LatestPeriods: -1}, {WholePeriods: true, LatestPeriods: MaximumLatestPeriods + 1}, {LatestPeriods: 2}} {
+		if ValidatePivotExportOptions(&options, 1) == nil {
+			t.Errorf("accepted %+v", options)
+		}
+	}
+}

@@ -46,7 +46,7 @@ import { addChange, chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pi
 import { clearPivotSelection } from "./pivot-selection.js";
 import { keptCollapsed } from "./pivot-rows.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
-import { wholePeriodFilters } from "./partial-periods.js";
+import { cleanLatestPeriods, latestPeriodFilters, registerLatestPeriods } from "./latest-periods.js";
 import { onSettledChange } from "./typed-select.js";
 
 export const pivotActive = () => isPivotActive(state.pivot);
@@ -882,6 +882,10 @@ function renderPivotPanel() {
 	elements.pivotFiscalStart.value = String(draft.fiscalStart || 1);
 	elements.pivotWholePeriods.checked = draft.wholePeriods === true;
 	setUnavailable(elements.pivotWholePeriods, [...draft.rows, ...draft.columns].some((key) => /@(week|month|quarter|year)$/.test(key)) ? "" : "Group a date field by week, month, quarter or year first");
+	if (elements.pivotLatestPeriods) {
+		elements.pivotLatestPeriods.value = cleanLatestPeriods(draft.latestPeriods) || "";
+		setUnavailable(elements.pivotLatestPeriods, draft.wholePeriods ? "" : "Turn on Leave out partial periods first");
+	}
 	setUnavailable(elements.addPivotMeasure, draft.measures.length >= maximumPivotMeasures ? `A pivot takes at most ${maximumPivotMeasures} values` : "");
 	elements.pivotHint.textContent = pivotHint(draft);
 	elements.pivotLive.checked = liveUpdateEnabled();
@@ -1255,7 +1259,8 @@ const maximumWholeRanges = 50;
 async function pivotLeavingOutPartials(request, signal) {
 	if (!state.pivot.wholePeriods) return { result: await fetchPivot(request, signal), request };
 	const fields = [...(request.rows || []), ...(request.columns || [])];
-	const key = JSON.stringify({ source: request.source, search: request.search, searchColumns: request.searchColumns, filters: request.filters, pivotFilters: request.pivotFilters, calculatedColumns: request.calculatedColumns, fields });
+	const latest = cleanLatestPeriods(state.pivot.latestPeriods);
+	const key = JSON.stringify({ source: request.source, search: request.search, searchColumns: request.searchColumns, filters: request.filters, pivotFilters: request.pivotFilters, calculatedColumns: request.calculatedColumns, fields, latest });
 	const narrowed = (whole) => ({ ...request, pivotFilters: [...(request.pivotFilters || []), ...whole.filters] });
 	const build = async (whole) => {
 		const narrowedRequest = narrowed(whole);
@@ -1266,7 +1271,7 @@ async function pivotLeavingOutPartials(request, signal) {
 	const first = await fetchPivot(request, signal);
 	// The dates the whole data covers stay with it, so the header's "Latest
 	// data" is where the data ends, not where the last whole period does.
-	const whole = { ...wholePeriodFilters(fields, first.grandTotal?.spans), dataSpans: first.grandTotal?.spans || [] };
+	const whole = { ...latestPeriodFilters(fields, first.grandTotal?.spans, latest), dataSpans: first.grandTotal?.spans || [] };
 	if (whole.none) return { result: { ...first, wholePeriods: whole }, request };
 	wholeRanges.set(key, whole);
 	while (wholeRanges.size > maximumWholeRanges) wholeRanges.delete(wholeRanges.keys().next().value);
@@ -1621,9 +1626,13 @@ export function registerPivotEvents() {
 		const draft = state.pivotDraft;
 		if (!draft) return;
 		if (elements.pivotWholePeriods.checked) draft.wholePeriods = true;
-		else delete draft.wholePeriods;
+		else {
+			delete draft.wholePeriods;
+			delete draft.latestPeriods;
+		}
 		draftChanged();
 	});
+	registerLatestPeriods(elements.pivotLatestPeriods, () => state.pivotDraft, draftChanged);
 	elements.pivotFiscalStart.replaceChildren(...months.map((name, index) => new Option(name, String(index + 1))));
 	elements.pivotFiscalStart.addEventListener("change", () => {
 		const draft = state.pivotDraft;

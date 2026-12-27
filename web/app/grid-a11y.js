@@ -6,6 +6,7 @@
 // the selection even as the virtual rows are replaced while scrolling.
 import { elements } from "./elements.js";
 import { cellRole } from "./grid-a11y-model.js";
+import { bandClass } from "./pivot-band.js";
 
 export const activeCellId = "gridActiveCell";
 
@@ -20,7 +21,7 @@ export function labelGridRoles() {
 	const table = elements.dataGrid;
 	if (typeof table?.querySelectorAll !== "function") return;
 	for (const row of table.querySelectorAll("tr")) {
-		if (row.classList.contains("virtual-spacer") || row.classList.contains("virtual-loading-row")) {
+		if (row.classList.contains("virtual-spacer") || row.classList.contains("virtual-loading-row") || row.classList.contains(bandClass)) {
 			presentational(row);
 			continue;
 		}

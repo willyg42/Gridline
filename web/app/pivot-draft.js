@@ -7,7 +7,8 @@ import { dimensionLabel, isCalendarBucket, pivotFieldUsable, splitDimension, tim
 import { decimalsOf, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput, rollingProblem } from "./filter-model.js";
 import { aggregateKey as measureKeyOf, timeKinds, varianceKinds } from "./globals.js";
-import { dataEndsText, dataRangeText, latestWholeText, wholePeriodText } from "./partial-periods.js";
+import { keptPeriodsText } from "./latest-periods.js";
+import { dataEndsText, dataRangeText, latestWholeText } from "./partial-periods.js";
 
 export const maximumPivotRows = 4;
 export const maximumPivotColumns = 3;
@@ -813,7 +814,7 @@ export function pivotRowHeading(rowFields, columns) {
 function wholeText(whole) {
 	if (!whole) return "";
 	if (whole.none) return ` · no ${whole.period} is covered in full, so partial ones are shown`;
-	return whole.kept?.length ? ` · ${wholePeriodText(whole.kept)}` : "";
+	return whole.kept?.length ? ` · ${keptPeriodsText(whole.kept)}` : "";
 }
 
 // compareText says which other table a pivot takes values from, or why it
@@ -902,7 +903,7 @@ export function pivotBannerText({ rowFields, columnFields, pivot, result, empty,
 	const range = dataRangeText((result.grandTotal?.spans || []).filter((span) => !kept.has(span?.column)), (key) => labelOf(columns, key));
 	const latest = result.wholePeriods ? "" : latestWholeText([...rowFields, ...columnFields], result.grandTotal?.spans);
 	const ends = dataEndsText([...rowFields, ...columnFields], dataSpans, today);
-	return `Pivot: ${fields}${range ? ` · ${range}` : ""}${latest ? ` · ${latest}` : ""}${ends ? ` · ${ends}` : ""}${rule ? ` · ${rule}` : ""}${tieText(pivot, result, formatNumber)}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${cutText(pivot, result, formatNumber, missing)}${empty ? " · no rows matched" : ""}${wholeText(result.wholePeriods)}${result.sameDays ? ` · ${result.sameDays.text}` : ""}${compareText(result)} · totals cover ${filtered ? "every row the search and filters keep" : "the whole table"}`;
+	return `Pivot: ${fields}${range ? ` · ${range}` : ""}${latest ? ` · ${latest}` : ""}${ends ? ` · ${ends}` : ""}${rule ? ` · ${rule}` : ""}${tieText(pivot, result, formatNumber)}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${cutText(pivot, result, formatNumber, missing)}${empty ? " · no rows matched" : ""}${wholeText(result.wholePeriods)}${result.sameDays ? ` · ${result.sameDays.text}` : ""}${compareText(result)} · totals cover ${filtered ? "every row the search and filters keep" : kept.size ? "every row" : "the whole table"}${kept.size ? " in those periods" : ""}`;
 }
 
 export const valueLimitMessage = `Use at most ${maximumPivotMeasures} values.`;

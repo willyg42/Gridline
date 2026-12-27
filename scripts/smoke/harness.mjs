@@ -189,7 +189,7 @@ class Page {
 		const keys = {
 			Tab: [9, "Tab", ""], Enter: [13, "Enter", "\r"], Escape: [27, "Escape", ""], " ": [32, "Space", " "],
 			ArrowLeft: [37, "ArrowLeft", ""], ArrowUp: [38, "ArrowUp", ""], ArrowRight: [39, "ArrowRight", ""], ArrowDown: [40, "ArrowDown", ""],
-			Home: [36, "Home", ""], End: [35, "End", ""], F2: [113, "F2", ""], Delete: [46, "Delete", ""],
+			Home: [36, "Home", ""], End: [35, "End", ""], F2: [113, "F2", ""], Delete: [46, "Delete", ""], "/": [191, "Slash", "/"],
 		};
 		const [code, name, text] = keys[key] || [key.toUpperCase().charCodeAt(0), `Key${key.toUpperCase()}`, key];
 		const modifiers = (alt ? 1 : 0) | (ctrl ? 2 : 0) | (shift ? 8 : 0);
@@ -236,7 +236,10 @@ class Page {
 		await this.until("document.readyState === 'complete' && !!window.GridlineApi", "the page to load");
 	}
 
+	// The workbook is written in the background: a reload before that is done,
+	// likely on a slow machine, would come back without the last change.
 	async reload() {
+		await this.eval("import('/app/workbook-persistence.js').then((saved) => saved.workbookWritten()).then(() => true, () => false)");
 		await this.send("Page.reload");
 		await sleep(200);
 		await this.until("document.readyState === 'complete' && !!window.GridlineApi", "the page to reload");

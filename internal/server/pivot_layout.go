@@ -1715,11 +1715,13 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	// The innermost lines written, by where they are in rows: the data,
 	// not the totals.
 	var leaves []int
+	var leafLabels [][]any
 	var walk func(group *rowGroup, depth int)
 	walk = func(group *rowGroup, depth int) {
 		for _, child := range group.children {
 			if depth+1 == rowCount {
 				leaves = append(leaves, len(rows))
+				leafLabels = append(leafLabels, child.labels)
 				line(child.labels, rowCount, false)
 				continue
 			}
@@ -1741,10 +1743,11 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	} else {
 		walk(written, 0)
 		// Without column fields each innermost line is a row the filter
-		// kept, which a message lists, named by its labels (West · R1186).
-		if allRowsTotal && !hasColumns {
+		// kept, which a message lists, named by its labels (West · R1186). A
+		// small pivot's rows are listed in any order, filtered or not.
+		if !hasColumns && (allRowsTotal || len(leaves) <= model.MaximumKeptRows) {
 			signed := differenceColumns(ticket.PivotOptions.Values)
-			for _, at := range leaves {
+			for leafAt, at := range leaves {
 				if len(kept) == model.MaximumKeptRows {
 					keptMore++
 					continue
@@ -1752,7 +1755,12 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 				row := rows[at]
 				names := make([]string, rowCount)
 				for index := range names {
-					names[index] = csvValue(row[index])
+					// Periods as the pivot names them: "Week of Oct 26, 2026 (partial)".
+					label := leafLabels[leafAt][index]
+					names[index] = periodLabel(label, rowFields[index])
+					if partial(label, rowFields[index]) {
+						names[index] += " (partial)"
+					}
 				}
 				kept = append(kept, model.ExportKeptRow{Label: strings.Join(names, " · "), Items: headline(valueColumns, row[rowCount:], signed)})
 			}
@@ -1779,7 +1787,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	}
 	// A list of one field (restaurants, regions) without periods: the message
 	// names its highest and lowest rows, with their values, beside the total.
-	if rowCount == 1 && !hasColumns && len(kept) == 0 && periodRow(rowFields) < 0 {
+	if rowCount == 1 && !hasColumns && !(allRowsTotal && len(kept) > 0) && periodRow(rowFields) < 0 {
 		laid.Lowest, laid.Highest = extremeLeaves(header[0].Header, valueColumns, signed, rows, leaves)
 	}
 	// periods names the run of a period field's labels, from first to last,

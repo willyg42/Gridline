@@ -16,7 +16,7 @@ import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { cadenceText, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote } from "./scheduled-exports-model.js";
+import { automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote } from "./scheduled-exports-model.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
 import { exportRows } from "./large-export-client.js";
@@ -180,7 +180,7 @@ function scheduleItem(schedule) {
 	line.className = "detail";
 	line.textContent = scheduleDetail(schedule, (value) => number.format(value), undefined, { running: running.has(schedule.id) });
 	info.append(name, line);
-	const problem = emailProblem(schedule);
+	const problem = running.has(schedule.id) ? "" : [runProblem(schedule), emailProblem(schedule)].filter(Boolean).join(" ");
 	if (problem) {
 		const warning = document.createElement("span");
 		warning.className = "detail schedule-problem";
@@ -538,7 +538,7 @@ function pivotNote() {
 	// A Top N or value filter on a value the file writes as its values cannot keep its rows there.
 	const everyRow = rankedInBrowser(state.pivot) && !keptInFile(state.pivot, positions, values) ? "The file has every row: its Top N or value filter ranks a value the file writes as values." : "";
 	const restrictedNote = pivotRestrictedNote(state.pivot, [...(state.availableColumns || []), ...(state.page?.columns || [])], { restricted: restrictedKeys(state.columnLayout), derived: derivedFromRestricted(state.calculatedColumns, state.columnLayout) });
-	return `${pivotFileNote({ wholePeriods: state.pivot.wholePeriods === true, plain, leftOut: why && source ? `Values from ${otherTableName(source)} are not in the file: ${why}.` : "" })} ${everyRow} ${restrictedNote}`.trim();
+	return `${pivotFileNote({ wholePeriods: state.pivot.wholePeriods === true, latestPeriods: state.pivot.latestPeriods, plain, leftOut: why && source ? `Values from ${otherTableName(source)} are not in the file: ${why}.` : "" })} ${everyRow} ${restrictedNote}`.trim();
 }
 
 // chartNote says whether the file has the pivot's chart, as the email will.
@@ -561,7 +561,8 @@ export function startEdit(schedule) {
 	if (schedule.every === "week") elements.scheduleWeekday.value = String(schedule.weekday);
 	if (schedule.every === "month") elements.scheduleMonthDay.value = String(schedule.monthDay);
 	elements.scheduleAt.value = schedule.at;
-	lastSuggested = "";
+	// A name the form suggested follows how often it runs; one given stays.
+	lastSuggested = automaticBase(schedule.name, schedule.every) ? schedule.name : "";
 	syncForm();
 	syncEmail();
 	elements.scheduleForm.scrollIntoView?.({ block: "nearest" });
@@ -634,7 +635,7 @@ function syncForm() {
 	// A pack is several views in one Excel file, added one by one.
 	if (!blank) elements.scheduleWhat.textContent += " For several sheets in one file, schedule it as Excel, then show each other view or pivot and choose Add this view on the schedule.";
 	const pivotDates = pivotShowing ? [...(state.pivot?.filters || []), ...(state.pivot?.measures || []).map((measure) => measure.when).filter(Boolean)] : [];
-	const fixed = blank ? "" : fixedDatesNote([...(state.filters || []), ...pivotDates], state.availableColumns);
+	const fixed = blank ? "" : fixedDatesNote([...(state.filters || []), ...pivotDates], state.availableColumns, pivotShowing && [...(state.pivot?.rows || []), ...(state.pivot?.columns || [])].some((key) => /@(week|month|quarter|year)$/.test(key)));
 	if (elements.scheduleFixedDates) {
 		// Its first words are the warning; the rest says which dates and what to do.
 		const [warning, ...rest] = fixed.split(": ");
@@ -776,8 +777,9 @@ let lastSuggested = "";
 
 function renameForCadence() {
 	// After a save the name is left for the person to give.
-	if (editing || elements.scheduleName.value !== lastSuggested || (savedOne && !lastSuggested)) return;
-	elements.scheduleName.value = freeName(suggestedName(), schedules.map((schedule) => schedule.name));
+	if (elements.scheduleName.value !== lastSuggested || ((editing || savedOne) && !lastSuggested)) return;
+	const name = editing ? suggestedScheduleName(automaticBase(editing.name, editing.every), elements.scheduleEvery.value) : suggestedName();
+	elements.scheduleName.value = freeName(name, schedules.filter((schedule) => schedule.id !== editing?.id).map((schedule) => schedule.name));
 	lastSuggested = elements.scheduleName.value;
 }
 
