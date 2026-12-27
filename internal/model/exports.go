@@ -150,6 +150,9 @@ type ExportHeadline struct {
 	Column ExportColumn
 	Value  float64
 	Signed bool
+	// Largest names the column (or row) whose share this is: a total's own
+	// share of itself is always 100%, so the message gives its largest part.
+	Largest string
 }
 
 // ExportChart is a chart a workbook draws beside its data sheet from the
@@ -189,6 +192,12 @@ type ExportChart struct {
 	// Labels says the chart on screen writes each value beside its bar or
 	// point; the file's chart and the picture in a scheduled email do too.
 	Labels bool
+	// CategoryField and GroupField are the pivot's row fields behind Category
+	// and a grouped chart's first column, by which their labels are named.
+	CategoryField, GroupField string
+	// Partial are the plotted cells of periods the data covers only in part,
+	// by row under the header and column: a trendline leaves them out.
+	Partial map[[2]int]bool
 	ChartLook
 }
 

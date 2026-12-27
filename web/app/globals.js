@@ -25,8 +25,8 @@ export const {
 } = window.GridlineWorkbook;
 export const { calculateVirtualWindow, calculateColumnWindow, edgeNavigation, updateRollingWindow } = window.GridlineVirtualGrid;
 export const { columnIndexToLetters, columnMatches, columnNamed, parseGoToReference } = window.GridlineNavigation;
-export const { aggregateKey, previousRows, buildPivotMatrix, buildTimeSeries, labelFor, periodText, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, tupleKey, varianceKinds, varianceOf } = window.GridlinePivot;
-export const { buildChartData, maximumAlsoMeasures, measureIdentity, measureKeysFor, normalizeChartObject, resolveMeasures } = window.GridlineCharts;
+export const { aggregateKey, previousRows, ruleLeavesOut, buildPivotMatrix, buildTimeSeries, labelFor, periodText, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, tupleKey, varianceKinds, varianceOf } = window.GridlinePivot;
+export const { buildChartData, maximumAlsoMeasures, measureIdentity, measureKeysFor, chartColor, normalizeChartObject, rememberColors, resolveMeasures } = window.GridlineCharts;
 export const { createQuerySessionClient } = window.GridlineQuerySessions;
 export const workbookStore = window.GridlineWorkbookStore;
 export const apiHooks = { onResult: null };

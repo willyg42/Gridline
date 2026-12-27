@@ -375,7 +375,7 @@ export function earlierPeriodOffer(filters, step, spans) {
 // one to compare with. `columnLabels` are the columns shown, `step` the only
 // one's innermost field and value, `rowsCompared` whether any row has one
 // before it.
-export function nothingToCompareText(measures, { columnFields = [], columnLabels = [], step = null, rowsCompared = true, offered = false } = {}) {
+export function nothingToCompareText(measures, { columnFields = [], columnLabels = [], step = null, rowsCompared = true, leftOut = false, offered = false } = {}) {
 	const compares = (kind) => (measures || []).some((measure) => String(measure?.showAs || "").endsWith(kind));
 	if (compares("PreviousColumn") && columnLabels.length < 2) {
 		if (!columnFields.length) return "The change from the previous column is blank: this pivot has no column field. Add a date to Columns";
@@ -384,6 +384,7 @@ export function nothingToCompareText(measures, { columnFields = [], columnLabels
 		const way = offered ? "" : periodNames[bucket] ? `. Widen the date filter to include the ${periodNames[bucket]} before it` : ". Widen the filters to show another";
 		return `The change from the previous column is blank: ${columnLabels[0]} is the only column${way}`;
 	}
+	if (compares("PreviousRow") && !rowsCompared && leftOut) return "The change from the previous row is blank: the Top N or value filter leaves out the row before each one shown";
 	if (compares("PreviousRow") && !rowsCompared) return `The change from the previous row is blank: no row has one before it in its group${offered ? "" : ". Widen the filters to show another"}`;
 	return "";
 }

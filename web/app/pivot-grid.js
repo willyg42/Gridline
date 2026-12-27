@@ -2,7 +2,7 @@
 // one column per column value and measure, row and column totals, and a grand
 // total row. Double-clicking a cell shows the rows behind it.
 import { dimensionLabel, splitDimension } from "./field-keys.js";
-import { buildTimeSeries, measureIdentity, periodText, previousRows, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, varianceOf } from "./globals.js";
+import { buildTimeSeries, measureIdentity, periodText, previousRows, ruleLeavesOut, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, varianceOf } from "./globals.js";
 import { elements } from "./elements.js";
 import { bracketsNegatives } from "./number-format-code.js";
 import { headingBand, setHeading } from "./pivot-band.js";
@@ -407,7 +407,9 @@ function fillTime(cell, measure, key, type, context) {
 // is written plainly, as such reports do: 20,094.0M and (9,785.1M).
 // A share that reads exactly 100% at that precision (99.96% as 100.0%) is on
 // target: no mark either, rather than "100.0% U" in red.
-export function varianceText(shown, result, { bracketed = false, unmarked = false } = {}) {
+// Without `letters` the sign says which way it went, in colour; a share, which
+// has no sign, gets an arrow: above or below the value it is compared with.
+export function varianceText(shown, result, { bracketed = false, unmarked = false, letters = true, direction = "higher" } = {}) {
 	// On target: a ratio reading 100%, or within the value's on-plan band.
 	const onTarget = (Boolean(result.ratio) && Number(shown.replace(/[^0-9.]/g, "")) === 100) || Boolean(result.onPlan);
 	// Only a change that shows as none loses its sign: one within the on-plan
@@ -419,7 +421,8 @@ export function varianceText(shown, result, { bracketed = false, unmarked = fals
 	const favourable = roundsToZero || unmarked ? null : result.favourable;
 	// A share of another value (92.5% of target) is a level, not a change: no sign.
 	const sign = result.amount > 0 && !none && !result.ratio && !bracketed ? "+" : "";
-	const mark = favourable === null ? "" : favourable ? " F" : " U";
+	const above = favourable === (direction !== "lower");
+	const mark = favourable === null ? "" : letters ? (favourable ? " F" : " U") : !result.ratio ? "" : above ? " \u25b2" : " \u25bc";
 	return { text: `${sign}${plain}${mark}`, favourable, roundsToZero, onTarget };
 }
 
@@ -441,7 +444,7 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	const result = varianceOf(measure.showAs, value, base, { direction: choice.direction, flagAbove: choice.flagAbove, tolerance: choice.tolerance });
 	if (!result) {
 		cell.textContent = "—";
-		cell.title = base === undefined || base === null ? (choice.needsValue ? "The compared value is missing here" : fromRow ? "There is no previous row in this group to compare with" : "There is no previous column to compare with") : "No percentage when the compared value is zero";
+		cell.title = base === undefined || base === null ? (choice.needsValue ? "The compared value is missing here" : fromRow ? `There is no previous row in this group to compare with${ruleLeavesOut(state.pivot?.rowRule, state.pivot?.rows || []) ? ", or the pivot's Top N or value filter left it out" : ""}` : "There is no previous column to compare with") : "No percentage when the compared value is zero";
 		return;
 	}
 	// A difference keeps one decimal: only a share of a total is given more,
@@ -454,11 +457,13 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	// marked, as in an exported file.
 	// So is a whole month against a partial one before it (Nov after Oct 1–27).
 	const unmarked = Boolean(context.partial) || (!fromRow && !choice.needsValue && Boolean(context.previousPartial));
-	const marked = varianceText(cell.textContent, result, { bracketed, unmarked });
+	const marking = { bracketed, unmarked, letters: choice.letters, direction: choice.direction };
+	const marked = varianceText(cell.textContent, result, marking);
 	const { favourable, roundsToZero, onTarget } = marked;
 	cell.textContent = marked.text;
-	if (wholeMoney.has(measure) && !measure.showAs.startsWith("percent")) cell.dataset.exact = varianceText(exactText(result.amount, type), result, { bracketed, unmarked }).text;
+	if (wholeMoney.has(measure) && !measure.showAs.startsWith("percent")) cell.dataset.exact = varianceText(exactText(result.amount, type), result, marking).text;
 	if (favourable !== null) cell.classList.add(favourable ? "variance-favourable" : "variance-unfavourable");
+	if (favourable !== null && !choice.letters) cell.classList.add("variance-letterless");
 	if (result.flagged && !roundsToZero) cell.classList.add("variance-flag");
 	const shown = (amount) => {
 		const scratch = new LightCell();
@@ -647,8 +652,8 @@ function markDrawnPartial(cell, lines, spans) {
 	// A change worked out from a partial period is not like for like: shown,
 	// but not marked F or U, as in an exported file.
 	if (cell.classList.contains("variance-favourable") || cell.classList.contains("variance-unfavourable")) {
-		cell.classList.remove("variance-favourable", "variance-unfavourable", "variance-flag");
-		cell.textContent = cell.textContent.replace(/ [FU]$/, "");
+		cell.classList.remove("variance-favourable", "variance-unfavourable", "variance-letterless", "variance-flag");
+		cell.textContent = cell.textContent.replace(/ [FU\u25b2\u25bc]$/, "");
 	}
 	cell.classList.add("pivot-partial", "pivot-partial-drawn");
 	cell.title = cell.title ? `${cell.title}\n${text}` : text;
@@ -983,8 +988,10 @@ export function renderPivotGrid() {
 	const sortedRows = shownValueOrder(sortRowNodes(matrix.rows, labelSort), matrix, labelSort);
 	const anyPartialRow = sortedRows.some(partialWithin);
 	wholeMoney = new Set(matrix.measures.filter((measure) => largeMoney(measure, typeOf(matrix.aggregateKey(measure)), [...matrix.cells.values()].map((source) => source?.[matrix.aggregateKey(measure)]))));
-	// "Difference from the previous row" compares with the row before among its siblings, as shown.
-	const previousRow = previousRows(sortedRows);
+	// "Difference from the previous row" compares with the period before, or, for
+	// rows that are not periods, the row above among its siblings, as shown.
+	const leftOut = ruleLeavesOut(state.pivot.rowRule, matrix.rowFields);
+	const previousRow = previousRows(sortedRows, { among: matrix.rows, gaps: leftOut });
 	// As one list, the groups repeat on every row and cannot be collapsed.
 	const flat = tabular && flatRows(state.pivot);
 	const plan = pivotRowPlan(flat ? flatRowOrder(sortedRows, matrix) : sortedRows, { tabular, subtotals: layout.subtotals, atBottom: layout.subtotalsAt === "bottom", collapsed: flat ? new Set() : state.pivotCollapsed, depth: matrix.rowFields.length });
@@ -993,7 +1000,7 @@ export function renderPivotGrid() {
 	const leavesOf = (nodes) => nodes.flatMap((node) => (node.leaf ? [node] : leavesOf(node.children || [])));
 	const leaves = leavesOf(sortedRows);
 	const rowsCompared = !leaves.length || leaves.some((node) => previousRow.get(node.key));
-	const comparison = { columnFields: matrix.columnFields, columnLabels: valueColumns.map((column) => column.label), step: (rowsCompared ? valueColumns[0] : leaves[0])?.path?.at(-1), rowsCompared, partialMonths: () => partialMonths(plan, valueColumns, cellPartial) };
+	const comparison = { columnFields: matrix.columnFields, columnLabels: valueColumns.map((column) => column.label), step: (rowsCompared ? valueColumns[0] : leaves[0])?.path?.at(-1), rowsCompared, leftOut, partialMonths: () => partialMonths(plan, valueColumns, cellPartial) };
 	const ruleKeys = new Map(matrix.measures.map((measure) => [measure, pivotRuleKey(matrix.aggregateKey(measure), measure)]));
 	const drawRow = ({ node, kind, values: showValues, labels }) => {
 		const row = newElement("tr");
@@ -1285,7 +1292,7 @@ function finishPivotGrid(fragment, header, bodyRows, matrix, comparison, inWindo
 	elements.pivotBannerText.textContent += partialNote;
 	elements.pivotBannerText.textContent += coverageNote(matrix, comparison.partialMonths);
 	// F and U beside a difference are explained once, where they are shown.
-	elements.pivotBannerText.textContent += markerLegend(pivotCellsWith("variance-favourable", "variance-unfavourable"));
+	elements.pivotBannerText.textContent += markerLegend(pivotCellsWith("variance-favourable", "variance-unfavourable") - pivotCellsWith("variance-letterless"));
 	if (elements.pivotWholeOffer) elements.pivotWholeOffer.hidden = !partialNote;
 	// A relative date that keeps fewer whole periods than it asks for offers
 	// the latest whole ones; the pivot stays as it is until one is chosen.

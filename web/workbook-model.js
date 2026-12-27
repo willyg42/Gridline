@@ -73,6 +73,7 @@
 				if (normalized.showAs && (normalized.showAs.includes("iffFrom") || normalized.showAs === "percentOfValue")) {
 					if (typeof measure.compareTo === "string" && measure.compareTo && measure.compareTo.length <= 200) normalized.compareTo = measure.compareTo;
 					if (measure.direction === "lower") normalized.direction = "lower";
+					if (measure.letters === false) normalized.letters = false;
 					const flag = Number(measure.flagAbove);
 					if (measure.flagAbove !== null && measure.flagAbove !== "" && measure.flagAbove !== undefined && Number.isFinite(flag) && flag >= 0 && flag <= 100000) normalized.flagAbove = flag;
 					const tolerance = Number(measure.tolerance);

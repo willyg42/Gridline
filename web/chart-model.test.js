@@ -438,3 +438,27 @@ test("the browser names the palettes and colours the chart model keeps", async (
 	assert.deepEqual(Object.keys(paletteLabels), ["standard", ...chartPaletteNames]);
 	assert.deepEqual(Object.keys(seriesColorLabels), chartSeriesColors);
 });
+
+test("a chart's colours go with its series' names, not their places", () => {
+	const { rememberColors } = require("./chart-model.js");
+	const measures = [{ function: "sum", column: "sales" }];
+	const key = aggregateKey(measures[0]);
+	const draw = (statuses, seriesColors) => buildChartData(buildPivotMatrix({
+		leaf: { rows: statuses.map((status) => ({ region: "West", status, [key]: 1 })) },
+		rowTotals: { rows: [{ region: "West", [key]: 1 }] }, columnTotals: { rows: statuses.map((status) => ({ status, [key]: 1 })) }, grandTotal: { rows: [{ [key]: 1 }] },
+	}, { rows: ["region"], columns: ["status"], measures }), { type: "bar", measureIndex: 0, seriesColors });
+	const first = draw(["Closed", "Held", "Open"], ["", "", "red"]);
+	assert.deepEqual(first.colors, [{ name: "Closed", place: 0 }, { name: "Held", place: 1 }, { name: "Open", place: 2, color: "red" }], "colours saved by place are taken over by name");
+	const saved = rememberColors(["", "", "red"], first.colors);
+	const kept = normalizeChartObject({ config: { type: "bar", measureIndex: 0, seriesColors: saved } }).config.seriesColors;
+	assert.deepEqual(kept, [{ name: "Closed", place: 0 }, { name: "Held", place: 1 }, { name: "Open", color: "red", place: 2 }]);
+	const filtered = draw(["Held", "Open"], kept);
+	assert.deepEqual(filtered.colors, [{ name: "Held", place: 1 }, { name: "Open", place: 2, color: "red" }], "leaving one out does not recolour the others");
+	assert.equal(rememberColors(kept, filtered.colors), kept, "nothing new, nothing to save");
+	assert.deepEqual(draw(["Held", "New"], kept).colors.map((item) => item.place), [1, 0], "a new one takes the first place free");
+});
+
+test("a series' own colour is a hex value, written one way", () => {
+	const colorsOf = (seriesColors) => normalizeChartObject({ config: { type: "bar", measureIndex: 0, seriesColors } }).config.seriesColors;
+	assert.deepEqual(colorsOf([{ name: "A", color: "#1A73E8" }, { name: "B", color: "abc" }, { name: "C", color: "url(x)" }, { name: "", color: "red" }, { name: "A", color: "red" }, { name: "D", place: 9 }]), [{ name: "A", color: "#1a73e8" }, { name: "B", color: "#aabbcc" }]);
+});

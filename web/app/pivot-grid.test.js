@@ -100,6 +100,11 @@ test("a change too small to show reads as no change, unmarked", () => {
 	assert.equal(varianceText("0.0%", { amount: 0.00001, favourable: true }).text, "0.0%", "no plus sign either");
 	assert.equal(varianceText("-2.5%", { amount: -0.025, favourable: false }).text, "-2.5% U");
 	assert.equal(varianceText("4.0%", { amount: 0.04, favourable: true }).text, "+4.0% F");
+	const letterless = { letters: false };
+	assert.equal(varianceText("4.0%", { amount: 0.04, favourable: true }, letterless).text, "+4.0%", "without letters the sign still says which way");
+	assert.equal(varianceText("(9,785.1M)", { amount: -9.8e9, favourable: false }, { ...letterless, bracketed: true }).text, "(9,785.1M)");
+	assert.equal(varianceText("92.5%", { amount: 0.925, favourable: false, ratio: true }, letterless).text, "92.5% \u25bc", "a share has no sign, so an arrow");
+	assert.equal(varianceText("92.5%", { amount: 0.925, favourable: true, ratio: true }, { ...letterless, direction: "lower" }).text, "92.5% \u25bc", "a cost under its budget is below it, and good");
 	assert.equal(varianceText("0.5%", { amount: 0.005, favourable: null }).text, "+0.5%");
 });
 

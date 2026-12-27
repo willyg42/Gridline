@@ -19,7 +19,7 @@ import { activeColumnSort, shownOrder } from "./pivot-draft.js";
 // has rows behind it, sorted the rows' current order, and collapse and expand
 // the names of the groups of rows that can be closed or opened from there.
 export function pivotCellMenu({ kind, measure = -1, drill = false, sorted = {}, hasNote = false, collapse = "", expand = "" }) {
-	const entries = [{ id: "copy", label: "Copy" }, { id: "copy-headers", label: "Copy with headers" }, { id: "copy-shown", label: "Copy as shown" }];
+	const entries = [{ id: "copy", label: "Copy" }, { id: "copy-headers", label: "Copy with headers" }, { id: "copy-shown", label: "Copy as shown" }, { id: "copy-shown-headers", label: "Copy as shown with headers" }];
 	if (kind === "value" && measure >= 0) {
 		entries.push(
 			{ id: "sort-desc", label: "Sort largest to smallest", disabled: sorted.measure === measure && sorted.direction === "desc", reason: "The rows are in this order" },
@@ -62,9 +62,11 @@ function sorts(id, measure, column = null) {
 	return true;
 }
 
-// copyPivotCells copies the pivot's selected cells: by "copy", "copy-headers"
-// or "copy-shown".
+// copyPivotCells copies the pivot's selected cells: by "copy", "copy-headers",
+// "copy-shown" or "copy-shown-headers".
 export function copyPivotCells(id) {
+	const headers = id.endsWith("-headers");
+	const shown = id.startsWith("copy-shown");
 	elements.grid.focus({ preventScroll: true });
 	// The copy goes wherever the page's text selection is, so this one copy is
 	// caught at the document and given the pivot's selected cells.
@@ -72,17 +74,17 @@ export function copyPivotCells(id) {
 	const write = (event) => {
 		event.preventDefault();
 		event.stopImmediatePropagation();
-		written = id === "copy-shown" ? writePivotShown(event.clipboardData) : writePivotSelection(event.clipboardData, { headers: id === "copy-headers" });
+		written = (shown ? writePivotShown : writePivotSelection)(event.clipboardData, { headers });
 	};
 	document.addEventListener("copy", write, { capture: true, once: true });
 	const copied = document.execCommand?.("copy");
 	document.removeEventListener("copy", write, { capture: true });
-	if (!copied) showToast(id === "copy-shown" ? "The browser did not allow that copy" : "Press Ctrl+C to copy the selected cells");
+	if (!copied) showToast(shown ? "The browser did not allow that copy" : "Press Ctrl+C to copy the selected cells");
 	else if (!written) showToast("Select cells of the pivot to copy");
 }
 
 function run(id, cell, measure) {
-	if (id === "copy" || id === "copy-headers" || id === "copy-shown") {
+	if (["copy", "copy-headers", "copy-shown", "copy-shown-headers"].includes(id)) {
 		copyPivotCells(id);
 	} else if (sorts(id, measure, cell.pivotColumn || null)) return;
 	else if (id === "collapse" || id === "expand") togglePivotGroup(id === "collapse");

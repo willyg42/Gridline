@@ -536,15 +536,18 @@ export function onGridCopyWithHeaders(event) {
 }
 
 // onGridCopyAsShown copies the selection as the text its cells show ($704.9M),
-// for a message or slides, where the plain number would be a long one.
-export function onGridCopyAsShown(event) {
+// for a message or slides, where the plain number would be a long one; with
+// headers, under a line of the columns' names.
+export function onGridCopyAsShown(event, { headers = false } = {}) {
 	if (!clipboardEventUsable(event)) return;
 	event.preventDefault();
 	if (refuseSeparateCells("Copy")) return;
 	const { startRow, endRow, startColumn, endColumn } = selectionBounds();
 	const texts = Array.from({ length: endRow - startRow + 1 }, (_, row) => Array.from({ length: endColumn - startColumn + 1 }, (_, column) => cellShownText(startRow + row, startColumn + column)));
+	const cells = texts.length * texts[0].length;
+	if (headers) texts.unshift(state.page.columns.slice(startColumn, endColumn + 1).map((column) => column.label || column.key));
 	writeShownTexts(event.clipboardData, texts);
-	showToast(`${cellsText(texts.length * texts[0].length)} copied as shown`);
+	showToast(`${cellsText(cells)} copied as shown${headers ? " with headers" : ""}`);
 }
 
 export function onGridCut(event) {
@@ -653,6 +656,8 @@ export function confirmPastePreview() {
 export function registerGridEvents() {
 	elements.grid.addEventListener("scroll", onGridScroll, { passive: true });
 	elements.grid.addEventListener("wheel", wheelPastEdge, { passive: true });
+	// A summary cut short by the footer's width is read whole on hover.
+	elements.selectionSummary?.addEventListener?.("mouseenter", ({ target }) => { target.title = target.scrollWidth > target.clientWidth ? target.textContent : ""; });
 	// The rows and columns drawn fit the grid's size: when it grows (a picker or
 	// panel closes, the window is resized) the window is worked out again.
 	// Only a change of at least a row or a narrow column counts (a scrollbar

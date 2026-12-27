@@ -65,6 +65,10 @@
 		["FIND", "FIND(find, within, [start])", "Returns the position of text inside other text, counting from 1 and respecting case; blank in the warehouse, an error in a cell, when it is not found.", "=FIND(\"-\", [Account])", ["cell", "calculated"]],
 		["TEXTBEFORE", "TEXTBEFORE(text, delimiter, [instance], [match_mode], [match_end])", "Returns the text before a delimiter, the first one or the instance-th, respecting case; with match_end 1 the end of the text counts as a delimiter. Blank in the warehouse, #N/A in a cell, when it is not found.", "=TEXTBEFORE([Account], \"-\")", ["cell", "calculated"]],
 		["TEXTAFTER", "TEXTAFTER(text, delimiter, [instance], [match_mode], [match_end])", "Returns the text after a delimiter, the first one or the instance-th, respecting case. Blank in the warehouse, #N/A in a cell, when it is not found.", "=TEXTAFTER([Account], \"-\")", ["cell", "calculated"]],
+		["TEXTSPLIT", "TEXTSPLIT(text, delimiter)", "Splits text at every delimiter, respecting case. It gives several values, so pick one with INDEX around it, counting from 1; blank in the warehouse, #N/A in a cell, when there are fewer parts.", "=INDEX(TEXTSPLIT([Account], \"-\"), 2)", ["cell", "calculated"]],
+		["REGEXMATCH", "REGEXMATCH(text, pattern)", "Returns true when the pattern is found anywhere in the text, respecting case.", "=REGEXMATCH([Account], \"^[A-Z]+-[0-9]+$\")", ["cell", "calculated"]],
+		["REGEXEXTRACT", "REGEXEXTRACT(text, pattern)", "Returns the first piece of text the pattern matches, or, when the pattern has a group in brackets, what the first group matched. Blank in the warehouse, #N/A in a cell, when nothing matches.", "=REGEXEXTRACT([Account], \"-([0-9]+)\")", ["cell", "calculated"]],
+		["REGEXREPLACE", "REGEXREPLACE(text, pattern, replacement)", "Replaces every piece of text the pattern matches. In the replacement, $1 to $9 stand for the pattern's groups.", "=REGEXREPLACE([Account], \"[^0-9]+\", \"\")", ["cell", "calculated"]],
 		["TEXT", "TEXT(value, format)", "Writes a value as text in one format: 0, 00 (05), 0.00, #,##0, #,##0.00 (with $ before or % after), or a date made of d, dd, ddd, dddd, m, mm, mmm, mmmm, yy and yyyy, such as mmm d, yyyy or yyyy-mm-dd.", "=TEXT([Amount], \"#,##0.00\")", ["cell", "calculated"]],
 		["LOOKUP", "LOOKUP(value, \"DATABASE.SCHEMA.TABLE\", \"key column\", \"return column\", [value2, \"key column 2\"], ...)", "Returns a column of another table for the row whose key equals the value (an exact match). A table keyed by several columns (location, item and week) takes a value and key column for each, up to four. The key, all its columns together, must be unique in that table; it is checked in the warehouse. Calculated columns only.", "=LOOKUP([Region], \"FINANCE.REF.REGIONS\", \"REGION_CODE\", \"MANAGER\")", ["calculated"]],
 		["SUMPRODUCT", "SUMPRODUCT(range1, [range2], …)", "Multiplies the ranges cell by cell and adds the products.", "=SUMPRODUCT(D2:D10, E2:E10)", ["cell"]],
@@ -277,6 +281,12 @@
 		for (const match of unquoted.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9]+)*)\s*\(/g)) {
 			const typed = match[1].toUpperCase();
 			const name = dottedNames[typed] || typed;
+			// A calculated column has no ranges, so INDEX is there for one thing:
+			// picking a part of TEXTSPLIT.
+			if (mode === "calculated" && name === "INDEX") {
+				if (/^\s*TEXTSPLIT\s*\(/i.test(unquoted.slice(match.index + match[0].length))) continue;
+				return { state: "error", position: match.index, message: `INDEX at character ${match.index + 1} works only around TEXTSPLIT here, such as INDEX(TEXTSPLIT([Column], "_"), 2).` };
+			}
 			if (!allowed.has(name)) {
 				const suggestion = nearestName(name, [...allowed]);
 				return { state: "error", position: match.index, suggestion, message: `Unsupported function ${name} at character ${match.index + 1}.${didYouMean(suggestion)}` };

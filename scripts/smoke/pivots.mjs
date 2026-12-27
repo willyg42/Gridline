@@ -516,7 +516,7 @@ export async function run(page, baseUrl) {
 		})()`);
 		const choose = (label) => page.eval(`[...document.querySelectorAll('[role=menu][aria-label="Pivot cell actions"] .menu-item')].find((item) => item.textContent === ${JSON.stringify(label)}).click(); true`);
 		const valueMenu = await menuOn("#gridBody tr:nth-child(3) td.pivot-value");
-		assert(JSON.stringify(valueMenu) === JSON.stringify(["Copy", "Copy with headers", "Copy as shown", "Sort largest to smallest", "Sort smallest to largest", "Show the rows behind this", "Number format…", "Conditional formatting…", "Value field settings…", "New note…", "Pivot settings…"]), `a value cell's menu: ${JSON.stringify(valueMenu)}`);
+		assert(JSON.stringify(valueMenu) === JSON.stringify(["Copy", "Copy with headers", "Copy as shown", "Copy as shown with headers", "Sort largest to smallest", "Sort smallest to largest", "Show the rows behind this", "Number format…", "Conditional formatting…", "Value field settings…", "New note…", "Pivot settings…"]), `a value cell's menu: ${JSON.stringify(valueMenu)}`);
 		assert(await page.eval("document.querySelector('#gridBody tr:nth-child(3) td.pivot-value').classList.contains('active-cell')"), "the right-clicked cell is selected");
 		await choose("Copy");
 		// A scripted click carries no user gesture, so the browser may refuse the copy
@@ -541,7 +541,7 @@ export async function run(page, baseUrl) {
 		assert(sortedMenu.includes("Sort largest to smallest (off)"), `the current order is not offered again: ${JSON.stringify(sortedMenu)}`);
 		await page.eval("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true");
 		const labelMenu = await menuOn("#gridBody tr:nth-child(2) td.pivot-row-label");
-		assert(labelMenu[1] === "Copy with headers" && labelMenu[2] === "Copy as shown" && labelMenu[3] === "Sort A to Z" && labelMenu[4] === "Sort Z to A", `a label's menu sorts by label: ${JSON.stringify(labelMenu)}`);
+		assert(labelMenu[1] === "Copy with headers" && labelMenu[2] === "Copy as shown" && labelMenu[3] === "Copy as shown with headers" && labelMenu[4] === "Sort A to Z" && labelMenu[5] === "Sort Z to A", `a label's menu sorts by label: ${JSON.stringify(labelMenu)}`);
 		await choose("Sort Z to A");
 		const descending = "(() => { const v = [...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-row-label')].map((c) => c.textContent.replace('↗', '').trim()); return v.length > 3 && v.every((x, i) => !i || v[i - 1].localeCompare(x) >= 0); })()";
 		await page.until(`!$('pivotBanner').hidden && ${descending}`, "rows Z to A");

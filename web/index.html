@@ -563,6 +563,7 @@
 		<label class="pivot-value-check" id="pivotValueSameDaysLabel" hidden title="The latest period, when the data covers only part of it, is compared with the same days a year before (Oct 1 to 27 with Oct 1 to 27), so the change is like for like. Building the pivot then asks Snowflake one more question."><input id="pivotValueSameDays" type="checkbox"> Compare a partial latest period with the same days last year</label>
 		<label id="pivotValueCompareLabel" hidden>Compared with<select id="pivotValueCompare"></select></label>
 		<label id="pivotValueDirectionLabel" hidden>Favourable when the value is<select id="pivotValueDirection"><option value="higher">Higher (revenue, profit)</option><option value="lower">Lower (cost, expense)</option></select></label>
+		<label class="pivot-value-check" id="pivotValueLettersLabel" hidden title="Off, a change keeps its colour and its sign (a share of another value gets an arrow, above or below it), and copies, files and emails have no F or U."><input id="pivotValueLetters" type="checkbox"> Mark changes F (favourable) or U (unfavourable)</label>
 		<label id="pivotValueFlagLabel" hidden>Highlight changes of at least (%)<input id="pivotValueFlag" type="number" min="0" max="100000" step="any" placeholder="None" title="Cells whose change is at least this percent of the compared value are shown bold with a bar, so they can be commented on. Smaller changes are still marked F or U: to leave them unmarked, set On plan within."></label>
 		<label id="pivotValueToleranceLabel" hidden>On plan within (±%)<input id="pivotValueTolerance" type="number" min="0" max="1000" step="any" placeholder="None" title="A value within this percent of the compared value, either way, is on plan: it is not marked F or U."></label>
 		<label>Decimals<input id="pivotValueDecimals" type="number" min="0" max="6" placeholder="Automatic (0 to 6)" title="Digits after the decimal point, 0 to 6. Leave empty to choose automatically."></label>
@@ -1230,6 +1231,7 @@
   <div class="toast" id="toast" role="status"></div>
   <div class="visually-hidden" id="gridAnnouncer" aria-live="polite" aria-atomic="true"></div>
   <script src="/workbook-model.js" defer></script>
+  <script src="/text-pattern.js" defer></script>
   <script src="/formula-engine.js" defer></script>
   <script src="/calculated-column-engine.js" defer></script>
 	<script src="/formula-authoring.js" defer></script>

@@ -383,7 +383,10 @@ selection.
   headings). Pasted into a spreadsheet, a number also brings the format it is
   shown in (dollars, percent, decimals). **Copy with headers** in the right-click menu adds a first line
   of the columns' names. **Copy as shown**, there and in the command palette,
-  copies the text the cells show ($704.9M) for a message or slides.
+  copies the text the cells show ($704.9M) for a message or slides, and **Copy
+  as shown with headers** puts the columns' names above it. In a
+  pivot, the first Escape after a copy keeps the selection; the next one goes
+  back to one cell.
 - Paste tabular data with Ctrl/Cmd+V. A paste of several cells shows a preview
   and is checked before anything changes. Cells copied in Gridline bring their
   formulas, with references moved, and their formats: a table's money and
@@ -666,6 +669,23 @@ fallback when `x` is blank or an error. `MOD` takes the sign of the divisor.
 is a number column with blanks. `TEXTBEFORE` and `TEXTAFTER` take the text before
 or after a delimiter, for example `=TEXTAFTER([Account], "-")`; they respect
 case and give a blank when the delimiter is not there.
+`INDEX(TEXTSPLIT([Campaign], "_"), 2)` is the second part of a name split at
+every underscore, blank past the last part; in a column and in a cell,
+`TEXTSPLIT` works only inside `INDEX`.
+
+`REGEXMATCH(text, pattern)` says whether a pattern is found in a text,
+`REGEXEXTRACT(text, pattern)` gives the first piece it matches (or what its
+first group in brackets matched), and `REGEXREPLACE(text, pattern,
+replacement)` replaces every match. They work in cells and in calculated
+columns, for example `=REGEXEXTRACT([Campaign], "_(20[0-9]{2})")` or
+`=REGEXREPLACE([Campaign], "[^A-Za-z]+", " ")`. Matching respects case;
+to match either, list both, such as `[Bb]rand`. A pattern
+can use `.`, `[...]`, `\d \w \s` (and `\D \W \S`), `^`, `$`, `|`, groups, `*`,
+`+`, `?` and `{2,4}`; a replacement can use `$1` to `$9` for the groups and `$$`
+for a dollar sign. Look-around, lazy repeats and back-references are refused. A
+pattern is at most 200 characters, and in a calculated column it is typed into
+the formula as quoted text, not read from a column. When nothing matches,
+`REGEXEXTRACT` is blank in a column and `#N/A` in a cell.
 `LET` names a value so a long formula writes it once:
 `=LET(margin, [Net Sales] - [Cost], IF(margin > 0, margin / [Net Sales], 0))`.
 Give pairs of a name and its value, then the calculation; a name can use the
@@ -905,8 +925,9 @@ starts it again.
   cell's right-click menu and the command palette too. Groups stay collapsed
   after Update while the row fields they belong to are unchanged.
 - **Right-click a pivot cell** (or press the menu key, or Shift+F10) for
-  **Copy**, **Copy with headers** and **Copy as shown** (the text the cells
-  show, $704.9M, for a message or slides); on a value, **Sort largest to smallest** and **Sort smallest to
+  **Copy**, **Copy with headers**, **Copy as shown** (the text the cells
+  show, $704.9M, for a message or slides) and **Copy as shown with headers**
+  (the same text with the heading row and the rows' labels); on a value, **Sort largest to smallest** and **Sort smallest to
   largest** by that value (a value shown as a difference, a percentage or a
   share is ranked by what it shows, within each group of rows). On a value
   under a column field, the rows are put in order of that column's values (a
@@ -967,12 +988,19 @@ starts it again.
   (for example Actual against Budget, added as two values), from the previous
   column (for example this year against last), or from the previous row (each
   month against the one before when the months are in Rows; the first row of
-  each group has none, and subtotals of outer row fields are left blank). A percentage change shows one decimal unless the value's
+  each group has none, and subtotals of outer row fields are left blank).
+  Rows that are periods are always compared with the period before, also when
+  the rows are sorted by a value; when a Top N or value filter leaves that
+  period out, the change is blank. A percentage change shows one decimal unless the value's
   format is Percentage with its own. The same field can be a value
   more than once, so Sum of Net sales can sit beside the same sum shown as a %
   difference from the previous column. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**
-  and coloured; the banner then reads *F favourable · U unfavourable*. A rise reads +20,094.0, or plainly 20,094.0M in a format that
+  and coloured; the banner then reads *F favourable · U unfavourable*. Untick
+  **Mark changes F (favourable) or U (unfavourable)** to leave the letters out:
+  the sign stays (or a ▲ or ▼ beside a percentage of another value), so the
+  color never carries the meaning alone, and copies, files and emails leave
+  the letters out too. A rise reads +20,094.0, or plainly 20,094.0M in a format that
   brackets a fall, such as (9,785.1M). A change that rounds to zero, such as
   0.0%, is shown as no change, unmarked. Set **Highlight changes of at least (%)** and changes at least that large
   are shown bold with a bar so they can be commented on; smaller ones keep
@@ -1206,13 +1234,19 @@ with the chart and drawn in an Excel file's chart and a copied picture.
 **Colors** picks the palette of a chart's series: Standard, Cool, Warm or
 Blues, each with colors that color-blind readers can tell from their
 neighbors, in the light and the dark theme. Beside each series (or slice of a
-pie) one color of its own can be chosen instead. The colors are saved with the
-chart, and the picture in a scheduled email and an Excel file's chart use them.
+pie) one color of its own can be chosen instead, from the palette or, with
+**Custom…**, as a hex code such as #0B6E4F; a note says when it is hard to see
+against the chart's background. A color belongs to the series' name: a filter,
+a new series or another order does not hand it to a different one. The colors
+are saved with the chart, and the picture in a scheduled email and an Excel
+file's chart use them.
 
 **Show trendline**, on bar and line charts, draws a dotted straight line
 through each series' values (least squares, each category one step along).
-Point at it for the values it runs between. It is drawn in the emailed picture
-and an Excel file's chart too.
+The legend names it. Partial periods, such as a month still running, are left
+out of the line, and the note under the chart says so. Point at it for the
+values it runs between. It is drawn the same way in the emailed picture and an
+Excel file's chart.
 
 An **area** chart is a line chart with the space under each line filled, so
 its axis starts at zero. It takes the same values, target line and axis
@@ -1533,8 +1567,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   worked out across the columns as on screen, blank in the first column and
   the Total column, with its F or U (none beside a partial period), and the
   email's summary reads it too. A difference or % difference from the
-  previous row (this week against last) is worked out down the rows in the
-  order shown, within each group, blank in a group's first row and in
+  previous row (this week against last) is worked out down the rows, each
+  period against the period before whatever the rows' order (other rows in the
+  order shown), within each group, blank in a group's first row and in
   subtotals and the grand total, as on screen. Other ways of showing a value,
   such as a running total or a share of the row, are written as plain values
   and their headings say so (the Scheduled exports form says so too). A pivot

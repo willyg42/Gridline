@@ -9,6 +9,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"image/color"
 	"io"
 	"math"
 	"strconv"
@@ -368,6 +369,10 @@ type xlsxSink struct {
 	// chart, when set, is drawn beside the data from chartRows.
 	chart     *model.ExportChart
 	chartRows xlsxChartRows
+	// plan is the chart as worked out from its rows, and chartColours the
+	// colours of its series, by their places on screen, or of its slices.
+	plan         *mailChartPlan
+	chartColours []color.RGBA
 	// widths are the columns' widths, measured from the headings and the
 	// first rows, which wait in held until the widths are written.
 	widths *columnWidths

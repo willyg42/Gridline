@@ -58,6 +58,7 @@ export const commands = [
 	{ id: "query-history", name: "Query history", group: "View", target: "#runHistoryButton", synonyms: ["recent", "previous views", "runs", "back"] },
 	{ id: "go-to", name: "Go to a row or cell", group: "View", runner: "goTo", shortcut: "Ctrl+G", synonyms: ["jump", "navigate", "row number"] },
 	{ id: "copy-as-shown", name: "Copy as shown", group: "Edit", runner: "copyAsShown", synonyms: ["copy text", "formatted", "slides", "message", "email"] },
+	{ id: "copy-as-shown-headers", name: "Copy as shown with headers", group: "Edit", runner: "copyAsShownWithHeaders", synonyms: ["copy table", "copy text", "formatted", "slides", "message", "email"] },
 	{ id: "data-validation", name: "Data validation", group: "Edit", runner: "dataValidation", synonyms: ["allowed values", "dropdown list", "restrict entries", "validate"] },
 	{ id: "circle-invalid", name: "Circle invalid data", group: "View", runner: "circleInvalid", synonyms: ["show invalid values", "check rules"] },
 	{ id: "clear-circles", name: "Clear validation circles", group: "View", runner: "clearCircles", synonyms: ["hide invalid marks"] },

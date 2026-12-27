@@ -184,6 +184,9 @@ export const idleSummary = "Pivot table · select cells to copy them; double-cli
 const markClasses = ["range-selected", "range-top", "range-bottom", "range-left", "range-right", "active-cell"];
 
 let selection = null;
+// copiedSelection is the block last copied, until Escape ends the copy.
+let copiedSelection = null;
+const sameCells = (first, second) => ["anchor", "focus"].every((end) => first[end].row === second[end].row && first[end].column === second[end].column);
 let dragging = false;
 // The worksheet the selection is on, and each pivot worksheet's selection
 // while another is open: a new pivot sheet starts at its first cell, as a
@@ -709,9 +712,13 @@ function onKeyDown(event) {
 		redoEdit();
 		return;
 	}
-	// Escape gives up a wider selection; the active cell stays, as in a sheet.
+	// Escape after a copy ends the copy and keeps the cells selected, as in a
+	// sheet. Otherwise it gives up a wider selection; the active cell stays.
 	if (event.key === "Escape" && selection) {
 		const { anchor, focus } = selection;
+		const copied = copiedSelection;
+		copiedSelection = null;
+		if (copied && sameCells(copied, selection)) return;
 		if (anchor.row !== focus.row || anchor.column !== focus.column) select(focus);
 		return;
 	}
@@ -798,6 +805,14 @@ export function copiedColumns(block, labelColumns = 0, headers = false) {
 	return columns;
 }
 
+// copiedHeadings are the columns a copy of the block takes and their headings.
+function copiedHeadings(block, headers) {
+	const heading = [...(headingRows()[0]?.children || [])].filter((cell) => !cell.classList.contains("row-number"));
+	const labelColumns = heading.filter((cell) => cell.classList.contains("pivot-row-label") || cell.classList.contains("pivot-field-label")).length;
+	const columns = copiedColumns(block, labelColumns, headers);
+	return { columns, names: columns.map((column) => headingText(heading[column])) };
+}
+
 // writePivotSelection puts the selected cells on a copy's clipboard: plain
 // text and an HTML table of their numbers, and Gridline's own block (numbers
 // with their formats) for a paste here. With headers, the pivot's heading row
@@ -806,13 +821,10 @@ export function writePivotSelection(clipboardData, { headers = false } = {}) {
 	if (!pivotShown() || !selection || !clipboardData) return false;
 	const cells = currentGrid();
 	const block = blockOf(selection.anchor, selection.focus);
-	const heading = [...(headingRows()[0]?.children || [])].filter((cell) => !cell.classList.contains("row-number"));
-	const labelColumns = heading.filter((cell) => cell.classList.contains("pivot-row-label") || cell.classList.contains("pivot-field-label")).length;
-	const columns = copiedColumns(block, labelColumns, headers);
+	const { columns, names } = copiedHeadings(block, headers);
 	const texts = [];
 	const matrix = [];
 	if (headers) {
-		const names = columns.map((column) => headingText(heading[column]));
 		texts.push(names);
 		matrix.push(names.map((value) => ({ value })));
 	}
@@ -829,21 +841,26 @@ export function writePivotSelection(clipboardData, { headers = false } = {}) {
 	const payload = JSON.stringify({ version: 1, startGlobalRow: 1, startColumn: 0, matrix });
 	clipboardData.setData(gridRangeClipboardType, payload);
 	rememberCopy(text, payload);
+	copiedSelection = selection;
 	const count = (block.bottom - block.top + 1) * (block.right - block.left + 1);
 	showToast(`${number.format(count)} ${count === 1 ? "cell" : "cells"} copied from the pivot${headers ? " with headers" : ""}`);
 	return true;
 }
 
 // writePivotShown puts the selected cells on a copy's clipboard as the text
-// they show ($704.9M), for a message or slides. False when nothing is selected.
-export function writePivotShown(clipboardData) {
+// they show ($704.9M), for a message or slides; with headers, under the
+// heading row and beside the row labels. False when nothing is selected.
+export function writePivotShown(clipboardData, { headers = false } = {}) {
 	if (!pivotShown() || !selection || !clipboardData) return false;
 	const cells = currentGrid();
 	const block = blockOf(selection.anchor, selection.focus);
-	const texts = cells.slice(block.top, block.bottom + 1).map((row) => row.slice(block.left, block.right + 1).map(cellText));
+	const { columns, names } = copiedHeadings(block, headers);
+	const texts = cells.slice(block.top, block.bottom + 1).map((row) => columns.map((column) => cellText(row[column])));
+	if (headers) texts.unshift(names);
 	writeShownTexts(clipboardData, texts);
-	const count = texts.reduce((total, row) => total + row.length, 0);
-	showToast(`${number.format(count)} ${count === 1 ? "cell" : "cells"} copied from the pivot as shown`);
+	copiedSelection = selection;
+	const count = (block.bottom - block.top + 1) * (block.right - block.left + 1);
+	showToast(`${number.format(count)} ${count === 1 ? "cell" : "cells"} copied from the pivot as shown${headers ? " with headers" : ""}`);
 	return true;
 }
 
