@@ -12,6 +12,7 @@ import { derivedFromRestricted } from "./restricted-columns.js";
 import { schedulesNote, takeOutLabel } from "./restricted-columns.js";
 import { noteChange } from "./change-log.js";
 import { keepOutOfSearch } from "./query-history.js";
+import { updateSearchScope } from "./search-scope-view.js";
 import { openScheduledExports, restrictInSchedules, schedulesSendingColumns, takeOutOfSchedules } from "./scheduled-exports.js";
 
 const labelOf = (key) => state.availableColumns.find((column) => column.key === key)?.label || key;
@@ -100,6 +101,7 @@ function confirmRestriction() {
 	const scope = scopeWithout(state.searchColumns);
 	const searchChanged = scope.join("\u001f") !== state.searchColumns.join("\u001f");
 	state.searchColumns = scope;
+	updateSearchScope();
 	keepOutOfSearch(scopeWithout);
 	noteChange({ action: "restrict", text: `Restricted ${label}`, columns: [key] });
 	actions.persistWorkbook();
