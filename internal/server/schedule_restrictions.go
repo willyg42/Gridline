@@ -20,6 +20,8 @@ type scheduleRestricted struct {
 	// Sheet is an added sheet's name; empty for the schedule's own export.
 	Sheet string                `json:"sheet,omitempty"`
 	Uses  []restrictedColumnUse `json:"uses"`
+	// TakenOut is what a restriction took out of it besides the column.
+	TakenOut *model.RestrictedTakenOut `json:"takenOut,omitempty"`
 }
 
 // restrictedParts are the parts of a schedule that use a restricted column.
@@ -32,7 +34,7 @@ func restrictedParts(schedule exportSchedule) []scheduleRestricted {
 			return
 		}
 		ticket := model.ExportTicket{Spec: spec, Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Labels: map[string]string{},
-			RestrictedColumns: request.RestrictedColumns, RestrictedCompared: request.RestrictedCompared}
+			RestrictedColumns: request.RestrictedColumns, RestrictedCompared: request.RestrictedCompared, TakenOut: request.TakenOut}
 		calculated := spec.CalculatedColumns
 		if request.Pivot != nil {
 			calculated = request.Pivot.CalculatedColumns
@@ -40,8 +42,14 @@ func restrictedParts(schedule exportSchedule) []scheduleRestricted {
 		for _, column := range calculated {
 			ticket.Labels[column.Key] = column.Name
 		}
-		if uses := restrictedUseOf(withoutRestrictedValues(ticket)).Uses; len(uses) > 0 {
-			out = append(out, scheduleRestricted{Sheet: name, Uses: uses})
+		ticket = withoutRestrictedValues(ticket)
+		part := scheduleRestricted{Sheet: name, Uses: restrictedUseOf(ticket).Uses}
+		if takenOutText(ticket) != "" {
+			taken := takenOutNow(ticket)
+			part.TakenOut = &taken
+		}
+		if len(part.Uses) > 0 || part.TakenOut != nil {
+			out = append(out, part)
 		}
 	}
 	add("", schedule.Request)

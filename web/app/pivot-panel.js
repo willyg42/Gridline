@@ -20,7 +20,8 @@ import { blendPivot, comparedSource, otherTableColumns, otherTableName } from ".
 import { matchFields, requestRowRule } from "./pivot-blend-model.js";
 import { agreedScanNoted, askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { noteWait, pivotTiming, readBeforeAsked, stampReads } from "./pivot-timing.js";
-import { leftOutOfPivotText, plainColumnName, restrictedPivotFields, restrictedPivotText, withoutRestrictedFields } from "./pivot-restricted.js";
+import { leftOutOfPivotText, plainColumnName, restrictedLiftedText, restrictedPivotFields, restrictedPivotText, takenOutText } from "./pivot-restricted.js";
+import { fieldName as restrictedFieldName, leaveOut, leftOutNow, pivotTables, setPivot } from "./pivot-put-back.js";
 import { restrictedKeys, sharedRestrictions } from "./restricted-columns.js";
 import { heldPivot, holdPivot, keepResult, keptResult, noteRestored, pivotSnapshot, putBackHeld, recordPivotStep } from "./pivot-steps.js";
 import { applyQueryDefinition, definitionOf, rememberLoadedQuery, stopFollowingIfChanged } from "./query-history.js";
@@ -906,7 +907,14 @@ function renderOtherTable(draft) {
 	otherTableColumns(chosen).then((columns) => {
 		if ((comparedSource(state.pivotDraft) || elements.pivotOtherSource.dataset.chosen || "") !== shownFor) return;
 		const name = otherTableName(chosen);
-		for (const column of numericColumns(columns, false)) {
+		// Drawn again since it was asked for: each field is listed once, and a
+		// restricted one is not offered, as in the pivot's own list.
+		elements.pivotOtherFields.replaceChildren();
+		const restricted = restrictedOf(chosen);
+		const offered = numericColumns(columns, false);
+		const held = offered.filter((column) => restricted.has(column.key)).map((column) => column.label);
+		const leftOut = held.length ? ` Not offered, as restricted: ${held.join(", ")}.` : "";
+		for (const column of offered.filter((each) => !restricted.has(each.key))) {
 			const field = document.createElement("div");
 			field.className = "pivot-field";
 			const tick = document.createElement("input");
@@ -927,9 +935,9 @@ function renderOtherTable(draft) {
 		const matched = matches.map((match) => `${dimensionLabel(state.availableColumns, match.field)} with ${dimensionLabel(columns, splitDimension(match.other).column)}`);
 		// A row field it has no match for, below ones it has, keeps its values on their subtotals.
 		const below = missing ? ` ${name} ${missing}, so its values show on the subtotals above ${missingLabel}.` : "";
-		elements.pivotOtherHint.textContent = problem
+		elements.pivotOtherHint.textContent = `${problem
 			? `${problem}, so its values stay blank. Remove that field, or compare by fields both tables have.`
-			: matched.length ? `Matched: ${matched.join(", ")}.${below}` : `Add a field both tables have, such as ${columns.find((column) => column.type === "text")?.label || "a shared field"}, to compare by it.`;
+			: matched.length ? `Matched: ${matched.join(", ")}.${below}` : `Add a field both tables have, such as ${columns.find((column) => column.type === "text")?.label || "a shared field"}, to compare by it.`}${leftOut}`;
 	}).catch((error) => { elements.pivotOtherHint.textContent = error.message; });
 }
 
@@ -1664,29 +1672,53 @@ export function hideRestrictedPivot() {
 	return true;
 }
 
+// restrictedOutNow is what the bar says of the restricted columns the pivot is
+// without: their names, and the count that stands in for their values.
+function restrictedOutNow() {
+	const table = activeConnectedTable();
+	const { fields, taken } = leftOutNow(table, state.pivot, restrictedOf);
+	return { names: restrictedNames(fields), instead: taken?.instead ? takenOutText({ ...taken, columns: [], order: "" }) : "", text: takenOutText(taken, (key) => restrictedFieldName(table, key), { future: true }) };
+}
+
 // leaveOutRestricted takes columns restricted since out of the pivot before
 // it is read, and gives their names. A pivot that would have no field left,
 // or whose updates wait for the person, is not read: null, and the worksheet
-// says why.
+// says why. One changed by a restriction, or by lifting it, waits on a large
+// table until Update asks for it, under the usual agreement: the names then
+// come once that is given.
 function leaveOutRestricted(automatic) {
-	const { pivot, left, stuck } = withoutRestrictedFields(state.pivot, restrictedOf);
-	if (!left.length) return [];
-	const names = restrictedNames(left);
-	hideRestrictedPivot();
-	if (stuck || (automatic && !liveUpdateEnabled())) {
+	const table = activeConnectedTable();
+	const each = { table, active: true, pivot: state.pivot, charts: pivotTables().find((candidate) => candidate.active)?.charts || [] };
+	const next = leaveOut(table, state.pivot, each.charts, restrictedOf);
+	const names = next ? restrictedNames(next.left) : [];
+	const wait = (pending) => {
 		state.pivotStatus = "restricted";
-		state.pivotRestricted = restrictedPivotText(names, stuck);
+		state.pivotRestricted = pending;
 		if (state.page) actions.render();
-		announce(state.pivotRestricted.text);
+		announce(pending.text);
 		return null;
+	};
+	if (next) hideRestrictedPivot();
+	if (next?.stuck) return wait(restrictedPivotText(names, true));
+	if (next) {
+		if (table) table.pivotWaits = { lifted: false, columns: names };
+		setPivot({ ...each, table: table || {} }, next);
+		actions.persistWorkbook();
+		refreshPivotPanel();
 	}
-	const waiting = state.pivotPendingDraft?.sheetId === state.activeWorksheetId ? state.pivotPendingDraft : null;
-	adoptPivot(pivot);
-	if (waiting) state.pivotPendingDraft = { ...waiting, draft: withoutRestrictedFields(waiting.draft, restrictedOf).pivot, pivot: JSON.stringify(state.pivot) };
-	if (state.pivotDraft) state.pivotDraft = withoutRestrictedFields(state.pivotDraft, restrictedOf).pivot;
-	actions.persistWorkbook();
-	refreshPivotPanel();
-	return names;
+	const waits = table?.pivotWaits;
+	if (!waits && !(next && automatic && !liveUpdateEnabled())) return names;
+	const question = largeScanQuestion("Building a pivot");
+	if (automatic && (!liveUpdateEnabled() || question)) {
+		return wait(waits?.lifted ? restrictedLiftedText(waits.columns) : restrictedPivotText(waits?.columns || names, false, restrictedOutNow().text));
+	}
+	const agreed = () => {
+		delete table.pivotWaits;
+		return names;
+	};
+	if (!question) return agreed();
+	const sheet = state.activeWorksheetId;
+	return askLargeScan(question).then((yes) => (yes && state.activeWorksheetId === sheet ? agreed() : null));
 }
 
 // `automatic` is a build nobody asked for here: a page read again, or a sheet
@@ -1701,7 +1733,9 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		if (state.page) actions.render();
 		return cancelled;
 	}
-	const leftOut = leaveOutRestricted(automatic);
+	// Only a pivot a restriction changed waits here: any other is read at once.
+	const checked = leaveOutRestricted(automatic);
+	const leftOut = checked instanceof Promise ? await checked : checked;
 	if (!leftOut) return cancelled;
 	// A pivot sheet follows its data sheet's search: once that changes, the
 	// pivot is built again over the rows it now reads. On a large table that
@@ -1766,7 +1800,7 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		// And those conditions, for what the dates cover.
 		result.conditions = [...(asked.filters || []), ...(asked.pivotFilters || [])];
 		result.rowsKey = rowsKey;
-		result.restrictedOut = leftOut;
+		result.restrictedOut = restrictedOutNow();
 		// When its figures were read: a while ago for an answer the server held.
 		const readEarlier = readBeforeAsked(result, updateAsked);
 		result.readAt = new Date(readEarlier ?? Date.now()).toISOString();

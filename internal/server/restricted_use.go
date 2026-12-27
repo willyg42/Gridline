@@ -167,6 +167,8 @@ type restrictedColumnUse struct {
 	Sorted   bool     `json:"sorted,omitempty"`
 	// Searched says the search looks in it, or may.
 	Searched bool `json:"searched,omitempty"`
+	// Matched says it only matches the compared table's rows to the pivot's.
+	Matched bool `json:"matched,omitempty"`
 	// Read says it is read in some other way, such as a value's condition.
 	Read bool `json:"read,omitempty"`
 }
@@ -176,6 +178,8 @@ type restrictedColumnUse struct {
 type restrictedUse struct {
 	Uses []restrictedColumnUse
 	Left []string
+	// LeftCompared are those of the table a pivot is compared with.
+	LeftCompared []string
 	// Unchecked counts restricted columns a request gave no key for, as
 	// earlier versions did: the file cannot say it is without them.
 	Unchecked int
@@ -196,6 +200,7 @@ func (use *restrictedUse) note(r restrictions, compared bool, field string, chan
 func filteredByIt(use *restrictedColumnUse) { use.Filtered = true }
 func sortedByIt(use *restrictedColumnUse)   { use.Sorted = true }
 func searchedIn(use *restrictedColumnUse)   { use.Searched = true }
+func matchedBy(use *restrictedColumnUse)    { use.Matched = true }
 func readOnly(use *restrictedColumnUse)     { use.Read = true }
 
 func restrictedUseOf(ticket model.ExportTicket) restrictedUse {
@@ -221,7 +226,7 @@ func restrictedUseOf(ticket model.ExportTicket) restrictedUse {
 		if compare := ticket.PivotOptions.Compare; compare != nil {
 			compared := comparedRestrictionsOf(ticket)
 			for _, key := range append(append([]string{}, compare.Rows...), compare.Columns...) {
-				out.note(compared, true, key, readOnly)
+				out.note(compared, true, key, matchedBy)
 			}
 			out.noteMeasures(compared, true, compare.Measures, headings[len(pivot.Measures):])
 			for _, filter := range append(append([]model.Filter{}, compare.Filters...), compare.PivotFilters...) {
@@ -257,6 +262,11 @@ func restrictedUseOf(ticket model.ExportTicket) restrictedUse {
 	for _, key := range own.keys {
 		if !slices.ContainsFunc(out.Uses, func(use restrictedColumnUse) bool { return use.Column == key && !use.Compared }) {
 			out.Left = append(out.Left, key)
+		}
+	}
+	for _, key := range restrictedKeys(ticket.RestrictedCompared) {
+		if ticket.Pivot != nil && !slices.ContainsFunc(out.Uses, func(use restrictedColumnUse) bool { return use.Column == key && use.Compared }) {
+			out.LeftCompared = append(out.LeftCompared, key)
 		}
 	}
 	out.Unchecked = max(0, ticket.RestrictedLeftOut-len(own.keys))
@@ -353,6 +363,9 @@ func (use restrictedColumnUse) text(ticket model.ExportTicket) string {
 	if use.Searched {
 		how = append(how, "the search may look in it")
 	}
+	if use.Matched {
+		how = append(how, "matches the two tables")
+	}
 	if len(how) == 0 {
 		how = append(how, "read to work out this pivot")
 	}
@@ -378,6 +391,9 @@ func (use restrictedUse) leftNames(ticket model.ExportTicket) (names []string, u
 			unnamed++
 		}
 	}
+	for _, key := range use.LeftCompared {
+		names = append(names, comparedName(ticket, key))
+	}
 	return names, unnamed
 }
 
@@ -398,6 +414,9 @@ func restrictedLines(ticket model.ExportTicket) [][2]string {
 		}
 		lines = append(lines, [2]string{"Restricted columns left out", text + ", restricted in the workbook: the file does not have their values"})
 	}
+	if text := takenOutText(ticket); text != "" {
+		lines = append(lines, [2]string{"Changed by a restriction", strings.ToUpper(text[:1]) + text[1:]})
+	}
 	if use.Unchecked > 0 {
 		lines = append(lines, [2]string{"Restricted columns not checked", fmt.Sprintf("%d, saved without a name: this record cannot say whether the file uses any of them", use.Unchecked)})
 	}
@@ -412,11 +431,13 @@ type sheetRestricted struct {
 	Left      []string
 	Unnamed   int
 	Unchecked int
+	// TakenOut is what a restriction took out besides the columns.
+	TakenOut string
 }
 
 func sheetRestrictedOf(ticket model.ExportTicket, sheet string) sheetRestricted {
 	use := restrictedUseOf(ticket)
-	out := sheetRestricted{Sheet: sheet, Uses: use.usesText(ticket), Unchecked: use.Unchecked}
+	out := sheetRestricted{Sheet: sheet, Uses: use.usesText(ticket), Unchecked: use.Unchecked, TakenOut: takenOutText(ticket)}
 	out.Left, out.Unnamed = use.leftNames(ticket)
 	return out
 }

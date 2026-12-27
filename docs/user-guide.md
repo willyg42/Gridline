@@ -178,12 +178,18 @@ the source table.
   search, formula suggestions and exports. A grey marker between the headings
   shows where it was, so the letters' jump is explained; clicking it opens
   Columns, where only **Lift** shows it again. A filter that already used it
-  keeps working. A pivot that already used it as a field or a value leaves it
-  out the next time it is read and says so, keeping its other fields and values
-  (a pivot of only that value counts rows instead, and one with no other row or
-  column field asks you to choose another). Where pivots wait for **Update**,
-  the sheet says the restriction is why, and shows no figures until then. A calculated column built from it keeps working too,
-  and the Columns panel says it is built from a restricted column; while you
+  keeps working. Every pivot that uses it as a field or a value loses it and
+  keeps its other fields and values. A pivot of only that value shows Count of
+  Rows instead, and one with no other row or column field asks you to choose
+  another. The Restrict dialog names each of those pivots by its sheet and says
+  what it will show, and the bar above the pivot goes on saying so (*Shows
+  Count of Rows instead of Sum of Pay*). Restricting is one step for Ctrl+Z, on
+  every sheet it changed: undoing it, or lifting the restriction, gives the
+  pivots back their values, fields, sort and chart settings. A pivot you
+  changed since stays as it is, and the message says so. Where pivots wait for
+  **Update**, the sheet says the restriction is why, and shows no figures until
+  then. A calculated column built from it keeps working too,
+  and the Columns panel and its heading (**fx·R**) say it is built from a restricted column; while you
   type a formula that reads one (`=[Pay]*1`, or through another calculated
   column), the line under it says so, and tells a formula that gives back the
   column's own values, or lets them be worked back, from one that shows only a
@@ -198,8 +204,16 @@ the source table.
   the column, with **Take it out of … too** ticked, which names the calculated
   columns built from it that go as well: it removes them all from the views and
   pivots those schedules send, from their next run. Columns built from another
-  restricted column stay. Left unticked, the schedule goes on sending it, and
-  its card, file and email say so (*Uses restricted columns*). The restriction is saved with the workbook and covers the table on every sheet:
+  restricted column stay. The dialog also says what goes with it, such as a
+  Top N, and names the schedules that only filter, sort, search or match two
+  tables by the column: that stays, and their files say so. Left unticked, the
+  schedule goes on sending it, its card, file and email say so (*Uses
+  restricted columns*), and the query history records that it was left in.
+  Undoing or lifting the restriction changes no schedule by itself: the message
+  names those that still leave the column out, with **Put it back**. A view or
+  pivot that you schedule, add to a schedule or put in place of the scheduled
+  one asks first when it would begin to send a restricted column or one built
+  from it: **Leave it out** or **Send it too**. The restriction is saved with the workbook and covers the table on every sheet:
   each sheet of the same table restricts it too, and a new sheet of that table
   neither offers it in its column list nor shows its sample values. To show
   the column again, choose **Lift** beside it in the Columns panel (on any of
@@ -1613,7 +1627,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   columns left out (*Restricted columns left out: 2: Pay, Bonus*; names only,
   never their values). One that the file has in any form is named under *Uses
   restricted columns* instead, with how: *Transactions (shown as Sum of
-  Transactions)*, or that the rows are filtered or sorted by it. A filter on a
+  Transactions)*, or that the rows are filtered or sorted by it, or that it
+  matches the two tables of a comparison. *Changed by a restriction* says what
+  else went: *Shows Count of Rows instead of Sum of Pay*. A filter on a
   restricted column, or on one built from it, is named without its value (*Pay
   filter (value not kept)*). Calculated columns that the file does not have or
   read are not listed. A pivot's
@@ -1806,7 +1822,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   the days it covers under the table. When the file leaves out
   restricted columns, the message says which on a line of its own: *Left out: Pay, Bonus
   (restricted).* Those the file uses are on a line before it: *Uses restricted
-  columns: Pay (shown as Sum of Pay).* A pack says it sheet by sheet where its
+  columns: Pay (shown as Sum of Pay).* A line after them says what else a
+  restriction changed: *Because of a restriction, it shows Count of Rows
+  instead of Sum of Pay.* A pack says it sheet by sheet where its
   sheets differ, and a filter on a restricted column is named without its
   value. The schedule form warns before you schedule a view or pivot that is
   filtered or sorted by one. Tick **Don't send an email when the export has no rows, unless its dates have no data at all** (or
@@ -1851,8 +1869,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   **Use this view**) sends it as it is now from the next run, keeping the
   name, times and recipients. For a view it names what differs (*now shows
   Net sales*, *no longer shows Status*, *sort*, *filters*, *search*, *conditional formatting*). A pack's
-  sheets say so each. Renaming the tab is no change, nor is a restricted
-  column that was taken out of the schedule when it was restricted, and a pivot is never swapped for the rows (while a pivot is
+  sheets say so each. Renaming the tab is no change, nor is anything that a
+  restriction itself took out of the sheet or the schedule, and a pivot is never swapped for the rows (while a pivot is
   not built yet, nothing is said). Schedules made before this version say
   nothing until updated.
 - **Scheduled packs.** An Excel schedule can write several views and pivots

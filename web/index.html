@@ -816,17 +816,31 @@
 	  <button class="button danger" id="confirmClearHistoryButton" type="button">Clear history</button>
 	</div>
   </dialog>
-  <dialog class="delete-sheet-dialog" id="restrictColumnDialog" aria-labelledby="restrictColumnTitle" aria-describedby="restrictColumnText">
+  <dialog class="delete-sheet-dialog" id="restrictColumnDialog" aria-labelledby="restrictColumnTitle" aria-describedby="restrictColumnText restrictPivots restrictPivotsNote">
 	<h2 id="restrictColumnTitle">Restrict column?</h2>
 	<p id="restrictColumnText"></p>
+	<ul class="restrict-pivots" id="restrictPivots" hidden></ul>
+	<p id="restrictPivotsNote" hidden></p>
 	<div class="restrict-schedules" id="restrictSchedules" hidden>
 	  <p id="restrictSchedulesText"></p>
+	  <ul class="restrict-pivots" id="restrictSchedulesEffect" hidden></ul>
 	  <label class="check-row" id="restrictSchedulesTakeOut"><input type="checkbox" id="restrictSchedulesCheck" checked> <span id="restrictSchedulesLabel"></span></label>
 	</div>
 	<p class="restrict-column-note">Anyone who can open this workbook can lift the restriction. To protect data, use the table's policies in Snowflake.</p>
 	<div class="delete-sheet-actions">
 	  <button class="button ghost" id="cancelRestrictColumnButton" type="button">Cancel</button>
 	  <button class="button primary" id="confirmRestrictColumnButton" type="button">Restrict column</button>
+	</div>
+  </dialog>
+  <dialog class="delete-sheet-dialog" id="keepOutDialog" aria-labelledby="keepOutTitle" aria-describedby="keepOutText keepOutList keepOutEffect">
+	<h2 id="keepOutTitle">Leave restricted columns out?</h2>
+	<p id="keepOutText"></p>
+	<ul class="restrict-pivots" id="keepOutList"></ul>
+	<p id="keepOutEffect" hidden></p>
+	<div class="delete-sheet-actions">
+	  <button class="button ghost" id="keepOutCancelButton" type="button">Cancel</button>
+	  <button class="button ghost" id="keepOutSendButton" type="button">Send them too</button>
+	  <button class="button primary" id="keepOutConfirmButton" type="button">Leave them out</button>
 	</div>
   </dialog>
   <dialog class="delete-sheet-dialog server-workbook-dialog" id="serverOpenDialog" aria-labelledby="serverOpenTitle">

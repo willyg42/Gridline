@@ -1388,7 +1388,7 @@ function finishPivotGrid(fragment, header, bodyRows, matrix, comparison, inWindo
 		elements.pivotPeriodOffers.replaceChildren(...offers.map(({ filter, offer }) => offerButton(filter, offer)));
 	}
 	parts.unshift(...bannerPart(uncompared.text));
-	parts.push(...bannerPart(restrictedNote(state.pivotResult.restrictedOut), true));
+	parts.push(...bannerPart(restrictedNote(state.pivotResult.restrictedOut?.names, state.pivotResult.restrictedOut?.instead), true));
 	parts.push(...bannerPart(pendingChangesNote()));
 	parts.unshift(...bannerPart(staleText(state.pivotStale, state.pivotStatus, viewNote())));
 	showBanner(parts);

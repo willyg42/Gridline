@@ -302,6 +302,9 @@ func (restricted sheetRestricted) sentences() []string {
 	default:
 		out = append(out, fmt.Sprintf("Left out: %s (restricted).", strings.Join(names, ", ")))
 	}
+	if restricted.TakenOut != "" {
+		out = append(out, "Because of a restriction, it "+restricted.TakenOut+".")
+	}
 	if restricted.Unchecked > 0 {
 		out = append(out, "Not checked: "+columns(restricted.Unchecked)+", saved without a name.")
 	}

@@ -1288,6 +1288,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid th.sortable:hover { background: var(--grey-95); }
 .data-grid th.calculated-column { background: var(--grey-97); }
 .data-grid th.calculated-column .column-label { color: var(--purple-37); }
+.calculated-edit-button.built-from-restricted { width: 31px; }
 .calculated-edit-button { width: 25px; color: var(--purple-44) !important; font: 700 9px Georgia, serif !important; opacity: 1 !important; }
 /* The last column, after the table's own: not held at the right edge, where it
    covered the heading and cells of the column under it. */
@@ -1580,6 +1581,7 @@ td.format-color-yellow { color: var(--format-yellow); }
 .delete-sheet-dialog::backdrop { background: var(--blue-13-a40); backdrop-filter: blur(2px); }
 .delete-sheet-dialog h2 { margin: var(--space-3) 0 var(--space-2); font-size: 18px; }
 .delete-sheet-dialog p { margin: 0; color: var(--blue-47); font-size: 12px; line-height: 1.55; }
+.restrict-pivots { margin: var(--space-1) 0 0; padding-left: var(--space-4); font-size: 12px; line-height: 1.5; }
 .restrict-schedules { margin-top: var(--space-2); }
 .restrict-schedules .check-row { display: flex; gap: var(--space-2); align-items: center; margin-top: var(--space-1); font-size: 12px; color: var(--blue-47); }
 .delete-sheet-dialog p.restrict-column-note { margin-top: var(--space-2); color: var(--muted); }

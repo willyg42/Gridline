@@ -4,6 +4,7 @@
 // shows its data, or the source picker if it has none yet.
 import { sharedRestrictions, withSharedRestrictions } from "./restricted-columns.js";
 import { hideRestrictedPivot } from "./pivot-panel.js";
+import { takeHeldSteps } from "./restriction-steps.js";
 import { hideLoadFailure } from "./load-error.js";
 import { normalizeValidations } from "./validation-model.js";
 import { forgetValidationView } from "./validation.js";
@@ -246,6 +247,8 @@ function showWorksheet(sheet) {
 	hideLoadFailure();
 	Object.assign(state, table.runtime || freshRuntime({ view: table.view, columnLayout: state.columnLayout, pivotCollapsed: table.pivotCollapsed }));
 	restoreStalePivot(table);
+	// A restriction made on another sheet that changed this one is its last step.
+	state.editUndo.push(...takeHeldSteps(table));
 	// Read before a column was restricted on another sheet: read again without it.
 	hideRestrictedPivot();
 	if (!state.countState) state.countState = state.exactCount !== null ? "ready" : "idle";
