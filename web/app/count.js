@@ -14,9 +14,12 @@ export function tableShare(rows, tableRows) {
 // pageStatus is "Page 3", "Page 3 of 12", or "Page 3 of ~12". A total only
 // makes sense while the result is the whole table: once a search or filter
 // applies, the table's count no longer describes it. An exact count is
-// preferred over the provider's approximate one.
-export function pageStatus({ pageIndex, pageSize, exactCount, approximateRows, unfiltered, matchingRows = null }) {
+// preferred over the provider's approximate one. Whatever the source answers, a
+// total the loaded rows (up to row `lastRow`) have passed is left out.
+export function pageStatus({ pageIndex, pageSize, exactCount, approximateRows, unfiltered, matchingRows = null, lastRow = 0 }) {
 	let status = `Page ${number.format(pageIndex)}`;
+	const total = unfiltered ? exactCount ?? (approximateRows > 0 ? approximateRows : null) : matchingRows;
+	if (total !== null && total < Math.max(lastRow, (pageIndex - 1) * pageSize + 1) && (total > 0 || lastRow > 0)) return status;
 	if (!unfiltered && matchingRows !== null) {
 		status += ` of ${number.format(Math.max(1, Math.ceil(matchingRows / pageSize)))}`;
 	} else if (exactCount !== null && unfiltered) {
@@ -83,11 +86,12 @@ export function interpretAsyncCount(result, formatDateTime = defaultDateTime) {
 //   rows        the matching count once ready
 //   tableRows   the exact table count when known, for a share
 //   basis       where a count read from another answer came from
-export function matchingDisplay({ filtered, status, rows = null, tableRows = null, cached = false, elapsedMs = 0, error = "", unique = false, basis = "" }) {
+//   seen        on a count the loaded rows passed ("outnumbered"), their number
+export function matchingDisplay({ filtered, status, rows = null, seen = 0, tableRows = null, cached = false, elapsedMs = 0, error = "", unique = false, basis = "" }) {
 	if (!filtered) return { visible: false };
 	// With unique rows the tile counts the combinations, which are not a share of the table's rows.
 	if (unique) {
-		const display = matchingDisplay({ filtered, status, rows, cached, elapsedMs, error });
+		const display = matchingDisplay({ filtered, status, rows, seen, cached, elapsedMs, error });
 		if (status === "ready" && rows !== null) return { ...display, detail: "Exact", title: `${number.format(rows)} unique combinations of the visible columns` };
 		return status === "idle" ? { ...display, title: "Count the unique combinations of the visible columns", button: "Count" } : display;
 	}
@@ -99,6 +103,12 @@ export function matchingDisplay({ filtered, status, rows = null, tableRows = nul
 		return {
 			visible: true, text: number.format(rows), detail: share || "Exact", button: "Recount", buttonDisabled: false,
 			title: `${number.format(rows)} exact matching ${rows === 1 ? "row" : "rows"} · ${basis || (cached ? "from a recent count" : `counted in ${number.format(elapsedMs)} ms`)}`,
+		};
+	}
+	if (status === "outnumbered") {
+		return {
+			visible: true, text: `At least ${number.format(seen)}`, detail: "Not counted", button: "Count again", buttonDisabled: false,
+			title: `The count came back lower than the ${number.format(seen)} matching rows already loaded, so it is not shown. Count again asks once more.`,
 		};
 	}
 	if (status === "failed") {

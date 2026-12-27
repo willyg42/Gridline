@@ -67,11 +67,11 @@ func TestDataEdgeJumpsToTheEndsOfTheWholeResult(t *testing.T) {
 func TestDataEdgeSaysWhenAViewCannotJumpPastTheLoadedRows(t *testing.T) {
 	handler := application{provider: demo.Provider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}.routes()
 	// The demo counts views from its repeating rows, but not one that picks
-	// rows by their order ID, which differs on every row.
-	id := dataEdgeSession(t, handler, `{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","limit":250,"filters":[{"column":"order_id","operator":"starts_with","value":"ORD-00000001"}]}`)
+	// rows by a column worked out from the order ID.
+	id := dataEdgeSession(t, handler, `{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","limit":250,"calculatedColumns":[{"key":"__calculated__digits","name":"Digits","expression":"=RIGHT([Order ID], 3)","type":"text"}],"filters":[{"column":"__calculated__digits","operator":"equals","value":"007"}]}`)
 	recorder := askDataEdge(handler, id, `{"column":"region","row":1,"direction":"down"}`)
 	if recorder.Code != http.StatusNotImplemented {
-		t.Fatalf("a demo view filtered by order ID: %d %s", recorder.Code, recorder.Body.String())
+		t.Fatalf("a demo view filtered by a formula of the order ID: %d %s", recorder.Code, recorder.Body.String())
 	}
 	west := dataEdgeSession(t, handler, `{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","limit":250,"filters":[{"column":"region","operator":"equals","value":"West"}]}`)
 	if recorder := askDataEdge(handler, west, `{"column":"region","row":1,"direction":"down"}`); recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"exact":true`) {

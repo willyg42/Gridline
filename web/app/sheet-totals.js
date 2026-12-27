@@ -112,7 +112,7 @@ export function typedOnSheet(sheetId, letters) {
 // when reading that whole table was declined. `rows` ({ from, to }) totals
 // only those rows, in that worksheet's order, and `through` the last of
 // several columns totalled together.
-export function otherSheetConditional({ sheet, conditions, sum, through = sum, rows = null }) {
+export function otherSheetConditional({ sheet, conditions, sum, through = sum, rows = null, share = null }) {
 	const found = tableWorksheet(state.worksheets, sheet);
 	if (!found) throw new Error("#REF!");
 	const { worksheet, table } = found;
@@ -130,8 +130,9 @@ export function otherSheetConditional({ sheet, conditions, sum, through = sum, r
 	const sumKey = keyOf(sum);
 	const sums = keys.slice(keys.indexOf(sumKey), keys.indexOf(keyOf(through)) + 1);
 	if (!warehouse && [...sums, ...when.map((condition) => condition.column)].some((key) => calculated.has(key))) throw new Error("#VALUE!");
+	if (share !== null && sums.length > 1) throw oneColumnAtATime();
 	const query = sheetQuery(table, state.worksheets);
-	const key = JSON.stringify([sheet, table.connection || "", table.asOf || "", query, when, sums, rows]);
+	const key = JSON.stringify([sheet, table.connection || "", table.asOf || "", query, when, sums, rows, share]);
 	const known = remembered.get(key);
 	if (known?.status === "ready") return known.totals;
 	if (known?.status === "failed") throw new Error("#VALUE!");
@@ -152,9 +153,13 @@ export function otherSheetConditional({ sheet, conditions, sum, through = sum, r
 		}
 		throw new Error("#BUSY!");
 	}
-	if (!pending.has(key) && pending.size < maximumPending) ask(key, worksheet.id, query, sums, rows ? null : when, rows);
+	if (!pending.has(key) && pending.size < maximumPending) ask(key, worksheet.id, query, sums, rows ? null : when, rows, share);
 	throw new Error("#BUSY!");
 }
+
+// oneColumnAtATime is why a long range of several columns has no median: each
+// column's is worked out by itself, and they do not add up.
+export const oneColumnAtATime = () => sheetError("#VALUE!", { summary: "takes the median or percentile of one column at a time where it reads more rows than are loaded.", detail: "Work each column out in a cell of its own." });
 
 // scanFacts is what the large-table question needs to know of another sheet.
 export function scanFacts(table) {
@@ -168,10 +173,10 @@ export function scanFacts(table) {
 	};
 }
 
-function ask(key, sheetId, query, sums, when, rows) {
+function ask(key, sheetId, query, sums, when, rows, share) {
 	const controller = new AbortController();
 	const timer = setTimeout(() => {
-		sheetClient(sheetId).totals(query, sums, controller.signal, 0, when, rows)
+		sheetClient(sheetId).totals(query, sums, controller.signal, 0, when, rows, share)
 			.then((totals) => remember(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported", reason: totals?.reason || "" }))
 			.catch((error) => { if (error.name !== "AbortError") remember(key, { status: "failed", error: error.message }); })
 			.finally(() => {

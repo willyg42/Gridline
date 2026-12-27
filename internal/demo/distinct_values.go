@@ -25,13 +25,16 @@ func (Provider) DistinctValues(_ context.Context, spec model.DistinctValueSpec) 
 	counts := make(map[string]int64)
 	values := make(map[string]any)
 	search := strings.ToLower(strings.TrimSpace(spec.Search))
-	// One cycle, each row counted as the rows it stands for, covers the table.
-	// Order IDs are each on one row, so a list of them counts each once.
-	byOrderID := t.dependsOnOrderID(spec.RowSearch, spec.RowSearchColumns, spec.Filters, spec.Column)
-	_ = t.visitCycle(byOrderID, func(_ int64, row map[string]any, weight int64) error {
-		if (spec.RowSearch != "" && !rowMatches(row, spec.RowSearch, spec.RowSearchColumns)) || !RowMatchesFilters(row, spec.Filters) {
-			return nil
+	if t.fixed == nil && spec.Column == "order_id" {
+		if result, placed := t.orderIDValues(spec, search); placed {
+			result.ElapsedMS = time.Since(started).Milliseconds()
+			return result, nil
 		}
+	}
+	// A list of values worked out from the order ID holds those of the first
+	// matching rows only, and says it is not all of them.
+	byRow := t.readsOrderID(spec.Column)
+	matching, err := t.visitView(spec.RowSearch, spec.RowSearchColumns, spec.Filters, byRow, true, func(_ int64, row map[string]any, weight int64) error {
 		value := row[spec.Column]
 		text := fmt.Sprint(value)
 		if search != "" && !strings.Contains(strings.ToLower(text), search) {
@@ -41,6 +44,9 @@ func (Provider) DistinctValues(_ context.Context, spec model.DistinctValueSpec) 
 		values[text] = value
 		return nil
 	})
+	if err != nil {
+		return model.DistinctValueResult{}, err
+	}
 	keys := make([]string, 0, len(counts))
 	for key := range counts {
 		keys = append(keys, key)
@@ -51,8 +57,8 @@ func (Provider) DistinctValues(_ context.Context, spec model.DistinctValueSpec) 
 		}
 		return counts[keys[i]] > counts[keys[j]]
 	})
-	truncated := len(keys) > spec.Limit
-	if truncated {
+	truncated := len(keys) > spec.Limit || (byRow && t.fixed == nil && matching > demoPeriod)
+	if len(keys) > spec.Limit {
 		keys = keys[:spec.Limit]
 	}
 	result := make([]model.DistinctValue, 0, len(keys))
@@ -60,4 +66,21 @@ func (Provider) DistinctValues(_ context.Context, spec model.DistinctValueSpec) 
 		result = append(result, model.DistinctValue{Value: values[key], Count: counts[key]})
 	}
 	return model.DistinctValueResult{Values: result, QueryID: "demo-distinct", ElapsedMS: time.Since(started).Milliseconds(), Truncated: truncated}, nil
+}
+
+// orderIDValues lists the order IDs of a view that hold the text looked for.
+// Each is on one row, so the first ones in the table's order are the list.
+func (t table) orderIDValues(spec model.DistinctValueSpec, search string) (model.DistinctValueResult, bool) {
+	var held []idTest
+	if search != "" {
+		test, _ := filterIDTest(model.Filter{Operator: "contains", Value: search})
+		held = append(held, test)
+	}
+	matches, placed := t.matchingRows(spec.RowSearch, spec.RowSearchColumns, spec.Filters, held...)
+	values := []model.DistinctValue{}
+	matches.walk(0, int64(spec.Limit), func(position int64) bool {
+		values = append(values, model.DistinctValue{Value: orderID(position + 1), Count: 1})
+		return true
+	})
+	return model.DistinctValueResult{Values: values, QueryID: "demo-distinct", Truncated: matches.rows > int64(spec.Limit)}, placed
 }

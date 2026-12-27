@@ -21,6 +21,10 @@ type demoExport struct {
 	emitted   int64
 	truncated bool
 	done      bool
+	// started and placed say whether the matching rows were looked for and
+	// found; positions are those still to write.
+	started, placed bool
+	positions       []int64
 }
 
 func (provider Provider) ValidateExport(_ context.Context, spec model.QuerySpec) error {
@@ -115,7 +119,25 @@ func (export *demoExport) Next() ([]any, bool, error) {
 	if export.done {
 		return nil, false, nil
 	}
+	if !export.started {
+		// Start at the first match: order ORD-0999999999 is a billion rows in.
+		export.started = true
+		if matches, placed := export.table.matchingRows(export.spec.Search, export.spec.SearchColumns, export.spec.Filters); placed && matches.byID != nil {
+			export.placed = true
+			// One row more than the limit, to tell a cut from an end.
+			matches.walk(0, export.limit+1, func(position int64) bool {
+				export.positions = append(export.positions, position)
+				return true
+			})
+		}
+	}
 	for export.scan < RowCount {
+		if export.placed {
+			if len(export.positions) == 0 {
+				break
+			}
+			export.scan, export.positions = export.positions[0], export.positions[1:]
+		}
 		row := export.table.row(export.scan)
 		export.scan++
 		if (export.spec.Search != "" && !rowMatches(row, export.spec.Search, export.spec.SearchColumns)) || !RowMatchesFilters(row, export.spec.Filters) {

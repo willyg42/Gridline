@@ -29,21 +29,18 @@ func (Provider) ColumnStatistics(_ context.Context, spec model.ColumnStatisticsS
 	}
 	started := time.Now()
 	result := model.ColumnStatistics{Column: spec.Column, Kind: model.StatisticsKind(column.Type)}
-	matches := func(row map[string]any) bool {
-		return (spec.Search == "" || rowMatches(row, spec.Search, spec.SearchColumns)) && RowMatchesFilters(row, spec.Filters)
-	}
-	if spec.Column == "order_id" && !t.dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters) {
-		t.orderIDStatistics(&result, matches)
+	if t.fixed == nil && spec.Column == "order_id" {
+		matches, placed := t.matchingRows(spec.Search, spec.SearchColumns, spec.Filters)
+		if !placed {
+			return model.ColumnStatistics{}, errNotCounted
+		}
+		orderIDStatistics(&result, matches)
 	} else {
-		byOrderID := t.dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters, spec.Column)
 		counts := make(map[string]int64)
 		textValues := make(map[string]any)
 		numbers := make([]weightedNumber, 0, 1024)
 		var minimum, maximum any
-		_ = t.visitCycle(byOrderID, func(_ int64, row map[string]any, weight int64) error {
-			if !matches(row) {
-				return nil
-			}
+		_, err := t.visitView(spec.Search, spec.SearchColumns, spec.Filters, t.readsOrderID(spec.Column), false, func(_ int64, row map[string]any, weight int64) error {
 			result.Rows += weight
 			value := row[spec.Column]
 			text := fmt.Sprint(value)
@@ -64,6 +61,9 @@ func (Provider) ColumnStatistics(_ context.Context, spec model.ColumnStatisticsS
 			}
 			return nil
 		})
+		if err != nil {
+			return model.ColumnStatistics{}, err
+		}
 		result.Distinct = int64(len(counts))
 		result.Minimum, result.Maximum = minimum, maximum
 		if result.Kind == "text" {
@@ -96,30 +96,16 @@ type weightedNumber struct {
 // orderIDStatistics describes the order ID over the rows that match. Each
 // row has its own ID, ORD- and its row number, so the count of distinct IDs is
 // the count of rows, the lowest is the first match and the highest the last.
-func (t table) orderIDStatistics(result *model.ColumnStatistics, matches func(map[string]any) bool) {
-	first, last := int64(-1), int64(-1)
-	for index := int64(0); index < demoPeriod; index++ {
-		if !matches(t.row(index)) {
-			continue
-		}
-		result.Rows += cycleWeight(index)
-		if first < 0 {
-			first = index
-		}
-		// The last match is in the part-filled last cycle when it reaches that far.
-		position := (RowCount/demoPeriod)*demoPeriod + index
-		if position >= RowCount {
-			position -= demoPeriod
-		}
-		last = max(last, position)
-		if len(result.TopValues) < model.ColumnStatisticsTopValues {
-			result.TopValues = append(result.TopValues, model.DistinctValue{Value: Row(index)["order_id"], Count: 1})
-		}
+func orderIDStatistics(result *model.ColumnStatistics, matches cycleMatches) {
+	result.Rows, result.Distinct = matches.rows, matches.rows
+	if matches.rows == 0 {
+		return
 	}
-	result.Distinct = result.Rows
-	if first >= 0 {
-		result.Minimum, result.Maximum = Row(first)["order_id"], Row(last)["order_id"]
-	}
+	matches.walk(0, model.ColumnStatisticsTopValues, func(position int64) bool {
+		result.TopValues = append(result.TopValues, model.DistinctValue{Value: orderID(position + 1), Count: 1})
+		return true
+	})
+	result.Minimum, result.Maximum = orderID(matches.tablePosition(0)+1), orderID(matches.tablePosition(matches.rows-1)+1)
 }
 
 func statisticsNumber(kind string, value any) (float64, bool) {

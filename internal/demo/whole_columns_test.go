@@ -31,7 +31,7 @@ func TestWholeColumnFunctionsCountEveryRowOfTheTable(t *testing.T) {
 	}
 	var all []entry
 	byRegion := map[string][]entry{}
-	if err := plainTable.visitCycle(false, func(_ int64, row map[string]any, weight int64) error {
+	if err := plainTable.visitCycle(func(_ int64, row map[string]any, weight int64) error {
 		value, _ := asNumber(row["transactions"])
 		all = append(all, entry{value, weight})
 		region := row["region"].(string)

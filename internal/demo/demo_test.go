@@ -73,6 +73,12 @@ func TestQueryBoundsAFilteredScan(t *testing.T) {
 	if err != nil || len(page.Rows) != 1 || page.NextCursor != "" {
 		t.Fatalf("rows %d, next %q, error %v", len(page.Rows), page.NextCursor, err)
 	}
+	// A formula of the order ID is looked for row by row, a bounded stretch at a time.
+	spec.CalculatedColumns = []model.CalculatedColumnSpec{{Key: "__calculated__digits", Name: "Digits", Expression: "=RIGHT([Order ID], 10)", Type: "text"}}
+	spec.Filters = []model.Filter{{Column: "__calculated__digits", Operator: "equals", Value: "0000000005"}}
+	if page, err := (Provider{}).Query(context.Background(), spec); err != nil || len(page.Rows) != 1 {
+		t.Fatalf("by formula: rows %d, error %v", len(page.Rows), err)
+	}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := (Provider{}).Query(cancelled, spec); !errors.Is(err, context.Canceled) {
@@ -104,7 +110,7 @@ func TestARareSearchPagesAsFarAsItsCount(t *testing.T) {
 		t.Fatalf("back to the first page: %v, error %v", back.RowIDs[:1], err)
 	}
 	table, _ := tableIn("", nil)
-	matched := table.matchingRowsInCycle(spec.Search, nil, nil).rows
+	matched := matchingIn(table, spec.Search, nil).rows
 	spec.Cursor = ""
 	last, err := Provider{}.QueryAt(context.Background(), spec, matched-1)
 	if err != nil || len(last.Rows) == 0 || last.NextCursor != "" {

@@ -303,9 +303,9 @@ export function findNextRow(find, signal) {
 // columnTotals asks for the summary of whole columns over every row; null when
 // this view cannot say. The answer belongs to the view asked about, which the
 // caller keeps it under: a sort made meanwhile leaves it as good.
-export function columnTotals(columns, signal, when = null, rows = null) {
+export function columnTotals(columns, signal, when = null, rows = null, share = null) {
 	const context = createRequestContext();
-	return querySessionClient.totals(context.query, columns, signal, context.epoch, when, rows);
+	return querySessionClient.totals(context.query, columns, signal, context.epoch, when, rows, share);
 }
 
 // columnLookup asks for the first row whose column equals a value.

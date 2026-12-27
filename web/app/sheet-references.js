@@ -165,9 +165,10 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 			return { wholeColumns: { start: start.replaceAll("$", "").toUpperCase(), end: end.replaceAll("$", "").toUpperCase() }, sheet: worksheet.id };
 		},
 		// rows is a range in an aggregate, which a table may total in Snowflake.
-		rows(sheetName, start, end, stack = new Set()) {
+		// With `share` it is the value that part of the numbers are at or below.
+		rows(sheetName, start, end, stack = new Set(), share = null) {
 			const worksheet = findWorksheet(worksheets, sheetName);
-			return showsTable(worksheet) ? tables.rows(worksheet, start, end, stack, reader) : reader.range(sheetName, start, end, stack);
+			return showsTable(worksheet) ? tables.rows(worksheet, start, end, stack, reader, share) : reader.range(sheetName, start, end, stack);
 		},
 		// pivotData answers GETPIVOTDATA from a pivot sheet's drawn values.
 		pivotData(sheetName, valueName, pairs) {
@@ -194,9 +195,9 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 					name: (name) => findName(table.names, name)?.reference || null,
 					columns: resolvers.range,
 					sheetColumns: (otherSheet, start, end) => reader.columns(otherSheet, start, end, stack),
-					sheetRows: (otherSheet, start, end) => reader.rows(otherSheet, start, end, stack),
-					conditional: ({ conditions, sum, sheet }) => {
-						if (sheet) return tables.conditional({ conditions, sum, sheet });
+					sheetRows: (otherSheet, start, end, share) => reader.rows(otherSheet, start, end, stack, share),
+					conditional: ({ conditions, sum, sheet, share = null }) => {
+						if (sheet) return tables.conditional({ conditions, sum, sheet, share });
 						const last = Math.max(...[...conditions.map((condition) => condition.column), sum].map((letters) => lastUsedRowOf(table, letters, letters)));
 						const cells = (letters) => reader.range(sheetName, `${letters}1`, `${letters}${last}`, stack);
 						return { cells: conditions.map((condition) => cells(condition.column)), sums: cells(sum) };

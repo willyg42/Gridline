@@ -90,9 +90,10 @@ func TestLongStretchesAddUpToTheWholeView(t *testing.T) {
 func TestAStretchTheDemoCannotPlaceSaysWhy(t *testing.T) {
 	stretch := &model.RowRange{From: 1, To: 1_000_000}
 	for _, spec := range []model.QuerySpec{
-		{Sort: "order_id", Direction: "desc"},
-		{Search: "ORD-0000"},
+		{Sort: "__calculated__digits"},
+		{Search: "0000"},
 	} {
+		spec.CalculatedColumns = []model.CalculatedColumnSpec{{Key: "__calculated__digits", Name: "Digits", Expression: "=RIGHT([Order ID], 3)", Type: "text"}}
 		totals, err := Provider{}.Totals(context.Background(), spec, model.TotalsRequest{Columns: []string{"transactions"}, Rows: stretch})
 		if err != nil || !totals.Unavailable || totals.Reason == "" {
 			t.Fatalf("%+v: %+v %v", spec, totals, err)
