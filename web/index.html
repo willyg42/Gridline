@@ -187,8 +187,9 @@
             <div class="divider"></div>
             <label class="search">
               <span aria-hidden="true">⌕</span>
-              <input id="searchInput" type="search" aria-label="Search rows" placeholder="Search rows" autocomplete="off">
+              <input id="searchInput" type="search" aria-label="Search rows" aria-describedby="searchReadNote" placeholder="Search rows" autocomplete="off">
               <kbd id="searchShortcut">Ctrl K</kbd>
+              <small class="read-note" id="searchReadNote" hidden></small>
             </label>
             <details class="search-scope" id="searchScope">
               <summary class="search-scope-button" id="searchScopeButton" title="Choose the columns to search" aria-label="Choose the columns to search">▾</summary>
@@ -329,6 +330,7 @@
 			<span>Sort</span>
 			<button class="button ghost" id="sortAscendingButton" type="button" aria-pressed="false">A to Z</button>
 			<button class="button ghost" id="sortDescendingButton" type="button" aria-pressed="false">Z to A</button>
+			<small class="read-note" id="filterSortNote" hidden></small>
 		  </div>
 		  <form id="filterForm">
 			<div class="filter-group-controls" id="filterGroupControls" hidden>
@@ -342,6 +344,7 @@
 			  <label id="filterValueToLabel" hidden>And<input id="filterValueTo"></label>
 			</div>
 			<div class="filter-pick" id="filterPick" hidden>
+			  <button class="button ghost filter-list-values" id="filterListValuesButton" type="button" hidden>List values…</button>
 			  <label class="filter-pick-all"><input type="checkbox" id="filterPickAll">Select all shown</label>
 			  <div class="filter-pick-list" id="filterPickList" role="group" aria-label="Values"></div>
 			</div>

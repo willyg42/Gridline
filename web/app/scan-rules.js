@@ -11,7 +11,8 @@ export const valuesRead = "Listing the column's values";
 // selected column (its statistics, Total all rows, the selection's summary),
 // from whole-column formulas (=SUM(F:F), COUNTIF, XLOOKUP), from colour rules
 // that rank, from Unique rows, from Count matches, or from a filter's list of
-// values. Sorting and searching are not among them: they read a page. Agreeing to one kind does not agree to another.
+// values. Sorting and searching are not among them: they show a page, and say
+// what they read in a line beside the control (quietScanNote). Agreeing to one kind does not agree to another.
 export function scanKind(what) {
 	const text = String(what);
 	if (["Column statistics", "Totalling a column", "Totalling the whole table", "Totalling the selection"].includes(text)) return "Columns";
@@ -122,6 +123,23 @@ export function rowsInWords(count) {
 // question says so in place of the warehouse's cost.
 export const demoCostLine = "This is demo data: nothing is charged.";
 
+// readDetails is what else to know, under Details, of a read that the
+// question's own words do not say.
+const readDetails = {
+	Counts: " It reads the columns the search and filters use, not whole rows, and you can stop it from the same place. Once you agree, a new search or filter on this table is counted by itself.",
+	Values: " It reads this one column, not whole rows, and counts how many rows have each value. The list is kept, so opening it again, or typing to narrow a complete one, reads nothing more.",
+};
+
+// quietScanNote is one line beside a control whose action reads a very large
+// table but shows only a page of it (a sort, a search). It is said, not asked:
+// neither changes anything or runs again by itself. Filters let Snowflake skip
+// much of the table, so nothing is said under them.
+export function quietScanNote(what, { rows, narrowed = false, sample = false }) {
+	const count = Number(rows ?? Number.NaN);
+	if (!(count >= largeSourceRows) || narrowed) return "";
+	return `${what} can read about ${rowsInWords(count)} rows in Snowflake${sample ? "; this demo charges nothing" : " and uses warehouse credits"}.`;
+}
+
 export function scanConfirmation({ rows, what, approved, warehouse = "", info = null, narrowed = false, matching = null, wholeTable = false, scope: matchingScope = "", demo = false }) {
 	const count = Number(rows);
 	if (!Number.isFinite(count) || count < largeSourceRows || approved) return null;
@@ -144,7 +162,7 @@ export function scanConfirmation({ rows, what, approved, warehouse = "", info = 
 		: typeof reads === "string"
 			? `Continue covers ${scanScope(what)} under this search and these filters until this tab is closed; other rows ask again.`
 			: `Continue covers ${scanScope(what)} on this table, over up to ${rowsInWords(reads)} rows, until this tab is closed; a larger read, such as the whole table, asks again.`;
-	// Counts and lists of values run only when asked for.
+	// Counts and lists of values wait to be asked for the first time.
 	const asked = ["Counts", "Values"].includes(scanKind(what));
 	const rerun = asked ? "" : " They run again by themselves when the data or the formulas change.";
 	const covers = asked ? ` ${lasts}` : ` ${lasts.slice(0, -1)}; they then run again by themselves when the data or the formulas change.`;
@@ -154,7 +172,7 @@ export function scanConfirmation({ rows, what, approved, warehouse = "", info = 
 		text: sample ? `${first} It can take a while. ${demoCostLine}${scope}${covers}` : `${first} It can take a while and uses warehouse credits.${warehouseNote(warehouse, info)}${scope}${covers}`,
 		// The dialog shows the read and its cost in one line, the rest folded away.
 		lead: `${first} ${sample ? demoCostLine : costLine(warehouse, info)} ${lasts}`,
-		details: `It can take a while.${scope}${rerun}`,
+		details: `It can take a while.${scope}${rerun}${readDetails[scanKind(what)] || ""}`,
 		confirm: "Continue",
 		what,
 		reads,
