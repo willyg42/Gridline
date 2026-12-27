@@ -287,10 +287,16 @@ func sortedByText(options model.PivotExportOptions, named []string, labels map[s
 		} else {
 			text += " in total"
 		}
-		if order.Direction == "asc" {
-			return text + ", smallest first, within each group"
+		text += map[bool]string{true: ", smallest first", false: ", largest first"}[order.Direction == "asc"]
+		switch {
+		case len(rows) < 2:
+			// One field is one list already.
+			return text
+		case options.Layout.Flat && options.Layout.HideSubtotals:
+			// Sort as one list: ranked across the groups.
+			return text + ", as one list across all groups"
 		}
-		return text + ", largest first, within each group"
+		return text + ", within each group"
 	}
 	if len(rows) == 0 {
 		return "one line, the grand total"
@@ -307,7 +313,7 @@ func sortedByText(options model.PivotExportOptions, named []string, labels map[s
 // and what it is shown against ("the row before").
 func previousShowAs(kind string) (label, before string, ok bool) {
 	if compared, found := model.PreviousRowKinds[kind]; found {
-		return model.ExportedShowAsKinds[compared], "the row before (the period before, down the rows)", true
+		return model.ExportedShowAsKinds[compared], "the row before (the period before, whatever the rows' order)", true
 	}
 	if compared, found := model.PreviousColumnKinds[kind]; found {
 		return model.ExportedShowAsKinds[compared], "the column before (the period before, across the columns)", true

@@ -20,14 +20,21 @@ test("a pivot's columns are read from its headings, its row labels fixed while t
 // supply (round 28): End hid the week column and left 155 px empty on the right.
 test("all the way right, the last columns fill the room beside the frozen labels exactly", () => {
 	// 1046 wide in 949: 97 past the edge, so it goes on to 176, the next start,
-	// and the two columns left there share the 79 that would be empty.
+	// and the last of the two columns left there takes the 79 that would be
+	// empty: Target, in view before the scroll, keeps its width, so Var % is
+	// not pushed out of view (supply, round 29).
 	const widths = frozen.tailWidths(drawn, 949);
-	assert.deepEqual(widths, [{ index: 3, width: 214.5 }, { index: 4, width: 189.5 }]);
-	assert.equal(52 + 240 + 253 + widths[0].width + widths[1].width, 949);
+	assert.deepEqual(widths, [{ index: 4, width: 229 }]);
+	assert.equal(52 + 240 + 253 + 175 + widths[0].width, 949);
 	assert.deepEqual(frozen.tailWidths(frozen.withFrozenLabels(read, 1300), 1300), [], "nothing to scroll");
 	const rules = frozen.frozenRules(drawn, widths);
 	assert.match(rules, /:nth-child\(3\):is\(\.pivot-field-label, \.pivot-band-label\) \{ position: sticky; left: 292\.00px/);
-	assert.match(rules, /thead tr:not\(\.pivot-band\) th:nth-child\(5\) \{ width: 214\.50px/);
+	assert.match(rules, /thead tr:not\(\.pivot-band\) th:nth-child\(6\) \{ width: 229\.00px/);
+});
+
+test("the last columns of a wide pivot, out of view before the scroll, share the room", () => {
+	const weeks = { gutter: 52, columns: [{ width: 240, pinned: true }, ...Array.from({ length: 10 }, () => ({ width: 150 }))] };
+	assert.deepEqual(frozen.tailWidths(weeks, 700), [{ index: 9, width: 204 }, { index: 10, width: 204 }]);
 });
 
 test("the values cut by the right edge are drawn in the part that shows, their column's width held", () => {

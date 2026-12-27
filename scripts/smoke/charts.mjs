@@ -567,6 +567,34 @@ export async function run(page, baseUrl) {
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
+	await step("a trendline leaves partial periods out, and a series takes a colour of its own", async () => {
+		await page.eval(`(async () => {
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			const bucket = field('Business date').querySelector('select'); bucket.value = 'month'; fire(bucket, 'change');
+			[...field('Business date').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
+			await wait(100); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Midwest')", "months by region");
+		await page.eval("$('chartButton').click(); true");
+		await page.until("$('chartDialog').open", "the chart dialog");
+		await page.eval("$('chartType').value = 'line'; fire($('chartType'), 'change'); $('chartShowLegend').checked = true; $('chartTrendline').checked = true; fire($('chartTrendline'), 'change'); $('chartTitle').value = 'Trend and colour'; true");
+		const row = "[...$('chartSeriesColors').children].find((item) => item.dataset.label === 'Midwest')";
+		await page.until(row, "a colour choice per series");
+		await page.eval(`(() => { const pick = ${row}.querySelector('select'); pick.value = [...pick.options].find((option) => /Custom/.test(option.textContent)).value; fire(pick, 'change'); return true; })()`);
+		await page.eval(`(() => { const hex = ${row}.querySelector('input'); hex.value = '#ffee00'; fire(hex, 'input'); return true; })()`);
+		await page.until(`/Hard to see/.test(${row}.querySelector('small')?.textContent)`, "a note about a colour that is hard to see");
+		await page.eval("$('chartForm').requestSubmit(); true");
+		const card = "[...document.querySelectorAll('#chartDock .chart-card')].find((item) => item.querySelector('header strong').textContent === 'Trend and colour')";
+		await page.until(`!$('chartDialog').open && ${card}?.querySelectorAll('.chart-trend-line').length === 6`, "a trendline per region");
+		const shown = await page.eval(`(() => { const card = ${card}; return { legend: [...card.querySelectorAll('.chart-legend span')].map((item) => [item.textContent, item.querySelector('i')?.style.background]), note: card.querySelector('.chart-truncation')?.textContent, titles: [...card.querySelectorAll('.chart-trend-line title')].map((item) => item.textContent) }; })()`);
+		assert(shown.legend.some(([name]) => name === "Linear trends"), `the legend names the trendlines: ${JSON.stringify(shown.legend)}`);
+		assert(shown.legend.some(([name, color]) => name === "Midwest" && color === "rgb(255, 238, 0)"), `Midwest has its own colour: ${JSON.stringify(shown.legend)}`);
+		assert(/Trendlines leave partial periods out/.test(shown.note) && shown.titles.every((title) => /Partial periods are left out/.test(title)), `the note says what the lines leave out: ${JSON.stringify(shown)}`);
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
 
 }
 

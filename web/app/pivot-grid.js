@@ -2,7 +2,7 @@
 // one column per column value and measure, row and column totals, and a grand
 // total row. Double-clicking a cell shows the rows behind it.
 import { dimensionLabel, splitDimension } from "./field-keys.js";
-import { buildTimeSeries, measureIdentity, periodText, previousRows, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, varianceOf } from "./globals.js";
+import { buildTimeSeries, measureIdentity, periodText, previousRows, ruleLeavesOut, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, varianceOf } from "./globals.js";
 import { elements } from "./elements.js";
 import { bracketsNegatives } from "./number-format-code.js";
 import { headingBand, setHeading } from "./pivot-band.js";
@@ -21,14 +21,16 @@ import { pivotRowPlan } from "./pivot-rows.js";
 import { addsUp, otherLabel as otherRowLabel, otherShown, otherValues } from "./pivot-other.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
-import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotBannerText, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice, rowOrderOf, widerLimit } from "./pivot-draft.js";
+import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice, rowOrderOf, widerLimit, pivotBannerParts } from "./pivot-draft.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { noteActiveCellInView, numberPivotRows, renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
 import { isPivotNoteKey, noteMeta, noteOverdue, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
 import { fillSparkline, fillSparklineNote } from "./sparkline.js";
 import { cellPartials, partialMonths } from "./cell-partials.js";
 import { calendarCoverageText, coverageAdvice } from "./calendar-coverage.js";
-import { crossesMonths, drawnPartialText, drawnPartials, partialSteps, latestPeriodOffers, earlierPeriodOffer, nothingToCompareText, tableSpans } from "./partial-periods.js";
+import { bannerPart, showBanner } from "./pivot-banner.js";
+import { offerButton, periodOffers } from "./period-offers.js";
+import { crossesMonths, drawnPartialText, drawnPartials, partialSteps, earlierPeriodOffer, nothingToCompareText, tableSpans } from "./partial-periods.js";
 
 // sortPivotRows ranks the pivot's rows by one value's totals, cycling largest
 // first, smallest first, and off, and asks Snowflake for the new order.
@@ -169,62 +171,12 @@ export function partialComparisonNote(pivot, marked) {
 // period that has data, when a filter such as Last month falls after the end
 // of the table's data.
 function appendPeriodOffers(note) {
-	const offers = periodOffers();
+	const offers = periodOffers(tableSpans(state.pivotResult, tableReadKey(state.pivotResult)), { pivot: state.pivot });
 	if (!offers.length) return;
 	const line = document.createElement("div");
 	line.className = "pivot-period-offers";
 	line.append(...offers.map(({ filter, offer }) => offerButton(filter, offer)));
 	note.append(line);
-}
-
-// periodOffers are the latest periods to offer in place of the first relative
-// date of the pivot (or the sheet it follows) that reaches past the table's
-// data: { filter, offer } each. `partial` asks for one that still keeps some
-// days (latestPeriodOffers).
-function periodOffers(partial = false) {
-	const { pivot } = state;
-	const spans = tableSpans(state.pivotResult, tableReadKey(state.pivotResult));
-	const compares = (pivot?.measures || []).some((measure) => /Previous(Column|Row)$/.test(measure.showAs || ""));
-	for (const filter of [...(pivot?.filters || []), ...(state.filters || [])]) {
-		const grouped = [...(pivot?.rows || []), ...(pivot?.columns || [])].some((key) => splitDimension(key).column === filter.column);
-		const offers = latestPeriodOffers(filter, spans, new Date(), { partial, grouped, compares });
-		if (offers.length) return offers.map((offer) => ({ filter, offer }));
-	}
-	return [];
-}
-
-function offerButton(filter, offer) {
-	const button = document.createElement("button");
-	button.type = "button";
-	button.className = "pivot-period-offer";
-	button.textContent = offer.text;
-	button.addEventListener("click", () => useOfferedPeriod(filter, offer));
-	return button;
-}
-
-// useOfferedPeriod puts the offered dates in place of the condition, in the
-// pivot's own filters or the worksheet's, and builds the pivot again.
-function useOfferedPeriod(filter, offer) {
-	const same = JSON.stringify(filter);
-	const dates = offer.operator ? { operator: offer.operator, value: offer.value, valueTo: offer.valueTo } : { operator: "between", value: offer.first, valueTo: offer.last };
-	const replaced = (filters) => filters.map((each) => {
-		if (JSON.stringify(each) !== same) return each;
-		const next = { ...each, ...dates };
-		if (next.valueTo === undefined) delete next.valueTo;
-		return next;
-	});
-	elements.grid.focus({ preventScroll: true });
-	if (!state.pivot.filters?.includes(filter)) {
-		state.filters = replaced(state.filters);
-		actions.resetPaging("Updating filters…");
-		return;
-	}
-	state.pivot = { ...state.pivot, filters: replaced(state.pivot.filters) };
-	if (state.pivotDraft?.filters) state.pivotDraft.filters = replaced(state.pivotDraft.filters);
-	actions.refreshPivotPanel();
-	actions.persistWorkbook();
-	state.pivotResult = null;
-	actions.loadPivot();
 }
 
 // leaveOutPartialPeriods takes the banner's offer: the pivot shows only the
@@ -407,7 +359,9 @@ function fillTime(cell, measure, key, type, context) {
 // is written plainly, as such reports do: 20,094.0M and (9,785.1M).
 // A share that reads exactly 100% at that precision (99.96% as 100.0%) is on
 // target: no mark either, rather than "100.0% U" in red.
-export function varianceText(shown, result, { bracketed = false, unmarked = false } = {}) {
+// Without `letters` the sign says which way it went, in colour; a share, which
+// has no sign, gets an arrow: above or below the value it is compared with.
+export function varianceText(shown, result, { bracketed = false, unmarked = false, letters = true, direction = "higher" } = {}) {
 	// On target: a ratio reading 100%, or within the value's on-plan band.
 	const onTarget = (Boolean(result.ratio) && Number(shown.replace(/[^0-9.]/g, "")) === 100) || Boolean(result.onPlan);
 	// Only a change that shows as none loses its sign: one within the on-plan
@@ -419,7 +373,8 @@ export function varianceText(shown, result, { bracketed = false, unmarked = fals
 	const favourable = roundsToZero || unmarked ? null : result.favourable;
 	// A share of another value (92.5% of target) is a level, not a change: no sign.
 	const sign = result.amount > 0 && !none && !result.ratio && !bracketed ? "+" : "";
-	const mark = favourable === null ? "" : favourable ? " F" : " U";
+	const above = favourable === (direction !== "lower");
+	const mark = favourable === null ? "" : letters ? (favourable ? " F" : " U") : !result.ratio ? "" : above ? " \u25b2" : " \u25bc";
 	return { text: `${sign}${plain}${mark}`, favourable, roundsToZero, onTarget };
 }
 
@@ -441,7 +396,7 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	const result = varianceOf(measure.showAs, value, base, { direction: choice.direction, flagAbove: choice.flagAbove, tolerance: choice.tolerance });
 	if (!result) {
 		cell.textContent = "—";
-		cell.title = base === undefined || base === null ? (choice.needsValue ? "The compared value is missing here" : fromRow ? "There is no previous row in this group to compare with" : "There is no previous column to compare with") : "No percentage when the compared value is zero";
+		cell.title = base === undefined || base === null ? (choice.needsValue ? "The compared value is missing here" : fromRow ? `There is no previous row in this group to compare with${ruleLeavesOut(state.pivot?.rowRule, state.pivot?.rows || []) ? ", or the pivot's Top N or value filter left it out" : ""}` : "There is no previous column to compare with") : "No percentage when the compared value is zero";
 		return;
 	}
 	// A difference keeps one decimal: only a share of a total is given more,
@@ -454,11 +409,13 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	// marked, as in an exported file.
 	// So is a whole month against a partial one before it (Nov after Oct 1–27).
 	const unmarked = Boolean(context.partial) || (!fromRow && !choice.needsValue && Boolean(context.previousPartial));
-	const marked = varianceText(cell.textContent, result, { bracketed, unmarked });
+	const marking = { bracketed, unmarked, letters: choice.letters, direction: choice.direction };
+	const marked = varianceText(cell.textContent, result, marking);
 	const { favourable, roundsToZero, onTarget } = marked;
 	cell.textContent = marked.text;
-	if (wholeMoney.has(measure) && !measure.showAs.startsWith("percent")) setExact(cell, () => varianceText(exactText(result.amount, type), result, { bracketed, unmarked }).text);
+	if (wholeMoney.has(measure) && !measure.showAs.startsWith("percent")) setExact(cell, () => varianceText(exactText(result.amount, type), result, marking).text);
 	if (favourable !== null) cell.classList.add(favourable ? "variance-favourable" : "variance-unfavourable");
+	if (favourable !== null && !choice.letters) cell.classList.add("variance-letterless");
 	if (result.flagged && !roundsToZero) cell.classList.add("variance-flag");
 	const shown = (amount) => {
 		const scratch = new LightCell();
@@ -552,7 +509,7 @@ export function pivotPendingText(status) {
 	if (!status || status === "building") return { text: "Building the pivot table in Snowflake…", action: "" };
 	if (status === "cancelled") return { text: "The pivot table was not built: it was cancelled.", action: "Build it" };
 	// The data sheet's search or filters changed, and automatic updates are off.
-	if (status === "outdated") return { text: "The rows changed on the data sheet (search or filters). Choose Update to build the pivot again over them in Snowflake.", action: "Update" };
+	if (status === "outdated") return { text: "The search or filters changed, so this pivot is out of date. Choose Update (Alt+F5) to build it again in Snowflake.", action: "Update" };
 	return { text: `The pivot table could not be built: ${status}`, action: "Try again" };
 }
 
@@ -587,8 +544,7 @@ export function renderPivotPending(status = state.pivotStatus) {
 	elements.formula.value = "";
 	if (elements.reference) elements.reference.value = "";
 	const building = status !== "unbuilt" && (status === "building" || !status);
-	elements.pivotBannerText.textContent = status === "unbuilt" ? "Pivot: no fields yet" : building ? "Pivot: building…" : "Pivot: not built";
-	elements.pivotBannerText.textContent += pendingChangesNote();
+	showBanner([bannerPart(status === "unbuilt" ? "Pivot: no fields yet" : building ? "Pivot: building…" : "Pivot: not built"), bannerPart(pendingChangesNote())].flat());
 	elements.visibleRows.textContent = building ? "Building pivot…" : "";
 	// Offers made about a pivot drawn before are not this one's.
 	for (const offer of [elements.pivotStaleButton, elements.pivotLargest, elements.pivotWider, elements.pivotWholeOffer, elements.pivotPeriodOffers]) if (offer) offer.hidden = true;
@@ -647,8 +603,8 @@ function markDrawnPartial(cell, lines, spans) {
 	// A change worked out from a partial period is not like for like: shown,
 	// but not marked F or U, as in an exported file.
 	if (cell.classList.contains("variance-favourable") || cell.classList.contains("variance-unfavourable")) {
-		cell.classList.remove("variance-favourable", "variance-unfavourable", "variance-flag");
-		cell.textContent = cell.textContent.replace(/ [FU]$/, "");
+		cell.classList.remove("variance-favourable", "variance-unfavourable", "variance-letterless", "variance-flag");
+		cell.textContent = cell.textContent.replace(/ [FU\u25b2\u25bc]$/, "");
 	}
 	cell.classList.add("pivot-partial", "pivot-partial-drawn");
 	cell.title = cell.title ? `${cell.title}\n${text}` : text;
@@ -789,6 +745,16 @@ function dataEnd(result, filters) {
 // it was rather than back at the top left, as the body is replaced.
 // While it builds, the grid shows a message instead (pendingScroll keeps it).
 let keptScroll = null;
+// How many columns the last pivot drawn had.
+let drawnColumnCount = 0;
+
+// keptAcross is how far across a pivot drawn again is scrolled: as far as it
+// was, unless it lost the columns that were in view (only the latest two of
+// thirteen months are kept, say). Then it starts at its first column, which
+// would otherwise stay hidden behind the row labels.
+export function keptAcross(left, { before, now, room }) {
+	return now < before && (left > room || now <= before / 2) ? 0 : left;
+}
 let pendingScroll = null;
 let drawnSheet = "";
 // The row and column fields of the pivot last drawn, and the order of its rows.
@@ -984,8 +950,10 @@ export function renderPivotGrid() {
 	const sortedRows = shownValueOrder(sortRowNodes(matrix.rows, labelSort), matrix, labelSort);
 	const anyPartialRow = sortedRows.some(partialWithin);
 	wholeMoney = new Set(matrix.measures.filter((measure) => largeMoney(measure, typeOf(matrix.aggregateKey(measure)), [...matrix.cells.values()].map((source) => source?.[matrix.aggregateKey(measure)]))));
-	// "Difference from the previous row" compares with the row before among its siblings, as shown.
-	const previousRow = previousRows(sortedRows);
+	// "Difference from the previous row" compares with the period before, or, for
+	// rows that are not periods, the row above among its siblings, as shown.
+	const leftOut = ruleLeavesOut(state.pivot.rowRule, matrix.rowFields);
+	const previousRow = previousRows(sortedRows, { among: matrix.rows, gaps: leftOut });
 	// As one list, the groups repeat on every row and cannot be collapsed.
 	const flat = tabular && flatRows(state.pivot);
 	const plan = pivotRowPlan(flat ? flatRowOrder(sortedRows, matrix) : sortedRows, { tabular, subtotals: layout.subtotals, atBottom: layout.subtotalsAt === "bottom", collapsed: flat ? new Set() : state.pivotCollapsed, depth: matrix.rowFields.length });
@@ -994,7 +962,7 @@ export function renderPivotGrid() {
 	const leavesOf = (nodes) => nodes.flatMap((node) => (node.leaf ? [node] : leavesOf(node.children || [])));
 	const leaves = leavesOf(sortedRows);
 	const rowsCompared = !leaves.length || leaves.some((node) => previousRow.get(node.key));
-	const comparison = { columnFields: matrix.columnFields, columnLabels: valueColumns.map((column) => column.label), step: (rowsCompared ? valueColumns[0] : leaves[0])?.path?.at(-1), rowsCompared, partialMonths: () => partialMonths(plan, valueColumns, cellPartial) };
+	const comparison = { columnFields: matrix.columnFields, columnLabels: valueColumns.map((column) => column.label), step: (rowsCompared ? valueColumns[0] : leaves[0])?.path?.at(-1), rowsCompared, leftOut, partialMonths: () => partialMonths(plan, valueColumns, cellPartial) };
 	const ruleKeys = new Map(matrix.measures.map((measure) => [measure, pivotRuleKey(matrix.aggregateKey(measure), measure)]));
 	const drawRow = ({ node, kind, values: showValues, labels }) => {
 		const row = newElement("tr");
@@ -1148,9 +1116,15 @@ export function renderPivotGrid() {
 		for (const measure of matrix.measures) {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("td");
-			cell.className = "pivot-value";
-			// Along periods in the columns, the grand total row runs and averages its own totals.
-			fillValue(cell, measure, key, columnTotal?.[key], { grand, row: grand, column: columnTotal }, typeOf(key), { partial: Boolean(partialColumns.get(column.key)?.length) || anyPartialRow, source: columnTotal, previous: previousTotal, time: timeSeries?.axis === "columns" ? () => timeSeries.compute(measure.showAs, null, column, key, measure.sameDays) : undefined });
+			const columnPartial = partialColumns.get(column.key)?.length > 0;
+			const previousColumn = valueColumns[columnIndex - 1];
+			cell.className = columnPartial ? "pivot-value pivot-partial" : "pivot-value";
+			// Along periods in the columns, the grand total row runs and averages
+			// its own totals. A change from or to a partial period is marked as in
+			// the rows above.
+			let timeResult;
+			fillValue(cell, measure, key, columnTotal?.[key], { grand, row: grand, column: columnTotal }, typeOf(key), { partial: columnPartial || anyPartialRow, previousPartial: Boolean(previousColumn && partialColumns.get(previousColumn.key)?.length), source: columnTotal, previous: previousTotal, time: timeSeries?.axis === "columns" ? () => (timeResult ??= timeSeries.compute(measure.showAs, null, column, key, measure.sameDays)) : undefined });
+			markDrawnPartial(cell, drawnFrom(measure, timeResult, null, previousColumn), spans);
 			cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
 			cell.pivotPath = column.path;
 			cell.valueKey = pivotRuleKey(key, measure);
@@ -1263,7 +1237,7 @@ function finishPivotGrid(fragment, header, bodyRows, matrix, comparison, inWindo
 	}
 	fitPivotEdges();
 	if (keptScroll && elements.grid) {
-		elements.grid.scrollLeft = keptScroll.left;
+		elements.grid.scrollLeft = keptAcross(keptScroll.left, { before: drawnColumnCount, now: header.children.length, room: elements.grid.scrollWidth - elements.grid.clientWidth });
 		elements.grid.scrollTop = keptScroll.top;
 		settlePivotScroll();
 	}
@@ -1272,6 +1246,7 @@ function finishPivotGrid(fragment, header, bodyRows, matrix, comparison, inWindo
 	labelGridRoles();
 	describeGrid({ rows: bodyRows, columns: header.children.length, readOnly: true });
 	renderPivotSelection({ moved });
+	drawnColumnCount = header.children.length;
 	selectFirstCellIfFocused();
 	elements.pivotBanner.hidden = false;
 	const offer = largestOffer(state.pivot, state.pivotResult, state.availableColumns);
@@ -1284,31 +1259,30 @@ function finishPivotGrid(fragment, header, bodyRows, matrix, comparison, inWindo
 		elements.pivotWider.hidden = !wider;
 		if (wider) Object.assign(elements.pivotWider, { textContent: `Read up to ${number.format(wider)} cells`, title: `Build the pivot again with a cell limit of ${number.format(wider)}` });
 	}
-	elements.pivotBannerText.textContent = pivotBannerText({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length, missing: matrix.missingGroups, filtered: state.pivotResult.filtered ?? Boolean(state.search || state.filters?.length || state.pivot.filters?.length), today: localDay(), dataSpans: tableSpans(state.pivotResult, tableReadKey(state.pivotResult)) }, state.availableColumns, (value) => number.format(value));
+	const parts = pivotBannerParts({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length, missing: matrix.missingGroups, filtered: state.pivotResult.filtered ?? Boolean(state.search || state.filters?.length || state.pivot.filters?.length), today: localDay(), dataSpans: tableSpans(state.pivotResult, tableReadKey(state.pivotResult)) }, state.availableColumns, (value) => number.format(value));
 	const followed = followedWorksheetName();
-	if (followed) elements.pivotBannerText.textContent += ` · ${followNote(followed)}`;
+	if (followed) parts.push(...bannerPart(followNote(followed), true));
 	// Changes worked out from a partial period are marked *; the banner says
 	// what the mark means and offers to leave partial periods out.
 	const marked = pivotCellsWith("pivot-partial-drawn", "pivot-partial-change");
 	const partialNote = partialComparisonNote(state.pivot, marked);
-	elements.pivotBannerText.textContent += partialNote;
-	elements.pivotBannerText.textContent += coverageNote(matrix, comparison.partialMonths);
+	parts.push(...bannerPart(partialNote), ...bannerPart(coverageNote(matrix, comparison.partialMonths)));
 	// F and U beside a difference are explained once, where they are shown.
-	elements.pivotBannerText.textContent += markerLegend(pivotCellsWith("variance-favourable", "variance-unfavourable"));
+	parts.push(...bannerPart(markerLegend(pivotCellsWith("variance-favourable", "variance-unfavourable") - pivotCellsWith("variance-letterless")), true));
 	if (elements.pivotWholeOffer) elements.pivotWholeOffer.hidden = !partialNote;
 	// A relative date that keeps fewer whole periods than it asks for offers
 	// the latest whole ones; the pivot stays as it is until one is chosen.
-	const short = matrix.rows.length || !matrix.rowFields.length ? periodOffers(true) : [];
+	const short = matrix.rows.length || !matrix.rowFields.length ? periodOffers(tableSpans(state.pivotResult, tableReadKey(state.pivotResult)), { pivot: state.pivot, partial: true }) : [];
 	const uncompared = comparisonNote(matrix, comparison, short.length > 0);
 	const offers = short.length ? short : uncompared.offers;
 	if (elements.pivotPeriodOffers) {
 		elements.pivotPeriodOffers.hidden = !offers.length;
 		elements.pivotPeriodOffers.replaceChildren(...offers.map(({ filter, offer }) => offerButton(filter, offer)));
 	}
-	if (uncompared.text) elements.pivotBannerText.textContent = `${uncompared.text} · ${elements.pivotBannerText.textContent}`;
-	elements.pivotBannerText.textContent += pendingChangesNote();
-	const stale = staleText(state.pivotStale, state.pivotStatus);
-	if (stale) elements.pivotBannerText.textContent = `${stale} ${elements.pivotBannerText.textContent}`;
+	parts.unshift(...bannerPart(uncompared.text));
+	parts.push(...bannerPart(pendingChangesNote()));
+	parts.unshift(...bannerPart(staleText(state.pivotStale, state.pivotStatus)));
+	showBanner(parts);
 	if (elements.pivotStaleButton) elements.pivotStaleButton.hidden = !state.pivotStale || state.pivotStatus === "building";
 	elements.pivotButton.classList.add("active");
 }
@@ -1326,9 +1300,9 @@ export const markerLegend = (marked) => (marked > 0 ? " · F favourable · U unf
 export function staleText(stale, status) {
 	if (!stale) return "";
 	if (status === "building") return "Updating… showing the pivot from before the rows changed ·";
-	if (status === "outdated") return "Out of date: the search or filters changed; choose Update ·";
+	if (status === "outdated") return "Out of date: the search or filters changed; choose Update (Alt+F5) ·";
 	if (status === "cancelled") return "Not updated (cancelled): showing the pivot from before the rows changed ·";
 	if (status) return `Not updated (${status}): showing the pivot from before the rows changed ·`;
-	return "Out of date: the rows changed; choose Update ·";
+	return "Out of date: the rows changed; choose Update (Alt+F5) ·";
 }
 

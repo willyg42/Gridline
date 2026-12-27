@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote } from "./scheduled-exports-model.js";
+import { addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -334,4 +334,25 @@ test("a scheduled pivot says it keeps only the latest periods, and fixed dates p
 	const columns = [{ key: "day", label: "Day", type: "date" }];
 	assert.match(fixedDatesNote(fixed, columns, true), /Keep only the latest 1 whole period/);
 	assert.doesNotMatch(fixedDatesNote(fixed, columns), /Keep only/);
+});
+
+// firstrun (round 29): me@example was scheduled without a word.
+test("an address without an ending is asked about once, and localhost needs none", () => {
+	assert.equal(endingQuestion(["a@example.com", "me@example"], "choose Schedule"), "me@example has no ending, such as .com, after the @. Check the address. If it is right, choose Schedule again.");
+	assert.equal(endingQuestion(["a@example.com", "me@example"], "choose Schedule"), "", "a name on a company network can be used");
+	assert.match(endingQuestion(["me@example", "Ana <ana@example>"], "choose Save"), /^Ana <ana@example> has no ending/);
+	assert.equal(endingQuestion(["ops@localhost", "Ana <ana@mail.example.com>"], "choose Save"), "");
+	assert.equal(addressesProblem(["me@example"]), "", "it is not refused");
+	assert.equal(addressesProblem(["me@"]), "me@ is not an email address.");
+});
+
+test("a schedule is named by its values, and Run now says whom it went to", () => {
+	assert.equal(pivotSubject(["Net sales"], ["Region"], ["Business date (month)"]), "Net sales by Region and Business date (month)");
+	assert.equal(pivotSubject(["Net sales", "Net sales", "Labor %"], ["Region"], []), "Net sales and Labor % by Region");
+	assert.equal(pivotSubject(["A", "B", "C"], ["Region", "Status"], ["Day"]), "3 values by Region, Status and Day");
+	assert.equal(pivotSubject([], ["Region"], ["Month"]), "Region by Month");
+	const run = { name: "Sales", lastOutcome: "Written", lastFile: "sales.xlsx" };
+	assert.equal(ranText({ ...run, lastEmailed: "Emailed to me@example.com" }), "Sales: Sent to me@example.com. Written — sales.xlsx");
+	assert.equal(ranText({ ...run, lastEmailed: "Not emailed: no server" }), "Sales: Written — sales.xlsx");
+	assert.equal(ranText(run), "Sales: Written — sales.xlsx");
 });

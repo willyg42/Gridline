@@ -49,12 +49,31 @@ type mailChartSeries struct {
 	line   bool
 	right  bool
 	dashed bool
+	// dotted is a trendline's entry in the legend.
+	dotted bool
 	colour color.RGBA
 	// place is its place on screen, which gives its colour, when it is not
 	// its place here.
 	place int
+	// partial says which values are of a partial period, which the trendline
+	// leaves out.
+	partial []bool
 	// column says how its values read in data labels.
 	column model.ExportColumn
+}
+
+// whole is the series' values with those of partial periods left out (NaN).
+func (series mailChartSeries) whole() []float64 {
+	if !slices.Contains(series.partial, true) {
+		return series.values
+	}
+	out := slices.Clone(series.values)
+	for at := range out {
+		if at < len(series.partial) && series.partial[at] {
+			out[at] = math.NaN()
+		}
+	}
+	return out
 }
 
 // axisKind says how a value axis's numbers read.
@@ -78,6 +97,8 @@ type mailChartPlan struct {
 	// says the categories are dates, which read on when some are skipped.
 	labels, dates bool
 	look          model.ChartLook
+	// colours are the series' colours by their places on screen.
+	colours []color.RGBA
 }
 
 // mailChartOf plans the chart a laid-out pivot draws in its Excel file, or
@@ -109,12 +130,31 @@ func mailChartOf(laid *model.SliceExportStream) *mailChartPlan {
 		sink.rows++
 		sink.collectChart(row)
 	}
-	rows := sink.chartRows
+	return chartPlanOf(sink)
+}
+
+// chartPlanOf plans the chart of the rows a sheet has gathered: its series
+// along the categories, in their colours. The file takes its colours and
+// trendlines from it too. nil when it draws none, or a pie.
+func chartPlanOf(sink *xlsxSink) *mailChartPlan {
+	chart, header, rows := sink.chart, sink.columns, sink.chartRows
+	kind := chart.Type
+	if kind == "" {
+		kind = "bar"
+	}
 	if rows.broken || len(rows.labels) == 0 {
 		return nil
 	}
 	plan := &mailChartPlan{title: chart.Title, kind: kind, xTitle: chart.XTitle, yTitle: chart.YTitle, labels: chart.Labels, look: chart.ChartLook}
-	category := laid.Header[chart.Category]
+	category := header[chart.Category]
+	// The names the colours go by, at the series' places on screen.
+	var colourNames []string
+	named := func(place int, name string) {
+		for len(colourNames) <= place {
+			colourNames = append(colourNames, "")
+		}
+		colourNames[place] = name
+	}
 	labels := func(values []any) []string {
 		years := map[int]bool{}
 		for _, value := range values {
@@ -129,7 +169,7 @@ func mailChartOf(laid *model.SliceExportStream) *mailChartPlan {
 		}
 		return out
 	}
-	plan.left = axisKindOf(laid.Header[chart.Series[0].Column])
+	plan.left = axisKindOf(header[chart.Series[0].Column])
 	switch {
 	case chart.Grouped:
 		axis := groupedAxis(rows.blocks)
@@ -147,14 +187,20 @@ func mailChartOf(laid *model.SliceExportStream) *mailChartPlan {
 				if len(chart.Series) > 1 {
 					name += " · " + series.Name
 				}
-				values := make([]float64, len(axis))
+				values, partial := make([]float64, len(axis)), make([]bool, len(axis))
 				for point, label := range axis {
 					values[point] = math.NaN()
 					if row, ok := at[labelKey([]any{label})]; ok {
 						values[point] = chartNumber(block.values[row][valueAt])
+						partial[point] = block.partial[row][valueAt]
 					}
 				}
-				plan.series = append(plan.series, mailChartSeries{name: name, values: values, line: kind == "line", column: laid.Header[series.Column]})
+				colourName := rowColourName(block.name, chart.GroupField)
+				if len(chart.Series) > 1 {
+					colourName += " · " + series.Name
+				}
+				named(len(plan.series), colourName)
+				plan.series = append(plan.series, mailChartSeries{name: name, values: values, partial: partial, line: kind == "line", column: header[series.Column]})
 			}
 		}
 	case chart.Switched:
@@ -169,7 +215,8 @@ func mailChartOf(laid *model.SliceExportStream) *mailChartPlan {
 			for point := range chart.Series {
 				values[point] = chartNumber(rows.values[at][point])
 			}
-			plan.series = append(plan.series, mailChartSeries{name: names[at], values: values, line: kind == "line", column: laid.Header[chart.Series[0].Column]})
+			named(at, rowColourName(rows.labels[at], chart.CategoryField))
+			plan.series = append(plan.series, mailChartSeries{name: names[at], values: values, partial: rows.partial[at], line: kind == "line", column: header[chart.Series[0].Column]})
 		}
 	default:
 		order := make([]int, len(rows.labels))
@@ -179,11 +226,6 @@ func mailChartOf(laid *model.SliceExportStream) *mailChartPlan {
 		axis := rows.labels
 		if chart.Sorted {
 			axis = sortedAxis(rows, chart)
-			if kind == "horizontal_bar" {
-				// The file lists them from the bottom; drawn here from the top.
-				axis = slices.Clone(axis)
-				slices.Reverse(axis)
-			}
 			at := map[string]int{}
 			for row, label := range rows.labels {
 				at[labelKey([]any{label})] = row
@@ -195,40 +237,60 @@ func mailChartOf(laid *model.SliceExportStream) *mailChartPlan {
 		plan.categories = labels(axis)
 		rightSet := false
 		for index, series := range chart.Series {
-			drawn := mailChartSeries{name: series.Name, line: kind == "line" || series.Line, right: series.Line && chart.Secondary, column: laid.Header[series.Column], place: series.Place}
+			named(seriesPlace(series, index), seriesColourName(series.Name))
+			drawn := mailChartSeries{name: series.Name, line: kind == "line" || series.Line, right: series.Line && chart.Secondary, column: header[series.Column], place: seriesPlace(series, index)}
 			if kind == "horizontal_bar" && drawn.line {
 				// Lines across lying bars are left to the file.
 				continue
 			}
 			if drawn.right && !rightSet {
-				plan.right, rightSet = axisKindOf(laid.Header[series.Column]), true
+				plan.right, rightSet = axisKindOf(header[series.Column]), true
 			}
-			drawn.values = make([]float64, len(order))
+			drawn.values, drawn.partial = make([]float64, len(order)), make([]bool, len(order))
 			for point, row := range order {
 				drawn.values[point] = chartNumber(rows.values[row][index])
+				drawn.partial[point] = rows.partial[row][index]
 			}
 			plan.series = append(plan.series, drawn)
 		}
 	}
+	plan.colours = chartColours(plan.look, colourNames)
 	for at := range plan.series {
 		place := at
 		if plan.series[at].place > 0 {
 			place = plan.series[at].place
 		}
-		plan.series[at].colour = chartColour(plan.look, place)
+		plan.series[at].colour = plan.colours[place]
 	}
 	if chart.Target != nil && !math.IsNaN(*chart.Target) && !math.IsInf(*chart.Target, 0) {
 		values := make([]float64, len(plan.categories))
 		for at := range values {
 			values[at] = *chart.Target
 		}
-		name := "Target " + targetText(*chart.Target, laid.Header[chart.Series[0].Column])
+		name := "Target " + targetText(*chart.Target, header[chart.Series[0].Column])
 		plan.series = append(plan.series, mailChartSeries{name: name, values: values, line: true, dashed: true, colour: chartTarget})
 	}
 	if len(plan.series) == 0 || len(plan.categories) == 0 {
 		return nil
 	}
 	return plan
+}
+
+// seriesPlace is a chart series' place on screen: where it is in the list,
+// unless a combo chart's bars and lines alternate there.
+func seriesPlace(series model.ExportChartSeries, index int) int {
+	if series.Place > 0 {
+		return series.Place
+	}
+	return index
+}
+
+// drawsTrends says whether the plan draws a trendline over any series.
+func (plan *mailChartPlan) drawsTrends() bool {
+	return plan.look.Trendline && slices.ContainsFunc(plan.series, func(series mailChartSeries) bool {
+		_, _, _, _, ok := trendEnds(series.whole())
+		return ok && !series.dashed
+	})
 }
 
 // chartNumber is a plotted cell's number, or NaN when it has none.
@@ -331,7 +393,7 @@ func drawChart(canvas *chartCanvas, plan *mailChartPlan) {
 	}
 	bottom := height - chartMargin
 	if plan.legend() {
-		bottom -= drawLegend(canvas, plan.series, bottom)
+		bottom -= drawLegend(canvas, plan.legendSeries(), bottom)
 	}
 	if plan.xTitle != "" {
 		bottom -= chartLine
@@ -357,7 +419,26 @@ func (plan *mailChartPlan) rightTitle() string {
 }
 
 // legend says whether the series are named under the chart.
-func (plan *mailChartPlan) legend() bool { return len(plan.series) > 1 }
+func (plan *mailChartPlan) legend() bool { return len(plan.series) > 1 || plan.drawsTrends() }
+
+// legendSeries are the series the legend names, and one entry for the
+// trendlines, each dotted in its own series' colour.
+func (plan *mailChartPlan) legendSeries() []mailChartSeries {
+	if !plan.drawsTrends() {
+		return plan.series
+	}
+	trend := mailChartSeries{name: "Linear trends", line: true, dotted: true, colour: chartInk}
+	if len(plan.series) == 1 {
+		trend.name, trend.colour = "Linear trend", plan.series[0].colour
+	}
+	for _, series := range plan.series {
+		if slices.Contains(series.partial, true) {
+			trend.name += " (partial periods left out)"
+			break
+		}
+	}
+	return append(slices.Clone(plan.series), trend)
+}
 
 // legendName is a series' name in the legend; one measured on the axis at
 // the right says so, as on screen, since the scales differ.
@@ -404,6 +485,9 @@ func drawLegend(canvas *chartCanvas, series []mailChartSeries, bottom float64) f
 			if item.series.dashed {
 				dash = 4
 			}
+			if item.series.dotted {
+				dash = 2.5
+			}
 			canvas.line(item.x, middle, item.x+swatch, middle, 2.5, item.series.colour, dash)
 		} else {
 			canvas.fill(item.x, middle-swatch/2, item.x+swatch, middle+swatch/2, item.series.colour)
@@ -446,7 +530,8 @@ func newValueScale(low, high float64, zero bool, kind axisKind) valueScale {
 		}
 	}
 	step := niceStep((high - low) / 4)
-	axis := valueScale{low: math.Floor(low/step) * step, high: math.Ceil(high/step) * step, step: step, kind: kind}
+	// Shares that add up to 1.0000000000000002 still end the axis at 100%.
+	axis := valueScale{low: math.Floor(low/step+1e-9) * step, high: math.Ceil(high/step-1e-9) * step, step: step, kind: kind}
 	if axis.high <= axis.low {
 		axis.high = axis.low + step
 	}
@@ -467,7 +552,7 @@ func niceStep(raw float64) float64 {
 		return 1
 	}
 	power := math.Pow(10, math.Floor(math.Log10(raw)))
-	switch fraction := raw / power; {
+	switch fraction := raw/power - 1e-9; {
 	case fraction <= 1:
 		return power
 	case fraction <= 2:
@@ -569,7 +654,7 @@ func (plan *mailChartPlan) ranges(right bool) (float64, float64, bool) {
 		if series.right != right || series.dashed || !plan.look.Trendline {
 			continue
 		}
-		if _, _, from, to, ok := trendEnds(series.values); ok {
+		if _, _, from, to, ok := trendEnds(series.whole()); ok {
 			note(from)
 			note(to)
 		}
@@ -818,7 +903,7 @@ func drawStandingChart(canvas *chartCanvas, plan *mailChartPlan, top, bottom flo
 	}
 	if plan.look.Trendline {
 		for _, series := range plan.series {
-			first, last, from, to, ok := trendEnds(series.values)
+			first, last, from, to, ok := trendEnds(series.whole())
 			if series.dashed || !ok {
 				continue
 			}
@@ -1134,7 +1219,7 @@ func valueLabels(series mailChartSeries) []string {
 func shortValue(value float64, decimals int, kind axisKind) string {
 	magnitude, unit := math.Abs(value), ""
 	if kind.percent {
-		return strconv.FormatFloat(value*100, 'f', decimals, 64) + "%"
+		return signedText(strconv.FormatFloat(magnitude*100, 'f', decimals, 64)+"%", value, false)
 	}
 	for _, each := range []struct {
 		size   float64
@@ -1151,10 +1236,7 @@ func shortValue(value float64, decimals int, kind axisKind) string {
 	if kind.currency {
 		text = "$" + text
 	}
-	if value < 0 {
-		text = "-" + text
-	}
-	return text
+	return signedText(text, value, false)
 }
 
 type chartBox struct{ x0, y0, x1, y1 float64 }

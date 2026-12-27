@@ -298,8 +298,9 @@ var PreviousColumnKinds = map[string]string{
 
 // PreviousRowKinds are the ways of showing a value against the same value
 // in the row before it, along the innermost row field (this week against
-// last). A file laid out as shown works them out down its rows, in the
-// order shown; one line per cell writes them as plain values.
+// last). A file laid out as shown works them out down its rows: periods
+// against the period before, whatever the order; other rows against the one
+// above. One line per cell writes them as plain values.
 var PreviousRowKinds = map[string]string{
 	"diffFromPreviousRow":        "diffFromValue",
 	"percentDiffFromPreviousRow": "percentDiffFromValue",

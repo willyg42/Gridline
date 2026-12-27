@@ -6,7 +6,7 @@
 
 import { isPeriodField } from "./field-keys.js";
 import { decimalsOf, formatWithCode, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
-import { formatNumericValue } from "./format.js";
+import { formatNumericValue, noNegativeZero } from "./format.js";
 import { seriesColor } from "./chart-palettes.js";
 
 export const minimumChartSize = { width: 320, height: 220 };
@@ -35,6 +35,14 @@ const alongAxis = new Set(["bar", "stacked_bar"]);
 export const categoryLimitFor = (type) => (type === "line" || type === "area" ? maximumLineCategories : alongAxis.has(type) ? maximumColumnCategories : maximumChartCategories);
 export const maximumChartSeries = 8;
 
+// builtPivotOf is the latest worksheet with a pivot of the worksheet `id`'s
+// rows, which a chart asked for there can draw. `pivotOf` gives a worksheet's
+// { follows, built }.
+export const builtPivotOf = (worksheets, id, pivotOf) => (worksheets || []).findLast((sheet) => {
+	const { follows, built } = pivotOf(sheet) || {};
+	return sheet.id !== id && follows === id && built;
+}) || null;
+
 export const needsPivotMessage = "A chart summarises a pivot. Choose rows and values here, then choose Chart.";
 
 // chartValueText formats a value the way the pivot value it charts is formatted.
@@ -56,7 +64,7 @@ export function chartValueText(value, measure, compact = false, even = false) {
 	if (compact) options.notation = "compact";
 	if (format === "currency" || (measure?.money && Boolean(presetCodes[format]))) Object.assign(options, { style: "currency", currency: "USD" });
 	if (format === "percent") Object.assign(options, { style: "percent" });
-	return new Intl.NumberFormat("en-US", options).format(Number(value));
+	return new Intl.NumberFormat("en-US", { ...noNegativeZero, ...options }).format(Number(value));
 }
 
 const scaledPresets = new Set(["thousands", "millions", "billions"]);
@@ -91,7 +99,7 @@ export function chartLabelText(value, measure, seriesValues = []) {
 		const options = { notation: "compact", minimumFractionDigits: decimals, maximumFractionDigits: decimals };
 		if (format === "currency" || format === "accounting" || (measure?.money && Boolean(presetCodes[format]))) Object.assign(options, { style: "currency", currency: "USD" });
 		if (format === "percent") Object.assign(options, { style: "percent" });
-		return new Intl.NumberFormat("en-US", options);
+		return new Intl.NumberFormat("en-US", { ...noNegativeZero, ...options });
 	};
 	const distinct = [...new Set(seriesValues.filter((item) => item !== null && Number.isFinite(Number(item))).map(Number))];
 	const alike = (decimals) => new Set(distinct.map((item) => formatter(decimals).format(item))).size < distinct.length;
@@ -159,6 +167,8 @@ export function legendVisible(data) {
 	if (!data.config.showLegend || data.config.type === "kpi") return false;
 	// A waterfall's colours and bars coloured by a target need naming, even for one series.
 	if (data.steps || targetColoured(data)) return true;
+	// So does a trendline over it.
+	if (trendsDrawn(data)) return true;
 	return isPie(data.config.type) ? data.categories.length >= 1 : data.series.length >= 2;
 }
 
@@ -175,17 +185,24 @@ export const targetColors = { met: "var(--positive)", missed: "var(--negative)" 
 // barColor is a bar's fill: its series' colour, or whether it meets the target.
 export function barColor(data, bar) {
 	if (targetColoured(data) && !data.series[bar.seriesIndex].line) return bar.value >= data.config.target ? targetColors.met : targetColors.missed;
-	return seriesColor(data.config, bar.seriesIndex);
+	return seriesColor(data, bar.seriesIndex);
 }
 
 // legendItems are the names and colors the legend lists.
 export function legendItems(data) {
+	const items = legendSeries(data);
+	if (!trendsDrawn(data)) return items;
+	// One entry for every trendline: each is dotted, in its own series' colour.
+	return [...items, { label: data.series.length > 1 ? "Linear trends" : "Linear trend", color: data.series.length > 1 ? "var(--ink)" : seriesColor(data, 0), trend: true }];
+}
+
+function legendSeries(data) {
 	// Bars coloured by the target name what the colours mean, then any lines.
 	if (targetColoured(data)) {
 		const met = new Set(data.series.filter((series) => !series.line).flatMap((series) => series.values).filter((value) => value !== null).map((value) => value >= data.config.target));
 		return [
 			...[[true, "At or above target", targetColors.met], [false, "Below target", targetColors.missed]].filter(([kind]) => met.has(kind)).map(([, label, color]) => ({ label, color })),
-			...data.series.map((series, index) => ({ series, index })).filter(({ series }) => series.line).map(({ series, index }) => ({ label: series.label, color: seriesColor(data.config, index), line: true })),
+			...data.series.map((series, index) => ({ series, index })).filter(({ series }) => series.line).map(({ series, index }) => ({ label: series.label, color: seriesColor(data, index), line: true })),
 		];
 	}
 	// A waterfall names what its colours mean, for the kinds of bar it draws.
@@ -195,7 +212,7 @@ export function legendItems(data) {
 	}
 	const items = isPie(data.config.type) ? data.categories : data.series;
 	// A value measured on the right-hand axis says so, as the scales differ.
-	return items.map((item, index) => ({ label: item.secondary ? `${item.label} (right axis)` : item.label, color: seriesColor(data.config, index), ...(item.line ? { line: true } : {}) }));
+	return items.map((item, index) => ({ label: item.secondary ? `${item.label} (right axis)` : (!isPie(data.config.type) && data.valueLabel) || item.label, color: seriesColor(data, index), ...(item.line ? { line: true } : {}) }));
 }
 
 // truncationText says how much of a large pivot is charted, or "" if all of it is.
@@ -240,6 +257,8 @@ export function truncationText(data) {
 	if (data.truncatedCategories || data.truncatedSeries) parts.push(shownText(data));
 	const partial = partialText(data);
 	if (partial) parts.push(partial);
+	const trend = trendNote(data);
+	if (trend) parts.push(trend);
 	if (data.coverage) parts.push(coverageSentence(data));
 	const outside = targetOutside(data);
 	if (outside) parts.push(`Target ${chartValueText(data.config.target, data.measure, true)} is ${outside} every value, so it is not drawn`);
@@ -336,7 +355,7 @@ export function horizontalBarLayout(size, data) {
 	const longest = Math.max(0, ...data.categories.map((category) => String(category.label).length));
 	const labelRoom = Math.min(Math.round(width * .32), Math.max(40, Math.min(22, longest) * 5 + 10));
 	const widest = data.config.showLabels ? Math.max(0, ...data.series.flatMap((series) => series.values.filter((value) => value !== null).map((value) => dataLabelWidth(chartLabelText(value, series.measure || data.measure, series.values))))) : 0;
-	const plot = { left: labelRoom, top: data.config.showLegend ? legendRoom(data, width, size, height, 14) : 14, right: data.config.showLabels ? Math.max(40, Math.min(width * .25, widest + 6)) : 16, bottom: 24 };
+	const plot = { left: labelRoom, top: data.config.showLegend ? legendRoom(data, width, size, height, 14) : 14, right: data.config.showLabels ? Math.max(40, Math.min(width * .25, widest + 6)) : 16, bottom: 24 + noteRoom(data, width, size.height) };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
 	const plotted = data.series.flatMap((series) => series.values).filter((value) => value !== null);
@@ -426,15 +445,17 @@ export function cartesianScale(size, data) {
 	const rightValues = onRight.flatMap((series) => series.values).filter((value) => value !== null);
 	// An axis title takes a line of its own beside its axis, and a footnote
 	// (partial periods, rows not shown) the lines under it, so they never overlap.
-	const note = noteRoom(data, width);
-	const plot = { left: data.config.yTitle ? 64 : 48, top: data.config.showLegend ? legendRoom(data, width, size, height, 14) : 14, right: rightValues.length ? (data.config.rightTitle ? 68 : 52) : 12, bottom: (data.config.xTitle ? 58 : 42) + note };
+	const note = noteRoom(data, width, size.height);
+	// A short card keeps its names close under the axis, to leave the plot room.
+	const short = height < shortDrawing;
+	const plot = { left: data.config.yTitle ? 64 : 48, top: data.config.showLegend ? legendRoom(data, width, size, height, 14) : 14, right: rightValues.length ? (data.config.rightTitle ? 68 : 52) : 12, bottom: (short ? 28 : 42) + (data.config.xTitle ? 16 : 0) + note };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
 	const plotted = data.steps ? data.steps.flatMap((step) => [step.from, step.to]) : data.config.type === "stacked_bar" ? stackedExtents(data) : data.series.filter((series) => !(rightValues.length && series.secondary)).flatMap((series) => series.values).filter((value) => value !== null);
 	// A target line is in view, even above every bar, unless it is too far
 	// from the values to show without flattening them (see targetOutside).
 	const target = shownTarget(data);
-	const trends = data.config.trendline && !data.steps ? data.series.filter((series) => !(rightValues.length && series.secondary)).flatMap(trendEnds) : [];
+	const trends = data.config.trendline && !data.steps ? trendEnds(data, (series) => !(rightValues.length && series.secondary)) : [];
 	const values = [...plotted, ...(plotted.length && target !== null ? [target] : []), ...trends];
 	// Round ticks (steps of 1, 2 or 5). Bars and areas stand on zero; a line may
 	// leave it out when its values sit far from it, so a weekly trend is not flat.
@@ -448,7 +469,7 @@ export function cartesianScale(size, data) {
 	// A value beyond a bound set by hand stops at the edge of the plot.
 	const yFor = (value) => plot.top + (maximum - Math.min(maximum, Math.max(minimum, value))) / span * plotHeight;
 	return {
-		width, height, plot, plotWidth, plotHeight, minimum, maximum, span, yFor, baseline: yFor(Math.min(maximum, Math.max(minimum, 0))), ticks: axis.ticks,
+		width, height, plot, plotWidth, plotHeight, ...(short ? { labelDrop: 14 } : {}), minimum, maximum, span, yFor, baseline: yFor(Math.min(maximum, Math.max(minimum, 0))), ticks: axis.ticks,
 		axisTitles: axisTitlePlaces(data.config, width, height - note, plot, plotWidth, plotHeight),
 		categoryWidth: plotWidth / Math.max(1, data.categories.length),
 		secondary: rightValues.length ? secondaryScale(rightValues, onRight, data, plot, plotHeight) : null,
@@ -457,11 +478,20 @@ export function cartesianScale(size, data) {
 
 // noteRoom is the height the chart's footnote takes at the foot of the card:
 // a line of 11px text (about 6px a letter) for each line it wraps to.
-export function noteRoom(data, width) {
+export const noteRoom = (data, width, cardHeight) => 15 * noteLines(data, width, cardHeight);
+
+// noteLines is how many lines the footnote is given: up to three, two on a
+// short card and one on the shortest, where the plot needs them more. The
+// whole of it is read on hover.
+export function noteLines(data, width, cardHeight = Infinity) {
 	const text = truncationText(data);
 	if (!text) return 0;
-	return 15 * Math.min(3, Math.ceil((text.length * 6) / Math.max(1, width - 24)));
+	const most = cardHeight < 220 ? 1 : cardHeight < 270 ? 2 : 3;
+	return Math.min(most, Math.ceil((text.length * 6) / Math.max(1, width - 24)));
 }
+
+// A drawing shorter than this has its axis names moved up to it.
+const shortDrawing = 190;
 
 // axisTitlePlaces is where a chart's axis titles go: the horizontal one
 // centred under the category labels, the vertical one turned up beside the
@@ -506,7 +536,7 @@ export function boundedAxis(axis, axisMin, axisMax) {
 // it, standing on zero when they are bars, in their own number format.
 function secondaryScale(values, series, data, plot, plotHeight) {
 	const lines = data.config.type === "line" || series.every((item) => item.line);
-	const trends = data.config.trendline ? data.series.filter((item) => item.secondary).flatMap(trendEnds) : [];
+	const trends = data.config.trendline ? trendEnds(data, (item) => item.secondary) : [];
 	const axis = boundedAxis(niceAxis(lines ? [...values, ...trends] : [0, ...values, ...trends]), data.config.rightMin, data.config.rightMax);
 	const span = axis.high - axis.low || 1;
 	// A value beyond a bound set by hand stops at the edge of the plot.
@@ -516,9 +546,11 @@ function secondaryScale(values, series, data, plot, plotHeight) {
 
 // trendOf fits a straight line (least squares) through a series' values, each
 // category a step along, as a spreadsheet's linear trendline does: the value
-// it starts and ends at, and its change per category. Null with fewer than two values.
-export function trendOf(series) {
-	const points = series.values.map((value, index) => [index, value]).filter(([, value]) => value !== null);
+// it starts and ends at, and its change per category. Null with fewer than two
+// values. `leftOut` says which categories are not counted: partial periods, as
+// a month with four days in would tilt the line.
+export function trendOf(series, leftOut = () => false) {
+	const points = series.values.map((value, index) => [index, value]).filter(([index, value]) => value !== null && !leftOut(index));
 	if (points.length < 2) return null;
 	const mean = (at) => points.reduce((total, point) => total + point[at], 0) / points.length;
 	const [middle, average] = [mean(0), mean(1)];
@@ -527,17 +559,32 @@ export function trendOf(series) {
 	const [first, last] = [points[0][0], points.at(-1)[0]];
 	return { first, last, from: at(first), to: at(last), slope };
 }
-const trendEnds = (series) => {
-	const trend = trendOf(series);
+const seriesTrend = (data, seriesIndex) => trendOf(data.series[seriesIndex], (index) => Boolean(partialAt(data, index, seriesIndex)));
+const trendEnds = (data, picked) => data.series.flatMap((series, index) => {
+	const trend = picked(series) ? seriesTrend(data, index) : null;
 	return trend ? [trend.from, trend.to] : [];
-};
+});
+
+// trendsDrawn is whether a chart draws a trendline over any series.
+const hasTrends = (data) => data.config.trendline === true && !data.steps && ["bar", "line"].includes(data.config.type);
+export const trendsDrawn = (data) => hasTrends(data) && data.series.some((_, index) => seriesTrend(data, index));
+
+// trendNote says beside the partial periods that the trendline leaves them
+// out, and that a series left with fewer than two whole ones has none.
+function trendNote(data) {
+	if (!hasTrends(data) || !data.series.some((series, at) => series.values.some((value, index) => value !== null && partialAt(data, index, at)))) return "";
+	const drawn = data.series.filter((_, index) => seriesTrend(data, index)).length;
+	if (!drawn) return "No trendline: it needs two whole periods";
+	const several = data.series.length > 1;
+	return `${several ? "Trendlines leave" : "The trendline leaves"} partial periods out${drawn < data.series.length ? "; a series with fewer than two whole ones has none" : ""}`;
+}
 
 // trendLines places each series' trendline, cut where it leaves an axis whose
 // bounds were set by hand.
 export function trendLines(data, scale) {
 	if (!data.config.trendline) return [];
 	return data.series.flatMap((series, seriesIndex) => {
-		const trend = trendOf(series);
+		const trend = seriesTrend(data, seriesIndex);
 		if (!trend) return [];
 		const axis = seriesScale(scale, series);
 		const measure = series.measure || data.measure;
@@ -548,8 +595,8 @@ export function trendLines(data, scale) {
 		};
 		if (Math.max(trend.from, trend.to) < axis.minimum || Math.min(trend.from, trend.to) > axis.maximum) return [];
 		const [from, to] = [end(trend.first, trend.from), end(trend.last, trend.to)];
-		const partial = series.partial || data.categories.some((_, index) => partialAt(data, index, seriesIndex)) ? " It counts partial periods as they are." : "";
-		return [{ seriesIndex, x1: from.x, y1: from.y, x2: to.x, y2: to.y, title: `${series.label}: linear trend from ${chartValueText(trend.from, measure, true)} to ${chartValueText(trend.to, measure, true)}.${partial}` }];
+		const partial = series.values.some((value, index) => value !== null && partialAt(data, index, seriesIndex)) ? " Partial periods are left out." : "";
+		return [{ seriesIndex, x1: from.x, y1: from.y, x2: to.x, y2: to.y, title: `${data.valueLabel || series.label}: linear trend from ${chartValueText(trend.from, measure, true)} to ${chartValueText(trend.to, measure, true)}.${partial}` }];
 	});
 }
 
@@ -869,7 +916,7 @@ export function pieSlices(data, size) {
 		const middle = (start + end) / 2;
 		const labelAt = arcPoint(cx, cy, inner ? (radius + inner) / 2 : radius * .66, middle);
 		return {
-			categoryIndex, value, share, color: seriesColor(data.config, categoryIndex), path: slicePath(cx, cy, radius, inner, start, end),
+			categoryIndex, value, share, color: seriesColor(data, categoryIndex), path: slicePath(cx, cy, radius, inner, start, end),
 			label: data.config.showLabels && share >= .04 ? { x: labelAt.x, y: labelAt.y + 3, text: `${Math.round(share * 100)}%` } : null,
 		};
 	});
@@ -891,9 +938,10 @@ export function niceAxis(values) {
 	}
 	const rough = (high - low) / 4;
 	const power = 10 ** Math.floor(Math.log10(rough));
-	const step = [1, 2, 5, 10].map((factor) => factor * power).find((candidate) => candidate >= rough);
-	const first = Math.floor(low / step) * step;
-	const last = Math.ceil(high / step) * step;
+	// Shares that add up to 1.0000000000000002 still end the axis at 100%.
+	const step = [1, 2, 5, 10].map((factor) => factor * power).find((candidate) => candidate >= rough * (1 - 1e-9));
+	const first = Math.floor(low / step + 1e-9) * step;
+	const last = Math.ceil(high / step - 1e-9) * step;
 	return { low: first, high: last, span: last - first || 1, ticks: ticksBetween(first, last + step / 2, step) };
 }
 
@@ -1006,7 +1054,7 @@ export function sharedLeadingWords(labels) {
 // the whole label.
 // categoryLabelY is where the names under the axis sit: just below it, above
 // any axis title and footnote the plot leaves room for.
-export const categoryLabelY = (scale) => scale.height - scale.plot.bottom + 23;
+export const categoryLabelY = (scale) => scale.height - scale.plot.bottom + (scale.labelDrop ?? 23);
 
 // A bar chart with few enough bars names every bar, as a spreadsheet's does:
 // a name too long for its bar wraps onto a second line. Bars narrower than

@@ -8,7 +8,7 @@
 
 export const commands = [
 	// File
-	{ id: "new-workbook", name: "New workbook", group: "File", target: "#newWorkbookButton", synonyms: ["create", "blank"] },
+	{ id: "new-workbook", name: "New workbook", group: "File", target: "#newWorkbookButton", synonyms: ["create"] },
 	{ id: "open-workbook", name: "Open workbook…", group: "File", target: "#openWorkbookButton", shortcut: "Ctrl+O", synonyms: ["load", "file"] },
 	{ id: "open-server-workbook", name: "Open from server…", group: "File", target: "#openServerWorkbookButton", synonyms: ["shared", "load"] },
 	{ id: "save-workbook", name: "Save", group: "File", target: "#saveWorkbookButton", shortcut: "Ctrl+S", synonyms: ["store", "write"] },
@@ -41,6 +41,7 @@ export const commands = [
 	{ id: "count-matches", name: "Count matching rows", group: "Data", target: "#matchingCountButton", synonyms: ["how many", "total rows"] },
 	{ id: "add-calculated-column", name: "Add calculated column…", group: "Data", runner: "addCalculatedColumn", synonyms: ["formula column", "new column", "computed column", "derived"] },
 	{ id: "pivot", name: "Pivot table", group: "Data", target: "#pivotButton", synonyms: ["summarise", "summarize", "group by", "aggregate"] },
+	{ id: "update-pivot", name: "Update pivot", group: "Data", runner: "updatePivot", shortcut: "Alt+F5", synonyms: ["refresh pivot", "out of date", "recalculate", "rebuild"] },
 	{ id: "remove-pivot", name: "Remove pivot", group: "Data", target: "#exitPivotButton", synonyms: ["back to rows", "detail"] },
 	{ id: "chart", name: "Insert chart", group: "Data", target: "#chartButton", synonyms: ["graph", "plot", "visualise", "visualize"] },
 	{ id: "column-statistics", name: "Column statistics", group: "Data", target: "#columnStatsButton", synonyms: ["profile", "distinct", "minimum", "maximum", "totals"] },
@@ -58,6 +59,7 @@ export const commands = [
 	{ id: "query-history", name: "Query history", group: "View", target: "#runHistoryButton", synonyms: ["recent", "previous views", "runs", "back"] },
 	{ id: "go-to", name: "Go to a row or cell", group: "View", runner: "goTo", shortcut: "Ctrl+G", synonyms: ["jump", "navigate", "row number"] },
 	{ id: "copy-as-shown", name: "Copy as shown", group: "Edit", runner: "copyAsShown", synonyms: ["copy text", "formatted", "slides", "message", "email"] },
+	{ id: "copy-as-shown-headers", name: "Copy as shown with headers", group: "Edit", runner: "copyAsShownWithHeaders", synonyms: ["copy table", "copy text", "formatted", "slides", "message", "email"] },
 	{ id: "data-validation", name: "Data validation", group: "Edit", runner: "dataValidation", synonyms: ["allowed values", "dropdown list", "restrict entries", "validate"] },
 	{ id: "circle-invalid", name: "Circle invalid data", group: "View", runner: "circleInvalid", synonyms: ["show invalid values", "check rules"] },
 	{ id: "clear-circles", name: "Clear validation circles", group: "View", runner: "clearCircles", synonyms: ["hide invalid marks"] },
@@ -98,6 +100,7 @@ export const commands = [
 	{ id: "theme", name: "Switch light or dark theme", group: "View", target: "#themeButton", synonyms: ["dark mode", "light mode", "appearance"] },
 	{ id: "details", name: "Show or hide table details", group: "View", target: "#metricsToggle", synonyms: ["metrics", "credits", "freshness"] },
 	{ id: "add-worksheet", name: "New worksheet", group: "View", target: "#addSheetButton", synonyms: ["add sheet", "tab"] },
+	{ id: "blank-sheet", name: "New blank sheet", group: "View", runner: "blankSheet", synonyms: ["add sheet", "empty", "type values", "scratch"] },
 	{ id: "rename-worksheet", name: "Rename worksheet", group: "View", target: "#renameSheetButton", synonyms: ["sheet name", "tab"] },
 	{ id: "delete-worksheet", name: "Delete worksheet", group: "View", target: "#deleteSheetButton", synonyms: ["remove sheet", "tab"] },
 

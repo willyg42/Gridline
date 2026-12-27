@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { earlierPeriodOffer, latestPeriodOffers, nothingToCompareText, tableSpans, dataEndsText, chartPartialNote, drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds, periodStartOf, wholePeriodFilters, wholePeriodRange, wholePeriodText } from "./partial-periods.js";
+import { knownTableSpans, noteTableSpan, spanOfStatistics, coveredSpan, earlierPeriodOffer, latestPeriodOffers, nothingToCompareText, tableSpans, dataEndsText, chartPartialNote, drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds, periodStartOf, wholePeriodFilters, wholePeriodRange, wholePeriodText } from "./partial-periods.js";
 
 test("a period's first and last day", () => {
 	assert.deepEqual(periodBounds("2026-10-26", "week"), { first: "2026-10-26", last: "2026-11-01" });
@@ -172,5 +172,26 @@ test("a comparison that is all dashes says why and what to do", () => {
 	assert.match(nothingToCompareText(change, {}), /this pivot has no column field\. Add a date to Columns$/);
 	assert.equal(nothingToCompareText(change, { ...one, columnLabels: ["Sep 2026", "Oct 2026"] }), "");
 	assert.equal(nothingToCompareText([{ showAs: "normal" }], one), "");
+	assert.match(nothingToCompareText([{ showAs: "percentDiffFromPreviousRow" }], { rowsCompared: false, leftOut: true }), /the Top N or value filter leaves out the row before/);
 	assert.match(nothingToCompareText([{ showAs: "percentDiffFromPreviousRow" }], { rowsCompared: false }), /^The change from the previous row is blank/);
+});
+
+test("a table's last day is known from a date column's statistics too", () => {
+	const span = spanOfStatistics("day", { minimum: "2025-10-28", maximum: "2026-10-27", distinct: 365 });
+	assert.deepEqual(span, { column: "day", first: "2025-10-28", last: "2026-10-27" });
+	noteTableSpan("stats-key", span);
+	assert.deepEqual(knownTableSpans("stats-key"), [span]);
+	assert.deepEqual(knownTableSpans("another"), []);
+	assert.equal(coveredSpan(spanOfStatistics("day", { minimum: "2026-01-01", maximum: "2026-10-01", distinct: 10 })).last, "2026-10-31", "monthly figures cover their month");
+	assert.equal(coveredSpan(spanOfStatistics("day", { minimum: "2026-01-01", maximum: "2026-10-01", distinct: 274 })).last, "2026-10-01");
+	assert.equal(spanOfStatistics("day", { minimum: null, maximum: null }), null);
+});
+
+test("days past the data's end are offered as the last days that have data", () => {
+	const spans = [{ column: "day", first: "2025-10-28", last: "2026-10-27" }];
+	const today = new Date(2026, 11, 27);
+	const offer = (operator, value) => latestPeriodOffers({ column: "day", operator, value }, spans, today).map(({ first, last, text }) => [first, last, text]);
+	assert.deepEqual(offer("yesterday"), [["2026-10-27", "2026-10-27", "Use Oct 27, 2026, the latest day with data"]]);
+	assert.deepEqual(offer("last_n_days", "7"), [["2026-10-21", "2026-10-27", "Use Oct 21 – Oct 27, 2026, the last 7 days with data"]]);
+	assert.deepEqual(offer("last_n_days", "90"), [], "it keeps some days");
 });

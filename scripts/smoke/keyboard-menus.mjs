@@ -54,6 +54,64 @@ export async function run(page, baseUrl) {
 		await page.until("!document.querySelector('.context-menu')", "the cell menu to close");
 	});
 
+	await step("letters typed in the cell menu move to the item they start, and Space among them never cuts the cell", async () => {
+		await page.eval("smokePick(2, 4); $('gridWrap').focus(); true");
+		const before = await page.eval("cellText(2, 4)");
+		await page.press("F10", { shift: true });
+		await page.until("document.querySelector('.context-menu')?.contains(document.activeElement)", "the cell menu");
+		for (const key of "sort l") await page.press(key);
+		assert(await page.eval("document.activeElement.textContent") === "Sort largest to smallest", `"sort l" should reach its item, got ${await page.eval("document.activeElement.textContent.slice(0, 60)")}`);
+		await page.press("Escape");
+		await page.until("!document.querySelector('.context-menu')", "the cell menu to close");
+		assert(await page.eval("cellText(2, 4)") === before, "the cell is as it was");
+	});
+
+	await step("Tab takes a formula suggestion, Enter commits what was typed, and undo says where from any part of the page", async () => {
+		await page.eval("smokePick(3, 5); $('gridWrap').focus(); true");
+		const before = await page.eval("cellText(3, 5)");
+		for (const key of "=SU") await page.press(key);
+		await page.until("!$('cellFormulaAssistant').hidden", "the suggestions");
+		await page.press("Tab");
+		assert(/^=SUM/.test(await page.eval("(document.activeElement.value || $('formulaValue').value)")), "Tab inserts the first suggestion");
+		await page.press("Escape");
+		await page.press("Escape");
+		await page.eval("smokePick(3, 5); $('gridWrap').focus(); true");
+		for (const key of "12") await page.press(key);
+		await page.press("Enter");
+		await page.until("cellText(3, 5) !== " + JSON.stringify(before), "F4 to be typed over");
+		await page.eval("smokePick(0, 0); $('commandPaletteButton').focus(); true");
+		await page.press("z", { ctrl: true });
+		await page.until("/ undone in F4$/.test($('toast').textContent) && $('cellReference').value === 'F4'", "undo from the header to say F4 and go there");
+		assert(await page.eval("cellText(3, 5)") === before && await active() === "commandPaletteButton", "the value is back, and the keyboard is where it was");
+	});
+
+	await step("Escape from renaming goes back to its tab or the grid", async () => {
+		await page.eval("$('renameSheetButton').focus(); true");
+		await page.press("Enter");
+		await page.until("document.activeElement === $('sheetNameInput')", "the sheet's name to edit");
+		await page.press("Escape");
+		await page.until("document.activeElement?.getAttribute('aria-selected') === 'true' && document.activeElement.classList.contains('sheet-tab')", "focus on the sheet's tab");
+		await page.eval("$('connectedTableName').focus(); true");
+		await page.press("Escape");
+		assert(await active() === "gridWrap", `focus should go to the grid, got ${await active()}`);
+	});
+
+	await step("F6 reaches the table picker, and blank in the palette makes a blank sheet", async () => {
+		await page.eval("$('addSheetButton').click(); true");
+		await page.until("!$('sourceSetup').hidden", "the table picker");
+		await page.eval("document.querySelector('.sheet-tab[aria-selected=true]').focus(); true");
+		await page.press("F6", { shift: true });
+		await page.until("document.activeElement === $('sourceSearchInput')", "Shift+F6 from the tabs to reach the picker's search");
+		await page.press("P", { ctrl: true, shift: true });
+		await page.until("$('commandPalette').open", "the palette");
+		await page.eval("$('commandSearch').value = 'blank'; fire($('commandSearch'), 'input'); true");
+		await page.until("document.querySelector('#commandList [aria-selected=true] .command-name')?.textContent === 'New blank sheet'", "New blank sheet first");
+		await page.press("Enter");
+		await page.until("$('sourceSetup').hidden && $('gridWrap').getClientRects().length", "the blank sheet");
+	});
+
+	await fresh(page, baseUrl);
+
 	await step("every control is named, reachable by Tab and shows where focus is", async () => {
 		const unnamed = await page.eval(`[...document.querySelectorAll('button, input, select, summary, [role=button]')].filter((e) => e.offsetParent !== null && !(e.getAttribute('aria-label') || e.title || (e.textContent || '').trim() || e.labels?.length || e.getAttribute('placeholder'))).map((e) => e.id || e.className || e.tagName)`);
 		assert(unnamed.length === 0, `controls without a name: ${unnamed.join(", ")}`);

@@ -6,6 +6,7 @@ import { maximumPinnedColumns, state } from "./state.js";
 import { actions } from "./actions.js";
 import { showToast } from "./toast.js";
 import { contextMenuItems } from "./context-menu-model.js";
+import { addTypeAhead } from "./menu-type-ahead.js";
 import { sortPhrase, sortWith, sortWithout } from "./sort-model.js";
 import { nextFilterGroup, groupLogic, normalizedFilter } from "./filter-model.js";
 import { activeCell, revealFocusColumn, selectCell, selectColumn, selectRow, selectionBounds } from "./grid-selection.js";
@@ -110,6 +111,11 @@ export function copySheetAsShown() {
 	clipboard("copy", onGridCopyAsShown);
 }
 
+// copySheetAsShownWithHeaders is the same, led by a line of the columns' names.
+export function copySheetAsShownWithHeaders() {
+	clipboard("copy", (event) => onGridCopyAsShown(event, { headers: true }));
+}
+
 // clipboard runs the grid's own copy or cut handler, so a menu copy carries the
 // same text and formulas as the keyboard one.
 function clipboard(command, handler) {
@@ -164,6 +170,7 @@ const runners = {
 	copy: () => clipboard("copy", onGridCopy),
 	"copy-headers": () => clipboard("copy", onGridCopyWithHeaders),
 	"copy-shown": copySheetAsShown,
+	"copy-shown-headers": copySheetAsShownWithHeaders,
 	paste,
 	clear: () => clearSelectionOverlays("Clear range"),
 	"filter-value": filterByValue,
@@ -248,8 +255,10 @@ function buildMenu(items, context) {
 	return list;
 }
 
+const menuItems = () => [...(menu?.querySelectorAll(".menu-item:not(:disabled)") || [])];
+
 function onMenuKeydown(event) {
-	const items = [...menu.querySelectorAll(".menu-item:not(:disabled)")];
+	const items = menuItems();
 	const current = items.indexOf(document.activeElement);
 	const moves = { ArrowDown: current + 1, ArrowUp: current < 0 ? items.length - 1 : current - 1, Home: 0, End: items.length - 1 };
 	if (event.key === "Escape" || event.key === "Tab") closeContextMenu(true);
@@ -269,6 +278,7 @@ export function onGridContextMenu(event) {
 	const context = contextFor(target);
 	menu = buildMenu(contextMenuItems(context), context);
 	menu.addEventListener("keydown", onMenuKeydown);
+	addTypeAhead(menu, menuItems);
 	menu.addEventListener("contextmenu", (inner) => inner.preventDefault());
 	document.body.append(menu);
 	// Open at the pointer, or beside the target for the keyboard, kept on screen.

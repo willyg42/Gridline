@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -702,6 +703,12 @@ func chartNotes(ticket model.ExportTicket, stream model.ExportStream) [][2]strin
 	default:
 		text += ", " + where + " the pivot, drawn from its cells"
 	}
+	if laid.Chart.Trendline {
+		text += "; a trendline is drawn through each series"
+		if len(laid.Chart.Partial) > 0 {
+			text += ", the partial periods left out of it, so it is copied into the chart and does not follow edits to the sheet"
+		}
+	}
 	notes := [][2]string{{"Chart", text}}
 	var left []string
 	if chart.Target != nil && laid.Chart.Target == nil {
@@ -729,6 +736,43 @@ func headline(columns []model.ExportColumn, totals []any, signed []bool) []model
 		}
 		if value, ok := headlineNumber(total); ok {
 			out = append(out, model.ExportHeadline{Column: columns[index], Value: value, Signed: index < len(signed) && signed[index]})
+		}
+	}
+	return out
+}
+
+// largestShares are a total's values, each share of it that is always 100%
+// (those of `kind`) given as its largest part instead: `parts` are the
+// total's cells by their names. A share with no parts is left out.
+func largestShares(items func(cells []any) []model.ExportHeadline, cells []any, values []model.PivotExportValue, kind string, parts func(yield func(name string, cells []any))) []model.ExportHeadline {
+	cells = slices.Clone(cells)
+	largest := map[int]string{}
+	at := 0
+	for _, value := range values {
+		if value.Kind == kind && at < len(cells) {
+			most := math.Inf(-1)
+			cells[at] = nil
+			parts(func(name string, part []any) {
+				if at < len(part) {
+					if share, ok := headlineNumber(part[at]); ok && share > most {
+						most, cells[at], largest[at] = share, share, name
+					}
+				}
+			})
+		}
+		at++
+		if value.Flag != nil && value.Kind != "" {
+			at++
+		}
+	}
+	var out []model.ExportHeadline
+	for index := range cells {
+		// One value at a time, so each keeps its place among the columns.
+		one := make([]any, len(cells))
+		one[index] = cells[index]
+		for _, item := range items(one) {
+			item.Largest = largest[index]
+			out = append(out, item)
 		}
 	}
 	return out
@@ -847,7 +891,7 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 		return column
 	}
 	wanted := columnOf(chart.Value)
-	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 0, Sorted: chart.Sorted && chart.Type != "line", Area: chart.Type == "line" && chart.Area, XTitle: chart.XTitle, YTitle: chart.YTitle, Labels: chart.Labels, ChartLook: chart.ChartLook}
+	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 0, Sorted: chart.Sorted && chart.Type != "line", Area: chart.Type == "line" && chart.Area, XTitle: chart.XTitle, YTitle: chart.YTitle, Labels: chart.Labels, CategoryField: ticket.Pivot.Rows[0], ChartLook: chart.ChartLook}
 	if chart.Target != nil && chartDrawsTarget(chart.Type) {
 		target := *chart.Target
 		plan.Target = &target
@@ -989,7 +1033,7 @@ func groupedChart(ticket model.ExportTicket, header []model.ExportColumn, slots 
 		}
 		return column
 	}
-	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 1, Grouped: true, XTitle: chart.XTitle, YTitle: chart.YTitle, Labels: chart.Labels, ChartLook: chart.ChartLook}
+	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 1, Grouped: true, XTitle: chart.XTitle, YTitle: chart.YTitle, Labels: chart.Labels, GroupField: ticket.Pivot.Rows[0], CategoryField: ticket.Pivot.Rows[1], ChartLook: chart.ChartLook}
 	for _, value := range append([]int{chart.Value}, chart.Lines...) {
 		wanted := columnOf(value)
 		for index, slot := range slots {
@@ -1458,6 +1502,8 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	if leaf.others != nil && rule != nil {
 		otherItems = int(*leaf.others)
 	}
+	// Every row, before a Top N or value filter on a value as written hides some.
+	siblings := siblingRows(root, rowCount)
 	if orderBy.Keeps() && rowCount > 0 {
 		before := leafCount(root, rowCount)
 		// A Top N or value filter on a value as written keeps only some rows,
@@ -1535,21 +1581,25 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		}
 		return value
 	}
+	// columnName is a column's heading: "Week of Oct 26, 2026 (partial)".
+	columnName := func(tuple []any) string {
+		parts := make([]string, len(tuple))
+		for index, label := range tuple {
+			parts[index] = periodLabel(label, columnFields[index])
+			if partial(label, columnFields[index]) {
+				parts[index] += " (partial)"
+			}
+		}
+		return strings.Join(parts, " · ")
+	}
 	slots := make([]chartSlot, len(header))
 	for index := range slots {
 		slots[index] = chartSlot{value: -1}
 	}
 	if hasColumns {
 		for _, tuple := range columnTuples {
-			parts := make([]string, len(tuple))
-			for index, label := range tuple {
-				parts[index] = periodLabel(label, columnFields[index])
-				if partial(label, columnFields[index]) {
-					parts[index] += " (partial)"
-				}
-			}
 			for index, value := range valueColumns {
-				header = append(header, named(strings.Join(parts, " · "), value))
+				header = append(header, named(columnName(tuple), value))
 				slots = append(slots, chartSlot{value: index})
 			}
 		}
@@ -1645,7 +1695,12 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			}
 		}
 	}
-	previousRowCells(ticket.PivotOptions.Values, root, byColumns, byRow, rowCount, values, hasColumns, columnTuples, func(labels []any) bool {
+	// A Top N or value filter that ranks an outer field keeps each group whole.
+	leftOut := orderBy.Keeps() && (orderBy.Field == "" || rowCount == 0 || orderBy.Field == rowFields[rowCount-1])
+	if rule != nil && (rule.Limit > 0 || strings.TrimSpace(rule.Operator) != "") && (rule.Field == "" || rowCount == 0 || rule.Field == rowFields[rowCount-1]) {
+		leftOut = true
+	}
+	previousRowCells(ticket.PivotOptions.Values, previousRowGroups(root, siblings, rowFields, leftOut), byColumns, byRow, rowCount, values, hasColumns, columnTuples, func(labels []any) bool {
 		return rowCount > 0 && len(labels) >= rowCount && partial(labels[rowCount-1], rowFields[rowCount-1])
 	})
 	if shares {
@@ -1738,15 +1793,58 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	}
 	var kept []model.ExportKeptRow
 	keptMore := 0
+	var ofColumns *model.ExportKeptColumns
 	if rowCount == 0 {
 		line(nil, 0, false)
 	} else {
 		walk(written, 0)
-		// Without column fields each innermost line is a row the filter
-		// kept, which a message lists, named by its labels (West · R1186). A
-		// small pivot's rows are listed in any order, filtered or not.
-		if !hasColumns && (allRowsTotal || len(leaves) <= model.MaximumKeptRows) {
+		// Each innermost line is a row the filter kept, which a message
+		// lists, named by its labels (West · R1186). A small pivot's rows are
+		// listed in any order, filtered or not. With column fields (weeks) its
+		// values are those of the latest columns that fit, and of the total.
+		if allRowsTotal || len(leaves) <= model.MaximumKeptRows {
 			signed := differenceColumns(ticket.PivotOptions.Values)
+			items := func(row []any) []model.ExportHeadline { return headline(valueColumns, row[rowCount:], signed) }
+			if hasColumns && len(leaves) > 0 {
+				// The F/U columns hold no number and are not listed.
+				numbers := values
+				for _, value := range ticket.PivotOptions.Values {
+					if value.Flag != nil && value.Kind != "" {
+						numbers--
+					}
+				}
+				var from int
+				from, ofColumns = keptColumns(columnFields[0], columnTuples, numbers, totalColumn)
+				for at := from; at < from+ofColumns.Shown; at++ {
+					ofColumns.Headings = append(ofColumns.Headings, columnName(columnTuples[at]))
+				}
+				if totalColumn {
+					ofColumns.Headings = append(ofColumns.Headings, "Total")
+				}
+				items = func(row []any) []model.ExportHeadline {
+					var out []model.ExportHeadline
+					add := func(at int, under string) {
+						cells := slices.Clone(row[rowCount+at*values : rowCount+(at+1)*values])
+						for index, cell := range cells {
+							if total, ok := cell.(totalCell); ok {
+								cells[index] = total.value
+							}
+						}
+						for _, item := range headline(valueColumns, cells, signed) {
+							item.Under = under
+							out = append(out, item)
+						}
+					}
+					for index, heading := range ofColumns.Headings {
+						at := from + index
+						if index == ofColumns.Shown {
+							at = len(columnTuples)
+						}
+						add(at, heading)
+					}
+					return out
+				}
+			}
 			for leafAt, at := range leaves {
 				if len(kept) == model.MaximumKeptRows {
 					keptMore++
@@ -1762,7 +1860,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 						names[index] += " (partial)"
 					}
 				}
-				kept = append(kept, model.ExportKeptRow{Label: strings.Join(names, " · "), Items: headline(valueColumns, row[rowCount:], signed)})
+				kept = append(kept, model.ExportKeptRow{Label: strings.Join(names, " · "), Items: items(row)})
 			}
 		}
 		// Nothing left out, nothing to add up: no "Other (0 items)".
@@ -1781,19 +1879,71 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		grand = byRow[0][cellsKey{"", ""}]
 	}
 	signed := differenceColumns(ticket.PivotOptions.Values)
-	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, withoutShares(grand, ticket.PivotOptions.Values), signed), AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore, DataRows: int64(len(leaves)), DataEnd: ticket.DataEnd}
+	items := func(cells []any) []model.ExportHeadline { return headline(valueColumns, cells, signed) }
+	// Each column's part of a row, and each row's part of a column, by name.
+	columnParts := func(rows map[cellsKey][]any, row string) func(func(string, []any)) {
+		return func(yield func(string, []any)) {
+			if !hasColumns {
+				return
+			}
+			for _, tuple := range columnTuples {
+				names := make([]string, len(tuple))
+				for index, label := range tuple {
+					names[index] = periodLabel(label, columnFields[index])
+				}
+				yield(strings.Join(names, " · "), rows[cellsKey{row, labelKey(tuple)}])
+			}
+		}
+	}
+	rowParts := func(column string) func(func(string, []any)) {
+		return func(yield func(string, []any)) {
+			for _, labels := range leafLabels {
+				names := make([]string, len(labels))
+				for index, label := range labels {
+					names[index] = periodLabel(label, rowFields[index])
+				}
+				yield(strings.Join(names, " · "), byColumns[rowCount][cellsKey{labelKey(labels), column}])
+			}
+		}
+	}
+	// The grand total's largest shares across the columns; its other shares say
+	// nothing (withoutShares).
+	totalItems := items(withoutShares(grand, ticket.PivotOptions.Values))
+	if hasColumns {
+		for _, item := range largestShares(items, grand, ticket.PivotOptions.Values, "percentOfRow", columnParts(byColumns[0], "")) {
+			if item.Largest != "" {
+				totalItems = append(totalItems, item)
+			}
+		}
+	}
+	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: totalItems, AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore, KeptColumns: ofColumns, DataRows: int64(len(leaves)), DataEnd: ticket.DataEnd}
+	if len(kept) > 0 && len(header) >= rowCount {
+		names := make([]string, rowCount)
+		for index := range names {
+			names[index] = header[index].Header
+		}
+		laid.KeptBy = strings.Join(names, " · ")
+	}
 	if laid.Chart != nil && !laid.Chart.Grouped && otherAt >= 0 && ticket.PivotOptions.Chart != nil && ticket.PivotOptions.Chart.LeaveOutOther {
 		laid.Chart.SkipRow = &otherAt
+	}
+	if laid.Chart != nil && laid.Chart.Trendline {
+		laid.Chart.Partial = partialChartCells(ticket, laid.Chart, rows, leaves, leafLabels, func(column int) []any {
+			if !hasColumns || (column-rowCount)/values >= len(columnTuples) {
+				return nil
+			}
+			return columnTuples[(column-rowCount)/values]
+		})
 	}
 	// A list of one field (restaurants, regions) without periods: the message
 	// names its highest and lowest rows, with their values, beside the total.
 	if rowCount == 1 && !hasColumns && !(allRowsTotal && len(kept) > 0) && periodRow(rowFields) < 0 {
-		laid.Lowest, laid.Highest = extremeLeaves(header[0].Header, valueColumns, signed, rows, leaves)
+		laid.Lowest, laid.Highest = extremeLeaves(ticket, header[0].Header, valueColumns, signed, rows, leaves)
 	}
 	// periods names the run of a period field's labels, from first to last,
 	// those only partly in, and the latest whole one whose totals are known.
 	var latest any
-	periods := func(labels []any, field string, totals func(label any) []any) {
+	periods := func(labels []any, field string, totals func(label any) []model.ExportHeadline) {
 		sort.SliceStable(labels, func(i, j int) bool { return compareLabels(labels[i], labels[j]) < 0 })
 		if len(labels) == 0 {
 			return
@@ -1821,7 +1971,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			if totals == nil {
 				continue
 			}
-			if items := headline(valueColumns, totals(label), signed); len(items) > 0 {
+			if items := totals(label); len(items) > 0 {
 				laid.Period, laid.PeriodHeadline = periodLabel(label, field), items
 				latest = label
 			}
@@ -1833,8 +1983,9 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		for at, tuple := range columnTuples {
 			labels[at] = tuple[0]
 		}
-		periods(labels, columnFields[0], func(label any) []any {
-			return byColumns[0][cellsKey{"", labelKey([]any{label})}]
+		periods(labels, columnFields[0], func(label any) []model.ExportHeadline {
+			column := labelKey([]any{label})
+			return largestShares(items, byColumns[0][cellsKey{"", column}], ticket.PivotOptions.Values, "percentOfColumn", rowParts(column))
 		})
 		if rowCount == 1 && latest != nil {
 			laid.Lowest, laid.Highest = extremeRows(ticket, header[0].Header, valueColumns, signed, leaf.lines, latest)
@@ -1851,17 +2002,109 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 				labels = append(labels, line[at])
 			}
 		}
-		var totals func(label any) []any
+		var totals func(label any) []model.ExportHeadline
 		if at == 0 {
 			outer := byColumns[1]
 			if hasColumns {
 				outer = index(level(1, false), 1, false)
 			}
-			totals = func(label any) []any { return outer[cellsKey{labelKey([]any{label}), ""}] }
+			totals = func(label any) []model.ExportHeadline {
+				row := labelKey([]any{label})
+				return largestShares(items, outer[cellsKey{row, ""}], ticket.PivotOptions.Values, "percentOfRow", columnParts(byColumns[1], row))
+			}
 		}
 		periods(labels, rowFields[at], totals)
 	}
 	return laid
+}
+
+// partialChartCells are the chart's cells of a period the data covers only in
+// part, which its trendline leaves out: those of a partial period along the
+// axis (the rows, or the columns when they are switched), and those of a
+// month of the year beside its year (October of 2025), as on screen.
+func partialChartCells(ticket model.ExportTicket, chart *model.ExportChart, rows [][]any, leaves []int, leafLabels [][]any, columnLabels func(column int) []any) map[[2]int]bool {
+	if ticket.Partial == nil {
+		return nil
+	}
+	among := func(labels []any, fields []string) bool {
+		for index, label := range labels {
+			if day, ok := labelDay(label); ok && index < len(fields) && ticket.Partial.Partial(fields[index], day) {
+				return true
+			}
+		}
+		return false
+	}
+	fields := append(slices.Clone(ticket.Pivot.Rows), ticket.Pivot.Columns...)
+	crossed := crossesMonths(ticket.Pivot.Rows, ticket.Pivot.Columns)
+	out := map[[2]int]bool{}
+	for at, row := range leaves {
+		for _, series := range chart.Series {
+			if rows[row][series.Column] == nil {
+				continue
+			}
+			across := columnLabels(series.Column)
+			partial := false
+			switch {
+			case crossed:
+				partial = partialMonth(append(slices.Clone(leafLabels[at]), across...), fields, *ticket.Partial)
+			case chart.Switched:
+				partial = among(across, ticket.Pivot.Columns)
+			default:
+				partial = among(leafLabels[at], ticket.Pivot.Rows)
+			}
+			if partial {
+				out[[2]int{row, series.Column}] = true
+			}
+		}
+	}
+	return out
+}
+
+// crossesMonths says whether a pivot has a date's months of the year on one
+// axis and its years (or quarters) on the other, so each cell is a month.
+func crossesMonths(rows, columns []string) bool {
+	crosses := func(one, other []string) bool {
+		return slices.ContainsFunc(one, func(field string) bool {
+			column, bucket := model.SplitDimension(field)
+			return bucket == "monthofyear" && (slices.Contains(other, column+"@year") || slices.Contains(other, column+"@quarter"))
+		})
+	}
+	return crosses(rows, columns) || crosses(columns, rows)
+}
+
+// partialMonth says whether the month named by a month of the year and the
+// year (or quarter) beside it is one the data covers only in part.
+func partialMonth(labels []any, fields []string, periods model.WholePeriods) bool {
+	for at, field := range fields {
+		column, bucket := model.SplitDimension(field)
+		if bucket != "monthofyear" || at >= len(labels) {
+			continue
+		}
+		month, err := strconv.Atoi(strings.TrimSpace(csvValue(labels[at])))
+		if err != nil || month < 1 || month > 12 {
+			continue
+		}
+		for other, beside := range fields {
+			if (beside != column+"@year" && beside != column+"@quarter") || other >= len(labels) {
+				continue
+			}
+			day, ok := labelDay(labels[other])
+			period, known := periods.Of(beside)
+			if !ok || !known {
+				continue
+			}
+			first, last, ok := model.PeriodBounds(fmt.Sprintf("%s-%02d-01", day[:4], month), "month")
+			if !ok {
+				continue
+			}
+			ends := period.DataLast
+			if _, monthEnd, isDay := model.PeriodBounds(ends, "month"); period.Monthly && isDay {
+				ends = monthEnd.Format(time.DateOnly)
+			}
+			return (period.DataFirst != "" && period.DataFirst > first.Format(time.DateOnly)) || (ends != "" && ends < last.Format(time.DateOnly))
+		}
+	}
+	return false
 }
 
 // groupedBlocks are a grouped chart's groups (regions) in the sheet's order,
@@ -1921,48 +2164,84 @@ func joinedNames(names []string) string {
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
+// rankedValue is the value a reader ranks a pivot's rows by, as its place
+// among the values and its column among the value columns (an F/U column
+// follows each flagged value): the value the rows are sorted by when that is
+// a variance, else a share of another value (attainment), a % difference from
+// one or a difference from one, else the value the rows are sorted or ranked
+// by, else the first.
+func rankedValue(ticket model.ExportTicket) (value, column int) {
+	values := ticket.PivotOptions.Values
+	columns := make([]int, len(values))
+	next := 0
+	for at, value := range values {
+		columns[at] = next
+		next++
+		if value.Flag != nil && value.Kind != "" {
+			next++
+		}
+	}
+	ranked := -1
+	if order := ticket.PivotOptions.Layout.Order; order != nil {
+		// Its value is counted in columns by now (withFlagColumns).
+		ranked = slices.Index(columns, order.Value)
+	}
+	if rule := ticket.Pivot.RowRule; ranked < 0 && rule != nil {
+		ranked = slices.IndexFunc(values, func(value model.PivotExportValue) bool { return value.Measure == rule.MeasureIndex })
+	}
+	variances := []string{"percentOfValue", "percentDiffFromValue", "diffFromValue"}
+	if ranked >= 0 && slices.Contains(variances, values[ranked].Kind) {
+		return ranked, columns[ranked]
+	}
+	for _, kind := range variances {
+		if at := slices.IndexFunc(values, func(value model.PivotExportValue) bool { return value.Kind == kind }); at >= 0 {
+			return at, columns[at]
+		}
+	}
+	if ranked >= 0 {
+		return ranked, columns[ranked]
+	}
+	return 0, 0
+}
+
+// keptColumns are the columns of a pivot whose rows a message lists: the
+// latest ones that fit beside the total when they run across time, else the
+// first. from is the first of them; values counts the values under each.
+func keptColumns(field string, tuples [][]any, values int, total bool) (from int, kept *model.ExportKeptColumns) {
+	kept = &model.ExportKeptColumns{Of: len(tuples), Name: "columns", Total: total}
+	room := model.MaximumKeptValues
+	if total {
+		room -= values
+	}
+	kept.Shown = min(max(room/max(values, 1), 1), len(tuples))
+	_, bucket := model.SplitDimension(field)
+	switch bucket {
+	case "day", "week", "month", "quarter", "year":
+		kept.Name = bucket + "s"
+	}
+	if model.IsPeriodField(field) {
+		kept.Latest = true
+	} else if len(tuples) > 0 {
+		_, kept.Latest = labelDay(tuples[len(tuples)-1][0])
+	}
+	if kept.Latest {
+		from = len(tuples) - kept.Shown
+	}
+	return from, kept
+}
+
 // extremeRows are the rows of a one-field pivot (regions) with the lowest and
-// the highest value in the latest period, of the value a reader ranks by: a
-// share of another value (attainment) if there is one, else the value the
-// rows are ranked by, else the first. Nil with fewer than two rows to compare.
+// the highest value in the latest period, of the value a reader ranks by
+// (rankedValue). Nil with fewer than two rows to compare.
 func extremeRows(ticket model.ExportTicket, field string, columns []model.ExportColumn, signed []bool, lines [][]any, period any) (*model.ExportLowest, *model.ExportLowest) {
 	values := ticket.PivotOptions.Values
-	pick := -1
-	for at, value := range values {
-		if value.Kind == "percentOfValue" {
-			pick = at
-			break
-		}
-	}
-	if rule := ticket.Pivot.RowRule; pick < 0 && rule != nil {
-		for at, value := range values {
-			if value.Measure == rule.MeasureIndex {
-				pick = at
-				break
-			}
-		}
-	}
-	pick = max(pick, 0)
-	// Its column among the value columns: each F/U column before it comes in between.
-	column := pick
-	for at := 0; at < pick && at < len(values); at++ {
-		if values[at].Flag != nil && values[at].Kind != "" {
-			column++
-		}
-	}
+	pick, column := rankedValue(ticket)
 	if column >= len(columns) {
 		return nil, nil
 	}
 	row := func(line []any, number float64) *model.ExportLowest {
 		found := &model.ExportLowest{Field: field, Label: csvValue(line[0]), Item: model.ExportHeadline{Column: columns[column], Value: number, Signed: column < len(signed) && signed[column]}}
-		// A share named as the pivot names it reads as its "% of Sum of
-		// Target sales", not the long "Sum of Net sales (% of Sum of Target
-		// sales)"; a name of its own (Attainment) has no such tail.
-		if header := found.Item.Column.Header; strings.HasSuffix(header, ")") {
-			if open := strings.LastIndex(header, " (% of "); open > 0 {
-				found.Item.Column.Header = header[open+2 : len(header)-1]
-			}
-		}
+		found.Item.Column.Header = shareName(found.Item.Column.Header)
 		if pick < len(values) && values[pick].Flag != nil && values[pick].Kind != "" && 3+column < len(line) {
 			if mark, ok := line[3+column].(string); ok {
 				found.Mark = mark
@@ -1995,21 +2274,48 @@ func extremeRows(ticket model.ExportTicket, field string, columns []model.Export
 	return lowest, highest
 }
 
-// extremeLeaves are a one-field pivot's rows with the lowest and highest first
-// value, each with its other values, or none when fewer than two compare.
-func extremeLeaves(field string, columns []model.ExportColumn, signed []bool, rows [][]any, leaves []int) (*model.ExportLowest, *model.ExportLowest) {
+// shareName is a share's or a variance's heading for a sentence: "% of Sum of
+// Target sales", not the long "Sum of Net sales (% of Sum of Target sales)"
+// the pivot names it by. A name of its own (Attainment) has no such tail.
+func shareName(header string) string {
+	if strings.HasSuffix(header, ")") {
+		for _, start := range []string{" (% of ", " (% difference from "} {
+			if open := strings.LastIndex(header, start); open > 0 {
+				return header[open+2 : len(header)-1]
+			}
+		}
+	}
+	return header
+}
+
+// extremeLeaves are a one-field pivot's rows with the lowest and highest
+// value of those a reader ranks by (rankedValue), each with its other values,
+// or none when fewer than two compare.
+func extremeLeaves(ticket model.ExportTicket, field string, columns []model.ExportColumn, signed []bool, rows [][]any, leaves []int) (*model.ExportLowest, *model.ExportLowest) {
 	var lowest, highest *model.ExportLowest
 	compared := 0
+	values := ticket.PivotOptions.Values
+	pick, column := rankedValue(ticket)
+	if column >= len(columns) {
+		return nil, nil
+	}
+	flagged := pick < len(values) && values[pick].Flag != nil && values[pick].Kind != ""
 	for _, at := range leaves {
-		if at >= len(rows) || len(rows[at]) < 2 {
+		if at >= len(rows) || len(rows[at]) < 2+column {
 			continue
 		}
-		items := headline(columns, rows[at][1:], signed)
-		if len(items) == 0 || items[0].Column.Header != columns[0].Header {
+		cells := slices.Clone(rows[at][1:])
+		item := headline(columns[column:column+1], cells[column:column+1], signed[min(column, len(signed)):])
+		if len(item) == 0 {
 			continue
 		}
+		item[0].Column.Header = shareName(item[0].Column.Header)
+		cells[column] = nil
 		compared++
-		found := &model.ExportLowest{Field: field, Label: csvValue(rows[at][0]), Item: items[0], Also: items[1:]}
+		found := &model.ExportLowest{Field: field, Label: csvValue(rows[at][0]), Item: item[0], Also: headline(columns, cells, signed)}
+		if flagged && column+1 < len(cells) {
+			found.Mark, _ = cells[column+1].(string)
+		}
 		if lowest == nil || found.Item.Value < lowest.Item.Value {
 			lowest = found
 		}
@@ -2170,13 +2476,131 @@ func periodLabel(label any, field string) string {
 	return text
 }
 
+// comparedRow is a row and the one before it, or nil for a group's first.
+type comparedRow struct{ row, before *rowGroup }
+
+// siblingRows are the innermost rows of each group, by their group.
+func siblingRows(root *rowGroup, rowCount int) map[string][]*rowGroup {
+	out := map[string][]*rowGroup{}
+	var collect func(group *rowGroup, depth int)
+	collect = func(group *rowGroup, depth int) {
+		if depth+1 == rowCount {
+			out[labelKey(group.labels)] = slices.Clone(group.children)
+			return
+		}
+		for _, child := range group.children {
+			collect(child, depth+1)
+		}
+	}
+	if root != nil && rowCount > 0 {
+		collect(root, 0)
+	}
+	return out
+}
+
+// previousRowGroups pairs each innermost row with the one before it in its
+// group. Periods (weeks, months, dates) go by time, whatever order they are
+// written in, among all the group's rows (`every`); other rows go with the
+// one above. With `leftOut`, a filter in the warehouse may have left rows
+// out: a period is then compared only with the one right before it. This is
+// previousRows in web/pivot-model.js.
+func previousRowGroups(root *rowGroup, every map[string][]*rowGroup, rowFields []string, leftOut bool) [][]comparedRow {
+	if len(rowFields) == 0 {
+		return nil
+	}
+	field := rowFields[len(rowFields)-1]
+	var groups [][]comparedRow
+	for key, shown := range siblingRows(root, len(rowFields)) {
+		type placed struct {
+			row         *rowGroup
+			start, next float64
+		}
+		var inTime []placed
+		periods := true
+		var pairs []comparedRow
+		for _, row := range every[key] {
+			label := row.labels[len(row.labels)-1]
+			if start, next, ok := periodPlace(label, field); ok {
+				inTime = append(inTime, placed{row, start, next})
+			} else if csvValue(label) != "" {
+				periods = false
+				break
+			} else {
+				pairs = append(pairs, comparedRow{row: row})
+			}
+		}
+		if periods && len(inTime) > 0 {
+			sort.SliceStable(inTime, func(i, j int) bool { return inTime[i].start < inTime[j].start })
+			for index, item := range inTime {
+				pair := comparedRow{row: item.row}
+				if index > 0 && (!leftOut || inTime[index-1].next == item.start) {
+					pair.before = inTime[index-1].row
+				}
+				pairs = append(pairs, pair)
+			}
+			groups = append(groups, pairs)
+			continue
+		}
+		pairs = pairs[:0]
+		for index, row := range shown {
+			pair := comparedRow{row: row}
+			if index > 0 {
+				pair.before = shown[index-1]
+			}
+			pairs = append(pairs, pair)
+		}
+		groups = append(groups, pairs)
+	}
+	return groups
+}
+
+var fiscalPeriodLabel = regexp.MustCompile(`^FY(\d{4})(?: ([QP])(\d{1,2}))?$`)
+
+// periodPlace is where a row's label lies in time and where the period after
+// it starts, or ok false for one that is not a period or a date.
+func periodPlace(label any, field string) (start, next float64, ok bool) {
+	_, bucket := model.SplitDimension(field)
+	if bucket == "weekday" || bucket == "monthofyear" {
+		number, err := strconv.Atoi(strings.TrimSpace(csvValue(label)))
+		return float64(number), float64(number + 1), err == nil
+	}
+	if parts := fiscalPeriodLabel.FindStringSubmatch(csvValue(label)); parts != nil && bucket != "" {
+		year, _ := strconv.Atoi(parts[1])
+		number, _ := strconv.Atoi(parts[3])
+		switch parts[2] {
+		case "Q":
+			year = year*4 + number
+		case "P":
+			year = year*12 + number
+		}
+		return float64(year), float64(year + 1), true
+	}
+	if moment, isTime := label.(time.Time); isTime && bucket == "" {
+		at := float64(moment.Unix()) / 86400
+		return at, at + 1, true
+	}
+	day, isDay := labelDay(label)
+	if !isDay {
+		return 0, 0, false
+	}
+	moment, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		return 0, 0, false
+	}
+	at := float64(moment.Unix()) / 86400
+	if _, last, whole := model.PeriodBounds(day, bucket); whole {
+		return at, float64(last.Unix())/86400 + 1, true
+	}
+	return at, at + 1, true
+}
+
 // previousRowCells works out, in place, a value shown against the row
 // before it (this week against last), as the pivot shows it: down the
-// innermost row field within each group, in the order shown, blank in a
+// innermost row field within each group (previousRowGroups), blank in a
 // group's first row, and in subtotals and the grand total, which have no
 // row before them along that field. A row of a partial period is not marked
 // F or U. It works on every column's cells and on the total column's.
-func previousRowCells(values []model.PivotExportValue, root *rowGroup, byColumns, byRow map[int]map[cellsKey][]any, rowCount, width int, hasColumns bool, columnTuples [][]any, partial func(labels []any) bool) {
+func previousRowCells(values []model.PivotExportValue, groups [][]comparedRow, byColumns, byRow map[int]map[cellsKey][]any, rowCount, width int, hasColumns bool, columnTuples [][]any, partial func(labels []any) bool) {
 	type previousValue struct {
 		at, flag int
 		kind     string
@@ -2195,7 +2619,7 @@ func previousRowCells(values []model.PivotExportValue, root *rowGroup, byColumns
 			previous = append(previous, entry)
 		}
 	}
-	if len(previous) == 0 || rowCount == 0 || root == nil {
+	if len(previous) == 0 || rowCount == 0 {
 		return
 	}
 	columnKeys := []string{""}
@@ -2205,39 +2629,26 @@ func previousRowCells(values []model.PivotExportValue, root *rowGroup, byColumns
 			columnKeys = append(columnKeys, labelKey(tuple))
 		}
 	}
-	// Each group's innermost rows, in the order written.
-	var groups [][]*rowGroup
-	var collect func(group *rowGroup, depth int)
-	collect = func(group *rowGroup, depth int) {
-		if depth+1 == rowCount {
-			groups = append(groups, group.children)
-			return
-		}
-		for _, child := range group.children {
-			collect(child, depth+1)
-		}
-	}
-	collect(root, 0)
-	compare := func(cells map[cellsKey][]any, siblings []*rowGroup, column string) {
-		raw := make([][]any, len(siblings))
-		for index, sibling := range siblings {
-			if line := cells[cellsKey{labelKey(sibling.labels[:rowCount]), column}]; line != nil {
-				raw[index] = append([]any(nil), line...)
+	compare := func(cells map[cellsKey][]any, siblings []comparedRow, column string) {
+		raw := make(map[*rowGroup][]any, len(siblings))
+		for _, sibling := range siblings {
+			if line := cells[cellsKey{labelKey(sibling.row.labels[:rowCount]), column}]; line != nil {
+				raw[sibling.row] = append([]any(nil), line...)
 			}
 		}
-		for index, sibling := range siblings {
-			line := cells[cellsKey{labelKey(sibling.labels[:rowCount]), column}]
+		for _, sibling := range siblings {
+			line := cells[cellsKey{labelKey(sibling.row.labels[:rowCount]), column}]
 			if line == nil {
 				continue
 			}
 			for _, value := range previous {
 				var shown any
 				mark := ""
-				if index > 0 && raw[index-1] != nil {
-					number, numberOK := numericValue(raw[index][value.at])
-					base, baseOK := numericValue(raw[index-1][value.at])
+				if before := raw[sibling.before]; sibling.before != nil && before != nil {
+					number, numberOK := numericValue(raw[sibling.row][value.at])
+					base, baseOK := numericValue(before[value.at])
 					shown = model.ShownValue(value.kind, number, base, numberOK, baseOK)
-					if value.mark != nil && numberOK && baseOK && !partial(sibling.labels) && !partial(siblings[index-1].labels) {
+					if value.mark != nil && numberOK && baseOK && !partial(sibling.row.labels) && !partial(sibling.before.labels) {
 						mark = value.mark.Mark(value.kind, number, base)
 					}
 				}

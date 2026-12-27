@@ -412,6 +412,10 @@ test("copy as shown takes the text the cells show, for a message or slides", () 
 	assert.equal(event.stored["text/html"], "<table><tr><td>$1.00</td><td>0</td></tr><tr><td>$2.00</td><td>0</td></tr></table>");
 	assert.equal(event.stored[gridRangeClipboardType], undefined, "the texts themselves are pasted, not the numbers");
 	assert.deepEqual(toasts, ["4 cells copied as shown"]);
+	const headed = clipboardEvent();
+	events.onGridCopyAsShown(headed, { headers: true });
+	assert.equal(headed.stored["text/plain"], "A\tB\r\n$1.00\t0\r\n$2.00\t0", "the columns' names lead");
+	assert.equal(toasts.at(-1), "4 cells copied as shown with headers");
 	state.page.columns[0].type = "text";
 });
 

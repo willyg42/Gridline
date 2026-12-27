@@ -557,3 +557,21 @@ test("a workbook keeps a pivot's raised cell limit, and only those offered", () 
 	const kept = (leafLimit) => normalizeWorkbook({ version: WORKBOOK_VERSION, worksheets: [{ id: "w", name: "Sheet", objects: [{ id: "t", type: "connectedTable", view: { pivot: { rows: ["region"], columns: [], measures: [{ function: "count", column: "" }], leafLimit } } }] }] }).worksheets[0].objects[0].view.pivot.leafLimit;
 	assert.deepEqual([500, 5000, 10_000, 25_000, 100_000, 100_001, "25000"].map(kept), [undefined, 5000, 10_000, 25_000, 100_000, undefined, undefined]);
 });
+
+// firstrun (round 29): a pivot sorted by Sep 2026 came back sorted by its total.
+test("a pivot sorted by one column, and its other choices, are kept", () => {
+	const load = (more) => connectedTableForWorksheet(normalizeWorkbook({ version: 3, worksheets: [{ objects: [{ id: "t", type: "connectedTable", view: { pivot: { rows: ["region"], columns: ["day@month"], measures: [{ function: "sum", column: "x" }], ...more } } }] }] }, sequentialIDs()).worksheets[0]).view.pivot;
+	const rowRule = { measureIndex: 0, direction: "desc", limit: 0, operator: "", value: 0 };
+	const columnSort = { key: "c9", label: "Sep 2026", measureIndex: 0, direction: "desc" };
+	assert.deepEqual(load({ rowRule, columnSort }).columnSort, columnSort);
+	assert.equal(load({ columnSort }).columnSort, undefined, "it needs the rule it goes with");
+	assert.equal(load({ rowRule, columnSort: { ...columnSort, direction: "asc" } }).columnSort, undefined, "the rule was changed since");
+	assert.equal(load({ rowRule, columnSort: { label: "Sep 2026" } }).columnSort, undefined);
+	assert.equal(load({ rowRule: { ...rowRule, limit: 100, shownDirection: "asc" } }).rowRule.limit, 100);
+	assert.equal(load({ rowRule: { ...rowRule, limit: 5, shownDirection: "asc" } }).rowRule.shownDirection, "asc");
+	assert.equal(load({ flat: true }).flat, true);
+	assert.equal(load({ measures: [{ function: "sum", column: "x", showAs: "rankLargest" }] }).measures[0].showAs, "rankLargest");
+	const fields = load({ rows: ["a", "b", "c", "d"], columns: ["e", "f", "g"] });
+	assert.deepEqual([fields.rows.length, fields.columns.length], [4, 2], "four row fields, and six fields in all");
+	assert.equal(load({ rows: ["a"], columns: ["e", "f", "g"] }).columns.length, 3);
+});

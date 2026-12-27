@@ -45,12 +45,12 @@
 		};
 	}
 
-	const showAsKinds = ["normal", "percentOfGrand", "percentOfRow", "percentOfColumn", "diffFromValue", "percentDiffFromValue", "percentOfValue", "diffFromPreviousColumn", "percentDiffFromPreviousColumn", "diffFromPreviousRow", "percentDiffFromPreviousRow", "diffFromPriorYear", "percentDiffFromPriorYear", "runningTotal", "yearToDate", "quarterToDate", "trailingTwelveMonths", "movingAverage3", "movingAverage4", "movingAverage6", "movingAverage7", "movingAverage12", "movingAverage13", "priorYear"];
+	const showAsKinds = ["normal", "rankLargest", "rankSmallest", "rankLargestAll", "rankSmallestAll", "percentOfGrand", "percentOfRow", "percentOfColumn", "diffFromValue", "percentDiffFromValue", "percentOfValue", "diffFromPreviousColumn", "percentDiffFromPreviousColumn", "diffFromPreviousRow", "percentDiffFromPreviousRow", "diffFromPriorYear", "percentDiffFromPriorYear", "runningTotal", "yearToDate", "quarterToDate", "trailingTwelveMonths", "movingAverage3", "movingAverage4", "movingAverage6", "movingAverage7", "movingAverage12", "movingAverage13", "priorYear"];
 
 	function normalizePivot(pivot) {
 		const source = pivot && typeof pivot === "object" ? pivot : {};
-		const rows = Array.isArray(source.rows) ? source.rows.filter((key) => typeof key === "string" && key).slice(0, 3) : [];
-		const columns = Array.isArray(source.columns) ? source.columns.filter((key) => typeof key === "string" && key && !rows.includes(key)).slice(0, 2) : [];
+		const rows = Array.isArray(source.rows) ? source.rows.filter((key) => typeof key === "string" && key).slice(0, 4) : [];
+		const columns = Array.isArray(source.columns) ? source.columns.filter((key) => typeof key === "string" && key && !rows.includes(key)).slice(0, 3) : [];
 		const measures = Array.isArray(source.measures) ? source.measures
 			.filter((measure) => measure && typeof measure.function === "string")
 			.slice(0, 8)
@@ -73,6 +73,7 @@
 				if (normalized.showAs && (normalized.showAs.includes("iffFrom") || normalized.showAs === "percentOfValue")) {
 					if (typeof measure.compareTo === "string" && measure.compareTo && measure.compareTo.length <= 200) normalized.compareTo = measure.compareTo;
 					if (measure.direction === "lower") normalized.direction = "lower";
+					if (measure.letters === false) normalized.letters = false;
 					const flag = Number(measure.flagAbove);
 					if (measure.flagAbove !== null && measure.flagAbove !== "" && measure.flagAbove !== undefined && Number.isFinite(flag) && flag >= 0 && flag <= 100000) normalized.flagAbove = flag;
 					const tolerance = Number(measure.tolerance);
@@ -95,21 +96,28 @@
 		const rowRule = Number.isInteger(measureIndex) && measureIndex >= 0 && measureIndex < measures.length ? {
 			measureIndex,
 			direction: rawRule.direction === "asc" ? "asc" : "desc",
-			limit: [0, 5, 10, 25].includes(Number(rawRule.limit)) ? Number(rawRule.limit) : 0,
+			limit: [0, 5, 10, 25, 100].includes(Number(rawRule.limit)) ? Number(rawRule.limit) : 0,
 			operator: ["", "greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal"].includes(rawRule.operator) ? rawRule.operator : "",
 			value: Number.isFinite(Number(rawRule.value)) ? Number(rawRule.value) : 0,
 			// The row field ranked within its parents; none ranks whole rows.
 			...(typeof rawRule.field === "string" && rows.includes(rawRule.field) ? { field: rawRule.field } : {}),
+			// A Top N's rows shown the other way round than they were ranked.
+			...(["asc", "desc"].includes(rawRule.shownDirection) ? { shownDirection: rawRule.shownDirection } : {}),
 			// The rows it leaves out, added up as one Other row.
 			...(rawRule.other === true ? { other: true } : {}),
 		} : null;
+		// The column the rows are sorted by (Sep 2026), when it is not the total:
+		// it goes with the rule above, which holds the value and the direction.
+		const columnSort = rowRule && source.columnSort && typeof source.columnSort === "object" && typeof source.columnSort.key === "string" && source.columnSort.key
+			&& Number(source.columnSort.measureIndex) === rowRule.measureIndex && source.columnSort.direction === rowRule.direction
+			? { key: source.columnSort.key, label: typeof source.columnSort.label === "string" ? source.columnSort.label : "", measureIndex: rowRule.measureIndex, direction: rowRule.direction } : null;
 		const pivotFilters = Array.isArray(source.filters) ? source.filters
 			.filter((filter) => filter && typeof filter.column === "string" && filter.column && typeof filter.operator === "string" && filter.operator)
 			.slice(0, 10)
 			.map((filter) => ({ column: filter.column, operator: filter.operator, value: String(filter.value ?? ""), ...(filter.valueTo ? { valueTo: String(filter.valueTo) } : {}) })) : [];
 		return {
 			rows,
-			columns: columns.slice(0, Math.max(0, 4 - rows.length)),
+			columns: columns.slice(0, Math.max(0, 6 - rows.length)),
 			measures,
 			...(rowRule ? { rowRule } : {}),
 			...(pivotFilters.length ? { filters: pivotFilters } : {}),
@@ -124,6 +132,8 @@
 			...(source.wholePeriods === true && Number.isInteger(source.latestPeriods) && source.latestPeriods >= 1 && source.latestPeriods <= 120 ? { latestPeriods: source.latestPeriods } : {}),
 			...([1000, 2000, 5000, 10_000, 25_000, 100_000].includes(source.leafLimit) ? { leafLimit: source.leafLimit } : {}),
 			...(source.labelSort === "asc" || source.labelSort === "desc" ? { labelSort: source.labelSort } : {}),
+			...(columnSort ? { columnSort } : {}),
+			...(source.flat === true ? { flat: true } : {}),
 		};
 	}
 

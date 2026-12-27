@@ -144,15 +144,54 @@
 	// in the same cell, rather than the previous column, row or year.
 	const comparesWithValue = (kind) => kind.endsWith("FromValue") || kind === "percentOfValue";
 
+	// periodPlace is where a row's own value lies in time, and where the period
+	// after it starts, or null for a value that is not a period or a date.
+	function periodPlace(node) {
+		const { dimension, value } = node.path?.at(-1) || {};
+		if (value === null || value === undefined || value === "") return null;
+		const bucket = /@(weekday|monthofyear)$/.exec(String(dimension));
+		if (bucket) return Number.isFinite(Number(value)) ? { start: Number(value), next: Number(value) + 1 } : null;
+		const item = timeItem(dimension, value, 1);
+		if (item) return { start: item.start, next: item.start + item.span };
+		if (String(dimension).includes("@") || !/^\d{4}-\d{2}-\d{2}(?:$|[T ])/.test(String(value))) return null;
+		const day = Date.parse(String(value)) / 86400000;
+		return Number.isFinite(day) ? { start: day, next: day + 1 } : null;
+	}
+
 	// previousRows maps each row of the hierarchy to the row before it among its
-	// siblings (the previous region within its year, or the previous month), for
-	// "difference from the previous row". The first of a group has none.
-	function previousRows(nodes, into = new Map()) {
-		(nodes || []).forEach((node, index) => {
-			if (index > 0) into.set(node.key, nodes[index - 1]);
-			previousRows(node.children, into);
-		});
+	// siblings, for "difference from the previous row"; the first of a group has
+	// none. Rows that are periods (weeks, months, dates) are compared with the
+	// period before, whatever order they are shown in: sorting weeks by their
+	// sales does not make "WoW %" a comparison of sizes. Others (regions) are
+	// compared with the row above. `among` are the rows before a filter in the
+	// browser hid some. With `gaps`, rows may have been left out by a Top N or
+	// value filter: a period is then compared only with the one right before it.
+	function previousRows(nodes, { among = nodes, gaps = false } = {}) {
+		const into = new Map();
+		const every = among === nodes ? null : siblingGroups(among);
+		const visit = (shown) => {
+			if (!shown?.length) return;
+			const siblings = every?.get(shown[0].key) || shown;
+			const placed = siblings.map((node) => ({ node, place: periodPlace(node), blank: node.sortLabel === "Blank" }));
+			if (placed.some((item) => item.place) && placed.every((item) => item.place || item.blank)) {
+				const inTime = placed.filter((item) => item.place).sort((left, right) => left.place.start - right.place.start);
+				inTime.forEach(({ node, place }, index) => {
+					const before = inTime[index - 1];
+					if (before && (!gaps || before.place.next === place.start)) into.set(node.key, before.node);
+				});
+			} else {
+				shown.forEach((node, index) => { if (index > 0) into.set(node.key, shown[index - 1]); });
+			}
+			for (const node of shown) visit(node.children);
+		};
+		visit(nodes);
 		return into;
+	}
+
+	// ruleLeavesOut says whether a pivot's Top N or value filter may have left
+	// out rows of its innermost field, rather than whole outer groups.
+	function ruleLeavesOut(rule, rowFields) {
+		return Boolean(rule && (rule.limit > 0 || rule.operator) && !(rule.field && rule.field !== rowFields.at(-1)));
 	}
 
 	// rankKinds are the "show values as" choices that rank a value among its
@@ -525,7 +564,7 @@
 		// the previous column. Values worked out along the time field are not
 		// reworked here and come back as they are, as do plain values.
 		const grandTotal = result?.grandTotal?.rows?.[0] || {};
-		const previousRow = previousRows(rows);
+		const previousRow = previousRows(rows, { gaps: ruleLeavesOut(rule, rowFields) });
 		const siblings = siblingGroups(rows);
 		let rowLevels = null;
 		const rankedAmong = (kind, rowKey) => (ranksAcross(kind) ? (rowLevels ??= levelGroups(rows)) : siblings).get(rowKey) || [];
@@ -656,5 +695,5 @@
 		return matrix;
 	}
 
-	return { aggregateKey, previousRows, buildPivotMatrix, buildTimeSeries, labelFor, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
+	return { aggregateKey, previousRows, ruleLeavesOut, buildPivotMatrix, buildTimeSeries, labelFor, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
 });

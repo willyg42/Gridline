@@ -21,20 +21,25 @@ the source table.
   any table. Column statistics, whole-column totals, unique rows and find
   cover only the large table, and say so. The demo costs nothing: the header
   says *Demo data · no charge*, and its questions before a large read say so
-  in place of warehouse credits.
+  in place of warehouse credits. Agreeing to one there covers every kind of
+  read of that table until the tab is closed.
 - F6 moves focus to the next part of the page: the header (File, Help,
-  Connect), the toolbar, the formula bar, the grid, the charts under a pivot,
-  an open side panel, the sheet tabs and the status bar (zoom and paging);
-  Shift+F6 goes back. Inside the grid, Tab and the arrows keep moving
+  Connect), the toolbar, the formula bar, the grid (or the table picker of a
+  new worksheet), the charts under a pivot, an open side panel, the sheet tabs and the status bar (zoom and paging);
+  Shift+F6 goes back. Over an out-of-date pivot it stops at **Update** too.
+  Inside the grid, Tab and the arrows keep moving
   between cells. Where a browser keeps F6 for itself, the command palette's
   **Go to the next part of the page** does the same. The side panel is
   whichever is open: Columns, Filter, Pivot, Conditional formatting, or the
   settings for a chart or a calculated column. Running a panel's command from
   the palette while it is open goes to it.
+- In a right-click menu, type the start of an item's name to go to it (`sort l`
+  for **Sort largest to smallest**), then press Enter.
 - In the pivot panel the field list is one Tab stop. Up and Down move from
   field to field, Left and Right between a field's tick, grouping, **Row**,
   **Column** and menu, and Home and End go to the first and last field. Focus
-  stays where it was after you add a field. Ctrl+Enter applies the pivot.
+  stays where it was after you add a field. Ctrl+Enter applies the pivot. On
+  the pivot itself, Alt+Down opens the panel at a filter on the cell's field.
 - The grid shows 100, 250 or 500 rows at a time and loads more as you scroll.
   Only those rows are fetched; the rest stay in Snowflake.
 - **Columns** lets you search, hide, reorder (drag, or Alt+↑ and Alt+↓ on a
@@ -383,7 +388,10 @@ selection.
   headings). Pasted into a spreadsheet, a number also brings the format it is
   shown in (dollars, percent, decimals). **Copy with headers** in the right-click menu adds a first line
   of the columns' names. **Copy as shown**, there and in the command palette,
-  copies the text the cells show ($704.9M) for a message or slides.
+  copies the text the cells show ($704.9M) for a message or slides, and **Copy
+  as shown with headers** puts the columns' names above it. In a
+  pivot, the first Escape after a copy keeps the selection; the next one goes
+  back to one cell.
 - Paste tabular data with Ctrl/Cmd+V. A paste of several cells shows a preview
   and is checked before anything changes. Cells copied in Gridline bring their
   formulas, with references moved, and their formats: a table's money and
@@ -402,7 +410,9 @@ selection.
   selection's lower-right corner in any direction to copy values or formulas;
   two numbers or dates in a row extend as a series. Ctrl/Cmd+D fills down and
   Ctrl/Cmd+R fills right.
-- Ctrl/Cmd+Z undoes and Ctrl/Cmd+Y redoes. One action can change up to 10,000
+- Ctrl/Cmd+Z undoes and Ctrl/Cmd+Y redoes, from any part of the page but a box
+  you are typing in. A message names the cells changed (Cell edit undone in
+  E3), and they become the selection. One action can change up to 10,000
   cells within the loaded rows. Adding, changing, moving, deleting or clearing
   conditional formatting rules, deleting a chart and renaming the connected
   table are each one step too.
@@ -632,7 +642,8 @@ Special can select every cell with a note. A note holds up to 2,000 characters.
 ### Calculated columns
 
 **+ Add calculated column**, after the last column of the grid (or *Add
-calculated column…* in the command palette), applies one formula
+calculated column…* in the command palette, or a formula typed in the empty
+area beside the table, then Enter), applies one formula
 to every row of the table, computed in Snowflake. Typing `=` suggests functions
 and typing `[` searches columns, for example
 `=ROUND([Net sales] / [Transactions], 2)`. A cell named by letter reads that
@@ -666,6 +677,23 @@ fallback when `x` is blank or an error. `MOD` takes the sign of the divisor.
 is a number column with blanks. `TEXTBEFORE` and `TEXTAFTER` take the text before
 or after a delimiter, for example `=TEXTAFTER([Account], "-")`; they respect
 case and give a blank when the delimiter is not there.
+`INDEX(TEXTSPLIT([Campaign], "_"), 2)` is the second part of a name split at
+every underscore, blank past the last part; in a column and in a cell,
+`TEXTSPLIT` works only inside `INDEX`.
+
+`REGEXMATCH(text, pattern)` says whether a pattern is found in a text,
+`REGEXEXTRACT(text, pattern)` gives the first piece it matches (or what its
+first group in brackets matched), and `REGEXREPLACE(text, pattern,
+replacement)` replaces every match. They work in cells and in calculated
+columns, for example `=REGEXEXTRACT([Campaign], "_(20[0-9]{2})")` or
+`=REGEXREPLACE([Campaign], "[^A-Za-z]+", " ")`. Matching respects case;
+to match either, list both, such as `[Bb]rand`. A pattern
+can use `.`, `[...]`, `\d \w \s` (and `\D \W \S`), `^`, `$`, `|`, groups, `*`,
+`+`, `?` and `{2,4}`; a replacement can use `$1` to `$9` for the groups and `$$`
+for a dollar sign. Look-around, lazy repeats and back-references are refused. A
+pattern is at most 200 characters, and in a calculated column it is typed into
+the formula as quoted text, not read from a column. When nothing matches,
+`REGEXEXTRACT` is blank in a column and `#N/A` in a cell.
 `LET` names a value so a long formula writes it once:
 `=LET(margin, [Net Sales] - [Cost], IF(margin > 0, margin / [Net Sales], 0))`.
 Give pairs of a name and its value, then the calculation; a name can use the
@@ -905,8 +933,9 @@ starts it again.
   cell's right-click menu and the command palette too. Groups stay collapsed
   after Update while the row fields they belong to are unchanged.
 - **Right-click a pivot cell** (or press the menu key, or Shift+F10) for
-  **Copy**, **Copy with headers** and **Copy as shown** (the text the cells
-  show, $704.9M, for a message or slides); on a value, **Sort largest to smallest** and **Sort smallest to
+  **Copy**, **Copy with headers**, **Copy as shown** (the text the cells
+  show, $704.9M, for a message or slides) and **Copy as shown with headers**
+  (the same text with the heading row and the rows' labels); on a value, **Sort largest to smallest** and **Sort smallest to
   largest** by that value (a value shown as a difference, a percentage or a
   share is ranked by what it shows, within each group of rows). On a value
   under a column field, the rows are put in order of that column's values (a
@@ -967,12 +996,19 @@ starts it again.
   (for example Actual against Budget, added as two values), from the previous
   column (for example this year against last), or from the previous row (each
   month against the one before when the months are in Rows; the first row of
-  each group has none, and subtotals of outer row fields are left blank). A percentage change shows one decimal unless the value's
+  each group has none, and subtotals of outer row fields are left blank).
+  Rows that are periods are always compared with the period before, also when
+  the rows are sorted by a value; when a Top N or value filter leaves that
+  period out, the change is blank. A percentage change shows one decimal unless the value's
   format is Percentage with its own. The same field can be a value
   more than once, so Sum of Net sales can sit beside the same sum shown as a %
   difference from the previous column. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**
-  and coloured; the banner then reads *F favourable · U unfavourable*. A rise reads +20,094.0, or plainly 20,094.0M in a format that
+  and coloured; the banner then reads *F favourable · U unfavourable*. Untick
+  **Mark changes F (favourable) or U (unfavourable)** to leave the letters out:
+  the sign stays (or a ▲ or ▼ beside a percentage of another value), so the
+  color never carries the meaning alone, and copies, files and emails leave
+  the letters out too. A rise reads +20,094.0, or plainly 20,094.0M in a format that
   brackets a fall, such as (9,785.1M). A change that rounds to zero, such as
   0.0%, is shown as no change, unmarked. Set **Highlight changes of at least (%)** and changes at least that large
   are shown bold with a bar so they can be commented on; smaller ones keep
@@ -1055,9 +1091,10 @@ starts it again.
   changes** beside Update goes back to the pivot as it is shown.
   A pivot sheet's search and filters follow its data sheet. With automatic
   updates off, a change there does not rebuild the pivot by itself: the pivot
-  from before stays on screen, dimmed and marked out of date, with an
+  from before stays on screen in a dashed frame, marked out of date, with an
   **Update** button in the bar above it, as a pivot in other spreadsheets
-  waits for Refresh. While it is built again it stays, marked as updating.
+  waits for Refresh. Alt+F5, **Update pivot** in the right-click menu or the
+  command palette, and **Refresh data** update it too. While it is built again it stays, marked as updating.
   Changing the search or filters on the pivot sheet itself gives it its own,
   even the first time, so they stay as you left them.
   Very large tables start with it off.
@@ -1142,10 +1179,21 @@ starts it again.
   ends early, the info bar offers ones that have data: *Use Aug and Sep 2026,
   the latest two whole months*. A comparison with nothing before it to compare
   with says why it is blank there too.
+- **One value against another.** The same **⋯** menu offers **Add % difference
+  from** and **Add difference from** each other value, such as *Add % difference
+  from Sum of Target sales*. It adds a value named *Var %* (or *Var*), the
+  percentage shown as a percent. Rename it in the panel, or open its settings to
+  change the format or whether higher is better.
 - **Very large amounts.** When every amount of a money value is a million or
   more and its format is Automatic, the pivot leaves the cents off. The formula
   bar, copied cells and exported files keep them; a format or decimals you
   choose are kept as chosen.
+- **Latest 2 whole months**, in the ⋯ menu of a date in Rows or Columns, keeps
+  only the latest two months (or weeks, quarters, years) the data covers in
+  full; **Show every month again** undoes it.
+- **The bar above a pivot** says what the pivot is of and anything that changes
+  how its numbers read. **Details** shows the rest: the dates the data covers,
+  what the totals cover, and what F and U mean.
 - **Leave out partial periods** (in Layout) keeps only the weeks, months,
   quarters or years the data covers in full. The pivot first reads which dates
   its search and filters leave, then, if a period at either end is partial,
@@ -1208,13 +1256,19 @@ with the chart and drawn in an Excel file's chart and a copied picture.
 **Colors** picks the palette of a chart's series: Standard, Cool, Warm or
 Blues, each with colors that color-blind readers can tell from their
 neighbors, in the light and the dark theme. Beside each series (or slice of a
-pie) one color of its own can be chosen instead. The colors are saved with the
-chart, and the picture in a scheduled email and an Excel file's chart use them.
+pie) one color of its own can be chosen instead, from the palette or, with
+**Custom…**, as a hex code such as #0B6E4F; a note says when it is hard to see
+against the chart's background. A color belongs to the series' name: a filter,
+a new series or another order does not hand it to a different one. The colors
+are saved with the chart, and the picture in a scheduled email and an Excel
+file's chart use them.
 
 **Show trendline**, on bar and line charts, draws a dotted straight line
 through each series' values (least squares, each category one step along).
-Point at it for the values it runs between. It is drawn in the emailed picture
-and an Excel file's chart too.
+The legend names it. Partial periods, such as a month still running, are left
+out of the line, and the note under the chart says so. Point at it for the
+values it runs between. It is drawn the same way in the emailed picture and an
+Excel file's chart.
 
 An **area** chart is a line chart with the space under each line filled, so
 its axis starts at zero. It takes the same values, target line and axis
@@ -1535,8 +1589,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   worked out across the columns as on screen, blank in the first column and
   the Total column, with its F or U (none beside a partial period), and the
   email's summary reads it too. A difference or % difference from the
-  previous row (this week against last) is worked out down the rows in the
-  order shown, within each group, blank in a group's first row and in
+  previous row (this week against last) is worked out down the rows, each
+  period against the period before whatever the rows' order (other rows in the
+  order shown), within each group, blank in a group's first row and in
   subtotals and the grand total, as on screen. Other ways of showing a value,
   such as a running total or a share of the row, are written as plain values
   and their headings say so (the Scheduled exports form says so too). A pivot
@@ -1623,14 +1678,17 @@ desktop app, after **File › Save**, it autosaves to that file.
   part of Oct 2026)*; by weeks or days, its first and last day: *Nov 3, 2025 – Oct
   25, 2026*), and a rise in a difference reads with its "+". With one
   row field, the latest period also names its highest and lowest rows by
-  attainment (or the value the rows are ranked by): *Highest Region: West,
-  Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A list
+  their variance or attainment, when the pivot has one, else by the value the
+  rows are ranked by: *Highest Region: West, Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A list
   of one row field without periods (restaurants, regions) names its highest and
   lowest rows by the first value, with their other values beside it: *Highest
   Restaurant: R1186, Sum of Net sales $3.1M · Share of revenue 2.4%*. A pivot without column fields cut by a Top N or value filter (the regions
   under target, or the stores under target in each region) lists the rows it
   shows with their values, up to 25, each named by all its row fields (*West ·
-  R1186*), under *The 2 rows the pivot shows*. When the file leaves out
+  R1186*), under *The 2 rows the pivot shows*. A pivot with weeks, months or
+  any other field across the top lists its rows too, with the latest columns
+  that fit and the total: *The 6 rows the pivot shows, for the latest 2 of 4
+  weeks and the total*, and a line says that the other weeks are in the file. When the file leaves out
   restricted columns, the message says which: *Left out: Pay, Bonus
   (restricted).* Tick **Don't send an email when the export has no rows, unless its dates have no data at all** (or
   set it under **Email…**) and a run with no data rows, only its
@@ -1657,6 +1715,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   not emailed is named in red with the mail server it tried and where to fix
   it. The file is written either way. A server without encryption is allowed only
   on your own computer.
+- **When a run fails.** A run that wrote no file, or whose email did not go out,
+  is said in a line above the sheet that names the schedule (*The scheduled
+  export "Region by week" was written but not emailed on Dec 27, 11:44 AM*),
+  within about a minute while Gridline is open. **Open Scheduled exports** shows the
+  reason. The line stays, also after a reload, until you open that list or
+  dismiss it, or until a later run succeeds.
 - **Edit…** on a schedule changes its name, day and time in the same form. What
   it exports, its runs and whom it emails stay. With a new time it next runs at
   that time, never at one already past.
@@ -1740,7 +1804,8 @@ Escape leaves it as it was. Switching worksheets closes open settings.
 - **View as table.** The ▦ button on a chart switches between the chart and its
   numbers. A new chart starts as a line for dates along its axis (a line per
   region for months by region, or for Region then Month down the rows), or
-  bars with the largest first; *Order* in the chart's settings changes that.
+  bars with the largest first. Two or three dates with several series start as
+  bars side by side, with the pivot's rows along the axis; *Order* in the chart's settings changes that.
 - **Chart height.** The charts under a pivot keep a readable height however
   long the pivot is (at least 240 px, or half the space in a short window).
   Drag the line above them, or Tab to it and press the Up and Down arrows
@@ -1810,7 +1875,9 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   reliably. With nothing loaded yet, the status covers the grid instead.
 - **No rows match.** When a search or filters leave no rows, the grid says so
   and lists each of them with a button to remove it, and **Clear all** removes
-  them all at once.
+  them all at once. Under a date filter it also says where the data ends and
+  offers the latest periods that have data; on a very large table no pivot has
+  read yet, **Find where the data ends** asks before it reads the table.
 - **Data freshness** shows when the rows on screen were read and when the table
   last changed. Once a pivot by a date has read the dates, it also says where
   the data ends when that is more than a month ago (*Latest data Oct 27, 2026*).

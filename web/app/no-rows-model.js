@@ -3,7 +3,9 @@ import { describeFilter } from "./filter-model.js";
 // noRowsView explains an empty result. When a search or filters caused it,
 // it lists each one so it can be removed, and offers to clear them all; when
 // nothing narrows the table, the table itself is empty.
-export function noRowsView({ search = "", filters = [], columns = [] } = {}) {
+// `latest` is the table's last day, when known: a date filter that falls after
+// it is a common cause, so it is said.
+export function noRowsView({ search = "", filters = [], columns = [], latest = "" } = {}) {
 	const items = [];
 	if (search) items.push({ kind: "search", text: `Search: “${search}”` });
 	filters.forEach((filter, index) => {
@@ -12,7 +14,16 @@ export function noRowsView({ search = "", filters = [], columns = [] } = {}) {
 	});
 	if (!items.length) return { title: "This table has no rows", detail: "Snowflake returned no rows for this table.", items, canClear: false };
 	const what = [search ? "search" : "", filters.length === 1 ? "filter" : filters.length ? `${filters.length} filters` : ""].filter(Boolean).join(" and ");
-	return { title: "No rows match", detail: `No rows meet the ${what}. Remove one, or clear them all.`, items, canClear: true };
+	const ends = dateFilterColumn(filters, columns) ? dataEndsOn(latest) : "";
+	return { title: "No rows match", detail: `No rows meet the ${what}.${ends} Remove one, or clear them all.`, items, canClear: true };
+}
+
+// dateFilterColumn is the date column of the first date filter, or "".
+export const dateFilterColumn = (filters = [], columns = []) => filters.find((filter) => columns.find((column) => column.key === filter.column)?.type === "date")?.column || "";
+
+// dataEndsOn says a table's last day as a sentence, or "" when not known.
+function dataEndsOn(latest) {
+	return /^\d{4}-\d{2}-\d{2}/.test(latest) ? ` The data ends ${new Date(`${latest.slice(0, 10)}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.` : "";
 }
 
 // readNoData says whether an empty pivot's filters keep no data at all, rather
@@ -40,6 +51,5 @@ export function emptyPivotText({ filters = [], columns = [], latest = "", valueF
 	if (valueFilter && !noData) return `No rows have ${valueFilter}, the pivot's value filter${named.length ? `, under ${named.length === 1 ? "the filter" : "the filters"}: ${named.join("; ")}` : ""}. Change it in Pivot settings to see rows.`;
 	const dates = filters.length > 0 && filters.every((filter) => columnOf(filter)?.type === "date");
 	const why = dates ? `There is no data at all for ${named.join("; ")}` : named.length ? `No rows match the ${named.length === 1 ? "filter" : "filters"}: ${named.join("; ")}` : "No rows to summarize";
-	const day = /^\d{4}-\d{2}-\d{2}/.test(latest) ? new Date(`${latest.slice(0, 10)}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
-	return `${why}.${day ? ` The data ends ${day}.` : ""}${valueFilter ? ` The value filter (${valueFilter}) had nothing to check.` : ""}`;
+	return `${why}.${dataEndsOn(latest)}${valueFilter ? ` The value filter (${valueFilter}) had nothing to check.` : ""}`;
 }

@@ -2,6 +2,7 @@
 // context menu; what it offers is decided in worksheet-names.js.
 import { worksheetMenuItems } from "./worksheet-names.js";
 import { setUnavailable } from "./availability.js";
+import { addTypeAhead } from "./menu-type-ahead.js";
 
 let menu = null;
 
@@ -31,8 +32,10 @@ export function openSheetTabMenu(x, y, index, count, isProtected, run) {
 		});
 		list.append(button);
 	}
+	const menuItems = () => [...list.querySelectorAll(".menu-item:not(:disabled)")];
+	addTypeAhead(list, menuItems);
 	list.addEventListener("keydown", (event) => {
-		const items = [...list.querySelectorAll(".menu-item:not(:disabled)")];
+		const items = menuItems();
 		const current = items.indexOf(document.activeElement);
 		if (event.key === "Escape" || event.key === "Tab") closeSheetTabMenu();
 		else if (event.key === "ArrowDown") items[(current + 1) % items.length]?.focus();

@@ -82,6 +82,13 @@ func compileFormulaFunction(name string, nodes []*formula.Node, resolveReference
 	if name == "XLOOKUP" {
 		return sheetLookupSQL(nodes, resolveReference)
 	}
+	if name == "INDEX" || name == "TEXTSPLIT" {
+		parts, err := formula.SplitPart(name, nodes)
+		if err != nil {
+			return sqlExpression{}, err
+		}
+		nodes = parts
+	}
 	arguments := make([]sqlExpression, len(nodes))
 	for index, node := range nodes {
 		compiled, err := compileFormulaNode(node, resolveReference)
@@ -244,6 +251,11 @@ func compileFormulaFunction(name string, nodes []*formula.Node, resolveReference
 		return sqlExpression{SQL: "NULLIF(POSITION(TO_VARCHAR(" + sqlArguments[0] + "), TO_VARCHAR(" + sqlArguments[1] + "), " + position + "), 0)", Args: allArgs}, nil
 	case "TEXTBEFORE", "TEXTAFTER":
 		return textSplitSQL(name, nodes, arguments)
+	case "INDEX":
+		// The n-th part of a split text, counting from 1; blank past the last.
+		return sqlExpression{SQL: "GET(SPLIT(TO_VARCHAR(" + sqlArguments[0] + "), TO_VARCHAR(" + sqlArguments[1] + ")), TRUNC(" + sqlArguments[2] + ")::INTEGER - 1)::VARCHAR", Args: allArgs}, nil
+	case "REGEXMATCH", "REGEXEXTRACT", "REGEXREPLACE":
+		return patternSQL(name, nodes, arguments[0])
 	case "MID":
 		// Counting from 1; a start before 1 or a negative count is blank, as an error would be.
 		return sqlExpression{SQL: "IFF(" + sqlArguments[1] + " >= 1 AND " + sqlArguments[2] + " >= 0, SUBSTR(TO_VARCHAR(" + sqlArguments[0] + "), TRUNC(" + sqlArguments[1] + "), TRUNC(" + sqlArguments[2] + ")), NULL)", Args: reorderedArgs(arguments, 1, 2, 0, 1, 2)}, nil
@@ -371,6 +383,42 @@ func networkDaysSQL(start, end sqlExpression) sqlExpression {
 	weekdays(start, true)
 	write(")")
 	return sqlExpression{SQL: builder.String(), Args: args}
+}
+
+// patternSQL writes the REGEX functions. The pattern and the replacement are
+// text of the formula, checked, and always bound as values. REGEXMATCH looks
+// for the pattern anywhere (REGEXP_LIKE would ask it to be the whole text),
+// and REGEXEXTRACT gives the pattern's first group when it has one.
+func patternSQL(name string, nodes []*formula.Node, text sqlExpression) (sqlExpression, error) {
+	pattern, err := formula.ReadPattern(name, nodes[1])
+	if err != nil {
+		return sqlExpression{}, err
+	}
+	args := append(append([]any{}, text.Args...), pattern.Text)
+	subject := "TO_VARCHAR(" + text.SQL + ")"
+	switch name {
+	case "REGEXMATCH":
+		return sqlExpression{SQL: "(REGEXP_INSTR(" + subject + ", ?) > 0)", Args: args}, nil
+	case "REGEXEXTRACT":
+		if pattern.Groups > 0 {
+			return sqlExpression{SQL: "REGEXP_SUBSTR(" + subject + ", ?, 1, 1, 'e', 1)", Args: args}, nil
+		}
+		return sqlExpression{SQL: "REGEXP_SUBSTR(" + subject + ", ?)", Args: args}, nil
+	}
+	parts, err := formula.ReadReplacement(nodes[2], pattern.Groups)
+	if err != nil {
+		return sqlExpression{}, err
+	}
+	// The warehouse writes a group as \1, so a backslash itself is doubled.
+	var replacement strings.Builder
+	for _, part := range parts {
+		if part.Group > 0 {
+			replacement.WriteString("\\" + strconv.Itoa(part.Group))
+			continue
+		}
+		replacement.WriteString(strings.ReplaceAll(part.Text, "\\", "\\\\"))
+	}
+	return sqlExpression{SQL: "REGEXP_REPLACE(" + subject + ", ?, ?)", Args: append(args, replacement.String())}, nil
 }
 
 // reorderedArgs joins the bound values of arguments in the order their SQL appears.

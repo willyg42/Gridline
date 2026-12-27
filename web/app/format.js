@@ -1,7 +1,11 @@
 // Display formatting for numbers and dates. Pure functions; no DOM, no state.
 
+// noNegativeZero leaves the sign off a number that rounds to nothing: a change
+// of -0.0004 reads "0.0%", never "-0.0%", as its cell in a spreadsheet does.
+export const noNegativeZero = { signDisplay: "negative" };
+
 // number formats whole numbers with thousands separators ("1,234").
-export const number = new Intl.NumberFormat("en-US");
+export const number = new Intl.NumberFormat("en-US", noNegativeZero);
 
 // cellsText counts cells as a sentence does: "1 cell", "1,250 cells".
 export const cellsText = (count) => `${number.format(count)} ${Number(count) === 1 ? "cell" : "cells"}`;
@@ -21,7 +25,7 @@ const formatters = new Map();
 export function formatNumericValue(value, kind, decimals, calculated = false) {
 	const way = `${kind}|${Number.isInteger(decimals) ? decimals : ""}|${calculated ? 1 : 0}|${typeof value === "string" ? "text" : Number.isInteger(value) ? "whole" : ""}`;
 	let formatter = formatters.get(way);
-	if (!formatter) formatters.set(way, formatter = new Intl.NumberFormat("en-US", numberOptions(value, kind, decimals, calculated)));
+	if (!formatter) formatters.set(way, formatter = new Intl.NumberFormat("en-US", { ...noNegativeZero, ...numberOptions(value, kind, decimals, calculated) }));
 	return formatter.format(value);
 }
 
@@ -58,11 +62,11 @@ export function formatSummaryNumber(value) {
 	const number = Number(value);
 	const rounded = Number.isFinite(number) ? Number(number.toPrecision(15)) : number;
 	const options = Math.abs(rounded) < 1 ? { maximumSignificantDigits: 6 } : { maximumFractionDigits: 6 };
-	return new Intl.NumberFormat("en-US", options).format(rounded);
+	return new Intl.NumberFormat("en-US", { ...noNegativeZero, ...options }).format(rounded);
 }
 
 export function compactNumber(value) {
-	return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(value);
+	return new Intl.NumberFormat("en-US", { ...noNegativeZero, notation: "compact", maximumFractionDigits: 2 }).format(value);
 }
 
 export function agoText(nowMs, thenMs) {

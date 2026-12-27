@@ -98,11 +98,14 @@ type SliceExportStream struct {
 	Highest *ExportLowest
 	// Kept are the rows a Top N or value filter keeps, or all the rows of a
 	// pivot with at most MaximumKeptRows, each with its values, for a message
-	// to list (the exceptions a filter picks out), when there are no column
-	// fields: the innermost rows, named by all their labels.
-	// KeptMore counts those past MaximumKeptRows.
-	Kept     []ExportKeptRow
-	KeptMore int
+	// to list (the exceptions a filter picks out): the innermost rows, named by
+	// all their labels. KeptMore counts those past MaximumKeptRows. With column
+	// fields, KeptColumns says which of the columns each row's values are of.
+	// KeptBy names their labels: the row fields (Region · Restaurant).
+	Kept        []ExportKeptRow
+	KeptMore    int
+	KeptBy      string
+	KeptColumns *ExportKeptColumns
 	// DataEnd is where the pivot's data ends, for a message to say how old it
 	// is; nil when it is not known.
 	DataEnd *DataEnd
@@ -124,6 +127,21 @@ type OtherCounter interface {
 
 // MaximumKeptRows is how many kept rows a message lists.
 const MaximumKeptRows = 25
+
+// MaximumKeptValues is how many values of a kept row a message lists when the
+// pivot has column fields, its total among them: as many whole columns as fit.
+const MaximumKeptValues = 9
+
+// ExportKeptColumns are the columns (weeks) of a pivot a message lists its
+// rows by: Shown of its Of columns, the latest ones when Latest and else the
+// first, then the total column when Total. Name is what they are, "weeks", and
+// Headings their names in order, the total's too.
+type ExportKeptColumns struct {
+	Shown, Of     int
+	Name          string
+	Latest, Total bool
+	Headings      []string
+}
 
 // ExportKeptRow is one row a filter keeps: its label and its values.
 type ExportKeptRow struct {
@@ -147,9 +165,15 @@ type ExportLowest struct {
 // ExportHeadline is one value's grand total: Column says how it reads, and
 // Signed that a rise reads "+", as a difference does in the pivot.
 type ExportHeadline struct {
+	// Under is the column (Week of Oct 19, 2026, or Total) of a kept row's
+	// value, when the pivot has column fields.
+	Under  string
 	Column ExportColumn
 	Value  float64
 	Signed bool
+	// Largest names the column (or row) whose share this is: a total's own
+	// share of itself is always 100%, so the message gives its largest part.
+	Largest string
 }
 
 // ExportChart is a chart a workbook draws beside its data sheet from the
@@ -189,6 +213,12 @@ type ExportChart struct {
 	// Labels says the chart on screen writes each value beside its bar or
 	// point; the file's chart and the picture in a scheduled email do too.
 	Labels bool
+	// CategoryField and GroupField are the pivot's row fields behind Category
+	// and a grouped chart's first column, by which their labels are named.
+	CategoryField, GroupField string
+	// Partial are the plotted cells of periods the data covers only in part,
+	// by row under the header and column: a trendline leaves them out.
+	Partial map[[2]int]bool
 	ChartLook
 }
 

@@ -111,6 +111,99 @@ export async function run(page, baseUrl) {
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
+
+	await step("a filter value that is refused is said, and tied to its box", async () => {
+		await fresh(page, baseUrl);
+		await page.eval("smokePick(0, 4); $('gridWrap').focus(); true");
+		await page.press("ArrowDown", { alt: true });
+		await page.until("!$('filterPanel').hidden && document.activeElement === $('filterValue')", "the filter on Net sales");
+		for (const key of "abc") await page.press(key);
+		await page.press("Enter");
+		await page.until("/is not a number/.test($('filterValueStatus').textContent)", "why it was refused");
+		const box = await page.eval("({ invalid: $('filterValue').getAttribute('aria-invalid'), described: $('filterValue').getAttribute('aria-describedby').split(' ').includes('filterValueStatus'), live: $('filterValueStatus').getAttribute('role'), focused: document.activeElement === $('filterValue') })");
+		assert(box.invalid === "true" && box.described && box.live === "status" && box.focused, `the box is invalid and described by a live message: ${JSON.stringify(box)}`);
+		await page.press("Backspace");
+		assert(await page.eval("$('filterValue').getAttribute('aria-invalid')") === "false", "typing starts afresh");
+		await page.press("Escape");
+		await page.until("$('filterPanel').hidden", "the panel to close");
+	});
+
+	await step("a calculated column being typed is kept when another panel opens, and Escape's warning is said", async () => {
+		const addColumn = "[...document.querySelectorAll('#gridHead button')].find((b) => /Add calculated column/.test(b.textContent + b.title + b.getAttribute('aria-label'))).click()";
+		await page.eval(`${addColumn}; true`);
+		await page.until("$('calculatedColumnDialog').open", "the calculated column panel");
+		await page.eval("$('calculatedColumnName').value = 'Ratio'; fire($('calculatedColumnName'), 'input'); $('calculatedColumnFormula').value = '=E1/F1'; fire($('calculatedColumnFormula'), 'input'); true");
+		await page.eval("$('filterButton').click(); true");
+		await page.until("!$('filterPanel').hidden && !$('calculatedColumnDialog').open && /is kept/.test($('toast').textContent)", "the draft to be kept, and said");
+		await page.eval(`$('closeFilterButton').click(); ${addColumn}; true`);
+		await page.until("$('calculatedColumnDialog').open && $('calculatedColumnName').value === 'Ratio' && $('calculatedColumnFormula').value === '=E1/F1'", "the draft to be back");
+		await page.eval("$('calculatedColumnName').focus(); true");
+		await page.press("Escape");
+		await page.until(`$('calculatedColumnDialog').open && /^Press Esc again to discard/.test(${said})`, "the warning to be spoken");
+		await page.press("Escape");
+		await page.until("!$('calculatedColumnDialog').open", "the second Escape to discard it");
+	});
+
+	await step("scheduled exports keep the keyboard on the schedule, never on Run now", async () => {
+		// The server's schedules are stood in for, so none is made and no file written.
+		await page.eval(`(() => {
+			const real = window.fetch;
+			const made = (id, name) => ({ id, name, every: 'week', weekday: 1, at: '07:30', request: { format: 'csv', source: 'T' }, emailTo: [], runs: [] });
+			let list = [made('a', 'Alpha'), made('b', 'Beta')];
+			const answer = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+			window.scheduleCalls = [];
+			window.restoreFetch = () => { window.fetch = real; };
+			window.fetch = async (url, options = {}) => {
+				const path = String(url);
+				if (path.includes('/api/v1/mail-server')) return answer({ configured: true, host: '127.0.0.1', from: 'reports@example.com' });
+				if (!path.includes('/api/v1/export-schedules')) return real(url, options);
+				const id = path.split('/')[4];
+				window.scheduleCalls.push((options.method || 'GET') + ' ' + path);
+				await new Promise((done) => setTimeout(done, 50));
+				if (options.method === 'PUT') { list = list.map((item) => item.id === id ? { ...item, emailTo: JSON.parse(options.body).to } : item); return answer(list.find((item) => item.id === id)); }
+				if (options.method === 'DELETE') { list = list.filter((item) => item.id !== id); return answer({}); }
+				return answer({ schedules: list, folder: 'C:/Scheduled exports' });
+			};
+			fileMenu('#scheduledExportsButton');
+			return true;
+		})()`);
+		await page.until("$('scheduledExportsDialog').open && $('scheduledExportsList').children.length === 2", "two schedules");
+		const button = (row, words) => `[...$('scheduledExportsList').children[${row}].querySelectorAll('button')].find((b) => b.textContent === '${words}')`;
+		await page.eval(`${button(0, "Email…")}.focus(); true`);
+		await page.press("Enter");
+		await page.until("document.activeElement.classList.contains('schedule-email-edit')", "the addresses to edit");
+		await page.eval(`document.activeElement.value = 'ana@example.com'; ${button(0, "Save")}.focus(); true`);
+		await page.press("Enter");
+		await page.until("/emails each file to ana@example.com/.test($('scheduledExportsStatus').textContent)", "the addresses saved");
+		await page.until("document.activeElement.getAttribute('aria-label') === 'Email…: Alpha'", "focus back on Email…");
+		await page.eval(`${button(0, "Delete")}.focus(); true`);
+		await page.press("Enter");
+		await page.press("Tab");
+		await page.press("Enter");
+		await page.until("$('scheduledExportsList').children.length === 1 && document.activeElement.getAttribute('aria-label') === 'Edit…: Beta'", "focus on the next schedule's Edit…");
+		assert(!(await page.eval("window.scheduleCalls.some((call) => /run$/.test(call))")), "nothing was run");
+		await page.eval("window.restoreFetch(); $('scheduledExportsDialog').close(); true");
+	});
+
+	await step("an out-of-date pivot keeps its contrast, says so, and F6 or Alt+F5 reaches Update", async () => {
+		await fresh(page, baseUrl);
+		await page.eval("(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); [...[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click(); $('applyPivotButton').click(); return true; })()");
+		await page.until(`/^Pivot ready: /.test(${said})`, "the pivot");
+		await page.eval("$('closePivotButton')?.click(); $('gridWrap').focus(); true");
+		// A search of the pivot's own leaves it out of date on a table this large.
+		await page.eval("$('searchInput').value = 'R1001'; fire($('searchInput'), 'input'); true");
+		await page.until("!$('pivotStaleButton').hidden && document.querySelector('.connected-table-frame').classList.contains('pivot-stale')", "the pivot to be out of date", 20000);
+		assert(await page.eval("[$('gridBody'), ...$('gridBody').querySelectorAll('td, th')].every((cell) => getComputedStyle(cell).opacity === '1')"), "its figures are not faded");
+		assert(/^Out of date/.test(await page.eval("$('pivotBanner').innerText.trim()")), "the bar says it is out of date");
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("F6", { shift: true });
+		await page.press("F6", { shift: true });
+		assert(await page.eval("document.activeElement.id") === "pivotStaleButton", "Shift+F6 twice from the grid reaches Update");
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("F5", { alt: true });
+		await page.until("$('pivotStaleButton').hidden && !document.querySelector('.connected-table-frame').classList.contains('pivot-stale')", "Alt+F5 to update it", 20000);
+		assert(await page.eval("document.activeElement.id") === "gridWrap", "the keyboard stays on the pivot");
+	});
 }
 
 runFeature(import.meta.url, { name, run });

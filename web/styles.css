@@ -558,6 +558,7 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .change-notice { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); padding: var(--space-1) var(--space-2); border-radius: 8px; background: var(--blue-soft); color: var(--text); font-size: 12px; }
 .change-notice[hidden] { display: none; }
 .change-notice > span { flex: 1; min-width: 0; }
+.schedule-notice { border: 1px solid var(--amber-81); background: var(--grey-97-5); }
 .change-notice-close { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 16px; line-height: 1; }
 .auto-refresh { height: 26px; border: 1px solid var(--line-strong); border-radius: 6px; background: transparent; color: inherit; font-size: 11px; }
 .tool-button.pinned { background: var(--blue-soft); color: var(--blue-text); }
@@ -864,7 +865,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .frozen-bar .frozen-note { color: var(--text-muted); }
 .frozen-bar button { border: 0; background: transparent; color: var(--purple-40); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .follow-bar button { border: 0; background: transparent; color: var(--purple-40); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
-.pivot-banner span { flex: 1; min-width: 0; }
+.pivot-banner > span { flex: 1; min-width: 0; }
+#pivotBannerText:not(.details-open) .pivot-banner-detail { display: none; }
 .pivot-banner button { flex: 0 0 auto; }
 #pivotPeriodOffers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); }
 #pivotPeriodOffers[hidden] { display: none; }
@@ -1194,6 +1196,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-legend span { display: inline-flex; min-width: 0; align-items: center; gap: var(--space-1); pointer-events: auto; cursor: default; }
 .chart-legend i { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 2px; }
 .chart-legend i.chart-legend-line { width: 12px; height: 2px; border-radius: 1px; }
+.chart-legend i.chart-legend-trend { width: 14px; height: 0; border-top: 2px dotted currentColor; border-radius: 0; }
 .chart-legend-more { color: var(--text-muted); font-weight: 600; pointer-events: auto; cursor: default; }
 /* max-width is legendLabelWidth in chart-view.js. */
 .chart-legend b { overflow: hidden; max-width: 240px; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
@@ -1237,7 +1240,9 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-axis-bounds { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2) var(--space-3); margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: 8px; }
 .chart-axis-bounds[hidden] { display: none; }
 .chart-series-colors { display: grid; grid-column: 1 / -1; gap: var(--space-1); }
-.chart-series-colors label { display: grid; grid-template-columns: 12px minmax(0, 1fr) 110px; align-items: center; gap: var(--space-2); }
+.chart-series-colors > div { display: grid; grid-template-columns: 12px minmax(0, 1fr) 110px; align-items: center; gap: var(--space-1) var(--space-2); color: var(--blue-41); font-size: 11px; font-weight: 700; }
+.chart-series-colors input { grid-column: 3; }
+.chart-series-colors small { grid-column: 2 / -1; color: var(--orange-47); font-size: 11px; font-weight: 400; line-height: 1.4; }
 .chart-series-colors i { width: 12px; height: 12px; border-radius: 3px; }
 .chart-series-colors span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chart-axis-bounds legend { padding: 0 var(--space-1); font-weight: 600; }
@@ -1248,10 +1253,11 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid { width: max-content; min-width: 100%; border-spacing: 0; table-layout: fixed; font-size: var(--grid-text); user-select: none; }
 /* A pivot with a few columns keeps readable widths instead of stretching across the window. */
 .summary-view .data-grid { min-width: 0; }
-/* A pivot built over rows that have since changed stays, dimmed, until the new one arrives. */
-/* The headings stay solid, with muted text: faded, the rows scrolling under them would show through and be drawn over them. */
-.pivot-stale .data-grid tbody { opacity: 0.5; }
-.pivot-stale .data-grid thead th { color: var(--text-muted); }
+/* A pivot built over rows that have since changed stays until the new one arrives: a dashed frame
+   and the bar above say it is out of date, and its figures keep their full contrast. */
+.connected-table-frame.pivot-stale { border: 2px dashed var(--warning); box-shadow: none; }
+.pivot-banner:has(#pivotStaleButton:not([hidden])) { border-inline-start: 4px solid var(--warning); background: var(--grey-97-5); color: var(--ink); }
+.pivot-banner #pivotStaleButton { padding: var(--space-1) var(--space-3); border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); }
 .summary-view .data-grid th:not(.row-number) { min-width: 150px; }
 .summary-view .data-grid th.pivot-row-label { min-width: 240px; }
 .data-grid th { position: sticky; top: 0; z-index: 3; height: var(--header-height); padding: 0 var(--space-2); background: var(--grey-98); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line-strong); color: var(--blue-47); text-align: left; font-weight: 700; white-space: nowrap; user-select: none; }
@@ -1320,6 +1326,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 /* The message, offers and all, keeps to the part of the grid in view, however
    wide the pivot is, and is narrow enough to be read whole beside its panel. */
 .data-grid .pivot-empty-why { position: sticky; left: var(--space-3); box-sizing: border-box; width: calc(var(--pivot-room, 100%) - (2 * var(--space-3))); max-width: 560px; padding: var(--space-2) 0; line-height: 1.5; }
+.pivot-period-offers[hidden] { display: none; }
+.no-rows .pivot-period-offers { justify-content: center; margin: 0; }
 .pivot-period-offers { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
 .pivot-period-offer { padding: var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 11px; font-style: normal; }
 .data-grid tr.pivot-other-row td.pivot-row-label { font-style: italic; color: var(--text-muted); }
@@ -1512,7 +1520,7 @@ td.format-color-yellow { color: var(--format-yellow); }
 .sheet-footer { flex: 0 0 42px; height: 42px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); border-top: 1px solid var(--line); background: var(--grey-98); }
 .sheet-tabs, #sheetTabs { align-self: stretch; display: flex; align-items: center; }
 /* Many tabs scroll rather than squeeze the status and the page buttons. */
-.sheet-footer > .sheet-tabs { min-width: 0; flex: 0 1 auto; }
+.sheet-footer > .sheet-tabs { min-width: 220px; flex: 0 100 auto; }
 .sheet-tabs > button { flex: none; }
 /* A tab keeps its name on one line; past the room there is, the tabs scroll. */
 #sheetTabs { min-width: 0; overflow-x: auto; scrollbar-width: thin; }
@@ -1565,7 +1573,8 @@ td.format-color-yellow { color: var(--format-yellow); }
 .delete-sheet-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-5); }
 .button.danger { border-color: var(--danger-fill); background: var(--danger-fill); color: var(--on-accent); }
 .button.danger:hover { background: var(--red-39); }
-.selection-summary { flex: 1; min-width: 180px; overflow: hidden; color: var(--blue-41); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 600; text-align: center; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* One line: the tabs give way first, and what still does not fit is cut, and read on hover. */
+.selection-summary { flex: 1 1 auto; min-width: 180px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--blue-41); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 600; text-align: center; line-height: 1.3; }
 .pagination { display: flex; flex: 0 0 auto; white-space: nowrap; align-items: center; gap: var(--space-1); padding-right: var(--space-2); color: var(--muted); font-size: 11px; }
 .zoom-control { display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-half); margin-left: auto; color: var(--muted); font-size: 11px; }
 .zoom-control button { width: 24px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--blue-41); font-size: 14px; line-height: 1; }
@@ -1594,7 +1603,7 @@ td.format-color-yellow { color: var(--format-yellow); }
   .topbar-actions { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
   .sheet-footer { flex: 0 0 auto; flex-wrap: wrap; height: auto; min-height: 42px; row-gap: 0; }
   .sheet-footer > .sheet-tabs { flex: 1 1 100%; min-width: 0; min-height: 40px; overflow-x: auto; }
-  .selection-summary { min-width: 0; }
+  .selection-summary { flex: 1; min-width: 0; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 }
 
 /* In a narrow window the table's name gets the room: the source path and the
@@ -1695,7 +1704,7 @@ td.pivot-value.variance-flag { font-weight: 700; box-shadow: inset 3px 0 0 curre
 #pivotFilterValue { grid-area: 2 / 1; }
 #pivotFilterValueTo { grid-area: 3 / 1; }
 .pivot-filter-form small { grid-area: 4 / 1 / 5 / 3; color: var(--text-muted); font-size: 11px; }
-.pivot-filter-form small.problem { color: var(--red-40); }
+.pivot-filter-form small.problem, #filterValueStatus.problem { color: var(--red-40); }
 .pivot-filter-form button { border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); font-size: 11px; font-weight: 700; padding: 0 var(--space-2); }
 .pivot-row-rules > summary { cursor: pointer; list-style: revert; }
 /* Headed as the panel's other sections are (Rows, Layout), not larger. */
@@ -2007,7 +2016,7 @@ body:has(#welcome:not([hidden])) #savedState { display: none; }
   .toolbar .views-menu, .toolbar .search-scope { position: static; }
   .toolbar .views-menu-list, .toolbar .search-scope-panel { top: 100%; right: var(--space-2); left: var(--space-2); width: auto; min-width: 0; }
   .pivot-banner, .follow-bar { flex-wrap: wrap; }
-  .pivot-banner span { flex: 1 1 100%; }
+  .pivot-banner > span { flex: 1 1 100%; }
   .formula-bar { grid-template-columns: 27px 27px 72px 32px minmax(0, 1fr) auto; }
   .formula-bar input { min-width: 0; }
 }

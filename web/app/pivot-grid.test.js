@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { markerLegend, cutShortSortNote, flatRowOrder, largeMoney, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { markerLegend, cutShortSortNote, keptAcross, flatRowOrder, largeMoney, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -73,7 +73,7 @@ test("a pivot with no result says it is building, or why it is not there, with a
 	assert.deepEqual(pivotPendingText(""), pivotPendingText("building"));
 	// A followed sheet's rows changed with automatic updates off: it waits for Update.
 	assert.equal(pivotPendingText("outdated").action, "Update");
-	assert.match(pivotPendingText("outdated").text, /rows changed on the data sheet/);
+	assert.match(pivotPendingText("outdated").text, /search or filters changed, .*Choose Update \(Alt\+F5\)/);
 	assert.deepEqual(pivotPendingText("unbuilt"), { text: "Choose fields in the Pivot panel to build the pivot table: a field to group the rows by, and a value to add up.", action: "Choose fields" }, "a sheet made for a pivot, before its first fields");
 	assert.equal(pivotPendingText("cancelled").action, "Build it");
 	const failed = pivotPendingText("Warehouse is suspended");
@@ -100,6 +100,11 @@ test("a change too small to show reads as no change, unmarked", () => {
 	assert.equal(varianceText("0.0%", { amount: 0.00001, favourable: true }).text, "0.0%", "no plus sign either");
 	assert.equal(varianceText("-2.5%", { amount: -0.025, favourable: false }).text, "-2.5% U");
 	assert.equal(varianceText("4.0%", { amount: 0.04, favourable: true }).text, "+4.0% F");
+	const letterless = { letters: false };
+	assert.equal(varianceText("4.0%", { amount: 0.04, favourable: true }, letterless).text, "+4.0%", "without letters the sign still says which way");
+	assert.equal(varianceText("(9,785.1M)", { amount: -9.8e9, favourable: false }, { ...letterless, bracketed: true }).text, "(9,785.1M)");
+	assert.equal(varianceText("92.5%", { amount: 0.925, favourable: false, ratio: true }, letterless).text, "92.5% \u25bc", "a share has no sign, so an arrow");
+	assert.equal(varianceText("92.5%", { amount: 0.925, favourable: true, ratio: true }, { ...letterless, direction: "lower" }).text, "92.5% \u25bc", "a cost under its budget is below it, and good");
 	assert.equal(varianceText("0.5%", { amount: 0.005, favourable: null }).text, "+0.5%");
 });
 
@@ -222,4 +227,11 @@ test("money in the millions drops its cents only when left on Automatic", () => 
 	assert.equal(largeMoney(sum, "number", [1250000.5]), false);
 	assert.equal(largeMoney({ ...sum, format: "currency" }, "currency", [1250000.5]), false, "a format someone chose stays");
 	assert.equal(largeMoney({ ...sum, decimals: 2 }, "currency", [1250000.5]), false, "so do decimals someone chose");
+});
+
+test("a pivot that loses the columns in view starts at its first column", () => {
+	assert.equal(keptAcross(1200, { before: 28, now: 6, room: 40 }), 0);
+	assert.equal(keptAcross(30, { before: 28, now: 6, room: 40 }), 0, "two months of thirteen: the first is not left hidden");
+	assert.equal(keptAcross(300, { before: 28, now: 26, room: 900 }), 300, "one month fewer keeps its place");
+	assert.equal(keptAcross(300, { before: 6, now: 6, room: 200 }), 300);
 });

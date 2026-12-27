@@ -34,7 +34,9 @@ function candidatesIn(root, tag) {
 // table picker is): the first control of the open dialog or panel on top.
 function firstControlShown() {
 	const open = [...document.querySelectorAll("dialog[open], [role='dialog']:not([hidden]), .source-setup:not([hidden])")].filter(visible).at(-1);
-	return open ? [...open.querySelectorAll("button, select, input, textarea, [tabindex='0']")].find(usable) || null : null;
+	// Never one that acts at once (a schedule's Run now), where a key pressed
+	// once too often would send something.
+	return open ? [...open.querySelectorAll("button, select, input, textarea, [tabindex='0']")].find((control) => usable(control) && control.dataset.does !== "Run now") || null : null;
 }
 
 function restore() {

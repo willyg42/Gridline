@@ -5,7 +5,7 @@
 import { announce } from "./announce.js";
 import { cardImage, chartImageFileName, pngBlob } from "./chart-image.js";
 import { openPivotFieldMenu } from "./pivot-field-menu.js";
-import { buildChartData, maximumAlsoMeasures, measureKeysFor, normalizeChartObject, resolveMeasures, sortRowNodes } from "./globals.js";
+import { buildChartData, chartColor, maximumAlsoMeasures, measureKeysFor, normalizeChartObject, rememberColors, resolveMeasures, sortRowNodes, connectedTableForWorksheet } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { openDocked } from "./docked-panels.js";
@@ -21,12 +21,13 @@ import { shownValueOrder } from "./pivot-grid.js";
 import { suggestedChart } from "./chart-table.js";
 import { dimensionLabel } from "./field-keys.js";
 import {
-	categoryLimitFor, chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockToggleLabel, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
+	builtPivotOf, categoryLimitFor, chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockToggleLabel, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
 } from "./chart-view.js";
-import { paletteLabels, seriesColor, seriesColorLabels } from "./chart-palettes.js";
+import { contrastHint, paletteLabels, seriesColor, seriesColorLabels } from "./chart-palettes.js";
 import { parseFilterNumber } from "./filter-model.js";
 import { otherShown, withOther } from "./pivot-other.js";
 import { pivotMatrix } from "./pivot-matrix.js";
+import { isPivotActive } from "./worksheet-state.js";
 
 // The chart being set up in the settings panel, drawn as it will look. Nothing
 // is saved until Save; closing the panel drops it.
@@ -269,6 +270,7 @@ export function renderCharts() {
 	// The card area is measured once it is visible, so the cards fit it. A
 	// collapsed dock draws nothing and redraws when it is expanded.
 	const area = { width: elements.chartCards.clientWidth, height: elements.chartCards.clientHeight };
+	if (matrix) for (const chart of allCharts) rememberSeriesColors(chart, matrix);
 	for (const chart of dock.collapsed ? [] : charts) {
 		const size = dockCardSize(chart, area);
 		const card = document.createElement("article");
@@ -369,6 +371,40 @@ export function renderCharts() {
 	elements.chartButton.title = allCharts.length && !matrix ? "Charts are shown while the pivot is open" : "";
 }
 
+// rememberSeriesColors keeps with a chart the colours its series are drawn in,
+// by name, so filtering a region out later leaves the others as they were. A
+// chart saved with colours by place has them named here, from what it draws
+// now. It is saved with the workbook's next change.
+function rememberSeriesColors(chart, matrix) {
+	const data = ["kpi", "waterfall", "scatter"].includes(chart.config?.type) ? null : drawnData(matrix, chart.config);
+	if (!data?.colors.length) return;
+	const seriesColors = rememberColors(chart.config.seriesColors, data.colors);
+	if (seriesColors === chart.config.seriesColors) return;
+	const { seriesColors: _, ...rest } = chart.config;
+	chart.config = { ...rest, ...(seriesColors?.length ? { seriesColors } : {}) };
+}
+
+// chartExistingPivot goes to the pivot already made from this worksheet, and
+// opens a new chart there once it is read, rather than starting another pivot.
+async function chartExistingPivot(sheet) {
+	const from = state.activeWorksheetId;
+	actions.switchWorksheet(sheet.id);
+	const here = () => state.activeWorksheetId === sheet.id;
+	actions.showToast(`A chart draws a pivot: this is ${sheet.name}, the one made from that worksheet`, {
+		label: "New pivot instead",
+		run: () => {
+			if (!here()) return;
+			if (elements.chartDialog.open) elements.chartDialog.close();
+			actions.switchWorksheet(from);
+			elements.pivotButton.click();
+		},
+	});
+	for (let waited = 0; here() && !state.pivotResult && state.pivotStatus !== "building" && waited < 15000; waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
+	if (!here()) return;
+	if (state.pivotResult) openChartDialog();
+	else if (state.pivotStatus === "building") state.chartAfterPivot = true;
+}
+
 function openChartDialog(chart = null) {
 	// While the pivot is being built, the chart waits for it rather than
 	// sending the user back to the pivot settings.
@@ -380,6 +416,14 @@ function openChartDialog(chart = null) {
 	if (!chart && (!state.pivotResult || !pivotActive())) {
 		// A chart summarises a pivot, which Snowflake aggregates over the whole table, so
 		// take the user there instead of stopping at a message.
+		const existing = state.page && !activeConnectedTable()?.pivotSheet ? builtPivotOf(state.worksheets, state.activeWorksheetId, (sheet) => {
+			const table = connectedTableForWorksheet(sheet);
+			return { follows: table?.followsWorksheetId, built: isPivotActive(table?.view?.pivot) };
+		}) : null;
+		if (existing) {
+			chartExistingPivot(existing);
+			return;
+		}
 		if (state.page && elements.pivotPanel.hidden) elements.pivotButton.click();
 		actions.showToast(needsPivotMessage);
 		return;
@@ -392,7 +436,8 @@ function openChartDialog(chart = null) {
 	if (chart) state.selectedChartId = chart.id;
 	elements.chartDialogTitle.textContent = chart ? "Edit chart" : "Create chart";
 	elements.chartTitle.value = chart?.title || "";
-	const suggested = suggestedChart(state.pivot, state.availableColumns);
+	const matrix = chart ? null : chartMatrix();
+	const suggested = suggestedChart(state.pivot, state.availableColumns, { rows: matrix?.rows.length, columns: matrix?.columns.length });
 	// An area chart is a line chart with the space under its lines filled.
 	elements.chartType.value = chart?.config?.type === "line" && chart.config.area ? "area" : chart?.config?.type || suggested.type;
 	elements.chartSort.value = (chart ? chart.config?.sort : suggested.sort) || "pivot";
@@ -428,7 +473,8 @@ function openChartDialog(chart = null) {
 	elements.chartTrendline.checked = chart?.config?.trendline === true;
 	elements.chartPalette.replaceChildren(...Object.entries(paletteLabels).map(([value, label]) => new Option(label, value)));
 	elements.chartPalette.value = chart?.config?.palette || "standard";
-	chosenColors = [...(chart?.config?.seriesColors || [])];
+	chosenColors = new Map((chart?.config?.seriesColors || []).filter((item) => item.color).map((item) => [item.name, item.color]));
+	elements.chartSeriesColors.replaceChildren();
 	elements.deleteChart.hidden = !chart;
 	updateChartDialogOptions();
 	showAxisFields();
@@ -527,8 +573,31 @@ const targetText = (value, index) => (percentValue(index) ? `${Number((value * 1
 const rightAxisShown = () => !elements.chartAlso.hidden && !elements.chartSecondaryAxisLabel.hidden && elements.chartSecondaryAxis.checked && checkedAlsoValues().length > 0;
 const typedRight = (input) => typedTarget(input, checkedAlsoValues()[0]);
 
-// chosenColors are the colours chosen for single series, by place.
-let chosenColors = [];
+// chosenColors are the colours chosen for single series, by the series' name:
+// a name of the list, or what is typed for a colour of its own, from "#".
+let chosenColors = new Map();
+const customColor = "custom";
+
+// seriesColorsFromForm are the colours chosen, with the palette places the
+// edited chart remembers.
+function seriesColorsFromForm(existing) {
+	const places = new Map((existing?.config?.seriesColors || []).filter((item) => typeof item === "object").map((item) => [item.name, item.place]));
+	return [...new Set([...places.keys(), ...chosenColors.keys()])].map((name) => ({ name, place: places.get(name), color: chosenColors.get(name) || "" }));
+}
+
+// describeCustomColor shows the box for a colour of one's own while it is
+// chosen, and says when the colour is hard to see where charts are drawn.
+function describeCustomColor(row, chosen) {
+	const own = chosen.startsWith("#");
+	const [box, hint] = [row.querySelector("input"), row.querySelector("small")];
+	box.hidden = !own;
+	if (own && document.activeElement !== box) box.value = chosen === "#" ? "" : chosen;
+	hint.textContent = own ? contrastHint(chartColor(chosen)) : "";
+	hint.hidden = !hint.textContent;
+}
+
+// badCustomColor is the first box whose colour is not one, or undefined.
+const badCustomColor = () => [...elements.chartSeriesColors.querySelectorAll("input")].find((box) => !box.hidden && !box.disabled && !chartColor(box.value.trim().replace(/^#?/, "#")));
 
 // renderSeriesColors lists the chart's series (or a pie's slices), each with
 // its colour to choose, as they are drawn. The list is only made again when
@@ -539,30 +608,54 @@ function renderSeriesColors(config, matrix) {
 	const items = data ? (["pie", "donut"].includes(config.type) ? data.categories : data.series).slice(0, 8) : [];
 	const byTarget = data ? targetColoured(data) : false;
 	const labels = items.map((item) => item.label);
+	const names = items.map((item, index) => data.colors[index].name);
+	const shownName = (index) => (data.valueLabel && !["pie", "donut"].includes(config.type) ? data.valueLabel : labels[index]);
 	const rows = [...elements.chartSeriesColors.children];
-	if (rows.map((row) => row.dataset.label).join("\u001f") !== labels.join("\u001f")) {
-		elements.chartSeriesColors.replaceChildren(...labels.map((text, index) => {
-			const row = document.createElement("label");
-			row.dataset.label = text;
+	if (rows.map((row) => row.dataset.label).join("\u001f") !== names.join("\u001f")) {
+		elements.chartSeriesColors.replaceChildren(...names.map((key, index) => {
+			const text = shownName(index);
+			const row = document.createElement("div");
+			row.dataset.label = key;
 			const name = document.createElement("span");
 			name.textContent = text;
 			name.title = text;
 			const choice = document.createElement("select");
-			choice.append(new Option("From palette", ""), ...Object.entries(seriesColorLabels).map(([value, label]) => new Option(label, value)));
+			choice.append(new Option("From palette", ""), ...Object.entries(seriesColorLabels).map(([value, label]) => new Option(label, value)), new Option("Custom…", customColor));
 			choice.setAttribute("aria-label", `Color of ${text}`);
+			const own = document.createElement("input");
+			own.type = "text";
+			own.maxLength = 7;
+			own.placeholder = "#1A73E8";
+			own.autocomplete = "off";
+			own.spellcheck = false;
+			own.hidden = true;
+			own.setAttribute("aria-label", `Custom color of ${text}, as a hex value`);
+			const hint = document.createElement("small");
+			hint.id = `chartColorHint${index}`;
+			hint.setAttribute("role", "status");
+			own.setAttribute("aria-describedby", hint.id);
 			choice.addEventListener("input", () => {
-				while (chosenColors.length < index) chosenColors.push("");
-				chosenColors[index] = choice.value;
+				chosenColors.set(key, choice.value === customColor ? "#" : choice.value);
+				if (choice.value !== customColor) return;
+				own.hidden = false;
+				own.value = "";
+				own.focus();
 			});
-			row.append(document.createElement("i"), name, choice);
+			own.addEventListener("input", () => {
+				own.setCustomValidity("");
+				chosenColors.set(key, own.value.trim().replace(/^#?/, "#"));
+			});
+			row.append(document.createElement("i"), name, choice, own, hint);
 			return row;
 		}));
 	}
 	for (const [index, row] of [...elements.chartSeriesColors.children].entries()) {
-		row.querySelector("select").value = config.seriesColors?.[index] || "";
+		const chosen = chosenColors.get(names[index]) || "";
+		row.querySelector("select").value = chosen.startsWith("#") ? customColor : chosen;
+		describeCustomColor(row, chosen);
 		// Bars coloured by the target are green and red instead.
 		setUnavailable(row.querySelector("select"), byTarget && !data.series[index]?.line ? "These bars are colored by the target" : "");
-		row.querySelector("i").style.background = seriesColor(config, index);
+		row.querySelector("i").style.background = seriesColor(data, index);
 	}
 }
 
@@ -608,7 +701,7 @@ function chartFromForm(existing, id) {
 			...(rightAxisShown() ? { rightMin: typedRight(elements.chartRightMin), rightMax: typedRight(elements.chartRightMax), rightTitle: elements.chartRightTitle.value } : {}),
 			trendline: !elements.chartTrendlineLabel.hidden && elements.chartTrendline.checked,
 			palette: elements.chartPalette.value,
-			seriesColors: chosenColors,
+			seriesColors: seriesColorsFromForm(existing),
 		},
 	});
 }
@@ -684,6 +777,13 @@ function saveChart(event) {
 			problem[0].focus();
 			return;
 		}
+	}
+	const color = elements.chartColors.hidden ? null : badCustomColor();
+	if (color) {
+		color.setCustomValidity("Type a color as #RRGGBB, such as #1A73E8, or choose one from the list.");
+		color.reportValidity();
+		color.focus();
+		return;
 	}
 	const sheet = activeWorksheet();
 	const existing = editedChart();
