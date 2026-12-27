@@ -654,7 +654,7 @@ export function fixedDatesNote(filters, columns, periods = false) {
 	const columnOf = (filter) => (columns || []).find((column) => column.key === filter.column);
 	const fixed = (filters || []).filter((filter) => hasFixedDates(filter, columnOf(filter)?.type));
 	if (!fixed.length) return "";
-	return `Every run covers the same dates: ${fixed.map((filter) => describeFilter(filter, columnOf(filter))).join("; ")}. For dates that move on with each run, change the filter to Last N days, weeks or months, or to one such as Last month, before you schedule it.${periods ? " For data that arrives late, take the date filter off and use Leave out partial periods with Keep only the latest 1 whole period in the Pivot panel's Layout: it follows where the data ends." : ""}`;
+	return `Every run covers the same dates: ${fixed.map((filter) => describeFilter(filter, columnOf(filter))).join("; ")}. For dates that move on with each run, change the filter to Last N days, weeks or months, or to one such as Last calendar month, before you schedule it.${periods ? " For data that arrives late, take the date filter off and use Leave out partial periods with Keep only the latest 1 whole period in the Pivot panel's Layout: it follows where the data ends." : ""}`;
 }
 
 // typedNote says that a scheduled run, which reads Snowflake, leaves out the

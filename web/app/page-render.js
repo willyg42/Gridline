@@ -29,6 +29,7 @@ import { renderPivotSelection } from "./pivot-selection.js";
 import { renderUniqueRowsButton } from "./unique-rows.js";
 import { pivotTimeText } from "./pivot-timing.js";
 import { setLiveText } from "./live-text.js";
+import { updateFollowBar } from "./follow-bar.js";
 import { windowedPivot } from "./pivot-window.js";
 
 function disableFormattingForSummary() {
@@ -121,6 +122,7 @@ export function render() {
 	const { rows } = state.page;
 	state.formulaValueCache.clear();
 	renderConnectedTableHeader();
+	updateFollowBar();
 	renderBlankSheetControls();
 	renderViewsMenu();
 	nameGrid(elements.connectedTableName?.value);

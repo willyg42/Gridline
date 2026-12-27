@@ -1,11 +1,11 @@
 // Changing cells: committing the formula bar, clearing a range, the shared edit
 // path that records history, undo and redo, and focusing the formula bar.
-import { applyFormatChanges, applyOverlayChanges, closedFormula, columnIndexToLetters, evaluateFormulaExpression, formulaDiagnostic, tokenizeFormula, translateFormula } from "./globals.js";
+import { applyFormatChanges, applyOverlayChanges, closedFormula, columnIndexToLetters, connectedTableForWorksheet, evaluateFormulaExpression, formulaDiagnostic, tokenizeFormula, translateFormula } from "./globals.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { cellsText, number } from "./format.js";
-import { effectiveChanges, pushAction, sameOverlay } from "./edit-history.js";
+import { effectiveChanges, lastStepOf, pushAction, sameOverlay } from "./edit-history.js";
 import { valueOverlayFromText } from "./cell-input.js";
 import { calculatedFormulaForCell, createFormulaRecord, formulaCellKey, getCellValue, noteLocation, overlayForCell, traceLocator } from "./cell-values.js";
 import { applyQueryDefinition, restoreFollowing } from "./query-history.js";
@@ -390,10 +390,27 @@ const saidWithRows = (action) => ["query", "calculated"].includes(action.domain)
 // Steps that change cells: what is in them, their formats or their notes.
 const cellDomains = new Set(["content", "format", "note"]);
 
+// nothingToUndo says so, and where the last step was when another worksheet
+// has one: each keeps its own steps, and the message's button takes that one back.
+function nothingToUndo() {
+	const others = (state.worksheets || []).filter((sheet) => sheet.id !== state.activeWorksheetId);
+	const last = lastStepOf(others.map((sheet) => [sheet, connectedTableForWorksheet(sheet)?.runtime?.editUndo]));
+	if (!last) {
+		actions.showToast("Nothing to undo");
+		return;
+	}
+	const { sheet, action } = last;
+	actions.showToast(`Nothing to undo on this sheet. The last change was on ${sheet.name}: ${action.label}`, { label: "Undo it", run: () => {
+		if (!state.worksheets.includes(sheet)) return;
+		actions.switchWorksheet(sheet.id);
+		undoAction(action);
+	} });
+}
+
 export function undoEdit() {
 	const action = state.editUndo.at(-1);
 	if (!action) {
-		actions.showToast("Nothing to undo");
+		nothingToUndo();
 		return;
 	}
 	if (refusesAction(action)) return;

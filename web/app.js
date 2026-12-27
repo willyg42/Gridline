@@ -41,7 +41,7 @@ import { closeFilterPanel, registerFilterEvents } from "./app/filters-panel.js";
 import { bindUniqueRows } from "./app/unique-rows.js";
 import { registerColumnStatsEvents } from "./app/column-stats.js";
 import { registerConditionalFormatEvents, restoreConditionalRules } from "./app/conditional-format.js";
-import { loadPivot, refreshPivotPanel, registerPivotEvents, restorePivot, restorePivotView } from "./app/pivot-panel.js";
+import { buildOverFilters, loadPivot, refreshPivotPanel, registerPivotEvents, restorePivot, restorePivotView } from "./app/pivot-panel.js";
 import { restorePivotStyle } from "./app/pivot-value-format.js";
 import { registerChartEvents, restoreChartStep } from "./app/charts.js";
 import { registerSavedViews } from "./app/saved-views.js";
@@ -86,6 +86,7 @@ registerActions({
 	goToReference,
 	restorePivot,
 	restorePivotView,
+	buildOverFilters,
 	restorePivotStyle,
 	restoreConditionalRules,
 	restoreChartStep,

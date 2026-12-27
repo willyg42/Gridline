@@ -20,6 +20,7 @@ import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
 import { fitScale, orientationFor, pageFitScale, pageRule, printScopeNote, printSubtitle, savedPrint, validPrint } from "./print-model.js";
 import { showToast } from "./toast.js";
+import { isFigure } from "./number-fit.js";
 import { pivotHeadingsForPrint, pivotRowsForPrint } from "./pivot-window.js";
 
 const rowNumberWidth = 48;
@@ -142,6 +143,7 @@ function detailTable(settings, useSelection) {
 	head.append(headRow);
 	const body = document.createElement("tbody");
 	const paint = conditionalPainter();
+	const figures = [];
 	for (const rowIndex of rowIndexes) {
 		const row = document.createElement("tr");
 		if (settings.rowNumbers) row.append(Object.assign(document.createElement("td"), { className: "print-row-number", textContent: number.format(state.pageRowNumbers[rowIndex] ?? rowIndex + 1) }));
@@ -159,13 +161,14 @@ function detailTable(settings, useSelection) {
 			}
 			paint?.(cell, column, value);
 			row.append(cell);
+			if (isFigure(value, cell.textContent, column.type, formatForCell(rowIndex, index))) figures.push(cell);
 		}
 		body.append(row);
 	}
 	table.append(colgroup, head, body);
 	const first = scope ? state.pageRowNumbers[scope.startRow] : loadedRange().first;
 	const last = scope ? state.pageRowNumbers[scope.endRow] : loadedRange().last;
-	return { table, first, last };
+	return { table, first, last, figures };
 }
 
 // pivotTable copies the drawn pivot, which is already bounded by its cell
@@ -263,6 +266,10 @@ export function buildPrintView(settings, useSelection = false) {
 	const width = Math.ceil(built.table.getBoundingClientRect().width);
 	const widest = charts ? Math.max(...[...charts.children].map((card) => Math.ceil(card.getBoundingClientRect().width))) : 0;
 	const height = Math.ceil(view.getBoundingClientRect().height);
+	// A number its column has no room for prints as #####, as it shows; all are
+	// measured before any is changed, so the copy is laid out once.
+	const cut = (built.figures || []).filter((cell) => cell.scrollWidth > cell.clientWidth);
+	for (const cell of cut) cell.textContent = "#####";
 	view.classList.remove("print-measuring");
 	if (settings.fit === "page") {
 		// One page: everything shrinks together, as far across and down as it must.

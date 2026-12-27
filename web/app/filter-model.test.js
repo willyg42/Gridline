@@ -220,10 +220,10 @@ test("a relative date chip says which dates it covers today", () => {
 	assert.deepEqual(iso(relativeDateSpan("year_to_date", today)), ["2026-01-01", "2026-12-23"]);
 	assert.equal(relativeDateSpan("equals", today), null);
 	const column = { label: "Business date", type: "date" };
-	assert.equal(describeFilter({ column: "d", operator: "last_quarter" }, column, today), "Business date Last quarter (Jul 1 – Sep 30, 2026)");
+	assert.equal(describeFilter({ column: "d", operator: "last_quarter" }, column, today), "Business date Last calendar quarter (Jul 1 – Sep 30, 2026)");
 	assert.equal(describeFilter({ column: "d", operator: "yesterday" }, column, today), "Business date Yesterday (Dec 22, 2026)");
-	assert.equal(describeFilter({ column: "d", operator: "last_month" }, column, new Date(2026, 0, 15)), "Business date Last month (Dec 1 – Dec 31, 2025)");
-	assert.equal(describeFilter({ column: "d", operator: "last_year" }, column, today), "Business date Last year (Jan 1 – Dec 31, 2025)");
+	assert.equal(describeFilter({ column: "d", operator: "last_month" }, column, new Date(2026, 0, 15)), "Business date Last calendar month (Dec 1 – Dec 31, 2025)");
+	assert.equal(describeFilter({ column: "d", operator: "last_year" }, column, today), "Business date Last calendar year (Jan 1 – Dec 31, 2025)");
 });
 
 test("a comparison's bound is typed, without a list of the column's values", async () => {

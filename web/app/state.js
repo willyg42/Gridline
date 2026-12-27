@@ -114,8 +114,6 @@ export const state = {
 	pivotResult: null,
 	// The pivot still on screen while the one replacing it is built (pivot-steps.js).
 	pivotHeld: null,
-	// Where a pivot sheet being shown again was scrolled, until it is drawn.
-	pivotReturn: null,
 	pivotController: null,
 	// While a pivot has no result: "building", "cancelled", or why it failed.
 	pivotStatus: "",

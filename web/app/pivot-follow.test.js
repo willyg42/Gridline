@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { changedOwnScope, followNote, followedScope, pausedOrigin, relinkText, scopeDiffers } from "./pivot-follow.js";
+import { changedOwnScope, followedScope, otherFilters, pausedOrigin, relinkText, scopeDiffers, useFiltersText } from "./pivot-follow.js";
+import { uniqueRowsColumn } from "./unique-rows-model.js";
 
 const west = [{ column: "region", operator: "equals", value: "West" }];
 const sheets = [{ id: "data", t: { source: "DB.S.T", view: { search: "x", searchColumns: ["a"], filters: west } } }];
@@ -34,7 +35,6 @@ test("only a change of filters counts as the pivot taking its own", () => {
 	assert.equal(changedOwnScope(base, { ...base, search: "w" }), false);
 	assert.equal(changedOwnScope(base, { ...base, filters: west }), true);
 	assert.equal(changedOwnScope(base, { ...base, searchColumns: ["a"] }), false);
-	assert.equal(followNote("Worksheet 1"), "Filters follow Worksheet 1");
 });
 
 test("a paused pivot follows nothing but remembers what it followed", () => {
@@ -46,4 +46,22 @@ test("a paused pivot follows nothing but remembers what it followed", () => {
 	assert.equal(pausedOrigin({ ...paused, source: "DB.S.OTHER" }, sheets, tableOf), null, "a worksheet on another table cannot either");
 	assert.equal(pausedOrigin(null, sheets, tableOf), null);
 	assert.equal(relinkText("Worksheet 1"), "Follow Worksheet 1 again");
+});
+
+// firstrun (round 33): a filter on the data sheet took a month out of a finished pivot.
+test("a built pivot is offered its data worksheet's filters only while they are not its own", () => {
+	const table = { followsWorksheetId: "data", source: "DB.S.T" };
+	const other = otherFilters(table, { filters: [] }, sheets, tableOf);
+	assert.deepEqual([other.sheet.id, other.filters], ["data", west]);
+	assert.equal(otherFilters({ ...table, followPaused: true }, { filters: [] }, sheets, tableOf)?.sheet.id, "data", "filters of its own make no difference");
+	assert.equal(otherFilters(table, { filters: structuredClone(west) }, sheets, tableOf), null);
+	assert.equal(otherFilters({ ...table, source: "DB.S.OTHER" }, { filters: [] }, sheets, tableOf), null);
+	assert.equal(otherFilters({ source: "DB.S.T" }, { filters: [] }, sheets, tableOf), null, "a worksheet made from no other");
+	assert.equal(useFiltersText("Worksheet 1"), "Use Worksheet 1's filters");
+});
+
+test("a filter on the count of unique rows stays with its worksheet", () => {
+	const unique = [{ id: "data", t: { source: "DB.S.T", view: { unique: true, filters: [{ column: uniqueRowsColumn, operator: "greater_than", value: "1" }, ...west] } } }];
+	assert.deepEqual(followedScope({ followsWorksheetId: "data", source: "DB.S.T" }, unique, tableOf).filters, west);
+	assert.equal(otherFilters({ followsWorksheetId: "data", source: "DB.S.T" }, { filters: west }, unique, tableOf), null);
 });
