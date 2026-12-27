@@ -463,7 +463,8 @@ func containsString(values []string, candidate string) bool {
 var textDateFormats = map[string]string{
 	"yyyy-mm-dd": "YYYY-MM-DD", "dd/mm/yyyy": "DD/MM/YYYY", "mm/dd/yyyy": "MM/DD/YYYY", "dd-mmm-yyyy": "DD-MON-YYYY",
 	"mmm yyyy": "MON YYYY", "mmmm yyyy": "MMMM YYYY", "yyyy-mm": "YYYY-MM", "yyyy": "YYYY", "mmm": "MON", "mmmm": "MMMM",
-	// The day (05), its weekday (Mon) and a two-digit year (26).
+	// The day (05), its weekday (Mon) and a two-digit year (26); the full
+	// weekday (dddd) is written in textFormatSQL.
 	"dd": "DD", "ddd": "DY", "yy": "YY",
 }
 
@@ -496,6 +497,15 @@ func numberModel(forced int, grouped bool) string {
 // guessed at.
 func textFormatSQL(value, format string) (string, error) {
 	lowered := strings.ToLower(strings.TrimSpace(format))
+	if lowered == "dddd" {
+		// The warehouse's formats only name the weekday short (Mon), so the
+		// full name (Monday) comes from that short name.
+		sql := "DECODE(DAYNAME(TRY_TO_DATE(TO_VARCHAR(" + value + ")))"
+		for _, day := range []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"} {
+			sql += ", '" + day[:3] + "', '" + day + "'"
+		}
+		return sql + ")", nil
+	}
 	if layout, ok := textDateFormats[lowered]; ok {
 		return "TO_VARCHAR(TRY_TO_DATE(TO_VARCHAR(" + value + ")), '" + layout + "')", nil
 	}
@@ -510,7 +520,7 @@ func textFormatSQL(value, format string) (string, error) {
 		}
 		return "TO_VARCHAR(" + number + ", 'FM" + digits + "')", nil
 	}
-	return "", fmt.Errorf("TEXT does not support the format %q; use 0, 00, 0.00, #,##0, #,##0.00 (any of them with %% at the end) or one of the dates yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy, dd-mmm-yyyy, mmm yyyy, mmmm yyyy, yyyy-mm, yyyy, yy, mmm, mmmm, dd, ddd", format)
+	return "", fmt.Errorf("TEXT does not support the format %q; use 0, 00, 0.00, #,##0, #,##0.00 (any of them with %% at the end) or one of the dates yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy, dd-mmm-yyyy, mmm yyyy, mmmm yyyy, yyyy-mm, yyyy, yy, mmm, mmmm, dd, ddd, dddd", format)
 }
 
 // blankEmptyResults turns an "" result into a blank (NULL) when another result

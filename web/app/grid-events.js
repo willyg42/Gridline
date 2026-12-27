@@ -500,15 +500,18 @@ export function onGridCopy(event) {
 	showToast(`${cellsText(writeSelectionToClipboard(event))} copied`);
 }
 
-// onGridCopyWithHeaders copies the selection led by its columns' names, as
-// plain text only: pasted back here, the names are values like any other.
+// onGridCopyWithHeaders copies the selection led by its columns' names:
+// pasted back here, the names are the first row, as values like any other,
+// and the cells under them keep their formats.
 export function onGridCopyWithHeaders(event) {
 	if (!clipboardEventUsable(event)) return;
 	event.preventDefault();
 	if (refuseSeparateCells("Copy")) return;
 	const { text, cells } = selectionTSVWithHeaders();
 	event.clipboardData.setData("text/plain", text);
-	rememberCopy(text, "");
+	const payload = JSON.stringify(selectionClipboardPayload({ withHeaders: true }));
+	event.clipboardData.setData(gridRangeClipboardType, payload);
+	rememberCopy(text, payload);
 	showToast(`${cellsText(cells)} copied with headers`);
 }
 
