@@ -16,3 +16,4 @@
 - Leave out partial periods in the bar above a pivot ticks the box in the open Pivot panel at once.
 - A schedule whose name was suggested ("… - Monthly") follows its frequency when that is edited; a name you gave stays.
 - The bar above a pivot that leaves periods out says its totals cover those periods, not the whole table.
+- The box for a custom number format stays open while you type in it, also when the grid scrolls or loads.

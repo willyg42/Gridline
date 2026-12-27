@@ -435,9 +435,10 @@ export function registerToolbarEvents() {
 		} else if (event.key === "Escape") {
 			event.preventDefault();
 			elements.formatCode.blur();
-			actions.renderFormattingToolbar();
 		}
 	});
+	// Left, the box goes back to the format in use, or away.
+	elements.formatCode.addEventListener("blur", () => actions.renderFormattingToolbar());
 	elements.decreaseDecimals.addEventListener("click", () => adjustSelectionDecimals(-1));
 	elements.increaseDecimals.addEventListener("click", () => adjustSelectionDecimals(1));
 	for (const button of elements.alignmentButtons) {
