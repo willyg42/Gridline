@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildRuleContext, cellStyle, conditionInputs, describeRule, formulaTruth, maximumRules, normalizeRule, normalizeRules, rankRequests, ruleSwatch, scaleColor, withWholeTableRanks } from "./conditional-format-model.js";
+import { buildRuleContext, cellStyle, conditionInputs, describeRule, fileRules, fileRulesNote, formulaTruth, maximumRules, normalizeRule, normalizeRules, rankRequests, ruleSwatch, scaleColor, withWholeTableRanks } from "./conditional-format-model.js";
 
 const sales = { key: "net_sales", type: "currency" };
 const region = { key: "region", type: "text" };
@@ -206,4 +206,23 @@ test("a highlighted cell's style names the rule it matched", () => {
 	assert.equal(style.rule.id, "big");
 	assert.equal(describeRule(style.rule, "Net sales"), "Net sales greater than 1000");
 	assert.equal(cellStyle(rules, noContext, sales, 10), null);
+});
+
+test("a file is sent the rules on its columns, and only names the others", () => {
+	const rules = [
+		{ id: "1", column: "sales", condition: "less_than", value: "5000", style: "light-red" },
+		{ id: "2", column: "pay", condition: "greater_than", value: "90000", style: "green" },
+		{ id: "3", column: "sales", condition: "formula", formula: "=[pay] > 90000", style: "green", wholeRow: true },
+	];
+	assert.deepEqual(fileRules(rules, { columns: ["region", "sales"] }), [
+		{ column: "sales", condition: "less_than", value: "5000", style: "light-red" },
+		{ column: "pay", condition: "greater_than" },
+		{ column: "sales", condition: "formula" },
+	], "never a formula, nor what a column left out is compared with");
+	const pivot = [{ id: "4", column: "pivot:a", condition: "data_bar", bar: "blue" }, { id: "5", column: "pivot:b", condition: "top", count: 3, style: "green" }];
+	assert.deepEqual(fileRules(pivot, { measureOf: (key) => (key === "pivot:a" ? 0 : -1), labelOf: (key) => (key === "pivot:a" ? "Sales" : "Moving average") }), [{ measure: 0, column: "Sales", condition: "data_bar", bar: "blue" }, { column: "Moving average", condition: "top" }]);
+	assert.equal(fileRulesNote([], "xlsx"), "");
+	assert.match(fileRulesNote(rules, "csv"), /only in an Excel file/);
+	assert.match(fileRulesNote(rules, "xlsx"), /as rules of the sheet\. The formula rule is left out/);
+	assert.match(fileRulesNote([rules[2]], "xlsx"), /does not carry/);
 });

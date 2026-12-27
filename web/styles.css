@@ -1800,6 +1800,9 @@ body.blank-sheet .views-menu { display: none; }
 .schedule-form p.schedule-what[hidden], .schedule-form label[hidden] { display: none; }
 /* Fixed dates in a schedule: easy to miss among the notes, so marked as a warning (text stays body colour for contrast). */
 .schedule-form p.schedule-warning { padding: var(--space-2) var(--space-3); border-inline-start: 4px solid var(--warning); border-radius: 0 6px 6px 0; background: var(--grey-97-5); color: var(--ink); }
+/* Which restricted columns a file leaves out, or tells of: a line for each. */
+.schedule-form p.schedule-restricted { color: var(--ink); font-weight: 600; }
+.schedule-restricted .schedule-fact { display: block; }
 .schedule-form .schedule-what.schedule-problem { color: var(--red-40); font-weight: 600; }
 .schedule-form input[aria-invalid="true"], .schedule-email-edit[aria-invalid="true"] { border-color: var(--red-40); }
 .server-workbook-list .schedule-email-edit { width: 100%; height: 28px; margin-top: var(--space-1); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; }

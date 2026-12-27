@@ -157,7 +157,12 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 // query, and the warehouse with an estimate of the credits since `started`.
 func finishRecord(lines [][2]string, stream model.ExportStream, rows int64, compute *model.ExportCompute, started time.Time) [][2]string {
 	out := append([][2]string{}, lines...)
-	out = append(out, [2]string{"Rows written", fmt.Sprintf("%d", rows)})
+	written := fmt.Sprintf("%d", rows)
+	if laid, ok := stream.(*model.SliceExportStream); ok && laid.DataRows > 0 && rows > laid.DataRows {
+		// A pivot's total lines are counted apart, as the app and the email do.
+		written = rowsText(laid.DataRows, rows-laid.DataRows, laid.OtherLine)
+	}
+	out = append(out, [2]string{"Rows written", written})
 	if stream != nil {
 		complete := "yes"
 		if stream.Truncated() {
@@ -548,6 +553,20 @@ func operatorWords(operator string) string {
 		return name
 	}
 	return strings.ReplaceAll(operator, "_", " ")
+}
+
+// filterColumns names the columns an export is filtered by, a pivot's own
+// filters too, as the grid does.
+func filterColumns(ticket model.ExportTicket) []string {
+	filters := ticket.Spec.Filters
+	if ticket.Pivot != nil {
+		filters = append(append([]model.Filter{}, ticket.Pivot.Filters...), ticket.Pivot.PivotFilters...)
+	}
+	keys := make([]string, 0, len(filters))
+	for _, filter := range filters {
+		keys = append(keys, filter.Column)
+	}
+	return appendNew(nil, fieldNames(ticket.Labels, keys))
 }
 
 func searchAndFilterLines(labels map[string]string, search string, filters []model.Filter) [][2]string {

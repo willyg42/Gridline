@@ -62,6 +62,35 @@ type mailChartSeries struct {
 	column model.ExportColumn
 }
 
+// partialAt says whether the value at a category is of a partial period.
+func (series mailChartSeries) partialAt(at int) bool {
+	return at < len(series.partial) && series.partial[at]
+}
+
+// paler is a bar's colour for a partial period, as on screen: two fifths of
+// it over the background.
+func paler(colour color.RGBA) color.RGBA {
+	mix := func(over, under uint8) uint8 { return uint8(math.Round(0.4*float64(over) + 0.6*float64(under))) }
+	return color.RGBA{mix(colour.R, chartBackground.R), mix(colour.G, chartBackground.G), mix(colour.B, chartBackground.B), 0xff}
+}
+
+// drawBar draws a bar; one of a partial period is paler, in a dashed outline.
+func drawBar(canvas *chartCanvas, box chartBox, colour color.RGBA, partial bool) {
+	if !partial {
+		canvas.fill(box.x0, box.y0, box.x1, box.y1, colour)
+		return
+	}
+	canvas.fill(box.x0, box.y0, box.x1, box.y1, paler(colour))
+	if box.x1-box.x0 < 4 || box.y1-box.y0 < 4 {
+		return
+	}
+	corners := []penPoint{{box.x0 + 0.5, box.y0 + 0.5}, {box.x1 - 0.5, box.y0 + 0.5}, {box.x1 - 0.5, box.y1 - 0.5}, {box.x0 + 0.5, box.y1 - 0.5}}
+	for at, corner := range corners {
+		next := corners[(at+1)%len(corners)]
+		canvas.line(corner.x, corner.y, next.x, next.y, 1, colour, 3)
+	}
+}
+
 // whole is the series' values with those of partial periods left out (NaN).
 func (series mailChartSeries) whole() []float64 {
 	if !slices.Contains(series.partial, true) {
@@ -99,6 +128,8 @@ type mailChartPlan struct {
 	look          model.ChartLook
 	// colours are the series' colours by their places on screen.
 	colours []color.RGBA
+	// note is the line under the chart, naming its partial periods.
+	note string
 }
 
 // mailChartOf plans the chart a laid-out pivot draws in its Excel file, or
@@ -145,7 +176,7 @@ func chartPlanOf(sink *xlsxSink) *mailChartPlan {
 	if rows.broken || len(rows.labels) == 0 {
 		return nil
 	}
-	plan := &mailChartPlan{title: chart.Title, kind: kind, xTitle: chart.XTitle, yTitle: chart.YTitle, labels: chart.Labels, look: chart.ChartLook}
+	plan := &mailChartPlan{title: chart.Title, kind: kind, xTitle: chart.XTitle, yTitle: chart.YTitle, labels: chart.Labels, look: chart.ChartLook, note: chart.PartialNote}
 	category := header[chart.Category]
 	// The names the colours go by, at the series' places on screen.
 	var colourNames []string
@@ -392,6 +423,18 @@ func drawChart(canvas *chartCanvas, plan *mailChartPlan) {
 		top += chartLine + 8
 	}
 	bottom := height - chartMargin
+	if plan.note != "" {
+		// The foot of the chart says what is dashed or paler, over two lines at most.
+		lines, whole := wrapText(model.PlainName(plan.note), width-2*chartMargin, chartText, 2)
+		if !whole {
+			lines = []string{fitText(model.PlainName(plan.note), width-2*chartMargin, chartText)}
+		}
+		bottom -= float64(len(lines)) * (chartLine - 1)
+		for at, text := range lines {
+			canvas.text(chartMargin, bottom+float64(at)*(chartLine-1)+4, text, muted)
+		}
+		bottom -= 8
+	}
 	if plan.legend() {
 		bottom -= drawLegend(canvas, plan.legendSeries(), bottom)
 	}
@@ -992,7 +1035,7 @@ func drawStandingBars(canvas *chartCanvas, plan *mailChartPlan, axisOf func(mail
 			if value != 0 && box.y1-box.y0 < 1 {
 				box.y0 = box.y1 - 1
 			}
-			canvas.fill(box.x0, box.y0, box.x1, box.y1, series.colour)
+			drawBar(canvas, box, series.colour, series.partialAt(at))
 			if !plan.labels || texts[index][at] == "" {
 				continue
 			}
@@ -1003,6 +1046,9 @@ func drawStandingBars(canvas *chartCanvas, plan *mailChartPlan, axisOf func(mail
 			if stacked {
 				if box.y1-box.y0 >= chartLabelText+6 && slot >= textWidth(label.text, chartLabelText)+4 {
 					label.y, label.on = (box.y0+box.y1-chartLabelText)/2, series.colour
+					if series.partialAt(at) {
+						label.on = paler(series.colour)
+					}
 					labels.placed = append(labels.placed, label)
 				}
 				continue
@@ -1014,10 +1060,14 @@ func drawStandingBars(canvas *chartCanvas, plan *mailChartPlan, axisOf func(mail
 }
 
 // drawSeriesLine draws a series as a line through its points, broken where it
-// has no value, and places its labels.
+// has no value, and places its labels. The steps to and from a partial period
+// are dashed and its point is hollow, as on screen.
 func drawSeriesLine(canvas *chartCanvas, plan *mailChartPlan, series mailChartSeries, axis valueScale, labels *chartLabels, x0, slot, y0, y1 float64) {
 	var runs [][]penPoint
-	var run []penPoint
+	var run, hollow []penPoint
+	place := func(at int) penPoint {
+		return penPoint{x0 + (float64(at)+0.5)*slot, axis.at(series.values[at], y1, y0)}
+	}
 	texts := valueLabels(series)
 	roomy := plan.labels && slot >= widestText(texts, chartLabelText)+4
 	for at, value := range series.values {
@@ -1028,7 +1078,22 @@ func drawSeriesLine(canvas *chartCanvas, plan *mailChartPlan, series mailChartSe
 			run = nil
 			continue
 		}
-		run = append(run, penPoint{x0 + (float64(at)+0.5)*slot, axis.at(value, y1, y0)})
+		if series.partialAt(at) {
+			hollow = append(hollow, place(at))
+		}
+		if before := at - 1; before >= 0 && !math.IsNaN(series.values[before]) && (series.partialAt(at) || series.partialAt(before)) {
+			from, to := place(before), place(at)
+			canvas.line(from.x, from.y, to.x, to.y, 2.4, series.colour, 6)
+			if len(run) > 0 {
+				runs = append(runs, run)
+			}
+			run = nil
+		}
+		if series.partialAt(at) {
+			run = nil
+			continue
+		}
+		run = append(run, place(at))
 	}
 	if len(run) > 0 {
 		runs = append(runs, run)
@@ -1042,6 +1107,10 @@ func drawSeriesLine(canvas *chartCanvas, plan *mailChartPlan, series mailChartSe
 		for _, point := range run {
 			canvas.stroke([][]penPoint{{point, point}}, 7, series.colour)
 		}
+	}
+	for _, point := range hollow {
+		canvas.stroke([][]penPoint{{point, point}}, 8, series.colour)
+		canvas.stroke([][]penPoint{{point, point}}, 4.5, chartBackground)
 	}
 	if !roomy {
 		return
@@ -1148,7 +1217,7 @@ func drawLyingBars(canvas *chartCanvas, plan *mailChartPlan, top, bottom float64
 			}
 			x := axis.at(value, x0, x1)
 			y := y0 + float64(at)*slot + (slot-group)/2 + float64(index)*each
-			canvas.fill(min(x, zero), y, max(x, zero, min(x, zero)+0.5), y+max(each-gap, 0.5), series.colour)
+			drawBar(canvas, chartBox{min(x, zero), y, max(x, zero, min(x, zero)+0.5), y + max(each-gap, 0.5)}, series.colour, series.partialAt(at))
 			if labelled {
 				place := x + 5
 				if value < 0 {

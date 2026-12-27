@@ -1569,7 +1569,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   scheduled file follows new data). With it off, the partial periods kept are
   marked as the pivot marks them: an Excel file shows "Oct 2025 (partial)"
   (the labels stay dates), "Q4 2025 (partial)" and "Oct 2026 (partial)" in
-  a heading, and its Provenance sheet says which periods are partial. A value
+  a heading, and its Provenance sheet says which periods are partial. A month
+  covered only in part in a pivot of months of the year by years (October of
+  2025) has no heading of its own: its cells are in italics, and Provenance gives
+  the days covered. Its chart draws partial periods dashed or paler, with a note
+  under it. A value
   shown against another (attainment, a variance to target) is followed in an
   Excel file by its F/U column, marked as the pivot marks it: by the value's
   direction and on-plan band, with no mark on target, in a partial period or
@@ -1605,13 +1609,24 @@ desktop app, after **File › Save**, it autosaves to that file.
   Provenance sheet lists the filters, the value columns and the whole periods
   kept.
 - **Number formats and dates in Excel.** An Excel file shows numbers as the
-  grid does: money as dollars and cents (cents too where a pivot on screen
-  leaves them off very large amounts), percentages as percentages (to one
+  grid does: money as dollars and cents (without cents in a pivot whose
+  amounts are all a million or more, as on screen), percentages as percentages (to one
   decimal), and a pivot's values in the format chosen for them (Currency,
   Percentage, Number, Accounting, Thousands, Millions, with their decimals); a
   % of another value, such as attainment, is a percentage. Dates are real dates
   (a date and time where there is one), so they sort, group and filter as dates
   in a spreadsheet. The numbers stay exact: only how they are shown changes.
+  The headings stay in view when you scroll, and a pivot's row labels too.
+- **Conditional formatting in Excel.** An Excel file has the sheet's
+  conditional formatting as rules of its own, so the colors follow edits made
+  there: comparisons, text contains, blank or not, top and bottom N, color
+  scales, data bars and icon sets. In a pivot they color the cells they do on
+  screen, not the totals. Top N, scales, bars and icons rank the cells in the
+  file. Rules that a file cannot carry (a formula, or a rule on a column that is
+  hidden, restricted or written as plain values) are left out and named under
+  *Conditional formatting left out* on the Provenance sheet, without what a
+  hidden or restricted column is compared with. Other file types hold values
+  only; their record says so.
 - **Large exports** (only where the administrator turned them on). When more rows
   match than a direct download holds, **Export all rows** asks what to do:
   download the first rows now, or **Prepare in Snowflake**. Snowflake then writes
@@ -1688,8 +1703,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   R1186*), under *The 2 rows the pivot shows*. A pivot with weeks, months or
   any other field across the top lists its rows too, with the latest columns
   that fit and the total: *The 6 rows the pivot shows, for the latest 2 of 4
-  weeks and the total*, and a line says that the other weeks are in the file. When the file leaves out
-  restricted columns, the message says which: *Left out: Pay, Bonus
+  weeks and the total*, and a line says that the other weeks are in the file. A pivot with an **Other**
+  line lists it last. The table has the sheet's conditional formatting (data
+  bars are in the file only), and a month covered only in part has a star, with
+  the days it covers under the table. When the file leaves out
+  restricted columns, the message says which on a line of its own: *Left out: Pay, Bonus
   (restricted).* Tick **Don't send an email when the export has no rows, unless its dates have no data at all** (or
   set it under **Email…**) and a run with no data rows, only its
   totals, is not sent: the run log says *Not emailed: no rows this time, as
@@ -1731,7 +1749,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   scheduled; runs still send it as it was then.* **Use this pivot** (or
   **Use this view**) sends it as it is now from the next run, keeping the
   name, times and recipients. For a view it names what differs (*now shows
-  Net sales*, *no longer shows Status*, *sort*, *filters*, *search*). A pack's
+  Net sales*, *no longer shows Status*, *sort*, *filters*, *search*, *conditional formatting*). A pack's
   sheets say so each. Renaming the tab is no change, nor is a restricted
   column that was taken out of the schedule when it was restricted, and a pivot is never swapped for the rows (while a pivot is
   not built yet, nothing is said). Schedules made before this version say

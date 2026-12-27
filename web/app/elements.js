@@ -286,6 +286,7 @@ export const elements = {
 	scheduleForm: document.querySelector("#scheduleForm"),
 	scheduleHeading: document.querySelector("#scheduleHeading"),
 	scheduleFixedDates: document.querySelector("#scheduleFixedDates"),
+	scheduleRestricted: document.querySelector("#scheduleRestricted"),
 	scheduleWhat: document.querySelector("#scheduleWhat"),
 	scheduleName: document.querySelector("#scheduleName"),
 	scheduleAtZone: document.querySelector("#scheduleAtZone"),
