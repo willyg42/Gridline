@@ -22,3 +22,16 @@ export function pivotMatrix(result, pivot) {
 	last = { result, measures: pivot?.measures, key, matrix: buildPivotMatrix(result, pivot) };
 	return last.matrix;
 }
+
+// Past this many cells the matrix is worked out before the pivot is drawn.
+const cellsWorkedOutFirst = 5000;
+const pause = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+
+// prepareMatrix works out a large result's matrix in a turn of its own, so the
+// page answers between reading a pivot and drawing it.
+export async function prepareMatrix(result, pivot) {
+	if ((result?.leaf?.rows?.length || 0) < cellsWorkedOutFirst) return;
+	await pause();
+	pivotMatrix(result, pivot);
+	await pause();
+}

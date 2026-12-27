@@ -22,6 +22,7 @@ import { currentMatching, matchingFiltered } from "./row-count.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { otherShown } from "./pivot-other.js";
 import { cellText as shownText, pivotLines } from "./pivot-selection.js";
+import { headingCells } from "./pivot-columns.js";
 import { windowedPivot } from "./pivot-window.js";
 import { derivedFromRestricted, restrictedKeys, sharedRestrictions } from "./restricted-columns.js";
 import { shownColumnKeys } from "./paging.js";
@@ -42,7 +43,7 @@ function collectView() {
 		// The pivot is laid out from several levels of totals, so export it as shown,
 		// leaving out the trend charts, which are drawings of the numbers beside them.
 		return {
-			headers: [...elements.head.querySelectorAll("tr:not(.pivot-band) th:not(.pivot-trend-cell)")].slice(1).map((cell) => cell.textContent),
+			headers: headingCells().filter((cell) => !cell.classList.contains("pivot-trend-cell")).slice(1).map((cell) => cell.textContent),
 			rows: windowedPivot() ? pivotLines().map((line) => line.filter((cell) => !cell.classList.contains("pivot-trend-cell")).map(shownText)) : [...elements.body.querySelectorAll("tr")].map((row) => [...row.querySelectorAll("td:not(.pivot-trend-cell)")].slice(1).map(cellText)),
 		};
 	}

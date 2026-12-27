@@ -28,8 +28,9 @@ import { formatTSVValue } from "./clipboard.js";
 import { blockHtml } from "./clipboard-html.js";
 import { setLiveText } from "./live-text.js";
 import { headingRows } from "./pivot-band.js";
+import { headingCells } from "./pivot-columns.js";
 import { pivotColumnShown, revealPivotColumn, whenPivotRoomChanges } from "./pivot-scroll.js";
-import { drawnPivotCell, groupsInPlan, pivotRowAt, registerPivotWindow, revealPivotRow, whenPivotRowsDraw, windowedPivot } from "./pivot-window.js";
+import { drawnPivotCell, drawPivotWindow, groupsInPlan, pivotRowAt, registerPivotWindow, revealPivotRow, whenPivotRowsDraw, windowedPivot } from "./pivot-window.js";
 import { gridScale } from "./zoom.js";
 import { exactOf } from "./light-cell.js";
 import { groupToToggle } from "./pivot-rows.js";
@@ -298,7 +299,7 @@ function positionOf(target, cells) {
 	if (drawn) {
 		const row = cell && elements.body.contains(cell) ? cell.parentElement.pivotRow : undefined;
 		if (row === undefined) return null;
-		const column = [...cell.parentElement.children].indexOf(cell) - 1;
+		const column = cell.parentElement.pivotCells.indexOf(cell);
 		return column < 0 ? { row, column: 0, wholeRow: true } : { row, column };
 	}
 	if (!cell || !elements.body.contains(cell)) return null;
@@ -376,6 +377,8 @@ function showCell(cell, { row, column }) {
 	if (windowedPivot()) {
 		revealPivotRow(row);
 		revealPivotColumn(column);
+		// A wide pivot's column may be drawn only now.
+		drawPivotWindow();
 		return;
 	}
 	if (!cell?.scrollIntoView) return;
@@ -403,11 +406,14 @@ function markSelection(cells = currentGrid()) {
 		return;
 	}
 	const block = blockOf(selection.anchor, selection.focus);
-	const drawn = windowedPivot()?.window;
+	const pivot = windowedPivot();
+	const drawn = pivot?.window;
 	const top = drawn ? Math.max(block.top, drawn.start) : block.top;
 	const bottom = drawn ? Math.min(block.bottom, drawn.end - 1) : block.bottom;
+	const across = pivot?.across;
+	const columns = span(block.left, block.right).filter((column) => !across || column < pivot.labels || (column >= across.start && column < across.end));
 	for (let row = top; row <= bottom; row += 1) {
-		for (let column = block.left; column <= block.right; column += 1) {
+		for (const column of columns) {
 			const cell = elementAt(cells, { row, column });
 			if (!cell) continue;
 			cell.classList.add("range-selected");
@@ -590,8 +596,7 @@ export function goToPivotReference(text) {
 	try {
 		destination = parseGoToReference(text);
 	} catch {
-		const headings = headingRows().at(-1);
-		const named = columnNamed(text, [...(headings?.children || [])].slice(1).map(headingText));
+		const named = columnNamed(text, headingCells().slice(1).map(headingText));
 		if (named < 0) throw new Error("Enter a row number, a cell or range such as B3 or A2:B6, or a column's heading");
 		const row = headingRowCount() + 1 + (selection?.focus.row || 0);
 		destination = { startRow: row, endRow: row, startColumn: named, endColumn: named };
@@ -634,7 +639,7 @@ function rememberDrawnPivot(cells) {
 		// A row-field heading has no label of its own; its text is the field.
 		return { text: cellText(cell) || cell.textContent.trim(), ...(Number.isFinite(number) ? { value: number } : {}) };
 	};
-	const headings = headingRows().map((row) => [...row.children].filter((cell) => !cell.classList.contains("row-number")).map(valueOf));
+	const headings = [headingCells().filter((cell) => !cell.classList.contains("row-number")).map(valueOf)];
 	rememberPivotValues(sheet.id, () => pivotGridFromCells(headings, cells.map((line) => line.map(valueOf))));
 	rememberPivotData(sheet.id, () => {
 		// Formats laid out as the grid above, so =Pivot!B2 shows as the pivot does.
@@ -726,7 +731,7 @@ export function pickPivotCell(target) {
 	if (!pivotShown()) return null;
 	const cells = currentGrid();
 	if (!target) {
-		if (selection && windowedPivot()) revealPivotRow(selection.focus.row);
+		if (selection && windowedPivot()) showCell(null, selection.focus);
 		return selection ? elementAt(cells, selection.focus) : null;
 	}
 	const position = positionOf(target, cells);
@@ -839,7 +844,7 @@ function onKeyDown(event) {
 		// Enter shows the rows behind a value, as a double-click does, and
 		// behind a row label, as its ↗ button does (no Tab stop of its own).
 		event.preventDefault();
-		if (windowedPivot()) revealPivotRow(selection.focus.row);
+		if (windowedPivot()) showCell(null, selection.focus);
 		const cell = elementAt(cells, selection.focus);
 		const drill = cell?.querySelector?.(".pivot-drill");
 		if (drill) drill.click();
@@ -933,7 +938,7 @@ export function copiedColumns(block, labelColumns = 0, headers = false) {
 
 // copiedHeadings are the columns a copy of the block takes and their headings.
 function copiedHeadings(block, headers) {
-	const heading = [...(headingRows()[0]?.children || [])].filter((cell) => !cell.classList.contains("row-number"));
+	const heading = headingCells().filter((cell) => !cell.classList.contains("row-number"));
 	const labelColumns = heading.filter((cell) => cell.classList.contains("pivot-row-label") || cell.classList.contains("pivot-field-label")).length;
 	const columns = copiedColumns(block, labelColumns, headers);
 	return { columns, names: columns.map((column) => headingText(heading[column])) };

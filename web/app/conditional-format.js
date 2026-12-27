@@ -23,7 +23,7 @@ import { refuseEdit } from "./protection.js";
 import { pivotRuleColumns } from "./pivot-grid.js";
 import { fitPivotEdges } from "./pivot-scroll.js";
 import { selectedPivotMeasures } from "./pivot-value-format.js";
-import { decoratePivotRows, fitPivotWindow, windowedPivot } from "./pivot-window.js";
+import { decoratePivotRows, everyPivotRow, fitPivotWindow, windowedPivot } from "./pivot-window.js";
 import {
 	barColors, buildRuleContext, measurableTypes, rankRequests, withWholeTableRanks, cellStyle, conditionInputs, conditions, describeRule, formulaTruth, iconSets, maximumRules, normalizeRule, normalizeRules, ruleSwatch, scales, styles,
 } from "./conditional-format-model.js";
@@ -177,25 +177,40 @@ export function paintPivotCells(root = elements.body) {
 	if (!rules.length || !root?.querySelectorAll) return;
 	// A large pivot is ranked by all its cells, and coloured as they are drawn.
 	const whole = root === elements.body ? windowedPivot() : null;
-	const cellsByKey = new Map();
-	for (const cell of whole ? whole.lines.flat().filter((each) => each.dataset.ruleColumn) : root.querySelectorAll("td[data-rule-column]")) {
-		const key = cell.dataset.ruleColumn;
-		if (!cellsByKey.has(key)) cellsByKey.set(key, []);
-		cellsByKey.get(key).push(cell);
-	}
 	const valueOf = (cell) => (cell.dataset.value === undefined ? null : Number(cell.dataset.value));
 	const byKey = new Map(columns.map((column) => [column.key, column]));
-	const context = buildRuleContext(rules, (key) => (cellsByKey.get(key) || []).map(valueOf), (key) => byKey.get(key)?.type);
-	const paint = (cell) => paintStyle(cell, cellStyle(rules, context, byKey.get(cell.dataset.ruleColumn), valueOf(cell)));
+	const valuesByKey = new Map();
+	const gather = (cells) => {
+		for (const cell of cells) {
+			const key = cell.dataset.ruleColumn;
+			if (!key) continue;
+			if (!valuesByKey.has(key)) valuesByKey.set(key, []);
+			valuesByKey.get(key).push(valueOf(cell));
+		}
+	};
+	const painter = () => {
+		const context = buildRuleContext(rules, (key) => valuesByKey.get(key) || [], (key) => byKey.get(key)?.type);
+		return (cells) => { for (const cell of cells) if (cell.dataset.ruleColumn) paintStyle(cell, cellStyle(rules, context, byKey.get(cell.dataset.ruleColumn), valueOf(cell))); };
+	};
 	if (whole) {
-		decoratePivotRows((cells) => cells.filter((cell) => cell.dataset.ruleColumn).forEach(paint));
-		// An icon takes room beside the value.
-		fitPivotWindow(true);
-		// Measuring lifted the rule of the column the right edge cuts.
-		fitPivotEdges();
+		const paintWhole = () => {
+			decoratePivotRows(painter(), { icons: rules.some((rule) => rule.condition === "icon_set") });
+			// An icon takes room beside the value.
+			fitPivotWindow(true);
+			// Measuring lifted the rule of the column the right edge cuts.
+			fitPivotEdges();
+		};
+		// Ranked by every value, which takes a while to work out for a large one:
+		// it is coloured a moment after it is shown.
+		if (whole.complete) {
+			gather(whole.lines.flat());
+			paintWhole();
+		} else everyPivotRow(whole, gather, paintWhole);
 		return;
 	}
-	for (const cells of cellsByKey.values()) cells.forEach(paint);
+	const cells = [...root.querySelectorAll("td[data-rule-column]")];
+	gather(cells);
+	painter()(cells);
 }
 
 function paintStyle(cell, style) {

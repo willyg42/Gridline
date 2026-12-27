@@ -19,6 +19,7 @@ import { rowsInWords, valuesRead } from "./scan-rules.js";
 import { blendPivot, comparedSource, otherTableColumns, otherTableName } from "./pivot-blend.js";
 import { matchFields, requestRowRule } from "./pivot-blend-model.js";
 import { agreedScanNoted, askLargeScan, largeScanQuestion } from "./scan-guard.js";
+import { prepareMatrix } from "./pivot-matrix.js";
 import { noteWait, pivotTiming, readBeforeAsked, stampReads } from "./pivot-timing.js";
 import { leftOutOfPivotText, plainColumnName, restrictedPivotFields, restrictedPivotText, withoutRestrictedFields } from "./pivot-restricted.js";
 import { restrictedKeys, sharedRestrictions } from "./restricted-columns.js";
@@ -1756,6 +1757,7 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		// A Top N or value filter on a value as it is shown (a % difference from
 		// the target) keeps its rows here, once the other table's values are in.
 		const result = rankedHere(state.pivot, own.request.rowRule) ? keepShownRows(blended, state.pivot) : blended;
+		if (!controller.signal.aborted && epoch === state.requestEpoch) await prepareMatrix(result, state.pivot);
 		if (controller.signal.aborted || epoch !== state.requestEpoch) return;
 		state.pivotStatus = "";
 		// Whether a search or filter narrowed the rows it was built over, for

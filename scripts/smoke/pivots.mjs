@@ -1472,6 +1472,30 @@ export async function run(page, baseUrl) {
 		await page.eval("$('chartDialog').close(); $('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
+
+	// scale (round 32): every column of a year of days was drawn, which froze the page for seconds.
+	await step("draws a wide pivot by the columns near the view, with every one to scroll, select and hear", async () => {
+		await page.eval(`(async () => {
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
+			const { state } = await import('/app/state.js');
+			state.pivotDraft = { rows: ["region", "status"], columns: ["business_date"], measures: [{ function: "sum", column: "net_sales" }], leafLimit: 25000 };
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("document.querySelector('#gridBody .pivot-total-row') && document.querySelectorAll('#gridHead .virtual-column-spacer').length === 2", "the pivot by day", 30000);
+		// Every drawn value stands under the heading with its place, wherever the view is.
+		const seen = "(() => { const heads = new Map([...document.querySelectorAll('#gridHead th[aria-colindex]')].map((head) => [head.getAttribute('aria-colindex'), head])); const cells = [...document.querySelectorAll('#gridBody td.pivot-value')]; const grid = $('gridWrap'); const right = Math.max(...cells.map((cell) => cell.getBoundingClientRect().right)); return { cells: cells.length, count: Number(grid.getAttribute('aria-colcount')), under: cells.every((cell) => Math.abs(cell.getBoundingClientRect().left - heads.get(cell.getAttribute('aria-colindex')).getBoundingClientRect().left) < 1), filled: right >= grid.getBoundingClientRect().left + grid.clientWidth - 1, last: heads.has(grid.getAttribute('aria-colcount')) }; })()";
+		const start = await page.eval(seen);
+		assert(start.count > 300 && start.cells < 600 && start.under && start.filled && !start.last, `only the columns near the view: ${JSON.stringify(start)}`);
+		await page.eval("$('gridWrap').scrollLeft = 20000; true");
+		await page.until(`(() => { const seen = ${seen}; return seen.under && seen.filled; })()`, "the columns further along");
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("End", { ctrl: true });
+		await page.until(`(() => { const seen = ${seen}; return seen.last && seen.under && $('gridActiveCell')?.getAttribute('aria-colindex') === String(seen.count); })()`, "the last column, selected");
+		await page.press("Home", { ctrl: true });
+		await page.until("$('gridWrap').scrollLeft === 0 && $('gridActiveCell')?.getAttribute('aria-colindex') === '2'", "the first column again");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
 }
 
 runFeature(import.meta.url, { name, run });
