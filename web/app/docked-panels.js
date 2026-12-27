@@ -37,7 +37,11 @@ function arrange() {
 // scrolls. A control the keyboard moves to is scrolled clear of them, and in a
 // panel too short to spare the room they scroll with the rest (WCAG 2.4.11).
 const footers = ".pivot-panel-actions, .chart-dialog-actions, .calculated-column-actions, .value-dialog-actions";
-const watchedFooters = new WeakSet();
+const watchedFooters = new WeakMap();
+
+// footerChanged measures a panel's foot at once, for one whose buttons just
+// changed: the next control focused is then scrolled clear of the new height.
+export const footerChanged = (panel) => watchedFooters.get(panel)?.();
 
 // footerFits says whether a panel is tall enough to keep its foot pinned.
 export const footerFits = (panelHeight, footerHeight) => panelHeight >= footerHeight * 2.5 + 120;
@@ -46,13 +50,18 @@ function clearOfFooter(panel) {
 	if (watchedFooters.has(panel) || typeof ResizeObserver !== "function") return;
 	const footer = panel.querySelector?.(footers);
 	if (!footer) return;
-	watchedFooters.add(panel);
+	let height = 0;
 	const measure = () => {
 		if (!panel.clientHeight) return;
 		const pinned = footerFits(panel.clientHeight, footer.offsetHeight);
 		panel.classList.toggle("footer-flows", !pinned);
 		panel.style.scrollPaddingBottom = pinned ? `${footer.offsetHeight + 8}px` : "";
+		// A foot that grew (Discard changes appears) may cover the control in use.
+		const focused = document.activeElement;
+		if (pinned && height && footer.offsetHeight > height && panel.contains?.(focused) && !footer.contains(focused)) focused.scrollIntoView({ block: "nearest" });
+		height = footer.offsetHeight;
 	};
+	watchedFooters.set(panel, measure);
 	const sizes = new ResizeObserver(measure);
 	sizes.observe(panel);
 	sizes.observe(footer);

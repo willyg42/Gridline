@@ -199,3 +199,9 @@ test("numbers in different units are counted, not summed", () => {
 	assert.equal(mixedUnits([share, { text: "West", number: Number.NaN }]), false, "labels have no unit");
 	assert.equal(summaryParts([share, share], format, format).length, 5);
 });
+
+test("the formula bar keeps the cents a very large amount leaves out", () => {
+	const value = { ...cell("pivot-value", "$503,214,914,824"), dataset: { value: "503214914823.55", exact: "$503,214,914,823.55" } };
+	assert.equal(formulaBarText(value), "$503,214,914,823.55");
+	assert.equal(copiedText(value), "503214914823.55");
+});

@@ -7,7 +7,7 @@ import { keepLargestRows, leaveOutPartialPeriods, pivotPendingText } from "./piv
 import { api, measureIdentity, measureKeysFor, resolveMeasures } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
-import { dockPanel, openDocked, undockPanel } from "./docked-panels.js";
+import { dockPanel, footerChanged, openDocked, undockPanel } from "./docked-panels.js";
 import { announce } from "./announce.js";
 import { recordFailure, recordQuestion, recordRun } from "./run-history.js";
 import { drawnPivotCells } from "./page-render.js";
@@ -42,7 +42,7 @@ import { otherProblem } from "./pivot-other.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { comparesSameDays, sameDaysRequest } from "./same-days.js";
 import { fieldListMove, samePart } from "./pivot-field-keys.js";
-import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
+import { addChange, chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { wholePeriodFilters } from "./partial-periods.js";
@@ -62,6 +62,7 @@ function bucketSelect(label, value, onChange) {
 	const fiscalStart = state.pivotDraft?.fiscalStart || 1;
 	select.append(new Option("Exact date", ""), ...dateBuckets.map(([bucket, text]) => new Option(text, bucket)), ...fiscalBuckets(fiscalStart).map(([bucket, text]) => new Option(text, bucket)));
 	select.value = value;
+	select.title = `Group ${label} by ${select.selectedOptions?.[0]?.text.toLowerCase() || "exact date"}`;
 	// Typing a grouping's name must not redraw the panel at its first letter.
 	onSettledChange(select, onChange);
 	select.addEventListener("mousedown", (event) => event.stopPropagation());
@@ -274,6 +275,8 @@ function addValueFromField(key) {
 	announce(`${column.label} added to values`);
 }
 
+const isDateColumn = (key) => state.availableColumns.find((column) => column.key === key)?.type === "date";
+
 // fieldMenuButton is the ⋯ button that offers every move dragging can make.
 // index is the field's position in rows, columns or values.
 function fieldMenuButton(place, keyOf, label, index = 0, { dateField = false } = {}) {
@@ -281,12 +284,12 @@ function fieldMenuButton(place, keyOf, label, index = 0, { dateField = false } =
 	button.type = "button";
 	button.className = "pivot-field-menu";
 	button.textContent = "⋯";
-	button.title = "Move or remove";
+	button.title = place === "values" ? "Show its % change, move or remove" : "Move or remove";
 	button.setAttribute("aria-label", `Move ${label}`);
 	button.setAttribute("aria-haspopup", "menu");
 	button.dataset.place = place;
 	button.dataset.index = String(index);
-	button.addEventListener("click", () => openPivotFieldMenu(button, label, pivotFieldMenu(state.pivotDraft, place, keyOf(), index, { dateField }), (id) => runFieldMove(id, place, keyOf(), index)));
+	button.addEventListener("click", () => openPivotFieldMenu(button, label, pivotFieldMenu(state.pivotDraft, place, keyOf(), index, { dateField, isDate: isDateColumn }), (id) => runFieldMove(id, place, keyOf(), index)));
 	return button;
 }
 
@@ -328,6 +331,11 @@ function runFieldMove(id, place, key, index) {
 		suggestFilterValues();
 		(elements.pivotFilterValue.hidden ? elements.pivotFilterOperator : elements.pivotFilterValue).focus();
 		return;
+	} else if (id === "change") {
+		Object.assign(draft, addChange(draft, index, isDateColumn));
+		draftChanged();
+		announce(`${pivotMeasureLabel(draft.measures[index + 1])} added to values`);
+		home = ["values", index + 1];
 	} else if (id === "settings") {
 		openValueSettings(draft.measures[index]);
 		return;
@@ -611,6 +619,8 @@ function renderOtherTable(draft) {
 	const names = [...new Set([...otherSources.list, ...(chosen ? [chosen] : [])])];
 	elements.pivotOtherSource.replaceChildren(new Option("No other table", ""), ...names.map((source) => new Option(otherTableName(source), source)));
 	elements.pivotOtherSource.value = chosen;
+	// Folded away until a table is compared; then what is taken from it shows.
+	if (chosen && elements.pivotOtherTable) elements.pivotOtherTable.open = true;
 	elements.pivotOtherFields.replaceChildren();
 	setLiveText(elements.pivotOtherHint, chosen ? "" : names.length ? "Bring in values from another table, such as targets or a budget, matched by the fields both tables have." : "");
 	if (!chosen) return;
@@ -843,6 +853,7 @@ function renderPivotPanel() {
 	elements.applyPivot.textContent = liveUpdateEnabled() ? "Apply" : "Update";
 	// Changes not applied yet can be thrown away, back to the pivot shown.
 	if (elements.discardPivot) elements.discardPivot.hidden = !unappliedDraft(draft);
+	footerChanged(elements.pivotPanel);
 	// Said at the top too, where it stays in view when the buttons scroll away.
 	if (elements.pivotPanelNote) {
 		const waiting = unappliedDraft(draft);
@@ -851,7 +862,7 @@ function renderPivotPanel() {
 	}
 	const sourceRows = Number(state.exactCount ?? state.page?.approximateRows);
 	// A pivot over a large table states what Update reads, as other full reads ask.
-	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && sourceRows >= largeSourceRows) elements.pivotHint.textContent = `Large source: automatic updates are off. Change fields, then choose Update, which reads ${state.search || state.filters?.length ? `the rows matching the filters, found among up to ${rowsInWords(sourceRows)}` : `about ${rowsInWords(sourceRows)}`} rows in Snowflake.`;
+	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && sourceRows >= largeSourceRows) elements.pivotHint.textContent = `Large source: changes wait for Update, which reads ${state.search || state.filters?.length ? `the rows matching the filters, found among up to ${rowsInWords(sourceRows)}` : `about ${rowsInWords(sourceRows)}`} rows in Snowflake.`;
 }
 
 // buildPivotMeasureControl is a value row: its name, a settings button and remove.

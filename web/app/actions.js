@@ -39,6 +39,8 @@ const known = [
 	"renameActiveWorksheet",
 	"switchWorksheet",
 	"openAdjacentSheet",
+	"addCalculatedColumn",
+	"addBlankSheet",
 ];
 
 function call(name, args) {
