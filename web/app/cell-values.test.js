@@ -313,3 +313,17 @@ test("the notes list finds a note's cell, or says why it cannot", () => {
 	assert.deepEqual(values.noteLocation(`${view}\u001eoffset:4999${sep}other`), { globalRow: 5000, column: 1 }, "offsets count from zero");
 	assert.deepEqual(values.noteLocation(`view:other\u001eposition:5${sep}net`), { reason: "Written with another sort, filter or search" });
 });
+
+test("a formula's total says which typed values are in it", () => {
+	setUp();
+	state.values = { [`a${sep}net`]: 15 };
+	const at = (row, expression) => {
+		const formula = values.createFormulaRecord(expression);
+		state.formulas = { [`${"abc"[row]}${sep}other`]: formula };
+		state.formulaValueCache.clear();
+		return [values.getCellValue(row, 1), values.typedTotalNote(formula)];
+	};
+	assert.deepEqual(at(2, "=SUM(A101:A102)"), [35, "Includes 1 typed value"]);
+	assert.deepEqual(at(2, "=SUM(A102:A103)"), [50, ""], "the typed cell is not in this range");
+	assert.deepEqual(at(2, "=A101*2"), [30, ""], "a single cell is no total");
+});

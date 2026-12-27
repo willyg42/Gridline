@@ -180,15 +180,18 @@ the source table.
   used it keeps working. A calculated column built from it keeps working too,
   and the Columns panel says it is built from a restricted column; while you
   type a formula that reads one (`=[Pay]*1`, or through another calculated
-  column), the line under it says so, and Save asks once more (**Save
-  anyway**) before adding a column, or an edit, that reads a restricted
-  column it did not read before. A file's
+  column), the line under it says so, and tells a formula that gives back the
+  column's own values, or lets them be worked back, from one that shows only a
+  rank, a band or a total. Saving a column, or an edit, that reads a restricted
+  column it did not read before then offers **Save and restrict**, which adds
+  it hidden and left out of files as the column itself is, or **Save
+  anyway**. A file's
   Provenance names such a column without its formula (*Formula left out:
   built from a restricted column*), so a pay band's cut-offs do not travel
   with the file. A scheduled export keeps the view or pivot as it was when it
   was scheduled, so the Restrict dialog names the schedules that still send
-  the column, with **Take it out of … too** ticked: it removes the column (and
-  the calculated columns built from it) from the views those schedules send,
+  the column, with **Take it out of … too** ticked, which names the calculated
+  columns built from it that go as well: it removes them all from the views those schedules send,
   from their next run; a schedule's pivot
   that uses it is named, to change in File › Scheduled exports. The restriction is saved with the workbook and covers the table on every sheet:
   each sheet of the same table restricts it too, and a new sheet of that table
@@ -303,7 +306,9 @@ selection.
 - A whole-column reference such as `=SUM(F:F)` covers every row of the table,
   in your filters and search: SUM, AVERAGE, MIN, MAX and COUNT take `F:F` or
   `F:H`, and Snowflake adds them up (the cell shows `#BUSY!` for a moment).
-  Values you typed over in the grid are not included. On a table of more than
+  Values you typed over in the grid are not included. (The status bar's summary
+  of loaded cells does include them, and says how many: *Includes 1 typed
+  value*; so does the tooltip of a formula that totals a range.) On a table of more than
   100 million rows the formula asks before the first whole-table read
   (**Read the whole table?**), naming the warehouse it runs on and its credits
   an hour. With a filter or search on it asks **Read the matching rows?**
@@ -1985,8 +1990,23 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   sheets; **This worksheet** goes back to the sheet's own.
   **Return to this** asks Snowflake for that view again;
   Ctrl+Z puts back the sort, filters and search you had, and on a pivot the
-  pivot too, in one step. Only what was asked is kept, not the rows, and the list
-  clears when the page closes. Scheduled exports of the table are listed too, from their
+  pivot too, in one step. A jump to a row far down is listed too (*Jump to row
+  1,000,000,000 · sorted by Net sales ↓*). **Changes only** shows what was
+  changed instead of asked: a column restricted or its restriction lifted,
+  values typed over cells, and notes, each with the cell or column, when, and
+  the Snowflake user, never what was typed. Typing on a blank sheet is not
+  listed.
+  Run on your own computer, the history is kept after the page closes, for the
+  account and user signed in: the latest 500 queries, 500 typed values and
+  notes, and 500 restrictions, for up to 90 days, in `query-history.json` in
+  Gridline's settings folder. It is each person's own list, not an audit log
+  across people, and it keeps no rows, typed values, note or search text, nor
+  the value of a filter on a hidden or restricted column. Entries from before
+  the page was opened cannot be returned to. A hosted deployment keeps none.
+  **Clear history…** asks first, then deletes your queries on every table, from
+  this session and from the file, for good. Restrictions, typed values and notes
+  stay, as the record of what was changed.
+  Scheduled exports of the table are listed too, from their
   own run log (each schedule keeps its latest 10 runs, also listed under
   **Runs** on its row in **Scheduled exports**, which says who made it:
   *Made by ANA on Dec 1, 2026*, and the columns each run sent:

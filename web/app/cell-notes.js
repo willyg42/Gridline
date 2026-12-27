@@ -23,6 +23,7 @@ import { pivotNoteKeyFor } from "./pivot-grid.js";
 import { windowedPivot } from "./pivot-window.js";
 import { pickPivotCell, pivotCellAbout, selectPivotCellElement } from "./pivot-selection.js";
 import { onClosed } from "./dialog-close.js";
+import { noteChange } from "./change-log.js";
 
 // The cell whose note the editor is open on.
 let editing = null;
@@ -298,6 +299,7 @@ function toggleOtherSheetNote(sheet, key) {
 	const next = { ...(typeof note === "object" ? note : {}), text: noteText(note), owner: noteOwner(note), status: done ? "done" : "open" };
 	table.notes = { ...(table.notes || {}), [key]: next };
 	if (table.runtime?.notes) table.runtime.notes = { ...table.runtime.notes, [key]: next };
+	noteChange({ action: "note", text: done ? "Marked a note done" : "Reopened a note", source: table.source, sheet: sheet.name });
 	actions.persistWorkbook();
 	showToast(done ? `Note on ${sheet.name} marked done` : `Note on ${sheet.name} reopened`);
 	renderNoteList();

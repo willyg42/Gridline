@@ -636,14 +636,15 @@
 	<dialog class="value-dialog run-history-dialog" id="runHistoryDialog" aria-labelledby="runHistoryTitle">
 	  <div class="value-dialog-body">
 		<h2 id="runHistoryTitle">Query history</h2>
-		<details class="run-history-about"><summary>What is listed</summary><p>This session's views of this table, and the other questions asked of Snowflake about it, newest first, with each one's estimated credits and query ID, and any that failed with why. All worksheets lists the whole workbook's together. Returning to a view asks Snowflake again; Ctrl+Z puts back the sort, filters, search and pivot you had. Only what was asked is kept, not the rows, and not after the page closes.</p></details>
+		<details class="run-history-about"><summary>What is listed</summary><p>The views of this table, and the other questions asked of Snowflake about it, newest first, with each one's estimated credits and query ID, and any that failed with why. All worksheets lists the whole workbook's together. Returning to a view asks Snowflake again; Ctrl+Z puts back the sort, filters, search and pivot you had. Columns restricted or lifted, values typed over cells, and notes are listed too, with who and where but not what was typed. On your own computer the list is kept for 90 days for the person signed in, without rows, search text or hidden columns' values; elsewhere it clears when the page closes.</p></details>
 		<div class="run-history-scope" role="radiogroup" aria-label="Show the questions of">
 		  <label><input type="radio" name="runHistoryScope" value="sheet" checked> This worksheet</label>
 		  <label><input type="radio" name="runHistoryScope" value="workbook"> All worksheets</label>
 		</div>
+		<div class="run-history-scope"><label title="Columns restricted or lifted, values typed over cells, and notes"><input type="checkbox" id="runHistoryChanges"> Changes only</label></div>
 		<ol class="run-history-list" id="runHistoryList"></ol>
 		<p class="run-history-empty" id="runHistoryEmpty" hidden>Nothing has run on this table yet.</p>
-		<div class="value-dialog-actions"><button class="button ghost" id="runHistoryClose" type="button">Close</button></div>
+		<div class="value-dialog-actions"><button class="button ghost" id="runHistoryClear" type="button">Clear history…</button><button class="button ghost" id="runHistoryClose" type="button">Close</button></div>
 	  </div>
 	</dialog>
 	<dialog class="sql-dialog" id="sqlDialog" aria-labelledby="sqlDialogTitle">
@@ -742,7 +743,8 @@
         <button class="button danger calculated-delete" id="deleteCalculatedColumnButton" type="button" hidden>Delete column</button>
         <span></span>
         <button class="button ghost" id="cancelCalculatedColumnButton" type="button">Cancel</button>
-        <button class="button primary" type="submit">Save column</button>
+        <button class="button ghost" id="saveAnywayCalculatedColumnButton" type="button" hidden>Save anyway</button>
+        <button class="button primary" id="saveCalculatedColumnButton" type="submit">Save column</button>
       </div>
     </form>
   </dialog>
@@ -803,6 +805,15 @@
 	<div class="delete-sheet-actions">
 	  <button class="button ghost" id="cancelDeleteWorksheetButton" type="button">Cancel</button>
 	  <button class="button danger" id="confirmDeleteWorksheetButton" type="button">Delete worksheet</button>
+	</div>
+  </dialog>
+  <dialog class="delete-sheet-dialog" id="clearHistoryDialog" aria-labelledby="clearHistoryTitle" aria-describedby="clearHistoryText clearHistoryKept">
+	<h2 id="clearHistoryTitle">Clear query history?</h2>
+	<p id="clearHistoryText">Deletes every query, count, jump and file listed for you, on all tables and worksheets, from this session and from earlier ones kept on this computer. This cannot be undone.</p>
+	<p class="restrict-column-note" id="clearHistoryKept">Restrictions, typed values and notes stay listed, as the record of what was changed. Scheduled exports keep their own run log.</p>
+	<div class="delete-sheet-actions">
+	  <button class="button ghost" id="cancelClearHistoryButton" type="button">Cancel</button>
+	  <button class="button danger" id="confirmClearHistoryButton" type="button">Clear history</button>
 	</div>
   </dialog>
   <dialog class="delete-sheet-dialog" id="restrictColumnDialog" aria-labelledby="restrictColumnTitle" aria-describedby="restrictColumnText">

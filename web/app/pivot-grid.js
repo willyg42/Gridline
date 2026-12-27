@@ -2,7 +2,7 @@
 // one column per column value and measure, row and column totals, and a grand
 // total row. Double-clicking a cell shows the rows behind it.
 import { dimensionLabel, splitDimension } from "./field-keys.js";
-import { buildTimeSeries, measureIdentity, periodText, previousRows, ruleLeavesOut, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, varianceOf } from "./globals.js";
+import { buildTimeSeries, connectedTableForWorksheet, measureIdentity, periodText, previousRows, ruleLeavesOut, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, varianceOf } from "./globals.js";
 import { elements } from "./elements.js";
 import { bracketsNegatives } from "./number-format-code.js";
 import { headingBand, setHeading } from "./pivot-band.js";
@@ -30,6 +30,7 @@ import { fillSparkline, fillSparklineNote } from "./sparkline.js";
 import { cellPartials, partialMonths } from "./cell-partials.js";
 import { calendarCoverageText, coverageAdvice } from "./calendar-coverage.js";
 import { bannerPart, showBanner } from "./pivot-banner.js";
+import { normalizeSavedViews, pivotViewNote } from "./saved-views-model.js";
 import { pickedSoFar } from "./pivot-picked.js";
 import { offerButton, periodOffers } from "./period-offers.js";
 import { crossesMonths, drawnPartialText, drawnPartials, partialSteps, earlierPeriodOffer, nothingToCompareText, tableSpans } from "./partial-periods.js";
@@ -1303,7 +1304,7 @@ function finishPivotGrid(fragment, header, bodyRows, matrix, comparison, inWindo
 	}
 	parts.unshift(...bannerPart(uncompared.text));
 	parts.push(...bannerPart(pendingChangesNote()));
-	parts.unshift(...bannerPart(staleText(state.pivotStale, state.pivotStatus)));
+	parts.unshift(...bannerPart(staleText(state.pivotStale, state.pivotStatus, viewNote())));
 	showBanner(parts);
 	if (elements.pivotStaleButton) elements.pivotStaleButton.hidden = !state.pivotStale || state.pivotStatus === "building";
 	elements.pivotButton.classList.add("active");
@@ -1317,11 +1318,20 @@ function localDay(now = new Date()) {
 // markerLegend explains the F and U marks beside differences, when any show.
 export const markerLegend = (marked) => (marked > 0 ? " · F favourable · U unfavourable" : "");
 
+// viewNote names the saved views of the sheet this pivot follows, or its own.
+function viewNote() {
+	const table = activeConnectedTable();
+	const origin = table?.followsWorksheetId && !table.followPaused ? state.worksheets.find((sheet) => sheet.id === table.followsWorksheetId) : null;
+	return pivotViewNote(normalizeSavedViews((origin ? connectedTableForWorksheet(origin) : table)?.savedViews), state.pivotResult?.builtOver, state);
+}
+
 // staleText leads the banner of a pivot kept on screen after the rows under it
 // changed: it is being built again, or waits for Update, or could not be.
-export function staleText(stale, status) {
+// `views` names the saved views it was built from and will be, when it can.
+export function staleText(stale, status, views = "") {
 	if (!stale) return "";
 	if (status === "building") return "Updating… showing the pivot from before the rows changed ·";
+	if (views && (status === "outdated" || !status)) return `Out of date: ${views} (Alt+F5) ·`;
 	if (status === "outdated") return "Out of date: the search or filters changed; choose Update (Alt+F5) ·";
 	if (status === "cancelled") return "Not updated (cancelled): showing the pivot from before the rows changed ·";
 	if (status) return `Not updated (${status}): showing the pivot from before the rows changed ·`;

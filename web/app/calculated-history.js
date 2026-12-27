@@ -19,7 +19,8 @@ export function calculatedState() {
 		const key = columnFormatKey(column.key);
 		if (state.formats?.[key]) formats[key] = structuredClone(state.formats[key]);
 	}
-	return { columns: structuredClone(state.calculatedColumns), layout: layoutSnapshot(state.columnLayout), formats };
+	const restricted = state.calculatedColumns.map((column) => column.key).filter((key) => state.columnLayout.restricted?.includes(key));
+	return { columns: structuredClone(state.calculatedColumns), layout: layoutSnapshot(state.columnLayout), formats, ...(restricted.length ? { restricted } : {}) };
 }
 
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);

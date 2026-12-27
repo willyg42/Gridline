@@ -362,6 +362,22 @@ test("undo of a row not loaded goes to it, and of one this view does not show sa
 	assert.equal(went.length, 1);
 });
 
+test("typing, undo and redo are logged by cell, without what was typed; a format is not", async (t) => {
+	const { changeHooks } = await import("./change-log.js");
+	t.after(() => { changeHooks.onChange = null; });
+	setUp();
+	const heard = [];
+	changeHooks.onChange = (change) => heard.push(change);
+	elements.formula.value = "987654";
+	edits.commitFormulaInput();
+	edits.undoEdit();
+	edits.redoEdit();
+	assert.deepEqual(heard.map((change) => change.action), ["typed", "typed", "typed"]);
+	assert.match(heard[0].text, /^Typed a value in A\d+ \(Net\)$/);
+	assert.match(heard[1].text, /by undo$/);
+	assert.doesNotMatch(JSON.stringify(heard), /987654/);
+});
+
 // A calculated column at column 2, worked out by Snowflake.
 function withCalculated() {
 	setUp();
