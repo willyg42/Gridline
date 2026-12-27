@@ -9,6 +9,8 @@ import { showCutRule } from "./cut-column.js";
 import { elements } from "./elements.js";
 import { labelGridRoles } from "./grid-a11y.js";
 import { lightly } from "./light-cell.js";
+import { bandClass, headingRows } from "./pivot-band.js";
+import { showFrozenRules } from "./pivot-frozen.js";
 import { pivotColumnsOf } from "./pivot-scroll.js";
 import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
 import { gridScale } from "./zoom.js";
@@ -104,6 +106,9 @@ export function showPivotWindow({ plan, drawRow, tail, columns, settings }) {
 	const lines = all ? Array.from({ length: count }, (_, index) => lineAt(index)) : lazyLines(count, lineAt);
 	shown = {
 		plan, drawRow, tail, columns, count, lines,
+		headings: headingRows().length || 1,
+		// The line of column labels above the values' names, when there is one.
+		bandHeight: elements.head.querySelector(`.${bandClass}`)?.offsetHeight || 0,
 		// The rows that stand for the pivot where every one is counted or
 		// measured: all of them, or a very large pivot's first and its totals.
 		read: Array.from({ length: count }, (_, index) => index).filter((index) => all || index < 200 || index >= plan.length),
@@ -132,7 +137,7 @@ function lazyLines(count, lineAt) {
 // buildRow draws one row for the page, as it is numbered and marked there.
 function buildRow(pivot, index) {
 	const row = index < pivot.plan.length ? pivot.drawRow(pivot.plan[index]) : pivot.tail[index - pivot.plan.length];
-	const place = (elements.head.querySelectorAll("tr").length || 1) + index + 1;
+	const place = pivot.headings + index + 1;
 	row.pivotRow = index;
 	row.setAttribute("aria-rowindex", String(place));
 	if (row.children[0]?.classList.contains("row-number")) row.children[0].textContent = place.toLocaleString("en-US");
@@ -155,11 +160,13 @@ export function decoratePivotRows(mark) {
 // pivot scrolls. `again` measures even when the widths are known.
 export function fitPivotWindow(again = false) {
 	const pivot = windowedPivot();
-	const headings = [...(elements.head.querySelector("tr")?.children || [])];
+	const headings = [...(headingRows()[0]?.children || [])];
 	if (!pivot || !headings.length) return;
 	if (again || !kept.widths) {
-		// Measured without the rule that holds the column the right edge cuts.
+		// Measured without the rules that hold the column the right edge cuts
+		// and widen the last ones.
 		showCutRule("");
+		showFrozenRules("");
 		for (const cell of headings) cell.style.minWidth = "";
 		const rows = widestRows(pivot.read.map((index) => pivot.lines[index]), (at) => pivot.lookOf(pivot.read[at])).map((at) => {
 			const index = pivot.read[at];
@@ -172,7 +179,7 @@ export function fitPivotWindow(again = false) {
 	headings.slice(1).forEach((cell, index) => { cell.style.minWidth = `${kept.widths[index]}px`; });
 }
 
-const gridView = () => ({ rowHeight: virtualRowHeight, headerHeight: virtualHeaderHeight, scrollTop: elements.grid.scrollTop, viewportHeight: elements.grid.clientHeight });
+const gridView = (pivot) => ({ rowHeight: virtualRowHeight, headerHeight: virtualHeaderHeight + pivot.bandHeight, scrollTop: elements.grid.scrollTop, viewportHeight: elements.grid.clientHeight });
 
 let onDrawn = () => {};
 // whenPivotRowsDraw is told after rows are drawn, to mark the selection on them.
@@ -184,7 +191,7 @@ export function whenPivotRowsDraw(listener) {
 export function drawPivotWindow({ scrollTop } = {}) {
 	const pivot = windowedPivot();
 	if (!pivot) return;
-	const view = gridView();
+	const view = gridView(pivot);
 	const next = pivotRowWindow({ ...view, scrollTop: scrollTop ?? view.scrollTop, rows: pivot.count, columns: pivot.columns });
 	if (pivot.window && pivot.window.start === next.start && pivot.window.end === next.end) return;
 	pivot.window = next;
@@ -212,7 +219,7 @@ export function drawPivotWindow({ scrollTop } = {}) {
 export function revealPivotRow(index) {
 	const pivot = windowedPivot();
 	if (!pivot) return;
-	const top = revealingScrollTop(index, gridView());
+	const top = revealingScrollTop(index, gridView(pivot));
 	if (Math.abs(top - elements.grid.scrollTop) >= 1) elements.grid.scrollTop = top;
 	drawPivotWindow();
 }

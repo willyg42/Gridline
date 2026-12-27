@@ -2,32 +2,43 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadBrowserModules } from "./test-env.js";
 
-const [scroll] = await loadBrowserModules(["./pivot-scroll.js"]);
+const [scroll, frozen] = await loadBrowserModules(["./pivot-scroll.js", "./pivot-frozen.js"]);
 
 const heading = (className, width) => ({ classList: { contains: (name) => name === className }, getBoundingClientRect: () => ({ width }) });
 // The judge's pivot (supply, round 27): Region, week, Net sales, Target, Var %.
-const drawn = scroll.pivotColumnsOf([heading("row-number", 52), heading("pivot-row-label", 240), heading("pivot-field-label", 253), heading("sortable", 176), heading("sortable", 175), heading("sortable", 150)]);
+const read = scroll.pivotColumnsOf([heading("row-number", 52), heading("pivot-row-label", 240), heading("pivot-field-label", 253), heading("sortable", 176), heading("sortable", 175), heading("sortable", 150)]);
+const drawn = frozen.withFrozenLabels(read, 949);
 
-test("a pivot's columns are read from its headings, its label column fixed", () => {
+test("a pivot's columns are read from its headings, its row labels fixed while the values keep enough room", () => {
 	assert.equal(drawn.gutter, 52);
-	assert.deepEqual(drawn.columns.map((column) => [column.width, column.pinned]), [[240, true], [253, false], [176, false], [175, false], [150, false]]);
+	assert.deepEqual(drawn.columns.map((column) => [column.width, column.pinned]), [[240, true], [253, true], [176, false], [175, false], [150, false]]);
+	const narrow = frozen.withFrozenLabels(read, 800);
+	assert.deepEqual(narrow.columns.map((column) => column.pinned), [true, false, false, false, false], "545 of 800 is too much: the first alone");
+	assert.equal(frozen.withFrozenLabels(read, 300).columns[0].pinned, true, "the first label always stays");
 });
 
-test("all the way right, there is room for the column beside the labels to be whole", () => {
-	// 1046 wide in 949: 97 past the edge, so it goes on to 253, the next start.
-	assert.equal(scroll.spareWidth(drawn, 949), 253 - 97);
-	assert.equal(scroll.spareWidth(drawn, 1300), 0, "nothing to scroll");
+// supply (round 28): End hid the week column and left 155 px empty on the right.
+test("all the way right, the last columns fill the room beside the frozen labels exactly", () => {
+	// 1046 wide in 949: 97 past the edge, so it goes on to 176, the next start,
+	// and the two columns left there share the 79 that would be empty.
+	const widths = frozen.tailWidths(drawn, 949);
+	assert.deepEqual(widths, [{ index: 3, width: 214.5 }, { index: 4, width: 189.5 }]);
+	assert.equal(52 + 240 + 253 + widths[0].width + widths[1].width, 949);
+	assert.deepEqual(frozen.tailWidths(frozen.withFrozenLabels(read, 1300), 1300), [], "nothing to scroll");
+	const rules = frozen.frozenRules(drawn, widths);
+	assert.match(rules, /:nth-child\(3\):is\(\.pivot-field-label, \.pivot-band-label\) \{ position: sticky; left: 292\.00px/);
+	assert.match(rules, /thead tr:not\(\.pivot-band\) th:nth-child\(5\) \{ width: 214\.50px/);
 });
 
 test("the values cut by the right edge are drawn in the part that shows, their column's width held", () => {
 	const rule = scroll.pivotCutRule(drawn, { scrollLeft: 0, viewportWidth: 949 });
-	assert.match(rule, /thead th:nth-child\(6\) \{ width: 150\.00px/);
+	assert.match(rule, /thead tr:not\(\.pivot-band\) th:nth-child\(6\) \{ width: 150\.00px/);
 	assert.match(rule, /td:nth-child\(6\).*padding: 0 98px 0 1px/);
-	assert.equal(scroll.pivotCutRule(drawn, { scrollLeft: 253, viewportWidth: 949 }), "");
+	assert.equal(scroll.pivotCutRule(drawn, { scrollLeft: 176, viewportWidth: 1100 }), "");
 });
 
 test("a zoomed pivot is measured in the grid's own pixels, as its scrolling is", () => {
 	const zoomed = scroll.pivotColumnsOf([heading("row-number", 57.2), heading("pivot-row-label", 264), heading("sortable", 193.6)], 1.1);
 	assert.deepEqual([zoomed.gutter, ...zoomed.columns.map((column) => column.width)].map(Math.round), [52, 240, 176]);
-	assert.equal(scroll.spareWidth(zoomed, 470), 0, "it fits, though it is wider than that on screen");
+	assert.deepEqual(frozen.tailWidths(frozen.withFrozenLabels(zoomed, 470), 470), [], "it fits, though it is wider than that on screen");
 });

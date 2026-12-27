@@ -479,6 +479,7 @@ export const elements = {
 	pivotSubtotalsAt: document.querySelector("#pivotSubtotalsAt"),
 	pivotSparkline: document.querySelector("#pivotSparkline"),
 	pivotFiscalStart: document.querySelector("#pivotFiscalStart"),
+	pivotLatestPeriods: document.querySelector("#pivotLatestPeriods"),
 	pivotWholePeriods: document.querySelector("#pivotWholePeriods"),
 	pivotWholePeriodsLabel: document.querySelector("#pivotWholePeriodsLabel"),
 	pivotValueDecimals: document.querySelector("#pivotValueDecimals"),

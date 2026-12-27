@@ -460,6 +460,13 @@ test("a pivot that leaves partial periods out keeps the choice", () => {
 	assert.equal(load(false), undefined);
 });
 
+test("a pivot that keeps the latest whole periods keeps how many", () => {
+	const load = (more) => connectedTableForWorksheet(normalizeWorkbook({ version: 2, worksheets: [{ objects: [{ id: "t", type: "connectedTable", source: "DB.S.T", view: { pivot: { rows: ["d@month"], columns: [], measures: [{ function: "count", column: "" }], ...more } } }] }] }, sequentialIDs()).worksheets[0]).view.pivot.latestPeriods;
+	assert.equal(load({ wholePeriods: true, latestPeriods: 2 }), 2);
+	assert.equal(load({ latestPeriods: 2 }), undefined, "only with partial periods left out");
+	for (const latestPeriods of [0, 121, "2", 1.5]) assert.equal(load({ wholePeriods: true, latestPeriods }), undefined);
+});
+
 test("keeps the other table a pivot value comes from, for a plain summary", () => {
 	const workbook = normalizeWorkbook({ version: 2, worksheets: [{ objects: [{
 		id: "t", type: "connectedTable", source: "DB.SCHEMA.SALES",

@@ -178,12 +178,14 @@ test("the banner explains the * on a change worked out from a partial period, an
 	assert.equal(partialComparisonNote({ rows: ["d@month"] }, 0), "", "nothing marked, no note");
 	assert.equal(partialComparisonNote({ rows: ["d@month"], wholePeriods: true }, 1), "", "partial periods already left out");
 	const calls = setUp(undefined);
+	registerActions({ refreshPivotPanel: () => calls.push(["refreshPivotPanel"]) });
 	state.pivotDraft = { rows: ["a"], columns: ["b"], measures: [] };
 	leaveOutPartialPeriods();
 	assert.equal(state.pivot.wholePeriods, true);
 	assert.equal(state.pivotDraft.wholePeriods, true, "the panel's box says so too");
 	assert.equal(state.pivotResult, null);
 	assert.ok(calls.some(([name]) => name === "loadPivot"), "the pivot runs again");
+	assert.ok(calls.some(([name]) => name === "refreshPivotPanel"), "the open panel ticks its box");
 	state.pivotDraft = null;
 });
 

@@ -577,7 +577,8 @@ type scheduleRun struct {
 	// the run log.
 	LeftOut []string
 	Unnamed int
-	// Dates says, of a run without rows, whether its dates hold any data.
+	// Dates says, of a run without rows, whether its dates hold any data, and
+	// of one that leaves partial periods out, whether none is loaded in full.
 	Dates emptyDates
 }
 
@@ -739,9 +740,13 @@ func (app application) runSchedule(schedule exportSchedule, runNow bool) {
 	run.RunNow = runNow
 	emails := run.File != "" && len(schedule.EmailTo) > 0
 	if emails && dataRowsOf(run) == 0 {
+		partly := run.Dates.Partly
 		run.Dates = app.emptyRunDates(schedule, run, started)
+		run.Dates.Partly = partly
 	}
 	switch {
+	case run.File == "" && len(schedule.EmailTo) > 0:
+		run.Emailed = app.emailFailedRun(schedule, run, started)
 	case !emails:
 	case schedule.OnlyWithRows && dataRowsOf(run) == 0 && run.Dates.warning() == "":
 		run.Emailed = "Not emailed: no rows this time, as asked"
@@ -852,11 +857,9 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	defer cancel()
 	ticket := model.ExportTicket{Spec: schedule.Request.QuerySpec, Pivot: schedule.Request.Pivot, MeasureNames: schedule.Request.MeasureNames, PivotOptions: schedule.Request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: format.Name,
 		NotesLeftOut: leftOutCount(schedule.Request.NotesLeftOut), TypedLeftOut: leftOutCount(schedule.Request.TypedLeftOut), RestrictedLeftOut: leftOutCount(schedule.Request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(schedule.Request.RestrictedColumns)}
+	ticket.NoWhole = &model.WholePeriods{}
 	ticket = app.withRecordContext(ctx, provider, ticket)
 	stream, notes, err := app.openExportStream(ctx, provider, ticket, format.Name)
-	if errors.Is(err, errNoWholePeriod) {
-		return scheduleRun{Outcome: "Failed: " + err.Error()}
-	}
 	if err != nil {
 		app.logger.Error("scheduled export could not start", "schedule", schedule.ID, "error", err)
 		if problem := warehouseProblem(err); problem != "" {
@@ -918,12 +921,13 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		headlines[0].laid = laid
 	}
 	leftOut := restrictedNames(ticket)
+	partly := appendNew(nil, partlyLoaded(ticket))
 	if truncated {
 		// The rows written, not the configured limit: a provider may stop
 		// sooner (the demo writes at most a few thousand).
-		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)), File: name, Rows: rows, QueryID: stream.QueryID(), Columns: sentColumns(ticket), LeftOut: leftOut, Unnamed: max(0, ticket.RestrictedLeftOut-len(leftOut))}
+		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)) + partlyOutcome(partly), File: name, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Columns: sentColumns(ticket), LeftOut: leftOut, Unnamed: max(0, ticket.RestrictedLeftOut-len(leftOut))}
 	}
-	return scheduleRun{Outcome: "Written", File: name, Rows: rows, QueryID: stream.QueryID(), Headlines: headlines, Columns: sentColumns(ticket), LeftOut: leftOut, Unnamed: max(0, ticket.RestrictedLeftOut-len(leftOut))}
+	return scheduleRun{Outcome: "Written" + partlyOutcome(partly), File: name, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Headlines: headlines, Columns: sentColumns(ticket), LeftOut: leftOut, Unnamed: max(0, ticket.RestrictedLeftOut-len(leftOut))}
 }
 
 // writeScheduledPack writes an Excel pack: each export streamed into its own
@@ -976,7 +980,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	}
 	record := exportHeaderLines(scheduleRunner(schedule, runNow), version, format, started)
 	var total int64
-	var queries, short, columns, leftOut []string
+	var queries, short, columns, leftOut, partly []string
 	var headlines []sheetHeadline
 	unnamed := 0
 	for index, request := range requests {
@@ -985,11 +989,9 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 		sheetStarted := time.Now()
 		ticket := model.ExportTicket{Spec: request.QuerySpec, Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: "xlsx",
 			NotesLeftOut: leftOutCount(request.NotesLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns)}
+		ticket.NoWhole = &model.WholePeriods{}
 		ticket = app.withRecordContext(ctx, provider, ticket)
 		stream, notes, err := app.openExportStream(ctx, provider, ticket, "xlsx")
-		if errors.Is(err, errNoWholePeriod) {
-			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s: %s", names[index], err.Error()), Rows: total}
-		}
 		if err != nil {
 			app.logger.Error("scheduled pack sheet could not start", "schedule", schedule.ID, "sheet", index+1, "error", err)
 			if problem := warehouseProblem(err); problem != "" {
@@ -1006,6 +1008,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 		columns = appendNew(columns, sentColumns(ticket))
 		named := restrictedNames(ticket)
 		leftOut = appendNew(leftOut, named)
+		partly = appendNew(partly, partlyLoaded(ticket))
 		unnamed = max(unnamed, ticket.RestrictedLeftOut-len(named))
 		headlines = append(headlines, sheetHeadline{sheet: names[index], laid: laid, filtered: filteredText(ticket), rows: rows, source: requestSource(request)})
 		record = append(record, [2]string{"Sheet", names[index]})
@@ -1023,7 +1026,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	if closeErr := temp.Close(); err == nil {
 		err = closeErr
 	}
-	run := scheduleRun{Rows: total, QueryID: strings.Join(queries, ", "), Headlines: headlines, Columns: columns, LeftOut: leftOut, Unnamed: unnamed}
+	run := scheduleRun{Rows: total, QueryID: strings.Join(queries, ", "), Dates: emptyDates{Partly: partly}, Headlines: headlines, Columns: columns, LeftOut: leftOut, Unnamed: unnamed}
 	if err != nil {
 		app.logger.Error("scheduled pack could not be finished", "schedule", schedule.ID, "error", err)
 		run.Outcome = "Failed: the file could not be written"
@@ -1041,6 +1044,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	if len(short) > 0 {
 		run.Outcome += fmt.Sprintf("; %s cut short at the row limit", strings.Join(short, ", "))
 	}
+	run.Outcome += partlyOutcome(partly)
 	return run
 }
 

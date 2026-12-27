@@ -53,10 +53,15 @@ export function renderFormattingToolbar(bounds = selectionBounds()) {
 	}
 }
 
-// showFormatCodeBox shows the custom code box while a custom format is in use, unless the person is typing in it.
+// showFormatCodeBox shows the custom code box while a custom format is in use. While the person is
+// typing in it, it stays as it is: the grid is drawn again as it scrolls or loads.
 function showFormatCodeBox(visible, code) {
+	if (!elements.formatCode.hidden && document.activeElement === elements.formatCode) {
+		elements.numberFormat.value = "custom";
+		return;
+	}
 	elements.formatCode.hidden = !visible;
-	if (visible && document.activeElement !== elements.formatCode) {
+	if (visible) {
 		elements.formatCode.value = code;
 		elements.formatCode.removeAttribute("aria-invalid");
 	}

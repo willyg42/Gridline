@@ -3,6 +3,7 @@
 // these only say what it reports.
 
 import { describeFilter, hasFixedDates } from "./filter-model.js";
+import { latestPeriodsNote } from "./latest-periods.js";
 
 export const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -240,10 +241,11 @@ export function timingBody(form) {
 // pivotFileNote says where a pivot's file differs from the pivot, or what it
 // works out on each run: partial periods left out, and ways of showing a value
 // that are written as plain values. "" when the file matches the pivot.
-export function pivotFileNote({ wholePeriods = false, plain = [], leftOut = "" } = {}) {
+export function pivotFileNote({ wholePeriods = false, latestPeriods = 0, plain = [], leftOut = "" } = {}) {
 	const notes = [];
 	if (leftOut) notes.push(leftOut);
 	if (wholePeriods) notes.push("Partial periods are left out, worked out again on each run.");
+	if (wholePeriods && latestPeriods) notes.push(latestPeriodsNote(latestPeriods));
 	if (plain.length) notes.push(`${plain.join(" and ")} ${plain.length === 1 ? "is" : "are"} written as plain values; the headings say so.`);
 	return notes.join(" ");
 }
@@ -346,13 +348,30 @@ export function viewDifferences(scheduled, current, labelOf = (key) => key) {
 	return differences;
 }
 
+// runProblem says that a schedule's last run wrote no file, to be noticed in
+// its row, "" when it did (or has not run).
+export function runProblem(schedule) {
+	const outcome = String(schedule?.lastOutcome || "");
+	return !schedule?.lastFile && /^(Failed|Skipped)/.test(outcome) ? "The last run wrote no file. Run now tries it again." : "";
+}
+
 // suggestedScheduleName is a new schedule's name: the sheet's (or the
 // view's) name and how often it runs, "Worksheet 1 - Daily", so several
 // schedules of one table can be told apart.
+const cadenceNames = { day: "Daily", weekday: "Weekdays", week: "Weekly", month: "Monthly" };
 export function suggestedScheduleName(base, every) {
-	const often = { day: "Daily", weekday: "Weekdays", week: "Weekly", month: "Monthly" }[every] || "";
+	const often = cadenceNames[every] || "";
 	const name = String(base || "").trim() || "Export";
 	return often ? `${name} - ${often}` : name;
+}
+
+// automaticBase is the sheet's part of a schedule's name that still ends in
+// how often it runs, as it was suggested ("Region by month - Monthly", or its
+// "(2)"), or "" for a name a person gave.
+export function automaticBase(name, every) {
+	const end = cadenceNames[every] ? ` - ${cadenceNames[every]}` : "";
+	const plain = String(name || "").trim().replace(/ \(\d+\)$/, "");
+	return end && plain.endsWith(end) ? plain.slice(0, -end.length) : "";
 }
 
 // savedText is what the dialog says once a schedule is saved: its name and
@@ -422,11 +441,13 @@ export function pivotRestrictedNote(pivot, columns, { restricted = new Set(), de
 // fixedDatesNote says, for a schedule whose date filters name fixed dates,
 // that every run covers those same dates, and what to use instead. "" when
 // its dates move on by themselves or it has no date filter.
-export function fixedDatesNote(filters, columns) {
+// `periods` says the schedule is of a pivot by week, month, quarter or year,
+// which can follow where the data ends instead of the calendar.
+export function fixedDatesNote(filters, columns, periods = false) {
 	const columnOf = (filter) => (columns || []).find((column) => column.key === filter.column);
 	const fixed = (filters || []).filter((filter) => hasFixedDates(filter, columnOf(filter)?.type));
 	if (!fixed.length) return "";
-	return `Every run covers the same dates: ${fixed.map((filter) => describeFilter(filter, columnOf(filter))).join("; ")}. For dates that move on with each run, change the filter to Last N days, weeks or months, or to one such as Last month, before you schedule it.`;
+	return `Every run covers the same dates: ${fixed.map((filter) => describeFilter(filter, columnOf(filter))).join("; ")}. For dates that move on with each run, change the filter to Last N days, weeks or months, or to one such as Last month, before you schedule it.${periods ? " For data that arrives late, take the date filter off and use Leave out partial periods with Keep only the latest 1 whole period in the Pivot panel's Layout: it follows where the data ends." : ""}`;
 }
 
 // typedNote says that a scheduled run, which reads Snowflake, leaves out the

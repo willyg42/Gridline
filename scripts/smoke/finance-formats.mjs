@@ -39,6 +39,10 @@ export async function run(page, baseUrl) {
 		await page.eval(`smokePick(1, ${column}); pressKey('ArrowDown', { shiftKey: true }); pressKey('ArrowDown', { shiftKey: true }); pressKey('ArrowDown', { shiftKey: true }); true`);
 		await choose("custom");
 		await page.until("!$('cellFormatCode').hidden && document.activeElement === $('cellFormatCode')", "the code box to open and take focus");
+		// Drawing the grid again, as scrolling and loading do, leaves it open and as typed.
+		await page.eval("$('cellFormatCode').value = '0.0'; import('/app/format-toolbar.js').then((toolbar) => toolbar.renderFormattingToolbar()); true");
+		await page.eval("new Promise((done) => setTimeout(done, 300))");
+		assert(await page.eval("!$('cellFormatCode').hidden && $('cellFormatCode').value === '0.0' && $('cellNumberFormat').value === 'custom'"), "the code box stays open when the grid is drawn again");
 		const submit = (code) => page.eval(`(() => { const box = $('cellFormatCode'); box.value = ${JSON.stringify(code)}; box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return true; })()`);
 		const before = await text(1);
 		await submit("abc");
@@ -195,7 +199,7 @@ export async function run(page, baseUrl) {
 			$('applyPivotButton').click(); return true;
 		})()`);
 		await page.until("!$('pivotBanner').hidden && document.querySelector('#gridHead').textContent.includes('where Status Equals On plan')", "the heading to name the condition");
-		const heads = await page.eval("[...document.querySelectorAll('#gridHead th')].map((th) => th.textContent)");
+		const heads = await page.eval("[...document.querySelectorAll('#gridHead tr:not(.pivot-band) th')].map((th) => th.textContent)");
 		const rows = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')].map((row) => [...row.querySelectorAll('td.pivot-value')].map((td) => td.textContent))");
 		// Each status column has the conditional sum and a count; only the On plan column has any sales.
 		const onPlan = heads.findIndex((text) => text.startsWith("On plan") && text.includes("where")) - 2;

@@ -1,44 +1,41 @@
 // Scrolling a pivot sideways lands on whole columns, as the table grid does
-// past its frozen ones: a pivot's first label column is always fixed. The
-// pivot is drawn whole and sizes its own columns, so their widths are read
-// from its headings. A column cut by the right edge draws its values in the
-// part that shows.
+// past its frozen ones: a pivot's row labels, or the first of them, are fixed
+// (pivot-frozen.js). The pivot is drawn whole and sizes its own columns, so
+// their widths are read from its headings. A column cut by the right edge
+// draws its values in the part that shows.
+import { headingRows } from "./pivot-band.js";
 import { cutColumnAtRight, revealingScrollLeft, snappedScrollLeft } from "./column-layout.js";
 import { showCutRule } from "./cut-column.js";
 import { elements } from "./elements.js";
+import { frozenRules, showFrozenRules, tailWidths, withFrozenLabels } from "./pivot-frozen.js";
 import { state } from "./state.js";
 import { gridScale } from "./zoom.js";
 
 const pivotShown = () => Boolean(state.pivotResult) && !elements.pivotBanner.hidden;
 
 // pivotColumnsOf reads a pivot's columns from its heading cells: the row
-// numbers' width (gutter), then each column's width and whether it is fixed.
+// numbers' width (gutter), then each column's width and whether it is a row
+// label.
 // Measured on screen, so divided by the zoom (scale) for the grid's own pixels.
 export function pivotColumnsOf(headings, scale = 1) {
 	const width = (cell) => cell.getBoundingClientRect().width / scale;
 	const numbers = headings.find((cell) => cell.classList.contains("row-number"));
-	const columns = headings.filter((cell) => cell !== numbers).map((cell, index) => ({ key: String(index), width: width(cell), pinned: cell.classList.contains("pivot-row-label") }));
+	const columns = headings.filter((cell) => cell !== numbers).map((cell, index) => ({ key: String(index), width: width(cell), label: cell.classList.contains("pivot-row-label") || cell.classList.contains("pivot-field-label") }));
 	return { gutter: numbers ? width(numbers) : 0, columns };
 }
 
-const drawnColumns = () => pivotColumnsOf([...(elements.head.querySelector("tr")?.children || [])], gridScale());
-
-// spareWidth is the space needed past the last column for the grid to stop,
-// all the way right, at the start of a column rather than part-way across it.
-export function spareWidth({ gutter, columns }, viewportWidth) {
-	const past = gutter + columns.reduce((total, column) => total + column.width, 0) - viewportWidth;
-	return past > 0 ? Math.max(0, snappedScrollLeft(columns, past, Infinity, "up") - past) : 0;
-}
+const drawnColumns = () => withFrozenLabels(pivotColumnsOf([...(headingRows()[0]?.children || [])], gridScale()), grid().clientWidth);
 
 // pivotCutRule pads the values of the column cut by the right edge, holding
 // its width, which would otherwise grow with them. The cells' own padding
 // gives way, so a short value (-2.3% U) is whole in a narrow part.
 export function pivotCutRule({ gutter, columns }, { scrollLeft, viewportWidth }) {
 	const cut = cutColumnAtRight(columns, { scrollLeft, viewportWidth, gutter });
-	if (!cut) return "";
+	// Less than a pixel or so is rounding, not a cut.
+	if (!cut || cut.hidden < 1.5) return "";
 	const nth = cut.index + 2;
 	const width = `${columns[cut.index].width.toFixed(2)}px`;
-	return `.summary-view #dataGrid thead th:nth-child(${nth}) { width: ${width}; min-width: ${width}; max-width: ${width}; }
+	return `.summary-view #dataGrid thead tr:not(.pivot-band) th:nth-child(${nth}) { width: ${width}; min-width: ${width}; max-width: ${width}; }
 .summary-view #dataGrid tbody td:nth-child(${nth}):is(.pivot-value, .pivot-field-label) { max-width: ${width}; padding: 0 ${Math.round(cut.hidden) + 1}px 0 1px; }`;
 }
 
@@ -51,10 +48,14 @@ function showCut(drawn = drawnColumns()) {
 // fitPivotEdges runs once a pivot is drawn or its room changes.
 export function fitPivotEdges() {
 	if (!state.pivotResult || !grid()?.style?.setProperty || !elements.head?.querySelector) return;
-	// Measured without the last cut's rule, which holds a column's width.
+	// Measured without the last rules, which hold columns' widths.
 	showCutRule("");
-	const drawn = drawnColumns();
-	grid().style.setProperty("--pivot-spare", `${Math.ceil(spareWidth(drawn, grid().clientWidth))}px`);
+	showFrozenRules("");
+	let drawn = drawnColumns();
+	showFrozenRules(frozenRules(drawn, tailWidths(drawn, grid().clientWidth)));
+	drawn = drawnColumns();
+	const frozen = drawn.columns.filter((column) => column.pinned).reduce((total, column) => total + column.width, drawn.gutter);
+	grid().style.setProperty("--pivot-frozen", `${Math.round(frozen)}px`);
 	// The width in view, which the message of an empty pivot keeps to.
 	grid().style.setProperty("--pivot-room", `${grid().clientWidth}px`);
 	showCut(drawn);
@@ -67,6 +68,13 @@ export function revealPivotColumn(index) {
 	const scrollLeft = grid().scrollLeft;
 	const next = revealingScrollLeft(columns, index, { scrollLeft, viewportWidth: grid().clientWidth, gutter, maxScroll: grid().scrollWidth - grid().clientWidth });
 	if (Math.abs(next - scrollLeft) >= 1) grid().scrollLeft = next;
+}
+
+// settlePivotScroll moves the view to a column's start, so none is cut at the
+// frozen edge.
+export function settlePivotScroll() {
+	const next = snappedScrollLeft(drawnColumns().columns, grid().scrollLeft, grid().scrollWidth - grid().clientWidth);
+	if (Math.abs(next - grid().scrollLeft) >= 1) grid().scrollLeft = next;
 }
 
 // A sideways scroll by hand settles on a column's start too.
@@ -83,9 +91,7 @@ function onScroll() {
 	});
 	clearTimeout(snapTimer);
 	snapTimer = setTimeout(() => {
-		if (!pivotShown()) return;
-		const next = snappedScrollLeft(drawnColumns().columns, grid().scrollLeft, grid().scrollWidth - grid().clientWidth);
-		if (Math.abs(next - grid().scrollLeft) >= 1) grid().scrollLeft = next;
+		if (pivotShown()) settlePivotScroll();
 	}, 150);
 }
 

@@ -38,7 +38,7 @@ function collectView() {
 		// The pivot is laid out from several levels of totals, so export it as shown,
 		// leaving out the trend charts, which are drawings of the numbers beside them.
 		return {
-			headers: [...elements.head.querySelectorAll("th:not(.pivot-trend-cell)")].slice(1).map((cell) => cell.textContent),
+			headers: [...elements.head.querySelectorAll("tr:not(.pivot-band) th:not(.pivot-trend-cell)")].slice(1).map((cell) => cell.textContent),
 			rows: windowedPivot() ? pivotLines().map((line) => line.filter((cell) => !cell.classList.contains("pivot-trend-cell")).map(shownText)) : [...elements.body.querySelectorAll("tr")].map((row) => [...row.querySelectorAll("td:not(.pivot-trend-cell)")].slice(1).map(cellText)),
 		};
 	}
@@ -94,7 +94,7 @@ export function pivotExportDefinition(pivot, fileName, format = "csv", shown = n
 	// An Excel file is laid out as shown, with Other when the pivot shows it.
 	const layout = shown ? exportLayout(pivotLayout(shown), order, format === "xlsx" && otherShown(shown)) : null;
 	const drawn = format === "xlsx" && written ? exportChart(chart, written.positions) : null;
-	const pivotOptions = { ...(shown?.wholePeriods ? { wholePeriods: true } : {}), ...(values.length ? { values } : {}), ...(compare ? { compare } : {}), ...(layout ? { layout } : {}), ...(drawn ? { chart: drawn } : {}) };
+	const pivotOptions = { ...(shown?.wholePeriods ? { wholePeriods: true, ...(shown.latestPeriods ? { latestPeriods: shown.latestPeriods } : {}) } : {}), ...(values.length ? { values } : {}), ...(compare ? { compare } : {}), ...(layout ? { layout } : {}), ...(drawn ? { chart: drawn } : {}) };
 	return { fileName, format, pivot, ...(measureNames.some(Boolean) ? { measureNames } : {}), ...(Object.keys(pivotOptions).length ? { pivotOptions } : {}) };
 }
 

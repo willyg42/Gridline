@@ -26,6 +26,7 @@ import { gridRangeClipboardType, rememberCopy, writeShownTexts } from "./clipboa
 import { formatTSVValue } from "./clipboard.js";
 import { blockHtml } from "./clipboard-html.js";
 import { setLiveText } from "./live-text.js";
+import { headingRows } from "./pivot-band.js";
 import { revealPivotColumn } from "./pivot-scroll.js";
 import { drawnPivotCell, groupsInPlan, registerPivotWindow, revealPivotRow, whenPivotRowsDraw, windowedPivot } from "./pivot-window.js";
 import { groupToToggle } from "./pivot-rows.js";
@@ -310,6 +311,12 @@ function showCell(cell, { row, column }) {
 	revealPivotColumn(column);
 }
 
+// showActivePivotCell brings the active cell back into view, after the
+// pivot's fields moved and its columns are not where they were.
+export function showActivePivotCell() {
+	if (selection && pivotShown()) showCell(currentGrid()[selection.focus.row]?.[selection.focus.column], selection.focus);
+}
+
 // markSelection shows the picked block and the active cell on the cells in the
 // page. It runs again when a scroll draws rows of a large pivot.
 function markSelection(cells = currentGrid()) {
@@ -432,12 +439,12 @@ export function pivotCellReference(position, headingRows = 1) {
 }
 
 // headingRowCount is how many heading rows the pivot is drawn with.
-const headingRowCount = () => elements.head?.querySelectorAll?.("tr").length || 1;
+const headingRowCount = () => headingRows().length || 1;
 
 // numberPivotRows writes each row's number as the name box counts it: the
 // heading rows first, so the row numbered 3 holds B3.
 export function numberPivotRows() {
-	const headings = [...(elements.head?.querySelectorAll?.("tr") || [])];
+	const headings = headingRows();
 	const rows = [...headings, ...elements.body.querySelectorAll("tr")];
 	rows.forEach((row, index) => {
 		const cell = row.children[0];
@@ -480,7 +487,7 @@ export function goToPivotReference(text) {
 	try {
 		destination = parseGoToReference(text);
 	} catch {
-		const headings = [...(elements.head?.querySelectorAll?.("tr") || [])].at(-1);
+		const headings = headingRows().at(-1);
 		const named = columnNamed(text, [...(headings?.children || [])].slice(1).map(headingText));
 		if (named < 0) throw new Error("Enter a row number, a cell or range such as B3 or A2:B6, or a column's heading");
 		const row = headingRowCount() + 1 + (selection?.focus.row || 0);
@@ -524,7 +531,7 @@ function rememberDrawnPivot(cells) {
 		// A row-field heading has no label of its own; its text is the field.
 		return { text: cellText(cell) || cell.textContent.trim(), ...(Number.isFinite(number) ? { value: number } : {}) };
 	};
-	const headings = [...(elements.head?.querySelectorAll?.("tr") || [])].map((row) => [...row.children].filter((cell) => !cell.classList.contains("row-number")).map(valueOf));
+	const headings = headingRows().map((row) => [...row.children].filter((cell) => !cell.classList.contains("row-number")).map(valueOf));
 	rememberPivotValues(sheet.id, () => pivotGridFromCells(headings, cells.map((line) => line.map(valueOf))));
 	rememberPivotData(sheet.id, () => {
 		// Formats laid out as the grid above, so =Pivot!B2 shows as the pivot does.
@@ -789,7 +796,7 @@ export function writePivotSelection(clipboardData, { headers = false } = {}) {
 	if (!pivotShown() || !selection || !clipboardData) return false;
 	const cells = currentGrid();
 	const block = blockOf(selection.anchor, selection.focus);
-	const heading = [...(elements.head?.querySelector?.("tr")?.children || [])].filter((cell) => !cell.classList.contains("row-number"));
+	const heading = [...(headingRows()[0]?.children || [])].filter((cell) => !cell.classList.contains("row-number"));
 	const labelColumns = heading.filter((cell) => cell.classList.contains("pivot-row-label") || cell.classList.contains("pivot-field-label")).length;
 	const columns = copiedColumns(block, labelColumns, headers);
 	const texts = [];

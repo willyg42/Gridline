@@ -19,6 +19,10 @@ type PivotExportOptions struct {
 	// the ends of the data. They are worked out again each time the file is
 	// written, so a scheduled export follows the data as it grows.
 	WholePeriods bool `json:"wholePeriods,omitempty"`
+	// LatestPeriods, with WholePeriods, keeps only the latest that many whole
+	// periods (1 for the latest whole month, 2 for it and the one before); 0
+	// keeps them all.
+	LatestPeriods int `json:"latestPeriods,omitempty"`
 	// Values are the value columns to write, in order. A pivot can show one
 	// summary twice (a sum, and the same sum as a % difference), and the
 	// warehouse reads it once. With none, each summary is written as it is.
@@ -341,6 +345,12 @@ func BaseKind(kind string) string {
 // `measures` summaries (its own and a compared table's), and trims the value
 // names.
 func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error {
+	if options.LatestPeriods < 0 || options.LatestPeriods > MaximumLatestPeriods {
+		return fmt.Errorf("keep the latest 1 to %d whole periods", MaximumLatestPeriods)
+	}
+	if options.LatestPeriods > 0 && !options.WholePeriods {
+		return errors.New("the latest whole periods are kept only when partial periods are left out")
+	}
 	if at := options.Layout.SubtotalsAt; at != "" && at != "top" && at != "bottom" {
 		return errors.New("subtotals sit at the top or the bottom of their group")
 	}
@@ -522,9 +532,16 @@ type WholePeriod struct {
 	// DataFirst and DataLast are the first and last days of the data.
 	DataFirst string
 	DataLast  string
+	// Latest is how many of the latest whole periods First to Last holds, when
+	// only those are kept (fewer than asked when the data has fewer); 0 when
+	// every whole period is.
+	Latest int
 	// Monthly says every date is the first of a month: monthly figures.
 	Monthly bool
 }
+
+// MaximumLatestPeriods is the most whole periods a pivot can be told to keep.
+const MaximumLatestPeriods = 120
 
 // HasPartial says whether `field`'s date has partial periods: data before
 // its first whole period or after its last.
@@ -545,6 +562,65 @@ type WholePeriods struct {
 
 var wholePeriodNames = map[string]bool{"week": true, "month": true, "quarter": true, "year": true}
 
+// periodLengths orders the periods, shortest first.
+var periodLengths = map[string]int{"week": 1, "month": 2, "quarter": 3, "year": 4}
+
+// LatestWholePeriodsOf is WholePeriodsOf with only the latest `latest` whole
+// periods of each date field kept, counted back from the last whole one the
+// data has; 0 keeps them all. A date grouped two ways (year, then month) is
+// counted by its shortest period, and only that one must be whole: the latest
+// two months are two months of a year that is not over.
+func LatestWholePeriodsOf(fields []string, spans []DateSpan, latest int) WholePeriods {
+	if latest <= 0 {
+		return WholePeriodsOf(fields, spans)
+	}
+	shortest := map[string]string{}
+	for _, field := range fields {
+		column, bucket := SplitDimension(field)
+		column, bucket = strings.ToLower(column), strings.ToLower(bucket)
+		if known, ok := shortest[column]; wholePeriodNames[bucket] && (!ok || periodLengths[bucket] < periodLengths[known]) {
+			shortest[column] = bucket
+		}
+	}
+	var counted []string
+	for _, field := range fields {
+		column, bucket := SplitDimension(field)
+		if shortest[strings.ToLower(column)] == strings.ToLower(bucket) {
+			counted = append(counted, field)
+		}
+	}
+	periods := WholePeriodsOf(counted, spans)
+	if periods.None {
+		return periods
+	}
+	for index := range periods.Kept {
+		period := &periods.Kept[index]
+		last, err := time.Parse(isoDay, period.Last)
+		if err != nil {
+			continue
+		}
+		start := periodStart(last, period.Period)
+		period.Latest = 1
+		for period.Latest < latest && start.Format(isoDay) > period.First {
+			start = periodStart(start.AddDate(0, 0, -1), period.Period)
+			period.Latest++
+		}
+		period.First = start.Format(isoDay)
+	}
+	return periods
+}
+
+// PeriodBounds is the first and last day of the week, month, quarter or year
+// holding a day (YYYY-MM-DD), or ok false for any other day or period.
+func PeriodBounds(day, bucket string) (first, last time.Time, ok bool) {
+	parsed, err := time.Parse(isoDay, prefix10(day))
+	if err != nil || !wholePeriodNames[bucket] {
+		return time.Time{}, time.Time{}, false
+	}
+	first = periodStart(parsed, bucket)
+	return first, periodEnd(first, bucket), true
+}
+
 // WholePeriodsOf finds, for each date field grouped by week, month, quarter
 // or year, the dates of its whole periods within the span of the data. A
 // date grouped two ways keeps the days whole in both. Weeks start on Monday,
@@ -561,6 +637,11 @@ func WholePeriodsOf(fields []string, spans []DateSpan) WholePeriods {
 		span, found := spanOf(spans, column)
 		if !found || span.First == "" {
 			continue
+		}
+		if month, err := time.Parse(isoDay, prefix10(span.Last)); span.MonthStarts && err == nil {
+			// Monthly figures are dated by the first of their month: the last
+			// one stands for its whole month, as the pivot reads it.
+			span.Last = periodEnd(periodStart(month, "month"), "month").Format(isoDay)
 		}
 		first, last, ok := wholePeriodRange(span, bucket)
 		if !ok && first == "" {
