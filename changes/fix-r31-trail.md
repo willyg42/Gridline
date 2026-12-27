@@ -10,6 +10,7 @@
 
 ### Fixed
 
+- Restricting a table's only text column keeps it out of the search. The search still matched it, so typing a value showed which rows had it.
 - A pivot without column fields reads *Refreshed* after it is built or refreshed. It said *Cached*, because one of its queries answered two of its parts. Figures that were read earlier still say so, with the time they were read.
 - The warning under a formula on a restricted column no longer says the values stay hidden when some can come back as they are, as with `TEXT`, `FLOOR`, `ROUND`, `LEFT` or an `IF` that returns the column.
 - A formula that totals another sheet's column says in its tooltip when values typed over that column are not included.

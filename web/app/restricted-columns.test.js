@@ -53,6 +53,7 @@ test("restricting a column takes it out of the search", () => {
 	assert.deepEqual(searchScopeWithout([], columns, "pay", options), ["name", "dept", "band"], "a number column: the search still names its columns, so a table searching every column cannot match pay");
 	assert.deepEqual(searchScopeWithout(["pay"], columns, "pay", options), ["name", "dept", "band"], "a search of only the restricted column becomes the other text columns, not the table's own");
 	assert.deepEqual(searchScopeWithout([], columns, "dept", { ...options, restricted: new Set(["band"]) }), ["name"], "columns restricted before stay out");
+	assert.deepEqual(searchScopeWithout([], columns, "name", { ...options, restricted: new Set(["dept", "band"]) }), ["pay"], "its last text column: the others are searched, not the table's own search, which could match it");
 });
 
 test("a restriction covers every sheet of the same table", () => {

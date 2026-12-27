@@ -91,16 +91,16 @@ export function derivedNote(derived) {
 // which the browser cannot see all of (an operator may set it to any
 // columns), so it could still match the restricted one. A search of chosen
 // columns drops it; with none left, or none chosen, the scope is the table's
-// first text columns without the restricted ones. `textTypes` are the types
+// first text columns without the restricted ones, or its first columns of any
+// type when no text column is left. `textTypes` are the types
 // the table's own search covers, `limit` how many it takes, and `restricted`
 // the keys already restricted.
 export function searchScopeWithout(searchColumns, columns, key, { textTypes, limit, restricted = new Set() }) {
 	const left = (searchColumns || []).filter((chosen) => chosen !== key);
 	if (left.length) return left;
-	return (columns || [])
-		.filter((column) => !column.calculated && textTypes.has(column.type) && column.key !== key && !restricted.has(column.key))
-		.slice(0, limit)
-		.map((column) => column.key);
+	const allowed = (columns || []).filter((column) => !column.calculated && column.key !== key && !restricted.has(column.key));
+	const text = allowed.filter((column) => textTypes.has(column.type));
+	return (text.length ? text : allowed).slice(0, limit).map((column) => column.key);
 }
 
 // A restriction covers the table, not one sheet: every sheet of the workbook
