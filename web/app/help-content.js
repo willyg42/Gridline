@@ -55,7 +55,7 @@ export const startHere = [
 		question: "How do I send a report every week?",
 		steps: [
 			"With the view or pivot showing, open File › Scheduled exports and emails…",
-			"Choose Email settings… once to enter your mail server.",
+			"Choose Email settings… once to enter your mail server. Your IT team can tell you its name, port and sign-in; Send test email says what to check if it does not work.",
 			"Give the schedule a name, a file type and a time, type the addresses in Email to, and choose Schedule. Run now sends one straight away.",
 		],
 	},
@@ -85,6 +85,7 @@ export const glossary = [
 	{ term: "Freeze all tables at this moment", meaning: "File › Freeze all tables at this moment reads every table in the workbook as it is now and keeps reading it that way, so numbers stop moving while you work." },
 	{ term: "Keyless", meaning: "A table with no column that tells its rows apart. It still browses, sorts and filters; jumping deep into it can take longer." },
 	{ term: "Partial period", meaning: "A month, quarter or year the data covers only part of, such as a month that is not over yet. Pivots mark it, and can leave it out." },
+	{ term: "Password store", meaning: "Where your computer keeps saved passwords, encrypted, for your own user account. Gridline puts the passwords you ask it to remember there, never in a file." },
 	{ term: "Pivot cells", meaning: "What Snowflake works out for a pivot: one per pair of a row and a column that has data. The status bar counts the values shown instead, without the totals. Snowflake returns up to the pivot's cell limit, with exact totals." },
 	{ term: "Query", meaning: "A request Gridline sends to Snowflake: a page of rows, a total, a pivot. Each one appears in Query history." },
 	{ term: "Query details", meaning: "Under Query time: what Snowflake ran for what is on screen (its SQL) and the query's ID, which your Snowflake admin can look up." },

@@ -7,7 +7,7 @@ import { scopedFetch } from "./connection-scope.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
-import { currentEdits, currentExportDefinition, exportLabel, fileChartTypes, sheetNoteCount, withSheetLeftOut, withShownRules } from "./export.js";
+import { currentEdits, currentExportDefinition, exportChart, exportLabel, sheetNoteCount, withSheetLeftOut, withShownRules } from "./export.js";
 import { notesNote } from "./edits-export.js";
 import { derivedFromRestricted, restrictedKeys, schedulesNote, schedulesSending, withoutColumns, withRestrictedNamed } from "./restricted-columns.js";
 import { plainColumnName, withoutPivotFields } from "./pivot-restricted.js";
@@ -19,7 +19,7 @@ import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.j
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
 import { fileRulesNote } from "./conditional-format-model.js";
-import { automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, queryRestrictedNote, restrictedUses, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText } from "./scheduled-exports-model.js";
+import { automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryIdText, queryRestrictedNote, restrictedUses, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFacts, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { noteSchedule } from "./change-log.js";
@@ -111,7 +111,9 @@ function changedNotes(schedule) {
 		const note = document.createElement("span");
 		note.className = "detail schedule-changed";
 		note.setAttribute("role", "status");
-		note.textContent = changedText(part, schedule, pivot, differences || []);
+		// A chart changed to a kind only the screen draws was not removed.
+		const named = (differences || []).map((text) => (text === "its chart was removed" && exportedChart() ? "its chart is now of a kind the file cannot have" : text));
+		note.textContent = changedText(part, schedule, pivot, named);
 		const update = rowAction(pivot ? "Use this pivot" : "Use this view", `Send the ${pivot ? "pivot" : "view"} as it is now from the next run of ${schedule.name}`, () => updatePart(schedule, part), schedule.name);
 		update.classList.add("schedule-changed-update");
 		note.append(" ", update);
@@ -176,7 +178,7 @@ function render() {
 	const status = elements.scheduledExportsStatus;
 	if (status.dataset.error !== "true" && (!status.textContent || status.dataset.idle === "true")) {
 		setStatus(schedules.length
-			? `Files are written to the ${folderName(folder)} folder while Gridline is running. A run missed while it was closed happens once when it next runs.`
+			? `Files go to the ${folderName(folder)} folder.`
 			: "No scheduled exports yet. Schedule the view or pivot that is showing below.", false, { idle: true });
 	}
 }
@@ -205,6 +207,8 @@ function scheduleItem(schedule) {
 	const line = document.createElement("span");
 	line.className = "detail";
 	line.textContent = scheduleDetail(schedule, (value) => number.format(value), undefined, { running: running.has(schedule.id) });
+	// For whoever looks the last run up; its Runs below has it in words.
+	line.title = queryIdText(schedule.lastQueryId);
 	info.append(name, line);
 	const problem = running.has(schedule.id) ? "" : [runProblem(schedule), emailProblem(schedule)].filter(Boolean).join(" ");
 	if (problem) {
@@ -243,8 +247,8 @@ function scheduleItem(schedule) {
 		info.append(made);
 	}
 	const runs = runLines(schedule, (value) => number.format(value));
-	// One run is listed too once it names its columns, which the card does not.
-	if (runs.length > 1 || schedule.runs?.[0]?.columns?.length) info.append(runList(schedule, runs));
+	// One run is listed too: it has its columns and query ID, which the card does not.
+	if (runs.length) info.append(runList(schedule, runs));
 	const sheets = packSheets(schedule);
 	if (sheets.length > 1) info.append(sheetList(schedule, sheets));
 	const deleteButton = rowAction("Delete", `Delete the schedule ${schedule.name}; files already written stay`, () => askRemove(schedule, item, line, actions, deleteButton), schedule.name);
@@ -565,8 +569,9 @@ async function remove(schedule) {
 	if (!near || !focusRowAction(near.id, "Edit")) keepFocus(elements.scheduleName);
 }
 
-// pivotNote says where the pivot's file differs from the pivot on screen.
-function pivotNote() {
+// pivotFacts is what scheduleFacts needs to know of the pivot showing: where
+// its file differs from the pivot on screen, and its chart.
+function pivotFacts() {
 	// A compared table's values are in the file too when it matches every field;
 	// one that matches only the outer row fields is on screen only.
 	const result = state.pivotResult || {};
@@ -578,7 +583,12 @@ function pivotNote() {
 	const source = comparedSource(state.pivot);
 	// A Top N or value filter on a value the file writes as its values cannot keep its rows there.
 	const everyRow = rankedInBrowser(state.pivot) && !keptInFile(state.pivot, positions, values) ? "The file has every row: its Top N or value filter ranks a value the file writes as values." : "";
-	return `${pivotFileNote({ wholePeriods: state.pivot.wholePeriods === true, latestPeriods: state.pivot.latestPeriods, plain, leftOut: why && source ? `Values from ${otherTableName(source)} are not in the file: ${why}.` : "" })} ${everyRow}`.trim();
+	const chart = exportedChart();
+	return {
+		pivot: true, chart, chartWritten: Boolean(exportChart(chart, positions)), plain, everyRow,
+		wholePeriods: state.pivot.wholePeriods === true, latestPeriods: state.pivot.latestPeriods,
+		leftOut: why && source ? `Values from ${otherTableName(source)} are not in the file: ${why}.` : "",
+	};
 }
 
 // showRestricted puts what a file does with restricted columns on lines of
@@ -604,10 +614,16 @@ function showRestricted(pivotShowing, blank) {
 	line.hidden = !facts.length;
 }
 
-// chartNote says whether the file has the pivot's chart, as the email will.
-function chartNote() {
-	const chart = exportedChart();
-	return chartFileNote({ format: elements.scheduleFormat?.value, chart, drawn: Boolean(chart && fileChartTypes.has(chart.type)) });
+// showFacts lists what the form's schedule sends, and folds the rest away.
+function showFacts(facts, more = []) {
+	const items = (texts) => texts.map((text) => {
+		const item = document.createElement("li");
+		item.textContent = text;
+		return item;
+	});
+	elements.scheduleWhat.replaceChildren(...items(facts));
+	elements.scheduleMoreList?.replaceChildren(...items(more));
+	if (elements.scheduleMore) elements.scheduleMore.hidden = !more.length;
 }
 
 // editing is the schedule whose name, day and time the form is changing, or
@@ -672,7 +688,7 @@ function syncForm() {
 	elements.scheduleAdd.textContent = editing ? "Save changes" : "Schedule";
 	if (editing) {
 		elements.scheduleHeading.textContent = `Edit ${editing.name}`;
-		elements.scheduleWhat.textContent = "Change its name and when it runs. What it exports, its file type and whom it emails stay as they are.";
+		showFacts(["Change its name and when it runs. What it exports, its file type and whom it emails stay as they are."]);
 		showRestricted(false, true);
 		elements.scheduleAdd.disabled = false;
 		return;
@@ -680,28 +696,25 @@ function syncForm() {
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
 	const blank = !state.page || isBlankSheetSource(state.source);
 	elements.scheduleHeading.textContent = `Schedule ${savedOne ? "another" : "this"} ${pivotShowing ? "pivot" : "view"}`;
-	elements.scheduleWhat.textContent = blank
-		? "Open a Snowflake table to schedule its export."
-		: pivotShowing
-			? `${elements.scheduleFormat.value === "xlsx" ? "This pivot laid out as it is shown, with its filters, totals and order." : "Every cell of this pivot, with its filters, one line per row and column."} Each run reads the table as it is then. ${chartNote()} ${pivotNote()}`.replace(/\s+/g, " ").trim()
-			: `Every row of this view, with its filters, search, sort and columns. Each run reads the table as it is then. ${columnsNote(state.page.columns, state.availableColumns, 8, { restricted: restrictedKeys(state.columnLayout) })}`.trim();
 	showRestricted(pivotShowing, blank);
-	const colours = blank ? "" : fileRulesNote(withShownRules(pivotShowing ? { pivot: pivotRequest(), format: elements.scheduleFormat.value } : { columns: [] }).conditionalFormats, elements.scheduleFormat.value);
-	if (colours) elements.scheduleWhat.textContent += ` ${colours}`;
-	// A view of millions of rows makes a file no one can open: said before it is scheduled.
-	if (!blank && !pivotShowing) {
+	if (blank) showFacts(["Open a Snowflake table to schedule its export."]);
+	else {
+		const format = elements.scheduleFormat.value;
+		// A view of millions of rows makes a file no one can open: said before it is scheduled.
 		const filtered = matchingFiltered();
-		const known = exportRows({ filtered, matching: currentMatching(), tableRows: state.exactCount });
+		const known = pivotShowing ? 0 : exportRows({ filtered, matching: currentMatching(), tableRows: state.exactCount });
 		const estimate = known === null && !filtered ? Number(state.page?.approximateRows) || 0 : 0;
-		const size = viewSizeNote(known ?? estimate, { estimated: known === null, formatNumber: (value) => number.format(value) });
-		if (size) elements.scheduleWhat.textContent += ` ${size}`;
+		const { facts, more } = scheduleFacts({
+			format,
+			...(pivotShowing ? pivotFacts() : { columns: columnsNote(state.page.columns, state.availableColumns, 8, { restricted: restrictedKeys(state.columnLayout) }) }),
+			size: viewSizeNote(known ?? estimate, { estimated: known === null, formatNumber: (value) => number.format(value) }),
+			// A run reads Snowflake, so values typed on this sheet are not in its file.
+			typed: typedNote(currentEdits().length),
+			notes: notesNote(sheetNoteCount()),
+			colours: fileRulesNote(withShownRules(pivotShowing ? { pivot: pivotRequest(), format } : { columns: [] }).conditionalFormats, format),
+		});
+		showFacts(facts, more);
 	}
-	// A run reads Snowflake, so values typed on this sheet are not in its file.
-	const typed = blank ? 0 : currentEdits().length;
-	if (typed) elements.scheduleWhat.textContent += ` ${typedNote(typed)}`;
-	if (!blank) elements.scheduleWhat.textContent += notesNote(sheetNoteCount());
-	// A pack is several views in one Excel file, added one by one.
-	if (!blank) elements.scheduleWhat.textContent += " For several sheets in one file, schedule it as Excel, then show each other view or pivot and choose Add this view on the schedule.";
 	const pivotDates = pivotShowing ? [...(state.pivot?.filters || []), ...(state.pivot?.measures || []).map((measure) => measure.when).filter(Boolean)] : [];
 	const fixed = blank ? "" : fixedDatesNote([...(state.filters || []), ...pivotDates], state.availableColumns, pivotShowing && [...(state.pivot?.rows || []), ...(state.pivot?.columns || [])].some((key) => /@(week|month|quarter|year)$/.test(key)));
 	if (elements.scheduleFixedDates) {
@@ -713,6 +726,15 @@ function syncForm() {
 		elements.scheduleFixedDates.hidden = !fixed;
 	}
 	elements.scheduleAdd.disabled = blank;
+}
+
+// formReached says whether the list above the form has been scrolled past, or
+// leaves room for it. Schedule is always in view, so when the form is still
+// below it first shows what it would schedule.
+function formReached() {
+	const box = elements.scheduledExportsBody?.getBoundingClientRect?.();
+	const field = elements.scheduleName.getBoundingClientRect?.();
+	return !box?.height || !field?.height || field.bottom <= box.bottom;
 }
 
 async function add(event) {
@@ -738,10 +760,9 @@ async function add(event) {
 		noteSchedule(`Created the schedule ${saved.name}: ${cadenceText(saved)}`, saved);
 		await refresh();
 		setStatus(savedText(saved, folderName(folder)));
-		// The saved schedule is shown where the list is, with the status above it.
+		// The saved schedule is shown where the list is; the status is always in view.
 		const row = [...elements.scheduledExportsList.children].find((item) => item.dataset.scheduleId === saved.id);
 		row?.scrollIntoView?.({ block: "nearest" });
-		elements.scheduledExportsStatus.scrollIntoView?.({ block: "nearest" });
 		// The form starts afresh for another schedule, its name left for
 		// the person to give: a ready-made "… (2)" invites the same
 		// schedule twice. The one just saved stays marked in the list.
@@ -904,9 +925,20 @@ async function open() {
 			elements.scheduleName.value = freeName(suggested, schedules.map((schedule) => schedule.name));
 			lastSuggested = elements.scheduleName.value;
 		}
+		showListFirst();
 	} catch (error) {
 		setStatus(error.message, true);
 	}
+}
+
+// showListFirst opens the dialog at its top, the schedules there are. When
+// they leave no room for the form, the keyboard goes to the first one's Edit
+// rather than to a field out of view.
+function showListFirst() {
+	const body = elements.scheduledExportsBody;
+	if (!body) return;
+	body.scrollTop = 0;
+	if (schedules.length && document.activeElement === elements.scheduleName && !formReached()) focusRowAction(schedules[0].id, "Edit");
 }
 
 // schedulesSendingColumns are the parts of saved schedules over `source`
@@ -1010,14 +1042,22 @@ export async function registerScheduledExportEvents() {
 	elements.scheduleEvery.addEventListener("change", renameForCadence);
 	elements.scheduleFormat.addEventListener("change", syncForm);
 	elements.scheduleForm.addEventListener("submit", add);
-	elements.scheduleCancelEdit?.addEventListener("click", () => endEdit());
-	// Escape leaves the edit, not the whole dialog.
-	elements.scheduleForm.addEventListener("keydown", (event) => {
-		if (event.key !== "Escape" || !editing) return;
+	elements.scheduleAdd.addEventListener("click", (event) => {
+		if (formReached() || editing) return;
 		event.preventDefault();
-		event.stopPropagation();
-		endEdit();
+		elements.scheduleHeading.scrollIntoView({ block: "start" });
+		elements.scheduleName.focus({ preventScroll: true });
 	});
+	elements.scheduleCancelEdit?.addEventListener("click", () => endEdit());
+	// Escape leaves the edit, not the whole dialog, from the form or its buttons.
+	for (const part of [elements.scheduleForm, elements.scheduleActions]) {
+		part?.addEventListener("keydown", (event) => {
+			if (event.key !== "Escape" || !editing) return;
+			event.preventDefault();
+			event.stopPropagation();
+			endEdit();
+		});
+	}
 	if (elements.scheduleEmailTo) checkAddresses(elements.scheduleEmailTo, (problem) => {
 		if (!problem) return syncEmail();
 		elements.scheduleEmailHint.textContent = problem;

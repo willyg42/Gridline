@@ -1813,7 +1813,16 @@ body.blank-sheet .views-menu { display: none; }
 .server-workbook-list .row-action:disabled { background: transparent; color: var(--text-muted); opacity: 0.6; cursor: default; }
 .server-workbook-list .row-action[aria-disabled="true"] { color: var(--text-muted); cursor: progress; }
 .server-workbook-list .row-action.danger { border-color: var(--danger-fill); color: var(--red-46); }
-.scheduled-exports-dialog { width: min(640px, calc(100vw - 32px)); }
+.scheduled-exports-dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; overflow: hidden; }
+/* One part scrolls, the schedules and the form together: what happened stays above it and Schedule below. */
+.scheduled-exports-dialog[open] { display: flex; flex-direction: column; }
+.scheduled-exports-dialog > h2 { margin: var(--space-5) var(--space-6) 0; }
+.scheduled-exports-dialog > :not(.schedule-body) { flex: none; }
+.scheduled-exports-dialog > .server-workbook-status { margin: var(--space-2) var(--space-6); }
+.schedule-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 var(--space-6) var(--space-3); }
+.scheduled-exports-dialog > .delete-sheet-actions { flex-wrap: wrap; margin: 0; padding: var(--space-3) var(--space-6); border-top: 1px solid var(--grey-95); }
+.schedule-body > .server-workbook-list { max-height: none; overflow: visible; }
+.schedule-body > .server-workbook-list:empty + .schedule-form { margin-top: var(--space-2); border-top: 0; padding-top: 0; }
 /* A schedule's buttons go under its text, which needs the width. */
 #scheduledExportsList > li { flex-wrap: wrap; row-gap: var(--space-1); padding-bottom: var(--space-2); }
 #scheduledExportsList > li > .large-export-info + .row-action { margin-left: var(--space-3); }
@@ -1821,6 +1830,11 @@ body.blank-sheet .views-menu { display: none; }
 .schedule-form { display: grid; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--grey-95); }
 .schedule-form h3 { margin: 0; font-size: 14px; }
 .schedule-form .schedule-what { margin: 0; color: var(--blue-47); font-size: 12px; }
+.schedule-form .schedule-facts { display: grid; gap: var(--space-half); margin: 0; padding-left: var(--space-4); line-height: 1.45; }
+/* Whether there is a chart comes first and stands out. */
+#scheduleWhat > li:first-child:not(:only-child) { color: var(--ink); font-weight: 600; }
+.schedule-more summary { cursor: pointer; width: fit-content; }
+.schedule-more .schedule-facts { margin-top: var(--space-1); }
 /* A pack's sheets, in the order they are written; added ones can be removed. */
 .schedule-runs { font-size: 12px; color: var(--text-muted); }
 .schedule-runs summary { cursor: pointer; width: fit-content; }
@@ -1846,6 +1860,9 @@ body.blank-sheet .views-menu { display: none; }
 .server-workbook-list .schedule-email-edit { width: 100%; height: 28px; margin-top: var(--space-1); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; }
 .server-workbook-list .row-action.primary-action { border-color: var(--blue-47); }
 .mail-settings-dialog { width: min(560px, calc(100vw - 32px)); }
+/* On a low screen the fields scroll and what happened, and Save, stay in view. */
+.mail-settings-foot { position: sticky; bottom: calc(-1 * var(--space-6)); margin: 0 calc(-1 * var(--space-6)) calc(-1 * var(--space-6)); padding: 0 var(--space-6) var(--space-5); background: Canvas; }
+.mail-settings-foot .delete-sheet-actions { margin-top: var(--space-3); }
 .server-workbook-list .stacked { display: flex; flex-direction: column; gap: var(--space-half); }
 .server-workbook-list .detail { color: var(--blue-47); font-size: 12px; }
 .server-workbook-list .detail.schedule-problem { color: var(--red-40); font-weight: 600; }

@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -127,6 +126,9 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		details += block
 		message.Tables = append(message.Tables, tables...)
 	}
+	if slices.ContainsFunc(run.Headlines, func(headline sheetHeadline) bool { return showsMarks(headline.laid) }) {
+		details += "\n" + marksText + "\n"
+	}
 	if left := leftOutText(run); left != "" {
 		// A paragraph of its own: whoever answers for the data looks for it.
 		text.WriteString("\n" + left)
@@ -157,12 +159,7 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 	message.Text = text.String()
 	if err := app.mail.deliver(context.Background(), schedule.EmailTo, message); err != nil {
 		app.logger.Warn("scheduled file not emailed", "schedule", schedule.ID, "error", err)
-		problem := mailProblem(err)
-		if address := app.mail.address(); address != "" && !errors.Is(err, errNoMailServer) {
-			// Where it tried, and where to look: the file itself was written.
-			problem += " (" + address + "); check File › Scheduled exports › Email settings"
-		}
-		return "Not emailed: " + problem
+		return notEmailed(err)
 	}
 	return emailedText(schedule.EmailTo) + run.Dates.record()
 }
@@ -617,6 +614,28 @@ func headlineParts(laid *model.SliceExportStream, sheet, filtered string, look *
 		end()
 	}
 	return text.String(), tables
+}
+
+// marksText explains the letters beside a change, for a reader who has only the
+// message: the app says it above the pivot.
+const marksText = "F = favourable, U = unfavourable: F marks a change or comparison that is good for that value (higher sales, lower cost), U one that is not."
+
+// showsMarks says whether what the message says of a pivot has an F or U.
+func showsMarks(laid *model.SliceExportStream) bool {
+	if laid == nil {
+		return false
+	}
+	if laid.Period != "" || laid.Highest != nil {
+		for _, extreme := range []*model.ExportLowest{laid.Highest, laid.Lowest} {
+			if extreme != nil && extreme.Mark != "" {
+				return true
+			}
+		}
+	}
+	rows, _ := fitKept(laid.Kept, laid.KeptBy, laid.KeptColumns)
+	return slices.ContainsFunc(rows, func(row model.ExportKeptRow) bool {
+		return slices.ContainsFunc(row.Items, func(item model.ExportHeadline) bool { return item.Mark != "" })
+	})
 }
 
 // keptRowText is a kept row's lines of the message: its values on one line,

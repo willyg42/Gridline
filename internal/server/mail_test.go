@@ -329,7 +329,7 @@ func TestAScheduledFileIsEmailedToItsPeople(t *testing.T) {
 			break
 		}
 	}
-	if got := listed.Schedules[0].LastEmailed; !strings.HasPrefix(got, "Not emailed: the mail server could not be reached (127.0.0.1:") || !strings.HasSuffix(got, "check File › Scheduled exports › Email settings") || !strings.HasPrefix(listed.Schedules[0].LastOutcome, "Written") {
+	if got := listed.Schedules[0].LastEmailed; !strings.HasPrefix(got, "Not emailed: 127.0.0.1 on port "+strconv.Itoa(server.port())+" refused the connection. Check the port") || !strings.HasSuffix(got, "The settings are in File › Scheduled exports › Email settings") || !strings.HasPrefix(listed.Schedules[0].LastOutcome, "Written") {
 		t.Errorf("written, and why it was not emailed: %q %q", got, listed.Schedules[0].LastOutcome)
 	}
 }
@@ -384,7 +384,7 @@ func TestTLSToAPlainServerSaysTheEncryptionFailed(t *testing.T) {
 	server := startFakeMailServer(t)
 	settings := mailSettings{Host: "127.0.0.1", Port: server.port(), Security: "tls", From: "a@example.com"}
 	err := sendMail(t.Context(), settings, "", []string{"b@example.com"}, []byte("x"))
-	if err == nil || !strings.Contains(mailProblem(err), "TLS could not be started") {
+	if err == nil || !strings.Contains(mailProblem(err), "does not use TLS from the start. Under Security choose STARTTLS") {
 		t.Fatalf("reached, but not over TLS: %v", err)
 	}
 	if _, _, _, messages := server.received(); len(messages) != 0 {

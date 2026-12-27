@@ -1764,9 +1764,14 @@ desktop app, after **File › Save**, it autosaves to that file.
   as *Region-pack 2026-12-28 0630.csv*, to the *Scheduled exports* folder
   beside your saved connections. **Open folder** shows it. Once saved, the
   schedule is marked in the list and the dialog says *Scheduled: Worksheet 1 -
-  Daily, next run …*; the form below is ready for another. The list says when
-  each schedule runs next and how its last run went, with the warehouse query
-  it read (to find it in the warehouse's query history); **Run now** writes one
+  Daily, next run …*; the form below is ready for another. The form lists what
+  is sent, starting with whether the file has a chart, and **More about this
+  file** has the rest. **Schedule** stays in view however many schedules are
+  listed; when the form is out of sight below them, it first goes to the form.
+  Each schedule in the list says whether its file has a chart, when it runs
+  next and how its last run went (*File saved, 6 rows*). Its **Runs** list
+  each run with the ID of the query it read, to find it in Snowflake's query
+  history; the last run's is also in the line's tooltip. **Run now** writes one
   at once and **Delete** asks in the row first (**Delete schedule** or
   **Keep**), then removes the schedule but keeps the files it wrote. Runs
   happen only while Gridline is running, and only on the connection the
@@ -1786,11 +1791,14 @@ desktop app, after **File › Save**, it autosaves to that file.
   all at once, until they are fixed. Set up
   the mail server once with **Email settings…**: its name, STARTTLS (port 587)
   or TLS (port 465), the address files are sent from, and the user name and
-  password if it needs them; **Send test email**, or Enter in the address
+  password if it asks for a sign-in (a mail relay inside a company often does
+  not, and both stay empty). An account that also asks for a code or an
+  approval when you sign in needs an app password, made in the account's
+  security settings, or a mail relay from your IT team. **Send test email**, or Enter in the address
   beside it, checks them as typed, before
   **Save** keeps them (a kept password is used only for the same server and
   user name). The password is
-  kept in your computer's credential store, never in a file, and **Remove**
+  kept in this computer's password store, never in a file, and **Remove**
   forgets it. Each message names the schedule, its rows and when it ran; for
   a pivot laid out in Excel it also gives the grand total of each value
   (*Sum of Net sales: $36,827,864,511,351.40*), so the headline reads without
@@ -1843,11 +1851,15 @@ desktop app, after **File › Save**, it autosaves to that file.
   four in a pack), drawn from the same rows, with the chart's data labels when
   it shows them and *(right axis)* beside a value on the second axis; a reader whose mail shows only
   plain text gets the text alone, and a pie or donut stays in the file. A pack
-  gives each pivot sheet's, named for its sheet. Addresses typed with a name
+  gives each pivot sheet's, named for its sheet. When figures are marked F or
+  U, a line at the end says what the letters mean. Addresses typed with a name
   (*Jo Smith <jo@example.com>*) keep the name on the message's To line. The file is attached (a file over 20 MB is named instead, as it stays in the
   folder). The list and Query history say whom the last run went to; a file
-  not emailed is named in red with the mail server it tried and where to fix
-  it. The file is written either way. A server without encryption is allowed only
+  not emailed is named in red with the server and port it tried, what went
+  wrong and what to check: the name was not found, the connection was refused
+  or timed out, the security type does not match, the certificate is not
+  trusted, or the server refused the sign-in, the sender or a recipient. A
+  failed test email says the same. The file is written either way. A server without encryption is allowed only
   on your own computer.
 - **When a run fails.** A run that wrote no file, or whose email did not go out,
   is said in a line above the sheet that names the schedule (*The scheduled
@@ -1862,10 +1874,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   when it was scheduled. When the sheet it came from now shows it changed (a
   value added, a filter, other fields), Scheduled exports… says so on the
   schedule: *The pivot on this sheet has changed since Region daily was
-  scheduled; runs still send it as it was then.* **Use this pivot** (or
+  scheduled (its chart was removed); runs still send it as it was then.* **Use this pivot** (or
   **Use this view**) sends it as it is now from the next run, keeping the
   name, times and recipients. For a view it names what differs (*now shows
-  Net sales*, *no longer shows Status*, *sort*, *filters*, *search*, *conditional formatting*). A pack's
+  Net sales*, *no longer shows Status*, *sort*, *filters*, *search*, *conditional formatting*); for a pivot, *its row
+  fields*, *its values*, *its filters*, *its sort*, *its chart was changed*
+  and the like. A change it has no name for is said without one. A pack's
   sheets say so each. Renaming the tab is no change, nor is a restricted
   column that was taken out of the schedule when it was restricted, and a pivot is never swapped for the rows (while a pivot is
   not built yet, nothing is said). Schedules made before this version say
