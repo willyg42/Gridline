@@ -390,6 +390,30 @@ func addCompensated(sums, carries *map[string]float64, key string, value float64
 	(*sums)[key] = next
 }
 
+// exactSum adds amounts up as the pivots do, so a column's total is the same
+// figure, to the cent, however it is asked for and in whatever order its rows
+// are added.
+type exactSum struct {
+	sum, carry float64
+	places     int
+}
+
+func (total *exactSum) add(value float64, rows int64) {
+	weighted := value * float64(rows)
+	next := total.sum + weighted
+	if math.Abs(total.sum) >= math.Abs(weighted) {
+		total.carry += (total.sum - next) + weighted
+	} else {
+		total.carry += (weighted - next) + total.sum
+	}
+	total.sum = next
+	total.places = max(total.places, decimalPlaces(fmt.Sprint(value)))
+}
+
+func (total *exactSum) value() float64 {
+	return roundToPlaces(total.sum+total.carry, total.places)
+}
+
 // unscaled is the places of a number written with an exponent (1.5e-09, a
 // share of a whole department): more than any money or quantity scale, so
 // a sum of such numbers is never rounded. Read as 0 places, a sum of shares

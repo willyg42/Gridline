@@ -9,12 +9,13 @@ import { emptyPivotText } from "./no-rows-model.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { showToast } from "./toast.js";
+import { announce } from "./announce.js";
 import { number } from "./format.js";
 import { pivotRowPlan } from "./pivot-rows.js";
 import { addsUp, otherLabel as otherRowLabel, otherShown, otherValues } from "./pivot-other.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
-import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, shownInOrder, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotBannerText, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
+import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotBannerText, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
 import { isPivotNoteKey, noteMeta, noteOverdue, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
@@ -31,12 +32,35 @@ export function sortPivotRows(measureIndex) {
 	state.pivot = { ...rest, rowRule };
 	sortsInDraft();
 	actions.persistWorkbook();
-	if (here) {
+	showSorted(!here);
+}
+
+// sortedText says the rows' order after a sort, as a screen reader hears it.
+export function sortedText(pivot, columns) {
+	if (pivot.labelSort) return `Rows sorted by ${pivotRowHeading(pivot.rows, columns)}, ${pivot.labelSort === "asc" ? "A to Z" : "Z to A"}`;
+	const order = shownOrder(pivot.rowRule);
+	const measure = order ? pivot.measures[pivot.rowRule.measureIndex] : null;
+	if (!measure) return "Rows back in their own order";
+	const under = activeColumnSort(pivot)?.label;
+	return `Rows sorted by ${under ? `${under} · ` : ""}${shownMeasureLabel(measure, pivot.measures, columns)}, ${order === "desc" ? "largest to smallest" : "smallest to largest"}`;
+}
+
+// showSorted draws the rows in their new order, here or, with `ask`, as
+// Snowflake returns them, and says the order once they are.
+function showSorted(ask) {
+	const text = sortedText(state.pivot, state.availableColumns);
+	if (!ask) {
 		actions.render();
+		announce(text);
 		return;
 	}
+	const sheet = state.activeWorksheetId;
 	state.pivotResult = null;
-	actions.loadPivot();
+	Promise.resolve(actions.loadPivot()).then((cancelled) => {
+		if (cancelled || !state.pivotResult || state.activeWorksheetId !== sheet) return;
+		// In place of "Pivot ready" alone, said a moment ago.
+		announce(`${text}. Pivot ready: ${elements.visibleRows?.textContent || ""}`);
+	});
 }
 
 // sortsInDraft copies the sort just made on the grid (a heading, a value's
@@ -69,7 +93,7 @@ export function sortPivotRowsBy(measureIndex, direction, column = null) {
 		state.pivot = { ...rest, rowRule: shownInOrder(rule, direction) };
 		sortsInDraft();
 		actions.persistWorkbook();
-		actions.render();
+		showSorted(false);
 		return;
 	}
 	const byColumn = column?.key && !rule?.limit && !rule?.operator ? { columnSort: { key: column.key, label: column.label || "", measureIndex, direction } } : {};
@@ -78,12 +102,7 @@ export function sortPivotRowsBy(measureIndex, direction, column = null) {
 	state.pivot = { ...rest, ...byColumn, rowRule };
 	sortsInDraft();
 	actions.persistWorkbook();
-	if (here) {
-		actions.render();
-		return;
-	}
-	state.pivotResult = null;
-	actions.loadPivot();
+	showSorted(!here);
 }
 
 // sortPivotColumn is a click on a value's heading under a column (Sep 2026):
@@ -101,8 +120,7 @@ export function sortPivotColumn(measureIndex, column) {
 	state.pivot = { ...rest, rowRule: keepsRows(rule) ? rule : null };
 	sortsInDraft();
 	actions.persistWorkbook();
-	state.pivotResult = null;
-	actions.loadPivot();
+	showSorted(true);
 }
 
 // The most rows a ranking keeps (the warehouse's limit for one).
@@ -215,10 +233,7 @@ export function sortPivotLabelsTo(direction) {
 	state.pivot = { ...rest, rowRule: kept ? state.pivot.rowRule : null, labelSort: direction };
 	sortsInDraft();
 	actions.persistWorkbook();
-	if (hadRule) {
-		state.pivotResult = null;
-		actions.loadPivot();
-	} else actions.render();
+	showSorted(hadRule);
 	noteCutShortSort();
 }
 
@@ -233,10 +248,7 @@ export function sortPivotLabels() {
 	state.pivot = { ...rest, rowRule: kept ? state.pivot.rowRule : null, ...(next ? { labelSort: next } : {}) };
 	sortsInDraft();
 	actions.persistWorkbook();
-	if (hadRule) {
-		state.pivotResult = null;
-		actions.loadPivot();
-	} else actions.render();
+	showSorted(hadRule);
 	noteCutShortSort();
 }
 
@@ -428,10 +440,17 @@ function labelCellFor(label, index, node, tabular, depth) {
 		toggle.textContent = shut ? "▶" : "▼";
 		toggle.setAttribute("aria-expanded", String(!shut));
 		toggle.setAttribute("aria-label", `${shut ? "Expand" : "Collapse"} ${group.label}`);
-		toggle.addEventListener("click", () => {
+		toggle.dataset.group = group.key;
+		cell.setAttribute("aria-expanded", String(!shut));
+		toggle.addEventListener("click", (event) => {
 			if (shut) state.pivotCollapsed.delete(group.key);
 			else state.pivotCollapsed.add(group.key);
 			renderPivotGrid();
+			announce(`${group.label} ${shut ? "expanded" : "collapsed"}`);
+			// The redraw replaced the button. Pressed from the keyboard, focus
+			// stays on it; clicked, the grid keeps the keyboard.
+			const again = event.detail ? null : [...elements.body.querySelectorAll("button[data-group]")].find((button) => button.dataset.group === group.key);
+			(again || elements.grid)?.focus({ preventScroll: true });
 		});
 		content.append(toggle);
 	} else {
@@ -764,7 +783,10 @@ export function renderPivotGrid() {
 	};
 	// A value given its own name is shown by that name alone ("MoM %"); its
 	// settings still say how it is worked out.
-	const heading = (measure, key) => (measureName(measure.name) ? valueLabel(measure, key) : `${valueLabel(measure, key)}${showLabel(measure) ? ` (${showLabel(measure)})` : ""}`);
+	const plainHeading = (measure, key) => (measureName(measure.name) ? valueLabel(measure, key) : `${valueLabel(measure, key)}${showLabel(measure) ? ` (${showLabel(measure)})` : ""}`);
+	// The same value added twice is numbered, as the Pivot panel lists it.
+	const names = numberedNames(matrix.measures, (measure) => plainHeading(measure, matrix.aggregateKey(measure)));
+	const heading = (measure, key) => names.get(measure) ?? plainHeading(measure, key);
 	setPivotRuleColumns(matrix.measures.map((measure) => {
 		const key = matrix.aggregateKey(measure);
 		return { key: pivotRuleKey(key, measure), label: heading(measure, key), type: ruleType(measure, typeOf(key)) };
@@ -782,6 +804,7 @@ export function renderPivotGrid() {
 			rowHeader.title = "Sort rows by label";
 			rowHeader.dataset.sortsLabels = "";
 			rowHeader.addEventListener("click", sortPivotLabels);
+			if (labelSort) rowHeader.setAttribute("aria-sort", labelSort === "asc" ? "ascending" : "descending");
 		}
 		return rowHeader;
 	}));
@@ -800,6 +823,7 @@ export function renderPivotGrid() {
 		const order = shownOrder(rule);
 		return order === "desc" ? " ↓" : order === "asc" ? " ↑" : "";
 	};
+	const sayOrder = (cell, mark) => { if (mark) cell.setAttribute("aria-sort", mark === " ↑" ? "ascending" : "descending"); };
 	// With one value, a column is headed by its label alone (Central, not
 	// "Central · Sum of Revenue" across every column), as in a spreadsheet; the
 	// value's name stays on the total column and in each heading's tooltip.
@@ -810,7 +834,9 @@ export function renderPivotGrid() {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("th");
 			const full = `${column.label} · ${heading(measure, key)}`;
-			cell.textContent = `${oneValue ? column.label : full}${sortedColumn ? markFor(measure, column.key) : ""}`;
+			const mark = sortedColumn ? markFor(measure, column.key) : "";
+			cell.textContent = `${oneValue ? column.label : full}${mark}`;
+			sayOrder(cell, mark);
 			// A click sorts the rows by this column, as the total's heading does.
 			const measureIndex = state.pivot.measures.indexOf(measure);
 			cell.className = "sortable";
@@ -828,6 +854,7 @@ export function renderPivotGrid() {
 			cell.className = "pivot-total-cell sortable";
 			const measureIndex = state.pivot.measures.indexOf(measure);
 			cell.textContent = `${rowsOnly ? "" : "Total · "}${heading(measure, key)}${markFor(measure, "")}`;
+			sayOrder(cell, markFor(measure, ""));
 			cell.title = "Sort rows by this total";
 			cell.dataset.measure = String(measureIndex);
 			cell.addEventListener("click", () => sortPivotRows(measureIndex));
@@ -1098,7 +1125,7 @@ function finishPivotGrid(fragment, header, bodyRows, matrix) {
 		elements.pivotLargest.hidden = !offer;
 		if (offer) Object.assign(elements.pivotLargest, { textContent: offer.text, title: offer.title });
 	}
-	elements.pivotBannerText.textContent = pivotBannerText({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length, filtered: state.pivotResult.filtered ?? Boolean(state.search || state.filters?.length || state.pivot.filters?.length), today: localDay(), dataSpans: tableSpans(state.pivotResult, tableReadKey(state.pivotResult)) }, state.availableColumns, (value) => number.format(value));
+	elements.pivotBannerText.textContent = pivotBannerText({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length, missing: matrix.missingGroups, filtered: state.pivotResult.filtered ?? Boolean(state.search || state.filters?.length || state.pivot.filters?.length), today: localDay(), dataSpans: tableSpans(state.pivotResult, tableReadKey(state.pivotResult)) }, state.availableColumns, (value) => number.format(value));
 	const followed = followedWorksheetName();
 	if (followed) elements.pivotBannerText.textContent += ` · ${followNote(followed)}`;
 	// Changes worked out from a partial period are marked *; the banner says

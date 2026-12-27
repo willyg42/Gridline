@@ -25,6 +25,19 @@ export function loadingView(elapsedMilliseconds, hasPage) {
 	};
 }
 
+// doneText turns what the status said while it worked ("Sorting by Net
+// sales…") into what was done ("Sorted by Net sales"), for when it finishes.
+const done = {
+	Adding: "Added", Applying: "Applied", Calculating: "Calculated", Clearing: "Cleared", Loading: "Loaded", Opening: "Opened", Reading: "Read",
+	Refreshing: "Refreshed", Removing: "Removed", Restoring: "Restored", Returning: "Returned", Reversing: "Reversed", Searching: "Searched", Sorting: "Sorted", Undoing: "Undid", Updating: "Updated",
+};
+
+export function doneText(message) {
+	const text = String(message || "").replace(/…$/, "");
+	if (text === "Updating Snowflake projection") return "Columns updated";
+	return text.replace(/ in Snowflake$/, "").replace(/^[A-Z][a-z]+(?= )/, (word) => done[word] || word);
+}
+
 // showsNullMarker is true for a source cell whose value is NULL in Snowflake.
 // An empty text stays blank, and typed values, formulas and calculated columns
 // keep their own display.

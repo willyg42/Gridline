@@ -688,6 +688,8 @@ dialog.docked-panel { z-index: 33; }
 .docked-panel .value-dialog-body { max-height: none; }
 .docked-panel .calculated-column-heading p, .docked-panel .chart-dialog-heading p { display: none; }
 .docked-panel .chart-dialog-actions, .docked-panel .calculated-column-actions, .docked-panel .value-dialog-actions { position: sticky; bottom: 0; padding: var(--space-2) 0; background: var(--surface); }
+/* Too short a panel to spare the room (docked-panels.js): its buttons scroll with the rest. */
+.footer-flows .pivot-panel-actions, .footer-flows .chart-dialog-actions, .footer-flows .calculated-column-actions, .footer-flows .value-dialog-actions { position: static; }
 dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40; margin: 0; }
 .chart-card.preview { border-style: dashed; border-color: var(--blue-68); }
 .pivot-panel-heading, .pivot-panel-actions, .pivot-panel-options { display: flex; align-items: center; gap: var(--space-2); }
@@ -710,6 +712,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-fields .pivot-field > span { min-width: 8em; }
 .pivot-field span, .pivot-axis-field span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pivot-field button, .pivot-axis-field button { border: 0; border-radius: 5px; background: var(--grey-95-3); color: var(--blue-41); font-size: 11px; }
+/* Row and Column show whether the field is there: outlined and bold, not by colour alone. */
+.pivot-field button[aria-pressed="true"] { background: var(--blue-soft); color: var(--blue-text); font-weight: 700; box-shadow: inset 0 0 0 1px currentColor; }
 .pivot-other-table { display: grid; gap: var(--space-1); margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--line-strong); font-size: 11px; }
 .pivot-other-table label { display: grid; gap: var(--space-half); font-weight: 600; }
 .pivot-other-table .pivot-fields { max-height: 120px; margin-top: 0; }
@@ -1130,7 +1134,9 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 /* A pivot with a few columns keeps readable widths instead of stretching across the window. */
 .summary-view .data-grid { min-width: 0; }
 /* A pivot built over rows that have since changed stays, dimmed, until the new one arrives. */
-.pivot-stale .data-grid tbody, .pivot-stale .data-grid thead { opacity: 0.5; }
+/* The headings stay solid, with muted text: faded, the rows scrolling under them would show through and be drawn over them. */
+.pivot-stale .data-grid tbody { opacity: 0.5; }
+.pivot-stale .data-grid thead th { color: var(--text-muted); }
 .summary-view .data-grid th:not(.row-number) { min-width: 150px; }
 .summary-view .data-grid th.pivot-row-label { min-width: 240px; }
 .data-grid th { position: sticky; top: 0; z-index: 3; height: var(--header-height); padding: 0 var(--space-2); background: var(--grey-98); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line-strong); color: var(--blue-47); text-align: left; font-weight: 700; white-space: nowrap; user-select: none; }
@@ -1464,6 +1470,15 @@ td.format-color-yellow { color: var(--format-yellow); }
   .saved-state > span:last-child { display: none; }
 }
 
+/* On a phone, or zoomed to 400%, a docked panel lies over the grid, as there
+   is no room beside it, and the top bar's buttons wrap (WCAG 1.4.10). */
+@media (max-width: 560px) {
+  :root { --dock-width: min(340px, calc(100vw - 40px)); }
+  body.panel-docked .connected-table-frame { margin-right: 0; }
+  dialog.docked-panel, .pivot-panel { left: auto; right: 20px; }
+  .topbar-actions { flex: 0 1 auto; min-width: 0; }
+}
+
 @media (max-height: 760px) {
   .workspace { padding-top: var(--space-3); padding-bottom: var(--space-3); }
   .topbar { margin-bottom: var(--space-1); }
@@ -1704,6 +1719,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visib
 @media (forced-colors: active) {
   button, select, input, summary { border: 1px solid ButtonText; }
   .data-grid td.active-cell { outline: 2px solid Highlight; outline-offset: -2px; }
+  .pivot-field button[aria-pressed="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; }
   .data-grid td.range-selected { background: Highlight !important; color: HighlightText; }
 }
 

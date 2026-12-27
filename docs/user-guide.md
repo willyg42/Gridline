@@ -27,7 +27,10 @@ the source table.
   an open side panel, the sheet tabs and the status bar (zoom and paging);
   Shift+F6 goes back. Inside the grid, Tab and the arrows keep moving
   between cells. Where a browser keeps F6 for itself, the command palette's
-  **Go to the next part of the page** does the same.
+  **Go to the next part of the page** does the same. The side panel is
+  whichever is open: Columns, Filter, Pivot, Conditional formatting, or the
+  settings for a chart or a calculated column. Running a panel's command from
+  the palette while it is open goes to it.
 - In the pivot panel the field list is one Tab stop. Up and Down move from
   field to field, Left and Right between a field's tick, grouping, **Row**,
   **Column** and menu, and Home and End go to the first and last field. Focus
@@ -140,7 +143,9 @@ the source table.
 - A column of numbers also gets its **Sum** and **Average** there. When the
   table has more rows than are loaded, the button reads **Total all rows**,
   and its answer also replaces the loaded-rows figures in the status bar;
-  selecting the column again reuses it rather than reading the table again.
+  selecting the column again, sorting, or coming back from another sheet
+  reuses it rather than reading the table again, until the search, the filters
+  or a calculated column it depends on changes, or you choose Refresh.
   Once the status bar shows the whole column's total, the button reads
   **Column statistics** again.
 - **Check against a figure.** Below a number column's summary, type the total
@@ -299,7 +304,12 @@ selection.
   that kind of read of that table until you close the browser tab (a reload
   keeps it), and the question says which: whole-column formulas, a selected
   column (its statistics, Total all rows and the selection's summary), colour
-  rules that rank, Unique rows, or pivots each ask on their own. A pivot asks
+  rules that rank, Unique rows, pivots, **Count matches** (also when
+  Ctrl+End counts for you), or a filter's list of values each ask on their
+  own. Sorting and searching do not ask: they show a page of rows at a time.
+  In the Filter panel, **Is one of** asks when you choose it; with Equals or
+  Contains you can type a value without a question, and Down arrow in the box
+  asks for the list. A pivot asks
   when you first apply one to the table. Changing, sorting, collapsing or
   refreshing it after that does not ask again; Cancel leaves the pivot panel
   open and builds nothing. Agreeing to a selected column's statistics or
@@ -385,7 +395,9 @@ selection.
   two numbers or dates in a row extend as a series. Ctrl/Cmd+D fills down and
   Ctrl/Cmd+R fills right.
 - Ctrl/Cmd+Z undoes and Ctrl/Cmd+Y redoes. One action can change up to 10,000
-  cells within the loaded rows.
+  cells within the loaded rows. Adding, changing, moving, deleting or clearing
+  conditional formatting rules, deleting a chart and renaming the connected
+  table are each one step too.
 - The status bar shows Count, Sum, Average, Min and Max for the selection, in
   the cells' own number format (currency, percent, decimals or a format code)
   when they all share one; a mix of formats shows plain numbers, to 15
@@ -1781,7 +1793,8 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   each under its worksheet's name, with **Go to worksheet** for those on other
   sheets; **This worksheet** goes back to the sheet's own.
   **Return to this** asks Snowflake for that view again;
-  Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and the list
+  Ctrl+Z puts back the sort, filters and search you had, and on a pivot the
+  pivot too, in one step. Only what was asked is kept, not the rows, and the list
   clears when the page closes. Scheduled exports of the table are listed too, from their
   own run log (each schedule keeps its latest 10 runs, also listed under
   **Runs** on its row in **Scheduled exports**, which says who made it:

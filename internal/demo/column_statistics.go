@@ -73,11 +73,13 @@ func (Provider) ColumnStatistics(_ context.Context, spec model.ColumnStatisticsS
 		} else if len(numbers) > 0 {
 			result.Histogram = histogram(numbers)
 			if result.Kind == "number" {
-				total, rows := 0.0, int64(0)
+				var sum exactSum
+				rows := int64(0)
 				for _, number := range numbers {
-					total += number.value * float64(number.rows)
+					sum.add(number.value, number.rows)
 					rows += number.rows
 				}
+				total := sum.value()
 				result.Sum, result.Average = total, total/float64(rows)
 			}
 		}

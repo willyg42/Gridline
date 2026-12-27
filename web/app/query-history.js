@@ -38,22 +38,30 @@ export function rememberLoadedQuery(query) {
 // does nothing when nothing relevant changed or the starting point is unknown.
 export function recordQueryChange() {
 	const next = definitionOf(state);
-	const previous = state.queryBaseline;
+	const table = activeConnectedTable();
+	// A pivot worksheet that follows another starts from that one's search and
+	// filters, before it has read rows or built a pivot of its own: clearing
+	// them there is a change too, and gives it its own.
+	const previous = state.queryBaseline || (table?.followsWorksheetId && table.view ? definitionOf(table.view) : null);
 	state.queryBaseline = next;
 	if (!previous) return false;
 	const label = changeLabel(previous, next);
 	if (!label) return false;
-	// Editing the search or filters on a pivot worksheet gives it its own.
-	const table = activeConnectedTable();
-	if (table?.followsWorksheetId && changedOwnScope(previous, next)) {
-		// Kept as a pause, so the pivot bar can offer to follow the worksheet again.
-		table.followPaused = true;
-		actions.showToast("This pivot now has its own search and filters");
-		updateFollowBar();
-	}
+	stopFollowingIfChanged(previous, next);
 	pushAction(state.editUndo, { label, domain: "query", previous, next }, editHistoryLimit);
 	state.editRedo = [];
 	return true;
+}
+
+// stopFollowingIfChanged gives a pivot worksheet its own search and filters
+// once they are edited there. Kept as a pause, so the pivot bar can offer to
+// follow the worksheet again.
+export function stopFollowingIfChanged(previous, next) {
+	const table = activeConnectedTable();
+	if (!table?.followsWorksheetId || table.followPaused || !changedOwnScope(previous, next)) return;
+	table.followPaused = true;
+	actions.showToast("This pivot now has its own search and filters");
+	updateFollowBar();
 }
 
 // setQueryDefinition puts a definition's sort, filters and search on screen,
@@ -78,7 +86,7 @@ export function applyQueryDefinition(definition, message) {
 	const target = definitionOf(definition);
 	setQueryDefinition(target);
 	state.queryBaseline = target;
-	actions.resetPaging(message, { recordHistory: false });
+	return actions.resetPaging(message, { recordHistory: false });
 }
 
 // showQueryDefinition makes a definition current as a change of its own, such

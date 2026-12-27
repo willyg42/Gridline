@@ -16,6 +16,21 @@ export function closeOtherPanels(name) {
 	}
 }
 
+// escapeClosesList says whether this Escape is closing an open dropdown list,
+// which it does first; on a closed one it closes the panel. A browser that
+// cannot say whether the list is open is taken to have it open.
+export function escapeClosesList(event) {
+	// Where the page draws the list, the keyboard is on one of its options.
+	const target = event?.target;
+	const select = target?.tagName === "OPTION" ? target.closest("select") : target;
+	if (select?.tagName !== "SELECT") return false;
+	try {
+		return select.matches(":open");
+	} catch {
+		return true;
+	}
+}
+
 // resetPanels is for tests.
 export function resetPanels() {
 	closers.clear();

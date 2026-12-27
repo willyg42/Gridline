@@ -195,3 +195,33 @@ test("Stop cancels a running count and the tile goes back to Not counted", async
 	assert.equal(elements.matchingCountButton.textContent, "Count matches");
 	assert.ok(calls.some(([name, message]) => name === "showToast" && message === "Count stopped"));
 });
+
+test("counting on a very large table asks first, and Cancel counts nothing", async (t) => {
+	setUp({ filters: [filter] });
+	const dialog = elements.scanDialog;
+	const kept = { scanApproved: state.scanApproved, exactCount: state.exactCount };
+	t.after(() => { elements.scanDialog = dialog; Object.assign(state, kept); });
+	Object.assign(state, { scanApproved: new Set(), exactCount: 2_000_000_000 });
+	let answer = "cancel";
+	const questions = [];
+	const listeners = new Set();
+	elements.scanDialog = {
+		open: false, returnValue: "", querySelector: () => ({ focus() {} }),
+		addEventListener: (_, listener) => listeners.add(listener), removeEventListener: (_, listener) => listeners.delete(listener),
+		showModal() { questions.push(elements.scanDialogText.textContent); queueMicrotask(() => { this.returnValue = answer; for (const listener of [...listeners]) listener({}); }); },
+	};
+	const requests = fakeFetch(() => ({ ok: true, json: async () => ({ rows: 7, elapsedMs: 1 }) }));
+	const settled = () => new Promise((resolve) => setTimeout(resolve, 5));
+	const counts = () => requests.filter((request) => !request.body.cachedOnly).length;
+	rowCount.countOrStop();
+	await settled();
+	assert.equal(questions.length, 1);
+	assert.equal(counts(), 0);
+	answer = "confirm";
+	rowCount.countOrStop();
+	await settled();
+	assert.deepEqual([questions.length, counts()], [2, 1]);
+	rowCount.countOrStop();
+	await settled();
+	assert.deepEqual([questions.length, counts()], [2, 2], "agreed once for this tab");
+});

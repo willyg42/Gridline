@@ -85,7 +85,7 @@ export async function run(page, baseUrl) {
 
 	await step("sorting, a worked-out formula and a pivot are announced", async () => {
 		await page.eval("sortColumn('Net sales')");
-		await page.until(`/^Sorting by Net sales \\(smallest to largest\\): Rows 1/.test(${said})`, "the sort to be announced");
+		await page.until(`/^Sorted by Net sales \\(smallest to largest\\): Rows 1/.test(${said})`, "the sort to be announced");
 		assert(await page.eval("document.querySelector('#gridHead th[data-column-key=\"net_sales\"]').getAttribute('aria-sort') === 'ascending'"), "the heading says it is sorted");
 		await page.eval("smokePick(2, 5); $('gridWrap').focus(); true");
 		await page.eval("(() => { $('formulaValue').focus(); $('formulaValue').value = '=2+3'; fire($('formulaValue'), 'input'); $('formulaValue').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return true; })()");
@@ -99,6 +99,14 @@ export async function run(page, baseUrl) {
 		// cell: never one left over from the table's grid.
 		const active = await page.eval("(() => { const id = $('gridWrap').getAttribute('aria-activedescendant'); const cell = id && document.getElementById(id); return { readOnly: $('gridWrap').getAttribute('aria-readonly'), id, inPivot: !id || Boolean(cell?.closest('#gridBody') && cell.isConnected), text: cell?.textContent?.trim() || '' }; })()");
 		assert(active.readOnly === "true" && active.inPivot, `the pivot is read-only and its active cell, if any, is one of its own: ${JSON.stringify(active)}`);
+		// Sorting from the pivot's menu is said and shown on the heading; adding a
+		// value leaves the keyboard on it, clear of the pinned Update button.
+		await page.eval("(() => { const heading = [...document.querySelectorAll('#gridHead th')].at(-1); heading.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 200 })); [...document.querySelectorAll('[role=menuitem]')].find((item) => /largest to smallest/i.test(item.textContent) && item.getClientRects().length).click(); return true; })()");
+		await page.until(`/^Rows sorted by .*, largest to smallest/.test(${said}) && Boolean(document.querySelector('#gridHead th[aria-sort="descending"]'))`, "the pivot's sort to be announced");
+		await page.eval("$('addPivotMeasureButton').click(); true");
+		await page.eval("document.querySelector('[role=menu][aria-label=\"Add a value\"] .menu-item').click(); true");
+		await page.until("document.activeElement.classList.contains('pivot-measure-settings')", "focus on the new value");
+		assert(await page.eval("document.activeElement.getBoundingClientRect().bottom <= document.querySelector('.pivot-panel-actions').getBoundingClientRect().top + 1"), "the new value is clear of the Update button");
 		assert((await nodes("rowheader")).includes("Central") && (await nodes("columnheader")).length >= 2, "pivot labels are row headers");
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");

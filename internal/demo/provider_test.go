@@ -912,3 +912,25 @@ func TestSumsAreExactToTheirInputsScale(t *testing.T) {
 		}
 	}
 }
+
+// A judge saw a column's total end in .41, then .40 once it was sorted: the
+// profile and the totals added the same amounts up in different orders.
+func TestAColumnTotalIsTheSameHoweverItIsAskedFor(t *testing.T) {
+	for _, spec := range []model.QuerySpec{{}, {Search: "R2029"}} {
+		totals, err := Provider{}.Totals(context.Background(), spec, model.TotalsRequest{Columns: []string{"net_sales"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		profile, err := Provider{}.ColumnStatistics(context.Background(), model.ColumnStatisticsSpec{Source: "DEMO.PUBLIC.RESTAURANT_PERFORMANCE", Column: "net_sales", Search: spec.Search})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if profile.Sum != *totals.Sum {
+			t.Fatalf("search %q: the profile's sum %v, the total %v", spec.Search, profile.Sum, *totals.Sum)
+		}
+	}
+	whole, _ := Provider{}.Totals(context.Background(), model.QuerySpec{}, model.TotalsRequest{Columns: []string{"net_sales"}})
+	if *whole.Sum != 36_827_864_511_351.4 {
+		t.Fatalf("whole-table net sales = %v", *whole.Sum)
+	}
+}

@@ -19,6 +19,8 @@ import { renderScrollRail } from "./scroll-rail-view.js";
 import { columnTotals } from "./page-loading.js";
 import { noteRunRows } from "./run-history.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
+import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
+import { countingRead } from "./scan-rules.js";
 
 
 export async function loadExactCount() {
@@ -213,7 +215,19 @@ export function stopMatchingCount() {
 // countOrStop is the tile's button: Count matches, or Stop while counting.
 // A count already shown is Recount: it asks Snowflake again, not a cache.
 export function countOrStop() {
-	if (!stopMatchingCount()) loadMatchingCount({ fresh: currentMatching().status === "ready" });
+	if (stopMatchingCount()) return;
+	const fresh = currentMatching().status === "ready";
+	whenAgreedToCount(() => loadMatchingCount({ fresh }));
+}
+
+// whenAgreedToCount runs a count of the matching rows, asking first on a very
+// large table, as every read of the whole table for an answer does. Unique
+// rows that are all loaded are counted from the page, with nothing to ask.
+export function whenAgreedToCount(count) {
+	const question = state.unique && currentResultSize()?.exact ? null : largeScanQuestion(countingRead);
+	if (!question) return count();
+	const key = matchingKey();
+	return askLargeScan(question).then((agreed) => (agreed && key === matchingKey() ? count() : undefined));
 }
 
 // lookUpCountedMatches shows a count this server already holds for the current
@@ -308,6 +322,12 @@ export function renderPagination() {
 		elements.visibleRows.textContent = state.pivotController ? "Building the pivot…" : isPivotActive(state.pivot) ? "Pivot not built" : "No pivot fields yet";
 		setUnavailable(elements.previous, "A pivot table is one page");
 		setUnavailable(elements.next, "A pivot table is one page");
+		return;
+	}
+	// Rows that could not be read have no place to show: the ones behind the
+	// message are the view before.
+	if (state.connectedTableError) {
+		elements.visibleRows.textContent = "Rows not loaded";
 		return;
 	}
 	const size = currentResultSize();

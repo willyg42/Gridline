@@ -14,12 +14,12 @@ import { drawnPivotCells } from "./page-render.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { editHistoryLimit, pushAction } from "./edit-history.js";
-import { rowsInWords } from "./scan-rules.js";
+import { rowsInWords, valuesRead } from "./scan-rules.js";
 import { blendPivot, comparedSource, otherTableColumns, otherTableName } from "./pivot-blend.js";
 import { matchFields, requestRowRule } from "./pivot-blend-model.js";
 import { agreedLargeScan, askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { pivotTiming } from "./pivot-timing.js";
-import { rememberLoadedQuery } from "./query-history.js";
+import { applyQueryDefinition, definitionOf, rememberLoadedQuery, stopFollowingIfChanged } from "./query-history.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { renderPivotCost } from "./freshness.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
@@ -484,12 +484,21 @@ function filterFormFilled() {
 	return elements.pivotFilterOperator.value !== operatorsFor(type)[0][0] || Boolean(!hidden && value.trim());
 }
 
-async function suggestFilterValues() {
+// Suggesting values reads the table, so on a very large one it waits until
+// that was agreed to: the Down arrow in the value box asks (`ask`), and typing
+// a value is not interrupted.
+async function suggestFilterValues({ ask = false } = {}) {
 	suggestionController?.abort();
 	elements.pivotFilterSuggestions.replaceChildren();
 	const column = filterColumns().find((item) => item.key === elements.pivotFilterColumn.value);
 	// Text and status columns hold categories worth listing; numbers and dates are typed.
 	if (!column || !["text", "status"].includes(column.type) || !state.source) return;
+	const question = largeScanQuestion(valuesRead);
+	if (question) {
+		elements.pivotFilterValue.title = `${filterHint(column.type, elements.pivotFilterOperator.value)} Press ↓ to list the values.`.trim();
+		if (!ask || !(await askLargeScan(question)) || !state.pivotDraft) return;
+		elements.pivotFilterValue.focus();
+	}
 	const controller = new AbortController();
 	suggestionController = controller;
 	try {
@@ -1395,6 +1404,41 @@ export function restorePivot(snapshot) {
 	loadPivot();
 }
 
+// viewSnapshot is a pivot worksheet's whole view: its pivot, and the search,
+// filters and sort of the rows under it.
+const viewSnapshot = () => ({ ...pivotSnapshot(), definition: definitionOf(state) });
+
+// returnToPivotView goes back to a pivot run earlier, over the rows it was
+// built on, as one step: Ctrl+Z puts back the pivot and the rows' search and
+// filters that were showing.
+export function returnToPivotView(pivot, definition) {
+	const previous = viewSnapshot();
+	const next = { pivot: structuredClone(pivot), pivotSheet: previous.pivotSheet, collapsed: [], definition: definitionOf(definition) };
+	stopFollowingIfChanged(previous.definition, next.definition);
+	pushAction(state.editUndo, { label: "Return to an earlier view", domain: "pivotView", previous, next }, editHistoryLimit);
+	state.editRedo = [];
+	return restorePivotView(next, "Returning to an earlier view…");
+}
+
+// restorePivotView shows a remembered pivot view: returning to it, and undo
+// and redo of that.
+export function restorePivotView(snapshot, message) {
+	if (!pivotHasFields(snapshot.pivot)) removePivot();
+	else {
+		clearTimeout(liveTimer);
+		state.pivotController?.abort();
+		adoptPivot(snapshot.pivot);
+		state.pivotDraft = elements.pivotPanel?.hidden === false ? draftFromPivot(state.pivot, pivotActive()) : null;
+		const table = activeConnectedTable();
+		if (table) table.pivotSheet = snapshot.pivotSheet;
+		clearPivotSelection();
+		// It was asked for, so it is built at once, not left to wait for Update.
+		readRows.delete(state.activeWorksheetId);
+		refreshPivotPanel();
+	}
+	return applyQueryDefinition(snapshot.definition, message);
+}
+
 function removePivot() {
 	// Chart settings describe the pivot that is going away.
 	closeOtherPanels("pivot");
@@ -1459,12 +1503,16 @@ export function registerPivotEvents() {
 		openPivotFieldMenu(elements.addPivotMeasure, "value", choices.map(({ id, label }) => ({ id, label })), (id) => {
 			const choice = choices.find((entry) => entry.id === id);
 			if (!choice || !state.pivotDraft) return;
-			const before = state.pivotDraft.measures.length;
+			const before = state.pivotDraft.measures;
 			state.pivotDraft.measures = withAddedMeasure(state.pivotDraft.measures, choice.measure);
 			draftChanged();
 			// Said, as removing one is: the new value appears below the button.
-			const added = state.pivotDraft.measures.length > before ? state.pivotDraft.measures.at(-1) : null;
+			// The first one takes the place of the row count a new pivot starts with.
+			const last = state.pivotDraft.measures.at(-1);
+			const added = before.includes(last) ? null : last;
 			if (added) announce(`${pivotMeasureLabel(added, state.pivotDraft.measures)} added to values`);
+			// The menu that had the keyboard is gone: it goes to the new value.
+			(added ? elements.pivotMeasures.lastElementChild?.querySelector(".pivot-measure-settings") : elements.addPivotMeasure)?.focus();
 		}, "Add a value");
 	});
 	for (const zone of [elements.pivotRows, elements.pivotColumns]) {
@@ -1528,7 +1576,10 @@ export function registerPivotEvents() {
 	elements.pivotFilterValue.addEventListener("input", () => { showFilterNote(); suggestFilterValues(); });
 	elements.pivotFilterValueTo.addEventListener("input", () => showFilterNote());
 	elements.pivotFilterValueTo.addEventListener("keydown", (event) => { if (event.key === "Enter") addPivotFilterFromForm(); });
-	elements.pivotFilterValue.addEventListener("keydown", (event) => { if (event.key === "Enter") addPivotFilterFromForm(); });
+	elements.pivotFilterValue.addEventListener("keydown", (event) => {
+		if (event.key === "Enter") addPivotFilterFromForm();
+		if (event.key === "ArrowDown" && largeScanQuestion(valuesRead)) suggestFilterValues({ ask: true });
+	});
 	elements.addPivotFilter.addEventListener("click", addPivotFilterFromForm);
 	elements.pivotLeafLimit.addEventListener("change", () => {
 		if (!state.pivotDraft) return;
