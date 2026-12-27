@@ -103,6 +103,16 @@ export function renderFormulaAssistant(input, panel, mode, selectedIndexOverride
 	return diagnostic;
 }
 
+// overrideDiagnostic replaces the assistant's status line when a later check
+// (compiling the formula) finds a problem the typing check did not, so the
+// panel never says a formula is ready above an error.
+export function overrideDiagnostic(panel, diagnostic) {
+	const message = panel?.querySelector?.(".formula-diagnostic");
+	if (!message) return;
+	message.className = `formula-diagnostic ${diagnostic.state}`;
+	message.textContent = diagnostic.message;
+}
+
 // setOn sets an attribute, or removes it for null; inputs in tests may have neither.
 function setOn(element, name, value) {
 	if (value === null) element.removeAttribute?.(name);

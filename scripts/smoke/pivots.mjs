@@ -497,13 +497,13 @@ export async function run(page, baseUrl) {
 			const copy = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: data });
 			$('gridWrap').dispatchEvent(copy);
 			const first = Number(values[0].dataset.value), second = Number(values[1].dataset.value);
-			return { picked, summary, bar, copied: data.getData('text/plain'), shown: [values[0].textContent, values[1].textContent], second, sum: first + second };
+			return { picked, summary, bar, copied: data.getData('text/plain'), shown: [values[0].textContent, values[1].textContent], numbers: [values[0].dataset.value, values[1].dataset.value].map((value) => String(Number(Number(value).toPrecision(15)))), second, sum: first + second };
 		})()`);
-		assert(seen.bar.readOnly && seen.bar.value === String(Number(seen.second.toPrecision(15))), `the formula bar shows the active value, read-only: ${JSON.stringify(seen.bar)} (${seen.second})`);
+		assert(seen.bar.readOnly && seen.bar.value === seen.shown[1].trim(), `the formula bar shows the active value as shown, read-only: ${JSON.stringify(seen.bar)} (${seen.shown[1]})`);
 		assert(seen.bar.shown && /^[A-Z]+2:[A-Z]+3$/.test(seen.bar.reference), `the formula bar is on screen and the name box names the block from its headings: ${JSON.stringify(seen.bar)}`);
 		assert(seen.picked === 2, `two cells picked: ${JSON.stringify(seen)}`);
 		assert(seen.summary.startsWith("Count 2") && seen.summary.includes(`Sum ${seen.sum.toLocaleString("en-US")}`), `the status bar adds them up: ${seen.summary} (${seen.sum})`);
-		assert(seen.copied === seen.shown.join("\n"), `the copy is the cells as shown: ${JSON.stringify(seen.copied)}`);
+		assert(seen.copied === seen.numbers.join("\n"), `the copy is the cells' plain numbers: ${JSON.stringify(seen.copied)} (${JSON.stringify(seen.numbers)})`);
 		const typed = await page.eval("$('gridWrap').dispatchEvent(new KeyboardEvent('keydown', { key: '5', bubbles: true, cancelable: true })); $('toast').textContent");
 		assert(/can't be typed in/.test(typed), `typing into a pivot says why nothing changes: ${typed}`);
 		// Right-click a value: copy it, sort the rows by it; right-click a label: sort by label.
@@ -516,7 +516,7 @@ export async function run(page, baseUrl) {
 		})()`);
 		const choose = (label) => page.eval(`[...document.querySelectorAll('[role=menu][aria-label="Pivot cell actions"] .menu-item')].find((item) => item.textContent === ${JSON.stringify(label)}).click(); true`);
 		const valueMenu = await menuOn("#gridBody tr:nth-child(3) td.pivot-value");
-		assert(JSON.stringify(valueMenu) === JSON.stringify(["Copy", "Sort largest to smallest", "Sort smallest to largest", "Show the rows behind this", "Number format…", "Conditional formatting…", "Value field settings…", "New note…", "Pivot settings…"]), `a value cell's menu: ${JSON.stringify(valueMenu)}`);
+		assert(JSON.stringify(valueMenu) === JSON.stringify(["Copy", "Copy with headers", "Sort largest to smallest", "Sort smallest to largest", "Show the rows behind this", "Number format…", "Conditional formatting…", "Value field settings…", "New note…", "Pivot settings…"]), `a value cell's menu: ${JSON.stringify(valueMenu)}`);
 		assert(await page.eval("document.querySelector('#gridBody tr:nth-child(3) td.pivot-value').classList.contains('active-cell')"), "the right-clicked cell is selected");
 		await choose("Copy");
 		// A scripted click carries no user gesture, so the browser may refuse the copy
@@ -541,7 +541,7 @@ export async function run(page, baseUrl) {
 		assert(sortedMenu.includes("Sort largest to smallest (off)"), `the current order is not offered again: ${JSON.stringify(sortedMenu)}`);
 		await page.eval("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true");
 		const labelMenu = await menuOn("#gridBody tr:nth-child(2) td.pivot-row-label");
-		assert(labelMenu[1] === "Sort A to Z" && labelMenu[2] === "Sort Z to A", `a label's menu sorts by label: ${JSON.stringify(labelMenu)}`);
+		assert(labelMenu[1] === "Copy with headers" && labelMenu[2] === "Sort A to Z" && labelMenu[3] === "Sort Z to A", `a label's menu sorts by label: ${JSON.stringify(labelMenu)}`);
 		await choose("Sort Z to A");
 		const descending = "(() => { const v = [...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-row-label')].map((c) => c.textContent.replace('↗', '').trim()); return v.length > 3 && v.every((x, i) => !i || v[i - 1].localeCompare(x) >= 0); })()";
 		await page.until(`!$('pivotBanner').hidden && ${descending}`, "rows Z to A");

@@ -92,7 +92,7 @@ export function textFormatProblem(expression, supported) {
 		}
 		const literal = /^\s*"((?:[^"]|"")*)"\s*$/.exec(second);
 		if (literal && !supported(literal[1].replace(/""/g, '"'))) {
-			return `TEXT does not support the format "${literal[1]}"; use 0, 00, 0.00, #,##0, #,##0.00 (any of them with % at the end) or one of the dates yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy, dd-mmm-yyyy, mmm yyyy, mmmm yyyy, yyyy-mm, yyyy, yy, mmm, mmmm, dd, ddd`;
+			return `TEXT does not support the format "${literal[1]}"; use 0, 00, 0.00, #,##0, #,##0.00 (any of them with % at the end) or one of the dates yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy, dd-mmm-yyyy, mmm yyyy, mmmm yyyy, yyyy-mm, yyyy, yy, mmm, mmmm, dd, ddd, dddd`;
 		}
 	}
 	return "";

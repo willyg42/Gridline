@@ -1,4 +1,5 @@
-// The right-click menu on a pivot's cells: copy what is selected, sort the rows
+// The right-click menu on a pivot's cells: copy what is selected (with its
+// headings and row labels, if asked), sort the rows
 // by the value or the label clicked, show the rows behind it, and open the
 // value's settings, its number format, conditional formatting or the Pivot
 // panel. It calls what the headings, the double-click and the panels already do.
@@ -17,7 +18,7 @@ import { activeColumnSort, shownOrder } from "./pivot-draft.js";
 // or "other"; measure is the value's index (or -1), drill whether the cell
 // has rows behind it, and sorted the rows' current order.
 export function pivotCellMenu({ kind, measure = -1, drill = false, sorted = {}, hasNote = false }) {
-	const entries = [{ id: "copy", label: "Copy" }];
+	const entries = [{ id: "copy", label: "Copy" }, { id: "copy-headers", label: "Copy with headers" }];
 	if (kind === "value" && measure >= 0) {
 		entries.push(
 			{ id: "sort-desc", label: "Sort largest to smallest", disabled: sorted.measure === measure && sorted.direction === "desc", reason: "The rows are in this order" },
@@ -49,14 +50,14 @@ function describe(cell) {
 }
 
 function run(id, cell, measure) {
-	if (id === "copy") {
+	if (id === "copy" || id === "copy-headers") {
 		elements.grid.focus({ preventScroll: true });
 		// The copy goes wherever the page's text selection is, so this one copy is
 		// caught at the document and given the pivot's selected cells.
 		const write = (event) => {
 			event.preventDefault();
 			event.stopImmediatePropagation();
-			writePivotSelection(event.clipboardData);
+			writePivotSelection(event.clipboardData, { headers: id === "copy-headers" });
 		};
 		document.addEventListener("copy", write, { capture: true, once: true });
 		const copied = document.execCommand?.("copy");
