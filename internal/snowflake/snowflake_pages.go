@@ -280,12 +280,22 @@ func (provider *Provider) queryCurrent(parent context.Context, spec model.QueryS
 		Columns: uiColumns(plan.Selected), AvailableColumns: provider.uiColumns(), Rows: result, RowIDs: rowIDs, ApproximateRows: provider.approximateRows,
 		Source:  provider.sourceMetadata,
 		QueryID: receivedQueryID(queryIDs), SQL: displaySQL(plan.SQL, plan.Args), ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse,
-		CountMode: provider.countMode, SupportsWarehouseFormulas: true, UniqueKey: provider.uniqueKey(spec),
+		CountMode: provider.countMode, SupportsWarehouseFormulas: true, UniqueKey: provider.uniqueKey(spec), DefaultSearchColumns: provider.defaultSearchColumns(),
 	}
 	if hasMore && len(scanned) > 0 {
 		page.NextCursor = encodeSnowflakeCursor(scanned[len(scanned)-1].cursor)
 	}
 	return page, nil
+}
+
+// defaultSearchColumns are the columns a search reads when it names none, by
+// the grid's column keys.
+func (provider *Provider) defaultSearchColumns() []string {
+	keys := make([]string, len(provider.searchColumns))
+	for index, column := range provider.searchColumns {
+		keys[index] = column.ui.Key
+	}
+	return keys
 }
 
 // uniqueKey is the key the operator verified for seek paging, by the grid's
@@ -420,7 +430,7 @@ func (provider *Provider) queryOffsetCurrent(parent context.Context, spec model.
 	page := model.QueryPage{
 		Columns: returnedColumns, AvailableColumns: availableColumns, Rows: result, RowIDs: rowIDs, ApproximateRows: provider.approximateRows,
 		Source: provider.sourceMetadata, QueryID: queryID, SQL: displaySQL(statement, arguments), ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse,
-		CountMode: provider.countMode, SupportsWarehouseFormulas: true, UniqueKey: provider.uniqueKey(spec),
+		CountMode: provider.countMode, SupportsWarehouseFormulas: true, UniqueKey: provider.uniqueKey(spec), DefaultSearchColumns: provider.defaultSearchColumns(),
 	}
 	if plan.Cursor.Offset > 0 {
 		previousOffset := max(int64(0), plan.Cursor.Offset-int64(spec.Limit))

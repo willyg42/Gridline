@@ -3,7 +3,7 @@
 import { elements } from "./elements.js";
 import { setUnavailable } from "./availability.js";
 import { state } from "./state.js";
-import { automaticSearchColumnLimit, pruneSearchColumns, searchPlaceholder, searchCostNote, searchScopeNote, textTypes } from "./search-scope.js";
+import { automaticSearchColumnLimit, defaultSearch, pruneSearchColumns, searchPlaceholder, searchCostNote, searchScopeNote, textTypes } from "./search-scope.js";
 import { restrictedKeys, searchScopeWithout } from "./restricted-columns.js";
 
 // updateSearchScope refreshes everything that shows the choice.
@@ -18,12 +18,12 @@ export function updateSearchScope() {
 	}
 	elements.search.placeholder = searchPlaceholder(state.searchColumns);
 	if (elements.searchScopeButton) elements.searchScopeButton.classList.toggle("active", state.searchColumns.length > 0);
-	if (elements.searchScopeNote) elements.searchScopeNote.textContent = searchScopeNote(state.searchColumns);
+	if (elements.searchScopeNote) elements.searchScopeNote.textContent = searchScopeNote(state.searchColumns, defaultSearch(state.page?.defaultSearchColumns, state.availableColumns));
 	if (elements.searchScopeCost) {
 		// Demo data costs nothing to search, however wide.
 		const cost = state.sourceInfo?.info?.sample === true ? "" : searchCostNote(state.searchColumns, state.exactCount ?? state.page?.approximateRows);
 		elements.searchScopeCost.textContent = cost;
 		elements.searchScopeCost.hidden = !cost;
 	}
-	if (elements.searchScopeReset) setUnavailable(elements.searchScopeReset, state.searchColumns.length === 0 ? "Search already covers every column" : "");
+	if (elements.searchScopeReset) setUnavailable(elements.searchScopeReset, state.searchColumns.length === 0 ? "Already searching the default columns" : "");
 }

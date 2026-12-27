@@ -398,22 +398,38 @@ export function earlierPeriodOffer(filters, step, spans) {
 	return null;
 }
 
+// noBaseText says why one change from the previous row or column is a dash: a
+// total adds up the periods, so it has none before it; the first has none
+// either. `ruled` is a Top N or value filter, which may have left it out.
+export function noBaseText({ fromRow = false, grandRow = false, totalColumn = false, ruled = false } = {}) {
+	if (fromRow && grandRow) return "The grand total adds up every row, so there is no row before it to compare with";
+	if (!fromRow && totalColumn) return "The total adds up every column, so there is no column before it to compare with";
+	if (fromRow) return `There is no previous row in this group to compare with${ruled ? ", or the pivot's Top N or value filter left it out" : ""}`;
+	return "There is no previous column to compare with";
+}
+
 // nothingToCompareText says why every change from the previous column (or
 // row) of a pivot is a dash, and what to do about it; "" when some value has
 // one to compare with. `columnLabels` are the columns shown, `step` the only
 // one's innermost field and value, `rowsCompared` whether any row has one
-// before it.
-export function nothingToCompareText(measures, { columnFields = [], columnLabels = [], step = null, rowsCompared = true, leftOut = false, offered = false } = {}) {
+// before it. `narrowedBy` says whether a search, or filters, narrow the rows:
+// what is advised is to let go of what does.
+export function nothingToCompareText(measures, { columnFields = [], columnLabels = [], step = null, rowsCompared = true, leftOut = false, offered = false, narrowedBy = { search: false, filters: true } } = {}) {
+	const wider = (what) => {
+		if (offered || !(narrowedBy.search || narrowedBy.filters)) return "";
+		if (!narrowedBy.filters) return ". Clear the search to show another";
+		return narrowedBy.search ? `. Clear the search, or ${what}` : `. ${what[0].toUpperCase()}${what.slice(1)}`;
+	};
 	const compares = (kind) => (measures || []).some((measure) => String(measure?.showAs || "").endsWith(kind));
 	if (compares("PreviousColumn") && columnLabels.length < 2) {
 		if (!columnFields.length) return "The change from the previous column is blank: this pivot has no column field. Add a date to Columns";
 		if (!columnLabels.length) return "";
 		const bucket = String(step?.dimension || "").split("@")[1];
-		const way = offered ? "" : periodNames[bucket] ? `. Widen the date filter to include the ${periodNames[bucket]} before it` : ". Widen the filters to show another";
+		const way = wider(periodNames[bucket] ? `widen the date filter to include the ${periodNames[bucket]} before it` : "widen the filters to show another");
 		return `The change from the previous column is blank: ${columnLabels[0]} is the only column${way}`;
 	}
 	if (compares("PreviousRow") && !rowsCompared && leftOut) return "The change from the previous row is blank: the Top N or value filter leaves out the row before each one shown";
-	if (compares("PreviousRow") && !rowsCompared) return `The change from the previous row is blank: no row has one before it in its group${offered ? "" : ". Widen the filters to show another"}`;
+	if (compares("PreviousRow") && !rowsCompared) return `The change from the previous row is blank: no row has one before it in its group${wider("widen the filters to show another")}`;
 	return "";
 }
 

@@ -175,8 +175,8 @@ func (t table) fixedQuery(spec model.QuerySpec) (model.QueryPage, error) {
 	page := model.QueryPage{
 		Columns: selected, AvailableColumns: t.columns, ApproximateRows: t.rowCount(), Source: t.source,
 		QueryID: fmt.Sprintf("demo-targets-%x", start), ElapsedMS: 12, Warehouse: "DEMO_WH", CountMode: "exact", SupportsWarehouseFormulas: true,
-		StartRow: start + 1,
-		Rows:     make([]map[string]any, 0, end-start), RowIDs: make([]string, 0, end-start),
+		StartRow: start + 1, DefaultSearchColumns: t.columnKeys(),
+		Rows: make([]map[string]any, 0, end-start), RowIDs: make([]string, 0, end-start),
 	}
 	for _, entry := range matching[start:end] {
 		projected := make(map[string]any, len(selected))

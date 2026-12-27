@@ -22,7 +22,7 @@ export const startHere = [
 		question: "How do I sort, filter or find rows?",
 		steps: [
 			"Click a column heading's filter button, or press Alt+Down on a cell of the column, to sort it or keep only some values.",
-			"Ctrl+K searches every column of the table; Ctrl+F finds a value in the rows on screen.",
+			"Ctrl+K keeps the rows with a value that contains what you type; the arrow beside the box says which columns it searches and lets you choose others. Ctrl+F finds a value in the rows on screen.",
 			"Filter in the toolbar builds conditions such as Net sales greater than 1,000.",
 		],
 	},
@@ -47,7 +47,7 @@ export const startHere = [
 		question: "How do I make a chart?",
 		steps: [
 			"Build a pivot first: a chart draws the pivot on its worksheet.",
-			"Choose Chart, pick a kind (bar, line, pie and more) and Save chart.",
+			"Choose Chart, and it is added below the pivot. Pick its kind (bar, line, pie and more) and settings in the panel; each change shows at once.",
 			"Click a bar, or press Enter on it, to see the rows behind it.",
 		],
 	},

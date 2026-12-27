@@ -78,3 +78,11 @@ func TestOffsetPlanSearchesOnlyTheChosenColumns(t *testing.T) {
 		t.Fatalf("expected 3 bound search values for 2 columns, got %d in %#v", count, plan.Args)
 	}
 }
+
+// firstrun (round 32): the search arrow said what is searched, and it was wrong.
+func TestAPageNamesItsDefaultSearchColumns(t *testing.T) {
+	provider := searchTestProvider()
+	if got := strings.Join(provider.defaultSearchColumns(), ","); got != "Region" {
+		t.Fatalf("default search columns = %s", got)
+	}
+}

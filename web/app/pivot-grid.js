@@ -22,6 +22,7 @@ import { pivotRowPlan } from "./pivot-rows.js";
 import { changePivot, heldPivot } from "./pivot-steps.js";
 import { addsUp, otherLabel as otherRowLabel, otherShown, otherValues } from "./pivot-other.js";
 import { followNote } from "./pivot-follow.js";
+import { shownScope } from "./pivot-scope.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
 import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice, rowOrderOf, rowsLeftOut, widerLimit, pivotBannerParts } from "./pivot-draft.js";
 import { renderFormulaError } from "./grid-selection.js";
@@ -35,7 +36,7 @@ import { bannerPart, showBanner } from "./pivot-banner.js";
 import { normalizeSavedViews, pivotViewNote } from "./saved-views-model.js";
 import { pickedSoFar } from "./pivot-picked.js";
 import { offerButton, periodOffers } from "./period-offers.js";
-import { crossesMonths, drawnPartialText, drawnPartials, partialSteps, earlierPeriodOffer, nothingToCompareText, tableSpans } from "./partial-periods.js";
+import { crossesMonths, drawnPartialText, drawnPartials, partialSteps, earlierPeriodOffer, noBaseText, nothingToCompareText, tableSpans } from "./partial-periods.js";
 
 // sortPivotRows ranks the pivot's rows by one value's totals, cycling largest
 // first, smallest first, and off, and asks Snowflake for the new order.
@@ -276,7 +277,8 @@ function fillValue(cell, measure, key, value, totals, type, context = {}) {
 	const format = drawnFormat(measure, type);
 	const choice = varianceChoice(measure);
 	if (choice.variance) {
-		fillVariance(cell, measure, key, value, context, type, format, choice);
+		const grand = totals?.grand;
+		fillVariance(cell, measure, key, value, { ...context, grandRow: Boolean(grand) && totals.row === grand, totalColumn: Boolean(grand) && totals.column === grand }, type, format, choice);
 		return;
 	}
 	if (measure.showAs && measure.showAs !== "normal") {
@@ -392,7 +394,9 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	const result = varianceOf(measure.showAs, value, base, { direction: choice.direction, flagAbove: choice.flagAbove, tolerance: choice.tolerance });
 	if (!result) {
 		cell.textContent = "—";
-		cell.title = base === undefined || base === null ? (choice.needsValue ? "The compared value is missing here" : fromRow ? `There is no previous row in this group to compare with${ruleLeavesOut(state.pivot?.rowRule, state.pivot?.rows || []) ? ", or the pivot's Top N or value filter left it out" : ""}` : "There is no previous column to compare with") : "No percentage when the compared value is zero";
+		cell.title = base === undefined || base === null ? (choice.needsValue ? "The compared value is missing here" : noBaseText({ fromRow, grandRow: context.grandRow, totalColumn: context.totalColumn && Boolean(state.pivot?.columns?.length), ruled: ruleLeavesOut(state.pivot?.rowRule, state.pivot?.rows || []) })) : "No percentage when the compared value is zero";
+		// Said with the cell, too: a title alone is not read out everywhere.
+		cell.setAttribute?.("aria-description", cell.title);
 		return;
 	}
 	// A difference keeps one decimal: only a share of a total is given more,
@@ -535,7 +539,8 @@ export function pivotPendingText(status, picked = null) {
 	if (status === "unbuilt") return { text: "Choose fields in the Pivot panel to build the pivot table: a field to group the rows by, and a value to add up.", action: "Choose fields" };
 	if (!status || status === "building") return { text: "Building the pivot table in Snowflake…", action: "" };
 	if (status === "cancelled") return { text: "The pivot table was not built: it was cancelled.", action: "Build it" };
-	// The data sheet's search or filters changed, and automatic updates are off.
+	// Its search or filters changed, and automatic updates are off.
+	if (status === "unheld") return { text: "This pivot is out of date: its search or filters changed, and the figures it showed are no longer kept. Choose Update (Alt+F5) to build it again in Snowflake.", action: "Update" };
 	if (status === "outdated") return { text: "The search or filters changed, so this pivot is out of date. Choose Update (Alt+F5) to build it again in Snowflake.", action: "Update" };
 	return { text: `The pivot table could not be built: ${status}`, action: "Try again" };
 }
@@ -555,7 +560,7 @@ export const updatingText = "Updating… the numbers below are from before the c
 
 // Offers made about a pivot drawn before are not this one's.
 function hideOffers() {
-	for (const offer of [elements.pivotStaleButton, elements.pivotLargest, elements.pivotWider, elements.pivotWholeOffer, elements.pivotPeriodOffers]) if (offer) offer.hidden = true;
+	for (const offer of [elements.pivotStaleButton, elements.pivotClearSearch, elements.pivotLargest, elements.pivotWider, elements.pivotWholeOffer, elements.pivotPeriodOffers]) if (offer) offer.hidden = true;
 }
 
 // renderPivotPending fills the grid while a pivot builds, or after it was
@@ -596,7 +601,7 @@ export function renderPivotPending(status = state.pivotStatus) {
 	renderFormulaError(null);
 	if (elements.reference) elements.reference.value = "";
 	const building = status !== "unbuilt" && (status === "building" || !status);
-	showBanner([bannerPart(status === "unbuilt" ? (picked ? "Pivot: not built yet" : "Pivot: no fields yet") : building ? "Pivot: building…" : "Pivot: not built"), bannerPart(pendingChangesNote())].flat());
+	showBanner([bannerPart(status === "unbuilt" ? (picked ? "Pivot: not built yet" : "Pivot: no fields yet") : building ? "Pivot: building…" : ["outdated", "unheld"].includes(status) ? "Pivot: out of date" : "Pivot: not built"), bannerPart(pendingChangesNote())].flat());
 	elements.visibleRows.textContent = building ? "Building pivot…" : "";
 	hideOffers();
 	elements.pivotButton.classList.add("active");
@@ -1261,7 +1266,7 @@ export function renderPivotGrid() {
 		const filters = [...(state.pivot?.filters || []), ...(state.filters || [])];
 		// In a box of its own, which stays in the part of the grid in view.
 		const message = document.createElement("div");
-		message.textContent = emptyPivotText({ filters, columns: state.availableColumns, valueFilter: valueFilterText(state.pivot, state.availableColumns, (value) => number.format(value)), latest: dataEnd(state.pivotResult, filters), noData: readNoData(state.pivotResult) });
+		message.textContent = emptyPivotText({ search: shownScope(state).search, filters, columns: state.availableColumns, valueFilter: valueFilterText(state.pivot, state.availableColumns, (value) => number.format(value)), latest: dataEnd(state.pivotResult, filters), noData: readNoData(state.pivotResult) });
 		message.className = "pivot-empty-why";
 		appendPeriodOffers(message);
 		cell.append(message);
@@ -1272,9 +1277,7 @@ export function renderPivotGrid() {
 	finishPivotGrid(fragment, header, visibleIndex + 1, matrix, comparison, inWindow);
 }
 
-// followedWorksheetName is the name of the worksheet whose search and filters the
-// open pivot worksheet follows, or "" when it has its own.
-// followedWorksheetName is the worksheet whose search and filters the pivot
+// followedWorksheetName is the worksheet whose filters the pivot
 // follows, or "": none while it has its own (the bar above offers to follow
 // again), so the banner and that bar never say both.
 // pendingChangesNote tells the banner that Pivot panel changes on this
@@ -1319,7 +1322,7 @@ function comparisonNote(matrix, comparison, offered) {
 	if (!nothingToCompareText(matrix.measures, comparison)) return { text: "", offers: [] };
 	const spans = tableSpans(state.pivotResult, tableReadKey(state.pivotResult));
 	const offer = earlierPeriodOffer([...(state.pivot?.filters || []), ...(state.filters || [])], comparison.step, spans);
-	return { text: nothingToCompareText(matrix.measures, { ...comparison, offered: offered || Boolean(offer) }), offers: offer ? [{ filter: offer.filter, offer }] : [] };
+	return { text: nothingToCompareText(matrix.measures, { ...comparison, offered: offered || Boolean(offer), narrowedBy: { search: Boolean(shownScope(state).search), filters: Boolean(state.filters?.length || state.pivot?.filters?.length) } }), offers: offer ? [{ filter: offer.filter, offer }] : [] };
 }
 
 function finishPivotGrid(fragment, header, bodyRows, matrix, comparison, inWindow = null) {
@@ -1366,7 +1369,7 @@ function finishPivotGrid(fragment, header, bodyRows, matrix, comparison, inWindo
 		elements.pivotWider.hidden = !wider;
 		if (wider) Object.assign(elements.pivotWider, { textContent: `Read up to ${number.format(wider)} cells`, title: `Build the pivot again with a cell limit of ${number.format(wider)}` });
 	}
-	const parts = pivotBannerParts({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length, missing: matrix.missingGroups, filtered: state.pivotResult.filtered ?? Boolean(state.search || state.filters?.length || state.pivot.filters?.length), today: localDay(), dataSpans: tableSpans(state.pivotResult, tableReadKey(state.pivotResult)) }, state.availableColumns, (value) => number.format(value));
+	const parts = pivotBannerParts({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length, missing: matrix.missingGroups, scope: shownScope(state), filtered: state.pivotResult.filtered ?? Boolean(state.search || state.filters?.length || state.pivot.filters?.length), today: localDay(), dataSpans: tableSpans(state.pivotResult, tableReadKey(state.pivotResult)) }, state.availableColumns, (value) => number.format(value));
 	const followed = followedWorksheetName();
 	if (followed) parts.push(...bannerPart(followNote(followed), true));
 	// Changes worked out from a partial period are marked *; the banner says
@@ -1392,6 +1395,7 @@ function finishPivotGrid(fragment, header, bodyRows, matrix, comparison, inWindo
 	parts.push(...bannerPart(pendingChangesNote()));
 	parts.unshift(...bannerPart(staleText(state.pivotStale, state.pivotStatus, viewNote())));
 	showBanner(parts);
+	if (elements.pivotClearSearch) elements.pivotClearSearch.hidden = !state.search || state.pivotStatus === "building";
 	if (elements.pivotStaleButton) elements.pivotStaleButton.hidden = !state.pivotStale || state.pivotStatus === "building";
 	elements.pivotButton.classList.add("active");
 }

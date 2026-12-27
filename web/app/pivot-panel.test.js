@@ -301,3 +301,64 @@ test("adding a pivot filter is said, and so is one already there", (t) => {
 	assert.equal(add(), "Filter Region Equals Central is already there");
 	assert.equal(state.pivotDraft.filters.length, 1);
 });
+
+// reloaded is a pivot worksheet as a page reload opens it: its pivot was built
+// over `built`, its view keeps `now`. It loads as a page does, and gives what
+// was asked of the server.
+async function reloaded(t, { id, built, now, rows, held = true }) {
+	const keys = ["pivot", "pivotResult", "pivotStale", "pivotStatus", "pivotHeld", "search", "searchColumns", "filters", "source", "exactCount", "worksheets", "activeWorksheetId", "availableColumns", "queryBaseline", "page"];
+	const before = Object.fromEntries(keys.map((key) => [key, state[key]]));
+	const fetched = globalThis.fetch;
+	t.after(() => { Object.assign(state, before); globalThis.fetch = fetched; });
+	setUp(null);
+	const asked = [];
+	globalThis.fetch = async (url, init) => {
+		const request = JSON.parse(init.body);
+		asked.push(request);
+		const part = { rows: [], columns: [], cached: true };
+		return { ok: true, status: 200, headers: { get: () => null }, json: async () => (request.heldOnly && !held ? { notHeld: true } : { leaf: part, rowTotals: part, columnTotals: part, grandTotal: part, levelTotals: [] }) };
+	};
+	registerActions({ setLoading() {}, render() {}, persistWorkbook() {} });
+	const table = { id: `${id}-t`, type: "connectedTable", source: "DB.S.T", view: {}, pivotBuiltOver: built };
+	const pivot = { rows: ["Region"], columns: [], measures: [{ function: "count", column: "" }] };
+	Object.assign(state, { pivot, pivotResult: null, pivotStale: false, pivotStatus: "", pivotHeld: null, search: "", searchColumns: [], filters: [], ...now, source: "DB.S.T", exactCount: rows, page: null, worksheets: [{ id, name: "Pivot", objects: [table], activeObjectId: table.id }], activeWorksheetId: id, availableColumns: columns, queryBaseline: null });
+	await panel.loadPivot({ automatic: true });
+	return { asked, table };
+}
+const west = [{ column: "Region", operator: "equals", value: "West" }];
+const everything = { search: "", searchColumns: [], filters: [] };
+
+// firstrun (round 32): a reload rebuilt a finished pivot over rows narrowed since.
+test("a reload brings a pivot back over the rows it was built on, out of date until Update", async (t) => {
+	const { asked, table } = await reloaded(t, { id: "small", built: everything, now: { filters: west }, rows: 5000 });
+	assert.deepEqual(asked.map((request) => [request.filters, request.heldOnly]), [[[], undefined]]);
+	assert.deepEqual([state.pivotStale, state.pivotStatus, state.pivotResult.builtOver.filters], [true, "outdated", []]);
+	await panel.loadPivot({ automatic: true });
+	assert.equal(asked.length, 1, "a page read again does not build it either, though updates are automatic");
+	assert.equal(state.pivotStale, true);
+	await panel.loadPivot();
+	assert.deepEqual([asked.length, asked[1].filters, state.pivotStale, state.pivotStatus], [2, west, false, ""], "Update does");
+	assert.deepEqual(table.pivotBuiltOver.filters, west);
+});
+
+// scale (round 32): the reload ran the query that was waiting for Update.
+test("on a very large table that pivot comes back only from what is held", async (t) => {
+	const { asked } = await reloaded(t, { id: "large", built: everything, now: { search: "R1" }, rows: 1_200_000_000 });
+	assert.deepEqual(asked.map((request) => [request.search, request.heldOnly]), [["", true]]);
+	assert.deepEqual([state.pivotStale, state.pivotStatus], [true, "outdated"]);
+});
+
+test("with nothing held, it says so and waits for Update", async (t) => {
+	const { asked, table } = await reloaded(t, { id: "gone", built: everything, now: { search: "R1" }, rows: 1_200_000_000, held: false });
+	assert.deepEqual([asked.length, state.pivotResult, state.pivotStatus], [1, null, "unheld"]);
+	assert.deepEqual(table.pivotBuiltOver, everything, "and the next reload waits too");
+	await panel.loadPivot();
+	assert.deepEqual([asked[1].search, asked[1].heldOnly, state.pivotStatus], ["R1", undefined, ""]);
+});
+
+test("a pivot that was up to date, or saved before this was kept, is read as before", async (t) => {
+	const { asked } = await reloaded(t, { id: "same", built: { ...everything, filters: west }, now: { filters: west }, rows: 5000 });
+	assert.deepEqual([asked.length, asked[0].filters, state.pivotStale], [1, west, false]);
+	const old = await reloaded(t, { id: "old", built: null, now: { filters: west }, rows: 5000 });
+	assert.deepEqual([old.asked[0].filters, state.pivotStale, old.table.pivotBuiltOver.filters], [west, false, west]);
+});

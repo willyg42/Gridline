@@ -1,7 +1,7 @@
 import test from "node:test";
 import { contrastHint, contrastOf, seriesColor } from "./chart-palettes.js";
 import assert from "node:assert/strict";
-import { builtPivotOf,
+import { axisFields, builtPivotOf,
 	chartSummary,
 	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPeriods, chartTitleText, closeBarsNote, chartValueText, donutCentreTitle, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, pieSlices, pointTitle, resizedDockHeight, keyedDockHeight, dockHeightBounds, resizedWidth,
@@ -1003,4 +1003,15 @@ test("bars that look the same height say why, and what tells them apart", () => 
 	assert.equal(closeBarsNote(bars([100, 60])), "");
 	assert.equal(closeBarsNote(bars([100])), "", "one bar has none to be told from");
 	assert.equal(closeBarsNote(bars([100, 99], { type: "line" })), "");
+});
+
+// firstrun (round 32): the panel said Series "Pivot columns" while the regions were the lines.
+test("the chart settings name what is drawn along the axis and as series", () => {
+	const of = (config, fields) => { const { categories, series } = axisFields({ type: "bar", ...config }, { rows: ["Region", "Month"], columns: [], values: ["Net sales"], ...fields }); return [categories, series]; };
+	assert.deepEqual(of({ type: "line" }), ["Month", "Region"]);
+	assert.deepEqual(of({}), ["Region → Month", "Net sales"]);
+	assert.deepEqual(of({}, { rows: ["Region"], columns: ["Month"] }), ["Region", "Month"]);
+	assert.deepEqual(of({ switched: true }, { rows: ["Region"], columns: ["Month"] }), ["Month", "Region"]);
+	assert.deepEqual(of({ type: "pie" }, { rows: ["Region"], columns: ["Month"] }), ["Region", "Net sales"]);
+	assert.deepEqual(of({}, { rows: ["Region"], columns: ["Month"], values: ["Net sales", "Orders"] }), ["Region", "Month, for each value"]);
 });
