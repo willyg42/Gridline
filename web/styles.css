@@ -703,7 +703,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-wells section > strong + span { margin-left: var(--space-1); }
 .pivot-panel-heading button { border: 0; background: transparent; color: var(--muted); font-size: 18px; }
 .pivot-search { display: flex; align-items: center; gap: var(--space-1); height: 32px; margin-bottom: var(--space-2); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 7px; color: var(--muted); }
-.pivot-search input { width: 100%; border: 0; outline: 0; font-size: 11px; }
+.pivot-search input { width: 100%; border: 0; outline: 0; background: transparent; font-size: 11px; }
 .pivot-builder { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .pivot-builder section > strong, .pivot-wells section > strong { font-size: 11px; }
 .pivot-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-half); max-height: clamp(116px, 18vh, 320px); margin-top: var(--space-1); scrollbar-width: thin; overflow-x: hidden; overflow-y: auto; }
@@ -882,7 +882,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .location-history:hover:not(:disabled, [aria-disabled="true"]) { background: var(--grey-97-2); color: var(--blue-text); }
 .location-history:is(:disabled, [aria-disabled="true"]) { color: var(--grey-81); cursor: default; }
 .fx { font-family: Georgia, serif; font-style: italic; color: var(--blue-41); }
-.formula-bar input { height: 100%; padding: 0 var(--space-3); border: 0; outline: 0; color: var(--blue-32); font: 11px "JetBrains Mono", monospace; }
+.formula-bar input { height: 100%; padding: 0 var(--space-3); border: 0; outline: 0; background: var(--surface); color: var(--blue-32); font: 11px "JetBrains Mono", monospace; }
 .formula-bar input:focus { background: var(--grey-99-2); box-shadow: inset 0 0 0 2px var(--focus-soft); }
 .formula-bar input.has-formula { color: var(--blue-text); font-weight: 600; }
 /* Formula references: a tinted layer over the formula bar's text, and the same colour on the columns and loaded cells they point at. */
