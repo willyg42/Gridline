@@ -12,6 +12,7 @@ import { scopedFetch } from "./connection-scope.js";
 import { observedFetch } from "./warehouse-questions.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { overlayKeysOfColumn } from "./calculated-column-model.js";
 import { askLargeScan, largeScanQuestionFor } from "./scan-guard.js";
 
 const settleMs = 150;
@@ -76,6 +77,15 @@ export function tableWorksheet(worksheets, sheetId) {
 	const worksheet = (worksheets || []).find((sheet) => sheet.id === sheetId);
 	const table = worksheet ? connectedTableForWorksheet(worksheet) : null;
 	return table && !isBlankSheetSource(table.source) ? { worksheet, table } : null;
+}
+
+// typedOnSheet are the keys of the cells typed over, with a value or a
+// formula, in a column (by its letters) of another worksheet's table.
+export function typedOnSheet(sheetId, letters) {
+	const table = tableWorksheet(state.worksheets, sheetId)?.table;
+	const key = visibleColumnKeys(table)[columnIndex(letters)];
+	if (!key) return [];
+	return [table.runtime?.values || table.values, table.runtime?.formulas || table.formulas].flatMap((store) => overlayKeysOfColumn(store || {}, key));
 }
 
 // otherSheetConditional answers a conditional aggregate whose columns are on

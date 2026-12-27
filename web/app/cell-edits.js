@@ -19,7 +19,7 @@ import { allowSheetScanQuestion } from "./sheet-totals.js";
 import { editRefusal, refuseEdit } from "./protection.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { pageBlocked } from "./panels.js";
-import { cellChange, changeHooks, noteChange } from "./change-log.js";
+import { cellChange, changeHooks, noteChange, viewWords } from "./change-log.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
 
@@ -211,12 +211,16 @@ export function commitEditAction(label, changes, domain = "content", formatChang
 }
 
 // logCellChange records typing over a table's cells, or a note, in the Query
-// history: which cells, never what was typed. A blank sheet is all typing.
+// history: which cells, under which sort, never what was typed. A blank sheet
+// is all typing. Undone where its row is not shown, it is named as it was then.
 function logCellChange(action, step = "", place = undefined) {
 	if (!changeHooks.onChange || !["content", "note"].includes(action.domain) || !action.changes.length || isBlankSheetSource(state.source)) return;
 	const where = place === undefined ? changedPlace(action) : place;
 	const labelOf = (key) => state.availableColumns.find((column) => column.key === key)?.label || key;
-	noteChange(cellChange({ domain: action.domain, changes: action.changes, place: where?.name || "a pivot value", labelOf, step }));
+	const found = Boolean(where?.from || where?.goTo);
+	if (found) action.logged = { place: where.name, view: viewWords(state, labelOf) };
+	const named = found || (where && !where.columns && action.logged) ? action.logged : { place: where?.name || "a pivot value" };
+	noteChange(cellChange({ domain: action.domain, changes: action.changes, labelOf, step, ...named }));
 }
 
 function applyEditAction(action, property) {

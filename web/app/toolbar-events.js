@@ -31,7 +31,7 @@ import { showFindBar } from "./find-bar.js";
 import {
 	cancelJump, goToReference, navigateLocationHistory, navigateToNextPage, navigateToPreviousPage, showGoToDialog,
 } from "./navigation.js";
-import { nameBoxEntry, registerNameManager, showNameManager } from "./name-manager.js";
+import { goToColumns, nameBoxEntry, registerNameManager, showNameManager } from "./name-manager.js";
 import { registerTextToColumns } from "./text-to-columns.js";
 import { registerFillByExample } from "./fill-by-example.js";
 import { registerPrint } from "./print.js";
@@ -79,7 +79,7 @@ export async function onGoToSubmit(event) {
 	elements.goToInput.ariaInvalid = "false";
 	try {
 		if (pivotShown()) goToPivotReference(elements.goToInput.value);
-		else await goToReference(elements.goToInput.value);
+		else if (!(await goToColumns(elements.goToInput.value))) await goToReference(elements.goToInput.value);
 		elements.goToDialog.close();
 		// Closing gives the keyboard back to where Ctrl+G was pressed (a panel's
 		// button): the place gone to is in the grid, so the arrows go there.

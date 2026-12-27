@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const MaximumAggregateRows = 500
@@ -187,6 +188,9 @@ type AggregateResult struct {
 	// AgeMS, on a cached result, is how long ago it was read, so the browser
 	// can say when whatever its own clock shows.
 	AgeMS int64 `json:"ageMs,omitempty"`
+	// ReadAt, on a cached result, is when it was asked of the warehouse, so
+	// its age can be worked out again as the answer is sent.
+	ReadAt time.Time `json:"-"`
 	// Spans answer AggregateSpec.Spans, in the same order.
 	Spans []DateSpan `json:"spans,omitempty"`
 }

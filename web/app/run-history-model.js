@@ -182,7 +182,8 @@ export function runFacts(run, credits = () => "") {
 		// A scheduled run's time includes writing its file, so its estimate is
 		// an upper bound on what the warehouse charged for it.
 		const estimate = credits(run.elapsedMs);
-		if (estimate) facts.push(run.kind === "scheduled" ? `at most ≈${estimate}` : `≈${estimate}`);
+		if (estimate.startsWith("<")) facts.push(`under ${estimate.slice(1)}`);
+		else if (estimate) facts.push(run.kind === "scheduled" ? `at most ≈${estimate}` : `≈${estimate}`);
 	}
 	if (run.kind === "scheduled" && !run.failed && run.outcome) facts.push(run.outcome);
 	// The file it wrote, as named in the exports folder.
@@ -225,11 +226,12 @@ export function keptRun(run, { source, sheet, connection = "", labelFor, columnF
 
 // keptRuns are the entries the server kept about `sources`, newest first,
 // other than those this session still holds itself. With `sheet`, those run on
-// a worksheet of another name are left to the list of all worksheets.
+// a worksheet of another name are left to the list of all worksheets. One
+// about no table (the history was cleared) is in every list.
 export function keptRuns(entries, sources, histories, sheet = "") {
 	const wanted = new Set((sources || []).filter(Boolean));
 	const held = new Set([...(histories?.values() || [])].flat().map((run) => run.id));
-	return (entries || []).filter((entry) => wanted.has(entry.source) && !held.has(entry.id) && (!sheet || !entry.sheet || entry.sheet === sheet)).map((entry) => ({ ...entry, kept: true })).reverse();
+	return (entries || []).filter((entry) => (!entry.source || wanted.has(entry.source)) && !held.has(entry.id) && (!sheet || !entry.sheet || entry.sheet === sheet)).map((entry) => ({ ...entry, kept: true })).reverse();
 }
 
 // onlyChanges is every table's runs without the queries: what a cleared

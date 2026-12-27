@@ -7,7 +7,7 @@ import {
 } from "./globals.js";
 import { findName, relabelName } from "./defined-names.js";
 import { blankSheetTable, findWorksheet, isPivotWorksheet, sheetReader } from "./sheet-references.js";
-import { otherSheetConditional, tableWorksheet } from "./sheet-totals.js";
+import { otherSheetConditional, tableWorksheet, typedOnSheet } from "./sheet-totals.js";
 import { pivotDataOf, pivotValuesOf } from "./pivot-values.js";
 import { columnKeysFor, relabelFormula, relabelSheetColumns, sheetColumnKeysFor } from "./formula-columns.js";
 import { noteText } from "./cell-notes-model.js";
@@ -483,17 +483,28 @@ function thisSheetRange(start, end, stack, formula) {
 // included), for the formula's tooltip to say.
 const totalledRanges = new WeakMap();
 
-function noteTotalled(formula, start, end, whole) {
+function noteTotalled(formula, start, end, whole, sheet = "") {
 	const list = totalledRanges.get(formula);
-	if (list) list.push({ start: start.replaceAll("$", ""), end: end.replaceAll("$", ""), whole });
+	if (list) list.push({ start: start.replaceAll("$", ""), end: end.replaceAll("$", ""), whole, sheet });
 }
 
 // typedTotalNote says how the values typed over this sheet's cells count in
 // what a formula totals: "Includes 1 typed value", or that Snowflake's total
-// leaves them out; "" when none is in its ranges.
+// leaves them out, as it does those typed on another sheet it totals; "" when
+// none is in its ranges.
 export function typedTotalNote(formula) {
-	const ranges = totalledRanges.get(formula);
-	if (!ranges?.length || isBlankSheetSource(state.source)) return "";
+	const ranges = totalledRanges.get(formula) || [];
+	return [typedHereNote(formula, ranges.filter((range) => !range.sheet)), ...typedElsewhereNotes(ranges.filter((range) => range.sheet))].filter(Boolean).join("\n");
+}
+
+function typedElsewhereNotes(ranges) {
+	const left = new Map();
+	for (const { sheet, start } of ranges) left.set(sheet, new Set([...(left.get(sheet) || []), ...typedOnSheet(sheet, start)]));
+	return [...left].map(([sheet, keys]) => (keys.size ? `Snowflake values: ${typedCountText(keys.size)} on ${state.worksheets.find((worksheet) => worksheet.id === sheet)?.name} not included` : ""));
+}
+
+function typedHereNote(formula, ranges) {
+	if (!ranges.length || isBlankSheetSource(state.source)) return "";
 	const stores = [state.values || {}, state.formulas || {}];
 	const included = new Set();
 	const excluded = new Set();
@@ -539,8 +550,11 @@ function evaluateFormula(formula, stack = new Set()) {
 		rows: (start, end) => total(start, end, resolveFormulaRows(start, end, stack, formula)),
 		columns: (start, end) => total(start, end, resolveWholeColumns(start, end, stack, formula)),
 		conditional: (question) => {
+			const letters = new Set([...question.conditions.map((condition) => condition.column), question.sum]);
+			const elsewhere = question.sheet && question.sheet !== state.activeWorksheetId ? question.sheet : "";
+			if (elsewhere) for (const column of letters) noteTotalled(formula, column, column, true, elsewhere);
 			const answer = resolveConditionalColumns(question, stack, formula);
-			if (!question.sheet) for (const letters of new Set([...question.conditions.map((condition) => condition.column), question.sum])) noteTotalled(formula, letters, letters, !answer.cells);
+			if (!elsewhere) for (const column of letters) noteTotalled(formula, column, column, !answer.cells);
 			return answer;
 		},
 		lookup: (question) => resolveLookupColumns(question, stack, formula),
