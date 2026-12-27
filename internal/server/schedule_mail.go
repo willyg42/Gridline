@@ -484,47 +484,141 @@ func headlineParts(laid *model.SliceExportStream, sheet, filtered string) (strin
 		// regions under target), so they are listed, not only attached.
 		shown := len(laid.Kept) + laid.KeptMore
 		heading := fmt.Sprintf("The %d %s the pivot shows", shown, rowsWord(int64(shown)))
+		otherColumns := ""
+		if of := laid.KeptColumns; of != nil && of.Shown < of.Of {
+			which := "first"
+			if of.Latest {
+				which = "latest"
+			}
+			heading += fmt.Sprintf(", for the %s %d of %s %s", which, of.Shown, groupDigits(int64(of.Of)), of.Name)
+			if of.Total {
+				heading += " and the total"
+			}
+			otherColumns = fmt.Sprintf("the other %s %s are in the file", groupDigits(int64(of.Of-of.Shown)), of.Name)
+			if of.Of-of.Shown == 1 {
+				otherColumns = fmt.Sprintf("the other %s is in the file", strings.TrimSuffix(of.Name, "s"))
+			}
+		}
 		if sheet != "" {
 			heading = mailLine(sheet) + " · " + heading
 		}
 		begin(model.PlainName(heading))
 		table := &tables[len(tables)-1]
-		table.Head, table.Rows = keptTable(laid.Kept, laid.KeptBy)
+		table.Head, table.Rows = keptTable(laid.Kept, laid.KeptBy, laid.KeptColumns)
 		for _, row := range laid.Kept {
-			values := make([]string, 0, len(row.Items))
-			for _, item := range row.Items {
-				values = append(values, mailLine(headlineName(item.Column))+" "+headlineValue(item))
-			}
-			fmt.Fprintf(&text, "  %s: %s\n", mailLine(row.Label), strings.Join(values, " · "))
+			text.WriteString(keptRowText(row))
 		}
+		var notes []string
 		if laid.KeptMore > 0 {
-			fmt.Fprintf(&text, "  and %d more, in the file\n", laid.KeptMore)
-			table.Note = fmt.Sprintf("and %d more, in the file", laid.KeptMore)
+			more := fmt.Sprintf("and %d more", laid.KeptMore)
+			if otherColumns != "" {
+				more += " " + rowsWord(int64(laid.KeptMore))
+			}
+			notes = append(notes, more+", in the file")
+		}
+		if otherColumns != "" {
+			notes = append(notes, otherColumns)
+		}
+		if len(notes) > 0 {
+			table.Note = strings.Join(notes, "; ")
+			fmt.Fprintf(&text, "  %s\n", table.Note)
 		}
 		end()
 	}
 	return text.String(), tables
 }
 
+// keptRowText is a kept row's lines of the message: its values on one line,
+// or, for a pivot of several values across columns, a line for each column.
+func keptRowText(row model.ExportKeptRow) string {
+	type group struct {
+		under  string
+		values []string
+	}
+	var groups []group
+	several := false
+	for _, item := range row.Items {
+		if len(groups) == 0 || groups[len(groups)-1].under != item.Under {
+			groups = append(groups, group{under: item.Under})
+		}
+		last := &groups[len(groups)-1]
+		last.values = append(last.values, mailLine(headlineName(item.Column))+" "+headlineValue(item))
+		several = several || len(last.values) > 1
+	}
+	label := mailLine(row.Label)
+	if len(groups) == 0 || groups[0].under == "" {
+		var values []string
+		for _, each := range groups {
+			values = append(values, each.values...)
+		}
+		return fmt.Sprintf("  %s: %s\n", label, strings.Join(values, " · "))
+	}
+	if !several {
+		values := make([]string, len(row.Items))
+		for at, item := range row.Items {
+			values[at] = mailLine(item.Under) + " " + headlineValue(item)
+		}
+		return fmt.Sprintf("  %s: %s\n", label, strings.Join(values, " · "))
+	}
+	text := "  " + label + "\n"
+	for _, each := range groups {
+		text += fmt.Sprintf("    %s: %s\n", mailLine(each.under), strings.Join(each.values, " · "))
+	}
+	return text
+}
+
 // keptTable is the rows a filter keeps under a heading for each value, in the
-// order the values first come; a value a row lacks is left empty. The labels
-// are headed by their field (Region), so a screen reader never meets an empty
-// heading.
-func keptTable(kept []model.ExportKeptRow, by string) (head []string, rows [][]string) {
+// order the values first come, those of a pivot with column fields column by
+// column ("Week of Oct 19, 2026 · Sum of Net sales"); a value a row lacks is
+// left empty. The labels are headed by their field (Region), so a screen
+// reader never meets an empty heading.
+func keptTable(kept []model.ExportKeptRow, by string, columns *model.ExportKeptColumns) (head []string, rows [][]string) {
 	first := mailLine(by)
 	if first == "" {
 		first = "Row"
 	}
 	head = []string{first}
+	name := func(item model.ExportHeadline) string { return mailLine(headlineName(item.Column)) }
+	var names []string
+	for _, row := range kept {
+		for _, item := range row.Items {
+			if item.Under != "" && !slices.Contains(names, name(item)) {
+				names = append(names, name(item))
+			}
+		}
+	}
+	heading := func(item model.ExportHeadline) string {
+		switch {
+		case item.Under == "":
+			return name(item)
+		case len(names) == 1:
+			// One value: its columns' names say enough.
+			return mailLine(item.Under)
+		}
+		return mailLine(item.Under) + " · " + name(item)
+	}
+	if columns != nil {
+		// Every column that has a value in any row, in the pivot's order.
+		for _, under := range columns.Headings {
+			for _, each := range names {
+				for _, row := range kept {
+					if at := slices.IndexFunc(row.Items, func(item model.ExportHeadline) bool { return item.Under == under && name(item) == each }); at >= 0 {
+						head = append(head, heading(row.Items[at]))
+						break
+					}
+				}
+			}
+		}
+	}
 	for _, row := range kept {
 		cells := make([]string, len(head))
 		cells[0] = mailLine(row.Label)
 		for _, item := range row.Items {
-			name := mailLine(headlineName(item.Column))
-			at := slices.Index(head[1:], name) + 1
+			title := heading(item)
+			at := slices.Index(head[1:], title) + 1
 			// Two values of one name each keep a column of their own.
 			if at == 0 || cells[at] != "" {
-				head, cells = append(head, name), append(cells, "")
+				head, cells = append(head, title), append(cells, "")
 				at = len(head) - 1
 			}
 			cells[at] = headlineValue(item)
@@ -573,11 +667,7 @@ func headlineValue(item model.ExportHeadline) string {
 		return text
 	}
 	if strings.Contains(column.Format, "%") || column.Type == "percent" {
-		text := strconv.FormatFloat(value*100, 'f', 1, 64) + "%"
-		if item.Signed && value > 0 && text != "0.0%" {
-			text = "+" + text
-		}
-		return text
+		return signedText(strconv.FormatFloat(math.Abs(value)*100, 'f', 1, 64)+"%", value, item.Signed)
 	}
 	decimals := 0
 	if column.Type == "currency" || value != math.Trunc(value) {
@@ -587,10 +677,19 @@ func headlineValue(item model.ExportHeadline) string {
 	if column.Type == "currency" {
 		text = "$" + text
 	}
-	if value < 0 {
-		text = "-" + text
-	} else if item.Signed && value > 0 {
-		text = "+" + text
+	return signedText(text, value, item.Signed)
+}
+
+// signedText puts a number's sign before its text: "-", or "+" for a rise
+// when signed. One that rounds to nothing has none: "0.0%", never "-0.0%".
+func signedText(text string, value float64, signed bool) string {
+	switch {
+	case !strings.ContainsAny(text, "123456789"):
+		return text
+	case value < 0:
+		return "-" + text
+	case signed && value > 0:
+		return "+" + text
 	}
 	return text
 }

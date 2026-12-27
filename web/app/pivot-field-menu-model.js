@@ -2,7 +2,7 @@
 // pivot panel has an entry here, so it can be done from the keyboard. Pure.
 import { aggregateKey } from "./globals.js";
 import { isCalendarBucket, splitDimension } from "./field-keys.js";
-import { fieldUsage, maximumPivotFilters, maximumPivotMeasures, normalizeMeasure, placeField } from "./pivot-draft.js";
+import { fieldUsage, maximumPivotFilters, maximumPivotMeasures, measureName, normalizeMeasure, placeField, varianceChoice } from "./pivot-draft.js";
 
 const entry = (id, label, reason = "") => (reason ? { id, label, disabled: true, reason } : { id, label });
 
@@ -55,12 +55,74 @@ export function addChange(draft, index, isDate) {
 	return { measures, rowRule: ranked > index ? { ...draft.rowRule, measureIndex: ranked + 1 } : draft.rowRule };
 }
 
+// differenceKinds are the ways to compare a value with another in one step,
+// each with the name a planner gives it.
+const differenceKinds = [["percentDiffFromValue", "% difference", "Var %"], ["diffFromValue", "difference", "Var"]];
+
+// comparable are the places of the other values one can be compared with:
+// those shown as themselves, each field and summary once.
+function comparable(draft, index) {
+	const measure = draft.measures[index];
+	if (!measure || (measure.showAs || "normal") !== "normal") return [];
+	const seen = new Set([aggregateKey(measure)]);
+	return draft.measures.flatMap((other, at) => {
+		const key = aggregateKey(other);
+		if ((other.showAs || "normal") !== "normal" || seen.has(key)) return [];
+		seen.add(key);
+		return [at];
+	});
+}
+
+// compareEntries offer a value's % difference and difference from each other
+// value (sales against their target). An id holds how and against which:
+// "percentDiffFromValue:1".
+function compareEntries(draft, index, labelOf) {
+	const measure = draft.measures[index];
+	return comparable(draft, index).flatMap((at) => {
+		const compareTo = aggregateKey(draft.measures[at]);
+		return differenceKinds.map(([showAs, words]) => {
+			const there = draft.measures.some((other) => other.showAs === showAs && other.compareTo === compareTo && aggregateKey(other) === aggregateKey(measure));
+			const reason = there ? "Already one of the values" : draft.measures.length >= maximumPivotMeasures ? `A pivot takes at most ${maximumPivotMeasures} values` : "";
+			return entry(`${showAs}:${at}`, `Add ${words} from ${labelOf(draft.measures[at])}`, reason);
+		});
+	});
+}
+
+// addDifference adds the value at index as its difference from another, as a
+// compareEntries id asks: named "Var %" (a percentage) or "Var" (in the
+// value's own format), after both values and what already compares with the
+// same one, with that one's on-plan band and direction. It answers the
+// values, the ranking kept on the value it ranked, and where the new one is.
+export function addDifference(draft, index, id, labelOf = (measure) => measure.name || measure.column) {
+	const [showAs, place] = String(id).split(":");
+	const measure = draft.measures[index];
+	const other = draft.measures[Number(place)];
+	const kind = differenceKinds.find(([value]) => value === showAs);
+	if (!kind || !measure || !other || draft.measures.length >= maximumPivotMeasures) return null;
+	const compareTo = aggregateKey(other);
+	const { name, decimals, format, ...summary } = structuredClone(measure);
+	const taken = new Set(draft.measures.map((each) => measureName(each.name).toLowerCase()));
+	const added = normalizeMeasure({
+		...summary, showAs, compareTo,
+		name: taken.has(kind[2].toLowerCase()) ? measureName(`${kind[2]} vs ${labelOf(other)}`) : kind[2],
+		...(showAs === "percentDiffFromValue" ? { format: "percent" } : { format, decimals }),
+	});
+	const alike = (each) => each?.compareTo === compareTo && varianceChoice(each).needsValue;
+	const sibling = draft.measures.find(alike);
+	for (const setting of ["tolerance", "direction"]) if (sibling?.[setting] !== undefined) added[setting] = sibling[setting];
+	let at = Math.max(index, Number(place)) + 1;
+	while (alike(draft.measures[at])) at += 1;
+	const measures = [...draft.measures.slice(0, at), added, ...draft.measures.slice(at)];
+	const ranked = draft.rowRule?.measureIndex;
+	return { at, measures, rowRule: ranked >= at ? { ...draft.rowRule, measureIndex: ranked + 1 } : draft.rowRule };
+}
+
 // pivotFieldMenu lists the moves for a field at place ("list", "rows",
 // "columns" or "values"). key is the field; index is its position there.
 // A date in the field list (`dateField`) not yet grouped also offers to go
 // in by month at once, the grouping a trend across the top most often wants.
-export function pivotFieldMenu(draft, place, key, index = 0, { dateField = false, isDate = () => false } = {}) {
-	if (place === "values") return [changeEntry(draft, index, isDate), ...moveEntries(index, draft.measures.length), entry("settings", "Value settings…"), entry("remove", "Remove")].filter(Boolean);
+export function pivotFieldMenu(draft, place, key, index = 0, { dateField = false, isDate = () => false, labelOf = (measure) => measure.name || measure.column || "Rows" } = {}) {
+	if (place === "values") return [changeEntry(draft, index, isDate), ...compareEntries(draft, index, labelOf), ...moveEntries(index, draft.measures.length), entry("settings", "Value settings…"), entry("remove", "Remove")].filter(Boolean);
 	const verb = place === "list" ? "Add" : "Move";
 	const axis = (id, name) => (place === id ? null : entry(id, `${verb} to ${name}`, place === "list" && fieldUsage(draft, splitDimension(key).column) === id ? `Already in ${name}` : placeField(draft, id, key)?.refused || ""));
 	const { column, bucket } = splitDimension(key);
@@ -81,6 +143,7 @@ export function pivotFieldMenu(draft, place, key, index = 0, { dateField = false
 		return entry(`${id}@year`, `Add to ${name} by year`, placeField(draft, id, `${column}@year`)?.refused || "");
 	};
 	return [
+		place === "list" ? null : latestEntry(draft, column, isDate),
 		axis("rows", "Rows"),
 		axis("columns", "Columns"),
 		byMonth("columns", "Columns"),
@@ -91,6 +154,34 @@ export function pivotFieldMenu(draft, place, key, index = 0, { dateField = false
 		entry("filters", "Add to Filters…", (draft.filters || []).length >= maximumPivotFilters ? `A pivot takes at most ${maximumPivotFilters} filters` : ""),
 		...(place === "list" ? [] : [...moveEntries(index, draft[place].length), entry("remove", "Remove")]),
 	].filter(Boolean);
+}
+
+// The periods the latest of which can be kept, shortest first.
+const keptPeriods = ["week", "month", "quarter", "year"];
+
+// keptPeriodOf is the period a date column's latest are counted by: the
+// shortest it is grouped by on either axis (year, then month: months), or "".
+function keptPeriodOf(draft, column) {
+	const buckets = [...draft.rows, ...draft.columns].map(splitDimension).filter((field) => field.column === column).map((field) => field.bucket);
+	return keptPeriods.find((period) => buckets.includes(period)) || "";
+}
+
+// latestEntry offers a date field its latest two whole periods, for comparing
+// one with the one before, or every period again once those are all it shows.
+function latestEntry(draft, column, isDate) {
+	const period = keptPeriodOf(draft, column);
+	if (!period) {
+		const grouped = [...draft.rows, ...draft.columns].map(splitDimension).some((field) => field.column === column && isCalendarBucket(field.bucket));
+		return isDate(column) && !grouped ? entry("latest", "Latest 2 whole periods", "Group it by week, month, quarter or year first") : null;
+	}
+	return draft.wholePeriods && draft.latestPeriods === 2 ? entry("everyPeriod", `Show every ${period} again`) : entry("latest", `Latest 2 whole ${period}s`);
+}
+
+// keepLatestPeriods is what choosing it changes: only the latest two periods
+// the data covers in full, or (id "everyPeriod") all of them, partial ones too.
+export function keepLatestPeriods(draft, id) {
+	const { wholePeriods, latestPeriods, ...rest } = draft;
+	return id === "everyPeriod" ? rest : { ...rest, wholePeriods: true, latestPeriods: 2 };
 }
 
 // moveMeasure swaps the value at index with the one offset places away, and

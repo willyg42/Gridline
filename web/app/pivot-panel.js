@@ -42,7 +42,7 @@ import { otherProblem } from "./pivot-other.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { comparesSameDays, sameDaysRequest } from "./same-days.js";
 import { fieldListMove, samePart } from "./pivot-field-keys.js";
-import { addChange, chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
+import { addChange, addDifference, chartMeasuresAfter, moveMeasure, pivotFieldMenu, keepLatestPeriods } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
 import { keptCollapsed } from "./pivot-rows.js";
 import { manyValuesWarning, notePivotGroups } from "./unique-fields.js";
@@ -54,6 +54,8 @@ export const pivotActive = () => isPivotActive(state.pivot);
 
 // The bucket chosen for each date column in the field list, used when it is added.
 const fieldBuckets = new Map();
+// The worksheet whose pivot the panel was last opened on.
+let panelSheet = "";
 const keyWithBucket = (column, bucket) => (bucket ? `${column}@${bucket}` : column);
 
 // bucketSelect is the "group dates by" picker for a date field.
@@ -205,6 +207,14 @@ function openPivotPanel() {
 	elements.pivotButton.setAttribute("aria-expanded", "true");
 	// Each opening starts with every field listed, not the last search.
 	elements.pivotFieldSearch.value = "";
+	if (panelSheet !== state.activeWorksheetId) {
+		// Another pivot: the groupings and filter field picked for the last one
+		// are not its own.
+		panelSheet = state.activeWorksheetId;
+		fieldBuckets.clear();
+		filterColumnSignature = "";
+		elements.pivotFilterColumn.replaceChildren();
+	}
 	clearFilterForm();
 	renderPivotPanel();
 	elements.pivotFieldSearch.focus();
@@ -325,12 +335,12 @@ function fieldMenuButton(place, keyOf, label, index = 0, { dateField = false } =
 	button.type = "button";
 	button.className = "pivot-field-menu";
 	button.textContent = "⋯";
-	button.title = place === "values" ? "Show its % change, move or remove" : "Move or remove";
+	button.title = place === "values" ? "Compare with another value, show its % change, move or remove" : "Move or remove";
 	button.setAttribute("aria-label", `Move ${label}`);
 	button.setAttribute("aria-haspopup", "menu");
 	button.dataset.place = place;
 	button.dataset.index = String(index);
-	button.addEventListener("click", () => openPivotFieldMenu(button, label, pivotFieldMenu(state.pivotDraft, place, keyOf(), index, { dateField, isDate: isDateColumn }), (id) => runFieldMove(id, place, keyOf(), index)));
+	button.addEventListener("click", () => openPivotFieldMenu(button, label, pivotFieldMenu(state.pivotDraft, place, keyOf(), index, { dateField, isDate: isDateColumn, labelOf: (measure) => pivotMeasureLabel(measure) }), (id) => runFieldMove(id, place, keyOf(), index)));
 	return button;
 }
 
@@ -369,11 +379,21 @@ function runFieldMove(id, place, key, index) {
 	} else if (id === "filters") {
 		startFilterOn(key);
 		return;
+	} else if (id === "latest" || id === "everyPeriod") {
+		state.pivotDraft = keepLatestPeriods(draft, id);
+		draftChanged();
+		announce(id === "latest" ? "Only the latest two whole periods are kept" : "Every period is kept");
 	} else if (id === "change") {
 		Object.assign(draft, addChange(draft, index, isDateColumn));
 		draftChanged();
 		announce(`${pivotMeasureLabel(draft.measures[index + 1])} added to values`);
 		home = ["values", index + 1];
+	} else if (/^(percentDiff|diff)FromValue:/.test(id)) {
+		const { at, ...changed } = addDifference(draft, index, id, (measure) => pivotMeasureLabel(measure)) || { at: index };
+		Object.assign(draft, changed);
+		draftChanged();
+		announce(`${pivotMeasureLabel(draft.measures[at])} added to values`);
+		home = ["values", at];
 	} else if (id === "settings") {
 		openValueSettings(draft.measures[index]);
 		return;

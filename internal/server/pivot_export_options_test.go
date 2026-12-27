@@ -297,8 +297,17 @@ func TestTheRecordNamesValuesSortAndFlagsAsTheGridDoes(t *testing.T) {
 		t.Errorf("a value named as it is read is named once: %q", got)
 	}
 	options := model.PivotExportOptions{Values: values, Layout: model.PivotExportLayout{Order: &model.PivotExportOrder{Value: 1, Direction: "desc", Column: []any{"2025-12-01"}}}}
-	if got := sortedByText(options, named, map[string]string{"region": "Region"}, []string{"region"}, []string{"business_date@month"}); got != "Attainment under Dec 2025, largest first, within each group" {
+	if got := sortedByText(options, named, map[string]string{"region": "Region"}, []string{"region", "restaurant"}, []string{"business_date@month"}); got != "Attainment under Dec 2025, largest first, within each group" {
 		t.Errorf("sorted by: %q", got)
+	}
+	if got := sortedByText(options, named, nil, []string{"region"}, nil); !strings.HasSuffix(got, ", largest first") {
+		t.Errorf("one field has no groups: %q", got)
+	}
+	// supply (round 29): a pivot sorted as one list said "within each group".
+	flat := options
+	flat.Layout = model.PivotExportLayout{Flat: true, HideSubtotals: true, Order: &model.PivotExportOrder{Value: 1, Direction: "asc"}}
+	if got := sortedByText(flat, named, nil, []string{"region", "business_date@week"}, nil); got != "Attainment in total, smallest first, as one list across all groups" {
+		t.Errorf("one list: %q", got)
 	}
 	if got := sortedByText(model.PivotExportOptions{Layout: model.PivotExportLayout{LabelOrder: "desc"}}, named, map[string]string{"region": "Region", "business_date": "Business date"}, []string{"region", "business_date@month"}, nil); got != "Region, then Business date (month), Z to A" {
 		t.Errorf("sorted by labels: %q", got)

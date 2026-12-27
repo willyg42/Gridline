@@ -50,10 +50,11 @@ import { registerNoRowsEvents } from "./app/no-rows.js";
 import { createQuerySnapshot, globalRowNumber, invalidateAsyncRequests, loadPage, registerLoadingEvents, resetPaging, setLoading } from "./app/page-loading.js";
 import { goToReference, updateLocationHistoryControls } from "./app/navigation.js";
 import { renderVirtualRows, setCellContent } from "./app/grid-render.js";
-import { drillThroughPath, insertPivotWorksheet, persistWorkbook } from "./app/workbook-persistence.js";
+import { drillThroughPath, insertPivotWorksheet, keepLastChange, persistWorkbook } from "./app/workbook-persistence.js";
 import { askToRestrict, registerRestrictColumnEvents } from "./app/restrict-column.js";
 import { render } from "./app/page-render.js";
 import { registerGridEvents } from "./app/grid-events.js";
+import { registerPivotBannerEvents } from "./app/pivot-banner.js";
 import { registerPivotScroll } from "./app/pivot-scroll.js";
 import { registerPivotSelection } from "./app/pivot-selection.js";
 import { registerScrollRailEvents } from "./app/scroll-rail.js";
@@ -90,7 +91,7 @@ registerActions({
 	renameActiveWorksheet,
 	switchWorksheet,
 	openAdjacentSheet,
-	addCalculatedColumn: () => openCalculatedColumnDialog(),
+	addCalculatedColumn: (formula) => openCalculatedColumnDialog(null, { formula }),
 	addBlankSheet: () => { addWorksheet(); return openBlankSheet(); },
 	setLoading,
 	setCellContent,
@@ -137,6 +138,8 @@ registerAutoRefreshEvents();
 registerLargeExportEvents();
 registerScheduledExportEvents();
 registerWorkbookFileEvents();
+registerPivotBannerEvents();
+window.addEventListener("pagehide", keepLastChange);
 registerServerWorkbookEvents();
 registerFreshnessEvents();
 registerStatusDensityEvents();

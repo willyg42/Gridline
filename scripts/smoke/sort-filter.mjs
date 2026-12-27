@@ -229,6 +229,35 @@ export async function run(page, baseUrl) {
 		}
 	});
 
+	await step("says where the data ends under a date filter past it, and offers a period that has data", async () => {
+		await page.eval(`(async () => {
+			if ($('filterPanel').hidden) { $('filterButton').click(); await wait(200); }
+			$('filterColumn').value = 'business_date'; fire($('filterColumn'), 'change'); await wait(100);
+			$('filterOperator').value = 'today'; fire($('filterOperator'), 'change'); await wait(100); return true;
+		})()`);
+		await page.until("$('filterValueStatus').textContent === ''", "no hint about typing a value for a condition with none");
+		await page.eval("$('applyFilterButton').click(); true");
+		await page.until("!$('noRows').hidden && $('noRowsPeriods').textContent !== ''", "the empty grid", 20000);
+		if (await page.eval("/Find where the data ends/.test($('noRowsPeriods').textContent)")) {
+			await page.eval("$('noRowsPeriods').querySelector('button').click(); true");
+			await page.until("$('scanDialog').open", "the question before reading a very large table");
+			await page.eval("$('scanDialogConfirm').click(); true");
+		}
+		await page.until("/The data ends Oct 27, 2026\\./.test($('noRowsDetail').textContent) && $('noRowsPeriods').querySelector('button')", "where the data ends, and an offer", 20000);
+		await page.eval("$('noRowsPeriods').querySelector('button').click(); true");
+		await page.until("$('noRows').hidden && dataRows().length > 5 && cellText(0, 1) === '2026-10-27'", "the latest day with data", 20000);
+		await page.eval("$('clearAllFiltersButton').click(); $('filterPanel').hidden || $('closeFilterButton').click(); true");
+		await page.until("$('filterChips').textContent.trim() === '' && cellText(0, 0) === 'ORD-0000000001'", "the filter to clear", 20000);
+	});
+
+	await step("offers a formula typed beside the table as a calculated column", async () => {
+		await page.eval(`(async () => { const grid = $('gridWrap'); const add = document.querySelector('#gridBody td.calculated-add-cell'); add.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, clientX: grid.getBoundingClientRect().left + 5, clientY: grid.getBoundingClientRect().top + 5 })); for (const key of '=[Net sales]*2') pressKey(key); return true; })()`);
+		await page.until("/Add column with =\\[Net sales\\]\\*2/.test($('toast').textContent)", "the offer");
+		await page.eval("pressKey('Enter'); true");
+		await page.until("$('calculatedColumnDialog').open && $('calculatedColumnFormula').value === '=[Net sales]*2'", "the panel with the formula typed");
+		await page.eval("$('calculatedColumnDialog').close(); true");
+	});
+
 	await step("suggests values from the full dataset as you type", async () => {
 		await page.eval(`(async () => {
 			if ($('filterPanel').hidden) { $('filterButton').click(); await wait(100); }

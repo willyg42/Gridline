@@ -1,12 +1,13 @@
 // The question before an action that reads a very large table. Agreeing covers
 // that kind of read of that table until the browser tab is closed (a reload
-// keeps it); "Don't ask again" covers every kind. Only the table's name and the
+// keeps it); "Don't ask again" covers every kind, as Continue does on demo
+// data, where nothing is charged. Only the table's name and the
 // kind are kept, in the tab's session storage. Callers ask only when there is a question, so the common case (a table
 // that is not large) stays synchronous.
 import { elements } from "./elements.js";
 import { nextClose } from "./dialog-close.js";
 import { state } from "./state.js";
-import { demoCostLine, scanApprovalKey, scanApprovedFor, scanConfirmation, scanReadRows, storedApprovals } from "./scan-rules.js";
+import { demoCostLine, demoCovers, scanApprovalKey, scanApprovedFor, scanConfirmation, scanReadRows, storedApprovals } from "./scan-rules.js";
 import { actions } from "./actions.js";
 import { currentMatching, currentMatchingKey } from "./row-count.js";
 
@@ -71,7 +72,7 @@ export function largeScanQuestionFor({ source, rows, warehouse, narrowed }, what
 	if (!approved && !Number.isFinite(Number(rows ?? NaN))) {
 		return {
 			title: narrowed ? "Read the matching rows?" : "Read the whole table?",
-			text: `${what} reads ${source} in Snowflake, which may be a very large table: it can take a while${onDemoData() ? `. ${demoCostLine}` : " and uses warehouse credits."} Continue covers formulas like this one on that table until this tab is closed.`,
+			text: `${what} reads ${source} in Snowflake, which may be a very large table: it can take a while${onDemoData() ? `. ${demoCostLine} ${demoCovers}.` : " and uses warehouse credits. Continue covers formulas like this one on that table until this tab is closed."}`,
 			confirm: "Continue",
 			what,
 			source,
@@ -90,8 +91,8 @@ export function largeScanQuestion(what, options = {}) {
 
 // agreedLargeScan says whether `what` reads a very large table that the person
 // already agreed to read, so it may run without asking but should say so.
-export function agreedLargeScan(what) {
-	return Boolean(questionFor(what, false)) && approvedRead(what);
+export function agreedLargeScan(what, options = {}) {
+	return Boolean(questionFor(what, false, options)) && approvedRead(what, options);
 }
 
 // askLargeScan shows the question and resolves true when the action may go ahead.
@@ -107,7 +108,12 @@ export async function askLargeScan(question) {
 		if (elements.scanDialogDetailsText) elements.scanDialogDetailsText.textContent = folded ? question.details : "";
 	}
 	elements.scanDialogConfirm.textContent = question.confirm;
-	if (elements.scanDialogAll) elements.scanDialogAll.checked = false;
+	if (elements.scanDialogAll) {
+		elements.scanDialogAll.checked = false;
+		// On demo data Continue covers every kind of read already.
+		const line = elements.scanDialogAll.closest?.("label");
+		if (line) line.hidden = onDemoData();
+	}
 	// Asked again right after a Cancel, the first question's close is still to
 	// come; it is not this one's answer.
 	dialog.returnValue = "";
@@ -119,7 +125,7 @@ export async function askLargeScan(question) {
 	await closed;
 	const answer = dialog.returnValue === "confirm";
 	if (answer) {
-		approvals().add(scanApprovalKey(question.source || state.source, question.what, Boolean(elements.scanDialogAll?.checked), question.reads));
+		approvals().add(scanApprovalKey(question.source || state.source, question.what, onDemoData() || Boolean(elements.scanDialogAll?.checked), question.reads));
 		keepApprovals();
 		// Colors that rank the whole table, and whole-column formulas, can now ask for it.
 		state.formulaValueCache?.clear();

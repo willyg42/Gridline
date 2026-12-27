@@ -145,7 +145,9 @@ function keepDraft() {
 	actions.showToast?.("The calculated column you were typing is kept: open it again to go on with it");
 }
 
-export function openCalculatedColumnDialog(column = null) {
+// openCalculatedColumnDialog opens the panel for a new column, or `column` to
+// change it. `formula` is one already typed elsewhere: only a name is missing.
+export function openCalculatedColumnDialog(column = null, { formula = "" } = {}) {
 	if (refuseEdit("calculated")) return;
 	// Opened for another column with one half typed.
 	if (elements.calculatedColumnDialog.open) keepDraft();
@@ -154,7 +156,7 @@ export function openCalculatedColumnDialog(column = null) {
 	const texts = calculatedColumnTexts(Boolean(column));
 	elements.calculatedColumnDialogTitle.textContent = texts.title;
 	elements.calculatedColumnName.value = column?.name || column?.label || "";
-	elements.calculatedColumnFormula.value = column?.expression || "";
+	elements.calculatedColumnFormula.value = column?.expression || formula;
 	elements.calculatedColumnFormula.placeholder = formulaPlaceholder(state.availableColumns, state.columnLayout?.restricted);
 	elements.calculatedColumnType.value = column ? shownType(column) : "number";
 	typeChosen = Boolean(column);
@@ -167,6 +169,11 @@ export function openCalculatedColumnDialog(column = null) {
 	openedDraft = draftTexts();
 	escapeWarned = false;
 	resetSaveButton();
+	if (formula) {
+		// Just typed: it comes before a draft put aside earlier, which waits.
+		elements.calculatedColumnFormula.dispatchEvent(new Event("input", { bubbles: true }));
+		return;
+	}
 	const kept = keptDrafts.get(draftKey);
 	if (!kept) return;
 	keptDrafts.delete(draftKey);

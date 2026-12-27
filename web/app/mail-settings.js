@@ -5,6 +5,7 @@
 import { scopedFetch } from "./connection-scope.js";
 import { elements } from "./elements.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
+import { endingQuestion } from "./scheduled-exports-model.js";
 
 const path = "/api/v1/mail-server";
 let current = { configured: false };
@@ -107,6 +108,12 @@ async function test() {
 	const to = elements.mailTestTo.value.trim();
 	if (!to) {
 		setStatus("Give the address to send the test to.", true);
+		elements.mailTestTo.focus();
+		return;
+	}
+	const question = endingQuestion([to], "send the test");
+	if (question) {
+		setStatus(question, true);
 		elements.mailTestTo.focus();
 		return;
 	}

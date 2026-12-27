@@ -37,12 +37,15 @@ test("a press beside the last column or below the last row is not on a cell", ()
 test("typing after a press outside the cells is refused, to the end of the entry", (t) => {
 	// firstrun (round 28): =SUM typed there replaced the restaurant picked before.
 	const buttons = pressOutside(t);
-	for (const key of ["=", "S", "Enter", "7", "Tab", "Delete", "F2"]) {
+	const opened = [];
+	registerActions({ addCalculatedColumn: (formula) => opened.push(formula), addBlankSheet() {} });
+	for (const key of ["=", "S", "Backspace", "Delete", "Enter", "7", "Tab", "Delete", "F2"]) {
 		const event = press(key);
 		assert.equal(outside.refuseOutside(event), true, key);
 		assert.equal(event.prevented, true, key);
 	}
 	assert.match(elements.toast.textContent, /^No cells here: this is a table from Snowflake/);
+	assert.deepEqual(opened, [], "nothing typed is a whole formula");
 	const ran = [];
 	registerActions({ addCalculatedColumn: () => ran.push("column"), addBlankSheet: () => ran.push("sheet") });
 	assert.deepEqual(buttons.slice(-2).map((button) => button.textContent), ["Add calculated column", "Blank sheet"]);
@@ -76,4 +79,25 @@ test("the presses that change cells are told from the ones that move or copy", (
 	const changes = (key, more) => outside.changesCells(press(key, more));
 	assert.deepEqual([changes("a"), changes(" "), changes("d", { ctrlKey: true }), changes("Backspace"), changes("€", { ctrlKey: true, altKey: true })], [true, true, true, true, true]);
 	assert.deepEqual([changes("ArrowUp"), changes("a", { ctrlKey: true }), changes("z", { ctrlKey: true }), changes(" ", { shiftKey: true }), changes("F2", { shiftKey: true }), changes("Escape")], [false, false, false, false, false, false]);
+});
+
+// firstrun (round 29): =SUM(E:E) typed beside the data did nothing.
+test("a formula typed beside the data is offered as a calculated column, and Enter opens it", (t) => {
+	const opened = [];
+	const buttons = pressOutside(t);
+	registerActions({ addCalculatedColumn: (formula) => opened.push(formula), addBlankSheet() {} });
+	for (const key of "=SUM(E:Ex") outside.refuseOutside(press(key));
+	outside.refuseOutside(press("Backspace"));
+	outside.refuseOutside(press(")"));
+	assert.equal(buttons.at(-2).textContent, "Add column with =SUM(E:E)");
+	assert.match(elements.toast.textContent, /Press Enter to add it as a calculated column/);
+	buttons.at(-2).click();
+	assert.equal(outside.refuseOutside(press("Enter")), true);
+	assert.deepEqual(opened, ["=SUM(E:E)", "=SUM(E:E)"]);
+	assert.equal(outside.outsideCells(), false, "the panel has the keyboard now");
+	const plain = pressOutside(t);
+	registerActions({ addCalculatedColumn: (formula) => opened.push(formula), addBlankSheet() {} });
+	for (const key of ["a", "b", "Enter"]) outside.refuseOutside(press(key));
+	assert.equal(plain.at(-2).textContent, "Add calculated column");
+	assert.equal(opened.length, 2, "words are not a formula");
 });

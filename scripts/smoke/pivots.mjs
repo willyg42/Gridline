@@ -20,7 +20,7 @@ export async function run(page, baseUrl) {
 			await page.until("$('scanDialog').open", "the question before the pivot");
 			// The read and its cost lead; what agreeing covers is under Details.
 			const text = await page.eval("$('scanDialogText').textContent + ' ' + $('scanDialogDetailsText').textContent");
-			assert(/^Building a pivot reads about 1\.2 billion rows in Snowflake/.test(text) && /Continue covers pivots, and changes to them, on this table/.test(text), `the question names the read and what agreeing covers: ${text}`);
+			assert(/^Building a pivot reads about 1\.2 billion rows in Snowflake/.test(text) && /Continue covers every read of this table until this tab is closed/.test(text), `the question names the read and what agreeing covers: ${text}`);
 			await page.eval("[...$('scanDialog').querySelectorAll('button')].find((b) => b.value === 'cancel').click(); true");
 			await page.until("!$('scanDialog').open", "the question closed");
 			assert(await page.eval("!$('gridHead').textContent.includes('Region') && !$('pivotPanel').hidden"), "Cancel builds nothing and leaves the panel open");
@@ -39,6 +39,7 @@ export async function run(page, baseUrl) {
 			await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Status", "Column")}; await wait(50); $('applyPivotButton').click(); return true; })()`);
 			await page.until("$('gridHead').textContent.includes('Total') && !$('scanDialog').open", "the changed pivot, with no question");
 			assert(!(await page.eval("$('scanDialog').open")), "a pivot already agreed to does not ask");
+			assert(await page.eval("import('/app/scan-guard.js').then((guard) => guard.largeScanQuestion('Column statistics') === null)"), "on demo data one agreement covers the other reads too");
 			await page.eval("$('exitPivotButton').click(); true");
 			await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 		} finally {
@@ -1101,6 +1102,46 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("says above the sheet that a scheduled export was not emailed, until its list is opened", async () => {
+		const send = (method, path, body) => `await fetch('${path}', { method: '${method}', headers: { 'Content-Type': 'application/json' }${body ? `, body: JSON.stringify(${body})` : ""} })`;
+		try {
+			// Nothing listens on port 1, so the file is written and its email fails.
+			await page.eval(`(async () => {
+				${send("PUT", "/api/v1/mail-server", "{ host: '127.0.0.1', port: 1, security: 'none', from: 'reports@example.com' }")};
+				const pivot = { source: 'DEMO.PUBLIC.RESTAURANT_PERFORMANCE', rows: ['region'], columns: [], measures: [{ function: 'sum', column: 'net_sales' }], filters: [{ column: 'business_date', operator: 'between', value: '2026-10-19', valueTo: '2026-10-25' }] };
+				const saved = await (${send("POST", "/api/v1/export-schedules", "{ name: 'Smoke unsent', every: 'day', at: '03:00', emailTo: ['ana@example.com'], export: { format: 'csv', pivot } }")}).json();
+				${send("POST", "/api/v1/export-schedules/' + saved.id + '/run")};
+				return true;
+			})()`);
+			await page.until("(async () => { await (await import('/app/schedule-notice.js')).checkScheduleFailures(); return !$('scheduleNotice').hidden; })()", "the notice of the email that failed", 15000);
+			const said = await page.eval("$('scheduleNoticeText').textContent + ' | ' + $('scheduleNoticeLive').textContent");
+			assert(/“Smoke unsent” was written but not emailed on .* \| .*“Smoke unsent”/.test(said) && !/127\.0\.0\.1/.test(said), `the notice names the schedule, is read out and gives no server: ${said}`);
+			await page.reload();
+			await page.eval(helpers);
+			await agreeToPivots(page);
+			await page.until("!$('scheduleNotice').hidden && /Smoke unsent/.test($('scheduleNoticeText').textContent) && dataRows().length > 6", "the notice still there after a reload", 20000);
+			await page.eval("$('scheduleNoticeOpen').click(); true");
+			await page.until("$('scheduledExportsDialog').open && /Not emailed/.test($('scheduledExportsList').textContent) && $('scheduleNotice').hidden", "the list that says why, and the notice gone");
+			await page.eval("$('scheduledExportsClose').click(); true");
+			assert(await page.eval("(async () => { await (await import('/app/schedule-notice.js')).checkScheduleFailures(); return $('scheduleNotice').hidden; })()"), "looked at, it does not come back");
+		} finally {
+			await page.eval("(async () => { if ($('scheduledExportsDialog').open) $('scheduledExportsClose').click(); for (const each of (await (await fetch('/api/v1/export-schedules')).json()).schedules) if (each.name === 'Smoke unsent') await fetch('/api/v1/export-schedules/' + each.id, { method: 'DELETE' }); await fetch('/api/v1/mail-server', { method: 'DELETE' }); return true; })()");
+		}
+	});
+
+	await step("adds a value's % difference from another value from its menu, as Var %", async () => {
+		const tick = (name) => `[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === '${name}').querySelector('input[type="checkbox"]').click()`;
+		await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; ${tick("Net sales")}; await wait(50); ${tick("Transactions")}; await wait(50); $('pivotPanel').querySelector('.pivot-field-menu[data-place="values"][data-index="0"]').click(); return true; })()`);
+		await page.until("[...document.querySelectorAll('.context-menu .menu-item')].some((b) => b.textContent === 'Add % difference from Sum of Transactions')", "the % difference in the value's menu");
+		await page.eval("[...document.querySelectorAll('.context-menu .menu-item')].find((b) => b.textContent === 'Add % difference from Sum of Transactions').click(); true");
+		await page.until("$('pivotMeasures').children.length === 3 && /Var %/.test($('pivotMeasures').children[2].textContent)", "Var % after both values");
+		assert(await page.eval("document.activeElement.dataset.place === 'values' && document.activeElement.dataset.index === '2'"), "the keyboard is on the new value");
+		await page.eval("$('applyPivotButton').click(); true");
+		await page.until("!$('pivotBanner').hidden && /Var %/.test($('gridHead').textContent) && /^\\+[\\d,.]+% F$/.test(document.querySelector('#gridBody td.pivot-value[data-measure=\"2\"]')?.textContent.trim() || '')", "the % difference as a percentage");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("a pivot of thousands of rows draws only those in view, and still covers them all", async () => {
 		await page.eval(`(async () => {
 			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
@@ -1222,6 +1263,48 @@ export async function run(page, baseUrl) {
 		const moved = await page.eval(edges);
 		assert(moved.active.left >= moved.labels[0].right - 2 && moved.active.right <= moved.width + 2, `the active cell is in view after the month moved to Columns: ${JSON.stringify(moved)}`);
 		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	await step("sorts by one month through a reload at once, marks the partial total, folds the bar and keeps the latest two months from the menu", async () => {
+		const labels = "[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label span:last-of-type')].map((n) => n.textContent).join()";
+		await page.eval(`(async () => {
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
+			const { state } = await import('/app/state.js');
+			state.pivotDraft = { rows: ["region"], columns: ["business_date@month"], measures: [{ function: "sum", column: "net_sales" }, { function: "sum", column: "net_sales", name: "% change", showAs: "percentDiffFromPreviousColumn" }] };
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("document.querySelector('#gridBody .pivot-total-row') && /worked out from a partial period/.test($('pivotBannerText').textContent)", "the pivot by month", 30000);
+		const change = await page.eval("(() => { const cell = document.querySelector('#gridBody .pivot-total-row').children[5]; return { text: cell.textContent, marks: cell.className }; })()");
+		assert(/%$/.test(change.text) && /pivot-partial-drawn/.test(change.marks) && !/favourable/.test(change.marks), `the grand total's change from a partial month is marked as the rows' are: ${JSON.stringify(change)}`);
+		const bar = "({ shown: $('pivotBannerText').innerText, expanded: $('pivotBannerDetails').getAttribute('aria-expanded') })";
+		const folded = await page.eval(bar);
+		assert(folded.expanded === "false" && /Data ends/.test(folded.shown) && /partial period/.test(folded.shown) && !/totals cover/.test(folded.shown), `warnings stay in view and the rest is folded: ${JSON.stringify(folded)}`);
+		await page.eval("$('pivotBannerDetails').focus(); true");
+		await page.press("Enter");
+		const open = await page.eval(bar);
+		assert(open.expanded === "true" && /totals cover the whole table/.test(open.shown), `Details opens from the keyboard: ${JSON.stringify(open)}`);
+		await page.press("Enter");
+		// Reloaded in the same task as the sort, so its write has not finished.
+		const total = await page.eval(labels);
+		await page.eval("(async () => { const { sortPivotRowsBy } = await import('/app/pivot-grid.js'); const cell = [...document.querySelectorAll('#gridBody td.pivot-value')].find((each) => each.pivotColumn?.label === 'Sep 2026'); sortPivotRowsBy(0, 'desc', cell.pivotColumn); location.reload(); return true; })()");
+		await page.eval("new Promise((resolve) => setTimeout(resolve, 500))").catch(() => {});
+		await page.until("document.readyState === 'complete' && !!window.GridlineApi", "the page to reload");
+		await page.eval(helpers);
+		await page.until("/largest Sep 2026/.test($('pivotBannerText').textContent) && document.querySelector('#gridBody .pivot-total-row')", "the sort by Sep 2026 after the reload", 30000);
+		assert((await page.eval(labels)).startsWith("Northeast") && !total.startsWith("Northeast"), "the rows are in September's order");
+		await page.eval("$('gridWrap').scrollLeft = 5000; if ($('pivotPanel').hidden) $('pivotButton').click(); pivotReady().then(() => wait(500))"); // A scroll closes an open menu: let it settle.
+		await page.eval("document.querySelector('#pivotPanel .pivot-field-menu[data-place=columns]').click(); true");
+		const menu = await page.eval("[...document.querySelectorAll('[role=menuitem]')].filter((item) => item.offsetParent).map((item) => item.textContent)");
+		assert(menu.includes("Latest 2 whole months"), `the month's menu offers its latest two: ${JSON.stringify(menu)}`);
+		await page.eval("(async () => { [...document.querySelectorAll('[role=menuitem]')].find((item) => item.textContent === 'Latest 2 whole months').click(); await wait(100); $('applyPivotButton').click(); return true; })()");
+		await page.until("/the latest two whole months/.test($('pivotBannerText').textContent)", "the latest two whole months", 30000);
+		await page.until("$('gridWrap').scrollLeft === 0", "the first month in view again");
+		await page.eval("$('closePivotButton').click(); true");
+		await page.eval("$('chartButton').click(); true");
+		await page.until("$('chartDialog').open", "the chart settings");
+		assert(await page.eval("$('chartType').value === 'bar' && !$('chartSwitch').checked"), "two months of six regions start as bars by region");
+		await page.eval("$('chartDialog').close(); $('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 }
