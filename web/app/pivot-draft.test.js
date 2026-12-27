@@ -223,10 +223,10 @@ test("the banner lists rows by columns, the ranking, truncation, and an empty re
 	assert.match(pivotBannerText({ ...base, filtered: true }, columns, format), /· totals cover every row the search and filters keep$/, "with a search or filter the totals cover the rows they keep");
 	assert.equal(pivotBannerText({ ...base, result: { leaf: {}, grandTotal: { spans: [{ column: "region", first: "2025-10-01", last: "2026-10-27" }] } } }, columns, format), "Pivot: Region by Status → Net sales · Region: Oct 1, 2025 – Oct 27, 2026 · totals cover the whole table", "the dates the data covers, so last month is read against them");
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, grandTotal: { spans: [{ column: "region", first: "", last: "" }] } } }, columns, format), /→ Net sales · totals/, "no dates, no range");
-	assert.match(pivotBannerText({ ...base, result: { leaf: { truncated: true } } }, columns, format), /· cell limit reached: only the first 500 cells were read, the rest show – \(raise the cell limit in the Pivot panel\) · totals/);
+	assert.match(pivotBannerText({ ...base, result: { leaf: { truncated: true } } }, columns, format), /· cell limit reached: only the first 500 cells were read, the rest show … \(raise the cell limit in the Pivot panel\) · totals/);
 	// scale (round 25): a cut pivot sorted by a column or its labels says the sort covers only what was read.
 	const columnSorted = { ...base, pivot: { measures: [{ function: "sum", column: "net_sales" }], rowRule: { measureIndex: 0, direction: "desc", limit: 0, operator: "", value: 0 }, columnSort: { key: JSON.stringify(["2025-12-01"]), label: "Dec 2025", measureIndex: 0, direction: "desc" } }, result: { leaf: { truncated: true } } };
-	assert.match(pivotBannerText(columnSorted, columns, format), /the rest show – \(raise the cell limit in the Pivot panel\); the sort by Dec 2025 orders only the cells read · /);
+	assert.match(pivotBannerText(columnSorted, columns, format), /the rest show … \(raise the cell limit in the Pivot panel\); the sort by Dec 2025 orders only the cells read · /);
 	assert.match(pivotBannerText({ ...base, pivot: { measures: [], labelSort: "asc" }, result: { leaf: { truncated: true } } }, columns, format), /\); the sort orders only the rows read · /);
 	const totalSorted = { ...columnSorted, pivot: { ...columnSorted.pivot, columnSort: undefined } };
 	assert.doesNotMatch(pivotBannerText(totalSorted, columns, format), /the sort/, "a sort by the totals ranks every row Snowflake read");
@@ -238,7 +238,7 @@ test("the banner lists rows by columns, the ranking, truncation, and an empty re
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, blendedWith: "DEMO.PUBLIC.SALES_TARGETS" } }, columns, format), /→ Net sales · compared with SALES_TARGETS · totals/);
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, blendedWith: "DEMO.PUBLIC.SALES_TARGETS", blendMissing: { problem: "has no Status field", label: "Status" } } }, columns, format), /· compared with SALES_TARGETS; it has no Status field, so its values show on the subtotals above Status · totals/);
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, blendProblem: "SALES_TARGETS has no Status field" } }, columns, format), /· SALES_TARGETS has no Status field, so its values are blank · totals/);
-	assert.match(pivotBannerText({ ...base, pivot: { ...base.pivot, leafLimit: 5000 }, result: { leaf: { truncated: true } } }, columns, format), /first 5000 cells were read, the rest show – \(add a filter to narrow it\)/);
+	assert.match(pivotBannerText({ ...base, pivot: { ...base.pivot, leafLimit: 5000 }, result: { leaf: { truncated: true } } }, columns, format), /first 5000 cells were read, the rest show … \(add a filter to narrow it\)/);
 	assert.match(pivotBannerText({ ...base, empty: true }, columns, format), /· no rows matched · totals/);
 	const ranked = { ...base, pivot: { measures: [{ function: "count", column: "" }], rowRule: { measureIndex: 0, direction: "desc", limit: 3, operator: "", value: 0 } } };
 	assert.match(pivotBannerText(ranked, columns, format), /by Status → Net sales · Top 3 · largest Count of Rows · totals/);
@@ -333,11 +333,11 @@ test("show-as labels, layout switches and the label sort cycle", async () => {
 	assert.equal(shownMeasureLabel(budget, measures, fields), "Budget", "a custom name stands alone");
 	const again = { function: "sum", column: "net_sales", showAs: "normal" };
 	const twice = [sum, running, again, { ...again }];
-	assert.equal(shownMeasureLabel(again, twice, fields), "Sum of Net sales2", "a second value with the same name is numbered");
-	assert.equal(shownMeasureLabel(twice[3], twice, fields), "Sum of Net sales3");
+	assert.equal(shownMeasureLabel(again, twice, fields), "Sum of Net sales (2)", "a second value with the same name is numbered");
+	assert.equal(shownMeasureLabel(twice[3], twice, fields), "Sum of Net sales (3)");
 	assert.equal(shownMeasureLabel(sum, twice, fields), "Sum of Net sales", "the first keeps its name");
 	const { numberedMeasureName } = await import("./pivot-draft.js");
-	assert.deepEqual(twice.map((measure) => numberedMeasureName(measure, twice, fields)), ["", "", "Sum of Net sales2", "Sum of Net sales3"], "a file's header is numbered the same");
+	assert.deepEqual(twice.map((measure) => numberedMeasureName(measure, twice, fields)), ["", "", "Sum of Net sales (2)", "Sum of Net sales (3)"], "a file's header is numbered the same");
 	assert.equal(shownMeasureLabel(versus, [budget, versus], fields), "Sum of Net sales (Difference from Budget)", "a comparison names the value it compares with");
 	assert.equal(shownMeasureLabel({ ...versus, compareTo: "missing" }, measures, fields), "Sum of Net sales (Difference from another value)");
 	assert.deepEqual(pivotLayout({}), { grandTotalRow: true, grandTotalColumn: true, subtotals: true, layout: "compact", subtotalsAt: "top", sparkline: "", flat: false });
@@ -837,4 +837,41 @@ test("a share's file format has the decimals its cells were shown with", () => {
 	assert.equal(valueFileCode({ ...share, showAs: "percentOfRow" }, "percentOfValue"), "0.0%", "another way of showing it is apart");
 	forgetShownShareDecimals();
 	assert.equal(valueFileCode(share, "percentOfValue"), "0.0%", "a new drawing starts again");
+});
+
+// scale (round 26): a cut-short pivot said only "the first 500 cells"; it says
+// of how many when that is known, counted by the warehouse or from its totals.
+test("a cut-short pivot says how many cells it has in all, when that is known", async () => {
+	const { cellsInAll } = await import("./pivot-draft.js");
+	const base = { rowFields: ["region"], columnFields: ["status"], pivot: { rows: ["region"], columns: ["status"], measures: [] }, empty: false };
+	assert.match(pivotBannerText({ ...base, result: { leaf: { truncated: true, groups: 120900 } } }, columns, format), /only the first 500 of 120900 cells were read, the rest show …/);
+	const fromTotals = { leaf: { truncated: true }, rowTotals: { rows: Array(100).fill({}) }, columnTotals: { rows: Array(13).fill({}) } };
+	assert.match(pivotBannerText({ ...base, result: fromTotals }, columns, format), /only the first 500 of up to 1300 cells were read/, "rows × columns is at most how many there are");
+	assert.deepEqual(cellsInAll({ rows: ["region"], columns: [] }, { leaf: { truncated: true }, rowTotals: { rows: Array(700).fill({}) } }), { count: 700, upTo: false }, "rows alone are counted exactly");
+	assert.equal(cellsInAll(base.pivot, { ...fromTotals, rowTotals: { rows: Array(100).fill({}), truncated: true } }), null, "totals cut short too say nothing");
+});
+
+// scale (round 26): a Top 10 whose 10th tied with rows left out said nothing.
+test("a Top N says how many rows left out tie with the last one kept", async () => {
+	const { tieText } = await import("./pivot-draft.js");
+	const pivot = { measures: [{ function: "sum", column: "net_sales" }], rowRule: { measureIndex: 0, direction: "desc", limit: 10 } };
+	assert.equal(tieText(pivot, { tiedPastLimit: 3 }), " · 3 more rows tie with the 10th, left out by label order");
+	assert.equal(tieText({ ...pivot, rowRule: { ...pivot.rowRule, limit: 1 } }, { tiedPastLimit: 1 }), " · 1 more row ties with the 1st, left out by label order");
+	assert.equal(tieText({ ...pivot, rowRule: { ...pivot.rowRule, limit: 12 } }, { tiedPastLimit: 2 }), " · 2 more rows tie with the 12th, left out by label order");
+	assert.equal(tieText(pivot, { tiedPastLimit: 0 }), "");
+	assert.equal(tieText(pivot, {}), "", "not known, not said");
+	assert.equal(tieText({ ...pivot, rowRule: { ...pivot.rowRule, limit: 0, operator: "greater_than" } }, { tiedPastLimit: 4 }), "", "a value filter has no Nth place");
+	const banner = { rowFields: ["region"], columnFields: [], pivot, result: { leaf: {}, tiedPastLimit: 2 }, empty: false };
+	assert.match(pivotBannerText(banner, columns, format), /· Top 10 · largest Sum of Net sales · 2 more rows tie with the 10th, left out by label order · totals/);
+});
+
+// first-time (round 26): + Add value added a field unasked; it offers them.
+test("+ Add value offers the fields to add, the likeliest first, then a count", async () => {
+	const { addValueChoices } = await import("./pivot-draft.js");
+	const numbers = [{ key: "net_sales", label: "Net sales", type: "currency" }, { key: "transactions", label: "Transactions", type: "number" }, { key: "labor_pct", label: "Labor %", type: "percent" }];
+	const choices = addValueChoices([{ function: "sum", column: "net_sales" }], numbers, ["labor_pct"]);
+	assert.deepEqual(choices.map((choice) => choice.label), ["Sum of Net sales", "Sum of Transactions", "Average of Labor %", "Count of Rows"]);
+	assert.deepEqual(choices[2].measure, { function: "average", column: "labor_pct" });
+	assert.deepEqual(addValueChoices([{ function: "count", column: "" }], numbers, ["labor_pct"]).map((choice) => choice.id), ["field:net_sales", "field:transactions", "field:labor_pct", "count"]);
+	assert.deepEqual(addValueChoices([], [], []).map((choice) => choice.label), ["Count of Rows"], "a table without numbers offers a count");
 });

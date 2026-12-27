@@ -193,3 +193,43 @@ func TestPivotEndpointWorksOutTheSubtotalsOfOuterRowFields(t *testing.T) {
 		t.Fatalf("no warehouse subtotals under an inner ranking: %+v", ranked.LevelTotals)
 	}
 }
+
+// scale (round 26): a Top 10 of 9,300 restaurants by month read the cells of
+// every restaurant up to the ranking cap, so the kept rows came back cut
+// short ("cell limit reached"), with no Other row. Its cells are now read for
+// the kept rows alone.
+func TestATopNOfManyRowsReadsEveryCellOfTheRowsItKeeps(t *testing.T) {
+	app := application{provider: demo.Provider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil)), aggregates: newAggregateResultCache()}
+	body := bytes.NewBufferString(`{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","rows":["restaurant"],"columns":["business_date@month"],"measures":[{"function":"sum","column":"net_sales"}],"rowRule":{"measureIndex":0,"direction":"desc","limit":10},"limit":500}`)
+	recorder := httptest.NewRecorder()
+	app.routes().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/pivot", body))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", recorder.Code, recorder.Body.String())
+	}
+	var result model.PivotResult
+	if err := json.NewDecoder(recorder.Body).Decode(&result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Leaf.Truncated || result.RowTotals.Truncated || len(result.RowTotals.Rows) != 10 {
+		t.Fatalf("a Top 10 is not cut short: leaf %v, rows %v (%d)", result.Leaf.Truncated, result.RowTotals.Truncated, len(result.RowTotals.Rows))
+	}
+	kept := map[any]float64{}
+	for _, row := range result.RowTotals.Rows {
+		kept[row["restaurant"]] = row["__aggregate__sum__net_sales"].(float64)
+	}
+	sums := map[any]float64{}
+	for _, cell := range result.Leaf.Rows {
+		if _, found := kept[cell["restaurant"]]; !found {
+			t.Fatalf("a cell of a row left out: %v", cell)
+		}
+		sums[cell["restaurant"]] += cell["__aggregate__sum__net_sales"].(float64)
+	}
+	for restaurant, total := range kept {
+		if diff := sums[restaurant] - total; diff > 0.01 || diff < -0.01 {
+			t.Fatalf("%v: cells add up to %v, total %v", restaurant, sums[restaurant], total)
+		}
+	}
+	if result.OtherGroups == nil || *result.OtherGroups == 0 || result.TiedPastLimit == nil {
+		t.Fatalf("other %v, ties %v", result.OtherGroups, result.TiedPastLimit)
+	}
+}

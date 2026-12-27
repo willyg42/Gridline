@@ -13,7 +13,7 @@ import { state } from "./state.js";
 import { number } from "./format.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { formatStatisticValue, statisticsBars, statisticsColumn, statisticsDefinition, statisticsSummary, statisticsTotals, wholeTableDefinition } from "./column-stats-model.js";
-import { expectWholeColumnTotals } from "./column-totals.js";
+import { expectWholeColumnTotals, wholeColumnTotalKnown } from "./column-totals.js";
 // A cycle (the summary shows this panel's button); used only once both have loaded.
 import { renderSelectionSummary } from "./grid-selection.js";
 import { controlComparison } from "./control-total.js";
@@ -39,7 +39,10 @@ export function renderColumnStatsButton() {
 	const column = selectedColumn();
 	elements.columnStatsButton.hidden = !column;
 	const partial = Boolean(state.page?.nextCursor || state.page?.previousCursor);
-	elements.columnStatsButton.textContent = column && partial && ["number", "currency", "percent"].includes(column.type) ? "Total all rows" : "Column statistics";
+	// Once the summary shows the column's total over every row, the button
+	// offers the rest of its statistics rather than the total again.
+	const totalling = column && partial && ["number", "currency", "percent"].includes(column.type) && !wholeColumnTotalKnown([column.key]);
+	elements.columnStatsButton.textContent = totalling ? "Total all rows" : "Column statistics";
 	renderColumnStatsPanel();
 }
 

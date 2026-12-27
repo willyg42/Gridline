@@ -28,6 +28,12 @@ type pivotQueryPlan struct {
 	// OtherGroups says the query reads, just before the grouping column, how
 	// many ranked items a rule over whole rows or the first field leaves out.
 	OtherGroups bool
+	// TiedPastLimit says the query reads, after the Other count, how many items
+	// a Top N leaves out with the same value as the last one it keeps.
+	TiedPastLimit bool
+	// Groups says the query reads, just before the grouping column, how many
+	// groups each grouping set has, so a cut-short pivot can say "500 of N".
+	Groups bool
 }
 
 func (provider *Provider) Pivot(parent context.Context, spec model.PivotSpec) (model.PivotResult, error) {
@@ -195,6 +201,10 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 	innerProjection = append(innerProjection, "GROUPING_ID("+strings.Join(dimensionSQL, ", ")+") AS "+groupingAlias)
 	outerProjection := append(append([]string(nil), dimensionRef...), measureAliases...)
 	outerProjection = append(outerProjection, spanAliases...)
+	groupsAlias := quoteSnowflakeIdentifier("__groups")
+	if !leafOnly {
+		outerProjection = append(outerProjection, "COUNT(*) OVER (PARTITION BY "+groupingAlias+") AS "+groupsAlias)
+	}
 	outerProjection = append(outerProjection, groupingAlias)
 	orderSQL := append([]string{groupingAlias}, dimensionRef...)
 	leafFilter := ""
@@ -215,7 +225,7 @@ ORDER BY %s`, strings.Join(innerProjection, ", "), fromSQL, whereSearch, whereFi
 	args := append([]any(nil), measureArgs...)
 	args = append(args, searchArgs(spec.Search, len(provider.searchColumnsFor(spec.SearchColumns)))...)
 	args = append(args, filterArgs...)
-	otherGroups := false
+	otherGroups, tiedPastLimit := false, false
 	if spec.RowRule != nil {
 		rule := spec.RowRule
 		measureAlias := measureAliases[rule.MeasureIndex]
@@ -236,6 +246,7 @@ ORDER BY %s`, strings.Join(innerProjection, ", "), fromSQL, whereSearch, whereFi
 			partition = "PARTITION BY " + strings.Join(parentRef, ", ") + " "
 		}
 		eligibleProjection := append([]string(nil), memberRef...)
+		eligibleProjection = append(eligibleProjection, measureAlias)
 		eligibleProjection = append(eligibleProjection, fmt.Sprintf("ROW_NUMBER() OVER (%sORDER BY %s %s NULLS LAST, %s) AS %s", partition, measureAlias, strings.ToUpper(rule.Direction), strings.Join(memberRef, ", "), rankAlias))
 		joins := make([]string, len(memberRef))
 		for index, identifier := range memberRef {
@@ -255,6 +266,16 @@ ORDER BY %s`, strings.Join(innerProjection, ", "), fromSQL, whereSearch, whereFi
 		otherGroups = len(parentRef) == 0
 		if otherGroups {
 			prefixedProjection = append(prefixedProjection, fmt.Sprintf("(SELECT COUNT(*) FROM pivot_groups WHERE %s = %d) - (SELECT COUNT(*) FROM eligible_rows) AS %s", groupingAlias, rankMask, quoteSnowflakeIdentifier("__other_groups")))
+		}
+		// A Top N on screen also counts the items it leaves out that tie with
+		// the last one kept, from the same groups: the tie is broken by label.
+		tiedPastLimit = otherGroups && rule.Limit > 0 && !leafOnly
+		if tiedPastLimit {
+			last := fmt.Sprintf("(SELECT MAX_BY(%s, %s) FROM eligible_rows)", measureAlias, rankAlias)
+			prefixedProjection = append(prefixedProjection, fmt.Sprintf("(SELECT COUNT(*) FROM pivot_groups WHERE %s = %d AND %s = %s) - (SELECT COUNT(*) FROM eligible_rows WHERE %s = %s) AS %s", groupingAlias, rankMask, measureAlias, last, measureAlias, last, quoteSnowflakeIdentifier("__tied_past_limit")))
+		}
+		if !leafOnly {
+			prefixedProjection = append(prefixedProjection, "COUNT(*) OVER (PARTITION BY p."+groupingAlias+") AS "+groupsAlias)
 		}
 		prefixedProjection = append(prefixedProjection, "p."+groupingAlias)
 		prefixedDimensions := make([]string, len(dimensionRef))
@@ -307,7 +328,7 @@ ORDER BY p.%s, %s`,
 		args = append(append([]any(nil), calculatedSource.Args...), args...)
 	}
 	return pivotQueryPlan{
-		SQL: query, Args: args, DimensionColumns: dimensionColumns, MeasureColumns: measureColumns, Spans: spans, OtherGroups: otherGroups,
+		SQL: query, Args: args, DimensionColumns: dimensionColumns, MeasureColumns: measureColumns, Spans: spans, OtherGroups: otherGroups, TiedPastLimit: tiedPastLimit, Groups: !leafOnly,
 		LeafMask: 0, RowTotalMask: columnMask, ColumnTotalMask: rowMask, GrandTotalMask: columnMask | rowMask,
 	}, nil
 }
@@ -429,10 +450,20 @@ func (provider *Provider) executePivotQueryPlan(parent context.Context, spec mod
 	defer rows.Close()
 	groupedRows := make(map[int64][]map[string]any, 4)
 	var spans []model.DateSpan
-	var otherGroups *int64
+	var otherGroups, tiedPastLimit *int64
+	groups := map[int64]int64{}
+	// After the spans come the Other count, the ties, the groups in each set
+	// and the grouping column, each when the plan reads it.
 	extra := 1
-	if plan.OtherGroups {
-		extra = 2
+	otherAt, tiesAt, groupsAt := 0, 0, 0
+	for _, read := range []struct {
+		on bool
+		at *int
+	}{{plan.Groups, &groupsAt}, {plan.TiedPastLimit, &tiesAt}, {plan.OtherGroups, &otherAt}} {
+		if read.on {
+			extra++
+			*read.at = extra
+		}
 	}
 	for rows.Next() {
 		values := make([]any, len(plan.DimensionColumns)+len(plan.MeasureColumns)+3*len(plan.Spans)+extra)
@@ -448,8 +479,18 @@ func (provider *Provider) executePivotQueryPlan(parent context.Context, spec mod
 			return model.PivotResult{}, err
 		}
 		if plan.OtherGroups && otherGroups == nil {
-			if count, err := pivotGroupingID(values[len(values)-2]); err == nil && count >= 0 {
+			if count, err := pivotGroupingID(values[len(values)-otherAt]); err == nil && count >= 0 {
 				otherGroups = &count
+			}
+		}
+		if plan.TiedPastLimit && tiedPastLimit == nil {
+			if count, err := pivotGroupingID(values[len(values)-tiesAt]); err == nil && count >= 0 {
+				tiedPastLimit = &count
+			}
+		}
+		if plan.Groups {
+			if count, err := pivotGroupingID(values[len(values)-groupsAt]); err == nil && count >= 0 {
+				groups[groupingID] = count
 			}
 		}
 		row := make(map[string]any, len(values)-1)
@@ -476,8 +517,12 @@ func (provider *Provider) executePivotQueryPlan(parent context.Context, spec mod
 	buildResult := func(mask int64, dimensions []string, limit int) model.AggregateResult {
 		resultRows := groupedRows[mask]
 		truncated := len(resultRows) > limit
+		var total *int64
 		if truncated {
 			resultRows = resultRows[:limit]
+			if count, found := groups[mask]; found {
+				total = &count
+			}
 		}
 		columns := make([]model.Column, 0, len(dimensions)+len(plan.MeasureColumns))
 		allowed := make(map[string]bool, len(dimensions))
@@ -490,7 +535,7 @@ func (provider *Provider) executePivotQueryPlan(parent context.Context, spec mod
 			}
 		}
 		columns = append(columns, plan.MeasureColumns...)
-		return model.AggregateResult{Columns: columns, Rows: resultRows, Source: provider.sourceMetadata, QueryID: queryID, SQL: displaySQL(plan.SQL, plan.Args), ElapsedMS: elapsed, Warehouse: provider.warehouse, Truncated: truncated, Dimensions: dimensions, Measures: spec.Measures}
+		return model.AggregateResult{Columns: columns, Rows: resultRows, Source: provider.sourceMetadata, QueryID: queryID, SQL: displaySQL(plan.SQL, plan.Args), ElapsedMS: elapsed, Warehouse: provider.warehouse, Truncated: truncated, Groups: total, Dimensions: dimensions, Measures: spec.Measures}
 	}
 	grandTotal := buildResult(plan.GrandTotalMask, nil, 1)
 	grandTotal.Spans = spans
@@ -500,7 +545,7 @@ func (provider *Provider) executePivotQueryPlan(parent context.Context, spec mod
 		ColumnTotals: buildResult(plan.ColumnTotalMask, spec.Columns, model.PivotCap(spec.Limit)),
 		GrandTotal:   grandTotal,
 		Rows:         spec.Rows, Columns: spec.Columns,
-		OtherGroups: otherGroups,
+		OtherGroups: otherGroups, TiedPastLimit: tiedPastLimit,
 	}, nil
 }
 

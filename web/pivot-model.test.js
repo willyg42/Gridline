@@ -536,3 +536,29 @@ test("a rank across all groups counts every row at its level, whatever its group
 		assert.equal(matrix.shownAsPercent(measure), false);
 	}
 });
+
+// scale (round 26): past the cell limit, cells that were not read showed –
+// like cells with no rows. The matrix tells them apart.
+test("a pivot cut short tells cells not read from cells with no rows", () => {
+	const measure = { function: "sum", column: "sales" };
+	const key = aggregateKey(measure);
+	const result = {
+		leaf: { truncated: true, rows: [
+			{ store: "A", month: "Jan", [key]: 1 },
+			{ store: "A", month: "Mar", [key]: 1 },
+			{ store: "B", month: "Jan", [key]: 1 },
+		] },
+		rowTotals: { rows: ["A", "B", "C"].map((store) => ({ store, [key]: 5 })) },
+		columnTotals: { rows: ["Jan", "Feb", "Mar"].map((month) => ({ month, [key]: 5 })) },
+		grandTotal: { rows: [{ [key]: 15 }] },
+	};
+	const matrix = buildPivotMatrix(result, { rows: ["store"], columns: ["month"], measures: [measure] });
+	const row = (store) => matrix.rows.find((node) => node.label === store).key;
+	const column = (month) => matrix.columns.find((item) => item.label === month).key;
+	assert.equal(matrix.unread(row("A"), column("Feb")), false, "a gap in a row read in full has no rows");
+	assert.equal(matrix.unread(row("A"), column("Jan")), false, "a cell read was read");
+	assert.equal(matrix.unread(row("B"), column("Feb")), true, "the last row read stopped after its first month");
+	assert.equal(matrix.unread(row("C"), column("Jan")), true, "a row after the cut was not read");
+	const whole = buildPivotMatrix({ ...result, leaf: { ...result.leaf, truncated: false } }, { rows: ["store"], columns: ["month"], measures: [measure] });
+	assert.equal(whole.unread(row("C"), column("Jan")), false, "a pivot read in full has only empty cells");
+});

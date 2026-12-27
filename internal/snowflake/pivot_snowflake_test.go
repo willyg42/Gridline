@@ -173,12 +173,12 @@ func TestExecutePivotQueryPlanMapsLeafAndTotals(t *testing.T) {
 	}
 	defer db.Close()
 	pivotContract.Lock()
-	pivotContract.columns = []string{"REGION", "STATUS", "__measure_0", "__grouping_id"}
+	pivotContract.columns = []string{"REGION", "STATUS", "__measure_0", "__groups", "__grouping_id"}
 	pivotContract.rows = [][]driver.Value{
-		{"Central", "Strong", int64(10), int64(0)},
-		{"Central", nil, int64(10), int64(1)},
-		{nil, "Strong", int64(10), int64(2)},
-		{nil, nil, int64(10), int64(3)},
+		{"Central", "Strong", int64(10), int64(9), int64(0)},
+		{"Central", nil, int64(10), int64(9), int64(1)},
+		{nil, "Strong", int64(10), int64(9), int64(2)},
+		{nil, nil, int64(10), int64(9), int64(3)},
 	}
 	pivotContract.query = ""
 	pivotContract.args = nil
@@ -488,5 +488,39 @@ func TestPivotPercentilesAreContinuousAndKeepTheirCondition(t *testing.T) {
 	}
 	if label := model.AggregateColumnLabel(spec.Measures[1], model.Column{Label: "Pay"}); !strings.HasPrefix(label, "90th percentile of Pay") {
 		t.Fatalf("named for the percentile: %q", label)
+	}
+}
+
+// scale (round 26): a Top N whose last place tied with rows it left out broke
+// the tie by label without saying so. The pivot counts those ties in the same
+// query, after the Other count.
+func TestARankedPivotCountsTheTiesItLeavesOut(t *testing.T) {
+	spec := model.PivotSpec{Rows: []string{"region"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "net_sales"}}, Limit: 100, RowRule: &model.PivotRowRule{MeasureIndex: 0, Direction: "desc", Limit: 1}}
+	provider := pivotTestProvider(nil)
+	plan, err := provider.buildPivotQueryPlan(spec)
+	if err != nil || !plan.OtherGroups || !plan.TiedPastLimit || !strings.Contains(plan.SQL, `AS "__other_groups", (SELECT COUNT(*) FROM pivot_groups WHERE "__grouping_id" = 0 AND "__measure_0" = (SELECT MAX_BY("__measure_0", "__row_rank") FROM eligible_rows))`) {
+		t.Fatalf("a ranked pivot reads the ties it leaves out: %v\n%s", err, plan.SQL)
+	}
+	if exported, err := provider.pivotQueryPlanFor(spec, true, 11); err != nil || exported.TiedPastLimit || strings.Contains(exported.SQL, "__tied_past_limit") {
+		t.Fatalf("an export does not count ties: %v\n%s", err, exported.SQL)
+	}
+	db, err := sql.Open("gridline-pivot-contract", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	pivotContract.Lock()
+	pivotContract.columns = []string{"REGION", "__measure_0", "__other_groups", "__tied_past_limit", "__groups", "__grouping_id"}
+	pivotContract.rows = [][]driver.Value{
+		{"West", float64(30), int64(4), int64(2), int64(9), int64(0)},
+		{nil, float64(90), int64(4), int64(2), int64(9), int64(1)},
+	}
+	pivotContract.Unlock()
+	result, err := pivotTestProvider(db).executePivotQueryPlan(context.Background(), spec, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.OtherGroups == nil || *result.OtherGroups != 4 || result.TiedPastLimit == nil || *result.TiedPastLimit != 2 {
+		t.Fatalf("other %v, ties %v; want 4 and 2", result.OtherGroups, result.TiedPastLimit)
 	}
 }

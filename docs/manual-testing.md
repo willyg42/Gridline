@@ -1662,7 +1662,7 @@ the owner and should be run on every release.
 
 ## First-run fixes (round 22)
 
-1. Build a pivot of Net sales, choose **+ Add value** and change its *Of* to Net sales: the second is *Sum of Net sales2*.
+1. Build a pivot of Net sales, choose **+ Add value** and pick Sum of Net sales from its list: the second is *Sum of Net sales (2)*.
 2. Schedule a view, then click Schedule again with the same name: it says a schedule with that name already exists.
 3. With no pivot values selected, hover the decimals buttons: each tooltip names the button, then the reason.
 4. On a pivot by month of data that ends mid-month, tick *Leave out partial periods*: *Latest data* in the header keeps the last day of the data.
@@ -1747,7 +1747,7 @@ the owner and should be run on every release.
 
 ## + Add value repeats the field
 
-1. Pivot by Region with Sum of Net sales, then press **+ Add value**: it adds *Sum of Net sales2*, not Sum of Transactions.
+1. Pivot by Region with Sum of Net sales, then press **+ Add value**: a list opens with Sum of Net sales first; choosing it adds *Sum of Net sales (2)*.
 2. On a new pivot showing Count of rows, **+ Add value** adds the Sum of the first amount.
 
 ## Refresh cost, pivot counts, heading menu, name box

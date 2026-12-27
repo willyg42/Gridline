@@ -14,7 +14,7 @@ import { renderFilterControls } from "./filters-panel.js";
 import { renderPivotGrid, renderPivotPending } from "./pivot-grid.js";
 import { paintPivotCells } from "./conditional-format.js";
 import { isPivotActive } from "./worksheet-state.js";
-import { leafCap } from "./pivot-draft.js";
+import { cellsInAll, leafCap } from "./pivot-draft.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { renderCharts } from "./charts.js";
 import { renderSelection } from "./grid-selection.js";
@@ -50,10 +50,12 @@ function renderPivotSummary() {
 	elements.activeColumnCount.textContent = `${number.format(cells)} pivot cells`;
 	setUnavailable(elements.previous, "A pivot table is one page");
 	setUnavailable(elements.next, "A pivot table is one page");
-	// Cut off, the pivot has more cells than were read: how many is not
-	// known, so the footer says where it stopped, in the banner's words.
+	// Cut off, the pivot has more cells than were read: the footer says where
+	// it stopped, and of how many when that is known, in the banner's words.
 	const cap = leafCap(state.pivot);
-	elements.visibleRows.textContent = `${number.format(cells)} ${cells === 1 ? "pivot cell" : "pivot cells"}${state.pivotResult.leaf.truncated ? ` · cell limit reached: only the first ${number.format(cap)} read` : ""}`;
+	const of = state.pivotResult.leaf.truncated ? cellsInAll(state.pivot, state.pivotResult) : null;
+	const ofText = of ? ` of ${of.upTo ? "up to " : ""}${number.format(of.count)}` : "";
+	elements.visibleRows.textContent = `${number.format(cells)} ${cells === 1 ? "pivot cell" : "pivot cells"}${state.pivotResult.leaf.truncated ? ` · cell limit reached: only the first ${number.format(cap)}${ofText} read` : ""}`;
 	renderPivotSelection();
 	renderPivotFormatting();
 	renderFilterControls();

@@ -56,6 +56,21 @@ export function withRows(list, key, rows) {
 	return [{ ...latest, rows }, ...rest];
 }
 
+// pivotVariant words what tells two pivots of the same fields apart: "Top 10",
+// "Bottom 5 Restaurant", "value filter", "with Other", "2,000-cell limit".
+function pivotVariant(pivot, labelOf) {
+	const rule = pivot?.rowRule;
+	const parts = [];
+	if (rule?.limit > 0) {
+		const field = rule.field && (pivot.rows?.length || 0) > 1 ? ` ${labelOf(rule.field)}` : "";
+		parts.push(`${rule.direction === "asc" ? "Bottom" : "Top"} ${rule.limit}${field}`);
+	}
+	if (rule?.operator) parts.push("value filter");
+	if (rule?.other && (rule.limit > 0 || rule.operator)) parts.push("with Other");
+	if (Number.isFinite(pivot?.leafLimit) && pivot.leafLimit > 0) parts.push(`${pivot.leafLimit.toLocaleString("en-US")}-cell limit`);
+	return parts;
+}
+
 // describeRun names a run the way the chips above the grid do.
 export function describeRun(run, labelFor, columnFor = () => null) {
 	if (run.kind === "scheduled") return `${run.runNow ? "Run now" : "Scheduled export"} "${run.name}"${run.runBy ? ` by ${run.runBy}` : ""}`;
@@ -76,6 +91,8 @@ export function describeRun(run, labelFor, columnFor = () => null) {
 		const columns = (run.pivot?.columns || []).map(labelOf).join(", ");
 		const values = run.pivot?.measures?.length || 0;
 		parts.push(`Pivot${rows ? ` by ${rows}` : ""}${columns ? ` across ${columns}` : ""}${values ? ` · ${values} value${values === 1 ? "" : "s"}` : ""}`);
+		// Variants of one layout are told apart by their Top N, Other and cell limit.
+		parts.push(...pivotVariant(run.pivot, labelOf));
 		for (const filter of run.pivot?.filters || []) parts.push(describeFilter(filter, columnFor(filter.column)));
 	}
 	const sort = describeSort(definition, labelOf);

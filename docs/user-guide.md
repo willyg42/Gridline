@@ -136,6 +136,8 @@ the source table.
   table has more rows than are loaded, the button reads **Total all rows**,
   and its answer also replaces the loaded-rows figures in the status bar;
   selecting the column again reuses it rather than reading the table again.
+  Once the status bar shows the whole column's total, the button reads
+  **Column statistics** again.
 - **Check against a figure.** Below a number column's summary, type the total
   you expect from your source system (commas, a currency sign or brackets for a
   negative are fine). The panel says whether the sum matches or how far off it
@@ -747,10 +749,12 @@ starts it again.
   values (Count, Count distinct, Sum, Average, Median, 25th, 75th or 90th
   percentile, Min or Max), each with
   its own format and Show as setting (% of grand, row or column total).
-  **+ Add value** adds the last value's field again (Sum of Net sales2), ready
-  to show as a change or a share; after a Count of rows it adds the Sum of the
-  first number field not yet used, amounts before percentages (a Count of rows
-  when the table has no numbers). Its ⚙ changes it. A percentage field becomes an Average, however it is added, since
+  **+ Add value** opens a list of the fields to add: first the one it
+  suggests (the last value's field again, ready to show as a change or a
+  share; after a Count of rows the first amount not yet used), then every
+  number field, then Count of rows. A second value with the same name is
+  numbered, *Sum of Net sales (2)*. A number field dropped on Rows stays there,
+  and a message offers **Use as a value instead**. Its ⚙ changes it. A percentage field becomes an Average, however it is added, since
   a sum of rates means nothing. A new pivot
   shows a Count of rows until you choose a value: the first value you add, by
   ticking, dragging to Values or **+ Add value**, takes its place. A count you
@@ -981,6 +985,11 @@ starts it again.
   than that stops at the first rows by label; the banner then offers **Show
   the 100 largest**, which ranks the rows by the first value (Top 100, with a
   total of all rows), as the Row ranking section does.
+- A pivot cut short at its cell limit says so in the banner and the status
+  bar, with how many cells there are in all when Snowflake counted them
+  (*only the first 500 of 80,604 cells were read*). Cells it did not read
+  show **…** on a hatched grey background, with the tip *Not read: past the
+  cell limit*; a cell with no rows shows —.
 - Pivots update as you change fields; turn that off with Update automatically.
   **Update** leaves the Pivot panel open, so you can keep changing fields;
   close it with × or Esc. A sort made on the pivot's headings meanwhile is kept.
@@ -1023,8 +1032,13 @@ starts it again.
   as the total less the rows shown, and so are shares of the grand total. An
   average, a distinct count, a median or a ratio cannot be worked out that
   way, so it is blank for Other. It applies to whole rows or to the first row
-  field. When the pivot was cut short at its cell limit, Other is not drawn,
-  since it would count the unread rows.
+  field, with or without column fields. When the pivot was cut short at its
+  cell limit, Other is not drawn, since it would count the unread rows; a Top
+  N reads the cells of the rows it keeps, so a Top 10 of thousands of rows is
+  not cut short.
+- When rows tie with the last one a Top N keeps, the tie is broken by label
+  order, and the banner says how many were left out: *3 more rows tie with
+  the 10th, left out by label order*.
 - Rank or filter by a value as it is shown, such as a Var % (% difference from
   a compared target) under -2%, to list only the exceptions. The threshold of
   a value shown as a percentage is typed in percent (the box reads
