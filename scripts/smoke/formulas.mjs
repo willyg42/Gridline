@@ -287,7 +287,8 @@ export async function run(page, baseUrl) {
 		await page.until("$('scanDialog').open", "the question before reading the whole table");
 		assert(await page.eval("cellText(2, 1)") === "#BUSY!", "the cell waits behind the question");
 		const asked = await page.eval("({ text: $('scanDialogText').textContent + ' ' + $('scanDialogDetailsText').textContent, all: $('scanDialogAll').checked })");
-		assert(/1 credit an hour on DEMO_WH \(X-Small\) while it runs/.test(asked.text) && asked.all === false, `the question names the warehouse and its rate, and asks only for this read: ${JSON.stringify(asked)}`);
+		// The demo charges nothing, and the question says so rather than naming a rate.
+		assert(/This is demo data: nothing is charged/.test(asked.text) && !/credit/.test(asked.text) && asked.all === false, `the question says the demo costs nothing, and asks only for this read: ${JSON.stringify(asked)}`);
 		await page.eval("$('scanDialog').querySelector('button[value=cancel]').click(); true");
 		await page.until("cellText(2, 1) === '#BLOCKED!'", "a declined read to say so in the cell");
 		assert(/press F2 then Enter/.test(await page.eval("cell(2, 1).title")), "the cell says how to be asked again");

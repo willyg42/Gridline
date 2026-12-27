@@ -271,8 +271,10 @@ function closePanelsOnEscape(event) {
 	const openDocked = [...(document.querySelectorAll?.("dialog[open]") || [])].filter((dialog) => !dialog.matches?.(":modal"));
 	const pivotOpen = elements.pivotPanel?.hidden === false;
 	if (!blocked && (pivotOpen || openDocked.length)) {
-		// From inside the pivot panel, back to the Pivot button that opened it.
-		if (elements.pivotPanel?.contains?.(document.activeElement)) refocus = elements.pivotButton;
+		// From inside the pivot panel, to the pivot it built, so Ctrl+End and
+		// the arrows work there at once; with no pivot built yet, back to the
+		// Pivot button that opened it.
+		if (elements.pivotPanel?.contains?.(document.activeElement)) refocus = state.pivotResult && elements.pivotBanner?.hidden === false ? elements.grid : elements.pivotButton;
 		else if (openDocked.some((dialog) => dialog.contains?.(document.activeElement))) refocus = elements.grid;
 		closeOtherPanels("");
 	}

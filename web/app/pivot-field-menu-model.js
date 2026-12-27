@@ -12,13 +12,23 @@ const moveEntries = (index, count) => [
 
 // pivotFieldMenu lists the moves for a field at place ("list", "rows",
 // "columns" or "values"). key is the field; index is its position there.
-export function pivotFieldMenu(draft, place, key, index = 0) {
+// A date in the field list (`dateField`) not yet grouped also offers to go
+// in by month at once, the grouping a trend across the top most often wants.
+export function pivotFieldMenu(draft, place, key, index = 0, { dateField = false } = {}) {
 	if (place === "values") return [...moveEntries(index, draft.measures.length), entry("settings", "Value settings…"), entry("remove", "Remove")];
 	const verb = place === "list" ? "Add" : "Move";
 	const axis = (id, name) => (place === id ? null : entry(id, `${verb} to ${name}`, place === "list" && fieldUsage(draft, splitDimension(key).column) === id ? `Already in ${name}` : placeField(draft, id, key)?.refused || ""));
+	const { column, bucket } = splitDimension(key);
+	const byMonth = (id, name) => {
+		if (place !== "list" || !dateField || bucket) return null;
+		const used = fieldUsage(draft, column);
+		return entry(`${id}@month`, `Add to ${name} by month`, used === id ? `Already in ${name}` : placeField(draft, id, `${column}@month`)?.refused || "");
+	};
 	return [
 		axis("rows", "Rows"),
 		axis("columns", "Columns"),
+		byMonth("columns", "Columns"),
+		byMonth("rows", "Rows"),
 		entry("values", `${verb} to Values`, draft.measures.length >= maximumPivotMeasures ? `A pivot takes at most ${maximumPivotMeasures} values` : ""),
 		entry("filters", "Add to Filters…", (draft.filters || []).length >= maximumPivotFilters ? `A pivot takes at most ${maximumPivotFilters} filters` : ""),
 		...(place === "list" ? [] : [...moveEntries(index, draft[place].length), entry("remove", "Remove")]),

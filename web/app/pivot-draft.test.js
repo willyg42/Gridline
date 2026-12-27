@@ -809,6 +809,11 @@ test("the pivot's info bar names the latest whole month once, and says a range o
 	const whole = pivotBannerText({ ...base, result: { leaf: {}, grandTotal: { spans: [{ column: "business_date", first: "2025-11-01", last: "2026-09-30" }] }, wholePeriods: { kept: [{ column: "business_date", period: "month", first: "2025-11-01", last: "2026-09-30" }] } } }, columns, String);
 	assert.equal((whole.match(/Nov 1, 2025 – Sep 30, 2026/g) || []).length, 1, whole);
 	assert.match(whole, /whole months only, Nov 1, 2025 – Sep 30, 2026/);
+	// first-time (round 26): "last month" quietly meant September when the data
+	// ended in October and today is in December. The bar now says so plainly.
+	const later = pivotBannerText({ ...base, result: { leaf: {}, grandTotal: { spans } }, today: "2026-12-26" }, columns, String);
+	assert.match(later, /latest whole month Sep 2026 · Data ends Oct 27, 2026: there is no data for Nov or Dec · /);
+	assert.doesNotMatch(pivotBannerText({ ...base, result: { leaf: {}, grandTotal: { spans } }, today: "2026-11-20" }, columns, String), /Data ends/, "no whole month is missing yet");
 });
 
 test("a time comparison with no period to work along says so under Show values as", async () => {

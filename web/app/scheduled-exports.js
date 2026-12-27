@@ -16,7 +16,7 @@ import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, viewDifferences } from "./scheduled-exports-model.js";
+import { viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, viewDifferences } from "./scheduled-exports-model.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
 import { exportRows } from "./large-export-client.js";
@@ -196,6 +196,13 @@ function scheduleItem(schedule) {
 		info.append(to);
 	}
 	info.append(...changedNotes(schedule));
+	// Said, not only on the unavailable Add button's tooltip.
+	if (schedule.request?.format === "xlsx" && state.page && holdsShowing(schedule, showing)) {
+		const held = document.createElement("span");
+		held.className = "detail schedule-held";
+		held.textContent = `Already in this schedule: it sends this ${state.pivotResult && pivotActive() ? "pivot" : "view"} as it is now.`;
+		info.append(held);
+	}
 	const owner = ownerText(schedule);
 	if (owner) {
 		const made = document.createElement("span");
@@ -266,7 +273,8 @@ function sheetList(schedule, sheets) {
 function addSheetAction(schedule) {
 	const pivot = Boolean(state.pivotResult && pivotActive());
 	const button = rowAction(pivot ? "Add this pivot" : "Add this view", `Add the ${pivot ? "pivot" : "view"} showing to ${schedule.name} as one more sheet`, () => addSheet(schedule), schedule.name);
-	const problem = !state.page || isBlankSheetSource(state.source) ? "Open a Snowflake table to add it" : addSheetProblem(schedule);
+	const already = holdsShowing(schedule, showing) ? `Already in this schedule: ${schedule.name} sends this ${pivot ? "pivot" : "view"} as it is now` : "";
+	const problem = !state.page || isBlankSheetSource(state.source) ? "Open a Snowflake table to add it" : already || addSheetProblem(schedule);
 	if (problem) {
 		button.disabled = true;
 		button.title = problem;
@@ -533,7 +541,7 @@ function syncForm() {
 	elements.scheduleMonthDayField.hidden = elements.scheduleEvery.value !== "month";
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
 	const blank = !state.page || isBlankSheetSource(state.source);
-	elements.scheduleHeading.textContent = pivotShowing ? "Schedule this pivot" : "Schedule this view";
+	elements.scheduleHeading.textContent = `Schedule ${savedOne ? "another" : "this"} ${pivotShowing ? "pivot" : "view"}`;
 	elements.scheduleWhat.textContent = blank
 		? "Open a Snowflake table to schedule its export."
 		: pivotShowing
@@ -579,12 +587,15 @@ async function add(event) {
 		const row = [...elements.scheduledExportsList.children].find((item) => item.dataset.scheduleId === saved.id);
 		row?.scrollIntoView?.({ block: "nearest" });
 		elements.scheduledExportsStatus.scrollIntoView?.({ block: "nearest" });
-		// The next schedule gets a name of its own, not this one's again.
-		elements.scheduleName.value = freeName(suggestedName(), schedules.map((schedule) => schedule.name));
-		lastSuggested = elements.scheduleName.value;
-		if (elements.scheduleEmailTo) elements.scheduleEmailTo.value = "";
-		if (elements.scheduleOnlyWithRows) elements.scheduleOnlyWithRows.checked = false;
-		if (elements.scheduleIntro) elements.scheduleIntro.value = "";
+		// The form starts afresh for another schedule, its name left for
+		// the person to give: a ready-made "… (2)" invites the same
+		// schedule twice. The one just saved stays marked in the list.
+		resetForm();
+		elements.scheduleName.value = "";
+		elements.scheduleName.placeholder = "Name another schedule";
+		lastSuggested = "";
+		savedOne = true;
+		syncForm();
 	} catch (error) {
 		setStatus(error.message, true);
 	}
@@ -623,6 +634,18 @@ function syncEmail() {
 	elements.scheduleEmailHint.textContent = server.configured
 		? `Each run's file is emailed, attached, through ${server.host} from ${server.from}.`
 		: "To email each file, set up your mail server first with Email settings.";
+}
+
+// savedOne says the form saved a schedule since the dialog opened: it then
+// offers to schedule another, from a blank name.
+let savedOne = false;
+
+// resetForm puts the form's choices back to how a new schedule starts.
+function resetForm() {
+	elements.scheduleForm.reset?.();
+	// A pivot is sent as Excel by default: laid out as it is shown, with its
+	// chart beside it, which no other file type keeps.
+	if (state.pivotResult && pivotActive()) elements.scheduleFormat.value = "xlsx";
 }
 
 // opener is what had the keyboard when the dialog opened, for it to go back to.
@@ -668,7 +691,8 @@ function suggestedName() {
 let lastSuggested = "";
 
 function renameForCadence() {
-	if (elements.scheduleName.value !== lastSuggested) return;
+	// After a save the name is left for the person to give.
+	if (elements.scheduleName.value !== lastSuggested || (savedOne && !lastSuggested)) return;
 	elements.scheduleName.value = freeName(suggestedName(), schedules.map((schedule) => schedule.name));
 	lastSuggested = elements.scheduleName.value;
 }
@@ -684,10 +708,9 @@ async function open() {
 	opener = active?.closest?.("details")?.querySelector("summary") || (active !== document.body ? active : null);
 	// Each time it opens the form starts afresh, its name included, so a second
 	// schedule is not made from the last one's choices by accident.
-	elements.scheduleForm.reset?.();
-	// A pivot is sent as Excel by default: laid out as it is shown, with its
-	// chart beside it, which no other file type keeps.
-	if (state.pivotResult && pivotActive()) elements.scheduleFormat.value = "xlsx";
+	resetForm();
+	savedOne = false;
+	elements.scheduleName.placeholder = "";
 	elements.scheduleName.value = suggestedName();
 	lastSuggested = elements.scheduleName.value;
 	justSaved = "";

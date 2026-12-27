@@ -108,7 +108,11 @@ export function rowsInWords(count) {
 // that is known (`matching`): the work is over those, though Snowflake may
 // read the whole table to find them.
 // wholeTable is a read of every row that no filter or search narrows.
-export function scanConfirmation({ rows, what, approved, warehouse = "", info = null, narrowed = false, matching = null, wholeTable = false, scope: matchingScope = "" }) {
+// On demo data (`info.sample`, or `demo`) nothing is charged, and the
+// question says so in place of the warehouse's cost.
+export const demoCostLine = "This is demo data: nothing is charged.";
+
+export function scanConfirmation({ rows, what, approved, warehouse = "", info = null, narrowed = false, matching = null, wholeTable = false, scope: matchingScope = "", demo = false }) {
 	const count = Number(rows);
 	if (!Number.isFinite(count) || count < largeSourceRows || approved) return null;
 	// A total of the whole table, for comparing, leaves the filters aside.
@@ -130,11 +134,12 @@ export function scanConfirmation({ rows, what, approved, warehouse = "", info = 
 			: `Continue covers ${scanScope(what)} on this table, over up to ${rowsInWords(reads)} rows, until this tab is closed; a larger read, such as the whole table, asks again.`;
 	const rerun = " They run again by themselves when the data or the formulas change.";
 	const covers = ` ${lasts.slice(0, -1)}; they then run again by themselves when the data or the formulas change.`;
+	const sample = demo || info?.sample === true;
 	return {
 		title: narrowed ? "Read the matching rows?" : "Read the whole table?",
-		text: `${first} It can take a while and uses warehouse credits.${warehouseNote(warehouse, info)}${scope}${covers}`,
+		text: sample ? `${first} It can take a while. ${demoCostLine}${scope}${covers}` : `${first} It can take a while and uses warehouse credits.${warehouseNote(warehouse, info)}${scope}${covers}`,
 		// The dialog shows the read and its cost in one line, the rest folded away.
-		lead: `${first} ${costLine(warehouse, info)} ${lasts}`,
+		lead: `${first} ${sample ? demoCostLine : costLine(warehouse, info)} ${lasts}`,
 		details: `It can take a while.${scope}${rerun}`,
 		confirm: "Continue",
 		what,

@@ -66,7 +66,10 @@ test("scheduled exports: the form schedules the view that is showing", async () 
 	assert.equal(sent.export.pageSize, undefined, "no paging travels with an export");
 	// first-time (round 25): the form starting afresh looked as if nothing was saved.
 	assert.equal(elements.scheduledExportsStatus.textContent, "Scheduled: West orders. Files are written to the Scheduled exports folder while Gridline is running.");
-	assert.equal(elements.scheduleName.value, "Orders - Weekly", "the next one is named for the sheet and how often it runs");
+	// first-time (round 26): a ready-made "Orders - Weekly (2)" invited the same
+	// schedule twice. The form starts afresh with no name, saying it is for another.
+	assert.equal(elements.scheduleName.value, "", "the next one's name is left to give");
+	assert.equal(elements.scheduleHeading.textContent, "Schedule another view");
 
 	// A blank form is caught before anything is sent.
 	const posts = server.calls.filter((call) => call.method === "POST").length;

@@ -85,17 +85,24 @@ export function computeDisplay({ warehouse, info, lastMs, spend, today = null, l
 	const size = info?.warehouseSize || "";
 	const rate = info?.creditsPerHour || 0;
 	const idle = warehouseStateText(info);
+	// In plain words: "X-Small · last query about 0.0010 credits · today about 1.50 credits".
 	const parts = [size || "Query warehouse"];
 	if (idle.label) parts.unshift(idle.label);
 	let title = idle.note;
+	// The demo's figures are made up and nothing is charged: said so, with no estimate.
+	if (info?.sample) {
+		parts.push("demo data, no charge");
+		title += "This is demo data: nothing is charged. On your own Snowflake account this shows an estimate of the credits (Snowflake's unit of billing) your queries use, from their time and the warehouse's hourly rate.";
+		return { value: warehouse || info?.warehouse || "—", detail: parts.join(" · "), title };
+	}
 	if (rate > 0) {
 		const last = creditsFor(lastMs, rate);
-		if (last !== null && lastMs > 0) parts.push(`≈${formatCredits(last)}`);
+		if (last !== null && lastMs > 0) parts.push(`last query about ${formatCredits(last)}`);
 		const session = creditsFor(spend?.elapsedMs, rate);
-		if (today && today.queries > 0) parts.push(`today ≈${formatCredits(today.credits)}`);
-		else if (session !== null && spend.queries > 0) parts.push(`session ≈${formatCredits(session)}`);
+		if (today && today.queries > 0) parts.push(`today about ${formatCredits(today.credits)}`);
+		else if (session !== null && spend.queries > 0) parts.push(`this session about ${formatCredits(session)}`);
 		// The workbook's own running figure, once it says more than today's does.
-		if (workbook && workbook.queries > 0 && workbook.credits > (today?.credits || 0) + 0.00005) parts.push(`workbook ≈${formatCredits(workbook.credits)}`);
+		if (workbook && workbook.queries > 0 && workbook.credits > (today?.credits || 0) + 0.00005) parts.push(`this workbook about ${formatCredits(workbook.credits)}`);
 		title += `Estimated from query time × the ${size} warehouse's ${number.format(rate)} credit(s) per hour${info.sample ? " (demo figures)" : ""}. ` +
 			`${spend?.queries ? `${number.format(spend.queries)} warehouse queries so far in this session. ` : ""}` +
 			`${workbook?.queries ? `This workbook ${shared ? "for you" : "in this browser"}: about ${formatCredits(workbook.credits)} over ${number.format(workbook.queries)} queries since ${new Date(workbook.since).toLocaleDateString()}. ` : ""}` +
@@ -255,7 +262,8 @@ export function observeResult(url, payload) {
 export function renderPivotCost() {
 	if (!elements.pivotCost) return;
 	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
-	const note = pivotCostNote(state.lastPivot, state.source, info?.creditsPerHour || 0);
+	// Demo data costs nothing, so there is no estimate to give.
+	const note = info?.sample ? { text: "", title: "" } : pivotCostNote(state.lastPivot, state.source, info?.creditsPerHour || 0);
 	elements.pivotCost.textContent = note.text;
 	elements.pivotCost.title = note.title;
 }

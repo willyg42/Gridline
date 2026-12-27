@@ -37,7 +37,7 @@ export const startHere = [
 	{
 		question: "How do I compare this month with last month?",
 		steps: [
-			"Build the pivot with the months across the top: drag the date field to Columns and group it by month.",
+			"Build the pivot with the months across the top: on the date field in the Pivot panel, choose ⋯ › Add to Columns by month (or set its grouping to Month and choose Column).",
 			"Choose ⚙ on the value, then Show values as › % difference from the previous column. Each month shows its change from the one before.",
 			"Last month means the last month in the data: once a pivot by a date has read the dates, Data freshness says where the data ends when that is over a month ago, and a pivot by month names the latest whole month in its info bar.",
 		],
@@ -79,16 +79,17 @@ export const startHere = [
 export const glossary = [
 	{ term: "Account", meaning: "Your organization's Snowflake. Its name is the start of the web address you sign in at: myorg-myaccount in myorg-myaccount.snowflakecomputing.com." },
 	{ term: "Calculated column", meaning: "A column you add with a formula. Snowflake works it out for every row; the table itself is not changed." },
-	{ term: "Credits", meaning: "What Snowflake charges for the time a warehouse runs. The Compute tile estimates what your queries cost; File › Daily credit alert… shows a message once today's estimate passes a figure you set." },
+	{ term: "Credits", meaning: "What Snowflake charges for the time a warehouse runs. The Compute tile estimates what your queries cost; File › Daily credit alert… shows a message once today's estimate passes a figure you set. The demo data costs nothing." },
 	{ term: "F / U", meaning: "Favourable or unfavourable: beside a difference, whether it moved the way you want. A value's settings choose whether higher or lower is favourable." },
+	{ term: "Freeze all tables at this moment", meaning: "File › Freeze all tables at this moment reads every table in the workbook as it is now and keeps reading it that way, so numbers stop moving while you work." },
 	{ term: "Keyless", meaning: "A table with no column that tells its rows apart. It still browses, sorts and filters; jumping deep into it can take longer." },
 	{ term: "Partial period", meaning: "A month, quarter or year the data covers only part of, such as a month that is not over yet. Pivots mark it, and can leave it out." },
-	{ term: "Pin every table to now", meaning: "Reads every table in the workbook as it is at this moment and keeps reading it that way, so numbers stop moving while you work." },
 	{ term: "Pivot cells", meaning: "The values inside a pivot, one per row and column pair. Snowflake returns up to the pivot's cell limit, with exact totals." },
 	{ term: "Query", meaning: "A request Gridline sends to Snowflake: a page of rows, a total, a pivot. Each one appears in Query history." },
+	{ term: "Query details", meaning: "Under Query time: what Snowflake ran for what is on screen (its SQL) and the query's ID, which your Snowflake admin can look up." },
 	{ term: "Role", meaning: "What you are allowed to see and do in Snowflake. Your admin grants it; with none chosen, Gridline uses your default role." },
 	{ term: "Schema", meaning: "A folder of tables inside a Snowflake database. A table's full name is database.schema.table." },
-	{ term: "Snapshot", meaning: "A table read as of a fixed time (see Pin every table to now), so a refresh does not change its numbers." },
+	{ term: "Snapshot", meaning: "A table read as of a fixed time (see Freeze all tables at this moment), so a refresh does not change its numbers." },
 	{ term: "Warehouse", meaning: "The Snowflake compute that runs your queries. It starts when a query needs it, and its running time costs credits." },
 	{ term: "Workbook", meaning: "Your worksheets, typed values, formulas, formats, pivots and charts, saved as a file. It keeps how to read each table, not the table's rows." },
 ];
