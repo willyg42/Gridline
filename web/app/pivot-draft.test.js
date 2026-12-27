@@ -880,3 +880,9 @@ test("+ Add value offers the fields to add, the likeliest first, then a count", 
 	assert.deepEqual(addValueChoices([{ function: "count", column: "" }], numbers, ["labor_pct"]).map((choice) => choice.id), ["field:net_sales", "field:transactions", "field:labor_pct", "count"]);
 	assert.deepEqual(addValueChoices([], [], []).map((choice) => choice.label), ["Count of Rows"], "a table without numbers offers a count");
 });
+
+test("a value's rolling condition needs a count the server takes", () => {
+	const draft = (value) => ({ rows: ["region"], columns: [], measures: [{ function: "sum", column: "net_sales", when: { column: "day", operator: "last_n_months", value } }] });
+	assert.equal(draftProblem(draft("3")), "");
+	assert.equal(draftProblem(draft("500")), "A value's condition: Type how many months, from 1 to 120.");
+});

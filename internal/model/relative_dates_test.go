@@ -45,3 +45,46 @@ func TestRelativeDateSpansCountWholeDaysFromToday(t *testing.T) {
 		t.Errorf("last quarter in January starts %s", first)
 	}
 }
+
+func TestRollingDateSpansAreWholeWeeksAndMonthsBeforeThisOne(t *testing.T) {
+	// Wednesday 13 May 2026.
+	today := time.Date(2026, time.May, 13, 15, 30, 0, 0, time.UTC)
+	cases := []struct {
+		operator string
+		count    int
+		want     [2]string
+	}{
+		{"last_n_days", 1, [2]string{"2026-05-13", "2026-05-13"}},
+		{"last_n_days", 30, [2]string{"2026-04-14", "2026-05-13"}},
+		{"last_n_weeks", 1, [2]string{"2026-05-04", "2026-05-10"}},
+		{"last_n_weeks", 4, [2]string{"2026-04-13", "2026-05-10"}},
+		{"last_n_months", 1, [2]string{"2026-04-01", "2026-04-30"}},
+		{"last_n_months", 2, [2]string{"2026-03-01", "2026-04-30"}},
+		{"last_n_months", 12, [2]string{"2025-05-01", "2026-04-30"}},
+	}
+	for _, test := range cases {
+		first, last, ok := RollingDateSpan(test.operator, test.count, today)
+		if !ok || first.Format("2006-01-02") != test.want[0] || last.Format("2006-01-02") != test.want[1] {
+			t.Errorf("%s %d = %s..%s (%v), want %v", test.operator, test.count, first.Format("2006-01-02"), last.Format("2006-01-02"), ok, test.want)
+		}
+		if !IsRollingDateOperator(test.operator) || !filterRequiresValue(test.operator) {
+			t.Errorf("%s needs a count", test.operator)
+		}
+	}
+	// The same filter covers other dates on a later run.
+	first, last, _ := RollingDateSpan("last_n_months", 2, time.Date(2026, time.June, 1, 7, 0, 0, 0, time.UTC))
+	if first.Format("2006-01-02") != "2026-04-01" || last.Format("2006-01-02") != "2026-05-31" {
+		t.Errorf("a run in June covers April and May, not %s..%s", first, last)
+	}
+	if _, _, ok := RollingDateSpan("last_month", 1, today); ok || IsRollingDateOperator("last_month") {
+		t.Error("last month takes no count")
+	}
+	for operator, want := range map[string]string{"last_n_days": "in the last 2 days", "last_n_months": "in the last 2 whole months"} {
+		if got := RollingDateText(operator, "2"); got != want {
+			t.Errorf("%s reads %q, want %q", operator, got, want)
+		}
+	}
+	if got := RollingDateText("last_n_weeks", "1"); got != "in the last 1 whole week" {
+		t.Errorf("one week reads %q", got)
+	}
+}

@@ -19,7 +19,7 @@ import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
 import { isPivotNoteKey, noteMeta, noteOverdue, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
 import { fillSparkline, fillSparklineNote } from "./sparkline.js";
-import { drawnPartialText, drawnPartials, partialSteps, tableSpans } from "./partial-periods.js";
+import { drawnPartialText, drawnPartials, partialSteps, latestPeriodOffers, tableSpans } from "./partial-periods.js";
 
 // sortPivotRows ranks the pivot's rows by one value's totals, cycling largest
 // first, smallest first, and off, and asks Snowflake for the new order.
@@ -137,6 +137,47 @@ export function keepLargestRows() {
 export function partialComparisonNote(pivot, marked) {
 	if (!marked || pivot?.wholePeriods) return "";
 	return " · * worked out from a partial period, not like for like";
+}
+
+// appendPeriodOffers adds to an empty pivot's message a button for the latest
+// period that has data, when a filter such as Last month falls after the end
+// of the table's data.
+function appendPeriodOffers(note) {
+	const spans = tableSpans(state.pivotResult, tableReadKey(state.pivotResult));
+	for (const filter of [...(state.pivot?.filters || []), ...(state.filters || [])]) {
+		const offers = latestPeriodOffers(filter, spans);
+		const line = document.createElement("div");
+		line.className = "pivot-period-offers";
+		for (const offer of offers) {
+			const button = document.createElement("button");
+			button.type = "button";
+			button.className = "pivot-period-offer";
+			button.textContent = offer.text;
+			button.addEventListener("click", () => useOfferedPeriod(filter, offer));
+			line.append(button);
+		}
+		if (offers.length) note.append(line);
+		if (offers.length) return;
+	}
+}
+
+// useOfferedPeriod puts the offered dates in place of the condition, in the
+// pivot's own filters or the worksheet's, and builds the pivot again.
+function useOfferedPeriod(filter, offer) {
+	const same = JSON.stringify(filter);
+	const replaced = (filters) => filters.map((each) => (JSON.stringify(each) === same ? { ...each, operator: "between", value: offer.first, valueTo: offer.last } : each));
+	elements.grid.focus({ preventScroll: true });
+	if (!state.pivot.filters?.includes(filter)) {
+		state.filters = replaced(state.filters);
+		actions.resetPaging("Updating filters…");
+		return;
+	}
+	state.pivot = { ...state.pivot, filters: replaced(state.pivot.filters) };
+	if (state.pivotDraft?.filters) state.pivotDraft.filters = replaced(state.pivotDraft.filters);
+	actions.refreshPivotPanel();
+	actions.persistWorkbook();
+	state.pivotResult = null;
+	actions.loadPivot();
 }
 
 // leaveOutPartialPeriods takes the banner's offer: the pivot shows only the
@@ -990,7 +1031,11 @@ export function renderPivotGrid() {
 		const cell = document.createElement("td");
 		cell.colSpan = Math.max(1, header.children.length);
 		cell.setAttribute("role", "status");
-		cell.textContent = emptyPivotText({ filters: [...(state.pivot?.filters || []), ...(state.filters || [])], columns: state.availableColumns, valueFilter: valueFilterText(state.pivot, state.availableColumns, (value) => number.format(value)), latest: latestSeen.get(state.pivotResult?.source || activeConnectedTable()?.source || "") || "" });
+		const why = document.createElement("div");
+		why.className = "pivot-empty-why";
+		why.textContent = emptyPivotText({ filters: [...(state.pivot?.filters || []), ...(state.filters || [])], columns: state.availableColumns, valueFilter: valueFilterText(state.pivot, state.availableColumns, (value) => number.format(value)), latest: latestSeen.get(state.pivotResult?.source || activeConnectedTable()?.source || "") || "" });
+		cell.append(why);
+		appendPeriodOffers(why);
 		note.append(cell);
 		fragment.append(note);
 	}

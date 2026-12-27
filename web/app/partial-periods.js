@@ -3,6 +3,8 @@
 // warehouse reports the first and last date of each such field under the
 // pivot's filters (the grand total's spans); a period that starts before the
 // first date or ends after the last is partial, and its comparisons mislead.
+import { filterNeedsValue, relativeDateSpan } from "./filter-model.js";
+
 const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const periodNames = { week: "week", month: "month", quarter: "quarter", year: "year" };
 const dayMs = 86_400_000;
@@ -253,6 +255,36 @@ export function dataEndsText(fields, spans, today) {
 		return `Data ends ${shortDate(lastDay, true)}: there is no data for ${names}`;
 	}
 	return "";
+}
+
+// relativePeriods is the period each relative condition counts in.
+const relativePeriods = { this_week: "week", last_week: "week", last_n_weeks: "week", this_month: "month", last_month: "month", last_n_months: "month", this_quarter: "quarter", last_quarter: "quarter", this_year: "year", last_year: "year" };
+
+// latestPeriodOffers are the periods to offer instead of a relative condition
+// whose dates all come after the table's last day ("Last month" on data that
+// ended in October): the latest whole one, and the latest one, when the data
+// stops part way through it. Each is { text, first, last }. Empty when the
+// condition is not the cause, or it is not known where the table's data ends.
+export function latestPeriodOffers(filter, spans, today = new Date()) {
+	const bucket = relativePeriods[filter?.operator];
+	const span = coveredSpan((spans || []).find((item) => item?.column === filter?.column));
+	const lastDay = String(span?.last || "").slice(0, 10);
+	const asked = relativeDateSpan(filter?.operator, today, Number(filter?.value));
+	if (!bucket || !asked || !/^\d{4}-\d{2}-\d{2}$/.test(lastDay) || iso(asked[0].getTime()) <= lastDay) return [];
+	const count = filterNeedsValue(filter.operator) ? Number(filter.value) : 1;
+	const offers = [];
+	const whole = wholePeriodRange(span, bucket);
+	if (whole) {
+		let first = periodStartOf(whole.last, bucket);
+		let periods = 1;
+		for (; periods < count && first > whole.first; periods += 1) first = periodStartOf(iso(dateOf(first) - dayMs), bucket);
+		const latest = periodName(periodStartOf(whole.last, bucket), bucket);
+		offers.push({ first, last: whole.last, text: periods === 1 ? `Use ${latest}, the latest whole ${periodNames[bucket]}` : `Use the latest ${periods} whole ${periodNames[bucket]}s, ${periodName(first, bucket)} – ${latest}` });
+	}
+	const start = periodStartOf(lastDay, bucket);
+	const end = periodBounds(start, bucket).last;
+	if (count === 1 && end !== lastDay) offers.push({ first: start, last: end, text: `Use ${periodName(start, bucket)}, which has data up to ${shortDate(lastDay)}` });
+	return offers;
 }
 
 export function wholePeriodText(kept) {

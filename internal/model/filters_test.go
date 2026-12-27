@@ -61,6 +61,10 @@ func TestValidateFilterRejectsOperatorsThatDoNotFitTheColumn(t *testing.T) {
 		{"an empty list is refused", text, Filter{Operator: "in_list"}, "between 1 and"},
 		{"last N days is bounded below", date, Filter{Operator: "last_n_days", Value: "0"}, "between 1 and 3650"},
 		{"last N days is bounded above", date, Filter{Operator: "last_n_days", Value: "3651"}, "between 1 and 3650"},
+		{"last N weeks is bounded above", date, Filter{Operator: "last_n_weeks", Value: "521"}, "between 1 and 520"},
+		{"last N months is bounded above", date, Filter{Operator: "last_n_months", Value: "121"}, "between 1 and 120"},
+		{"last N months takes a number only", date, Filter{Operator: "last_n_months", Value: "2) OR (1=1"}, "between 1 and 120"},
+		{"last N months is for dates", number, Filter{Operator: "last_n_months", Value: "2"}, "not valid"},
 		{"last N days must be a number", date, Filter{Operator: "last_n_days", Value: "many"}, "between 1 and 3650"},
 	}
 	for _, test := range cases {
@@ -99,6 +103,8 @@ func TestValidateFilterAcceptsGoodConditions(t *testing.T) {
 		{date, Filter{Operator: "today"}},
 		{date, Filter{Operator: "this_week"}},
 		{date, Filter{Operator: "last_n_days", Value: "30"}},
+		{date, Filter{Operator: "last_n_weeks", Value: "4"}},
+		{date, Filter{Operator: "last_n_months", Value: "2"}},
 		{number, Filter{Operator: "is_blank"}},
 	}
 	for _, test := range good {

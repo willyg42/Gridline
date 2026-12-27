@@ -1,185 +1,279 @@
 package server
 
 import (
-	"image"
 	"image/color"
-	"image/draw"
-	"unicode/utf8"
+	"math"
+	"strconv"
+	"strings"
+	"sync"
 )
 
-// A small bitmap font for the labels of a chart drawn into an email: the
-// standard library has no font, and a chart needs only digits, letters and
-// common punctuation. Each glyph is five columns of seven dots and a row
-// below for descenders (g, p, y), a column's lowest bit the top dot. A
-// character it does not have is drawn as "?".
+// The lettering of a chart drawn into an email. The standard library has no
+// font, so each character is drawn as a pen draws it: lines and arcs of an
+// even width with round ends, anti-aliased (chartCanvas.stroke), which reads
+// smoothly at any size and at a slant.
+//
+// A character is its width and its strokes, separated by "|". A stroke is
+// points "x,y" joined by straight lines, and arcs "@cx,cy,rx,ry,from,to" in
+// degrees (0 right, 90 down), joined to what comes before. A capital is ten
+// units tall: 0 is its top, 10 the baseline, 3 the top of a small letter and
+// 13 the foot of a descender.
 
 const (
-	glyphWidth   = 5
-	glyphHeight  = 8
-	glyphAdvance = glyphWidth + 1
+	// letterHeight is a capital's height in those units, and letterGap the
+	// space between two characters.
+	letterHeight = 10.0
+	letterGap    = 2.8
+	// The pen's width, for plain and for bold text.
+	letterPen     = 1.2
+	letterBoldPen = 1.9
 )
 
-// glyphs holds printable ASCII from the space (0x20) to the tilde (0x7E).
-var glyphs = [95][glyphWidth]byte{
-	{0x00, 0x00, 0x00, 0x00, 0x00}, // space
-	{0x00, 0x00, 0x5F, 0x00, 0x00}, // !
-	{0x00, 0x07, 0x00, 0x07, 0x00}, // "
-	{0x14, 0x7F, 0x14, 0x7F, 0x14}, // #
-	{0x24, 0x2A, 0x7F, 0x2A, 0x12}, // $
-	{0x23, 0x13, 0x08, 0x64, 0x62}, // %
-	{0x36, 0x49, 0x56, 0x20, 0x50}, // &
-	{0x00, 0x00, 0x07, 0x00, 0x00}, // '
-	{0x00, 0x1C, 0x22, 0x41, 0x00}, // (
-	{0x00, 0x41, 0x22, 0x1C, 0x00}, // )
-	{0x2A, 0x1C, 0x7F, 0x1C, 0x2A}, // *
-	{0x08, 0x08, 0x3E, 0x08, 0x08}, // +
-	{0x00, 0xA0, 0x60, 0x00, 0x00}, // ,
-	{0x08, 0x08, 0x08, 0x08, 0x08}, // -
-	{0x00, 0x60, 0x60, 0x00, 0x00}, // .
-	{0x20, 0x10, 0x08, 0x04, 0x02}, // /
-	{0x3E, 0x51, 0x49, 0x45, 0x3E}, // 0
-	{0x00, 0x42, 0x7F, 0x40, 0x00}, // 1
-	{0x42, 0x61, 0x51, 0x49, 0x46}, // 2
-	{0x21, 0x41, 0x45, 0x4B, 0x31}, // 3
-	{0x18, 0x14, 0x12, 0x7F, 0x10}, // 4
-	{0x27, 0x45, 0x45, 0x45, 0x39}, // 5
-	{0x3C, 0x4A, 0x49, 0x49, 0x30}, // 6
-	{0x01, 0x71, 0x09, 0x05, 0x03}, // 7
-	{0x36, 0x49, 0x49, 0x49, 0x36}, // 8
-	{0x06, 0x49, 0x49, 0x29, 0x1E}, // 9
-	{0x00, 0x36, 0x36, 0x00, 0x00}, // :
-	{0x00, 0x56, 0x36, 0x00, 0x00}, // ;
-	{0x08, 0x14, 0x22, 0x41, 0x00}, // <
-	{0x14, 0x14, 0x14, 0x14, 0x14}, // =
-	{0x00, 0x41, 0x22, 0x14, 0x08}, // >
-	{0x02, 0x01, 0x51, 0x09, 0x06}, // ?
-	{0x32, 0x49, 0x79, 0x41, 0x3E}, // @
-	{0x7E, 0x11, 0x11, 0x11, 0x7E}, // A
-	{0x7F, 0x49, 0x49, 0x49, 0x36}, // B
-	{0x3E, 0x41, 0x41, 0x41, 0x22}, // C
-	{0x7F, 0x41, 0x41, 0x22, 0x1C}, // D
-	{0x7F, 0x49, 0x49, 0x49, 0x41}, // E
-	{0x7F, 0x09, 0x09, 0x09, 0x01}, // F
-	{0x3E, 0x41, 0x49, 0x49, 0x7A}, // G
-	{0x7F, 0x08, 0x08, 0x08, 0x7F}, // H
-	{0x00, 0x41, 0x7F, 0x41, 0x00}, // I
-	{0x20, 0x40, 0x41, 0x3F, 0x01}, // J
-	{0x7F, 0x08, 0x14, 0x22, 0x41}, // K
-	{0x7F, 0x40, 0x40, 0x40, 0x40}, // L
-	{0x7F, 0x02, 0x0C, 0x02, 0x7F}, // M
-	{0x7F, 0x04, 0x08, 0x10, 0x7F}, // N
-	{0x3E, 0x41, 0x41, 0x41, 0x3E}, // O
-	{0x7F, 0x09, 0x09, 0x09, 0x06}, // P
-	{0x3E, 0x41, 0x51, 0x21, 0x5E}, // Q
-	{0x7F, 0x09, 0x19, 0x29, 0x46}, // R
-	{0x46, 0x49, 0x49, 0x49, 0x31}, // S
-	{0x01, 0x01, 0x7F, 0x01, 0x01}, // T
-	{0x3F, 0x40, 0x40, 0x40, 0x3F}, // U
-	{0x1F, 0x20, 0x40, 0x20, 0x1F}, // V
-	{0x3F, 0x40, 0x38, 0x40, 0x3F}, // W
-	{0x63, 0x14, 0x08, 0x14, 0x63}, // X
-	{0x07, 0x08, 0x70, 0x08, 0x07}, // Y
-	{0x61, 0x51, 0x49, 0x45, 0x43}, // Z
-	{0x00, 0x7F, 0x41, 0x41, 0x00}, // [
-	{0x02, 0x04, 0x08, 0x10, 0x20}, // backslash
-	{0x00, 0x41, 0x41, 0x7F, 0x00}, // ]
-	{0x04, 0x02, 0x01, 0x02, 0x04}, // ^
-	{0x40, 0x40, 0x40, 0x40, 0x40}, // _
-	{0x00, 0x01, 0x02, 0x04, 0x00}, // `
-	{0x20, 0x54, 0x54, 0x54, 0x78}, // a
-	{0x7F, 0x48, 0x44, 0x44, 0x38}, // b
-	{0x38, 0x44, 0x44, 0x44, 0x20}, // c
-	{0x38, 0x44, 0x44, 0x48, 0x7F}, // d
-	{0x38, 0x54, 0x54, 0x54, 0x18}, // e
-	{0x08, 0x7E, 0x09, 0x01, 0x02}, // f
-	{0x18, 0xA4, 0xA4, 0xA4, 0x7C}, // g
-	{0x7F, 0x08, 0x04, 0x04, 0x78}, // h
-	{0x00, 0x44, 0x7D, 0x40, 0x00}, // i
-	{0x40, 0x80, 0x84, 0x7D, 0x00}, // j
-	{0x7F, 0x10, 0x28, 0x44, 0x00}, // k
-	{0x00, 0x41, 0x7F, 0x40, 0x00}, // l
-	{0x7C, 0x04, 0x18, 0x04, 0x78}, // m
-	{0x7C, 0x08, 0x04, 0x04, 0x78}, // n
-	{0x38, 0x44, 0x44, 0x44, 0x38}, // o
-	{0xFC, 0x24, 0x24, 0x24, 0x18}, // p
-	{0x18, 0x24, 0x24, 0x18, 0xFC}, // q
-	{0x7C, 0x08, 0x04, 0x04, 0x08}, // r
-	{0x48, 0x54, 0x54, 0x54, 0x20}, // s
-	{0x04, 0x3F, 0x44, 0x40, 0x20}, // t
-	{0x3C, 0x40, 0x40, 0x20, 0x7C}, // u
-	{0x1C, 0x20, 0x40, 0x20, 0x1C}, // v
-	{0x3C, 0x40, 0x30, 0x40, 0x3C}, // w
-	{0x44, 0x28, 0x10, 0x28, 0x44}, // x
-	{0x1C, 0xA0, 0xA0, 0xA0, 0x7C}, // y
-	{0x44, 0x64, 0x54, 0x4C, 0x44}, // z
-	{0x00, 0x08, 0x36, 0x41, 0x00}, // {
-	{0x00, 0x00, 0x7F, 0x00, 0x00}, // |
-	{0x00, 0x41, 0x36, 0x08, 0x00}, // }
-	{0x08, 0x04, 0x08, 0x10, 0x08}, // ~
+type penPoint struct{ x, y float64 }
+
+// letter is a character ready to draw: its width and its strokes as points.
+type letter struct {
+	width   float64
+	strokes [][]penPoint
 }
 
-// extraGlyphs are the few characters past ASCII a chart's labels use.
-var extraGlyphs = map[rune][glyphWidth]byte{
-	'…': {0x40, 0x00, 0x40, 0x00, 0x40},
-	'–': {0x08, 0x08, 0x08, 0x08, 0x08},
-	'—': {0x08, 0x08, 0x08, 0x08, 0x08},
-	'·': {0x00, 0x00, 0x08, 0x00, 0x00},
-	'’': {0x00, 0x00, 0x07, 0x00, 0x00},
-	'‘': {0x00, 0x00, 0x07, 0x00, 0x00},
-	'“': {0x00, 0x07, 0x00, 0x07, 0x00},
-	'”': {0x00, 0x07, 0x00, 0x07, 0x00},
-	'×': {0x22, 0x14, 0x08, 0x14, 0x22},
+// letterShapes holds the characters a chart's labels use. One it does not
+// have is drawn as "?".
+var letterShapes = map[rune]string{
+	' ': "1.4", '!': "0 0,0 0,6.6|0,9.8 0,9.9", '"': "2.2 0,0 0,2.8|2.2,0 2.2,2.8",
+	'#':  "6.2 2,0.4 1,10|5.2,0.4 4.2,10|0.4,3.4 6.2,3.4|0,7 5.8,7",
+	'$':  "5.8 @2.9,2.9,2.6,2.1,-30,-270 @2.9,7.1,2.8,2.1,-90,150|2.9,-0.9 2.9,10.9",
+	'%':  "8.6 @1.9,2.4,1.9,2.4,0,360|@6.7,7.6,1.9,2.4,0,360|7,0 1.6,10",
+	'&':  "7 7,10 1.7,3.1 @3,1.9,1.7,1.9,140,385 1.3,6 @2.7,7.6,2.6,2.4,-140,-330 6.6,5.8",
+	'\'': "0 0,0 0,2.8", '(': "2.2 @5,5,5,7.4,235,125", ')': "2.2 @-2.8,5,5,7.4,-55,55",
+	'*': "4 2,0.2 2,4.2|0.3,1.2 3.7,3.2|3.7,1.2 0.3,3.2", '+': "6 3,2.6 3,8.6|0,5.6 6,5.6",
+	',': "0.6 0.6,9.6 0,11.8", '-': "3.4 0,6 3.4,6", '.': "0 0,9.8 0,9.9", '/': "4 0,11 4,-0.6",
+	'0': "5.8 @2.9,5,2.9,5,0,360", '1': "5.8 0.9,2 3.3,0 3.3,10",
+	'2': "5.8 @2.9,2.9,2.7,2.9,-165,25 0.1,10 5.8,10",
+	'3': "5.8 @2.8,2.4,2.5,2.4,-150,90|@2.8,7.4,3,2.6,-90,150",
+	'4': "5.8 4.3,10 4.3,0 0,7.1 5.8,7.1", '5': "5.8 5.2,0 1,0 0.7,4.3 @2.7,6.7,3.1,3.3,-130,150",
+	'6': "5.8 @2.9,6.8,2.9,3.2,0,360|0,6.8 @5,6.8,5,6.8,180,262", '7': "5.8 0,0 5.8,0 1.8,10",
+	'8': "5.8 @2.9,2.4,2.4,2.4,0,360|@2.9,7.4,2.9,2.6,0,360",
+	'9': "5.8 @2.9,3.2,2.9,3.2,0,360|5.8,3.2 @0.8,3.2,5,6.8,0,82",
+	':': "0 0,4.2 0,4.3|0,9.8 0,9.9", ';': "0.6 0.6,4.2 0.6,4.3|0.6,9.6 0,11.8",
+	'<': "5 5,2.4 0,5.6 5,8.8", '=': "5.6 0,4.2 5.6,4.2|0,7.2 5.6,7.2", '>': "5 0,2.4 5,5.6 0,8.8",
+	'?': "5 @2.5,2.5,2.4,2.5,-170,60 2.5,6 2.5,6.9|2.5,9.8 2.5,9.9",
+	'@': "9.6 @4.8,5.6,2.1,2.4,0,360|6.9,3.2 6.9,6.8 @8.2,6.8,1.3,1.2,180,0 @4.8,5.6,4.7,5.2,10,-300",
+	'A': "7 0,10 3.5,0 7,10|1.2,6.6 5.8,6.6",
+	'B': "6 3.2,4.8 0,4.8|0,0 3.2,0 @3.2,2.4,2.4,2.4,-90,90 @3.4,7.4,2.6,2.6,-90,90 0,10 0,0",
+	'C': "7 @4,5,4,5,-48,-312", 'D': "7 0,0 2.6,0 @2.6,5,4.4,5,-90,90 0,10 0,0",
+	'E': "5.4 5.4,0 0,0 0,10 5.4,10|0,4.8 4.8,4.8", 'F': "5.2 5.2,0 0,0 0,10|0,4.9 4.6,4.9",
+	'G': "8 @4,5,4,5,-48,-360 4.6,5", 'H': "7 0,0 0,10|7,0 7,10|0,4.8 7,4.8", 'I': "0 0,0 0,10",
+	'J': "4.4 4.4,0 4.4,7.6 @2.2,7.6,2.2,2.4,0,160", 'K': "6 0,0 0,10|5.8,0 0,6|2.2,4 6,10",
+	'L': "5 0,0 0,10 5,10", 'M': "8.4 0,10 0,0 4.2,7 8.4,0 8.4,10", 'N': "7 0,10 0,0 7,10 7,0",
+	'O': "8 @4,5,4,5,0,360", 'P': "6 0,10 0,0 3.2,0 @3.2,2.8,2.8,2.8,-90,90 0,5.6",
+	'Q': "8 @4,5,4,5,0,360|5,7.4 8,10.8", 'R': "6.2 0,10 0,0 3.2,0 @3.2,2.8,2.8,2.8,-90,90 0,5.6|3.2,5.6 6.2,10",
+	'S': "6 @3,2.5,2.8,2.5,-30,-270 @3,7.5,3,2.5,-90,150", 'T': "7 0,0 7,0|3.5,0 3.5,10",
+	'U': "7 0,0 0,6.5 @3.5,6.5,3.5,3.5,180,0 7,0", 'V': "7.2 0,0 3.6,10 7.2,0",
+	'W': "10.4 0,0 2.6,10 5.2,1 7.8,10 10.4,0", 'X': "6.6 0,0 6.6,10|6.6,0 0,10",
+	'Y': "6.8 0,0 3.4,5 6.8,0|3.4,5 3.4,10", 'Z': "6.4 0,0 6.4,0 0,10 6.4,10",
+	'[': "2.2 2.2,-1.4 0,-1.4 0,12 2.2,12", '\\': "4 0,-0.6 4,11", ']': "2.2 0,-1.4 2.2,-1.4 2.2,12 0,12",
+	'^': "5 0,4 2.5,0 5,4", '_': "6 0,11.6 6,11.6", '`': "1.6 0,0 1.6,1.8",
+	'a': "5.2 5.2,3 5.2,10|@2.6,6.5,2.6,3.5,0,360", 'b': "5.2 0,0 0,10|@2.6,6.5,2.6,3.5,0,360",
+	'c': "4.7 @2.7,6.5,2.7,3.5,-45,-315", 'd': "5.2 5.2,0 5.2,10|@2.6,6.5,2.6,3.5,0,360",
+	'e': "5.4 0,6.5 5.4,6.5 @2.7,6.5,2.7,3.5,0,-315", 'f': "3.2 @3.1,2,1.8,2,-75,-180 1.3,10|0,3.2 3.1,3.2",
+	'g': "5.2 5.2,3 5.2,10.6 @2.7,10.6,2.5,2.6,0,145|@2.6,6.5,2.6,3.5,0,360",
+	'h': "5 0,0 0,10|0,5.6 @2.5,5.6,2.5,2.6,180,360 5,10", 'i': "0 0,3 0,10|0,0.3 0,0.4",
+	'j': "1.6 1.6,3 1.6,11 @0,11,1.6,2,0,90|1.6,0.3 1.6,0.4", 'k': "4.7 0,0 0,10|4.4,3 0,7.2|1.7,5.7 4.7,10",
+	'l': "0 0,0 0,10", 'm': "8.4 0,3 0,10|0,5.2 @2.1,5.2,2.1,2.2,180,360 4.2,10|4.2,5.2 @6.3,5.2,2.1,2.2,180,360 8.4,10",
+	'n': "5 0,3 0,10|0,5.6 @2.5,5.6,2.5,2.6,180,360 5,10", 'o': "5.6 @2.8,6.5,2.8,3.5,0,360",
+	'p': "5.2 0,3 0,13|@2.6,6.5,2.6,3.5,0,360", 'q': "5.2 5.2,3 5.2,13|@2.6,6.5,2.6,3.5,0,360",
+	'r': "3 0,3 0,10|0,5.8 @2.6,5.8,2.6,2.8,180,285", 's': "4.4 @2.2,4.8,2,1.8,-25,-270 @2.2,8.3,2.2,1.7,-90,155",
+	't': "3.2 1.4,0.8 1.4,8.2 @3,8.2,1.6,1.8,180,80|0,3.2 3.2,3.2", 'u': "5 0,3 0,7.4 @2.5,7.4,2.5,2.6,180,0|5,3 5,10",
+	'v': "5.2 0,3 2.6,10 5.2,3", 'w': "7.6 0,3 1.9,10 3.8,3.6 5.7,10 7.6,3", 'x': "4.8 0,3 4.8,10|4.8,3 0,10",
+	'y': "5.2 0,3 2.7,9.8|5.2,3 2,11.4 0.5,13", 'z': "4.6 0,3 4.6,3 0,10 4.6,10",
+	'{': "2.8 2.8,-1.4 1.4,-0.4 1.4,4.2 0,5.3 1.4,6.4 1.4,11 2.8,12", '|': "0 0,-1.4 0,12",
+	'}': "2.8 0,-1.4 1.4,-0.4 1.4,4.2 2.8,5.3 1.4,6.4 1.4,11 0,12", '~': "5.6 @1.4,6,1.4,1.2,180,360 @4.2,6,1.4,1.2,180,0",
+	'…': "6 0,9.8 0,9.9|3,9.8 3,9.9|6,9.8 6,9.9", '–': "5.6 0,6 5.6,6", '—': "8.4 0,6 8.4,6", '−': "5.6 0,5.6 5.6,5.6",
+	'·': "0 0,5.6 0,5.7", '•': "0.6 0,5.6 0.6,5.6", '’': "0.6 0.6,0 0,2.4", '‘': "0.6 0,0 0.6,2.4",
+	'“': "2.6 0,0 0.6,2.4|2,0 2.6,2.4", '”': "2.6 0.6,0 0,2.4|2.6,0 2,2.4", '×': "4.6 0,3.3 4.6,7.9|4.6,3.3 0,7.9",
+	'€': "7 @4.4,5,3.4,5,-48,-312|0,4 5,4|0,6.2 4.6,6.2", '£': "5.6 0.2,10 5.6,10|0,5.4 4,5.4|1.6,10 1.6,2.6 @3.6,2.6,2,2.6,180,335",
+	'°': "3 @1.5,1.5,1.5,1.5,0,360", 'ß': "5.4 0,10 0,2.6 @2.4,2.6,2.4,2.6,180,450 @2.6,7.5,2.8,2.5,-90,110",
+	'ø': "5.6 @2.8,6.5,2.8,3.5,0,360|0.2,10.6 5.4,2.4", 'Ø': "8 @4,5,4,5,0,360|0.6,10.8 7.4,-0.8",
+	'æ': "9 @2.3,6.5,2.3,3.5,0,360|4.6,3 4.6,10|4.6,6.5 9,6.5 @6.8,6.5,2.2,3.5,0,-315", 'ı': "0 0,3 0,10",
 }
 
-// glyphOf is a character's dots, "?" for one the font does not have.
-func glyphOf(r rune) [glyphWidth]byte {
-	if r >= 0x20 && r <= 0x7E {
-		return glyphs[r-0x20]
+// letterAccents are the marks over (or under) a letter, about its middle at
+// 0, above a small letter; over a capital they sit three units higher.
+var letterAccents = map[rune]string{
+	'\u0300': "0 -1.2,0 0.8,1.4", '\u0301': "0 1.2,0 -0.8,1.4", '\u0302': "0 -1.7,1.5 0,0 1.7,1.5",
+	'\u0303': "0 @-1,1,1,0.8,180,360 @1,1,1,0.8,180,0", '\u0308': "0 -1.4,0.6 -1.4,0.7|1.4,0.6 1.4,0.7",
+	'\u030A': "0 @0,0.4,1.1,1.1,0,360", '\u030C': "0 -1.7,0 0,1.5 1.7,0", '\u0327': "0 0.2,10.2 @0.1,11.8,1.2,1.1,-80,140",
+}
+
+// accentedLetters spells each accented letter as its letter and its mark.
+var accentedLetters = func() map[rune][2]rune {
+	out := map[rune][2]rune{}
+	for mark, pairs := range map[rune]string{
+		'\u0300': "àaèeìıòoùuÀAÈEÌIÒOÙU", '\u0301': "áaéeíıóoúuýyćcńnśsźzÁAÉEÍIÓOÚUÝYĆCŃNŚSŹZ", '\u0302': "âaêeîıôoûuÂAÊEÎIÔOÛU",
+		'\u0303': "ãañnõoÃAÑNÕO", '\u0308': "äaëeïıöoüuÿyÄAËEÏIÖOÜU", '\u030A': "åaůuÅAŮU", '\u030C': "čcěeňnřršsžzČCĎDĚEŇNŘRŠSŽZ", '\u0327': "çcşsÇCŞS",
+	} {
+		letters := []rune(pairs)
+		for at := 0; at+1 < len(letters); at += 2 {
+			out[letters[at]] = [2]rune{letters[at+1], mark}
+		}
 	}
-	if glyph, ok := extraGlyphs[r]; ok {
-		return glyph
+	return out
+}()
+
+// letters are the shapes read into strokes, once.
+var letters = sync.OnceValue(func() map[rune]letter {
+	out := make(map[rune]letter, len(letterShapes)+len(accentedLetters))
+	for character, shape := range letterShapes {
+		out[character] = readLetter(shape)
 	}
-	return glyphs['?'-0x20]
+	for character, parts := range accentedLetters {
+		base, mark := out[parts[0]], readLetter(letterAccents[parts[1]])
+		lift := 0.0
+		if parts[0] >= 'A' && parts[0] <= 'Z' && parts[1] != '\u0327' {
+			lift = -3
+		}
+		accented := letter{width: base.width, strokes: append([][]penPoint{}, base.strokes...)}
+		for _, stroke := range mark.strokes {
+			moved := make([]penPoint, len(stroke))
+			for at, point := range stroke {
+				moved[at] = penPoint{point.x + base.width/2, point.y + lift}
+			}
+			accented.strokes = append(accented.strokes, moved)
+		}
+		out[character] = accented
+	}
+	return out
+})
+
+// readLetter reads a shape's text; the shapes are constants, and a test reads
+// every one, so a slip in one is found there.
+func readLetter(shape string) letter {
+	width, strokes, _ := strings.Cut(shape, " ")
+	numbers := func(text string) []float64 {
+		parts := strings.Split(text, ",")
+		out := make([]float64, len(parts))
+		for at, part := range parts {
+			out[at], _ = strconv.ParseFloat(part, 64)
+		}
+		return out
+	}
+	out := letter{width: numbers(width)[0]}
+	if strokes == "" {
+		return out
+	}
+	for _, text := range strings.Split(strokes, "|") {
+		var stroke []penPoint
+		for _, part := range strings.Fields(text) {
+			if arc, ok := strings.CutPrefix(part, "@"); ok {
+				values := numbers(arc)
+				steps := max(4, int(math.Ceil(math.Abs(values[5]-values[4])/10)))
+				for step := 0; step <= steps; step++ {
+					angle := (values[4] + (values[5]-values[4])*float64(step)/float64(steps)) * math.Pi / 180
+					stroke = append(stroke, penPoint{values[0] + values[2]*math.Cos(angle), values[1] + values[3]*math.Sin(angle)})
+				}
+				continue
+			}
+			values := numbers(part)
+			stroke = append(stroke, penPoint{values[0], values[1]})
+		}
+		out.strokes = append(out.strokes, stroke)
+	}
+	return out
 }
 
-// textWidth is how many pixels wide text is drawn at `scale`.
-func textWidth(text string, scale int) int {
-	count := utf8.RuneCountInString(text)
-	if count == 0 {
-		return 0
+// letterOf is a character's shape, "?" for one the font does not have.
+func letterOf(character rune) letter {
+	if character == '\u00A0' || character == '\u202F' || character == '\u2009' {
+		character = ' '
 	}
-	return (count*glyphAdvance - 1) * scale
+	if found, ok := letters()[character]; ok {
+		return found
+	}
+	return letters()['?']
 }
 
-// fitText is text cut with "…" to at most `width` pixels at `scale`.
-func fitText(text string, width, scale int) string {
-	if textWidth(text, scale) <= width {
+// textWidth is how wide text is, drawn with capitals `size` tall.
+func textWidth(text string, size float64) float64 {
+	width := 0.0
+	for _, character := range text {
+		width += letterOf(character).width + letterGap
+	}
+	return max(0, width-letterGap) * size / letterHeight
+}
+
+// fitText is text cut with "…" to at most `width`.
+func fitText(text string, width, size float64) string {
+	if textWidth(text, size) <= width {
 		return text
 	}
 	runes := []rune(text)
-	for len(runes) > 0 && textWidth(string(runes)+"…", scale) > width {
+	for len(runes) > 0 && textWidth(strings.TrimRight(string(runes), " ")+"…", size) > width {
 		runes = runes[:len(runes)-1]
 	}
 	if len(runes) == 0 {
 		return ""
 	}
-	return string(runes) + "…"
+	return strings.TrimRight(string(runes), " ") + "…"
 }
 
-// drawText draws text with its top left at x, y, each dot `scale` pixels
-// square.
-func drawText(canvas draw.Image, x, y int, text string, scale int, ink color.Color) {
-	source := image.NewUniform(ink)
-	for _, r := range text {
-		glyph := glyphOf(r)
-		for column, bits := range glyph {
-			for row := 0; row < glyphHeight; row++ {
-				if bits&(1<<row) != 0 {
-					dot := image.Rect(x+column*scale, y+row*scale, x+(column+1)*scale, y+(row+1)*scale)
-					draw.Draw(canvas, dot, source, image.Point{}, draw.Src)
-				}
-			}
+// wrapText breaks text at its spaces into at most `lines` lines of `width`
+// or less; ok is false when it does not fit whole.
+func wrapText(text string, width, size float64, lines int) ([]string, bool) {
+	var out []string
+	line := ""
+	for _, word := range strings.Fields(text) {
+		joined := strings.TrimSpace(line + " " + word)
+		if line != "" && textWidth(joined, size) > width {
+			out = append(out, line)
+			joined = word
 		}
-		x += glyphAdvance * scale
+		line = joined
 	}
+	out = append(out, line)
+	for _, each := range out {
+		if textWidth(each, size) > width {
+			return nil, false
+		}
+	}
+	return out, len(out) <= lines
+}
+
+// textStyle is how text is drawn: the height of its capitals, its colour,
+// bold or not, turned by an angle in degrees about its start, and with the
+// background cleared around it (halo) so it reads over lines.
+type textStyle struct {
+	size   float64
+	ink    color.RGBA
+	bold   bool
+	halo   bool
+	turned float64
+}
+
+// text draws text from x, its capitals' tops at y.
+func (canvas *chartCanvas) text(x, y float64, text string, style textStyle) {
+	unit := style.size / letterHeight
+	pen := letterPen
+	if style.bold {
+		pen = letterBoldPen
+	}
+	sin, cos := math.Sincos(style.turned * math.Pi / 180)
+	var strokes [][]penPoint
+	at := 0.0
+	for _, character := range text {
+		shape := letterOf(character)
+		for _, stroke := range shape.strokes {
+			placed := make([]penPoint, len(stroke))
+			for index, point := range stroke {
+				right, down := (at+point.x)*unit, point.y*unit
+				placed[index] = penPoint{x + right*cos - down*sin, y + right*sin + down*cos}
+			}
+			strokes = append(strokes, placed)
+		}
+		at += shape.width + letterGap
+	}
+	if style.halo {
+		canvas.stroke(strokes, pen*unit+3, chartBackground)
+	}
+	canvas.stroke(strokes, pen*unit, style.ink)
 }
