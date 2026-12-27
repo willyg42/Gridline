@@ -204,13 +204,18 @@ export function clearSelectionFormatting() {
 
 // textInView is the part of a number its column has room for: the digits past
 // the "…" of a long ratio are not on screen, so taking those away first would
-// look as if nothing had happened.
+// look as if nothing had happened. The text itself is measured: the selected
+// cell's fill handle reaches past its edge, which is not a number cut short.
 export function textInView(text, cell) {
-	if (!cell || !(cell.scrollWidth > cell.clientWidth)) return text;
+	if (!cell) return text;
 	const { paddingLeft = "0", paddingRight = "0" } = getComputedStyle(cell);
 	const left = Number.parseFloat(paddingLeft) || 0;
 	const room = cell.clientWidth - left - (Number.parseFloat(paddingRight) || 0);
-	const fits = Math.floor(text.length * room / (cell.scrollWidth - left)) - 1;
+	const contents = document.createRange();
+	contents.selectNodeContents(cell);
+	const { width } = contents.getBoundingClientRect();
+	if (width <= room + 1) return text;
+	const fits = Math.floor(text.length * room / width) - 1;
 	return fits > text.indexOf(".") ? text.slice(0, fits) : text;
 }
 

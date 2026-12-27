@@ -273,11 +273,18 @@ test("on Automatic each step adds or takes one place from what the cell shows", 
 
 test("digits cut off by a narrow column do not count as shown", (t) => {
 	const before = globalThis.getComputedStyle;
-	t.after(() => { globalThis.getComputedStyle = before; });
+	const { createRange } = document;
+	t.after(() => {
+		globalThis.getComputedStyle = before;
+		document.createRange = createRange;
+	});
 	globalThis.getComputedStyle = () => ({ paddingLeft: "8px", paddingRight: "8px" });
-	const cell = (clientWidth, scrollWidth) => ({ clientWidth, scrollWidth });
-	assert.equal(toolbar.textInView("0.73730407523511", cell(200, 200)), "0.73730407523511", "it fits");
-	assert.equal(toolbar.textInView("0.73730407523511", cell(116, 136)), "0.737304075", "less what is past the edge and the dots");
-	assert.equal(toolbar.textInView("123456789.25", cell(40, 110)), "123456789.25", "the point itself is out of sight");
+	let measured = null;
+	document.createRange = () => ({ selectNodeContents: (cell) => { measured = cell; }, getBoundingClientRect: () => ({ width: measured.textWidth }) });
+	const cell = (clientWidth, textWidth) => ({ clientWidth, textWidth, scrollWidth: Math.max(clientWidth, textWidth + 8) });
+	assert.equal(toolbar.textInView("$0.63", { ...cell(156, 40), scrollWidth: 157 }), "$0.63", "the fill handle past the edge cuts nothing");
+	assert.equal(toolbar.textInView("0.73730407523511", cell(200, 128)), "0.73730407523511", "it fits");
+	assert.equal(toolbar.textInView("0.73730407523511", cell(116, 128)), "0.737304075", "less what is past the edge and the dots");
+	assert.equal(toolbar.textInView("123456789.25", cell(40, 102)), "123456789.25", "the point itself is out of sight");
 	assert.equal(toolbar.textInView("0.5", null), "0.5");
 });
