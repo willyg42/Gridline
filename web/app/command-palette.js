@@ -24,6 +24,8 @@ import { openColumnFilter, sortColumn } from "./filters-panel.js";
 import { pivotShown, togglePivotGroup } from "./pivot-selection.js";
 import { openCalculatedColumnDialog } from "./calculated-columns.js";
 import { state } from "./state.js";
+import { copySheetAsShown } from "./context-menu.js";
+import { copyPivotCells } from "./pivot-context-menu.js";
 import { setZoom, zoomIn, zoomOut } from "./zoom.js";
 import { openFillByExample } from "./fill-by-example.js";
 import { clearColumnGroups, collapseActiveGroup, expandActiveGroup, groupSelectedColumns, ungroupSelectedColumns } from "./columns-panel.js";
@@ -47,6 +49,12 @@ const runners = {
 	nextSheet: () => actions.openAdjacentSheet(1),
 	previousSheet: () => actions.openAdjacentSheet(-1),
 	previousRegion: () => setTimeout(() => moveToRegion(true)),
+	// Once the grid has the keyboard back, as the copy reads its selection.
+	copyAsShown: () => setTimeout(() => {
+		if (state.pivotResult) copyPivotCells("copy-shown");
+		else if (state.page && state.selection) copySheetAsShown();
+		else showToast("Select the cells to copy first");
+	}),
 	cellNote: () => openNoteEditor(),
 	// As the + Add calculated column heading does, on a table's rows.
 	addCalculatedColumn: () => {

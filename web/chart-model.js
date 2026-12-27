@@ -20,6 +20,13 @@
 	// Charts with a category axis along the bottom and a value axis up the
 	// left, each of which may carry a title.
 	const axisTitleTypes = new Set(["bar", "stacked_bar", "line", "waterfall"]);
+	// Charts a straight trendline is drawn over, one for each series.
+	const trendTypes = new Set(["bar", "line"]);
+	// The palettes beside the standard one, and the colours one series can take
+	// by name (styles.css holds their values for each theme).
+	const chartPaletteNames = ["cool", "warm", "blues"];
+	const chartSeriesColors = ["blue", "orange", "teal", "amber", "pink", "green", "violet", "red", "grey"];
+	const maximumSeriesColors = 8;
 	const maximumAxisTitle = 60;
 	const axisTitle = (value) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, maximumAxisTitle) : "");
 	const finiteOrNull = (value) => (value !== null && value !== "" && value !== undefined && Number.isFinite(Number(value)) ? Number(value) : null);
@@ -72,10 +79,31 @@
 			// Titles under the categories and beside the values.
 			...(axisTitleTypes.has(source.type) && axisTitle(source.xTitle) ? { xTitle: axisTitle(source.xTitle) } : {}),
 			...(axisTitleTypes.has(source.type) && axisTitle(source.yTitle) ? { yTitle: axisTitle(source.yTitle) } : {}),
+			// The right-hand axis's own title and bounds, while there is one.
+			...(alsoMeasures.length && source.secondaryAxis === true && secondaryAxisTypes.has(source.type) ? rightAxis(source) : {}),
+			...(trendTypes.has(source.type) && source.trendline === true ? { trendline: true } : {}),
+			...seriesColours(source),
 			// The pivot's columns along the axis and its rows as the series.
 			...(switchTypes.has(source.type) && source.switched === true ? { switched: true } : {}),
 			// A waterfall whose first row is a starting balance, not a change.
 			...(source.type === "waterfall" && source.waterfallStart === true ? { waterfallStart: true } : {}),
+		};
+	}
+
+	// seriesColours are the palette and the colours chosen for single series, by
+	// their place, as far as the last one chosen.
+	function seriesColours(source) {
+		const own = (Array.isArray(source.seriesColors) ? source.seriesColors : []).slice(0, maximumSeriesColors).map((name) => (chartSeriesColors.includes(name) ? name : ""));
+		while (own.length && !own.at(-1)) own.pop();
+		return { ...(chartPaletteNames.includes(source.palette) ? { palette: source.palette } : {}), ...(own.length ? { seriesColors: own } : {}) };
+	}
+
+	function rightAxis(source) {
+		const bounds = axisBounds({ type: source.type, axisMin: source.rightMin, axisMax: source.rightMax });
+		return {
+			...(axisTitle(source.rightTitle) ? { rightTitle: axisTitle(source.rightTitle) } : {}),
+			...(bounds.axisMin !== undefined ? { rightMin: bounds.axisMin } : {}),
+			...(bounds.axisMax !== undefined ? { rightMax: bounds.axisMax } : {}),
 		};
 	}
 
@@ -126,7 +154,7 @@
 		else delete resolved.alsoMeasures;
 		if (!also.length) {
 			delete resolved.alsoAs;
-			delete resolved.secondaryAxis;
+			for (const key of ["secondaryAxis", "rightTitle", "rightMin", "rightMax"]) delete resolved[key];
 		}
 		return resolved;
 	}
@@ -327,7 +355,21 @@
 			: [];
 		// A period the data covers only in part (this month so far) is marked,
 		// with an asterisk on its name, so its short bar is not read as a drop.
-		if (limits.partialOf) {
+		// With months of the year beside their years each point is a month of its
+		// own: only the partial ones are marked, not the whole of a partial year.
+		const pointNotes = limits.partialPoint ? series.map((item) => categories.map((category) => limits.partialPoint([...(category.path || []), ...(item.path || [])]))) : [];
+		const byPoint = pointNotes.some((notes) => notes.some((note) => note !== null));
+		if (byPoint) {
+			for (const [index, item] of series.entries()) {
+				const notes = pointNotes[index].map((note, at) => (item.values[at] === null ? "" : note || ""));
+				if (notes.some(Boolean)) item.partialPoints = notes;
+			}
+			for (const items of [categories, series]) {
+				// The asterisk goes on the month's name, wherever months are drawn.
+				if (!items.some((item) => (item.path || []).some((step) => /@monthofyear$/.test(step.dimension || "")))) continue;
+				for (const [at, item] of items.entries()) if (items === categories ? series.some((line) => line.partialPoints?.[at]) : item.partialPoints) item.label = `${item.label}*`;
+			}
+		} else if (limits.partialOf) {
 			for (const item of [...categories, ...series]) {
 				const note = limits.partialOf(item.path || []);
 				if (note) Object.assign(item, { label: `${item.label}*`, partial: note });
@@ -352,5 +394,5 @@
 		};
 	}
 
-	return { buildChartData, maximumAlsoMeasures, measureIdentity, measureKeysFor, normalizeChartConfig, normalizeChartObject, resolveMeasures };
+	return { buildChartData, chartPaletteNames, chartSeriesColors, maximumAlsoMeasures, measureIdentity, measureKeysFor, normalizeChartConfig, normalizeChartObject, resolveMeasures };
 });

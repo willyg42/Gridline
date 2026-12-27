@@ -129,6 +129,7 @@ export const state = {
 	// This session's runs per connected table (definitions only; not saved).
 	runHistory: new Map(),
 	pivotDraggedField: "",
+	pivotDraggedFromList: false,
 	editingFilterIndex: -1,
 	distinctValueController: null,
 	distinctValueWanted: null,

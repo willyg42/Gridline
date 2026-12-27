@@ -745,20 +745,37 @@ func PivotAggregateRequests(spec PivotSpec) []AggregateSpec {
 		{Source: base.Source, Search: base.Search, SearchColumns: base.SearchColumns, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: append(append([]string(nil), spec.Rows...), spec.Columns...), Measures: base.Measures, Limit: spec.Limit},
 		{Source: base.Source, Search: base.Search, SearchColumns: base.SearchColumns, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: spec.Rows, Measures: base.Measures, Limit: PivotCap(spec.Limit)},
 		{Source: base.Source, Search: base.Search, SearchColumns: base.SearchColumns, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: spec.Columns, Measures: base.Measures, Limit: PivotCap(spec.Limit)},
-		{Source: base.Source, Search: base.Search, SearchColumns: base.SearchColumns, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: nil, Measures: base.Measures, Limit: 1, Spans: PivotSpans(spec)},
+		{Source: base.Source, Search: base.Search, SearchColumns: base.SearchColumns, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: nil, Measures: base.Measures, Limit: 1, Spans: PivotDateSpans(spec)},
 	}
 }
 
 // PivotSpans are the date columns a pivot groups by week, month, quarter or
-// year: the grand total reports their first and last dates, so the browser
-// can mark a first or last period the data covers only in part.
+// year, whose first or last period the data may cover only in part.
 func PivotSpans(spec PivotSpec) []string {
+	return pivotSpans(spec, func(bucket string) bool {
+		// Only calendar periods longer than a day can be partial (fiscal ones come back as labels).
+		_, period := DateBuckets[bucket]
+		return period && bucket != "day"
+	})
+}
+
+// PivotDateSpans are the date columns whose first and last dates the grand
+// total reports, so the browser can mark a period the data covers only in
+// part, and say when a pivot by day of week or month of year compares unequal
+// amounts of time.
+func PivotDateSpans(spec PivotSpec) []string {
+	return pivotSpans(spec, func(bucket string) bool {
+		_, period := DateBuckets[bucket]
+		return IsCalendarBucket(bucket) || (period && bucket != "day")
+	})
+}
+
+func pivotSpans(spec PivotSpec, wanted func(bucket string) bool) []string {
 	var spans []string
 	seen := map[string]bool{}
 	for _, key := range append(append([]string(nil), spec.Rows...), spec.Columns...) {
 		column, bucket := SplitDimension(key)
-		// Only calendar periods longer than a day can be partial (fiscal ones come back as labels).
-		if _, calendar := DateBuckets[bucket]; !calendar || bucket == "day" || seen[strings.ToLower(column)] || len(spans) == MaximumAggregateSpans {
+		if !wanted(bucket) || seen[strings.ToLower(column)] || len(spans) == MaximumAggregateSpans {
 			continue
 		}
 		seen[strings.ToLower(column)] = true

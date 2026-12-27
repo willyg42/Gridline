@@ -113,6 +113,9 @@ export function exportChart(chart, positions) {
 		...(chart.type === "line" && chart.area ? { area: true } : {}),
 		...(typeof chart.xTitle === "string" && chart.xTitle.trim() ? { xTitle: chart.xTitle.trim() } : {}),
 		...(typeof chart.yTitle === "string" && chart.yTitle.trim() ? { yTitle: chart.yTitle.trim() } : {}),
+		// The bounds of its axes, its colours and trendline, and, with an axis at
+		// the right, that one's title and bounds.
+		...Object.fromEntries(["axisMin", "axisMax", "palette", "seriesColors", "trendline", ...(chart.secondaryAxis && lines.length ? ["rightTitle", "rightMin", "rightMax"] : [])].filter((key) => chart[key] !== undefined).map((key) => [key, chart[key]])),
 		value,
 		...(title ? { title } : {}),
 		...(lines.length ? { lines } : {}),

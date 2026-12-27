@@ -53,3 +53,16 @@ test("the partial period's change is from the same days, other periods' from the
 	const cut = buildTimeSeries(buildPivotMatrix({ ...result(own), sameDays: { ...sameDays, result: { leaf: { rows: [], truncated: true } } } }, pivot));
 	assert.match(cut.compute("priorYear", matrix.rows.find((node) => node.label === "West").children.at(-1), matrix.columns[0], key, true).reason, /cell limit/);
 });
+
+// marketing (round 28): October read +577.3% against last October's four days.
+test("a pivot that does not reach the same days shows no comparison for the period, with the reason", () => {
+	const row = (month, value) => ({ region: "East", "day@month": month, [key]: value });
+	const rows = [row("2025-10-01", 13), row("2026-09-01", 99), row("2026-10-01", 88)];
+	const at = { ...pivot, rows: ["region", "day@month"] };
+	const matrix = buildPivotMatrix({ leaf: { rows }, rowTotals: { rows }, sameDays: { field: "day@month", period: "2026-10-01", text: "dates start Oct 28", result: null } }, at);
+	const october = matrix.rows[0].children.find((node) => node.path.at(-1).value === "2026-10-01");
+	const compute = (asks) => buildTimeSeries(matrix).compute(measure.showAs, october, matrix.columns[0], key, asks);
+	assert.deepEqual(compute(true), { reason: "dates start Oct 28" });
+	assert.equal(compute(false).base, 13, "a value that does not ask is compared as before");
+	assert.equal(matrix.shownValue(measure, october.key, matrix.columns[0].key), null, "a chart leaves the point out");
+});

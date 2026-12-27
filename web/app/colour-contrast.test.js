@@ -71,6 +71,7 @@ const cuePairs = [
 	["--blue", "--surface"], ["--selection-edge", "--surface"], ["--focus-soft", "--surface"], ["--warning", "--surface"],
 	["--positive", "--surface"], ["--negative", "--surface"],
 	...[0, 1, 2, 3, 4, 5].map((index) => [`--ref-${index}`, "--surface"]),
+	...["cool", "warm", "blues"].flatMap((palette) => Array.from({ length: 8 }, (_, index) => [`--${palette}-${index + 1}`, "--surface"])),
 ];
 
 for (const [name, theme] of Object.entries(themes)) {

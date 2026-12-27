@@ -166,11 +166,12 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 		measureColumns[index] = column
 	}
 
-	// A pivot by week or month reports its dates' first and last day, so a
-	// period the data covers only in part can be marked (not for an export).
+	// A pivot by week, month or day of week reports its dates' first and last
+	// day, so a period the data covers only in part can be marked, and uneven
+	// days of the week be said (not for an export).
 	var spans, spanSQL, spanAliases []string
 	if !leafOnly {
-		for index, key := range model.PivotSpans(spec) {
+		for index, key := range model.PivotDateSpans(spec) {
 			column, found := provider.resolveIn(scope, key)
 			if !found || column.ui.Type != "date" {
 				continue

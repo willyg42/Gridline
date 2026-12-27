@@ -21,7 +21,8 @@ import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { numberPivotRows, renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
 import { isPivotNoteKey, noteMeta, noteOverdue, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
 import { fillSparkline, fillSparklineNote } from "./sparkline.js";
-import { drawnPartialText, drawnPartials, partialSteps, latestPeriodOffers, earlierPeriodOffer, nothingToCompareText, tableSpans } from "./partial-periods.js";
+import { calendarCoverageText, coverageAdvice } from "./calendar-coverage.js";
+import { crossesMonths, drawnPartialText, drawnPartials, partialSteps, latestPeriodOffers, earlierPeriodOffer, nothingToCompareText, tableSpans } from "./partial-periods.js";
 
 // sortPivotRows ranks the pivot's rows by one value's totals, cycling largest
 // first, smallest first, and off, and asks Snowflake for the new order.
@@ -586,6 +587,18 @@ export function renderPivotPending(status = state.pivotStatus) {
 
 // The pivot's values as conditional formatting sees them: one column per
 // value, named as its heading, of the type its cells show. Set by each render.
+// coverageNote says in the banner that a pivot by day of week or month of year
+// compares unequal amounts of time, or which of its months are partial.
+function coverageNote(matrix) {
+	const spans = state.pivotResult?.grandTotal?.spans || [];
+	const text = calendarCoverageText({ fields: [...matrix.rowFields, ...matrix.columnFields], measures: state.pivot.measures, filters: state.pivotResult?.conditions, spans });
+	if (text) return ` \u00b7 ${text}${coverageAdvice}`;
+	if (!crossesMonths(matrix.rowFields, matrix.columnFields)) return "";
+	const notes = new Map();
+	for (const cell of elements.body.querySelectorAll("td.pivot-value.pivot-partial")) for (const note of partialSteps(cell.pivotPath, spans)) if (note.period === "month") notes.set(note.range, note);
+	return notes.size ? ` \u00b7 in italics, months covered only in part: ${[...notes.values()].map((note) => `${note.range} (${note.covered} of ${note.days} days)`).join("; ")}` : "";
+}
+
 // markPartial tags a heading whose period the data covers only in part, with
 // how much in its tooltip; the values under it are set in italics (styles.css).
 // The tag's word is drawn by the style sheet, so copying the heading copies
@@ -873,6 +886,10 @@ export function renderPivotGrid() {
 	// Whether a row covers a partial period: its own, or one of the rows under
 	// it (a region over its months). Its comparisons with a target are not marked.
 	const partialWithin = (node) => partialSteps(node.path, spans).length > 0 || (node.children || []).some(partialWithin);
+	// October beside 2025 is a month of its own, partial or whole whatever its
+	// year is, so with months of the year across the years each cell is judged.
+	const crossed = crossesMonths(matrix.rowFields, matrix.columnFields);
+	const cellPartial = (node, column) => (!column ? [] : crossed ? partialSteps([...node.path, ...column.path], spans) : partialColumns.get(column.key) || []);
 	const anyPartialColumn = [...partialColumns.values()].some((steps) => steps.length > 0);
 	// The sort mark sits on the heading the rows are sorted by: a column's
 	// (Dec 2025) when sorted from a value under it, else the total's.
@@ -964,7 +981,7 @@ export function renderPivotGrid() {
 		const partialRow = partialSteps(node.path, spans);
 		const rowPartial = partialWithin(node);
 		if (partialRow.length) {
-			row.classList.add("pivot-partial-row");
+			if (!crossed) row.classList.add("pivot-partial-row");
 			markPartial(labelCells.findLast((cell) => cell.textContent), partialRow);
 		}
 		const total = node.leaf ? matrix.rowTotals.get(node.key) : matrix.parentTotals.get(node.key);
@@ -978,9 +995,10 @@ export function renderPivotGrid() {
 			for (const measure of matrix.measures) {
 				const key = matrix.aggregateKey(measure);
 				const cell = document.createElement("td");
-				cell.className = partialColumns.get(column.key)?.length ? "pivot-value pivot-partial" : "pivot-value";
+				const partial = cellPartial(node, column);
+				cell.className = partial.length ? "pivot-value pivot-partial" : "pivot-value";
 				let timeResult;
-				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { rank: () => matrix.shownValue(measure, node.key, column.key), source, previous, partial: Boolean(partialColumns.get(column.key)?.length) || rowPartial, previousPartial: columnIndex > 0 && Boolean(partialColumns.get(valueColumns[columnIndex - 1]?.key)?.length), previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, column, key, measure.sameDays)) : undefined });
+				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { rank: () => matrix.shownValue(measure, node.key, column.key), source, previous, partial: partial.length > 0 || (rowPartial && !crossed), previousPartial: columnIndex > 0 && cellPartial(node, valueColumns[columnIndex - 1]).length > 0, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, column, key, measure.sameDays)) : undefined });
 				// Past the cell limit a cell was not read: it looks unlike an empty one.
 				if (showValues && node.leaf && !source && matrix.unread?.(node.key, column.key)) markUnread(cell);
 				// Colour rules cover the body, not subtotals or totals, as in other spreadsheets.
@@ -997,7 +1015,11 @@ export function renderPivotGrid() {
 					cell.title = cell.title ? `${cell.title}\nDouble-click, or press Enter, to show underlying rows` : "Double-click, or press Enter, to show underlying rows";
 					cell.addEventListener("dblclick", () => drillThroughPivot([...node.path, ...column.path]));
 				}
-				if (showValues) markDrawnPartial(cell, drawnFrom(measure, timeResult, before, valueColumns[columnIndex - 1]), spans);
+				if (showValues) markDrawnPartial(cell, drawnFrom(measure, timeResult, before, valueColumns[columnIndex - 1]).map((line) => (crossed ? { path: [...line.path, ...(line === before ? column.path : node.path)] } : line)), spans);
+				if (crossed && partial.length && source) {
+					const text = partial.map((note) => note.text).join("\n");
+					cell.title = cell.title ? `${cell.title}\n${text}` : text;
+				}
 				row.append(cell);
 			}
 		}
@@ -1216,6 +1238,7 @@ function finishPivotGrid(fragment, header, bodyRows, matrix, comparison) {
 	const marked = elements.body.querySelectorAll("td.pivot-partial-drawn, td.pivot-partial-change").length;
 	const partialNote = partialComparisonNote(state.pivot, marked);
 	elements.pivotBannerText.textContent += partialNote;
+	elements.pivotBannerText.textContent += coverageNote(matrix);
 	// F and U beside a difference are explained once, where they are shown.
 	elements.pivotBannerText.textContent += markerLegend(elements.body.querySelectorAll("td.variance-favourable, td.variance-unfavourable").length);
 	if (elements.pivotWholeOffer) elements.pivotWholeOffer.hidden = !partialNote;

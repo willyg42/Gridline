@@ -134,6 +134,31 @@
   --series-7: #6a4ce2;
   --series-8: #ec4647;
   --series-other: #767676;
+  /* Further chart palettes, as chart-palettes.js names them. */
+  --cool-1: #2e638b;
+  --cool-2: #8e7ffa;
+  --cool-3: #449f76;
+  --cool-4: #192a5e;
+  --cool-5: #191eba;
+  --cool-6: #094930;
+  --cool-7: #5953e0;
+  --cool-8: #5884af;
+  --warm-1: #b1471f;
+  --warm-2: #8e3c68;
+  --warm-3: #e26f0c;
+  --warm-4: #671659;
+  --warm-5: #db63be;
+  --warm-6: #551709;
+  --warm-7: #c22ba6;
+  --warm-8: #862a17;
+  --blues-1: #4467e4;
+  --blues-2: #223b4a;
+  --blues-3: #7294aa;
+  --blues-4: #03118a;
+  --blues-5: #5e8eef;
+  --blues-6: #445375;
+  --blues-7: #3042b7;
+  --blues-8: #5d7687;
   /* Formula reference colours. */
   --ref-0: #1a6fd6;
   --ref-1: #c5221f;
@@ -276,6 +301,31 @@
   --series-7: #9887ef;
   --series-8: #eb6263;
   --series-other: #8f8f8f;
+  /* Further chart palettes, as chart-palettes.js names them. */
+  --cool-1: #576d8f;
+  --cool-2: #9a99b2;
+  --cool-3: #72ed7b;
+  --cool-4: #aabafa;
+  --cool-5: #5758d0;
+  --cool-6: #3f743e;
+  --cool-7: #d2e1fc;
+  --cool-8: #3690fe;
+  --warm-1: #e3aea5;
+  --warm-2: #b43490;
+  --warm-3: #fca12e;
+  --warm-4: #ac8b9e;
+  --warm-5: #f7d9ed;
+  --warm-6: #d37746;
+  --warm-7: #e79bef;
+  --warm-8: #9d542d;
+  --blues-1: #6b72b6;
+  --blues-2: #c3e6f7;
+  --blues-3: #88aabd;
+  --blues-4: #648dfa;
+  --blues-5: #9ec6fc;
+  --blues-6: #61687b;
+  --blues-7: #595fe0;
+  --blues-8: #6c909d;
   /* Formula reference colours. */
   --ref-0: #8ab4f8;
   --ref-1: #f28b82;
@@ -419,6 +469,31 @@
     --series-7: #9887ef;
     --series-8: #eb6263;
     --series-other: #8f8f8f;
+    /* Further chart palettes, as chart-palettes.js names them. */
+    --cool-1: #576d8f;
+    --cool-2: #9a99b2;
+    --cool-3: #72ed7b;
+    --cool-4: #aabafa;
+    --cool-5: #5758d0;
+    --cool-6: #3f743e;
+    --cool-7: #d2e1fc;
+    --cool-8: #3690fe;
+    --warm-1: #e3aea5;
+    --warm-2: #b43490;
+    --warm-3: #fca12e;
+    --warm-4: #ac8b9e;
+    --warm-5: #f7d9ed;
+    --warm-6: #d37746;
+    --warm-7: #e79bef;
+    --warm-8: #9d542d;
+    --blues-1: #6b72b6;
+    --blues-2: #c3e6f7;
+    --blues-3: #88aabd;
+    --blues-4: #648dfa;
+    --blues-5: #9ec6fc;
+    --blues-6: #61687b;
+    --blues-7: #595fe0;
+    --blues-8: #6c909d;
     /* Formula reference colours. */
     --ref-0: #8ab4f8;
     --ref-1: #f28b82;
@@ -1079,11 +1154,13 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 /* Axis labels at 4.5:1 or more in both themes (WCAG 1.4.3). */
 .chart-axis-label { fill: var(--blue-41); font: 9px "DM Sans", sans-serif; }
 .chart-axis-title { fill: var(--blue-41); font: 600 10px "DM Sans", sans-serif; }
-.chart-data-label { fill: var(--blue-35); font: 8px "JetBrains Mono", monospace; pointer-events: none; }
+/* A label over a bar or slice stands on a rim of the card's colour, so it reads on any series colour. */
+.chart-data-label { fill: var(--ink); font: 8px "JetBrains Mono", monospace; pointer-events: none; paint-order: stroke; stroke: var(--surface); stroke-width: 2.5px; stroke-linejoin: round; }
+.chart-trend-line { fill: none; stroke-width: 1.5; stroke-dasharray: 2 3; }
 .chart-target-line { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 3; }
 .chart-target-label { fill: var(--ink); font: 600 9px "DM Sans", sans-serif; pointer-events: none; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
 .chart-axis-title { fill: var(--blue-41); font: 600 9px "DM Sans", sans-serif; }
-.chart-slice-label { fill: var(--on-accent); font: 700 9px "DM Sans", sans-serif; pointer-events: none; paint-order: stroke; stroke: var(--grey-0-a18); stroke-width: 2px; }
+.chart-slice-label { fill: var(--ink); font: 700 9px "DM Sans", sans-serif; pointer-events: none; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
 .chart-donut-total { fill: var(--ink); font: 700 15px "DM Sans", sans-serif; pointer-events: none; }
 .chart-slice { stroke: var(--surface); stroke-width: 1.5; }
 .chart-mark { cursor: pointer; transition: opacity .12s; }
@@ -1106,7 +1183,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-legend-more { color: var(--text-muted); font-weight: 600; pointer-events: auto; cursor: default; }
 /* max-width is legendLabelWidth in chart-view.js. */
 .chart-legend b { overflow: hidden; max-width: 240px; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.chart-truncation { position: absolute; left: 12px; bottom: 5px; color: var(--orange-47); font-size: 11px; }
+/* At most the lines noteRoom in chart-view.js leaves under the plot; whole on hover. */
+.chart-truncation { position: absolute; right: 12px; left: 12px; bottom: 5px; display: -webkit-box; overflow: hidden; color: var(--orange-47); font-size: 11px; line-height: 15px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .chart-kpi { height: 100%; display: grid; place-content: center; gap: var(--space-2); text-align: center; cursor: pointer; }
 .chart-kpi strong { color: var(--blue-22); font-size: clamp(30px, 7vw, 54px); line-height: 1; letter-spacing: -.04em; }
 .chart-kpi span { color: var(--text-muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
@@ -1144,6 +1222,10 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 #chartSecondaryAxisLabel[hidden] { display: none; }
 .chart-axis-bounds { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2) var(--space-3); margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: 8px; }
 .chart-axis-bounds[hidden] { display: none; }
+.chart-series-colors { display: grid; grid-column: 1 / -1; gap: var(--space-1); }
+.chart-series-colors label { display: grid; grid-template-columns: 12px minmax(0, 1fr) 110px; align-items: center; gap: var(--space-2); }
+.chart-series-colors i { width: 12px; height: 12px; border-radius: 3px; }
+.chart-series-colors span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chart-axis-bounds legend { padding: 0 var(--space-1); font-weight: 600; }
 .chart-options label { display: flex; align-items: center; gap: var(--space-2); }
 .chart-options input { accent-color: var(--blue); }
@@ -1407,6 +1489,9 @@ td.format-color-yellow { color: var(--format-yellow); }
 
 .sheet-footer { flex: 0 0 42px; height: 42px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); border-top: 1px solid var(--line); background: var(--grey-98); }
 .sheet-tabs, #sheetTabs { align-self: stretch; display: flex; align-items: center; }
+/* Many tabs scroll rather than squeeze the status and the page buttons. */
+.sheet-footer > .sheet-tabs { min-width: 0; flex: 0 1 auto; }
+.sheet-tabs > button { flex: none; }
 /* A tab keeps its name on one line; past the room there is, the tabs scroll. */
 #sheetTabs { min-width: 0; overflow-x: auto; scrollbar-width: thin; }
 .sheet-tab { flex: none; white-space: nowrap; align-self: stretch; padding: 0 var(--space-4); border: 0; border-right: 1px solid var(--line); background: var(--surface); color: var(--blue-text); font-size: 11px; font-weight: 700; box-shadow: inset 0 2px var(--blue); }
@@ -1459,7 +1544,7 @@ td.format-color-yellow { color: var(--format-yellow); }
 .button.danger { border-color: var(--danger-fill); background: var(--danger-fill); color: var(--on-accent); }
 .button.danger:hover { background: var(--red-39); }
 .selection-summary { flex: 1; min-width: 180px; overflow: hidden; color: var(--blue-41); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 600; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
-.pagination { display: flex; align-items: center; gap: var(--space-1); padding-right: var(--space-2); color: var(--muted); font-size: 11px; }
+.pagination { display: flex; flex: 0 0 auto; white-space: nowrap; align-items: center; gap: var(--space-1); padding-right: var(--space-2); color: var(--muted); font-size: 11px; }
 .zoom-control { display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-half); margin-left: auto; color: var(--muted); font-size: 11px; }
 .zoom-control button { width: 24px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--blue-41); font-size: 14px; line-height: 1; }
 .zoom-control button:is(:disabled, [aria-disabled="true"]) { color: var(--grey-81); cursor: default; }
