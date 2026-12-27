@@ -6,7 +6,7 @@
 
 import { isPeriodField } from "./field-keys.js";
 import { decimalsOf, formatWithCode, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
-import { formatNumericValue } from "./format.js";
+import { formatNumericValue, noNegativeZero } from "./format.js";
 import { seriesColor } from "./chart-palettes.js";
 
 export const minimumChartSize = { width: 320, height: 220 };
@@ -64,7 +64,7 @@ export function chartValueText(value, measure, compact = false, even = false) {
 	if (compact) options.notation = "compact";
 	if (format === "currency" || (measure?.money && Boolean(presetCodes[format]))) Object.assign(options, { style: "currency", currency: "USD" });
 	if (format === "percent") Object.assign(options, { style: "percent" });
-	return new Intl.NumberFormat("en-US", options).format(Number(value));
+	return new Intl.NumberFormat("en-US", { ...noNegativeZero, ...options }).format(Number(value));
 }
 
 const scaledPresets = new Set(["thousands", "millions", "billions"]);
@@ -99,7 +99,7 @@ export function chartLabelText(value, measure, seriesValues = []) {
 		const options = { notation: "compact", minimumFractionDigits: decimals, maximumFractionDigits: decimals };
 		if (format === "currency" || format === "accounting" || (measure?.money && Boolean(presetCodes[format]))) Object.assign(options, { style: "currency", currency: "USD" });
 		if (format === "percent") Object.assign(options, { style: "percent" });
-		return new Intl.NumberFormat("en-US", options);
+		return new Intl.NumberFormat("en-US", { ...noNegativeZero, ...options });
 	};
 	const distinct = [...new Set(seriesValues.filter((item) => item !== null && Number.isFinite(Number(item))).map(Number))];
 	const alike = (decimals) => new Set(distinct.map((item) => formatter(decimals).format(item))).size < distinct.length;

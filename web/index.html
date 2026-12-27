@@ -74,6 +74,12 @@
         <button class="button ghost" id="serverConflictCopy" type="button">Save as a copy…</button>
         <button class="button ghost" id="serverConflictReload" type="button">Discard my changes and reload</button>
       </div>
+      <span class="visually-hidden" id="scheduleNoticeLive" role="status"></span>
+      <div class="change-notice schedule-notice" id="scheduleNotice" hidden>
+        <span id="scheduleNoticeText"></span>
+        <button class="metric-link" id="scheduleNoticeOpen" type="button" aria-haspopup="dialog">Open Scheduled exports</button>
+        <button class="change-notice-close" id="scheduleNoticeDismiss" type="button" aria-label="Dismiss: scheduled exports failed" title="Dismiss">×</button>
+      </div>
 
       <section class="metrics empty" id="datasetMetrics" aria-label="Dataset status" hidden>
         <div class="metrics-empty" id="metricsEmpty"></div>

@@ -1,7 +1,11 @@
 // Display formatting for numbers and dates. Pure functions; no DOM, no state.
 
+// noNegativeZero leaves the sign off a number that rounds to nothing: a change
+// of -0.0004 reads "0.0%", never "-0.0%", as its cell in a spreadsheet does.
+export const noNegativeZero = { signDisplay: "negative" };
+
 // number formats whole numbers with thousands separators ("1,234").
-export const number = new Intl.NumberFormat("en-US");
+export const number = new Intl.NumberFormat("en-US", noNegativeZero);
 
 // cellsText counts cells as a sentence does: "1 cell", "1,250 cells".
 export const cellsText = (count) => `${number.format(count)} ${Number(count) === 1 ? "cell" : "cells"}`;
@@ -18,7 +22,7 @@ const formatters = new Map();
 // longer than using it, and a large pivot writes tens of thousands.
 function numberFormatter(options) {
 	const key = JSON.stringify(options);
-	if (!formatters.has(key)) formatters.set(key, new Intl.NumberFormat("en-US", options));
+	if (!formatters.has(key)) formatters.set(key, new Intl.NumberFormat("en-US", { ...noNegativeZero, ...options }));
 	return formatters.get(key);
 }
 
@@ -55,11 +59,11 @@ export function formatSummaryNumber(value) {
 	const number = Number(value);
 	const rounded = Number.isFinite(number) ? Number(number.toPrecision(15)) : number;
 	const options = Math.abs(rounded) < 1 ? { maximumSignificantDigits: 6 } : { maximumFractionDigits: 6 };
-	return new Intl.NumberFormat("en-US", options).format(rounded);
+	return new Intl.NumberFormat("en-US", { ...noNegativeZero, ...options }).format(rounded);
 }
 
 export function compactNumber(value) {
-	return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(value);
+	return new Intl.NumberFormat("en-US", { ...noNegativeZero, notation: "compact", maximumFractionDigits: 2 }).format(value);
 }
 
 export function agoText(nowMs, thenMs) {

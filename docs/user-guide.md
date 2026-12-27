@@ -1142,6 +1142,11 @@ starts it again.
   ends early, the info bar offers ones that have data: *Use Aug and Sep 2026,
   the latest two whole months*. A comparison with nothing before it to compare
   with says why it is blank there too.
+- **One value against another.** The same **⋯** menu offers **Add % difference
+  from** and **Add difference from** each other value, such as *Add % difference
+  from Sum of Target sales*. It adds a value named *Var %* (or *Var*), the
+  percentage shown as a percent. Rename it in the panel, or open its settings to
+  change the format or whether higher is better.
 - **Very large amounts.** When every amount of a money value is a million or
   more and its format is Automatic, the pivot leaves the cents off. The formula
   bar, copied cells and exported files keep them; a format or decimals you
@@ -1629,14 +1634,17 @@ desktop app, after **File › Save**, it autosaves to that file.
   part of Oct 2026)*; by weeks or days, its first and last day: *Nov 3, 2025 – Oct
   25, 2026*), and a rise in a difference reads with its "+". With one
   row field, the latest period also names its highest and lowest rows by
-  attainment (or the value the rows are ranked by): *Highest Region: West,
-  Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A list
+  their variance or attainment, when the pivot has one, else by the value the
+  rows are ranked by: *Highest Region: West, Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A list
   of one row field without periods (restaurants, regions) names its highest and
   lowest rows by the first value, with their other values beside it: *Highest
   Restaurant: R1186, Sum of Net sales $3.1M · Share of revenue 2.4%*. A pivot without column fields cut by a Top N or value filter (the regions
   under target, or the stores under target in each region) lists the rows it
   shows with their values, up to 25, each named by all its row fields (*West ·
-  R1186*), under *The 2 rows the pivot shows*. When the file leaves out
+  R1186*), under *The 2 rows the pivot shows*. A pivot with weeks, months or
+  any other field across the top lists its rows too, with the latest columns
+  that fit and the total: *The 6 rows the pivot shows, for the latest 2 of 4
+  weeks and the total*, and a line says that the other weeks are in the file. When the file leaves out
   restricted columns, the message says which: *Left out: Pay, Bonus
   (restricted).* Tick **Don't send an email when the export has no rows, unless its dates have no data at all** (or
   set it under **Email…**) and a run with no data rows, only its
@@ -1663,6 +1671,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   not emailed is named in red with the mail server it tried and where to fix
   it. The file is written either way. A server without encryption is allowed only
   on your own computer.
+- **When a run fails.** A run that wrote no file, or whose email did not go out,
+  is said in a line above the sheet that names the schedule (*The scheduled
+  export "Region by week" was written but not emailed on Dec 27, 11:44 AM*),
+  within about a minute while Gridline is open. **Open Scheduled exports** shows the
+  reason. The line stays, also after a reload, until you open that list or
+  dismiss it, or until a later run succeeds.
 - **Edit…** on a schedule changes its name, day and time in the same form. What
   it exports, its runs and whom it emails stay. With a new time it next runs at
   that time, never at one already past.

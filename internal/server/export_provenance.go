@@ -287,10 +287,16 @@ func sortedByText(options model.PivotExportOptions, named []string, labels map[s
 		} else {
 			text += " in total"
 		}
-		if order.Direction == "asc" {
-			return text + ", smallest first, within each group"
+		text += map[bool]string{true: ", smallest first", false: ", largest first"}[order.Direction == "asc"]
+		switch {
+		case len(rows) < 2:
+			// One field is one list already.
+			return text
+		case options.Layout.Flat && options.Layout.HideSubtotals:
+			// Sort as one list: ranked across the groups.
+			return text + ", as one list across all groups"
 		}
-		return text + ", largest first, within each group"
+		return text + ", within each group"
 	}
 	if len(rows) == 0 {
 		return "one line, the grand total"

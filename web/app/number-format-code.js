@@ -247,6 +247,9 @@ export function formatWithCode(value, code) {
 	}
 	const digits = numberText(Math.abs(number), section);
 	if (digits === null) return null;
+	// One that rounds to nothing has no minus: "0.0%", not "-0.0%". A code's own
+	// section for negative numbers, such as brackets, is kept as it is written.
+	if (!/[1-9]/.test(digits)) showMinus = false;
 	let text = "";
 	let placed = false;
 	for (const token of section.tokens) {

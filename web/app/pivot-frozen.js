@@ -30,13 +30,16 @@ const total = (columns) => columns.reduce((sum, column) => sum + column.width, 0
 // tailWidths are the widths ({ index, width }) that make the last columns
 // fill the room beside the frozen labels, from the first that is whole when
 // the grid is scrolled all the way right; empty when nothing scrolls, or the
-// room is less than the last column.
+// room is less than the last column. When the first of them is in view before
+// any scroll (a panel opened beside a pivot that just fitted), only the last
+// is widened: widening the ones before it would push it out of view.
 export function tailWidths({ gutter, columns }, viewportWidth) {
 	const past = gutter + total(columns) - viewportWidth;
 	if (past <= 0) return [];
 	const start = snappedScrollLeft(columns, past, Infinity, "up");
 	const tail = [];
 	let left = 0;
+	const labels = gutter + total(columns.filter((column) => column.pinned));
 	columns.forEach((column, index) => {
 		if (column.pinned) return;
 		if (left >= start - 0.5) tail.push({ index, width: column.width });
@@ -44,6 +47,8 @@ export function tailWidths({ gutter, columns }, viewportWidth) {
 	});
 	const spare = start - past;
 	if (!tail.length || spare < 1) return [];
+	const last = tail.at(-1);
+	if (labels + start < viewportWidth) return [{ index: last.index, width: last.width + spare }];
 	return tail.map(({ index, width }) => ({ index, width: width + spare / tail.length }));
 }
 

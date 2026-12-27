@@ -42,7 +42,7 @@ import { otherProblem } from "./pivot-other.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { comparesSameDays, sameDaysRequest } from "./same-days.js";
 import { fieldListMove, samePart } from "./pivot-field-keys.js";
-import { addChange, chartMeasuresAfter, moveMeasure, keepLatestPeriods, pivotFieldMenu } from "./pivot-field-menu-model.js";
+import { addChange, addDifference, chartMeasuresAfter, moveMeasure, pivotFieldMenu, keepLatestPeriods } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
 import { keptCollapsed } from "./pivot-rows.js";
 import { manyValuesWarning, notePivotGroups } from "./unique-fields.js";
@@ -317,12 +317,12 @@ function fieldMenuButton(place, keyOf, label, index = 0, { dateField = false } =
 	button.type = "button";
 	button.className = "pivot-field-menu";
 	button.textContent = "⋯";
-	button.title = place === "values" ? "Show its % change, move or remove" : "Move or remove";
+	button.title = place === "values" ? "Compare with another value, show its % change, move or remove" : "Move or remove";
 	button.setAttribute("aria-label", `Move ${label}`);
 	button.setAttribute("aria-haspopup", "menu");
 	button.dataset.place = place;
 	button.dataset.index = String(index);
-	button.addEventListener("click", () => openPivotFieldMenu(button, label, pivotFieldMenu(state.pivotDraft, place, keyOf(), index, { dateField, isDate: isDateColumn }), (id) => runFieldMove(id, place, keyOf(), index)));
+	button.addEventListener("click", () => openPivotFieldMenu(button, label, pivotFieldMenu(state.pivotDraft, place, keyOf(), index, { dateField, isDate: isDateColumn, labelOf: (measure) => pivotMeasureLabel(measure) }), (id) => runFieldMove(id, place, keyOf(), index)));
 	return button;
 }
 
@@ -373,6 +373,12 @@ function runFieldMove(id, place, key, index) {
 		draftChanged();
 		announce(`${pivotMeasureLabel(draft.measures[index + 1])} added to values`);
 		home = ["values", index + 1];
+	} else if (/^(percentDiff|diff)FromValue:/.test(id)) {
+		const { at, ...changed } = addDifference(draft, index, id, (measure) => pivotMeasureLabel(measure)) || { at: index };
+		Object.assign(draft, changed);
+		draftChanged();
+		announce(`${pivotMeasureLabel(draft.measures[at])} added to values`);
+		home = ["values", at];
 	} else if (id === "settings") {
 		openValueSettings(draft.measures[index]);
 		return;

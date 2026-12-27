@@ -1102,6 +1102,46 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("says above the sheet that a scheduled export was not emailed, until its list is opened", async () => {
+		const send = (method, path, body) => `await fetch('${path}', { method: '${method}', headers: { 'Content-Type': 'application/json' }${body ? `, body: JSON.stringify(${body})` : ""} })`;
+		try {
+			// Nothing listens on port 1, so the file is written and its email fails.
+			await page.eval(`(async () => {
+				${send("PUT", "/api/v1/mail-server", "{ host: '127.0.0.1', port: 1, security: 'none', from: 'reports@example.com' }")};
+				const pivot = { source: 'DEMO.PUBLIC.RESTAURANT_PERFORMANCE', rows: ['region'], columns: [], measures: [{ function: 'sum', column: 'net_sales' }], filters: [{ column: 'business_date', operator: 'between', value: '2026-10-19', valueTo: '2026-10-25' }] };
+				const saved = await (${send("POST", "/api/v1/export-schedules", "{ name: 'Smoke unsent', every: 'day', at: '03:00', emailTo: ['ana@example.com'], export: { format: 'csv', pivot } }")}).json();
+				${send("POST", "/api/v1/export-schedules/' + saved.id + '/run")};
+				return true;
+			})()`);
+			await page.until("(async () => { await (await import('/app/schedule-notice.js')).checkScheduleFailures(); return !$('scheduleNotice').hidden; })()", "the notice of the email that failed", 15000);
+			const said = await page.eval("$('scheduleNoticeText').textContent + ' | ' + $('scheduleNoticeLive').textContent");
+			assert(/“Smoke unsent” was written but not emailed on .* \| .*“Smoke unsent”/.test(said) && !/127\.0\.0\.1/.test(said), `the notice names the schedule, is read out and gives no server: ${said}`);
+			await page.reload();
+			await page.eval(helpers);
+			await agreeToPivots(page);
+			await page.until("!$('scheduleNotice').hidden && /Smoke unsent/.test($('scheduleNoticeText').textContent) && dataRows().length > 6", "the notice still there after a reload", 20000);
+			await page.eval("$('scheduleNoticeOpen').click(); true");
+			await page.until("$('scheduledExportsDialog').open && /Not emailed/.test($('scheduledExportsList').textContent) && $('scheduleNotice').hidden", "the list that says why, and the notice gone");
+			await page.eval("$('scheduledExportsClose').click(); true");
+			assert(await page.eval("(async () => { await (await import('/app/schedule-notice.js')).checkScheduleFailures(); return $('scheduleNotice').hidden; })()"), "looked at, it does not come back");
+		} finally {
+			await page.eval("(async () => { if ($('scheduledExportsDialog').open) $('scheduledExportsClose').click(); for (const each of (await (await fetch('/api/v1/export-schedules')).json()).schedules) if (each.name === 'Smoke unsent') await fetch('/api/v1/export-schedules/' + each.id, { method: 'DELETE' }); await fetch('/api/v1/mail-server', { method: 'DELETE' }); return true; })()");
+		}
+	});
+
+	await step("adds a value's % difference from another value from its menu, as Var %", async () => {
+		const tick = (name) => `[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === '${name}').querySelector('input[type="checkbox"]').click()`;
+		await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; ${tick("Net sales")}; await wait(50); ${tick("Transactions")}; await wait(50); $('pivotPanel').querySelector('.pivot-field-menu[data-place="values"][data-index="0"]').click(); return true; })()`);
+		await page.until("[...document.querySelectorAll('.context-menu .menu-item')].some((b) => b.textContent === 'Add % difference from Sum of Transactions')", "the % difference in the value's menu");
+		await page.eval("[...document.querySelectorAll('.context-menu .menu-item')].find((b) => b.textContent === 'Add % difference from Sum of Transactions').click(); true");
+		await page.until("$('pivotMeasures').children.length === 3 && /Var %/.test($('pivotMeasures').children[2].textContent)", "Var % after both values");
+		assert(await page.eval("document.activeElement.dataset.place === 'values' && document.activeElement.dataset.index === '2'"), "the keyboard is on the new value");
+		await page.eval("$('applyPivotButton').click(); true");
+		await page.until("!$('pivotBanner').hidden && /Var %/.test($('gridHead').textContent) && /^\\+[\\d,.]+% F$/.test(document.querySelector('#gridBody td.pivot-value[data-measure=\"2\"]')?.textContent.trim() || '')", "the % difference as a percentage");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("a pivot of thousands of rows draws only those in view, and still covers them all", async () => {
 		await page.eval(`(async () => {
 			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();

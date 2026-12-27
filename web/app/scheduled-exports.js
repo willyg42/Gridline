@@ -16,7 +16,8 @@ import { pivotActive, pivotMeasureLabel, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { automaticBase, pivotSubject, ranText, cadenceText, runProblem, viewSizeNote, addressesProblem, endingQuestion, missingEnding, missingEndingText, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote } from "./scheduled-exports-model.js";
+import { automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText } from "./scheduled-exports-model.js";
+import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
 import { exportRows } from "./large-export-client.js";
@@ -54,6 +55,8 @@ async function refresh() {
 	schedules = body.schedules || [];
 	folder = body.folder || "";
 	if (elements.scheduledExportsFolder && folder) elements.scheduledExportsFolder.title = folder;
+	// The list says what failed and why, so the notice above the sheet goes.
+	if (elements.scheduledExportsDialog.open) lookedAtSchedules(schedules);
 	showing = await showingNow(schedules);
 	render();
 }
@@ -934,8 +937,9 @@ export async function registerScheduledExportEvents() {
 	});
 	// The item shows only where this computer writes the files: a local run.
 	try {
-		await request(path);
+		const body = await request(path);
 		elements.scheduledExportsButton.hidden = false;
+		registerScheduleNotice(open, body.schedules);
 	} catch {
 		elements.scheduledExportsButton.hidden = true;
 	}

@@ -75,3 +75,14 @@ test("a status bar figure keeps to 15 significant digits", () => {
 	assert.equal(formatSummaryNumber(0.1 + 0.2), "0.3");
 	assert.equal(formatSummaryNumber(1234.5), "1,234.5", "a short figure is unchanged");
 });
+
+// supply (round 29): the status bar said "-0.0%" where the cell said "0.0%".
+test("a number that rounds to nothing has no minus sign", () => {
+	assert.equal(formatNumericValue(-0.0004, "percent"), "0.0%");
+	assert.equal(formatNumericValue(-0.001, "currency"), "$0.00");
+	assert.equal(formatNumericValue(-0, "number"), "0");
+	assert.equal(formatNumericValue(-0.4, "number", 0), "0");
+	assert.equal(formatNumericValue(-0.02, "percent"), "-2.0%");
+	assert.equal(formatSummaryNumber(-0.0000001 / 1e300 / 1e300), "0");
+	assert.equal(compactNumber(-0.0001), "0");
+});
