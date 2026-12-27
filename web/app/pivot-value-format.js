@@ -8,7 +8,8 @@ import { elements } from "./elements.js";
 import { actions } from "./actions.js";
 import { setUnavailable } from "./availability.js";
 import { editHistoryLimit, pushAction } from "./edit-history.js";
-import { displayKeys, draftIsApplied, formattedMeasures, measureLabel, pivotMeasureFormats, sharedMeasureFormat } from "./pivot-draft.js";
+import { shownDecimals } from "./format.js";
+import { displayKeys, draftIsApplied, formattedMeasures, maximumDecimals, measureLabel, pivotMeasureFormats, sharedMeasureFormat } from "./pivot-draft.js";
 import { showToast } from "./toast.js";
 import { setLiveText } from "./live-text.js";
 import { selectedValueIndexes } from "./pivot-selection.js";
@@ -51,6 +52,21 @@ export function renderPivotFormatting() {
 	if (elements.formattingStatus) setLiveText(elements.formattingStatus, `${names.length > 2 ? `${names.length} values` : names.join(", ")}: ${label}`);
 }
 
+// shownFormats is how each of the values reads on screen, for a step of
+// decimals: from the active cell when it is one of its cells, as in a
+// spreadsheet, else from its first number selected, or drawn.
+export function shownFormats(indexes, body = elements.body) {
+	const shown = new Map();
+	for (const index of indexes) {
+		const cell = [".active-cell", ".range-selected", ""].flatMap((picked) => [...(body?.querySelectorAll?.(`td${picked}[data-measure="${index}"]`) || [])]).find((each) => each.dataset.value !== undefined);
+		if (!cell) continue;
+		const [type, format] = JSON.parse(cell.dataset.format || "[]");
+		// The letters F and U after a change have no digits, so its own are the last.
+		shown.set(index, { decimals: shownDecimals(cell.textContent), percent: type === "percent" && format?.numberFormat === "percent" && state.pivot.measures[index].showAs !== undefined && !["", "normal"].includes(state.pivot.measures[index].showAs) });
+	}
+	return shown;
+}
+
 // formatPivotValues makes the change to every selected value; it says whether
 // anything changed.
 export function formatPivotValues(change, label) {
@@ -64,9 +80,9 @@ export function formatPivotValues(change, label) {
 		renderPivotFormatting();
 		return false;
 	}
-	const measures = formattedMeasures(state.pivot.measures, indexes, change);
+	const measures = formattedMeasures(state.pivot.measures, indexes, change.decimalsStep ? { ...change, shown: shownFormats(indexes) } : change);
 	if (!measures) {
-		showToast("Formatting is already applied");
+		showToast(!change.decimalsStep ? "Formatting is already applied" : change.decimalsStep > 0 ? `A pivot's values show at most ${maximumDecimals} decimals` : "There are no decimals to take away");
 		renderPivotFormatting();
 		return false;
 	}

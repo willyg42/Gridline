@@ -66,3 +66,10 @@ test("the live check refuses RANK by another column and offers WITHIN", () => {
 	assert.equal(compileCalculatedExpression('=[Net sales] / SUMIF([Region], "West", [Net sales])', columns).whole, true);
 	assert.equal(compileCalculatedExpression('=COUNTIF([Region], "West")', columns).whole, true);
 });
+
+test("a formula is known to give text from its functions, not from its values", () => {
+	const { returnsText } = require("./calculated-column-engine.js");
+	const text = (expression) => returnsText(compileCalculatedExpression(expression, columns));
+	for (const expression of ['=TEXT([Net sales],"00")', '=INDEX(TEXTSPLIT([Status],"-"),2)', "=RIGHT([Status],2)", "=MID([Status],1,2)", "=LEFT([Status],2)", '=[Status]&"1"', '=IF([Net sales]>1,TEXT([Net sales],"00"),"")', '=LET(a,LEFT([Status],2),a)']) assert.equal(text(expression), true, expression);
+	for (const expression of ["=[Net sales]*2", "=LEN([Status])", '=IF([Net sales]>1,[Net sales],"")', "=ROUND([Net sales],2)"]) assert.equal(text(expression), false, expression);
+});

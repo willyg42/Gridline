@@ -22,6 +22,7 @@ import { scanApprovalKey } from "./scan-rules.js";
 import { refuseEdit } from "./protection.js";
 import { pivotRuleColumns } from "./pivot-grid.js";
 import { fitPivotEdges } from "./pivot-scroll.js";
+import { selectedPivotMeasures } from "./pivot-value-format.js";
 import { decoratePivotRows, fitPivotWindow, windowedPivot } from "./pivot-window.js";
 import {
 	barColors, buildRuleContext, measurableTypes, rankRequests, withWholeTableRanks, cellStyle, conditionInputs, conditions, describeRule, formulaTruth, iconSets, maximumRules, normalizeRule, normalizeRules, ruleSwatch, scales, styles,
@@ -322,9 +323,17 @@ function fillColumns(selected) {
 	if (selected) elements.conditionalColumn.value = selected;
 }
 
+// selectedColumnIndex is the place in pageColumns of the column the person is
+// on: on a pivot the value of the active cell, else the first value selected.
+function selectedColumnIndex() {
+	if (!state.pivotResult) return state.selection.focusColumn;
+	const active = elements.body?.querySelector?.("td.active-cell[data-measure]");
+	return active ? Number(active.dataset.measure) : selectedPivotMeasures()[0] ?? 0;
+}
+
 function resetForm(columnIndex) {
 	editingRuleId = "";
-	const focused = pageColumns()[Number.isInteger(columnIndex) && columnIndex >= 0 ? columnIndex : state.selection.focusColumn];
+	const focused = pageColumns()[Number.isInteger(columnIndex) && columnIndex >= 0 ? columnIndex : selectedColumnIndex()];
 	fillColumns(focused?.key);
 	elements.conditionalCondition.value = ["number", "currency", "percent"].includes(focused?.type) ? "greater_than" : "text_contains";
 	elements.conditionalValue.value = "";

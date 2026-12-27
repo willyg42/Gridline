@@ -26,11 +26,11 @@ var wholeColumnArguments = map[string][2]int{
 // maximumBuckets bounds NTILE's number of groups.
 const maximumBuckets = 1000
 
-// dottedNames are the dotted names a spreadsheet also takes, by the function
+// otherNames are the other names a spreadsheet also takes, by the function
 // each stands for.
-var dottedNames = map[string]string{
+var otherNames = map[string]string{
 	"RANK.EQ": "RANK", "PERCENTRANK.INC": "PERCENTRANK", "PERCENTILE.INC": "PERCENTILE",
-	"QUARTILE.INC": "QUARTILE",
+	"QUARTILE.INC": "QUARTILE", "REGEXTEST": "REGEXMATCH",
 }
 
 // maximumWithinColumns bounds the columns WITHIN groups by.

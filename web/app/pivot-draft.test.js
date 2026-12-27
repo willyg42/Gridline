@@ -960,6 +960,18 @@ test("a pivot's order changes with its ranking or sort, not with a value or a li
 	assert.notEqual(rowOrderOf({ ...pivot, rowRule: null, labelSort: "desc" }), rowOrderOf({ ...pivot, rowRule: null }));
 });
 
+test("a step of decimals starts from what the value shows on Automatic", async () => {
+	const { formattedMeasures } = await import("./pivot-draft.js");
+	const measures = [{ function: "average", column: "ratio", format: "automatic", decimals: null }, { function: "sum", column: "sales", format: "automatic", showAs: "percentOfGrand", decimals: null }];
+	const ratio = new Map([[0, { decimals: 6, percent: false }]]);
+	assert.equal(formattedMeasures(measures, [0], { decimalsStep: -1, shown: ratio })[0].decimals, 5, "0.737267 becomes 0.73727");
+	assert.equal(formattedMeasures(measures, [0], { decimalsStep: 1, shown: ratio }), null, "a pivot value has at most 6");
+	assert.equal(formattedMeasures(measures, [0], { decimalsStep: 1, shown: new Map([[0, { decimals: 4, percent: false }]]) })[0].decimals, 5);
+	const [, share] = formattedMeasures(measures, [1], { decimalsStep: 1, shown: new Map([[1, { decimals: 1, percent: true }]]) });
+	assert.equal(share.decimals, 2, "16.7% becomes 16.67%");
+	assert.equal(share.format, "percent");
+});
+
 // supply (round 30): Sort as one list was greyed out until two other settings were changed.
 test("sorting as one list sets the layout it needs and says what changed", () => {
 	const two = { rows: ["region", "day@month"] };

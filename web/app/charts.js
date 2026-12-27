@@ -5,7 +5,7 @@
 import { announce } from "./announce.js";
 import { cardImage, chartImageFileName, pngBlob } from "./chart-image.js";
 import { openPivotFieldMenu } from "./pivot-field-menu.js";
-import { buildChartData, chartColor, maximumAlsoMeasures, measureKeysFor, normalizeChartObject, rememberColors, resolveMeasures, sortRowNodes, connectedTableForWorksheet } from "./globals.js";
+import { buildChartData, chartColor, maximumAlsoMeasures, measureKeysFor, measureIdentity, normalizeChartObject, renamedColors, rememberColors, resolveMeasures, sortRowNodes, connectedTableForWorksheet } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { openDocked } from "./docked-panels.js";
@@ -21,7 +21,7 @@ import { shownValueOrder } from "./pivot-grid.js";
 import { suggestedChart } from "./chart-table.js";
 import { dimensionLabel } from "./field-keys.js";
 import {
-	builtPivotOf, categoryLimitFor, chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockToggleLabel, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
+	builtPivotOf, categoryLimitFor, chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
 } from "./chart-view.js";
 import { contrastHint, paletteLabels, seriesColor, seriesColorLabels } from "./chart-palettes.js";
 import { parseFilterNumber } from "./filter-model.js";
@@ -247,6 +247,7 @@ export function renderCharts() {
 	if (preview && !openingSettings && !elements.chartDialog.open) preview = null;
 	const allCharts = activeCharts();
 	const matrix = chartMatrix();
+	if (pivotActive()) followRenamedValues(allCharts);
 	// The preview stands in for the chart being edited, or adds a new one.
 	const previewed = preview && pivotActive() ? [...allCharts.map((chart) => (chart.id === preview.id ? preview : chart)), ...(allCharts.some((chart) => chart.id === preview.id) ? [] : [preview])] : allCharts;
 	const charts = matrix ? previewed : [];
@@ -265,6 +266,7 @@ export function renderCharts() {
 	elements.chartDockToggle.setAttribute("aria-label", `Charts (${charts.length})`);
 	elements.chartDockToggle.setAttribute("aria-expanded", String(!dock.collapsed));
 	elements.chartDockToggle.title = dock.collapsed ? "Show charts" : "Hide charts";
+	if (matrix && !dock.collapsed && !dock.height) growDock(charts, matrix);
 	describeDockHandle();
 	const fragment = document.createDocumentFragment();
 	// The card area is measured once it is visible, so the cards fit it. A
@@ -369,6 +371,41 @@ export function renderCharts() {
 	// Its highlight says the sheet has charts; its name says so too.
 	elements.chartButton.setAttribute("aria-label", allCharts.length ? `Chart: ${allCharts.length} on this sheet` : "Chart");
 	elements.chartButton.title = allCharts.length && !matrix ? "Charts are shown while the pivot is open" : "";
+}
+
+// The names a sheet's pivot values had when its charts were last drawn.
+const valueNames = new Map();
+
+// followRenamedValues moves the colours its charts remember to a value's new
+// name, however it was renamed (in the panel, or by Undo).
+function followRenamedValues(charts) {
+	const seen = new Map();
+	const now = new Map((state.pivot?.measures || []).map((measure) => {
+		const identity = measureIdentity(measure);
+		seen.set(identity, (seen.get(identity) || 0) + 1);
+		return [`${seen.get(identity)} ${identity}`, pivotMeasureLabel(measure)];
+	}));
+	const before = valueNames.get(state.activeWorksheetId) || new Map();
+	valueNames.set(state.activeWorksheetId, now);
+	const renames = new Map([...now].filter(([key, name]) => before.has(key) && before.get(key) !== name).map(([key, name]) => [before.get(key), name]));
+	if (!renames.size) return;
+	for (const chart of charts) {
+		// A pie's colours are its slices', which are not values.
+		if (!chart.config?.seriesColors || ["pie", "donut"].includes(chart.config.type)) continue;
+		chart.config = { ...chart.config, seriesColors: renamedColors(chart.config.seriesColors, renames) };
+	}
+}
+
+// growDock makes room for the bars of a chart across, when nobody has sized
+// the dock: a Top 10 is read with all its names and labels as it opens.
+function growDock(charts, matrix) {
+	if (!elements.chartDock.getBoundingClientRect) return;
+	const cards = elements.chartCards.clientHeight;
+	const wanted = Math.max(0, ...charts.map((chart) => (chart.config?.type === "horizontal_bar" ? horizontalBarsHeight(dockCardSize(chart, { width: elements.chartCards.clientWidth, height: cards }).width, drawnData(matrix, chart.config)) : 0)));
+	if (!wanted || !cards) return;
+	const available = elements.chartDock.parentElement?.getBoundingClientRect().height || window.innerHeight;
+	const height = grownDockHeight(elements.chartDock.getBoundingClientRect().height, cards, wanted + dockPadding, available);
+	if (height) elements.chartDock.style.height = `${height}px`;
 }
 
 // rememberSeriesColors keeps with a chart the colours its series are drawn in,

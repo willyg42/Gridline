@@ -173,6 +173,23 @@
 		return [...now, ...gone.filter((item) => item.color), ...gone.filter((item) => !item.color)].slice(0, maximumSeriesColors);
 	}
 
+	// renamedColors are a chart's saved colours after pivot values were given
+	// other names (`renames`, old name to new): a series named for a value, alone
+	// or after its column (West · Revenue), keeps its colour and place.
+	function renamedColors(saved, renames) {
+		if (!Array.isArray(saved) || !renames.size) return saved;
+		const after = (name) => {
+			if (renames.has(name)) return renames.get(name);
+			const old = [...renames.keys()].find((value) => name.endsWith(` · ${value}`));
+			return old === undefined ? name : name.slice(0, name.length - old.length) + renames.get(old);
+		};
+		const moved = saved.map((item) => (typeof item?.name === "string" ? { ...item, name: seriesName(after(item.name)) } : item));
+		// The one renamed wins over what was remembered under its new name.
+		const changed = new Set(moved.filter((item, index) => item?.name !== saved[index]?.name).map((item) => item.name));
+		if (!changed.size) return saved;
+		return moved.filter((item, index) => item?.name !== saved[index]?.name || !changed.has(item?.name));
+	}
+
 	function rightAxis(source) {
 		const bounds = axisBounds({ type: source.type, axisMin: source.rightMin, axisMax: source.rightMax });
 		return {
@@ -476,5 +493,5 @@
 		};
 	}
 
-	return { buildChartData, chartColor, chartPaletteNames, chartSeriesColors, maximumAlsoMeasures, measureIdentity, measureKeysFor, normalizeChartConfig, normalizeChartObject, rememberColors, resolveMeasures };
+	return { buildChartData, chartColor, chartPaletteNames, chartSeriesColors, maximumAlsoMeasures, measureIdentity, measureKeysFor, normalizeChartConfig, normalizeChartObject, renamedColors, rememberColors, resolveMeasures };
 });

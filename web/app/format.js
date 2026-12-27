@@ -41,6 +41,18 @@ function numberOptions(value, kind, decimals, calculated) {
 	return options;
 }
 
+// hasLeadingZero says whether a value is text such as "03" or "007": a code
+// made of digits, never a number, whose zeros would be lost if shown as one.
+export const hasLeadingZero = (value) => typeof value === "string" && /^\s*[-+]?0\d/.test(value);
+
+// booleanText is a TRUE or FALSE as a cell and the formula bar both show it;
+// any other value is its own text.
+export const booleanText = (value) => (typeof value === "boolean" ? String(value).toUpperCase() : String(value));
+
+// shownDecimals is how many decimal places a number shows as written on
+// screen: 2 for "$1,234.50", 1 for "+12.3% F", 0 for "704".
+export const shownDecimals = (text) => /\.(\d+)\D*$/.exec(String(text ?? ""))?.[1].length ?? 0;
+
 // formatDateValue accepts YYYYMMDD, ISO dates (with or without a time), or
 // anything Date can parse, and renders MM/DD/YYYY in UTC. It returns "" when the
 // value is not a date.

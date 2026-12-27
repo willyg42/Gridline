@@ -59,6 +59,15 @@ export function suggestionsAnnouncement(before, now) {
 	return `${now} ${now === 1 ? "suggestion" : "suggestions"}: Up and Down choose, Tab inserts, Escape closes`;
 }
 
+// splitAloneProblem is what is wrong with a TEXTSPLIT that no INDEX picks a
+// part of, in the words a calculated column is refused with, or "". `text` is
+// the example's: a cell, or a column.
+export function splitAloneProblem(expression, text = "A2") {
+	const source = String(expression || "").replace(/"(?:[^"]|"")*"/g, (text) => " ".repeat(text.length));
+	const alone = [...source.matchAll(/\bTEXTSPLIT\s*\(/gi)].some((match) => !/\bINDEX\s*\(\s*$/i.test(source.slice(0, match.index)));
+	return alone ? `TEXTSPLIT gives several values, and a cell holds one: pick a part with INDEX, such as INDEX(TEXTSPLIT(${text}, "_"), 2)` : "";
+}
+
 // textFormatProblem is what is wrong with a TEXT format typed as text in a
 // formula (TEXT([Date], "dd")), as Save would say, or "" when each is one
 // TEXT takes (`supported`): so the line under the formula does not call it
@@ -92,7 +101,7 @@ export function textFormatProblem(expression, supported) {
 		}
 		const literal = /^\s*"((?:[^"]|"")*)"\s*$/.exec(second);
 		if (literal && !supported(literal[1].replace(/""/g, '"'))) {
-			return `TEXT does not support the format "${literal[1]}"; use a number format such as 0, 00, 0.00, #,##0, #,##0.00 or 0.0%, with $ in front for dollars ($#,##0), or a date made of d, dd, ddd, dddd, m, mm, mmm, mmmm, yy and yyyy with spaces, commas, dots, - or / between, such as mmm d, yyyy`;
+			return `TEXT does not support the format "${literal[1].replace(/""/g, '"')}"; use a number format such as 0, 00, 0.00, #,##0, #,##0.00 or 0.0%, with $ in front for dollars ($#,##0) or commas at the end for thousands, millions or billions ($#,##0.0,,), or a date made of d, dd, ddd, dddd, m, mm, mmm, mmmm, yy and yyyy with spaces, commas, dots, - or / between, such as mmm d, yyyy`;
 		}
 	}
 	return "";
