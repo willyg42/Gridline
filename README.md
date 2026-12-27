@@ -65,7 +65,7 @@ database. The account can be its name (`myorg-myaccount`) or the full
 | Access token | The token |
 
 Tick **Remember this connection** to reconnect next time. Passwords, tokens and
-keys go into your computer's own credential store, never into a file.
+keys go into your computer's own password store, never into a file.
 
 Gridline only accepts connections from your own computer, so nobody else on the
 network can use your sign-in.

@@ -1083,16 +1083,22 @@ export async function run(page, baseUrl) {
 		await page.eval("fileMenu('#scheduledExportsButton'); true");
 		await page.until("$('scheduledExportsDialog').open && /No scheduled exports yet/.test($('scheduledExportsStatus').textContent)", "the empty list");
 		// A pivot starts as Excel, laid out as shown; CSV has every cell.
-		assert(await page.eval("$('scheduleHeading').textContent === 'Schedule this pivot' && $('scheduleFormat').value === 'xlsx' && /^This pivot laid out as it is shown/.test($('scheduleWhat').textContent)"), "the form schedules the pivot, as Excel to start with");
+		assert(await page.eval("$('scheduleHeading').textContent === 'Schedule this pivot' && $('scheduleFormat').value === 'xlsx' && /^No chart: this pivot has none\\.This pivot laid out as it is shown/.test($('scheduleWhat').textContent) && !$('scheduleMore').hidden && !$('scheduleMore').open"), "the form schedules the pivot, as Excel to start with");
 		await page.eval("$('scheduleFormat').value = 'csv'; fire($('scheduleFormat'), 'change'); true");
-		assert(await page.eval("/^Every cell of this pivot/.test($('scheduleWhat').textContent)"), "as CSV, every cell of the pivot");
+		assert(await page.eval("/^No chart: only an Excel file has one\\.Every cell of this pivot/.test($('scheduleWhat').textContent)"), "as CSV, every cell of the pivot");
 		await page.eval("$('scheduleName').value = 'Region pack'; $('scheduleEvery').value = 'week'; fire($('scheduleEvery'), 'change'); $('scheduleWeekday').value = '1'; $('scheduleAt').value = '06:30'; $('scheduleAdd').click(); true");
 		await page.until("$('scheduledExportsList').children.length === 1", "the new schedule in the list");
 		const line = await page.eval("$('scheduledExportsList').textContent");
 		assert(/Region pack — Pivot of RESTAURANT_PERFORMANCE, on demo data/.test(line) && /Every Monday at 6:30/.test(line) && /not run yet/.test(line), `the schedule says what, when and that it has not run: ${line}`);
+		// firstrun (round 32): Schedule was out of view, and one list scrolled inside another.
+		const fits = await page.eval("(() => { const add = $('scheduleAdd').getBoundingClientRect(); const scrolls = [...$('scheduledExportsDialog').querySelectorAll('*'), $('scheduledExportsDialog')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && !e.matches('input, select')); return { shown: add.height > 0 && add.bottom <= innerHeight, scrolls: scrolls.map((e) => e.id).join() }; })()");
+		assert(fits.shown && fits.scrolls === "scheduledExportsBody", `Schedule is in view and one part scrolls: ${JSON.stringify(fits)}`);
+		// With the form out of sight below the list, Schedule goes to the form and saves nothing.
+		const reached = await page.eval("(async () => { const body = $('scheduledExportsBody'); const first = $('scheduledExportsList').firstElementChild; first.style.minHeight = '1500px'; body.scrollTop = 0; $('scheduleName').value = 'Unseen'; $('scheduleAdd').click(); await wait(300); const seen = { count: $('scheduledExportsList').children.length, focus: document.activeElement.id, scrolled: body.scrollTop > 0 }; first.style.minHeight = ''; $('scheduleName').value = ''; return seen; })()");
+		assert(reached.count === 1 && reached.focus === "scheduleName" && reached.scrolled, `Schedule first shows the form: ${JSON.stringify(reached)}`);
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Run now').click(); true");
-		await page.until("/^Region pack: Written — Region-pack .*\\.csv$/.test($('scheduledExportsStatus').textContent)", "the run written to the folder");
-		assert(/last run .*: Written, \d+ rows/.test(await page.eval("$('scheduledExportsList').textContent")), "the list says how the last run went");
+		await page.until("/^Region pack: File saved — Region-pack .*\\.csv$/.test($('scheduledExportsStatus').textContent)", "the run written to the folder");
+		assert(/last run .*: File saved, \d+ rows/.test(await page.eval("$('scheduledExportsList').textContent")), "the list says how the last run went");
 		assert(await page.eval("![...$('scheduledExportsList').querySelectorAll('button')].some((b) => /^Add this/.test(b.textContent))"), "a CSV schedule takes no more sheets");
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete').click(); true");
 		assert(await page.eval("$('scheduledExportsList').children.length === 1 && document.activeElement.textContent === 'Keep' && /Delete this schedule\\?/.test($('scheduledExportsList').textContent)"), "Delete asks first, in the row, with Keep focused");

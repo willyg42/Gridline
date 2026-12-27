@@ -110,7 +110,7 @@ func (app application) handleTestMailServer(w http.ResponseWriter, r *http.Reque
 		if errors.Is(err, errNoMailServer) {
 			status = http.StatusConflict
 		}
-		writeJSON(w, status, map[string]string{"error": "Not sent: " + mailProblem(err)})
+		writeJSON(w, status, map[string]string{"error": "Not sent: " + mailProblem(err) + "."})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"sent": to})
