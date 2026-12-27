@@ -83,6 +83,8 @@ export function describeRun(run, labelFor, columnFor = () => null) {
 	const parts = [];
 	// A total names the columns it added up: "Whole-column total of Net sales".
 	if (run.kind === "question") parts.push(run.columns?.length ? `${run.question} of ${run.columns.map(labelFor).join(", ")}` : run.question);
+	// Asked of the whole table while a search or filter narrowed the view.
+	if (run.wholeTable) parts.push("whole table");
 	// Unique rows sort by their count as "Rows", never the internal column.
 	const labelOf = (key) => (key === uniqueRowsColumn ? "Rows" : labelFor(key));
 	if (definition.unique) parts.push("Unique rows");

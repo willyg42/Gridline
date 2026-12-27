@@ -11,7 +11,7 @@ export const filterOperators = {
 	number: [["equals", "Equals"], ["not_equals", "Does not equal"], ["greater_than", "Greater than"], ["greater_than_or_equal", "Greater than or equal"], ["less_than", "Less than"], ["less_than_or_equal", "Less than or equal"], ["between", "Between"], ["not_between", "Not between"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
 	currency: [["equals", "Equals"], ["not_equals", "Does not equal"], ["greater_than", "Greater than"], ["greater_than_or_equal", "Greater than or equal"], ["less_than", "Less than"], ["less_than_or_equal", "Less than or equal"], ["between", "Between"], ["not_between", "Not between"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
 	percent: [["equals", "Equals"], ["not_equals", "Does not equal"], ["greater_than", "Greater than"], ["greater_than_or_equal", "Greater than or equal"], ["less_than", "Less than"], ["less_than_or_equal", "Less than or equal"], ["between", "Between"], ["not_between", "Not between"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
-	date: [["equals", "On"], ["not_equals", "Not on"], ["after", "After"], ["on_or_after", "On or after"], ["before", "Before"], ["on_or_before", "On or before"], ["between", "Between"], ["not_between", "Not between"], ["today", "Today"], ["yesterday", "Yesterday"], ["this_week", "This week"], ["last_week", "Last week"], ["this_month", "This month"], ["last_month", "Last month"], ["this_quarter", "This quarter"], ["last_quarter", "Last quarter"], ["this_year", "This year"], ["last_year", "Last year"], ["year_to_date", "Year to date"], ["last_n_days", "Last N days"], ["on_weekday", "Day of week is"], ["in_month", "Month of year is"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
+	date: [["equals", "On"], ["not_equals", "Not on"], ["after", "After"], ["on_or_after", "On or after"], ["before", "Before"], ["on_or_before", "On or before"], ["between", "Between"], ["not_between", "Not between"], ["today", "Today"], ["yesterday", "Yesterday"], ["this_week", "This week"], ["last_week", "Last week"], ["this_month", "This month"], ["last_month", "Last month"], ["this_quarter", "This quarter"], ["last_quarter", "Last quarter"], ["this_year", "This year"], ["last_year", "Last year"], ["year_to_date", "Year to date"], ["last_n_days", "Last N days"], ["last_n_weeks", "Last N weeks"], ["last_n_months", "Last N months"], ["on_weekday", "Day of week is"], ["in_month", "Month of year is"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
 };
 
 const numericTypes = ["number", "currency", "percent"];
@@ -74,12 +74,26 @@ export function firstFilterOperator(columnType) {
 // the warehouse from its current date; they take no value. Weeks start on Monday.
 export const relativeDateOperators = ["today", "yesterday", "this_week", "last_week", "this_month", "last_month", "this_quarter", "last_quarter", "this_year", "last_year", "year_to_date"];
 
+// rollingDateUnits are the relative conditions that take a count, the last N
+// days, weeks or months, and the largest count the server accepts of each.
+const rollingDateUnits = { last_n_days: { unit: "day", most: 3650 }, last_n_weeks: { unit: "week", most: 520 }, last_n_months: { unit: "month", most: 120 } };
+export const isRollingDate = (operator) => Object.hasOwn(rollingDateUnits, operator);
+export const rollingMost = (operator) => rollingDateUnits[operator]?.most;
+
+// rollingProblem is what is wrong with a rolling condition's count, or "".
+export function rollingProblem(operator, value) {
+	const rolling = rollingDateUnits[operator];
+	if (!rolling) return "";
+	const text = String(value ?? "").trim();
+	return /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= rolling.most ? "" : `Type how many ${rolling.unit}s, from 1 to ${rolling.most.toLocaleString("en-US")}.`;
+}
+
 // suggestsValues is whether the value box offers the column's own values:
 // for an exact match or a pick of values, not for a comparison or a range,
 // whose bound is typed. A list of a number column's values costs a query and
 // rarely holds the bound wanted.
 const comparisons = new Set(["greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal", "between", "not_between", "after", "on_or_after", "before", "on_or_before", "on_weekday", "in_month"]);
-export const suggestsValues = (operator) => !comparisons.has(operator);
+export const suggestsValues = (operator) => !comparisons.has(operator) && !isRollingDate(operator);
 
 export function filterNeedsValue(operator) {
 	return !["is_blank", "is_not_blank", ...relativeDateOperators].includes(operator);
@@ -114,8 +128,8 @@ export function groupLogic(filters, group) {
 // then read with parseFilterNumber.
 export function inputTypeFor(columnType, operator) {
 	const list = operator === "in_list";
-	if (operator === "last_n_days") return "number";
 	if (operator === "on_weekday" || operator === "in_month") return "text";
+	if (isRollingDate(operator)) return "number";
 	return columnType === "date" && !list ? "date" : "text";
 }
 
@@ -158,20 +172,35 @@ function chipNumberText(value, columnType) {
 }
 
 export function valueLabelFor(operator) {
-	return { last_n_days: "Days", on_weekday: "Day", in_month: "Month" }[operator] || "Value";
+	const unit = rollingDateUnits[operator]?.unit;
+	if (unit) return `${unit[0].toUpperCase()}${unit.slice(1)}s`;
+	return { on_weekday: "Day", in_month: "Month" }[operator] || "Value";
+}
+
+// relativeDatesNote says which dates a relative condition covers today, before
+// it is added: "Today that is Oct 1 – Nov 30, 2026." Empty for any other, or
+// until its count is typed.
+export function relativeDatesNote(operator, value, today = new Date()) {
+	const span = relativeDateSpan(operator, today, Number(value));
+	return span ? `Today that is ${spanText(span)}.` : "";
 }
 
 export function filterHint(columnType, operator) {
 	if (columnType === "percent") return "Type a percentage such as 20.5 or 20.5%.";
 	if (operator === "on_weekday") return "Type a day, such as Monday or Mon.";
 	if (operator === "in_month") return "Type a month, such as January or Jan.";
+	if (operator === "last_n_days") return "Days up to today, counting today. Worked out again each time it runs.";
+	if (isRollingDate(operator)) return `Whole ${rollingDateUnits[operator].unit}s before this one, as Last ${rollingDateUnits[operator].unit} is; this ${rollingDateUnits[operator].unit} is not counted. Worked out again each time it runs.`;
 	return operator === "in_list" ? "Separate up to 50 values with commas." : "Filters run against the full dataset in Snowflake.";
 }
 
 // relativeDateSpan is the first and last day a relative date condition
 // covers, counted from `today` as the warehouse does (weeks start on Monday),
-// so a chip can say which dates "Last quarter" means. Dates are UTC midnights.
-export function relativeDateSpan(operator, today = new Date()) {
+// so a chip can say which dates "Last quarter" means. `count` is a rolling
+// condition's N: whole weeks or months before this one, or days ending today.
+// Dates are UTC midnights.
+export function relativeDateSpan(operator, today = new Date(), count = 0) {
+	if (isRollingDate(operator) && rollingProblem(operator, count)) return null;
 	const day = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
 	const at = (year, month, date) => new Date(Date.UTC(year, month, date));
 	const y = day.getUTCFullYear();
@@ -191,6 +220,9 @@ export function relativeDateSpan(operator, today = new Date()) {
 		case "this_year": return [at(y, 0, 1), at(y, 11, 31)];
 		case "last_year": return [at(y - 1, 0, 1), at(y - 1, 11, 31)];
 		case "year_to_date": return [at(y, 0, 1), day];
+		case "last_n_days": return [at(y, m, d + 1 - count), day];
+		case "last_n_weeks": return [at(y, m, monday - 7 * count), at(y, m, monday - 1)];
+		case "last_n_months": return [at(y, m - count, 1), at(y, m, 0)];
 		default: return null;
 	}
 }
@@ -213,9 +245,45 @@ export function describeFilter(filter, column, today = new Date()) {
 		const values = listValues(filter).map((entry) => valueText(entry, column?.type));
 		value = values.length > 3 ? `${values.length} values` : values.join(", ");
 	}
-	const span = relativeDateSpan(filter.operator, today);
+	const span = relativeDateSpan(filter.operator, today, Number(filter.value));
 	if (span) value = `(${spanText(span)})`;
-	return `${column?.label || filter.column} ${operatorLabel(column?.type, filter.operator)}${value ? ` ${value}` : ""}`;
+	const rolling = rollingDateUnits[filter.operator];
+	const condition = rolling && span ? `Last ${filter.value} ${rolling.unit}${Number(filter.value) === 1 ? "" : "s"}` : operatorLabel(column?.type, filter.operator);
+	return `${column?.label || filter.column} ${condition}${value ? ` ${value}` : ""}`;
+}
+
+// typedFilter reads what a filter form holds into the condition the server
+// takes: amounts as numbers, a range's two ends. { filter }, or { problem,
+// field } naming what is missing or wrong and the box ("value" or "valueTo").
+export function typedFilter({ column, operator, value = "", valueTo = "" }, columnType) {
+	const filter = { column, operator, value: filterNeedsValue(operator) ? String(value).trim() : "" };
+	if (!filterNeedsValue(operator)) return { filter };
+	if (isRollingDate(operator)) {
+		const problem = rollingProblem(operator, filter.value);
+		return problem ? { problem, field: "value" } : { filter };
+	}
+	const range = filterUsesRangeInput(operator);
+	const what = columnType === "date" ? "date" : "value";
+	if (filter.value === "") return { problem: range ? `Type both ${what}s for this filter.` : `Type a ${what} for this filter.`, field: "value" };
+	if (range) {
+		filter.valueTo = String(valueTo).trim();
+		if (filter.valueTo === "") return { problem: `Type both ${what}s for this filter.`, field: "valueTo" };
+	}
+	if (numericTypes.includes(columnType) && operator !== "in_list") {
+		for (const field of range ? ["value", "valueTo"] : ["value"]) {
+			const parsed = parseFilterNumber(filter[field], columnType);
+			if (parsed === null) return { problem: `"${filter[field]}" is not a number. Type a number such as 1250, 1,250 or 30%.`, field };
+			filter[field] = parsed;
+		}
+	}
+	return { filter };
+}
+
+// hasFixedDates says whether a condition ends on a date typed into it (On,
+// Before, Between), so the rows it keeps stay in the same dates however often
+// it runs. On or after a date is not one: it takes in each new day.
+export function hasFixedDates(filter, columnType) {
+	return columnType === "date" && ["equals", "between", "before", "on_or_before"].includes(filter?.operator);
 }
 
 // groupedFilters collects conditions by group, in order of first appearance. Each

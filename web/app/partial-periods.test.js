@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { tableSpans, dataEndsText, chartPartialNote, drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds, periodStartOf, wholePeriodFilters, wholePeriodRange, wholePeriodText } from "./partial-periods.js";
+import { latestPeriodOffers, tableSpans, dataEndsText, chartPartialNote, drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds, periodStartOf, wholePeriodFilters, wholePeriodRange, wholePeriodText } from "./partial-periods.js";
 
 test("a period's first and last day", () => {
 	assert.deepEqual(periodBounds("2026-10-26", "week"), { first: "2026-10-26", last: "2026-11-01" });
@@ -117,4 +117,20 @@ test("where the data ends is the table's own last day, not a narrowed pivot's", 
 	tableSpans({ grandTotal: { spans: later } }, "ends-a");
 	assert.deepEqual(tableSpans(filtered, "ends-a"), later, "a later read replaces it");
 	assert.deepEqual(tableSpans(null, "ends-a"), []);
+});
+
+test("a relative condition past the data's end offers the latest periods that have some", () => {
+	const spans = [{ column: "business_date", first: "2025-10-29", last: "2026-10-27" }];
+	const today = new Date(2026, 11, 27);
+	const offers = (operator, value = "") => latestPeriodOffers({ column: "business_date", operator, value }, spans, today);
+	assert.deepEqual(offers("last_month"), [
+		{ first: "2026-09-01", last: "2026-09-30", text: "Use Sep 2026, the latest whole month" },
+		{ first: "2026-10-01", last: "2026-10-31", text: "Use Oct 2026, which has data up to Oct 27" },
+	]);
+	const [two] = offers("last_n_months", "1");
+	assert.equal(two.first, "2026-09-01");
+	assert.deepEqual(offers("last_n_months", "3"), [], "Sep to Nov reaches the data, so its dates are not the cause");
+	assert.deepEqual(offers("last_quarter"), [], "the last quarter has data");
+	assert.deepEqual(offers("between"), []);
+	assert.deepEqual(latestPeriodOffers({ column: "business_date", operator: "last_month" }, [], today), [], "not known where the data ends");
 });

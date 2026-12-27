@@ -12,12 +12,12 @@ import { activeConnectedTable } from "./workbook-access.js";
 import { actions } from "./actions.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { persistWorkbook } from "./workbook-persistence.js";
-import { mergeLatest } from "./edit-history.js";
+import { editHistoryLimit, mergeLatest, pushAction } from "./edit-history.js";
 import { closeColumnsPanel } from "./columns-panel.js";
 import { closeFilterPanel } from "./filters-panel.js";
 import { closeColumnStats } from "./column-stats.js";
 import { closeConditionalFormatPanel } from "./conditional-format.js";
-import { closeOtherPanels } from "./panels.js";
+import { closeOtherPanels, escapeClosesList } from "./panels.js";
 import { commitFormulaInput, commitFormulaToSelection } from "./cell-edits.js";
 import { moveSelection } from "./grid-events.js";
 import { handleFormulaAssistantKey, renderFormulaAssistant } from "./formula-assistant.js";
@@ -107,10 +107,22 @@ export function onConnectedTableRename() {
 		actions.renameActiveWorksheet(nextName);
 		return;
 	}
-	table.name = nextName;
-	elements.connectedTableName.closest?.("h1")?.setAttribute("aria-label", nextName);
-	persistWorkbook();
+	if (nextName === table.name) return;
+	pushAction(state.editUndo, { label: "Rename table", domain: "tableName", previous: table.name, next: nextName }, editHistoryLimit);
+	state.editRedo = [];
+	restoreTableName(nextName);
 	showToast(`Renamed connected table to ${nextName}`);
+}
+
+// restoreTableName gives the connected table a name: a rename, or its Undo
+// and Redo.
+export function restoreTableName(name) {
+	const table = activeConnectedTable();
+	if (!table) return;
+	table.name = name;
+	elements.connectedTableName.value = name;
+	elements.connectedTableName.closest?.("h1")?.setAttribute("aria-label", name);
+	persistWorkbook();
 }
 
 export function onConnectedTableNameKeydown(event) {
@@ -247,8 +259,8 @@ export function onFormulaBlur() {
 // one, it goes back to the button that opened it (or the grid), not to a control
 // that is no longer on screen.
 function closePanelsOnEscape(event) {
-	// Escape on a dropdown closes the dropdown, not the panel it sits in.
-	if (event?.target?.tagName === "SELECT") return;
+	// Escape on an open dropdown closes the dropdown, not the panel it sits in.
+	if (escapeClosesList(event)) return;
 	// The File menu, when open, is what Escape closes first.
 	if (elements.fileMenu?.open) {
 		closeFileMenu({ focusButton: true });

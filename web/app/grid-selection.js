@@ -303,7 +303,10 @@ export function renderSelection(scroll = false, options = {}) {
 
 const initialSummary = "Select cells to summarize";
 let quietSummary = false;
-const writeSummary = (text) => setLiveText(elements.selectionSummary, text, { quiet: quietSummary });
+// One cell's figures only repeat its value, which the screen reader has just
+// read, so they are shown but not said; a range's are said.
+const oneCell = () => state.selection.mode === "cells" && !state.selection.span && selectedCellCount() === 1;
+const writeSummary = (text) => setLiveText(elements.selectionSummary, text, { quiet: quietSummary || oneCell() });
 
 // renderPickedCells outlines each of the separate cells that are drawn, and
 // marks their row and column headings.
@@ -392,6 +395,12 @@ export function renderSelectionSummary(bounds) {
 	// A whole-column total can finish after the grid's page has gone (a pivot
 	// or another worksheet is shown); there is nothing to describe then.
 	if (!state.page) return;
+	// The rows asked for could not be read: the ones behind the message are the
+	// view before, and their figures are not this search's or these filters'.
+	if (state.connectedTableError) {
+		setLiveText(elements.selectionSummary, "", { quiet: true });
+		return;
+	}
 	bounds ??= selectionBounds();
 	if (state.selection.span && renderSpanSummary(bounds)) return;
 	const picked = pickedCells();

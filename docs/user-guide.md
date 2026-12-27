@@ -27,7 +27,10 @@ the source table.
   an open side panel, the sheet tabs and the status bar (zoom and paging);
   Shift+F6 goes back. Inside the grid, Tab and the arrows keep moving
   between cells. Where a browser keeps F6 for itself, the command palette's
-  **Go to the next part of the page** does the same.
+  **Go to the next part of the page** does the same. The side panel is
+  whichever is open: Columns, Filter, Pivot, Conditional formatting, or the
+  settings for a chart or a calculated column. Running a panel's command from
+  the palette while it is open goes to it.
 - In the pivot panel the field list is one Tab stop. Up and Down move from
   field to field, Left and Right between a field's tick, grouping, **Row**,
   **Column** and menu, and Home and End go to the first and last field. Focus
@@ -54,10 +57,14 @@ the source table.
 - **Filter** also builds conditions by column type: text, ranges, blanks and
   relative dates, grouped with All or Any. Dates are filtered by condition, not
   by ticking. Relative dates are Today, Yesterday, This or Last week (weeks
-  start on Monday), month, quarter or year, Year to date, and Last N days.
+  start on Monday), month, quarter or year, Year to date, and Last N days,
+  weeks or months, counted from the warehouse's current date, so a saved
+  filter moves on with the calendar. Last N weeks and Last N months are whole
+  ones before this one (in December, *Last 2 months* is October and November);
+  Last N days ends today, counting today. The same conditions are in a pivot's
+  filters, and a schedule works them out again at each run.
   **Day of week is** and **Month of year is** keep every Monday or every
-  January, whatever the year. Relative dates are counted from the warehouse's current date, so a saved filter moves on with
-  the calendar. A relative date's chip says which dates it covers today
+  January, whatever the year. A relative date's chip says which dates it covers today
   (*Business date Last quarter (Jul 1 – Sep 30, 2026)*). Click a filter chip to
   edit it. Amounts can be typed as you would in a cell: `30%`, `1,250`,
   `$1,250.50` or `(40)`; in a percent column every number is a percentage, so
@@ -138,7 +145,9 @@ the source table.
 - A column of numbers also gets its **Sum** and **Average** there. When the
   table has more rows than are loaded, the button reads **Total all rows**,
   and its answer also replaces the loaded-rows figures in the status bar;
-  selecting the column again reuses it rather than reading the table again.
+  selecting the column again, sorting, or coming back from another sheet
+  reuses it rather than reading the table again, until the search, the filters
+  or a calculated column it depends on changes, or you choose Refresh.
   Once the status bar shows the whole column's total, the button reads
   **Column statistics** again.
 - **Check against a figure.** Below a number column's summary, type the total
@@ -297,7 +306,12 @@ selection.
   that kind of read of that table until you close the browser tab (a reload
   keeps it), and the question says which: whole-column formulas, a selected
   column (its statistics, Total all rows and the selection's summary), colour
-  rules that rank, Unique rows, or pivots each ask on their own. A pivot asks
+  rules that rank, Unique rows, pivots, **Count matches** (also when
+  Ctrl+End counts for you), or a filter's list of values each ask on their
+  own. Sorting and searching do not ask: they show a page of rows at a time.
+  In the Filter panel, **Is one of** asks when you choose it; with Equals or
+  Contains you can type a value without a question, and Down arrow in the box
+  asks for the list. A pivot asks
   when you first apply one to the table. Changing, sorting, collapsing or
   refreshing it after that does not ask again; Cancel leaves the pivot panel
   open and builds nothing. Agreeing to a selected column's statistics or
@@ -384,7 +398,9 @@ selection.
   two numbers or dates in a row extend as a series. Ctrl/Cmd+D fills down and
   Ctrl/Cmd+R fills right.
 - Ctrl/Cmd+Z undoes and Ctrl/Cmd+Y redoes. One action can change up to 10,000
-  cells within the loaded rows.
+  cells within the loaded rows. Adding, changing, moving, deleting or clearing
+  conditional formatting rules, deleting a chart and renaming the connected
+  table are each one step too.
 - The status bar shows Count, Sum, Average, Min and Max for the selection, in
   the cells' own number format (currency, percent, decimals or a format code)
   when they all share one; a mix of formats shows plain numbers, to 15
@@ -1204,7 +1220,9 @@ decimals throughout ($1.2M, $950.0K), with more decimals, up to four, when
 values are too close for one to tell apart ($6.1383T, $6.1382T). A new bar
 chart starts with **Show data labels** ticked when it has up to 12 bars, or
 bars within 5% of each other, which on an axis from zero look the same
-height; side-by-side bars too narrow for their labels draw none. Axes
+height. Bars widen to hold their labels, and where those still meet, every
+second one sits a line higher; when fewer than half fit, none is drawn, and a
+note under **Show data labels** says so. Axes
 tick at round values; bars always stand on zero, and a line whose values sit
 far from zero does not start at zero. A bar chart names every bar whose bar is
 at least 30 pixels wide, wrapping a two-word name onto a second line; a chart
@@ -1513,7 +1531,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   known: with a search or filters, count them first. Excel files and pivots are
   always downloaded directly.
 - **Scheduled exports** (when Gridline runs on your own computer). **File ›
-  Scheduled exports…** schedules the view or pivot that is showing: give it a
+  Scheduled exports and emails…** schedules the view or pivot that is showing: give it a
   name (it starts as the sheet's name and how often it runs, such as
   *Worksheet 1 - Daily*, and follows the **Every** choice until you type
   your own), a file type (Excel to start with for a pivot, laid out with its
@@ -1536,7 +1554,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   closed happens once when it next starts, and one due while you are signed in
   elsewhere, or not yet, waits and says so, then runs once you are. Schedule
   from the workbook's main connection; tables on its other connections cannot be
-  scheduled yet. The same row limit as **Export all rows** applies.
+  scheduled yet. The same row limit as **Export all rows** applies. When a date filter names fixed dates (*Between
+  Sep 1 and Sep 30*), the form says every run covers the same dates; change it
+  to one such as Last month or Last N days for dates that move on.
 - **Emailed schedules.** A schedule can email each file it writes: type the
   addresses in **Email to** (separated by commas or semicolons, at most 20;
   a space does not separate them, so `dm south@example.com` is named as one
@@ -1580,7 +1600,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   West*), and that an Excel file has a chart sheet when it has one. When the
   Excel file draws a bar, horizontal bar, stacked bar or line chart beside a
   pivot, the email shows that chart as a picture under its opening lines (up to
-  four in a pack), drawn from the same rows; a reader whose mail shows only
+  four in a pack), drawn from the same rows, with the chart's data labels when
+  it shows them and *(right axis)* beside a value on the second axis; a reader whose mail shows only
   plain text gets the text alone, and a pie or donut stays in the file. A pack
   gives each pivot sheet's, named for its sheet. Addresses typed with a name
   (*Jo Smith <jo@example.com>*) keep the name on the message's To line. The file is attached (a file over 20 MB is named instead, as it stays in the
@@ -1789,7 +1810,8 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   each under its worksheet's name, with **Go to worksheet** for those on other
   sheets; **This worksheet** goes back to the sheet's own.
   **Return to this** asks Snowflake for that view again;
-  Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and the list
+  Ctrl+Z puts back the sort, filters and search you had, and on a pivot the
+  pivot too, in one step. Only what was asked is kept, not the rows, and the list
   clears when the page closes. Scheduled exports of the table are listed too, from their
   own run log (each schedule keeps its latest 10 runs, also listed under
   **Runs** on its row in **Scheduled exports**, which says who made it:

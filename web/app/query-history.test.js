@@ -73,3 +73,18 @@ test("changing only the search columns is a search change that undo reverses", (
 	assert.ok(calls.length > 0);
 	state.searchColumns = [];
 });
+
+// scale (round 27): the search a new pivot sheet took from its worksheet was
+// cleared before anything was built, and the sheet still said it followed.
+test("clearing the followed search on a pivot sheet that has read nothing gives it its own", (t) => {
+	const calls = setUp();
+	const before = { worksheets: state.worksheets, activeWorksheetId: state.activeWorksheetId, followBar: elements.followBar };
+	t.after(() => { Object.assign(state, before); elements.followBar = before.followBar; });
+	elements.followBar = null;
+	const table = { type: "connectedTable", id: "t2", source: "DB.S.T", followsWorksheetId: "w1", followPaused: false, view: { search: "R2029", filters: [] } };
+	Object.assign(state, { worksheets: [{ id: "w2", objects: [table], activeObjectId: "t2" }], activeWorksheetId: "w2", search: "" });
+	assert.equal(history.recordQueryChange(), true);
+	assert.equal(table.followPaused, true);
+	assert.equal(state.editUndo.at(-1).previous.search, "R2029", "and Ctrl+Z puts the search back");
+	assert.ok(calls.some((call) => call[0] === "toast"));
+});

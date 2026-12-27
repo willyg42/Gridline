@@ -88,6 +88,9 @@ func MeasureConditionText(when *Filter) string {
 	if when == nil {
 		return ""
 	}
+	if IsRollingDateOperator(when.Operator) {
+		return when.Column + " " + RollingDateText(when.Operator, when.Value)
+	}
 	text := when.Column + " " + strings.ReplaceAll(when.Operator, "_", " ")
 	if filterRequiresValue(when.Operator) {
 		text += " " + when.Value

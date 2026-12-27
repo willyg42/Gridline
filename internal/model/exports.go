@@ -182,6 +182,9 @@ type ExportChart struct {
 	// row under the header: the Other line, when the chart on screen leaves
 	// it out. Nil when none is.
 	SkipRow *int
+	// Labels says the chart on screen writes each value beside its bar or
+	// point; the picture in a scheduled email does too.
+	Labels bool
 }
 
 // ExportChartSeries is one series of a chart: its name and its column, and

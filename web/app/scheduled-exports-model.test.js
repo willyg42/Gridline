@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote, viewDifferences, suggestedScheduleName, savedText } from "./scheduled-exports-model.js";
+import { fixedDatesNote, ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote, viewDifferences, suggestedScheduleName, savedText } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -296,4 +296,14 @@ test("a schedule holds the sheet showing when a part came from it unchanged", ()
 	assert.equal(holdsShowing({ origin: "sheet-9", fingerprint: "x", request: { format: "xlsx" }, sheets: [{ origin: "sheet-1", fingerprint: "f-now", request: { pivot: {} } }] }, showing), true, "as an added sheet");
 	assert.equal(holdsShowing({ origin: "sheet-1", fingerprint: "f-now", request: { format: "xlsx" } }, showing), false, "a view from the sheet is not the pivot");
 	assert.equal(holdsShowing({ origin: "sheet-1", fingerprint: "f-now", request: pivotRequest }, null), false);
+});
+
+test("a schedule over fixed dates says every run covers the same ones", () => {
+	const columns = [{ key: "day", label: "Business date", type: "date" }, { key: "region", label: "Region", type: "text" }];
+	const note = fixedDatesNote([{ column: "day", operator: "between", value: "2026-09-01", valueTo: "2026-09-30" }, { column: "region", operator: "equals", value: "West" }], columns);
+	assert.match(note, /^Every run covers the same dates: Business date Between /);
+	assert.match(note, /Last N days, weeks or months/);
+	assert.ok(!note.includes("West"));
+	assert.equal(fixedDatesNote([{ column: "day", operator: "last_n_months", value: "2" }, { column: "region", operator: "equals", value: "West" }], columns), "");
+	assert.equal(fixedDatesNote([], columns), "");
 });

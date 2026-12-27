@@ -278,8 +278,9 @@ func TestFiltersAreNamedAsThePanelNamesThem(t *testing.T) {
 		{Column: "region", Operator: "in_list", Values: []string{"West", "East"}},
 		{Column: "business_date", Operator: "last_n_days", Value: "30"},
 		{Column: "region", Operator: "starts_with", Value: "W"},
+		{Column: "business_date", Operator: "last_n_months", Value: "2"},
 	})
-	want := []string{"Region is one of West | East", "Business date is in the last 30 days", "Region starts with W"}
+	want := []string{"Region is one of West | East", "Business date is in the last 30 days", "Region starts with W", "Business date is in the last 2 whole months"}
 	for index, text := range want {
 		if lines[index+1][1] != text {
 			t.Errorf("filter %d: %q, want %q", index+1, lines[index+1][1], text)

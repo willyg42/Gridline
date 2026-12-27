@@ -5,7 +5,7 @@
 
 import { dimensionLabel, isCalendarBucket, pivotFieldUsable, splitDimension, timeRuleNames } from "./field-keys.js";
 import { decimalsOf, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
-import { describeFilter, filterNeedsValue, filterUsesRangeInput } from "./filter-model.js";
+import { describeFilter, filterNeedsValue, filterUsesRangeInput, rollingProblem } from "./filter-model.js";
 import { aggregateKey as measureKeyOf, timeKinds, varianceKinds } from "./globals.js";
 import { dataEndsText, dataRangeText, latestWholeText, wholePeriodText } from "./partial-periods.js";
 
@@ -98,6 +98,20 @@ function sameNamedBefore(measure, measures, columns, label = unnumberedLabel(mea
 	return list.slice(0, position).filter((other) => !measureName(other.name) && unnumberedLabel(other, list, columns) === label).length;
 }
 
+// numberedNames numbers the values without a name of their own that
+// `nameOf` names alike, the second "Sum of Net sales (2)", as
+// shownMeasureLabel does: a Map from each value to its name.
+export function numberedNames(measures, nameOf) {
+	const seen = new Map();
+	return new Map((measures || []).map((measure) => {
+		const name = nameOf(measure);
+		if (measureName(measure.name)) return [measure, name];
+		const count = (seen.get(name) || 0) + 1;
+		seen.set(name, count);
+		return [measure, count > 1 ? `${name} (${count})` : name];
+	}));
+}
+
 // numberedMeasureName is the name a value takes in a file's header: its
 // custom name, or its numbered default name when an earlier value has the
 // same one, and "" when the file's own header will do.
@@ -178,7 +192,7 @@ export function exportValueColumns(measures, requested, columns, compared = [], 
 			values.push({ ...value, flag: exportFlag(measure, kind) });
 			continue;
 		}
-		const name = kind ? `${measureLabel(measure, columns)} (values, not ${showAsLabel(measure).toLowerCase()})` : measureLabel(measure, columns);
+		const name = kind ? `${measureLabel(measure, columns)} (values, not ${showAsLabel(measure).toLowerCase()})` : shownMeasureLabel(measure, measures, columns);
 		if (kind) plain.push(showAsLabel(measure));
 		values.push(withCode({ measure: index, name: name.slice(0, maximumMeasureNameLength) }, valueFileCode(measure, "", typeOf(measure))));
 	}
@@ -351,6 +365,8 @@ export function draftProblem(draft) {
 	if (draft.measures.some((measure) => measure.function === "ratio" && !measure.denominator)) return "A ratio needs a field to divide by.";
 	if (draft.measures.some((measure) => measure.timeRule && !measure.timeColumn)) return "A value combined across dates needs a date field.";
 	if (draft.measures.some((measure) => measure.when && ((filterNeedsValue(measure.when.operator) && !String(measure.when.value ?? "").trim()) || (filterUsesRangeInput(measure.when.operator) && !String(measure.when.valueTo ?? "").trim())))) return "A value's condition needs a value to compare with.";
+	const rolling = draft.measures.map((measure) => (measure.when ? rollingProblem(measure.when.operator, measure.when.value) : "")).find(Boolean);
+	if (rolling) return `A value's condition: ${rolling}`;
 	return "";
 }
 
@@ -791,10 +807,19 @@ function compareText(result) {
 	return short ? ` · compared with ${name}${spread}; it ${short.problem}, so its values show on the subtotals above ${short.label}` : ` · compared with ${name}${spread}`;
 }
 
+// missingText names the outer groups a cut-short pivot has no rows for, though
+// its totals include them: "Southwest and West not shown".
+export function missingText(labels, formatNumber = String) {
+	if (!labels?.length) return "";
+	const most = 3;
+	const named = labels.length > most ? [...labels.slice(0, most), `${formatNumber(labels.length - most)} more`] : labels;
+	return `; ${named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named.at(-1)}` : named[0]} not shown`;
+}
+
 // cutText says, for a pivot cut off at its cell limit, how many cells were
 // read, in the same words as the footer, and what a sort then covers: the
 // rows past the cut are not in it.
-function cutText(pivot, result, formatNumber) {
+function cutText(pivot, result, formatNumber, missing = []) {
 	if (!result.leaf?.truncated) return "";
 	const cap = leafCap(pivot);
 	const widen = cap < leafLimitChoices.at(-1) ? "raise the cell limit in the Pivot panel" : "add a filter to narrow it";
@@ -804,7 +829,7 @@ function cutText(pivot, result, formatNumber) {
 		: pivot?.labelSort || (rule?.direction && !keepsRows(rule) && result.rowTotals?.truncated) ? "; the sort orders only the rows read" : "";
 	const ranks = (pivot?.measures || []).some((measure) => measure.showAs?.startsWith("rank")) ? ", and ranks count only these" : "";
 	const of = cellsInAll(pivot, result);
-	return ` · cell limit reached: only the first ${formatNumber(cap)}${of ? ` of ${of.upTo ? "up to " : ""}${formatNumber(of.count)}` : ""} cells were read, the rest show … (${widen})${sorted}${ranks}`;
+	return ` · cell limit reached: only the first ${formatNumber(cap)}${of ? ` of ${of.upTo ? "up to " : ""}${formatNumber(of.count)}` : ""} cells were read, the rest show … (${widen})${missingText(missing, formatNumber)}${sorted}${ranks}`;
 }
 
 // cellsInAll is how many cells the whole pivot has: as the warehouse counted
@@ -843,7 +868,7 @@ export function tieText(pivot, result, formatNumber = String) {
 // so the banner says what its totals cover: those rows, or the whole table.
 // `today` is the local date (YYYY-MM-DD) and `dataSpans` the dates the table
 // itself covers (tableSpans), for saying the data stops well before today.
-export function pivotBannerText({ rowFields, columnFields, pivot, result, empty, filtered = false, today = "", dataSpans = [] }, columns, formatNumber) {
+export function pivotBannerText({ rowFields, columnFields, pivot, result, empty, filtered = false, today = "", dataSpans = [], missing = [] }, columns, formatNumber) {
 	const rows = rowFields.map((key) => labelOf(columns, key)).join(" → ");
 	const columnsText = columnFields.map((key) => labelOf(columns, key)).join(" → ");
 	const rule = ruleDescription(pivot, columns, formatNumber);
@@ -855,7 +880,7 @@ export function pivotBannerText({ rowFields, columnFields, pivot, result, empty,
 	const range = dataRangeText((result.grandTotal?.spans || []).filter((span) => !kept.has(span?.column)), (key) => labelOf(columns, key));
 	const latest = result.wholePeriods ? "" : latestWholeText([...rowFields, ...columnFields], result.grandTotal?.spans);
 	const ends = dataEndsText([...rowFields, ...columnFields], dataSpans, today);
-	return `Pivot: ${fields}${range ? ` · ${range}` : ""}${latest ? ` · ${latest}` : ""}${ends ? ` · ${ends}` : ""}${rule ? ` · ${rule}` : ""}${tieText(pivot, result, formatNumber)}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${cutText(pivot, result, formatNumber)}${empty ? " · no rows matched" : ""}${wholeText(result.wholePeriods)}${result.sameDays ? ` · ${result.sameDays.text}` : ""}${compareText(result)} · totals cover ${filtered ? "every row the search and filters keep" : "the whole table"}`;
+	return `Pivot: ${fields}${range ? ` · ${range}` : ""}${latest ? ` · ${latest}` : ""}${ends ? ` · ${ends}` : ""}${rule ? ` · ${rule}` : ""}${tieText(pivot, result, formatNumber)}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${cutText(pivot, result, formatNumber, missing)}${empty ? " · no rows matched" : ""}${wholeText(result.wholePeriods)}${result.sameDays ? ` · ${result.sameDays.text}` : ""}${compareText(result)} · totals cover ${filtered ? "every row the search and filters keep" : "the whole table"}`;
 }
 
 export const valueLimitMessage = `Use at most ${maximumPivotMeasures} values.`;

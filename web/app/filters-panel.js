@@ -14,13 +14,15 @@ import { setUnavailable } from "./availability.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import {
 	describeFilter, firstFilterOperator, listedRowCount, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, filterPanelPlace, suggestsValues, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor, parseFilterNumber, filterValueText,
-	hasSameFilter, nextFilterGroup, normalizedFilter, operatorsFor, valueLabelFor,
+	hasSameFilter, isRollingDate, nextFilterGroup, normalizedFilter, operatorsFor, relativeDatesNote, rollingMost, rollingProblem, valueLabelFor,
 } from "./filter-model.js";
 import { pickSearchMatches, pickedValues, registerValueListEvents, renderValueList, resetPickedValues } from "./filter-values.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { currentMatchingKey, noteKnownMatching } from "./row-count.js";
+import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
+import { valuesRead } from "./scan-rules.js";
 
 // A unique-rows view can also be filtered by its count of rows, which only its pages list.
 const countColumn = () => (state.unique ? state.page?.columns.filter((column) => column.key === uniqueRowsColumn) || [] : []);
@@ -94,6 +96,7 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 	// Opening a column that already has ticked values shows those ticks.
 	if (filterIndex < 0 && columnKey) filterIndex = state.filters.findIndex((filter) => filter.column === columnKey && filter.operator === "in_list");
 	state.editingFilterIndex = filterIndex;
+	declinedValues = false;
 	const editing = filterIndex >= 0 ? normalizedFilter(state.filters[filterIndex]) : null;
 	if (editing) {
 		elements.filterColumn.value = editing.column;
@@ -126,10 +129,12 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 	}
 	if (editing) {
 		elements.filterOperator.value = editing.operator;
-		updateSecondFilterValue();
+		// The value box suits the condition before its value goes in.
+		updateFilterOperators();
 		const columnType = knownColumns().find((item) => item.key === editing.column)?.type;
 		elements.filterValue.value = editing.operator === "in_list" ? "" : filterValueText(editing.value || "", columnType);
 		elements.filterValueTo.value = filterValueText(editing.valueTo || "", columnType);
+		elements.filterHint.textContent = hintFor(columnType);
 	}
 	elements.applyFilter.textContent = editing ? "Update filter" : "Apply filter";
 	elements.cancelFilterEdit.hidden = !editing;
@@ -201,7 +206,7 @@ export function sortColumn(column, direction, addToSort = false) {
 	}
 }
 
-const hintFor = (columnType) => (picking() ? "Tick the values to keep." : filterHint(columnType, elements.filterOperator.value));
+const hintFor = (columnType) => (picking() ? "Tick the values to keep." : [filterHint(columnType, elements.filterOperator.value), relativeDatesNote(elements.filterOperator.value, elements.filterValue.value)].filter(Boolean).join(" "));
 
 // updateFilterOperators fills the condition list for the chosen column and sets
 // the value inputs to suit it, keeping the chosen condition when the new column offers it.
@@ -222,7 +227,9 @@ function updateFilterOperators() {
 	const inputType = picking() ? "search" : inputTypeFor(column.type, elements.filterOperator.value);
 	elements.filterValue.type = inputType;
 	elements.filterValueTo.type = inputType;
-	elements.filterValue.step = inputType === "number" ? "any" : "";
+	elements.filterValue.step = isRollingDate(elements.filterOperator.value) ? "1" : inputType === "number" ? "any" : "";
+	elements.filterValue.min = isRollingDate(elements.filterOperator.value) ? "1" : "";
+	elements.filterValue.max = isRollingDate(elements.filterOperator.value) ? String(rollingMost(elements.filterOperator.value)) : "";
 	// Amounts are typed as text (for 30% and 1,250) but still bring up a number keyboard.
 	const amount = !picking() && ["number", "currency", "percent"].includes(column.type) && inputType === "text";
 	for (const input of [elements.filterValue, elements.filterValueTo]) {
@@ -354,7 +361,39 @@ function deferValueList() {
 	elements.filterValueSuggestions.replaceChildren();
 	if (picking()) renderValueList([], chosenColumn()?.type, "");
 	const listed = filterNeedsValue(elements.filterOperator.value) && suggestsValues(elements.filterOperator.value);
-	elements.filterValueStatus.textContent = listed ? "Click or type in the box to see values" : "";
+	elements.filterValueStatus.textContent = !listed ? "" : !picking() && valuesQuestion() ? askForValues : "Click or type in the box to see values";
+}
+
+// Listing a column's values reads every row the other filters leave, however
+// short the list, so on a very large table it asks first. Is one of asks when
+// it is chosen, as it has nothing else to offer; a typed condition's
+// suggestions wait for the Down arrow, so typing a value is not interrupted.
+const otherFilters = () => state.filters.filter((_, index) => index !== state.editingFilterIndex);
+const valuesQuestion = () => largeScanQuestion(valuesRead, { filters: otherFilters() });
+const askForValues = "Type a value, or press ↓ in the box to list them";
+const valuesDeclined = "Values not listed. Click the box to be asked again";
+// Whether the question was just declined, so typing does not ask it again.
+let declinedValues = false;
+
+// agreedToValues says whether the list may be read, asking where it should.
+async function agreedToValues(requested) {
+	const question = valuesQuestion();
+	if (!question) return true;
+	if (requested) declinedValues = false;
+	if (!picking() && requested !== "list") {
+		elements.filterValueSuggestions.replaceChildren();
+		elements.filterValueStatus.textContent = askForValues;
+		return false;
+	}
+	const agreed = !declinedValues && await askLargeScan(question);
+	declinedValues = !agreed;
+	if (elements.filterPanel.hidden) return false;
+	if (!agreed) {
+		if (picking()) renderValueList([], chosenColumn()?.type, "");
+		elements.filterValueStatus.textContent = picking() ? valuesDeclined : askForValues;
+	}
+	elements.filterValue.focus();
+	return agreed;
 }
 
 // The rows each value in the list has, as last shown for one column under
@@ -388,8 +427,9 @@ function scheduleDistinctFilterValues() {
 // loadDistinctFilterValues suggests values for the chosen column from the full
 // dataset, narrowed by the text typed so far and by the other active filters.
 // For a typed condition (Equals, Contains) the list is only a suggestion, so
-// it is read once the person asks for it (`requested`: a click or Down arrow in
-// the value box) or types; Is one of reads it at once, being the list to tick.
+// it is read once the person asks for it (`requested`: a click in the value
+// box, or "list" for the Down arrow) or types; Is one of reads it at once,
+// being the list to tick.
 async function loadDistinctFilterValues(requested = false) {
 	if (elements.filterPanel.hidden || !elements.filterColumn.value || !filterNeedsValue(elements.filterOperator.value)) return;
 	// A comparison's bound is typed: no list of values is read for it.
@@ -428,7 +468,7 @@ async function loadDistinctFilterValues(requested = false) {
 	const wanted = { context, search: typed, again: false };
 	state.distinctValueWanted = wanted;
 	try {
-		const filters = state.filters.filter((_, index) => index !== state.editingFilterIndex);
+		const filters = otherFilters();
 		const columnKey = elements.filterColumn.value;
 		const search = elements.filterValue.value.trim();
 		const request = {
@@ -444,6 +484,8 @@ async function loadDistinctFilterValues(requested = false) {
 		const table = activeConnectedTable();
 		const key = valueListKey({ ...request, connection: table?.connection || "", asOf: table?.asOf || "" });
 		let result = valueListCache.find(key, search, request.limit);
+		if (!result && !(await agreedToValues(requested))) return;
+		if (controller.signal.aborted) return;
 		if (!result) {
 			elements.filterValueStatus.textContent = "Loading values from Snowflake…";
 			result = await api("/api/v1/distinct-values", {
@@ -501,14 +543,22 @@ export function registerFilterEvents() {
 		renderFilterSort();
 		resetPickedValues();
 		elements.filterValue.value = "";
+		declinedValues = false;
 		updateFilterOperators();
 	});
-	elements.filterOperator.addEventListener("change", updateFilterOperators);
-	elements.filterValue.addEventListener("input", scheduleDistinctFilterValues);
+	elements.filterOperator.addEventListener("change", () => {
+		declinedValues = false;
+		updateFilterOperators();
+	});
+	elements.filterValue.addEventListener("input", () => {
+		scheduleDistinctFilterValues();
+		// The dates a rolling condition covers follow its count.
+		if (isRollingDate(elements.filterOperator.value)) elements.filterHint.textContent = hintFor(chosenColumn()?.type);
+	});
 	// Asking for the list of the column the panel opened on reads its values.
 	elements.filterValue.addEventListener("pointerdown", () => loadDistinctFilterValues(true));
 	elements.filterValue.addEventListener("keydown", (event) => {
-		if (event.key === "ArrowDown") loadDistinctFilterValues(true);
+		if (event.key === "ArrowDown") loadDistinctFilterValues("list");
 	});
 	elements.filterGroup.addEventListener("change", () => {
 		if (elements.filterGroup.value === "__new__") renderFilterGroupOptions(nextFilterGroup(state.filters));
@@ -543,6 +593,12 @@ export function registerFilterEvents() {
 				}
 				filter[field] = parsed;
 			}
+		}
+		const rolling = rollingProblem(filter.operator, filter.value);
+		if (rolling) {
+			elements.filterValueStatus.textContent = rolling;
+			elements.filterValue.focus();
+			return;
 		}
 		if (filter.operator === "in_list") {
 			pickSearchMatches(elements.filterValue.value);

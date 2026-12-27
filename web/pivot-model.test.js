@@ -582,3 +582,20 @@ test("days of the week and months of the year are named, in calendar order", () 
 	assert.ok(series.problem);
 	assert.equal(timeItem("d@weekday", "1"), null);
 });
+
+// scale (round 27): Southwest and West were left out of a pivot at its cell
+// limit with no word, though the grand total included them.
+test("a pivot cut short names the outer groups no row came back for", () => {
+	const measure = { function: "sum", column: "sales" };
+	const key = aggregateKey(measure);
+	const rows = [{ region: "East", store: "A", [key]: 1 }];
+	const result = {
+		leaf: { truncated: true, rows }, rowTotals: { truncated: true, rows }, columnTotals: { rows: [] }, grandTotal: { rows: [{ [key]: 9 }] },
+		levelTotals: [{ depth: 1, rows: { rows: ["East", "South", null].map((region) => ({ region, [key]: 3 })) } }],
+	};
+	const config = { rows: ["region", "store"], columns: [], measures: [measure] };
+	assert.deepEqual(buildPivotMatrix(result, config).missingGroups, ["South", "Blank"]);
+	assert.deepEqual(buildPivotMatrix({ ...result, leaf: { rows } }, config).missingGroups, [], "a pivot read in full leaves none out");
+	assert.deepEqual(buildPivotMatrix(result, { ...config, rowRule: { limit: 1 } }).missingGroups, [], "a Top N leaves groups out on purpose");
+	assert.deepEqual(buildPivotMatrix({ ...result, levelTotals: [] }, config).missingGroups, []);
+});

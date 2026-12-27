@@ -395,7 +395,7 @@ func matchesDemoFilter(value any, filter model.Filter) bool {
 		return compareFilterValues(value, filter.Value) >= 0 && compareFilterValues(value, filter.ValueTo) <= 0
 	case "not_between":
 		return compareFilterValues(value, filter.Value) < 0 || compareFilterValues(value, filter.ValueTo) > 0
-	case "today", "yesterday", "this_week", "last_week", "this_month", "last_month", "this_quarter", "last_quarter", "this_year", "last_year", "year_to_date", "last_n_days":
+	case "today", "yesterday", "this_week", "last_week", "this_month", "last_month", "this_quarter", "last_quarter", "this_year", "last_year", "year_to_date", "last_n_days", "last_n_weeks", "last_n_months":
 		date, err := time.Parse("2006-01-02", left)
 		if err != nil {
 			return false
@@ -403,11 +403,15 @@ func matchesDemoFilter(value any, filter model.Filter) bool {
 		now := time.Now()
 		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 		date = time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, now.Location())
-		if first, last, ok := model.RelativeDateSpan(filter.Operator, today); ok {
-			return !date.Before(first) && !date.After(last)
+		first, last, ok := model.RelativeDateSpan(filter.Operator, today)
+		if !ok {
+			count, err := model.RollingDateCount(filter.Operator, filter.Value)
+			if err != nil {
+				return false
+			}
+			first, last, _ = model.RollingDateSpan(filter.Operator, count, today)
 		}
-		days, _ := strconv.Atoi(filter.Value)
-		return !date.Before(today.AddDate(0, 0, -days)) && !date.After(today)
+		return !date.Before(first) && !date.After(last)
 	default:
 		return false
 	}

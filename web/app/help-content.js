@@ -53,7 +53,7 @@ export const startHere = [
 	{
 		question: "How do I send a report every week?",
 		steps: [
-			"With the view or pivot showing, open File › Scheduled exports…",
+			"With the view or pivot showing, open File › Scheduled exports and emails…",
 			"Choose Email settings… once to enter your mail server.",
 			"Give the schedule a name, a file type and a time, type the addresses in Email to, and choose Schedule. Run now sends one straight away.",
 		],
@@ -77,7 +77,7 @@ export const startHere = [
 ];
 
 export const glossary = [
-	{ term: "Account", meaning: "Your organization's Snowflake. Its name is the start of the web address you sign in at: myorg-myaccount in myorg-myaccount.snowflakecomputing.com." },
+	{ term: "Account", meaning: "Your organization's Snowflake. Its name is the start of the web address you sign in at: myorg-myaccount in myorg-myaccount.snowflakecomputing.com. At app.snowflake.com/myorg/myaccount it is the two parts after the first slash, joined by a hyphen." },
 	{ term: "Calculated column", meaning: "A column you add with a formula. Snowflake works it out for every row; the table itself is not changed." },
 	{ term: "Credits", meaning: "What Snowflake charges for the time a warehouse runs. The Compute tile estimates what your queries cost; File › Daily credit alert… shows a message once today's estimate passes a figure you set. The demo data costs nothing." },
 	{ term: "F / U", meaning: "Favourable or unfavourable: beside a difference, whether it moved the way you want. A value's settings choose whether higher or lower is favourable." },

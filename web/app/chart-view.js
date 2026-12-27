@@ -334,7 +334,8 @@ export function horizontalBarLayout(size, data) {
 	const height = plotHeightFor(size);
 	const longest = Math.max(0, ...data.categories.map((category) => String(category.label).length));
 	const labelRoom = Math.min(Math.round(width * .32), Math.max(40, Math.min(22, longest) * 5 + 10));
-	const plot = { left: labelRoom, top: data.config.showLegend ? legendRoom(data, width, size, height, 14) : 14, right: data.config.showLabels ? 40 : 16, bottom: 24 };
+	const widest = data.config.showLabels ? Math.max(0, ...data.series.flatMap((series) => series.values.filter((value) => value !== null).map((value) => dataLabelWidth(chartLabelText(value, series.measure || data.measure, series.values))))) : 0;
+	const plot = { left: labelRoom, top: data.config.showLegend ? legendRoom(data, width, size, height, 14) : 14, right: data.config.showLabels ? Math.max(40, Math.min(width * .25, widest + 6)) : 16, bottom: 24 };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
 	const plotted = data.series.flatMap((series) => series.values).filter((value) => value !== null);
@@ -576,11 +577,14 @@ const showsLabel = (data, scale) => Boolean(data.config.showLabels) && scale.cat
 
 // barMarks places every bar: grouped by category, one per series, down from zero for negatives.
 // A series drawn as a line over the bars (a combo chart) takes no bar's room.
+// With data labels, the bars widen to hold them where the categories have room.
 export function barMarks(data, scale) {
 	const bars = data.series.map((series, seriesIndex) => ({ series, seriesIndex })).filter(({ series }) => !series.line);
-	const groupWidth = Math.min(scale.categoryWidth * .76, 60);
+	const labelled = Boolean(data.config.showLabels);
+	const labelWidth = (series, value) => dataLabelWidth(chartLabelText(value, series.measure || data.measure, series.values));
+	const widest = labelled ? Math.max(0, ...bars.flatMap(({ series }) => series.values.filter((value) => value !== null).map((value) => labelWidth(series, value)))) : 0;
+	const groupWidth = Math.max(Math.min(scale.categoryWidth * .76, 60), Math.min(scale.categoryWidth * .94, bars.length * (widest + 2)));
 	const barWidth = Math.max(1, groupWidth / Math.max(1, bars.length));
-	const labelled = showsLabel(data, scale);
 	const marks = [];
 	data.categories.forEach((category, categoryIndex) => {
 		bars.forEach(({ series, seriesIndex }, slot) => {
@@ -592,23 +596,68 @@ export function barMarks(data, scale) {
 			const height = Math.max(1, Math.abs(axis.yFor(value) - axis.baseline));
 			marks.push({
 				categoryIndex, seriesIndex, value, x, y, width: Math.max(1, barWidth - 1), height,
-				label: labelled ? { x: x + barWidth / 2, y: value >= 0 ? y - 4 : y + height + 10, width: dataLabelWidth(chartLabelText(value, series.measure || data.measure, series.values)) } : null,
+				label: labelled ? { x: x + barWidth / 2, y: value >= 0 ? y - 4 : y + height + 10, width: labelWidth(series, value) } : null,
 			});
 		});
 	});
-	// Labels must not run into each other: when two side by side would
-	// overlap (wider than the gap between them, at about the same height), or
-	// one runs past its group, none is drawn, so every bar is labelled alike.
-	const collide = (left, right) => (left.width + right.width) / 2 > right.x - left.x && Math.abs(left.y - right.y) < 10;
-	const crowded = labelled && marks.some((mark, index) => {
-		const next = marks[index + 1];
-		return mark.label.width > scale.categoryWidth - 2 || (next?.categoryIndex === mark.categoryIndex && collide(mark.label, next.label));
-	});
-	for (const mark of marks) {
-		if (crowded) mark.label = null;
-		else if (mark.label) delete mark.label.width;
-	}
+	if (labelled) fitBarLabels(marks, scale);
 	return marks;
+}
+
+// fitBarLabels keeps the bar labels that can be read: side by side where they
+// fit, else every second one a line higher (as beside a Top 10's far taller
+// Other bar), else only those that run into no label before them. Fewer than
+// half of them would read as a mistake, so then none is drawn; the chart
+// settings say so (dataLabelsDrawn).
+function fitBarLabels(marks, scale) {
+	const meets = (left, right) => (left.width + right.width) / 2 > Math.abs(right.x - left.x) && Math.abs(left.y - right.y) < 9;
+	const covers = (label, mark) => label !== mark.label && label.y > mark.y + 1 && label.y - 8 < mark.y + mark.height
+		&& Math.min(label.x + label.width / 2, mark.x + mark.width) - Math.max(label.x - label.width / 2, mark.x) > 5;
+	const inside = (label) => label.x - label.width / 2 >= 0 && label.x + label.width / 2 <= scale.width;
+	// Each label only meets those near it, so a wide chart is not compared all with all.
+	const near = (index) => marks.slice(Math.max(0, index - 12), index + 13);
+	const fits = (label, index, others) => inside(label) && !others.some((other) => other && other !== label && meets(label, other)) && !near(index).some((mark) => covers(label, mark));
+	const settled = (labels) => labels.every((label, index) => fits(label, index, labels.slice(Math.max(0, index - 12), index + 13)));
+	const level = marks.map((mark) => mark.label);
+	const lifted = level.map((label, index) => (index % 2 ? { ...label, y: label.y + (marks[index].value >= 0 ? -10 : 10) } : label));
+	let chosen = level;
+	if (!settled(level)) {
+		if (settled(lifted) && lifted.every((label) => label.y >= scale.plot.top - 2)) chosen = lifted;
+		else {
+			const kept = [];
+			level.forEach((label, index) => { kept.push(fits(label, index, kept.slice(-12)) ? label : null); });
+			chosen = kept.filter(Boolean).length * 2 >= kept.length ? kept : kept.map(() => null);
+		}
+	}
+	marks.forEach((mark, index) => { mark.label = chosen[index] ? { x: chosen[index].x, y: chosen[index].y } : null; });
+}
+
+// dataLabelsDrawn counts the values a chart draws at a size and those that
+// get their data label, for the settings to say when labels do not fit.
+// Null for a chart without value labels (a scatter chart, a number).
+export function dataLabelsDrawn(size, data) {
+	if (!data?.config?.showLabels) return null;
+	const type = data.config.type;
+	let marks = [];
+	if (type === "horizontal_bar") marks = horizontalBarLayout(size, data).bars;
+	else if (type === "waterfall") {
+		const waterfall = waterfallData(data);
+		marks = waterfallMarks(waterfall, cartesianScale(size, waterfall)).marks;
+	} else if (["bar", "stacked_bar", "line"].includes(type)) {
+		const scale = cartesianScale(size, data);
+		marks = [...(type === "bar" ? barMarks(data, scale) : type === "stacked_bar" ? stackedBarMarks(data, scale) : []), ...linePoints(data, scale).flatMap((line) => line.points)];
+	} else return null;
+	return { values: marks.length, labels: marks.filter((mark) => mark.label).length };
+}
+
+// dataLabelsNote says, beside Show data labels, that the labels do not fit.
+export function dataLabelsNote(size, data) {
+	const drawn = dataLabelsDrawn(size, data);
+	if (!drawn?.values || drawn.labels === drawn.values) return "";
+	// A stacked bar's thin segments have never had one: only none at all is told.
+	if (drawn.labels && data.config.type === "stacked_bar") return "";
+	const why = drawn.labels ? "Some data labels do not fit at this size and are left out." : "The data labels do not fit at this size, so none is drawn.";
+	return `${why} Make the chart larger, or choose ${data.config.type === "horizontal_bar" ? "fewer rows" : "Horizontal bar or fewer categories"}.`;
 }
 
 // dataLabelWidth is about how wide a data label is: 8px monospaced text.

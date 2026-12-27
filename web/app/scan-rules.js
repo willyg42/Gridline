@@ -2,15 +2,23 @@
 // Pure rules only; the dialog lives in scan-guard.js.
 import { largeSourceRows } from "./pivot-draft.js";
 
+// Counting the rows a search and filters keep, and listing a column's values
+// (the filter's Is one of), as the question names them.
+export const countingRead = "Counting the matching rows";
+export const valuesRead = "Listing the column's values";
+
 // scanKind is the kind of read an action is, by how it is started: from a
 // selected column (its statistics, Total all rows, the selection's summary),
 // from whole-column formulas (=SUM(F:F), COUNTIF, XLOOKUP), from colour rules
-// that rank, or from Unique rows. Agreeing to one kind does not agree to another.
+// that rank, from Unique rows, from Count matches, or from a filter's list of
+// values. Sorting and searching are not among them: they read a page. Agreeing to one kind does not agree to another.
 export function scanKind(what) {
 	const text = String(what);
 	if (["Column statistics", "Totalling a column", "Totalling the whole table", "Totalling the selection"].includes(text)) return "Columns";
 	if (["Totalling whole columns", "Looking values up across the table"].includes(text)) return "Formulas";
 	if (text === "Building a pivot") return "Pivots";
+	if (text === countingRead) return "Counts";
+	if (text === valuesRead) return "Values";
 	return text;
 }
 
@@ -20,6 +28,8 @@ export function scanScope(what) {
 	if (kind === "Columns") return "column statistics and totals";
 	if (kind === "Formulas") return "whole-column formulas";
 	if (kind === "Pivots") return "pivots, and changes to them,";
+	if (kind === "Counts") return "counts of matching rows";
+	if (kind === "Values") return "lists of a column's values";
 	return String(what).toLocaleLowerCase();
 }
 
@@ -115,14 +125,16 @@ export const demoCostLine = "This is demo data: nothing is charged.";
 export function scanConfirmation({ rows, what, approved, warehouse = "", info = null, narrowed = false, matching = null, wholeTable = false, scope: matchingScope = "", demo = false }) {
 	const count = Number(rows);
 	if (!Number.isFinite(count) || count < largeSourceRows || approved) return null;
-	// A total of the whole table, for comparing, leaves the filters aside.
-	if (what === "Totalling the whole table") narrowed = false;
+	// A total of the whole table, for comparing, leaves the filters aside; a
+	// count of the matching rows reads the table to find them.
+	const readsAll = what === "Totalling the whole table" || scanKind(what) === "Counts";
+	if (readsAll) narrowed = false;
 	const size = rowsInWords(count);
 	const matched = Number.isFinite(Number(matching)) && matching !== null ? Number(matching) : null;
 	const first = !narrowed
 		? `${what} reads about ${size} rows in Snowflake.`
 		: `${what} works over ${matched === null ? "the rows that match the filters and search" : `the ${rowsInWords(matched)} row${matched === 1 ? "" : "s"} that match the filters and search`}, which Snowflake finds by reading up to ${size} rows.`;
-	const scope = !narrowed ? (wholeTable ? " It reads every row, whatever the search and filters, each time the sheet loads a page." : " A filter or search narrows what it works over.") : "";
+	const scope = !narrowed && !readsAll ? (wholeTable ? " It reads every row, whatever the search and filters, each time the sheet loads a page." : " A filter or search narrows what it works over.") : "";
 	// How long Continue lasts is said up front, so a later read that is not
 	// asked about again is not a surprise.
 	const reads = scanReadRows({ rows: count, what, narrowed, matching: matched, scope: matchingScope });
@@ -132,8 +144,10 @@ export function scanConfirmation({ rows, what, approved, warehouse = "", info = 
 		: typeof reads === "string"
 			? `Continue covers ${scanScope(what)} under this search and these filters until this tab is closed; other rows ask again.`
 			: `Continue covers ${scanScope(what)} on this table, over up to ${rowsInWords(reads)} rows, until this tab is closed; a larger read, such as the whole table, asks again.`;
-	const rerun = " They run again by themselves when the data or the formulas change.";
-	const covers = ` ${lasts.slice(0, -1)}; they then run again by themselves when the data or the formulas change.`;
+	// Counts and lists of values run only when asked for.
+	const asked = ["Counts", "Values"].includes(scanKind(what));
+	const rerun = asked ? "" : " They run again by themselves when the data or the formulas change.";
+	const covers = asked ? ` ${lasts}` : ` ${lasts.slice(0, -1)}; they then run again by themselves when the data or the formulas change.`;
 	const sample = demo || info?.sample === true;
 	return {
 		title: narrowed ? "Read the matching rows?" : "Read the whole table?",

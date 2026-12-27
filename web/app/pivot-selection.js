@@ -269,7 +269,10 @@ function followed(position, identity, cells, rowFields, size) {
 // bar. It runs after every pivot render, so a selection survives a refresh
 // (kept inside the pivot if it shrank).
 export function renderPivotSelection() {
-	for (const cell of elements.body.querySelectorAll("td.range-selected, td.active-cell")) cell.classList.remove(...markClasses);
+	for (const cell of elements.body.querySelectorAll("td.range-selected, td.active-cell")) {
+		cell.classList.remove(...markClasses);
+		cell.setAttribute?.("aria-selected", "false");
+	}
 	renderProtection();
 	followSheet();
 	// Kept while the pivot is not shown (building, or a sheet's rows), so the
@@ -302,6 +305,7 @@ export function renderPivotSelection() {
 			const cell = cells[row]?.[column];
 			if (!cell) continue;
 			cell.classList.add("range-selected");
+			cell.setAttribute?.("aria-selected", "true");
 			if (row === block.top) cell.classList.add("range-top");
 			if (row === block.bottom) cell.classList.add("range-bottom");
 			if (column === block.left) cell.classList.add("range-left");
@@ -317,7 +321,8 @@ export function renderPivotSelection() {
 	// Opening another pivot sheet also shows its active cell.
 	if (!carried || selectionSheet !== shownSheet) active?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 	shownSheet = selectionSheet;
-	setLiveText(elements.selectionSummary, summaryParts(values, undefined, shownLike(values, active?.dataset?.format)).join("  ·  "));
+	// One cell's figures only repeat its value: shown, not said.
+	setLiveText(elements.selectionSummary, summaryParts(values, undefined, shownLike(values, active?.dataset?.format)).join("  ·  "), { quiet: values.length === 1 });
 	renderPivotFormatting();
 }
 

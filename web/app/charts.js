@@ -9,6 +9,8 @@ import { buildPivotMatrix, buildChartData, maximumAlsoMeasures, measureKeysFor, 
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { openDocked } from "./docked-panels.js";
+import { editHistoryLimit, pushAction } from "./edit-history.js";
+import { onUndoKeydown, undoAction } from "./cell-edits.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
@@ -19,7 +21,7 @@ import { shownValueOrder } from "./pivot-grid.js";
 import { suggestedChart } from "./chart-table.js";
 import { dimensionLabel } from "./field-keys.js";
 import {
-	categoryLimitFor, chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dockCardSize, dockHeightBounds, dockToggleLabel, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits,
+	categoryLimitFor, chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockToggleLabel, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits,
 } from "./chart-view.js";
 import { parseFilterNumber } from "./filter-model.js";
 import { otherShown, withOther } from "./pivot-other.js";
@@ -134,6 +136,7 @@ export function exportedChart() {
 		...(config?.switched ? { switched: true } : {}),
 		...(config?.secondaryAxis && lines.length ? { secondaryAxis: true } : {}),
 		...(config?.leaveOutOther ? { leaveOutOther: true } : {}),
+		...(config?.showLabels ? { showLabels: true } : {}),
 	};
 }
 
@@ -222,6 +225,9 @@ function chartMatrix() {
 	return built && withOther({ ...built, rows: periodsInDateOrder(shownValueOrder(sortRowNodes(built.rows, state.pivot.labelSort), built, state.pivot.labelSort)) }, state.pivot, built.cutShort || Boolean(state.pivotResult?.rowTotals?.truncated), state.pivotResult?.otherGroups);
 }
 
+// chartsSheet is the worksheet the dock was last drawn for.
+let chartsSheet = "";
+
 // kept in the workbook and come back when the pivot does.
 export function renderCharts() {
 	if (state.chartAfterPivot) {
@@ -237,12 +243,18 @@ export function renderCharts() {
 	const previewed = preview && pivotActive() ? [...allCharts.map((chart) => (chart.id === preview.id ? preview : chart)), ...(allCharts.some((chart) => chart.id === preview.id) ? [] : [preview])] : allCharts;
 	const charts = matrix ? previewed : [];
 	const dock = chartDock();
+	// Opening a sheet without charts takes away the dock the keyboard was on.
+	const leaving = chartsSheet !== state.activeWorksheetId && charts.length === 0 && elements.chartDock.contains?.(document.activeElement);
+	chartsSheet = state.activeWorksheetId;
 	elements.chartDock.hidden = charts.length === 0;
+	if (leaving) elements.grid.focus({ preventScroll: true });
 	elements.chartDock.classList.toggle("collapsed", dock.collapsed);
 	// A height saved before the minimum was raised is drawn at the minimum.
 	elements.chartDock.style.height = dock.height && !dock.collapsed ? `${Math.max(minimumDockHeight, dock.height)}px` : "";
 	elements.chartDockHandle.hidden = dock.collapsed;
 	elements.chartDockToggle.textContent = dockToggleLabel(charts.length, dock.collapsed);
+	// Read without its arrow, which aria-expanded says.
+	elements.chartDockToggle.setAttribute("aria-label", `Charts (${charts.length})`);
 	elements.chartDockToggle.setAttribute("aria-expanded", String(!dock.collapsed));
 	elements.chartDockToggle.title = dock.collapsed ? "Show charts" : "Hide charts";
 	describeDockHandle();
@@ -306,6 +318,7 @@ export function renderCharts() {
 		const body = document.createElement("div");
 		body.className = "chart-card-body";
 		renderChartBody(body, { ...chart, size }, matrix, title.textContent);
+		if (chart === preview) noteLabelsFit(chart.config, size, matrix);
 		// A KPI and the table view have no plot to make a picture of.
 		const drawable = Boolean(body.querySelector("svg"));
 		setUnavailable(picture, drawable ? "" : showing ? "Switch back to the chart to copy it as a picture" : "A KPI card has no picture to copy");
@@ -550,6 +563,15 @@ function suggestOptions() {
 	if (fresh && !chosenByHand.has("labels") && !elements.chartShowLabels.disabled) elements.chartShowLabels.checked = labelsSuggested(draw({ showLabels: true }));
 }
 
+// noteLabelsFit says beside Show data labels that the card has no room for
+// them (ticked and not drawn is not left unexplained), at the size it is drawn.
+function noteLabelsFit(config, size, matrix) {
+	if (!elements.chartLabelsHint) return;
+	const note = elements.chartShowLabels.disabled || config.showTable ? "" : dataLabelsNote(size, buildChartData(matrix, config, { maxCategories: categoryLimitFor(config.type), maxSeries: maximumChartSeries, measureLabel: pivotMeasureLabel }));
+	elements.chartLabelsHint.textContent = note;
+	elements.chartLabelsHint.hidden = !note;
+}
+
 function previewChart(event) {
 	if (event?.target === elements.chartShowLabels) chosenByHand.add("labels");
 	if (event?.target === elements.chartSecondaryAxis) chosenByHand.add("secondary");
@@ -598,7 +620,7 @@ function saveChart(event) {
 // removeChart deletes a chart from the open worksheet and redraws. The toast
 // offers Undo, which puts it back where it was, and focus moves to the chart
 // beside it (or the Chart button), not to the page.
-function removeChart(chartId) {
+function removeChart(chartId, { record = true } = {}) {
 	const sheet = activeWorksheet();
 	const index = sheet?.objects?.findIndex((object) => object.type === "chart" && object.id === chartId) ?? -1;
 	if (index < 0) return false;
@@ -607,23 +629,46 @@ function removeChart(chartId) {
 	state.selectedChartId = "";
 	actions.persistWorkbook();
 	renderCharts();
+	// Redo takes it away again, and leaves the keyboard where it is.
+	if (!record) return true;
+	const step = { label: "Delete chart", domain: "chart", previous: { chart: removed, index }, next: { removed: chartId } };
+	pushAction(state.editUndo, step, editHistoryLimit);
+	state.editRedo = [];
 	focusAfterRemoval(index);
-	actions.showToast("Chart deleted", { label: "Undo", run: () => restoreChart(sheet, removed, index) });
-	announce(`Chart deleted${name ? `: ${name}` : ""}. Undo is in the message.`);
+	// The message is itself read out. Its Undo still works after other
+	// changes, or from another worksheet.
+	actions.showToast(`Chart deleted${name ? `: ${name}` : ""} · Ctrl+Z puts it back`, { label: "Undo", run: () => {
+		if (undoAction(step)) {
+			focusChart(chartId);
+			return;
+		}
+		// Taken back out of order: Ctrl+Z does not come to it again.
+		if (state.editUndo.includes(step)) state.editUndo = state.editUndo.filter((action) => action !== step);
+		restoreChart(sheet, removed, index);
+	} });
 	return true;
 }
 
+// restoreChartStep is Undo and Redo of deleting a chart.
+export function restoreChartStep(step) {
+	if (step.chart) restoreChart(activeWorksheet(), step.chart, step.index, { quiet: true });
+	else removeChart(step.removed, { record: false });
+}
+
+const focusChart = (chartId) => elements.chartCards?.querySelector?.(`[data-chart-id="${CSS.escape(chartId)}"] button`)?.focus();
+
 // restoreChart puts a deleted chart back on its worksheet, at its place.
-export function restoreChart(sheet, chart, index) {
+// quiet leaves the keyboard where it is, and saying so to the caller.
+export function restoreChart(sheet, chart, index, { quiet = false } = {}) {
 	if (!sheet || !chart || (sheet.objects || []).some((object) => object.id === chart.id)) return false;
 	sheet.objects = sheet.objects || [];
 	sheet.objects.splice(Math.min(index, sheet.objects.length), 0, chart);
 	actions.persistWorkbook();
 	if (activeWorksheet() === sheet) {
 		renderCharts();
-		elements.chartCards?.querySelector?.(`[data-chart-id="${CSS.escape(chart.id)}"] button`)?.focus();
+		if (!quiet) focusChart(chart.id);
 	}
-	announce("Chart restored");
+	if (!quiet) announce("Chart restored");
 	return true;
 }
 
@@ -643,6 +688,7 @@ function deleteEditingChart() {
 
 export function registerChartEvents() {
 	elements.chartButton.addEventListener("click", () => openChartDialog());
+	for (const place of [elements.chartButton, elements.chartDock]) place.addEventListener("keydown", onUndoKeydown);
 	registerChartEnlargeEvents();
 	elements.chartForm.addEventListener("submit", saveChart);
 	elements.chartType.addEventListener("change", () => {

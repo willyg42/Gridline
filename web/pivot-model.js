@@ -492,6 +492,12 @@
 				cells: new Map((level.cells?.rows || []).map((row) => [`${keyOf(row)}\u001f${tupleKey(columnFields.map((field) => row[field] ?? null))}`, row])),
 			});
 		}
+		// Outer groups the subtotals name but no row came back for: the pivot
+		// stopped before them, unless a Top N or value rule left them out.
+		const rule = config?.rowRule;
+		const outer = result?.leaf?.truncated && rowFields.length > 1 && !(rule?.limit > 0 || rule?.operator) ? levels.get(1) : null;
+		const listed = new Set(rows.map((node) => node.key));
+		const missingGroups = outer ? buildRowTree([...outer.rows.values()].map((row) => [row[rowFields[0]] ?? null]), rowFields.slice(0, 1)).filter((node) => !listed.has(node.key)).map((node) => node.label) : [];
 		const parentTotals = new Map();
 		const parentCells = new Map();
 		const summarize = (nodes) => {
@@ -624,6 +630,8 @@
 			// cutShort says the cells stopped at the cell limit: a cell that is not
 			// there may not have been read, rather than had no rows.
 			cutShort: Boolean(result?.leaf?.truncated),
+			// missingGroups are the outer groups it stopped before, by name.
+			missingGroups,
 			// unread says a leaf cell has no value because the pivot stopped at its
 			// cell limit before it, not because no rows have it.
 			unread: (rowKey, columnKey) => {

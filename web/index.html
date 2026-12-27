@@ -55,7 +55,7 @@
               <button class="menu-item" id="exportEditsButton" type="button" role="menuitem" hidden>Export edits as CSV</button>
               <button class="menu-item" id="exportRecordButton" type="button" role="menuitem" hidden>Save export record…</button>
               <button class="menu-item" id="largeExportsButton" type="button" role="menuitem" hidden>Exports…</button>
-              <button class="menu-item" id="scheduledExportsButton" type="button" role="menuitem" hidden>Scheduled exports…</button>
+              <button class="menu-item" id="scheduledExportsButton" type="button" role="menuitem" hidden>Scheduled exports and emails…</button>
               <div class="menu-separator" role="separator"></div>
               <button class="menu-item" id="freezeWorkbookButton" type="button" role="menuitem" title="Read every table in this workbook as it is at this moment, and keep reading it that way, so the numbers stop changing while you work. Read current data undoes it.">Freeze all tables at this moment</button>
               <div class="menu-separator" role="separator"></div>
@@ -265,7 +265,7 @@
 		  </div>
 		</div>
 
-		<div class="columns-panel conditional-format-panel" id="conditionalFormatPanel" aria-label="Conditional formatting" hidden>
+		<div class="columns-panel conditional-format-panel" id="conditionalFormatPanel" role="region" aria-label="Conditional formatting" hidden>
 		  <div class="columns-panel-heading">
 			<div><strong>Conditional formatting</strong><span>Colors the loaded cells that match a rule</span></div>
 			<button type="button" id="closeConditionalFormatButton" aria-label="Close conditional formatting">×</button>
@@ -382,6 +382,7 @@
 				  <input id="pivotFilterValue" list="pivotFilterSuggestions" aria-label="Filter value" autocomplete="off">
 				  <input id="pivotFilterValueTo" aria-label="Filter upper value" autocomplete="off" hidden>
 				  <button type="button" id="addPivotFilterButton">Add</button>
+				  <small id="pivotFilterNote" role="status" hidden></small>
 				  <datalist id="pivotFilterSuggestions"></datalist>
 				</div>
 			  </section>
@@ -612,7 +613,7 @@
 	<dialog class="value-dialog run-history-dialog" id="runHistoryDialog" aria-labelledby="runHistoryTitle">
 	  <div class="value-dialog-body">
 		<h2 id="runHistoryTitle">Query history</h2>
-		<p>This session's views of this table, and the other questions asked of Snowflake about it, newest first, with each one's estimated credits and query ID, and any that failed with why. All worksheets lists the whole workbook's together. Returning to a view asks Snowflake again; Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and not after the page closes.</p>
+		<p>This session's views of this table, and the other questions asked of Snowflake about it, newest first, with each one's estimated credits and query ID, and any that failed with why. All worksheets lists the whole workbook's together. Returning to a view asks Snowflake again; Ctrl+Z puts back the sort, filters, search and pivot you had. Only what was asked is kept, not the rows, and not after the page closes.</p>
 		<div class="run-history-scope" role="radiogroup" aria-label="Show the questions of">
 		  <label><input type="radio" name="runHistoryScope" value="sheet" checked> This worksheet</label>
 		  <label><input type="radio" name="runHistoryScope" value="workbook"> All worksheets</label>
@@ -658,6 +659,7 @@
 		  <label id="chartWaterfallStartLabel" hidden><input id="chartWaterfallStart" type="checkbox"> First value is the starting balance</label>
 		  <label id="chartTargetColorsLabel" hidden title="Bars at or above the target line in green, those below it in red, when the chart has one series of bars"><input id="chartTargetColors" type="checkbox"> Color bars by target</label>
 		</div>
+		<p class="chart-dialog-hint" id="chartLabelsHint" role="status" hidden></p>
 		<label id="chartTargetLabel">Target line <input id="chartTarget" type="text" inputmode="decimal" autocomplete="off" placeholder="None, or an amount such as 25,000"></label>
 		<fieldset class="chart-axis-bounds" id="chartAxisBounds">
 		  <legend>Vertical axis</legend>
@@ -717,11 +719,11 @@
 		</div>
 		<label id="conn_profileRow" hidden>Saved connection<span class="connect-inline"><select id="conn_profile"></select><button class="button ghost" id="conn_deleteProfile" type="button" hidden>Forget</button></span></label>
 		<div class="chart-dialog-grid">
-		  <label>Account<input id="conn_account" placeholder="myorg-myaccount" required aria-describedby="conn_accountHelp"><span class="connect-field-hint" id="conn_accountHelp">The start of your Snowflake web address, before .snowflakecomputing.com</span></label>
+		  <label>Account<input id="conn_account" placeholder="myorg-myaccount" required aria-describedby="conn_accountHelp"><span class="connect-field-hint" id="conn_accountHelp">From the address you sign in at: myorg-myaccount.snowflakecomputing.com, or app.snowflake.com/myorg/myaccount. You can paste the whole address.</span></label>
 		  <label>User<input id="conn_user" required aria-describedby="conn_userHelp"><span class="connect-field-hint" id="conn_userHelp">The name you sign in to Snowflake with</span></label>
 		</div>
 		<p class="connect-hint" id="conn_accountHint" role="status" hidden></p>
-		<p class="connect-hint">Not sure what to enter? Ask your Snowflake admin for your account, warehouse and role, or see Help › Words used here.</p>
+		<p class="connect-hint">Not sure what to enter? Ask your Snowflake admin for your account, warehouse and role, or see <button class="metric-link" id="conn_help" type="button">Help › Words used here</button>.</p>
 		<label>Sign in with
 		  <select id="conn_authMethod">
 			<option value="external_browser">Single sign-on (opens your browser)</option>
@@ -852,6 +854,7 @@
 	<form class="schedule-form" id="scheduleForm">
 	  <h3 id="scheduleHeading">Schedule this view</h3>
 	  <p class="schedule-what" id="scheduleWhat"></p>
+	  <p class="schedule-what schedule-caveat" id="scheduleFixedDates" hidden></p>
 	  <label>Name<input id="scheduleName" type="text" maxlength="80" autocomplete="off" required autofocus></label>
 	  <div class="schedule-when">
 		<label>File type<select id="scheduleFormat"><option value="csv">CSV</option><option value="xlsx">Excel (.xlsx)</option><option value="parquet">Parquet</option><option value="jsonl">JSON Lines</option><option value="tsv">TSV</option></select></label>

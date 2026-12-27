@@ -19,18 +19,19 @@ import { showSourceSetup } from "./source-setup.js";
 import { applyColumnLayoutToPage, normalizeColumnLayout } from "./columns-panel.js";
 import { loadPivot, pivotActive } from "./pivot-panel.js";
 import { warehouseCalculatedColumnMetadata } from "./calculated-columns.js";
-import { renderSelection, revealFocusColumn, selectCell } from "./grid-selection.js";
+import { renderSelection, renderSelectionSummary, revealFocusColumn, selectCell } from "./grid-selection.js";
 import { renderVirtualRows } from "./grid-render.js";
 import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { loadSourceInfo, recordSpend } from "./freshness.js";
 import { recordQueryChange, rememberLoadedQuery } from "./query-history.js";
 import { hideLoadFailure, showLoadFailure } from "./load-error.js";
-import { loadingView } from "./loading-model.js";
+import { doneText, loadingView } from "./loading-model.js";
 import { announce } from "./announce.js";
 import { recordFailure, recordRun } from "./run-history.js";
 import { blankSheetPage, isBlankSheetSource } from "./blank-sheet-model.js";
 import { calculatedColumnSpecs, sheetRangesSignature } from "./calculated-specs.js";
 import { forgetSheetTotals } from "./sheet-totals.js";
+import { forgetColumnTotals } from "./column-totals.js";
 
 export function cursorForPage(pageIndex) {
 	return state.cursorHistory.get(pageIndex);
@@ -141,9 +142,9 @@ export async function loadPage(cursor = "", options = {}) {
 	if (!cursor && targetPage === 1 && !pivotActive()) recordRun("rows", page, { cached: Boolean(cachedPage), rows: currentResultSize()?.exact ? currentResultSize().rows : undefined });
 	countTableRows();
 	// Say what finished: the sort or filter that was asked for, and the rows now shown.
-	const asked = String(options.message || "").replace(/…$/, "");
+	const asked = doneText(options.message);
 	// A pivot sheet says its pivot when it is built, not the rows under it first.
-	if (state.page.rows.length && !pivotActive()) announce(asked && !asked.startsWith("Loading page") ? `${asked}: ${elements.visibleRows.textContent}` : elements.visibleRows.textContent);
+	if (state.page.rows.length && !pivotActive()) announce(asked && !asked.startsWith("Loaded page") ? `${asked}: ${elements.visibleRows.textContent}` : elements.visibleRows.textContent);
 	schedulePagePrefetch(state.page.nextCursor, state.prefetchGeneration, requestContext);
 	if (pivotActive()) await loadPivot({ automatic: true });
   } catch (error) {
@@ -163,6 +164,9 @@ export async function loadPage(cursor = "", options = {}) {
 		// A caller that answers a failure itself (Unique rows goes back to every
 		// row and says why) needs no second message or Try again.
 		if (options.quietFailure) return;
+		// Nor does the status bar keep the figures of the rows before.
+		renderSelectionSummary();
+		renderPagination();
 		showToast(error.message);
 		showLoadFailure(error.message, requestContext.query, () => loadPage("", { pageIndex: 1, history: newCursorHistory(), force: true }));
 	}
@@ -261,10 +265,11 @@ export function findNextRow(find, signal) {
 }
 
 // columnTotals asks for the summary of whole columns over every row; null when
-// this view cannot say.
+// this view cannot say. The answer belongs to the view asked about, which the
+// caller keeps it under: a sort made meanwhile leaves it as good.
 export function columnTotals(columns, signal, when = null, rows = null) {
 	const context = createRequestContext();
-	return querySessionClient.totals(context.query, columns, signal, context.epoch, when, rows).then((result) => (context.epoch === state.requestEpoch ? result : undefined));
+	return querySessionClient.totals(context.query, columns, signal, context.epoch, when, rows);
 }
 
 // columnLookup asks for the first row whose column equals a value.
@@ -558,9 +563,10 @@ export function resetPaging(message, options = {}) {
 		state.pageCache = new Map();
 		state.prefetches = new Map();
 		// A refresh reads other worksheets' totals again too, in new sessions,
-		// and counts matching rows afresh.
+		// and counts matching rows and totals whole columns afresh.
 		forgetSheetTotals();
 		forgetMatchingCounts();
+		forgetColumnTotals();
 	}
 	actions.persistWorkbook();
 	// The "No rows match" card speaks of the search and filters that found

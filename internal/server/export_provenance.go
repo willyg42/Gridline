@@ -551,8 +551,8 @@ func searchAndFilterLines(labels map[string]string, search string, filters []mod
 	for index, filter := range filters {
 		text := fieldName(labels, filter.Column) + " " + operatorWords(filter.Operator)
 		switch {
-		case filter.Operator == "last_n_days":
-			text = fieldName(labels, filter.Column) + " is in the last " + firstNonEmpty(filter.Value, "N") + " days"
+		case model.IsRollingDateOperator(filter.Operator):
+			text = fieldName(labels, filter.Column) + " is " + model.RollingDateText(filter.Operator, filter.Value)
 		case len(filter.Values) > 0:
 			text += " " + strings.Join(filter.Values, " | ")
 		case filter.Value != "":

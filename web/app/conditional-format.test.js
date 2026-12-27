@@ -206,3 +206,25 @@ test("from a pivot value's right-click menu the rule starts on that value", () =
 	panel.closeConditionalFormatPanel();
 	state.pivotResult = null;
 });
+
+// supply (round 27): Ctrl+Z passed over a rule and undid the freeze before it.
+test("adding, deleting and clearing rules are each one undo step", (t) => {
+	setUp();
+	const freeze = { label: "Column layout", domain: "layout" };
+	state.editUndo = [freeze];
+	t.after(() => { state.editUndo = []; });
+	panel.registerConditionalFormatEvents();
+	panel.openConditionalFormatPanel();
+	elements.conditionalValue.value = "20";
+	elements.conditionalStyle.value = "green";
+	assert.equal(panel.submitRule(), true);
+	assert.deepEqual(state.editUndo.map((action) => action.label), ["Column layout", "Add rule"]);
+	const [added] = state.conditionalFormats;
+	listed()[0].children.at(-1).fire("click");
+	assert.deepEqual(state.editUndo.at(-1).previous, [added]);
+	panel.restoreConditionalRules(state.editUndo.at(-1).previous);
+	assert.deepEqual(state.conditionalFormats, [added]);
+	elements.clearConditionalRules.fire("click");
+	assert.deepEqual(state.editUndo.map((action) => action.label), ["Column layout", "Add rule", "Delete rule", "Clear rules"]);
+	assert.equal(state.conditionalFormats.length, 0);
+});
