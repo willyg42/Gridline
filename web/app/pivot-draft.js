@@ -351,6 +351,17 @@ export function placeField(draft, axis, key, targetIndex = null) {
 	return { rows, columns };
 }
 
+// addedKey is the field that Row or Column in the field list (or a drag from
+// it) adds to an axis: the field as the list groups it, except that a date
+// already on the other axis by month of year or day of week goes in by year
+// beside it, January to December with a line for each year. It would
+// otherwise only move across.
+export function addedKey(draft, axis, key) {
+	const { column, bucket } = splitDimension(key);
+	const places = placesOf(draft, column);
+	return isCalendarBucket(bucket) && places.length === 1 && places[0][0] !== axis && places[0][2] === key ? `${column}@year` : key;
+}
+
 // pivotHint is the line under the panel while a pivot is being built.
 export function pivotHint(draft) {
 	if (!draft.rows.length && !draft.columns.length) return "Add a row or column field.";
@@ -548,6 +559,17 @@ export function measureForField(columnKey, isNumber, type = "") {
 	if (!isNumber) return { function: "count", column: columnKey };
 	return { function: type === "percent" ? "average" : "sum", column: columnKey };
 }
+
+// isRateColumn says whether a calculated column is a ratio of two fields
+// ([Net sales] / [Transactions]), worked out on each row: added up it means
+// nothing, as a sum of percentages does. A price times a quantity made from a
+// ratio ([Net sales] / [Units] * [Orders]) is an amount again.
+const rateFormula = /(?:\[[^\]]*\]|\))\s*\/\s*\(?\s*(?:(?:NULLIF|SUM|AVERAGE|MAX)\s*\(\s*)?\[[^\]]*\](?![\s)]*\*\s*\[)/i;
+export const isRateColumn = (column) => Boolean(column?.calculated) && rateFormula.test(String(column.expression || "").replace(/"(?:[^"]|"")*"/g, '""'));
+
+// summaryType is the type a field's first summary goes by: a ratio is
+// averaged, as a percentage is.
+export const summaryType = (column) => (isRateColumn(column) ? "percent" : column?.type);
 
 // summaryForNewField is the summary a value takes when its field changes:
 // the new field's own (Sum of an amount, Average of a percentage) when the

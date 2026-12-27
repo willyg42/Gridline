@@ -378,7 +378,8 @@ selection.
 - Ctrl/Cmd+C copies the selected cells (numbers as plain numbers, without
   headings). Pasted into a spreadsheet, a number also brings the format it is
   shown in (dollars, percent, decimals). **Copy with headers** in the right-click menu adds a first line
-  of the columns' names.
+  of the columns' names. **Copy as shown**, there and in the command palette,
+  copies the text the cells show ($704.9M) for a message or slides.
 - Paste tabular data with Ctrl/Cmd+V. A paste of several cells shows a preview
   and is checked before anything changes. Cells copied in Gridline bring their
   formulas, with references moved, and their formats: a table's money and
@@ -896,7 +897,8 @@ starts it again.
   pivot itself stays read-only: typing into a cell says so, and points to the
   Pivot panel or copying the cells into a worksheet.
 - **Right-click a pivot cell** (or press the menu key, or Shift+F10) for
-  **Copy** and **Copy with headers**; on a value, **Sort largest to smallest** and **Sort smallest to
+  **Copy**, **Copy with headers** and **Copy as shown** (the text the cells
+  show, $704.9M, for a message or slides); on a value, **Sort largest to smallest** and **Sort smallest to
   largest** by that value (a value shown as a difference, a percentage or a
   share is ranked by what it shows, within each group of rows). On a value
   under a column field, the rows are put in order of that column's values (a
@@ -1181,6 +1183,17 @@ axes: type a horizontal title (under the categories) or a vertical one (beside
 the values) in the chart's settings, up to 60 characters each. They are saved
 with the chart and drawn in an Excel file's chart and a copied picture.
 
+**Colors** picks the palette of a chart's series: Standard, Cool, Warm or
+Blues, each with colors that color-blind readers can tell from their
+neighbors, in the light and the dark theme. Beside each series (or slice of a
+pie) one color of its own can be chosen instead. The colors are saved with the
+chart, and the picture in a scheduled email and an Excel file's chart use them.
+
+**Show trendline**, on bar and line charts, draws a dotted straight line
+through each series' values (least squares, each category one step along).
+Point at it for the values it runs between. It is drawn in the emailed picture
+and an Excel file's chart too.
+
 An **area** chart is a line chart with the space under each line filled, so
 its axis starts at zero. It takes the same values, target line and axis
 bounds as a line chart. In an Excel file it is drawn as an area chart.
@@ -1215,8 +1228,8 @@ and shown whole when you point at it. Use it for a percentage or a count
 beside dollars, such as attainment over net sales. Value labels are always in
 each value's own format, as its pivot cells show it (118.0%, $9,850.50); a
 value shown in thousands, millions or billions is labelled in those units
-($4,439.3M), with a decimal more where neighbouring values would read alike;
-otherwise a series with values of 10,000 or more is labelled compactly with the same
+and decimals ($4,439.3M); values under 100,000 that $29.5K would not tell
+apart are written in full ($29,501.50); otherwise a series with values of 10,000 or more is labelled compactly with the same
 decimals throughout ($1.2M, $950.0K), with more decimals, up to four, when
 values are too close for one to tell apart ($6.1383T, $6.1382T). A new bar
 chart starts with **Show data labels** ticked when it has up to 12 bars, or
@@ -1263,6 +1276,8 @@ legend, and the chart area is never dragged shorter than one card.
   stop at the edge of the plot, and a note under the chart counts them, so a
   range set for all regions does not quietly flatten a chart split by region.
   A minimum must be below the maximum.
+- **Right axis** Minimum, Maximum and Title, while extra values are plotted on
+  a secondary axis, do the same for the axis at the right.
 - **Stacked bar** puts each row's series on top of one another.
 - **Pie** and **donut** draw one slice per row from its row total; values that
   are zero or negative cannot be slices and are left out. A donut shows the

@@ -104,6 +104,10 @@ func TestCalendarBucketsGroupAcrossWeeksAndYearsInCalendarOrder(t *testing.T) {
 	if spans := PivotSpans(PivotSpec{Rows: []string{"business_date@monthofyear"}}); len(spans) != 0 {
 		t.Errorf("no span is read for partial marks: %v", spans)
 	}
+	// Their first and last dates are read, to say when they compare unequal amounts of time.
+	if spans := PivotDateSpans(PivotSpec{Rows: []string{"business_date@monthofyear"}, Columns: []string{"business_date@year", "shipped@day"}}); len(spans) != 1 || spans[0] != "business_date" {
+		t.Errorf("date spans = %v", spans)
+	}
 	if whole := WholePeriodsOf([]string{"business_date@weekday"}, spans); whole.None || len(whole.Kept) != 0 {
 		t.Errorf("whole periods = %+v", whole)
 	}

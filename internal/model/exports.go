@@ -183,8 +183,9 @@ type ExportChart struct {
 	// it out. Nil when none is.
 	SkipRow *int
 	// Labels says the chart on screen writes each value beside its bar or
-	// point; the picture in a scheduled email does too.
+	// point; the file's chart and the picture in a scheduled email do too.
 	Labels bool
+	ChartLook
 }
 
 // ExportChartSeries is one series of a chart: its name and its column, and
@@ -193,6 +194,10 @@ type ExportChartSeries struct {
 	Name   string
 	Column int
 	Line   bool
+	// Place is the series' place among those on screen, which gives its
+	// colour: a combo chart's bars and lines alternate there, and here the
+	// lines follow the bars.
+	Place int
 }
 
 // ExportChart is the chart drawn from the rows, if any.

@@ -73,6 +73,7 @@ type PivotExportChart struct {
 	// Labels says the chart on screen shows data labels, for its picture in
 	// a scheduled email.
 	Labels bool `json:"labels,omitempty"`
+	ChartLook
 }
 
 // MaximumChartAxisTitle is how many characters an axis title may have.
@@ -413,6 +414,9 @@ func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error
 		}
 		if (chart.XTitle != "" || chart.YTitle != "") && (chart.Type == "pie" || chart.Type == "donut") {
 			return errors.New("a pie or donut chart has no axes to title")
+		}
+		if err := chart.ChartLook.validate(chart.Type); err != nil {
+			return err
 		}
 	}
 	for index := range options.Values {

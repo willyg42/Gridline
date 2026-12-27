@@ -7,6 +7,7 @@ import { actions } from "./actions.js";
 import { cellsText, number } from "./format.js";
 import { showToast } from "./toast.js";
 import { formatTSVValue, selectionToTSV } from "./clipboard.js";
+import { blockHtml } from "./clipboard-html.js";
 import { formatForCell, formulaCellKey, getCellValue, overlayForCell, ownFormatForCell } from "./cell-values.js";
 import { arrangePaste, pasteContent, pastesFormats, transposeMatrix, validPasteMode } from "./paste-special-model.js";
 import { activeFormulaTarget, commitEditAction, overlayFromInput } from "./cell-edits.js";
@@ -37,6 +38,16 @@ const plainLines = (text) => String(text ?? "").replace(/\r\n?/g, "\n");
 
 export function rememberCopy(text, payload) {
 	lastCopy = { text, payload };
+}
+
+// writeShownTexts puts rows of texts, as their cells show them, on a copy's
+// clipboard: plain text, and a table for a message or slides. No block of
+// ours goes with them, so a paste here takes the texts too.
+export function writeShownTexts(clipboardData, texts) {
+	const text = texts.map((row) => row.map(formatTSVValue).join("\t")).join("\r\n");
+	clipboardData.setData("text/plain", text);
+	clipboardData.setData("text/html", blockHtml(texts));
+	rememberCopy(text, "");
 }
 
 export function lastCopied() {

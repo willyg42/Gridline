@@ -497,11 +497,11 @@ func (sink *xlsxSink) chartXML() string {
 			categoryAt, valueAt = "l", "b"
 		}
 		out.WriteString(`<c:catAx><c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="` + categoryAt + `"/>` + axisTitleXML(chart.XTitle) + `<c:numFmt formatCode="General" sourceLinked="1"/><c:tickLblPos val="nextTo"/><c:crossAx val="2"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`)
-		out.WriteString(`<c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="` + valueAt + `"/><c:majorGridlines/>` + axisTitleXML(chart.YTitle) + sink.valueAxisFormat() + `<c:tickLblPos val="nextTo"/><c:crossAx val="1"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>`)
+		out.WriteString(`<c:valAx><c:axId val="2"/>` + scalingXML(chart.AxisMin, chart.AxisMax) + `<c:delete val="0"/><c:axPos val="` + valueAt + `"/><c:majorGridlines/>` + axisTitleXML(chart.YTitle) + sink.valueAxisFormat() + `<c:tickLblPos val="nextTo"/><c:crossAx val="1"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>`)
 		if chart.Secondary {
 			// A hidden category axis for the lines, and their value axis at the right.
 			out.WriteString(`<c:catAx><c:axId val="3"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="1"/><c:axPos val="b"/><c:tickLblPos val="nextTo"/><c:crossAx val="4"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`)
-			out.WriteString(`<c:valAx><c:axId val="4"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="r"/>` + sink.secondaryAxisFormat() + `<c:tickLblPos val="nextTo"/><c:crossAx val="3"/><c:crosses val="max"/><c:crossBetween val="between"/></c:valAx>`)
+			out.WriteString(`<c:valAx><c:axId val="4"/>` + scalingXML(chart.RightMin, chart.RightMax) + `<c:delete val="0"/><c:axPos val="r"/>` + axisTitleXML(chart.RightTitle) + sink.secondaryAxisFormat() + `<c:tickLblPos val="nextTo"/><c:crossAx val="3"/><c:crosses val="max"/><c:crossBetween val="between"/></c:valAx>`)
 		}
 	}
 	out.WriteString(`</c:plotArea>`)
@@ -544,7 +544,7 @@ func (sink *xlsxSink) secondaryAxisFormat() string {
 			}
 			return `<c:numFmt formatCode="` + percentAxisCode(largest) + `" sourceLinked="0"/>`
 		}
-		break
+		return amountAxisFormat(column, sink.plottedAt(func(at int) bool { return sink.chart.Series[at].Line }))
 	}
 	return `<c:numFmt formatCode="General" sourceLinked="1"/>`
 }
@@ -567,9 +567,7 @@ func percentAxisCode(largest float64) string {
 func (sink *xlsxSink) writeSwitchedSeries(out *strings.Builder, at int, line bool, rows xlsxChartRows) {
 	series := sink.chart.Series
 	fmt.Fprintf(out, `<c:ser><c:idx val="%d"/><c:order val="%d"/><c:tx><c:v>%s</c:v></c:tx>`, at, at, xmlText(csvValue(rows.labels[at])))
-	if line {
-		out.WriteString(`<c:marker><c:symbol val="none"/></c:marker>`)
-	}
+	sink.writeSeriesLook(out, at, line, sink.columns[series[0].Column], rows.values[at])
 	out.WriteString(`<c:cat><c:strLit>`)
 	fmt.Fprintf(out, `<c:ptCount val="%d"/>`, len(series))
 	for point, column := range series {
@@ -646,9 +644,15 @@ func (sink *xlsxSink) writeSeries(out *strings.Builder, index int, series model.
 	chart := sink.chart
 	category := sink.columns[chart.Category]
 	fmt.Fprintf(out, `<c:ser><c:idx val="%d"/><c:order val="%d"/><c:tx><c:v>%s</c:v></c:tx>`, index, index, xmlText(series.Name))
-	if line {
-		out.WriteString(`<c:marker><c:symbol val="none"/></c:marker>`)
+	plotted := make([]any, len(rows.values))
+	for row, values := range rows.values {
+		plotted[row] = values[valueAt]
 	}
+	place := index
+	if series.Place > 0 {
+		place = series.Place
+	}
+	sink.writeSeriesLook(out, place, line, sink.columns[series.Column], plotted)
 	if rows.axis != nil {
 		sink.writeLiteralSeries(out, rows, valueAt, category)
 		if line {
@@ -721,28 +725,43 @@ func (sink *xlsxSink) writeTarget(out *strings.Builder) {
 	out.WriteString(`</c:numLit></c:val><c:smooth val="0"/></c:ser>`)
 }
 
-// valueAxisFormat is how the value axis reads: money and counts in
-// thousands, millions, billions or trillions by the largest value plotted
-// ($1.8T, as the chart on screen), and anything else as its cells show it.
-func (sink *xlsxSink) valueAxisFormat() string {
-	linked := `<c:numFmt formatCode="General" sourceLinked="1"/>`
-	first := sink.columns[sink.chart.Series[0].Column]
-	if strings.Contains(first.Format, "%") || (first.Type != "currency" && first.Type != "number") {
-		return linked
-	}
-	largest := 0.0
+// plottedAt are the plotted numbers of the chart's series picked by index.
+func (sink *xlsxSink) plottedAt(picked func(at int) bool) []float64 {
+	var numbers []float64
 	for _, values := range sink.chartRows.values {
-		for _, value := range values {
-			if total, ok := value.(totalCell); ok {
-				value = total.value
-			}
-			if number, ok := numericValue(value); ok && math.Abs(number) > largest {
-				largest = math.Abs(number)
+		for at, value := range values {
+			if number := chartNumber(value); picked(at) && !math.IsNaN(number) {
+				numbers = append(numbers, number)
 			}
 		}
 	}
+	return numbers
+}
+
+// valueAxisFormat is how the value axis reads. Series measured at the right
+// do not size it.
+func (sink *xlsxSink) valueAxisFormat() string {
+	return amountAxisFormat(sink.columns[sink.chart.Series[0].Column], sink.plottedAt(func(at int) bool {
+		return !sink.chart.Secondary || at >= len(sink.chart.Series) || !sink.chart.Series[at].Line
+	}))
+}
+
+// amountAxisFormat is how an axis of amounts reads: money and counts in
+// thousands, millions, billions or trillions by the largest value plotted
+// ($1.8T, as the chart on screen), small ones with the decimals their ticks
+// need ($14.60), and anything else as its cells show it.
+func amountAxisFormat(column model.ExportColumn, values []float64) string {
+	if strings.Contains(column.Format, "%") || (column.Type != "currency" && column.Type != "number") {
+		return `<c:numFmt formatCode="General" sourceLinked="1"/>`
+	}
+	low, high := math.Inf(1), math.Inf(-1)
+	for _, value := range values {
+		low, high = math.Min(low, value), math.Max(high, value)
+	}
+	largest := math.Max(math.Abs(low), math.Abs(high))
 	scale, suffix := "", ""
 	switch {
+	case len(values) == 0:
 	case largest >= 1e12:
 		scale, suffix = ",,,,", "T"
 	case largest >= 1e9:
@@ -753,14 +772,158 @@ func (sink *xlsxSink) valueAxisFormat() string {
 		scale, suffix = ",", "K"
 	}
 	money := ""
-	if first.Type == "currency" {
+	if column.Type == "currency" {
 		money = `"$"`
 	}
 	code := money + "#,##0"
 	if suffix != "" {
 		code = money + "#,##0.0" + scale + `"` + suffix + `"`
+	} else if len(values) > 0 && high-low < 4 && slices.ContainsFunc(values, func(value float64) bool { return value != math.Trunc(value) }) {
+		// Steps under one: a range of a few cents, or of under a unit from zero.
+		code = money + "#,##0.00"
 	}
 	return `<c:numFmt formatCode="` + xmlText(code) + `" sourceLinked="0"/>`
+}
+
+// scalingXML is a value axis's scaling, with the bounds set for it by hand.
+func scalingXML(least, most *float64) string {
+	bounds := ""
+	if most != nil {
+		bounds += `<c:max val="` + strconv.FormatFloat(*most, 'g', -1, 64) + `"/>`
+	}
+	if least != nil {
+		bounds += `<c:min val="` + strconv.FormatFloat(*least, 'g', -1, 64) + `"/>`
+	}
+	return `<c:scaling><c:orientation val="minMax"/>` + bounds + `</c:scaling>`
+}
+
+// writeSeriesLook writes how a series looks as on screen, in the order the
+// format sets: its colour, markers, each slice's colour, its data labels and
+// its trendline.
+func (sink *xlsxSink) writeSeriesLook(out *strings.Builder, place int, line bool, column model.ExportColumn, values []any) {
+	chart := sink.chart
+	pie := chart.Type == "pie" || chart.Type == "donut"
+	fill := func(place int) string {
+		return `<a:solidFill><a:srgbClr val="` + hexColour(chartColour(chart.ChartLook, place)) + `"/></a:solidFill>`
+	}
+	area := chart.Type == "line" && chart.Area && !line
+	switch {
+	case pie:
+	case line:
+		out.WriteString(`<c:spPr><a:ln w="28575" cap="rnd">` + fill(place) + `<a:round/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>`)
+	case area:
+		// See-through, as on screen, so one area does not hide another.
+		colour := hexColour(chartColour(chart.ChartLook, place))
+		out.WriteString(`<c:spPr><a:solidFill><a:srgbClr val="` + colour + `"><a:alpha val="18000"/></a:srgbClr></a:solidFill><a:ln w="28575">` + fill(place) + `</a:ln></c:spPr>`)
+	default:
+		out.WriteString(`<c:spPr>` + fill(place) + `</c:spPr><c:invertIfNegative val="0"/>`)
+	}
+	if pie {
+		for at := range values {
+			fmt.Fprintf(out, `<c:dPt><c:idx val="%d"/><c:bubble3D val="0"/><c:spPr>%s</c:spPr></c:dPt>`, at, fill(at))
+		}
+	}
+	if chart.Labels {
+		out.WriteString(sink.dataLabelsXML(line, pie, area, column, values))
+	}
+	if chart.Trendline && !pie && !area && (chart.Type == "bar" || chart.Type == "line") {
+		out.WriteString(`<c:trendline><c:spPr><a:ln w="19050">` + fill(place) + `<a:prstDash val="sysDot"/></a:ln></c:spPr><c:trendlineType val="linear"/><c:dispRSqr val="0"/><c:dispEq val="0"/></c:trendline>`)
+	}
+}
+
+// dataLabelsXML are a series' data labels, reading as the chart on screen
+// writes them: in the value's own format where that is short, else in
+// thousands to trillions.
+func (sink *xlsxSink) dataLabelsXML(line, pie, area bool, column model.ExportColumn, values []any) string {
+	numbers := make([]float64, len(values))
+	for at, value := range values {
+		numbers[at] = chartNumber(value)
+	}
+	format, position := "", ""
+	switch {
+	case pie:
+		format = "0%"
+	default:
+		format = dataLabelCode(column, numbers)
+	}
+	switch {
+	case line:
+		position = "t"
+	case sink.chart.Type == "stacked_bar":
+		position = "ctr"
+	case sink.chart.Type == "bar" || sink.chart.Type == "" || sink.chart.Type == "horizontal_bar":
+		position = "outEnd"
+	}
+	out := `<c:dLbls>`
+	if format != "" {
+		out += `<c:numFmt formatCode="` + xmlText(format) + `" sourceLinked="0"/>`
+	}
+	out += `<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>`
+	if position != "" {
+		out += `<c:dLblPos val="` + position + `"/>`
+	}
+	show := func(on bool) string {
+		if on {
+			return "1"
+		}
+		return "0"
+	}
+	return out + `<c:showLegendKey val="0"/><c:showVal val="` + show(!pie) + `"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="` + show(pie) + `"/><c:showBubbleSize val="0"/></c:dLbls>`
+}
+
+// dataLabelCode is the number format of a series' data labels, as valueLabels
+// writes them in the email's picture. Labels in thousands to trillions each
+// take their own size there; one format holds two sizes, by the largest value.
+func dataLabelCode(column model.ExportColumn, values []float64) string {
+	labels := valueLabels(mailChartSeries{values: values, column: column})
+	kind := axisKindOf(column)
+	money := ""
+	if kind.currency {
+		money = `"$"`
+	}
+	scaled := strings.Contains(column.Format, `,"`) || strings.Contains(column.Format, ",,")
+	largest := 0.0
+	decimals := 0
+	for at, value := range values {
+		if math.IsNaN(value) {
+			continue
+		}
+		largest = math.Max(largest, math.Abs(value))
+		if _, after, found := strings.Cut(labels[at], "."); found {
+			decimals = max(decimals, len(strings.TrimRight(after, "KMBT%)")))
+		}
+	}
+	if scaled {
+		return column.Format
+	}
+	places := ""
+	if decimals > 0 {
+		places = "." + strings.Repeat("0", decimals)
+	}
+	if kind.percent {
+		return "0" + places + "%"
+	}
+	if largest < 10_000 || !slices.ContainsFunc(labels, func(label string) bool { return strings.ContainsAny(label, "KMBT") }) {
+		return money + "#,##0" + places
+	}
+	size := func(limit float64) (string, float64) {
+		for _, each := range []struct {
+			size          float64
+			scale, suffix string
+		}{{1e12, ",,,,", "T"}, {1e9, ",,,", "B"}, {1e6, ",,", "M"}, {1e3, ",", "K"}} {
+			if limit >= each.size {
+				return money + "#,##0" + places + each.scale + `"` + each.suffix + `"`, each.size
+			}
+		}
+		return money + "#,##0" + places, 0
+	}
+	code, from := size(largest)
+	negative := slices.ContainsFunc(values, func(value float64) bool { return value < 0 })
+	smaller, _ := size(from / 1000)
+	if negative || !slices.ContainsFunc(values, func(value float64) bool { return value != 0 && math.Abs(value) < from }) {
+		return code
+	}
+	return fmt.Sprintf("[>=%s]%s;%s", strconv.FormatFloat(from, 'f', -1, 64), code, smaller)
 }
 
 // exportChartOf is the chart an export's rows draw, if any.

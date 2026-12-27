@@ -610,7 +610,7 @@ func TestAnExcelPivotDrawsItsChartBesideIt(t *testing.T) {
 		`<c:f>&#39;Region&#39;&#39;s pivot&#39;!$B$2:$B$3</c:f>`,
 		`<c:pt idx="1"><c:v>East</c:v></c:pt>`,
 		`<c:pt idx="1"><c:v>2.5</c:v></c:pt>`,
-		`<c:numFmt formatCode="&#34;$&#34;#,##0" sourceLinked="0"/>`, // money on the value axis
+		`<c:numFmt formatCode="&#34;$&#34;#,##0.00" sourceLinked="0"/>`, // money on the value axis, in steps of under a dollar
 	} {
 		if !strings.Contains(chart, want) {
 			t.Errorf("the chart holds %s:\n%s", want, chart)

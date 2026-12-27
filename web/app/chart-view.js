@@ -7,12 +7,7 @@
 import { isPeriodField } from "./field-keys.js";
 import { decimalsOf, formatWithCode, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { formatNumericValue } from "./format.js";
-
-// The series colours are tokens in styles.css, in an order chosen so that
-// neighbours stay apart for colour-blind readers in both themes. They are not
-// repeated: slices past the eighth share a neutral and are told apart by name.
-export const chartPalette = Array.from({ length: 8 }, (_, index) => `var(--series-${index + 1})`);
-export const paletteColor = (index) => chartPalette[index] || "var(--series-other)";
+import { seriesColor } from "./chart-palettes.js";
 
 export const minimumChartSize = { width: 320, height: 220 };
 export const maximumChartSize = { width: 1600, height: 1000 };
@@ -44,7 +39,7 @@ export const needsPivotMessage = "A chart summarises a pivot. Choose rows and va
 
 // chartValueText formats a value the way the pivot value it charts is formatted.
 // The compact form is for axis and data labels.
-export function chartValueText(value, measure, compact = false) {
+export function chartValueText(value, measure, compact = false, even = false) {
 	if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
 	const format = measure?.format || "automatic";
 	if (presetCodes[format] && !compact) {
@@ -57,7 +52,7 @@ export function chartValueText(value, measure, compact = false) {
 	// Automatic: counts are whole numbers; other aggregates keep fractions.
 	const automatic = measure?.function === "count" || measure?.function === "distinct" ? 0 : compact ? 1 : 2;
 	const decimals = Number.isInteger(chosen) ? chosen : automatic;
-	const options = { maximumFractionDigits: decimals, minimumFractionDigits: compact ? 0 : decimals };
+	const options = { maximumFractionDigits: decimals, minimumFractionDigits: compact && !even ? 0 : decimals };
 	if (compact) options.notation = "compact";
 	if (format === "currency" || (measure?.money && Boolean(presetCodes[format]))) Object.assign(options, { style: "currency", currency: "USD" });
 	if (format === "percent") Object.assign(options, { style: "percent" });
@@ -74,18 +69,13 @@ const scaledPresets = new Set(["thousands", "millions", "billions"]);
 // to four, so the labels say what bars of the same height cannot.
 export function chartLabelText(value, measure, seriesValues = []) {
 	// A value shown in thousands, millions or billions is labelled in the same
-	// units as its cells ($4,439.3M, not $4.4393B), with more decimals only
-	// where its series' values would otherwise read alike.
+	// units and decimals as its cells ($4.4B, not $4.4393B).
 	if (scaledPresets.has(measure?.format)) {
 		if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
 		const preset = measure.money ? inDollars(presetCodes[measure.format]) : presetCodes[measure.format];
 		const chosen = measure.decimals === null || measure.decimals === undefined || measure.decimals === "" ? NaN : Number(measure.decimals);
 		const base = Number.isInteger(chosen) && chosen >= 0 ? chosen : decimalsOf(preset);
-		const text = (item, decimals) => formatWithCode(Number(item), withDecimals(preset, decimals))?.text.replace(/\u2008/g, "") ?? "";
-		const distinct = [...new Set(seriesValues.filter((item) => item !== null && Number.isFinite(Number(item))).map(Number))];
-		let decimals = base;
-		while (decimals < base + 3 && new Set(distinct.map((item) => text(item, decimals))).size < distinct.length) decimals += 1;
-		return text(value, decimals) || chartValueText(value, measure);
+		return formatWithCode(Number(value), withDecimals(preset, base))?.text.replace(/\u2008/g, "") || chartValueText(value, measure);
 	}
 	const largest = Math.max(0, ...seriesValues.filter((item) => item !== null && Number.isFinite(Number(item))).map((item) => Math.abs(Number(item))), Math.abs(Number(value)) || 0);
 	if (largest < 10_000) {
@@ -103,10 +93,13 @@ export function chartLabelText(value, measure, seriesValues = []) {
 		if (format === "percent") Object.assign(options, { style: "percent" });
 		return new Intl.NumberFormat("en-US", options);
 	};
-	if (Number.isInteger(chosen)) return formatter(Math.min(chosen, 2)).format(Number(value));
 	const distinct = [...new Set(seriesValues.filter((item) => item !== null && Number.isFinite(Number(item))).map(Number))];
+	const alike = (decimals) => new Set(distinct.map((item) => formatter(decimals).format(item))).size < distinct.length;
+	// Five digits that $29.5K would not tell apart are written as their cells: $29,501.50.
+	if (largest < 100_000 && alike(1)) return chartValueText(value, measure);
+	if (Number.isInteger(chosen)) return formatter(Math.min(chosen, 2)).format(Number(value));
 	let decimals = 1;
-	while (decimals < 4 && new Set(distinct.map((item) => formatter(decimals).format(item))).size < distinct.length) decimals += 1;
+	while (decimals < 4 && alike(decimals)) decimals += 1;
 	return formatter(decimals).format(Number(value));
 }
 
@@ -121,9 +114,9 @@ export function chartSummary(data) {
 	const overTime = categories.length > 1 && categories.every((category) => isPeriodField(category.path?.at?.(-1)?.dimension));
 	const all = data?.series || [];
 	let leftOut = false;
-	const parts = all.slice(0, 3).map((series) => {
+	const parts = all.slice(0, 3).map((series, seriesIndex) => {
 		const shown = (series.values || []).map((value, index) => [value, index]).filter(([value]) => value !== null && Number.isFinite(Number(value)));
-		const whole = shown.filter(([, index]) => !categories[index]?.partial);
+		const whole = shown.filter(([, index]) => !partialAt(data, index, seriesIndex));
 		const points = whole.length >= 2 ? whole : shown;
 		if (points.length < shown.length) leftOut = true;
 		if (!points.length) return "";
@@ -182,7 +175,7 @@ export const targetColors = { met: "var(--positive)", missed: "var(--negative)" 
 // barColor is a bar's fill: its series' colour, or whether it meets the target.
 export function barColor(data, bar) {
 	if (targetColoured(data) && !data.series[bar.seriesIndex].line) return bar.value >= data.config.target ? targetColors.met : targetColors.missed;
-	return paletteColor(bar.seriesIndex);
+	return seriesColor(data.config, bar.seriesIndex);
 }
 
 // legendItems are the names and colors the legend lists.
@@ -192,7 +185,7 @@ export function legendItems(data) {
 		const met = new Set(data.series.filter((series) => !series.line).flatMap((series) => series.values).filter((value) => value !== null).map((value) => value >= data.config.target));
 		return [
 			...[[true, "At or above target", targetColors.met], [false, "Below target", targetColors.missed]].filter(([kind]) => met.has(kind)).map(([, label, color]) => ({ label, color })),
-			...data.series.map((series, index) => ({ series, index })).filter(({ series }) => series.line).map(({ series, index }) => ({ label: series.label, color: paletteColor(index), line: true })),
+			...data.series.map((series, index) => ({ series, index })).filter(({ series }) => series.line).map(({ series, index }) => ({ label: series.label, color: seriesColor(data.config, index), line: true })),
 		];
 	}
 	// A waterfall names what its colours mean, for the kinds of bar it draws.
@@ -202,7 +195,7 @@ export function legendItems(data) {
 	}
 	const items = isPie(data.config.type) ? data.categories : data.series;
 	// A value measured on the right-hand axis says so, as the scales differ.
-	return items.map((item, index) => ({ label: item.secondary ? `${item.label} (right axis)` : item.label, color: paletteColor(index), ...(item.line ? { line: true } : {}) }));
+	return items.map((item, index) => ({ label: item.secondary ? `${item.label} (right axis)` : item.label, color: seriesColor(data.config, index), ...(item.line ? { line: true } : {}) }));
 }
 
 // truncationText says how much of a large pivot is charted, or "" if all of it is.
@@ -219,11 +212,18 @@ function shownText(data) {
 	return `Showing ${categories} and ${series}${rest}`;
 }
 
+// partialAt is the note of a partial period at a category of a series, or "".
+export function partialAt(data, categoryIndex, seriesIndex) {
+	return data.categories[categoryIndex]?.partial || data.series[seriesIndex]?.partialPoints?.[categoryIndex] || "";
+}
+
 // partialText is the footnote for the asterisks on partial periods.
 export function partialText(data) {
-	const notes = [...new Set([...data.categories, ...data.series].map((item) => item.partial).filter(Boolean))];
+	const notes = [...new Set([...[...data.categories, ...data.series].map((item) => item.partial), ...data.series.flatMap((series) => series.partialPoints || [])].filter(Boolean))];
 	return notes.length ? `* ${notes.join("; ")}` : "";
 }
+
+const coverageSentence = (data) => data.coverage.replace(/^./, (letter) => letter.toUpperCase());
 
 export function truncationText(data) {
 	if (isPie(data.config.type)) {
@@ -231,6 +231,7 @@ export function truncationText(data) {
 		const parts = [];
 		const partial = partialText(data);
 		if (partial) parts.push(partial);
+		if (data.coverage) parts.push(coverageSentence(data));
 		if (data.truncatedCategories) parts.push(`Showing ${data.latestCategories ? "latest" : "first"} ${data.categories.length} categories · narrow the pivot to chart the rest`);
 		if (skipped) parts.push(`${skipped} ${skipped === 1 ? "category" : "categories"} without a positive value left out`);
 		return parts.join(" · ");
@@ -239,6 +240,7 @@ export function truncationText(data) {
 	if (data.truncatedCategories || data.truncatedSeries) parts.push(shownText(data));
 	const partial = partialText(data);
 	if (partial) parts.push(partial);
+	if (data.coverage) parts.push(coverageSentence(data));
 	const outside = targetOutside(data);
 	if (outside) parts.push(`Target ${chartValueText(data.config.target, data.measure, true)} is ${outside} every value, so it is not drawn`);
 	const beyond = beyondBounds(data);
@@ -252,10 +254,9 @@ const hasBounds = (data) => Number.isFinite(data.config.axisMin) || Number.isFin
 // beyondBounds counts the values a minimum or maximum set by hand cuts off
 // (they stop at the edge of the plot), so a chart can say so.
 export function beyondBounds(data) {
-	if (!hasBounds(data)) return 0;
-	const low = Number.isFinite(data.config.axisMin) ? data.config.axisMin : -Infinity;
-	const high = Number.isFinite(data.config.axisMax) ? data.config.axisMax : Infinity;
-	return axisValues(data).filter((value) => value < low || value > high).length;
+	const outside = (values, low, high) => values.filter((value) => (Number.isFinite(low) && value < low) || (Number.isFinite(high) && value > high)).length;
+	const right = data.series.filter((series) => series.secondary).flatMap((series) => series.values).filter((value) => value !== null);
+	return (hasBounds(data) ? outside(axisValues(data), data.config.axisMin, data.config.axisMax) : 0) + outside(right, data.config.rightMin, data.config.rightMax);
 }
 
 // axisValues are the amounts a chart's main axis must show: every plotted
@@ -426,14 +427,15 @@ export function cartesianScale(size, data) {
 	// An axis title takes a line of its own beside its axis, and a footnote
 	// (partial periods, rows not shown) the lines under it, so they never overlap.
 	const note = noteRoom(data, width);
-	const plot = { left: data.config.yTitle ? 64 : 48, top: data.config.showLegend ? legendRoom(data, width, size, height, 14) : 14, right: rightValues.length ? 52 : 12, bottom: (data.config.xTitle ? 58 : 42) + note };
+	const plot = { left: data.config.yTitle ? 64 : 48, top: data.config.showLegend ? legendRoom(data, width, size, height, 14) : 14, right: rightValues.length ? (data.config.rightTitle ? 68 : 52) : 12, bottom: (data.config.xTitle ? 58 : 42) + note };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
 	const plotted = data.steps ? data.steps.flatMap((step) => [step.from, step.to]) : data.config.type === "stacked_bar" ? stackedExtents(data) : data.series.filter((series) => !(rightValues.length && series.secondary)).flatMap((series) => series.values).filter((value) => value !== null);
 	// A target line is in view, even above every bar, unless it is too far
 	// from the values to show without flattening them (see targetOutside).
 	const target = shownTarget(data);
-	const values = plotted.length && target !== null ? [...plotted, target] : plotted;
+	const trends = data.config.trendline && !data.steps ? data.series.filter((series) => !(rightValues.length && series.secondary)).flatMap(trendEnds) : [];
+	const values = [...plotted, ...(plotted.length && target !== null ? [target] : []), ...trends];
 	// Round ticks (steps of 1, 2 or 5). Bars and areas stand on zero; a line may
 	// leave it out when its values sit far from it, so a weekly trend is not flat.
 	// A line's axis fits its values; an area, filled to the axis, starts at zero.
@@ -468,6 +470,7 @@ export function axisTitlePlaces(config, width, height, plot, plotWidth, plotHeig
 	const places = [];
 	if (config.xTitle) places.push({ text: config.xTitle, x: plot.left + plotWidth / 2, y: height - 6, rotate: 0 });
 	if (config.yTitle) places.push({ text: config.yTitle, x: 12, y: plot.top + plotHeight / 2, rotate: -90 });
+	if (config.rightTitle && plot.right > 12) places.push({ text: config.rightTitle, x: width - 10, y: plot.top + plotHeight / 2, rotate: 90 });
 	return places;
 }
 
@@ -496,10 +499,51 @@ export function boundedAxis(axis, axisMin, axisMax) {
 // it, standing on zero when they are bars, in their own number format.
 function secondaryScale(values, series, data, plot, plotHeight) {
 	const lines = data.config.type === "line" || series.every((item) => item.line);
-	const axis = niceAxis(lines ? values : [0, ...values]);
+	const trends = data.config.trendline ? data.series.filter((item) => item.secondary).flatMap(trendEnds) : [];
+	const axis = boundedAxis(niceAxis(lines ? [...values, ...trends] : [0, ...values, ...trends]), data.config.rightMin, data.config.rightMax);
 	const span = axis.high - axis.low || 1;
-	const yFor = (value) => plot.top + (axis.high - value) / span * plotHeight;
+	// A value beyond a bound set by hand stops at the edge of the plot.
+	const yFor = (value) => plot.top + (axis.high - Math.min(axis.high, Math.max(axis.low, value))) / span * plotHeight;
 	return { minimum: axis.low, maximum: axis.high, ticks: axis.ticks, yFor, baseline: yFor(Math.min(axis.high, Math.max(axis.low, 0))), measure: series[0].measure || data.measure };
+}
+
+// trendOf fits a straight line (least squares) through a series' values, each
+// category a step along, as a spreadsheet's linear trendline does: the value
+// it starts and ends at, and its change per category. Null with fewer than two values.
+export function trendOf(series) {
+	const points = series.values.map((value, index) => [index, value]).filter(([, value]) => value !== null);
+	if (points.length < 2) return null;
+	const mean = (at) => points.reduce((total, point) => total + point[at], 0) / points.length;
+	const [middle, average] = [mean(0), mean(1)];
+	const slope = points.reduce((total, [index, value]) => total + (index - middle) * (value - average), 0) / points.reduce((total, [index]) => total + (index - middle) ** 2, 0);
+	const at = (index) => average + slope * (index - middle);
+	const [first, last] = [points[0][0], points.at(-1)[0]];
+	return { first, last, from: at(first), to: at(last), slope };
+}
+const trendEnds = (series) => {
+	const trend = trendOf(series);
+	return trend ? [trend.from, trend.to] : [];
+};
+
+// trendLines places each series' trendline, cut where it leaves an axis whose
+// bounds were set by hand.
+export function trendLines(data, scale) {
+	if (!data.config.trendline) return [];
+	return data.series.flatMap((series, seriesIndex) => {
+		const trend = trendOf(series);
+		if (!trend) return [];
+		const axis = seriesScale(scale, series);
+		const measure = series.measure || data.measure;
+		const inside = (value) => Math.min(axis.maximum, Math.max(axis.minimum, value));
+		const end = (index, value) => {
+			const kept = inside(value);
+			return { x: scale.plot.left + scale.categoryWidth * ((trend.slope ? index + (kept - value) / trend.slope : index) + .5), y: axis.yFor(kept) };
+		};
+		if (Math.max(trend.from, trend.to) < axis.minimum || Math.min(trend.from, trend.to) > axis.maximum) return [];
+		const [from, to] = [end(trend.first, trend.from), end(trend.last, trend.to)];
+		const partial = series.partial || data.categories.some((_, index) => partialAt(data, index, seriesIndex)) ? " It counts partial periods as they are." : "";
+		return [{ seriesIndex, x1: from.x, y1: from.y, x2: to.x, y2: to.y, title: `${series.label}: linear trend from ${chartValueText(trend.from, measure, true)} to ${chartValueText(trend.to, measure, true)}.${partial}` }];
+	});
 }
 
 // seriesScale is the axis a series is measured on: the right one when it is on
@@ -818,7 +862,7 @@ export function pieSlices(data, size) {
 		const middle = (start + end) / 2;
 		const labelAt = arcPoint(cx, cy, inner ? (radius + inner) / 2 : radius * .66, middle);
 		return {
-			categoryIndex, value, share, color: paletteColor(categoryIndex), path: slicePath(cx, cy, radius, inner, start, end),
+			categoryIndex, value, share, color: seriesColor(data.config, categoryIndex), path: slicePath(cx, cy, radius, inner, start, end),
 			label: data.config.showLabels && share >= .04 ? { x: labelAt.x, y: labelAt.y + 3, text: `${Math.round(share * 100)}%` } : null,
 		};
 	});
@@ -848,9 +892,6 @@ export function niceAxis(values) {
 	return { low: first, high: last, span: last - first || 1, ticks };
 }
 
-// axisTickTexts labels a row of ticks as briefly as possible while keeping
-// neighbouring ticks distinct: compact form with up to three decimal places,
-// then the full number with as many as it takes.
 // denseMarkers says whether a line's points sit closer than 8 pixels apart, too
 // close for each to show a marker.
 export function denseMarkers(scale, data) {
@@ -858,13 +899,26 @@ export function denseMarkers(scale, data) {
 	return data.categories.length > 1 && across / data.categories.length < 8;
 }
 
+// axisTickTexts labels a row of ticks as briefly as possible while keeping
+// neighbouring ticks distinct: compact form with up to three decimal places,
+// then the full number with as many as it takes. Ticks of one size have the
+// same decimals ($14.62, $14.60, $14.58), as an axis's do.
 export function axisTickTexts(values, measure) {
 	const distinct = (texts) => new Set(texts).size === texts.length;
+	const places = (text) => /\.(\d+)/.exec(text)?.[1].length || 0;
+	const size = (text) => /[KMBT%]?$/.exec(text)[0];
+	const even = (texts) => {
+		const most = new Map();
+		for (const text of texts) most.set(size(text), Math.max(most.get(size(text)) || 0, places(text)));
+		return texts.map((text, index) => (values[index] === 0 || places(text) === most.get(size(text)) ? text : chartValueText(values[index], { ...measure, decimals: most.get(size(text)) }, true, true)));
+	};
 	let texts = values.map((value) => chartValueText(value, measure, true));
-	if (distinct(texts)) return texts;
-	for (let decimals = 1; decimals <= 3; decimals++) {
+	if (distinct(texts)) return even(texts);
+	// Thousands with three decimals are no shorter than the number: $29,502, not $29.502K.
+	const most = Math.max(...values.map(Math.abs)) < 1e6 ? 2 : 3;
+	for (let decimals = 1; decimals <= most; decimals++) {
 		texts = values.map((value) => chartValueText(value, { ...measure, decimals }, true));
-		if (distinct(texts)) return texts;
+		if (distinct(texts)) return even(texts);
 	}
 	for (let decimals = 0; decimals <= 6; decimals++) {
 		texts = values.map((value) => chartValueText(value, { ...measure, decimals }, false));
@@ -911,7 +965,7 @@ export function linePoints(data, scale) {
 			if (value === null) return;
 			const x = scale.plot.left + scale.categoryWidth * (categoryIndex + .5);
 			const y = axis.yFor(value);
-			const partial = Boolean(data.categories[categoryIndex]?.partial);
+			const partial = Boolean(partialAt(data, categoryIndex, seriesIndex));
 			const before = points.at(-1);
 			if (before && (partial || before.partial)) {
 				partialPath += ` M ${before.x} ${before.y} L ${x} ${y}`;

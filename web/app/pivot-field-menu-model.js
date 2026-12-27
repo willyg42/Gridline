@@ -25,11 +25,14 @@ export function pivotFieldMenu(draft, place, key, index = 0, { dateField = false
 		return entry(`${id}@month`, `Add to ${name} by month`, used === id ? `Already in ${name}` : placeField(draft, id, `${column}@month`)?.refused || "");
 	};
 	// Months of the year (or days of the week) placed alone go with the years
-	// beside them: January to December, a line for each year.
+	// beside them, and years with the months: January to December, a line for
+	// each year.
 	const byYear = (id, name) => {
 		if (place !== "list" || !dateField) return null;
 		const placed = [...draft.rows, ...draft.columns].map(splitDimension).filter((field) => field.column === column);
-		if (placed.length !== 1 || !isCalendarBucket(placed[0].bucket) || fieldUsage(draft, column) === id) return null;
+		if (placed.length !== 1 || fieldUsage(draft, column) === id) return null;
+		if (placed[0].bucket === "year") return entry(`${id}@monthofyear`, `Add to ${name} by month of year`, placeField(draft, id, `${column}@monthofyear`)?.refused || "");
+		if (!isCalendarBucket(placed[0].bucket)) return null;
 		return entry(`${id}@year`, `Add to ${name} by year`, placeField(draft, id, `${column}@year`)?.refused || "");
 	};
 	return [
