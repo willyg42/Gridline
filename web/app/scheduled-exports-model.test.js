@@ -61,7 +61,7 @@ test("the schedule form lists what is sent in a few lines, the chart first, and 
 	assert.deepEqual(csv.facts, ["No chart: only an Excel file has one.", "Every cell of this pivot, with its filters, one line per row and column.", "Partial periods are left out, worked out again on each run.", "Values from T are not in the file: T has no Status field.", typedNote(1)], "what the file lacks is never folded away");
 	const view = scheduleFacts({ format: "csv", columns: "Column: Region.", size: "This view has 2,000,000 rows." });
 	assert.deepEqual(view.facts, ["No chart: a chart goes with a pivot.", "Every row of this view, with its filters, search, sort and columns.", "Each run reads the table as it is then.", "Column: Region.", "This view has 2,000,000 rows."]);
-	assert.equal(view.more.length, 1);
+	assert.deepEqual(view.more.map((line) => line.slice(0, 19)), ["A small text file b", "For several sheets "]);
 });
 
 test("an Excel schedule can hold more sheets, a pack named sheet by sheet", () => {
