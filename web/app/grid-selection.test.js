@@ -260,10 +260,10 @@ test("the selected range is painted with its edges, headers and active cell", ()
 	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 0, focusRow: 2, focusColumn: 1 };
 	sel.renderSelection();
 	const classes = (row, column) => [...grid.cells.get(`${row},${column}`).classes].sort();
-	assert.deepEqual(classes(1, 0), ["range-left", "range-selected", "range-top"]);
+	assert.deepEqual(classes(1, 0), ["active-cell", "range-left", "range-selected", "range-top"], "the active cell is where the range began");
 	assert.deepEqual(classes(1, 1), ["range-right", "range-selected", "range-top"]);
 	assert.deepEqual(classes(2, 0), ["range-bottom", "range-left", "range-selected"]);
-	assert.deepEqual(classes(2, 1), ["active-cell", "range-bottom", "range-fill-corner", "range-right", "range-selected"]);
+	assert.deepEqual(classes(2, 1), ["range-bottom", "range-fill-corner", "range-right", "range-selected"]);
 	assert.deepEqual(classes(0, 0), []);
 	assert.deepEqual(classes(3, 2), []);
 	assert.equal(grid.cells.get("2,1").children.length, 1, "the fill handle sits on the corner");

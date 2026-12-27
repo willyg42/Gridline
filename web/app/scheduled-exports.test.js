@@ -90,3 +90,32 @@ test("the schedule time names this computer's time zone", () => {
 	const winter = new Date(Date.UTC(2026, 0, 15, 12));
 	assert.match(scheduled.zoneText(winter, "en-US"), /^\(.+\)$/);
 });
+
+// supply (round 27): a schedule's day, time and name could only be changed by
+// deleting it and making it again.
+test("scheduled exports: Edit changes a schedule's name and times in the form, nothing else", async () => {
+	fakeActions({ createQuerySnapshot: () => ({ source: "DB.S.ORDERS", search: "", filters: [], pageSize: 100 }) });
+	const server = scheduleServer(true);
+	server.schedules = [{ id: "s1", name: "Pack", every: "week", weekday: 1, at: "07:00", request: { format: "xlsx", source: "DB.S.ORDERS" } }, { id: "s2", name: "Other", every: "day", at: "08:00", request: { format: "csv", source: "DB.S.ORDERS" } }];
+	const button = listen(elements.scheduledExportsButton);
+	const form = listen(elements.scheduleForm);
+	elements.scheduledExportsDialog.showModal = () => { elements.scheduledExportsDialog.open = true; };
+	Object.assign(state, { page: { rows: [] }, source: "DB.S.ORDERS", worksheetName: "Orders", search: "", filters: [], pivotResult: null });
+	await scheduled.registerScheduledExportEvents();
+	await button.click();
+	scheduled.startEdit(server.schedules[0]);
+	assert.equal(elements.scheduleHeading.textContent, "Edit Pack");
+	assert.deepEqual([elements.scheduleName.value, elements.scheduleEvery.value, elements.scheduleWeekday.value, elements.scheduleAt.value], ["Pack", "week", "1", "07:00"]);
+	assert.equal(elements.scheduleAdd.textContent, "Save changes");
+	elements.scheduleName.value = "other";
+	await form.submit({ preventDefault() {} });
+	assert.match(elements.scheduledExportsStatus.textContent, /^A schedule named Other already exists/);
+	Object.assign(elements.scheduleName, { value: "Tuesday pack" });
+	Object.assign(elements.scheduleWeekday, { value: "2" });
+	await form.submit({ preventDefault() {} });
+	const sent = server.calls.find((call) => call.method === "PUT");
+	assert.equal(sent.path, "/api/v1/export-schedules/s1/timing");
+	assert.deepEqual(JSON.parse(sent.body), { name: "Tuesday pack", every: "week", weekday: 2, at: "07:00" });
+	assert.equal(server.calls.some((call) => call.method === "POST"), false);
+	assert.equal(elements.scheduleHeading.textContent, "Schedule this view", "the form is for a new schedule again");
+});

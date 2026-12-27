@@ -24,6 +24,7 @@ import { redoEdit, undoEdit } from "./cell-edits.js";
 import { gridRangeClipboardType, rememberCopy } from "./clipboard-actions.js";
 import { formatTSVValue } from "./clipboard.js";
 import { setLiveText } from "./live-text.js";
+import { revealPivotColumn } from "./pivot-scroll.js";
 
 // cellGrid lists the pivot's body cells row by row, without the row
 // numbers, so a selection can be described by row and column index.
@@ -254,6 +255,16 @@ function followed(position, identity, cells, rowFields, size) {
 	return clamp(next, size);
 }
 
+// showCell brings a cell into view: down by the browser's own scrolling, and
+// across by whole columns.
+function showCell(cell, column) {
+	if (!cell?.scrollIntoView) return;
+	const { scrollLeft } = elements.grid;
+	cell.scrollIntoView({ block: "nearest", inline: "nearest" });
+	elements.grid.scrollLeft = scrollLeft;
+	revealPivotColumn(column);
+}
+
 // renderPivotSelection marks the picked block and describes it in the status
 // bar. It runs after every pivot render, so a selection survives a refresh
 // (kept inside the pivot if it shrank).
@@ -304,7 +315,7 @@ export function renderPivotSelection() {
 	elements.formula.value = formulaBarText(active);
 	if (elements.reference) elements.reference.value = blockReference(selection.anchor, selection.focus, elements.head?.querySelectorAll?.("tr").length || 1);
 	// Opening another pivot sheet also shows its active cell.
-	if (!carried || selectionSheet !== shownSheet) active?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+	if (!carried || selectionSheet !== shownSheet) showCell(active, selection.focus.column);
 	shownSheet = selectionSheet;
 	setLiveText(elements.selectionSummary, summaryParts(values, undefined, shownLike(values, active?.dataset?.format)).join("  ·  "));
 	renderPivotFormatting();
@@ -376,7 +387,6 @@ export function selectPivotCellElement(cell) {
 	const position = positionOf(cell, currentGrid());
 	if (!position || position.wholeRow) return false;
 	select(position);
-	cell.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 	return true;
 }
 
@@ -515,6 +525,8 @@ function onKeyDown(event) {
 			: (modifier ? { row: size.rows - 1, column: size.columns - 1 } : { row: from.row, column: size.columns - 1 });
 		if (event.shiftKey && selection) select(selection.anchor, to);
 		else select(to);
+		// The label column is always in view, so Home scrolls the first values back itself.
+		if (event.key === "Home") elements.grid.scrollLeft = 0;
 		return;
 	}
 	if (!event.key.startsWith("Arrow") || event.altKey) return;

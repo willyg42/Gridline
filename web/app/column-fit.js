@@ -101,6 +101,11 @@ export function fitNewColumns(grid, relayout) {
 	if (!columns.length) return;
 	const widths = fittedWidths({ columns, handSet, measured: measureGrid(grid, new Set(columns.map((column) => column.key))) });
 	for (const column of columns) fit.measured.add(column.key);
+	// Back on a sheet, its rows are drawn as they were, already at their fitted
+	// widths: those are kept as this fit's, or the next change to the columns
+	// (a calculated column added) would shrink them to the default.
+	const defaults = new Map((state.availableColumns || []).map((column) => [column.key, column.width]));
+	for (const column of columns) if (!widths[column.key] && column.width > (defaults.get(column.key) ?? column.width)) fit.widths[column.key] = column.width;
 	Object.assign(fit.widths, widths);
 	if (Object.keys(widths).length) relayout();
 }

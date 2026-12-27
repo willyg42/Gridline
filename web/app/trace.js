@@ -9,6 +9,7 @@ import { actions } from "./actions.js";
 import { showToast } from "./toast.js";
 import { formulaCellKey, formulaReads, traceLocator } from "./cell-values.js";
 import { selectSeparateCells } from "./grid-selection.js";
+import { activeCellOf } from "./selection.js";
 import { readsCell, traceSummary, wholeColumns } from "./trace-model.js";
 
 // Most formulas Ctrl+] looks through, so a very large sheet stays responsive.
@@ -21,7 +22,7 @@ let shown = null;
 
 function activeCell() {
 	if (!state.page?.rows.length || state.pivotResult) return null;
-	return { row: state.selection.focusRow, column: state.selection.focusColumn };
+	return activeCellOf(state.selection, state.pageRowNumbers);
 }
 
 // precedentsOf lists the loaded cells a formula refers to and the columns it

@@ -19,6 +19,7 @@ import (
 	"net/smtp"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -429,14 +430,66 @@ type mailMessage struct {
 	Text        string
 	Charts      []mailChartImage
 	ChartsAfter int
-	FileName    string
-	File        []byte
+	// Tables are paragraphs of Text that the page shows as tables.
+	Tables   []mailTable
+	FileName string
+	File     []byte
 }
 
 // mailChartImage is a chart's picture, as a PNG, and its title.
 type mailChartImage struct {
 	Title string
 	PNG   []byte
+}
+
+// mailTable is a block of a message's numbers as a table. Text is the
+// paragraph of the message it stands for, which stays in the plain text. Head,
+// when given, heads the columns; the first column names each row.
+type mailTable struct {
+	Text  string
+	Title string
+	Head  []string
+	Rows  [][]string
+	Note  string
+}
+
+// maximumMailTableRows bounds a table of a message; the file has every row.
+const maximumMailTableRows = 50
+
+// page is the table as HTML, every text in it escaped.
+func (table mailTable) page() string {
+	const cell = "padding:4px 12px 4px 0;border-bottom:1px solid #e3e7ee;vertical-align:top;"
+	var out strings.Builder
+	fmt.Fprintf(&out, "<p style=\"margin:0 0 4px\"><strong>%s</strong></p>\n<table style=\"border-collapse:collapse;margin:0 0 14px;font-size:14px\">\n", html.EscapeString(table.Title))
+	align := func(column int) string {
+		if column == 0 {
+			return cell + "text-align:left"
+		}
+		return cell + "text-align:right"
+	}
+	if len(table.Head) > 0 {
+		out.WriteString("<tr>")
+		for column, name := range table.Head {
+			fmt.Fprintf(&out, "<th style=\"%s;color:#5b6780;font-weight:600\">%s</th>", align(column), html.EscapeString(name))
+		}
+		out.WriteString("</tr>\n")
+	}
+	rows, note := table.Rows, table.Note
+	if len(rows) > maximumMailTableRows {
+		rows, note = rows[:maximumMailTableRows], "and more, in the file"
+	}
+	for _, row := range rows {
+		out.WriteString("<tr>")
+		for column, value := range row {
+			fmt.Fprintf(&out, "<td style=\"%s\">%s</td>", align(column), html.EscapeString(value))
+		}
+		out.WriteString("</tr>\n")
+	}
+	out.WriteString("</table>\n")
+	if note != "" {
+		fmt.Fprintf(&out, "<p style=\"margin:0 0 14px\">%s</p>\n", html.EscapeString(note))
+	}
+	return out.String()
 }
 
 // writeQuotedPrintable writes text as a quoted-printable part's body.
@@ -464,8 +517,9 @@ func writeBase64(out *bytes.Buffer, data []byte) {
 
 // chartPage is the message's text as a simple page, every character of it
 // escaped, with each chart's picture (by its Content-ID) after the first
-// `after` paragraphs. It loads nothing from elsewhere.
-func chartPage(text string, after int, charts []mailChartImage, ids []string) string {
+// `after` paragraphs, and each paragraph that has a table as that table. It
+// loads nothing from elsewhere.
+func chartPage(text string, after int, charts []mailChartImage, ids []string, tables []mailTable) string {
 	var page strings.Builder
 	page.WriteString("<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head>\n<body style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:#1f2a44\">\n")
 	pictures := func() {
@@ -483,6 +537,10 @@ func chartPage(text string, after int, charts []mailChartImage, ids []string) st
 			pictures()
 		}
 		paragraphs++
+		if at := slices.IndexFunc(tables, func(table mailTable) bool { return table.Text == block }); at >= 0 && len(tables[at].Rows) > 0 {
+			page.WriteString(tables[at].page())
+			continue
+		}
 		lines := strings.Split(block, "\n")
 		for at, line := range lines {
 			// Indented lines (a headline's values) keep their indent.
@@ -524,7 +582,7 @@ func (message mailMessage) build(from string, to []string, at time.Time) ([]byte
 	header("Content-Type", `multipart/mixed; boundary="`+boundary+`"`)
 	out.WriteString("\r\n--" + boundary + "\r\n")
 	const plainHeader = "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n"
-	if len(message.Charts) == 0 {
+	if len(message.Charts) == 0 && len(message.Tables) == 0 {
 		out.WriteString(plainHeader)
 		if err := writeQuotedPrintable(&out, message.Text); err != nil {
 			return nil, err
@@ -551,7 +609,7 @@ func (message mailMessage) build(from string, to []string, at time.Time) ([]byte
 		out.WriteString("--" + alternative + "\r\n")
 		out.WriteString(`Content-Type: multipart/related; type="text/html"; boundary="` + related + "\"\r\n\r\n--" + related + "\r\n")
 		out.WriteString("Content-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n")
-		if err := writeQuotedPrintable(&out, chartPage(message.Text, message.ChartsAfter, message.Charts, ids)); err != nil {
+		if err := writeQuotedPrintable(&out, chartPage(message.Text, message.ChartsAfter, message.Charts, ids, message.Tables)); err != nil {
 			return nil, err
 		}
 		for index, chart := range message.Charts {

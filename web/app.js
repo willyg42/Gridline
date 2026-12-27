@@ -53,6 +53,7 @@ import { drillThroughPath, insertPivotWorksheet, persistWorkbook } from "./app/w
 import { askToRestrict, registerRestrictColumnEvents } from "./app/restrict-column.js";
 import { render } from "./app/page-render.js";
 import { registerGridEvents } from "./app/grid-events.js";
+import { registerPivotScroll } from "./app/pivot-scroll.js";
 import { registerPivotSelection } from "./app/pivot-selection.js";
 import { registerScrollRailEvents } from "./app/scroll-rail.js";
 import { registerContextMenuEvents } from "./app/context-menu.js";
@@ -103,6 +104,7 @@ registerFormulaHighlight();
 registerNoRowsEvents();
 registerGridEvents();
 registerPivotSelection();
+registerPivotScroll();
 registerScrollRailEvents();
 registerContextMenuEvents();
 registerPivotContextMenu();

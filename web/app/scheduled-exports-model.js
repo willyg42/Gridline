@@ -108,7 +108,7 @@ export function emailToText(schedule) {
 	const to = schedule.emailTo || [];
 	if (!to.length) return "";
 	const people = to.length <= 3 ? to.join(", ") : `${to.slice(0, 2).join(", ")} and ${to.length - 2} more`;
-	return `Emails ${people}${schedule.onlyWithRows ? ", but not when the export has no rows" : ""}${schedule.intro ? `, opening “${schedule.intro.length > 60 ? `${schedule.intro.slice(0, 59)}…` : schedule.intro}”` : ""}`;
+	return `Emails ${people}${schedule.onlyWithRows ? ", but not when the export has no rows (unless its dates have no data at all)" : ""}${schedule.intro ? `, opening “${schedule.intro.length > 60 ? `${schedule.intro.slice(0, 59)}…` : schedule.intro}”` : ""}`;
 }
 
 // parseRecipients splits typed addresses on commas, semicolons or new lines,
@@ -227,6 +227,12 @@ export function scheduleFormProblem({ name, at }) {
 	if (!String(name || "").trim()) return "Name the scheduled export.";
 	if (!/^\d{2}:\d{2}$/.test(String(at || ""))) return "Choose the time it runs.";
 	return "";
+}
+
+// timingBody is what is sent to change a schedule's name and when it runs.
+export function timingBody(form) {
+	const { export: _, ...timing } = scheduleBody({ ...form, emailTo: [] }, null);
+	return timing;
 }
 
 // pivotFileNote says where a pivot's file differs from the pivot, or what it

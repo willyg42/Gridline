@@ -749,7 +749,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-panel-actions span { flex: 1; }
 .pivot-panel-actions #pivotHint { flex: 1 0 100%; order: -1; }
 .pivot-panel-actions #applyPivotButton { margin-left: auto; }
-.pivot-banner { min-height: 34px; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); border-bottom: 1px solid var(--purple-83); background: var(--grey-96); color: var(--purple-33-2); font-size: 11px; font-weight: 600; }
+/* The banner grows with its text rather than cutting its first and last lines. */
+.pivot-banner { flex: 0 0 auto; min-height: 34px; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--purple-83); background: var(--grey-96); color: var(--purple-33-2); font-size: 11px; font-weight: 600; }
 .follow-bar { min-height: 30px; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); border-bottom: 1px solid var(--purple-83); background: var(--grey-96); color: var(--purple-33-2); font-size: 11px; }
 .follow-bar[hidden] { display: none; }
 .frozen-bar { min-height: 30px; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--purple-83); background: var(--grey-96); color: var(--purple-33-2); font-size: 11px; }
@@ -757,7 +758,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .frozen-bar .frozen-note { color: var(--text-muted); }
 .frozen-bar button { border: 0; background: transparent; color: var(--purple-40); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .follow-bar button { border: 0; background: transparent; color: var(--purple-40); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
-.pivot-banner span { flex: 1; }
+.pivot-banner span { flex: 1; min-width: 0; }
+.pivot-banner button { flex: 0 0 auto; }
 .pivot-banner button { border: 0; background: transparent; color: var(--purple-33-2); font-size: 11px; font-weight: 700; }
 .filter-chip { display: inline-flex; align-items: center; gap: var(--space-1); height: 25px; padding: 0 var(--space-1) 0 var(--space-2); border: 1px solid var(--blue-87); border-radius: 14px; background: var(--grey-98-5); color: var(--blue-text); font-size: 11px; font-weight: 600; }
 .filter-group-chip { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: 17px; background: var(--surface); }
@@ -1021,6 +1023,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
    numbers and any frozen columns. */
 .grid-wrap { scroll-padding-top: var(--header-height); scroll-padding-left: calc(var(--row-number-width, 52px) + var(--frozen-width, 0px)); }
 .grid-wrap { position: relative; flex: 1 1 auto; width: 100%; height: auto; min-height: 0; overflow: auto; outline: 0; }
+/* Room past a pivot's last column, so scrolled all the way right the column beside its labels is whole (pivot-scroll.js). */
+.summary-view .grid-wrap:not(:has(td.pivot-pending)) { padding-right: var(--pivot-spare, 0); }
 /* The dock keeps its height however long the pivot above it is (a long
    pivot scrolls), so a chart is readable by default: at least 240px, or half
    the space when that is less, and about a third of a tall window. */
@@ -1187,7 +1191,9 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid tr:not(.pivot-parent-row):not(.pivot-total-row) td:is(.pivot-row-label, .pivot-field-label, .pivot-only-value) { background: var(--surface); font-weight: 400; }
 .pivot-toggle-space { flex: 0 0 20px; }
 .data-grid .pivot-total-row td { border-top: 2px solid var(--text-muted); }
-.data-grid .pivot-empty-note td { color: var(--text-muted); font-style: italic; white-space: normal; }
+.data-grid .pivot-empty-note td { overflow: visible; color: var(--text-muted); font-style: italic; white-space: normal; }
+/* The message keeps to the part of the grid in view, however wide the pivot is. */
+.data-grid .pivot-empty-note div { position: sticky; left: var(--space-3); box-sizing: border-box; width: calc(var(--pivot-room, 100%) - (2 * var(--space-3))); padding: var(--space-2) 0; line-height: 1.5; }
 .data-grid tr.pivot-other-row td.pivot-row-label { font-style: italic; color: var(--text-muted); }
 /* A cell past the cell limit was not read: greyed and hatched, unlike an empty cell (—). */
 .data-grid td.pivot-value.pivot-unread { color: var(--text-muted); background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--text-muted) 14%, transparent) 5px 6px); }
@@ -1396,10 +1402,14 @@ td.format-color-yellow { color: var(--format-yellow); }
 .calculated-column-dialog label { display: grid; gap: var(--space-1); color: var(--blue-41); font-size: 11px; font-weight: 700; }
 .calculated-column-dialog input, .calculated-column-dialog select { width: 100%; height: 38px; padding: 0 var(--space-2); border: 1px solid var(--line-strong); border-radius: 7px; outline: 0; background: var(--surface); color: var(--blue-21); font-size: 12px; }
 .calculated-column-dialog input:focus, .calculated-column-dialog select:focus { border-color: var(--blue-72); box-shadow: 0 0 0 3px var(--focus-ring); }
-#calculatedColumnFormula { font-family: "JetBrains Mono", monospace; color: var(--purple-33); }
+/* A few lines tall, growing with a long formula up to eight; past that it scrolls. */
+#calculatedColumnFormula { display: block; box-sizing: border-box; width: 100%; height: auto; min-height: calc(3 * 18px + 2 * var(--space-2) + 2px); max-height: calc(8 * 18px + 2 * var(--space-2) + 2px); field-sizing: content; resize: none; overflow-y: auto; padding: var(--space-2); border: 1px solid var(--line-strong); border-radius: 7px; outline: 0; background: var(--surface); color: var(--purple-33); font-family: "JetBrains Mono", monospace; font-size: 12px; font-weight: 400; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#calculatedColumnFormula:focus { border-color: var(--blue-72); box-shadow: 0 0 0 3px var(--focus-ring); }
+/* Its colours are laid out as its text is, line by line. */
+.calculated-formula-field .formula-highlight { display: block; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 18px; box-sizing: border-box; border: 1px solid transparent; }
 .calculated-formula-field { position: relative; }
 .calculated-formula-field label { display: grid; gap: var(--space-1); }
-.calculated-formula-assistant { position: absolute; top: 58px; left: 0; width: 100%; }
+.calculated-formula-assistant { position: absolute; top: calc(100% + var(--space-1)); left: 0; width: 100%; }
 .calculated-column-help { margin-top: calc(-1 * var(--space-1)); color: var(--text-muted); font-size: 11px; line-height: 1.45; }
 .calculated-column-hint { min-height: 28px; padding: var(--space-2) var(--space-2); border-radius: 7px; background: var(--canvas); color: var(--text-muted); font-size: 11px; line-height: 1.4; }
 .calculated-column-hint.error { background: var(--grey-96-2); color: var(--red-42); }
@@ -1595,6 +1605,10 @@ body.blank-sheet .views-menu { display: none; }
 .server-workbook-list .row-action[aria-disabled="true"] { color: var(--text-muted); cursor: progress; }
 .server-workbook-list .row-action.danger { border-color: var(--danger-fill); color: var(--danger-fill); }
 .scheduled-exports-dialog { width: min(640px, calc(100vw - 32px)); }
+/* A schedule's buttons go under its text, which needs the width. */
+#scheduledExportsList > li { flex-wrap: wrap; row-gap: var(--space-1); padding-bottom: var(--space-2); }
+#scheduledExportsList > li > .large-export-info + .row-action { margin-left: var(--space-3); }
+#scheduledExportsList > li > .large-export-info { flex: 1 1 100%; }
 .schedule-form { display: grid; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--grey-95); }
 .schedule-form h3 { margin: 0; font-size: 14px; }
 .schedule-form .schedule-what { margin: 0; color: var(--blue-47); font-size: 12px; }

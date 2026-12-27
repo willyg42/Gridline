@@ -27,7 +27,12 @@ export function cutColumnRule(cut) {
 // showCutColumn pads the column cut by the right edge, for the columns drawn
 // and where the grid is scrolled.
 export function showCutColumn(columns, geometry) {
-	const rule = cutColumnRule(cutColumnAtRight(columns, geometry));
+	showCutRule(cutColumnRule(cutColumnAtRight(columns, geometry)));
+}
+
+// showCutRule puts a rule in place of the last one: a table's, or a pivot's
+// (see pivot-scroll.js).
+export function showCutRule(rule) {
 	if (rule === shown) return;
 	const element = styleElement();
 	if (!element) return;

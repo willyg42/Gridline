@@ -9,7 +9,7 @@ import { effectiveChanges, pushAction, sameOverlay } from "./edit-history.js";
 import { valueOverlayFromText } from "./cell-input.js";
 import { createFormulaRecord, formulaCellKey, getCellValue, overlayForCell } from "./cell-values.js";
 import { applyQueryDefinition } from "./query-history.js";
-import { clampColumn, clampRow, currentSelectionReference, renderSelection, selectedCells } from "./grid-selection.js";
+import { activeCell, currentSelectionReference, renderSelection, selectedCells } from "./grid-selection.js";
 import { announce } from "./announce.js";
 import { applyNoteChanges } from "./cell-notes-model.js";
 import { validateEntry } from "./validation.js";
@@ -37,7 +37,7 @@ function refusesAction(action) {
 }
 
 export function activeFormulaTarget() {
-	return { row: clampRow(state.selection.focusRow), column: clampColumn(state.selection.focusColumn) };
+	return activeCell();
 }
 
 // commitFormulaInput applies the formula bar to the active cell. A formula

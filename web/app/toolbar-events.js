@@ -23,7 +23,7 @@ import { moveSelection } from "./grid-events.js";
 import { handleFormulaAssistantKey, renderFormulaAssistant } from "./formula-assistant.js";
 import { pointStep } from "./point-mode.js";
 import { announce } from "./announce.js";
-import { currentSelectionReference, renderSelection } from "./grid-selection.js";
+import { activeCell, currentSelectionReference, renderSelection } from "./grid-selection.js";
 import { adjustSelectionDecimals, applyFormatCode, chooseNumberFormat, clearSelectionFormatting, applySelectionFormat } from "./format-toolbar.js";
 import { resetPaging } from "./page-loading.js";
 import { countOrStop } from "./row-count.js";
@@ -152,7 +152,7 @@ function pointWithArrow(event) {
 		key: event.key,
 		shiftKey: event.shiftKey,
 		pointing,
-		origin: { row: state.selection.focusRow, column: state.selection.focusColumn },
+		origin: activeCell(),
 		bounds: { rows: state.page.rows.length, columns: state.page.columns.length },
 		rowNumber: (row) => actions.globalRowNumber(row),
 	});

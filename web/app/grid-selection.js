@@ -7,11 +7,11 @@ import { errorExplanation } from "./error-hints.js";
 import { refreshFormulaHighlight } from "./formula-highlight.js";
 import { state, virtualRowHeight, virtualHeaderHeight } from "./state.js";
 import { actions } from "./actions.js";
-import { rowNumberWidth, snappedScrollLeft } from "./column-layout.js";
+import { revealingScrollLeft, rowNumberWidth } from "./column-layout.js";
 import { columnIndexToLetters } from "./globals.js";
 import { formatNumericValue, formatSummaryNumber, number } from "./format.js";
 import { formatWithCode } from "./number-format-code.js";
-import { cellCount, clampIndex, rangeReference, selectionBoundsFor } from "./selection.js";
+import { activeCellOf, cellCount, clampIndex, rangeReference, selectionBoundsFor } from "./selection.js";
 import { columnFormatFor, formatForCell, formulaForCell, getCellValue, hiddenColumnReason } from "./cell-values.js";
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
@@ -69,7 +69,7 @@ export function selectColumn(column, extend = false, activeRow = 0) {
 
 export function selectAllCells() {
 	if (!state.page?.rows.length || !state.page.columns.length) return;
-	const { focusRow = 0, focusColumn = 0 } = state.selection || {};
+	const { row: focusRow, column: focusColumn } = activeCell();
 	state.selection = {
 		mode: "all", anchorRow: state.page.rows.length - 1, anchorColumn: state.page.columns.length - 1,
 		focusRow: clampRow(focusRow), focusColumn: clampColumn(focusColumn),
@@ -80,6 +80,12 @@ export function selectAllCells() {
 
 export function clampRow(row) {
 	return clampIndex(row, state.page.rows.length);
+}
+
+// activeCell is the cell typing goes into, by loaded row and column index.
+export function activeCell() {
+	const { row, column } = activeCellOf(state.selection, state.pageRowNumbers);
+	return { row: clampRow(row), column: clampColumn(column) };
 }
 
 export function clampColumn(column) {
@@ -159,22 +165,22 @@ export function revealFocusColumn() {
 function scrollColumnIntoView(columnIndex) {
 	const column = state.page.columns[columnIndex];
 	if (!column || column.pinned) return false;
-	const width = (candidate) => Number(candidate.width) || 0;
-	const pinnedWidth = state.page.columns.filter((candidate) => candidate.pinned).reduce((total, candidate) => total + width(candidate), 0);
-	const availableWidth = Math.max(1, (Number(elements.grid.clientWidth) || 0) - rowNumberWidth(state.pageRowNumbers?.at?.(-1)) - pinnedWidth);
-	let offset = 0;
-	for (let index = 0; index < columnIndex; index += 1) {
-		if (!state.page.columns[index].pinned) offset += width(state.page.columns[index]);
-	}
-	const columnEnd = offset + width(column);
 	const scrollLeft = Number(elements.grid.scrollLeft) || 0;
-	let nextScrollLeft = scrollLeft;
-	if (offset < nextScrollLeft) nextScrollLeft = offset;
-	// Brought in at the right, past frozen columns, the grid stops at a
-	// column's start, so the one at the frozen edge is never cut.
-	else if (columnEnd > nextScrollLeft + availableWidth) nextScrollLeft = Math.min(offset, snappedScrollLeft(state.page.columns, columnEnd - availableWidth, elements.grid.scrollWidth - elements.grid.clientWidth, "up"));
+	const nextScrollLeft = revealingScrollLeft(state.page.columns, columnIndex, {
+		scrollLeft, viewportWidth: Number(elements.grid.clientWidth) || 0, gutter: rowNumberWidth(state.pageRowNumbers?.at?.(-1)), maxScroll: elements.grid.scrollWidth - elements.grid.clientWidth,
+	});
 	if (Math.abs(nextScrollLeft - scrollLeft) < 1) return false;
 	elements.grid.scrollLeft = Math.max(0, nextScrollLeft);
+	actions.renderVirtualRows(true);
+	return true;
+}
+
+// revealFirstColumns scrolls back to the first columns, for Home and Ctrl+Home
+// onto a frozen column: that cell is always in view, so nothing else would
+// bring the first column past the frozen ones back.
+export function revealFirstColumns() {
+	if (!state.page?.columns?.[0]?.pinned || !(elements.grid.scrollLeft > 0)) return false;
+	elements.grid.scrollLeft = 0;
 	actions.renderVirtualRows(true);
 	return true;
 }
@@ -233,10 +239,12 @@ export function renderSelection(scroll = false, options = {}) {
 	for (const column of renderedColumns) {
 		elements.head.querySelector(`th[data-column="${column}"]`)?.classList.add("header-selected");
 	}
-	const activeRow = clampRow(state.selection.focusRow);
-	const activeColumn = clampColumn(state.selection.focusColumn);
-	const activeCell = elements.body.querySelector(`td[data-row="${activeRow}"][data-column="${activeColumn}"]`);
-	activeCell?.classList.add("active-cell");
+	// The active cell, which typing goes into, is where a range began; the view
+	// follows its far end, which Shift and the arrows move.
+	const { row: activeRow, column: activeColumn } = activeCell();
+	const farCell = elements.body.querySelector(`td[data-row="${clampRow(state.selection.focusRow)}"][data-column="${clampColumn(state.selection.focusColumn)}"]`);
+	const activeElement = elements.body.querySelector(`td[data-row="${activeRow}"][data-column="${activeColumn}"]`);
+	activeElement?.classList.add("active-cell");
 	elements.body.querySelectorAll?.(".validation-list-button").forEach((button) => button.remove());
 	elements.body.querySelectorAll?.(".has-list-button").forEach((cell) => {
 		cell.classList.remove("has-list-button");
@@ -244,11 +252,11 @@ export function renderSelection(scroll = false, options = {}) {
 		cell.removeAttribute("aria-keyshortcuts");
 	});
 	keepListPickerAt(activeRow, activeColumn);
-	renderListButton(activeCell, activeRow, activeColumn);
-	// Screen readers follow the active cell; the selected cells say so.
+	renderListButton(activeElement, activeRow, activeColumn);
+	// Screen readers follow the cell the keys move; the selected cells say so.
 	elements.body.querySelectorAll?.('[aria-selected="true"]').forEach((cell) => cell.setAttribute("aria-selected", "false"));
 	elements.body.querySelectorAll?.("td.range-selected").forEach((cell) => cell.setAttribute("aria-selected", "true"));
-	pointAtActiveCell(activeCell);
+	pointAtActiveCell(farCell);
 	if (state.selection.mode === "cells" && !picked) {
 		const cornerCell = elements.body.querySelector(`td[data-row="${bounds.endRow}"][data-column="${bounds.endColumn}"]`);
 		if (cornerCell) {
@@ -262,10 +270,10 @@ export function renderSelection(scroll = false, options = {}) {
 			cornerCell.append(handle);
 		}
 	}
-	if (scroll && activeCell) {
+	if (scroll && farCell) {
 		// Up and down only: across was settled above.
 		const scrollLeft = elements.grid.scrollLeft;
-		activeCell.scrollIntoView({ block: "nearest", inline: "nearest" });
+		farCell.scrollIntoView({ block: "nearest", inline: "nearest" });
 		if (elements.grid.scrollLeft !== scrollLeft) elements.grid.scrollLeft = scrollLeft;
 	}
 	actions.renderFormattingToolbar(bounds);

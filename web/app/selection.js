@@ -30,6 +30,17 @@ export function selectionBoundsFor(selection, rowCount, columnCount, rowNumbers 
 	};
 }
 
+// activeCellOf is the cell of a selection that typing goes into, as in other
+// spreadsheets: where a range of cells began, not the end Shift and an arrow
+// move. A range whose first cell is not loaded keeps its far end, and whole
+// rows, columns and the whole sheet keep their active cell in the focus.
+export function activeCellOf(selection, rowNumbers = null) {
+	const focus = { row: selection?.focusRow || 0, column: selection?.focusColumn || 0 };
+	if (!selection || selection.mode !== "cells") return focus;
+	if (selection.span && rowNumbers && !rowNumbers.includes(selection.span.anchor)) return focus;
+	return { row: selection.anchorRow, column: selection.anchorColumn };
+}
+
 // spanRows is the loaded part of a selection that runs past the loaded rows:
 // selection.span holds its first and last rows of the whole result (counted
 // from 1), and rowNumbers each loaded row's number. With no loaded row inside

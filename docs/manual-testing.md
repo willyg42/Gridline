@@ -1483,10 +1483,21 @@ the owner and should be run on every release.
 
 ## Don't send an email when the export has no rows
 
-1. Set up Email settings, then schedule a pivot of Region then Restaurant, Sum of Net sales, with a value filter that keeps nothing, emailed to a test address with **Don't send an email when the export has no rows** ticked.
-2. Run now: the file is written and the run log says *Not emailed: no rows this time, as asked*. The schedule's line reads *Emails …, but not when the export has no rows*.
+1. Set up Email settings, then schedule a pivot of Region then Restaurant, Sum of Net sales, with a value filter that keeps nothing, emailed to a test address with **Don't send an email when the export has no rows, unless its dates have no data at all** ticked.
+2. Run now: the file is written and the run log says *Not emailed: no rows this time, as asked*. The schedule's line reads *Emails …, but not when the export has no rows (unless its dates have no data at all)*.
 3. Loosen the filter so it keeps a few restaurants and Run now: the message is sent and lists each kept row named by its region and restaurant (*West · R1186*).
-4. Under **Email…**, untick **Don't send an email when the export has no rows** and Save: the line no longer says so.
+4. Under **Email…**, untick **Don't send an email when the export has no rows, unless its dates have no data at all** and Save: the line no longer says so.
+
+## Late data is not a clean run
+
+1. On the demo table, whose data ends Oct 27, pivot Region then Business date (week) with a value filter, and filter Business date to **Last week**. The empty pivot says there is no data at all for those dates and where the data ends, not that the value filter kept nothing.
+2. Schedule it to a test address with the *no rows* option ticked and Run now: the email comes with *Check the data* in its subject and a warning first, and the run log says *with a warning: no data at all for Business date last week …*.
+3. Filter to dates with data, with a value filter nothing passes: Run now says *Not emailed: no rows this time, as asked*.
+
+## Edit a schedule
+
+1. Choose **Edit…** on a schedule: the form below shows its name, day and time, and the keyboard is on the name. Escape or **Cancel** leaves it as it was.
+2. Change the day and time and **Save changes**: the list shows the new time and next run; its file type, runs and recipients are the same.
 
 ## Two schedules asked to delete at once
 

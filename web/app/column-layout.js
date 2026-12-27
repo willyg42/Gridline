@@ -195,6 +195,23 @@ export function snappedScrollLeft(columns, scrollLeft, maxScroll = Infinity, mod
 	return scrollLeft;
 }
 
+// revealingScrollLeft is where a grid scrolls to bring a column wholly into
+// view past the row numbers (gutter) and the frozen columns. Brought in at
+// the right, past frozen columns, it stops at a column's start, so the one at
+// the frozen edge is never cut. A frozen column needs no scrolling.
+export function revealingScrollLeft(columns, index, { scrollLeft = 0, viewportWidth = 0, gutter = 52, maxScroll = Infinity } = {}) {
+	const width = (column) => Number(column.width) || 0;
+	const target = columns?.[index];
+	if (!target || target.pinned) return scrollLeft;
+	const pinnedWidth = columns.filter((column) => column.pinned).reduce((total, column) => total + width(column), 0);
+	const available = Math.max(1, viewportWidth - gutter - pinnedWidth);
+	const start = columns.slice(0, index).filter((column) => !column.pinned).reduce((total, column) => total + width(column), 0);
+	const end = start + width(target);
+	if (start < scrollLeft) return start;
+	if (end > scrollLeft + available) return Math.max(0, Math.min(start, snappedScrollLeft(columns, end - available, maxScroll, "up")));
+	return scrollLeft;
+}
+
 // rightEndSnap is where a grid scrolled all the way right comes to rest with
 // frozen columns: at the start of the column cut at the frozen edge, so it is
 // whole, when the free space past the last column (spareRight) leaves the

@@ -45,6 +45,7 @@ import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-m
 import { clearPivotSelection } from "./pivot-selection.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { wholePeriodFilters } from "./partial-periods.js";
+import { onSettledChange } from "./typed-select.js";
 
 export const pivotActive = () => isPivotActive(state.pivot);
 
@@ -60,7 +61,8 @@ function bucketSelect(label, value, onChange) {
 	const fiscalStart = state.pivotDraft?.fiscalStart || 1;
 	select.append(new Option("Exact date", ""), ...dateBuckets.map(([bucket, text]) => new Option(text, bucket)), ...fiscalBuckets(fiscalStart).map(([bucket, text]) => new Option(text, bucket)));
 	select.value = value;
-	select.addEventListener("change", () => onChange(select.value));
+	// Typing a grouping's name must not redraw the panel at its first letter.
+	onSettledChange(select, onChange);
 	select.addEventListener("mousedown", (event) => event.stopPropagation());
 	return select;
 }
@@ -749,7 +751,10 @@ function renderPivotPanel() {
 					// The field list follows (it shows the grouping of a field placed once).
 					fieldBuckets.set(baseKey, next);
 					regroupPlace(draft, axis, index, next);
+					// The redraw replaces the list: the keyboard goes back to it.
+					const kept = item.contains(document.activeElement);
 					draftChanged();
+					if (kept) container.children[index]?.querySelector(".pivot-bucket")?.focus();
 				}), menuButton, remove);
 			} else item.append(label, menuButton, remove);
 			// A Top 10 of months or weeks cuts a trend, so a date row does not
