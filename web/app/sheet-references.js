@@ -81,6 +81,33 @@ function pivotCellValue(grid, row, column) {
 	return grid ? pivotGridValue(grid, row, column) : "#N/A";
 }
 
+// rangeNumberFormat is "currency" or "percent" when every number in a blank
+// sheet's range is shown that way (by its own format or its column's), so a
+// calculated column that returns those cells, such as an XLOOKUP of a pasted
+// target list, takes their format; otherwise "". Text, such as a heading, is
+// not counted.
+export function rangeNumberFormat(worksheets, sheetName, start, end) {
+	const table = blankSheetTable(findWorksheet(worksheets, sheetName));
+	if (!table) return "";
+	if (!/\d/.test(start) && !/\d/.test(end)) [start, end] = boundedColumns(table, start, end);
+	const from = parseCellReference(start);
+	const to = parseCellReference(end);
+	if (from.column < 0 || to.column < 0 || from.globalRow < 1 || to.globalRow < 1) return "";
+	const formats = table.formats || {};
+	const shown = new Set();
+	for (let row = Math.min(from.globalRow, to.globalRow); row <= Math.max(from.globalRow, to.globalRow); row += 1) {
+		for (let column = Math.min(from.column, to.column); column <= Math.min(25, Math.max(from.column, to.column)); column += 1) {
+			const letter = columnLetter(column);
+			const key = cellKey(row, letter);
+			if (typeof table.values?.[key] !== "number" && !table.formulas?.[key]) continue;
+			shown.add(formats[key]?.numberFormat || formats[`\u001ecolumn\u001f${letter}`]?.numberFormat || "general");
+			if (shown.size > 1) return "";
+		}
+	}
+	const [only] = shown;
+	return ["currency", "percent"].includes(only) ? only : "";
+}
+
 // sheetReader answers references into the blank sheets among `worksheets`, and
 // into their pivot sheets when `pivotValues(worksheet)` gives a drawn pivot's
 // grid. `stack` carries the cells being worked out, so a loop between sheets

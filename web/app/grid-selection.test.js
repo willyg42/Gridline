@@ -406,6 +406,31 @@ test("a heading picked at the grid's edge, past a frozen column, comes wholly in
 	assert.equal(calls.filter((call) => call[0] === "renderVirtualRows").length, 0);
 });
 
+test("with frozen columns a key move onto a column drawn past the right edge scrolls it wholly into view, at a column's start", () => {
+	setUp();
+	const grid = fakeGrid();
+	state.page.columns = [
+		{ key: "id", type: "text", width: 144, pinned: true },
+		{ key: "date", type: "date", width: 168 },
+		{ key: "avg", type: "number", width: 170, calculated: true },
+	];
+	// The calculated column is drawn (ahead of the edge) but mostly out of view.
+	state.virtualColumnWindow = { renderedIndices: [0, 1, 2] };
+	state.pageRowNumbers = [1, 2, 3, 4];
+	elements.grid.clientWidth = 52 + 144 + 168 + 100;
+	elements.grid.scrollWidth = 52 + 144 + 168 + 170 + 150;
+	elements.grid.scrollLeft = 0;
+	// The browser's own scrolling would stop part-way across a column: it must not win.
+	grid.cells.get("3,2").scrollIntoView = () => { elements.grid.scrollLeft = 67; };
+	state.selection = { mode: "cells", anchorRow: 3, anchorColumn: 2, focusRow: 3, focusColumn: 2 };
+	sel.renderSelection(true);
+	assert.equal(elements.grid.scrollLeft, 168, "past the whole of the column cut at the frozen edge");
+	// Back onto the column before it: it comes back whole too.
+	state.selection = { mode: "cells", anchorRow: 3, anchorColumn: 1, focusRow: 3, focusColumn: 1 };
+	sel.renderSelection(true);
+	assert.equal(elements.grid.scrollLeft, 0);
+});
+
 test("a text column that holds digits is not summed", () => {
 	setUp();
 	state.page.rows[0].name = "5";

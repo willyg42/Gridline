@@ -133,6 +133,8 @@ test("FIND, TEXT and row-wise MIN and MAX", () => {
 	assert.equal(run('=TEXT(-1234.5, "#,##0.0")'), "-1,234.5");
 	assert.equal(run('=TEXT(5, "00")'), "05", "zeros before the point pad the digits");
 	assert.equal(run('=TEXT("2026-10-25", "dd") & " " & TEXT("2026-10-25", "ddd") & " " & TEXT("2026-10-25", "yy")'), "25 Sun 26", "the day, its weekday and a two-digit year");
+	assert.equal(run('=TEXT("2026-10-26", "dddd") & ", " & TEXT("2026-10-26", "mmmm")'), "Monday, October", "the full weekday and month");
+	assert.equal(run('="Q" & QUARTER("2026-10-26") & " Q" & ROUNDUP(MONTH("2026-05-01") / 3, 0)'), "Q4 Q2", "a quarter label");
 	assert.equal(run('=TEXT(123, "00")'), "123", "a longer number is not cut");
 	assert.equal(run('=TEXT(-5, "000")'), "-005");
 	assert.equal(run('=TEXT(7.25, "00.0")'), "07.3");
@@ -445,8 +447,12 @@ test("whole columns on another worksheet are read as one range", () => {
 		},
 	};
 	assert.equal(evaluateFormulaExpression('=XLOOKUP("West", Quotas!A:A, Quotas!$B:$B)', resolvers), 200);
+	assert.equal(evaluateFormulaExpression('=XLOOKUP("West|200", Quotas!A:A&"|"&Quotas!B:B, Quotas!B:B)', resolvers), 200, "two columns joined, as one key");
+	assert.equal(evaluateFormulaExpression('=XLOOKUP("east|100", Quotas!A:A&"|"&Quotas!B:B, Quotas!A:A&"!")', resolvers), "East!", "results can be joined too");
+	assert.equal(evaluateFormulaExpression('=XLOOKUP("x", Quotas!A:A&D1:D2, Quotas!B:B)', resolvers), "#VALUE!", "ranges of different sizes");
+	asked.length = 0;
 	assert.equal(evaluateFormulaExpression("=SUM(Quotas!B:B)", resolvers), 300);
-	assert.deepEqual(asked, ["Quotas!A:A", "Quotas!B:B", "Quotas!B:B"]);
+	assert.deepEqual(asked, ["Quotas!B:B"]);
 	assert.deepEqual(tokenizeFormula("'Q4 targets'!A:C").map((token) => [token.type, token.start, token.end]), [["sheetrange", "A", "C"]]);
 });
 

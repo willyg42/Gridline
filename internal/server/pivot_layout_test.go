@@ -1255,7 +1255,7 @@ func TestATotalOfAllWeeksNamesTheWeeksItCovers(t *testing.T) {
 	}
 	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"business_date@week"}}}
 	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0}}
-	if laid := build(ticket); laid.Periods != "2025-11-03 – 2026-10-25" {
+	if laid := build(ticket); laid.Periods != "Nov 3, 2025 – Oct 25, 2026" {
 		t.Errorf("Monday of the first week to Sunday of the last: %q", laid.Periods)
 	}
 	// The two lowest weeks listed; the total still covers every week read.
@@ -1265,7 +1265,7 @@ func TestATotalOfAllWeeksNamesTheWeeksItCovers(t *testing.T) {
 	if !laid.AllRowsTotal {
 		t.Fatalf("the total is of all rows: %+v", laid.Rows)
 	}
-	if text := headlineText(laid, "", ""); !strings.Contains(text, "Total of all rows, including those the filter leaves out, 2025-11-03 – 2026-10-25") {
+	if text := headlineText(laid, "", ""); !strings.Contains(text, "Total of all rows, including those the filter leaves out, Nov 3, 2025 – Oct 25, 2026") {
 		t.Errorf("named for every week, not the listed ones: %q", text)
 	}
 }

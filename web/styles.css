@@ -783,6 +783,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .column-list-item { min-height: 42px; display: grid; grid-template-columns: 20px 20px 1fr auto; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--grey-95); background: var(--surface); }
 .column-list-item:last-child { border-bottom: 0; }
 .column-list-item:hover { background: var(--grey-97-2); }
+.column-list-item:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 .column-list-item.dragging { opacity: .42; background: var(--blue-soft); }
 .column-drag-handle { color: var(--text-muted); cursor: grab; font-size: 16px; user-select: none; }
 .column-list-item input { accent-color: var(--blue); }

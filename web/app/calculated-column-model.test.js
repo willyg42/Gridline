@@ -150,3 +150,16 @@ test("a compa-ratio is a plain number, and a percent rank within a group a perce
 	assert.equal(inheritedCalculatedType("WITHIN(PERCENTRANK([NET_SALES]),[REGION])", columns), "percent", "with or without the =");
 	assert.equal(inheritedCalculatedType("=WITHIN(PERCENTRANK([NET_SALES]),[REGION])", columns), "percent");
 });
+
+// supply (round 26): an XLOOKUP that returns money defaulted to Number.
+test("a lookup takes the format of the cells it returns", () => {
+	const columns = [{ key: "region", label: "Region", type: "text" }, { key: "net", label: "Net sales", type: "currency" }, { key: "tx", label: "Transactions", type: "number" }];
+	const ranges = (sheet, start, end) => (sheet === "Targets" && start === "C1" && end === "C78" ? "currency" : "");
+	assert.equal(inheritedCalculatedType('=XLOOKUP([Region]&"|"&TEXT([d],"yyyy-mm"), Targets!E1:E78, Targets!C1:C78)', columns, ranges), "currency");
+	assert.equal(inheritedCalculatedType("=IFERROR(XLOOKUP([Region], Targets!A1:A78, Targets!C1:C78), 0)", columns, ranges), "currency");
+	assert.equal(inheritedCalculatedType("=XLOOKUP([Region], Targets!A1:A78, Targets!B1:B78)", columns, ranges), "", "a range of plain numbers");
+	assert.equal(inheritedCalculatedType("=XLOOKUP([Region], Targets!A1:A78, Targets!C1:C78)", columns), "", "no sheets to read");
+	assert.equal(inheritedCalculatedType('=XLOOKUP("West", [Region], [Net sales])', columns), "currency", "the returned column, not the first one named");
+	assert.equal(inheritedCalculatedType('=XLOOKUP("West", [Region], [Transactions])', columns), "");
+	assert.equal(inheritedCalculatedType("=INDEX([Net sales], 2)", columns), "currency");
+});

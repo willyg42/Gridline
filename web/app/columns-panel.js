@@ -182,6 +182,11 @@ export function renderColumnPanel() {
 		item.className = "column-list-item";
 		item.draggable = true;
 		item.dataset.columnKey = key;
+		// A click on its name or drag handle focuses the row, so Alt+Up and
+		// Alt+Down move it from there.
+		item.tabIndex = -1;
+		item.setAttribute("aria-label", column.label);
+		item.setAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown");
 		if (state.draggedColumn === key) item.classList.add("dragging");
 		item.addEventListener("dragstart", (event) => {
 			state.draggedColumn = key;
@@ -290,11 +295,16 @@ function moveColumnByKeyboard(key, step, from) {
 		return;
 	}
 	const control = from?.getAttribute?.("aria-label") || "";
+	const fromRow = Boolean(from?.classList?.contains?.("column-list-item"));
 	moveColumn(key, target);
 	announce(`${name} moved to position ${state.columnLayout.order.indexOf(key) + 1} of ${state.columnLayout.order.length}`);
 	// The list is drawn again: focus the same control once it is.
 	const refocus = () => {
 		const item = [...(elements.columnList.children || [])].find((child) => child.dataset?.columnKey === key);
+		if (fromRow) {
+			item?.focus?.();
+			return;
+		}
 		const again = [...(item?.querySelectorAll?.("input, button") || [])].find((element) => element.getAttribute("aria-label") === control) || item?.querySelector?.("input");
 		again?.focus?.();
 	};

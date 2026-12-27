@@ -154,7 +154,7 @@ export function saveWorksheetTable() {
 function captureActiveRuntime() {
 	const { sheet, table } = saveWorksheetTable();
 	if (!sheet || !table) return;
-	table.runtime = snapshotRuntime(state, elements.grid.scrollTop);
+	table.runtime = snapshotRuntime(state, elements.grid.scrollTop, elements.grid.scrollLeft);
 }
 
 // followDataWorksheet brings a pivot worksheet's search and filters up to date
@@ -262,6 +262,8 @@ function showWorksheet(sheet) {
 		elements.sourceSetup.hidden = true;
 		actions.render();
 		elements.grid.scrollTop = state.gridScrollTop || 0;
+		// Across too, so the active cell (J1, say) is where it was left.
+		elements.grid.scrollLeft = state.gridScrollLeft || 0;
 		state.lastGridScrollTop = elements.grid.scrollTop;
 		actions.renderVirtualRows(true);
 		if (state.page.countMode === "async" && state.exactCount === null) loadAsyncExactCount(state.countState === "idle");
