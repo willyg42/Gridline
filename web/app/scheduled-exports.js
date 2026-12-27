@@ -16,7 +16,7 @@ import { pivotActive, pivotMeasureLabel, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { automaticBase, pivotSubject, ranText, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote } from "./scheduled-exports-model.js";
+import { automaticBase, pivotSubject, ranText, cadenceText, runProblem, viewSizeNote, addressesProblem, endingQuestion, missingEnding, missingEndingText, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote } from "./scheduled-exports-model.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
 import { exportRows } from "./large-export-client.js";
@@ -396,7 +396,7 @@ function editEmail(schedule, item, line, actions) {
 	};
 	const save = rowAction("Save", `Save whom ${schedule.name} emails`, async () => {
 		const to = parseRecipients(input.value);
-		const problem = recipientsProblem(to, mailServer().configured);
+		const problem = recipientsProblem(to, mailServer().configured) || endingQuestion(to, "choose Save");
 		if (problem) {
 			setStatus(problem, true);
 			input.focus();
@@ -651,7 +651,8 @@ async function add(event) {
 	event.preventDefault();
 	const form = { name: elements.scheduleName.value, every: elements.scheduleEvery.value, weekday: elements.scheduleWeekday.value, monthDay: elements.scheduleMonthDay.value, at: elements.scheduleAt.value, emailTo: parseRecipients(elements.scheduleEmailTo?.value), onlyWithRows: Boolean(elements.scheduleOnlyWithRows?.checked), intro: elements.scheduleIntro?.value || "" };
 	const others = editing ? schedules.filter((schedule) => schedule.id !== editing.id) : schedules;
-	const problem = scheduleFormProblem(form) || (editing ? "" : recipientsProblem(form.emailTo, mailServer().configured)) || nameTaken(form.name, others);
+	const problem = scheduleFormProblem(form) || (editing ? "" : recipientsProblem(form.emailTo, mailServer().configured)) || nameTaken(form.name, others)
+		|| (editing ? "" : endingQuestion(form.emailTo, "choose Schedule"));
 	if (problem) {
 		setStatus(problem, true);
 		return;
@@ -693,9 +694,11 @@ async function add(event) {
 function checkAddresses(input, show) {
 	let checked = false;
 	const check = () => {
-		const problem = addressesProblem(parseRecipients(input.value));
+		const list = parseRecipients(input.value);
+		const problem = addressesProblem(list);
 		input.setAttribute("aria-invalid", problem ? "true" : "false");
-		show(problem);
+		const cut = problem ? "" : list.find(missingEnding);
+		show(cut ? missingEndingText(cut) : problem);
 	};
 	input.addEventListener("blur", () => {
 		checked = true;

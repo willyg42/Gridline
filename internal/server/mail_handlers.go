@@ -86,10 +86,6 @@ func (app application) handleTestMailServer(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "give the address to send the test to"})
 		return
 	}
-	if err := missingEnding(to); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-		return
-	}
 	message := mailMessage{
 		Subject: "Gridline test email",
 		Text:    "This is a test from Gridline's email settings. Scheduled exports set to email will arrive like this, with their file attached.\n\nSent " + time.Now().Format("Monday 2 January 2006 at 15:04") + ".",

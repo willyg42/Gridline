@@ -10,7 +10,7 @@
 - A new chart of two or three periods with several series starts as bars side by side, with the pivot's rows along the axis, instead of lines. Charts already set up stay as they are.
 - **Chart** on a worksheet that already has a pivot goes to that pivot and opens the chart settings there. **New pivot instead** makes another.
 - On the demo data, agreeing once to read a whole table covers every kind of read of it until the tab is closed. On a Snowflake account each kind still asks.
-- An email address with no ending, such as me@example, is refused with a message that says so.
+- An email address with no ending, such as me@example, is asked about before it is used. Choose the button again if it is right, as a name on a company network can be.
 - **Run now** says whom the file was sent to, and a schedule's suggested name starts with the pivot's values (*Net sales by Region - Weekly*).
 - The welcome text says that scheduled emails leave through your mail server, and Help says where a formula can be typed.
 

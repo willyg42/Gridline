@@ -138,7 +138,8 @@ export function isAddress(entry) {
 }
 
 // missingEnding says whether an address stops before its ending: me@example.
-// localhost is the one name that has none.
+// It is a slip far more often than a name on a company's own network, so it is
+// asked about rather than refused. localhost has none.
 export function missingEnding(entry) {
 	const host = String(entry).replace(/>\s*$/, "").split("@").at(-1).trim().toLowerCase();
 	return isAddress(entry) && !host.includes(".") && host !== "localhost";
@@ -146,12 +147,21 @@ export function missingEnding(entry) {
 
 export const missingEndingText = (entry) => `${entry} has no ending, such as .com, after the @. Check the address.`;
 
+// The addresses without an ending already asked about: sent as they are now.
+const askedAbout = new Set();
+
+// endingQuestion asks, once for each address, about those without an ending
+// as they are given; doing the same again (`again`) uses them as typed.
+export function endingQuestion(list, again) {
+	const cut = list.filter((entry) => missingEnding(entry) && !askedAbout.has(entry));
+	for (const entry of cut) askedAbout.add(entry);
+	return cut.length ? `${missingEndingText(cut[0])} If it is right, ${again} again.` : "";
+}
+
 // addressesProblem is what is wrong with the typed addresses themselves,
 // naming every one that is not an address, so all can be fixed at once.
 export function addressesProblem(list) {
 	const bad = list.filter((address) => !isAddress(address));
-	const cut = bad.length ? "" : list.find(missingEnding);
-	if (cut) return missingEndingText(cut);
 	if (bad.length === 1) return `${bad[0]} is not an email address.`;
 	if (bad.length) return `${bad.slice(0, -1).join(", ")} and ${bad.at(-1)} are not email addresses.`;
 	if (list.length > 20) return `A schedule can email at most 20 people; this names ${list.length}.`;

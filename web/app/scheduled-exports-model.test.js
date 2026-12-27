@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addressesProblem, pivotSubject, ranText, ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote } from "./scheduled-exports-model.js";
+import { addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -99,7 +99,7 @@ test("typed recipients split as a mail program splits them, each once", () => {
 	assert.equal(recipientsProblem(parseRecipients("dm south@example.com"), true), "dm south@example.com is not an email address.");
 	// As the server checks them: no envelope parameters, brackets or quotes.
 	for (const bad of ['"x NOTIFY=NEVER"@example.com', "x@example.com>", "a..b@example.com", "a@b@example.com", "ana@-example.com", "zoë@example.com"]) assert.equal(isAddress(bad), false, bad);
-	for (const good of ["ana+tag@example.com", "o'brien@example.com", "Ana Silva <ana@example.com>", "ops@localhost"]) assert.equal(isAddress(good), true, good);
+	for (const good of ["ana+tag@example.com", "o'brien@example.com", "Ana Silva <ana@example.com>", "ops@relay"]) assert.equal(isAddress(good), true, good);
 });
 
 test("a schedule's row names whom it emails, and its last run whether it did", () => {
@@ -337,10 +337,12 @@ test("a scheduled pivot says it keeps only the latest periods, and fixed dates p
 });
 
 // firstrun (round 29): me@example was scheduled without a word.
-test("an address without an ending is named, and localhost needs none", () => {
-	assert.equal(addressesProblem(["a@example.com", "me@example"]), "me@example has no ending, such as .com, after the @. Check the address.");
-	assert.match(addressesProblem(["Ana <ana@example>"]), /has no ending/);
-	assert.equal(addressesProblem(["ops@localhost", "Ana <ana@mail.example.com>"]), "");
+test("an address without an ending is asked about once, and localhost needs none", () => {
+	assert.equal(endingQuestion(["a@example.com", "me@example"], "choose Schedule"), "me@example has no ending, such as .com, after the @. Check the address. If it is right, choose Schedule again.");
+	assert.equal(endingQuestion(["a@example.com", "me@example"], "choose Schedule"), "", "a name on a company network can be used");
+	assert.match(endingQuestion(["me@example", "Ana <ana@example>"], "choose Save"), /^Ana <ana@example> has no ending/);
+	assert.equal(endingQuestion(["ops@localhost", "Ana <ana@mail.example.com>"], "choose Save"), "");
+	assert.equal(addressesProblem(["me@example"]), "", "it is not refused");
 	assert.equal(addressesProblem(["me@"]), "me@ is not an email address.");
 });
 
