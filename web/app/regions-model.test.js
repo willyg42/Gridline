@@ -22,3 +22,13 @@ test("F6 also reaches the app header first and the charts after the grid", () =>
 	assert.equal(nextRegion("toolbar", shown, true), "header", "Shift+F6 back to the header");
 	assert.equal(nextRegion("", shown), "grid", "still the grid from outside every region");
 });
+
+test("F6 reaches the table picker in the grid's place, and an out-of-date pivot's Update", () => {
+	const picking = ["header", "picker", "tabs", "status"];
+	assert.equal(nextRegion("header", picking), "picker");
+	assert.equal(nextRegion("tabs", picking, true), "picker");
+	assert.equal(nextRegion("", picking), "picker", "from outside every region, the picker");
+	const stale = ["header", "toolbar", "update", "formula", "grid", "tabs"];
+	assert.equal(nextRegion("toolbar", stale), "update");
+	assert.equal(nextRegion("formula", stale, true), "update");
+});

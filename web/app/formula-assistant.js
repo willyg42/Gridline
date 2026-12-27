@@ -37,10 +37,13 @@ export function renderFormulaAssistant(input, panel, mode, selectedIndexOverride
 	const prior = formulaEditorState.get(input);
 	const requestedIndex = Number.isInteger(selectedIndexOverride) ? selectedIndexOverride : (prior?.selectedIndex || 0);
 	const selectedIndex = selectedSuggestionIndex(requestedIndex, items.length);
-	formulaEditorState.set(input, { input, panel, mode, items, selectedIndex });
+	// A suggestion picked with the arrows is what Enter inserts; typing on
+	// makes the list an offer again, which only Tab takes.
+	const picked = Number.isInteger(selectedIndexOverride);
+	formulaEditorState.set(input, { input, panel, mode, items, selectedIndex, picked });
 	panel.replaceChildren();
 	const shown = shouldShowAssistant(input.value, document.activeElement === input);
-	describeAsCombobox(input, shown ? items : [], selectedIndex, prior);
+	describeAsCombobox(input, shown ? items : [], selectedIndex, prior, mode);
 	if (!shown) {
 		panel.hidden = true;
 		return diagnostic;
@@ -129,14 +132,15 @@ function idOf(input) {
 // knows: whether suggestions are open, which list they are in and which one
 // is chosen, and the formula's diagnostic as its description. When the list
 // first appears, or its length changes, it says so once.
-function describeAsCombobox(input, items, selectedIndex, prior) {
+function describeAsCombobox(input, items, selectedIndex, prior, mode) {
 	const id = idOf(input);
 	setOn(input, "role", "combobox");
 	setOn(input, "aria-autocomplete", "list");
 	setOn(input, "aria-expanded", items.length ? "true" : "false");
 	// Its own description (the formula bar's error line) stays, with the diagnostic after it.
+	// The calculated column dialog's hint says the diagnostic already.
 	const own = (input.getAttribute?.("aria-describedby") || "").split(/\s+/).filter((part) => part && part !== `${id}Diagnostic`);
-	setOn(input, "aria-describedby", [...own, `${id}Diagnostic`].join(" "));
+	setOn(input, "aria-describedby", (mode === "calculated" && own.length ? own : [...own, `${id}Diagnostic`]).join(" "));
 	if (items.length) {
 		setOn(input, "aria-controls", `${id}Suggestions`);
 		setOn(input, "aria-activedescendant", `${id}Suggestions-${selectedIndex}`);
@@ -197,7 +201,9 @@ export function handleFormulaAssistantKey(event, input, { escapeLeavesHelp = fal
 		renderFormulaAssistant(input, editor.panel, editor.mode, editor.selectedIndex);
 		return true;
 	}
-	if (["Tab", "Enter"].includes(event.key) && editor.items.length) {
+	// Tab takes the suggestion shown. Enter takes one picked with the arrows,
+	// and otherwise commits what was typed, as it does with the list closed.
+	if (editor.items.length && (event.key === "Tab" || (event.key === "Enter" && editor.picked))) {
 		event.preventDefault();
 		return acceptFormulaSuggestion(input, editor.selectedIndex);
 	}

@@ -8,6 +8,7 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
+import { setLiveText } from "./live-text.js";
 import { sortChips, sortedAs, sortPhrase, sortWith, sortWithout, sortWords } from "./sort-model.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { setUnavailable } from "./availability.js";
@@ -107,6 +108,7 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 	if (!state.page) return;
 	openedForColumn = Boolean(columnKey) && filterIndex < 0;
 	closeOtherPanels("filters");
+	setStatus("");
 	elements.filterPanel.hidden = false;
 	placeFilterPanel(columnKey);
 	elements.filterButton.classList.add("active");
@@ -370,6 +372,33 @@ function renderFilterChips() {
 	});
 }
 
+// setStatus writes the panel's status line, which a screen reader reads out:
+// how many values were found, how to list them, or what is wrong. A problem
+// also marks the box it is about (WCAG 3.3.1), until another line replaces it.
+function setStatus(text, problemIn = null) {
+	for (const box of [elements.filterValue, elements.filterValueTo]) box.setAttribute?.("aria-invalid", String(box === problemIn));
+	elements.filterValueStatus.classList?.toggle("problem", Boolean(problemIn));
+	setLiveText(elements.filterValueStatus, text);
+}
+
+// refuseValue says what is wrong with a box and puts the keyboard in it.
+// Suggestions still on their way would write over it, so they are given up;
+// a list to tick still comes. Refused again for the same reason, it is said again.
+function refuseValue(text, box = elements.filterValue) {
+	if (!picking()) {
+		clearTimeout(state.distinctValueTimer);
+		state.distinctValueController?.abort();
+	}
+	elements.filterValueStatus.textContent = "";
+	setStatus(text, box);
+	box.focus();
+}
+
+// The line starts afresh once a box that was refused is typed in.
+function clearProblem(event) {
+	if (event.target.getAttribute?.("aria-invalid") === "true") setStatus("");
+}
+
 const valuesText = (count) => `${number.format(count)} ${count === 1 ? "value" : "values"}`;
 
 // deferValueList clears the list shown for another column and says how to
@@ -381,7 +410,7 @@ function deferValueList() {
 	if (picking()) renderValueList([], chosenColumn()?.type, "");
 	offerValueList(false);
 	const listed = filterNeedsValue(elements.filterOperator.value) && suggestsValues(elements.filterOperator.value);
-	elements.filterValueStatus.textContent = !listed ? "" : !picking() && valuesQuestion() ? askForValues : "Click or type in the box to see values";
+	setStatus(!listed ? "" : !picking() && valuesQuestion() ? askForValues : "Click or type in the box to see values");
 }
 
 // Listing a column's values reads every row the other filters leave, however
@@ -408,7 +437,7 @@ async function agreedToValues(requested) {
 		if (picking()) renderValueList([], chosenColumn()?.type, "");
 		else elements.filterValueSuggestions.replaceChildren();
 		offerValueList(picking());
-		elements.filterValueStatus.textContent = picking() ? askToTick : askForValues;
+		setStatus(picking() ? askToTick : askForValues);
 	};
 	if (requested !== "list") {
 		waitForList();
@@ -462,12 +491,12 @@ async function loadDistinctFilterValues(requested = false) {
 		state.distinctValueController?.abort();
 		state.distinctValueController = null;
 		elements.filterValueSuggestions.replaceChildren();
-		elements.filterValueStatus.textContent = "";
+		setStatus("");
 		return;
 	}
 	// The count of a unique-rows view has no stored values to suggest.
 	if (elements.filterColumn.value === uniqueRowsColumn) {
-		elements.filterValueStatus.textContent = "Type a number of rows";
+		setStatus("Type a number of rows");
 		return;
 	}
 	const typed = elements.filterValue.value.trim();
@@ -512,7 +541,7 @@ async function loadDistinctFilterValues(requested = false) {
 		if (!result && !(await agreedToValues(requested))) return;
 		if (controller.signal.aborted) return;
 		if (!result) {
-			elements.filterValueStatus.textContent = "Loading values from Snowflake…";
+			setStatus("Loading values from Snowflake…");
 			result = await api("/api/v1/distinct-values", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
@@ -529,7 +558,7 @@ async function loadDistinctFilterValues(requested = false) {
 		if (picking()) {
 			rememberListedCounts(countContext(columnKey, filters), result.values || []);
 			renderValueList(result.values || [], chosenColumn()?.type, search);
-			elements.filterValueStatus.textContent = result.truncated ? `${number.format(result.values.length)} most common values · search for others` : valuesText(result.values?.length || 0);
+			setStatus(result.truncated ? `${number.format(result.values.length)} most common values · search for others` : valuesText(result.values?.length || 0));
 			return;
 		}
 		elements.filterValueSuggestions.replaceChildren();
@@ -539,9 +568,9 @@ async function loadDistinctFilterValues(requested = false) {
 			option.label = `${number.format(item.count)} rows`;
 			elements.filterValueSuggestions.append(option);
 		}
-		elements.filterValueStatus.textContent = `${valuesText(result.values?.length || 0)}${result.truncated ? " · refine your search" : ""}`;
+		setStatus(`${valuesText(result.values?.length || 0)}${result.truncated ? " · refine your search" : ""}`);
 	} catch (error) {
-		if (error.name !== "AbortError") elements.filterValueStatus.textContent = error.message;
+		if (error.name !== "AbortError") setStatus(error.message);
 	} finally {
 		if (state.distinctValueController === controller) {
 			state.distinctValueController = null;
@@ -576,6 +605,7 @@ export function registerFilterEvents() {
 	elements.filterOperator.addEventListener("change", () => {
 		updateFilterOperators();
 	});
+	for (const box of [elements.filterValue, elements.filterValueTo]) box.addEventListener("input", clearProblem);
 	elements.filterValue.addEventListener("input", () => {
 		scheduleDistinctFilterValues();
 		// The dates a rolling condition covers follow its count.
@@ -614,8 +644,7 @@ export function registerFilterEvents() {
 			for (const field of filterUsesRangeInput(filter.operator) ? ["value", "valueTo"] : ["value"]) {
 				const parsed = parseFilterNumber(filter[field], columnType);
 				if (parsed === null) {
-					elements.filterValueStatus.textContent = `"${filter[field]}" is not a number. Type a number such as 1250, 1,250 or 30%.`;
-					(field === "value" ? elements.filterValue : elements.filterValueTo).focus();
+					refuseValue(`"${filter[field]}" is not a number. Type a number such as 1250, 1,250 or 30%.`, field === "value" ? elements.filterValue : elements.filterValueTo);
 					return;
 				}
 				filter[field] = parsed;
@@ -623,8 +652,7 @@ export function registerFilterEvents() {
 		}
 		const rolling = rollingProblem(filter.operator, filter.value);
 		if (rolling) {
-			elements.filterValueStatus.textContent = rolling;
-			elements.filterValue.focus();
+			refuseValue(rolling);
 			return;
 		}
 		if (filter.operator === "in_list") {
@@ -632,7 +660,7 @@ export function registerFilterEvents() {
 			filter.value = "";
 			filter.values = pickedValues();
 			if (!filter.values.length || filter.values.length > maximumListValues) {
-				elements.filterValueStatus.textContent = elements.filterListValues?.hidden === false ? "Choose List values to tick some, or another condition to type one." : "Tick at least one value.";
+				refuseValue(elements.filterListValues?.hidden === false ? "Choose List values to tick some, or another condition to type one." : "Tick at least one value.");
 				return;
 			}
 		}

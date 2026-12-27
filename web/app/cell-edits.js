@@ -1,15 +1,15 @@
 // Changing cells: committing the formula bar, clearing a range, the shared edit
 // path that records history, undo and redo, and focusing the formula bar.
-import { applyFormatChanges, applyOverlayChanges, closedFormula, evaluateFormulaExpression, formulaDiagnostic, tokenizeFormula, translateFormula } from "./globals.js";
+import { applyFormatChanges, applyOverlayChanges, closedFormula, columnIndexToLetters, evaluateFormulaExpression, formulaDiagnostic, tokenizeFormula, translateFormula } from "./globals.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { cellsText, number } from "./format.js";
 import { effectiveChanges, pushAction, sameOverlay } from "./edit-history.js";
 import { valueOverlayFromText } from "./cell-input.js";
-import { createFormulaRecord, formulaCellKey, getCellValue, overlayForCell } from "./cell-values.js";
-import { applyQueryDefinition } from "./query-history.js";
-import { activeCell, currentSelectionReference, renderSelection, selectedCells } from "./grid-selection.js";
+import { createFormulaRecord, formulaCellKey, getCellValue, noteLocation, overlayForCell, traceLocator } from "./cell-values.js";
+import { applyQueryDefinition, restoreFollowing } from "./query-history.js";
+import { activeCell, currentSelectionReference, renderSelection, revealFocusColumn, selectedCells } from "./grid-selection.js";
 import { announce } from "./announce.js";
 import { applyNoteChanges } from "./cell-notes-model.js";
 import { validateEntry } from "./validation.js";
@@ -18,6 +18,7 @@ import { allowScanQuestion } from "./column-totals.js";
 import { allowSheetScanQuestion } from "./sheet-totals.js";
 import { editRefusal, refuseEdit } from "./protection.js";
 import { isPivotActive } from "./worksheet-state.js";
+import { pageBlocked } from "./panels.js";
 
 // protectedKind is what a recorded action changes, as sheet protection asks;
 // sorting, filtering and column layout are not protected.
@@ -186,6 +187,77 @@ function applyEditAction(action, property) {
 	state.formulaValueCache.clear();
 }
 
+// changedPlace is where an action's cells are on this sheet: the block they
+// fill (or, for scattered cells, the first of them) by row and column index,
+// with its name to say ("E3", "E3:F9", "E3 and 4 more cells", "column E").
+// Cells on a row that is not loaded give the reference to go to (`goTo`), and
+// ones this sort or filter does not show give the name alone.
+export function changedPlace(action) {
+	const changes = [...(action.changes || []), ...(action.formatChanges || [])];
+	if (!changes.length || !state.page?.rows.length || state.pivotResult) return null;
+	const { rows } = traceLocator();
+	const columns = new Map(state.page.columns.map((column, index) => [column.key, index]));
+	const cells = new Map();
+	const wholeColumns = new Set();
+	for (const { key } of changes) {
+		const at = key.lastIndexOf("\u001f");
+		const column = columns.get(key.slice(at + 1));
+		if (column === undefined) continue;
+		const row = rows.get(key.slice(0, at));
+		if (key.startsWith("\u001ecolumn\u001f")) wholeColumns.add(column);
+		else if (row !== undefined) cells.set(`${row},${column}`, { row, column });
+	}
+	const range = (list) => ({ first: list.reduce((least, value) => Math.min(least, value), Infinity), last: list.reduce((most, value) => Math.max(most, value), -Infinity) });
+	if (wholeColumns.size) {
+		const { first, last } = range([...wholeColumns]);
+		const letters = [first, last].map(columnIndexToLetters);
+		return { name: first === last ? `column ${letters[0]}` : `columns ${letters.join(" to ")}`, columns: { first, last } };
+	}
+	if (!cells.size) {
+		const where = noteLocation(changes[0].key);
+		if (!where.globalRow) return { name: where.reason === "Its column is not shown" ? "a column not shown" : "a row not shown here" };
+		const reference = `${columnIndexToLetters(where.column)}${where.globalRow}`;
+		return { name: changes.length > 1 ? `${reference} and ${cellsText(changes.length - 1).replace(/^([\d,.]+) /, "$1 more ")}` : reference, goTo: reference };
+	}
+	const list = [...cells.values()];
+	const down = range(list.map((cell) => cell.row));
+	const across = range(list.map((cell) => cell.column));
+	const nameOf = (row, column) => `${columnIndexToLetters(column)}${actions.globalRowNumber(row)}`;
+	const count = new Set(changes.map((change) => change.key)).size;
+	if ((down.last - down.first + 1) * (across.last - across.first + 1) === count && cells.size === count) {
+		const [start, end] = [nameOf(down.first, across.first), nameOf(down.last, across.last)];
+		return { name: start === end ? start : `${start}:${end}`, from: { row: down.first, column: across.first }, to: { row: down.last, column: across.last } };
+	}
+	const [cell] = list;
+	return { name: `${nameOf(cell.row, cell.column)} and ${cellsText(count - 1).replace(/^([\d,.]+) /, "$1 more ")}`, from: cell, to: cell };
+}
+
+// showChangedPlace makes the cells undo or redo changed the selection, as a
+// spreadsheet does, bringing them into view. The keyboard stays where it is.
+function showChangedPlace(place) {
+	if (!place) return;
+	if (place.goTo) {
+		Promise.resolve(actions.goToReference?.(place.goTo)).catch(() => {});
+		return;
+	}
+	if (place.columns) state.selection = { mode: "columns", anchorRow: state.page.rows.length - 1, anchorColumn: place.columns.last, focusRow: activeCell().row, focusColumn: place.columns.first };
+	else if (place.from) state.selection = { mode: "cells", anchorRow: place.from.row, anchorColumn: place.from.column, focusRow: place.to.row, focusColumn: place.to.column };
+	else return;
+	renderSelection(!place.columns);
+	if (place.columns) revealFocusColumn();
+}
+
+// takeStep applies a cell edit's undo ("previous") or redo ("next"), and says
+// which cells it changed.
+function takeStep(action, property, done) {
+	const place = changedPlace(action);
+	actions.showToast(`${action.label} ${done}${place ? ` in ${place.name}` : ""}`, null);
+	applyEditAction(action, property);
+	actions.persistWorkbook();
+	actions.render();
+	showChangedPlace(place);
+}
+
 // Steps put back whole by the feature they belong to: the colour rules, a
 // chart deleted and the table's name.
 const steps = {
@@ -203,10 +275,13 @@ export function undoAction(action) {
 	return true;
 }
 
-// onUndoKeydown is Ctrl+Z and Ctrl+Y outside the grid (the charts, the
-// Conditional formatting panel); a text box keeps the keys for its typing.
+// onUndoKeydown is Ctrl+Z and Ctrl+Y outside the grid: in the header, the
+// toolbar, a panel, or nowhere in particular. A text box keeps the keys for
+// its typing, and a dialog over the page is not the sheet's.
+const typedIn = "textarea, [contenteditable=''], [contenteditable='true'], input:not([type='checkbox'], [type='radio'], [type='button'], [type='color'], [type='range'])";
 export function onUndoKeydown(event) {
-	if (!(event.ctrlKey || event.metaKey) || event.altKey || event.target?.closest?.("input, textarea")) return;
+	if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey || event.target?.closest?.(typedIn)) return;
+	if (pageBlocked()) return;
 	const key = event.key.toLowerCase();
 	if (key !== "z" && (key !== "y" || event.shiftKey)) return;
 	event.preventDefault();
@@ -219,6 +294,9 @@ export function onUndoKeydown(event) {
 // message on screen is not read out as well. A pivot announces only itself.
 const saidWithRows = (action) => action.domain === "query" && !isPivotActive(state.pivot);
 
+// Steps that change cells: what is in them, their formats or their notes.
+const cellDomains = new Set(["content", "format", "note"]);
+
 export function undoEdit() {
 	const action = state.editUndo.at(-1);
 	if (!action) {
@@ -228,8 +306,13 @@ export function undoEdit() {
 	if (refusesAction(action)) return;
 	state.editUndo.pop();
 	state.editRedo.push(action);
+	if (cellDomains.has(action.domain)) {
+		takeStep(action, "previous", "undone");
+		return;
+	}
 	actions.showToast(`${action.label} undone`, null, { quiet: saidWithRows(action) });
 	if (action.domain === "query") {
+		restoreFollowing(action, true);
 		applyQueryDefinition(action.previous, `Undoing the ${action.label.toLowerCase()}…`);
 		return;
 	}
@@ -253,13 +336,7 @@ export function undoEdit() {
 		actions.restorePivotStyle(action.previous);
 		return;
 	}
-	if (steps[action.domain]) {
-		steps[action.domain](action.previous);
-		return;
-	}
-	applyEditAction(action, "previous");
-	actions.persistWorkbook();
-	actions.render();
+	steps[action.domain]?.(action.previous);
 }
 
 export function redoEdit() {
@@ -271,8 +348,13 @@ export function redoEdit() {
 	if (refusesAction(action)) return;
 	state.editRedo.pop();
 	state.editUndo.push(action);
+	if (cellDomains.has(action.domain)) {
+		takeStep(action, "next", "restored");
+		return;
+	}
 	actions.showToast(`${action.label} ${steps[action.domain] ? "redone" : "restored"}`, null, { quiet: saidWithRows(action) });
 	if (action.domain === "query") {
+		restoreFollowing(action, false);
 		applyQueryDefinition(action.next, `Restoring the ${action.label.toLowerCase()}…`);
 		return;
 	}
@@ -296,13 +378,7 @@ export function redoEdit() {
 		actions.restorePivotStyle(action.next);
 		return;
 	}
-	if (steps[action.domain]) {
-		steps[action.domain](action.next);
-		return;
-	}
-	applyEditAction(action, "next");
-	actions.persistWorkbook();
-	actions.render();
+	steps[action.domain]?.(action.next);
 }
 
 // restoreSelectionValues takes away what was typed over the selected cells,

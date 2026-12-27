@@ -131,9 +131,15 @@ function prepare(dialog) {
 // openDocked shows a settings dialog beside the grid. name is its panel name:
 // opening it closes the other panels, except the one named by keep.
 // returnTo finds a control to focus afterwards if the opener is gone.
-export function openDocked(dialog, name, { keep = "", returnTo = null } = {}) {
+// onReplaced runs just before another panel (or another worksheet) closes it,
+// so what was typed in it can be kept.
+export function openDocked(dialog, name, { keep = "", returnTo = null, onReplaced = null } = {}) {
 	prepare(dialog);
-	registerPanel(name, () => { if (dialog.open) dialog.close(); });
+	registerPanel(name, () => {
+		if (!dialog.open) return;
+		onReplaced?.();
+		dialog.close();
+	});
 	if (!keep) closeOtherPanels(name);
 	if (returnTo) fallbacks.set(dialog, returnTo);
 	else fallbacks.delete(dialog);

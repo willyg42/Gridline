@@ -243,6 +243,7 @@ func TestAMessagesNumbersAreATableInItsPage(t *testing.T) {
 			{Label: "East", Items: []model.ExportHeadline{item("Var %", -0.02, "percent")}},
 		},
 		KeptMore: 3,
+		KeptBy:   "Region",
 	}
 	text, tables := headlineParts(laid, "", "Filtered: Region equals West")
 	if text != headlineText(laid, "", "Filtered: Region equals West") || len(tables) != 2 {
@@ -271,8 +272,15 @@ func TestAMessagesNumbersAreATableInItsPage(t *testing.T) {
 	if strings.Contains(page, "·") || !strings.Contains(page, "Filtered: Region equals West") || !strings.Contains(page, "The file is attached") {
 		t.Errorf("no long lines, and the rest of the text: %s", page)
 	}
+	// Every heading says something, the labels' too.
+	if strings.Contains(page, "></th>") || !strings.Contains(page, ">Region</th>") {
+		t.Errorf("an empty heading: %s", page)
+	}
+	if head, _ := keptTable(laid.Kept, ""); head[0] != "Row" {
+		t.Errorf("labels of no named field: %v", head)
+	}
 	// East has no Net sales: its cell is empty, its Var % under its heading.
-	if head, rows := keptTable(laid.Kept); len(head) != 3 || rows[1][1] != "" || rows[1][2] != "-2.0%" {
+	if head, rows := keptTable(laid.Kept, laid.KeptBy); len(head) != 3 || head[0] != "Region" || rows[1][1] != "" || rows[1][2] != "-2.0%" {
 		t.Errorf("each value under its own heading: %v %v", head, rows)
 	}
 	long := mailTable{Rows: make([][]string, maximumMailTableRows+5)}

@@ -101,8 +101,10 @@ type SliceExportStream struct {
 	// to list (the exceptions a filter picks out), when there are no column
 	// fields: the innermost rows, named by all their labels.
 	// KeptMore counts those past MaximumKeptRows.
+	// KeptBy names their labels: the row fields (Region · Restaurant).
 	Kept     []ExportKeptRow
 	KeptMore int
+	KeptBy   string
 	// DataEnd is where the pivot's data ends, for a message to say how old it
 	// is; nil when it is not known.
 	DataEnd *DataEnd

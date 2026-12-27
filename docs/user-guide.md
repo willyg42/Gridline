@@ -23,18 +23,22 @@ the source table.
   says *Demo data · no charge*, and its questions before a large read say so
   in place of warehouse credits.
 - F6 moves focus to the next part of the page: the header (File, Help,
-  Connect), the toolbar, the formula bar, the grid, the charts under a pivot,
-  an open side panel, the sheet tabs and the status bar (zoom and paging);
-  Shift+F6 goes back. Inside the grid, Tab and the arrows keep moving
+  Connect), the toolbar, the formula bar, the grid (or the table picker of a
+  new worksheet), the charts under a pivot, an open side panel, the sheet tabs and the status bar (zoom and paging);
+  Shift+F6 goes back. Over an out-of-date pivot it stops at **Update** too.
+  Inside the grid, Tab and the arrows keep moving
   between cells. Where a browser keeps F6 for itself, the command palette's
   **Go to the next part of the page** does the same. The side panel is
   whichever is open: Columns, Filter, Pivot, Conditional formatting, or the
   settings for a chart or a calculated column. Running a panel's command from
   the palette while it is open goes to it.
+- In a right-click menu, type the start of an item's name to go to it (`sort l`
+  for **Sort largest to smallest**), then press Enter.
 - In the pivot panel the field list is one Tab stop. Up and Down move from
   field to field, Left and Right between a field's tick, grouping, **Row**,
   **Column** and menu, and Home and End go to the first and last field. Focus
-  stays where it was after you add a field. Ctrl+Enter applies the pivot.
+  stays where it was after you add a field. Ctrl+Enter applies the pivot. On
+  the pivot itself, Alt+Down opens the panel at a filter on the cell's field.
 - The grid shows 100, 250 or 500 rows at a time and loads more as you scroll.
   Only those rows are fetched; the rest stay in Snowflake.
 - **Columns** lets you search, hide, reorder (drag, or Alt+↑ and Alt+↓ on a
@@ -402,7 +406,9 @@ selection.
   selection's lower-right corner in any direction to copy values or formulas;
   two numbers or dates in a row extend as a series. Ctrl/Cmd+D fills down and
   Ctrl/Cmd+R fills right.
-- Ctrl/Cmd+Z undoes and Ctrl/Cmd+Y redoes. One action can change up to 10,000
+- Ctrl/Cmd+Z undoes and Ctrl/Cmd+Y redoes, from any part of the page but a box
+  you are typing in. A message names the cells changed (Cell edit undone in
+  E3), and they become the selection. One action can change up to 10,000
   cells within the loaded rows. Adding, changing, moving, deleting or clearing
   conditional formatting rules, deleting a chart and renaming the connected
   table are each one step too.
@@ -1053,9 +1059,10 @@ starts it again.
   changes** beside Update goes back to the pivot as it is shown.
   A pivot sheet's search and filters follow its data sheet. With automatic
   updates off, a change there does not rebuild the pivot by itself: the pivot
-  from before stays on screen, dimmed and marked out of date, with an
+  from before stays on screen in a dashed frame, marked out of date, with an
   **Update** button in the bar above it, as a pivot in other spreadsheets
-  waits for Refresh. While it is built again it stays, marked as updating.
+  waits for Refresh. Alt+F5, **Update pivot** in the right-click menu or the
+  command palette, and **Refresh data** update it too. While it is built again it stays, marked as updating.
   Changing the search or filters on the pivot sheet itself gives it its own,
   even the first time, so they stay as you left them.
   Very large tables start with it off.

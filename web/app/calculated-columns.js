@@ -8,6 +8,7 @@ import { openDocked } from "./docked-panels.js";
 import { refreshFormulaHighlight } from "./formula-highlight.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
+import { announce } from "./announce.js";
 import { normalizeColumnLayout } from "./columns-panel.js";
 import { authoringColumns, handleFormulaAssistantKey, onSuggestionAccepted, overrideDiagnostic, renderFormulaAssistant } from "./formula-assistant.js";
 import { calculatedFormulaHint, textFormatProblem } from "./formula-assistant-model.js";
@@ -130,8 +131,25 @@ function validateCalculatedFormulaDraft() {
 	return hint.valid;
 }
 
+// Formulas typed and not saved when another panel took the dialog's place, by
+// worksheet and column ("" for a new one): opening it there again brings them
+// back. Runtime only, and gone once saved, cancelled or discarded.
+const keptDrafts = new Map();
+let draftKey = "";
+const draftKeyFor = (column) => JSON.stringify([state.activeWorksheetId, column?.id || column?.calculatedColumnId || ""]);
+
+// keepDraft puts what was typed aside as something else closes the dialog.
+function keepDraft() {
+	if (!draftKey || draftTexts() === openedDraft) return;
+	keptDrafts.set(draftKey, { name: elements.calculatedColumnName.value, formula: elements.calculatedColumnFormula.value, type: elements.calculatedColumnType.value, typeChosen });
+	actions.showToast?.("The calculated column you were typing is kept: open it again to go on with it");
+}
+
 export function openCalculatedColumnDialog(column = null) {
 	if (refuseEdit("calculated")) return;
+	// Opened for another column with one half typed.
+	if (elements.calculatedColumnDialog.open) keepDraft();
+	draftKey = draftKeyFor(column);
 	state.editingCalculatedColumnId = column?.id || column?.calculatedColumnId || "";
 	const texts = calculatedColumnTexts(Boolean(column));
 	elements.calculatedColumnDialogTitle.textContent = texts.title;
@@ -144,12 +162,23 @@ export function openCalculatedColumnDialog(column = null) {
 	elements.calculatedColumnHint.className = "calculated-column-hint";
 	elements.calculatedColumnHint.textContent = texts.hint;
 	elements.calculatedColumnFormula.setAttribute("aria-invalid", "false");
-	openDocked(elements.calculatedColumnDialog, "calculated-column");
+	openDocked(elements.calculatedColumnDialog, "calculated-column", { onReplaced: keepDraft });
 	elements.calculatedColumnName.focus();
 	openedDraft = draftTexts();
 	escapeWarned = false;
 	resetSaveButton();
+	const kept = keptDrafts.get(draftKey);
+	if (!kept) return;
+	keptDrafts.delete(draftKey);
+	elements.calculatedColumnName.value = kept.name;
+	elements.calculatedColumnFormula.value = kept.formula;
+	elements.calculatedColumnType.value = kept.type;
+	typeChosen = kept.typeChosen;
+	elements.calculatedColumnHint.textContent = keptDraftHint;
+	announce(keptDraftHint);
 }
+
+const keptDraftHint = "What you typed before is still here. Save to keep it, or Cancel to discard it.";
 
 // oneLine is a formula with its line breaks as spaces.
 export const oneLine = (text) => String(text).replace(/\r?\n|\r/g, " ");
@@ -169,7 +198,9 @@ function keepTypedDraft(event) {
 	event.preventDefault();
 	escapeWarned = true;
 	elements.calculatedColumnHint.className = "calculated-column-hint error";
-	elements.calculatedColumnHint.textContent = "Press Esc again to discard this formula, or Save to keep it.";
+	const warning = "Press Esc again to discard this formula, or Save to keep it.";
+	elements.calculatedColumnHint.textContent = warning;
+	announce(warning);
 }
 
 function calculatedColumnDraft() {
@@ -287,6 +318,8 @@ async function saveCalculatedColumn(event) {
 		Promise.resolve(loading).then(() => putBackIfItFailed(before, column, typed, index >= 0));
 	} catch (error) {
 		setHint({ error: true, message: error.message });
+		// The keyboard may be in the formula already, so it is said as well.
+		announce(error.message);
 		// Save goes back to the formula, whose description says what is wrong.
 		elements.calculatedColumnFormula?.focus();
 	}

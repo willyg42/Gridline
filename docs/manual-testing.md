@@ -1319,7 +1319,8 @@ the owner and should be run on every release.
 
 - Open the demo worksheet with focus on the grid and press F6 repeatedly:
   sheet tabs (the current one), Zoom out, the first toolbar button, the
-  formula bar, the grid. Shift+F6 goes the other way. With the Columns panel
+  formula bar, the grid. On a new worksheet it stops at the table picker's
+  search instead of the grid. Shift+F6 goes the other way. With the Columns panel
   open, F6 from the grid goes into the panel.
 
 ## Help
@@ -1802,7 +1803,7 @@ the owner and should be run on every release.
 ## A pivot sheet waits for Update after its data sheet changes
 
 1. On the demo, click Pivot (a Pivot sheet is added), put Region in rows and Transactions in values, then Update and Continue.
-2. On Worksheet 1, search R4444. Go back to Pivot: it says the rows changed on the data sheet, with an Update button. Query history still lists one pivot run.
+2. On Worksheet 1, search R4444. Go back to Pivot: it says the search or filters changed and that it is out of date, in a dashed frame with full contrast, with an Update button (Alt+F5). Query history still lists one pivot run.
 3. Update: the pivot is built over the search.
 
 ## A formula over a restricted column is pointed out

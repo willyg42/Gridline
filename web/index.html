@@ -340,8 +340,8 @@
 			<label>Column<select id="filterColumn" required></select></label>
 			<label>Condition<select id="filterOperator" required></select></label>
 			<div class="filter-values">
-			  <label id="filterValueLabel">Value<input id="filterValue" list="filterValueSuggestions" required autocomplete="off"><datalist id="filterValueSuggestions"></datalist></label>
-			  <label id="filterValueToLabel" hidden>And<input id="filterValueTo"></label>
+			  <label id="filterValueLabel">Value<input id="filterValue" list="filterValueSuggestions" required autocomplete="off" aria-describedby="filterHint filterValueStatus"><datalist id="filterValueSuggestions"></datalist></label>
+			  <label id="filterValueToLabel" hidden>And<input id="filterValueTo" aria-describedby="filterHint filterValueStatus"></label>
 			</div>
 			<div class="filter-pick" id="filterPick" hidden>
 			  <button class="button ghost filter-list-values" id="filterListValuesButton" type="button" hidden>List values…</button>
@@ -353,7 +353,7 @@
 			  <button class="button ghost" id="cancelFilterEditButton" type="button" hidden>Cancel edit</button>
 			  <button class="button primary" id="applyFilterButton" type="submit">Apply filter</button>
 			</div>
-			<div class="filter-panel-secondary"><button type="button" id="clearAllFiltersButton">Clear all filters</button><span id="filterValueStatus">Popular values load as you type.</span></div>
+			<div class="filter-panel-secondary"><button type="button" id="clearAllFiltersButton">Clear all filters</button><span id="filterValueStatus" role="status">Popular values load as you type.</span></div>
 		  </form>
 		</div>
 
@@ -431,7 +431,7 @@
 
 		<div class="pivot-banner" id="pivotBanner" hidden>
 		  <span id="pivotBannerText"></span>
-		  <button type="button" id="pivotStaleButton" hidden title="Build the pivot again over the rows as they are now">Update</button>
+		  <button type="button" id="pivotStaleButton" hidden aria-keyshortcuts="Alt+F5" title="Build the pivot again over the rows as they are now (Alt+F5)">Update</button>
 		  <button type="button" id="pivotLargestButton" hidden>Show the 100 largest</button>
 		  <div id="pivotPeriodOffers" hidden></div>
 		  <button type="button" id="pivotWholeOfferButton" hidden title="Show only the weeks, months, quarters or years the data covers in full, so no change is worked out from a partial one">Leave out partial periods</button>

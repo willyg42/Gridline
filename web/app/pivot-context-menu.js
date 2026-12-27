@@ -9,7 +9,7 @@ import { showToast } from "./toast.js";
 import { openPivotFieldMenu } from "./pivot-field-menu.js";
 import { pickPivotCell, pivotGroupAt, togglePivotGroup, writePivotSelection, writePivotShown } from "./pivot-selection.js";
 import { sortPivotLabelsTo, sortPivotRowsBy } from "./pivot-grid.js";
-import { openPivotSettings, openPivotValueSettings } from "./pivot-panel.js";
+import { openPivotSettings, openPivotValueSettings, updatePivotNow } from "./pivot-panel.js";
 import { openConditionalFormatPanel } from "./conditional-format.js";
 import { openNoteEditor } from "./cell-notes.js";
 import { activeColumnSort, shownOrder } from "./pivot-draft.js";
@@ -41,6 +41,7 @@ export function pivotCellMenu({ kind, measure = -1, drill = false, sorted = {}, 
 	}
 	if (collapse) entries.push({ id: "collapse", label: `Collapse ${collapse}`, keys: "Alt+Shift+ArrowLeft" });
 	if (expand) entries.push({ id: "expand", label: `Expand ${expand}`, keys: "Alt+Shift+ArrowRight" });
+	entries.push({ id: "update", label: "Update pivot", keys: "Alt+F5" });
 	entries.push({ id: "settings", label: "Pivot settings…" });
 	return entries;
 }
@@ -97,6 +98,10 @@ function run(id, cell, measure) {
 		elements.pivotValueFormat?.focus();
 	} else if (id === "conditional-format") openConditionalFormatPanel({ columnIndex: measure });
 	else if (id === "note") openNoteEditor();
+	else if (id === "update") {
+		elements.grid.focus({ preventScroll: true });
+		updatePivotNow();
+	}
 	else if (id === "settings") openPivotSettings();
 }
 

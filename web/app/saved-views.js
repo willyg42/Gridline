@@ -9,6 +9,7 @@ import { actions } from "./actions.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { showQueryDefinition } from "./query-history.js";
 import { showToast } from "./toast.js";
+import { addTypeAhead } from "./menu-type-ahead.js";
 import { withVisibility } from "./column-layout.js";
 import { restrictedKeys } from "./restricted-columns.js";
 import { layoutSnapshot, recordLayoutChange } from "./layout-history.js";
@@ -207,6 +208,8 @@ export function registerSavedViews() {
 	elements.savedViewName.addEventListener("input", () => {
 		elements.savedViewHint.textContent = "";
 	});
+	const menuItems = () => [...elements.viewsMenuList.querySelectorAll(".menu-item")].filter((item) => !item.disabled && !item.hidden);
+	addTypeAhead(elements.viewsMenuList, menuItems);
 	// Arrow keys move through the menu; Escape closes it.
 	elements.viewsMenuList.addEventListener("keydown", (event) => {
 		if (event.key === "Escape") {
@@ -216,7 +219,7 @@ export function registerSavedViews() {
 			return;
 		}
 		if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
-		const items = [...elements.viewsMenuList.querySelectorAll(".menu-item")].filter((item) => !item.disabled && !item.hidden);
+		const items = menuItems();
 		if (!items.length) return;
 		event.preventDefault();
 		const index = items.indexOf(document.activeElement);

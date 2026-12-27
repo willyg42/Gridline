@@ -1,6 +1,7 @@
 // The menu on a pivot field, opened from its ⋯ button or by right-clicking it.
 // What it offers is decided in pivot-field-menu-model.js.
 import { setUnavailable } from "./availability.js";
+import { addTypeAhead } from "./menu-type-ahead.js";
 
 let menu = null;
 let opener = null;
@@ -36,8 +37,10 @@ export function openPivotFieldMenu(button, label, entries, run, menuName = `Move
 		});
 		list.append(item);
 	}
+	const menuItems = () => [...list.querySelectorAll(".menu-item")];
+	addTypeAhead(list, menuItems);
 	list.addEventListener("keydown", (event) => {
-		const items = [...list.querySelectorAll(".menu-item")];
+		const items = menuItems();
 		const current = items.indexOf(document.activeElement);
 		const to = { ArrowDown: current + 1, ArrowUp: current - 1 + items.length, Home: 0, End: items.length - 1 }[event.key];
 		if (event.key === "Escape" || event.key === "Tab") closePivotFieldMenu(true);
