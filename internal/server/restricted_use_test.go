@@ -232,7 +232,7 @@ func TestAScheduleFromBeforeARestrictionSaysWhatItUses(t *testing.T) {
 	}
 	// Lifted, everything is told again.
 	bench.send(http.MethodPut, "/api/v1/export-schedules/restrictions", `{`+targets+`,"lift":["target_transactions"]}`)
-	if schedule := bench.list().Schedules[0]; len(schedule.Restricted) != 0 || schedule.Request.RestrictedColumns != nil && len(schedule.Request.RestrictedColumns) > 0 {
+	if schedule := bench.list().Schedules[0]; len(schedule.Restricted) != 0 || len(schedule.Request.RestrictedColumns) > 0 {
 		t.Errorf("lifted: %+v", schedule.Restricted)
 	}
 }
