@@ -13,6 +13,15 @@ export const cellsText = (count) => `${number.format(count)} ${Number(count) ===
 // chosen (whole numbers stay whole).
 export const calculatedDecimals = 2;
 
+const formatters = new Map();
+// numberFormatter keeps each way of writing a number: making one takes far
+// longer than using it, and a large pivot writes tens of thousands.
+function numberFormatter(options) {
+	const key = JSON.stringify(options);
+	if (!formatters.has(key)) formatters.set(key, new Intl.NumberFormat("en-US", options));
+	return formatters.get(key);
+}
+
 export function formatNumericValue(value, kind, decimals, calculated = false) {
 	const options = {};
 	if (kind === "currency") Object.assign(options, { style: "currency", currency: "USD" });
@@ -22,7 +31,7 @@ export function formatNumericValue(value, kind, decimals, calculated = false) {
 	else if (calculated && kind === "number") options.maximumFractionDigits = calculatedDecimals;
 	else if (kind === "number" && typeof value === "string") options.maximumFractionDigits = 20;
 	else if (kind === "number" && !Number.isInteger(value)) options.maximumSignificantDigits = 15;
-	return new Intl.NumberFormat("en-US", options).format(value);
+	return numberFormatter(options).format(value);
 }
 
 // formatDateValue accepts YYYYMMDD, ISO dates (with or without a time), or

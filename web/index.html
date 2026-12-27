@@ -187,8 +187,9 @@
             <div class="divider"></div>
             <label class="search">
               <span aria-hidden="true">⌕</span>
-              <input id="searchInput" type="search" aria-label="Search rows" placeholder="Search rows" autocomplete="off">
+              <input id="searchInput" type="search" aria-label="Search rows" aria-describedby="searchReadNote" placeholder="Search rows" autocomplete="off">
               <kbd id="searchShortcut">Ctrl K</kbd>
+              <small class="read-note" id="searchReadNote" hidden></small>
             </label>
             <details class="search-scope" id="searchScope">
               <summary class="search-scope-button" id="searchScopeButton" title="Choose the columns to search" aria-label="Choose the columns to search">▾</summary>
@@ -329,6 +330,7 @@
 			<span>Sort</span>
 			<button class="button ghost" id="sortAscendingButton" type="button" aria-pressed="false">A to Z</button>
 			<button class="button ghost" id="sortDescendingButton" type="button" aria-pressed="false">Z to A</button>
+			<small class="read-note" id="filterSortNote" hidden></small>
 		  </div>
 		  <form id="filterForm">
 			<div class="filter-group-controls" id="filterGroupControls" hidden>
@@ -342,6 +344,7 @@
 			  <label id="filterValueToLabel" hidden>And<input id="filterValueTo"></label>
 			</div>
 			<div class="filter-pick" id="filterPick" hidden>
+			  <button class="button ghost filter-list-values" id="filterListValuesButton" type="button" hidden>List values…</button>
 			  <label class="filter-pick-all"><input type="checkbox" id="filterPickAll">Select all shown</label>
 			  <div class="filter-pick-list" id="filterPickList" role="group" aria-label="Values"></div>
 			</div>
@@ -615,7 +618,7 @@
 	<dialog class="value-dialog run-history-dialog" id="runHistoryDialog" aria-labelledby="runHistoryTitle">
 	  <div class="value-dialog-body">
 		<h2 id="runHistoryTitle">Query history</h2>
-		<p>This session's views of this table, and the other questions asked of Snowflake about it, newest first, with each one's estimated credits and query ID, and any that failed with why. All worksheets lists the whole workbook's together. Returning to a view asks Snowflake again; Ctrl+Z puts back the sort, filters, search and pivot you had. Only what was asked is kept, not the rows, and not after the page closes.</p>
+		<details class="run-history-about"><summary>What is listed</summary><p>This session's views of this table, and the other questions asked of Snowflake about it, newest first, with each one's estimated credits and query ID, and any that failed with why. All worksheets lists the whole workbook's together. Returning to a view asks Snowflake again; Ctrl+Z puts back the sort, filters, search and pivot you had. Only what was asked is kept, not the rows, and not after the page closes.</p></details>
 		<div class="run-history-scope" role="radiogroup" aria-label="Show the questions of">
 		  <label><input type="radio" name="runHistoryScope" value="sheet" checked> This worksheet</label>
 		  <label><input type="radio" name="runHistoryScope" value="workbook"> All worksheets</label>

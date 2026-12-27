@@ -75,7 +75,13 @@ export function renderConnectedTableHeader() {
 	elements.connectedTableConnection.role = badge.error ? "button" : null;
 	elements.connectedTableRefreshState.className = state.connectedTableError ? "error" : "";
 	if (state.connectedTableError) {
-		elements.connectedTableRefreshState.textContent = refreshFailureLabel(state.connectedTableError);
+		// The line has room for "Refresh failed" and no more: the reason is read
+		// out with it, and shown over the grid, in the tooltip and in Query history.
+		const reason = document.createElement("span");
+		reason.className = "visually-hidden";
+		reason.textContent = refreshFailureLabel(state.connectedTableError).slice(refreshFailureLabel("").length);
+		elements.connectedTableRefreshState.textContent = refreshFailureLabel("");
+		elements.connectedTableRefreshState.append?.(reason);
 		elements.connectedTableRefreshState.title = refreshFailureLabel(state.connectedTableError, Infinity);
 		return;
 	}

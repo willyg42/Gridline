@@ -10,7 +10,7 @@ import { elements } from "./elements.js";
 import { dockPanel, footerChanged, openDocked, undockPanel } from "./docked-panels.js";
 import { announce } from "./announce.js";
 import { recordFailure, recordQuestion, recordRun } from "./run-history.js";
-import { drawnPivotCells } from "./page-render.js";
+import { drawnPivotCells, renderPivotTime } from "./page-render.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { editHistoryLimit, pushAction } from "./edit-history.js";
@@ -18,7 +18,7 @@ import { rowsInWords, valuesRead } from "./scan-rules.js";
 import { blendPivot, comparedSource, otherTableColumns, otherTableName } from "./pivot-blend.js";
 import { matchFields, requestRowRule } from "./pivot-blend-model.js";
 import { agreedLargeScan, askLargeScan, largeScanQuestion } from "./scan-guard.js";
-import { pivotTiming } from "./pivot-timing.js";
+import { noteWait, pivotTiming } from "./pivot-timing.js";
 import { applyQueryDefinition, definitionOf, rememberLoadedQuery, stopFollowingIfChanged } from "./query-history.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { renderPivotCost } from "./freshness.js";
@@ -45,6 +45,7 @@ import { fieldListMove, samePart } from "./pivot-field-keys.js";
 import { addChange, chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
 import { keptCollapsed } from "./pivot-rows.js";
+import { manyValuesWarning, notePivotGroups } from "./unique-fields.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { cleanLatestPeriods, latestPeriodFilters, registerLatestPeriods } from "./latest-periods.js";
 import { onSettledChange } from "./typed-select.js";
@@ -904,6 +905,9 @@ function renderPivotPanel() {
 	const sourceRows = Number(state.exactCount ?? state.page?.approximateRows);
 	// A pivot over a large table states what Update reads, as other full reads ask.
 	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && sourceRows >= largeSourceRows) elements.pivotHint.textContent = `Large source: changes wait for Update, which reads ${state.search || state.filters?.length ? `the rows matching the filters, found among up to ${rowsInWords(sourceRows)}` : `about ${rowsInWords(sourceRows)}`} rows in Snowflake.`;
+	const many = manyValuesWarning(state.source, draft, { columns: state.availableColumns, filters: [...(draft.filters || []), ...(state.filters || [])], cells: leafCap(draft).toLocaleString("en-US") });
+	elements.pivotHint.classList?.toggle("warning", Boolean(many));
+	if (many) elements.pivotHint.textContent = many;
 }
 
 // buildPivotMeasureControl is a value row: its name, a settings button and remove.
@@ -1335,6 +1339,7 @@ export async function loadPivot({ automatic = false } = {}) {
 		controller.abort();
 	});
 	try {
+		const askedAt = performance.now();
 		const asked = pivotRequest();
 		const own = await pivotLeavingOutPartials(asked, controller.signal);
 		// The same days last year as a partial latest period, when a value asks.
@@ -1363,9 +1368,15 @@ export async function loadPivot({ automatic = false } = {}) {
 			if (result.leaf?.queryId) table.lastQueryId = result.leaf.queryId;
 		}
 		actions.render();
+		// Read once laid out, so the time covers the drawing too.
+		void elements.grid?.offsetHeight;
+		noteWait(result, performance.now() - askedAt);
+		renderPivotTime();
 		// The pivot's time is its queries that ran: cells, row, column and grand
 		// totals. Its size is the cells drawn, as the footer counts them.
-		recordRun("pivot", result.leaf, { rows: drawnPivotCells(elements.body) || result.leaf?.rows?.length, elapsedMs: pivotTiming(result).ms ?? undefined });
+		// One reused whole from the cache ran no query: it has no time or credits.
+		recordRun("pivot", result.leaf, { cached: pivotTiming(result).ms === null, rows: drawnPivotCells(elements.body) || result.leaf?.rows?.length, elapsedMs: pivotTiming(result).ms ?? undefined });
+		notePivotGroups(state.source, state.pivot, result);
 		if (result.sameDays?.result) recordQuestion({ question: "Same days last year", elapsedMs: pivotTiming(result.sameDays.result).ms ?? undefined, queryId: result.sameDays.result.leaf?.queryId || "", cached: Boolean(result.sameDays.result.leaf?.cached) });
 		if (result.comparedRead) recordQuestion({ question: `Compare with ${result.comparedRead.name}`, ...result.comparedRead });
 		announce(`Pivot ready: ${elements.visibleRows.textContent}`);

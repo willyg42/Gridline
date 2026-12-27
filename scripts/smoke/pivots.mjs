@@ -1101,6 +1101,72 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("a pivot of thousands of rows draws only those in view, and still covers them all", async () => {
+		await page.eval(`(async () => {
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
+			${pivotUi.field("Region", "Row")}; await wait(50);
+			${pivotUi.field("Restaurant", "Row")}; await wait(50);
+			const date = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
+			const bucket = date.querySelector('select'); bucket.value = 'month'; fire(bucket, 'change'); await wait(50);
+			[...date.querySelectorAll('button')].find((b) => b.textContent === 'Column').click(); await wait(50);
+			$('pivotLeafLimit').value = '5000'; fire($('pivotLeafLimit'), 'change'); await wait(50);
+			$('applyPivotButton').click(); return true;
+		})()`);
+		const all = "Number($('gridWrap').getAttribute('aria-rowcount'))";
+		await page.until(`!$('pivotBanner').hidden && ${all} > 4000`, "the pivot of thousands of rows", 30000);
+		const cells = "document.querySelectorAll('#gridBody td').length";
+		const few = async (when) => {
+			const drawn = await page.eval(cells);
+			assert(drawn > 100 && drawn < 2500, `${when}, ${drawn} cells are drawn`);
+		};
+		await few("at the top");
+		// The view is never blank, wherever it is scrolled to.
+		const blank = "(() => { const grid = $('gridWrap').getBoundingClientRect(); const rows = [...document.querySelectorAll('#gridBody tr:not(.virtual-spacer)')].map((row) => row.getBoundingClientRect()); return Math.max(0, rows[0].top - grid.top - 60) + Math.max(0, grid.bottom - rows.at(-1).bottom - 30); })()";
+		await page.eval("$('gridWrap').scrollTop = 40000; true");
+		await page.until(`${blank} === 0`, "rows drawn in the middle");
+		await few("in the middle");
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("End", { ctrl: true });
+		await page.until("/Grand total/.test(document.querySelector('#gridBody td.active-cell')?.parentElement.textContent || '')", "Ctrl+End on the grand total");
+		const last = await page.eval(`(() => { const row = document.querySelector('#gridBody td.active-cell').parentElement; return JSON.stringify([Number(row.getAttribute('aria-rowindex')), ${all}]); })()`);
+		assert(new Set(JSON.parse(last)).size === 1, `the grand total is the last row for a screen reader too: ${last}`);
+		await few("at the end");
+		// Closing the group above the total, from a row at the foot of the pivot.
+		const rowsBefore = await page.eval(all);
+		await page.press("ArrowUp");
+		await page.press("ArrowLeft", { alt: true, shift: true });
+		await page.until(`${all} < ${rowsBefore} - 50 && document.querySelector('#gridBody td.active-cell')?.parentElement.querySelector('button[data-group]')?.getAttribute('aria-expanded') === 'false'`, "the group closed, its own row the active one");
+		await page.press("ArrowRight", { alt: true, shift: true });
+		await page.until(`${all} === ${rowsBefore}`, "the group opened again");
+		// Everything is selected, summed and copied, not only what is drawn.
+		await page.press("a", { ctrl: true });
+		await page.until("/^Count [\\d,]{6,}/.test($('selectionSummary').textContent)", "the status bar counting the whole pivot");
+		const lines = await page.eval("import('/app/pivot-selection.js').then(({ writePivotSelection }) => { let text = ''; writePivotSelection({ setData: (kind, value) => { if (kind === 'text/plain') text = value; } }); return text.split('\\n').length; })");
+		assert(lines === rowsBefore - 1, `every row is copied: ${lines} of ${rowsBefore - 1}`);
+		await few("with everything selected");
+		// Ctrl+F finds a row of the pivot that is not drawn, and goes to it.
+		await page.press("f", { ctrl: true });
+		await page.until("!$('findBar').hidden", "the find bar over the pivot");
+		await page.eval("$('findInput').value = 'Grand total'; fire($('findInput'), 'input'); $('gridWrap').scrollTop = 0; true");
+		await page.until("/^1 of 1$/.test($('findStatus').textContent)", "the one match in the pivot");
+		await page.eval("$('findNext').click(); true");
+		await page.until("/Grand total/.test(document.querySelector('#gridBody td.active-cell')?.parentElement.textContent || '')", "Find on the grand total's row");
+		await page.eval("$('findInput').value = 'no such row'; fire($('findInput'), 'input'); true");
+		await page.until("$('findStatus').textContent === 'No matches in this pivot'", "Find saying the pivot has none");
+		await page.eval("$('findInput').value = ''; $('findClose').click(); true");
+		// With two values the headings take two lines; a row reached from below
+		// is still wholly under them, and each row keeps its number.
+		await page.eval("(async () => { const { state } = await import('/app/state.js'); const { actions } = await import('/app/actions.js'); state.pivot = { ...state.pivot, measures: [...state.pivot.measures, { function: 'count', column: '' }] }; state.pivotResult = null; await actions.loadPivot(); return true; })()");
+		await page.until(`Boolean(document.querySelector('#gridHead tr.pivot-band')) && ${all} === ${rowsBefore}`, "two lines of headings", 30000);
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("End", { ctrl: true });
+		await page.press("Home", { ctrl: true });
+		const place = JSON.parse(await page.eval("(() => { const cell = document.querySelector('#gridBody td.active-cell'); const heading = document.querySelector('#gridHead tr:not(.pivot-band) th:nth-child(2)'); return JSON.stringify([Math.round(cell.getBoundingClientRect().top - heading.getBoundingClientRect().bottom), cell.parentElement.children[0].textContent, cell.parentElement.getAttribute('aria-rowindex')]); })()"));
+		assert(Math.abs(place[0]) <= 1 && place[1] === "2" && place[2] === "2", `the first row is right under the headings, numbered 2: ${place.join(", ")}`);
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("after Update the panel has no changes waiting, even when a sort by a value was let go", async () => {
 		await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; await wait(50); $('applyPivotButton').click(); return true; })()`);
 		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody td.pivot-value').length >= 6", "a pivot by region");

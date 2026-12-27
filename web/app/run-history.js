@@ -15,7 +15,8 @@ import { queryHistoryLink } from "./query-info.js";
 import { byTime, describeRun, runFacts, runKey, scheduledRuns, withRows, withRun, workbookRuns } from "./run-history-model.js";
 import { connectedTableForWorksheet } from "./globals.js";
 import { updateSearchScope } from "./search-scope-view.js";
-import { returnToPivotView } from "./pivot-panel.js";
+import { openPivotSettings, returnToPivotView } from "./pivot-panel.js";
+import { registerPanel } from "./panels.js";
 import { creditsFor, formatCredits } from "./freshness.js";
 import { questionHooks } from "./warehouse-questions.js";
 import { dimensionLabel } from "./field-keys.js";
@@ -161,6 +162,7 @@ function entryFor(run, current) {
 	name.textContent = columns === state.availableColumns
 		? describeRun(run, labelFor, columnFor)
 		: describeRun(run, (key) => dimensionLabel(columns, key), (key) => columns.find((column) => column.key === key) || null);
+	name.title = name.textContent;
 	const facts = document.createElement("span");
 	facts.className = "run-history-facts";
 	const listed = runFacts(run, creditsText);
@@ -272,9 +274,20 @@ async function loadSchedules() {
 	if (elements.runHistoryDialog.open) renderRunHistory();
 }
 
+// The worksheet whose Pivot panel gave way to the history, to have it back
+// when the history closes; "" when there was none, or another panel took over.
+let pivotPanelOf = "";
+
 export function openRunHistory() {
 	renderRunHistory();
+	const gaveWay = elements.pivotPanel?.hidden === false ? state.activeWorksheetId : "";
 	openDocked(elements.runHistoryDialog, "run-history", { returnTo: () => elements.runHistoryButton });
+	pivotPanelOf = gaveWay;
+	// Opening another panel closes this one for it, not to go back to the pivot's.
+	registerPanel("run-history", () => {
+		pivotPanelOf = "";
+		if (elements.runHistoryDialog.open) elements.runHistoryDialog.close();
+	});
 	loadAccount();
 	loadSchedules();
 }
@@ -286,6 +299,14 @@ export function registerRunHistoryEvents() {
 		else openRunHistory();
 	});
 	elements.runHistoryClose.addEventListener("click", () => elements.runHistoryDialog.close());
+	elements.runHistoryDialog.addEventListener("close", () => {
+		const back = pivotPanelOf && pivotPanelOf === state.activeWorksheetId && !elements.runHistoryDialog.open;
+		pivotPanelOf = "";
+		if (!back) return;
+		openPivotSettings();
+		// The keyboard stays where the history was opened from.
+		elements.runHistoryButton.focus({ preventScroll: true });
+	});
 	for (const input of elements.runHistoryScope || []) {
 		input.addEventListener("change", () => {
 			if (!input.checked) return;

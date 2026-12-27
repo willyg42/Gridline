@@ -48,7 +48,8 @@ export function tailWidths({ gutter, columns }, viewportWidth) {
 }
 
 // frozenRules are the style rules for both: where each frozen label after the
-// first is held (the first is by its class), and the last columns' widths.
+// first is held (the first is by its class), and the last columns' widths,
+// which win over the ones a large pivot holds (pivot-window.js).
 export function frozenRules({ gutter, columns }, widths) {
 	const rules = [];
 	let left = gutter;
@@ -59,7 +60,7 @@ export function frozenRules({ gutter, columns }, widths) {
 		}
 		left += column.width;
 	});
-	for (const { index, width } of widths) rules.push(`.summary-view #dataGrid thead tr:not(.pivot-band) th:nth-child(${index + 2}) { width: ${width.toFixed(2)}px; min-width: ${width.toFixed(2)}px; }`);
+	for (const { index, width } of widths) rules.push(`.summary-view #dataGrid thead tr:not(.pivot-band) th:nth-child(${index + 2}) { width: ${width.toFixed(2)}px; min-width: ${width.toFixed(2)}px !important; }`);
 	return rules.join("\n");
 }
 

@@ -2,6 +2,7 @@
 // in the rows loaded on screen are found here; once those run out, Enter asks
 // Snowflake for the next matching row of the whole result and goes there. The
 // search box above the grid is the way to narrow the table to matching rows.
+// On a pivot it goes through the pivot's own cells, all of which are here.
 import { elements } from "./elements.js";
 import { setUnavailable } from "./availability.js";
 import { state } from "./state.js";
@@ -12,6 +13,7 @@ import { findNextRow, globalRowNumber } from "./page-loading.js";
 import { goToReference } from "./navigation.js";
 import { columnIndexToLetters } from "./globals.js";
 import { showToast } from "./toast.js";
+import { pivotFinder } from "./pivot-selection.js";
 
 const findScanLimit = 100000;
 let findController = null;
@@ -110,10 +112,29 @@ function searchWholeTable(direction, from, wrapped = "") {
 		.finally(() => { if (findController === controller) findController = null; });
 }
 
+// findInPivot moves the pivot's active cell to the next or previous match.
+function findInPivot(pivot, direction, includeCurrent) {
+	const query = elements.findInput.value;
+	const { matches, capped } = findMatches({ ...pivot, query });
+	const from = { row: pivot.focus.row, column: pivot.focus.column - (includeCurrent ? 1 : 0) };
+	const index = stepMatch(matches, from, direction);
+	const typed = Boolean(query.trim());
+	elements.findStatus.textContent = !typed ? "Finds text in this pivot" : matches.length ? findStatus({ query, count: matches.length, index, capped }) : "No matches in this pivot";
+	elements.findBar.classList.toggle("no-match", typed && !matches.length);
+	for (const button of [elements.findPrevious, elements.findNext]) setUnavailable(button, matches.length ? "" : "Nothing in this pivot matches");
+	if (index >= 0) pivot.go(matches[index]);
+}
+
 // step moves the selection to the next or previous match. With `includeCurrent`
 // a match under the selection counts, so typing does not jump past it, and
 // nothing beyond the loaded rows is asked for.
 export function stepFind(direction, includeCurrent = false) {
+	const pivot = pivotFinder();
+	if (pivot) {
+		findController?.abort();
+		findInPivot(pivot, direction, includeCurrent);
+		return;
+	}
 	const { matches, capped } = currentMatches();
 	const focus = { row: state.selection.focusRow, column: state.selection.focusColumn - (includeCurrent ? 1 : 0) };
 	const text = elements.findInput.value.trim();
@@ -136,11 +157,12 @@ export function stepFind(direction, includeCurrent = false) {
 }
 
 export function showFindBar() {
-	if (!state.page?.rows?.length) return false;
+	const pivot = pivotFinder();
+	if (!pivot && !state.page?.rows?.length) return false;
 	elements.findBar.hidden = false;
 	elements.findInput.focus();
 	elements.findInput.select();
-	if (elements.findInput.value) stepFind(1, true);
+	if (elements.findInput.value || pivot) stepFind(1, true);
 	else showStatus(0, -1, false);
 	return true;
 }

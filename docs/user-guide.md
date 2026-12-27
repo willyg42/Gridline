@@ -163,7 +163,8 @@ the source table.
   sort and filters, and goes there, starting again from the top (or bottom)
   once. One press reads up to 100,000 rows; if none of them match it says so,
   and Enter keeps looking. It matches the columns on screen, ignoring case. To
-  show only the matching rows, use the search box (Ctrl+K) instead.
+  show only the matching rows, use the search box (Ctrl+K) instead. On a pivot
+  it goes through the pivot's own cells: a label, or an amount as it is shown.
 - **Restrict column…** (right-click a column heading) keeps a sensitive column,
   such as pay, from being shown or summed by accident. The column is hidden and
   left out of the pivot field and value lists, the filter column list, the
@@ -309,10 +310,12 @@ selection.
   column (its statistics, Total all rows and the selection's summary), colour
   rules that rank, Unique rows, pivots, **Count matches** (also when
   Ctrl+End counts for you), or a filter's list of values each ask on their
-  own. Sorting and searching do not ask: they show a page of rows at a time.
-  In the Filter panel, **Is one of** asks when you choose it; with Equals or
-  Contains you can type a value without a question, and Down arrow in the box
-  asks for the list. A pivot asks
+  own. Sorting and searching do not ask: a line beside them says about how many
+  rows they can read, unless a filter already narrows the table.
+  A column's filter menu opens without a question: sort, or type a value with
+  Equals or Contains. For **Is one of**, **List values…** (or Down arrow in the
+  box) asks and then lists the values to tick. Once you agree to counts, each
+  new search or filter on that table is counted by itself. A pivot asks
   when you first apply one to the table. Changing, sorting, collapsing or
   refreshing it after that does not ask again; Cancel leaves the pivot panel
   open and builds nothing. Agreeing to a selected column's statistics or

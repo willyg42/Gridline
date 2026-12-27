@@ -4,6 +4,7 @@
 // request, because it scans the table. The answer belongs to one column and
 // query definition; when either changes the panel offers to compute again
 // rather than showing numbers for something else.
+import { noteDistinct } from "./unique-fields.js";
 import { currentMatchingKey, matchingFiltered, noteKnownMatching } from "./row-count.js";
 import { api } from "./globals.js";
 import { setUnavailable } from "./availability.js";
@@ -102,6 +103,7 @@ async function loadColumnStats(column) {
 		});
 		if (current.signal.aborted) return;
 		shown = { ...shown, status: "ready", result };
+		if (!column.calculated) noteDistinct(state.source, column.key, { distinct: result.distinct, rows: result.rows });
 		if (matching) noteKnownMatching(matching, Number(result.rows), "from the column profile");
 		share?.settle(statisticsTotals(result));
 	} catch (error) {

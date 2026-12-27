@@ -28,6 +28,7 @@ import { blockHtml } from "./clipboard-html.js";
 import { setLiveText } from "./live-text.js";
 import { headingRows } from "./pivot-band.js";
 import { revealPivotColumn } from "./pivot-scroll.js";
+import { drawnPivotCell, groupsInPlan, registerPivotWindow, revealPivotRow, whenPivotRowsDraw, windowedPivot } from "./pivot-window.js";
 import { groupToToggle } from "./pivot-rows.js";
 import { setGroupCollapsed } from "./pivot-grid.js";
 
@@ -146,7 +147,9 @@ export function summaryParts(values, formatCount = (value) => number.format(valu
 	// different units: revenue and a share make no sum.
 	if (numbers.length && !mixedUnits(filled)) {
 		const sum = numbers.reduce((total, value) => total + value, 0);
-		parts.push(`Sum ${formatNumber(sum)}`, `Average ${formatNumber(sum / numbers.length)}`, `Min ${formatNumber(Math.min(...numbers))}`, `Max ${formatNumber(Math.max(...numbers))}`);
+		// Not Math.min(...numbers), which a large pivot has too many cells for.
+		const extreme = (pick) => numbers.reduce((so, value) => pick(so, value));
+		parts.push(`Sum ${formatNumber(sum)}`, `Average ${formatNumber(sum / numbers.length)}`, `Min ${formatNumber(extreme(Math.min))}`, `Max ${formatNumber(extreme(Math.max))}`);
 	}
 	return parts;
 }
@@ -209,12 +212,32 @@ export function pivotShown() {
 	return Boolean(state.pivotResult) && !elements.pivotBanner.hidden;
 }
 
+// currentGrid is every cell of the pivot, row by row: those in the page or,
+// for a large pivot, the light cells of all its rows (pivot-window.js).
 function currentGrid() {
-	return cellGrid([...elements.body.querySelectorAll("tr")]);
+	return windowedPivot()?.lines || cellGrid([...elements.body.querySelectorAll("tr")]);
 }
 
+// pivotLines is the same for what reads the pivot as text, such as a file.
+export const pivotLines = currentGrid;
+
+// elementAt is the cell in the page at a place, or null while its row is not drawn.
+const elementAt = (cells, { row, column }) => (windowedPivot() ? drawnPivotCell(row, column) : cells[row]?.[column] || null);
+
 function positionOf(target, cells) {
+	const drawn = windowedPivot();
+	if (drawn && !target?.closest) {
+		// A cell of a row that may not be drawn (a note's).
+		const row = target ? cells.findIndex((line) => line.includes(target)) : -1;
+		return row < 0 ? null : { row, column: cells[row].indexOf(target) };
+	}
 	const cell = target?.closest?.("td");
+	if (drawn) {
+		const row = cell && elements.body.contains(cell) ? cell.parentElement.pivotRow : undefined;
+		if (row === undefined) return null;
+		const column = [...cell.parentElement.children].indexOf(cell) - 1;
+		return column < 0 ? { row, column: 0, wholeRow: true } : { row, column };
+	}
 	if (!cell || !elements.body.contains(cell)) return null;
 	const row = cells.findIndex((line) => line.includes(cell));
 	if (row < 0) return cell.classList.contains("row-number") ? { row: cells.findIndex((line) => line[0]?.parentElement === cell.parentElement), column: 0, wholeRow: true } : null;
@@ -222,6 +245,8 @@ function positionOf(target, cells) {
 }
 
 function sizeOf(cells) {
+	const drawn = windowedPivot();
+	if (drawn) return { rows: drawn.count, columns: drawn.columns };
 	return { rows: cells.length, columns: Math.max(0, ...cells.map((line) => line.length)) };
 }
 
@@ -264,14 +289,21 @@ export function placeOf(cells, identity, rowFields) {
 // followed is a position after a rebuild: where its labels went, keeping the
 // old place for whatever part of them is gone.
 function followed(position, identity, cells, rowFields, size) {
-	const found = placeOf(cells, identity, rowFields);
+	// Where it was is looked at first: most redraws move nothing.
+	const here = cells[position.row]?.[position.column] ? cellIdentity(cells, position, rowFields) : null;
+	const found = here && here.row === identity.row && here.column === identity.column ? position : placeOf(cells, identity, rowFields);
 	const next = { row: found && found.row >= 0 ? found.row : position.row, column: found && found.column >= 0 ? found.column : position.column };
 	return clamp(next, size);
 }
 
 // showCell brings a cell into view: down by the browser's own scrolling, and
 // across by whole columns.
-function showCell(cell, column) {
+function showCell(cell, { row, column }) {
+	if (windowedPivot()) {
+		revealPivotRow(row);
+		revealPivotColumn(column);
+		return;
+	}
 	if (!cell?.scrollIntoView) return;
 	const { scrollLeft } = elements.grid;
 	cell.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -282,26 +314,82 @@ function showCell(cell, column) {
 // showActivePivotCell brings the active cell back into view, after the
 // pivot's fields moved and its columns are not where they were.
 export function showActivePivotCell() {
-	if (selection && pivotShown()) showCell(currentGrid()[selection.focus.row]?.[selection.focus.column], selection.focus.column);
+	if (selection && pivotShown()) showCell(currentGrid()[selection.focus.row]?.[selection.focus.column], selection.focus);
+}
+
+// markSelection shows the picked block and the active cell on the cells in the
+// page. It runs again when a scroll draws rows of a large pivot.
+function markSelection(cells = currentGrid()) {
+	for (const cell of elements.body.querySelectorAll("td.range-selected, td.active-cell")) {
+		cell.classList.remove(...markClasses);
+		cell.setAttribute?.("aria-selected", "false");
+	}
+	if (!selection || !pivotShown()) {
+		pointAtActiveCell(null);
+		return;
+	}
+	const block = blockOf(selection.anchor, selection.focus);
+	const drawn = windowedPivot()?.window;
+	const top = drawn ? Math.max(block.top, drawn.start) : block.top;
+	const bottom = drawn ? Math.min(block.bottom, drawn.end - 1) : block.bottom;
+	for (let row = top; row <= bottom; row += 1) {
+		for (let column = block.left; column <= block.right; column += 1) {
+			const cell = elementAt(cells, { row, column });
+			if (!cell) continue;
+			cell.classList.add("range-selected");
+			cell.setAttribute?.("aria-selected", "true");
+			if (row === block.top) cell.classList.add("range-top");
+			if (row === block.bottom) cell.classList.add("range-bottom");
+			if (column === block.left) cell.classList.add("range-left");
+			if (column === block.right) cell.classList.add("range-right");
+		}
+	}
+	const active = elementAt(cells, selection.focus);
+	active?.classList.add("active-cell");
+	pointAtActiveCell(active || null);
+}
+
+// selectedValueIndexes are the indexes of the pivot's values under the
+// selection, in rows drawn or not.
+let selectedValues = [];
+export const selectedValueIndexes = () => selectedValues;
+
+// activeCellInView says whether the active cell is on screen now.
+function activeCellInView() {
+	const cell = elements.body?.querySelector?.("td.active-cell");
+	if (!cell?.getBoundingClientRect || !elements.grid?.getBoundingClientRect) return false;
+	const box = cell.getBoundingClientRect();
+	const view = elements.grid.getBoundingClientRect();
+	return box.bottom > view.top && box.top < view.bottom;
+}
+
+// The result last drawn, and whether its active cell was then in view: when
+// an Update moves the cell (a higher limit puts the grand total further down)
+// the view follows it, as it was looking at it.
+let drawnResult = null;
+let wasInView = false;
+export function noteActiveCellInView() {
+	if (!elements.body?.querySelector?.("td.pivot-pending")) wasInView = activeCellInView();
 }
 
 // renderPivotSelection marks the picked block and describes it in the status
 // bar. It runs after every pivot render, so a selection survives a refresh
 // (kept inside the pivot if it shrank).
 export function renderPivotSelection() {
-	for (const cell of elements.body.querySelectorAll("td.range-selected, td.active-cell")) {
-		cell.classList.remove(...markClasses);
-		cell.setAttribute?.("aria-selected", "false");
-	}
 	renderProtection();
 	followSheet();
 	// Kept while the pivot is not shown (building, or a sheet's rows), so the
 	// pivot comes back with it.
-	if (!pivotShown()) return;
+	if (!pivotShown()) {
+		markSelection();
+		return;
+	}
 	const cells = currentGrid();
 	rememberDrawnPivot(cells);
 	const size = sizeOf(cells);
+	selectedValues = [];
 	if (!selection || !size.rows || !size.columns) {
+		markSelection(cells);
 		pointAtActiveCell(null);
 		elements.formula.value = "";
 		if (elements.reference) elements.reference.value = "";
@@ -324,23 +412,19 @@ export function renderPivotSelection() {
 		for (let column = block.left; column <= block.right; column += 1) {
 			const cell = cells[row]?.[column];
 			if (!cell) continue;
-			cell.classList.add("range-selected");
-			cell.setAttribute?.("aria-selected", "true");
-			if (row === block.top) cell.classList.add("range-top");
-			if (row === block.bottom) cell.classList.add("range-bottom");
-			if (column === block.left) cell.classList.add("range-left");
-			if (column === block.right) cell.classList.add("range-right");
 			values.push({ text: cellText(cell), number: cell.dataset.value === undefined ? Number.NaN : Number(cell.dataset.value), format: cell.dataset.format, measure: cell.dataset.measure });
 		}
 	}
 	const active = cells[selection.focus.row]?.[selection.focus.column];
-	active?.classList.add("active-cell");
-	pointAtActiveCell(active || null);
+	selectedValues = [...new Set(values.flatMap(({ measure }) => (measure === undefined ? [] : [Number(measure)])))];
+	markSelection(cells);
 	elements.formula.value = formulaBarText(active);
 	if (elements.reference) elements.reference.value = blockReference(selection.anchor, selection.focus, headingRowCount());
 	// Opening another pivot sheet also shows its active cell.
-	if (!carried || selectionSheet !== shownSheet) showCell(active, selection.focus.column);
+	const rebuilt = carried && drawnResult !== state.pivotResult && wasInView && !activeCellInView();
+	if (!carried || selectionSheet !== shownSheet || rebuilt) showCell(active, selection.focus);
 	shownSheet = selectionSheet;
+	drawnResult = state.pivotResult;
 	// One cell's figures only repeat its value: shown, not said.
 	setLiveText(elements.selectionSummary, summaryParts(values, undefined, shownLike(values, active?.dataset?.format)).join("  ·  "), { quiet: values.length === 1 });
 	renderPivotFormatting();
@@ -432,10 +516,15 @@ export function formulaBarText(cell) {
 }
 
 // rememberDrawnPivot keeps the pivot's values as drawn, for formulas on other
-// sheets that refer to it (=Pivot!B2).
+// sheets that refer to it (=Pivot!B2). They are laid out when a formula first
+// asks, and a large pivot's once per drawing, not on every click.
+let rememberedCells = null;
 function rememberDrawnPivot(cells) {
 	const sheet = activeWorksheet();
 	if (!sheet?.id) return;
+	if (windowedPivot() && rememberedCells === cells) return;
+	rememberedCells = cells;
+	const { pivot, availableColumns } = state;
 	const valueOf = (cell) => {
 		const raw = cell.dataset?.value;
 		const number = raw === undefined || raw === "" ? Number.NaN : Number(raw);
@@ -443,17 +532,18 @@ function rememberDrawnPivot(cells) {
 		return { text: cellText(cell) || cell.textContent.trim(), ...(Number.isFinite(number) ? { value: number } : {}) };
 	};
 	const headings = headingRows().map((row) => [...row.children].filter((cell) => !cell.classList.contains("row-number")).map(valueOf));
-	rememberPivotValues(sheet.id, pivotGridFromCells(headings, cells.map((line) => line.map(valueOf))));
-	// Formats laid out as the grid above, so =Pivot!B2 shows as the pivot does.
-	const formats = [...headings.map((line) => line.map(() => null)), ...cells.map((line) => line.map((cell) => (cell.dataset?.format ? shownCellFormat(cell.dataset.format) : null)))];
-	rememberPivotData(sheet.id, drawnPivotData(cells, formats));
+	rememberPivotValues(sheet.id, () => pivotGridFromCells(headings, cells.map((line) => line.map(valueOf))));
+	rememberPivotData(sheet.id, () => {
+		// Formats laid out as the grid above, so =Pivot!B2 shows as the pivot does.
+		const formats = [...headings.map((line) => line.map(() => null)), ...cells.map((line) => line.map((cell) => (cell.dataset?.format ? shownCellFormat(cell.dataset.format) : null)))];
+		return drawnPivotData(cells, formats, pivot, availableColumns);
+	});
 }
 
 // drawnPivotData is what GETPIVOTDATA reads: each value cell shown, by its
 // value's names and the field items it is for.
-function drawnPivotData(cells, formats = []) {
-	const columns = state.availableColumns;
-	const measures = (state.pivot?.measures || []).map((measure) => [shownMeasureLabel(measure, state.pivot.measures, columns), measureLabel(measure, columns)]);
+function drawnPivotData(cells, formats = [], pivot = state.pivot, columns = state.availableColumns) {
+	const measures = (pivot?.measures || []).map((measure) => [shownMeasureLabel(measure, pivot.measures, columns), measureLabel(measure, columns)]);
 	const fieldNames = (dimension) => [dimensionLabel(columns, dimension), columns.find((column) => column.key === splitDimension(dimension).column)?.label, dimension];
 	const valueCells = cells.flat().filter((cell) => Array.isArray(cell.pivotPath) && cell.dataset?.measure !== undefined);
 	return pivotDataFrom(measures, valueCells.map((cell) => {
@@ -494,11 +584,21 @@ function select(anchor, focus = anchor) {
 	renderPivotSelection();
 }
 
+// pivotToggles are the groups of rows that can be closed or opened, each with
+// the row its button is on: every one, though a large pivot draws few of them.
+function pivotToggles() {
+	const pivot = windowedPivot();
+	if (pivot) return groupsInPlan(pivot.plan, state.pivotCollapsed);
+	return currentGrid().flatMap((line, row) => line.flatMap((cell) => {
+		const button = cell.querySelector?.("button[data-group]");
+		return button ? [{ group: button.pivotGroup, shut: button.getAttribute("aria-expanded") === "false", row }] : [];
+	}));
+}
+
 // pivotGroupAt is the group of rows that closing (shut) or opening from a
 // pivot cell acts on, or null.
 export function pivotGroupAt(cell, shut) {
-	const groups = [...elements.body.querySelectorAll("button[data-group]")].map((button) => ({ group: button.pivotGroup, shut: button.getAttribute("aria-expanded") === "false" }));
-	return groupToToggle(groups, cell?.parentElement?.pivotPath || [], shut, cell?.querySelector?.("button[data-group]")?.dataset.group);
+	return groupToToggle(pivotToggles(), cell?.parentElement?.pivotPath || [], shut, cell?.querySelector?.("button[data-group]")?.dataset.group);
 }
 
 // togglePivotGroup closes or opens the active cell's group from the keyboard,
@@ -506,14 +606,12 @@ export function pivotGroupAt(cell, shut) {
 // the group's own row once its rows are gone.
 export function togglePivotGroup(shut, group = pivotGroupAt(pickPivotCell(null), shut)) {
 	if (!group) {
-		const grouped = elements.body.querySelector("button[data-group]");
-		showToast(grouped ? `No group here to ${shut ? "collapse" : "expand"}` : "This pivot has no groups to collapse: it needs a second row field");
+		showToast(pivotToggles().length ? `No group here to ${shut ? "collapse" : "expand"}` : "This pivot has no groups to collapse: it needs a second row field");
 		return;
 	}
 	const column = selection?.focus.column ?? 0;
 	setGroupCollapsed(group, shut);
-	const cells = currentGrid();
-	const row = cells.findIndex((line) => line.some((cell) => cell.querySelector?.("button[data-group]")?.dataset.group === group.key));
+	const row = pivotToggles().find((toggle) => toggle.group.key === group.key)?.row ?? -1;
 	if (row >= 0 && shut) select({ row, column });
 	elements.grid.focus({ preventScroll: true });
 }
@@ -524,13 +622,26 @@ export function togglePivotGroup(shut, group = pivotGroupAt(pickPivotCell(null),
 export function pickPivotCell(target) {
 	if (!pivotShown()) return null;
 	const cells = currentGrid();
-	if (!target) return selection ? cells[selection.focus.row]?.[selection.focus.column] || null : null;
+	if (!target) {
+		if (selection && windowedPivot()) revealPivotRow(selection.focus.row);
+		return selection ? elementAt(cells, selection.focus) : null;
+	}
 	const position = positionOf(target, cells);
 	if (!position || position.row < 0 || position.wholeRow) return null;
 	const block = selection ? blockOf(selection.anchor, selection.focus) : null;
 	const inside = block && position.row >= block.top && position.row <= block.bottom && position.column >= block.left && position.column <= block.right;
 	if (!inside) select(position);
-	return cells[position.row][position.column];
+	return elementAt(cells, position);
+}
+
+// pivotFinder is what the find bar needs of the pivot on screen: its size, the
+// text each cell shows, the active cell's place, and a way to go to another.
+// null when no pivot is shown.
+export function pivotFinder() {
+	if (!pivotShown()) return null;
+	const cells = currentGrid();
+	const { rows, columns } = sizeOf(cells);
+	return { rowCount: rows, columnCount: columns, textAt: (row, column) => cellText(cells[row]?.[column]), focus: selection?.focus || { row: 0, column: -1 }, go: (place) => select(place) };
 }
 
 // clearPivotSelection forgets the selection when the pivot is replaced or
@@ -614,7 +725,8 @@ function onKeyDown(event) {
 		// Enter shows the rows behind a value, as a double-click does, and
 		// behind a row label, as its ↗ button does (no Tab stop of its own).
 		event.preventDefault();
-		const cell = cells[selection.focus.row]?.[selection.focus.column];
+		if (windowedPivot()) revealPivotRow(selection.focus.row);
+		const cell = elementAt(cells, selection.focus);
 		const drill = cell?.querySelector?.(".pivot-drill");
 		if (drill) drill.click();
 		else cell?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
@@ -736,6 +848,8 @@ export function writePivotShown(clipboardData) {
 }
 
 export function registerPivotSelection() {
+	registerPivotWindow();
+	whenPivotRowsDraw(() => markSelection());
 	elements.grid.addEventListener("focus", () => selectFirstCellIfFocused());
 	elements.body.addEventListener("mousedown", onMouseDown);
 	elements.body.addEventListener("mouseover", onMouseOver);

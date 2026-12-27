@@ -1,6 +1,6 @@
 // Smoke test: sorting, filters and filter groups, and value suggestions.
 // Run on its own with: node scripts/smoke/sort-filter.mjs
-import { assert, fresh, helpers, runFeature, step } from "./harness.mjs";
+import { agreeToPivots, assert, fresh, helpers, runFeature, step } from "./harness.mjs";
 
 export const name = "sort-filter";
 
@@ -199,6 +199,36 @@ export async function run(page, baseUrl) {
 		await page.until("$('filterChips').textContent.trim() === '' && dataRows().length > 5", "the filter to clear");
 	});
 
+	await step("a text column's menu sorts and filters with no question; only its list of values asks", async () => {
+		await page.eval("(async () => { const { state } = await import('/app/state.js'); state.scanApproved?.clear(); sessionStorage.removeItem('gridline:scan-approved'); (await import('/app/value-list-cache.js')).valueListCache.clear(); return true; })()");
+		const open = "document.querySelector('#gridHead th[data-column-key=region] .column-filter-button').click(); true";
+		try {
+			await page.eval(open);
+			await page.until("!$('filterPanel').hidden && !$('filterListValuesButton').hidden", "the menu, with List values");
+			assert(await page.eval("!$('scanDialog').open && /^Sorting can read about 1\\.2 billion rows/.test($('filterSortNote').textContent)"), "nothing is asked, and the sort says what it reads");
+			await page.eval("$('sortDescendingButton').click(); true");
+			await page.until("cellText(0, 2) === 'West' && !$('scanDialog').open", "sorted without a question", 20000);
+			await page.eval(open);
+			await page.until("!$('filterPanel').hidden && !$('filterListValuesButton').hidden", "the menu again");
+			await page.eval("$('filterListValuesButton').click(); true");
+			await page.until("$('scanDialog').open", "the question for the list");
+			await page.eval("$('scanDialog').querySelector('button[value=cancel]').click(); true");
+			await page.until("!$('scanDialog').open", "the question closed");
+			await page.eval("$('filterValue').value = 'We'; fire($('filterValue'), 'input'); true");
+			await page.eval("wait(400)");
+			assert(await page.eval("!$('scanDialog').open && !$('filterPanel').hidden && !$('filterListValuesButton').hidden"), "Cancel leaves the menu open, and typing does not ask again");
+			await page.eval("$('filterValue').value = ''; $('filterListValuesButton').click(); true");
+			await page.until("$('scanDialog').open", "asked again when the list is wanted");
+			await page.eval("$('scanDialogConfirm').click(); true");
+			await page.until("document.querySelectorAll('#filterPickList input').length === 6 && $('filterListValuesButton').hidden", "the values listed", 20000);
+		} finally {
+			await agreeToPivots(page);
+			await page.eval("$('scanDialog').open && $('scanDialog').close(); $('filterPanel').hidden || $('closeFilterButton').click(); true");
+			await page.eval("(async () => { const { state } = await import('/app/state.js'); const { actions } = await import('/app/actions.js'); state.sort = ''; state.direction = 'asc'; await actions.resetPaging('Clearing the sort…'); return true; })()");
+			await page.until("cellText(0, 0) === 'ORD-0000000001'", "the default order back", 20000);
+		}
+	});
+
 	await step("suggests values from the full dataset as you type", async () => {
 		await page.eval(`(async () => {
 			if ($('filterPanel').hidden) { $('filterButton').click(); await wait(100); }
@@ -242,6 +272,14 @@ export async function run(page, baseUrl) {
 		await page.until("!document.querySelector('#runHistoryList .run-history-sheet')", "this worksheet's runs again, without the names");
 		await page.eval("$('runHistoryClose').click(); true");
 		await page.until("!$('runHistoryDialog').open", "the panel to close");
+		// The Pivot panel gives way to the history and comes back when it closes.
+		await page.eval("(async () => { (await import('/app/pivot-panel.js')).openPivotSettings(); return true; })()");
+		await page.until("!$('pivotPanel').hidden", "the Pivot panel");
+		await page.eval("$('runHistoryButton').click(); true");
+		await page.until("$('runHistoryDialog').open && $('pivotPanel').hidden", "the history in its place");
+		await page.eval("$('runHistoryClose').click(); true");
+		await page.until("!$('runHistoryDialog').open && !$('pivotPanel').hidden", "the Pivot panel back");
+		await page.eval("$('closePivotButton').click(); true");
 	});
 
 	await step("find goes past the loaded rows to a match anywhere in the table, both ways", async () => {

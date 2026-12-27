@@ -20,7 +20,7 @@ import { renderScrollRail } from "./scroll-rail-view.js";
 import { columnTotals } from "./page-loading.js";
 import { noteRunRows } from "./run-history.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
-import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
+import { agreedLargeScan, askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { countingRead } from "./scan-rules.js";
 
 
@@ -241,7 +241,8 @@ export function whenAgreedToCount(count) {
 
 // lookUpCountedMatches shows a count this server already holds for the current
 // search and filters, as after a reload: it asks the server's cache only, never
-// Snowflake, once for each definition, and says nothing when there is none.
+// Snowflake, once for each definition. When there is none, the rows are counted
+// if counts of this very large table were already agreed to.
 let lookedUp = "";
 function lookUpCountedMatches() {
 	if (!state.source || !matchingFiltered() || state.unique) return;
@@ -254,7 +255,12 @@ function lookUpCountedMatches() {
 		body: JSON.stringify({ ...matchingDefinition(), cachedOnly: true }),
 		fallbackMessage: "Matching count failed",
 	}).then((result) => {
-		if (result?.found !== true || key !== matchingKey() || currentMatching().status !== "idle") return;
+		if (key !== matchingKey() || currentMatching().status !== "idle") return;
+		if (result?.found !== true) {
+			// Counts agreed to for this table run for the next filter too.
+			if (agreedLargeScan(countingRead)) loadMatchingCount();
+			return;
+		}
 		state.matchingCount = { key, status: "ready", rows: result.rows, cached: true, elapsedMs: result.elapsedMs };
 		keepCount(state.matchingCount);
 		renderMatchingCount();
@@ -263,7 +269,8 @@ function lookUpCountedMatches() {
 }
 
 // loadMatchingCount asks Snowflake how many rows the current search and
-// filters select. It runs only on request, because it scans the table.
+// filters select. It runs on request, because it scans the table, or by itself
+// once counts of the table were agreed to.
 export async function loadMatchingCount({ fresh = false } = {}) {
 	if (!state.source || !matchingFiltered()) return;
 	state.matchingController?.abort();

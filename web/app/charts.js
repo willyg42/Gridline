@@ -5,7 +5,7 @@
 import { announce } from "./announce.js";
 import { cardImage, chartImageFileName, pngBlob } from "./chart-image.js";
 import { openPivotFieldMenu } from "./pivot-field-menu.js";
-import { buildPivotMatrix, buildChartData, maximumAlsoMeasures, measureKeysFor, normalizeChartObject, resolveMeasures, sortRowNodes } from "./globals.js";
+import { buildChartData, maximumAlsoMeasures, measureKeysFor, normalizeChartObject, resolveMeasures, sortRowNodes } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { openDocked } from "./docked-panels.js";
@@ -26,6 +26,7 @@ import {
 import { paletteLabels, seriesColor, seriesColorLabels } from "./chart-palettes.js";
 import { parseFilterNumber } from "./filter-model.js";
 import { otherShown, withOther } from "./pivot-other.js";
+import { pivotMatrix } from "./pivot-matrix.js";
 
 // The chart being set up in the settings panel, drawn as it will look. Nothing
 // is saved until Save; closing the panel drops it.
@@ -225,7 +226,7 @@ function downloadBlob(blob, fileName) {
 // pivot ranked by a shown value, such as attainment, is reordered here).
 // Other, when the pivot shows it, is the chart's last slice or bar.
 function chartMatrix() {
-	const built = state.pivotResult && pivotActive() ? buildPivotMatrix(state.pivotResult, state.pivot) : null;
+	const built = state.pivotResult && pivotActive() ? pivotMatrix(state.pivotResult, state.pivot) : null;
 	return built && withOther({ ...built, rows: periodsInDateOrder(shownValueOrder(sortRowNodes(built.rows, state.pivot.labelSort), built, state.pivot.labelSort)) }, state.pivot, built.cutShort || Boolean(state.pivotResult?.rowTotals?.truncated), state.pivotResult?.otherGroups);
 }
 

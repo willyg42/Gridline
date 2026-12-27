@@ -644,10 +644,10 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .metrics.compact .metric { overflow: clip; }
 .metrics.compact .metric small { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* An item wider than the whole strip shortens: the long compute detail (size
-   and credits) first, so the short notes beside the counts and times stay
-   whole; the query ID next. */
+   and credits) first, then the latest date, so the short notes beside the
+   counts and times, and Query details, stay whole. */
 .metrics.compact #warehouseMetric { flex-shrink: 100; }
-.metrics.compact .metric:has(#queryId) { flex-shrink: 20; }
+.metrics.compact #freshnessMetric { flex-shrink: 20; }
 /* A desktop-wide window keeps the strip and Details on one line: the items
    above shorten (with an ellipsis) instead of pushing Details to a second line. */
 @media (min-width: 1100px) {
@@ -726,6 +726,13 @@ kbd { padding: var(--space-half) var(--space-1); border: 1px solid var(--grey-88
 .filter-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: var(--space-3); }
 .filter-panel-heading strong, .filter-panel-heading span { display: block; }
 .filter-sort { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--line); }
+.filter-sort { flex-wrap: wrap; }
+.read-note { color: var(--muted); font-size: 11px; line-height: 1.4; }
+.read-note[hidden], .search:not(:focus-within) .read-note { display: none; }
+.filter-sort .read-note { flex: 1 0 100%; }
+/* Under the search box, over the top of the grid, only while it is in use. */
+.search { position: relative; }
+.search .read-note { position: absolute; top: calc(100% + 6px); left: 0; z-index: 9; width: max-content; max-width: 400px; padding: var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); box-shadow: 0 6px 18px var(--shadow); pointer-events: none; }
 .filter-sort span { color: var(--muted); margin-right: auto; }
 .filter-sort button[aria-pressed="true"] { background: var(--blue-soft); color: var(--blue-text); }
 .filter-panel-heading strong { font-size: 13px; }
@@ -739,6 +746,11 @@ kbd { padding: var(--space-half) var(--space-1); border: 1px solid var(--grey-88
 .filter-values label:has(input[type="search"]) { grid-column: 1 / -1; }
 .filter-pick { border: 1px solid var(--line-strong); border-radius: 7px; font-size: 12px; }
 .filter-pick[hidden] { display: none; }
+.filter-pick.unlisted { border: 0; }
+.filter-pick.unlisted .filter-pick-list:empty { display: none; }
+.filter-pick.unlisted .filter-pick-all { display: none; }
+.filter-list-values { display: block; width: 100%; }
+.filter-list-values[hidden] { display: none; }
 .filter-pick label { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); }
 .filter-panel .filter-pick input { width: auto; height: auto; flex: 0 0 auto; margin: 0; box-shadow: none; }
 .filter-pick-all { border-bottom: 1px solid var(--line); font-weight: 700; }
@@ -838,6 +850,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-panel-actions span { flex: 1; }
 /* Beside Update where it fits; above it once Discard changes is there too. */
 .pivot-panel-actions #pivotHint { flex: 1 1 150px; order: -1; }
+.pivot-panel-actions #pivotHint.warning { flex-basis: 100%; padding-left: var(--space-2); border-inline-start: 3px solid var(--warning); color: var(--text); font-size: 12px; }
 .pivot-panel-actions:has(#discardPivotButton:not([hidden])) #pivotHint { flex-basis: 100%; }
 .pivot-panel-actions #applyPivotButton { margin-left: auto; }
 /* The banner grows with its text rather than cutting its first and last lines. */
@@ -1550,7 +1563,7 @@ td.format-color-yellow { color: var(--format-yellow); }
 .delete-sheet-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-5); }
 .button.danger { border-color: var(--danger-fill); background: var(--danger-fill); color: var(--on-accent); }
 .button.danger:hover { background: var(--red-39); }
-.selection-summary { flex: 1; min-width: 180px; overflow: hidden; color: var(--blue-41); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 600; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.selection-summary { flex: 1; min-width: 180px; overflow: hidden; color: var(--blue-41); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 600; text-align: center; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .pagination { display: flex; flex: 0 0 auto; white-space: nowrap; align-items: center; gap: var(--space-1); padding-right: var(--space-2); color: var(--muted); font-size: 11px; }
 .zoom-control { display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-half); margin-left: auto; color: var(--muted); font-size: 11px; }
 .zoom-control button { width: 24px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--blue-41); font-size: 14px; line-height: 1; }
@@ -1896,15 +1909,19 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visib
 .refresh-state-button:hover { background: var(--blue-soft); }
 .refresh-state-button:hover #connectedTableRefreshState { text-decoration: underline; }
 .run-history-dialog { width: min(420px, calc(100vw - 32px)); }
-.run-history-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; max-height: calc(var(--dock-height, 70vh) - 190px); overflow: auto; }
-.run-history-entry { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: 8px; }
-.run-history-entry strong { font-weight: 600; overflow-wrap: anywhere; }
+.run-history-list { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; max-height: calc(var(--dock-height, 70vh) - 176px); overflow: auto; }
+.run-history-entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-2); padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: 8px; }
+/* Two lines at most, so several entries show at once; the whole name is in the tooltip. */
+.run-history-entry strong { flex: 1 0 100%; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.run-history-sheet { flex: 1 0 100%; }
+.run-history-about { margin-bottom: var(--space-2); font-size: 12px; }
+.run-history-about summary { color: var(--blue-text); cursor: pointer; }
 .run-history-scope { display: flex; gap: var(--space-4); margin-bottom: var(--space-2); font-size: 12px; }
 .run-history-scope label { display: inline-flex; align-items: center; gap: var(--space-1); }
 .run-history-sheet { color: var(--text-muted); font-size: 11px; font-weight: 600; text-transform: none; }
-.run-history-facts { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.run-history-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.run-history-tools .button { min-height: 26px; padding: var(--space-half) var(--space-2); font-size: 12px; }
+.run-history-facts { flex: 1 1 110px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.run-history-tools { display: flex; flex-wrap: wrap; max-width: 70%; justify-content: flex-end; align-items: center; gap: var(--space-1); margin-left: auto; }
+.run-history-tools .button { min-height: 24px; padding: 0 var(--space-2); font-size: 11px; }
 .run-history-tools a { font-size: 12px; }
 .run-history-current { color: var(--blue-text); background: var(--blue-soft); border-radius: 999px; padding: var(--space-half) var(--space-2); font-size: 12px; }
 .run-history-empty { color: var(--muted); }

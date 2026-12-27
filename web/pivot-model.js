@@ -79,17 +79,19 @@
 		// With no row fields (columns only) there is one row holding the totals.
 		if (!fields.length) return [{ key: tupleKey([]), level: 0, label: "Total", path: [], children: [], leaf: true }];
 		const roots = [];
+		const known = new Map();
 		for (const tuple of rowTuples) {
 			let siblings = roots;
 			const path = [];
 			for (let level = 0; level < fields.length; level += 1) {
 				path.push({ dimension: fields[level], value: tuple[level] });
 				const key = tupleKey(path.map(({ value }) => value));
-				let node = siblings.find((candidate) => candidate.key === key);
+				let node = known.get(key);
 				if (!node) {
 					// sortLabel keeps the value itself, so Oct 2025 still sorts before Apr 2026.
 					node = { key, level, label: valueText(tuple[level], fields[level]), sortLabel: tuple[level] === null || tuple[level] === "" ? "Blank" : String(tuple[level]), path: path.map((part) => ({ ...part })), children: [], leaf: level === fields.length - 1 };
 					siblings.push(node);
+					known.set(key, node);
 				}
 				siblings = node.children;
 			}

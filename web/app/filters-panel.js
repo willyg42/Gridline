@@ -24,6 +24,8 @@ import { activeConnectedTable } from "./workbook-access.js";
 import { currentMatchingKey, noteKnownMatching } from "./row-count.js";
 import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { valuesRead } from "./scan-rules.js";
+import { noteListedValues } from "./unique-fields.js";
+import { registerReadNotes, renderSortNote } from "./read-notes.js";
 
 // A unique-rows view can also be filtered by its count of rows, which only its pages list.
 const countColumn = () => (state.unique ? state.page?.columns.filter((column) => column.key === uniqueRowsColumn) || [] : []);
@@ -112,7 +114,6 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 	// Opening a column that already has ticked values shows those ticks.
 	if (filterIndex < 0 && columnKey) filterIndex = state.filters.findIndex((filter) => filter.column === columnKey && filter.operator === "in_list");
 	state.editingFilterIndex = filterIndex;
-	declinedValues = false;
 	const editing = filterIndex >= 0 ? normalizedFilter(state.filters[filterIndex]) : null;
 	if (editing) {
 		elements.filterColumn.value = editing.column;
@@ -188,6 +189,7 @@ export function renderFilterSort() {
 		button.setAttribute("aria-pressed", String(led === direction));
 		setUnavailable(button, column && column.sortable === false ? `${column.label} cannot be sorted` : "");
 	}
+	renderSortNote();
 }
 
 // A sort closes the panel, as a header menu does, so the next click lands on
@@ -377,38 +379,44 @@ function deferValueList() {
 	state.distinctValueController = null;
 	elements.filterValueSuggestions.replaceChildren();
 	if (picking()) renderValueList([], chosenColumn()?.type, "");
+	offerValueList(false);
 	const listed = filterNeedsValue(elements.filterOperator.value) && suggestsValues(elements.filterOperator.value);
 	elements.filterValueStatus.textContent = !listed ? "" : !picking() && valuesQuestion() ? askForValues : "Click or type in the box to see values";
 }
 
 // Listing a column's values reads every row the other filters leave, however
-// short the list, so on a very large table it asks first. Is one of asks when
-// it is chosen, as it has nothing else to offer; a typed condition's
-// suggestions wait for the Down arrow, so typing a value is not interrupted.
+// short the list, so on a very large table it asks first, and only when the
+// list itself is wanted: List values, or the Down arrow. Until then the panel
+// sorts and takes typed conditions with nothing in the way.
 const otherFilters = () => state.filters.filter((_, index) => index !== state.editingFilterIndex);
 const valuesQuestion = () => largeScanQuestion(valuesRead, { filters: otherFilters() });
 const askForValues = "Type a value, or press ↓ in the box to list them";
-const valuesDeclined = "Values not listed. Click the box to be asked again";
-// Whether the question was just declined, so typing does not ask it again.
-let declinedValues = false;
+const askToTick = "To type a value instead, choose another condition";
+
+// offerValueList shows the button that lists the values while they are not
+// read yet, in place of an empty list.
+function offerValueList(due) {
+	if (elements.filterListValues) elements.filterListValues.hidden = !due;
+	elements.filterPick.classList?.toggle("unlisted", due);
+}
 
 // agreedToValues says whether the list may be read, asking where it should.
 async function agreedToValues(requested) {
 	const question = valuesQuestion();
 	if (!question) return true;
-	if (requested) declinedValues = false;
-	if (!picking() && requested !== "list") {
-		elements.filterValueSuggestions.replaceChildren();
-		elements.filterValueStatus.textContent = askForValues;
+	const waitForList = () => {
+		if (picking()) renderValueList([], chosenColumn()?.type, "");
+		else elements.filterValueSuggestions.replaceChildren();
+		offerValueList(picking());
+		elements.filterValueStatus.textContent = picking() ? askToTick : askForValues;
+	};
+	if (requested !== "list") {
+		waitForList();
 		return false;
 	}
-	const agreed = !declinedValues && await askLargeScan(question);
-	declinedValues = !agreed;
+	const agreed = await askLargeScan(question);
 	if (elements.filterPanel.hidden) return false;
-	if (!agreed) {
-		if (picking()) renderValueList([], chosenColumn()?.type, "");
-		elements.filterValueStatus.textContent = picking() ? valuesDeclined : askForValues;
-	}
+	if (!agreed) waitForList();
 	elements.filterValue.focus();
 	return agreed;
 }
@@ -445,8 +453,8 @@ function scheduleDistinctFilterValues() {
 // dataset, narrowed by the text typed so far and by the other active filters.
 // For a typed condition (Equals, Contains) the list is only a suggestion, so
 // it is read once the person asks for it (`requested`: a click in the value
-// box, or "list" for the Down arrow) or types; Is one of reads it at once,
-// being the list to tick.
+// box, or "list" for List values or the Down arrow) or types; Is one of reads
+// it at once, being the list to tick, unless the table is very large.
 async function loadDistinctFilterValues(requested = false) {
 	if (elements.filterPanel.hidden || !elements.filterColumn.value || !filterNeedsValue(elements.filterOperator.value)) return;
 	// A comparison's bound is typed: no list of values is read for it.
@@ -513,9 +521,11 @@ async function loadDistinctFilterValues(requested = false) {
 				fallbackMessage: "Could not load values",
 			});
 			if (!controller.signal.aborted) valueListCache.remember(key, search, request.limit, result);
+			if (!filters.length && !state.search) noteListedValues(request.source, columnKey, result, { search, rows: state.exactCount ?? state.page?.approximateRows });
 		}
 		// Something was typed meanwhile: that is shown, just below.
 		if (controller.signal.aborted || wanted.again) return;
+		offerValueList(false);
 		if (picking()) {
 			rememberListedCounts(countContext(columnKey, filters), result.values || []);
 			renderValueList(result.values || [], chosenColumn()?.type, search);
@@ -551,6 +561,7 @@ export function registerFilterEvents() {
 	});
 	elements.closeFilter.addEventListener("click", closeFilterPanel);
 	registerValueListEvents();
+	registerReadNotes();
 	// Refresh reads the table again, so its values are read again too.
 	elements.refresh?.addEventListener("click", () => valueListCache.clear());
 	for (const [button, direction] of [[elements.sortAscending, "asc"], [elements.sortDescending, "desc"]]) {
@@ -560,11 +571,9 @@ export function registerFilterEvents() {
 		renderFilterSort();
 		resetPickedValues();
 		elements.filterValue.value = "";
-		declinedValues = false;
 		updateFilterOperators();
 	});
 	elements.filterOperator.addEventListener("change", () => {
-		declinedValues = false;
 		updateFilterOperators();
 	});
 	elements.filterValue.addEventListener("input", () => {
@@ -577,6 +586,7 @@ export function registerFilterEvents() {
 	elements.filterValue.addEventListener("keydown", (event) => {
 		if (event.key === "ArrowDown") loadDistinctFilterValues("list");
 	});
+	elements.filterListValues?.addEventListener("click", () => loadDistinctFilterValues("list"));
 	elements.filterGroup.addEventListener("change", () => {
 		if (elements.filterGroup.value === "__new__") renderFilterGroupOptions(nextFilterGroup(state.filters));
 		else elements.filterGroupLogic.value = groupLogic(state.filters, elements.filterGroup.value);
@@ -622,7 +632,7 @@ export function registerFilterEvents() {
 			filter.value = "";
 			filter.values = pickedValues();
 			if (!filter.values.length || filter.values.length > maximumListValues) {
-				elements.filterValueStatus.textContent = "Tick at least one value.";
+				elements.filterValueStatus.textContent = elements.filterListValues?.hidden === false ? "Choose List values to tick some, or another condition to type one." : "Tick at least one value.";
 				return;
 			}
 		}
