@@ -73,9 +73,17 @@ export function viewNameProblem(views, name, except = "") {
 }
 
 // currentView is the view whose definition is on screen: the one last chosen
-// when it still matches, otherwise the first that does, or null.
-export function currentView(views, definition, chosenId = "") {
-	const matching = (views || []).filter((view) => sameDefinition(view.definition, definition));
+// when it still matches, otherwise the first that does, or null. A column
+// `restricted` since a view was saved is hidden whatever the view says, and
+// left out of the columns searched, so neither makes it another view.
+export function currentView(views, definition, chosenId = "", restricted = []) {
+	const asShown = (source) => {
+		const { hidden, search, searchColumns, ...rest } = viewDefinition(source);
+		const kept = searchColumns.filter((key) => !restricted.includes(key));
+		return { ...rest, search, searchColumns: search ? kept : [], hidden: hidden && [...hidden, ...restricted] };
+	};
+	const now = asShown(definition);
+	const matching = (views || []).filter((view) => sameDefinition(asShown(view.definition), now));
 	return matching.find((view) => view.id === chosenId) || matching[0] || null;
 }
 

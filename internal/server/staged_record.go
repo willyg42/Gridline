@@ -20,7 +20,7 @@ func stagedRecordLines(job model.StagedExport, person, version string) [][2]stri
 	if format.Name == "" {
 		format = exportFormat{Name: job.Format}
 	}
-	ticket := model.ExportTicket{Connection: job.Connection, AsOf: job.AsOf, Spec: job.Spec, RowLimit: job.RowLimit}
+	ticket := model.ExportTicket{Connection: job.Connection, AsOf: job.AsOf, Spec: job.Spec, RowLimit: job.RowLimit, RestrictedColumns: job.RestrictedColumns}
 	lines := exportRecordLines(ticket, person, version, format, job.CreatedAt)
 	// The note was made once the job finished; the start time is when the export was asked for.
 	lines = append(lines, [2]string{"Prepared in", "Snowflake (a large export), not streamed through Gridline"})

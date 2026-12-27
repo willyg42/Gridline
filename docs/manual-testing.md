@@ -1823,6 +1823,13 @@ the owner and should be run on every release.
 2. Restrict Transactions: the toast says the schedule still sends it, with **Take it out**.
 3. Take it out: the toast says it was taken out (with the columns built from it), and Run now writes a file without it.
 
+## A pivot, a filter and a pack with a restricted column
+
+1. On the demo, pivot Region with Sum of Net sales and Sum of Transactions, schedule it as Excel, then restrict Transactions on the rows sheet with **Take it out** unticked. The pivot sheet says Transactions is restricted since it was built; Update builds it without Transactions and says so.
+2. The schedule's card says *Uses restricted columns: Transactions (shown as Sum of Transactions)*. Run now: the email and Provenance say the same, and neither says it was left out.
+3. Filter SALES_TARGETS by Target transactions, restrict it and schedule the view: the form warns, and the email and Provenance say *Target transactions filter (value not kept)*.
+4. On another view of that table choose **Add this view**: the email and Provenance name that sheet's columns left out.
+
 ## Latest periods, empty cells and old data
 
 1. On the demo, pivot Region by Business date (month) with Sum of Net sales, then ⋯ on the value › **Add % change from the previous month**. Add the filter Business date Last month: the info bar offers *Use Aug and Sep 2026, the latest two whole months* first. With Last 2 months it says why the change is blank and makes the same offer.
@@ -1831,11 +1838,11 @@ the owner and should be run on every release.
 
 ## Restrictions, changes and history a steward can check
 
-1. On SALES_TARGETS restrict Target transactions, then add a calculated column `=[Target transactions]*1`: the line under the formula says it gives back the column's own values. `=NTILE(4,[Target transactions])` says it shows only a result such as a rank or a band.
+1. On SALES_TARGETS restrict Target transactions, then add a calculated column `=[Target transactions]*1`: the line under the formula says it gives back the column's own values. `=NTILE(4,[Target transactions])` says it shows only a result such as a rank or a band. `=TEXT([Target transactions],"0")` and `=FLOOR([Target transactions])` say it can show the own values in some rows.
 2. Choose Save, then **Save and restrict**: the column is added hidden and restricted. Ctrl+Z takes it away and Ctrl+Y brings it back still restricted.
 3. Type a number over a cell and add a note, then open **Query history** and tick **Changes only**: the restriction, the typed value and the note are listed by cell and column, with who and when, and without the number or the note's words.
 4. Reload the page and open the table again: the earlier entries are still listed, with their dates. `query-history.json` in Gridline's settings folder holds neither the number, the note's words nor any search text.
-5. Choose **Clear history…**: it asks first, naming what goes and what stays. Confirm: only the restriction, typed value and note are left, here, after a reload, and in the file.
-6. Select the cells around the typed value: the status bar says *Includes 1 typed value*. A formula over that range says so in its tooltip.
+5. Choose **Clear history…**: it asks first, naming what goes and what stays. Confirm: only the changes are left, here, after a reload, and in the file, under an entry saying the history was cleared.
+6. Select the cells around the typed value: the status bar says *Includes 1 typed value*. A formula over that range says so in its tooltip. On a blank sheet, the tooltip of `=SUM('Worksheet 1'!C:C)` says the typed value is not included.
 7. On RESTAURANT_PERFORMANCE sort by Net sales and go to row 1,000,000,000: Query history lists *Jump to row 1,000,000,000*.
 8. Save two views with different filters, build a pivot on one, and switch the worksheet to the other: the pivot says which view it was built from and which Update will use.

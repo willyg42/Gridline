@@ -71,6 +71,17 @@ export async function goToName(entry) {
 	return goToReference(entry.reference.replaceAll("$", ""));
 }
 
+// goToColumns selects the whole columns a reference such as C:C or C:E names,
+// as their letters above the grid do; false when it names none.
+export async function goToColumns(text) {
+	const value = String(text || "").trim();
+	if (parseNamedReference(value)?.kind !== "columns") return false;
+	if (!state.page?.columns?.length) throw new Error("Open a worksheet before selecting a column");
+	await goToName({ name: value, reference: value });
+	elements.grid.focus({ preventScroll: true });
+	return true;
+}
+
 // nameBoxEntry handles Enter in the name box: a known name goes to its cells,
 // a reference goes there, and any other word becomes a name for the selection.
 export async function nameBoxEntry(text) {
@@ -85,6 +96,7 @@ export async function nameBoxEntry(text) {
 		elements.grid.focus({ preventScroll: true });
 		return true;
 	}
+	if (await goToColumns(value)) return true;
 	return goToReference(value);
 }
 

@@ -237,3 +237,11 @@ test("a pivot's size in Query history is worded as its footer words it", () => {
 	assert.ok(runFacts({ kind: "pivot", at: "", rows: 20163, cells: "20,163 pivot cells · 13,434 with rows" }).includes("20,163 pivot cells · 13,434 with rows"));
 	assert.ok(runFacts({ kind: "pivot", at: "", rows: 500 }).includes("500 pivot cells"), "a run kept by the server has the number");
 });
+
+test("a cleared history is listed on every table, and a tiny cost reads in words", () => {
+	const cleared = { id: "c", kind: "change", text: "Cleared the query history: 2 queries deleted" };
+	assert.deepEqual(keptRuns([cleared, { id: "x", kind: "rows", source: "OTHER", text: "All rows" }], ["DB.S.A"], new Map(), "Sheet").map((run) => run.id), ["c"]);
+	const tiny = () => "<0.0001 credits";
+	assert.ok(runFacts({ kind: "scheduled", at: "2026-12-27T10:00:00Z", elapsedMs: 5 }, tiny).includes("under 0.0001 credits"));
+	assert.ok(runFacts({ kind: "rows", at: "2026-12-27T10:00:00Z", elapsedMs: 5 }, tiny).includes("under 0.0001 credits"));
+});

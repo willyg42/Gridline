@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, values] = await loadBrowserModules(["./state.js", "./cell-values.js"]);
+const [{ state }, values, { forgetSheetTotals }] = await loadBrowserModules(["./state.js", "./cell-values.js", "./sheet-totals.js"]);
 const { createCalculatedColumn } = globalThis.GridlineCalculatedColumns;
 const sep = "\u001f";
 
@@ -326,4 +326,27 @@ test("a formula's total says which typed values are in it", () => {
 	assert.deepEqual(at(2, "=SUM(A101:A102)"), [35, "Includes 1 typed value"]);
 	assert.deepEqual(at(2, "=SUM(A102:A103)"), [50, ""], "the typed cell is not in this range");
 	assert.deepEqual(at(2, "=A101*2"), [30, ""], "a single cell is no total");
+});
+
+test("a formula totalling another sheet's column says which typed values are not in it", (t) => {
+	setUp();
+	const table = { id: "t2", type: "connectedTable", source: "DB.S.SALES", columnLayout: { order: ["region", "net"], hidden: [] }, view: {}, values: { [`x${sep}net`]: 5, [`y${sep}net`]: 6, [`x${sep}region`]: "West" }, formulas: { [`z${sep}net`]: { expression: "=1" } } };
+	const before = { worksheets: state.worksheets, activeWorksheetId: state.activeWorksheetId };
+	t.after(() => {
+		forgetSheetTotals();
+		Object.assign(state, before);
+	});
+	Object.assign(state, { activeWorksheetId: "s1", worksheets: [{ id: "s1", name: "Report", objects: [] }, { id: "s2", name: "Worksheet 1", activeObjectId: "t2", objects: [table] }] });
+	const noteOf = (expression) => {
+		const formula = values.createFormulaRecord(expression);
+		state.formulas = { [`a${sep}other`]: formula };
+		state.formulaValueCache.clear();
+		values.getCellValue(0, 1);
+		return values.typedTotalNote(formula);
+	};
+	assert.equal(noteOf("=SUM('Worksheet 1'!B:B)"), "Snowflake values: 3 typed values on Worksheet 1 not included");
+	assert.equal(noteOf("=SUMIFS('Worksheet 1'!B:B,'Worksheet 1'!A:A,\"West\")"), "Snowflake values: 4 typed values on Worksheet 1 not included", "in the columns its conditions read too");
+	table.values = {};
+	table.formulas = {};
+	assert.equal(noteOf("=SUM('Worksheet 1'!B:B)"), "");
 });

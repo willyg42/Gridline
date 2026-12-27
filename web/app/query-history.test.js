@@ -137,3 +137,18 @@ test("a change that did not happen after all is taken off the undo stack", () =>
 	assert.equal(history.takeBackQueryChange(null), false);
 	assert.deepEqual(state.editUndo, [older]);
 });
+
+test("restricting a column is no search to undo, and no step brings it back into the search", () => {
+	const calls = setUp();
+	state.searchColumns = [];
+	history.rememberLoadedQuery(state);
+	state.sort = "region";
+	history.recordQueryChange();
+	const without = (columns) => (columns.length ? columns.filter((column) => column !== "pay") : ["name"]);
+	state.searchColumns = without(state.searchColumns);
+	history.keepOutOfSearch(without);
+	assert.equal(history.recordQueryChange(), false, "leaving a column out is not a search");
+	edits.undoEdit();
+	assert.deepEqual(calls.filter(([kind]) => kind === "toast").map(([, message]) => message), ["Sort undone"]);
+	assert.deepEqual(state.searchColumns, ["name"], "undoing the sort keeps the column out of the search");
+});

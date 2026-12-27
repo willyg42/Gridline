@@ -85,3 +85,11 @@ test("an out of date pivot names the view it was built from and the one Update w
 	assert.equal(pivotViewNote(views, filter("X"), filter("Y")), "", "no view is involved");
 	assert.equal(pivotViewNote([], filter("X"), {}), "");
 });
+
+// hr (round 31): a view saved before a restriction never showed as the one on screen.
+test("a view saved before a column was restricted is still the view on screen", () => {
+	const views = [{ id: "v", name: "Full view", definition: { sort: "region", hidden: [], searchColumns: [] } }];
+	const now = { sort: "region", hidden: ["pay"], searchColumns: ["region"] };
+	assert.equal(currentView(views, now), null);
+	assert.equal(currentView(views, now, "", ["pay"])?.name, "Full view");
+});

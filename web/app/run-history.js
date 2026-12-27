@@ -62,7 +62,7 @@ function keep(run) {
 		connection = scopeFor();
 	} catch { /* its connection was closed: the server names nobody */ }
 	const withheld = new Set([...(state.columnLayout.hidden || []), ...(state.columnLayout.restricted || [])]);
-	keepEntry(keptRun(run, { source: run.source || state.source, sheet: run.sheet || state.worksheetName, connection, labelFor, columnFor, withheld, readsOf }));
+	keepEntry(keptRun(run, { source: run.source || state.source, sheet: run.sheet ?? state.worksheetName, connection, labelFor, columnFor, withheld, readsOf }));
 }
 
 // addRun lists a run of the table on screen and has it kept.
@@ -77,8 +77,8 @@ function addRun(id, run) {
 // sheet's table (`source`) is kept under that table, not listed under this.
 function recordChange({ action, text, columns, source, sheet }) {
 	const id = tableId();
-	const run = { kind: "change", action, text, at: new Date().toISOString(), who: person, ...(columns?.length ? { columns } : {}) };
-	if (source && source !== state.source) keep({ ...run, id: crypto.randomUUID(), source, sheet });
+	const run = { kind: "change", action, text, at: new Date().toISOString(), who: person, ...(columns?.length ? { columns } : {}), ...(sheet === undefined ? {} : { sheet }) };
+	if (source && source !== state.source) keep({ ...run, id: crypto.randomUUID(), source });
 	else if (id) addRun(id, run);
 }
 
@@ -288,7 +288,7 @@ function listRuns(runs, nothing, isCurrent) {
 	const changesOnly = elements.runHistoryChanges?.checked === true;
 	const list = byTime(changesOnly ? runs.filter((run) => !hasQuery(run)) : runs);
 	elements.runHistoryList.replaceChildren(...list.map((run) => entryFor(run, isCurrent(run))));
-	elements.runHistoryEmpty.textContent = changesOnly ? "No column was restricted, value typed or note written yet." : nothing;
+	elements.runHistoryEmpty.textContent = changesOnly ? "No column was restricted, value typed, note written or schedule changed yet." : nothing;
 	elements.runHistoryEmpty.hidden = list.length > 0;
 }
 
@@ -332,8 +332,9 @@ let clears = 0;
 // changes they made stay. Nothing goes here when the server's could not.
 async function clearQueries() {
 	elements.confirmClearHistory.disabled = true;
+	let kept;
 	try {
-		await clearHistory();
+		kept = await clearHistory();
 	} catch (error) {
 		showToast(`History not cleared: ${error.message}`);
 		return;
@@ -344,8 +345,11 @@ async function clearQueries() {
 	clears += 1;
 	state.runHistory = onlyChanges(state.runHistory);
 	earlier = earlier.filter((entry) => entry.kind === "change");
+	// The server's own list says it was cleared; without one, this one does.
+	if (kept) await loadEarlier();
+	else recordChange({ action: "cleared", text: "Cleared the query history", sheet: "" });
 	renderRunHistory();
-	showToast("Query history cleared. Restrictions, typed values and notes are kept.");
+	showToast("Query history cleared. The list of changes is kept, and says so.");
 }
 
 // loadEarlier reads what the server keeps for the person signed in.

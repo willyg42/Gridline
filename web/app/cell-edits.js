@@ -20,7 +20,7 @@ import { editRefusal, refuseEdit } from "./protection.js";
 import { bringBack, loadSelectionFirst } from "./selection-rows.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { pageBlocked } from "./panels.js";
-import { cellChange, changeHooks, noteChange } from "./change-log.js";
+import { cellChange, changeHooks, noteChange, viewWords } from "./change-log.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
 
@@ -126,19 +126,30 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 }
 
 // finishAway goes back to the active cell, puts the typed text in the bar
-// again and finishes the edit. Text that could not go in stays in the bar.
+// again and finishes the edit. Text that could not go in stays in the bar, or,
+// once another cell or sheet is chosen, is said not to have been entered.
 function finishAway(text, finish) {
-	state.formulaEditing = false;
-	bringBack().then((arrived) => {
-		if (!arrived || activeCellAway()) return;
-		elements.formula.value = text;
-		finish();
-	}).catch((error) => {
+	const { selection, activeWorksheetId: sheet } = state;
+	const putBack = (message) => {
+		// Someone who went elsewhere meanwhile would enter it in another cell.
+		if (state.selection !== selection || state.activeWorksheetId !== sheet) {
+			actions.showToast("The typed text was not entered: its cell was left before it could be loaded again");
+			return;
+		}
 		elements.formula.value = text;
 		state.formulaEditing = true;
 		elements.formula.focus();
-		actions.showToast(error.message);
-	});
+		actions.showToast(message);
+	};
+	state.formulaEditing = false;
+	bringBack().then((arrived) => {
+		if (!arrived || activeCellAway()) {
+			putBack("The cell could not be loaded again, so the text is still in the formula bar. Press Enter to try again.");
+			return;
+		}
+		elements.formula.value = text;
+		finish();
+	}).catch((error) => putBack(error.message));
 }
 
 // commitFormulaToSelection (Ctrl+Enter) puts the formula bar into every
@@ -239,12 +250,16 @@ export function commitEditAction(label, changes, domain = "content", formatChang
 }
 
 // logCellChange records typing over a table's cells, or a note, in the Query
-// history: which cells, never what was typed. A blank sheet is all typing.
+// history: which cells, under which sort, never what was typed. A blank sheet
+// is all typing. Undone where its row is not shown, it is named as it was then.
 function logCellChange(action, step = "", place = undefined) {
 	if (!changeHooks.onChange || !["content", "note"].includes(action.domain) || !action.changes.length || isBlankSheetSource(state.source)) return;
 	const where = place === undefined ? changedPlace(action) : place;
 	const labelOf = (key) => state.availableColumns.find((column) => column.key === key)?.label || key;
-	noteChange(cellChange({ domain: action.domain, changes: action.changes, place: where?.name || "a pivot value", labelOf, step }));
+	const found = Boolean(where?.from || where?.goTo);
+	if (found) action.logged = { place: where.name, view: viewWords(state, labelOf) };
+	const named = found || (where && !where.columns && action.logged) ? action.logged : { place: where?.name || "a pivot value" };
+	noteChange(cellChange({ domain: action.domain, changes: action.changes, labelOf, step, ...named }));
 }
 
 function applyEditAction(action, property) {

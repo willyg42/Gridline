@@ -119,6 +119,8 @@ export const state = {
 	pivotController: null,
 	// While a pivot has no result: "building", "cancelled", or why it failed.
 	pivotStatus: "",
+	// What a pivot sheet says while its pivot waits to be read without a restricted column.
+	pivotRestricted: null,
 	// The pivot on screen was built over rows that have since changed: it stays
 	// in view, marked out of date, until the new one arrives (or Update).
 	pivotStale: false,
