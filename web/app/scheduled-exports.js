@@ -127,10 +127,21 @@ async function updatePart(schedule, part) {
 		const where = part.sheet === null ? "" : `'s sheet ${part.name}`;
 		setStatus(`${saved.name}${where} now sends this sheet as it is now, from its next run. Its name, times and recipients are unchanged.`);
 		// The list was drawn again: keep the keyboard on the same schedule.
-		[...elements.scheduledExportsList.children].find((item) => item.dataset.scheduleId === saved.id)?.querySelector("button")?.focus();
+		focusRowAction(saved.id, "Edit");
 	} catch (error) {
 		setStatus(error.message, true);
 	}
+}
+
+// focusRowAction puts the keyboard on a schedule's button by what it does
+// ("Email", "Edit"), or on Edit when the row has no such button: a key pressed
+// once too often then opens a form, and sends nothing.
+function focusRowAction(id, does) {
+	const row = [...(elements.scheduledExportsList.children || [])].find((item) => item.dataset.scheduleId === id);
+	const buttons = [...(row?.querySelectorAll?.(".row-action") || [])];
+	const target = buttons.find((button) => does && button.dataset.does === does && !button.disabled) || buttons.find((button) => button.dataset.does === "Edit");
+	target?.focus();
+	return Boolean(target);
 }
 
 function render() {
@@ -140,10 +151,13 @@ function render() {
 	const list = elements.scheduledExportsList;
 	const busy = new Map([...(list.children || [])].filter((item) => item.dataset.asking).map((item) => [item.dataset.scheduleId, item]));
 	// A row's button in use (Run now becomes Running…) keeps the keyboard
-	// once its row is drawn afresh, by its place in the row.
+	// once its row is drawn afresh: the same button, by what it does. One no
+	// longer there (Save, after the addresses were saved) gives way to the
+	// button that opened it, never to Run now.
 	const focused = document.activeElement?.closest?.(".row-action") && list.contains?.(document.activeElement) ? document.activeElement : null;
 	const focusedRow = focused?.closest?.("[data-schedule-id]");
-	const focusedAt = focusedRow ? [...focusedRow.querySelectorAll(".row-action")].indexOf(focused) : -1;
+	// (A sheet taken out leaves its Remove: the next one's would take another.)
+	const focusedDoes = focused?.dataset.does === "Remove" ? "" : focused?.dataset.does || "";
 	const rows = schedules.map((schedule) => busy.get(schedule.id) || scheduleItem(schedule));
 	if (!busy.size) {
 		list.replaceChildren(...rows);
@@ -153,10 +167,7 @@ function render() {
 			if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
 		});
 	}
-	if (focusedRow && !focusedRow.isConnected && focusedAt >= 0) {
-		const row = rows.find((item) => item.dataset.scheduleId === focusedRow.dataset.scheduleId);
-		row?.querySelectorAll(".row-action")[focusedAt]?.focus();
-	}
+	if (focusedRow && !focusedRow.isConnected) focusRowAction(focusedRow.dataset.scheduleId, focusedDoes);
 	const status = elements.scheduledExportsStatus;
 	if (status.dataset.error !== "true" && (!status.textContent || status.dataset.idle === "true")) {
 		setStatus(schedules.length
@@ -395,7 +406,7 @@ function editEmail(schedule, item, line, actions) {
 		cancel.remove();
 		item.append(...actions);
 		// Focus goes back to the Email… button the edit was opened from.
-		actions.find((action) => action.textContent === "Email…")?.focus();
+		actions.find((action) => action.dataset.does === "Email")?.focus();
 	};
 	const save = rowAction("Save", `Save whom ${schedule.name} emails`, async () => {
 		const to = parseRecipients(input.value);
@@ -406,9 +417,11 @@ function editEmail(schedule, item, line, actions) {
 			return;
 		}
 		const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/email`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to, onlyWithRows: onlyBox.checked, intro: intro.value.trim() }) });
-		// Saved: the row is drawn afresh with its new addresses.
+		// Saved: the row is drawn afresh with its new addresses, and the
+		// keyboard goes back to the Email… button the edit was opened from.
 		delete item.dataset.asking;
 		await refresh();
+		focusRowAction(saved.id, "Email");
 		setStatus(to.length ? `${saved.name} emails each file to ${to.join(", ")}${saved.onlyWithRows ? ", except when it has no rows (unless its dates have no data at all)" : ""}.` : `${saved.name} no longer emails its file.`);
 	}, schedule.name);
 	save.classList.add("primary-action");
@@ -454,6 +467,8 @@ function rowAction(label, title, run, owner = "") {
 	button.className = "row-action";
 	button.textContent = label;
 	button.title = title;
+	// What it does, whatever its words are at the moment (Running… is Run now).
+	button.dataset.does = label === "Running…" ? "Run now" : label.replace(/…$/, "");
 	if (owner) button.setAttribute("aria-label", `${label}: ${owner}`);
 	button.addEventListener("click", () => whileBusy(button, async () => {
 		try {
@@ -522,9 +537,10 @@ async function remove(schedule) {
 	render();
 	setStatus(`Deleted the schedule ${schedule.name}. Files it wrote stay in the folder.`);
 	// The keyboard goes to the schedule that took its place (or the one
-	// before it), or with none left to the new schedule's name, not the page.
-	const rows = [...elements.scheduledExportsList.children].filter((item) => item.dataset.scheduleId);
-	keepFocus((rows[index] || rows[index - 1])?.querySelector("button") || elements.scheduleName);
+	// before it), on its Edit… button, which sends nothing if Enter is pressed
+	// again, or with none left to the new schedule's name, not the page.
+	const near = schedules[index] || schedules[index - 1];
+	if (!near || !focusRowAction(near.id, "Edit")) keepFocus(elements.scheduleName);
 }
 
 // pivotNote says where the pivot's file differs from the pivot on screen.
@@ -584,7 +600,7 @@ function endEdit(id = editing?.id) {
 	syncEmail();
 	const row = [...(elements.scheduledExportsList.children || [])].find((item) => item.dataset.scheduleId === id);
 	row?.scrollIntoView?.({ block: "nearest" });
-	[...(row?.querySelectorAll(".row-action") || [])].find((button) => button.textContent === "Edit…")?.focus();
+	focusRowAction(id, "Edit");
 }
 
 async function saveEdit(form) {

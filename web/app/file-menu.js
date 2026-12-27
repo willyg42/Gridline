@@ -2,6 +2,7 @@
 // and the exports. This module only opens, closes and navigates the menu and maps
 // the usual keyboard shortcuts; each item's action is wired by its own module.
 import { elements } from "./elements.js";
+import { addTypeAhead } from "./menu-type-ahead.js";
 
 // fileShortcut maps a key press to a File menu command, or "" for any other key.
 export function fileShortcut(event) {
@@ -63,6 +64,7 @@ export function registerFileMenu(commands) {
 		if (event.target.closest(".menu-item, .recent-item")) closeFileMenu();
 	});
 	elements.fileMenuList.addEventListener("keydown", onMenuKeydown);
+	addTypeAhead(elements.fileMenuList, menuItems);
 	// Down, Enter and Space open the menu on its first item, as the Views
 	// menu does; Enter or Space on an open menu closes it.
 	elements.fileMenuButton.addEventListener("keydown", (event) => {

@@ -78,7 +78,11 @@ export function renderAutoRefresh() {
 function tick() {
 	const table = activeConnectedTable();
 	const busy = Boolean(state.requestController) || isUnavailable(elements.refresh);
-	if (refreshDue({ table, nowMs: Date.now(), hidden: document.hidden, editing: editingNow(), busy })) elements.refresh?.click();
+	if (!refreshDue({ table, nowMs: Date.now(), hidden: document.hidden, editing: editingNow(), busy })) return;
+	// Nobody asked just now, so a pivot waiting for Update goes on waiting.
+	state.automaticRefresh = true;
+	elements.refresh?.click();
+	state.automaticRefresh = false;
 }
 
 export function registerAutoRefreshEvents() {

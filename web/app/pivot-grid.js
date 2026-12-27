@@ -504,7 +504,7 @@ export function pivotPendingText(status) {
 	if (!status || status === "building") return { text: "Building the pivot table in Snowflake…", action: "" };
 	if (status === "cancelled") return { text: "The pivot table was not built: it was cancelled.", action: "Build it" };
 	// The data sheet's search or filters changed, and automatic updates are off.
-	if (status === "outdated") return { text: "The rows changed on the data sheet (search or filters). Choose Update to build the pivot again over them in Snowflake.", action: "Update" };
+	if (status === "outdated") return { text: "The search or filters changed, so this pivot is out of date. Choose Update (Alt+F5) to build it again in Snowflake.", action: "Update" };
 	return { text: `The pivot table could not be built: ${status}`, action: "Try again" };
 }
 
@@ -1284,9 +1284,9 @@ export const markerLegend = (marked) => (marked > 0 ? " · F favourable · U unf
 export function staleText(stale, status) {
 	if (!stale) return "";
 	if (status === "building") return "Updating… showing the pivot from before the rows changed ·";
-	if (status === "outdated") return "Out of date: the search or filters changed; choose Update ·";
+	if (status === "outdated") return "Out of date: the search or filters changed; choose Update (Alt+F5) ·";
 	if (status === "cancelled") return "Not updated (cancelled): showing the pivot from before the rows changed ·";
 	if (status) return `Not updated (${status}): showing the pivot from before the rows changed ·`;
-	return "Out of date: the rows changed; choose Update ·";
+	return "Out of date: the rows changed; choose Update (Alt+F5) ·";
 }
 

@@ -31,6 +31,10 @@ export function escapeClosesList(event) {
 	}
 }
 
+// pageBlocked says whether a dialog covers the page (a question, Go to): its
+// keys are its own then, and the panels under it stay as they are.
+export const pageBlocked = () => (globalThis.document?.querySelectorAll?.("dialog:modal")?.length || 0) > 0;
+
 // resetPanels is for tests.
 export function resetPanels() {
 	closers.clear();

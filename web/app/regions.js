@@ -40,6 +40,10 @@ function regions() {
 		header: { root: document.querySelector(".topbar-actions"), target: () => firstUsable(document.querySelector(".topbar-actions")) },
 		toolbar: { root: document.querySelector(".toolbar"), target: () => firstUsable(document.querySelector(".toolbar")) },
 		formula: { root: document.querySelector(".formula-bar"), target: () => document.getElementById("formulaValue") },
+		// The bar over an out-of-date pivot, while it offers Update.
+		update: { root: document.getElementById("pivotBanner"), target: () => document.getElementById("pivotStaleButton") },
+		// A new worksheet's choice of table: its search box.
+		picker: { root: document.getElementById("sourceSetup"), target: () => [document.getElementById("sourceSearchInput")].find(usable) || firstUsable(document.getElementById("sourceSetup")) },
 		grid: { root: document.getElementById("gridWrap"), target: () => document.getElementById("gridWrap") },
 		// The charts under a pivot: the first chart's controls, else the strip's toggle.
 		charts: { root: document.getElementById("chartDock"), target: () => firstUsable(document.getElementById("chartCards")) || firstUsable(document.getElementById("chartDock")) },

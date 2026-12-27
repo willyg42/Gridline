@@ -1829,6 +1829,13 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	}
 	signed := differenceColumns(ticket.PivotOptions.Values)
 	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, withoutShares(grand, ticket.PivotOptions.Values), signed), AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore, KeptColumns: ofColumns, DataRows: int64(len(leaves)), DataEnd: ticket.DataEnd}
+	if len(kept) > 0 && len(header) >= rowCount {
+		names := make([]string, rowCount)
+		for index := range names {
+			names[index] = header[index].Header
+		}
+		laid.KeptBy = strings.Join(names, " · ")
+	}
 	if laid.Chart != nil && !laid.Chart.Grouped && otherAt >= 0 && ticket.PivotOptions.Chart != nil && ticket.PivotOptions.Chart.LeaveOutOther {
 		laid.Chart.SkipRow = &otherAt
 	}

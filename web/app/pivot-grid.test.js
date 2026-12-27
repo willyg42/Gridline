@@ -73,7 +73,7 @@ test("a pivot with no result says it is building, or why it is not there, with a
 	assert.deepEqual(pivotPendingText(""), pivotPendingText("building"));
 	// A followed sheet's rows changed with automatic updates off: it waits for Update.
 	assert.equal(pivotPendingText("outdated").action, "Update");
-	assert.match(pivotPendingText("outdated").text, /rows changed on the data sheet/);
+	assert.match(pivotPendingText("outdated").text, /search or filters changed, .*Choose Update \(Alt\+F5\)/);
 	assert.deepEqual(pivotPendingText("unbuilt"), { text: "Choose fields in the Pivot panel to build the pivot table: a field to group the rows by, and a value to add up.", action: "Choose fields" }, "a sheet made for a pivot, before its first fields");
 	assert.equal(pivotPendingText("cancelled").action, "Build it");
 	const failed = pivotPendingText("Warehouse is suspended");

@@ -181,13 +181,13 @@ test("Enter commits the name box and Escape reverts it", () => {
 	const enter = key("Enter");
 	events.onConnectedTableNameKeydown(enter);
 	assert.equal(enter.prevented, 1);
-	assert.equal(elements.connectedTableName.blurred, 1);
+	assert.equal(focused, 1, "the grid takes the keyboard, not the page");
 	assert.equal(elements.connectedTableName.value, "Draft");
 	events.onConnectedTableNameKeydown(key("Escape"));
 	assert.equal(elements.connectedTableName.value, "Orders");
-	assert.equal(elements.connectedTableName.blurred, 2);
+	assert.equal(focused, 2);
 	events.onConnectedTableNameKeydown(key("a"));
-	assert.equal(elements.connectedTableName.blurred, 2);
+	assert.equal(focused, 2);
 	state.worksheets = [{ id: "w1", objects: [], activeObjectId: "" }];
 	events.onConnectedTableNameKeydown(key("Escape"));
 	assert.equal(elements.connectedTableName.value, "");
@@ -384,6 +384,22 @@ test("Refresh goes back to the row that was selected, and stays at the top when 
 	state.connectedTableError = "";
 });
 
+// a11y (round 29): Refresh data only repeated that the pivot was out of date.
+test("Refresh updates a pivot that waits for it, but an automatic refresh leaves it waiting", async (t) => {
+	setUp();
+	const kept = state.pivot;
+	t.after(() => { state.pivot = kept; state.pivotStatus = ""; });
+	state.pivot = { rows: ["region"], columns: [], measures: [{ function: "count", column: "" }] };
+	let updates = 0;
+	const refresh = (automatic) => events.onRefreshClick({ automatic, reset: async () => { state.pivotStatus = "outdated"; }, updatePivot: async () => { updates += 1; state.pivotStatus = ""; } });
+	await refresh(false);
+	assert.equal(updates, 1);
+	await refresh(true);
+	assert.equal(updates, 1);
+	await events.onRefreshClick({ reset: async () => { state.pivotStatus = ""; }, updatePivot: async () => { updates += 1; } });
+	assert.equal(updates, 1, "one built again by the refresh itself is not built twice");
+});
+
 test("Ctrl+K focuses search and Ctrl+G opens Go To", () => {
 	setUp();
 	const search = key("K", { ctrlKey: true });
@@ -424,7 +440,8 @@ test("registerToolbarEvents binds the page controls", () => {
 	assert.equal(bound.get("formula:focus"), events.onFormulaFocus);
 	assert.equal(bound.get("formula:keydown"), events.onFormulaKeydown);
 	assert.equal(bound.get("formula:blur"), events.onFormulaBlur);
-	assert.deepEqual(documentBound, [["keydown", events.onDocumentKeydown]]);
+	assert.deepEqual(documentBound.map(([type]) => type), ["keydown", "keydown"], "the page's keys, and undo from anywhere");
+	assert.equal(documentBound[0][1], events.onDocumentKeydown);
 
 	bound.get("refresh:click")();
 	assert.equal(loadMessages.at(-1), "Refreshing query result…");
@@ -517,10 +534,11 @@ test("the search shortcut hint is Command on Apple platforms and Control elsewhe
 function candidateCombos() {
 	const plain = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter", "Delete", "Backspace", "Escape", "Home", "End", "PageUp", "PageDown", "=", "?", "/", ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`), ..."abcdefghijklmnopqrstuvwxyz0123456789"];
 	const shifted = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter", "F6"].map((name) => `Shift+${name}`);
+	const alt = ["Alt+F5"];
 	const characters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", "/", "=", "-"];
 	const functionKeys = Array.from({ length: 12 }, (_, index) => `Ctrl+F${index + 1}`);
 	const pages = ["Ctrl+PageUp", "Ctrl+PageDown", "Ctrl+Shift+PageUp", "Ctrl+Shift+PageDown"];
-	return [...plain, ...shifted, ...characters.map((name) => `Ctrl+${name}`), ...characters.map((name) => `Ctrl+Shift+${name}`), ...functionKeys, ...pages];
+	return [...plain, ...shifted, ...characters.map((name) => `Ctrl+${name}`), ...characters.map((name) => `Ctrl+Shift+${name}`), ...functionKeys, ...pages, ...alt];
 }
 
 function pressFor(combo) {
@@ -532,7 +550,7 @@ function pressFor(combo) {
 	return {
 		key: letter ? (shiftKey ? name.toUpperCase() : name.toLowerCase()) : name,
 		code: letter ? `Key${name.toUpperCase()}` : name === "/" ? "Slash" : "",
-		ctrlKey, shiftKey, metaKey: false, altKey: false, target: null,
+		ctrlKey, shiftKey, metaKey: false, altKey: parts.includes("Alt"), target: null,
 		prevented: 0, preventDefault() { this.prevented += 1; }, stopPropagation() {},
 	};
 }

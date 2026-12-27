@@ -155,6 +155,24 @@ export function openPivotSettings() {
 	if (elements.pivotPanel.hidden) openPivotPanel();
 }
 
+// startFilterOn fills the panel's filter form in for one field, ready for a value.
+function startFilterOn(key) {
+	elements.pivotFilterColumn.value = splitDimension(key).column;
+	refreshFilterForm();
+	suggestFilterValues();
+	(elements.pivotFilterValue.hidden ? elements.pivotFilterOperator : elements.pivotFilterValue).focus();
+}
+
+// openPivotFieldFilter is Alt+Down on the pivot: the Pivot panel, at a filter
+// on the field the cell belongs to, as it opens a column's filter on a table.
+export function openPivotFieldFilter(key) {
+	openPivotSettings();
+	if (!key || elements.pivotPanel.hidden) return false;
+	startFilterOn(key);
+	announce(`Filter the pivot on ${filterColumns().find((item) => item.key === splitDimension(key).column)?.label || splitDimension(key).column}, in the Pivot panel`);
+	return true;
+}
+
 // openPivotValueSettings opens the settings of one of the pivot's values.
 // Opened from the grid (right-click › Number format…), it goes back there
 // when done, closing the panel it opened for it, as a spreadsheet's value
@@ -359,10 +377,7 @@ function runFieldMove(id, place, key, index) {
 		addValueFromField(key);
 		home = ["values", draft.measures.length - 1];
 	} else if (id === "filters") {
-		elements.pivotFilterColumn.value = splitDimension(key).column;
-		refreshFilterForm();
-		suggestFilterValues();
-		(elements.pivotFilterValue.hidden ? elements.pivotFilterOperator : elements.pivotFilterValue).focus();
+		startFilterOn(key);
 		return;
 	} else if (id === "latest" || id === "everyPeriod") {
 		state.pivotDraft = keepLatestPeriods(draft, id);
@@ -605,6 +620,16 @@ function updateFromPanel() {
 		renderPivotPanel();
 	}
 	applyPivot({ keepOpen: true });
+}
+
+// updatePivotNow is Update from anywhere (Alt+F5, the palette, a menu): the
+// panel's own when it is open, so its changes are taken, and otherwise the
+// pivot built again over the rows as they are now. False on a sheet with none.
+export function updatePivotNow() {
+	if (!elements.pivotPanel.hidden && state.pivotDraft) updateFromPanel();
+	else if (pivotActive()) loadPivot();
+	else return false;
+	return true;
 }
 
 // topRowsButton is the Top 10 action on a row field.

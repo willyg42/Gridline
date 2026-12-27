@@ -151,6 +151,14 @@ export function matchingText() {
 	return `${number.format(rows)} ${what} ${rows === 1 ? "row" : "rows"}`;
 }
 
+// spokenMatching is matchingText for the announcement after a search or a
+// filter: a count nobody has made yet is said too, with the command that
+// makes it. One about to run by itself is spoken when it is there.
+export function spokenMatching() {
+	if (!matchingFiltered() || state.unique || currentMatching().status !== "idle" || agreedLargeScan(countingRead)) return matchingText();
+	return "matching rows not counted; Count matching rows in the commands counts them";
+}
+
 // noteKnownMatching keeps an exact count of the rows that match definition
 // `key` (matchingKey() when it was asked) that another answer already gave:
 // the column profile's row count, or a result read to its last row. The tile
@@ -265,6 +273,7 @@ function lookUpCountedMatches() {
 		keepCount(state.matchingCount);
 		renderMatchingCount();
 		renderPagination();
+		announce(matchingText());
 	}, () => {});
 }
 

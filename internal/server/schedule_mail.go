@@ -504,7 +504,7 @@ func headlineParts(laid *model.SliceExportStream, sheet, filtered string) (strin
 		}
 		begin(model.PlainName(heading))
 		table := &tables[len(tables)-1]
-		table.Head, table.Rows = keptTable(laid.Kept, laid.KeptColumns)
+		table.Head, table.Rows = keptTable(laid.Kept, laid.KeptBy, laid.KeptColumns)
 		for _, row := range laid.Kept {
 			text.WriteString(keptRowText(row))
 		}
@@ -570,9 +570,14 @@ func keptRowText(row model.ExportKeptRow) string {
 // keptTable is the rows a filter keeps under a heading for each value, in the
 // order the values first come, those of a pivot with column fields column by
 // column ("Week of Oct 19, 2026 · Sum of Net sales"); a value a row lacks is
-// left empty.
-func keptTable(kept []model.ExportKeptRow, columns *model.ExportKeptColumns) (head []string, rows [][]string) {
-	head = []string{""}
+// left empty. The labels are headed by their field (Region), so a screen
+// reader never meets an empty heading.
+func keptTable(kept []model.ExportKeptRow, by string, columns *model.ExportKeptColumns) (head []string, rows [][]string) {
+	first := mailLine(by)
+	if first == "" {
+		first = "Row"
+	}
+	head = []string{first}
 	name := func(item model.ExportHeadline) string { return mailLine(headlineName(item.Column)) }
 	var names []string
 	for _, row := range kept {

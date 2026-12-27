@@ -20,6 +20,7 @@ import { removeTrace, showTrace } from "./trace.js";
 import { showGoToSpecial } from "./go-to-special.js";
 import { showFindBar } from "./find-bar.js";
 import { showHelp, showShortcutSheet } from "./shortcuts.js";
+import { updatePivotNow } from "./pivot-panel.js";
 import { openColumnFilter, sortColumn } from "./filters-panel.js";
 import { pivotShown, togglePivotGroup } from "./pivot-selection.js";
 import { openCalculatedColumnDialog } from "./calculated-columns.js";
@@ -77,6 +78,12 @@ const runners = {
 	clearOutline: () => { if (!clearColumnGroups()) showToast("No columns are grouped"); },
 	collapseGroup: () => collapseActiveGroup(),
 	expandGroup: () => expandActiveGroup(),
+	updatePivot: () => { if (!updatePivotNow()) showToast("This sheet has no pivot to update. Refresh data reads a table again"); },
+	// A new worksheet still choosing its table becomes the blank sheet itself.
+	blankSheet: () => {
+		if (elements.sourceSetup?.hidden === false) document.querySelector("#blankSheetButton")?.click();
+		else actions.addBlankSheet();
+	},
 	collapsePivotGroup: () => pivotGroupCommand(true),
 	expandPivotGroup: () => pivotGroupCommand(false),
 	filterColumn: () => {

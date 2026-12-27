@@ -17,8 +17,8 @@ import { closeColumnsPanel } from "./columns-panel.js";
 import { closeFilterPanel, filterPanelOpener } from "./filters-panel.js";
 import { closeColumnStats } from "./column-stats.js";
 import { closeConditionalFormatPanel } from "./conditional-format.js";
-import { closeOtherPanels, escapeClosesList } from "./panels.js";
-import { commitFormulaInput, commitFormulaToSelection } from "./cell-edits.js";
+import { closeOtherPanels, escapeClosesList, pageBlocked } from "./panels.js";
+import { commitFormulaInput, commitFormulaToSelection, onUndoKeydown } from "./cell-edits.js";
 import { moveSelection } from "./grid-events.js";
 import { closeFormulaAssistant, handleFormulaAssistantKey, renderFormulaAssistant } from "./formula-assistant.js";
 import { pointStep } from "./point-mode.js";
@@ -43,6 +43,8 @@ import { registerValidation } from "./validation.js";
 import { registerGoToSpecial } from "./go-to-special.js";
 import { nameGrid } from "./grid-a11y.js";
 import { sheetStep } from "./sheet-tab-keys.js";
+import { updatePivotNow } from "./pivot-panel.js";
+import { isPivotActive } from "./worksheet-state.js";
 
 let searchTimer;
 
@@ -128,13 +130,16 @@ export function restoreTableName(name) {
 }
 
 export function onConnectedTableNameKeydown(event) {
+	// Both leave the box for the grid, as the name box and the formula bar do,
+	// so Ctrl+Z there takes the new name back; leaving the box renames.
 	if (event.key === "Enter") {
 		event.preventDefault();
-		elements.connectedTableName.blur();
+		elements.grid.focus({ preventScroll: true });
 	}
 	if (event.key === "Escape") {
+		event.preventDefault();
 		elements.connectedTableName.value = activeConnectedTable()?.name || "";
-		elements.connectedTableName.blur();
+		elements.grid.focus({ preventScroll: true });
 	}
 }
 
@@ -263,6 +268,9 @@ export function onFormulaBlur() {
 function closePanelsOnEscape(event) {
 	// Escape on an open dropdown closes the dropdown, not the panel it sits in.
 	if (escapeClosesList(event)) return;
+	// A question over the page ("Read the whole table?") takes Escape for
+	// itself: the panel it was asked from stays, with what was typed in it.
+	if (pageBlocked()) return;
 	// The File menu, when open, is what Escape closes first.
 	if (elements.fileMenu?.open) {
 		closeFileMenu({ focusButton: true });
@@ -282,8 +290,8 @@ function closePanelsOnEscape(event) {
 	}
 	// The pivot panel and the docked panels (Query history and the like) close
 	// too, wherever focus is, unless something inside used Escape first (a menu,
-	// the formula suggestions) or a dialog that blocks the page is open.
-	const blocked = event?.defaultPrevented || document.querySelector?.("dialog:modal");
+	// the formula suggestions).
+	const blocked = event?.defaultPrevented;
 	const openDocked = [...(document.querySelectorAll?.("dialog[open]") || [])].filter((dialog) => !dialog.matches?.(":modal"));
 	const pivotOpen = elements.pivotPanel?.hidden === false;
 	if (!blocked && (pivotOpen || openDocked.length)) {
@@ -300,13 +308,18 @@ function closePanelsOnEscape(event) {
 // onRefreshClick reads the result again from a new query session and puts the
 // selection back where it was, so refreshing deep in a table does not send the
 // person back to row 1. A row that no longer exists lands on the last one.
+// On a pivot that waits for Update (its search or filters changed on a large
+// table), refreshing is asking for it too, unless the refresh was automatic.
 export async function onRefreshClick({
+	automatic = false,
+	updatePivot = () => actions.loadPivot(),
 	reset = () => resetPaging("Refreshing query result…", { clearCache: true }),
 	current = currentSelectionReference,
 	goTo = (place) => goToReference(place, { recordHistory: false }),
 } = {}) {
 	const place = state.page?.rows.length ? current() : "";
 	await reset();
+	if (!automatic && state.pivotStatus === "outdated" && isPivotActive(state.pivot)) await updatePivot();
 	if (!place || !state.page?.rows.length || state.connectedTableError) return;
 	if (place === current()) return;
 	try {
@@ -343,12 +356,23 @@ export function onDocumentKeydown(event) {
 		event.preventDefault();
 		actions.openAdjacentSheet(sheetMove);
 	}
+	// Alt+F5 updates the pivot, or on a table reads its data again.
+	if (event.key === "F5" && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+		event.preventDefault();
+		if (!pageBlocked()) updateNow();
+	}
 	// F6 and Shift+F6 go between the toolbar, formula bar, grid, side panel,
 	// sheet tabs and status bar.
 	if (event.key === "F6" && !event.ctrlKey && !event.metaKey && !event.altKey) {
 		event.preventDefault();
 		moveToRegion(event.shiftKey);
 	}
+}
+
+// updateNow is Alt+F5: the pivot built again (with the Pivot panel's changes,
+// when it is open), or a table's rows read again.
+export function updateNow() {
+	if (!updatePivotNow()) elements.refresh.click();
 }
 
 // searchShortcutLabel is the key hint for focusing the search box: Command on
@@ -404,7 +428,7 @@ export function registerToolbarEvents() {
 	// Escape closes the dialog without the Cancel button; it stops a loading jump too.
 	elements.goToDialog.addEventListener?.("close", cancelJump);
 	elements.pageSize.addEventListener("change", onPageSizeChange);
-	elements.refresh.addEventListener("click", () => onRefreshClick());
+	elements.refresh.addEventListener("click", () => onRefreshClick({ automatic: state.automaticRefresh === true }));
 	elements.connectedTableName.addEventListener("change", onConnectedTableRename);
 	elements.connectedTableName.addEventListener("keydown", onConnectedTableNameKeydown);
 	elements.connectedTableFrame.addEventListener("mousedown", onConnectedTableFrameMouseDown);
@@ -459,4 +483,5 @@ export function registerToolbarEvents() {
 	});
 	elements.formula.addEventListener("blur", onFormulaBlur);
 	document.addEventListener("keydown", onDocumentKeydown);
+	document.addEventListener("keydown", onUndoKeydown);
 }
