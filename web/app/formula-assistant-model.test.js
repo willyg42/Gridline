@@ -83,7 +83,7 @@ test("a TEXT format typed in a formula is checked as Save checks it", async () =
 	const { textFormatProblem } = await import("./formula-assistant-model.js");
 	const supported = (format) => ["dd", "mmm yyyy", "00"].includes(format.toLowerCase());
 	assert.equal(textFormatProblem('=TEXT(EOMONTH([Business date], 0), "dd")', supported), "");
-	assert.match(textFormatProblem('=TEXT(EOMONTH([Business date], 0), "dddd")', supported), /^TEXT does not support the format "dddd"/);
+	assert.match(textFormatProblem('=TEXT(EOMONTH([Business date], 0), "q")', supported), /^TEXT does not support the format "q"/);
 	assert.match(textFormatProblem('="W" & TEXT(ISOWEEKNUM([Date]), "00") & TEXT([Date], "q")', supported), /"q"/, "each TEXT in the formula");
 	assert.equal(textFormatProblem('=TEXT([Date], [Format column])', supported), "", "a format from other values waits for Save");
 	assert.equal(textFormatProblem('=TEXT([Name], "a, b") & ")"', supported) !== "", true, "a comma inside the format is part of it");

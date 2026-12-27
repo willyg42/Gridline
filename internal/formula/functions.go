@@ -28,13 +28,23 @@ var argumentCounts = map[string][2]int{
 // ranges: the keys and results bound by BindRanges, paired in order. A blank
 // key is skipped, and a key seen before keeps its first result, as a lookup
 // finds the first match. Keys are compared as upper-case text, so the match
-// ignores case.
+// ignores case. Ranges joined with &, such as Targets!A2:A9&"|"&Targets!B2:B9,
+// are joined cell by cell, so a lookup can match on two columns at once.
 func LookupPairs(nodes []*Node) ([]LookupPair, error) {
-	if len(nodes) < 3 || nodes[1].Kind != "array" || nodes[2].Kind != "array" {
+	if len(nodes) < 3 {
 		return nil, fmt.Errorf("XLOOKUP in a calculated column looks up in a range of a blank sheet, such as XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20)")
 	}
-	keys, _ := nodes[1].Raw.([]any)
-	results, _ := nodes[2].Raw.([]any)
+	keys, keysOK, err := lookupArray(nodes[1])
+	if err != nil {
+		return nil, err
+	}
+	results, resultsOK, err := lookupArray(nodes[2])
+	if err != nil {
+		return nil, err
+	}
+	if !keysOK || !resultsOK {
+		return nil, fmt.Errorf("XLOOKUP in a calculated column looks up in a range of a blank sheet, such as XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20)")
+	}
 	if len(keys) != len(results) {
 		return nil, fmt.Errorf("XLOOKUP needs its two ranges to be the same size")
 	}
@@ -49,6 +59,69 @@ func LookupPairs(nodes []*Node) ([]LookupPair, error) {
 		pairs = append(pairs, LookupPair{Key: text, Result: results[index]})
 	}
 	return pairs, nil
+}
+
+// lookupArray is a bound range's values, or ranges and fixed text joined with
+// & cell by cell; ok is false for anything else, such as a [column].
+func lookupArray(node *Node) ([]any, bool, error) {
+	switch node.Kind {
+	case "array":
+		values, _ := node.Raw.([]any)
+		return values, true, nil
+	case "binary":
+		if node.Value != "&" {
+			return nil, false, nil
+		}
+		left, leftArray, err := lookupArray(node.Children[0])
+		if err != nil {
+			return nil, false, err
+		}
+		right, rightArray, err := lookupArray(node.Children[1])
+		if err != nil {
+			return nil, false, err
+		}
+		leftText, leftFixed := fixedText(node.Children[0])
+		rightText, rightFixed := fixedText(node.Children[1])
+		switch {
+		case leftArray && rightArray:
+			if len(left) != len(right) {
+				return nil, false, fmt.Errorf("XLOOKUP needs the ranges it joins with & to be the same size")
+			}
+		case leftArray && rightFixed:
+			right = repeated(rightText, len(left))
+		case leftFixed && rightArray:
+			left = repeated(leftText, len(right))
+		default:
+			return nil, false, nil
+		}
+		joined := make([]any, len(left))
+		for index := range left {
+			joined[index] = LookupText(left[index]) + LookupText(right[index])
+		}
+		return joined, true, nil
+	}
+	return nil, false, nil
+}
+
+// fixedText is a string or number written in the formula, as & joins it.
+func fixedText(node *Node) (string, bool) {
+	switch node.Kind {
+	case "string":
+		return node.Value, true
+	case "number":
+		if number, err := strconv.ParseFloat(node.Value, 64); err == nil {
+			return LookupText(number), true
+		}
+	}
+	return "", false
+}
+
+func repeated(text string, count int) []any {
+	values := make([]any, count)
+	for index := range values {
+		values[index] = text
+	}
+	return values
 }
 
 // LookupPair is one key of a lookup range and the result beside it.
