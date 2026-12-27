@@ -89,6 +89,20 @@
 
 	const methodLabels = { external_browser: "Single sign-on", password: "Password", key_pair: "Key pair", pat: "Access token" };
 
+	// What is kept to sign in with each method: held in memory, or remembered.
+	const secrets = {
+		password: ["Your password is held", "Your password goes"],
+		key_pair: ["Your key and its passphrase are held", "The passphrase, and a key you paste, go"],
+		pat: ["Your access token is held", "Your access token goes"],
+	};
+
+	// secretNote says what Gridline keeps to sign in with this method, and where.
+	function secretNote(method, remember) {
+		if (!secrets[method]) return `You sign in on your company's page in the browser, so Gridline never sees your password.${remember ? " The details above are saved on this computer." : ""}`;
+		const [held, goes] = secrets[method];
+		return remember ? `${goes} to your system keychain.` : `Not remembered: ${held[0].toLowerCase()}${held.slice(1)} in Gridline's memory only until you quit it.`;
+	}
+
 	// welcomeModel decides whether the welcome card shows and what is on it. It
 	// shows while the app is on the demo data and not managed by a deployment, until
 	// the person dismisses it: as the whole first screen when no worksheet has a
@@ -193,6 +207,7 @@
 			const more = $("conn_more");
 			if (more && fields.countMode.value !== "exact") more.open = true;
 			$("conn_nameRow").hidden = !$("conn_remember").checked;
+			if ($("conn_secretNote")) $("conn_secretNote").textContent = secretNote(method, $("conn_remember").checked);
 			// Adding is offered once signed in, and never by a hosted deployment.
 			if ($("conn_addRow")) $("conn_addRow").hidden = current.state !== "connected" || Boolean(current.managed);
 			submit.textContent = adding() ? "Add connection" : "Connect";
@@ -544,5 +559,5 @@
 		});
 	}
 
-	return { accountFromInput, accountHint, addRequestBody, extraLabel, parseLabel, savedProfileFor, connectionId, switchWorkbook, requestBody, mount, workbookKey, activeKey, welcomeModel, methodLabels, reconnectPlan, silentMethods, sentence };
+	return { accountFromInput, accountHint, addRequestBody, extraLabel, parseLabel, savedProfileFor, connectionId, switchWorkbook, requestBody, mount, workbookKey, activeKey, welcomeModel, methodLabels, reconnectPlan, secretNote, silentMethods, sentence };
 });

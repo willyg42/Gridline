@@ -12,6 +12,7 @@ import { formatSummaryNumber, number } from "./format.js";
 import { pointAtActiveCell } from "./grid-a11y.js";
 import { state } from "./state.js";
 import { showToast } from "./toast.js";
+import { renderFormulaError } from "./grid-selection.js";
 import { renderProtection } from "./protection.js";
 import { indexToLetters } from "./formula-columns.js";
 import { pivotDataFrom, pivotGridFromCells, rememberPivotData, rememberPivotValues, shownCellFormat } from "./pivot-values.js";
@@ -482,6 +483,9 @@ export function renderPivotSelection({ moved: change = "" } = {}) {
 		markSelection();
 		return;
 	}
+	// The formula bar is the pivot's from here on: an error explained for a
+	// cell of the sheet shown before goes.
+	renderFormulaError(null);
 	const cells = currentGrid();
 	rememberDrawnPivot(cells);
 	const size = sizeOf(cells);

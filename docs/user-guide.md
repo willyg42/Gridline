@@ -280,6 +280,9 @@ Select a cell and start typing to replace it, type `=` to start a formula, or
 press `F2` to edit what is there; the editing happens in the formula bar.
 Text from an input method (Japanese, Chinese or Korean, or an on-screen
 keyboard) replaces the cell the same way.
+A calculated column's cell shows the column's formula. Changing it there and
+pressing Enter opens the column's settings with the new formula, to save for
+every row; a plain value goes over the one cell.
 A value typed over a table's cell stays in the workbook; Snowflake's table is
 unchanged. Its tooltip gives Snowflake's own value, and right-click ›
 **Restore Snowflake value** shows that value again (Ctrl+Z brings the typing
@@ -392,8 +395,9 @@ selection.
   as shown with headers** puts the columns' names above it. In a
   pivot, the first Escape after a copy keeps the selection; the next one goes
   back to one cell.
-- Paste tabular data with Ctrl/Cmd+V. A paste of several cells shows a preview
-  and is checked before anything changes. Cells copied in Gridline bring their
+- Paste tabular data with Ctrl/Cmd+V. Over a table, a paste of several cells
+  shows a preview and is checked before anything changes; on a blank sheet it
+  goes straight in, and one undo takes it back. Cells copied in Gridline bring their
   formulas, with references moved, and their formats: a table's money and
   percentage columns stay money and percentages on a blank sheet. Pasted here,
   cells copied with headers bring the names as their first row.
@@ -416,6 +420,8 @@ selection.
   cells within the loaded rows. Adding, changing, moving, deleting or clearing
   conditional formatting rules, deleting a chart and renaming the connected
   table are each one step too.
+- The sheet tabs keep their room whatever is selected. Figures that do not fit
+  beside them are under **More**, by mouse or keyboard, and in the tooltip.
 - The status bar shows Count, Sum, Average, Min and Max for the selection, in
   the cells' own number format (currency, percent, decimals or a format code)
   when they all share one; a mix of formats shows plain numbers, to 15
@@ -1845,7 +1851,8 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   keys choose, Enter runs, Escape closes and puts you back where you were.
   Recent commands come first, and each shows its shortcut. A command that is
   unavailable is greyed out with the reason. Some browsers keep Ctrl+Shift+P
-  for a private window; the ⌕ button always works.
+  for a private window; the ⌕ button always works. Words that Help explains
+  (last month, credits) find its answer here too.
 - **Row density.** The ⇕ button beside the format controls steps the grid
   through Standard (the default), Comfortable and Compact rows. The header and
   the text size step with the rows, and your choice is kept in this browser.

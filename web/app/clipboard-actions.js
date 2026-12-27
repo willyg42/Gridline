@@ -13,6 +13,7 @@ import { arrangePaste, pasteContent, pastesFormats, transposeMatrix, validPasteM
 import { activeFormulaTarget, commitEditAction, overlayFromInput } from "./cell-edits.js";
 import { refuseSeparateCells, selectionBounds } from "./grid-selection.js";
 import { refuseEdit } from "./protection.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
 
 export const gridRangeClipboardType = "application/x-gridline-range+json";
 
@@ -150,7 +151,9 @@ export function requestPaste(text, encodedPayload = "", options = {}) {
 		return;
 	}
 	// Paste Special is already a choice made in a dialog, so it goes straight in.
-	if (prepared.dimensions.cells === 1 || options.direct) {
+	// A blank sheet is all the person's own: there is no table under the paste
+	// to say anything about, and undo takes it back.
+	if (prepared.dimensions.cells === 1 || options.direct || isBlankSheetSource(state.source)) {
 		applyPreparedPaste(prepared);
 		return;
 	}

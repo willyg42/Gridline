@@ -50,6 +50,7 @@ import { statisticsDefinition } from "./column-stats-model.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { cleanLatestPeriods, latestPeriodFilters, registerLatestPeriods } from "./latest-periods.js";
 import { onSettledChange } from "./typed-select.js";
+import { number } from "./format.js";
 
 export const pivotActive = () => isPivotActive(state.pivot);
 
@@ -998,8 +999,9 @@ function renderPivotPanel() {
 		elements.pivotPanelNote.classList.toggle("pending", waiting);
 	}
 	const sourceRows = Number(state.exactCount ?? state.page?.approximateRows);
-	// A pivot over a large table states what Update reads, as other full reads ask.
-	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && sourceRows >= largeSourceRows) elements.pivotHint.textContent = `Large source: changes wait for Update, which reads ${narrowed(draft) ? rowsReadInWords(draft) : `about ${rowsInWords(sourceRows)} rows`} in Snowflake.`;
+	// A pivot over a large table states what Update reads, unless Update is
+	// about to ask that itself: the same warning is not given twice.
+	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && sourceRows >= largeSourceRows) elements.pivotHint.textContent = largeScanQuestion("Building a pivot") ? "Large source: changes wait until you choose Update." : `Large source: changes wait for Update, which reads ${narrowed(draft) ? rowsReadInWords(draft) : `about ${rowsInWords(sourceRows)} rows`} in Snowflake.`;
 	const about = { columns: state.availableColumns, filters: [...(draft.filters || []), ...(state.filters || [])] };
 	const counted = manyValuesWarning(state.source, draft, { ...about, cells: leafCap(draft).toLocaleString("en-US") });
 	uncheckedNow = counted ? null : uncheckedField(state.source, draft, { ...about, rows: state.page?.rows || [], tableRows: sourceRows });
