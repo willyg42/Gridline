@@ -236,3 +236,14 @@ test("a pivot that loses the columns in view starts at its first column", () => 
 	assert.equal(keptAcross(300, { before: 28, now: 26, room: 900 }), 300, "one month fewer keeps its place");
 	assert.equal(keptAcross(300, { before: 6, now: 6, room: 200 }), 300);
 });
+
+// supply (round 30): the panel's Order kept the old direction after a sort from a heading.
+test("a sort from a heading redraws the open panel with the new order", (t) => {
+	const calls = setUp(undefined);
+	registerActions({ refreshPivotPanel: () => calls.push(["refreshPivotPanel", state.pivotDraft?.rowRule?.direction]) });
+	t.after(() => { state.pivotDraft = null; });
+	state.pivotDraft = structuredClone(state.pivot);
+	sortPivotRows(1);
+	sortPivotRows(1);
+	assert.deepEqual(calls.filter(([name]) => name === "refreshPivotPanel").map(([, direction]) => direction), ["desc", "asc"]);
+});

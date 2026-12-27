@@ -52,7 +52,7 @@ function regions() {
 		panel: { root: panel, target: () => panelHome(panel) },
 		tabs: { root: document.querySelector(".sheet-tabs"), target: () => document.querySelector('#sheetTabs [aria-selected="true"]') || firstUsable(document.querySelector(".sheet-tabs")) },
 		// The status bar is the footer past the sheet tabs: zoom and paging.
-		status: { root: document.querySelector(".zoom-control")?.parentElement, contains: (element) => Boolean(element.closest(".zoom-control, .pagination, #columnStatsButton")), target: () => firstUsable(document.querySelector(".zoom-control")) || firstUsable(document.querySelector(".pagination")) },
+		status: { root: document.querySelector(".zoom-control")?.parentElement, contains: (element) => Boolean(element.closest(".zoom-control, .pagination, .selection-area")), target: () => firstUsable(document.querySelector(".zoom-control")) || firstUsable(document.querySelector(".pagination")) },
 	};
 }
 

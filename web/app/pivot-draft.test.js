@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { missingText,
+import { asFlatList, exactDateToGroup, fieldsNote, flatProblem, flatRows, missingText,
 	activeColumnSort, forgetShownShareDecimals, noteShownShareDecimals, keepsRows, decimalsFromInput, draftFromPivot, exportValueColumns, valueFileCode, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText,
 	pivotFields, pivotHint, pivotRowHeading, placeField, rowRuleForControls, rowRuleFromControls, ruleDescription, withoutMeasure,
 } from "./pivot-draft.js";
@@ -958,4 +958,38 @@ test("a pivot's order changes with its ranking or sort, not with a value or a li
 	assert.notEqual(rowOrderOf({ ...pivot, rowRule: { ...rule, limit: 10 } }), order);
 	assert.notEqual(rowOrderOf({ ...pivot, rowRule: null }), order);
 	assert.notEqual(rowOrderOf({ ...pivot, rowRule: null, labelSort: "desc" }), rowOrderOf({ ...pivot, rowRule: null }));
+});
+
+// supply (round 30): Sort as one list was greyed out until two other settings were changed.
+test("sorting as one list sets the layout it needs and says what changed", () => {
+	const two = { rows: ["region", "day@month"] };
+	assert.equal(flatProblem(two), "");
+	assert.match(flatProblem({ rows: ["region"] }), /needs two row fields/);
+	const { layout, changed } = asFlatList(two);
+	assert.equal(flatRows({ ...two, ...layout }), true);
+	assert.equal(changed, "set Row labels to Tabular and turned Subtotals off");
+	assert.equal(asFlatList({ ...two, layout: "tabular" }).changed, "turned Subtotals off");
+	assert.equal(asFlatList({ ...two, ...layout }).changed, "");
+});
+
+// hr (round 30): a value against last year on exact dates showed only dashes.
+test("a value along periods finds the exact date to group", () => {
+	const isDate = (key) => key === "day";
+	const at = (rows, columns = [], showAs = "percentDiffFromPriorYear") => exactDateToGroup(showAs, { rows, columns }, isDate);
+	assert.deepEqual(at(["region", "day"]), { axis: "rows", index: 1, column: "day" });
+	assert.deepEqual(at(["region"], ["day"]), { axis: "columns", index: 0, column: "day" });
+	assert.equal(at(["region", "day@month"]), null, "it has its periods");
+	assert.equal(at(["region"]), null, "no date to group");
+	assert.equal(at(["day", "region"]), null, "grouping a date that is not last would not help");
+	assert.equal(at(["day"], [], "percentDiffFromPreviousRow"), null, "row by row works along exact dates");
+});
+
+// hr (round 30): a search for a restricted field was an empty list and no word.
+test("the field list says what it leaves out", () => {
+	const columns = [{ key: "sales", label: "Net sales" }, { key: "region", label: "Region" }, { key: "c", label: "Double txn", calculated: true }];
+	assert.equal(fieldsNote(columns, ["sales"], "", true), "", "nothing to explain until it is looked for");
+	assert.equal(fieldsNote(columns, ["sales"], "net", true), "Net sales is restricted in this workbook, so a pivot does not offer it.");
+	assert.equal(fieldsNote(columns, ["sales"], "zzz", true), "No field matches “zzz”.");
+	assert.equal(fieldsNote(columns, [], "region", true), "");
+	assert.match(fieldsNote(columns, [], "", false), /^Double txn is a calculated column worked out in the browser/);
 });

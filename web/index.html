@@ -372,7 +372,7 @@
 		  </div>
 		  <label class="pivot-search"><span aria-hidden="true">⌕</span><input id="pivotFieldSearch" type="search" aria-label="Search fields" placeholder="Search fields" autocomplete="off"></label>
 		  <div class="pivot-builder">
-			<section><strong id="pivotFieldsTitle">Available fields</strong><div class="pivot-fields" id="pivotFields" role="group" aria-labelledby="pivotFieldsTitle" aria-describedby="pivotFieldsKeys"></div><span class="visually-hidden" id="pivotFieldsKeys">Up and Down arrows move between fields; Right arrow reaches a field's buttons; Space ticks it.</span>
+			<section><strong id="pivotFieldsTitle">Available fields</strong><div class="pivot-fields" id="pivotFields" role="group" aria-labelledby="pivotFieldsTitle" aria-describedby="pivotFieldsKeys"></div><p class="pivot-other-hint" id="pivotFieldsNote" role="status"></p><span class="visually-hidden" id="pivotFieldsKeys">Up and Down arrows move between fields; Right arrow reaches a field's buttons; Space ticks it.</span>
 			  <details class="pivot-other-table" id="pivotOtherTable"><summary>Compare with another table</summary>
 				<label>Compare with <select id="pivotOtherSource"><option value="">No other table</option></select></label>
 				<div class="pivot-fields" id="pivotOtherFields"></div>
@@ -401,11 +401,13 @@
 				  <label><input type="checkbox" id="pivotGrandTotalRow" checked> Grand total row</label>
 				  <label><input type="checkbox" id="pivotGrandTotalColumn" checked> Grand total column</label>
 				  <label><input type="checkbox" id="pivotSubtotals" checked> Subtotals</label>
-				  <label id="pivotFlatRowsLabel" title="Rank every row together, across their groups, as a flat table sorts: the worst region-month first, whatever its region. Needs Tabular row labels and Subtotals off."><input type="checkbox" id="pivotFlatRows"> Sort as one list</label>
+				  <label id="pivotFlatRowsLabel" title="Rank every row together, across their groups, as a flat table sorts: the worst region-month first, whatever its region. Sets Tabular row labels and turns Subtotals off, which it needs."><input type="checkbox" id="pivotFlatRows"> Sort as one list</label>
+				  <small class="pivot-layout-note" id="pivotFlatRowsNote" role="status" hidden></small>
 				  <label>Trend <select id="pivotSparkline" title="A small chart in each row of every value across the pivot's columns, such as months. Needs a column field."><option value="">None</option><option value="line">Line</option><option value="column">Columns</option></select></label>
 				  <label>Subtotals at <select id="pivotSubtotalsAt"><option value="top">Top of group</option><option value="bottom">Bottom of group</option></select></label>
 				  <label id="pivotWholePeriodsLabel" title="Show only the weeks, months, quarters or years the data covers in full, so a part-week at either end does not sit beside whole ones."><input type="checkbox" id="pivotWholePeriods"> Leave out partial periods</label>
-				  <label id="pivotLatestPeriodsLabel" title="Keep only the latest whole weeks, months, quarters or years the data has, counted back from where the data ends: 1 for the latest, 2 for it and the one before. They are worked out again on every update and scheduled run. Blank keeps every whole period.">Keep only the latest <input type="number" id="pivotLatestPeriods" min="1" max="120" step="1" placeholder="all" inputmode="numeric"> whole periods</label>
+				  <label id="pivotLatestPeriodsLabel" title="Keep only the latest whole weeks, months, quarters or years the data has, counted back from where the data ends: 1 for the latest, 2 for it and the one before. They are worked out again on every update and scheduled run. Blank keeps every whole period. Turns on Leave out partial periods, which it needs.">Keep only the latest <input type="number" id="pivotLatestPeriods" min="1" max="120" step="1" placeholder="all" inputmode="numeric"> whole periods</label>
+				  <small class="pivot-layout-note" id="pivotLatestPeriodsNote" role="status" hidden></small>
 				  <label>Fiscal year starts in <select id="pivotFiscalStart" title="Used by the fiscal year, quarter and period groupings of a date field."></select></label>
 				</div>
 			  </section>
@@ -438,7 +440,7 @@
 
 		<div class="pivot-banner" id="pivotBanner" hidden>
 		  <span id="pivotBannerText"></span>
-		  <button type="button" id="pivotBannerDetails" aria-expanded="false" aria-controls="pivotBannerText" title="The dates the data covers, what the totals cover and what the marks mean" hidden>Details</button>
+		  <button type="button" id="pivotBannerDetails" aria-expanded="false" aria-controls="pivotBannerText" title="The dates the data covers and what the totals cover" hidden>Details</button>
 		  <button type="button" id="pivotStaleButton" hidden aria-keyshortcuts="Alt+F5" title="Build the pivot again over the rows as they are now (Alt+F5)">Update</button>
 		  <button type="button" id="pivotWiderButton" hidden></button>
 		  <button type="button" id="pivotLargestButton" hidden>Show the 100 largest</button>
@@ -519,7 +521,13 @@
 			<button class="delete-sheet" id="deleteSheetButton" title="Delete worksheet" aria-label="Delete worksheet">×</button>
             <button class="add-sheet" id="addSheetButton" title="Add worksheet" aria-label="Add worksheet">＋</button>
           </div>
-		  <div class="selection-summary" id="selectionSummary" aria-live="polite">Select cells to summarize</div>
+		  <div class="selection-area">
+			<div class="visually-hidden" id="selectionSummary" aria-live="polite">Select cells to summarize</div>
+			<div class="selection-figures" id="selectionFigures" aria-hidden="true"></div>
+			<button class="column-stats-button" id="selectionMoreButton" type="button" title="Every figure for the selection" aria-label="More figures for the selection" aria-haspopup="dialog" aria-expanded="false" hidden>More</button>
+			<div class="selection-list" id="selectionList" role="dialog" aria-label="Figures for the selection" tabindex="-1" popover="manual"><ul id="selectionListItems"></ul></div>
+			<button class="column-stats-button" id="columnStatsButton" type="button" title="Rows, blanks, distinct values, range and distribution for the whole column, computed in Snowflake" hidden>Column statistics</button>
+		  </div>
 		  <div class="zoom-control" role="group" aria-label="Zoom">
 			<button id="zoomOutButton" type="button" title="Zoom out (Ctrl+wheel)" aria-label="Zoom out">−</button>
 			<select id="zoomLevel" aria-label="Zoom level" title="Zoom (Ctrl+wheel over the grid)">
@@ -535,7 +543,6 @@
 			</select>
 			<button id="zoomInButton" type="button" title="Zoom in (Ctrl+wheel)" aria-label="Zoom in">+</button>
 		  </div>
-		  <button class="column-stats-button" id="columnStatsButton" type="button" title="Rows, blanks, distinct values, range and distribution for the whole column, computed in Snowflake" hidden>Column statistics</button>
           <div class="pagination">
 			<span id="visibleRows"></span>
 			<label class="page-size-label">Rows
@@ -772,8 +779,8 @@
 		  <label>Database (optional)<input id="conn_database" placeholder="Pick after connecting"></label>
 		  <label>Schema (optional)<input id="conn_schema"></label>
 		</div>
-		<label class="connect-remember"><input type="checkbox" id="conn_remember"> Remember this connection (secrets go to your system keychain)</label>
-		<p class="connect-hint">Not remembered, your password or key is held in Gridline's memory only until you quit it.</p>
+		<label class="connect-remember"><input type="checkbox" id="conn_remember"> Remember this connection</label>
+		<p class="connect-hint" id="conn_secretNote"></p>
 		<label id="conn_nameRow" hidden>Name<input id="conn_profileName" placeholder="Production"></label>
 		<label class="connect-remember" id="conn_addRow" hidden><input type="checkbox" id="conn_add"> Add as another connection (keeps the current one signed in)</label>
 		<!-- Settings most people leave as they are, at the end of the form. -->
@@ -970,7 +977,7 @@
 	<dialog class="command-palette" id="commandPalette" aria-label="Commands">
 	  <input class="command-search" id="commandSearch" type="text" placeholder="Type a command" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="commandList" aria-autocomplete="list" aria-label="Search commands">
 	  <ul class="command-list" id="commandList" role="listbox" aria-label="Commands"></ul>
-	  <p class="command-empty" id="commandEmpty" hidden>No command matches. Try another word.</p>
+	  <p class="command-empty" id="commandEmpty" hidden>No command or Help topic matches. Try another word, or press ? for Help.</p>
 	</dialog>
 	<dialog class="shortcut-dialog" id="shortcutDialog" aria-labelledby="shortcutDialogTitle">
 	  <div class="shortcut-dialog-heading">

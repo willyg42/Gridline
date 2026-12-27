@@ -47,6 +47,20 @@ export async function run(page, baseUrl) {
 		await page.until("$('sheetTabs').children.length === 1", "the worksheet to be deleted");
 	});
 
+	// Round 30: selecting a column halved the tabs' room and cut Min and Max off.
+	await step("selecting a column leaves the sheet tabs their room, with every figure under More", async () => {
+		const strip = "JSON.stringify([...document.querySelectorAll('.sheet-tabs, .zoom-control, .pagination')].map((part) => [part.getBoundingClientRect().left, part.getBoundingClientRect().right]))";
+		await page.eval("smokePick(1, 1); true");
+		const before = await page.eval(strip);
+		await page.eval("document.querySelector('#gridHead th[data-column-key=\"net_sales\"] .column-select-handle').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); true");
+		await page.until("/Max/.test($('selectionSummary').textContent)", "the column's figures");
+		const after = await page.eval(strip);
+		assert(after === before, `the tabs, zoom and paging stay where they are: ${before} then ${after}`);
+		const cut = await page.eval("(async () => { await wait(200); const all = $('selectionSummary').textContent.split('  ·  '); const shown = [...$('selectionFigures').children].filter((part) => !part.hidden).length; return { all: all.length, shown, more: !$('selectionMoreButton').hidden, listed: $('selectionListItems').children.length }; })()");
+		assert(cut.listed === cut.all && cut.more === (cut.shown < cut.all), `figures that do not fit are under More: ${JSON.stringify(cut)}`);
+		await page.eval("smokePick(0, 0); true");
+	});
+
 	await step("keeps each worksheet's own filter, sort, and page size when switching", async () => {
 		const tab = (name) => `[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes(${JSON.stringify(name)}))`;
 		const netSalesColumn = "[...document.querySelectorAll('#gridBody td[data-column-key=net_sales]')].filter((td) => td.textContent.trim()).map((td) => Number(td.textContent.replace(/[^0-9.]/g, '')))";

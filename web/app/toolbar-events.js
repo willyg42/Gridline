@@ -18,9 +18,9 @@ import { closeFilterPanel, filterPanelOpener } from "./filters-panel.js";
 import { closeColumnStats } from "./column-stats.js";
 import { closeConditionalFormatPanel } from "./conditional-format.js";
 import { closeOtherPanels, escapeClosesList, pageBlocked } from "./panels.js";
-import { commitFormulaInput, commitFormulaToSelection, onUndoKeydown } from "./cell-edits.js";
+import { columnFormulaTyped, commitFormulaInput, commitFormulaToSelection, onUndoKeydown } from "./cell-edits.js";
 import { moveSelection } from "./grid-events.js";
-import { closeFormulaAssistant, handleFormulaAssistantKey, renderFormulaAssistant } from "./formula-assistant.js";
+import { closeFormulaAssistant, handleFormulaAssistantKey, overrideDiagnostic, renderFormulaAssistant } from "./formula-assistant.js";
 import { pointStep } from "./point-mode.js";
 import { announce } from "./announce.js";
 import { activeCell, currentSelectionReference, renderSelection } from "./grid-selection.js";
@@ -81,6 +81,9 @@ export async function onGoToSubmit(event) {
 		if (pivotShown()) goToPivotReference(elements.goToInput.value);
 		else await goToReference(elements.goToInput.value);
 		elements.goToDialog.close();
+		// Closing gives the keyboard back to where Ctrl+G was pressed (a panel's
+		// button): the place gone to is in the grid, so the arrows go there.
+		elements.grid.focus({ preventScroll: true });
 	} catch (error) {
 		elements.goToHint.textContent = error.message;
 		elements.goToHint.classList.add("error");
@@ -148,13 +151,24 @@ export function onConnectedTableFrameMouseDown() {
 	elements.connectedTableFrame.setAttribute("aria-selected", "true");
 }
 
+// assistCell shows the help for the formula in the bar. A calculated column's
+// own formula is not the one cell's, so it says what Enter does with it.
+function assistCell() {
+	renderFormulaAssistant(elements.formula, elements.cellFormulaAssistant, "cell");
+	if (!state.page?.rows.length || state.pivotResult) return;
+	const { row, column } = activeCell();
+	const typed = columnFormulaTyped(elements.formula.value.trim(), row, column);
+	const label = state.page.columns[column]?.label;
+	if (typed) overrideDiagnostic(elements.cellFormulaAssistant, { state: "ready", message: typed === "same" ? `The formula of every row of ${label}. Change it to change the whole column.` : `Enter opens the settings of ${label}, to change this formula in every row.` });
+}
+
 export function onFormulaInput() {
 	// Typing ends pointing: the arrows move the caret again.
 	pointing = null;
 	// A refused formula being corrected is no longer marked invalid.
 	elements.formula.removeAttribute?.("aria-invalid");
 	state.formulaEditing = true;
-	renderFormulaAssistant(elements.formula, elements.cellFormulaAssistant, "cell");
+	assistCell();
 }
 
 // The reference the arrow keys last wrote into the formula (point mode).
@@ -197,7 +211,7 @@ const untouched = () => !state.formulaEditing && elements.formula.value === show
 export function onFormulaFocus() {
 	pointing = null;
 	shownOnFocus = elements.formula.value;
-	renderFormulaAssistant(elements.formula, elements.cellFormulaAssistant, "cell");
+	assistCell();
 }
 
 export function onFormulaKeydown(event) {
@@ -220,7 +234,7 @@ export function onFormulaKeydown(event) {
 	// Ctrl+Enter puts the entry into every selected cell and keeps the selection.
 	if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.altKey) {
 		event.preventDefault();
-		if (commitFormulaToSelection() === false) return;
+		if ([false, "column"].includes(commitFormulaToSelection())) return;
 		elements.grid.focus({ preventScroll: true });
 		renderSelection(false);
 		return;
@@ -245,7 +259,7 @@ export function onFormulaKeydown(event) {
 			return;
 		}
 		const committed = commitFormulaInput({ keepOnError: true });
-		if (committed === false && state.formulaEditing) return;
+		if (committed === "column" || (committed === false && state.formulaEditing)) return;
 		elements.grid.focus({ preventScroll: true });
 		if (committed) moveSelection(movement, false, event.key);
 	}

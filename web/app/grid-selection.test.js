@@ -554,3 +554,26 @@ test("the summary of loaded cells says how many typed values are in it", () => {
 	sel.renderSelectionSummary();
 	assert.doesNotMatch(elements.selectionSummary.textContent, /typed/);
 });
+
+test("a calculated column's cell shows its formula in the formula bar", () => {
+	setUp();
+	const column = { id: "avg", key: "__calculated__avg", name: "Avg", label: "Avg", type: "number", calculated: true, expression: "=[Net]\n*2" };
+	state.page.columns.push(column);
+	state.page.rows.forEach((row) => { row[column.key] = 34500000000; });
+	sel.selectCell(1, 3);
+	assert.equal(elements.formula.value, "=[Net] *2", "on one line, as the bar has");
+	sel.selectCell(1, 0);
+	assert.equal(elements.formula.value, "20");
+});
+
+// marketing (round 30): #VALUE! stayed beside the formula bar on another tab.
+test("an error explained beside the formula bar can be taken away", (t) => {
+	const { formulaError } = elements;
+	t.after(() => { elements.formulaError = formulaError; });
+	elements.formulaError = { hidden: false, title: "", children: [], replaceChildren(...children) { this.children = children; }, append(...children) { this.children.push(...children); } };
+	sel.renderFormulaError("#VALUE!");
+	assert.equal(elements.formulaError.hidden, false);
+	assert.match(elements.formulaError.title, /#VALUE!/);
+	sel.renderFormulaError(null);
+	assert.deepEqual([elements.formulaError.hidden, elements.formulaError.title, elements.formulaError.children], [true, "", []]);
+});

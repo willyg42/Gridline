@@ -139,6 +139,15 @@ export function valueForCell(row, column) {
 	return { found: true, value: state.values[key] };
 }
 
+// calculatedFormulaForCell is the formula of the calculated column a cell is
+// in, as the formula bar shows it, or "" for any other cell and for one with a
+// value or formula typed over it.
+export function calculatedFormulaForCell(row, column) {
+	const shown = state.page?.columns[column];
+	if (!shown?.calculated || !shown.expression || formulaForCell(row, column) || valueForCell(row, column).found) return "";
+	return String(shown.expression).replace(/\r?\n|\r/g, " ").trim();
+}
+
 // noteForCell is the text of the note on a cell, or "".
 export function noteForCell(row, column) {
 	return noteText(storedNoteForCell(row, column));
