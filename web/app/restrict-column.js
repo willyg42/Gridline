@@ -11,6 +11,7 @@ import { renderColumnPanel } from "./columns-panel.js";
 import { derivedFromRestricted } from "./restricted-columns.js";
 import { schedulesNote, takeOutLabel } from "./restricted-columns.js";
 import { noteChange } from "./change-log.js";
+import { keepOutOfSearch } from "./query-history.js";
 import { openScheduledExports, restrictInSchedules, schedulesSendingColumns, takeOutOfSchedules } from "./scheduled-exports.js";
 
 const labelOf = (key) => state.availableColumns.find((column) => column.key === key)?.label || key;
@@ -95,9 +96,11 @@ function confirmRestriction() {
 	}
 	Object.assign(state.columnLayout, change);
 	restrictAcross(state.worksheets, state.source, key, true, activeConnectedTable());
-	const scope = searchScopeWithout(state.searchColumns, state.availableColumns, key, { textTypes, limit: automaticSearchColumnLimit, restricted: new Set(state.columnLayout.restricted || []) });
+	const scopeWithout = (searchColumns) => searchScopeWithout(searchColumns, state.availableColumns, key, { textTypes, limit: automaticSearchColumnLimit, restricted: new Set(state.columnLayout.restricted || []) });
+	const scope = scopeWithout(state.searchColumns);
 	const searchChanged = scope.join("\u001f") !== state.searchColumns.join("\u001f");
 	state.searchColumns = scope;
+	keepOutOfSearch(scopeWithout);
 	noteChange({ action: "restrict", text: `Restricted ${label}`, columns: [key] });
 	actions.persistWorkbook();
 	renderColumnPanel();

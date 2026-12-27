@@ -42,6 +42,7 @@ test("a formula reading a restricted column, directly or through another, is poi
 	assert.match(restrictedFormulaNote(["Pay", "Bonus"]), /^Uses Pay and Bonus, restricted columns: .* from them/);
 	assert.match(restrictedFormulaNote(["Pay"], "own"), /gives back its own values/);
 	assert.match(restrictedFormulaNote(["Pay"], "near"), /its own values can be worked back/);
+	assert.match(restrictedFormulaNote(["Pay"], "some"), /in some rows this column can show its own values exactly/);
 	assert.equal(restrictedFormulaNote([]), "");
 });
 
@@ -93,7 +94,7 @@ test("schedules that still send a column restricted later are found, views and p
 	assert.deepEqual(taken.columns, ["name", "dept"]);
 	assert.equal(taken.sort, undefined, "a sort by it goes too");
 	assert.deepEqual(view.request.columns, ["name", "pay", "dept"], "the schedule's own request is left as it was");
-	assert.equal(schedulesNote("Pay", parts), "Restricted Pay, but 2 scheduled exports still send it");
+	assert.equal(schedulesNote("Pay", parts), "Restricted Pay, but the scheduled exports Leaders and Pack still send it");
 	assert.equal(schedulesNote("Pay", parts.slice(0, 1)), "Restricted Pay, but the scheduled export Leaders still sends it");
 	assert.equal(schedulesNote("Pay", []), "");
 });

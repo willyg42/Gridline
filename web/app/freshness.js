@@ -279,7 +279,7 @@ export function pivotCostNote(lastPivot, source, creditsPerHour) {
 	const credits = lastPivot && lastPivot.source === source ? creditsFor(lastPivot.ms, creditsPerHour) : null;
 	if (credits === null) return { text: "", title: "" };
 	return {
-		text: `Last run ≈${formatCredits(credits)}`,
+		text: `Last run ≈${formatCredits(credits)}`.replace("≈<", "under "),
 		title: `The last pivot on this table took ${(lastPivot.ms / 1000).toFixed(1)} s of warehouse time. A larger cell limit or more fields can take longer; billing is per second with a one-minute minimum when the warehouse resumes, so treat this as a guide.`,
 	};
 }

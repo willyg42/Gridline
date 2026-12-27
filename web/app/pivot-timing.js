@@ -10,16 +10,35 @@ export function pivotTiming(result) {
 	return {
 		ms: ran.length ? ran.reduce((total, part) => total + Number(part.elapsedMs), 0) : null,
 		ran: ran.length,
-		reused: parts.filter((part) => part.cached).length,
+		reused: parts.filter((part) => part.cached && !part.readForThis).length,
 	};
 }
 
-// pivotReadAge is how long before now a pivot's figures were read, in ms: 0
-// for one read now, and for one answered from the server's cache the age of
-// its oldest part, so no figure is said to be newer than it is.
-export function pivotReadAge(result) {
-	const parts = [result?.leaf, result?.rowTotals, result?.columnTotals, result?.grandTotal, ...(result?.levelTotals || []).flatMap((level) => [level.rows, level.cells]), result?.sameDays?.result?.leaf, result?.comparedRead];
-	return Math.max(0, ...parts.map((part) => Number(part?.ageMs) || 0));
+const readParts = (result) => [result?.leaf, result?.rowTotals, result?.columnTotals, result?.grandTotal, ...(result?.levelTotals || []).flatMap((level) => [level.rows, level.cells])].filter(Boolean);
+
+// stampReads notes on an answer's reused parts when each was read, as the
+// answer arrives: an update can ask more than once, and the first answer is
+// older by the time the last one is here. It returns the answer.
+export function stampReads(result, now = Date.now()) {
+	for (const part of readParts(result)) if (Number(part.ageMs) > 0) part.readAt = now - Number(part.ageMs);
+	return result;
+}
+
+// oldestRead is when the oldest reused part of an answer was read, or null
+// when all of it was read for this request.
+export function oldestRead(result) {
+	const reads = readParts(result).map((part) => part.readAt).filter(Number.isFinite);
+	return reads.length ? Math.min(...reads) : null;
+}
+
+// readBeforeAsked is when the oldest of a pivot's figures were read, when that
+// was before the update that shows them was asked for at `asked`; null when
+// all were read for it. A part the same update read already, for another of
+// its questions, is no older figure: it is not counted as reused either.
+export function readBeforeAsked(result, asked) {
+	for (const part of readParts(result)) if (part.cached && !(part.readAt < asked)) part.readForThis = true;
+	const reads = [oldestRead(result), oldestRead(result?.sameDays?.result), result?.comparedRead?.readAt].filter((read) => Number.isFinite(read) && read < asked);
+	return reads.length ? Math.min(...reads) : null;
 }
 
 // noteWait keeps, with a result, how long it took from asking until it was on

@@ -190,12 +190,12 @@ func TestClearingTheHistoryDeletesQueriesFromTheFileAndKeepsChanges(t *testing.T
 	}
 	// Sent late, by a tab that still holds it: it was asked before the clear.
 	sendHistory(t, runtime.Handler, "", query)
-	if entries := readHistory(t, runtime.Handler, ""); len(entries) != 1 || entries[0].Text != "Restricted Pay" {
+	if entries := readHistory(t, runtime.Handler, ""); len(entries) != 2 || entries[0].Text != "Restricted Pay" || entries[1].Text != "Cleared the query history: 1 query deleted" || entries[1].Action != "cleared" || entries[1].Who != "demo user" || entries[1].At == "" {
 		t.Fatalf("after the clear: %+v", entries)
 	}
 	time.Sleep(20 * time.Millisecond)
 	sendHistory(t, runtime.Handler, "", `{"id":"c","at":"`+time.Now().UTC().Format(time.RFC3339Nano)+`","kind":"rows","source":"T","text":"All rows"}`)
-	if entries := readHistory(t, runtime.Handler, ""); len(entries) != 2 {
+	if entries := readHistory(t, runtime.Handler, ""); len(entries) != 3 {
 		t.Fatalf("a query asked since is kept: %+v", entries)
 	}
 }
@@ -208,7 +208,7 @@ func TestClearingTheHistoryIsOnlyForThePersonAsking(t *testing.T) {
 		sendHistory(t, handler, person, `{"id":"a","kind":"rows","source":"T","text":"All rows"}`)
 	}
 	clearHistory(t, handler, "ana", http.StatusNoContent)
-	if ana, bob := readHistory(t, handler, "ana"), readHistory(t, handler, "bob"); len(ana) != 0 || len(bob) != 1 {
+	if ana, bob := readHistory(t, handler, "ana"), readHistory(t, handler, "bob"); len(ana) != 1 || ana[0].Who != "ana" || len(bob) != 1 || bob[0].Kind != "rows" {
 		t.Fatalf("ana %+v, bob %+v", ana, bob)
 	}
 }
@@ -223,5 +223,13 @@ func TestAHistoryThatCannotBeWrittenIsNotCleared(t *testing.T) {
 	clearHistory(t, runtime.Handler, "", http.StatusInternalServerError)
 	if entries := readHistory(t, runtime.Handler, ""); len(entries) != 1 {
 		t.Fatalf("listed as cleared while still on disk: %+v", entries)
+	}
+}
+
+func TestOnlyTheServerSaysAHistoryWasCleared(t *testing.T) {
+	runtime := historyRuntime(t, "", false)
+	sendHistory(t, runtime.Handler, "", `{"id":"a","kind":"change","action":"cleared","source":"T","text":"Cleared the query history"},{"id":"b","kind":"change","action":"anyway","source":"T","text":"Saved Copy"},{"id":"c","kind":"change","action":"schedule","source":"T","text":"Deleted the schedule Daily"}`)
+	if entries := readHistory(t, runtime.Handler, ""); len(entries) != 2 || entries[0].ID != "b" || entries[1].ID != "c" {
+		t.Fatalf("got %+v", entries)
 	}
 }

@@ -315,6 +315,14 @@ function asksAboutRestricted(column, index) {
 	return true;
 }
 
+// noteShownAnyway records that a column built from a restricted one was saved
+// showing, or its formula changed since (`before`, the one it had). The
+// formula is not kept: it can hold a value.
+function noteShownAnyway(column, before = "") {
+	const labels = before === column.expression || state.columnLayout.restricted?.includes(column.key) ? [] : restrictedLabels(column.expression);
+	if (labels.length) noteChange({ action: "anyway", text: `${before ? "Changed" : "Saved anyway"}, left showing: ${column.name}, a calculated column built from ${labels.join(", ")} (restricted)` });
+}
+
 async function saveCalculatedColumn(event, { anyway = false } = {}) {
 	event.preventDefault();
 	try {
@@ -341,6 +349,7 @@ async function saveCalculatedColumn(event, { anyway = false } = {}) {
 			Object.assign(state.columnLayout, withRestriction(state.columnLayout, column.key));
 		}
 		recordCalculatedChange(before);
+		if (!restrict) noteShownAnyway(column, before.columns?.find((candidate) => candidate.id === column.id)?.expression);
 		if (restrict) noteChange({ action: "restrict", text: `Restricted ${column.name}, a calculated column, as it was saved`, columns: [column.key] });
 		actions.persistWorkbook();
 		const typed = { name: elements.calculatedColumnName.value, formula: elements.calculatedColumnFormula.value, type: elements.calculatedColumnType.value };
@@ -398,6 +407,7 @@ export function addCalculatedColumns(drafts) {
 	}
 	const before = calculatedState();
 	state.calculatedColumns.push(...added);
+	for (const column of added) noteShownAnyway(column);
 	refreshCalculatedColumnMetadata();
 	recordCalculatedChange(before);
 	actions.persistWorkbook();

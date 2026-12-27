@@ -64,6 +64,7 @@ export function restrictedFormulaNote(labels, exposure = "result") {
 	const its = one ? "its" : "their";
 	if (exposure === "own") return `${uses}, and gives back ${its} own values: this column would show again what the restriction hides.`;
 	if (exposure === "near") return `${uses}: ${its} own values can be worked back from what this column shows.`;
+	if (exposure === "some") return `${uses}: in some rows this column can show ${its} own values exactly, such as a number that is already round, a short text, or a group of one row.`;
 	return `${uses}: this column would show a result worked out from ${one ? "it" : "them"}, such as a rank, a band or a total, not ${its} own values. A group of one row shows that row's value.`;
 }
 
@@ -192,6 +193,7 @@ export function withRestrictedNamed(request, key) {
 export function schedulesNote(label, parts) {
 	const names = [...new Set(parts.map((part) => part.schedule.name))];
 	if (!names.length) return "";
-	const which = names.length === 1 ? `the scheduled export ${names[0]} still sends it` : `${names.length} scheduled exports still send it`;
+	const shown = names.length > 6 ? [...names.slice(0, 5), `${names.length - 5} more`] : names;
+	const which = names.length === 1 ? `the scheduled export ${names[0]} still sends it` : `the scheduled exports ${shown.slice(0, -1).join(", ")} and ${shown.at(-1)} still send it`;
 	return `Restricted ${label}, but ${which}`;
 }

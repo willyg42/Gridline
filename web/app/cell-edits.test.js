@@ -373,9 +373,28 @@ test("typing, undo and redo are logged by cell, without what was typed; a format
 	edits.undoEdit();
 	edits.redoEdit();
 	assert.deepEqual(heard.map((change) => change.action), ["typed", "typed", "typed"]);
-	assert.match(heard[0].text, /^Typed a value in A\d+ \(Net\)$/);
-	assert.match(heard[1].text, /by undo$/);
+	assert.match(heard[0].text, /^Typed a value in A\d+ \(Net\) · not sorted$/);
+	assert.match(heard[1].text, /by undo · not sorted$/);
 	assert.doesNotMatch(JSON.stringify(heard), /987654/);
+});
+
+test("undoing a typed value whose row the new sort does not show names it as it was typed", async (t) => {
+	const { changeHooks } = await import("./change-log.js");
+	t.after(() => {
+		changeHooks.onChange = null;
+		state.sort = "";
+	});
+	setUp();
+	const heard = [];
+	changeHooks.onChange = (change) => heard.push(change.text);
+	state.sort = "net";
+	const typedOver = [{ key: `${state.page.rowIds[0]}\u001fnet`, previous: undefined, next: { kind: "value", value: 5 } }];
+	edits.commitEditAction("Cell edit", typedOver);
+	state.sort = "name";
+	state.page.rowIds = ["x", "y", "z"];
+	edits.undoEdit();
+	assert.match(heard[0], /^Typed a value in A101 \(Net\) · sorted by Net$/);
+	assert.match(heard[1], /^Cleared what was typed in A101 \(Net\), by undo · sorted by Net$/);
 });
 
 // A calculated column at column 2, worked out by Snowflake.
