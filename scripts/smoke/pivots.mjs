@@ -99,6 +99,18 @@ export async function run(page, baseUrl) {
 		await page.until("/Sum of Target sales/.test($('gridHead').textContent) && /compared with SALES_TARGETS/.test($('pivotBannerText').textContent) && document.querySelectorAll('#gridBody tr').length >= 6", "Net sales beside Target sales, by region");
 		const cells = await page.eval("[...document.querySelectorAll('#gridBody tr')].filter((tr) => !tr.classList.contains('pivot-total-row')).map((tr) => [...tr.querySelectorAll('td.pivot-value')].map((td) => td.textContent))");
 		assert(cells.length === 6 && cells.every((row) => row.length === 2 && row.every((text) => /\$[\d,]+/.test(text))), `each region has its sales and its target: ${JSON.stringify(cells)}`);
+		// steward (round 32): a restricted column was offered here, and each field listed twice once drawn again.
+		const offered = await page.eval(`(async () => {
+			const { state } = await import('/app/state.js');
+			const { refreshPivotPanel } = await import('/app/pivot-panel.js');
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
+			state.worksheets.push({ id: 'smoke-restricted', name: 'Targets', objects: [{ type: 'connectedTable', source: 'DEMO.PUBLIC.SALES_TARGETS', columnLayout: { restricted: ['target_transactions'] } }] });
+			try {
+				refreshPivotPanel(); refreshPivotPanel(); await wait(200);
+				return [...$('pivotOtherFields').querySelectorAll('.pivot-field')].map((f) => f.textContent).join() + ' | ' + $('pivotOtherHint').textContent;
+			} finally { state.worksheets.pop(); refreshPivotPanel(); }
+		})()`);
+		assert(offered === "Target sales | Matched: Region with Region. Not offered, as restricted: Target transactions.", `only the unrestricted field, once: ${offered}`);
 		// By month, and as the % difference from the target.
 		await page.eval(`(async () => {
 			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();

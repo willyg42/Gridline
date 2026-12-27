@@ -19,7 +19,7 @@ import { errorHint, formulaProblem } from "./error-hints.js";
 import { applyReferenceColour } from "./formula-highlight.js";
 import { highlightCell, searchesColumn } from "./search-highlight.js";
 import { applyColumnLayoutToPage, applyPinnedCellStyle, openColumnsPanel, showColumns, showOutlineLevel, startColumnResize, toggleColumnGroup } from "./columns-panel.js";
-import { restrictedKeys } from "./restricted-columns.js";
+import { restrictedKeys, restrictedSourceText } from "./restricted-columns.js";
 import { outlineDepth, outlineMarks } from "./column-groups.js";
 import { applyOutlineDepth, outlineRowHeight } from "./row-density.js";
 import { fitNewColumns } from "./column-fit.js";
@@ -398,7 +398,9 @@ function buildHeader(window) {
 		label.append(mark);
 	}
 	if (letterOnly) cell.classList.add("letter-only-heading");
-	label.title = column.calculated ? column.expression : column.label;
+	// A column built from a restricted one says so: its values tell of that one.
+	const source = restrictedSourceText(column, state.calculatedColumns, state.columnLayout, (key) => state.availableColumns.find((each) => each.key === key)?.label || key);
+	label.title = column.calculated ? `${column.expression}${source ? `\n${source}` : ""}` : column.label;
 	// Pressing a heading selects its column, as in other spreadsheets; Shift
 	// extends, and dragging across headings selects each one passed. Sorting is
 	// in the column's ⌁ panel and its right-click menu.
@@ -416,9 +418,10 @@ function buildHeader(window) {
 	filterButton.className = "column-filter-button";
 	if (column.calculated) {
 		filterButton.classList.add("calculated-edit-button");
-		filterButton.textContent = "fx";
-		filterButton.title = `Edit ${column.label}`;
-		filterButton.setAttribute("aria-label", `Edit calculated column ${column.label}`);
+		filterButton.textContent = source ? "fx·R" : "fx";
+		filterButton.classList.toggle("built-from-restricted", Boolean(source));
+		filterButton.title = `Edit ${column.label}${source ? `. ${source}` : ""}`;
+		filterButton.setAttribute("aria-label", `Edit calculated column ${column.label}${source ? `. ${source}` : ""}`);
 		filterButton.dataset.calculatedColumnKey = column.key;
 		filterButton.addEventListener("click", (event) => {
 			event.stopPropagation();

@@ -632,12 +632,12 @@ export function queryRestrictedNote({ filters = [], sort = "", thenBy = [], sear
 // uses, one for each part that does (`schedule.restricted`, from the server).
 // `labelOf` names a column of a table.
 export function restrictedUses(schedule, labelOf = (key) => key) {
-	return (schedule.restricted || []).map((part) => {
+	return (schedule.restricted || []).filter((part) => part.uses?.length).map((part) => {
 		const request = part.sheet ? (schedule.sheets || []).find((sheet) => sheet.name === part.sheet)?.request : schedule.request;
 		const source = request?.pivot?.source || request?.source || "";
 		const uses = (part.uses || []).map((use) => {
 			const from = use.compared ? request?.pivotOptions?.compare?.source || "" : "";
-			const how = [use.own && "sent as it is", use.shownAs?.length && `shown as ${use.shownAs.join(", ")}`, use.filtered && "filters its rows", use.sorted && "sorts its rows", use.searched && "searched"].filter(Boolean);
+			const how = [use.own && "sent as it is", use.shownAs?.length && `shown as ${use.shownAs.join(", ")}`, use.filtered && "filters its rows", use.sorted && "sorts its rows", use.searched && "searched", use.matched && "matches the two tables"].filter(Boolean);
 			return `${labelOf(use.column, from || source)}${from ? ` from ${from.split(".").at(-1)}` : ""} (${how.join("; ") || "read by its pivot"})`;
 		});
 		return `${part.sheet ? `Its sheet ${part.sheet} uses` : "Uses"} restricted columns: ${uses.join(", ")}.`;

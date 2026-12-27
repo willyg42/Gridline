@@ -25,6 +25,7 @@ import { otherShown } from "./pivot-other.js";
 import { cellText as shownText, pivotLines } from "./pivot-selection.js";
 import { windowedPivot } from "./pivot-window.js";
 import { derivedFromRestricted, restrictedKeys, sharedRestrictions } from "./restricted-columns.js";
+import { withTakenOut } from "./schedule-restricted.js";
 import { shownColumnKeys } from "./paging.js";
 import { activeRules } from "./conditional-format.js";
 import { fileRules } from "./conditional-format-model.js";
@@ -278,7 +279,7 @@ export function withLeftOut(definition, notes, typed, restricted = 0) {
 // from it: its notes, `typed` typed cells, and the columns restricted in its
 // table and in one its pivot is compared with.
 export function withSheetLeftOut(definition, typed) {
-	const out = withLeftOut(definition, sheetNoteCount(), typed, restrictedColumnKeys());
+	const out = withLeftOut(withTakenOut(definition), sheetNoteCount(), typed, restrictedColumnKeys());
 	const compared = definition.pivotOptions?.compare?.source;
 	const keys = compared ? [...sharedRestrictions(state.worksheets, compared)] : [];
 	return keys.length ? { ...out, restrictedCompared: keys } : out;

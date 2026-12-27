@@ -323,6 +323,26 @@
 		return kept;
 	}
 
+	// normalizeLeftOut keeps what a restriction took out of a pivot
+	// (pivot-put-back.js): the pivot and its charts' settings before and after.
+	function normalizeLeftOut(source) {
+		const side = (part) => (part && typeof part === "object" && part.pivot && typeof part.pivot === "object" ? {
+			pivot: normalizePivot(part.pivot),
+			charts: (Array.isArray(part.charts) ? part.charts : []).filter((chart) => chart && typeof chart.id === "string" && chart.config && typeof chart.config === "object" && !Array.isArray(chart.config)).slice(0, 50)
+				.map((chart) => ({ id: chart.id, title: typeof chart.title === "string" ? chart.title.slice(0, 120) : "", config: structuredClone(chart.config) })),
+		} : null);
+		const before = side(source?.before);
+		const after = side(source?.after);
+		return before && after ? { pivotLeftOut: { before, after } } : {};
+	}
+
+	// normalizeWaits keeps that a pivot waits for Update since a restriction
+	// was made or lifted, and the columns' names.
+	function normalizeWaits(source) {
+		const columns = Array.isArray(source?.columns) ? source.columns.filter((name) => typeof name === "string" && name).slice(0, 20).map((name) => name.slice(0, 200)) : [];
+		return columns.length ? { pivotWaits: { lifted: source.lifted === true, columns } } : {};
+	}
+
 	// normalizeScope keeps the search and filters a pivot was built over, or null.
 	function normalizeScope(source) {
 		if (!source || typeof source !== "object" || Array.isArray(source)) return null;
@@ -377,6 +397,8 @@
 			pivotSheet: source.pivotSheet === true,
 			pivotBuiltOver: normalizeScope(source.pivotBuiltOver),
 			pivotCollapsed: normalizeCollapsed(source.pivotCollapsed),
+			...normalizeLeftOut(source.pivotLeftOut),
+			...normalizeWaits(source.pivotWaits),
 			lastElapsedMS: source.lastElapsedMS !== null && source.lastElapsedMS !== "" && Number.isFinite(Number(source.lastElapsedMS)) ? Number(source.lastElapsedMS) : null,
 			runtime: null,
 		};
@@ -546,6 +568,8 @@
 						followsWorksheetId: object.followsWorksheetId || "",
 						followPaused: object.followPaused === true,
 						pivotSheet: object.pivotSheet === true,
+						...normalizeLeftOut(object.pivotLeftOut),
+						...normalizeWaits(object.pivotWaits),
 						...(builtOverOther(object) ? { pivotBuiltOver: normalizeScope(object.pivotBuiltOver) } : {}),
 						...(object.pivotCollapsed?.length ? { pivotCollapsed: normalizeCollapsed(object.pivotCollapsed) } : {}),
 						lastElapsedMS: object.lastElapsedMS !== null && object.lastElapsedMS !== "" && Number.isFinite(Number(object.lastElapsedMS)) ? Number(object.lastElapsedMS) : null,
@@ -602,6 +626,7 @@
 		createWorksheet,
 		defaultWorksheetView,
 		emptyColumnLayout,
+		normalizePivot,
 		normalizeWorkbook,
 		serializeWorkbook,
 		workbookFromFileText,

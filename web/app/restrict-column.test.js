@@ -38,5 +38,5 @@ test("taking a restricted column out of a schedule leaves what another restricte
 	assert.deepEqual([changed.columns, changed.restrictedColumns], [["region", "share"], ["sales", "txns"]]);
 	assert.equal(path, "/api/v1/export-schedules/restrictions");
 	assert.deepEqual(told, { source: "S", restrict: ["txns"], lift: [] }, "told after it was taken out");
-	assert.ok(calls.some(([name, text]) => name === "showToast" && text === "Restricted Transactions. Took Transactions and the column built from it out of Repro, from its next run."), JSON.stringify(calls));
+	assert.ok(calls.some(([name, text]) => name === "showToast" && text === "Restricted Transactions. Took Transactions and Txn band out of Repro, from its next run."), JSON.stringify(calls));
 });
