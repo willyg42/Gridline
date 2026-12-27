@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -627,8 +628,8 @@ func TestASortedBarChartIsLargestFirstInTheFile(t *testing.T) {
 		t.Errorf("bars largest first, lines left out of the order: %v", got)
 	}
 	chart.Type = "horizontal_bar"
-	if got := sortedAxis(rows, chart); !slices.Equal(got, []any{"Central", "West", "East"}) {
-		t.Errorf("a horizontal chart's largest at the top, drawn last: %v", got)
+	if got := sortedAxis(rows, chart); !slices.Equal(got, []any{"East", "West", "Central"}) {
+		t.Errorf("a horizontal chart's too: its axis is turned round, largest at the top: %v", got)
 	}
 }
 
@@ -1341,5 +1342,76 @@ func TestAPivotFileNamesDaysOfTheWeekInOrder(t *testing.T) {
 	}
 	if compareAxisLabels("Tuesday", "Monday") <= 0 || compareAxisLabels("April", "March") <= 0 || compareAxisLabels("Texas", "Maine") <= 0 {
 		t.Error("a chart's days and months run in calendar order, other labels by name")
+	}
+}
+
+// Weeks sorted by their sales are still compared with the week before, as on
+// screen; other rows go with the row above.
+func TestAChangeFromThePreviousWeekKeepsToTheWeekBefore(t *testing.T) {
+	group := func(labels ...any) *rowGroup {
+		root := &rowGroup{}
+		for _, label := range labels {
+			root.children = append(root.children, &rowGroup{labels: []any{label}})
+		}
+		return root
+	}
+	pairs := func(root *rowGroup, field string, leftOut bool) map[string]string {
+		out := map[string]string{}
+		for _, siblings := range previousRowGroups(root, siblingRows(root, 1), []string{field}, leftOut) {
+			for _, pair := range siblings {
+				if pair.before != nil {
+					out[csvValue(pair.row.labels[0])] = csvValue(pair.before.labels[0])
+				}
+			}
+		}
+		return out
+	}
+	weeks := group("2026-09-14", "2026-09-28", "2026-09-07", nil)
+	for _, check := range []struct {
+		root    *rowGroup
+		field   string
+		leftOut bool
+		want    map[string]string
+	}{
+		{weeks, "business_date@week", false, map[string]string{"2026-09-14": "2026-09-07", "2026-09-28": "2026-09-14"}},
+		{weeks, "business_date@week", true, map[string]string{"2026-09-14": "2026-09-07"}},
+		{group("2026-10-01", "2026-04-01", "2026-07-01"), "business_date@quarter", true, map[string]string{"2026-07-01": "2026-04-01", "2026-10-01": "2026-07-01"}},
+		{group("FY2026 Q1", "FY2025 Q4", "FY2025 Q2"), "business_date@fq7", true, map[string]string{"FY2026 Q1": "FY2025 Q4"}},
+		{group("10", "9", "11"), "business_date@monthofyear", false, map[string]string{"10": "9", "11": "10"}},
+		{group("West", "East", "2026-01-01"), "region", false, map[string]string{"East": "West", "2026-01-01": "East"}},
+	} {
+		if got := pairs(check.root, check.field, check.leftOut); !maps.Equal(got, check.want) {
+			t.Errorf("%s, left out %v: %v, want %v", check.field, check.leftOut, got, check.want)
+		}
+	}
+}
+
+// A share of its own total is always 100%: the message gives the largest part.
+func TestAnEmailGivesTheLargestShareNotOneHundredPercent(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Month", Type: "date"}, {Header: "Channel", Type: "text"}, {Header: "Share", Type: "number", Format: "0.0%"}}
+	leaf := &pivotLines{columns: columns, lines: [][]any{{"2026-08-01", "App", 30.0}, {"2026-08-01", "Shop", 70.0}, {"2026-09-01", "App", 60.0}, {"2026-09-01", "Shop", 40.0}}}
+	months := &pivotLines{columns: []model.ExportColumn{columns[0], columns[2]}, lines: [][]any{{"2026-08-01", 100.0}, {"2026-09-01", 100.0}}}
+	channels := &pivotLines{columns: columns[1:], lines: [][]any{{"App", 90.0}, {"Shop", 110.0}}}
+	grand := &pivotLines{columns: columns[2:], lines: [][]any{{200.0}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"business_date@month"}, Columns: []string{"channel"}}}
+	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0, Kind: "percentOfRow"}}
+	laid := buildLayout(ticket, leaf, func(depth int, columns bool) *pivotLines {
+		switch {
+		case depth == 1 && columns:
+			return leaf
+		case depth == 1:
+			return months
+		case columns:
+			return channels
+		}
+		return grand
+	}, 1)
+	text, listed, _ := strings.Cut(headlineText(laid, "", ""), "The 2 rows the pivot shows")
+	// The rows are listed as the pivot shows them, its Total column too.
+	if !strings.Contains(listed, "Sep 2026: App 60.0% · Shop 40.0% · Total 100.0%") {
+		t.Errorf("the rows as the pivot shows them: %q", listed)
+	}
+	if strings.Contains(text, "100.0%") || !strings.Contains(text, "Share: largest App, 60.0%") || !strings.Contains(text, "Share: largest Shop, 55.0%") {
+		t.Errorf("the largest channel of September, and of all months: %q", text)
 	}
 }

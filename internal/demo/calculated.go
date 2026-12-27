@@ -506,6 +506,13 @@ func compileFunction(name string, nodes []*formula.Node, resolve func(string) (e
 	if name == "XLOOKUP" {
 		return sheetLookup(nodes, resolve)
 	}
+	if name == "INDEX" || name == "TEXTSPLIT" {
+		parts, err := formula.SplitPart(name, nodes)
+		if err != nil {
+			return nil, err
+		}
+		nodes = parts
+	}
 	arguments := make([]evaluator, len(nodes))
 	for index, node := range nodes {
 		compiled, err := compileNode(node, resolve)
@@ -782,6 +789,29 @@ func compileFunction(name string, nodes []*formula.Node, resolve func(string) (e
 			}
 			return float64(from + utf8.RuneCountInString(string(runes[from:])[:position]) + 1)
 		}, nil
+	case "REGEXMATCH", "REGEXEXTRACT", "REGEXREPLACE":
+		apply, err := patternFunction(name, nodes)
+		if err != nil {
+			return nil, err
+		}
+		return text(apply), nil
+	case "INDEX":
+		// The n-th part of TEXTSPLIT, counting from 1; blank past the last.
+		return func(row map[string]any) any {
+			value, delimiter := argument(row, 0), argument(row, 1)
+			place, ok := number(row, 2)
+			if value == nil || delimiter == nil || !ok {
+				return nil
+			}
+			parts := []string{asText(value)}
+			if asText(delimiter) != "" {
+				parts = strings.Split(asText(value), asText(delimiter))
+			}
+			if place < 1 || place >= float64(len(parts)+1) {
+				return nil
+			}
+			return parts[int(place)-1]
+		}, nil
 	case "TEXTBEFORE", "TEXTAFTER":
 		return textSplit(name, nodes, arguments)
 	case "TEXT":
@@ -1049,6 +1079,41 @@ func weekdaysBefore(value time.Time, through bool) int {
 	}
 	weeks := int(math.Floor(float64(days) / 7))
 	return 5*weeks + min(days-7*weeks, 5)
+}
+
+// patternFunction is a REGEX function over one text, as the warehouse works
+// it out: no match is blank for REGEXEXTRACT, and REGEXREPLACE changes every
+// match.
+func patternFunction(name string, nodes []*formula.Node) (func(string) any, error) {
+	pattern, err := formula.ReadPattern(name, nodes[1])
+	if err != nil {
+		return nil, err
+	}
+	switch name {
+	case "REGEXMATCH":
+		return func(value string) any { return pattern.Regexp.MatchString(value) }, nil
+	case "REGEXEXTRACT":
+		return func(value string) any {
+			found := pattern.Regexp.FindStringSubmatch(value)
+			if found == nil {
+				return nil
+			}
+			return found[min(1, pattern.Groups)]
+		}, nil
+	}
+	parts, err := formula.ReadReplacement(nodes[2], pattern.Groups)
+	if err != nil {
+		return nil, err
+	}
+	var template strings.Builder
+	for _, part := range parts {
+		if part.Group > 0 {
+			template.WriteString("${" + strconv.Itoa(part.Group) + "}")
+			continue
+		}
+		template.WriteString(strings.ReplaceAll(part.Text, "$", "$$"))
+	}
+	return func(value string) any { return pattern.Regexp.ReplaceAllString(value, template.String()) }, nil
 }
 
 func textSplit(name string, nodes []*formula.Node, arguments []evaluator) (evaluator, error) {

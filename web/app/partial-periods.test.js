@@ -172,6 +172,7 @@ test("a comparison that is all dashes says why and what to do", () => {
 	assert.match(nothingToCompareText(change, {}), /this pivot has no column field\. Add a date to Columns$/);
 	assert.equal(nothingToCompareText(change, { ...one, columnLabels: ["Sep 2026", "Oct 2026"] }), "");
 	assert.equal(nothingToCompareText([{ showAs: "normal" }], one), "");
+	assert.match(nothingToCompareText([{ showAs: "percentDiffFromPreviousRow" }], { rowsCompared: false, leftOut: true }), /the Top N or value filter leaves out the row before/);
 	assert.match(nothingToCompareText([{ showAs: "percentDiffFromPreviousRow" }], { rowsCompared: false }), /^The change from the previous row is blank/);
 });
 

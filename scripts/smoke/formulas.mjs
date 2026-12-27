@@ -542,6 +542,24 @@ export async function run(page, baseUrl) {
 		await page.until("cell(27, 7).firstChild?.textContent === '0'", "TODAY in a formula");
 	});
 
+	await step("text patterns and a part of a split text work in a cell and a calculated column", async () => {
+		await typeFormula(27, 7, '=TEXTJOIN("|", TRUE, REGEXEXTRACT("US_Search_2026", "_([0-9]+)"), REGEXREPLACE("a1b22", "[0-9]+", "#"), REGEXMATCH("Brand", "^b"), INDEX(TEXTSPLIT("US_Search_2026", "_"), 2))');
+		await page.eval("pressKey('Enter'); true");
+		await page.until("/^2026\\|a#b#\\|false\\|Search$/i.test(cell(27, 7).firstChild?.textContent)", "the joined pieces");
+		// A pattern made to take forever elsewhere answers at once.
+		await typeFormula(27, 7, `=REGEXMATCH("${"a".repeat(60)}!", "^(a+)+$")`);
+		await page.eval("pressKey('Enter'); true");
+		await page.until("/^false$/i.test(cell(27, 7).firstChild?.textContent)", "an answer to a nested repeat");
+		for (const [label, formula] of [["Status part", '=INDEX(TEXTSPLIT([Status], " "), 2)'], ["Order digits", '=REGEXEXTRACT([Order ID], "([0-9]+)$")']]) {
+			await page.eval("document.querySelector('.calculated-add-header button').click(); true");
+			await page.until("$('calculatedColumnFormula').offsetParent", "the calculated column settings");
+			await page.eval(`(() => { $('calculatedColumnName').value = ${JSON.stringify(label)}; fire($('calculatedColumnName'), 'input'); $('calculatedColumnFormula').value = ${JSON.stringify(formula)}; fire($('calculatedColumnFormula'), 'input'); $('calculatedColumnFormula').form.requestSubmit(); return true; })()`);
+			await page.until(`(async () => { const { state } = await import('/app/state.js'); const key = state.page.columns.find((column) => column.label === ${JSON.stringify(label)})?.key; return key && state.page.rows.some((row) => row[key]); })()`, `values in ${label}`);
+		}
+		const rows = await page.eval("(async () => { const { state } = await import('/app/state.js'); const key = (label) => state.page.columns.find((column) => column.label === label).key; return state.page.rows.slice(0, 5).map((row) => [row.status, row[key('Status part')], row.order_id, row[key('Order digits')]]); })()");
+		assert(rows.every(([status, part, order, digits]) => (part || "") === (status.split(" ")[1] || "") && digits === order.replace(/^\D+/, "")), `the parts of each row: ${JSON.stringify(rows)}`);
+	});
+
 	await step("fills a new column from one typed example, in the warehouse", async () => {
 		await page.eval(`(async () => {
 			const { state } = await import('/app/state.js');

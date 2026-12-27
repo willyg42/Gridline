@@ -467,14 +467,14 @@ test("a change to how a value is shown applies to the pivot at once, with no new
 
 test("a value's variance settings are read with safe defaults", async () => {
 	const { varianceChoice, showAsOptions } = await import("./pivot-draft.js");
-	assert.deepEqual(varianceChoice({ showAs: "normal" }), { variance: false, needsValue: false, direction: "higher", flagAbove: null, tolerance: null });
-	assert.deepEqual(varianceChoice({ showAs: "percentOfRow" }), { variance: false, needsValue: false, direction: "higher", flagAbove: null, tolerance: null });
-	assert.deepEqual(varianceChoice({ showAs: "diffFromValue", direction: "lower", flagAbove: "12.5" }), { variance: true, needsValue: true, direction: "lower", flagAbove: 12.5, tolerance: null });
-	assert.deepEqual(varianceChoice({ showAs: "percentDiffFromPreviousColumn", direction: "x", flagAbove: "" }), { variance: true, needsValue: false, direction: "higher", flagAbove: null, tolerance: null });
+	assert.deepEqual(varianceChoice({ showAs: "normal" }), { variance: false, needsValue: false, direction: "higher", letters: true, flagAbove: null, tolerance: null });
+	assert.deepEqual(varianceChoice({ showAs: "percentOfRow" }), { variance: false, needsValue: false, direction: "higher", letters: true, flagAbove: null, tolerance: null });
+	assert.deepEqual(varianceChoice({ showAs: "diffFromValue", direction: "lower", flagAbove: "12.5" }), { variance: true, needsValue: true, direction: "lower", letters: true, flagAbove: 12.5, tolerance: null });
+	assert.deepEqual(varianceChoice({ showAs: "percentDiffFromPreviousColumn", direction: "x", flagAbove: "" }), { variance: true, needsValue: false, direction: "higher", letters: true, flagAbove: null, tolerance: null });
 	assert.equal(varianceChoice({ showAs: "diffFromValue", flagAbove: 0 }).flagAbove, 0);
 	assert.equal(varianceChoice(undefined).variance, false);
 	assert.equal(showAsOptions.length, 28, "normal, three shares, four ranks, six variances and a share of another value, running total, three to-dates, six moving averages and three prior-year choices");
-	assert.deepEqual(varianceChoice({ showAs: "percentOfValue" }), { variance: true, needsValue: true, direction: "higher", flagAbove: null, tolerance: null }, "% of another value compares with a value of the same cell");
+	assert.deepEqual(varianceChoice({ showAs: "percentOfValue" }), { variance: true, needsValue: true, direction: "higher", letters: true, flagAbove: null, tolerance: null }, "% of another value compares with a value of the same cell");
 });
 
 test("a value with a condition is named by it and needs a value to compare with", async () => {
@@ -726,7 +726,12 @@ test("the toolbar formats every value under the selection at once", async () => 
 });
 
 test("a value against another carries its flag rule to the file", async () => {
-	const { exportFlag } = await import("./pivot-draft.js");
+	const { exportFlag, exportValueColumns: written } = await import("./pivot-draft.js");
+	const sales = { function: "sum", column: "net_sales" };
+	const change = { ...sales, showAs: "percentDiffFromPreviousRow" };
+	const flagOf = (measure) => written([sales, measure], [sales], [], [], { previousRows: true }).values[1].flag;
+	assert.ok(flagOf(change));
+	assert.equal(flagOf({ ...change, letters: false }), undefined, "with its letters off, a file has no F/U column");
 	assert.deepEqual(exportFlag({ showAs: "percentOfValue", tolerance: 1 }, "percentOfValue"), { direction: "higher", tolerance: 1, zero: 0.0005 }, "a share reads to one decimal of a percent");
 	assert.deepEqual(exportFlag({ showAs: "diffFromValue", direction: "lower", format: "millions" }, "diffFromValue"), { direction: "lower", zero: 50000 }, "$0.0M is no change");
 	assert.deepEqual(exportFlag({ showAs: "diffFromValue", format: "currency", decimals: 0 }, "diffFromValue"), { direction: "higher", zero: 0.5 });

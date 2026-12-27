@@ -3,6 +3,7 @@ package server
 import (
 	"archive/zip"
 	"fmt"
+	"image/color"
 	"io"
 	"math"
 	"slices"
@@ -59,8 +60,10 @@ type xlsxChartRows struct {
 	first, last int
 	labels      []any
 	values      [][]any
-	ended, cut  bool
-	broken      bool
+	// partial says which of the values are of a partial period.
+	partial    [][]bool
+	ended, cut bool
+	broken     bool
 	// A grouped chart's series, each its group's own run of rows; labels
 	// are then the first group's, values every group's.
 	name   any
@@ -74,9 +77,7 @@ type xlsxChartRows struct {
 }
 
 // sortedAxis is the chart's labels largest first by the total of their bars,
-// as the chart on screen orders them (ties keep the sheet's order). A
-// horizontal bar chart draws its first label at the bottom, so its labels
-// run smallest first to put the largest at the top.
+// as the chart on screen orders them (ties keep the sheet's order).
 func sortedAxis(rows xlsxChartRows, chart *model.ExportChart) []any {
 	totals := make([]float64, len(rows.labels))
 	number := func(value any) (float64, bool) {
@@ -93,7 +94,7 @@ func sortedAxis(rows xlsxChartRows, chart *model.ExportChart) []any {
 				totals[row] = math.Inf(-1)
 			}
 		}
-		return rankedAxis(rows, chart, totals)
+		return rankedAxis(rows, totals)
 	}
 	for row, values := range rows.values {
 		for index, series := range chart.Series {
@@ -109,20 +110,16 @@ func sortedAxis(rows xlsxChartRows, chart *model.ExportChart) []any {
 			}
 		}
 	}
-	return rankedAxis(rows, chart, totals)
+	return rankedAxis(rows, totals)
 }
 
-// rankedAxis is the labels largest first by `totals` (smallest first for a
-// horizontal bar chart, whose first label is drawn at the bottom).
-func rankedAxis(rows xlsxChartRows, chart *model.ExportChart, totals []float64) []any {
+// rankedAxis is the labels largest first by `totals`.
+func rankedAxis(rows xlsxChartRows, totals []float64) []any {
 	order := make([]int, len(rows.labels))
 	for at := range order {
 		order[at] = at
 	}
 	sort.SliceStable(order, func(i, j int) bool { return totals[order[i]] > totals[order[j]] })
-	if chart.Type == "horizontal_bar" {
-		slices.Reverse(order)
-	}
 	axis := make([]any, len(order))
 	for at, row := range order {
 		axis[at] = rows.labels[row]
@@ -236,6 +233,7 @@ func (sink *xlsxSink) collectChart(row []any) {
 		rows.first++
 		rows.labels = rows.labels[1:]
 		rows.values = rows.values[1:]
+		rows.partial = rows.partial[1:]
 		if len(rows.order) > 0 {
 			rows.order = rows.order[1:]
 		}
@@ -255,6 +253,17 @@ func (sink *xlsxSink) collectChart(row []any) {
 		}
 	}
 	rows.values = append(rows.values, values)
+	rows.partial = append(rows.partial, sink.partialCells())
+}
+
+// partialCells says which of the plotted cells of the row being written are
+// of a partial period.
+func (sink *xlsxSink) partialCells() []bool {
+	out := make([]bool, len(sink.chart.Series))
+	for index, series := range sink.chart.Series {
+		out[index] = sink.chart.Partial[[2]int{int(sink.rows) - 1, series.Column}]
+	}
+	return out
 }
 
 // dateLabel says whether a chart label is a date (a day, or the first day of
@@ -307,6 +316,7 @@ func (sink *xlsxSink) collectGroupedChart(row []any) {
 	block.last = excelRow
 	block.labels = append(block.labels, row[chart.Category])
 	block.values = append(block.values, values)
+	block.partial = append(block.partial, sink.partialCells())
 	rows.values = append(rows.values, values)
 	if at == 0 {
 		rows.labels = append(rows.labels, row[chart.Category])
@@ -373,6 +383,9 @@ func (sink *xlsxSink) sheetReference(column, first, last int) string {
 // chartXML is the chart part: one chart of the sheet's plotted cells.
 func (sink *xlsxSink) chartXML() string {
 	chart := sink.chart
+	sink.planColours()
+	trends := sink.literalTrends()
+	leftTrends := slices.ContainsFunc(trends, func(trend literalTrend) bool { return !trend.right })
 	var out strings.Builder
 	out.WriteString(xlsxHeader + `<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart>`)
 	if chart.Title != "" {
@@ -405,7 +418,7 @@ func (sink *xlsxSink) chartXML() string {
 		}
 		out.WriteString(`<c:barChart><c:barDir val="` + direction + `"/><c:grouping val="` + grouping + `"/><c:varyColors val="0"/>`)
 	}
-	lines := chart.Target != nil
+	lines := chart.Target != nil || leftTrends
 	if chart.Grouped {
 		// A series for each group and value, named for them, over its own rows.
 		axis := groupedAxis(sink.chartRows.blocks)
@@ -446,6 +459,7 @@ func (sink *xlsxSink) chartXML() string {
 	}
 	if asLines {
 		sink.writeTarget(&out)
+		sink.writeTrends(&out, trends, false)
 	}
 	switch {
 	case chart.Type == "pie":
@@ -455,15 +469,16 @@ func (sink *xlsxSink) chartXML() string {
 	case area:
 		out.WriteString(`<c:axId val="1"/><c:axId val="2"/></c:areaChart>`)
 		// The target, a dashed line over the areas on the same axes.
-		if chart.Target != nil {
+		if lines {
 			out.WriteString(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>`)
 			sink.writeTarget(&out)
+			sink.writeTrends(&out, trends, false)
 			out.WriteString(`<c:marker val="1"/><c:axId val="1"/><c:axId val="2"/></c:lineChart>`)
 		}
 	case chart.Type == "line":
 		out.WriteString(`<c:marker val="1"/><c:axId val="1"/><c:axId val="2"/></c:lineChart>`)
 		if chart.Secondary {
-			sink.writeSecondaryLines(&out, rows)
+			sink.writeSecondaryLines(&out, rows, trends)
 		}
 	default:
 		out.WriteString(`<c:gapWidth val="150"/>`)
@@ -474,10 +489,11 @@ func (sink *xlsxSink) chartXML() string {
 		// Lines over the bars (a combo chart) and the target, on the same axes,
 		// or the lines on the right-hand axis and the target on the bars'.
 		if lines && chart.Secondary {
-			sink.writeSecondaryLines(&out, rows)
-			if chart.Target != nil {
+			sink.writeSecondaryLines(&out, rows, trends)
+			if chart.Target != nil || leftTrends {
 				out.WriteString(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>`)
 				sink.writeTarget(&out)
+				sink.writeTrends(&out, trends, false)
 				out.WriteString(`<c:marker val="1"/><c:axId val="1"/><c:axId val="2"/></c:lineChart>`)
 			}
 		} else if lines {
@@ -488,16 +504,21 @@ func (sink *xlsxSink) chartXML() string {
 				}
 			}
 			sink.writeTarget(&out)
+			sink.writeTrends(&out, trends, false)
 			out.WriteString(`<c:marker val="1"/><c:axId val="1"/><c:axId val="2"/></c:lineChart>`)
 		}
 	}
 	if !pie {
 		categoryAt, valueAt := "b", "l"
+		order, valueCrosses := "minMax", "autoZero"
 		if chart.Type == "horizontal_bar" {
 			categoryAt, valueAt = "l", "b"
+			// Categories run up from the bottom unless their axis is turned
+			// round; the values then cross at the last one, to stay at the foot.
+			order, valueCrosses = "maxMin", "max"
 		}
-		out.WriteString(`<c:catAx><c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="` + categoryAt + `"/>` + axisTitleXML(chart.XTitle) + `<c:numFmt formatCode="General" sourceLinked="1"/><c:tickLblPos val="nextTo"/><c:crossAx val="2"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`)
-		out.WriteString(`<c:valAx><c:axId val="2"/>` + scalingXML(chart.AxisMin, chart.AxisMax) + `<c:delete val="0"/><c:axPos val="` + valueAt + `"/><c:majorGridlines/>` + axisTitleXML(chart.YTitle) + sink.valueAxisFormat() + `<c:tickLblPos val="nextTo"/><c:crossAx val="1"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>`)
+		out.WriteString(`<c:catAx><c:axId val="1"/><c:scaling><c:orientation val="` + order + `"/></c:scaling><c:delete val="0"/><c:axPos val="` + categoryAt + `"/>` + axisTitleXML(chart.XTitle) + `<c:numFmt formatCode="General" sourceLinked="1"/><c:tickLblPos val="nextTo"/><c:crossAx val="2"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`)
+		out.WriteString(`<c:valAx><c:axId val="2"/>` + scalingXML(chart.AxisMin, chart.AxisMax) + `<c:delete val="0"/><c:axPos val="` + valueAt + `"/><c:majorGridlines/>` + axisTitleXML(chart.YTitle) + sink.valueAxisFormat() + `<c:tickLblPos val="nextTo"/><c:crossAx val="1"/><c:crosses val="` + valueCrosses + `"/><c:crossBetween val="between"/></c:valAx>`)
 		if chart.Secondary {
 			// A hidden category axis for the lines, and their value axis at the right.
 			out.WriteString(`<c:catAx><c:axId val="3"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="1"/><c:axPos val="b"/><c:tickLblPos val="nextTo"/><c:crossAx val="4"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`)
@@ -505,7 +526,7 @@ func (sink *xlsxSink) chartXML() string {
 		}
 	}
 	out.WriteString(`</c:plotArea>`)
-	if pie || len(chart.Series) > 1 || len(sink.chartRows.blocks) > 1 || chart.Target != nil || (chart.Switched && len(sink.chartRows.labels) > 1) {
+	if pie || len(chart.Series) > 1 || len(sink.chartRows.blocks) > 1 || chart.Target != nil || sink.drawsTrends() || (chart.Switched && len(sink.chartRows.labels) > 1) {
 		out.WriteString(`<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>`)
 	}
 	out.WriteString(`<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`)
@@ -514,13 +535,14 @@ func (sink *xlsxSink) chartXML() string {
 
 // writeSecondaryLines writes the series drawn as lines in a line chart of
 // their own, measured on the right-hand axis (axes 3 and 4).
-func (sink *xlsxSink) writeSecondaryLines(out *strings.Builder, rows xlsxChartRows) {
+func (sink *xlsxSink) writeSecondaryLines(out *strings.Builder, rows xlsxChartRows, trends []literalTrend) {
 	out.WriteString(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>`)
 	for index, series := range sink.chart.Series {
 		if series.Line {
 			sink.writeSeries(out, index, series, true, rows, index)
 		}
 	}
+	sink.writeTrends(out, trends, true)
 	out.WriteString(`<c:marker val="1"/><c:axId val="3"/><c:axId val="4"/></c:lineChart>`)
 }
 
@@ -534,19 +556,21 @@ func (sink *xlsxSink) secondaryAxisFormat() string {
 		}
 		column := sink.columns[series.Column]
 		if column.Type == "percent" || strings.Contains(column.Format, "%") {
-			largest := 0.0
-			for _, values := range sink.chartRows.values {
-				if index < len(values) {
-					if number, ok := numericValue(values[index]); ok {
-						largest = math.Max(largest, math.Abs(number))
-					}
-				}
-			}
-			return `<c:numFmt formatCode="` + percentAxisCode(largest) + `" sourceLinked="0"/>`
+			return percentAxisFormat(sink.plottedAt(func(at int) bool { return at == index }))
 		}
 		return amountAxisFormat(column, sink.plottedAt(func(at int) bool { return sink.chart.Series[at].Line }))
 	}
 	return `<c:numFmt formatCode="General" sourceLinked="1"/>`
+}
+
+// percentAxisFormat is how an axis of percentages reads, by the largest of
+// the values on it.
+func percentAxisFormat(values []float64) string {
+	largest := 0.0
+	for _, value := range values {
+		largest = math.Max(largest, math.Abs(value))
+	}
+	return `<c:numFmt formatCode="` + percentAxisCode(largest) + `" sourceLinked="0"/>`
 }
 
 // percentAxisCode is a percentage axis's format for values up to `largest`
@@ -567,7 +591,7 @@ func percentAxisCode(largest float64) string {
 func (sink *xlsxSink) writeSwitchedSeries(out *strings.Builder, at int, line bool, rows xlsxChartRows) {
 	series := sink.chart.Series
 	fmt.Fprintf(out, `<c:ser><c:idx val="%d"/><c:order val="%d"/><c:tx><c:v>%s</c:v></c:tx>`, at, at, xmlText(csvValue(rows.labels[at])))
-	sink.writeSeriesLook(out, at, line, sink.columns[series[0].Column], rows.values[at])
+	sink.writeSeriesLook(out, at, at, line, sink.columns[series[0].Column], rows.values[at])
 	out.WriteString(`<c:cat><c:strLit>`)
 	fmt.Fprintf(out, `<c:ptCount val="%d"/>`, len(series))
 	for point, column := range series {
@@ -648,11 +672,7 @@ func (sink *xlsxSink) writeSeries(out *strings.Builder, index int, series model.
 	for row, values := range rows.values {
 		plotted[row] = values[valueAt]
 	}
-	place := index
-	if series.Place > 0 {
-		place = series.Place
-	}
-	sink.writeSeriesLook(out, place, line, sink.columns[series.Column], plotted)
+	sink.writeSeriesLook(out, index, seriesPlace(series, index), line, sink.columns[series.Column], plotted)
 	if rows.axis != nil {
 		sink.writeLiteralSeries(out, rows, valueAt, category)
 		if line {
@@ -709,10 +729,7 @@ func (sink *xlsxSink) writeTarget(out *strings.Builder) {
 	if chart.Target == nil || len(rows.labels) == 0 {
 		return
 	}
-	index := len(chart.Series)
-	if chart.Grouped {
-		index = len(sink.chartRows.blocks) * len(chart.Series)
-	}
+	index := sink.drawnSeries()
 	name := "Target " + targetText(*chart.Target, sink.columns[chart.Series[0].Column])
 	fmt.Fprintf(out, `<c:ser><c:idx val="%d"/><c:order val="%d"/><c:tx><c:v>%s</c:v></c:tx>`, index, index, xmlText(name))
 	out.WriteString(`<c:spPr><a:ln w="19050"><a:solidFill><a:srgbClr val="595959"/></a:solidFill><a:prstDash val="dash"/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>`)
@@ -749,9 +766,13 @@ func (sink *xlsxSink) valueAxisFormat() string {
 // amountAxisFormat is how an axis of amounts reads: money and counts in
 // thousands, millions, billions or trillions by the largest value plotted
 // ($1.8T, as the chart on screen), small ones with the decimals their ticks
-// need ($14.60), and anything else as its cells show it.
+// need ($14.60), shares as percentages (0.2 is 20%), and anything else as its
+// cells show it.
 func amountAxisFormat(column model.ExportColumn, values []float64) string {
-	if strings.Contains(column.Format, "%") || (column.Type != "currency" && column.Type != "number") {
+	if column.Type == "percent" || strings.Contains(column.Format, "%") {
+		return percentAxisFormat(values)
+	}
+	if column.Type != "currency" && column.Type != "number" {
 		return `<c:numFmt formatCode="General" sourceLinked="1"/>`
 	}
 	low, high := math.Inf(1), math.Inf(-1)
@@ -800,11 +821,11 @@ func scalingXML(least, most *float64) string {
 // writeSeriesLook writes how a series looks as on screen, in the order the
 // format sets: its colour, markers, each slice's colour, its data labels and
 // its trendline.
-func (sink *xlsxSink) writeSeriesLook(out *strings.Builder, place int, line bool, column model.ExportColumn, values []any) {
+func (sink *xlsxSink) writeSeriesLook(out *strings.Builder, index, place int, line bool, column model.ExportColumn, values []any) {
 	chart := sink.chart
 	pie := chart.Type == "pie" || chart.Type == "donut"
 	fill := func(place int) string {
-		return `<a:solidFill><a:srgbClr val="` + hexColour(chartColour(chart.ChartLook, place)) + `"/></a:solidFill>`
+		return `<a:solidFill><a:srgbClr val="` + hexColour(sink.colourAt(place)) + `"/></a:solidFill>`
 	}
 	area := chart.Type == "line" && chart.Area && !line
 	switch {
@@ -813,7 +834,7 @@ func (sink *xlsxSink) writeSeriesLook(out *strings.Builder, place int, line bool
 		out.WriteString(`<c:spPr><a:ln w="28575" cap="rnd">` + fill(place) + `<a:round/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>`)
 	case area:
 		// See-through, as on screen, so one area does not hide another.
-		colour := hexColour(chartColour(chart.ChartLook, place))
+		colour := hexColour(sink.colourAt(place))
 		out.WriteString(`<c:spPr><a:solidFill><a:srgbClr val="` + colour + `"><a:alpha val="18000"/></a:srgbClr></a:solidFill><a:ln w="28575">` + fill(place) + `</a:ln></c:spPr>`)
 	default:
 		out.WriteString(`<c:spPr>` + fill(place) + `</c:spPr><c:invertIfNegative val="0"/>`)
@@ -826,8 +847,8 @@ func (sink *xlsxSink) writeSeriesLook(out *strings.Builder, place int, line bool
 	if chart.Labels {
 		out.WriteString(sink.dataLabelsXML(line, pie, area, column, values))
 	}
-	if chart.Trendline && !pie && !area && (chart.Type == "bar" || chart.Type == "line") {
-		out.WriteString(`<c:trendline><c:spPr><a:ln w="19050">` + fill(place) + `<a:prstDash val="sysDot"/></a:ln></c:spPr><c:trendlineType val="linear"/><c:dispRSqr val="0"/><c:dispEq val="0"/></c:trendline>`)
+	if chart.Trendline && !pie && !area && (chart.Type == "bar" || chart.Type == "line") && !sink.trendCopied(index) {
+		out.WriteString(`<c:trendline><c:name>` + xmlText(sink.trendName(index)) + `</c:name><c:spPr><a:ln w="19050">` + fill(place) + `<a:prstDash val="sysDot"/></a:ln></c:spPr><c:trendlineType val="linear"/><c:dispRSqr val="0"/><c:dispEq val="0"/></c:trendline>`)
 	}
 }
 
@@ -924,6 +945,115 @@ func dataLabelCode(column model.ExportColumn, values []float64) string {
 		return code
 	}
 	return fmt.Sprintf("[>=%s]%s;%s", strconv.FormatFloat(from, 'f', -1, 64), code, smaller)
+}
+
+// planColours works out the colours of the chart's series (or slices), by the
+// names they have on screen.
+func (sink *xlsxSink) planColours() {
+	chart, rows := sink.chart, sink.chartRows
+	if chart.Type == "pie" || chart.Type == "donut" {
+		names := make([]string, len(rows.labels))
+		for at, label := range rows.labels {
+			names[at] = rowColourName(label, chart.CategoryField)
+		}
+		if chart.Sorted {
+			names = make([]string, 0, len(rows.labels))
+			for _, label := range sortedAxis(rows, chart) {
+				names = append(names, rowColourName(label, chart.CategoryField))
+			}
+		}
+		sink.chartColours = chartColours(chart.ChartLook, names)
+		return
+	}
+	sink.plan = chartPlanOf(sink)
+	if sink.plan != nil {
+		sink.chartColours = sink.plan.colours
+	}
+}
+
+// colourAt is the colour of the series at a place on screen.
+func (sink *xlsxSink) colourAt(place int) color.RGBA {
+	if place < 0 || place >= len(sink.chartColours) {
+		return chartOtherColour
+	}
+	return sink.chartColours[place]
+}
+
+// drawnSeries is how many series the chart draws of the pivot's own values.
+func (sink *xlsxSink) drawnSeries() int {
+	switch {
+	case sink.chart.Grouped:
+		return len(sink.chartRows.blocks) * len(sink.chart.Series)
+	case sink.chart.Switched:
+		return min(len(sink.chartRows.labels), maximumChartSeries)
+	}
+	return len(sink.chart.Series)
+}
+
+// literalTrend is a trendline written as a line of its own, its values with
+// the chart: a spreadsheet's own trendline counts every point, and cannot
+// leave out partial periods, nor be drawn over an area.
+type literalTrend struct {
+	name        string
+	first, last int
+	from, to    float64
+	points      int
+	colour      color.RGBA
+	right       bool
+}
+
+func (sink *xlsxSink) literalTrends() []literalTrend {
+	if sink.plan == nil || !sink.plan.look.Trendline {
+		return nil
+	}
+	var out []literalTrend
+	for index, series := range sink.plan.series {
+		if series.dashed || !sink.trendCopied(index) {
+			continue
+		}
+		if first, last, from, to, ok := trendEnds(series.whole()); ok {
+			out = append(out, literalTrend{name: sink.trendName(index), first: first, last: last, from: from, to: to, points: len(series.values), colour: series.colour, right: series.right})
+		}
+	}
+	return out
+}
+
+// trendCopied says a series' trendline is written as a line of its own.
+func (sink *xlsxSink) trendCopied(index int) bool {
+	if sink.plan == nil || index >= len(sink.plan.series) {
+		return false
+	}
+	return (sink.chart.Type == "line" && sink.chart.Area) || slices.Contains(sink.plan.series[index].partial, true)
+}
+
+// drawsTrends says whether the chart has any trendline, which its legend names.
+func (sink *xlsxSink) drawsTrends() bool { return sink.plan != nil && sink.plan.drawsTrends() }
+
+// trendName is a trendline's name in the legend.
+func (sink *xlsxSink) trendName(index int) string {
+	if sink.plan == nil || index >= len(sink.plan.series) || sink.drawnSeries() < 2 {
+		return "Linear trend"
+	}
+	return sink.plan.series[index].name + " (linear trend)"
+}
+
+// writeTrends writes the trendlines that are lines of their own, of the left
+// or the right axis, after the chart's series and target.
+func (sink *xlsxSink) writeTrends(out *strings.Builder, trends []literalTrend, right bool) {
+	for at, trend := range trends {
+		if trend.right != right {
+			continue
+		}
+		index := sink.drawnSeries() + 1 + at
+		fmt.Fprintf(out, `<c:ser><c:idx val="%d"/><c:order val="%d"/><c:tx><c:v>%s</c:v></c:tx>`, index, index, xmlText(trend.name))
+		out.WriteString(`<c:spPr><a:ln w="19050"><a:solidFill><a:srgbClr val="` + hexColour(trend.colour) + `"/></a:solidFill><a:prstDash val="sysDot"/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>`)
+		fmt.Fprintf(out, `<c:val><c:numLit><c:formatCode>General</c:formatCode><c:ptCount val="%d"/>`, trend.points)
+		for point := trend.first; point <= trend.last; point++ {
+			value := trend.from + (trend.to-trend.from)*float64(point-trend.first)/float64(trend.last-trend.first)
+			fmt.Fprintf(out, `<c:pt idx="%d"><c:v>%s</c:v></c:pt>`, point, strconv.FormatFloat(value, 'g', -1, 64))
+		}
+		out.WriteString(`</c:numLit></c:val><c:smooth val="0"/></c:ser>`)
+	}
 }
 
 // exportChartOf is the chart an export's rows draw, if any.

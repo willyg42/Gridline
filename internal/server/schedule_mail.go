@@ -659,6 +659,11 @@ func headlineName(column model.ExportColumn) string {
 // "$3,027,305.6M", as its cell does), else a percentage, dollars and cents, or
 // a number grouped in thousands.
 func headlineValue(item model.ExportHeadline) string {
+	if item.Largest != "" {
+		largest := item.Largest
+		item.Largest = ""
+		return "largest " + mailLine(largest) + ", " + headlineValue(item)
+	}
 	value, column := item.Value, item.Column
 	if text, ok := codeNumber(value, column.Format); ok {
 		if item.Signed && value > 0 && strings.ContainsAny(text, "123456789") && !strings.HasPrefix(text, "+") {

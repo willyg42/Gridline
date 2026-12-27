@@ -376,6 +376,44 @@ export async function run(page, baseUrl) {
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
+
+	await step("a change from the previous month stays one when sorted by value, and can leave out F and U", async () => {
+		const read = () => page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')].map((row) => [row.querySelector('th, td:not(.pivot-value):not(.row-number)')?.textContent || '', [...row.querySelectorAll('td.pivot-value')].map((td) => td.textContent)])");
+		await page.eval(`(async () => {
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			const bucket = field('Business date').querySelector('select'); bucket.value = 'month'; fire(bucket, 'change');
+			[...field('Business date').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			field('Net sales').querySelector('input[type=checkbox]').click(); await wait(50);
+			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[0].click(); await wait(30);
+			$('pivotValueShowAs').value = 'percentDiffFromPreviousRow'; fire($('pivotValueShowAs'), 'change'); await wait(30);
+			$('pivotValueDialog').close(); await wait(30); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && / [FU]$/m.test([...document.querySelectorAll('#gridBody td.pivot-value')].map((td) => td.textContent).join('\\n'))", "changes marked F or U");
+		const before = new Map((await read()).map(([label, values]) => [label, values.join()]));
+		// By the pivot's own ranking: every month, largest first.
+		await page.eval(`(async () => {
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await wait(50);
+			const { state } = await import('/app/state.js');
+			state.pivotDraft = { ...structuredClone(state.pivotDraft), rowRule: { measureIndex: 0, direction: 'desc', limit: 0, operator: '', value: 0 } };
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("/largest /.test($('pivotBannerText').textContent)", "the rows to be sorted");
+		const after = await read();
+		assert(after.map(([label]) => label).join() !== [...before.keys()].join(), "the months are in another order");
+		for (const [label, values] of after) assert(before.get(label) === values.join(), `${label} is compared with the month before it still: ${values} was ${before.get(label)}`);
+		await page.eval(`(async () => {
+			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[0].click(); await wait(30);
+			if ($('pivotValueLettersLabel').hidden || !$('pivotValueLetters').checked) throw new Error('the letters are on until turned off');
+			$('pivotValueLetters').click(); await wait(30); $('pivotValueDone').click(); return true;
+		})()`);
+		await page.until("![...document.querySelectorAll('#gridBody td.pivot-value')].some((td) => / [FU]$/.test(td.textContent))", "the letters to go with no Update");
+		const plain = await read();
+		assert(plain.some(([, values]) => values.some((value) => /^\+/.test(value))) && plain.some(([, values]) => values.some((value) => /^-/.test(value))), `the signs stay: ${JSON.stringify(plain.slice(0, 3))}`);
+		assert(!/F favourable/.test(await page.eval("$('pivotBannerText').textContent")), "the banner no longer explains the letters");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
 }
 
 runFeature(import.meta.url, { name, run });

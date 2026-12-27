@@ -26,7 +26,11 @@
 	// by name (styles.css holds their values for each theme).
 	const chartPaletteNames = ["cool", "warm", "blues"];
 	const chartSeriesColors = ["blue", "orange", "teal", "amber", "pink", "green", "violet", "red", "grey"];
-	const maximumSeriesColors = 8;
+	// A palette has eight colours; how many series a chart remembers colours for,
+	// and how much of a name.
+	const paletteSize = 8;
+	const maximumSeriesColors = 40;
+	const maximumSeriesName = 200;
 	const maximumAxisTitle = 60;
 	const axisTitle = (value) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, maximumAxisTitle) : "");
 	const finiteOrNull = (value) => (value !== null && value !== "" && value !== undefined && Number.isFinite(Number(value)) ? Number(value) : null);
@@ -90,12 +94,83 @@
 		};
 	}
 
-	// seriesColours are the palette and the colours chosen for single series, by
-	// their place, as far as the last one chosen.
+	// chartColor is one saved colour: a name of the list, or a colour of its own
+	// as #rrggbb. Anything else is none.
+	function chartColor(value) {
+		const text = typeof value === "string" ? value.trim().toLowerCase() : "";
+		if (chartSeriesColors.includes(text)) return text;
+		const hex = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/.exec(text)?.[1];
+		return hex ? `#${hex.length === 3 ? [...hex].map((digit) => digit + digit).join("") : hex}` : "";
+	}
+
+	const seriesName = (value) => String(value ?? "").slice(0, maximumSeriesName);
+
+	// seriesColours are the palette and what the chart remembers of its series
+	// (or slices) by name: the colour chosen for one, and the palette place it
+	// has, so leaving one out of the pivot does not recolour the others. Charts
+	// saved before kept a list of colours by place; nameColors names them.
 	function seriesColours(source) {
-		const own = (Array.isArray(source.seriesColors) ? source.seriesColors : []).slice(0, maximumSeriesColors).map((name) => (chartSeriesColors.includes(name) ? name : ""));
-		while (own.length && !own.at(-1)) own.pop();
-		return { ...(chartPaletteNames.includes(source.palette) ? { palette: source.palette } : {}), ...(own.length ? { seriesColors: own } : {}) };
+		const palette = chartPaletteNames.includes(source.palette) ? { palette: source.palette } : {};
+		const saved = Array.isArray(source.seriesColors) ? source.seriesColors : [];
+		if (saved.every((item) => typeof item === "string")) {
+			const own = saved.slice(0, paletteSize).map(chartColor);
+			while (own.length && !own.at(-1)) own.pop();
+			return { ...palette, ...(own.length ? { seriesColors: own } : {}) };
+		}
+		const seen = new Set();
+		const own = saved.flatMap((item) => {
+			const name = item && typeof item === "object" && typeof item.name === "string" ? seriesName(item.name) : "";
+			const color = chartColor(item?.color);
+			const place = Number.isInteger(item?.place) && item.place >= 0 && item.place < paletteSize ? item.place : null;
+			if (!name || seen.has(name) || (!color && place === null)) return [];
+			seen.add(name);
+			return [{ name, ...(color ? { color } : {}), ...(place !== null ? { place } : {}) }];
+		}).slice(0, maximumSeriesColors);
+		return { ...palette, ...(own.length ? { seriesColors: own } : {}) };
+	}
+
+	// colorsFor gives each of a chart's series (or slices) its place in the
+	// palette and its own colour, if it has one: a series the chart remembers
+	// keeps its place, and a new one takes its place in the list, or the first
+	// one free. Past the palette (place 8 and on) series share a neutral.
+	// The file and the email do the same (chartColours in internal/server).
+	function colorsFor(names, saved) {
+		const legacy = Array.isArray(saved) && saved.every((item) => typeof item === "string");
+		const known = new Map((legacy || !Array.isArray(saved) ? [] : saved).map((item) => [item.name, item]));
+		const taken = new Set();
+		const places = names.map((name) => {
+			const place = known.get(seriesName(name))?.place;
+			if (!Number.isInteger(place) || taken.has(place)) return null;
+			taken.add(place);
+			return place;
+		});
+		return names.map((name, index) => {
+			let place = places[index];
+			if (place === null) {
+				place = index;
+				if (taken.has(place) || place >= paletteSize) place = Array.from({ length: paletteSize }, (_, at) => at).find((at) => !taken.has(at)) ?? Math.max(index, paletteSize);
+				taken.add(place);
+			}
+			const color = legacy ? chartColor(saved[index]) : known.get(seriesName(name))?.color || "";
+			return { name: seriesName(name), place, ...(color ? { color } : {}) };
+		});
+	}
+
+	// rememberColors are a chart's saved colours with those of the series it now
+	// draws, the latest drawn first, so the ones long gone are dropped first
+	// when there are too many. A single series without a colour of its own is
+	// not remembered: it has no others to be told from.
+	function rememberColors(saved, drawn) {
+		const before = Array.isArray(saved) ? saved.filter((item) => item && typeof item === "object") : [];
+		const same = before.length === (saved?.length || 0) ? saved : before;
+		const known = new Set(before.map((item) => item.name));
+		if (drawn.length < 2 && !drawn.some((item) => item.color || known.has(item.name))) return same;
+		const now = drawn.filter((item) => item.color || item.place < paletteSize).map(({ name, place, color }) => ({ name, ...(color ? { color } : {}), ...(place < paletteSize ? { place } : {}) }));
+		if (now.every((item) => before.some((old) => old.name === item.name && old.color === item.color && old.place === item.place))) return same;
+		const names = new Set(now.map((item) => item.name));
+		const gone = before.filter((item) => !names.has(item.name));
+		// A colour chosen by hand outlives a place in the palette.
+		return [...now, ...gone.filter((item) => item.color), ...gone.filter((item) => !item.color)].slice(0, maximumSeriesColors);
 	}
 
 	function rightAxis(source) {
@@ -120,7 +195,7 @@
 	// measureIdentity names a pivot value by what it works out and how it is
 	// shown, not by its place or its look, so a chart can find it again after
 	// the pivot's values are reordered, added to or removed.
-	const presentation = new Set(["name", "format", "decimals", "code", "negative", "favourable"]);
+	const presentation = new Set(["name", "format", "decimals", "code", "negative", "favourable", "letters"]);
 	// Settings left at their default are not saved with the workbook, so they
 	// are not part of what a value is either: a value is the same one before
 	// and after the workbook is saved and opened again.
@@ -353,6 +428,11 @@
 				return x === null || y === null ? null : { categoryIndex, seriesIndex, x, y };
 			})).filter(Boolean)
 			: [];
+		// The one series of a pivot without column fields is named for its value.
+		const valueLabel = onlyTotal && series.length === 1 && plotted.length === 1 && !series[0].path.length ? measureLabel(measure) : "";
+		// Each series' colour goes with its name (Other's without its count), before a partial period is marked.
+		const slices = ["pie", "donut"].includes(config.type);
+		const colors = colorsFor((slices ? categories : series).map((item) => (!slices && valueLabel) || String(item.label).replace(/^Other \([\d,]+ items?\)$/, "Other")), config.seriesColors);
 		// A period the data covers only in part (this month so far) is marked,
 		// with an asterisk on its name, so its short bar is not read as a drop.
 		// With months of the year beside their years each point is a month of its
@@ -384,6 +464,8 @@
 			yMeasureKey,
 			categories,
 			series,
+			colors,
+			...(valueLabel ? { valueLabel } : {}),
 			totals,
 			points,
 			total: Number.isFinite(Number(total)) ? Number(total) : null,
@@ -394,5 +476,5 @@
 		};
 	}
 
-	return { buildChartData, chartPaletteNames, chartSeriesColors, maximumAlsoMeasures, measureIdentity, measureKeysFor, normalizeChartConfig, normalizeChartObject, resolveMeasures };
+	return { buildChartData, chartColor, chartPaletteNames, chartSeriesColors, maximumAlsoMeasures, measureIdentity, measureKeysFor, normalizeChartConfig, normalizeChartObject, rememberColors, resolveMeasures };
 });

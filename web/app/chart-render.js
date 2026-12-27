@@ -11,7 +11,7 @@ import { calendarCoverageText } from "./calendar-coverage.js";
 import { chartPartialNote, monthsWithYears } from "./partial-periods.js";
 import {
 	axisTicks, axisTickTexts, partialAt, chartSummary, denseMarkers, secondaryTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, chartBodyState, chartDrillPath, chartValueText, donutCentreTitle, legendItems, legendLayout, legendVisible, linePoints, markTitle, categoryLimitFor, barColor,
-	maximumChartSeries, trendLines, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
+	maximumChartSeries, noteLines, trendLines, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 	waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle,
 } from "./chart-view.js";
 import { seriesColor } from "./chart-palettes.js";
@@ -27,12 +27,14 @@ function appendChartLegend(body, data, size) {
 	const legend = document.createElement("div");
 	legend.className = "chart-legend";
 	const { shown, hidden } = legendLayout(data, Math.max(280, (size?.width || 0) - 24));
-	shown.forEach(({ label: text, color, line }) => {
+	shown.forEach(({ label: text, color, line, trend }) => {
 		const item = document.createElement("span");
 		item.title = text;
 		const swatch = document.createElement("i");
-		if (line) swatch.className = "chart-legend-line";
-		swatch.style.background = color;
+		if (line || trend) swatch.className = trend ? "chart-legend-line chart-legend-trend" : "chart-legend-line";
+		// A trendline's dots are drawn in its colour, not a solid swatch.
+		if (trend) swatch.style.color = color;
+		else swatch.style.background = color;
 		const label = document.createElement("b");
 		label.textContent = text;
 		item.append(swatch, label);
@@ -48,13 +50,14 @@ function appendChartLegend(body, data, size) {
 	body.append(legend);
 }
 
-function appendChartTruncation(body, data) {
+function appendChartTruncation(body, data, size) {
 	const text = truncationText(data);
 	if (!text) return;
 	const notice = document.createElement("span");
 	notice.className = "chart-truncation";
 	notice.textContent = text;
 	notice.title = text;
+	if (size) notice.style.setProperty("-webkit-line-clamp", String(noteLines(data, Math.max(280, size.width - 24), size.height)));
 	body.append(notice);
 }
 
@@ -163,20 +166,20 @@ function renderCartesianChart(body, chart, data, title) {
 	const dense = denseMarkers(scale, data);
 	const lines = linePoints(data, scale);
 	// An area chart's fills go under every line, so no fill hides a line.
-	for (const line of lines) if (line.area) svg.append(svgElement("path", { d: line.area, fill: seriesColor(data.config, line.seriesIndex), "fill-opacity": .18, stroke: "none", class: "chart-area" }));
+	for (const line of lines) if (line.area) svg.append(svgElement("path", { d: line.area, fill: seriesColor(data, line.seriesIndex), "fill-opacity": .18, stroke: "none", class: "chart-area" }));
 	for (const line of lines) {
-		if (line.path) svg.append(svgElement("path", { d: line.path, fill: "none", stroke: seriesColor(data.config, line.seriesIndex), "stroke-width": 2 }));
-		if (line.partialPath) svg.append(svgElement("path", { d: line.partialPath, fill: "none", stroke: seriesColor(data.config, line.seriesIndex), "stroke-width": 2, "stroke-dasharray": "4 3", class: "chart-partial-line" }));
+		if (line.path) svg.append(svgElement("path", { d: line.path, fill: "none", stroke: seriesColor(data, line.seriesIndex), "stroke-width": 2 }));
+		if (line.partialPath) svg.append(svgElement("path", { d: line.partialPath, fill: "none", stroke: seriesColor(data, line.seriesIndex), "stroke-width": 2, "stroke-dasharray": "4 3", class: "chart-partial-line" }));
 		for (const point of line.points) {
 			// A partial period's point is hollow, as its step is dashed.
-			const fill = point.partial ? "var(--surface)" : seriesColor(data.config, line.seriesIndex);
-			const mark = svgElement("circle", { cx: point.x, cy: point.y, r: 3.5, fill, ...(point.partial ? { stroke: seriesColor(data.config, line.seriesIndex), "stroke-width": 1.5 } : {}), class: `${dense && !point.partial ? "chart-mark chart-mark-quiet" : "chart-mark"}${point.partial ? " chart-mark-partial" : ""}` });
+			const fill = point.partial ? "var(--surface)" : seriesColor(data, line.seriesIndex);
+			const mark = svgElement("circle", { cx: point.x, cy: point.y, r: 3.5, fill, ...(point.partial ? { stroke: seriesColor(data, line.seriesIndex), "stroke-width": 1.5 } : {}), class: `${dense && !point.partial ? "chart-mark chart-mark-quiet" : "chart-mark"}${point.partial ? " chart-mark-partial" : ""}` });
 			appendMark(svg, mark, data, point.categoryIndex, line.seriesIndex, point.value, markTitle(data, point.categoryIndex, line.seriesIndex, point.value));
 			if (point.label) appendDataLabel(svg, point.label, point.value, data, line.seriesIndex);
 		}
 	}
 	for (const trend of trendLines(data, scale)) {
-		const line = svgElement("line", { x1: trend.x1, y1: trend.y1, x2: trend.x2, y2: trend.y2, stroke: seriesColor(data.config, trend.seriesIndex), class: "chart-trend-line" });
+		const line = svgElement("line", { x1: trend.x1, y1: trend.y1, x2: trend.x2, y2: trend.y2, stroke: seriesColor(data, trend.seriesIndex), class: "chart-trend-line" });
 		const caption = svgElement("title");
 		caption.textContent = trend.title;
 		line.append(caption);
@@ -206,7 +209,7 @@ function renderCartesianChart(body, chart, data, title) {
 	}
 	body.append(navigableChart(svg, title, data));
 	appendChartLegend(body, data, chart.size);
-	appendChartTruncation(body, data);
+	appendChartTruncation(body, data, chart.size);
 }
 
 // renderWaterfallChart draws each row as a step up or down from where the
@@ -247,7 +250,7 @@ function renderWaterfallChart(body, chart, data, title) {
 	}
 	body.append(navigableChart(svg, title, data));
 	appendChartLegend(body, waterfall);
-	appendChartTruncation(body, data);
+	appendChartTruncation(body, data, chart.size);
 }
 
 // renderHorizontalBarChart draws bars along a value axis at the bottom, with
@@ -288,7 +291,7 @@ function renderHorizontalBarChart(body, chart, data, title) {
 	}
 	body.append(navigableChart(svg, title, data));
 	appendChartLegend(body, data, chart.size);
-	appendChartTruncation(body, data);
+	appendChartTruncation(body, data, chart.size);
 }
 
 function renderPieChart(body, chart, data, title) {
@@ -318,7 +321,7 @@ function renderPieChart(body, chart, data, title) {
 	}
 	body.append(navigableChart(svg, title, data));
 	appendChartLegend(body, data, chart.size);
-	appendChartTruncation(body, data);
+	appendChartTruncation(body, data, chart.size);
 }
 
 function renderScatterChart(body, chart, data, title) {
@@ -343,12 +346,12 @@ function renderScatterChart(body, chart, data, title) {
 	yName.textContent = yLabel;
 	svg.append(xName, yName);
 	for (const point of layout.points) {
-		const mark = svgElement("circle", { cx: point.cx, cy: point.cy, r: 4, fill: seriesColor(data.config, point.seriesIndex), "fill-opacity": .8, class: "chart-mark" });
+		const mark = svgElement("circle", { cx: point.cx, cy: point.cy, r: 4, fill: seriesColor(data, point.seriesIndex), "fill-opacity": .8, class: "chart-mark" });
 		appendMark(svg, mark, data, point.categoryIndex, point.seriesIndex, point.x, pointTitle(data, point, xLabel, yLabel));
 	}
 	body.append(navigableChart(svg, title, data));
 	appendChartLegend(body, data, chart.size);
-	appendChartTruncation(body, data);
+	appendChartTruncation(body, data, chart.size);
 }
 
 // renderChartTable shows the chart's numbers as a table, in a region the

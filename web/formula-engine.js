@@ -1,4 +1,6 @@
 (function attachFormulaEngine(root) {
+	const textPattern = typeof module === "object" && module.exports ? require("./text-pattern.js") : root.GridlineTextPattern;
+
 	function tokenizeFormula(expression) {
 		const tokens = [];
 		let index = 0;
@@ -455,7 +457,8 @@ function formatISODate(year, month, day) {
 			let column = columnNumber === undefined ? 1 : Math.trunc(toNumber(columnNumber));
 			if (columnNumber === undefined && height === 1) [row, column] = [1, row];
 			if (row < 1 || column < 1) throw new Error("#VALUE!");
-			if (row > height || column > width) throw new Error("#REF!");
+			// Past the last part of a split text there is nothing, not a lost cell.
+			if (row > height || column > width) throw new Error(within.parts ? "#N/A" : "#REF!");
 			return cells[(row - 1) * width + column - 1];
 		}
 		if (name === "VLOOKUP") {
@@ -748,6 +751,24 @@ function formatISODate(year, month, day) {
 			if (parts.length > instance) return name === "TEXTBEFORE" ? parts.slice(0, instance).join(delimiter) : parts.slice(instance).join(delimiter);
 			if (end === 1 && parts.length === instance) return name === "TEXTBEFORE" ? text : "";
 			throw new Error("#N/A");
+		}
+		if (name === "REGEXMATCH" || name === "REGEXEXTRACT") {
+			if (args.length !== 2) throw new Error("#FORMULA!");
+			if (name === "REGEXMATCH") return textPattern.matches(args[0], args[1]);
+			const found = textPattern.extract(args[0], args[1]);
+			if (found === null) throw new Error("#N/A");
+			return found;
+		}
+		if (name === "REGEXREPLACE") {
+			if (args.length !== 3) throw new Error("#FORMULA!");
+			return textPattern.replace(args[0], args[1], args[2]);
+		}
+		if (name === "TEXTSPLIT") {
+			// Its parts, side by side, for INDEX around it to pick one from.
+			if (args.length !== 2) throw new Error("#FORMULA!");
+			if (!String(args[1] ?? "")) throw new Error("#VALUE!");
+			const parts = String(args[0] ?? "").split(String(args[1]));
+			return Object.assign(parts, { width: parts.length, parts: true });
 		}
 		if (name === "TEXT") {
 			if (args.length !== 2) throw new Error("#FORMULA!");
@@ -1135,7 +1156,11 @@ function formatISODate(year, month, day) {
 				values.width = 1;
 				return values;
 			};
+			// Where a TEXTSPLIT stands right inside an INDEX, the one place its
+			// several values can go: a cell holds one.
+			let splitAt = -1;
 			const parseFunction = () => {
+				const startedAt = position;
 				const typedName = consume("identifier").value.toUpperCase();
 				const name = functionAliases[typedName] || typedName;
 				if (name === "LET") return parseLet();
@@ -1155,7 +1180,9 @@ function formatISODate(year, month, day) {
 						return resolvers.isNumber(cell.value);
 					}
 				}
+				if (name === "TEXTSPLIT" && splitAt !== startedAt) throw new Error("#VALUE!");
 				const args = [];
+				if (name === "INDEX") splitAt = position;
 				if (!at(")")) {
 					while (true) {
 						spliceName();

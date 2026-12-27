@@ -111,6 +111,11 @@ export function copySheetAsShown() {
 	clipboard("copy", onGridCopyAsShown);
 }
 
+// copySheetAsShownWithHeaders is the same, led by a line of the columns' names.
+export function copySheetAsShownWithHeaders() {
+	clipboard("copy", (event) => onGridCopyAsShown(event, { headers: true }));
+}
+
 // clipboard runs the grid's own copy or cut handler, so a menu copy carries the
 // same text and formulas as the keyboard one.
 function clipboard(command, handler) {
@@ -165,6 +170,7 @@ const runners = {
 	copy: () => clipboard("copy", onGridCopy),
 	"copy-headers": () => clipboard("copy", onGridCopyWithHeaders),
 	"copy-shown": copySheetAsShown,
+	"copy-shown-headers": copySheetAsShownWithHeaders,
 	paste,
 	clear: () => clearSelectionOverlays("Clear range"),
 	"filter-value": filterByValue,

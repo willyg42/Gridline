@@ -47,6 +47,8 @@ export function varianceChoice(measure) {
 		variance,
 		needsValue: variance && kind.endsWith("Value"),
 		direction: measure?.direction === "lower" ? "lower" : "higher",
+		// Whether a change is marked with an F or U, on screen and in files.
+		letters: measure?.letters !== false,
 		flagAbove: Number.isFinite(Number(measure?.flagAbove)) && measure?.flagAbove !== null && measure?.flagAbove !== "" && Number(measure.flagAbove) >= 0 ? Number(measure.flagAbove) : null,
 		// On plan within this percent of the compared value either way: no F or U.
 		tolerance: Number.isFinite(Number(measure?.tolerance)) && measure?.tolerance !== null && measure?.tolerance !== "" && Number(measure.tolerance) > 0 ? Number(measure.tolerance) : null,
@@ -185,13 +187,13 @@ export function exportValueColumns(measures, requested, columns, compared = [], 
 		const base = (previousColumns && previousColumnShowAs.get(kind)) || (previousRows && previousRowShowAs.get(kind));
 		if (base) {
 			const value = withCode({ measure: index, name: shownMeasureLabel(measure, measures, columns).slice(0, maximumMeasureNameLength), kind, compareTo: index }, valueFileCode(measure, base, typeOf(measure)));
-			values.push({ ...value, flag: exportFlag(measure, base) });
+			values.push(withFlag(value, measure, base));
 			continue;
 		}
 		const other = kind && exportedShowAs.has(kind) ? indexOf(measure.compareTo) : -1;
 		if (other >= 0 && other !== index) {
 			const value = withCode({ measure: index, name: shownMeasureLabel(measure, measures, columns).slice(0, maximumMeasureNameLength), kind, compareTo: other }, valueFileCode(measure, kind, typeOf(measure)));
-			values.push({ ...value, flag: exportFlag(measure, kind) });
+			values.push(withFlag(value, measure, kind));
 			continue;
 		}
 		const name = kind ? `${measureLabel(measure, columns)} (values, not ${showAsLabel(measure).toLowerCase()})` : shownMeasureLabel(measure, measures, columns);
@@ -199,6 +201,11 @@ export function exportValueColumns(measures, requested, columns, compared = [], 
 		values.push(withCode({ measure: index, name: name.slice(0, maximumMeasureNameLength) }, valueFileCode(measure, "", typeOf(measure))));
 	}
 	return { values, plain: [...new Set(plain)], positions };
+}
+
+// withFlag gives a file's value its F/U column, unless its letters are off.
+function withFlag(value, measure, kind) {
+	return varianceChoice(measure).letters ? { ...value, flag: exportFlag(measure, kind) } : value;
 }
 
 // exportFlag is how a value shown against another is marked F or U in a
@@ -1035,7 +1042,7 @@ export function regroupField(draft, column, bucket) {
 // and the value compared with are among them: every way of showing a value
 // (a share, a difference, a running total, the prior year) is worked out in
 // the browser from the totals the pivot already has.
-export const displayKeys = ["format", "decimals", "name", "direction", "flagAbove", "tolerance", "showAs", "compareTo"];
+export const displayKeys = ["format", "decimals", "name", "direction", "letters", "flagAbove", "tolerance", "showAs", "compareTo"];
 
 // restyledPivot is the applied pivot with the draft's display settings, when
 // the draft differs from it in those alone (a value's format changed to

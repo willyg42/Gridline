@@ -461,6 +461,8 @@ export const elements = {
 	pivotValueCompare: document.querySelector("#pivotValueCompare"),
 	pivotValueDirectionLabel: document.querySelector("#pivotValueDirectionLabel"),
 	pivotValueDirection: document.querySelector("#pivotValueDirection"),
+	pivotValueLettersLabel: document.querySelector("#pivotValueLettersLabel"),
+	pivotValueLetters: document.querySelector("#pivotValueLetters"),
 	pivotValueFlagLabel: document.querySelector("#pivotValueFlagLabel"),
 	pivotValueFlag: document.querySelector("#pivotValueFlag"),
 	pivotValueToleranceLabel: document.querySelector("#pivotValueToleranceLabel"),

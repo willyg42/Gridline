@@ -81,7 +81,7 @@ export const glossary = [
 	{ term: "Account", meaning: "Your organization's Snowflake. Its name is the start of the web address you sign in at: myorg-myaccount in myorg-myaccount.snowflakecomputing.com. At app.snowflake.com/myorg/myaccount it is the two parts after the first slash, joined by a hyphen." },
 	{ term: "Calculated column", meaning: "A column you add with a formula. Snowflake works it out for every row; the table itself is not changed." },
 	{ term: "Credits", meaning: "What Snowflake charges for the time a warehouse runs. The Compute tile estimates what your queries cost; File › Daily credit alert… shows a message once today's estimate passes a figure you set. The demo data costs nothing." },
-	{ term: "F / U", meaning: "Favourable or unfavourable: beside a difference, whether it moved the way you want. A value's settings choose whether higher or lower is favourable." },
+	{ term: "F / U", meaning: "Favourable or unfavourable: beside a difference, whether it moved the way you want. A value's settings choose whether higher or lower is favourable, and can leave the letters out." },
 	{ term: "Freeze all tables at this moment", meaning: "File › Freeze all tables at this moment reads every table in the workbook as it is now and keeps reading it that way, so numbers stop moving while you work." },
 	{ term: "Keyless", meaning: "A table with no column that tells its rows apart. It still browses, sorts and filters; jumping deep into it can take longer." },
 	{ term: "Partial period", meaning: "A month, quarter or year the data covers only part of, such as a month that is not over yet. Pivots mark it, and can leave it out." },

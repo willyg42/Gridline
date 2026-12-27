@@ -1038,6 +1038,7 @@ function openValueSettings(measure) {
 	}
 	elements.pivotValueSameDays.checked = measure.sameDays === true;
 	elements.pivotValueDirection.value = varianceChoice(measure).direction;
+	elements.pivotValueLetters.checked = varianceChoice(measure).letters;
 	elements.pivotValueFlag.value = varianceChoice(measure).flagAbove ?? "";
 	elements.pivotValueTolerance.value = varianceChoice(measure).tolerance ?? "";
 	elements.pivotValueFormat.replaceChildren(...pivotMeasureFormats.map(([value, label]) => new Option(label, value)));
@@ -1115,10 +1116,13 @@ function openValueSettings(measure) {
 		const variance = varianceChoice(measure);
 		elements.pivotValueCompareLabel.hidden = !variance.needsValue;
 		elements.pivotValueDirectionLabel.hidden = !variance.variance;
+		elements.pivotValueLettersLabel.hidden = !variance.variance;
 		elements.pivotValueFlagLabel.hidden = !variance.variance;
 		elements.pivotValueToleranceLabel.hidden = !variance.variance;
 		if (variance.variance) {
 			measure.direction = elements.pivotValueDirection.value;
+			if (elements.pivotValueLetters.checked) delete measure.letters;
+			else measure.letters = false;
 			const flag = elements.pivotValueFlag.value.trim();
 			if (flag !== "" && Number.isFinite(Number(flag)) && Number(flag) >= 0) measure.flagAbove = Number(flag);
 			else delete measure.flagAbove;
@@ -1127,6 +1131,7 @@ function openValueSettings(measure) {
 			else delete measure.tolerance;
 		} else {
 			delete measure.direction;
+			delete measure.letters;
 			delete measure.flagAbove;
 			delete measure.tolerance;
 		}
@@ -1172,7 +1177,7 @@ function openValueSettings(measure) {
 	// A new field brings its own summary, unless one was chosen for the old.
 	let shownColumn = measure.column || "";
 	const typeOf = (key) => summaryType(state.availableColumns.find((column) => column.key === key));
-	for (const control of [elements.pivotValueSameDays, elements.pivotValueWhenOperator, elements.pivotValueWhenValue, elements.pivotValueWhenValueTo, elements.pivotValueFunction, elements.pivotValueDenominator, elements.pivotValueTimeRule, elements.pivotValueTimeColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueFlag, elements.pivotValueTolerance]) control.onchange = () => { sync(); draftChanged(); };
+	for (const control of [elements.pivotValueSameDays, elements.pivotValueWhenOperator, elements.pivotValueWhenValue, elements.pivotValueWhenValueTo, elements.pivotValueFunction, elements.pivotValueDenominator, elements.pivotValueTimeRule, elements.pivotValueTimeColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueLetters, elements.pivotValueFlag, elements.pivotValueTolerance]) control.onchange = () => { sync(); draftChanged(); };
 	// The on-plan band is one setting for every value compared with the same one.
 	elements.pivotValueTolerance.onchange = () => {
 		sync();

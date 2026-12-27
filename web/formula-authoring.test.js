@@ -105,3 +105,10 @@ test("brackets inside quoted text are text, not columns", () => {
 	assert.deepEqual(formulaSuggestions('=[Guests]&" [n', 14, "calculated", columns), [], "no columns offered inside quotes");
 	assert.equal(formulaSuggestions('=" [new]"&[net', 14, "calculated", columns)[0].label, "[Net Sales]");
 });
+
+test("a calculated column may use INDEX around TEXTSPLIT, and nowhere else", () => {
+	const columns = [{ key: "campaign", label: "Campaign" }];
+	assert.equal(formulaDiagnostic('=INDEX(TEXTSPLIT([Campaign], "_"), 2)', "calculated", columns).state, "ready");
+	assert.equal(formulaDiagnostic('=UPPER(index( textsplit([Campaign], "_"), 2))', "calculated", columns).state, "ready");
+	assert.match(formulaDiagnostic("=INDEX([Campaign], 2)", "calculated", columns).message, /INDEX at character 2 works only around TEXTSPLIT/);
+});

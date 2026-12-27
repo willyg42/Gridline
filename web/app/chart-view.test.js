@@ -1,12 +1,12 @@
 import test from "node:test";
-import { seriesColor } from "./chart-palettes.js";
+import { contrastHint, contrastOf, seriesColor } from "./chart-palettes.js";
 import assert from "node:assert/strict";
 import { builtPivotOf,
 	chartSummary,
 	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartTitleText, chartValueText, donutCentreTitle, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, pieSlices, pointTitle, resizedDockHeight, keyedDockHeight, dockHeightBounds, resizedWidth,
 	dataLabelsDrawn, dataLabelsNote, dataLabelWidth, legendLabelWidth, labelsSuggested, secondaryAxisSuits, wrappedLabel, scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, targetOutside, beyondBounds, truncationText, horizontalBarLayout, barColor, targetColoured,
-	trendLines, trendOf,
+	noteLines, trendLines, trendOf, trendsDrawn,
 } from "./chart-view.js";
 
 const data = (overrides = {}) => ({
@@ -19,14 +19,17 @@ const data = (overrides = {}) => ({
 const size = { width: 640, height: 360 };
 
 test("a series takes its own colour, else its palette's by place", () => {
-	assert.equal(seriesColor({}, 0), "var(--series-1)");
-	assert.equal(seriesColor({}, 8), "var(--series-other)", "a ninth colour is never a repeat");
-	assert.equal(seriesColor({ palette: "cool" }, 2), "var(--cool-3)");
-	assert.equal(seriesColor({ palette: "cool", seriesColors: ["", "red", "grey"] }, 0), "var(--cool-1)");
-	assert.equal(seriesColor({ palette: "cool", seriesColors: ["", "red", "grey"] }, 1), "var(--series-8)");
-	assert.equal(seriesColor({ seriesColors: ["", "red", "grey"] }, 2), "var(--series-other)");
-	assert.equal(seriesColor({ palette: "toString", seriesColors: ["url(x)"] }, 0), "var(--series-1)", "only names it knows");
-	const items = legendItems(data({ config: { type: "bar", showLegend: true, palette: "warm", seriesColors: ["teal"] } }));
+	const cool = { palette: "cool" };
+	const own = (...colors) => ({ config: cool, colors });
+	assert.equal(seriesColor({ config: {} }, 0), "var(--series-1)");
+	assert.equal(seriesColor({ config: {} }, 8), "var(--series-other)", "a ninth colour is never a repeat");
+	assert.equal(seriesColor({ config: cool }, 2), "var(--cool-3)");
+	assert.equal(seriesColor(own({ place: 4 }), 0), "var(--cool-5)", "the place that goes with its name");
+	assert.equal(seriesColor(own({ place: 0, color: "red" }), 0), "var(--series-8)");
+	assert.equal(seriesColor(own({ place: 0, color: "grey" }), 0), "var(--series-other)");
+	assert.equal(seriesColor(own({ place: 0, color: "#1a73e8" }), 0), "#1a73e8", "a colour of its own");
+	assert.equal(seriesColor({ config: { palette: "toString" }, colors: [{ place: 0, color: "url(x)" }] }, 0), "var(--series-1)", "only colours it knows");
+	const items = legendItems(data({ config: { type: "bar", showLegend: true, palette: "warm" }, colors: [{ place: 0, color: "teal" }, { place: 1 }] }));
 	assert.deepEqual(items.map((item) => item.color), ["var(--series-3)", "var(--warm-2)"], "the legend follows");
 });
 
@@ -54,6 +57,36 @@ test("a trendline is the least-squares line through a series' values, gaps left 
 	const [short] = trendLines(cut, cartesianScale(size, cut));
 	assert.ok(Math.abs(short.x1 - (line.x1 + line.x2) / 2) < 1e-6, "it starts where it enters the axis");
 	assert.deepEqual(trendLines(data(), cartesianScale(size, data())), []);
+});
+
+test("a trendline leaves partial periods out, says so, and has a legend entry", () => {
+	const drawn = data({ config: { type: "line", trendline: true, showLegend: true }, categories: ["Aug", "Sep", "Oct*"].map((label, index) => ({ label, path: [label], ...(index === 2 ? { partial: "Oct is partial" } : {}) })), series: [{ label: "Sales", path: [], values: [10, 20, 1] }] });
+	const [line] = trendLines(drawn, cartesianScale(size, drawn));
+	assert.equal(line.title, "Sales: linear trend from 10 to 20. Partial periods are left out.");
+	assert.match(truncationText(drawn), /The trendline leaves partial periods out/);
+	assert.ok(trendsDrawn(drawn) && legendVisible(drawn));
+	assert.deepEqual(legendItems(drawn).map((item) => [item.label, Boolean(item.trend)]), [["Sales", false], ["Linear trend", true]]);
+	const one = { ...drawn, series: [{ label: "Sales", path: [], values: [null, 20, 1] }] };
+	assert.equal(trendsDrawn(one), false);
+	assert.match(truncationText(one), /No trendline: it needs two whole periods/);
+});
+
+test("shares that add up to a hair over 100% end the axis at 100%", () => {
+	assert.equal(niceAxis([0, 1.0000000000000002]).ticks.at(-1), 1);
+	assert.equal(niceAxis([0, 1.1]).ticks.at(-1) > 1, true);
+});
+
+test("a short card gives its note fewer lines, to leave the plot room", () => {
+	const noted = data({ config: { type: "line", trendline: true }, truncatedCategories: true, truncatedSeries: true, totalCategories: 900, totalSeries: 90 });
+	assert.ok(noteLines(noted, 60, 200) <= 1 && noteLines(noted, 60, 250) <= 2 && noteLines(noted, 60, 400) <= 3);
+});
+
+test("a colour of one's own that is weak against a background says where", () => {
+	assert.ok(Math.abs(contrastOf("#000000", "#ffffff") - 21) < 1e-9);
+	assert.match(contrastHint("#ffff00"), /on white, as in emails and files/);
+	assert.match(contrastHint("#101010"), /in the dark theme/);
+	assert.equal(contrastHint("#1a73e8"), "");
+	assert.equal(contrastHint("red"), "");
 });
 
 test("values are shown in full, or compactly for axis labels", () => {

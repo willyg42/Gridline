@@ -4,7 +4,10 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/willyg42/gridline/internal/model"
 )
@@ -34,20 +37,95 @@ var chartPaletteColours = map[string][]color.RGBA{
 // chartOtherColour is the neutral of the series past the eighth, and "grey".
 var chartOtherColour = color.RGBA{0x76, 0x76, 0x76, 0xff}
 
-// chartColour is the colour of a chart's series (or slice) by its place on
-// screen: its own, or its palette's.
-func chartColour(look model.ChartLook, place int) color.RGBA {
-	if place < len(look.SeriesColors) && look.SeriesColors[place] != "" {
-		if at := slices.Index(model.ChartSeriesColours, look.SeriesColors[place]); at >= 0 && at < len(chartPaletteColours[""]) {
+// chartColours are the colours of a chart's series (or slices), named in the
+// order they have on screen: each its own, or its palette's at the place the
+// chart remembers for it. A name it does not know takes its place in the
+// list, or the first one free, as on screen (colorsFor in web/chart-model.js).
+func chartColours(look model.ChartLook, names []string) []color.RGBA {
+	known := map[string]model.ChartSeriesColour{}
+	for _, saved := range look.SeriesColors {
+		if saved.Name != "" {
+			known[saved.Name] = saved
+		}
+	}
+	places := make([]int, len(names))
+	taken := map[int]bool{}
+	for at, name := range names {
+		places[at] = -1
+		if saved, ok := known[name]; ok && saved.Place != nil && !taken[*saved.Place] {
+			places[at] = *saved.Place
+			taken[*saved.Place] = true
+		}
+	}
+	out := make([]color.RGBA, len(names))
+	for at, name := range names {
+		if places[at] < 0 {
+			place := at
+			for free := 0; (taken[place] || place >= model.ChartPaletteSize) && free <= model.ChartPaletteSize; free++ {
+				place = free
+			}
+			places[at] = place
+			taken[place] = true
+		}
+		own := known[name].Color
+		if len(known) == 0 && at < len(look.SeriesColors) {
+			// A chart saved before its colours were named: by place.
+			own = look.SeriesColors[at].Color
+		}
+		out[at] = chartColour(look.Palette, own, places[at])
+	}
+	return out
+}
+
+// chartColour is a series' own colour, a name or a #rrggbb, or its palette's
+// at `place`.
+func chartColour(palette, own string, place int) color.RGBA {
+	if at := slices.Index(model.ChartSeriesColours, own); at >= 0 {
+		if at < len(chartPaletteColours[""]) {
 			return chartPaletteColours[""][at]
 		}
 		return chartOtherColour
 	}
-	colours := chartPaletteColours[look.Palette]
+	if len(own) == 7 && own[0] == '#' {
+		if value, err := strconv.ParseUint(own[1:], 16, 24); err == nil {
+			return color.RGBA{uint8(value >> 16), uint8(value >> 8), uint8(value), 0xff}
+		}
+	}
+	colours := chartPaletteColours[palette]
 	if place < 0 || place >= len(colours) {
 		return chartOtherColour
 	}
 	return colours[place]
+}
+
+var otherCount = regexp.MustCompile(`^Other \([\d,]+ items?\)$`)
+
+// seriesColourName is a series' (or slice's) name as the screen has it, by
+// which its colour is remembered: a period without "(partial)", a blank as
+// the pivot writes it, and Other without its count.
+func seriesColourName(name string) string {
+	parts := strings.Split(strings.ReplaceAll(name, " (partial)", ""), " · ")
+	for at, part := range parts {
+		if part == "(blank)" || part == "" {
+			parts[at] = "Blank"
+		}
+	}
+	name = strings.Join(parts, " · ")
+	if otherCount.MatchString(name) {
+		return "Other"
+	}
+	if runes := []rune(name); len(runes) > 200 {
+		return string(runes[:200])
+	}
+	return name
+}
+
+// rowColourName is seriesColourName of a row's label in `field`.
+func rowColourName(label any, field string) string {
+	if total, ok := label.(totalCell); ok {
+		label = total.value
+	}
+	return seriesColourName(periodLabel(label, field))
 }
 
 // hexColour is a colour as an Excel file writes it.
@@ -57,7 +135,8 @@ func hexColour(colour color.RGBA) string {
 
 // trendEnds fits a straight line (least squares) through a series' values,
 // each category a step along, as on screen: the places and values it runs
-// between. ok is false with fewer than two values.
+// between. ok is false with fewer than two values. A partial period's value is
+// NaN here, as a month with four days in would tilt the line.
 func trendEnds(values []float64) (first, last int, from, to float64, ok bool) {
 	count, sumX, sumY := 0.0, 0.0, 0.0
 	first = -1

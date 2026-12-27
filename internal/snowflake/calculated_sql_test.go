@@ -155,6 +155,11 @@ func TestCompileCalculatedFormulaFinanceFunctions(t *testing.T) {
 		{`=TODAY()`, `CURRENT_DATE()`, nil},
 		{`=TEXTJOIN("-", TRUE, [T], "x")`, `ARRAY_TO_STRING(ARRAY_CONSTRUCT_COMPACT(NULLIF(TO_VARCHAR("T"), ''), NULLIF(TO_VARCHAR(?), '')), COALESCE(TO_VARCHAR(?), ''))`, []any{"x", "-"}},
 		{`=TEXTJOIN(",", FALSE, [T])`, `ARRAY_TO_STRING(ARRAY_CONSTRUCT_COMPACT(COALESCE(TO_VARCHAR("T"), '')), COALESCE(TO_VARCHAR(?), ''))`, []any{","}},
+		{`=REGEXMATCH([T], "^A'[0-9]")`, `(REGEXP_INSTR(TO_VARCHAR("T"), ?) > 0)`, []any{"^A'[0-9]"}},
+		{`=REGEXEXTRACT([T], "\d+")`, `REGEXP_SUBSTR(TO_VARCHAR("T"), ?)`, []any{`\d+`}},
+		{`=REGEXEXTRACT([T], "id=(\d+)")`, `REGEXP_SUBSTR(TO_VARCHAR("T"), ?, 1, 1, 'e', 1)`, []any{`id=(\d+)`}},
+		{`=REGEXREPLACE([T], "(a)-(b)", "$2\$1$$")`, `REGEXP_REPLACE(TO_VARCHAR("T"), ?, ?)`, []any{"(a)-(b)", `\2\\\1$`}},
+		{`=INDEX(TEXTSPLIT([T], "-"), 2)`, `GET(SPLIT(TO_VARCHAR("T"), TO_VARCHAR(?)), TRUNC(?)::INTEGER - 1)::VARCHAR`, []any{"-", 2.0}},
 		{`=TEXTBEFORE([T], "-")`, `CASE WHEN (1) >= 1 AND ARRAY_SIZE(SPLIT(TO_VARCHAR("T"), TO_VARCHAR(?))) > (1) THEN ARRAY_TO_STRING(ARRAY_SLICE(SPLIT(TO_VARCHAR("T"), TO_VARCHAR(?)), 0, 1), TO_VARCHAR(?)) END`, []any{"-", "-", "-"}},
 		{`=TEXTAFTER([T], "-", 2)`, `CASE WHEN (?) >= 1 AND ARRAY_SIZE(SPLIT(TO_VARCHAR("T"), TO_VARCHAR(?))) > (?) THEN ARRAY_TO_STRING(ARRAY_SLICE(SPLIT(TO_VARCHAR("T"), TO_VARCHAR(?)), ?, ARRAY_SIZE(SPLIT(TO_VARCHAR("T"), TO_VARCHAR(?)))), TO_VARCHAR(?)) END`, []any{float64(2), "-", float64(2), "-", float64(2), "-", "-"}},
 		{`=TEXTBEFORE([T], "-", 1, 0, 1)`, `CASE WHEN (?) >= 1 AND ARRAY_SIZE(SPLIT(TO_VARCHAR("T"), TO_VARCHAR(?))) > (?) THEN ARRAY_TO_STRING(ARRAY_SLICE(SPLIT(TO_VARCHAR("T"), TO_VARCHAR(?)), 0, ?), TO_VARCHAR(?)) WHEN (?) >= 1 AND ARRAY_SIZE(SPLIT(TO_VARCHAR("T"), TO_VARCHAR(?))) = (?) THEN TO_VARCHAR("T") END`, []any{float64(1), "-", float64(1), "-", float64(1), "-", float64(1), "-", float64(1)}},
@@ -168,7 +173,7 @@ func TestCompileCalculatedFormulaFinanceFunctions(t *testing.T) {
 			t.Fatalf("%s\n got  %q %#v\n want %q %#v", test.formula, got.SQL, got.Args, test.sql, test.args)
 		}
 	}
-	for _, bad := range []string{`=IFS([A])`, `=IFS([A], 1, [A])`, `=MOD([A])`, `=EDATE([A])`, `=SUBSTITUTE([A], "x")`, `=SWITCH([A], 1)`, `=WEEKDAY([D], 5)`, `=WEEKDAY([D], [A])`, `=DATEDIF([D], [E], "Q")`, `=DATEDIF([D], [E], [A])`, `=TEXT([A], [A])`, `=TEXT([A], "0.0000000")`, `=TEXT([A], "q")`, `=FIND("a")`, `=DATE(1, 2)`, `=TEXTBEFORE([T])`, `=TEXTBEFORE([T], "-", 1, 1)`, `=TEXTAFTER([T], "-", 1, 0, 2)`, `=TEXTAFTER([T], "-", 1, 0, [A])`, `=MID([T], 1)`, `=TODAY(1)`, `=CHOOSE(1)`, `=NETWORKDAYS([D], [E], [F])`, `=TEXTJOIN(",", [A], [T])`, `=PROPER()`} {
+	for _, bad := range []string{`=REGEXMATCH([A], [B])`, `=REGEXMATCH([A], "(")`, `=REGEXREPLACE([A], "a", [B])`, `=REGEXREPLACE([A], "a", "$1")`, `=TEXTSPLIT([A], "-")`, `=INDEX([A], 1)`, `=IFS([A])`, `=IFS([A], 1, [A])`, `=MOD([A])`, `=EDATE([A])`, `=SUBSTITUTE([A], "x")`, `=SWITCH([A], 1)`, `=WEEKDAY([D], 5)`, `=WEEKDAY([D], [A])`, `=DATEDIF([D], [E], "Q")`, `=DATEDIF([D], [E], [A])`, `=TEXT([A], [A])`, `=TEXT([A], "0.0000000")`, `=TEXT([A], "q")`, `=FIND("a")`, `=DATE(1, 2)`, `=TEXTBEFORE([T])`, `=TEXTBEFORE([T], "-", 1, 1)`, `=TEXTAFTER([T], "-", 1, 0, 2)`, `=TEXTAFTER([T], "-", 1, 0, [A])`, `=MID([T], 1)`, `=TODAY(1)`, `=CHOOSE(1)`, `=NETWORKDAYS([D], [E], [F])`, `=TEXTJOIN(",", [A], [T])`, `=PROPER()`} {
 		if _, err := compileCalculatedFormula(bad, resolve); err == nil {
 			t.Fatalf("%s should be refused", bad)
 		}

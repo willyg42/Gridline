@@ -600,3 +600,19 @@ test("a pivot cut short names the outer groups no row came back for", () => {
 	assert.deepEqual(buildPivotMatrix(result, { ...config, rowRule: { limit: 1 } }).missingGroups, [], "a Top N leaves groups out on purpose");
 	assert.deepEqual(buildPivotMatrix({ ...result, levelTotals: [] }, config).missingGroups, []);
 });
+
+test("a week is compared with the week before in any order, and other rows with the row above", () => {
+	const { previousRows, ruleLeavesOut } = require("./pivot-model.js");
+	const nodes = (dimension, ...values) => values.map((value) => ({ key: String(value), sortLabel: value ?? "Blank", path: [{ dimension, value }], children: [] }));
+	const pairs = (rows, options) => Object.fromEntries([...previousRows(rows, options)].map(([key, before]) => [key, before.key]));
+	const weeks = nodes("day@week", "2026-09-14", "2026-09-28", "2026-09-07", null);
+	assert.deepEqual(pairs(weeks), { "2026-09-14": "2026-09-07", "2026-09-28": "2026-09-14" });
+	assert.deepEqual(pairs(weeks, { gaps: true }), { "2026-09-14": "2026-09-07" }, "a week a Top N left out is not jumped over");
+	assert.equal(pairs([weeks[1]], { among: weeks })["2026-09-28"], "2026-09-14", "one hidden in the browser is still known");
+	assert.deepEqual(pairs(nodes("day@fq7", "FY2026 Q1", "FY2025 Q4"), { gaps: true }), { "FY2026 Q1": "FY2025 Q4" });
+	assert.deepEqual(pairs(nodes("day@monthofyear", 10, 9, 11)), { 10: "9", 11: "10" });
+	assert.deepEqual(pairs(nodes("region", "West", "East")), { East: "West" });
+	assert.equal(ruleLeavesOut({ limit: 5 }, ["region", "day@week"]), true);
+	assert.equal(ruleLeavesOut({ limit: 5, field: "region" }, ["region", "day@week"]), false, "whole regions are kept or left out");
+	assert.equal(ruleLeavesOut({ direction: "desc", limit: 0, operator: "" }, ["day@week"]), false, "a sort leaves nothing out");
+});

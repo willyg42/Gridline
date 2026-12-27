@@ -25,7 +25,7 @@ import { openColumnFilter, sortColumn } from "./filters-panel.js";
 import { pivotShown, togglePivotGroup } from "./pivot-selection.js";
 import { openCalculatedColumnDialog } from "./calculated-columns.js";
 import { state } from "./state.js";
-import { copySheetAsShown } from "./context-menu.js";
+import { copySheetAsShown, copySheetAsShownWithHeaders } from "./context-menu.js";
 import { copyPivotCells } from "./pivot-context-menu.js";
 import { setZoom, zoomIn, zoomOut } from "./zoom.js";
 import { openFillByExample } from "./fill-by-example.js";
@@ -36,6 +36,13 @@ const recentKey = "gridline:recent-commands";
 
 // Controls inside these stay commands while their panel or menu is closed.
 const closedContainers = ["#fileMenuList", "#columnsPanel", "#filterPanel"];
+
+// copyShown copies the selected cells as shown, once the grid has the keyboard back.
+const copyShown = (headers) => setTimeout(() => {
+	if (state.pivotResult) copyPivotCells(headers ? "copy-shown-headers" : "copy-shown");
+	else if (state.page && state.selection) (headers ? copySheetAsShownWithHeaders : copySheetAsShown)();
+	else showToast("Select the cells to copy first");
+});
 
 const runners = {
 	search: () => {
@@ -50,12 +57,8 @@ const runners = {
 	nextSheet: () => actions.openAdjacentSheet(1),
 	previousSheet: () => actions.openAdjacentSheet(-1),
 	previousRegion: () => setTimeout(() => moveToRegion(true)),
-	// Once the grid has the keyboard back, as the copy reads its selection.
-	copyAsShown: () => setTimeout(() => {
-		if (state.pivotResult) copyPivotCells("copy-shown");
-		else if (state.page && state.selection) copySheetAsShown();
-		else showToast("Select the cells to copy first");
-	}),
+	copyAsShown: () => copyShown(false),
+	copyAsShownWithHeaders: () => copyShown(true),
 	cellNote: () => openNoteEditor(),
 	// As the + Add calculated column heading does, on a table's rows.
 	addCalculatedColumn: () => {
