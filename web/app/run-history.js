@@ -308,8 +308,7 @@ export function renderRunHistory() {
 	// The newest view is the one on screen, if it is still what is shown;
 	// questions asked since then do not change that.
 	const newestView = own.find(isView);
-	// An earlier session's, or another sheet's, name the sheet they were on.
-	const kept = keptRuns(earlier, [state.source], state.runHistory).map((run) => (run.sheet && run.sheet !== state.worksheetName ? { ...run, sheetName: run.sheet } : run));
+	const kept = keptRuns(earlier, [state.source], state.runHistory, state.worksheetName);
 	// Scheduled exports of this table are listed with the session's own reads.
 	listRuns([...own, ...kept, ...scheduledRuns(schedules, [state.source])], "Nothing has run on this table yet.", (run) => run === newestView && runKey(run) === currentKey);
 }

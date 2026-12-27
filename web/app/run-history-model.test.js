@@ -223,6 +223,9 @@ test("kept entries are listed newest first for their own table, without those th
 	const entries = [{ id: "1", source: "T" }, { id: "2", source: "U" }, { id: "3", source: "T" }, { id: "4", source: "T" }];
 	assert.deepEqual(keptRuns(entries, ["T", ""], new Map([["t1", [{ id: "4" }]]])).map((entry) => [entry.id, entry.kept]), [["3", true], ["1", true]]);
 	assert.deepEqual(keptRuns(null, ["T"]), []);
+	const sheets = [{ id: "a", source: "T", sheet: "Worksheet 1" }, { id: "b", source: "T", sheet: "Pivot" }, { id: "c", source: "T" }];
+	assert.deepEqual(keptRuns(sheets, ["T"], null, "Worksheet 1").map((entry) => entry.id), ["c", "a"], "This worksheet leaves out another sheet's");
+	assert.equal(keptRuns(sheets, ["T"], null).length, 3, "All worksheets lists them all");
 });
 
 test("clearing leaves the changes of every table", () => {

@@ -1987,7 +1987,8 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   count still running is not listed until it finishes.
   **All worksheets** lists the whole workbook's runs together, newest first,
   each under its worksheet's name, with **Go to worksheet** for those on other
-  sheets; **This worksheet** goes back to the sheet's own.
+  sheets; **This worksheet** goes back to the sheet's own, which for earlier
+  visits means those run on a worksheet of the same name.
   **Return to this** asks Snowflake for that view again;
   Ctrl+Z puts back the sort, filters and search you had, and on a pivot the
   pivot too, in one step. A jump to a row far down is listed too (*Jump to row
