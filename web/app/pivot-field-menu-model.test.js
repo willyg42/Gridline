@@ -148,3 +148,24 @@ test("a date field's menu keeps the latest two whole periods, and brings them al
 	assert.equal(latest(kept).label, "Show every month again");
 	assert.deepEqual(keepLatestPeriods(kept, "everyPeriod"), draft());
 });
+
+// firstrun (round 30): with the month above Region in Rows, the % change was
+// missing from the value's menu, with nothing to say why.
+test("a % change the fields cannot give stays in the menu, saying what it needs", () => {
+	const names = { date: "Business date", region: "Region" };
+	const options = { isDate: (key) => key === "date", hasDates: true, fieldLabel: (key) => names[key] || key };
+	const change = (rows, columns = [], extra = {}) => find(pivotFieldMenu({ ...draft(), rows, columns }, "values", "", 0, { ...options, ...extra }), "change");
+	assert.deepEqual(change(["date@month", "region"]), { id: "change", label: "Add % change from the previous month", disabled: true, reason: "First move Business date to Columns, or below Region in Rows", explained: true });
+	assert.equal(change(["region", "date@month"]).disabled, undefined, "below Region it runs down the months");
+	assert.match(change(["date", "region"]).label, /the previous date$/);
+	assert.equal(change(["region"]).reason, "First add a date to Columns, or last in Rows");
+	assert.equal(change(["date@monthofyear", "region"]).label, "Add % change from the previous period", "months of the year do not follow one another");
+	assert.equal(change(["region"], [], { hasDates: false }), undefined, "a table without dates has none to offer");
+});
+
+test("a date in the field list grouped already says how it goes in", () => {
+	const labels = (key) => pivotFieldMenu({ rows: [], columns: [], measures: [] }, "list", key, 0, { dateField: true }).map((entry) => entry.label);
+	assert.deepEqual(labels("date@month").slice(0, 2), ["Add to Rows by month", "Add to Columns by month"]);
+	assert.deepEqual(labels("date@fq4").slice(0, 1), ["Add to Rows by fiscal quarter"]);
+	assert.deepEqual(labels("date").slice(0, 3), ["Add to Rows", "Add to Columns", "Add to Columns by month"]);
+});

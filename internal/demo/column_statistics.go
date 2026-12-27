@@ -13,15 +13,13 @@ import (
 
 // ColumnStatistics counts exactly over every demo row: one cycle of the
 // table, each row counted as the rows it stands for (see cycle.go). The order
-// ID, different on every row, is counted from where its matching rows fall.
+// ID, different on every row, is counted from where its matching rows fall. A
+// small table is read whole.
 func (Provider) ColumnStatistics(_ context.Context, spec model.ColumnStatisticsSpec) (model.ColumnStatistics, error) {
 	if err := model.ValidateColumnStatisticsSpec(&spec); err != nil {
 		return model.ColumnStatistics{}, err
 	}
-	if small, err := isSmallTable(spec.Source); err != nil || small {
-		return model.ColumnStatistics{}, smallTableError(err)
-	}
-	t, err := tableFor(spec.CalculatedColumns)
+	t, err := tableIn(spec.Source, spec.CalculatedColumns)
 	if err != nil {
 		return model.ColumnStatistics{}, err
 	}

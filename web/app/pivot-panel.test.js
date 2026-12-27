@@ -247,3 +247,34 @@ test("a large table's warning is left to the question Update asks, until it is a
 	assert.equal(hint(false), "Large source: changes wait until you choose Update.");
 	assert.match(hint(true), /which reads about 1\.2 billion rows/);
 });
+
+// firstrun (round 30): ticking a date over a year of data listed every day.
+test("a date ticked over a long span goes in by month, with its exact dates one step away", (t) => {
+	const before = { page: state.page, filters: state.filters, source: state.source };
+	t.after(() => Object.assign(state, before));
+	const day = { key: "Day", label: "Day", type: "date" };
+	const start = (rows, draft = { rows: [], columns: [], measures: [] }) => {
+		setUp(draft);
+		const calls = fakeActions();
+		globalThis.document.createElement = () => new FakeNode();
+		Object.assign(state, { availableColumns: [...columns, day], filters: [], page: { rows, columns: [] } });
+		elements.pivotFieldSearch.fire("input");
+		const field = elements.pivotFields.children.find((each) => each.dataset.fieldKey === "Day");
+		return { calls, tick: field.children[0], bucket: field.children[2] };
+	};
+	const long = [{ Day: "2025-10-28" }, { Day: "2026-10-27" }];
+	const saved = start(long, { rows: ["Day"], columns: [], measures: [] });
+	assert.equal(saved.bucket.value, "", "a pivot by exact date stays so");
+	assert.deepEqual(state.pivotDraft.rows, ["Day"]);
+	const { calls, tick, bucket } = start(long);
+	assert.equal(bucket.value, "month", "the list shows the grouping before it is ticked");
+	tick.checked = true;
+	tick.fire("change");
+	assert.deepEqual(state.pivotDraft.rows, ["Day@month"]);
+	const toast = calls.find(([name]) => name === "showToast");
+	assert.match(toast[1], /Day is grouped by month/);
+	assert.equal(toast[2].label, "Use exact dates");
+	toast[2].run();
+	assert.deepEqual(state.pivotDraft.rows, ["Day"]);
+	assert.equal(elements.pivotFields.children.find((each) => each.dataset.fieldKey === "Day").children[2].value, "", "and the list remembers it");
+});
