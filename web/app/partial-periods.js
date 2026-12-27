@@ -246,6 +246,28 @@ export function tableSpans(result, key) {
 	return read;
 }
 
+// knownTableSpans are the dates a table is known to cover, without a pivot.
+export const knownTableSpans = (key) => [...(tableEnds.get(key)?.values() || [])];
+
+// noteTableSpan keeps the dates one field of a whole table covers.
+export function noteTableSpan(key, span) {
+	tableSpans({ grandTotal: { spans: [span] } }, key);
+}
+
+// spanOfStatistics reads the days a date column covers from its statistics
+// over the whole table, or null. Dates that are all the first of a month are
+// monthly figures (coveredSpan): both ends are, and there is no more than one
+// date for each month between them.
+export function spanOfStatistics(column, result) {
+	const day = (value) => (/^\d{4}-\d{2}-\d{2}/.test(String(value ?? "")) ? String(value).slice(0, 10) : "");
+	const first = day(result?.minimum);
+	const last = day(result?.maximum);
+	if (!first || !last) return null;
+	const months = (Number(last.slice(0, 4)) - Number(first.slice(0, 4))) * 12 + Number(last.slice(5, 7)) - Number(first.slice(5, 7)) + 1;
+	const monthStarts = first.endsWith("-01") && last.endsWith("-01") && Number(result.distinct) > 1 && Number(result.distinct) <= months;
+	return { column, first, last, ...(monthStarts ? { monthStarts: true } : {}) };
+}
+
 // dataEndsText says plainly, for the first field grouped by week, month or
 // quarter, that the data stops a whole period or more before today: "Data
 // ends Oct 27, 2026: there is no data for Nov or Dec", so "last month" is not
@@ -306,6 +328,7 @@ function pairName(first, second, bucket) {
 // asks for ("Last 2 months" keeping Oct 1 – Oct 27). `grouped` says the pivot
 // is by this date, so two periods stand side by side, and `compares` that a
 // value is shown against the column or row before: the two then come first.
+// Today, Yesterday and Last N days are offered as many days, to the last one.
 // Empty when the condition is not the cause, or it is not known where the
 // table's data ends.
 export function latestPeriodOffers(filter, spans, today = new Date(), { partial = false, grouped = false, compares = false } = {}) {
@@ -314,6 +337,11 @@ export function latestPeriodOffers(filter, spans, today = new Date(), { partial 
 	const span = coveredSpan((spans || []).find((item) => item?.column === filter?.column));
 	const lastDay = String(span?.last || "").slice(0, 10);
 	const asked = relativeDateSpan(operator, today, Number(filter?.value));
+	const days = { today: 1, yesterday: 1, last_n_days: Number(filter?.value) }[operator];
+	if (days && !partial && asked && /^\d{4}-\d{2}-\d{2}$/.test(lastDay) && iso(asked[0].getTime()) > lastDay) {
+		const first = iso(dateOf(lastDay) - (days - 1) * dayMs);
+		return [{ first, last: lastDay, text: days === 1 ? `Use ${shortDate(lastDay, true)}, the latest day with data` : `Use ${shortDate(first, first.slice(0, 4) !== lastDay.slice(0, 4))} – ${shortDate(lastDay, true)}, the last ${days} days with data` }];
+	}
 	if (!bucket || !asked || !/^\d{4}-\d{2}-\d{2}$/.test(lastDay)) return [];
 	const [askedFrom, askedTo] = asked.map((day) => iso(day.getTime()));
 	const empty = askedFrom > lastDay;

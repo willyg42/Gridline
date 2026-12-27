@@ -12,6 +12,10 @@ import { saveWorksheetTable, switchWorksheet } from "./worksheets.js";
 import { noteBrowserStore, scheduleAutosave } from "./workbook-autosave.js";
 
 let lastWrite = Promise.resolve();
+// The workbook being written, until it is stored.
+let unwritten = null;
+// True once another workbook has replaced this one, just before the reload.
+let replaced = false;
 
 // persistWorkbook stores the workbook as it is now. The write finishes in the
 // background, in order with earlier writes; await workbookWritten() before
@@ -23,7 +27,11 @@ export function persistWorkbook() {
 		activeWorksheetId: state.activeWorksheetId,
 		worksheets: state.worksheets,
 	}));
-	lastWrite = lastWrite.then(() => workbookStore.setItem(workbookStorageKey, text)).then(() => noteBrowserStore(true)).catch((error) => {
+	unwritten = text;
+	lastWrite = lastWrite.then(() => workbookStore.setItem(workbookStorageKey, text)).then(() => {
+		if (unwritten === text) unwritten = null;
+		noteBrowserStore(true);
+	}).catch((error) => {
 		noteBrowserStore(false);
 		console.warn("Workbook persistence failed", error);
 		showToast("This workbook could not be stored in the browser. Recent layout or formula changes may not persist.");
@@ -34,6 +42,19 @@ export function persistWorkbook() {
 
 export function workbookWritten() {
 	return lastWrite;
+}
+
+// keepLastChange runs as the page goes (a reload, a closed tab): a change made
+// just before is still being written, which stops with the page, so it is kept
+// at once where the next visit reads it first.
+export function keepLastChange() {
+	if (unwritten !== null && !replaced) workbookStore.keepUnfinished(workbookStorageKey, unwritten);
+}
+
+// workbookReplaced says the stored workbook is now another one, so nothing more
+// of this one is to be kept as the page reloads.
+export function workbookReplaced() {
+	replaced = true;
 }
 
 export function drillThroughPath(path, options = {}) {

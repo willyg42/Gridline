@@ -42,7 +42,7 @@ import { otherProblem } from "./pivot-other.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { comparesSameDays, sameDaysRequest } from "./same-days.js";
 import { fieldListMove, samePart } from "./pivot-field-keys.js";
-import { addChange, chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
+import { addChange, chartMeasuresAfter, moveMeasure, keepLatestPeriods, pivotFieldMenu } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
 import { keptCollapsed } from "./pivot-rows.js";
 import { manyValuesWarning, notePivotGroups } from "./unique-fields.js";
@@ -54,6 +54,8 @@ export const pivotActive = () => isPivotActive(state.pivot);
 
 // The bucket chosen for each date column in the field list, used when it is added.
 const fieldBuckets = new Map();
+// The worksheet whose pivot the panel was last opened on.
+let panelSheet = "";
 const keyWithBucket = (column, bucket) => (bucket ? `${column}@${bucket}` : column);
 
 // bucketSelect is the "group dates by" picker for a date field.
@@ -187,6 +189,14 @@ function openPivotPanel() {
 	elements.pivotButton.setAttribute("aria-expanded", "true");
 	// Each opening starts with every field listed, not the last search.
 	elements.pivotFieldSearch.value = "";
+	if (panelSheet !== state.activeWorksheetId) {
+		// Another pivot: the groupings and filter field picked for the last one
+		// are not its own.
+		panelSheet = state.activeWorksheetId;
+		fieldBuckets.clear();
+		filterColumnSignature = "";
+		elements.pivotFilterColumn.replaceChildren();
+	}
 	clearFilterForm();
 	renderPivotPanel();
 	elements.pivotFieldSearch.focus();
@@ -354,6 +364,10 @@ function runFieldMove(id, place, key, index) {
 		suggestFilterValues();
 		(elements.pivotFilterValue.hidden ? elements.pivotFilterOperator : elements.pivotFilterValue).focus();
 		return;
+	} else if (id === "latest" || id === "everyPeriod") {
+		state.pivotDraft = keepLatestPeriods(draft, id);
+		draftChanged();
+		announce(id === "latest" ? "Only the latest two whole periods are kept" : "Every period is kept");
 	} else if (id === "change") {
 		Object.assign(draft, addChange(draft, index, isDateColumn));
 		draftChanged();

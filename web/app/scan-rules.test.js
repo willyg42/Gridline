@@ -155,3 +155,10 @@ test("a sort or search of a very large table is noted, not asked, and not under 
 	assert.equal(quietScanNote("Sorting", { rows: 5_000_000 }), "");
 	assert.equal(quietScanNote("Sorting", {}), "", "a size not known says nothing");
 });
+
+// firstrun (round 29): demo data asked once for the pivot and again for a total.
+test("on demo data Continue covers every kind of read, and on an account only its own", () => {
+	const read = { rows: 1_200_000_000, what: "Building a pivot", approved: false };
+	assert.match(scanConfirmation({ ...read, info: { sample: true } }).lead, /Continue covers every read of this table until this tab is closed\.$/);
+	assert.match(scanConfirmation(read).lead, /Continue covers pivots, and changes to them, on this table/);
+});

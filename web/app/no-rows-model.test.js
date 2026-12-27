@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { emptyPivotText, noRowsView, readNoData } from "./no-rows-model.js";
+import { dateFilterColumn, emptyPivotText, noRowsView, readNoData } from "./no-rows-model.js";
 
 test("an empty result lists the search and each filter that narrowed it", () => {
 	const view = noRowsView({ search: "zz", filters: [{ column: "region", operator: "equals", value: "Mars" }], columns: [{ key: "region", label: "Region", type: "text" }] });
@@ -53,4 +53,14 @@ test("whether the filters keep any data is read from the grand total", () => {
 	assert.equal(readNoData(result({ columns, measures: [{ function: "sum" }], rows: [{ n: 0 }] })), false, "a sum of 0 is data");
 	assert.equal(readNoData(result({ columns, measures: [{ function: "sum" }], rows: [{ n: null }] })), true);
 	assert.equal(readNoData(null), false);
+});
+
+// firstrun (round 29): Last month on the grid said only that no rows match.
+test("a date filter with no rows says where the data ends, when it is known", () => {
+	const columns = [{ key: "day", label: "Day", type: "date" }, { key: "region", label: "Region", type: "text" }];
+	const filters = [{ column: "region", operator: "equals", value: "West" }, { column: "day", operator: "last_month" }];
+	assert.equal(dateFilterColumn(filters, columns), "day");
+	assert.match(noRowsView({ filters, columns, latest: "2026-10-27" }).detail, /The data ends Oct 27, 2026\. Remove one/);
+	assert.doesNotMatch(noRowsView({ filters, columns }).detail, /data ends/);
+	assert.doesNotMatch(noRowsView({ filters: filters.slice(0, 1), columns, latest: "2026-10-27" }).detail, /data ends/, "no date is to blame");
 });

@@ -456,7 +456,14 @@ function scheduleDistinctFilterValues() {
 // box, or "list" for List values or the Down arrow) or types; Is one of reads
 // it at once, being the list to tick, unless the table is very large.
 async function loadDistinctFilterValues(requested = false) {
-	if (elements.filterPanel.hidden || !elements.filterColumn.value || !filterNeedsValue(elements.filterOperator.value)) return;
+	if (elements.filterPanel.hidden || !elements.filterColumn.value) return;
+	if (!filterNeedsValue(elements.filterOperator.value)) {
+		// Last month has no value box: a hint about typing in it goes.
+		state.distinctValueController?.abort();
+		state.distinctValueController = null;
+		elements.filterValueStatus.textContent = "";
+		return;
+	}
 	// A comparison's bound is typed: no list of values is read for it.
 	if (!suggestsValues(elements.filterOperator.value)) {
 		state.distinctValueController?.abort();

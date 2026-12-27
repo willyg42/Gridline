@@ -6,7 +6,7 @@
 import { workbookFromFileText, normalizeWorkbook, serializeWorkbook, workbookStore } from "./globals.js";
 import { printFromShortcut } from "./print.js";
 import { registerFileMenu } from "./file-menu.js";
-import { workbookWritten } from "./workbook-persistence.js";
+import { workbookReplaced, workbookWritten } from "./workbook-persistence.js";
 import { elements } from "./elements.js";
 import { state, workbookStorageKey } from "./state.js";
 import { actions } from "./actions.js";
@@ -123,6 +123,7 @@ export async function replaceWorkbook(workbook, rebind, { fromFile = false, serv
 	}
 	if (fromFile) noteWrittenToFile(workbookFingerprint(workbook.worksheets));
 	writeServerBinding(localStorage, serverBindingKey(workbookStorageKey), server);
+	workbookReplaced();
 	location.reload();
 	return true;
 }

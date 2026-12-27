@@ -6,6 +6,8 @@ import { largeSourceRows } from "./pivot-draft.js";
 // (the filter's Is one of), as the question names them.
 export const countingRead = "Counting the matching rows";
 export const valuesRead = "Listing the column's values";
+// Reading a date column's last day (data-end.js), one of a column's statistics.
+export const findingEndRead = "Finding where the data ends";
 
 // scanKind is the kind of read an action is, by how it is started: from a
 // selected column (its statistics, Total all rows, the selection's summary),
@@ -15,7 +17,7 @@ export const valuesRead = "Listing the column's values";
 // what they read in a line beside the control (quietScanNote). Agreeing to one kind does not agree to another.
 export function scanKind(what) {
 	const text = String(what);
-	if (["Column statistics", "Totalling a column", "Totalling the whole table", "Totalling the selection"].includes(text)) return "Columns";
+	if (["Column statistics", findingEndRead, "Totalling a column", "Totalling the whole table", "Totalling the selection"].includes(text)) return "Columns";
 	if (["Totalling whole columns", "Looking values up across the table"].includes(text)) return "Formulas";
 	if (text === "Building a pivot") return "Pivots";
 	if (text === countingRead) return "Counts";
@@ -120,7 +122,8 @@ export function rowsInWords(count) {
 // read the whole table to find them.
 // wholeTable is a read of every row that no filter or search narrows.
 // On demo data (`info.sample`, or `demo`) nothing is charged, and the
-// question says so in place of the warehouse's cost.
+// question says so in place of the warehouse's cost, and agreeing covers
+// every kind of read of the table.
 export const demoCostLine = "This is demo data: nothing is charged.";
 
 // readDetails is what else to know, under Details, of a read that the
@@ -140,6 +143,9 @@ export function quietScanNote(what, { rows, narrowed = false, sample = false }) 
 	return `${what} can read about ${rowsInWords(count)} rows${sample ? " (free on demo data)" : ", using warehouse credits"}.`;
 }
 
+// One agreement on demo data covers every kind of read of the table (scan-guard.js).
+export const demoCovers = "Continue covers every read of this table until this tab is closed";
+
 export function scanConfirmation({ rows, what, approved, warehouse = "", info = null, narrowed = false, matching = null, wholeTable = false, scope: matchingScope = "", demo = false }) {
 	const count = Number(rows);
 	if (!Number.isFinite(count) || count < largeSourceRows || approved) return null;
@@ -157,7 +163,8 @@ export function scanConfirmation({ rows, what, approved, warehouse = "", info = 
 	// asked about again is not a surprise.
 	const reads = scanReadRows({ rows: count, what, narrowed, matching: matched, scope: matchingScope });
 	const bounded = scanKind(what) === "Columns" && narrowed;
-	const lasts = !bounded
+	const sample = demo || info?.sample === true;
+	const lasts = sample ? `${demoCovers}.` : !bounded
 		? `Continue covers ${scanScope(what)} on this table until this tab is closed.`
 		: typeof reads === "string"
 			? `Continue covers ${scanScope(what)} under this search and these filters until this tab is closed; other rows ask again.`
@@ -166,7 +173,6 @@ export function scanConfirmation({ rows, what, approved, warehouse = "", info = 
 	const asked = ["Counts", "Values"].includes(scanKind(what));
 	const rerun = asked ? "" : " They run again by themselves when the data or the formulas change.";
 	const covers = asked ? ` ${lasts}` : ` ${lasts.slice(0, -1)}; they then run again by themselves when the data or the formulas change.`;
-	const sample = demo || info?.sample === true;
 	return {
 		title: narrowed ? "Read the matching rows?" : "Read the whole table?",
 		text: sample ? `${first} It can take a while. ${demoCostLine}${scope}${covers}` : `${first} It can take a while and uses warehouse credits.${warehouseNote(warehouse, info)}${scope}${covers}`,

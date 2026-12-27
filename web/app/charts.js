@@ -5,7 +5,7 @@
 import { announce } from "./announce.js";
 import { cardImage, chartImageFileName, pngBlob } from "./chart-image.js";
 import { openPivotFieldMenu } from "./pivot-field-menu.js";
-import { buildChartData, maximumAlsoMeasures, measureKeysFor, normalizeChartObject, resolveMeasures, sortRowNodes } from "./globals.js";
+import { buildChartData, connectedTableForWorksheet, maximumAlsoMeasures, measureKeysFor, normalizeChartObject, resolveMeasures, sortRowNodes } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { openDocked } from "./docked-panels.js";
@@ -21,12 +21,13 @@ import { shownValueOrder } from "./pivot-grid.js";
 import { suggestedChart } from "./chart-table.js";
 import { dimensionLabel } from "./field-keys.js";
 import {
-	categoryLimitFor, chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockToggleLabel, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
+	builtPivotOf, categoryLimitFor, chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockToggleLabel, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
 } from "./chart-view.js";
 import { paletteLabels, seriesColor, seriesColorLabels } from "./chart-palettes.js";
 import { parseFilterNumber } from "./filter-model.js";
 import { otherShown, withOther } from "./pivot-other.js";
 import { pivotMatrix } from "./pivot-matrix.js";
+import { isPivotActive } from "./worksheet-state.js";
 
 // The chart being set up in the settings panel, drawn as it will look. Nothing
 // is saved until Save; closing the panel drops it.
@@ -369,6 +370,27 @@ export function renderCharts() {
 	elements.chartButton.title = allCharts.length && !matrix ? "Charts are shown while the pivot is open" : "";
 }
 
+// chartExistingPivot goes to the pivot already made from this worksheet, and
+// opens a new chart there once it is read, rather than starting another pivot.
+async function chartExistingPivot(sheet) {
+	const from = state.activeWorksheetId;
+	actions.switchWorksheet(sheet.id);
+	const here = () => state.activeWorksheetId === sheet.id;
+	actions.showToast(`A chart draws a pivot: this is ${sheet.name}, the one made from that worksheet`, {
+		label: "New pivot instead",
+		run: () => {
+			if (!here()) return;
+			if (elements.chartDialog.open) elements.chartDialog.close();
+			actions.switchWorksheet(from);
+			elements.pivotButton.click();
+		},
+	});
+	for (let waited = 0; here() && !state.pivotResult && state.pivotStatus !== "building" && waited < 15000; waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
+	if (!here()) return;
+	if (state.pivotResult) openChartDialog();
+	else if (state.pivotStatus === "building") state.chartAfterPivot = true;
+}
+
 function openChartDialog(chart = null) {
 	// While the pivot is being built, the chart waits for it rather than
 	// sending the user back to the pivot settings.
@@ -380,6 +402,14 @@ function openChartDialog(chart = null) {
 	if (!chart && (!state.pivotResult || !pivotActive())) {
 		// A chart summarises a pivot, which Snowflake aggregates over the whole table, so
 		// take the user there instead of stopping at a message.
+		const existing = state.page && !activeConnectedTable()?.pivotSheet ? builtPivotOf(state.worksheets, state.activeWorksheetId, (sheet) => {
+			const table = connectedTableForWorksheet(sheet);
+			return { follows: table?.followsWorksheetId, built: isPivotActive(table?.view?.pivot) };
+		}) : null;
+		if (existing) {
+			chartExistingPivot(existing);
+			return;
+		}
 		if (state.page && elements.pivotPanel.hidden) elements.pivotButton.click();
 		actions.showToast(needsPivotMessage);
 		return;
@@ -392,7 +422,8 @@ function openChartDialog(chart = null) {
 	if (chart) state.selectedChartId = chart.id;
 	elements.chartDialogTitle.textContent = chart ? "Edit chart" : "Create chart";
 	elements.chartTitle.value = chart?.title || "";
-	const suggested = suggestedChart(state.pivot, state.availableColumns);
+	const matrix = chart ? null : chartMatrix();
+	const suggested = suggestedChart(state.pivot, state.availableColumns, { rows: matrix?.rows.length, columns: matrix?.columns.length });
 	// An area chart is a line chart with the space under its lines filled.
 	elements.chartType.value = chart?.config?.type === "line" && chart.config.area ? "area" : chart?.config?.type || suggested.type;
 	elements.chartSort.value = (chart ? chart.config?.sort : suggested.sort) || "pivot";

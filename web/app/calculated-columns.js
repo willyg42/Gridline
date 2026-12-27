@@ -130,13 +130,15 @@ function validateCalculatedFormulaDraft() {
 	return hint.valid;
 }
 
-export function openCalculatedColumnDialog(column = null) {
+// openCalculatedColumnDialog opens the panel for a new column, or `column` to
+// change it. `formula` is one already typed elsewhere: only a name is missing.
+export function openCalculatedColumnDialog(column = null, { formula = "" } = {}) {
 	if (refuseEdit("calculated")) return;
 	state.editingCalculatedColumnId = column?.id || column?.calculatedColumnId || "";
 	const texts = calculatedColumnTexts(Boolean(column));
 	elements.calculatedColumnDialogTitle.textContent = texts.title;
 	elements.calculatedColumnName.value = column?.name || column?.label || "";
-	elements.calculatedColumnFormula.value = column?.expression || "";
+	elements.calculatedColumnFormula.value = column?.expression || formula;
 	elements.calculatedColumnFormula.placeholder = formulaPlaceholder(state.availableColumns, state.columnLayout?.restricted);
 	elements.calculatedColumnType.value = column ? shownType(column) : "number";
 	typeChosen = Boolean(column);
@@ -149,6 +151,7 @@ export function openCalculatedColumnDialog(column = null) {
 	openedDraft = draftTexts();
 	escapeWarned = false;
 	resetSaveButton();
+	if (formula) elements.calculatedColumnFormula.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 // oneLine is a formula with its line breaks as spaces.

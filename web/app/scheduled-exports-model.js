@@ -137,6 +137,27 @@ export function isAddress(entry) {
 	return local.length <= 64 && dotAtom(local, localSymbols) && labels.every((label) => label.length <= 63 && !label.startsWith("-") && !label.endsWith("-") && dotAtom(label, "-"));
 }
 
+// missingEnding says whether an address stops before its ending: me@example.
+// It is a slip far more often than a name on a company's own network, so it is
+// asked about rather than refused. localhost has none.
+export function missingEnding(entry) {
+	const host = String(entry).replace(/>\s*$/, "").split("@").at(-1).trim().toLowerCase();
+	return isAddress(entry) && !host.includes(".") && host !== "localhost";
+}
+
+export const missingEndingText = (entry) => `${entry} has no ending, such as .com, after the @. Check the address.`;
+
+// The addresses without an ending already asked about: sent as they are now.
+const askedAbout = new Set();
+
+// endingQuestion asks, once for each address, about those without an ending
+// as they are given; doing the same again (`again`) uses them as typed.
+export function endingQuestion(list, again) {
+	const cut = list.filter((entry) => missingEnding(entry) && !askedAbout.has(entry));
+	for (const entry of cut) askedAbout.add(entry);
+	return cut.length ? `${missingEndingText(cut[0])} If it is right, ${again} again.` : "";
+}
+
 // addressesProblem is what is wrong with the typed addresses themselves,
 // naming every one that is not an address, so all can be fixed at once.
 export function addressesProblem(list) {
@@ -192,6 +213,25 @@ export function pivotSheetName(rowLabels, columnLabels) {
 	const columns = columnLabels.filter(Boolean).join(", ");
 	if (rows && columns) return `${rows} by ${columns}`;
 	return rows || (columns ? `By ${columns}` : "Grand total");
+}
+
+// pivotSubject names a pivot by its values and fields, for a schedule and the
+// subject of its emails: "Net sales by Region and Business date (month)". More
+// than two values are counted.
+export function pivotSubject(valueLabels, rowLabels, columnLabels) {
+	const values = [...new Set(valueLabels.filter(Boolean))];
+	const fields = [...rowLabels, ...columnLabels].filter(Boolean);
+	const by = fields.length > 1 ? `${fields.slice(0, -1).join(", ")} and ${fields.at(-1)}` : fields[0] || "";
+	if (!values.length) return pivotSheetName(rowLabels, columnLabels);
+	const what = values.length > 2 ? `${values.length} values` : values.join(" and ");
+	return by ? `${what} by ${by}` : what;
+}
+
+// ranText is what Run now came to: whom the file was sent to first, since
+// that is what was waited for, then the file.
+export function ranText(schedule) {
+	const sent = /^Emailed to (.+)$/.exec(String(schedule.lastEmailed || ""))?.[1];
+	return `${schedule.name}: ${sent ? `Sent to ${sent}. ` : ""}${schedule.lastOutcome}${schedule.lastFile ? ` — ${schedule.lastFile}` : ""}`;
 }
 
 // packSheetName names the sheet of what is showing as its worksheet tab is
