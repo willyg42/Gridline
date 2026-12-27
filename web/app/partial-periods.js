@@ -195,6 +195,28 @@ export function latestWholeText(fields, spans) {
 	return "";
 }
 
+// tableEnds is, for each table (and as-of time), the dates each field covers
+// when no search or filter narrows it, from the pivots that read it whole.
+const tableEnds = new Map();
+const maximumTableEnds = 100;
+
+// tableSpans is the dates the table itself covers, for saying where its data
+// ends. A pivot over a search or filters reads only the days they keep, and one
+// with partial periods left out only the whole periods, so its own last day is
+// not the table's: the whole table's dates are used when a pivot has read
+// them, and otherwise nothing is claimed.
+export function tableSpans(result, key) {
+	if (!result) return [];
+	const read = (result.wholePeriods?.dataSpans || result.grandTotal?.spans || []).filter((span) => span?.column);
+	const known = tableEnds.get(key) || new Map();
+	if (result.filtered) return read.filter((span) => known.has(span.column)).map((span) => known.get(span.column));
+	for (const span of read) known.set(span.column, span);
+	tableEnds.delete(key);
+	tableEnds.set(key, known);
+	while (tableEnds.size > maximumTableEnds) tableEnds.delete(tableEnds.keys().next().value);
+	return read;
+}
+
 // dataEndsText says plainly, for the first field grouped by week, month or
 // quarter, that the data stops a whole period or more before today: "Data
 // ends Oct 27, 2026: there is no data for Nov or Dec", so "last month" is not

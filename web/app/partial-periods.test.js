@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dataEndsText, chartPartialNote, drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds, periodStartOf, wholePeriodFilters, wholePeriodRange, wholePeriodText } from "./partial-periods.js";
+import { tableSpans, dataEndsText, chartPartialNote, drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds, periodStartOf, wholePeriodFilters, wholePeriodRange, wholePeriodText } from "./partial-periods.js";
 
 test("a period's first and last day", () => {
 	assert.deepEqual(periodBounds("2026-10-26", "week"), { first: "2026-10-26", last: "2026-11-01" });
@@ -99,4 +99,22 @@ test("the pivot says where the data ends once a whole period or more is missing"
 	assert.equal(dataEndsText(["business_date"], spans, "2026-12-26"), "", "an exact date has no periods");
 	assert.equal(dataEndsText(["business_date@month"], spans, ""), "", "without today, nothing is said");
 	assert.equal(dataEndsText(["business_date@month"], [{ column: "business_date", first: "2025-01-01", last: "2026-09-01", monthStarts: true }], "2026-10-31"), "", "monthly figures cover their whole last month");
+});
+
+// first-time (round 27): leaving out partial periods, or a filter to September,
+// made the bar and Data freshness say the data ends Sep 30 when it runs to Oct 27.
+test("where the data ends is the table's own last day, not a narrowed pivot's", () => {
+	const whole = [{ column: "business_date", first: "2025-10-28", last: "2026-10-27" }];
+	const narrowed = [{ column: "business_date", first: "2026-08-01", last: "2026-09-30" }];
+	const filtered = { filtered: true, grandTotal: { spans: narrowed } };
+	assert.deepEqual(tableSpans(filtered, "ends-a"), [], "nothing is claimed before the whole table was read");
+	assert.deepEqual(tableSpans({ grandTotal: { spans: whole } }, "ends-a"), whole);
+	assert.deepEqual(tableSpans(filtered, "ends-a"), whole, "a filtered pivot uses the table's dates");
+	assert.deepEqual(tableSpans(filtered, "ends-b"), [], "another table's dates are not borrowed");
+	assert.deepEqual(tableSpans({ filtered: false, grandTotal: { spans: narrowed }, wholePeriods: { dataSpans: whole } }, "ends-c"), whole, "partial periods left out");
+	assert.deepEqual(tableSpans({ filtered: true, grandTotal: { spans: narrowed }, wholePeriods: { dataSpans: narrowed } }, "ends-c"), whole);
+	const later = [{ column: "business_date", first: "2025-10-28", last: "2026-11-02" }];
+	tableSpans({ grandTotal: { spans: later } }, "ends-a");
+	assert.deepEqual(tableSpans(filtered, "ends-a"), later, "a later read replaces it");
+	assert.deepEqual(tableSpans(null, "ends-a"), []);
 });
