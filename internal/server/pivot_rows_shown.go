@@ -30,6 +30,10 @@ func rowsShownDepth(spec model.PivotSpec) int {
 	if rule == nil || (rule.Limit <= 0 && strings.TrimSpace(rule.Operator) == "") {
 		return 0
 	}
+	// With each group's Other row its rows make up the whole group again.
+	if spec.OtherLevel() > 0 {
+		return 0
+	}
 	return ruledDepth(spec.Rows, rule.Field)
 }
 

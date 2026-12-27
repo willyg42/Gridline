@@ -30,6 +30,9 @@ type pivotExport struct {
 	// filter left out; others is that count, once a line is read.
 	counted bool
 	others  *int64
+	// groupOthers are the same counts of each group, when the pivot asks for
+	// each group's Other row.
+	groupOthers groupOtherCounts
 }
 
 func (provider *Provider) OpenPivotExport(parent context.Context, spec model.PivotSpec, limit int64) (model.ExportStream, error) {
@@ -65,7 +68,7 @@ func (provider *Provider) OpenPivotExport(parent context.Context, spec model.Piv
 	for _, column := range plan.MeasureColumns {
 		columns = append(columns, model.ExportColumn{Header: column.Label, Type: column.Type})
 	}
-	return &pivotExport{rows: rows, cancel: cancel, columns: columns, dimensions: plan.DimensionColumns, measures: len(plan.MeasureColumns), limit: limit, queryIDs: queryIDs, counted: plan.OtherGroups}, nil
+	return &pivotExport{rows: rows, cancel: cancel, columns: columns, dimensions: plan.DimensionColumns, measures: len(plan.MeasureColumns), limit: limit, queryIDs: queryIDs, counted: plan.OtherGroups, groupOthers: groupOtherCounts{fields: plan.OtherLevel}}, nil
 }
 
 func (export *pivotExport) Columns() []model.ExportColumn { return export.columns }
@@ -90,7 +93,7 @@ func (export *pivotExport) Next() ([]any, bool, error) {
 	// Each row is the dimensions, the measures, the count of rows a rule left
 	// out (when it is read) and the grouping id, which is dropped.
 	extra := 1
-	if export.counted {
+	if export.counted || export.groupOthers.fields > 0 {
 		extra = 2
 	}
 	values, err := scanRowValues(export.rows, len(export.columns)+extra)
@@ -110,6 +113,9 @@ func (export *pivotExport) Next() ([]any, bool, error) {
 		}
 		row[index] = normalizeSnowflakeDisplayValue(values[index], format)
 	}
+	if fields := export.groupOthers.fields; fields > 0 {
+		export.groupOthers.add(append([]any(nil), row[:fields]...), values[len(export.columns)])
+	}
 	export.emitted++
 	return row, true, nil
 }
@@ -124,6 +130,10 @@ func (export *pivotExport) OtherGroups() (int64, bool) {
 	}
 	return *export.others, true
 }
+
+// OthersByGroup is how many members of each group a Top N inside it left out,
+// when the pivot asks for each group's Other row.
+func (export *pivotExport) OthersByGroup() []model.PivotGroupOther { return export.groupOthers.counts }
 
 func (export *pivotExport) QueryID() string { return receivedQueryID(export.queryIDs) }
 

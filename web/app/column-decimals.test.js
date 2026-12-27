@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ columnDecimals, decimalsOf, evenDecimals, forgetColumnDecimals }, { formatNumericValue }, { state }] = await loadBrowserModules(["./column-decimals.js", "./format.js", "./state.js"]);
+const [{ columnDecimals, decimalsOf, evenDecimals, forgetColumnDecimals, mostEvenDecimals }, { formatNumericValue }, { state }] = await loadBrowserModules(["./column-decimals.js", "./format.js", "./state.js"]);
 
 test("a number's decimals are those it needs, as text or as a number", () => {
 	assert.deepEqual(["0.920", "0.92", "7", "7.000", "-1.5", 0.9, 1, 1.000007, 0.1 + 0.2, 1.2e-7, "", null, "R2"].map(decimalsOf), [2, 2, 0, 0, 1, 1, 0, 6, 1, 8, 0, 0, 0]);
@@ -36,4 +36,14 @@ test("a floating-point number keeps to its reliable digits when lined up", () =>
 	assert.equal(formatNumericValue(1.000007, "number", undefined, false, 6), "1.000007");
 	assert.equal(formatNumericValue(1, "number", undefined, false, 6), "1.000000");
 	assert.equal(formatNumericValue(2.345, "number", 1, false, 3), "2.3", "chosen decimals win");
+});
+
+test("the shared decimals are the most any number needs, whatever the order", () => {
+	const most = (values) => Math.max(...values.map(decimalsOf));
+	for (let round = 0; round < 200; round += 1) {
+		const values = Array.from({ length: 20 }, (_, at) => Math.round((Math.sin(round * 31 + at) * 10 ** (at % 9)) * 10 ** (round % 7)) / 10 ** (round % 7));
+		assert.equal(evenDecimals(values), most(values) > mostEvenDecimals ? 0 : most(values), values.join(" "));
+		assert.equal(evenDecimals([...values].reverse()), evenDecimals(values));
+	}
+	assert.equal(evenDecimals([1.005, 2, 0.1 + 0.2, NaN, -0.25]), 3);
 });

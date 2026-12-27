@@ -119,6 +119,11 @@ func MeasureConditionText(when *Filter) string {
 // row fields it ranks that field's members by their subtotal, separately within
 // each combination of the row fields before it (the top 5 stores in each
 // region), and keeps every row below the members it keeps.
+//
+// Other, of a Top N of an inner field, asks for each of those groups' whole
+// totals and how many of its members are left out, so that the rest of a group
+// can be shown as its Other row. An Other row of whole rows, or of the first
+// field, needs nothing more than the grand total and is not asked for here.
 type PivotRowRule struct {
 	MeasureIndex int     `json:"measureIndex"`
 	Direction    string  `json:"direction"`
@@ -126,6 +131,17 @@ type PivotRowRule struct {
 	Operator     string  `json:"operator,omitempty"`
 	Value        float64 `json:"value,omitempty"`
 	Field        string  `json:"field,omitempty"`
+	Other        bool    `json:"other,omitempty"`
+}
+
+// OtherLevel is the position in Rows of the field whose members left out are
+// added up as an Other row in each group, or 0 when none are: at the first
+// field there is no group for them to be in.
+func (spec PivotSpec) OtherLevel() int {
+	if spec.RowRule == nil || !spec.RowRule.Other {
+		return 0
+	}
+	return max(0, spec.RowRuleLevel())
 }
 
 // RowRuleLevel is the position in Rows of the field a rule ranks, or -1 when
@@ -231,6 +247,16 @@ type PivotResult struct {
 	// how many items left out have the same value as the last one kept: a tie
 	// at the Nth place is broken by label order. Nil when not known.
 	TiedPastLimit *int64 `json:"tiedPastLimit,omitempty"`
+	// GroupOthers, when the rule asks for an Other row in each group, is how
+	// many of each group's members it leaves out.
+	GroupOthers []PivotGroupOther `json:"groupOthers,omitempty"`
+}
+
+// PivotGroupOther is a group of a pivot's rows, by its values of the row
+// fields before the ranked one, and how many of its members a Top N leaves out.
+type PivotGroupOther struct {
+	Group []any `json:"group"`
+	Count int64 `json:"count"`
 }
 
 // PivotRankNarrowing is, for a rule's kept rows, a filter on each row field
@@ -500,6 +526,16 @@ func ValidatePivotSpec(spec *PivotSpec) error {
 				rule.Field = ""
 			}
 		}
+		if rule.Other {
+			switch {
+			case rule.Field == "" || rule.Field == spec.Rows[0]:
+				rule.Other = false
+			case rule.Limit == 0 || rule.Operator != "":
+				// A value filter can leave a whole group out, with no row to
+				// show its Other in: the rows would not make the grand total.
+				return errors.New("an Other row in each group needs a Top or Bottom number of rows and no value filter")
+			}
+		}
 		spec.RowRule = &rule
 	}
 	return nil
@@ -646,20 +682,42 @@ func applyFieldRule(result *PivotResult, spec PivotSpec, level int, levelTotals 
 	type member struct {
 		row   map[string]any
 		value float64
+		blank bool
 	}
 	groups := map[string][]member{}
+	others := spec.OtherLevel() > 0
+	var parents []string
 	for _, row := range levelTotals {
 		value, err := strconv.ParseFloat(fmt.Sprint(row[measureKey]), 64)
-		if err != nil || !ruleKeeps(rule, value) {
+		// With an Other row in each group a member without a value ranks last,
+		// as in the warehouse, so a group of nothing else is still listed.
+		if (err != nil && !others) || !ruleKeeps(rule, value) {
 			continue
 		}
 		parent := pivotRowTuple(row, parentFields)
-		groups[parent] = append(groups[parent], member{row, value})
+		if _, found := groups[parent]; !found {
+			parents = append(parents, parent)
+		}
+		groups[parent] = append(groups[parent], member{row, value, err != nil})
+	}
+	if others {
+		result.GroupOthers = make([]PivotGroupOther, 0, len(parents))
+		for _, parent := range parents {
+			members := groups[parent]
+			group := make([]any, len(parentFields))
+			for index, field := range parentFields {
+				group[index] = members[0].row[field]
+			}
+			result.GroupOthers = append(result.GroupOthers, PivotGroupOther{Group: group, Count: int64(max(0, len(members)-rule.Limit))})
+		}
 	}
 	rank := map[string]int{}
 	for _, members := range groups {
 		sort.SliceStable(members, func(left, right int) bool {
 			a, b := members[left].value, members[right].value
+			if members[left].blank != members[right].blank {
+				return members[right].blank
+			}
 			if a == b {
 				return pivotRowTuple(members[left].row, memberFields) < pivotRowTuple(members[right].row, memberFields)
 			}
@@ -719,6 +777,8 @@ func applyFieldRule(result *PivotResult, spec PivotSpec, level int, levelTotals 
 // ranking that keeps some members of an inner field changes what its parents
 // add up to, so levels above the ranked field are left to the browser, which
 // adds up the rows it shows; a ranking of whole rows leaves every level to it.
+// With an Other row in each group the rows shown make up the whole group, so
+// every level is read, whole.
 func PivotLevelRequests(spec PivotSpec) []AggregateSpec {
 	first := 0
 	if spec.RowRule != nil {
@@ -726,6 +786,9 @@ func PivotLevelRequests(spec PivotSpec) []AggregateSpec {
 		first = spec.RowRuleLevel()
 		if first < 0 {
 			return nil
+		}
+		if spec.OtherLevel() > 0 {
+			first = 0
 		}
 	}
 	// A value worked out along a date field (a running total, say) needs that

@@ -419,6 +419,7 @@ export const elements = {
 	pivotRankLimit: document.querySelector("#pivotRankLimit"),
 	pivotValueOperator: document.querySelector("#pivotValueOperator"),
 	pivotRankOther: document.querySelector("#pivotRankOther"),
+	pivotRankOtherNote: document.querySelector("#pivotRankOtherNote"),
 	pivotValueThreshold: document.querySelector("#pivotValueThreshold"),
 	pivotValueThresholdLabel: document.querySelector("#pivotValueThresholdLabel"),
 	addPivotMeasure: document.querySelector("#addPivotMeasureButton"),

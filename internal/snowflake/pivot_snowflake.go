@@ -31,6 +31,10 @@ type pivotQueryPlan struct {
 	// TiedPastLimit says the query reads, after the Other count, how many items
 	// a Top N leaves out with the same value as the last one it keeps.
 	TiedPastLimit bool
+	// OtherLevel, when not 0, says the query reads, before all of these, how
+	// many members of a row's group a Top N inside it leaves out; the group is
+	// its values of that many row fields.
+	OtherLevel int
 	// Groups says the query reads, just before the grouping column, how many
 	// groups each grouping set has, so a cut-short pivot can say "500 of N".
 	Groups bool
@@ -226,7 +230,7 @@ ORDER BY %s`, strings.Join(innerProjection, ", "), fromSQL, whereSearch, whereFi
 	args := append([]any(nil), measureArgs...)
 	args = append(args, searchArgs(spec.Search, len(provider.searchColumnsFor(spec.SearchColumns)))...)
 	args = append(args, filterArgs...)
-	otherGroups, tiedPastLimit := false, false
+	otherGroups, tiedPastLimit, otherLevel := false, false, 0
 	if spec.RowRule != nil {
 		rule := spec.RowRule
 		measureAlias := measureAliases[rule.MeasureIndex]
@@ -249,6 +253,12 @@ ORDER BY %s`, strings.Join(innerProjection, ", "), fromSQL, whereSearch, whereFi
 		eligibleProjection := append([]string(nil), memberRef...)
 		eligibleProjection = append(eligibleProjection, measureAlias)
 		eligibleProjection = append(eligibleProjection, fmt.Sprintf("ROW_NUMBER() OVER (%sORDER BY %s %s NULLS LAST, %s) AS %s", partition, measureAlias, strings.ToUpper(rule.Direction), strings.Join(memberRef, ", "), rankAlias))
+		otherLevel = spec.OtherLevel()
+		groupOthersAlias := quoteSnowflakeIdentifier("__group_others")
+		if otherLevel > 0 {
+			// Counted before QUALIFY keeps the first of them.
+			eligibleProjection = append(eligibleProjection, fmt.Sprintf("GREATEST(COUNT(*) OVER (PARTITION BY %s) - %d, 0) AS %s", strings.Join(parentRef, ", "), rule.Limit, groupOthersAlias))
+		}
 		joins := make([]string, len(memberRef))
 		for index, identifier := range memberRef {
 			joins[index] = fmt.Sprintf("EQUAL_NULL(p.%s, e.%s)", identifier, identifier)
@@ -259,6 +269,9 @@ ORDER BY %s`, strings.Join(innerProjection, ", "), fromSQL, whereSearch, whereFi
 		}
 		for _, alias := range append(append([]string(nil), measureAliases...), spanAliases...) {
 			prefixedProjection = append(prefixedProjection, "p."+alias)
+		}
+		if otherLevel > 0 {
+			prefixedProjection = append(prefixedProjection, "e."+groupOthersAlias)
 		}
 		// With no parent field the ranked items are one group: those it leaves
 		// out are what an Other row stands for, counted from the groups already
@@ -329,7 +342,7 @@ ORDER BY p.%s, %s`,
 		args = append(append([]any(nil), calculatedSource.Args...), args...)
 	}
 	return pivotQueryPlan{
-		SQL: query, Args: args, DimensionColumns: dimensionColumns, MeasureColumns: measureColumns, Spans: spans, OtherGroups: otherGroups, TiedPastLimit: tiedPastLimit, Groups: !leafOnly,
+		SQL: query, Args: args, DimensionColumns: dimensionColumns, MeasureColumns: measureColumns, Spans: spans, OtherGroups: otherGroups, TiedPastLimit: tiedPastLimit, OtherLevel: otherLevel, Groups: !leafOnly,
 		LeafMask: 0, RowTotalMask: columnMask, ColumnTotalMask: rowMask, GrandTotalMask: columnMask | rowMask,
 	}, nil
 }
@@ -456,11 +469,12 @@ func (provider *Provider) executePivotQueryPlan(parent context.Context, spec mod
 	// After the spans come the Other count, the ties, the groups in each set
 	// and the grouping column, each when the plan reads it.
 	extra := 1
-	otherAt, tiesAt, groupsAt := 0, 0, 0
+	otherAt, tiesAt, groupsAt, inGroupAt := 0, 0, 0, 0
+	groupOthers := groupOtherCounts{fields: plan.OtherLevel}
 	for _, read := range []struct {
 		on bool
 		at *int
-	}{{plan.Groups, &groupsAt}, {plan.TiedPastLimit, &tiesAt}, {plan.OtherGroups, &otherAt}} {
+	}{{plan.Groups, &groupsAt}, {plan.TiedPastLimit, &tiesAt}, {plan.OtherGroups, &otherAt}, {plan.OtherLevel > 0, &inGroupAt}} {
 		if read.on {
 			extra++
 			*read.at = extra
@@ -500,6 +514,13 @@ func (provider *Provider) executePivotQueryPlan(parent context.Context, spec mod
 		}
 		for index, column := range plan.MeasureColumns {
 			row[column.Key] = normalizeSnowflakeValue(values[len(plan.DimensionColumns)+index])
+		}
+		if plan.OtherLevel > 0 && groupingID == plan.RowTotalMask {
+			group := make([]any, plan.OtherLevel)
+			for index := range group {
+				group[index] = row[plan.DimensionColumns[index].ui.Key]
+			}
+			groupOthers.add(group, values[len(values)-inGroupAt])
 		}
 		if groupingID == plan.GrandTotalMask && len(plan.Spans) > 0 {
 			offset := len(plan.DimensionColumns) + len(plan.MeasureColumns)
@@ -546,8 +567,32 @@ func (provider *Provider) executePivotQueryPlan(parent context.Context, spec mod
 		ColumnTotals: buildResult(plan.ColumnTotalMask, spec.Columns, model.PivotCap(spec.Limit)),
 		GrandTotal:   grandTotal,
 		Rows:         spec.Rows, Columns: spec.Columns,
-		OtherGroups: otherGroups, TiedPastLimit: tiedPastLimit,
+		OtherGroups: otherGroups, TiedPastLimit: tiedPastLimit, GroupOthers: groupOthers.counts,
 	}, nil
+}
+
+// groupOtherCounts gathers, from a pivot's rows, how many members of each
+// group a Top N inside it left out: every row of a group says the same.
+type groupOtherCounts struct {
+	fields int
+	seen   map[string]bool
+	counts []model.PivotGroupOther
+}
+
+func (others *groupOtherCounts) add(group []any, value any) {
+	key := fmt.Sprintf("%#v", group)
+	if others.seen[key] {
+		return
+	}
+	count, err := pivotGroupingID(value)
+	if err != nil || count < 0 {
+		return
+	}
+	if others.seen == nil {
+		others.seen = map[string]bool{}
+	}
+	others.seen[key] = true
+	others.counts = append(others.counts, model.PivotGroupOther{Group: group, Count: count})
 }
 
 // spanText reads a first or last date column: YYYY-MM-DD text, or "" for none.

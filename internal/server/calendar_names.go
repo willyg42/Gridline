@@ -45,3 +45,22 @@ func (stream calendarNamed) OtherGroups() (int64, bool) {
 	}
 	return 0, false
 }
+
+// OthersByGroup passes on the same counts group by group, each group named as
+// its lines are.
+func (stream calendarNamed) OthersByGroup() []model.PivotGroupOther {
+	if counter, ok := stream.ExportStream.(model.GroupOtherCounter); ok {
+		var named []model.PivotGroupOther
+		for _, other := range counter.OthersByGroup() {
+			other.Group = append([]any(nil), other.Group...)
+			for index, field := range stream.fields {
+				if index < len(other.Group) && other.Group[index] != nil {
+					other.Group[index] = periodLabel(other.Group[index], field)
+				}
+			}
+			named = append(named, other)
+		}
+		return named
+	}
+	return nil
+}

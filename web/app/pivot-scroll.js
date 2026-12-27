@@ -1,12 +1,13 @@
 // Scrolling a pivot sideways lands on whole columns, as the table grid does
 // past its frozen ones: a pivot's row labels, or the first of them, are fixed
-// (pivot-frozen.js). The pivot is drawn whole and sizes its own columns, so
-// their widths are read from its headings. A column cut by the right edge
+// (pivot-frozen.js). The pivot sizes its own columns, so their widths are read
+// from its headings, or are known for a wide one, whose columns out of view are
+// not in the page (pivot-columns.js). A column cut by the right edge
 // draws its values in the part that shows.
-import { headingRows } from "./pivot-band.js";
 import { cutColumnAtRight, revealingScrollLeft, snappedScrollLeft } from "./column-layout.js";
 import { showCutRule } from "./cut-column.js";
 import { elements } from "./elements.js";
+import { columnPlace, headingCells, setWideWidths, widePivot } from "./pivot-columns.js";
 import { frozenRules, showFrozenRules, tailWidths, withFrozenLabels } from "./pivot-frozen.js";
 import { heldPivot } from "./pivot-steps.js";
 import { state } from "./state.js";
@@ -27,16 +28,16 @@ export function pivotColumnsOf(headings, scale = 1) {
 	return { gutter: numbers ? width(numbers) : 0, columns };
 }
 
-const drawnColumns = () => withFrozenLabels(pivotColumnsOf([...(headingRows()[0]?.children || [])], gridScale()), grid().clientWidth);
+export const drawnColumns = () => withFrozenLabels(widePivot() || pivotColumnsOf(headingCells(), gridScale()), grid().clientWidth);
 
 // pivotCutRule pads the values of the column cut by the right edge, holding
 // its width, which would otherwise grow with them. The cells' own padding
 // gives way, so a short value (-2.3% U) is whole in a narrow part.
-export function pivotCutRule({ gutter, columns }, { scrollLeft, viewportWidth }) {
+export function pivotCutRule({ gutter, columns }, { scrollLeft, viewportWidth, placeOf = (index) => index + 2 }) {
 	const cut = cutColumnAtRight(columns, { scrollLeft, viewportWidth, gutter });
 	// Less than a pixel or so is rounding, not a cut.
 	if (!cut || cut.hidden < 1.5) return "";
-	const nth = cut.index + 2;
+	const nth = placeOf(cut.index);
 	const width = `${columns[cut.index].width.toFixed(2)}px`;
 	return `.summary-view #dataGrid thead tr:not(.pivot-band) th:nth-child(${nth}) { width: ${width}; min-width: ${width}; max-width: ${width}; }
 .summary-view #dataGrid tbody td:nth-child(${nth}):is(.pivot-value, .pivot-field-label) { max-width: ${width}; padding: 0 ${Math.round(cut.hidden) + 1}px 0 1px; }`;
@@ -51,8 +52,11 @@ let cutAt = null;
 
 function showCut(drawn = drawnColumns()) {
 	cutAt = grid().scrollLeft;
-	showCutRule(pivotCutRule(drawn, { scrollLeft: grid().scrollLeft, viewportWidth: grid().clientWidth }));
+	showCutRule(pivotCutRule(drawn, { scrollLeft: grid().scrollLeft, viewportWidth: grid().clientWidth, placeOf: columnPlace }));
 }
+
+// recutPivot works it out for a wide pivot whose columns drawn have changed.
+export const recutPivot = () => showCut();
 
 // recut works the rule out again when the grid is not where it was then. A
 // scroll there and back within one frame (a refit, then the active cell
@@ -69,8 +73,16 @@ export function fitPivotEdges() {
 	const { scrollLeft } = grid();
 	showCutRule("");
 	showFrozenRules("");
-	let drawn = drawnColumns();
-	showFrozenRules(frozenRules(drawn, tailWidths(drawn, grid().clientWidth)));
+	// A wide pivot's widths are its own to set, not a rule by place.
+	const wide = widePivot();
+	let drawn = wide ? withFrozenLabels({ gutter: wide.gutter, columns: wide.fitted }, grid().clientWidth) : drawnColumns();
+	const tail = tailWidths(drawn, grid().clientWidth);
+	showFrozenRules(frozenRules(drawn, wide ? [] : tail));
+	if (wide) {
+		const wider = new Map(tail.map(({ index, width }) => [index, width]));
+		setWideWidths(wide, wide.fitted.map((column, index) => (wider.has(index) ? { ...column, width: wider.get(index) } : column)));
+		wide.redraw();
+	}
 	if (grid().scrollLeft !== scrollLeft) grid().scrollLeft = scrollLeft;
 	drawn = drawnColumns();
 	const frozen = drawn.columns.filter((column) => column.pinned).reduce((total, column) => total + column.width, drawn.gutter);

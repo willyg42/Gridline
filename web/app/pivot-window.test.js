@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ cellsDrawnWhole, drawsWindow, groupsInPlan, pivotRowWindow, revealingScrollTop, widestRows }, { pivotRowPlan }] = await loadBrowserModules(["./pivot-window.js", "./pivot-rows.js"]);
+const [{ cellsDrawnWhole, drawsWindow, groupsInPlan, longestCells, pivotRowWindow, revealingScrollTop, rowsToRead, widestRows }, { pivotRowPlan }] = await loadBrowserModules(["./pivot-window.js", "./pivot-rows.js"]);
 
 const view = { rowHeight: 28, headerHeight: 36, viewportHeight: 636 };
 
 test("a small pivot is drawn whole and a large one by its rows near the view", () => {
-	assert.equal(drawsWindow(30, 500), false, "few rows, however wide");
+	assert.equal(drawsWindow(30, 80), false, "few cells");
+	assert.equal(drawsWindow(30, 500), true, "few rows, but wide: its columns are what is many");
 	assert.equal(drawsWindow(500, 4), false, "few cells");
 	assert.equal(drawsWindow(61, cellsDrawnWhole), true);
 	assert.equal(drawsWindow(5005, 15), true);
@@ -58,4 +59,32 @@ test("every group of a large pivot can be closed or opened, drawn or not", () =>
 	const found = (options) => groupsInPlan(pivotRowPlan(nodes, { collapsed, depth: 2, ...options }), collapsed).map(({ group, shut, row }) => [group.key, shut, row]);
 	assert.deepEqual(found({}), [["w", true, 0], ["e", false, 1]]);
 	assert.deepEqual(found({ tabular: true, atBottom: true }), [["w", true, 0], ["e", false, 1]], "on the group's first row when it has none of its own");
+});
+
+// scale (round 32): a year of days across froze the page for three seconds as
+// whole rows of it were laid out to measure the columns.
+test("a wide pivot's columns are measured by a few cells, one for each shape of text", () => {
+	const cell = (textContent, className = "pivot-value") => ({ textContent, className });
+	const line = (label, amounts, className) => [cell(label, "pivot-row-label"), ...amounts.map((amount) => cell(amount, className))];
+	const days = 400;
+	const lines = [
+		line("West", Array.from({ length: days }, (_, index) => `$${100 + (index % 800)}`)),
+		line("Southwest", Array.from({ length: days }, (_, index) => (index === 7 ? "$1,234,567" : "—"))),
+		line("Total", Array.from({ length: days }, () => "$9,999")),
+	];
+	const samples = longestCells(lines, 1, (row) => (row === 2 ? "pivot-total-row" : ""));
+	assert.ok(samples.length <= 6, `${samples.length} cells measured of ${3 * (days + 1)}`);
+	const standsFor = (column) => samples.filter(({ columns }) => columns.includes(column)).map(({ row, column: at }) => lines[row][at].textContent);
+	assert.deepEqual(standsFor(8), ["$1,234,567", "$9,999"], "its own longest of each look");
+	assert.deepEqual(standsFor(20), ["$100", "$9,999"], "another column's of the same shape");
+	assert.deepEqual(standsFor(0), ["Southwest", "Total"], "labels each stand for themselves");
+});
+
+test("a large pivot is first read by a bounded number of its rows, with its totals", () => {
+	const read = rowsToRead(9300, 9301, 366, 10_000);
+	assert.ok(read.length * 366 <= 11_000, `${read.length} rows`);
+	assert.ok(read.includes(0) && read.includes(9300) && read.some((row) => row > 8000), "the first, the last and some between");
+	assert.deepEqual(rowsToRead(5, 6, 10), [0, 1, 2, 3, 4, 5], "all of a small one");
+	assert.deepEqual(rowsToRead(5, 6, 10, Infinity), [0, 1, 2, 3, 4, 5]);
+	assert.ok(rowsToRead(9300, 9301, 5000).length <= 6);
 });

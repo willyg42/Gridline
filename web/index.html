@@ -419,7 +419,8 @@
 				  <label>Rows to keep<select id="pivotRankLimit"><option value="0">All</option><option value="5">Top/Bottom 5</option><option value="10">Top/Bottom 10</option><option value="25">Top/Bottom 25</option><option value="100">Top/Bottom 100</option></select></label>
 				  <label>Only where the value is<select id="pivotValueOperator"><option value="">Anything</option><option value="greater_than">Greater than</option><option value="greater_than_or_equal">At least</option><option value="less_than">Less than</option><option value="less_than_or_equal">At most</option></select></label>
 				  <label><span id="pivotValueThresholdLabel">This amount</span><input id="pivotValueThreshold" type="number" step="any" value="0"></label>
-				  <label class="pivot-rule-other" title="Add up the rows the Top or value filter leaves out as one Other row"><input id="pivotRankOther" type="checkbox"> Show the rest as Other</label>
+				  <label class="pivot-rule-other" title="Add up the rows the Top or value filter leaves out as one Other row, or one in each group when the rows are kept within a field"><input id="pivotRankOther" type="checkbox" aria-describedby="pivotRankOtherNote"> Show the rest as Other</label>
+				  <small class="pivot-layout-note" id="pivotRankOtherNote" hidden></small>
 				</div>
 			  </details>
 			</div>
@@ -680,7 +681,7 @@
 		<div class="chart-options">
 		  <label><input id="chartShowLegend" type="checkbox" checked> Show legend</label>
 		  <label><input id="chartShowLabels" type="checkbox"> Show data labels</label>
-		  <label id="chartIncludeOtherLabel" hidden title="The pivot's Other row, which adds up the rows its Top N or value filter leaves out"><input id="chartIncludeOther" type="checkbox" checked> Include Other</label>
+		  <label id="chartIncludeOtherLabel" hidden title="The pivot's Other row, which adds up the rows its Top N or value filter leaves out, or the one in each group"><input id="chartIncludeOther" type="checkbox" checked> Include Other</label>
 		  <label id="chartWaterfallStartLabel" hidden><input id="chartWaterfallStart" type="checkbox"> First value is the starting balance</label>
 		  <label id="chartTrendlineLabel" hidden title="A straight line through each series' values (least squares)"><input id="chartTrendline" type="checkbox"> Show trendline</label>
 		  <label id="chartTargetColorsLabel" hidden title="Bars at or above the target line in green, those below it in red, when the chart has one series of bars"><input id="chartTargetColors" type="checkbox"> Color bars by target</label>

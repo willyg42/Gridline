@@ -283,7 +283,7 @@ func (sink *xlsxSink) collectGroupedChart(row []any) {
 	chart, rows := sink.chart, &sink.chartRows
 	_, groupTotal := row[0].(totalCell)
 	_, rowTotal := row[chart.Category].(totalCell)
-	if groupTotal || rowTotal || row[0] == nil {
+	if groupTotal || rowTotal || row[0] == nil || chart.SkipRows[int(sink.rows)-1] {
 		return
 	}
 	excelRow := sink.headerRows + int(sink.rows)

@@ -1528,6 +1528,66 @@ export async function run(page, baseUrl) {
 		await page.eval("$('deleteChartButton').click(); $('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
+
+	// scale (round 32): every column of a year of days was drawn, which froze the page for seconds.
+	await step("draws a wide pivot by the columns near the view, with every one to scroll, select and hear", async () => {
+		await page.eval(`(async () => {
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
+			const { state } = await import('/app/state.js');
+			state.pivotDraft = { rows: ["region", "status"], columns: ["business_date"], measures: [{ function: "sum", column: "net_sales" }], leafLimit: 25000 };
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("document.querySelector('#gridBody .pivot-total-row') && document.querySelectorAll('#gridHead .virtual-column-spacer').length === 2", "the pivot by day", 30000);
+		// Every drawn value stands under the heading with its place, wherever the view is.
+		const seen = "(() => { const heads = new Map([...document.querySelectorAll('#gridHead th[aria-colindex]')].map((head) => [head.getAttribute('aria-colindex'), head])); const cells = [...document.querySelectorAll('#gridBody td.pivot-value')]; const grid = $('gridWrap'); const right = Math.max(...cells.map((cell) => cell.getBoundingClientRect().right)); return { cells: cells.length, count: Number(grid.getAttribute('aria-colcount')), under: cells.every((cell) => Math.abs(cell.getBoundingClientRect().left - heads.get(cell.getAttribute('aria-colindex')).getBoundingClientRect().left) < 1), filled: right >= grid.getBoundingClientRect().left + grid.clientWidth - 1, last: heads.has(grid.getAttribute('aria-colcount')) }; })()";
+		const start = await page.eval(seen);
+		assert(start.count > 300 && start.cells < 600 && start.under && start.filled && !start.last, `only the columns near the view: ${JSON.stringify(start)}`);
+		await page.eval("$('gridWrap').scrollLeft = 20000; true");
+		await page.until(`(() => { const seen = ${seen}; return seen.under && seen.filled; })()`, "the columns further along");
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("End", { ctrl: true });
+		await page.until(`(() => { const seen = ${seen}; return seen.last && seen.under && $('gridActiveCell')?.getAttribute('aria-colindex') === String(seen.count); })()`, "the last column, selected");
+		await page.press("Home", { ctrl: true });
+		await page.until("$('gridWrap').scrollLeft === 0 && $('gridActiveCell')?.getAttribute('aria-colindex') === '2'", "the first column again");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	// scale (round 32): the rest of a Top N inside each region could not be shown as Other, and nothing said why.
+	await step("shows the rest of each group of a Top N as its own Other, on the grid and in a chart", async () => {
+		const apply = (rule) => page.eval(`(async () => {
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
+			const { state } = await import('/app/state.js');
+			state.pivotDraft = { rows: ["region", "restaurant"], columns: [], measures: [{ function: "sum", column: "net_sales" }], rowRule: { measureIndex: 0, direction: "desc", limit: 5, field: "restaurant", ...${JSON.stringify(rule)} } };
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await apply({ other: true });
+		await page.until("document.querySelectorAll('#gridBody .pivot-other-row').length === 6 && !$('pivotRankOther').disabled && $('pivotRankOtherNote').hidden", "an Other in each region", 30000);
+		const groups = await page.eval("(() => { const groups = []; const value = (row) => Number(row.querySelector('.pivot-value').textContent.replace(/[^0-9.-]/g, '')); for (const row of document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')) { if (row.classList.contains('pivot-parent-row')) groups.push({ label: row.children[1].textContent, total: value(row), sum: 0, rows: 0 }); else { groups.at(-1).sum += value(row); groups.at(-1).rows += 1; } } return groups; })()");
+		assert(groups.length === 6 && groups.every((group) => group.rows === 6 && Math.abs(group.total - group.sum) <= 6 && !/rows shown/.test(group.label)), `five restaurants and Other make each region's total: ${JSON.stringify(groups)}`);
+		assert(await page.eval("document.querySelector('#gridBody .pivot-total-row').textContent.includes('Grand total') && /^Other \\([\\d,]+ items\\)$/.test(document.querySelector('.pivot-other-row').children[1].textContent)"), "Other says how many it holds, and the total is the rows' total");
+		await page.eval("$('closePivotButton').click(); $('chartButton').click(); true");
+		await page.until("$('chartDialog').open && !$('chartIncludeOtherLabel').hidden", "the chart settings, with Include Other");
+		await page.eval("$('chartType').value = 'bar'; fire($('chartType'), 'change'); $('chartTitle').value = 'Group Other'; $('chartForm').requestSubmit(); true");
+		const bars = "[...[...document.querySelectorAll('#chartDock .chart-card')].find((card) => card.textContent.includes('Group Other'))?.querySelectorAll('rect.chart-mark') || []]";
+		const others = `${bars}.filter((bar) => /Other \\(/.test(bar.querySelector('title').textContent))`;
+		await page.until(`${others}.length >= 4`, "a bar for each region's Other");
+		const sheets = await page.eval("import('/app/state.js').then(({ state }) => state.worksheets.length)");
+		await page.eval(`${others}[0].dispatchEvent(new MouseEvent('click', { bubbles: true })); true`);
+		await page.until("/Other adds up several items/.test(document.body.textContent)", "why Other opens no rows");
+		assert(await page.eval("import('/app/state.js').then(({ state }) => state.worksheets.length)") === sheets, "no worksheet is made for Other");
+		await page.eval("(async () => { const { state } = await import('/app/state.js'); [...document.querySelectorAll('#chartDock .chart-card')].find((card) => card.textContent.includes('Group Other')).querySelector('.chart-card-header button').click(); return true; })()");
+		await page.until("$('chartDialog').open && $('chartTitle').value === 'Group Other'", "its settings");
+		await page.eval("$('chartIncludeOther').checked = false; $('chartForm').requestSubmit(); true");
+		await page.until(`${bars}.length > 0 && ${others}.length === 0`, "the chart without them");
+		await page.eval("[...document.querySelectorAll('#chartDock .chart-card')].find((card) => card.textContent.includes('Group Other')).querySelector('.chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open", "its settings again");
+		await page.eval("$('deleteChartButton').click(); true");
+		await apply({ other: true, operator: "greater_than", value: 5 });
+		await page.until("!document.querySelector('#gridBody .pivot-other-row') && $('pivotRankOther').disabled && !$('pivotRankOtherNote').hidden && /value filter can leave out whole groups/.test($('pivotRankOtherNote').textContent)", "why a value filter has none, beside the box", 30000);
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
 }
 
 runFeature(import.meta.url, { name, run });

@@ -31,6 +31,27 @@
 		return JSON.stringify(values.map((value) => value ?? null));
 	}
 
+	// tupleReader reads a row's values of some fields as { key, tuple }, each
+	// combination worked out once however many of a large pivot's cells have it.
+	function tupleReader(fields) {
+		const known = new Map();
+		return (row) => {
+			let level = known;
+			for (const field of fields.slice(0, -1)) {
+				const value = row[field] ?? null;
+				if (!level.has(value)) level.set(value, new Map());
+				level = level.get(value);
+			}
+			const last = fields.length ? row[fields.at(-1)] ?? null : null;
+			let place = level.get(last);
+			if (!place) {
+				const tuple = fields.map((field) => row[field] ?? null);
+				level.set(last, place = { key: tupleKey(tuple), tuple });
+			}
+			return place;
+		};
+	}
+
 	function pathFor(fields, row) {
 		return fields.map((field) => ({ dimension: field, value: row[field] ?? null }));
 	}
@@ -124,6 +145,9 @@
 		return totals;
 	}
 
+	// rollsUp says whether rollup can work a value out.
+	const rollsUp = (measure) => ({ count: true, sum: !measure.timeRule, min: true, max: true })[String(measure.function).toLowerCase()] === true;
+
 	// showAsFraction turns a value into its share of a total, for "show values as":
 	// "percentOfGrand", "percentOfRow" or "percentOfColumn". The totals are the
 	// grand total, the row's total and the column's total of the same value.
@@ -216,6 +240,20 @@
 		const at = rule.field ? rowFields.indexOf(rule.field) : -1;
 		if (level >= (at < 0 ? rowFields.length - 1 : at)) return "";
 		return fromResult ? "all" : "shown";
+	}
+
+	// otherInGroups is the place among the row fields of the one whose items a
+	// Top N leaves out are added up as an Other row in each group (the rest of
+	// each region's restaurants), or 0 when none are. A value filter can leave a
+	// whole group out, with no row to show its Other in; and only a ranking the
+	// query makes, of this table's own values, comes with each group's totals.
+	function otherInGroups(config) {
+		const rule = config?.rowRule;
+		if (!rule?.other || !(rule.limit > 0) || rule.operator || !rule.field) return 0;
+		const measures = config.measures || [];
+		const kind = measures[rule.measureIndex]?.showAs;
+		if ((kind && kind !== "normal") || measures.some((measure) => measure?.from)) return 0;
+		return Math.max(0, (config.rows || []).indexOf(rule.field));
 	}
 
 	// rankKinds are the "show values as" choices that rank a value among its
@@ -525,11 +563,11 @@
 			const tuple = columnFields.map((field) => row[field] ?? null);
 			columnTupleMap.set(tupleKey(tuple), tuple);
 		}
+		const rowPlace = tupleReader(rowFields);
+		const columnPlace = tupleReader(columnFields);
 		for (const row of leafRows) {
-			const rowTuple = rowFields.map((field) => row[field] ?? null);
-			const columnTuple = columnFields.map((field) => row[field] ?? null);
-			const rowKey = tupleKey(rowTuple);
-			const columnKey = tupleKey(columnTuple);
+			const { key: rowKey, tuple: rowTuple } = rowPlace(row);
+			const { key: columnKey, tuple: columnTuple } = columnPlace(row);
 			if (!rowTupleMap.has(rowKey)) rowTupleMap.set(rowKey, rowTuple);
 			if (!columnTupleMap.has(columnKey)) columnTupleMap.set(columnKey, columnTuple);
 			cells.set(`${rowKey}\u001f${columnKey}`, row);
@@ -541,6 +579,10 @@
 		const rowTotals = new Map((result?.rowTotals?.rows || []).map((row) => [tupleKey(rowFields.map((field) => row[field] ?? null)), row]));
 		const columnTotals = new Map((result?.columnTotals?.rows || []).map((row) => [tupleKey(columnFields.map((field) => row[field] ?? null)), row]));
 		const columns = [...columnTupleMap.entries()].map(([key, tuple]) => ({ key, tuple, path: columnFields.map((field, index) => ({ dimension: field, value: tuple[index] })), label: columnFields.length ? labelFor(pathFor(columnFields, Object.fromEntries(columnFields.map((field, index) => [field, tuple[index]])))) : "Total" }));
+		const columnPlaces = new Map(columns.map((column, index) => [column.key, index]));
+		const placeOf = (columnKey) => columnPlaces.get(columnKey) ?? -1;
+		// The last column read of the last row read.
+		let lastReadAt = null;
 		const rows = buildRowTree([...rowTupleMap.values()], rowFields);
 		// Parent rows (the outer levels of an outline) show the rolled-up values of
 		// their children, unless the result was cut short and would add up wrong.
@@ -570,13 +612,25 @@
 		// Over rows a Top N keeps, a compared table's subtotals would cover the
 		// whole group beside the sum of the rows shown: its values are added up
 		// from the rows shown too, where those have them.
-		const covers = (level) => subtotalCovers(rule, rowFields, level, Boolean(result?.rankedHere && levels.has(level + 1)));
+		// With an Other row in each group its subtotals are the group's own, whole,
+		// as the query sent them: never the rows shown added up.
+		const wholeAbove = Array.isArray(result?.groupOthers) ? otherInGroups(config) : 0;
+		const covers = (level) => {
+			if (level < wholeAbove) return complete ? "" : "all";
+			return subtotalCovers(rule, rowFields, level, Boolean(result?.rankedHere && levels.has(level + 1)));
+		};
 		const leafValues = new Set([...rowTotals.values()].flatMap((row) => Object.keys(row).filter((key) => row[key] !== null && row[key] !== undefined)));
-		const withLevel = (node, rolled, own) => {
+		const withLevel = (node, rowsUnder, own) => {
+			if (node.level < wholeAbove) return own ?? {};
+			const shownOnly = covers(node.level) === "shown";
+			// The warehouse's own subtotal needs nothing added up under it.
+			if (own && !shownOnly && (!complete || rolledKeys.every((key) => key in own))) return own;
+			const rolled = complete ? rollup(rowsUnder(), measures) : {};
 			if (!own) return rolled;
-			if (covers(node.level) !== "shown") return { ...rolled, ...own };
+			if (!shownOnly) return { ...rolled, ...own };
 			return { ...rolled, ...Object.fromEntries(Object.entries(own).filter(([key]) => !leafValues.has(key))) };
 		};
+		const rolledKeys = measures.filter(rollsUp).map(aggregateKey);
 		const summarize = (nodes) => {
 			for (const node of nodes) {
 				if (!node.children.length) continue;
@@ -584,11 +638,10 @@
 				const level = levels.get(node.level + 1);
 				if (!complete && !level) continue;
 				const keys = leafKeys(node);
-				const rolled = (rows) => (complete ? rollup(rows, measures) : {});
-				parentTotals.set(node.key, withLevel(node, rolled(keys.map((key) => rowTotals.get(key))), level?.rows.get(node.key)));
+				parentTotals.set(node.key, withLevel(node, () => keys.map((key) => rowTotals.get(key)), level?.rows.get(node.key)));
 				for (const column of columns) {
 					const cell = `${node.key}\u001f${column.key}`;
-					parentCells.set(cell, withLevel(node, rolled(keys.map((key) => cells.get(`${key}\u001f${column.key}`))), level?.cells.get(cell)));
+					parentCells.set(cell, withLevel(node, () => keys.map((key) => cells.get(`${key}\u001f${column.key}`)), level?.cells.get(cell)));
 				}
 			}
 		};
@@ -644,7 +697,7 @@
 					const before = previousRow.get(rowKey);
 					base = before ? (before.children?.length ? parentCells : cells).get(`${before.key}\u001f${columnKey}`)?.[key] : undefined;
 				} else {
-					const index = columns.findIndex((column) => column.key === columnKey);
+					const index = placeOf(columnKey);
 					base = index > 0 ? cellAt(columns[index - 1].key)?.[key] : undefined;
 				}
 				return varianceOf(kind, value, base)?.amount ?? null;
@@ -723,9 +776,8 @@
 				if (!result?.leaf?.truncated || cells.has(`${rowKey}\u001f${columnKey}`)) return false;
 				if (!readRows.has(rowKey)) return true;
 				if (rowKey !== lastRead.row) return false;
-				const index = columns.findIndex((column) => column.key === columnKey);
-				const lastIndex = Math.max(...columns.flatMap((column, at) => (lastRead.columns.has(column.key) ? [at] : [])));
-				return index > lastIndex;
+				lastReadAt ??= columns.findLastIndex((column) => lastRead.columns.has(column.key));
+				return placeOf(columnKey) > lastReadAt;
 			},
 			aggregateKey,
 			labelFor,
@@ -736,5 +788,5 @@
 		return matrix;
 	}
 
-	return { aggregateKey, measuresUnder, previousRows, ruleLeavesOut, subtotalCovers, buildPivotMatrix, buildTimeSeries, labelFor, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
+	return { aggregateKey, measuresUnder, otherInGroups, previousRows, ruleLeavesOut, subtotalCovers, buildPivotMatrix, buildTimeSeries, labelFor, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
 });

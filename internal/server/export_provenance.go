@@ -160,7 +160,7 @@ func finishRecord(lines [][2]string, stream model.ExportStream, rows int64, comp
 	written := fmt.Sprintf("%d", rows)
 	if laid, ok := stream.(*model.SliceExportStream); ok && laid.DataRows > 0 && rows > laid.DataRows {
 		// A pivot's total lines are counted apart, as the app and the email do.
-		written = rowsText(laid.DataRows, rows-laid.DataRows, laid.OtherLine)
+		written = rowsText(laid.DataRows, rows-laid.DataRows, laid.OtherLines)
 	}
 	out = append(out, [2]string{"Rows written", written})
 	if stream != nil {

@@ -20,7 +20,7 @@ import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
 import { fitScale, orientationFor, pageFitScale, pageRule, printScopeNote, printSubtitle, savedPrint, validPrint } from "./print-model.js";
 import { showToast } from "./toast.js";
-import { pivotRowsForPrint } from "./pivot-window.js";
+import { pivotHeadingsForPrint, pivotRowsForPrint } from "./pivot-window.js";
 
 const rowNumberWidth = 48;
 
@@ -176,7 +176,7 @@ function pivotTable(settings) {
 	const table = document.createElement("table");
 	table.className = "print-table print-pivot";
 	const head = document.createElement("thead");
-	head.append(...[...elements.head.children].map((row) => row.cloneNode(true)));
+	head.append(...pivotHeadingsForPrint());
 	const body = document.createElement("tbody");
 	body.append(...pivotRowsForPrint());
 	for (const cell of [...head.querySelectorAll("th"), ...body.querySelectorAll("td")]) {

@@ -19,6 +19,7 @@ import { rowsInWords, valuesRead } from "./scan-rules.js";
 import { blendPivot, comparedSource, otherTableColumns, otherTableName } from "./pivot-blend.js";
 import { matchFields, requestRowRule } from "./pivot-blend-model.js";
 import { agreedScanNoted, askLargeScan, largeScanQuestion } from "./scan-guard.js";
+import { prepareMatrix } from "./pivot-matrix.js";
 import { noteWait, pivotTiming, readBeforeAsked, stampReads } from "./pivot-timing.js";
 import { leftOutOfPivotText, plainColumnName, restrictedLiftedText, restrictedPivotFields, restrictedPivotText, takenOutText } from "./pivot-restricted.js";
 import { fieldName as restrictedFieldName, leaveOut, leftOutNow, pivotTables, setPivot } from "./pivot-put-back.js";
@@ -41,7 +42,7 @@ import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, groupingWord
 const warehouseFormulas = () => state.page?.supportsWarehouseFormulas === true;
 import {
 	pivotCellCount, decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, addValueChoices, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
-	appliedShape, draftIsApplied, restyledPivot, rankedField, toggleTopRows, topRowsActive, leafCap, largestLeafLimit, widerLimit, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, shownAsPercentage, thresholdText, tickField, untickField, withoutMeasure,
+	appliedShape, draftIsApplied, restyledPivot, keepsRows, rankedField, toggleTopRows, topRowsActive, leafCap, largestLeafLimit, widerLimit, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, shownAsPercentage, thresholdText, tickField, untickField, withoutMeasure,
 	addedKey, fieldGrouping, regroupField, regroupPlace, summaryForNewField, summaryType,
 	ratioFields, timeShowAsNote, asFlatList, exactDateToGroup, fieldsNote, flatProblem, flatRows, sortBasisText,
 } from "./pivot-draft.js";
@@ -1533,7 +1534,10 @@ function renderPivotRowRule(draft) {
 	if (rule) elements.pivotRankingDetails.open = true;
 	for (const control of [elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold]) setUnavailable(control, rule ? "" : "Choose a value to sort by first");
 	elements.pivotRankOther.checked = Boolean(rule?.other);
-	setUnavailable(elements.pivotRankOther, otherProblem({ ...draft, rowRule: rule }));
+	const problem = otherProblem({ ...draft, rowRule: rule });
+	setUnavailable(elements.pivotRankOther, problem);
+	// Said beside the box too, once there is a rule for Other to go with.
+	layoutNote(elements.pivotRankOtherNote, rule && keepsRows(rule) ? problem : "");
 }
 
 function updatePivotRowRule() {
@@ -1838,6 +1842,7 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		// A Top N or value filter on a value as it is shown (a % difference from
 		// the target) keeps its rows here, once the other table's values are in.
 		const result = rankedHere(state.pivot, own.request.rowRule) ? keepShownRows(blended, state.pivot) : blended;
+		if (!controller.signal.aborted && epoch === state.requestEpoch) await prepareMatrix(result, state.pivot);
 		if (controller.signal.aborted || epoch !== state.requestEpoch) return;
 		state.pivotStatus = before ? "outdated" : "";
 		// Whether a search or filter narrowed the rows it was built over, for

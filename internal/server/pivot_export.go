@@ -106,7 +106,7 @@ func (app application) openPivotExport(ctx context.Context, provider any, spec m
 		}
 		rows = append(rows, row)
 	}
-	return &model.SliceExportStream{Header: header, Rows: rows, Cut: leaf.Truncated, QueryText: leaf.QueryID, Others: result.OtherGroups}, nil
+	return &model.SliceExportStream{Header: header, Rows: rows, Cut: leaf.Truncated, QueryText: leaf.QueryID, Others: result.OtherGroups, GroupOthers: result.GroupOthers}, nil
 }
 
 var errExportUnsupported = errors.New("export is not enabled for this data provider")
@@ -261,6 +261,13 @@ func (stream otherCounting) OtherGroups() (int64, bool) {
 		return counter.OtherGroups()
 	}
 	return 0, false
+}
+
+func (stream otherCounting) OthersByGroup() []model.PivotGroupOther {
+	if counter, ok := stream.cells.(model.GroupOtherCounter); ok {
+		return counter.OthersByGroup()
+	}
+	return nil
 }
 
 // dataSpan is the days the data covers, field by field: its first to its

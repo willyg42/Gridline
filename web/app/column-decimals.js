@@ -23,7 +23,12 @@ export function decimalsOf(value) {
 // them needs, or 0 when that is past what zeros are added for.
 export function evenDecimals(values) {
 	let most = 0;
-	for (const value of values) most = Math.max(most, decimalsOf(value));
+	for (const value of values) {
+		// A large pivot has a hundred thousand of these, and most need no more
+		// decimals than those before them: that is told without writing them out.
+		if (typeof value === "number" && Math.abs(value) < 1e9 && Math.round(value * 10 ** most) / 10 ** most === value) continue;
+		most = Math.max(most, decimalsOf(value));
+	}
 	return most > mostEvenDecimals ? 0 : most;
 }
 

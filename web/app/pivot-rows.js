@@ -42,7 +42,7 @@ export function pivotRowPlan(nodes, { tabular = false, subtotals = true, atBotto
 		const node = chain.at(-1);
 		const level = chain.length - 1;
 		const ownText = kind === "subtotal" ? `${node.label} total` : node.label;
-		const label = (text, at, toggle) => ({ text, level: at, toggle: toggle || null, drill: at === level && kind !== "subtotal" });
+		const label = (text, at, toggle) => ({ text, level: at, toggle: toggle || null, drill: at === level && kind !== "subtotal" && !node.other });
 		if (!tabular) {
 			rows.push({ node, kind, values, labels: [label(ownText, level, kind === "group" ? node : null)] });
 			return;

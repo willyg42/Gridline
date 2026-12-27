@@ -752,7 +752,7 @@ export function nextHeaderRule(rule, measureIndex) {
 		if (rule.direction === "desc") return { ...rule, direction: "asc" };
 		return keepsRows(rule) ? { ...rule, direction: "desc" } : null;
 	}
-	return { measureIndex, direction: "desc", limit: rule?.limit || 0, operator: rule?.operator || "", value: rule?.value || 0, ...(rule?.field ? { field: rule.field } : {}) };
+	return { measureIndex, direction: "desc", limit: rule?.limit || 0, operator: rule?.operator || "", value: rule?.value || 0, ...(rule?.field ? { field: rule.field } : {}), ...(rule?.other ? { other: true } : {}) };
 }
 
 // shownOrder is the order a rule's rows are shown in: the order they were
@@ -1014,7 +1014,8 @@ export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty
 	const ends = dataEndsText([...rowFields, ...columnFields], dataSpans, today);
 	const covers = `totals cover ${filtered ? "every row the search and filters keep" : kept.size ? "every row" : "the whole table"}${kept.size ? " in those periods" : ""}`;
 	// Subtotals of groups the rule leaves rows out of do not cover those.
-	const inside = rowFields.length > 1 && pivot?.layout?.subtotals !== false ? subtotalCovers(pivot?.rowRule, rowFields, 0, Boolean(result.rankedHere && result.levelTotals?.length)) : "";
+	// With each group's Other row they do.
+	const inside = !Array.isArray(result.groupOthers) && rowFields.length > 1 && pivot?.layout?.subtotals !== false ? subtotalCovers(pivot?.rowRule, rowFields, 0, Boolean(result.rankedHere && result.levelTotals?.length)) : "";
 	const totalsCover = inside === "shown" ? `grand ${covers}, subtotals only the rows shown` : covers;
 	return [
 		bannerPart(`Pivot: ${fields}`),

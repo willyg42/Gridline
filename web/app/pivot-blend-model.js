@@ -4,6 +4,8 @@
 // limit and are matched by their field values in the browser; no join is run.
 // Pure functions, so the rules are tested on their own.
 
+import { otherInGroups } from "./globals.js";
+
 // The groupings at which a monthly table lines up with a date field.
 const alignedBuckets = /^(month|quarter|year|f[yqp](1[0-2]|[1-9]))$/;
 // The finer groupings a monthly table is spread over, by the days of each month.
@@ -290,12 +292,14 @@ function spreadRows(rows, otherRows, keys, fields, otherFields, at, bucket) {
 // its amount (a % difference from the target), which Snowflake would rank by
 // the amount. Those keep their rows in the browser (keepShownRows).
 export function requestRowRule(pivot, measures, keyOf) {
-	// Other is drawn from the result, so the query never carries it.
-	// Nor the order a Top N's kept rows are shown in, which is drawn here.
+	// Other is drawn from the result, so the query carries it only for an Other
+	// row in each group, which needs the groups' own totals and counts.
+	// It never carries the order a Top N's kept rows are shown in, which is drawn here.
 	const { other, shownDirection, ...rule } = pivot.rowRule || {};
 	if (!pivot.rowRule) return undefined;
 	const ranked = pivot.measures[rule.measureIndex];
 	if (!ranked) return rule;
+	if (otherInGroups(pivot)) rule.other = true;
 	const keepsSome = rule.limit > 0 || Boolean(rule.operator);
 	if (keepsSome && ranked.showAs && ranked.showAs !== "normal") return undefined;
 	const index = measures.findIndex((measure) => keyOf(measure) === keyOf(ranked));

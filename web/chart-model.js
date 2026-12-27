@@ -309,10 +309,15 @@
 		return leaves;
 	}
 
+	function withoutOther(nodes) {
+		return nodes.filter((node) => !node.other).map((node) => (node.children?.some((child) => child.other || child.children?.length) ? { ...node, children: withoutOther(node.children) } : node));
+	}
+
 	function buildChartData(pivotMatrix, chartConfig, limits = {}) {
 		const config = normalizeChartConfig(resolveMeasures(normalizeChartConfig(chartConfig), pivotMatrix?.measures), pivotMatrix?.measures?.length || 0);
-		// Other is a row of its own at the top level, after the rows kept.
-		const kept = config.leaveOutOther && pivotMatrix?.rows ? { ...pivotMatrix, rows: pivotMatrix.rows.filter((node) => !node.other) } : pivotMatrix;
+		// Other is a row of its own at the top level, after the rows kept, or one
+		// after those of each group.
+		const kept = config.leaveOutOther && pivotMatrix?.rows ? { ...pivotMatrix, rows: withoutOther(pivotMatrix.rows) } : pivotMatrix;
 		const plotted = [config.measureIndex, ...(multipleValueTypes.has(config.type) ? config.alsoMeasures || [] : [])];
 		// A change from the previous column has none in the first one: the chart
 		// leaves it out where the grid does.
@@ -405,6 +410,8 @@
 			const leafAt = new Map();
 			for (const node of leaves) {
 				const path = node.path || [];
+				// A group's Other is none of the periods along the axis.
+				if (path.at(-1)?.other) continue;
 				const inner = path.slice(-1);
 				const outer = path.slice(0, -1);
 				const innerKey = partKey(inner);
