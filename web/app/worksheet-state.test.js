@@ -66,10 +66,12 @@ test("the default selection is the top-left cell", () => {
 
 test("a snapshot copies the live fields and the scroll position", () => {
 	const live = liveState();
-	const snapshot = snapshotRuntime(live, 321);
+	const snapshot = snapshotRuntime(live, 321, 443);
 	assert.equal(snapshot.pageIndex, 3);
 	assert.equal(snapshot.search, "q");
 	assert.equal(snapshot.gridScrollTop, 321);
+	assert.equal(snapshot.gridScrollLeft, 443, "across too, so the sheet comes back where it was left");
+	assert.equal(snapshotRuntime(live, 0).gridScrollLeft, 0);
 	assert.equal(snapshot.page, live.page, "the loaded page is kept by reference, not copied");
 	assert.equal(snapshot.editUndo, live.editUndo);
 	assert.equal(snapshot.pageCache, live.pageCache);
