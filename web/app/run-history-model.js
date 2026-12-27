@@ -224,11 +224,12 @@ export function keptRun(run, { source, sheet, connection = "", labelFor, columnF
 }
 
 // keptRuns are the entries the server kept about `sources`, newest first,
-// other than those this session still holds itself.
-export function keptRuns(entries, sources, histories) {
+// other than those this session still holds itself. With `sheet`, those run on
+// a worksheet of another name are left to the list of all worksheets.
+export function keptRuns(entries, sources, histories, sheet = "") {
 	const wanted = new Set((sources || []).filter(Boolean));
 	const held = new Set([...(histories?.values() || [])].flat().map((run) => run.id));
-	return (entries || []).filter((entry) => wanted.has(entry.source) && !held.has(entry.id)).map((entry) => ({ ...entry, kept: true })).reverse();
+	return (entries || []).filter((entry) => wanted.has(entry.source) && !held.has(entry.id) && (!sheet || !entry.sheet || entry.sheet === sheet)).map((entry) => ({ ...entry, kept: true })).reverse();
 }
 
 // onlyChanges is every table's runs without the queries: what a cleared
