@@ -1400,6 +1400,23 @@ export async function run(page, baseUrl) {
 		await page.eval(helpers);
 		await page.until("/largest Sep 2026/.test($('pivotBannerText').textContent) && document.querySelector('#gridBody .pivot-total-row')", "the sort by Sep 2026 after the reload", 30000);
 		assert((await page.eval(labels)).startsWith("Northeast") && !total.startsWith("Northeast"), "the rows are in September's order");
+		// firstrun (round 31): a month heading's menu sorted by the total of every month, and by a blank change's.
+		const headingMenu = async (month, measure) => {
+			await page.eval(`(() => { const head = [...document.querySelectorAll('#gridHead th')].find((each) => (each.pivotColumn?.label || 'Total') === ${JSON.stringify(month)} && each.dataset.measure === '${measure}'); head.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 })); return true; })()`);
+			await page.until("[...document.querySelectorAll('[role=menuitem]')].some((item) => item.offsetParent && item.textContent === 'Sort largest to smallest')", `the menu of ${month}`);
+			return page.eval("[...document.querySelectorAll('[role=menuitem]')].filter((item) => item.offsetParent && /^Sort /.test(item.textContent)).map((item) => item.getAttribute('aria-disabled') === 'true')");
+		};
+		const pick = (label) => page.eval(`[...document.querySelectorAll('[role=menuitem]')].find((item) => item.offsetParent && item.textContent === ${JSON.stringify(label)}).click(); true`);
+		assert((await headingMenu("Sep 2026", 0)).join() === "true,false", "September's order is in place, for its heading too");
+		await pick("Sort smallest to largest");
+		await page.until("/smallest Sep 2026/.test($('pivotBannerText').textContent)", "September's heading sorting by September");
+		assert((await headingMenu("Total", 1)).join() === "true,true", "a change has no total to sort by");
+		await page.press("Escape");
+		await headingMenu("Sep 2026", 1);
+		await pick("Sort largest to smallest");
+		await page.until("/largest Sep 2026 · % change/.test($('pivotBannerText').textContent)", "the sort by September's change");
+		const changes = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')].map((row) => [...row.children].find((cell) => cell.pivotColumn?.label === 'Sep 2026' && cell.dataset.measure === '1')).filter(Boolean).map((cell) => parseFloat(cell.textContent.replace('\u2212', '-')))");
+		assert(changes.length > 2 && changes.every((value, index) => !index || value <= changes[index - 1]), `largest change first: ${changes.join()}`);
 		await page.eval("$('gridWrap').scrollLeft = 5000; if ($('pivotPanel').hidden) $('pivotButton').click(); pivotReady().then(() => wait(500))"); // A scroll closes an open menu: let it settle.
 		await page.eval("document.querySelector('#pivotPanel .pivot-field-menu[data-place=columns]').click(); true");
 		const menu = await page.eval("[...document.querySelectorAll('[role=menuitem]')].filter((item) => item.offsetParent).map((item) => item.textContent)");

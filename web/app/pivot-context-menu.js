@@ -8,7 +8,7 @@ import { state } from "./state.js";
 import { showToast } from "./toast.js";
 import { openPivotFieldMenu } from "./pivot-field-menu.js";
 import { pickPivotCell, pivotGroupAt, togglePivotGroup, writePivotSelection, writePivotShown } from "./pivot-selection.js";
-import { sortPivotLabelsTo, sortPivotRowsBy } from "./pivot-grid.js";
+import { sortPivotLabelsTo, sortPivotRowsBy, sortProblem } from "./pivot-grid.js";
 import { openPivotSettings, openPivotValueSettings, updatePivotNow } from "./pivot-panel.js";
 import { openConditionalFormatPanel } from "./conditional-format.js";
 import { openNoteEditor } from "./cell-notes.js";
@@ -22,8 +22,7 @@ export function pivotCellMenu({ kind, measure = -1, drill = false, sorted = {}, 
 	const entries = [{ id: "copy", label: "Copy" }, { id: "copy-headers", label: "Copy with headers" }, { id: "copy-shown", label: "Copy as shown" }, { id: "copy-shown-headers", label: "Copy as shown with headers" }];
 	if (kind === "value" && measure >= 0) {
 		entries.push(
-			{ id: "sort-desc", label: "Sort largest to smallest", disabled: sorted.measure === measure && sorted.direction === "desc", reason: "The rows are in this order" },
-			{ id: "sort-asc", label: "Sort smallest to largest", disabled: sorted.measure === measure && sorted.direction === "asc", reason: "The rows are in this order" },
+			...valueSorts(sorted.measure === measure ? sorted.direction : "", sorted.problem),
 		);
 	}
 	if (kind === "label") {
@@ -107,31 +106,45 @@ function run(id, cell, measure) {
 	else if (id === "settings") openPivotSettings();
 }
 
+// valueSorts are a menu's two sorts by a value: `direction` is the order the
+// rows are in by it already, and `problem` why they cannot be.
+export function valueSorts(direction, problem = "") {
+	return [["desc", "Sort largest to smallest"], ["asc", "Sort smallest to largest"]].map(([way, label]) => ({
+		id: `sort-${way}`, label, disabled: Boolean(problem) || direction === way, reason: problem || "The rows are in this order",
+	}));
+}
+
+// sortedBy is the order the rows are in by a value under `column` (null for
+// the total), or "" when they are in another. A Top N or a value rule keeps
+// only some rows, so sorting is still offered.
+export function sortedBy(pivot, measure, column) {
+	const rule = pivot.rowRule;
+	if (!rule || rule.limit || rule.operator || rule.measureIndex !== measure) return "";
+	return (activeColumnSort(pivot)?.key || "") === (column?.key || "") ? shownOrder(rule) : "";
+}
+
 // headingMenu is the menu of a pivot's heading: a row field's heading sorts
-// the rows by label, a total's by that value, as clicking them does.
+// the rows by label, a value's by it, in the total or under its column (Sep
+// 2026), as clicking them does.
 function headingMenu(heading, event) {
 	const labels = heading.dataset.sortsLabels !== undefined;
 	const measure = heading.dataset.measure === undefined ? -1 : Number(heading.dataset.measure);
 	if (!labels && measure < 0) return false;
 	event.preventDefault();
-	const rule = state.pivot.rowRule;
-	const byTotal = rule && !rule.limit && !rule.operator && !activeColumnSort(state.pivot);
+	const column = heading.pivotColumn || null;
 	const entries = labels
 		? [
 			{ id: "label-asc", label: "Sort A to Z", disabled: state.pivot.labelSort === "asc", reason: "The rows are in this order" },
 			{ id: "label-desc", label: "Sort Z to A", disabled: state.pivot.labelSort === "desc", reason: "The rows are in this order" },
 		]
-		: [
-			{ id: "sort-desc", label: "Sort largest to smallest", disabled: byTotal && rule.measureIndex === measure && shownOrder(rule) === "desc", reason: "The rows are in this order" },
-			{ id: "sort-asc", label: "Sort smallest to largest", disabled: byTotal && rule.measureIndex === measure && shownOrder(rule) === "asc", reason: "The rows are in this order" },
-		];
+		: valueSorts(sortedBy(state.pivot, measure, column), sortProblem(measure, column?.key));
 	entries.push({ id: "settings", label: "Pivot settings…" });
 	const rect = heading.getBoundingClientRect();
 	const x = event.clientX || rect.left + 12;
 	const y = event.clientY || rect.bottom;
 	const anchor = { getBoundingClientRect: () => ({ left: x, bottom: y - 2 }), focus: () => elements.grid.focus({ preventScroll: true }) };
 	openPivotFieldMenu(anchor, "", entries, (id) => {
-		if (!sorts(id, measure) && id === "settings") openPivotSettings();
+		if (!sorts(id, measure, column) && id === "settings") openPivotSettings();
 	}, "Pivot heading actions");
 	return true;
 }
@@ -145,10 +158,7 @@ function onContextMenu(event) {
 	if (!cell) return;
 	event.preventDefault();
 	const about = describe(cell);
-	const rule = state.pivot.rowRule;
-	// Rows sorted by another column's values are not "in this order" for this one.
-	const sameColumn = (activeColumnSort(state.pivot)?.key || "") === (cell.pivotColumn?.key || "");
-	const sorted = { measure: rule && !rule.limit && !rule.operator && sameColumn ? rule.measureIndex : -1, direction: rule?.direction, labels: state.pivot.labelSort || "" };
+	const sorted = { measure: about.measure, direction: sortedBy(state.pivot, about.measure, cell.pivotColumn), problem: sortProblem(about.measure, cell.pivotColumn?.key), labels: state.pivot.labelSort || "" };
 	const rect = cell.getBoundingClientRect();
 	const x = event.clientX || rect.left + 12;
 	const y = event.clientY || rect.bottom;

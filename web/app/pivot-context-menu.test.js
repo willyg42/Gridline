@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ pivotCellMenu }] = await loadBrowserModules(["./pivot-context-menu.js"]);
+const [{ pivotCellMenu, sortedBy, valueSorts }] = await loadBrowserModules(["./pivot-context-menu.js"]);
 
 const ids = (entries) => entries.map((entry) => entry.id);
 
@@ -33,4 +33,18 @@ test("a label sorts by label, and a total says why it has no rows of its own", (
 	assert.equal(grouped.find((entry) => entry.id === "collapse").label, "Collapse West");
 	assert.ok(!ids(grouped).includes("expand"), "an open group is not opened");
 	assert.deepEqual(ids(pivotCellMenu({ kind: "other" })), ["copy", "copy-headers", "copy-shown", "copy-shown-headers", "update", "settings"]);
+});
+
+// firstrun (round 31): Sep 2026's heading menu sorted by the total of every month.
+test("a sort is in place only for the value and the column it was made by", () => {
+	const sep = { key: "2026-09", label: "Sep 2026" };
+	const pivot = { rowRule: { measureIndex: 0, direction: "desc", limit: 0, operator: "" }, columnSort: { ...sep, measureIndex: 0, direction: "desc" } };
+	assert.equal(sortedBy(pivot, 0, sep), "desc");
+	assert.equal(sortedBy(pivot, 0, null), "", "not by the total");
+	assert.equal(sortedBy(pivot, 1, sep), "", "nor by another value");
+	assert.equal(sortedBy({ rowRule: pivot.rowRule }, 0, null), "desc");
+	assert.equal(sortedBy({ rowRule: { ...pivot.rowRule, limit: 10 } }, 0, null), "", "a Top 10 can still be sorted");
+	assert.deepEqual(valueSorts("desc").map((entry) => entry.disabled), [true, false]);
+	const blank = valueSorts("", "No total");
+	assert.ok(blank.every((entry) => entry.disabled && entry.reason === "No total"), "a blank column says why it cannot sort");
 });

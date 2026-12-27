@@ -697,6 +697,70 @@ func TestALongHeadingIsNotCutShort(t *testing.T) {
 	}
 }
 
+// Sorted by September's change, or by a value after one marked F or U, a file
+// lists its rows as the screen does, not by the amounts behind them.
+func TestAFileSortsByAValueAsItIsShown(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Month", Type: "date"}, {Header: "Change", Type: "number", Format: "0.0%"}, {Header: "Change F/U", Type: "text"}, {Header: "Orders", Type: "number"}, {Header: "Share", Type: "number"}}
+	// September: East +10%, North -50%, West -10%, whose sales are the largest.
+	leaf := &pivotLines{columns: columns, lines: [][]any{
+		{"East", "2026-08-01", 100.0, "", 5.0, 100.0}, {"East", "2026-09-01", 110.0, "", 6.0, 110.0},
+		{"North", "2026-08-01", 20.0, "", 9.0, 20.0}, {"North", "2026-09-01", 10.0, "", 9.0, 10.0},
+		{"West", "2026-08-01", 200.0, "", 7.0, 200.0}, {"West", "2026-09-01", 180.0, "", 8.0, 180.0},
+	}}
+	byMonth := &pivotLines{columns: columns[1:], lines: [][]any{{"2026-08-01", 320.0, "", 21.0, 320.0}, {"2026-09-01", 300.0, "", 23.0, 300.0}}}
+	rows := &pivotLines{columns: append([]model.ExportColumn{columns[0]}, columns[2:]...), lines: [][]any{{"East", 210.0, "", 11.0, 210.0}, {"North", 30.0, "", 18.0, 30.0}, {"West", 380.0, "", 15.0, 380.0}}}
+	grand := &pivotLines{columns: columns[2:], lines: [][]any{{620.0, "", 44.0, 620.0}}}
+	order := func(by model.PivotExportOrder) string {
+		ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region"}, Columns: []string{"business_date@month"}}, FlagFields: []string{"region", "business_date@month"}}
+		ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0, Kind: "percentDiffFromPreviousColumn", Flag: &model.PivotExportFlag{Direction: "higher"}}, {Measure: 1}, {Measure: 0, Kind: "percentOfRow"}}
+		by.Direction = "desc"
+		ticket.PivotOptions.Layout = model.PivotExportLayout{Order: &by}
+		clone := func(lines *pivotLines) *pivotLines {
+			copied := &pivotLines{columns: lines.columns}
+			for _, line := range lines.lines {
+				copied.lines = append(copied.lines, slices.Clone(line))
+			}
+			return copied
+		}
+		cells := clone(leaf)
+		laid := buildLayout(ticket, cells, func(depth int, columns bool) *pivotLines {
+			switch {
+			case depth == 1 && columns:
+				return cells
+			case depth == 0 && columns:
+				return clone(byMonth)
+			case depth == 1:
+				return clone(rows)
+			}
+			return clone(grand)
+		}, 4)
+		var names []string
+		for _, row := range laid.Rows {
+			if name, ok := row[0].(string); ok {
+				names = append(names, name)
+			}
+		}
+		return strings.Join(names, " ")
+	}
+	september := []any{"2026-09-01"}
+	for _, item := range []struct {
+		what string
+		by   model.PivotExportOrder
+		want string
+	}{
+		{"September's change", model.PivotExportOrder{Value: 0, Column: september}, "East West North"},
+		{"the change's total, which is blank", model.PivotExportOrder{Value: 0}, "East North West"},
+		{"August's change, which is blank", model.PivotExportOrder{Value: 0, Column: []any{"2026-08-01"}}, "East North West"},
+		{"September's orders, after a marked value", model.PivotExportOrder{Value: 1, Column: september}, "North West East"},
+		{"the orders' total", model.PivotExportOrder{Value: 1}, "North West East"},
+		{"September's share of its row", model.PivotExportOrder{Value: 2, Column: september}, "East West North"},
+	} {
+		if got := order(item.by); got != item.want {
+			t.Errorf("sorted by %s: %s, want %s", item.what, got, item.want)
+		}
+	}
+}
+
 func TestAChangeFromThePreviousMonthIsWorkedOutAcrossTheColumns(t *testing.T) {
 	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Month", Type: "date"}, {Header: "Sum of Net sales", Type: "currency"}, {Header: "Change", Type: "number", Format: "0.0%"}, {Header: "Change F/U", Type: "text"}}
 	// Each line holds the value itself where the change goes, as the value

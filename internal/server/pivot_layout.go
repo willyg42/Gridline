@@ -351,6 +351,33 @@ func keepRows(root *rowGroup, keep model.PivotExportOrder, rowFields []string, v
 // cellsKey finds a laid-out pivot's cells by their row and column labels.
 type cellsKey struct{ rows, columns string }
 
+// valueCell is where a line has the value at `index` of those written, and how
+// it is shown: a value marked F or U has its mark in the cell after it.
+func valueCell(values []model.PivotExportValue, index int) (at int, kind string) {
+	if index < 0 || index >= len(values) {
+		return index, ""
+	}
+	for _, value := range values[:index] {
+		at++
+		if value.Flag != nil && value.Kind != "" {
+			at++
+		}
+	}
+	return at, values[index].Kind
+}
+
+// cellNumber is the number in one of a line's cells, a total's included.
+func cellNumber(cells []any, at int) (float64, bool) {
+	if at >= len(cells) {
+		return 0, false
+	}
+	value := cells[at]
+	if total, ok := value.(totalCell); ok {
+		value = total.value
+	}
+	return numericValue(value)
+}
+
 // shareCells works out each value shown as a share of a total, in place, as
 // the pivot shows it: a cell over the grand total, its row's total or its
 // column's total. A row's total is 100% of its row and its share of the grand
@@ -373,21 +400,11 @@ func shareCells(values []model.PivotExportValue, byColumns, byRow map[int]map[ce
 		}
 	}
 	root := labelKey(nil)
-	number := func(cells []any, at int) (float64, bool) {
-		if at >= len(cells) {
-			return 0, false
-		}
-		value := cells[at]
-		if total, ok := value.(totalCell); ok {
-			value = total.value
-		}
-		return numericValue(value)
-	}
 	divide := func(cells []any, at int, by float64, byOK bool) {
 		if at >= len(cells) {
 			return
 		}
-		value, ok := number(cells, at)
+		value, ok := cellNumber(cells, at)
 		var shown any
 		if ok && byOK && by != 0 {
 			shown = value / by
@@ -404,10 +421,10 @@ func shareCells(values []model.PivotExportValue, byColumns, byRow map[int]map[ce
 		if !hasColumns {
 			grandCells = byColumns[0][cellsKey{root, ""}]
 		}
-		grand, grandOK := number(grandCells, value.at)
+		grand, grandOK := cellNumber(grandCells, value.at)
 		columnTotal := map[string]float64{}
 		for key, cells := range byColumns[0] {
-			if total, ok := number(cells, value.at); ok {
+			if total, ok := cellNumber(cells, value.at); ok {
 				columnTotal[key.columns] = total
 			}
 		}
@@ -415,7 +432,7 @@ func shareCells(values []model.PivotExportValue, byColumns, byRow map[int]map[ce
 		for depth := 0; depth <= rowCount; depth++ {
 			rowTotal[depth] = map[string]float64{}
 			for key, cells := range byRow[depth] {
-				if total, ok := number(cells, value.at); ok {
+				if total, ok := cellNumber(cells, value.at); ok {
 					rowTotal[depth][key.rows] = total
 				}
 			}
@@ -425,7 +442,7 @@ func shareCells(values []model.PivotExportValue, byColumns, byRow map[int]map[ce
 				switch {
 				case !hasColumns && value.kind == "percentOfRow":
 					// A row with no columns is all of its row.
-					own, ok := number(cells, value.at)
+					own, ok := cellNumber(cells, value.at)
 					divide(cells, value.at, own, ok)
 				case !hasColumns || value.kind == "percentOfGrand":
 					divide(cells, value.at, grand, grandOK)
@@ -442,7 +459,7 @@ func shareCells(values []model.PivotExportValue, byColumns, byRow map[int]map[ce
 			}
 			for _, cells := range byRow[depth] {
 				if value.kind == "percentOfRow" {
-					own, ok := number(cells, value.at)
+					own, ok := cellNumber(cells, value.at)
 					divide(cells, value.at, own, ok)
 					continue
 				}
@@ -1466,8 +1483,12 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	byColumns := map[int]map[cellsKey][]any{}
 	byRow := map[int]map[cellsKey][]any{}
 	orderBy := layout.Order
-	if orderBy != nil && orderBy.Value >= values {
-		orderBy = nil
+	orderAt, orderKind := 0, ""
+	if orderBy != nil {
+		orderAt, orderKind = valueCell(ticket.PivotOptions.Values, orderBy.Value)
+		if orderAt >= values {
+			orderBy = nil
+		}
 	}
 	// A Top N or value filter leaves rows out, but the grand total covers
 	// every row, so its line says so, as the grid's does.
@@ -1492,11 +1513,14 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	// unless sorted Z to A), then, when the pivot is sorted by a value, each
 	// group's rows by that value, blanks last either way. A ranked pivot that
 	// says no more keeps the warehouse's rank.
-	var sortColumn []any
+	var sortColumn, beforeSortColumn []any
 	if orderBy != nil && hasColumns && len(orderBy.Column) == columnCount {
-		for _, tuple := range columnTuples {
+		for index, tuple := range columnTuples {
 			if sameLabels(tuple, orderBy.Column) {
 				sortColumn = tuple
+				if index > 0 {
+					beforeSortColumn = columnTuples[index-1]
+				}
 				break
 			}
 		}
@@ -1512,14 +1536,30 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		case !hasColumns:
 			cells = byColumns[depth][key]
 		}
-		if orderBy.Value >= len(cells) {
-			return 0, false
+		value, ok := cellNumber(cells, orderAt)
+		if orderBy.Keeps() || !hasColumns {
+			return value, ok
 		}
-		value := cells[orderBy.Value]
-		if total, ok := value.(totalCell); ok {
-			value = total.value
+		// The changes and the shares are worked out below, once the rows are in
+		// order, so a sort by one works out its own here, as it will be shown.
+		if _, change := model.PreviousColumnKinds[orderKind]; change {
+			if beforeSortColumn == nil {
+				// The first column and the total have none.
+				return 0, false
+			}
+			key.columns = labelKey(beforeSortColumn)
+			base, baseOK := cellNumber(byColumns[depth][key], orderAt)
+			return numericValue(model.ShownValue(orderKind, value, base, ok, baseOK))
 		}
-		return numericValue(value)
+		if orderKind == "percentOfRow" {
+			key.columns = ""
+			total, totalOK := cellNumber(byRow[depth][key], orderAt)
+			if !ok || !totalOK || total == 0 {
+				return 0, false
+			}
+			return value / total, true
+		}
+		return value, ok
 	}
 	var order func(group *rowGroup)
 	order = func(group *rowGroup) {
