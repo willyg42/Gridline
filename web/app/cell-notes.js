@@ -24,6 +24,7 @@ import { windowedPivot } from "./pivot-window.js";
 import { pickPivotCell, pivotCellAbout, selectPivotCellElement } from "./pivot-selection.js";
 import { onClosed } from "./dialog-close.js";
 import { noteChange } from "./change-log.js";
+import { loadSelectionFirst } from "./selection-rows.js";
 
 // The cell whose note the editor is open on.
 let editing = null;
@@ -65,6 +66,7 @@ export function openNoteEditor() {
 		note = state.notes[target.key] || null;
 		place = target.about;
 	} else {
+		if (loadSelectionFirst("The note", () => openNoteEditor(), { active: true })) return;
 		const { row, column } = activeFormulaTarget();
 		editing = { row, column };
 		note = storedNoteForCell(row, column);
@@ -138,6 +140,7 @@ export function deleteActiveNote() {
 		else if (saveKeyedNote(target.key, null, "Delete note")) showToast("Note deleted");
 		return;
 	}
+	if (loadSelectionFirst("Delete note", deleteActiveNote, { active: true })) return;
 	const { row, column } = activeFormulaTarget();
 	if (!storedNoteForCell(row, column)) {
 		showToast("This cell has no note");

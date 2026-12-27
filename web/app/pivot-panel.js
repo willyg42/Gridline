@@ -9,6 +9,7 @@ import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { dockPanel, footerChanged, openDocked, undockPanel } from "./docked-panels.js";
 import { announce } from "./announce.js";
+import { dismissToast } from "./toast.js";
 import { recordFailure, recordQuestion, recordRun } from "./run-history.js";
 import { drawnPivotCells, renderPivotTime } from "./page-render.js";
 import { state } from "./state.js";
@@ -17,8 +18,10 @@ import { editHistoryLimit, pushAction } from "./edit-history.js";
 import { rowsInWords, valuesRead } from "./scan-rules.js";
 import { blendPivot, comparedSource, otherTableColumns, otherTableName } from "./pivot-blend.js";
 import { matchFields, requestRowRule } from "./pivot-blend-model.js";
-import { agreedLargeScan, agreedScanNoted, askLargeScan, largeScanQuestion } from "./scan-guard.js";
-import { noteWait, pivotReadAge, pivotTiming } from "./pivot-timing.js";
+import { agreedScanNoted, askLargeScan, largeScanQuestion } from "./scan-guard.js";
+import { noteWait, pivotTiming, readBeforeAsked, stampReads } from "./pivot-timing.js";
+import { leftOutOfPivotText, plainColumnName, restrictedPivotFields, restrictedPivotText, withoutRestrictedFields } from "./pivot-restricted.js";
+import { restrictedKeys, sharedRestrictions } from "./restricted-columns.js";
 import { heldPivot, holdPivot, keepResult, keptResult, noteRestored, pivotSnapshot, putBackHeld, recordPivotStep } from "./pivot-steps.js";
 import { applyQueryDefinition, definitionOf, rememberLoadedQuery, stopFollowingIfChanged } from "./query-history.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
@@ -34,10 +37,11 @@ import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, groupingWord
 // so a pivot can group by and summarize them.
 const warehouseFormulas = () => state.page?.supportsWarehouseFormulas === true;
 import {
-	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, addValueChoices, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
+	pivotCellCount, decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, addValueChoices, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
 	appliedShape, draftIsApplied, restyledPivot, rankedField, toggleTopRows, topRowsActive, leafCap, largestLeafLimit, widerLimit, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, shownAsPercentage, thresholdText, tickField, untickField, withoutMeasure,
 	addedKey, fieldGrouping, regroupField, regroupPlace, summaryForNewField, summaryType,
-	ratioFields, timeShowAsNote, asFlatList, exactDateToGroup, fieldsNote, flatProblem, flatRows,sortBasisText } from "./pivot-draft.js";
+	ratioFields, timeShowAsNote, asFlatList, exactDateToGroup, fieldsNote, flatProblem, flatRows, sortBasisText,
+} from "./pivot-draft.js";
 import { keepShownRows, rankedHere } from "./pivot-shown-rule.js";
 import { otherProblem } from "./pivot-other.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
@@ -1584,14 +1588,14 @@ export function distinctAggregates(measures) {
 
 // `fresh` reads again though the server holds an answer from the last few
 // minutes: a refresh asks for that, an update does not.
-function fetchPivot(request, signal, fresh = false) {
-	return api("/api/v1/pivot", {
+async function fetchPivot(request, signal, fresh = false) {
+	return stampReads(await api("/api/v1/pivot", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(fresh ? { ...request, fresh } : request),
 		signal,
 		fallbackMessage: "Pivot table failed",
-	});
+	}));
 }
 
 // The whole-period date range of each query a pivot that leaves partial
@@ -1636,7 +1640,54 @@ async function pivotLeavingOutPartials(request, signal, fresh) {
 // readRows remembers, by worksheet, which rows (search and filters) its pivot
 // was last built over, so a build over changed rows says why it runs.
 const readRows = new Map();
-const rowsKeyOf = (request) => JSON.stringify({ search: request.search || "", searchColumns: request.searchColumns || [], filters: request.filters || [] });
+// The columns a search reads count only with a search: restricting a column
+// changes them, not the rows.
+const rowsKeyOf = (request) => JSON.stringify({ search: request.search || "", searchColumns: request.search ? request.searchColumns || [] : [], filters: request.filters || [] });
+
+// restrictedOf is the Set of the columns restricted in a table: this
+// worksheet's ("") or one the pivot is compared with.
+const restrictedOf = (source) => (source ? sharedRestrictions(state.worksheets, source) : new Set([...restrictedKeys(state.columnLayout), ...sharedRestrictions(state.worksheets, state.source)]));
+
+// restrictedNames name restricted fields as the grid does; another table's by
+// its key in words, with the table.
+const restrictedNames = (fields) => fields.map(({ key, from }) => (from ? `${plainColumnName(key)} (${otherTableName(from)})` : dimensionLabel(state.availableColumns, key)));
+
+// hideRestrictedPivot takes a pivot that shows a restricted column off the
+// screen, results kept for undo or a cancelled Update included. It is read
+// again without the column (leaveOutRestricted). It says whether it did.
+export function hideRestrictedPivot() {
+	if (!pivotActive() || !restrictedPivotFields(state.pivot, restrictedOf).length) return false;
+	state.pivotController?.abort();
+	state.pivotResult = null;
+	state.pivotStale = false;
+	state.pivotHeld = null;
+	return true;
+}
+
+// leaveOutRestricted takes columns restricted since out of the pivot before
+// it is read, and gives their names. A pivot that would have no field left,
+// or whose updates wait for the person, is not read: null, and the worksheet
+// says why.
+function leaveOutRestricted(automatic) {
+	const { pivot, left, stuck } = withoutRestrictedFields(state.pivot, restrictedOf);
+	if (!left.length) return [];
+	const names = restrictedNames(left);
+	hideRestrictedPivot();
+	if (stuck || (automatic && !liveUpdateEnabled())) {
+		state.pivotStatus = "restricted";
+		state.pivotRestricted = restrictedPivotText(names, stuck);
+		if (state.page) actions.render();
+		announce(state.pivotRestricted.text);
+		return null;
+	}
+	const waiting = state.pivotPendingDraft?.sheetId === state.activeWorksheetId ? state.pivotPendingDraft : null;
+	adoptPivot(pivot);
+	if (waiting) state.pivotPendingDraft = { ...waiting, draft: withoutRestrictedFields(waiting.draft, restrictedOf).pivot, pivot: JSON.stringify(state.pivot) };
+	if (state.pivotDraft) state.pivotDraft = withoutRestrictedFields(state.pivotDraft, restrictedOf).pivot;
+	actions.persistWorkbook();
+	refreshPivotPanel();
+	return names;
+}
 
 // `automatic` is a build nobody asked for here: a page read again, or a sheet
 // shown again. With automatic updates off (a large table), a change to the rows
@@ -1650,6 +1701,8 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		if (state.page) actions.render();
 		return cancelled;
 	}
+	const leftOut = leaveOutRestricted(automatic);
+	if (!leftOut) return cancelled;
 	// A pivot sheet follows its data sheet's search: once that changes, the
 	// pivot is built again over the rows it now reads. On a large table that
 	// was agreed to for this tab, but it is said, as an Update says it.
@@ -1663,8 +1716,9 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		announce(pivotPendingText("outdated").text);
 		return cancelled;
 	}
-	if (readRows.has(sheet) && readRows.get(sheet) !== rowsKey && agreedScanNoted("Building a pivot")) {
-		actions.showToast(`The rows changed (search or filters): updating the pivot over ${rowsReadInWords()} in Snowflake, as agreed for this tab`);
+	if (leftOut.length) actions.showToast(leftOutOfPivotText(leftOut));
+	else if (readRows.has(sheet) && readRows.get(sheet) !== rowsKey && agreedScanNoted("Building a pivot")) {
+		sayBuilding(`The rows changed (search or filters): updating the pivot over ${rowsReadInWords()} in Snowflake, as agreed for this tab`);
 	}
 	readRows.set(sheet, rowsKey);
 	// A pivot kept from before a change of the rows is no longer what Cancel goes back to.
@@ -1690,6 +1744,7 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 	});
 	try {
 		const askedAt = performance.now();
+		const updateAsked = Date.now();
 		const asked = pivotRequest();
 		const own = await pivotLeavingOutPartials(asked, controller.signal, fresh);
 		// The same days last year as a partial latest period, when a value asks.
@@ -1711,10 +1766,11 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		// And those conditions, for what the dates cover.
 		result.conditions = [...(asked.filters || []), ...(asked.pivotFilters || [])];
 		result.rowsKey = rowsKey;
+		result.restrictedOut = leftOut;
 		// When its figures were read: a while ago for an answer the server held.
-		const age = pivotReadAge(result);
-		result.readAt = new Date(Date.now() - age).toISOString();
-		result.readBefore = age > 0 ? (pivotTiming(result).ms === null ? "all" : "some") : "";
+		const readEarlier = readBeforeAsked(result, updateAsked);
+		result.readAt = new Date(readEarlier ?? Date.now()).toISOString();
+		result.readBefore = readEarlier !== null ? (pivotTiming(result).ms === null ? "all" : "some") : "";
 		state.pivotResult = result;
 		state.pivotStale = false;
 		state.pivotHeld = null;
@@ -1727,7 +1783,7 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		// The pivot's time is its queries that ran: cells, row, column and grand
 		// totals. Its size is the cells drawn, as the footer counts them.
 		// One reused whole from the cache ran no query: it has no time or credits.
-		recordRun("pivot", result.leaf, { cached: pivotTiming(result).ms === null, rows: drawnPivotCells(elements.body) || result.leaf?.rows?.length, elapsedMs: pivotTiming(result).ms ?? undefined });
+		recordRun("pivot", result.leaf, { cached: pivotTiming(result).ms === null, ...pivotCellCount(state.pivot, result, drawnPivotCells(elements.body)), elapsedMs: pivotTiming(result).ms ?? undefined });
 		notePivotGroups(state.source, state.pivot, result);
 		if (result.sameDays?.result) recordQuestion({ question: "Same days last year", elapsedMs: pivotTiming(result.sameDays.result).ms ?? undefined, queryId: result.sameDays.result.leaf?.queryId || "", cached: Boolean(result.sameDays.result.leaf?.cached) });
 		if (result.comparedRead) recordQuestion({ question: `Compare with ${result.comparedRead.name}`, ...result.comparedRead });
@@ -1755,10 +1811,19 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		if (state.pivotController === controller) {
 			state.pivotController = null;
 			actions.setLoading(false);
+			// What it said it was doing is done.
+			dismissToast(buildingMessage);
 			if ((!state.pivotResult || state.pivotStale) && state.page && epoch === state.requestEpoch) actions.render();
 		}
 	}
 	return cancelled;
+}
+
+// sayBuilding shows what a build reads; the message goes when the build ends.
+let buildingMessage = "";
+function sayBuilding(message) {
+	buildingMessage = message;
+	actions.showToast(message);
 }
 
 async function applyPivot({ keepOpen = false } = {}) {
@@ -1777,7 +1842,7 @@ async function applyPivot({ keepOpen = false } = {}) {
 	if (question && !(await askLargeScan(question))) return;
 	// Once agreed, the question is not asked again on this tab; saying so keeps
 	// every Update telling the person (and a screen reader) what it does.
-	if (!question && agreedScanNoted("Building a pivot")) actions.showToast(`Updating the pivot over ${rowsReadInWords(draft)} in Snowflake, as agreed for this tab`);
+	if (!question && agreedScanNoted("Building a pivot")) sayBuilding(`Updating the pivot over ${rowsReadInWords(draft)} in Snowflake, as agreed for this tab`);
 	// The question is modal, so the draft is still the one agreed to, even if
 	// the panel was opened again (a fresh copy) meanwhile. Only a change of
 	// worksheet drops it.
@@ -1843,7 +1908,7 @@ export function restorePivot(snapshot) {
 	if (!shown) clearPivotSelection();
 	actions.persistWorkbook();
 	refreshPivotPanel();
-	const kept = keptResult();
+	const kept = hideRestrictedPivot() ? null : keptResult();
 	if (!kept) {
 		actions.render();
 		loadPivot();

@@ -14,6 +14,7 @@ import { activeFormulaTarget, commitEditAction, overlayFromInput } from "./cell-
 import { sameOverlay } from "./edit-history.js";
 import { refuseSeparateCells, selectionBounds } from "./grid-selection.js";
 import { refuseEdit } from "./protection.js";
+import { loadSelectionFirst } from "./selection-rows.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 
 export const gridRangeClipboardType = "application/x-gridline-range+json";
@@ -158,6 +159,7 @@ export function requestPaste(text, encodedPayload = "", options = {}) {
 	if (refuseSeparateCells("Paste")) return;
 	// Refused before the preview, so nobody confirms a paste that can't happen.
 	if (refuseEdit(validPasteMode(options.mode) === "formats" ? "format" : "content")) return;
+	if (loadSelectionFirst("Paste", () => requestPaste(text, encodedPayload, options), { active: true })) return;
 	let prepared;
 	try {
 		prepared = preparePaste(text, encodedPayload, options);

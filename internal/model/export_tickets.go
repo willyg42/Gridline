@@ -30,11 +30,14 @@ type ExportTicket struct {
 	// TypedLeftOut counts the cells typed over on that sheet that the file
 	// does not list (a file type with no Edits sheet, or a pivot).
 	TypedLeftOut int `json:"typedLeftOut,omitempty"`
-	// RestrictedLeftOut counts the sheet's restricted columns: the file
-	// leaves them out, and its record says how many.
-	RestrictedLeftOut int `json:"restrictedLeftOut,omitempty"`
-	// RestrictedColumns are those columns' keys, for the record to name them.
+	// RestrictedLeftOut counts the sheet's restricted columns, and
+	// RestrictedColumns are their keys. The file's record says which of them
+	// the file uses and which it leaves out.
+	RestrictedLeftOut int      `json:"restrictedLeftOut,omitempty"`
 	RestrictedColumns []string `json:"restrictedColumns,omitempty"`
+	// RestrictedCompared are the restricted columns of the table a pivot is
+	// compared with, by that table's keys.
+	RestrictedCompared []string `json:"restrictedCompared,omitempty"`
 	// Rules are the sheet's conditional formatting rules, which an Excel file
 	// carries where it can; its record names the others.
 	Rules []ExportRule `json:"rules,omitempty"`
@@ -69,6 +72,9 @@ type ExportTicket struct {
 	// file then has the pivot's F and U beside the values that ask for them.
 	// The server fills it.
 	FlagFields []string `json:"-"`
+	// AddUpRows, for a level of subtotals over the rows a Top N keeps, is how
+	// many row fields its lines are added up by. The server fills it.
+	AddUpRows int `json:"-"`
 	// Identity is who the warehouse ran the export as, for its record, when
 	// the provider can say. The server fills it; a request never sets it.
 	Identity *WarehouseIdentity `json:"-"`

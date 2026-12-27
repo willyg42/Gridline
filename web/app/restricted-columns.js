@@ -64,6 +64,7 @@ export function restrictedFormulaNote(labels, exposure = "result") {
 	const its = one ? "its" : "their";
 	if (exposure === "own") return `${uses}, and gives back ${its} own values: this column would show again what the restriction hides.`;
 	if (exposure === "near") return `${uses}: ${its} own values can be worked back from what this column shows.`;
+	if (exposure === "some") return `${uses}: in some rows this column can show ${its} own values exactly, such as a number that is already round, a short text, or a group of one row.`;
 	return `${uses}: this column would show a result worked out from ${one ? "it" : "them"}, such as a rank, a band or a total, not ${its} own values. A group of one row shows that row's value.`;
 }
 
@@ -90,16 +91,16 @@ export function derivedNote(derived) {
 // which the browser cannot see all of (an operator may set it to any
 // columns), so it could still match the restricted one. A search of chosen
 // columns drops it; with none left, or none chosen, the scope is the table's
-// first text columns without the restricted ones. `textTypes` are the types
+// first text columns without the restricted ones, or its first columns of any
+// type when no text column is left. `textTypes` are the types
 // the table's own search covers, `limit` how many it takes, and `restricted`
 // the keys already restricted.
 export function searchScopeWithout(searchColumns, columns, key, { textTypes, limit, restricted = new Set() }) {
 	const left = (searchColumns || []).filter((chosen) => chosen !== key);
 	if (left.length) return left;
-	return (columns || [])
-		.filter((column) => !column.calculated && textTypes.has(column.type) && column.key !== key && !restricted.has(column.key))
-		.slice(0, limit)
-		.map((column) => column.key);
+	const allowed = (columns || []).filter((column) => !column.calculated && column.key !== key && !restricted.has(column.key));
+	const text = allowed.filter((column) => textTypes.has(column.type));
+	return (text.length ? text : allowed).slice(0, limit).map((column) => column.key);
 }
 
 // A restriction covers the table, not one sheet: every sheet of the workbook
@@ -144,9 +145,9 @@ export function restrictAcross(worksheets, source, key, restrict, except = null)
 // schedulesSending are the parts of saved schedules (a schedule's own
 // export, sheet null, or a sheet of its pack, by index) over `source` that
 // still write one of `keys`: a column restricted after they were scheduled.
-// A view lists it among its columns; a pivot uses it as a field, a value or
-// a filter. Each part says which, as a view's column can be taken out and a
-// pivot's cannot without changing what it reports.
+// A view lists it among its columns; a pivot has it as a field or in a
+// value, its own or one from this table compared with. (A filter or sort by
+// it sends no value of it; the schedule's card says so.)
 export function schedulesSending(schedules, source, keys) {
 	const wanted = new Set(keys);
 	const parts = [];
@@ -154,11 +155,10 @@ export function schedulesSending(schedules, source, keys) {
 		const all = [{ sheet: null, request: schedule.request }, ...(schedule.sheets || []).map((part, index) => ({ sheet: index, name: part.name, request: part.request }))];
 		for (const { sheet, name, request } of all) {
 			const pivot = request?.pivot;
-			if ((pivot?.source || request?.source) !== source) continue;
-			const filters = [...(pivot?.filters || request?.filters || []), ...(pivot?.pivotFilters || [])];
+			const read = [pivot, request?.pivotOptions?.compare].filter((each) => each && each.source === source);
 			const used = pivot
-				? [...(pivot.rows || []), ...(pivot.columns || []), ...(pivot.measures || []).map((measure) => measure.column), ...filters.map((filter) => filter.column)].map((key) => String(key || "").split("@")[0])
-				: [...(request.columns || [])];
+				? read.flatMap((each) => [...(each.rows || []), ...(each.columns || []), ...(each.measures || []).flatMap((measure) => [measure.column, measure.denominator])]).map((key) => String(key || "").split("@")[0])
+				: request?.source === source ? request.columns || [] : [];
 			if (used.some((key) => wanted.has(key))) parts.push({ schedule, sheet, name: name || schedule.name, pivot: Boolean(pivot), request });
 		}
 	}
@@ -192,6 +192,7 @@ export function withRestrictedNamed(request, key) {
 export function schedulesNote(label, parts) {
 	const names = [...new Set(parts.map((part) => part.schedule.name))];
 	if (!names.length) return "";
-	const which = names.length === 1 ? `the scheduled export ${names[0]} still sends it` : `${names.length} scheduled exports still send it`;
+	const shown = names.length > 6 ? [...names.slice(0, 5), `${names.length - 5} more`] : names;
+	const which = names.length === 1 ? `the scheduled export ${names[0]} still sends it` : `the scheduled exports ${shown.slice(0, -1).join(", ")} and ${shown.at(-1)} still send it`;
 	return `Restricted ${label}, but ${which}`;
 }

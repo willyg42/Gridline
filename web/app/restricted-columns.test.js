@@ -42,6 +42,7 @@ test("a formula reading a restricted column, directly or through another, is poi
 	assert.match(restrictedFormulaNote(["Pay", "Bonus"]), /^Uses Pay and Bonus, restricted columns: .* from them/);
 	assert.match(restrictedFormulaNote(["Pay"], "own"), /gives back its own values/);
 	assert.match(restrictedFormulaNote(["Pay"], "near"), /its own values can be worked back/);
+	assert.match(restrictedFormulaNote(["Pay"], "some"), /in some rows this column can show its own values exactly/);
 	assert.equal(restrictedFormulaNote([]), "");
 });
 
@@ -52,6 +53,7 @@ test("restricting a column takes it out of the search", () => {
 	assert.deepEqual(searchScopeWithout([], columns, "pay", options), ["name", "dept", "band"], "a number column: the search still names its columns, so a table searching every column cannot match pay");
 	assert.deepEqual(searchScopeWithout(["pay"], columns, "pay", options), ["name", "dept", "band"], "a search of only the restricted column becomes the other text columns, not the table's own");
 	assert.deepEqual(searchScopeWithout([], columns, "dept", { ...options, restricted: new Set(["band"]) }), ["name"], "columns restricted before stay out");
+	assert.deepEqual(searchScopeWithout([], columns, "name", { ...options, restricted: new Set(["dept", "band"]) }), ["pay"], "its last text column: the others are searched, not the table's own search, which could match it");
 });
 
 test("a restriction covers every sheet of the same table", () => {
@@ -93,7 +95,7 @@ test("schedules that still send a column restricted later are found, views and p
 	assert.deepEqual(taken.columns, ["name", "dept"]);
 	assert.equal(taken.sort, undefined, "a sort by it goes too");
 	assert.deepEqual(view.request.columns, ["name", "pay", "dept"], "the schedule's own request is left as it was");
-	assert.equal(schedulesNote("Pay", parts), "Restricted Pay, but 2 scheduled exports still send it");
+	assert.equal(schedulesNote("Pay", parts), "Restricted Pay, but the scheduled exports Leaders and Pack still send it");
 	assert.equal(schedulesNote("Pay", parts.slice(0, 1)), "Restricted Pay, but the scheduled export Leaders still sends it");
 	assert.equal(schedulesNote("Pay", []), "");
 });
@@ -111,4 +113,12 @@ test("the Restrict dialog's tick box names the columns built from it that go too
 	assert.equal(takeOutLabel(["Daily"], ["Share"]), "Take it, and Share, which is built from it, out of Daily too, from the next run");
 	assert.equal(takeOutLabel(["Daily", "Weekly"], ["Share", "Band"]), "Take it, and Share and Band, which are built from it, out of 2 scheduled exports too, from the next run");
 	assert.equal(takeOutLabel(["Daily"], ["A", "B", "C", "D"]), "Take it, and the 4 columns built from it, out of Daily too, from the next run");
+});
+
+// steward (round 31): a pivot's divisor and a compared table's value were missed.
+test("a schedule sending a column as a divisor or from a compared table is found", () => {
+	const compared = { pivot: { source: "OTHER", rows: ["region"], measures: [{ function: "count" }] }, pivotOptions: { compare: { source: "PAY", rows: ["region"], measures: [{ function: "sum", column: "pay" }] } } };
+	const ratio = { pivot: { source: "PAY", rows: ["region"], measures: [{ function: "ratio", column: "sales", denominator: "pay" }] } };
+	const filtered = { pivot: { source: "PAY", rows: ["region"], measures: [{ function: "count" }], filters: [{ column: "pay" }] } };
+	assert.deepEqual(schedulesSending([compared, ratio, filtered].map((request, index) => ({ name: `S${index}`, request })), "PAY", ["pay"]).map((part) => part.name), ["S0", "S1"]);
 });

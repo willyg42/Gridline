@@ -4,7 +4,7 @@ import { observedFetch } from "./warehouse-questions.js";
 // The pure modules in web/ attach themselves to window as classic scripts.
 // This file is the one place that reads them, and re-exports them so every
 // other module imports them like any other module (and tests can fake them).
-export const { evaluateFormulaExpression, expandNames, parseCellReference, textFormatSupported, tokenizeFormula } = window.GridlineFormula;
+export const { evaluateFormulaExpression, expandNames, functionAliases, parseCellReference, textFormatSupported, tokenizeFormula } = window.GridlineFormula;
 export const {
 	calculatedColumnMetadata,
 	compileCalculatedExpression,
@@ -26,7 +26,7 @@ export const {
 } = window.GridlineWorkbook;
 export const { calculateVirtualWindow, calculateColumnWindow, edgeNavigation, updateRollingWindow } = window.GridlineVirtualGrid;
 export const { columnIndexToLetters, columnMatches, columnNamed, parseGoToReference } = window.GridlineNavigation;
-export const { aggregateKey, previousRows, ruleLeavesOut, buildPivotMatrix, buildTimeSeries, labelFor, periodText, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, tupleKey, varianceKinds, varianceOf } = window.GridlinePivot;
+export const { aggregateKey, previousRows, ruleLeavesOut, subtotalCovers, buildPivotMatrix, buildTimeSeries, labelFor, periodText, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, tupleKey, varianceKinds, varianceOf } = window.GridlinePivot;
 export const { buildChartData, maximumAlsoMeasures, measureIdentity, measureKeysFor, chartColor, normalizeChartObject, renamedColors, rememberColors, resolveMeasures } = window.GridlineCharts;
 export const { createQuerySessionClient } = window.GridlineQuerySessions;
 export const workbookStore = window.GridlineWorkbookStore;

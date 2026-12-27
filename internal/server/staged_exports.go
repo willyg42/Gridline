@@ -115,14 +115,14 @@ func viewStagedExport(job model.StagedExport) stagedExportView {
 }
 
 // start records a job and submits its query.
-func (store *stagedExportStore) start(ctx context.Context, exporter model.StagedExporter, owner, connection, asOf string, spec model.QuerySpec, fileName, format string) (model.StagedExport, error) {
+func (store *stagedExportStore) start(ctx context.Context, exporter model.StagedExporter, owner, connection, asOf string, spec model.QuerySpec, restricted []string, fileName, format string) (model.StagedExport, error) {
 	id, err := newOpaqueID()
 	if err != nil {
 		return model.StagedExport{}, err
 	}
 	now := store.now().UTC()
 	job := model.StagedExport{
-		ID: id, Owner: owner, Connection: connection, AsOf: asOf, Spec: spec, FileName: fileName, Format: format, RowLimit: store.rowLimit,
+		ID: id, Owner: owner, Connection: connection, AsOf: asOf, Spec: spec, RestrictedColumns: restricted, FileName: fileName, Format: format, RowLimit: store.rowLimit,
 		Phase: model.StagedQuerying, CreatedAt: now, ExpiresAt: now.Add(stagedKeepFor),
 	}
 	if err := store.repository.Create(ctx, job, store.limits); err != nil {
@@ -430,7 +430,7 @@ func (app application) startStagedExport(w http.ResponseWriter, r *http.Request,
 	if !ok {
 		return
 	}
-	job, err := app.staged.start(r.Context(), exporter, principalFrom(r.Context()).ID, connectionFrom(r.Context()), asOfText(r.Context()), spec, fileName, format.Name)
+	job, err := app.staged.start(r.Context(), exporter, principalFrom(r.Context()).ID, connectionFrom(r.Context()), asOfText(r.Context()), spec, restrictedKeys(request.RestrictedColumns), fileName, format.Name)
 	if errors.Is(err, model.ErrStagedExportCapacity) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": err.Error()})
 		return

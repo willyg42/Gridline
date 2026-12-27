@@ -8,6 +8,9 @@ import { uniqueRowsColumn } from "./unique-rows-model.js";
 
 export const runHistoryLimit = 50;
 
+// usualCellLimit is a pivot's cell limit unless another is chosen (maximumLeafCells).
+export const usualCellLimit = 500;
+
 // runKey is what makes two runs the same view. A warehouse question (a
 // count, statistics, a whole-column total) is also told apart by what it was,
 // and a run that failed from one that came back.
@@ -68,7 +71,9 @@ function pivotVariant(pivot, labelOf) {
 	}
 	if (rule?.operator) parts.push("value filter");
 	if (rule?.other && (rule.limit > 0 || rule.operator)) parts.push("with Other");
-	if (Number.isFinite(pivot?.leafLimit) && pivot.leafLimit > 0) parts.push(`${pivot.leafLimit.toLocaleString("en-US")}-cell limit`);
+	// The usual limit is not stored with the pivot, but it applied all the same.
+	const limit = Number.isFinite(pivot?.leafLimit) && pivot.leafLimit > 0 ? pivot.leafLimit : usualCellLimit;
+	parts.push(`${limit.toLocaleString("en-US")}-cell limit`);
 	return parts;
 }
 
@@ -182,13 +187,15 @@ export function runFacts(run, credits = () => "") {
 		// A scheduled run's time includes writing its file, so its estimate is
 		// an upper bound on what the warehouse charged for it.
 		const estimate = credits(run.elapsedMs);
-		if (estimate) facts.push(run.kind === "scheduled" ? `at most ≈${estimate}` : `≈${estimate}`);
+		if (estimate.startsWith("<")) facts.push(`under ${estimate.slice(1)}`);
+		else if (estimate) facts.push(run.kind === "scheduled" ? `at most ≈${estimate}` : `≈${estimate}`);
 	}
 	if (run.kind === "scheduled" && !run.failed && run.outcome) facts.push(run.outcome);
 	// The file it wrote, as named in the exports folder.
 	if ((run.kind === "scheduled" || run.kind === "export") && !run.failed && run.file) facts.push(run.file);
 	if (run.kind === "export") facts.push("no query");
-	if (Number.isFinite(run.rows)) facts.push(run.kind === "pivot" ? `${run.rows.toLocaleString("en-US")} ${run.rows === 1 ? "pivot cell" : "pivot cells"}` : `${run.rows.toLocaleString("en-US")} ${run.rows === 1 ? "row" : "rows"}`);
+	if (run.cells) facts.push(run.cells);
+	else if (Number.isFinite(run.rows)) facts.push(run.kind === "pivot" ? `${run.rows.toLocaleString("en-US")} ${run.rows === 1 ? "pivot cell" : "pivot cells"}` : `${run.rows.toLocaleString("en-US")} ${run.rows === 1 ? "row" : "rows"}`);
 	// Whom a scheduled file was emailed to, or why it was not.
 	if (run.kind === "scheduled" && run.emailed) facts.push(run.emailed);
 	if (run.repeats > 1) facts.push(`run ${run.repeats} times`);
@@ -225,11 +232,12 @@ export function keptRun(run, { source, sheet, connection = "", labelFor, columnF
 
 // keptRuns are the entries the server kept about `sources`, newest first,
 // other than those this session still holds itself. With `sheet`, those run on
-// a worksheet of another name are left to the list of all worksheets.
+// a worksheet of another name are left to the list of all worksheets. One
+// about no table (the history was cleared) is in every list.
 export function keptRuns(entries, sources, histories, sheet = "") {
 	const wanted = new Set((sources || []).filter(Boolean));
 	const held = new Set([...(histories?.values() || [])].flat().map((run) => run.id));
-	return (entries || []).filter((entry) => wanted.has(entry.source) && !held.has(entry.id) && (!sheet || !entry.sheet || entry.sheet === sheet)).map((entry) => ({ ...entry, kept: true })).reverse();
+	return (entries || []).filter((entry) => (!entry.source || wanted.has(entry.source)) && !held.has(entry.id) && (!sheet || !entry.sheet || entry.sheet === sheet)).map((entry) => ({ ...entry, kept: true })).reverse();
 }
 
 // onlyChanges is every table's runs without the queries: what a cleared

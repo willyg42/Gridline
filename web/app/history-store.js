@@ -56,16 +56,18 @@ const dropQueries = () => {
 };
 
 // clearHistory deletes this person's queries from the server and from what
-// waits to be sent; the changes they made stay. It throws when the server
-// could not, and what waited then still goes.
+// waits to be sent; the changes they made stay. It says whether the server
+// keeps a history (and so notes that it was cleared), and throws when it could
+// not clear it: what waited then still goes.
 export async function clearHistory(fetchFn = (...args) => fetch(...args)) {
-	if (!keeping) return;
+	if (!keeping) return false;
 	// What is on its way arrives first, so it is there to be deleted.
 	await sending;
 	const response = await fetchFn(url, { method: "DELETE" });
 	if (response.status === 404) keeping = false;
 	else if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "The history could not be cleared.");
 	dropQueries();
+	return keeping;
 }
 
 // loadHistory is { entries, who } as the server keeps them, with what was

@@ -16,14 +16,14 @@ export function defaultSelection() {
 // loaded, empty caches and history, and the saved view (sort, filters,
 // pivot, page size). `layoutReady` is true only if the table already has a
 // column layout to apply.
-export function freshRuntime({ view, columnLayout }) {
+export function freshRuntime({ view, columnLayout, pivotCollapsed = [] }) {
 	return {
 		page: null, cursor: "", pageIndex: 1, cursorHistory: newCursorHistory(), ...view, unique: view.unique === true,
 		exactCount: null, countState: "idle", selection: defaultSelection(), pageCache: new Map(), prefetches: new Map(),
 		prefetchGeneration: 0, availableColumns: [], layoutReady: columnLayout.order.length > 0,
 		editUndo: [], editRedo: [], queryBaseline: null, formulaEditing: false, querySession: null, gridScrollTop: 0, gridScrollLeft: 0,
 		pageSegments: [], pageRowNumbers: [], locationBack: [], locationForward: [],
-		pivotResult: null, pivotCollapsed: new Set(), pivotStale: false,
+		pivotResult: null, pivotCollapsed: new Set(pivotCollapsed), pivotStale: false,
 	};
 }
 
@@ -52,6 +52,14 @@ export function snapshotRuntime(state, gridScrollTop, gridScrollLeft = 0) {
 		pivotCollapsed: state.pivotCollapsed,
 		pivotStale: state.pivotStale,
 	};
+}
+
+// savedCollapsed is the closed pivot groups to save with the workbook: their
+// keys hold the groups' values, so none are kept of a restricted column.
+export function savedCollapsed({ pivot, pivotCollapsed, columnLayout }) {
+	const restricted = new Set(columnLayout?.restricted || []);
+	if (!isPivotActive(pivot) || (pivot.rows || []).some((field) => restricted.has(String(field).split("@")[0]))) return [];
+	return [...(pivotCollapsed || [])];
 }
 
 // A worksheet is pivoted only when it has everything needed to run it.

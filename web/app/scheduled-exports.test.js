@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { loadBrowserModules, fakeActions } from "./test-env.js";
+import { changeHooks } from "./change-log.js";
 
 const [scheduled, { state }, { elements }] = await loadBrowserModules(["./scheduled-exports.js", "./state.js", "./elements.js"]);
 
@@ -39,7 +40,7 @@ test("scheduled exports: shown only where this computer writes the files", async
 	assert.equal(elements.scheduledExportsButton.hidden, false);
 });
 
-test("scheduled exports: the form schedules the view that is showing", async () => {
+test("scheduled exports: the form schedules the view that is showing", async (t) => {
 	fakeActions({ createQuerySnapshot: () => ({ source: "DB.S.ORDERS", search: "", filters: [{ column: "region", operator: "equals", value: "West" }], pageSize: 100 }) });
 	const server = scheduleServer(true);
 	const button = listen(elements.scheduledExportsButton);
@@ -57,7 +58,11 @@ test("scheduled exports: the form schedules the view that is showing", async () 
 	Object.assign(elements.scheduleWeekday, { value: "1" });
 	Object.assign(elements.scheduleAt, { value: "07:30" });
 	Object.assign(elements.scheduleFormat, { value: "xlsx" });
+	const logged = [];
+	changeHooks.onChange = (change) => logged.push(change);
+	t.after(() => { changeHooks.onChange = null; });
 	await form.submit({ preventDefault() {} });
+	assert.deepEqual(logged.map(({ action, text, source }) => [action, text.replace(/:.*/, ""), source]), [["schedule", "Created the schedule West orders", "DB.S.ORDERS"]], "the change log says so");
 	const sent = JSON.parse(server.calls.find((call) => call.method === "POST").body);
 	assert.deepEqual({ name: sent.name, every: sent.every, weekday: sent.weekday, at: sent.at }, { name: "West orders", every: "week", weekday: 1, at: "07:30" });
 	assert.equal(sent.export.source, "DB.S.ORDERS");

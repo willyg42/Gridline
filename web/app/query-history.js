@@ -35,6 +35,18 @@ export function rememberLoadedQuery(query) {
 	state.queryBaseline = definitionOf(query);
 }
 
+// keepOutOfSearch gives the rows on screen and every step that can be undone
+// or redone the search columns `scopeFor` makes of theirs, as a column is
+// restricted. Leaving it out is no search of the person's, so it is no step,
+// and no step brings the column back into the search.
+export function keepOutOfSearch(scopeFor) {
+	const without = (definition) => ({ ...definition, searchColumns: scopeFor(definition.searchColumns || []) });
+	if (state.queryBaseline) state.queryBaseline = without(state.queryBaseline);
+	for (const action of [...state.editUndo, ...state.editRedo]) {
+		if (action.domain === "query") Object.assign(action, { previous: without(action.previous), next: without(action.next) });
+	}
+}
+
 // recordQueryChange puts the change since the last load on the undo stack. It
 // does nothing when nothing relevant changed or the starting point is unknown.
 export function recordQueryChange() {

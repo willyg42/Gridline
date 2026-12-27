@@ -1201,3 +1201,30 @@ test("the rows read behind a pivot on screen do not move it, and one shown again
 	await load.loadPage("", { pageIndex: 1 });
 	assert.deepEqual([elements.grid.scrollTop, elements.grid.scrollLeft, state.pivotReturn], [1200, 300, null]);
 });
+
+// scale (round 31): adding a calculated column at row 900,100,001 went back to row 1.
+test("a column just added shows on the row the person was on", async (t) => {
+	setUp();
+	const wide = () => {
+		const page = makePage(1, 3);
+		const columns = ["n", "double"].map((key) => ({ key, label: key, type: "number", width: 100 }));
+		return { ...page, columns, availableColumns: columns, rows: page.rows.map((row) => ({ n: row.n, double: row.n * 2 })) };
+	};
+	serve({ "": wide() });
+	const { registerActions } = await import("./actions.js");
+	t.after(() => registerActions({ goToReference: async () => {} }));
+	const went = [];
+	registerActions({ goToReference: async (reference) => { went.push(reference); } });
+	state.page = wide();
+	state.pageRowNumbers = [900100001, 900100002, 900100003];
+	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 0 };
+	load.resetPaging("Adding double…", { focusColumnKey: "double" });
+	await settle();
+	assert.deepEqual(went, ["B900100002"]);
+	state.page = wide();
+	state.pageRowNumbers = [1, 2, 3];
+	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 0 };
+	load.resetPaging("Adding double…", { focusColumnKey: "double" });
+	await settle();
+	assert.deepEqual([went.length, state.selection.focusRow, state.selection.focusColumn], [1, 1, 1], "a row on the first page needs no jump");
+});

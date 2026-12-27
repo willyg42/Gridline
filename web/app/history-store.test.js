@@ -42,7 +42,7 @@ test("entries wait, go together once each in the order last changed, and are rea
 	keepEntry({ id: "restriction", kind: "change" });
 	const cleared = clearHistory(slow);
 	arrive();
-	await cleared;
+	assert.equal(await cleared, true, "the server keeps the history, and notes the clear itself");
 	assert.deepEqual(order, ["going", "DELETE"]);
 	sent.length = 0;
 	await sendHistory({ fetchFn });

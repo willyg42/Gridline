@@ -368,7 +368,6 @@ export function changedText(part, schedule, pivot, differences = []) {
 // its formula as left out, so those are no difference. Null for a pivot,
 // whose settings are too many to name.
 export function viewDifferences(scheduled, current, labelOf = (key) => key) {
-	if (!scheduled || !current || scheduled.pivot || current.pivot) return null;
 	const list = (value) => (Array.isArray(value) ? value : []);
 	// As the server keeps a setting: without its empty parts.
 	const compact = (value) => {
@@ -377,6 +376,12 @@ export function viewDifferences(scheduled, current, labelOf = (key) => key) {
 		return Object.fromEntries(Object.entries(value).map(([key, part]) => [key, compact(part)]).filter(([, part]) => part !== "" && part !== false && part !== null && part !== undefined && !(Array.isArray(part) && !part.length) && !(typeof part === "object" && !Array.isArray(part) && !Object.keys(part).length)));
 	};
 	const same = (a, b) => stableText({ value: compact(a) }) === stableText({ value: compact(b) });
+	if (!scheduled || !current) return null;
+	if (scheduled.pivot || current.pivot) {
+		// Only what a run sends counts, not which columns are restricted.
+		const sent = ({ notesLeftOut, typedLeftOut, restrictedLeftOut, restrictedColumns, restrictedKept, restrictedCompared, fileName, sheet, ...request }) => (void [notesLeftOut, typedLeftOut, restrictedLeftOut, restrictedColumns, restrictedKept, restrictedCompared, fileName, sheet], request);
+		return same(sent(scheduled), sent(current)) ? [] : null;
+	}
 	const differences = [];
 	const before = list(scheduled.columns);
 	const after = list(current.columns);
@@ -495,11 +500,46 @@ export function pivotRestrictedNote(pivot, columns, { restricted = new Set(), de
 	const flagged = new Set([...restricted, ...(derived || []).map((column) => column.key)]);
 	if (!flagged.size) return "";
 	const byKey = new Map((columns || []).map((column) => [column.key, column]));
-	const keys = [...(pivot?.rows || []), ...(pivot?.columns || []), ...(pivot?.measures || []).map((measure) => measure.column)].map((key) => String(key || "").split("@")[0]);
+	const keys = [...(pivot?.rows || []), ...(pivot?.columns || []), ...(pivot?.measures || []).filter((measure) => !measure.from).flatMap((measure) => [measure.column, measure.denominator])].map((key) => String(key || "").split("@")[0]);
 	const used = [...new Set(keys)].filter((key) => flagged.has(key)).map((key) => byKey.get(key)?.label || byKey.get(key)?.name || key);
 	if (!used.length) return "";
 	const list = used.length === 1 ? used[0] : `${used.slice(0, -1).join(", ")} and ${used.at(-1)}`;
 	return `${list} ${used.length === 1 ? "is" : "are"} restricted or built from a restricted column, and the file has what ${used.length === 1 ? "it shows" : "they show"} in this pivot.`;
+}
+
+// queryRestrictedNote warns that a view or pivot is filtered, sorted or
+// searched by a restricted column, or one built from it: which rows the file
+// has, and their order, tell something of its values. The value of such a
+// filter is not in the email or the file's record. "" when none is.
+export function queryRestrictedNote({ filters = [], sort = "", thenBy = [], search = "", searchColumns = [] }, { restricted = new Set(), derived = [] } = {}, labelOf = (key) => key) {
+	const flagged = new Set([...restricted, ...(derived || []).map((column) => column.key)]);
+	const names = (keys) => {
+		const used = [...new Set(keys)].filter((key) => flagged.has(key)).map(labelOf);
+		return used.length > 1 ? `${used.slice(0, -1).join(", ")} and ${used.at(-1)}` : used[0] || "";
+	};
+	const filtered = names(filters.map((filter) => filter.column));
+	const sorted = names([sort, ...thenBy.map((key) => key.column)]);
+	const searched = search ? names(searchColumns) : "";
+	const how = [filtered && `filtered by ${filtered}`, sorted && `sorted by ${sorted}`, searched && `searched in ${searched}`].filter(Boolean);
+	if (!how.length) return "";
+	const kept = [filtered && "a filter's value", searched && "the text searched"].filter(Boolean).join(" and ");
+	return `The file is ${how.join(" and ")}, restricted or built from a restricted column: which rows it has, and their order, can tell of those values.${kept ? ` The email and Provenance leave out ${kept}.` : ""}`;
+}
+
+// restrictedUses are a schedule's lines on the restricted columns it still
+// uses, one for each part that does (`schedule.restricted`, from the server).
+// `labelOf` names a column of a table.
+export function restrictedUses(schedule, labelOf = (key) => key) {
+	return (schedule.restricted || []).map((part) => {
+		const request = part.sheet ? (schedule.sheets || []).find((sheet) => sheet.name === part.sheet)?.request : schedule.request;
+		const source = request?.pivot?.source || request?.source || "";
+		const uses = (part.uses || []).map((use) => {
+			const from = use.compared ? request?.pivotOptions?.compare?.source || "" : "";
+			const how = [use.own && "sent as it is", use.shownAs?.length && `shown as ${use.shownAs.join(", ")}`, use.filtered && "filters its rows", use.sorted && "sorts its rows", use.searched && "searched"].filter(Boolean);
+			return `${labelOf(use.column, from || source)}${from ? ` from ${from.split(".").at(-1)}` : ""} (${how.join("; ") || "read by its pivot"})`;
+		});
+		return `${part.sheet ? `Its sheet ${part.sheet} uses` : "Uses"} restricted columns: ${uses.join(", ")}.`;
+	});
 }
 
 // fixedDatesNote says, for a schedule whose date filters name fixed dates,

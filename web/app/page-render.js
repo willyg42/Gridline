@@ -15,7 +15,7 @@ import { renderFilterControls } from "./filters-panel.js";
 import { renderPivotGrid, renderPivotPending, showPivotUpdating } from "./pivot-grid.js";
 import { paintPivotCells } from "./conditional-format.js";
 import { isPivotActive } from "./worksheet-state.js";
-import { cellsInAll, leafCap } from "./pivot-draft.js";
+import { pivotCellCount } from "./pivot-draft.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { renderCharts } from "./charts.js";
 import { renderSelection } from "./grid-selection.js";
@@ -64,18 +64,17 @@ function renderPivotSummary() {
 	renderFreshness();
 	// The cells drawn: every value of every row shown (an Other row too), not
 	// the groups read, so a second value doubles it. The totals are not counted.
-	const cells = drawnPivotCells(elements.body) || state.pivotResult.leaf.rows.length;
-	elements.activeColumnCount.textContent = `${number.format(cells)} ${cells === 1 ? "value" : "values"} in the pivot`;
+	// Beside them is how many have rows, which is what the cell limit and the
+	// banner count.
+	const truncated = Boolean(state.pivotResult.leaf.truncated);
+	const count = pivotCellCount(state.pivot, state.pivotResult, drawnPivotCells(elements.body));
+	elements.activeColumnCount.textContent = `${number.format(count.rows)} ${count.rows === 1 ? "value" : "values"} in the pivot`;
 	setUnavailable(elements.previous, "A pivot table is one page");
 	setUnavailable(elements.next, "A pivot table is one page");
-	// Cut off, the pivot has more cells than were read: the footer says how many
-	// were, and of how many when that is known, and not the cells drawn too,
-	// which count empty ones and each value and so match neither.
-	const cap = leafCap(state.pivot);
-	const of = state.pivotResult.leaf.truncated ? cellsInAll(state.pivot, state.pivotResult) : null;
-	const read = of ? `${number.format(Math.min(cap, of.count))} of ${of.upTo ? "up to " : ""}${number.format(of.count)} cells read` : `First ${number.format(cap)} cells read`;
-	elements.visibleRows.textContent = state.pivotResult.leaf.truncated ? `${read} · cell limit reached` : `${number.format(cells)} ${cells === 1 ? "value" : "values"}, not counting totals`;
-	elements.visibleRows.title = state.pivotResult.leaf.truncated ? "Cells counted here are the combinations of the row and column fields that have rows, whatever the values shown for each" : "Every value in the pivot's rows and columns; subtotals and totals are not counted";
+	elements.visibleRows.textContent = truncated ? `${count.cells} · cell limit reached` : count.cells;
+	elements.visibleRows.title = truncated
+		? "Cells counted here are the combinations of the row and column fields that have rows, whatever the values shown for each"
+		: / with rows$/.test(count.cells) ? "The first number is every value shown, with empty ones and subtotals but not grand totals. The second is the combinations of the row and column fields that have rows, which the cell limit counts" : "Every value in the pivot's rows and columns; totals are not counted";
 	renderPivotSelection();
 	renderPivotFormatting();
 	renderColumnStatsButton();

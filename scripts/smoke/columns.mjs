@@ -363,6 +363,7 @@ export async function run(page, baseUrl) {
 		await page.until("!$('restrictSchedules').hidden && $('restrictSchedulesLabel').textContent.includes('Smoke restrict') && $('restrictSchedulesCheck').checked", "the dialog names the schedule, with taking it out ticked");
 		await page.eval("$('confirmRestrictColumnButton').click(); true");
 		await page.until("$('toast').textContent.includes('out of Smoke restrict')", "a toast says it was taken out");
+		assert(await page.eval("(async () => { const { state } = await import('/app/state.js'); const count = state.searchColumns.length; return count > 0 && !state.searchColumns.includes('status') && $('searchInput').placeholder === (count === 1 ? 'Search 1 column' : 'Search ' + count + ' columns'); })()"), "the search leaves the column out, and its box says how many it covers");
 		const left = await page.eval(`(async () => {
 			const list = (await (await fetch('/api/v1/export-schedules')).json()).schedules.filter((each) => each.name === 'Smoke restrict');
 			const sends = list.some((each) => each.request.columns.includes('status'));

@@ -206,6 +206,18 @@
 		return Boolean(rule && (rule.limit > 0 || rule.operator) && !(rule.field && rule.field !== rowFields.at(-1)));
 	}
 
+	// subtotalCovers says what the subtotals of the row field at `level` add up
+	// under a Top N or value filter: "shown", only the rows the rule keeps, when
+	// it leaves rows out inside those groups and they are added up here; "all",
+	// every row of the group, when the subtotals came with the result; and ""
+	// when the rule leaves nothing out inside them.
+	function subtotalCovers(rule, rowFields, level, fromResult) {
+		if (!rule || !(rule.limit > 0 || rule.operator)) return "";
+		const at = rule.field ? rowFields.indexOf(rule.field) : -1;
+		if (level >= (at < 0 ? rowFields.length - 1 : at)) return "";
+		return fromResult ? "all" : "shown";
+	}
+
 	// rankKinds are the "show values as" choices that rank a value among its
 	// row's siblings (the employees of one department, or the regions), 1 for
 	// the largest or for the smallest; the "All" ones rank it among every row
@@ -555,6 +567,16 @@
 		const missingGroups = outer ? buildRowTree([...outer.rows.values()].map((row) => [row[rowFields[0]] ?? null]), rowFields.slice(0, 1)).filter((node) => !listed.has(node.key)).map((node) => node.label) : [];
 		const parentTotals = new Map();
 		const parentCells = new Map();
+		// Over rows a Top N keeps, a compared table's subtotals would cover the
+		// whole group beside the sum of the rows shown: its values are added up
+		// from the rows shown too, where those have them.
+		const covers = (level) => subtotalCovers(rule, rowFields, level, Boolean(result?.rankedHere && levels.has(level + 1)));
+		const leafValues = new Set([...rowTotals.values()].flatMap((row) => Object.keys(row).filter((key) => row[key] !== null && row[key] !== undefined)));
+		const withLevel = (node, rolled, own) => {
+			if (!own) return rolled;
+			if (covers(node.level) !== "shown") return { ...rolled, ...own };
+			return { ...rolled, ...Object.fromEntries(Object.entries(own).filter(([key]) => !leafValues.has(key))) };
+		};
 		const summarize = (nodes) => {
 			for (const node of nodes) {
 				if (!node.children.length) continue;
@@ -563,10 +585,10 @@
 				if (!complete && !level) continue;
 				const keys = leafKeys(node);
 				const rolled = (rows) => (complete ? rollup(rows, measures) : {});
-				parentTotals.set(node.key, { ...rolled(keys.map((key) => rowTotals.get(key))), ...level?.rows.get(node.key) });
+				parentTotals.set(node.key, withLevel(node, rolled(keys.map((key) => rowTotals.get(key))), level?.rows.get(node.key)));
 				for (const column of columns) {
 					const cell = `${node.key}\u001f${column.key}`;
-					parentCells.set(cell, { ...rolled(keys.map((key) => cells.get(`${key}\u001f${column.key}`))), ...level?.cells.get(cell) });
+					parentCells.set(cell, withLevel(node, rolled(keys.map((key) => cells.get(`${key}\u001f${column.key}`))), level?.cells.get(cell)));
 				}
 			}
 		};
@@ -683,6 +705,8 @@
 			rows,
 			parentTotals,
 			parentCells,
+			// subtotalCovers says what the subtotals at a level cover (see above).
+			subtotalCovers: covers,
 			columns,
 			cells,
 			rowTotals,
@@ -712,5 +736,5 @@
 		return matrix;
 	}
 
-	return { aggregateKey, measuresUnder, previousRows, ruleLeavesOut, buildPivotMatrix, buildTimeSeries, labelFor, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
+	return { aggregateKey, measuresUnder, previousRows, ruleLeavesOut, subtotalCovers, buildPivotMatrix, buildTimeSeries, labelFor, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
 });

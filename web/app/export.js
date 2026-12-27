@@ -23,7 +23,7 @@ import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { otherShown } from "./pivot-other.js";
 import { cellText as shownText, pivotLines } from "./pivot-selection.js";
 import { windowedPivot } from "./pivot-window.js";
-import { derivedFromRestricted, restrictedKeys } from "./restricted-columns.js";
+import { derivedFromRestricted, restrictedKeys, sharedRestrictions } from "./restricted-columns.js";
 import { shownColumnKeys } from "./paging.js";
 import { activeRules } from "./conditional-format.js";
 import { fileRules } from "./conditional-format-model.js";
@@ -272,6 +272,16 @@ export function withLeftOut(definition, notes, typed, restricted = 0) {
 	return out;
 }
 
+// withSheetLeftOut is an export's definition with what the open sheet keeps
+// from it: its notes, `typed` typed cells, and the columns restricted in its
+// table and in one its pivot is compared with.
+export function withSheetLeftOut(definition, typed) {
+	const out = withLeftOut(definition, sheetNoteCount(), typed, restrictedColumnKeys());
+	const compared = definition.pivotOptions?.compare?.source;
+	const keys = compared ? [...sharedRestrictions(state.worksheets, compared)] : [];
+	return keys.length ? { ...out, restrictedCompared: keys } : out;
+}
+
 // restrictedCount is how many of the sheet's columns are restricted.
 export const restrictedCount = () => state.columnLayout?.restricted?.length || 0;
 
@@ -351,7 +361,7 @@ async function exportAll(format = "csv") {
 		// Cell notes, and typed cells the file does not list, live in the
 		// workbook: the file's record says they are left out.
 		const notes = sheetNoteCount();
-		Object.assign(definition, withLeftOut({}, notes, onSheet ? 0 : typed.length, restrictedColumnKeys()));
+		Object.assign(definition, withSheetLeftOut(definition, onSheet ? 0 : typed.length));
 		// An Excel file's sheet is named as the worksheet tab is.
 		const tab = String(state.worksheetName || "").trim();
 		if (format === "xlsx" && tab) definition.sheet = tab;

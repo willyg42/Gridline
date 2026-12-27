@@ -37,7 +37,7 @@ test("a run is named like the chips: sort, filters and search, or all rows", () 
 	const named = describeRun(run({ definition: view({ sort: "net_sales", direction: "desc", filters: [{ column: "region", operator: "equals", value: "Central" }], search: "late" }) }), label, column);
 	assert.equal(named, 'Sorted by Net sales ↓ · Region Equals Central · Search "late"');
 	const pivot = describeRun(run({ kind: "pivot", pivot: { rows: ["region"], columns: ["status"], measures: [{}, {}], filters: [{ column: "status", operator: "equals", value: "Open" }] } }), label, column);
-	assert.equal(pivot, "Pivot by Region across Status · 2 values · Status Equals Open");
+	assert.equal(pivot, "Pivot by Region across Status · 2 values · 500-cell limit · Status Equals Open");
 });
 
 test("the facts say when, how long or from the cache, how many and how often", () => {
@@ -175,12 +175,12 @@ test("a whole-column total names the columns it added up", () => {
 // Other, had the same name; their variant is named too.
 test("pivots of the same fields are told apart by their Top N, Other and cell limit", () => {
 	const pivot = (over) => describeRun(run({ kind: "pivot", pivot: { rows: ["region"], columns: ["status"], measures: [{}], ...over } }), label, column);
-	assert.equal(pivot({}), "Pivot by Region across Status · 1 value");
-	assert.equal(pivot({ rowRule: { measureIndex: 0, direction: "desc", limit: 10, other: true } }), "Pivot by Region across Status · 1 value · Top 10 · with Other");
+	assert.equal(pivot({}), "Pivot by Region across Status · 1 value · 500-cell limit");
+	assert.equal(pivot({ rowRule: { measureIndex: 0, direction: "desc", limit: 10, other: true } }), "Pivot by Region across Status · 1 value · Top 10 · with Other · 500-cell limit");
 	assert.equal(pivot({ rowRule: { measureIndex: 0, direction: "asc", limit: 5 }, leafLimit: 2000 }), "Pivot by Region across Status · 1 value · Bottom 5 · 2,000-cell limit");
-	assert.equal(pivot({ rows: ["region", "status"], rowRule: { measureIndex: 0, direction: "desc", limit: 3, field: "status" } }), "Pivot by Region, Status across Status · 1 value · Top 3 Status");
-	assert.equal(pivot({ rowRule: { measureIndex: 0, direction: "desc", operator: "greater_than", value: 5, other: true } }), "Pivot by Region across Status · 1 value · value filter · with Other");
-	assert.equal(pivot({ rowRule: { measureIndex: 0, direction: "desc", other: true } }), "Pivot by Region across Status · 1 value", "a sort alone leaves nothing out");
+	assert.equal(pivot({ rows: ["region", "status"], rowRule: { measureIndex: 0, direction: "desc", limit: 3, field: "status" } }), "Pivot by Region, Status across Status · 1 value · Top 3 Status · 500-cell limit");
+	assert.equal(pivot({ rowRule: { measureIndex: 0, direction: "desc", operator: "greater_than", value: 5, other: true } }), "Pivot by Region across Status · 1 value · value filter · with Other · 500-cell limit");
+	assert.equal(pivot({ rowRule: { measureIndex: 0, direction: "desc", other: true } }), "Pivot by Region across Status · 1 value · 500-cell limit", "a sort alone leaves nothing out");
 });
 
 test("a whole-table total asked for beside a search is named and counted on its own", () => {
@@ -231,4 +231,17 @@ test("kept entries are listed newest first for their own table, without those th
 test("clearing leaves the changes of every table", () => {
 	const left = onlyChanges(new Map([["t1", [run({ id: "a" }), { id: "b", kind: "change" }]], ["t2", [run({ kind: "export", id: "c" })]]]));
 	assert.deepEqual([...left].map(([id, runs]) => [id, runs.map((each) => each.id)]), [["t1", ["b"]], ["t2", []]]);
+});
+
+test("a pivot's size in Query history is worded as its footer words it", () => {
+	assert.ok(runFacts({ kind: "pivot", at: "", rows: 20163, cells: "20,163 values shown · 13,434 cells with rows" }).includes("20,163 values shown · 13,434 cells with rows"));
+	assert.ok(runFacts({ kind: "pivot", at: "", rows: 500 }).includes("500 pivot cells"), "a run kept by the server has the number");
+});
+
+test("a cleared history is listed on every table, and a tiny cost reads in words", () => {
+	const cleared = { id: "c", kind: "change", text: "Cleared the query history: 2 queries deleted" };
+	assert.deepEqual(keptRuns([cleared, { id: "x", kind: "rows", source: "OTHER", text: "All rows" }], ["DB.S.A"], new Map(), "Sheet").map((run) => run.id), ["c"]);
+	const tiny = () => "<0.0001 credits";
+	assert.ok(runFacts({ kind: "scheduled", at: "2026-12-27T10:00:00Z", elapsedMs: 5 }, tiny).includes("under 0.0001 credits"));
+	assert.ok(runFacts({ kind: "rows", at: "2026-12-27T10:00:00Z", elapsedMs: 5 }, tiny).includes("under 0.0001 credits"));
 });

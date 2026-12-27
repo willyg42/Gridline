@@ -11,5 +11,6 @@
 - The demo data, which costs nothing, no longer asks *Read the whole table?*. Your own Snowflake account still asks.
 - The pivot's *Row ranking and filter* is now **Sort and filter rows**, in plainer words, and says whether each row's total or one column sorts the rows.
 - One filter alone no longer reads *Group 1 · All*. Several read *All of* or *Any of*.
-- Under a pivot, the status bar counts *values, not counting totals* instead of *pivot cells*.
+- Under a pivot, the status bar and Query history count its *values, not counting totals* instead of *pivot cells*.
 - The warehouse's size (X-Small) is explained where it is shown, and left out on demo data.
+- After a page reload, the Pivot panel no longer says *Changes not applied yet* on a pivot nobody changed.

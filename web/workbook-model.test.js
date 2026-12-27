@@ -575,3 +575,13 @@ test("a pivot sorted by one column, and its other choices, are kept", () => {
 	assert.deepEqual([fields.rows.length, fields.columns.length], [4, 2], "four row fields, and six fields in all");
 	assert.equal(load({ rows: ["a"], columns: ["e", "f", "g"] }).columns.length, 3);
 });
+
+test("closed pivot groups are saved with the workbook", () => {
+	const sheet = createDetailWorksheet({ index: 2, name: "Pivot", source: "DB.S.T", pivotSheet: true });
+	connectedTableForWorksheet(sheet).pivotCollapsed = ["[\"West\"]", 7, "x".repeat(2000)];
+	const workbook = { version: WORKBOOK_VERSION, activeWorksheetId: sheet.id, worksheets: [sheet] };
+	const saved = JSON.parse(JSON.stringify(serializeWorkbook(workbook)));
+	assert.deepEqual(connectedTableForWorksheet(normalizeWorkbook(saved).worksheets[0]).pivotCollapsed, ["[\"West\"]"]);
+	connectedTableForWorksheet(sheet).pivotCollapsed = [];
+	assert.equal("pivotCollapsed" in serializeWorkbook(workbook).worksheets[0].objects[0], false);
+});

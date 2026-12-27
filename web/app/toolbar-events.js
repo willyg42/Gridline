@@ -23,7 +23,7 @@ import { moveSelection } from "./grid-events.js";
 import { closeFormulaAssistant, handleFormulaAssistantKey, overrideDiagnostic, renderFormulaAssistant } from "./formula-assistant.js";
 import { pointStep } from "./point-mode.js";
 import { announce } from "./announce.js";
-import { activeCell, currentSelectionReference, renderSelection } from "./grid-selection.js";
+import { activeCell, activeCellAway, currentSelectionReference, renderSelection } from "./grid-selection.js";
 import { adjustSelectionDecimals, applyFormatCode, chooseNumberFormat, clearSelectionFormatting, applySelectionFormat } from "./format-toolbar.js";
 import { resetPaging } from "./page-loading.js";
 import { countOrStop } from "./row-count.js";
@@ -31,7 +31,7 @@ import { showFindBar } from "./find-bar.js";
 import {
 	cancelJump, goToReference, navigateLocationHistory, navigateToNextPage, navigateToPreviousPage, showGoToDialog,
 } from "./navigation.js";
-import { nameBoxEntry, registerNameManager, showNameManager } from "./name-manager.js";
+import { goToColumns, nameBoxEntry, registerNameManager, showNameManager } from "./name-manager.js";
 import { registerTextToColumns } from "./text-to-columns.js";
 import { registerFillByExample } from "./fill-by-example.js";
 import { registerPrint } from "./print.js";
@@ -79,7 +79,7 @@ export async function onGoToSubmit(event) {
 	elements.goToInput.ariaInvalid = "false";
 	try {
 		if (pivotShown()) goToPivotReference(elements.goToInput.value);
-		else await goToReference(elements.goToInput.value);
+		else if (!(await goToColumns(elements.goToInput.value))) await goToReference(elements.goToInput.value);
 		elements.goToDialog.close();
 		// Closing gives the keyboard back to where Ctrl+G was pressed (a panel's
 		// button): the place gone to is in the grid, so the arrows go there.
@@ -178,7 +178,7 @@ let pointing = null;
 // typed, as a spreadsheet's point mode does (see point-mode.js). Reports
 // whether it did; elsewhere in the text the arrows move the caret.
 function pointWithArrow(event) {
-	if (event.ctrlKey || event.metaKey || event.altKey || state.pivotResult || !state.page?.rows.length || !state.selection) return false;
+	if (event.ctrlKey || event.metaKey || event.altKey || state.pivotResult || !state.page?.rows.length || !state.selection || activeCellAway()) return false;
 	const field = elements.formula;
 	const step = pointStep({
 		text: field.value,

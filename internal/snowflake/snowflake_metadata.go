@@ -332,7 +332,9 @@ func chooseSearchColumns(columns []snowflakeColumn, configured string) []snowfla
 
 // searchColumnsFor returns the columns one request searches: the columns it
 // names (only text-like columns of this table, at most model.MaximumSearchColumns)
-// or, when it names none that exist, the table's default search columns.
+// or, when it names none, the table's default search columns. A request whose
+// named columns cannot be searched matches nothing: the default ones may be
+// restricted in the workbook, which is why it named others.
 func (provider *Provider) searchColumnsFor(requested []string) []snowflakeColumn {
 	if len(requested) == 0 || len(provider.searchColumns) == 0 {
 		return provider.searchColumns
@@ -355,9 +357,6 @@ func (provider *Provider) searchColumnsFor(requested []string) []snowflakeColumn
 		if len(chosen) == model.MaximumSearchColumns {
 			break
 		}
-	}
-	if len(chosen) == 0 {
-		return provider.searchColumns
 	}
 	return chosen
 }

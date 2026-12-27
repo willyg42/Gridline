@@ -942,9 +942,11 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .control-total p.differs, .control-total p.invalid { color: var(--negative); }
 .control-table { display: flex; align-items: center; gap: var(--space-2); min-height: 0; font-size: 11px; }
 .control-table:has(button[hidden]):has(span:empty) { display: none; }
-.column-stats-bars { display: grid; gap: var(--space-1); }
+/* The counts are as wide as the widest of them, so a billion fits. */
+.column-stats-bars { display: grid; grid-template-columns: minmax(0, 128px) minmax(24px, 1fr) max-content; gap: var(--space-1); }
+.column-stats-bars > * { grid-column: 1 / -1; }
 .column-stats-bars strong { margin-bottom: var(--space-half); font-size: 11px; }
-.column-stats-bar { display: grid; grid-template-columns: 128px 1fr 54px; align-items: center; gap: var(--space-2); font-size: 11px; }
+.column-stats-bar { display: grid; grid-template-columns: subgrid; align-items: center; gap: var(--space-2); font-size: 11px; }
 .column-stats-bar-label { overflow: hidden; color: var(--blue-41); text-overflow: ellipsis; white-space: nowrap; }
 .column-stats-bar-track { height: 10px; border-radius: 3px; background: var(--canvas); }
 .column-stats-bar-fill { display: block; height: 100%; min-width: 1px; border-radius: 3px; background: var(--blue); }
@@ -2056,4 +2058,8 @@ body:has(#welcome:not([hidden])) #savedState { display: none; }
   .pivot-banner > span { flex: 1 1 100%; }
   .formula-bar { grid-template-columns: 27px 27px 72px 32px minmax(0, 1fr) auto; }
   .formula-bar input { min-width: 0; }
+}
+/* A long range (E40000000:E40001000) has room to be read whole. */
+@media (min-width: 761px) {
+  .formula-bar:has(> .cell-reference.long) { grid-template-columns: 27px 27px 156px 38px 1fr auto; }
 }

@@ -47,6 +47,7 @@ func exportHeaderLines(person, version string, format exportFormat, exportedAt t
 // sort, columns or pivot, and limits.
 func exportSourceLines(ticket model.ExportTicket) [][2]string {
 	var lines [][2]string
+	restricted := restrictionsOf(ticket)
 	if ticket.Connection != "" {
 		lines = append(lines, [2]string{"Connection", ticket.Connection})
 	}
@@ -124,26 +125,24 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 				lines = append(lines, [2]string{"Flags", flags})
 			}
 		}
-		lines = append(lines, searchAndFilterLines(ticket.Labels, pivot.Search, append(append([]model.Filter{}, pivot.Filters...), pivot.PivotFilters...))...)
-		lines = append(lines, calculatedColumnLines(pivotCalculatedColumns(*pivot))...)
+		lines = append(lines, searchAndFilterLines(ticket.Labels, restricted, pivot.Search, pivot.SearchColumns, append(append([]model.Filter{}, pivot.Filters...), pivot.PivotFilters...))...)
+		lines = append(lines, calculatedColumnLines(pivotCalculatedColumns(*pivot), restricted)...)
 	} else {
 		spec := ticket.Spec
 		lines = append(lines, [2]string{"Source", spec.Source}, [2]string{"Kind", "Rows"})
-		lines = append(lines, searchAndFilterLines(ticket.Labels, spec.Search, spec.Filters)...)
+		lines = append(lines, searchAndFilterLines(ticket.Labels, restricted, spec.Search, spec.SearchColumns, spec.Filters)...)
 		lines = append(lines, [2]string{"Sort", sortText(ticket.Labels, spec)})
 		lines = append(lines, [2]string{"Columns", listOrNone(fieldNames(ticket.Labels, spec.Columns))})
 		if text := sourceColumnsText(ticket.Labels, ticket.SourceTypes, spec.Columns); text != "" {
 			lines = append(lines, [2]string{"Source columns", text})
 		}
-		lines = append(lines, calculatedColumnLines(spec.CalculatedColumns)...)
+		lines = append(lines, calculatedColumnLines(viewCalculatedColumns(spec), restricted)...)
 	}
 	lines = append(lines, [2]string{"Row limit", fmt.Sprintf("%d", ticket.RowLimit)})
 	if len(ticket.Edits) > 0 {
 		lines = append(lines, [2]string{"Typed cells not in the data", fmt.Sprintf("%d (listed on the Edits sheet when the file type has one)", len(ticket.Edits))})
 	}
-	if text := restrictedText(ticket); text != "" {
-		lines = append(lines, [2]string{"Restricted columns left out", text + ", restricted in the workbook: the file does not have their values"})
-	}
+	lines = append(lines, restrictedLines(ticket)...)
 	if ticket.NotesLeftOut > 0 {
 		lines = append(lines, [2]string{"Cell notes not in the file", fmt.Sprintf("%d, kept in the workbook (Show all notes lists them)", ticket.NotesLeftOut)})
 	}
@@ -386,37 +385,6 @@ func fieldName(labels map[string]string, key string) string {
 	return label
 }
 
-// restrictedNames name the restricted columns a file leaves out as the grid
-// does, for whoever restricted them; a key the source does not have is not
-// named.
-func restrictedNames(ticket model.ExportTicket) []string {
-	var names []string
-	for _, key := range ticket.RestrictedColumns {
-		if label := ticket.Labels[key]; label != "" {
-			names = append(names, label)
-		}
-	}
-	return names
-}
-
-// restrictedText is how many restricted columns the file leaves out, named
-// where they can be ("2: Pay, Bonus"), or "" with none.
-func restrictedText(ticket model.ExportTicket) string {
-	names := restrictedNames(ticket)
-	count := max(ticket.RestrictedLeftOut, len(names))
-	if count == 0 {
-		return ""
-	}
-	if len(names) == 0 {
-		return fmt.Sprintf("%d", count)
-	}
-	text := strings.Join(names, ", ")
-	if more := count - len(names); more > 0 {
-		text += fmt.Sprintf(" and %d more", more)
-	}
-	return fmt.Sprintf("%d: %s", count, text)
-}
-
 func fieldNames(labels map[string]string, keys []string) []string {
 	names := make([]string, len(keys))
 	for index, key := range keys {
@@ -466,7 +434,7 @@ func (app application) withRecordContext(ctx context.Context, provider any, tick
 	}
 	ticket.Labels = labels
 	ticket.SourceTypes = types
-	return ticket
+	return withoutRestrictedValues(ticket)
 }
 
 // sourceLabels are a source's field names as the grid shows them, by key;
@@ -569,14 +537,22 @@ func filterColumns(ticket model.ExportTicket) []string {
 	return appendNew(nil, fieldNames(ticket.Labels, keys))
 }
 
-func searchAndFilterLines(labels map[string]string, search string, filters []model.Filter) [][2]string {
+// searchAndFilterLines tell the search and each filter. One that reads a
+// restricted column is told without its value, which may be that column's.
+func searchAndFilterLines(labels map[string]string, restricted restrictions, search string, searchColumns []string, filters []model.Filter) [][2]string {
 	lines := [][2]string{{"Search", firstNonEmpty(search, "none")}}
+	if restricted.searchWithheld(search, searchColumns) {
+		lines[0][1] = searchNotKept
+	}
 	if len(filters) == 0 {
 		return append(lines, [2]string{"Filters", "none"})
 	}
 	for index, filter := range filters {
 		text := fieldName(labels, filter.Column) + " " + operatorWords(filter.Operator)
+		withheld := restricted.withheld(filter.Column)
 		switch {
+		case withheld:
+			text = valueNotKept(fieldName(labels, filter.Column))
 		case model.IsRollingDateOperator(filter.Operator):
 			text = fieldName(labels, filter.Column) + " is " + model.RollingDateText(filter.Operator, filter.Value)
 		case len(filter.Values) > 0:
@@ -584,7 +560,7 @@ func searchAndFilterLines(labels map[string]string, search string, filters []mod
 		case filter.Value != "":
 			text += " " + filter.Value
 		}
-		if filter.ValueTo != "" {
+		if filter.ValueTo != "" && !withheld {
 			text += " and " + filter.ValueTo
 		}
 		if filter.Group != "" && strings.EqualFold(filter.GroupLogic, "or") {
@@ -595,11 +571,14 @@ func searchAndFilterLines(labels map[string]string, search string, filters []mod
 	return lines
 }
 
-func calculatedColumnLines(columns []model.CalculatedColumnSpec) [][2]string {
+// calculatedColumnLines give each calculated column's formula, unless it is
+// built from a restricted column: the browser marks those restricted when the
+// file was asked for, and one restricted since is found here.
+func calculatedColumnLines(columns []model.CalculatedColumnSpec, restricted restrictions) [][2]string {
 	lines := make([][2]string, 0, len(columns))
 	for _, column := range columns {
 		formula := column.Expression
-		if column.FormulaLeftOut {
+		if column.FormulaLeftOut || restricted.withheld(column.Key) {
 			formula = "Formula left out: built from a restricted column"
 		}
 		lines = append(lines, [2]string{"Calculated column " + column.Name, formula})
@@ -642,15 +621,42 @@ func pivotCalculatedColumns(pivot model.PivotSpec) []model.CalculatedColumnSpec 
 	if pivot.Search != "" && len(pivot.SearchColumns) == 0 {
 		return pivot.CalculatedColumns
 	}
+	return usedCalculatedColumns(pivot.CalculatedColumns, used)
+}
+
+// viewCalculatedColumns are the calculated columns a view's file has, or
+// sorts, filters or searches by, or that another of those reads. One taken
+// out of the file is not in its record either.
+func viewCalculatedColumns(spec model.QuerySpec) []model.CalculatedColumnSpec {
+	if len(spec.Columns) == 0 {
+		// None listed means every column.
+		return spec.CalculatedColumns
+	}
+	used := map[string]bool{}
+	for _, key := range append(append([]string{spec.Sort}, spec.Columns...), spec.SearchColumns...) {
+		used[strings.ToLower(key)] = true
+	}
+	for _, key := range spec.ThenBy {
+		used[strings.ToLower(key.Column)] = true
+	}
+	for _, filter := range spec.Filters {
+		used[strings.ToLower(filter.Column)] = true
+	}
+	return usedCalculatedColumns(spec.CalculatedColumns, used)
+}
+
+// usedCalculatedColumns are those of `columns` in `used`, by lower-case key,
+// and those their formulas read.
+func usedCalculatedColumns(columns []model.CalculatedColumnSpec, used map[string]bool) []model.CalculatedColumnSpec {
 	// A used column's formula may read others: follow them until none is added.
 	for changed := true; changed; {
 		changed = false
-		for _, column := range pivot.CalculatedColumns {
+		for _, column := range columns {
 			if !used[strings.ToLower(column.Key)] {
 				continue
 			}
 			expression := strings.ToLower(quotedText.ReplaceAllString(column.Expression, `""`))
-			for _, other := range pivot.CalculatedColumns {
+			for _, other := range columns {
 				key := strings.ToLower(other.Key)
 				if used[key] {
 					continue
@@ -662,8 +668,8 @@ func pivotCalculatedColumns(pivot model.PivotSpec) []model.CalculatedColumnSpec 
 			}
 		}
 	}
-	kept := make([]model.CalculatedColumnSpec, 0, len(pivot.CalculatedColumns))
-	for _, column := range pivot.CalculatedColumns {
+	kept := make([]model.CalculatedColumnSpec, 0, len(columns))
+	for _, column := range columns {
 		if used[strings.ToLower(column.Key)] {
 			kept = append(kept, column)
 		}

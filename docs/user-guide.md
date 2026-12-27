@@ -177,8 +177,12 @@ the source table.
   left out of the pivot field and value lists, the filter column list, the
   search, formula suggestions and exports. A grey marker between the headings
   shows where it was, so the letters' jump is explained; clicking it opens
-  Columns, where only **Lift** shows it again. A filter or pivot value that already
-  used it keeps working. A calculated column built from it keeps working too,
+  Columns, where only **Lift** shows it again. A filter that already used it
+  keeps working. A pivot that already used it as a field or a value leaves it
+  out the next time it is read and says so, keeping its other fields and values
+  (a pivot of only that value counts rows instead, and one with no other row or
+  column field asks you to choose another). Where pivots wait for **Update**,
+  the sheet says the restriction is why, and shows no figures until then. A calculated column built from it keeps working too,
   and the Columns panel says it is built from a restricted column; while you
   type a formula that reads one (`=[Pay]*1`, or through another calculated
   column), the line under it says so, and tells a formula that gives back the
@@ -192,9 +196,10 @@ the source table.
   with the file. A scheduled export keeps the view or pivot as it was when it
   was scheduled, so the Restrict dialog names the schedules that still send
   the column, with **Take it out of … too** ticked, which names the calculated
-  columns built from it that go as well: it removes them all from the views those schedules send,
-  from their next run; a schedule's pivot
-  that uses it is named, to change in File › Scheduled exports. The restriction is saved with the workbook and covers the table on every sheet:
+  columns built from it that go as well: it removes them all from the views and
+  pivots those schedules send, from their next run. Columns built from another
+  restricted column stay. Left unticked, the schedule goes on sending it, and
+  its card, file and email say so (*Uses restricted columns*). The restriction is saved with the workbook and covers the table on every sheet:
   each sheet of the same table restricts it too, and a new sheet of that table
   neither offers it in its column list nor shows its sample values. To show
   the column again, choose **Lift** beside it in the Columns panel (on any of
@@ -227,7 +232,8 @@ the source table.
 
 ### Jumping to a row or cell
 
-The name box takes a row number, a cell such as `B1000001`, a range such as
+The name box takes a row number, a cell such as `B1000001`, whole columns such as
+`C:C`, a range such as
 `A1000248:C1000255`, a defined name (see Editing and formulas), or a
 column's name such as `Net sales`, which goes to that column in the current
 row. The start of a name, or of one of its words, is enough (`transac` for
@@ -440,7 +446,16 @@ selection.
   once Snowflake has worked it out, usually in a moment. A table of more than
   100 million rows asks once before the first whole-table read; until then, and
   for a cell range or a calculated column worked out in the browser, the bar
-  covers the loaded rows and says **Loaded rows only**.
+  covers the loaded rows and says **Loaded rows only**, with how many of the
+  selected rows those are.
+  A selection keeps its first cell however far you scroll: click F5000, scroll
+  to row 6,987 and Shift+click there to select F5000:F6987, or type a long range
+  such as `E40000000:E40001000` in the name box. The grid still holds only the
+  rows near the view, so **Total selected rows** beside the figures has Snowflake
+  work out the exact ones over every selected row. Copy, fill, formats and
+  Delete load a selection first when it is short enough to hold (1,250 rows at
+  250 a page); past that Copy takes the loaded rows and says which, and the
+  others say they changed nothing.
 
 A value typed into a Snowflake column must suit it: a number column takes a
 number, a percent column a percentage, and a date column a date, typed as
@@ -1185,7 +1200,15 @@ starts it again.
   covers every row, as with any Top N or value filter. So it is headed
   **Total of all rows** in the grid and in an Excel file, and an emailed
   file's message heads it "Total of all rows, including those the filter
-  leaves out".
+  leaves out". When rows are left out inside each group (the Top 10 restaurants
+  in each region), the group's subtotal adds up only the rows kept and is
+  headed **total of rows shown**, in the grid and in an Excel file; an average,
+  distinct count or ratio cannot be added up, so it is blank there. *Show the
+  rest as Other* is not offered for such a ranking.
+- The footer and Query history give a pivot's size in the same words: the cells
+  shown, and how many of them have rows when that differs (subtotals, empty
+  cells and each further value are cells too). The cell limit counts those with
+  rows, and a pivot it cuts short says how many were read, as the banner does.
 - Date fields can be grouped by day, week, month, quarter or year, and read as
   periods: *Week of Oct 27, 2025*, *Oct 2025*, *Q4 2025*, *2025*. Sorting by
   label still runs in date order. **Day of week** (Monday first) and **Month of
@@ -1588,7 +1611,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   including writing the file*: the size's published rate times the export's
   time, not a bill) and the Gridline version. It counts and names the restricted
   columns left out (*Restricted columns left out: 2: Pay, Bonus*; names only,
-  never their values), and a pivot's
+  never their values). One that the file has in any form is named under *Uses
+  restricted columns* instead, with how: *Transactions (shown as Sum of
+  Transactions)*, or that the rows are filtered or sorted by it. A filter on a
+  restricted column, or on one built from it, is named without its value (*Pay
+  filter (value not kept)*). Calculated columns that the file does not have or
+  read are not listed. A pivot's
   *Source columns* include the ones its filters read. Fields are named as the
   grid names them ("Business date (month)", "Labor %"), not by their column keys;
   a **Source columns** line maps each field read from the table to its column
@@ -1777,7 +1805,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   bars are in the file only), and a month covered only in part has a star, with
   the days it covers under the table. When the file leaves out
   restricted columns, the message says which on a line of its own: *Left out: Pay, Bonus
-  (restricted).* Tick **Don't send an email when the export has no rows, unless its dates have no data at all** (or
+  (restricted).* Those the file uses are on a line before it: *Uses restricted
+  columns: Pay (shown as Sum of Pay).* A pack says it sheet by sheet where its
+  sheets differ, and a filter on a restricted column is named without its
+  value. The schedule form warns before you schedule a view or pivot that is
+  filtered or sorted by one. Tick **Don't send an email when the export has no rows, unless its dates have no data at all** (or
   set it under **Email…**) and a run with no data rows, only its
   totals, is not sent: the run log says *Not emailed: no rows this time, as
   asked*, and the file is still written. Late data is not a clean run: when the
@@ -2021,20 +2053,24 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   Ctrl+Z puts back the sort, filters and search you had, and on a pivot the
   pivot too, in one step. A jump to a row far down is listed too (*Jump to row
   1,000,000,000 · sorted by Net sales ↓*). **Changes only** shows what was
-  changed instead of asked: a column restricted or its restriction lifted,
-  values typed over cells, and notes, each with the cell or column, when, and
-  the Snowflake user, never what was typed. Typing on a blank sheet is not
-  listed.
+  changed instead of asked: a column restricted, its restriction lifted, or a
+  column built from it saved with **Save anyway**; values typed over cells, and
+  notes; scheduled exports created, changed (**Use this view** and **Add this
+  view** too) or deleted; and the history being cleared. Each has the cell,
+  column or schedule, when, and the Snowflake user, never what was typed. A
+  cell comes with the sort and the filtered columns at the time (*Typed a value
+  in C3 (Target sales) · sorted by Month ↓*), as C3 is another row under another
+  sort. Typing on a blank sheet is not listed.
   Run on your own computer, the history is kept after the page closes, for the
   account and user signed in: the latest 500 queries, 500 typed values and
-  notes, and 500 restrictions, for up to 90 days, in `query-history.json` in
+  notes, and 500 other changes, for up to 90 days, in `query-history.json` in
   Gridline's settings folder. It is each person's own list, not an audit log
   across people, and it keeps no rows, typed values, note or search text, nor
   the value of a filter on a hidden or restricted column. Entries from before
   the page was opened cannot be returned to. A hosted deployment keeps none.
   **Clear history…** asks first, then deletes your queries on every table, from
-  this session and from the file, for good. Restrictions, typed values and notes
-  stay, as the record of what was changed.
+  this session and from the file, for good. The changes stay,
+  as the record of what was changed, with an entry saying the history was cleared.
   Scheduled exports of the table are listed too, from their
   own run log (each schedule keeps its latest 10 runs, also listed under
   **Runs** on its row in **Scheduled exports**, which says who made it:

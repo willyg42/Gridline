@@ -11,7 +11,8 @@ import { revealingScrollLeft, rowNumberWidth } from "./column-layout.js";
 import { columnIndexToLetters } from "./globals.js";
 import { booleanText, formatNumericValue, formatSummaryNumber, number } from "./format.js";
 import { formatWithCode } from "./number-format-code.js";
-import { activeCellOf, cellCount, clampIndex, rangeReference, selectionBoundsFor } from "./selection.js";
+import { activeCellOf, activeRowLoaded, activeRowNumber, cellCount, clampIndex, placeSelection, rangeReference, rowSpan, selectionBoundsFor, selectionEnds } from "./selection.js";
+import { largeScanQuestion } from "./scan-guard.js";
 import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, hiddenColumnReason, overlayForCell } from "./cell-values.js";
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
@@ -29,9 +30,7 @@ export function selectCell(row, column, options = {}) {
 	row = clampRow(row);
 	column = clampColumn(column);
 	if (options.extend) {
-		state.selection.mode = "cells";
-		state.selection.focusRow = row;
-		state.selection.focusColumn = column;
+		extendSelectionTo(row, column);
 	} else {
 		state.selection = { mode: "cells", anchorRow: row, anchorColumn: column, focusRow: row, focusColumn: column };
 	}
@@ -40,11 +39,19 @@ export function selectCell(row, column, options = {}) {
 }
 
 export function extendCellSelection(row, column, scroll = true) {
-	delete state.selection.span;
-	state.selection.mode = "cells";
-	state.selection.focusRow = clampRow(row);
-	state.selection.focusColumn = clampColumn(column);
+	extendSelectionTo(clampRow(row), clampColumn(column));
 	renderSelection(scroll);
+}
+
+// extendSelectionTo moves the far end of the selection to a loaded cell. The
+// cell it began at stays where it was put, loaded or not.
+function extendSelectionTo(row, column, mode = "cells") {
+	const { selection, pageRowNumbers } = state;
+	const placed = { ...selection, mode, focusRow: row, focusColumn: column };
+	const anchor = rowSpan(selection)?.anchor;
+	delete placed.span;
+	delete placed.picked;
+	state.selection = anchor === undefined ? placed : placeSelection(placed, { anchor, focus: pageRowNumbers[row] }, pageRowNumbers);
 }
 
 // The whole-row, whole-column and select-all choices keep an active cell as a
@@ -53,8 +60,9 @@ export function extendCellSelection(row, column, scroll = true) {
 // bounds come from its mode, so only the active cell (focus) moves.
 export function selectRow(row, extend = false, activeColumn = 0) {
 	row = clampRow(row);
-	const anchorRow = extend ? state.selection.anchorRow : row;
-	state.selection = { mode: "rows", anchorRow, anchorColumn: Math.max(0, state.page.columns.length - 1), focusRow: row, focusColumn: clampColumn(activeColumn) };
+	if (extend) extendSelectionTo(row, clampColumn(activeColumn), "rows");
+	else state.selection = { mode: "rows", anchorRow: row, focusRow: row, focusColumn: clampColumn(activeColumn) };
+	state.selection.anchorColumn = Math.max(0, state.page.columns.length - 1);
 	renderSelection(false);
 	elements.grid.focus({ preventScroll: true });
 }
@@ -70,10 +78,12 @@ export function selectColumn(column, extend = false, activeRow = 0) {
 export function selectAllCells() {
 	if (!state.page?.rows.length || !state.page.columns.length) return;
 	const { row: focusRow, column: focusColumn } = activeCell();
+	const active = activeCellAway() ? activeRowNumber(state.selection, state.pageRowNumbers) : 0;
 	state.selection = {
 		mode: "all", anchorRow: state.page.rows.length - 1, anchorColumn: state.page.columns.length - 1,
 		focusRow: clampRow(focusRow), focusColumn: clampColumn(focusColumn),
 	};
+	if (active) state.selection = placeSelection(state.selection, { anchor: active, focus: active }, state.pageRowNumbers);
 	renderSelection(false);
 	elements.grid.focus({ preventScroll: true });
 }
@@ -82,9 +92,16 @@ export function clampRow(row) {
 	return clampIndex(row, state.page.rows.length);
 }
 
+// activeCellAway says the active cell's row is no longer among the loaded
+// rows, as after a long scroll: activeCell is then only the nearest one, and
+// whatever acts on the cell goes back to it first (see selection-rows.js).
+export function activeCellAway() {
+	return Boolean(state.page?.rows.length) && !activeRowLoaded(state.selection, state.pageRowNumbers);
+}
+
 // activeCell is the cell typing goes into, by loaded row and column index.
 export function activeCell() {
-	const { row, column } = activeCellOf(state.selection, state.pageRowNumbers);
+	const { row, column } = activeCellOf(state.selection);
 	return { row: clampRow(row), column: clampColumn(column) };
 }
 
@@ -119,7 +136,9 @@ export function pickedCells() {
 	const { picked, anchorRow, anchorColumn, focusRow, focusColumn } = state.selection;
 	if (!picked || !state.page?.rows.length) return null;
 	const active = state.page.columns[focusColumn]?.key;
-	if (anchorRow !== focusRow || anchorColumn !== focusColumn || active !== picked.key || actions.globalRowNumber(focusRow) !== picked.row) {
+	const { span } = state.selection;
+	const row = span ? span.anchor : actions.globalRowNumber(focusRow);
+	if ((span ? span.from !== span.to : anchorRow !== focusRow) || anchorColumn !== focusColumn || active !== picked.key || row !== picked.row) {
 		delete state.selection.picked;
 		return null;
 	}
@@ -204,6 +223,11 @@ export function renderSelection(scroll = false, options = {}) {
 	state.selection.anchorColumn = clampColumn(state.selection.anchorColumn);
 	state.selection.focusColumn = clampColumn(state.selection.focusColumn);
 	if (elements.columnsPanel?.hidden === false) renderFreezeLabel();
+	// An end of the selection that is not loaded has no cell to show or scroll to.
+	const farLoaded = !state.selection.span || state.pageRowNumbers.includes(selectionEnds(state.selection).focus);
+	const away = activeCellAway();
+	if (Number.isInteger(options.showColumn)) scrollColumnIntoView(options.showColumn);
+	if (!farLoaded) scroll = false;
 	if (scroll && (state.selection.focusRow < state.virtualWindow.start || state.selection.focusRow >= state.virtualWindow.end)) {
 		elements.grid.scrollTop = Math.max(0, virtualHeaderHeight + (state.selection.focusRow * virtualRowHeight) - (elements.grid.clientHeight / 2));
 		state.lastGridScrollTop = elements.grid.scrollTop;
@@ -222,13 +246,17 @@ export function renderSelection(scroll = false, options = {}) {
 	const renderedStart = Math.max(bounds.startRow, state.virtualWindow.start);
 	const renderedEnd = picked ? -1 : Math.min(bounds.endRow, Math.max(state.virtualWindow.start - 1, state.virtualWindow.end - 1));
 	const renderedColumns = picked ? [] : state.virtualColumnWindow.renderedIndices.filter((column) => column >= bounds.startColumn && column <= bounds.endColumn);
+	// Where the selection goes on past the loaded rows its outline stays open.
+	const span = rowSpan(state.selection);
+	const moreAbove = span && span.from < state.pageRowNumbers[0];
+	const moreBelow = span && span.to > state.pageRowNumbers.at(-1);
 	for (let row = renderedStart; row <= renderedEnd; row += 1) {
 		for (const column of renderedColumns) {
 			const cell = elements.body.querySelector(`td[data-row="${row}"][data-column="${column}"]`);
 			if (!cell) continue;
 			cell.classList.add("range-selected");
-			if (row === bounds.startRow) cell.classList.add("range-top");
-			if (row === bounds.endRow) cell.classList.add("range-bottom");
+			if (row === bounds.startRow && !moreAbove) cell.classList.add("range-top");
+			if (row === bounds.endRow && !moreBelow) cell.classList.add("range-bottom");
 			if (column === bounds.startColumn) cell.classList.add("range-left");
 			if (column === bounds.endColumn) cell.classList.add("range-right");
 		}
@@ -242,8 +270,8 @@ export function renderSelection(scroll = false, options = {}) {
 	// The active cell, which typing goes into, is where a range began; the view
 	// follows its far end, which Shift and the arrows move.
 	const { row: activeRow, column: activeColumn } = activeCell();
-	const farCell = elements.body.querySelector(`td[data-row="${clampRow(state.selection.focusRow)}"][data-column="${clampColumn(state.selection.focusColumn)}"]`);
-	const activeElement = elements.body.querySelector(`td[data-row="${activeRow}"][data-column="${activeColumn}"]`);
+	const farCell = !farLoaded ? null : elements.body.querySelector(`td[data-row="${clampRow(state.selection.focusRow)}"][data-column="${clampColumn(state.selection.focusColumn)}"]`);
+	const activeElement = away ? null : elements.body.querySelector(`td[data-row="${activeRow}"][data-column="${activeColumn}"]`);
 	activeElement?.classList.add("active-cell");
 	elements.body.querySelectorAll?.(".validation-list-button").forEach((button) => button.remove());
 	elements.body.querySelectorAll?.(".has-list-button").forEach((cell) => {
@@ -257,7 +285,7 @@ export function renderSelection(scroll = false, options = {}) {
 	elements.body.querySelectorAll?.('[aria-selected="true"]').forEach((cell) => cell.setAttribute("aria-selected", "false"));
 	elements.body.querySelectorAll?.("td.range-selected").forEach((cell) => cell.setAttribute("aria-selected", "true"));
 	pointAtActiveCell(farCell);
-	if (state.selection.mode === "cells" && !picked) {
+	if (state.selection.mode === "cells" && !picked && !state.selection.span) {
 		const cornerCell = elements.body.querySelector(`td[data-row="${bounds.endRow}"][data-column="${bounds.endColumn}"]`);
 		if (cornerCell) {
 			cornerCell.classList.add("range-fill-corner");
@@ -280,7 +308,7 @@ export function renderSelection(scroll = false, options = {}) {
 	if (options.updateInspector === false) {
 		// Redrawn rows leave the formula bar alone, but the note beside it follows
 		// the cell, so a #BUSY! answered from Snowflake does not linger there.
-		if (!(state.pivotResult && !elements.pivotBanner.hidden)) {
+		if (!away && !(state.pivotResult && !elements.pivotBanner.hidden)) {
 			const value = getCellValue(activeRow, activeColumn);
 			renderFormulaError(value, value === "#REF!" ? hiddenColumnReason(formulaForCell(activeRow, activeColumn)) : formulaProblem(value, formulaForCell(activeRow, activeColumn)?.expression));
 		}
@@ -289,14 +317,23 @@ export function renderSelection(scroll = false, options = {}) {
 	renderProtection();
 	// A pivot on screen fills the formula bar from its own active cell.
 	if (state.pivotResult && !elements.pivotBanner.hidden) return;
-	const formula = formulaForCell(activeRow, activeColumn);
-	const value = getCellValue(activeRow, activeColumn);
+	const formula = away ? null : formulaForCell(activeRow, activeColumn);
+	const value = away ? null : getCellValue(activeRow, activeColumn);
 	elements.reference.value = nameForSelection() || currentSelectionReference();
+	// A long range does not fit the box, so all of it is said on hover.
+	elements.reference.title = currentSelectionReference();
+	elements.reference.classList?.toggle("long", elements.reference.value.length > 12);
 	// A calculated column's cell holds the column's formula, as a spreadsheet's
 	// formula cell does; the grid shows its value.
-	const expression = formula?.expression || calculatedFormulaForCell(activeRow, activeColumn);
-	elements.formula.value = expression || (value === null || value === undefined ? "" : booleanText(value));
-	elements.formula.classList.toggle("has-formula", Boolean(expression));
+	const expression = away ? "" : formula?.expression || calculatedFormulaForCell(activeRow, activeColumn);
+	const cellId = JSON.stringify([state.activeWorksheetId, state.source, activeRowNumber(state.selection, state.pageRowNumbers), state.page.columns[activeColumn]?.key]);
+	// The bar goes on showing a cell that was scrolled far out of view.
+	const shownInBar = away ? barShown.get(cellId) || { text: "", formula: false } : { text: expression || (value === null || value === undefined ? "" : booleanText(value)), formula: Boolean(expression) };
+	barShown.delete(cellId);
+	barShown.set(cellId, shownInBar);
+	if (barShown.size > 10) barShown.delete(barShown.keys().next().value);
+	elements.formula.value = shownInBar.text;
+	elements.formula.classList.toggle("has-formula", shownInBar.formula);
 	renderFormulaError(value, value === "#REF!" ? hiddenColumnReason(formula) : formulaProblem(value, formula?.expression));
 	state.formulaEditing = false;
 	refreshFormulaHighlight();
@@ -312,11 +349,14 @@ export function renderSelection(scroll = false, options = {}) {
 	}
 }
 
+// What the formula bar showed for the last few cells of the whole result.
+const barShown = new Map();
+
 const initialSummary = "Select cells to summarize";
 let quietSummary = false;
 // One cell's figures only repeat its value, which the screen reader has just
 // read, so they are shown but not said; a range's are said.
-const oneCell = () => state.selection.mode === "cells" && !state.selection.span && selectedCellCount() === 1;
+const oneCell = () => state.selection.mode === "cells" && !rowSpan(state.selection) && selectedCellCount() === 1;
 const writeSummary = (text) => setLiveText(elements.selectionSummary, text, { quiet: quietSummary || oneCell() });
 
 // renderPickedCells outlines each of the separate cells that are drawn, and
@@ -413,10 +453,23 @@ export function renderSelectionSummary(bounds) {
 		return;
 	}
 	bounds ??= selectionBounds();
-	if (state.selection.span && renderSpanSummary(bounds)) return;
 	const picked = pickedCells();
+	const span = picked ? null : rowSpan(state.selection);
+	const about = summarySubject();
+	// Figures worked out over every selected row stay while the grid scrolls.
+	if (span && completeSummary.about === about) {
+		writeSummary(completeSummary.text);
+		renderColumnStatsButton();
+		return;
+	}
+	if (span && span.from === span.to && state.selection.mode === "cells" && bounds.startColumn === bounds.endColumn) {
+		writeSummary(`${currentSelectionReference()} is selected, out of view`);
+		renderColumnStatsButton();
+		return;
+	}
+	if (span && renderSpanSummary(bounds)) return;
 	// A blank sheet's rows are all loaded, so there is nothing more to total.
-	const partial = !picked && !isBlankSheetSource(state.source) && (coversLoadedRowsOnly(bounds) || Boolean(state.selection.span));
+	const partial = !picked && !isBlankSheetSource(state.source) && (coversLoadedRowsOnly() || Boolean(span));
 	const columns = partial ? totalsColumns({ mode: state.selection.mode, startColumn: bounds.startColumn, endColumn: bounds.endColumn, columns: state.page.columns, supportsWarehouseFormulas: state.page.supportsWarehouseFormulas === true }) : null;
 	const whole = columns ? wholeColumnTotals(columns, () => renderSelectionSummary()) : null;
 	if (whole?.status === "ready") {
@@ -459,10 +512,44 @@ export function renderSelectionSummary(bounds) {
 		parts.push(`Min ${formatValue(Math.min(...numericValues))}`);
 		parts.push(`Max ${formatValue(Math.max(...numericValues))}`);
 	}
-	if (partial) parts.unshift(`Loaded rows only (${number.format(state.page.rows.length)})${whole?.status === "loading" ? ", totalling all rows…" : ""}`);
+	if (span) parts.unshift(`Loaded rows only: ${number.format(Math.max(0, bounds.endRow - bounds.startRow + 1))} of the ${number.format(span.to - span.from + 1)} selected`);
+	else if (partial) parts.unshift(`Loaded rows only (${number.format(state.page.rows.length)})${whole?.status === "loading" ? ", totalling all rows…" : ""}`);
 	if (whole?.status === "failed") parts.push(whole.error);
-	writeSummary(parts.join("  ·  "));
+	const text = parts.join("  ·  ");
+	if (!partial && !picked) completeSummary = { about, text };
+	writeSummary(text);
 	renderColumnStatsButton();
+}
+
+// The last summary worked out over all of the selection, and what it was of.
+let completeSummary = { about: "", text: "" };
+
+// summarySubject names what a summary covers: the selected cells of the whole
+// result, by row number, in the view and with the typing they are read with.
+function summarySubject() {
+	const { mode, anchorColumn, focusColumn } = state.selection;
+	const { anchor, focus } = selectionEnds(state.selection, state.pageRowNumbers);
+	return JSON.stringify([
+		state.activeWorksheetId, state.source, mode, anchor, focus, anchorColumn, focusColumn, (state.page.columns || []).map((column) => column.key),
+		state.sort, state.direction, state.thenBy, state.search, state.searchColumns, state.filters, state.unique,
+		state.editUndo?.length, state.editRedo?.length, state.querySession?.id,
+	]);
+}
+
+// selectedRowsTotal is the columns to total when some of the selected rows
+// are not loaded, or null.
+function selectedRowsTotal(bounds) {
+	return totalsColumns({ mode: "columns", startColumn: bounds.startColumn, endColumn: bounds.endColumn, columns: state.page.columns, supportsWarehouseFormulas: state.page.supportsWarehouseFormulas === true });
+}
+
+// selectionTotalQuestion is the question Snowflake's total of the selected
+// rows waits on, for the button beside the summary; null when the summary
+// already covers every row, or Snowflake cannot total them.
+export function selectionTotalQuestion() {
+	if (!state.page?.rows.length || state.pivotResult || state.connectedTableError || pickedCells()) return null;
+	const span = rowSpan(state.selection);
+	if (!span || span.from === span.to || completeSummary.about === summarySubject() || !selectedRowsTotal(selectionBounds())) return null;
+	return largeScanQuestion("Totalling the selection");
 }
 
 // typedIn counts the values and formulas typed over cells of these columns
@@ -478,7 +565,7 @@ function typedIn(columnKeys) {
 // the loaded rows are summed instead, and say so.
 function renderSpanSummary(bounds) {
 	const { span } = state.selection;
-	const columns = totalsColumns({ mode: "columns", startColumn: bounds.startColumn, endColumn: bounds.endColumn, columns: state.page.columns, supportsWarehouseFormulas: state.page.supportsWarehouseFormulas === true });
+	const columns = selectedRowsTotal(bounds);
 	const whole = columns ? wholeColumnTotals(columns, () => renderSelectionSummary(), { rows: { from: span.from, to: span.to } }) : null;
 	if (whole?.status === "ready") {
 		writeSummary(totalsParts(whole.totals, (value) => number.format(value), totalsFormatter(bounds), span, typedIn(columns)).join("  ·  "));
@@ -495,11 +582,10 @@ function renderSpanSummary(bounds) {
 
 // A column selection looks like the whole column. When the table has more rows
 // than the browser holds, the summary says what it covers.
-export function coversLoadedRowsOnly(bounds = selectionBounds()) {
+function coversLoadedRowsOnly() {
 	const page = state.page;
 	if (!page?.rows.length || !(page.nextCursor || page.previousCursor)) return false;
-	if (state.selection.mode === "columns" || state.selection.mode === "all") return true;
-	return page.rows.length > 1 && bounds.startRow === 0 && bounds.endRow === page.rows.length - 1;
+	return state.selection.mode === "columns" || state.selection.mode === "all";
 }
 
 export function selectedCellCount(bounds = selectionBounds()) {
@@ -510,7 +596,7 @@ export function selectedCellCount(bounds = selectionBounds()) {
 export function currentSelectionReference() {
 	if (!state.page?.rows.length || !state.page.columns.length) return "A1";
 	const bounds = selectionBounds();
-	const { span } = state.selection;
-	if (span) return `${columnIndexToLetters(bounds.startColumn)}${span.from}:${columnIndexToLetters(bounds.endColumn)}${span.to}`;
+	const span = rowSpan(state.selection);
+	if (span) return rangeReference({ ...bounds, startRow: span.from, endRow: span.to }, columnIndexToLetters, (row) => row);
 	return rangeReference(bounds, columnIndexToLetters, actions.globalRowNumber);
 }

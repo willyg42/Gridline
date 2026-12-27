@@ -380,3 +380,18 @@ test("conditional formatting changes only an Excel schedule", async () => {
 	assert.deepEqual(viewDifferences({ format: "xlsx" }, { format: "xlsx", conditionalFormats: rules }), ["conditional formatting"]);
 	assert.deepEqual(viewDifferences({ format: "csv" }, { format: "csv", conditionalFormats: rules }), []);
 });
+
+// steward (round 31): nothing on the form or the card said so.
+test("the form warns of a filter, sort or search by a restricted column, and a card says what it uses", async () => {
+	const { queryRestrictedNote, restrictedUses, viewDifferences } = await import("./scheduled-exports-model.js");
+	const known = { restricted: new Set(["pay"]), derived: [{ key: "band" }] };
+	const label = (key) => ({ pay: "Pay", band: "Pay band" })[key] || key;
+	assert.equal(queryRestrictedNote({ filters: [{ column: "pay" }], sort: "band" }, known, label), "The file is filtered by Pay and sorted by Pay band, restricted or built from a restricted column: which rows it has, and their order, can tell of those values. The email and Provenance leave out a filter's value.");
+	assert.equal(queryRestrictedNote({ filters: [{ column: "region" }], sort: "region", searchColumns: ["pay"] }, known, label), "");
+	const schedule = { request: { source: "S" }, sheets: [{ name: "By region", request: { pivot: { source: "S" } } }], restricted: [{ uses: [{ column: "pay", filtered: true, sorted: true }] }, { sheet: "By region", uses: [{ column: "pay", shownAs: ["Sum of Pay"] }] }] };
+	assert.deepEqual(restrictedUses(schedule, label), ["Uses restricted columns: Pay (filters its rows; sorts its rows).", "Its sheet By region uses restricted columns: Pay (shown as Sum of Pay)."]);
+	assert.deepEqual(restrictedUses({ request: {} }), []);
+	const pivot = { pivot: { source: "S", rows: ["region"] } };
+	assert.deepEqual(viewDifferences({ ...pivot, restrictedColumns: ["pay"], restrictedLeftOut: 1 }, pivot), [], "only the restriction's record differs");
+	assert.equal(viewDifferences(pivot, { pivot: { source: "S", rows: ["day"] } }), null);
+});

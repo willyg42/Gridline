@@ -1,6 +1,6 @@
 // Moving around the result: the Go to dialog and cell references, back and
 // forward through earlier locations, and jumping a page up or down.
-import { noteLoadedEnd } from "./row-count.js";
+import { currentResultSize, noteLoadedEnd } from "./row-count.js";
 import { columnIndexToLetters, columnNamed, parseGoToReference } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
@@ -16,6 +16,8 @@ import { applyColumnLayoutToPage, normalizeColumnLayout } from "./columns-panel.
 import { warehouseCalculatedColumnMetadata } from "./calculated-columns.js";
 import { pivotReference } from "./pivot-selection.js";
 import { clampColumn, currentSelectionReference, renderSelection } from "./grid-selection.js";
+import { rowsFitWindow } from "./paging.js";
+import { activeRowNumber, placeSelection } from "./selection.js";
 import { renderVirtualRows } from "./grid-render.js";
 import {
 	countTableRows, createRequestContext, getPageAtRow, invalidateAsyncRequests, loadRollingPage, rememberCursor, scrollToLoadedPage, setLoading, updateVisiblePageFromViewport,
@@ -73,7 +75,7 @@ function parseOrNamedColumn(rawReference) {
 	} catch (error) {
 		const column = columnNamed(rawReference, (state.page?.columns || []).map((each) => each.label || each.key));
 		if (column < 0) throw new Error(`${error.message}, or a column's name (or its start) such as ${state.page?.columns?.[0]?.label || "Region"}`);
-		const row = state.pageRowNumbers[state.selection.focusRow] || 1;
+		const row = activeRowNumber(state.selection, state.pageRowNumbers) || 1;
 		return parseGoToReference(`${columnIndexToLetters(column)}${row}`);
 	}
 }
@@ -95,6 +97,10 @@ async function loadRowsAround(startIndex, endIndex) {
 	return loaded;
 }
 
+// goToReference selects a row, cell or range and brings its start into view.
+// A range longer than the grid can hold is selected whole but only its first
+// rows are read; the rest is its row numbers alone (see placeSelection), and
+// the summary under the grid totals it in Snowflake.
 export async function goToReference(rawReference, options = {}) {
 	if (!state.page || !state.source) return false;
 	const destination = parseOrNamedColumn(rawReference);
@@ -103,12 +109,12 @@ export async function goToReference(rawReference, options = {}) {
 	const endColumn = destination.endColumn ?? fallbackColumn;
 	if (endColumn >= state.page.columns.length) throw new Error(`This worksheet has ${number.format(state.page.columns.length)} visible columns`);
 	if (state.exactCount !== null && destination.endRow > state.exactCount) throw new Error(`This table has ${number.format(state.exactCount)} rows`);
-	if (destination.endRow - destination.startRow + 1 > rollingPageLimit * state.pageSize) throw new Error(`A Go To range can span at most ${number.format(rollingPageLimit * state.pageSize)} rows`);
+	const holds = rowsFitWindow(destination.startRow, destination.endRow, state.pageSize, rollingPageLimit);
 
 	const origin = currentSelectionReference();
 	let startIndex = state.pageRowNumbers.indexOf(destination.startRow);
 	let endIndex = state.pageRowNumbers.indexOf(destination.endRow);
-	if (startIndex < 0 || endIndex < 0) {
+	if (startIndex < 0 || (holds && endIndex < 0)) {
 		invalidateAsyncRequests();
 		const controller = new AbortController();
 		state.requestController = controller;
@@ -169,23 +175,28 @@ export async function goToReference(rawReference, options = {}) {
 				setLoading(false);
 			}
 		}
-		while (destination.endRow > state.pageRowNumbers.at(-1) && state.pageSegments.length < rollingPageLimit && state.pageSegments.at(-1).page.nextCursor) {
-			if (!await loadRollingPage("next")) break;
+		try {
+			state.rangeLoading = true;
+			while (holds && destination.endRow > state.pageRowNumbers.at(-1) && state.pageSegments.length < rollingPageLimit && state.pageSegments.at(-1).page.nextCursor) {
+				if (!await loadRollingPage("next")) break;
+			}
+		} finally {
+			state.rangeLoading = false;
 		}
 		startIndex = state.pageRowNumbers.indexOf(destination.startRow);
 		endIndex = state.pageRowNumbers.indexOf(destination.endRow);
 	}
-	if (startIndex >= 0 && endIndex >= 0 && await loadRowsAround(startIndex, endIndex)) {
+	if (startIndex >= 0 && (endIndex >= 0 || !holds) && await loadRowsAround(startIndex, endIndex >= 0 ? endIndex : startIndex)) {
 		startIndex = state.pageRowNumbers.indexOf(destination.startRow);
 		endIndex = state.pageRowNumbers.indexOf(destination.endRow);
 	}
 	// A row past the end of the result lands on the last row we can show, and says so.
 	let note = "";
-	if (startIndex < 0 || endIndex < 0) {
+	const atEnd = !state.pageSegments.at(-1)?.page.nextCursor;
+	if (startIndex < 0 || (endIndex < 0 && atEnd)) {
 		const first = state.pageRowNumbers[0];
 		const last = state.pageRowNumbers.at(-1);
 		// Only the true end of the result can be clamped; a window limit or a failed load stays an error.
-		const atEnd = !state.pageSegments.at(-1)?.page.nextCursor;
 		const outside = atEnd && destination.startRow >= first && destination.endRow > last;
 		if (!outside || !state.pageRowNumbers.length) throw new Error("The requested range is outside the available result");
 		const nearest = (row) => {
@@ -196,14 +207,22 @@ export async function goToReference(rawReference, options = {}) {
 		endIndex = Math.max(startIndex, nearest(destination.endRow));
 		note = `Row ${number.format(destination.endRow)} is past the end of this result; showing row ${number.format(state.pageRowNumbers[endIndex])}`;
 	}
-	state.selection = { mode: "cells", anchorRow: startIndex, anchorColumn: startColumn, focusRow: endIndex, focusColumn: endColumn };
+	let lastRow = endIndex >= 0 ? state.pageRowNumbers[endIndex] : destination.endRow;
+	const size = currentResultSize();
+	if (size?.exact && lastRow > size.rows) {
+		lastRow = size.rows;
+		note = `Row ${number.format(destination.endRow)} is past the end of this result; the range ends at row ${number.format(lastRow)}`;
+	}
+	state.selection = placeSelection({ mode: "cells", anchorColumn: startColumn, focusColumn: endColumn }, { anchor: state.pageRowNumbers[startIndex], focus: lastRow }, state.pageRowNumbers);
 	elements.grid.scrollTop = options.align === "top"
 		? Math.max(1, startIndex * virtualRowHeight)
 		: Math.max(0, virtualHeaderHeight + (startIndex * virtualRowHeight) - (elements.grid.clientHeight / 3));
 	state.lastGridScrollTop = elements.grid.scrollTop;
 	renderVirtualRows(true);
 	updateVisiblePageFromViewport();
-	renderSelection(true);
+	// A range shows its start, not its far end.
+	if (lastRow === state.pageRowNumbers[startIndex]) renderSelection(true);
+	else renderSelection(false, { showColumn: startColumn });
 	elements.grid.focus({ preventScroll: true });
 	if (options.recordHistory !== false && origin !== currentSelectionReference()) {
 		state.locationBack.push(origin);
