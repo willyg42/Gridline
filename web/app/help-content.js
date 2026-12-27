@@ -46,9 +46,10 @@ export const startHere = [
 	{
 		question: "How do I make a chart?",
 		steps: [
-			"Build a pivot first: a chart draws the pivot on its worksheet.",
-			"Choose Chart, and it is added below the pivot. Pick its kind (bar, line, pie and more) and settings in the panel; each change shows at once.",
-			"Click a bar, or press Enter on it, to see the rows behind it.",
+			"On a blank sheet, select headings and the numbers under them, then choose Chart.",
+			"On a table's worksheet, choose Chart, then rows and values in the Pivot panel: the chart draws the pivot, and is added once it has figures.",
+			"The chart is added below the grid. Pick its kind (bar, line, pie and more) and settings in the panel; each change shows at once.",
+			"Click a bar, or press Enter on it, to see the rows or the cell behind it.",
 		],
 	},
 	{

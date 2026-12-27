@@ -183,7 +183,7 @@ function showPicked() {
 // A worksheet made for a pivot, or with charts, is already a pivot worksheet
 // (its pivot may not be built yet, or removed); the panel edits it in place
 // instead of inserting another.
-const isPivotSheet = () => Boolean(activeConnectedTable()?.pivotSheet) || (activeWorksheet()?.objects || []).some((object) => object.type === "chart");
+const isPivotSheet = () => Boolean(activeConnectedTable()?.pivotSheet) || (activeWorksheet()?.objects || []).some((object) => object.type === "chart" && !object.config?.cells);
 
 async function insertPivotSheet() {
 	closeOtherPanels("pivot");

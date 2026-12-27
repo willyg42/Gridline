@@ -43,7 +43,11 @@ export const builtPivotOf = (worksheets, id, pivotOf) => (worksheets || []).find
 	return sheet.id !== id && follows === id && built;
 }) || null;
 
-export const needsPivotMessage = "A chart summarises a pivot. Choose rows and values here, then choose Chart.";
+export const needsPivotMessage = "A chart summarises a pivot. Choose rows and values here, and the chart is added once the pivot has figures.";
+
+// The same with several cells of a table selected: a chart of the rows loaded
+// would pass for one of the whole table.
+export const needsPivotForCellsMessage = "The rows here are only part of the table, so a chart draws a pivot of all of it. Choose rows and values here, and the chart is added. To chart just these cells, paste them into a blank sheet.";
 
 // chartValueText formats a value the way the pivot value it charts is formatted.
 // The compact form is for axis and data labels.
@@ -56,6 +60,8 @@ export function chartValueText(value, measure, compact = false, even = false) {
 		const shown = formatWithCode(Number(value), code);
 		if (shown) return shown.text.replace(/\u2008/g, "");
 	}
+	// A number typed on a blank sheet reads as its cell does.
+	if (format === "general" && !compact) return formatNumericValue(Number(value), "number");
 	const chosen = measure?.decimals === null || measure?.decimals === undefined || measure.decimals === "" ? NaN : Number(measure.decimals);
 	// Automatic: counts are whole numbers; other aggregates keep fractions.
 	const automatic = measure?.function === "count" || measure?.function === "distinct" ? 0 : compact ? 1 : 2;
@@ -233,7 +239,7 @@ function legendSeries(data) {
 // are the ones on screen.
 function shownText(data) {
 	const categories = data.latestCategories ? `latest ${data.categories.length} periods` : `first ${data.categories.length} categories`;
-	const rest = " · narrow the pivot to chart the rest";
+	const rest = data.fromCells ? " · choose fewer cells to chart the rest" : " · narrow the pivot to chart the rest";
 	if (!data.truncatedSeries) return `Showing ${categories}${rest}`;
 	// Periods as series stop at a few; along the axis every one is drawn.
 	if (data.latestSeries && !data.truncatedCategories) return `Showing the latest ${data.series.length} periods · Switch rows/columns to draw them all along the axis`;
@@ -255,13 +261,28 @@ export function partialText(data) {
 const coverageSentence = (data) => data.coverage.replace(/^./, (letter) => letter.toUpperCase());
 
 export function truncationText(data) {
+	const left = leftOutText(data.left);
+	return [chartNotes(data), left].filter(Boolean).join(" · ");
+}
+
+// leftOutText says which charted cells have no number to draw, or "".
+export function leftOutText({ errors = 0, words = 0, busy = 0 } = {}) {
+	const part = (count, one, many) => (count ? [`${count.toLocaleString("en-US")} ${count === 1 ? one : many}`] : []);
+	return [
+		...part(busy, "cell is still being worked out", "cells are still being worked out"),
+		...part(errors, "cell with an error is left out", "cells with errors are left out"),
+		...part(words, "cell of text is left out", "cells of text are left out"),
+	].join(" · ");
+}
+
+function chartNotes(data) {
 	if (isPie(data.config.type)) {
 		const skipped = data.totals.filter((value) => value === null || value <= 0).length;
 		const parts = [];
 		const partial = partialText(data);
 		if (partial) parts.push(partial);
 		if (data.coverage) parts.push(coverageSentence(data));
-		if (data.truncatedCategories) parts.push(`Showing ${data.latestCategories ? "latest" : "first"} ${data.categories.length} categories · narrow the pivot to chart the rest`);
+		if (data.truncatedCategories) parts.push(`Showing ${data.latestCategories ? "latest" : "first"} ${data.categories.length} categories · ${data.fromCells ? "choose fewer cells" : "narrow the pivot"} to chart the rest`);
 		if (skipped) parts.push(`${skipped} ${skipped === 1 ? "category" : "categories"} without a positive value left out`);
 		return parts.join(" · ");
 	}
@@ -331,6 +352,10 @@ const shownTarget = (data) => (Number.isFinite(data.config.target) && !targetOut
 
 // chartBodyState decides what a chart card shows: a message, the number tile, or the plot.
 export function chartBodyState(matrix, data) {
+	if (matrix?.fromCells) {
+		if (!data) return { kind: "empty", message: "The columns this chart plots are not on the sheet. Edit it to choose other cells." };
+		if (!matrix.measures.some((measure) => matrix.rows.some((row) => matrix.rowTotals.get(row.key)?.[measure.column] !== null))) return { kind: "empty", message: ["The cells of this chart have no numbers.", leftOutText(data.left)].filter(Boolean).join(" ") };
+	}
 	if (!matrix) return { kind: "empty", message: "The linked pivot is not available. Build or refresh the pivot to update this chart." };
 	if (!data) return { kind: "empty", message: "The selected pivot measure is no longer available. Edit this chart to choose another value." };
 	if (data.config.type === "kpi") return { kind: "kpi" };
@@ -340,8 +365,8 @@ export function chartBodyState(matrix, data) {
 		return { kind: "pie" };
 	}
 	if (data.config.type === "scatter") {
-		if (!data.yMeasure || data.config.yMeasureIndex === data.config.measureIndex) return { kind: "empty", message: "A scatter chart needs two different values. Add a second value to the pivot, then edit this chart." };
-		if (!data.points.length) return { kind: "empty", message: "No pivot cells have both values." };
+		if (!data.yMeasure || data.config.yMeasureIndex === data.config.measureIndex) return { kind: "empty", message: data.fromCells ? "A scatter chart needs two columns of numbers. Edit this chart to choose them." : "A scatter chart needs two different values. Add a second value to the pivot, then edit this chart." };
+		if (!data.points.length) return { kind: "empty", message: data.fromCells ? "No row has a number in both columns." : "No pivot cells have both values." };
 		return { kind: "scatter" };
 	}
 	return { kind: "plot" };
