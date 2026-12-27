@@ -150,7 +150,8 @@ the source table.
   the current search and filters. Numbers and dates get a ten-bar
   distribution; text gets its ten most common values. If you pick another
   column or change the search or filters, press **Compute** to update.
-- A column of numbers also gets its **Sum** and **Average** there. When the
+- A column of numbers also gets its **Sum**, **Average** and **Median** there
+  (the median is an estimate on Snowflake, marked ≈). When the
   table has more rows than are loaded, the button reads **Total all rows**,
   and its answer also replaces the loaded-rows figures in the status bar;
   selecting the column again, sorting, or coming back from another sheet
@@ -181,15 +182,18 @@ the source table.
   used it keeps working. A calculated column built from it keeps working too,
   and the Columns panel says it is built from a restricted column; while you
   type a formula that reads one (`=[Pay]*1`, or through another calculated
-  column), the line under it says so, and Save asks once more (**Save
-  anyway**) before adding a column, or an edit, that reads a restricted
-  column it did not read before. A file's
+  column), the line under it says so, and tells a formula that gives back the
+  column's own values, or lets them be worked back, from one that shows only a
+  rank, a band or a total. Saving a column, or an edit, that reads a restricted
+  column it did not read before then offers **Save and restrict**, which adds
+  it hidden and left out of files as the column itself is, or **Save
+  anyway**. A file's
   Provenance names such a column without its formula (*Formula left out:
   built from a restricted column*), so a pay band's cut-offs do not travel
   with the file. A scheduled export keeps the view or pivot as it was when it
   was scheduled, so the Restrict dialog names the schedules that still send
-  the column, with **Take it out of … too** ticked: it removes the column (and
-  the calculated columns built from it) from the views those schedules send,
+  the column, with **Take it out of … too** ticked, which names the calculated
+  columns built from it that go as well: it removes them all from the views those schedules send,
   from their next run; a schedule's pivot
   that uses it is named, to change in File › Scheduled exports. The restriction is saved with the workbook and covers the table on every sheet:
   each sheet of the same table restricts it too, and a new sheet of that table
@@ -304,7 +308,9 @@ selection.
 - A whole-column reference such as `=SUM(F:F)` covers every row of the table,
   in your filters and search: SUM, AVERAGE, MIN, MAX and COUNT take `F:F` or
   `F:H`, and Snowflake adds them up (the cell shows `#BUSY!` for a moment).
-  Values you typed over in the grid are not included. On a table of more than
+  Values you typed over in the grid are not included. (The status bar's summary
+  of loaded cells does include them, and says how many: *Includes 1 typed
+  value*; so does the tooltip of a formula that totals a range.) On a table of more than
   100 million rows the formula asks before the first whole-table read
   (**Read the whole table?**), naming the warehouse it runs on and its credits
   an hour. With a filter or search on it asks **Read the matching rows?**
@@ -455,7 +461,9 @@ shows `#REF!`.
 Select cells to show them as numbers, currency, percentages, dates or plain
 text, change decimal places and alignment, or clear formatting. Formatting
 changes only how values look. Plain numbers show every decimal the value has;
-currency and percentages round to their usual places.
+currency and percentages round to their usual places. Each press of a decimal
+button adds or takes away one place from what the cell or pivot value shows: 0.63
+becomes 0.6 or 0.627. A cell shows up to 15 decimals and a pivot value up to 6.
 
 Finance formats: **Accounting** shows whole numbers with negatives in brackets and
 a dash for zero; **Thousands**, **Millions** and **Billions** show the number
@@ -688,9 +696,13 @@ or after a delimiter, for example `=TEXTAFTER([Account], "-")`; they respect
 case and give a blank when the delimiter is not there.
 `INDEX(TEXTSPLIT([Campaign], "_"), 2)` is the second part of a name split at
 every underscore, blank past the last part; in a column and in a cell,
-`TEXTSPLIT` works only inside `INDEX`.
+`TEXTSPLIT` works only inside `INDEX`; on its own it says so.
 
-`REGEXMATCH(text, pattern)` says whether a pattern is found in a text,
+A calculated column whose formula gives text (`TEXT`, `LEFT`, `RIGHT`, `MID`, `&`
+and the like) starts with the type Text, so `03` keeps its zero.
+
+`REGEXMATCH(text, pattern)`, also called `REGEXTEST`, says whether a pattern is
+found in a text (`TRUE` or `FALSE`),
 `REGEXEXTRACT(text, pattern)` gives the first piece it matches (or what its
 first group in brackets matched), and `REGEXREPLACE(text, pattern,
 replacement)` replaces every match. They work in cells and in calculated
@@ -761,7 +773,9 @@ where 1 January can be in week 52 or 53 of the year before; `DAYS(end, start)`; 
 which respects case and counts from 1; and `TEXT(value, format)`. `TEXT` accepts
 `0`, `0.00`, `#,##0` and `#,##0.00`, with `$` in front for dollars (`$#,##0`)
 or `%` after to show a percentage; more zeros before the point, as in `00` or
-`000`, write at least that many digits, so `TEXT(5, "00")` is `05`. It also
+`000`, write at least that many digits, so `TEXT(5, "00")` is `05`. Each comma
+after the digits divides by 1,000, and K, M, B or a text in quotes behind it is
+written after the number: `TEXT(705600000000, "$#,##0.0,,,B")` is `$705.6B`. It also
 accepts a date made of `d` (the day, `5`), `dd` (`05`), `ddd` (the weekday,
 `Mon`), `dddd` (`Monday`), `m`, `mm`, `mmm` (`Jan`), `mmmm` (`January`), `yy`
 and `yyyy`, with spaces, commas, dots, `-` or `/` between them: `mmm d`,
@@ -1600,7 +1614,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   scheduled file follows new data). With it off, the partial periods kept are
   marked as the pivot marks them: an Excel file shows "Oct 2025 (partial)"
   (the labels stay dates), "Q4 2025 (partial)" and "Oct 2026 (partial)" in
-  a heading, and its Provenance sheet says which periods are partial. A value
+  a heading, and its Provenance sheet says which periods are partial. A month
+  covered only in part in a pivot of months of the year by years (October of
+  2025) has no heading of its own: its cells are in italics, and Provenance gives
+  the days covered. Its chart draws partial periods dashed or paler, with a note
+  under it. A value
   shown against another (attainment, a variance to target) is followed in an
   Excel file by its F/U column, marked as the pivot marks it: by the value's
   direction and on-plan band, with no mark on target, in a partial period or
@@ -1636,13 +1654,24 @@ desktop app, after **File › Save**, it autosaves to that file.
   Provenance sheet lists the filters, the value columns and the whole periods
   kept.
 - **Number formats and dates in Excel.** An Excel file shows numbers as the
-  grid does: money as dollars and cents (cents too where a pivot on screen
-  leaves them off very large amounts), percentages as percentages (to one
+  grid does: money as dollars and cents (without cents in a pivot whose
+  amounts are all a million or more, as on screen), percentages as percentages (to one
   decimal), and a pivot's values in the format chosen for them (Currency,
   Percentage, Number, Accounting, Thousands, Millions, with their decimals); a
   % of another value, such as attainment, is a percentage. Dates are real dates
   (a date and time where there is one), so they sort, group and filter as dates
   in a spreadsheet. The numbers stay exact: only how they are shown changes.
+  The headings stay in view when you scroll, and a pivot's row labels too.
+- **Conditional formatting in Excel.** An Excel file has the sheet's
+  conditional formatting as rules of its own, so the colors follow edits made
+  there: comparisons, text contains, blank or not, top and bottom N, color
+  scales, data bars and icon sets. In a pivot they color the cells they do on
+  screen, not the totals. Top N, scales, bars and icons rank the cells in the
+  file. Rules that a file cannot carry (a formula, or a rule on a column that is
+  hidden, restricted or written as plain values) are left out and named under
+  *Conditional formatting left out* on the Provenance sheet, without what a
+  hidden or restricted column is compared with. Other file types hold values
+  only; their record says so.
 - **Large exports** (only where the administrator turned them on). When more rows
   match than a direct download holds, **Export all rows** asks what to do:
   download the first rows now, or **Prepare in Snowflake**. Snowflake then writes
@@ -1720,8 +1749,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   R1186*), under *The 2 rows the pivot shows*. A pivot with weeks, months or
   any other field across the top lists its rows too, with the latest columns
   that fit and the total: *The 6 rows the pivot shows, for the latest 2 of 4
-  weeks and the total*, and a line says that the other weeks are in the file. When the file leaves out
-  restricted columns, the message says which: *Left out: Pay, Bonus
+  weeks and the total*, and a line says that the other weeks are in the file. A pivot with an **Other**
+  line lists it last. The table has the sheet's conditional formatting (data
+  bars are in the file only), and a month covered only in part has a star, with
+  the days it covers under the table. When the file leaves out
+  restricted columns, the message says which on a line of its own: *Left out: Pay, Bonus
   (restricted).* Tick **Don't send an email when the export has no rows, unless its dates have no data at all** (or
   set it under **Email…**) and a run with no data rows, only its
   totals, is not sent: the run log says *Not emailed: no rows this time, as
@@ -1763,7 +1795,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   scheduled; runs still send it as it was then.* **Use this pivot** (or
   **Use this view**) sends it as it is now from the next run, keeping the
   name, times and recipients. For a view it names what differs (*now shows
-  Net sales*, *no longer shows Status*, *sort*, *filters*, *search*). A pack's
+  Net sales*, *no longer shows Status*, *sort*, *filters*, *search*, *conditional formatting*). A pack's
   sheets say so each. Renaming the tab is no change, nor is a restricted
   column that was taken out of the schedule when it was restricted, and a pivot is never swapped for the rows (while a pivot is
   not built yet, nothing is said). Schedules made before this version say
@@ -1963,8 +1995,23 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   sheets; **This worksheet** goes back to the sheet's own.
   **Return to this** asks Snowflake for that view again;
   Ctrl+Z puts back the sort, filters and search you had, and on a pivot the
-  pivot too, in one step. Only what was asked is kept, not the rows, and the list
-  clears when the page closes. Scheduled exports of the table are listed too, from their
+  pivot too, in one step. A jump to a row far down is listed too (*Jump to row
+  1,000,000,000 · sorted by Net sales ↓*). **Changes only** shows what was
+  changed instead of asked: a column restricted or its restriction lifted,
+  values typed over cells, and notes, each with the cell or column, when, and
+  the Snowflake user, never what was typed. Typing on a blank sheet is not
+  listed.
+  Run on your own computer, the history is kept after the page closes, for the
+  account and user signed in: the latest 500 queries, 500 typed values and
+  notes, and 500 restrictions, for up to 90 days, in `query-history.json` in
+  Gridline's settings folder. It is each person's own list, not an audit log
+  across people, and it keeps no rows, typed values, note or search text, nor
+  the value of a filter on a hidden or restricted column. Entries from before
+  the page was opened cannot be returned to. A hosted deployment keeps none.
+  **Clear history…** asks first, then deletes your queries on every table, from
+  this session and from the file, for good. Restrictions, typed values and notes
+  stay, as the record of what was changed.
+  Scheduled exports of the table are listed too, from their
   own run log (each schedule keeps its latest 10 runs, also listed under
   **Runs** on its row in **Scheduled exports**, which says who made it:
   *Made by ANA on Dec 1, 2026*, and the columns each run sent:

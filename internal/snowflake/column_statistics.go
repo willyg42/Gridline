@@ -45,20 +45,24 @@ func (provider *Provider) ColumnStatistics(parent context.Context, spec model.Co
 	started := time.Now()
 
 	result := model.ColumnStatistics{Column: spec.Column, Kind: plan.kind, DistinctApproximate: true}
-	var minimum, maximum, sum, average any
+	var minimum, maximum, sum, average, median any
 	var low, high sql.NullFloat64
-	// Totals are taken from the column itself, so decimals stay exact.
-	totals := "NULL, NULL"
+	// Totals are taken from the column itself, so decimals stay exact. The
+	// median is an estimate, so it needs no sort of the whole column and comes
+	// from the same single read.
+	totals := "NULL, NULL, NULL"
 	if plan.kind == "number" {
-		totals = "SUM(V), AVG(V)"
+		totals = "SUM(V), AVG(V), APPROX_PERCENTILE(N, 0.5)"
 	}
 	summary := plan.scopedSQL + "\nSELECT COUNT(*), COUNT_IF(V IS NULL OR TRIM(TO_VARCHAR(V)) = ''), APPROX_COUNT_DISTINCT(V), MIN(V), MAX(V), MIN(N), MAX(N), " + totals + "\nFROM scoped"
-	if err := scoped.db.QueryRowContext(summaryCtx, summary, plan.args...).Scan(&result.Rows, &result.Blank, &result.Distinct, &minimum, &maximum, &low, &high, &sum, &average); err != nil {
+	if err := scoped.db.QueryRowContext(summaryCtx, summary, plan.args...).Scan(&result.Rows, &result.Blank, &result.Distinct, &minimum, &maximum, &low, &high, &sum, &average, &median); err != nil {
 		return model.ColumnStatistics{}, fmt.Errorf("query Snowflake column statistics: %w", err)
 	}
 	result.Minimum = normalizeSnowflakeDimensionValue(minimum, plan.format)
 	result.Maximum = normalizeSnowflakeDimensionValue(maximum, plan.format)
 	result.Sum, result.Average = normalizeSnowflakeValue(sum), normalizeSnowflakeValue(average)
+	result.Median = normalizeSnowflakeValue(median)
+	result.MedianApproximate = median != nil
 	result.QueryID = receivedQueryID(queryIDs)
 
 	switch {

@@ -174,6 +174,9 @@ func TestColumnStatisticsMatchAnIndependentCount(t *testing.T) {
 	if filtered.Minimum != low || filtered.Maximum != high || len(filtered.Histogram) == 0 {
 		t.Fatalf("min/max = %v/%v, expected %v/%v; histogram %d", filtered.Minimum, filtered.Maximum, low, high, len(filtered.Histogram))
 	}
+	if median, ok := filtered.Median.(float64); !ok || median < low || median > high || filtered.MedianApproximate {
+		t.Fatalf("the demo's median is exact and within the range: %v %v", filtered.Median, filtered.MedianApproximate)
+	}
 	var counted int64
 	for _, bucket := range filtered.Histogram {
 		counted += bucket.Count

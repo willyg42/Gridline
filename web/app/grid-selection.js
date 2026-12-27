@@ -3,20 +3,20 @@
 import { elements } from "./elements.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { keepListPickerAt, renderListButton } from "./validation.js";
-import { errorExplanation } from "./error-hints.js";
+import { errorExplanation, formulaProblem } from "./error-hints.js";
 import { refreshFormulaHighlight } from "./formula-highlight.js";
 import { state, virtualRowHeight, virtualHeaderHeight } from "./state.js";
 import { actions } from "./actions.js";
 import { revealingScrollLeft, rowNumberWidth } from "./column-layout.js";
 import { columnIndexToLetters } from "./globals.js";
-import { formatNumericValue, formatSummaryNumber, number } from "./format.js";
+import { booleanText, formatNumericValue, formatSummaryNumber, number } from "./format.js";
 import { formatWithCode } from "./number-format-code.js";
 import { activeCellOf, cellCount, clampIndex, rangeReference, selectionBoundsFor } from "./selection.js";
-import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, hiddenColumnReason } from "./cell-values.js";
+import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, hiddenColumnReason, overlayForCell } from "./cell-values.js";
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
 import { wholeColumnTotals } from "./column-totals.js";
-import { totalsColumns, totalsParts } from "./column-totals-model.js";
+import { totalsColumns, totalsParts, typedCountText } from "./column-totals-model.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
 import { pointAtActiveCell } from "./grid-a11y.js";
 import { nameForSelection } from "./name-manager.js";
@@ -282,7 +282,7 @@ export function renderSelection(scroll = false, options = {}) {
 		// the cell, so a #BUSY! answered from Snowflake does not linger there.
 		if (!(state.pivotResult && !elements.pivotBanner.hidden)) {
 			const value = getCellValue(activeRow, activeColumn);
-			renderFormulaError(value, value === "#REF!" ? hiddenColumnReason(formulaForCell(activeRow, activeColumn)) : "");
+			renderFormulaError(value, value === "#REF!" ? hiddenColumnReason(formulaForCell(activeRow, activeColumn)) : formulaProblem(value, formulaForCell(activeRow, activeColumn)?.expression));
 		}
 		return;
 	}
@@ -295,9 +295,9 @@ export function renderSelection(scroll = false, options = {}) {
 	// A calculated column's cell holds the column's formula, as a spreadsheet's
 	// formula cell does; the grid shows its value.
 	const expression = formula?.expression || calculatedFormulaForCell(activeRow, activeColumn);
-	elements.formula.value = expression || (value === null || value === undefined ? "" : String(value));
+	elements.formula.value = expression || (value === null || value === undefined ? "" : booleanText(value));
 	elements.formula.classList.toggle("has-formula", Boolean(expression));
-	renderFormulaError(value, value === "#REF!" ? hiddenColumnReason(formula) : "");
+	renderFormulaError(value, value === "#REF!" ? hiddenColumnReason(formula) : formulaProblem(value, formula?.expression));
 	state.formulaEditing = false;
 	refreshFormulaHighlight();
 	// The first summary of a sheet that loads or comes back is written
@@ -338,10 +338,10 @@ function renderPickedCells(cells) {
 
 // renderFormulaError explains an error in the active cell at the end of the
 // formula bar, so the reason is on screen without hovering.
-export function renderFormulaError(value, hidden = "") {
+export function renderFormulaError(value, reason = "") {
 	const target = elements.formulaError;
 	if (!target) return;
-	const explanation = errorExplanation(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, hidden);
+	const explanation = errorExplanation(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, reason);
 	target.hidden = !explanation;
 	target.replaceChildren();
 	if (!explanation) return void (target.title = "");
@@ -428,8 +428,12 @@ export function renderSelectionSummary(bounds) {
 	const numericValues = [];
 	let sample = null;
 	let mixed = false;
+	// Typed values in a sum of loaded cells are in it, and it says so.
+	const anyTyped = !isBlankSheetSource(state.source) && [state.values, state.formulas].some((store) => Object.keys(store || {}).length);
+	let typed = 0;
 	for (const { row, column } of selectedCells(bounds)) {
 		const value = getCellValue(row, column);
+		if (anyTyped && overlayForCell(row, column)) typed += 1;
 		if (value !== null && value !== undefined && value !== "") count += 1;
 		const type = state.page.columns[column].type;
 		// A blank sheet's general cells add up when they hold a number.
@@ -447,6 +451,7 @@ export function renderSelectionSummary(bounds) {
 	const formatValue = summaryFormatter(mixed ? null : sample);
 	const parts = [`Count ${number.format(count)}`];
 	if (picked) parts.unshift(picked.length === 1 ? "1 cell" : `${number.format(picked.length)} separate cells`);
+	if (typed && !oneCell()) parts.push(`Includes ${typedCountText(typed)}`);
 	if (numericValues.length) {
 		const sum = numericValues.reduce((total, value) => total + value, 0);
 		parts.push(`Sum ${formatValue(sum)}`);

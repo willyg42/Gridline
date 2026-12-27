@@ -10,6 +10,7 @@ import { number } from "./format.js";
 import { isSortedJump, jumpMessage } from "./jump-message.js";
 import { showToast } from "./toast.js";
 import { announce } from "./announce.js";
+import { recordJump } from "./run-history.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { applyColumnLayoutToPage, normalizeColumnLayout } from "./columns-panel.js";
 import { warehouseCalculatedColumnMetadata } from "./calculated-columns.js";
@@ -59,7 +60,9 @@ let jumpController = null;
 
 // cancelJump stops a jump that is still loading; it does nothing otherwise.
 export function cancelJump() {
-	jumpController?.abort();
+	if (!jumpController) return;
+	jumpController.cancelledByUser = true;
+	jumpController.abort();
 }
 
 // parseOrNamedColumn reads a Go to destination: a row, cell or range, or
@@ -120,10 +123,16 @@ export async function goToReference(rawReference, options = {}) {
 			try {
 				page = await getPageAtRow(destination.startRow, controller.signal, context);
 			} catch (error) {
-				if (error.name === "AbortError" || controller.signal.aborted) return false;
+				if (error.name === "AbortError" || controller.signal.aborted) {
+					// Stopped with Cancel, not by a newer jump or a change of view.
+					if (controller.cancelledByUser) recordJump(destination.startRow, { cancelled: true });
+					return false;
+				}
+				if (context.epoch === state.requestEpoch) recordJump(destination.startRow, { failed: error.message });
 				throw error;
 			}
 			if (controller.signal.aborted || context.epoch !== state.requestEpoch) return false;
+			recordJump(destination.startRow, { elapsedMs: page.elapsedMs, queryId: page.queryId });
 			if (!page.rows.length) throw new Error(`Row ${number.format(destination.startRow)} is not available in this result`);
 			state.page = page;
 			const sourceColumns = (page.availableColumns?.length ? page.availableColumns : page.columns).filter((column) => !column.calculated);

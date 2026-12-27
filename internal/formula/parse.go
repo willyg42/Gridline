@@ -389,7 +389,7 @@ func (parser *parserState) parsePrimary() (*Node, error) {
 		if _, err := parser.consume("punctuation", ")"); err != nil {
 			return nil, err
 		}
-		if alias, found := dottedNames[name]; found {
+		if alias, found := otherNames[name]; found {
 			name = alias
 		}
 		return &Node{Kind: "function", Value: name, Children: arguments}, nil

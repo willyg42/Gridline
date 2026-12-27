@@ -45,13 +45,16 @@ type ColumnStatistics struct {
 	DistinctApproximate bool `json:"distinctApproximate"`
 	Minimum             any  `json:"minimum"`
 	Maximum             any  `json:"maximum"`
-	// Sum and Average are filled for number columns only.
-	Sum       any               `json:"sum,omitempty"`
-	Average   any               `json:"average,omitempty"`
-	Histogram []HistogramBucket `json:"histogram,omitempty"`
-	TopValues []DistinctValue   `json:"topValues,omitempty"`
-	QueryID   string            `json:"queryId"`
-	ElapsedMS int64             `json:"elapsedMs"`
+	// Sum, Average and Median are filled for number columns only.
+	Sum     any `json:"sum,omitempty"`
+	Average any `json:"average,omitempty"`
+	Median  any `json:"median,omitempty"`
+	// MedianApproximate is true when the provider estimated the median.
+	MedianApproximate bool              `json:"medianApproximate,omitempty"`
+	Histogram         []HistogramBucket `json:"histogram,omitempty"`
+	TopValues         []DistinctValue   `json:"topValues,omitempty"`
+	QueryID           string            `json:"queryId"`
+	ElapsedMS         int64             `json:"elapsedMs"`
 }
 
 type TableColumnStatistician interface {

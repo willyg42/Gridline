@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { describeRun, questionFor, runFacts, runHistoryLimit, runKey, withRows, withRun } from "./run-history-model.js";
+import { describeRun, keptRun, keptRuns, onlyChanges, questionFor, runFacts, runHistoryLimit, runKey, withRows, withRun } from "./run-history-model.js";
 
 const view = (over = {}) => ({ sort: "", direction: "asc", thenBy: [], search: "", searchColumns: [], filters: [], ...over });
 const run = (over = {}) => ({ kind: "rows", definition: view(), at: "2026-12-22T10:15:30Z", elapsedMs: 120, queryId: "q1", ...over });
@@ -189,4 +189,43 @@ test("a whole-table total asked for beside a search is named and counted on its 
 	assert.equal(describeRun(searched, () => "Net sales"), 'Column statistics of Net sales · Search "R2029"');
 	assert.equal(describeRun(whole, () => "Net sales"), "Column statistics of Net sales · whole table");
 	assert.equal(withRun([searched], whole).length, 2);
+});
+
+test("a jump is named by its row and sort, and two jumps are two entries", () => {
+	const jump = (row) => run({ kind: "question", question: "Jump to row", row, definition: view({ sort: "net_sales", direction: "desc" }) });
+	assert.match(describeRun(jump(1000000000), label, column), /^Jump to row 1,000,000,000 · sorted by Net sales/);
+	assert.equal(withRun(withRun([], jump(5000)), jump(9000)).length, 2);
+});
+
+test("a change says who made it, and is never folded into another", () => {
+	const change = (id) => run({ id, kind: "change", action: "restrict", text: "Restricted Net sales", who: "ANA", definition: undefined });
+	assert.equal(describeRun(change("a"), label, column), "Restricted Net sales");
+	assert.equal(runFacts(change("a")).at(-1), "by ANA");
+	assert.equal(withRun(withRun([], change("a")), change("b")).length, 2);
+});
+
+test("what is kept after the page closes holds no search text, nor the value of a filter on a restricted column", () => {
+	const filters = [{ column: "net_sales", operator: "equals", value: "777" }, { column: "region", operator: "equals", value: "West" }];
+	const asked = run({ id: "a", definition: view({ search: "private words", filters }), failed: "could not convert 777" });
+	const options = { source: "T", sheet: "Sheet 1", labelFor: label, columnFor: column };
+	const open = keptRun(asked, options);
+	assert.match(open.text, /777.*West.*Search \(text not kept\)/);
+	assert.doesNotMatch(open.plain, /777|West/);
+	assert.deepEqual([open.reads, open.failed], [["net_sales", "region"], true]);
+	const withheld = JSON.stringify(keptRun(asked, { ...options, withheld: new Set(["net_sales"]) }));
+	assert.doesNotMatch(withheld, /777|private words|could not/);
+	assert.match(withheld, /West/, "a filter on an open column is still named");
+	const through = keptRun(run({ id: "b", definition: view({ filters: [filters[1]] }) }), { ...options, withheld: new Set(["net_sales"]), readsOf: (key) => (key === "region" ? ["region", "net_sales"] : [key]) });
+	assert.doesNotMatch(through.text, /West/, "nor through a calculated column built from it");
+});
+
+test("kept entries are listed newest first for their own table, without those this session holds", () => {
+	const entries = [{ id: "1", source: "T" }, { id: "2", source: "U" }, { id: "3", source: "T" }, { id: "4", source: "T" }];
+	assert.deepEqual(keptRuns(entries, ["T", ""], new Map([["t1", [{ id: "4" }]]])).map((entry) => [entry.id, entry.kept]), [["3", true], ["1", true]]);
+	assert.deepEqual(keptRuns(null, ["T"]), []);
+});
+
+test("clearing leaves the changes of every table", () => {
+	const left = onlyChanges(new Map([["t1", [run({ id: "a" }), { id: "b", kind: "change" }]], ["t2", [run({ kind: "export", id: "c" })]]]));
+	assert.deepEqual([...left].map(([id, runs]) => [id, runs.map((each) => each.id)]), [["t1", ["b"]], ["t2", []]]);
 });

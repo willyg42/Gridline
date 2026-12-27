@@ -19,6 +19,8 @@ import { allowSheetScanQuestion } from "./sheet-totals.js";
 import { editRefusal, refuseEdit } from "./protection.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { pageBlocked } from "./panels.js";
+import { cellChange, changeHooks, noteChange } from "./change-log.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
 
 // protectedKind is what a recorded action changes, as sheet protection asks;
@@ -204,7 +206,17 @@ export function commitEditAction(label, changes, domain = "content", formatChang
 	forgetTrace();
 	state.editRedo = [];
 	state.formulaValueCache.clear();
+	logCellChange(state.editUndo.at(-1));
 	return true;
+}
+
+// logCellChange records typing over a table's cells, or a note, in the Query
+// history: which cells, never what was typed. A blank sheet is all typing.
+function logCellChange(action, step = "", place = undefined) {
+	if (!changeHooks.onChange || !["content", "note"].includes(action.domain) || !action.changes.length || isBlankSheetSource(state.source)) return;
+	const where = place === undefined ? changedPlace(action) : place;
+	const labelOf = (key) => state.availableColumns.find((column) => column.key === key)?.label || key;
+	noteChange(cellChange({ domain: action.domain, changes: action.changes, place: where?.name || "a pivot value", labelOf, step }));
 }
 
 function applyEditAction(action, property) {
@@ -282,6 +294,7 @@ function takeStep(action, property, done) {
 	const place = changedPlace(action);
 	actions.showToast(`${action.label} ${done}${place ? ` in ${place.name}` : ""}`, null);
 	applyEditAction(action, property);
+	logCellChange(action, property === "previous" ? "undone" : "redone", place);
 	actions.persistWorkbook();
 	actions.render();
 	showChangedPlace(place);

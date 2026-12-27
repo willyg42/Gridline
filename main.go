@@ -64,6 +64,11 @@ func newRuntime(logger *slog.Logger) (server.Runtime, error) {
 		} else {
 			options = append(options, server.WithSpendLedger(path))
 		}
+		if path, err := server.DefaultHistoryPath(); err != nil {
+			logger.Warn("the query history clears when the page closes: no user config directory", "error", err)
+		} else {
+			options = append(options, server.WithQueryHistory(path))
+		}
 		if path, folder, err := server.DefaultSchedulePaths(); err != nil {
 			logger.Warn("scheduled exports are off: no user config directory", "error", err)
 		} else {

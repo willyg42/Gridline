@@ -63,6 +63,7 @@ import { registerContextMenuEvents } from "./app/context-menu.js";
 import { registerPivotContextMenu } from "./app/pivot-context-menu.js";
 import { registerToolbarEvents, restoreTableName } from "./app/toolbar-events.js";
 import { registerShortcutSheet } from "./app/shortcuts.js";
+import { registerNumberBoxes } from "./app/number-boxes.js";
 
 // Feature modules call these through app/actions.js instead of importing each other.
 registerActions({
@@ -104,6 +105,7 @@ registerActions({
 	renderFormattingToolbar,
 });
 
+registerNumberBoxes();
 registerToolbarEvents();
 registerFocusKeeper();
 registerGridReveal();

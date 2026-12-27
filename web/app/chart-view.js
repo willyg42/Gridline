@@ -398,6 +398,19 @@ export function horizontalBarLayout(size, data) {
 	return { width, height, plot, zero, bars, categoryLabels, ticks, target: targetMark, axisY: height - plot.bottom };
 }
 
+// horizontalBarsHeight is how tall a card of this width has to be for a bar
+// chart across to name every category and, when it shows data labels, to have
+// room for them; 0 for any other chart.
+export function horizontalBarsHeight(width, data) {
+	if (data?.config?.type !== "horizontal_bar" || data.config.showTable || !data.categories.length) return 0;
+	const inner = Math.max(280, width - 24);
+	const roomy = { width, height: maximumChartSize.height };
+	const top = data.config.showLegend ? legendRoom(data, inner, roomy, plotHeightFor(roomy), 14) : 14;
+	// A label needs a bar of 8px, and bars side by side share at most 40px.
+	const band = Math.max(13, data.config.showLabels && data.series.length <= 5 ? 11 * data.series.length : 0);
+	return Math.ceil(62 + top + 24 + noteRoom(data, inner, roomy.height) + band * data.categories.length);
+}
+
 // legendLayout fits the legend across the top of a card (labels up to 120px
 // of 8px text) in at most two lines, so it never takes the plot's room. What
 // does not fit is counted in a last "+N more" entry that names the rest.
@@ -1063,6 +1076,9 @@ export const everyBarLabelWidth = 30;
 // A 9px axis label is about 5px a character.
 const axisCharacterWidth = 5;
 
+// The names of the months and weekdays in full, before a partial one's asterisk.
+const calendarName = /^(?:January|February|March|April|May|June|July|August|September|October|November|December|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)(?=\*?$)/;
+
 export function categoryLabels(data, scale) {
 	const leading = sharedLeadingWords(data.categories.map((category) => String(category.label)));
 	const everyBar = alongAxis.has(data.config.type) && scale.categoryWidth >= everyBarLabelWidth;
@@ -1070,9 +1086,13 @@ export function categoryLabels(data, scale) {
 	// Spaced 75px or more apart, a name takes up to 16 letters on one line.
 	const perLine = step === 1 && scale.categoryWidth < 75 ? Math.max(3, Math.floor((scale.categoryWidth - 4) / axisCharacterWidth)) : 16;
 	const labels = [];
+	const names = data.categories.map((category) => String(category.label).slice(leading.length));
+	// Months and weekdays too long for their bars are all cut to three letters
+	// (Sep, Oct*), as a calendar writes them, not to "Septem…".
+	const short = names.some((name) => name.length > perLine) && names.every((name) => calendarName.test(name) || name.length <= perLine);
 	data.categories.forEach((category, index) => {
 		if (index % step) return;
-		const label = String(category.label).slice(leading.length);
+		const label = short ? names[index].replace(calendarName, (name) => name.slice(0, 3)) : names[index];
 		const lines = perLine < 16 ? wrappedLabel(label, perLine) : [label.length > 16 ? `${label.slice(0, 15)}…` : label];
 		labels.push({
 			x: scale.plot.left + scale.categoryWidth * (index + .5),
@@ -1142,6 +1162,15 @@ export const minimumDockHeight = 200;
 export function resizedDockHeight(startHeight, deltaUp, available) {
 	const { min, max } = dockHeightBounds(available);
 	return Math.round(Math.max(min, Math.min(max, startHeight + deltaUp)));
+}
+
+// grownDockHeight is the dock's height for its cards to be `wanted` tall when
+// nobody has sized it, given its height now and its cards': taller when they
+// need it, up to three fifths of the space it shares with the grid. 0 leaves
+// it as it is.
+export function grownDockHeight(current, cards, wanted, available) {
+	const height = Math.min(Math.floor(available * 0.6), Math.ceil(current + wanted - cards));
+	return height > current ? height : 0;
 }
 
 // dockHeightBounds is the range the dock can be resized in: from a usable

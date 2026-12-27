@@ -7,7 +7,7 @@ import { scopedFetch } from "./connection-scope.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
-import { currentEdits, currentExportDefinition, exportLabel, fileChartTypes, restrictedColumnKeys, sheetNoteCount, withLeftOut } from "./export.js";
+import { currentEdits, currentExportDefinition, exportLabel, fileChartTypes, restrictedColumnKeys, sheetNoteCount, withLeftOut, withShownRules } from "./export.js";
 import { notesNote } from "./edits-export.js";
 import { derivedFromRestricted, restrictedKeys, schedulesNote, schedulesSending, withoutColumns, withRestrictedNamed } from "./restricted-columns.js";
 import { exportedChart } from "./charts.js";
@@ -16,7 +16,8 @@ import { pivotActive, pivotMeasureLabel, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText } from "./scheduled-exports-model.js";
+import { fileRulesNote } from "./conditional-format-model.js";
+import { automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
@@ -556,8 +557,25 @@ function pivotNote() {
 	const source = comparedSource(state.pivot);
 	// A Top N or value filter on a value the file writes as its values cannot keep its rows there.
 	const everyRow = rankedInBrowser(state.pivot) && !keptInFile(state.pivot, positions, values) ? "The file has every row: its Top N or value filter ranks a value the file writes as values." : "";
-	const restrictedNote = pivotRestrictedNote(state.pivot, [...(state.availableColumns || []), ...(state.page?.columns || [])], { restricted: restrictedKeys(state.columnLayout), derived: derivedFromRestricted(state.calculatedColumns, state.columnLayout) });
-	return `${pivotFileNote({ wholePeriods: state.pivot.wholePeriods === true, latestPeriods: state.pivot.latestPeriods, plain, leftOut: why && source ? `Values from ${otherTableName(source)} are not in the file: ${why}.` : "" })} ${everyRow} ${restrictedNote}`.trim();
+	return `${pivotFileNote({ wholePeriods: state.pivot.wholePeriods === true, latestPeriods: state.pivot.latestPeriods, plain, leftOut: why && source ? `Values from ${otherTableName(source)} are not in the file: ${why}.` : "" })} ${everyRow}`.trim();
+}
+
+// showRestricted puts what a file does with restricted columns on lines of
+// their own, not amid the paragraph on what it exports.
+function showRestricted(pivotShowing, blank) {
+	const line = elements.scheduleRestricted;
+	if (!line) return;
+	const known = { restricted: restrictedKeys(state.columnLayout), derived: derivedFromRestricted(state.calculatedColumns, state.columnLayout) };
+	const facts = blank || editing ? [] : pivotShowing
+		? [pivotRestrictedNote(state.pivot, [...(state.availableColumns || []), ...(state.page?.columns || [])], known)].filter(Boolean)
+		: restrictedLines(state.page.columns, state.availableColumns, 8, known);
+	line.replaceChildren(...facts.map((text) => {
+		const fact = document.createElement("span");
+		fact.className = "schedule-fact";
+		fact.textContent = text;
+		return fact;
+	}));
+	line.hidden = !facts.length;
 }
 
 // chartNote says whether the file has the pivot's chart, as the email will.
@@ -628,6 +646,7 @@ function syncForm() {
 	if (editing) {
 		elements.scheduleHeading.textContent = `Edit ${editing.name}`;
 		elements.scheduleWhat.textContent = "Change its name and when it runs. What it exports, its file type and whom it emails stay as they are.";
+		showRestricted(false, true);
 		elements.scheduleAdd.disabled = false;
 		return;
 	}
@@ -638,7 +657,10 @@ function syncForm() {
 		? "Open a Snowflake table to schedule its export."
 		: pivotShowing
 			? `${elements.scheduleFormat.value === "xlsx" ? "This pivot laid out as it is shown, with its filters, totals and order." : "Every cell of this pivot, with its filters, one line per row and column."} Each run reads the table as it is then. ${chartNote()} ${pivotNote()}`.replace(/\s+/g, " ").trim()
-			: `Every row of this view, with its filters, search, sort and columns. Each run reads the table as it is then. ${columnsNote(state.page.columns, state.availableColumns, 8, { restricted: restrictedKeys(state.columnLayout), derived: derivedFromRestricted(state.calculatedColumns, state.columnLayout) })}`.trim();
+			: `Every row of this view, with its filters, search, sort and columns. Each run reads the table as it is then. ${columnsNote(state.page.columns, state.availableColumns, 8, { restricted: restrictedKeys(state.columnLayout) })}`.trim();
+	showRestricted(pivotShowing, blank);
+	const colours = blank ? "" : fileRulesNote(withShownRules(pivotShowing ? { pivot: pivotRequest(), format: elements.scheduleFormat.value } : { columns: [] }).conditionalFormats, elements.scheduleFormat.value);
+	if (colours) elements.scheduleWhat.textContent += ` ${colours}`;
 	// A view of millions of rows makes a file no one can open: said before it is scheduled.
 	if (!blank && !pivotShowing) {
 		const filtered = matchingFiltered();

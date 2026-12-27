@@ -148,7 +148,7 @@ func (sink *xlsxSink) measureAhead(rows [][]any) {
 	}
 }
 
-// writeHeld writes the column widths and the rows held back, once; later rows
+// writeHeld writes the sheet's view, the column widths and the rows held back, once; later rows
 // go straight to the file.
 func (sink *xlsxSink) writeHeld() error {
 	if sink.held == nil {
@@ -160,7 +160,7 @@ func (sink *xlsxSink) writeHeld() error {
 	held := sink.held
 	sink.held = nil
 	sink.out.Reset(sink.sheet)
-	sink.out.WriteString(sink.widths.xml())
+	sink.out.WriteString(sink.viewXML() + sink.widths.xml())
 	_, err := held.WriteTo(sink.out)
 	return err
 }

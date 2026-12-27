@@ -49,3 +49,12 @@ test("a declined whole-table read says, beside the formula, how to agree to it",
 	assert.ok(blocked.full.endsWith(blocked.action), "the cell's tooltip says it too");
 	assert.equal(errorExplanation("#DIV/0!").action, undefined, "an error with nothing to do has no action");
 });
+
+test("a #VALUE! points at the format of TEXT, or at a TEXTSPLIT on its own", async () => {
+	const { formulaProblem } = await import("./error-hints.js");
+	assert.match(formulaProblem("#VALUE!", '=TEXT(A1,"$#,##0.0x")'), /does not support the format/);
+	assert.match(formulaProblem("#VALUE!", '=TEXTSPLIT(A1,"_")'), /pick a part with INDEX/);
+	assert.equal(formulaProblem("#VALUE!", '=TEXT(A1,"$#,##0.0,,,")'), "");
+	assert.equal(formulaProblem("#DIV/0!", '=TEXTSPLIT(A1,"_")'), "");
+	assert.match(errorHint("#VALUE!", null, "TEXT does not support that."), /TEXT does not support that/);
+});

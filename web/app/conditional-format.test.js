@@ -228,3 +228,14 @@ test("adding, deleting and clearing rules are each one undo step", (t) => {
 	assert.deepEqual(state.editUndo.map((action) => action.label), ["Column layout", "Add rule", "Delete rule", "Clear rules"]);
 	assert.equal(state.conditionalFormats.length, 0);
 });
+
+test("on a pivot a new rule starts on the value of the active cell", (t) => {
+	setUp();
+	const body = elements.body;
+	t.after(() => { elements.body = body; state.pivotResult = null; pivotGrid.setPivotRuleColumns([]); });
+	state.pivotResult = {};
+	pivotGrid.setPivotRuleColumns([{ key: "pivot:sum_net_sales", label: "Sum of Net sales", type: "currency" }, { key: "pivot:count", label: "Count of rows", type: "number" }]);
+	elements.body = { querySelector: (selector) => (selector === "td.active-cell[data-measure]" ? { dataset: { measure: "1" } } : null), querySelectorAll: () => [] };
+	panel.openConditionalFormatPanel();
+	assert.equal(elements.conditionalColumn.value, "pivot:count");
+});

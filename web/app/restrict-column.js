@@ -9,7 +9,8 @@ import { activeConnectedTable } from "./workbook-access.js";
 import { automaticSearchColumnLimit, textTypes } from "./search-scope.js";
 import { renderColumnPanel } from "./columns-panel.js";
 import { derivedFromRestricted } from "./restricted-columns.js";
-import { schedulesNote } from "./restricted-columns.js";
+import { schedulesNote, takeOutLabel } from "./restricted-columns.js";
+import { noteChange } from "./change-log.js";
 import { openScheduledExports, restrictInSchedules, schedulesSendingColumns, takeOutOfSchedules } from "./scheduled-exports.js";
 
 const labelOf = (key) => state.availableColumns.find((column) => column.key === key)?.label || key;
@@ -44,6 +45,9 @@ function keysRestricting(key) {
 	return [key, ...derivedFromRestricted(state.calculatedColumns, layout).map((column) => column.key)];
 }
 
+// builtFrom are the calculated columns worked out from one column.
+const builtFrom = (key) => derivedFromRestricted(state.calculatedColumns, { restricted: [key] });
+
 // findSchedules says in the dialog which scheduled exports still send the
 // column, as a restriction does not change what a saved schedule sends,
 // and offers to take it out of them (on by default).
@@ -60,7 +64,7 @@ async function findSchedules(key, label) {
 	elements.restrictSchedulesTakeOut.hidden = !views.length;
 	elements.restrictSchedulesCheck.checked = true;
 	const names = [...new Set(views.map((part) => part.schedule.name))];
-	elements.restrictSchedulesLabel.textContent = `Take it out of ${names.length === 1 ? names[0] : `${names.length} scheduled exports`} too, from the next run`;
+	elements.restrictSchedulesLabel.textContent = takeOutLabel(names, builtFrom(key).map((column) => column.label || column.name || column.key));
 	elements.restrictSchedules.hidden = false;
 }
 
@@ -77,6 +81,7 @@ function confirmRestriction() {
 		if (!state.columnLayout.restricted.length) delete state.columnLayout.restricted;
 		restrictAcross(state.worksheets, state.source, key, false, activeConnectedTable());
 		actions.persistWorkbook();
+		noteChange({ action: "lift", text: `Lifted the restriction on ${label}` });
 		renderColumnPanel();
 		actions.render();
 		actions.showToast(`${label} is no longer restricted; it stays hidden until you show it`);
@@ -93,6 +98,7 @@ function confirmRestriction() {
 	const scope = searchScopeWithout(state.searchColumns, state.availableColumns, key, { textTypes, limit: automaticSearchColumnLimit, restricted: new Set(state.columnLayout.restricted || []) });
 	const searchChanged = scope.join("\u001f") !== state.searchColumns.join("\u001f");
 	state.searchColumns = scope;
+	noteChange({ action: "restrict", text: `Restricted ${label}`, columns: [key] });
 	actions.persistWorkbook();
 	renderColumnPanel();
 	if (!schedules?.length) actions.showToast(`Restricted ${label}`);

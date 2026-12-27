@@ -192,6 +192,33 @@ export function describeRule(rule, columnLabel = rule.column) {
 	}
 }
 
+// fileRules are the rules as an export is sent them, for the file to carry
+// what it can and name the rest. A rule's formula is never sent, nor what a
+// rule on a column the file leaves out compares with. `columns` are the keys
+// of a view's columns in the file; `measureOf(key)`, for a pivot, is a value's
+// place among those the file writes, -1 for one not written as it is shown,
+// and `labelOf(key)` its name.
+export function fileRules(rules, { columns = [], measureOf = null, labelOf = (key) => key } = {}) {
+	return rules.map((rule) => {
+		const measure = measureOf ? measureOf(rule.column) : -1;
+		const where = !measureOf ? { column: rule.column } : measure >= 0 ? { measure, column: labelOf(rule.column).slice(0, 200) } : { column: labelOf(rule.column).slice(0, 200) };
+		if (rule.condition === "formula" || (measureOf ? measure < 0 : !columns.includes(rule.column))) return { ...where, condition: rule.condition };
+		const { id, column, formula, wholeRow, ...rest } = rule;
+		void [id, column, formula, wholeRow];
+		return { ...where, ...rest };
+	});
+}
+
+// fileRulesNote is what the schedule form says of a sheet's rules (as
+// fileRules gives them) in a file of `format`; "" with no rules.
+export function fileRulesNote(rules, format) {
+	if (!rules?.length) return "";
+	if (format !== "xlsx") return "Its conditional formatting is only in an Excel file.";
+	const formulas = rules.filter((rule) => rule.condition === "formula").length;
+	if (formulas === rules.length) return "Its conditional formatting uses formulas, which the file does not carry; its Provenance sheet says so.";
+	return `Its conditional formatting is in the file as rules of the sheet.${formulas ? ` ${formulas === 1 ? "The formula rule is" : "The formula rules are"} left out; its Provenance sheet says so.` : ""}`;
+}
+
 // ruleSwatch is the colors that show what a rule does, for the list.
 export function ruleSwatch(rule) {
 	if (rule.condition === "color_scale") return { scale: scaleByValue.get(rule.scale).stops };

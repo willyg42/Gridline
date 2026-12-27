@@ -388,8 +388,14 @@ func (sink *xlsxSink) chartXML() string {
 	leftTrends := slices.ContainsFunc(trends, func(trend literalTrend) bool { return !trend.right })
 	var out strings.Builder
 	out.WriteString(xlsxHeader + `<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart>`)
-	if chart.Title != "" {
-		out.WriteString(`<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>` + xmlText(chart.Title) + `</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>`)
+	// The note on partial periods is under the axis they run along, or, for a
+	// chart with none at its foot, under the title.
+	titleNote, axisNote := "", chart.PartialNote
+	if chart.Type == "pie" || chart.Type == "donut" || chart.Type == "horizontal_bar" {
+		titleNote, axisNote = axisNote, ""
+	}
+	if title := axisTitleXML(chart.Title, titleNote); title != "" {
+		out.WriteString(title + `<c:autoTitleDeleted val="0"/>`)
 	} else {
 		out.WriteString(`<c:autoTitleDeleted val="1"/>`)
 	}
@@ -517,7 +523,7 @@ func (sink *xlsxSink) chartXML() string {
 			// round; the values then cross at the last one, to stay at the foot.
 			order, valueCrosses = "maxMin", "max"
 		}
-		out.WriteString(`<c:catAx><c:axId val="1"/><c:scaling><c:orientation val="` + order + `"/></c:scaling><c:delete val="0"/><c:axPos val="` + categoryAt + `"/>` + axisTitleXML(chart.XTitle) + `<c:numFmt formatCode="General" sourceLinked="1"/><c:tickLblPos val="nextTo"/><c:crossAx val="2"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`)
+		out.WriteString(`<c:catAx><c:axId val="1"/><c:scaling><c:orientation val="` + order + `"/></c:scaling><c:delete val="0"/><c:axPos val="` + categoryAt + `"/>` + axisTitleXML(chart.XTitle, axisNote) + `<c:numFmt formatCode="General" sourceLinked="1"/><c:tickLblPos val="nextTo"/><c:crossAx val="2"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`)
 		out.WriteString(`<c:valAx><c:axId val="2"/>` + scalingXML(chart.AxisMin, chart.AxisMax) + `<c:delete val="0"/><c:axPos val="` + valueAt + `"/><c:majorGridlines/>` + axisTitleXML(chart.YTitle) + sink.valueAxisFormat() + `<c:tickLblPos val="nextTo"/><c:crossAx val="1"/><c:crosses val="` + valueCrosses + `"/><c:crossBetween val="between"/></c:valAx>`)
 		if chart.Secondary {
 			// A hidden category axis for the lines, and their value axis at the right.
@@ -844,11 +850,42 @@ func (sink *xlsxSink) writeSeriesLook(out *strings.Builder, index, place int, li
 			fmt.Fprintf(out, `<c:dPt><c:idx val="%d"/><c:bubble3D val="0"/><c:spPr>%s</c:spPr></c:dPt>`, at, fill(at))
 		}
 	}
+	if !pie && !area {
+		sink.writePartialPoints(out, index, line, hexColour(sink.colourAt(place)), len(values))
+	}
 	if chart.Labels {
 		out.WriteString(sink.dataLabelsXML(line, pie, area, column, values))
 	}
 	if chart.Trendline && !pie && !area && (chart.Type == "bar" || chart.Type == "line") && !sink.trendCopied(index) {
 		out.WriteString(`<c:trendline><c:name>` + xmlText(sink.trendName(index)) + `</c:name><c:spPr><a:ln w="19050">` + fill(place) + `<a:prstDash val="sysDot"/></a:ln></c:spPr><c:trendlineType val="linear"/><c:dispRSqr val="0"/><c:dispEq val="0"/></c:trendline>`)
+	}
+}
+
+// writePartialPoints writes how a series' points of partial periods look: a
+// line's steps to and from one are dashed and its point is hollow, and a bar
+// is paler in a dashed outline, as on screen.
+func (sink *xlsxSink) writePartialPoints(out *strings.Builder, index int, line bool, colour string, points int) {
+	if sink.plan == nil || index >= len(sink.plan.series) {
+		return
+	}
+	series := sink.plan.series[index]
+	for at := range max(points, len(series.partial)) {
+		partial, after := series.partialAt(at), at > 0 && series.partialAt(at-1)
+		if !partial && !(line && after) {
+			continue
+		}
+		fmt.Fprintf(out, `<c:dPt><c:idx val="%d"/>`, at)
+		solid := `<a:solidFill><a:srgbClr val="` + colour + `"/></a:solidFill>`
+		if !line {
+			out.WriteString(`<c:invertIfNegative val="0"/><c:bubble3D val="0"/><c:spPr><a:solidFill><a:srgbClr val="` + colour + `"><a:alpha val="40000"/></a:srgbClr></a:solidFill><a:ln w="9525">` + solid + `<a:prstDash val="dash"/></a:ln></c:spPr></c:dPt>`)
+			continue
+		}
+		marker := `<c:marker><c:symbol val="none"/></c:marker>`
+		if partial {
+			marker = `<c:marker><c:symbol val="circle"/><c:size val="6"/><c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln w="15875">` + solid + `</a:ln></c:spPr></c:marker>`
+		}
+		// A point's line is the step to it from the point before.
+		out.WriteString(marker + `<c:bubble3D val="0"/><c:spPr><a:ln w="28575" cap="flat">` + solid + `<a:prstDash val="dash"/></a:ln></c:spPr></c:dPt>`)
 	}
 }
 
@@ -1064,11 +1101,22 @@ func exportChartOf(stream model.ExportStream) *model.ExportChart {
 	return nil
 }
 
-// axisTitleXML is an axis's title, or nothing when it has none. It sits after
-// the axis's position and gridlines, where the format puts it.
-func axisTitleXML(title string) string {
-	if title == "" {
+// axisTitleXML is an axis's (or the chart's) title with any notes under it, or
+// nothing when it has none. An axis's sits after its position and gridlines,
+// where the format puts it.
+func axisTitleXML(title string, notes ...string) string {
+	lines := ""
+	if title != "" {
+		lines = `<a:p><a:r><a:t>` + xmlText(title) + `</a:t></a:r></a:p>`
+	}
+	for _, note := range notes {
+		if note != "" {
+			// Under the title: which points are of partial periods.
+			lines += `<a:p><a:r><a:rPr lang="en-US" sz="900" b="0"/><a:t>` + xmlText(note) + `</a:t></a:r></a:p>`
+		}
+	}
+	if lines == "" {
 		return ""
 	}
-	return `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>` + xmlText(title) + `</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`
+	return `<c:title><c:tx><c:rich><a:bodyPr/>` + lines + `</c:rich></c:tx><c:overlay val="0"/></c:title>`
 }

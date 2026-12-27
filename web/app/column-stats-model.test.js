@@ -67,3 +67,11 @@ test("a column profile stands for the selection summary's whole-column total", (
 		{ rows: 10, count: 9, numbers: 0, sum: null, average: null, minimum: null, maximum: null }, "text has a count only");
 	assert.equal(statisticsTotals({ kind: "number" }), null);
 });
+
+test("the median says when it is an estimate, and is left out when there is none", () => {
+	const of = (result) => statisticsSummary({ kind: "number", rows: 4, blank: 0, distinct: 4, sum: 10, average: 2.5, minimum: 1, maximum: 4, ...result }, page.columns[1]).find(({ label }) => label === "Median");
+	assert.equal(of({ median: 2.5 }).value, "$2.50");
+	assert.equal(of({ median: 2.5, medianApproximate: true }).value, "≈ $2.50");
+	assert.match(of({ median: 2.5, medianApproximate: true }).title, /Estimated/);
+	assert.equal(of({}), undefined);
+});

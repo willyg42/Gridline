@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote } from "./scheduled-exports-model.js";
+import { addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, restrictedLines, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -194,8 +194,12 @@ test("an exceptions report can email only when it has rows", () => {
 test("a restricted column is named as restricted, and one built from it is pointed out", () => {
 	const all = [{ key: "region", label: "Region" }, { key: "pay", label: "Net sales" }, { key: "band", label: "Pay band" }, { key: "notes", label: "Notes" }];
 	const shown = [all[0], all[2]];
-	assert.equal(columnsNote(shown, all, 8, { restricted: new Set(["pay"]), derived: [all[2]] }), "2 columns: Region, Pay band. Left out, as it is restricted: Net sales. Left out, as they are hidden: Notes. Pay band is built from a restricted column and is in the file.");
-	assert.equal(columnsNote([all[0]], all.slice(0, 2), 8, { restricted: new Set(["pay"]), derived: [all[2]] }), "Column: Region. Left out, as it is restricted: Net sales.", "a derived column left out is not named");
+	const known = { restricted: new Set(["pay"]), derived: [all[2]] };
+	// Each fact about restricted columns on a line of its own (hr, round 30).
+	assert.equal(columnsNote(shown, all, 8, known), "2 columns: Region, Pay band. Left out, as they are hidden: Notes.");
+	assert.deepEqual(restrictedLines(shown, all, 8, known), ["Left out, as it is restricted: Net sales.", "Pay band is built from a restricted column and is in the file."]);
+	assert.deepEqual(restrictedLines([all[0]], all.slice(0, 2), 8, known), ["Left out, as it is restricted: Net sales."], "a derived column left out is not named");
+	assert.deepEqual(restrictedLines(shown, all), []);
 });
 
 test("a second schedule cannot take an existing one's name", () => {
@@ -213,10 +217,10 @@ test("a file's chart switches rows and columns as on screen, except a combo char
 });
 
 test("a schedule names the columns built from a restricted one as the sheet does", async () => {
-	const { columnsNote, pivotRestrictedNote } = await import("./scheduled-exports-model.js");
+	const { restrictedLines, pivotRestrictedNote } = await import("./scheduled-exports-model.js");
 	const shown = [{ key: "region", label: "Region" }, { key: "__calculated__be12", label: "Pay band" }, { key: "__calculated__c491", label: "Share of dept" }];
 	const derived = [{ key: "__calculated__be12", name: "Pay band" }, { key: "__calculated__c491", name: "Share of dept" }];
-	assert.match(columnsNote(shown, shown, 8, { restricted: new Set(["net_sales"]), derived }), /Pay band, Share of dept are built from a restricted column/);
+	assert.match(restrictedLines(shown, shown, 8, { restricted: new Set(["net_sales"]), derived })[0], /^Pay band, Share of dept are built from a restricted column/);
 	const pivot = { rows: ["region"], columns: ["__calculated__be12"], measures: [{ function: "sum", column: "__calculated__c491" }] };
 	assert.equal(pivotRestrictedNote(pivot, shown, { restricted: new Set(["net_sales"]), derived }), "Pay band and Share of dept are restricted or built from a restricted column, and the file has what they show in this pivot.");
 	assert.equal(pivotRestrictedNote({ rows: ["region"], measures: [{ function: "count" }] }, shown, { derived }), "", "a pivot that uses none says nothing");
@@ -355,4 +359,23 @@ test("a schedule is named by its values, and Run now says whom it went to", () =
 	assert.equal(ranText({ ...run, lastEmailed: "Emailed to me@example.com" }), "Sales: Sent to me@example.com. Written — sales.xlsx");
 	assert.equal(ranText({ ...run, lastEmailed: "Not emailed: no server" }), "Sales: Written — sales.xlsx");
 	assert.equal(ranText(run), "Sales: Written — sales.xlsx");
+});
+
+// steward (round 30): a pack's run did not say which columns were on which
+// sheet, nor what a pivot was filtered by.
+test("a run says what each sheet held and was filtered by", () => {
+	const at = new Date(2026, 11, 7, 7, 0).toISOString();
+	const [pack] = runLines({ runs: [{ at, outcome: "Written, 2 sheets", rows: 9, columns: ["Region", "Net sales", "Month"], sheets: [{ name: "Pivot", columns: ["Region", "Net sales"], filteredBy: ["Status"] }, { name: "Targets", columns: ["Region", "Month"] }] }] }, String, "en-US");
+	assert.match(pack, / · Pivot: Region, Net sales; filtered by Status · Targets: Region, Month$/);
+	const [one] = runLines({ runs: [{ at, outcome: "Written", rows: 9, columns: ["Region"], filteredBy: ["Status", "Region"] }] }, String, "en-US");
+	assert.match(one, / · Columns: Region · Filtered by: Status, Region$/);
+});
+
+test("conditional formatting changes only an Excel schedule", async () => {
+	const { stableText: text } = await import("./scheduled-exports-model.js");
+	const rules = [{ column: "region", condition: "not_blank", style: "yellow" }];
+	assert.equal(text({ format: "csv", conditionalFormats: rules }), text({ format: "csv" }));
+	assert.notEqual(text({ format: "xlsx", conditionalFormats: rules }), text({ format: "xlsx" }));
+	assert.deepEqual(viewDifferences({ format: "xlsx" }, { format: "xlsx", conditionalFormats: rules }), ["conditional formatting"]);
+	assert.deepEqual(viewDifferences({ format: "csv" }, { format: "csv", conditionalFormats: rules }), []);
 });
