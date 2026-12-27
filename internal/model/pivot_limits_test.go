@@ -7,11 +7,29 @@ import (
 )
 
 func TestPivotLeafCapCanBeRaisedButIsBounded(t *testing.T) {
-	for limit, wantOK := range map[int]bool{0: true, 500: true, 1000: true, maximumPivotLeafCells: true, maximumPivotLeafCells + 1: false, -1: false} {
+	for limit, wantOK := range map[int]bool{0: true, 500: true, 1000: true, 10_000: true, 25_000: true, maximumPivotLeafCells: true, maximumPivotLeafCells + 1: false, -1: false} {
 		spec := PivotSpec{Rows: []string{"region"}, Measures: []AggregateMeasure{{Function: "count"}}, Limit: limit}
 		err := ValidatePivotSpec(&spec)
 		if (err == nil) != wantOK {
 			t.Fatalf("limit %d: err = %v, want ok = %v", limit, err, wantOK)
+		}
+	}
+}
+
+func TestPivotLeafCapCountsTheValuesInEachCell(t *testing.T) {
+	for values, want := range map[int]int{0: 100_000, 1: 100_000, 2: 100_000, 3: 66_666, 4: 50_000, 8: 25_000} {
+		if got := PivotLeafLimit(values); got != want {
+			t.Fatalf("%d values: limit %d, want %d", values, got, want)
+		}
+	}
+	measures := make([]AggregateMeasure, 8)
+	for index := range measures {
+		measures[index] = AggregateMeasure{Function: "sum", Column: fmt.Sprintf("value%d", index)}
+	}
+	for limit, wantOK := range map[int]bool{25_000: true, 25_001: false, 100_000: false} {
+		spec := PivotSpec{Rows: []string{"region"}, Measures: measures, Limit: limit}
+		if err := ValidatePivotSpec(&spec); (err == nil) != wantOK {
+			t.Fatalf("eight values, limit %d: err = %v, want ok = %v", limit, err, wantOK)
 		}
 	}
 }

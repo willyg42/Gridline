@@ -7,8 +7,8 @@ import { elements } from "./elements.js";
 import { bracketsNegatives } from "./number-format-code.js";
 import { headingBand, setHeading } from "./pivot-band.js";
 import { fitPivotEdges, settlePivotScroll } from "./pivot-scroll.js";
-import { LightCell, newElement } from "./light-cell.js";
-import { pivotMatrix } from "./pivot-matrix.js";
+import { LightCell, newElement, setExact } from "./light-cell.js";
+import { pivotMatrix, settingsWithoutOrder } from "./pivot-matrix.js";
 import { decoratePivotRows, drawPivotWindow, drawsWindow, fitPivotWindow, pivotCellsWith, pivotRowsKept, showPivotWindow } from "./pivot-window.js";
 import { emptyPivotText, readNoData } from "./no-rows-model.js";
 import { state } from "./state.js";
@@ -21,9 +21,9 @@ import { pivotRowPlan } from "./pivot-rows.js";
 import { addsUp, otherLabel as otherRowLabel, otherShown, otherValues } from "./pivot-other.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
-import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotBannerParts, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
+import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice, rowOrderOf, widerLimit, pivotBannerParts } from "./pivot-draft.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
-import { noteActiveCellInView, numberPivotRows, renderPivotSelection, selectFirstCellIfFocused, showActivePivotCell } from "./pivot-selection.js";
+import { noteActiveCellInView, numberPivotRows, renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
 import { isPivotNoteKey, noteMeta, noteOverdue, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
 import { fillSparkline, fillSparklineNote } from "./sparkline.js";
 import { cellPartials, partialMonths } from "./cell-partials.js";
@@ -296,7 +296,7 @@ function fillValue(cell, measure, key, value, totals, type, context = {}) {
 	const automatic = (format?.decimals === undefined || wholeMoney.has(measure)) && Number.isFinite(Number(value)) && !Number.isInteger(Number(value));
 	const shown = automatic ? Math.round(Number(value) * 1e6) / 1e6 : value;
 	show(cell, shown, type, "", format);
-	if (wholeMoney.has(measure)) cell.dataset.exact = exactText(shown, type);
+	if (wholeMoney.has(measure)) setExact(cell, () => exactText(shown, type));
 }
 
 // wholeMoney are the values of the pivot being drawn that show no cents.
@@ -347,7 +347,7 @@ function fillTime(cell, measure, key, type, context) {
 	const fractional = !Number.isInteger(Number(result.value));
 	const shown = format || !fractional || type !== "number" ? format : { decimals: 2 };
 	show(cell, result.value, type, "", shown);
-	if (wholeMoney.has(measure)) cell.dataset.exact = exactText(result.value, type);
+	if (wholeMoney.has(measure)) setExact(cell, () => exactText(result.value, type));
 }
 
 // fillVariance shows how a value differs from another value in the same cell, or from the
@@ -413,7 +413,7 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	const marked = varianceText(cell.textContent, result, marking);
 	const { favourable, roundsToZero, onTarget } = marked;
 	cell.textContent = marked.text;
-	if (wholeMoney.has(measure) && !measure.showAs.startsWith("percent")) cell.dataset.exact = varianceText(exactText(result.amount, type), result, marking).text;
+	if (wholeMoney.has(measure) && !measure.showAs.startsWith("percent")) setExact(cell, () => varianceText(exactText(result.amount, type), result, marking).text);
 	if (favourable !== null) cell.classList.add(favourable ? "variance-favourable" : "variance-unfavourable");
 	if (favourable !== null && !choice.letters) cell.classList.add("variance-letterless");
 	if (result.flagged && !roundsToZero) cell.classList.add("variance-flag");
@@ -547,7 +547,7 @@ export function renderPivotPending(status = state.pivotStatus) {
 	showBanner([bannerPart(status === "unbuilt" ? "Pivot: no fields yet" : building ? "Pivot: building…" : "Pivot: not built"), bannerPart(pendingChangesNote())].flat());
 	elements.visibleRows.textContent = building ? "Building pivot…" : "";
 	// Offers made about a pivot drawn before are not this one's.
-	for (const offer of [elements.pivotStaleButton, elements.pivotLargest, elements.pivotWholeOffer, elements.pivotPeriodOffers]) if (offer) offer.hidden = true;
+	for (const offer of [elements.pivotStaleButton, elements.pivotLargest, elements.pivotWider, elements.pivotWholeOffer, elements.pivotPeriodOffers]) if (offer) offer.hidden = true;
 	elements.pivotButton.classList.add("active");
 }
 
@@ -757,13 +757,14 @@ export function keptAcross(left, { before, now, room }) {
 }
 let pendingScroll = null;
 let drawnSheet = "";
-// The row and column fields of the pivot last drawn.
+// The row and column fields of the pivot last drawn, and the order of its rows.
 let drawnShape = "";
+let drawnOrder = "";
 // pivotOnScreen says the grid shows this worksheet's pivot now, so its scroll is the pivot's.
 const pivotOnScreen = () => drawnSheet === state.activeWorksheetId && Boolean(elements.grid) && Boolean(elements.body?.querySelector?.("td.pivot-value, td.pivot-row-label, td.pivot-pending"));
 
 export function renderPivotGrid() {
-	const settings = JSON.stringify(state.pivot);
+	const settings = settingsWithoutOrder(state.pivot);
 	if (!pivotRowsKept(settings)) forgetShownShareDecimals();
 	noteActiveCellInView();
 	const sameSheet = pivotOnScreen();
@@ -1217,6 +1218,14 @@ function comparisonNote(matrix, comparison, offered) {
 }
 
 function finishPivotGrid(fragment, header, bodyRows, matrix, comparison, inWindow = null) {
+	// Rows in a new order are seen from the first one, and other fields from the
+	// top left; otherwise the view stays where it was (see renderPivotSelection).
+	const shape = JSON.stringify([matrix.rowFields, matrix.columnFields]);
+	const order = rowOrderOf(state.pivot);
+	const moved = !keptScroll || !drawnShape ? "" : shape !== drawnShape ? "reshaped" : order !== drawnOrder ? "reordered" : "";
+	if (moved) keptScroll = { left: moved === "reshaped" ? 0 : keptScroll.left, top: 0 };
+	drawnShape = shape;
+	drawnOrder = order;
 	if (inWindow) {
 		showPivotWindow({ ...inWindow, tail: [...fragment.children] });
 		decoratePivotRows(markPivotNotes);
@@ -1236,12 +1245,7 @@ function finishPivotGrid(fragment, header, bodyRows, matrix, comparison, inWindo
 	else markPivotNotes(elements.body.querySelectorAll("td.pivot-value"));
 	labelGridRoles();
 	describeGrid({ rows: bodyRows, columns: header.children.length, readOnly: true });
-	renderPivotSelection();
-	// A field moved between Rows and Columns: the columns are others now, so
-	// the view follows the active cell instead of staying part-way across them.
-	const shape = JSON.stringify([matrix.rowFields, matrix.columnFields]);
-	if (keptScroll && drawnShape && shape !== drawnShape) showActivePivotCell();
-	drawnShape = shape;
+	renderPivotSelection({ moved });
 	drawnColumnCount = header.children.length;
 	selectFirstCellIfFocused();
 	elements.pivotBanner.hidden = false;
@@ -1249,6 +1253,11 @@ function finishPivotGrid(fragment, header, bodyRows, matrix, comparison, inWindo
 	if (elements.pivotLargest) {
 		elements.pivotLargest.hidden = !offer;
 		if (offer) Object.assign(elements.pivotLargest, { textContent: offer.text, title: offer.title });
+	}
+	const wider = widerLimit(state.pivot, state.pivotResult);
+	if (elements.pivotWider) {
+		elements.pivotWider.hidden = !wider;
+		if (wider) Object.assign(elements.pivotWider, { textContent: `Read up to ${number.format(wider)} cells`, title: `Build the pivot again with a cell limit of ${number.format(wider)}` });
 	}
 	const parts = pivotBannerParts({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length, missing: matrix.missingGroups, filtered: state.pivotResult.filtered ?? Boolean(state.search || state.filters?.length || state.pivot.filters?.length), today: localDay(), dataSpans: tableSpans(state.pivotResult, tableReadKey(state.pivotResult)) }, state.availableColumns, (value) => number.format(value));
 	const followed = followedWorksheetName();

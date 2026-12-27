@@ -11,18 +11,30 @@ import (
 
 const MaximumAggregateRows = 500
 
-// MaximumPivotLeafCells is the most cells a pivot grid may ask for.
-const MaximumPivotLeafCells = maximumPivotLeafCells
+// PivotLeafLimit is the most cells a pivot grid of this many values may ask
+// for. Each cell carries every value, so past 25,000 cells the values count
+// too: 100,000 cells of one or two values, 25,000 of any. This bounds what the
+// server keeps and what the browser reads and draws.
+func PivotLeafLimit(values int) int {
+	return max(pivotLeafCellsAnyValues, min(maximumPivotLeafCells, maximumPivotLeafValues/max(1, values)))
+}
+
+// MaximumLaidOutCells bounds the cells of a pivot laid out in an Excel file or
+// a scheduled email, which is held in memory while it is written, whatever
+// the grid on screen may show.
+const MaximumLaidOutCells = 25_000
 
 // MaximumRankedGroups bounds the groups read to rank a pivot's rows when the
-// provider cannot rank them itself (see AggregateSpec.ForRanking).
+// provider cannot rank them itself, unless the pivot's cell limit is higher.
 const MaximumRankedGroups = 20_000
 
 // A pivot may raise its leaf cap above the grouping default, up to this many
 // cells, and may have this many values. Row and column totals are bounded the
 // same way, so a row that is shown always has its total.
 const (
-	maximumPivotLeafCells    = 5000
+	maximumPivotLeafCells    = 100_000
+	pivotLeafCellsAnyValues  = 25_000
+	maximumPivotLeafValues   = 200_000
 	maximumAggregateMeasures = 8
 )
 
@@ -141,9 +153,6 @@ type AggregateSpec struct {
 	// Spans are date columns whose first and last dates among the rows to
 	// report, so a pivot by week or month can tell a partial period.
 	Spans []string `json:"spans,omitempty"`
-	// ForRanking is set by the server, never by a request, on the grouped
-	// queries a row rule ranks: their limit may be up to MaximumRankedGroups.
-	ForRanking bool `json:"-"`
 }
 
 // MaximumAggregateSpans bounds the date columns one aggregate reports spans for.
@@ -312,11 +321,7 @@ func ValidateAggregateSpec(spec *AggregateSpec) error {
 	if spec.Limit == 0 {
 		spec.Limit = MaximumAggregateRows
 	}
-	// A ranking's groups are read in full, to be ranked server-side.
-	maximumLimit := maximumPivotLeafCells
-	if spec.ForRanking {
-		maximumLimit = MaximumRankedGroups
-	}
+	maximumLimit := PivotLeafLimit(len(spec.Measures))
 	if spec.Limit < 1 || spec.Limit > maximumLimit {
 		return fmt.Errorf("aggregate limit must be between 1 and %d", maximumLimit)
 	}

@@ -145,7 +145,7 @@ test("a pivot with missing totals and a truncated leaf is summarised honestly", 
 	state.pivotResult = { ...pivot({ truncated: true, elapsedMs: 9 }), rowTotals: null, columnTotals: undefined, grandTotal: {} };
 	render();
 	assert.equal(elements.queryTime.textContent, "9 ms");
-	assert.equal(elements.visibleRows.textContent, "2 pivot cells · cell limit reached: only the first 500 read");
+	assert.equal(elements.visibleRows.textContent, "First 500 pivot cells read · cell limit reached", "one count, of what was read");
 });
 
 test("pivot views turn the formatting toolbar off", () => {

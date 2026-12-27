@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -114,9 +115,16 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 		spans[index].Column = key
 	}
 	byOrderID := t.dependsOnOrderID(spec.Search, spec.SearchColumns, conditions, involved...)
-	err = t.visitCycle(byOrderID, func(_ int64, row map[string]any, weight int64) error {
+	// Grouped by the order ID itself, each matching row of the whole table is a
+	// group of its own, though only one cycle of them is read.
+	var orderGroups int64
+	perOrder := t.fixed == nil && slices.Contains(spec.Dimensions, "order_id") && !t.dependsOnOrderID(spec.Search, spec.SearchColumns, conditions)
+	err = t.visitCycle(byOrderID, func(position int64, row map[string]any, weight int64) error {
 		if (spec.Search != "" && !rowMatches(row, spec.Search, spec.SearchColumns)) || !RowMatchesFilters(row, spec.Filters) {
 			return nil
+		}
+		if perOrder {
+			orderGroups += cycleWeight(position)
 		}
 		for index := range spans {
 			date := fmt.Sprint(row[spans[index].Column])
@@ -235,7 +243,7 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 	truncated := len(keys) > spec.Limit
 	var total *int64
 	if truncated {
-		count := int64(len(keys))
+		count := max(int64(len(keys)), orderGroups)
 		total = &count
 		keys = keys[:spec.Limit]
 	}

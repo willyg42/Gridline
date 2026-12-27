@@ -21,6 +21,7 @@ import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { scanApprovalKey } from "./scan-rules.js";
 import { refuseEdit } from "./protection.js";
 import { pivotRuleColumns } from "./pivot-grid.js";
+import { fitPivotEdges } from "./pivot-scroll.js";
 import { decoratePivotRows, fitPivotWindow, windowedPivot } from "./pivot-window.js";
 import {
 	barColors, buildRuleContext, measurableTypes, rankRequests, withWholeTableRanks, cellStyle, conditionInputs, conditions, describeRule, formulaTruth, iconSets, maximumRules, normalizeRule, normalizeRules, ruleSwatch, scales, styles,
@@ -189,6 +190,8 @@ export function paintPivotCells(root = elements.body) {
 		decoratePivotRows((cells) => cells.filter((cell) => cell.dataset.ruleColumn).forEach(paint));
 		// An icon takes room beside the value.
 		fitPivotWindow(true);
+		// Measuring lifted the rule of the column the right edge cuts.
+		fitPivotEdges();
 		return;
 	}
 	for (const cells of cellsByKey.values()) cells.forEach(paint);

@@ -20,6 +20,9 @@ export const cellsDrawnWhole = 2500;
 const rowsDrawnWhole = 60;
 // Past this many cells rows are worked out as they are asked for, not all at once.
 const cellsReadAhead = 200_000;
+// Up to this many, the rest are worked out while the page is idle, so that
+// selecting everything has little left to do; past it, only on asking.
+const cellsReadIdle = 400_000;
 
 export const drawsWindow = (rows, columns) => rows > rowsDrawnWhole && rows * columns > cellsDrawnWhole;
 
@@ -82,6 +85,15 @@ function spacer(columns) {
 
 const withoutNumber = (row) => [...row.children].filter((cell) => !cell.classList.contains("row-number"));
 
+// cellsOfDrawn is the same for a row in the grid, whose cells do not change
+// while it is there: marking a wide selection asks for each of them.
+const drawnCells = new WeakMap();
+function cellsOfDrawn(row) {
+	let cells = drawnCells.get(row);
+	if (!cells || cells.at(-1) !== row.children[row.children.length - 1]) drawnCells.set(row, cells = withoutNumber(row));
+	return cells;
+}
+
 // showPivotWindow puts a large pivot in the grid. `plan` is its rows, drawn by
 // drawRow; `tail` are the rows after them (Other, the grand total), already
 // drawn; `settings` is what the values depend on besides the result.
@@ -91,7 +103,9 @@ export function showPivotWindow({ plan, drawRow, tail, columns, settings }) {
 	const tailLines = tail.map(withoutNumber);
 	const rowAt = (index) => {
 		const entry = plan[index];
-		const id = `${entry.kind}${entry.values ? "+" : "-"}${entry.node.key}`;
+		// With the labels it carries: in a tabular pivot the first row of a group
+		// has the group's, whichever row a sort puts first.
+		const id = `${entry.kind}${entry.values ? "+" : "-"}${entry.labels.length > 1 ? entry.labels.map((label) => `${label.text}${label.toggle ? "\u001e" : "\u001f"}`).join("") : ""}${entry.node.key}`;
 		let row = remembered.get(id);
 		if (!row) {
 			row = lightly(() => drawRow(entry));
@@ -101,11 +115,13 @@ export function showPivotWindow({ plan, drawRow, tail, columns, settings }) {
 		return row;
 	};
 	const count = plan.length + tail.length;
+	// A row read once and not kept, for a pass over a very large pivot.
+	const passing = (index) => (index < plan.length ? (lines.known?.(index) || lightly(() => withoutNumber(drawRow(plan[index])))) : tailLines[index - plan.length]);
 	const lineAt = (index) => (index < plan.length ? rowAt(index).cells : tailLines[index - plan.length]);
 	const all = count * columns <= cellsReadAhead;
 	const lines = all ? Array.from({ length: count }, (_, index) => lineAt(index)) : lazyLines(count, lineAt);
 	shown = {
-		plan, drawRow, tail, columns, count, lines,
+		plan, drawRow, tail, columns, count, lines, passing,
 		headings: headingRows().length || 1,
 		// The line of column labels above the values' names, when there is one.
 		bandHeight: elements.head.querySelector(`.${bandClass}`)?.offsetHeight || 0,
@@ -119,7 +135,20 @@ export function showPivotWindow({ plan, drawRow, tail, columns, settings }) {
 		below: spacer(columns),
 	};
 	elements.body.replaceChildren(shown.above, shown.below);
+	if (!all && count * columns <= cellsReadIdle) readWhenIdle(shown);
 	return shown;
+}
+
+function readWhenIdle(pivot, from = 0) {
+	globalThis.requestIdleCallback?.((time) => {
+		// Another pivot is shown, or none: its rows are not needed.
+		if (shown !== pivot) return;
+		let index = from;
+		while (index < pivot.count && time.timeRemaining() > 2) {
+			for (const end = Math.min(pivot.count, index + 10); index < end; index += 1) void pivot.lines[index];
+		}
+		if (index < pivot.count) readWhenIdle(pivot, index);
+	});
 }
 
 // lazyLines reads as an array of rows, each worked out when first asked for.
@@ -129,6 +158,7 @@ function lazyLines(count, lineAt) {
 		has: (target, key) => (typeof key === "string" && /^\d+$/.test(key) ? Number(key) < count : key in target),
 		get(target, key) {
 			if (typeof key === "string" && /^\d+$/.test(key) && Number(key) < count) return (target[key] ??= lineAt(Number(key)));
+			if (key === "known") return (index) => target[index];
 			return target[key];
 		},
 	});
@@ -215,6 +245,17 @@ export function drawPivotWindow({ scrollTop } = {}) {
 	onDrawn();
 }
 
+// pivotRowAt finds a row of a large pivot by the field items it is for, without
+// working out the rows that show values; `other` looks at the few that show
+// none and the rows after them (Other, the grand total). -1 when there is none.
+export function pivotRowAt(byPath, other) {
+	const { plan, count } = windowedPivot();
+	const found = plan.findIndex((entry, index) => (entry.values ? byPath(entry.node.path) : other(index)));
+	if (found >= 0) return found;
+	for (let index = plan.length; index < count; index += 1) if (other(index)) return index;
+	return -1;
+}
+
 // revealPivotRow scrolls until a row is in view, and draws it there.
 export function revealPivotRow(index) {
 	const pivot = windowedPivot();
@@ -228,7 +269,7 @@ export function revealPivotRow(index) {
 // it is not drawn.
 export const drawnPivotCell = (row, column) => {
 	const drawn = windowedPivot()?.drawn.get(row);
-	return drawn ? withoutNumber(drawn)[column] || null : null;
+	return drawn ? cellsOfDrawn(drawn)[column] || null : null;
 };
 
 // groupsInPlan are the groups of rows a large pivot can close or open, drawn or

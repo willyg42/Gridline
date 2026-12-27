@@ -1,5 +1,6 @@
 // Whole-page render: the connected table header, the grid in its detail
 // or pivot form, the row count, query stats and side panels.
+import { renderColumnStatsButton } from "./column-stats.js";
 import { renderViewsMenu } from "./saved-views.js";
 import { applyOutlineDepth } from "./row-density.js";
 import { renderBlankSheetControls } from "./blank-sheet.js";
@@ -56,14 +57,17 @@ function renderPivotSummary() {
 	elements.activeColumnCount.textContent = `${number.format(cells)} pivot cells`;
 	setUnavailable(elements.previous, "A pivot table is one page");
 	setUnavailable(elements.next, "A pivot table is one page");
-	// Cut off, the pivot has more cells than were read: the footer says where
-	// it stopped, and of how many when that is known, in the banner's words.
+	// Cut off, the pivot has more cells than were read: the footer says how many
+	// were, and of how many when that is known, and not the cells drawn too,
+	// which count empty ones and each value and so match neither.
 	const cap = leafCap(state.pivot);
 	const of = state.pivotResult.leaf.truncated ? cellsInAll(state.pivot, state.pivotResult) : null;
-	const ofText = of ? ` of ${of.upTo ? "up to " : ""}${number.format(of.count)}` : "";
-	elements.visibleRows.textContent = `${number.format(cells)} ${cells === 1 ? "pivot cell" : "pivot cells"}${state.pivotResult.leaf.truncated ? ` · cell limit reached: only the first ${number.format(cap)}${ofText} read` : ""}`;
+	const read = of ? `${number.format(Math.min(cap, of.count))} of ${of.upTo ? "up to " : ""}${number.format(of.count)} pivot cells read` : `First ${number.format(cap)} pivot cells read`;
+	elements.visibleRows.textContent = state.pivotResult.leaf.truncated ? `${read} · cell limit reached` : `${number.format(cells)} ${cells === 1 ? "pivot cell" : "pivot cells"}`;
+	elements.visibleRows.title = state.pivotResult.leaf.truncated ? "Cells counted here are the combinations of the row and column fields that have rows, whatever the values shown for each" : "";
 	renderPivotSelection();
 	renderPivotFormatting();
+	renderColumnStatsButton();
 	renderFilterControls();
 }
 
@@ -130,6 +134,7 @@ export function render() {
 	if (pivotPending || pivotUnbuilt) {
 		applyOutlineDepth(0);
 		renderPivotPending(pivotUnbuilt ? "unbuilt" : state.pivotStatus);
+		renderColumnStatsButton();
 		disableFormattingForSummary();
 		// The chips show this worksheet's filters, not the last one's.
 		renderFilterControls();
@@ -141,6 +146,7 @@ export function render() {
 		renderPivotSummary();
 		return;
 	}
+	elements.visibleRows.title = "";
 	describeGrid({ rows: currentResultSize()?.exact ? currentResultSize().rows : null, columns: state.page.columns.length + 1 });
 	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
 	state.virtualColumnWindow = { pinnedIndices: [], visibleIndices: [], renderedIndices: [], leftSpacer: 0, rightSpacer: 0, signature: "" };
@@ -163,9 +169,10 @@ export function render() {
 export function drawnPivotCells(body) {
 	const whole = body === elements.body ? windowedPivot() : null;
 	if (whole) {
-		const rows = whole.lines.filter((line, index) => !whole.lookOf(index).includes("pivot-total-row") && line.some((cell) => cell.classList.contains("pivot-value")));
-		const valued = (rows[0] || []).filter((cell) => cell.classList.contains("pivot-value"));
-		return rows.length * (valued.filter((cell) => !cell.classList.contains("pivot-total-cell")).length || valued.length);
+		// Every row has the same value cells, so one tells for all of them.
+		const rows = whole.plan.length + whole.tail.filter((row) => !row.classList.contains("pivot-total-row") && row.querySelector("td.pivot-value")).length;
+		const valued = (whole.lines[0] || []).filter((cell) => cell.classList.contains("pivot-value"));
+		return rows * (valued.filter((cell) => !cell.classList.contains("pivot-total-cell")).length || valued.length);
 	}
 	const rows = [...(body?.querySelectorAll?.("tr:not(.pivot-total-row)") || [])].filter((row) => row.querySelector("td.pivot-value"));
 	if (!rows.length) return 0;

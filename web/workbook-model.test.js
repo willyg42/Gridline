@@ -553,6 +553,11 @@ test("a worksheet's restricted columns are kept, and so are those of a sheet mad
 	assert.equal(connectedTableForWorksheet(createDetailWorksheet({ index: 3, columnLayout: { ...layout, restricted: [] } })).columnLayout.restricted, undefined, "none is no list");
 });
 
+test("a workbook keeps a pivot's raised cell limit, and only those offered", () => {
+	const kept = (leafLimit) => normalizeWorkbook({ version: WORKBOOK_VERSION, worksheets: [{ id: "w", name: "Sheet", objects: [{ id: "t", type: "connectedTable", view: { pivot: { rows: ["region"], columns: [], measures: [{ function: "count", column: "" }], leafLimit } } }] }] }).worksheets[0].objects[0].view.pivot.leafLimit;
+	assert.deepEqual([500, 5000, 10_000, 25_000, 100_000, 100_001, "25000"].map(kept), [undefined, 5000, 10_000, 25_000, 100_000, undefined, undefined]);
+});
+
 // firstrun (round 29): a pivot sorted by Sep 2026 came back sorted by its total.
 test("a pivot sorted by one column, and its other choices, are kept", () => {
 	const load = (more) => connectedTableForWorksheet(normalizeWorkbook({ version: 3, worksheets: [{ objects: [{ id: "t", type: "connectedTable", view: { pivot: { rows: ["region"], columns: ["day@month"], measures: [{ function: "sum", column: "x" }], ...more } } }] }] }, sequentialIDs()).worksheets[0]).view.pivot;

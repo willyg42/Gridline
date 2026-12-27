@@ -49,3 +49,11 @@ test("a zoomed pivot is measured in the grid's own pixels, as its scrolling is",
 	assert.deepEqual([zoomed.gutter, ...zoomed.columns.map((column) => column.width)].map(Math.round), [52, 240, 176]);
 	assert.deepEqual(frozen.tailWidths(frozen.withFrozenLabels(zoomed, 470), 470), [], "it fits, though it is wider than that on screen");
 });
+
+test("how much of a column shows is counted past the fixed labels and up to the right edge", () => {
+	const drawn = { gutter: 50, columns: [{ width: 150, pinned: true }, { width: 100 }, { width: 100 }, { width: 100 }] };
+	const shown = (index, scrollLeft) => scroll.columnShown(drawn, index, { scrollLeft, viewportWidth: 350 });
+	assert.deepEqual([0, 1, 2, 3].map((index) => shown(index, 0)), [1, 1, 0.5, 0]);
+	assert.deepEqual([0, 1, 2, 3].map((index) => shown(index, 75)), [1, 0.25, 1, 0.25]);
+	assert.equal(shown(9, 0), 0, "no such column");
+});

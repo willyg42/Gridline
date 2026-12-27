@@ -208,3 +208,27 @@ test("returning to an earlier pivot is one undo step that keeps the pivot and th
 	panel.restorePivotView(state.editUndo[0].previous, "Undoing");
 	assert.deepEqual([state.pivot, state.search], [now, "R2029"]);
 });
+
+// scale (round 29): with changes waiting, the banner's Update built the old pivot again.
+test("the banner's Update applies what waits in the panel, open or closed", (t) => {
+	const keys = ["pivot", "pivotResult", "pivotDraft", "pivotPendingDraft", "pivotStale", "activeWorksheetId"];
+	const before = Object.fromEntries(keys.map((key) => [key, state[key]]));
+	t.after(() => Object.assign(state, before));
+	const count = { function: "count", column: "" };
+	const applied = { rows: ["Region"], columns: [], measures: [count] };
+	const update = (draft, panelHidden) => {
+		setUp({ ...structuredClone(applied), ...draft });
+		registerActions({ setLoading() {} });
+		globalThis.fetch = () => new Promise(() => {});
+		Object.assign(state, { pivot: structuredClone(applied), activeWorksheetId: "w", pivotStale: true, pivotPendingDraft: null });
+		elements.pivotFilterOperator.value = "equals";
+		elements.pivotPanel.hidden = panelHidden;
+		if (panelHidden) Object.assign(state, { pivotPendingDraft: { sheetId: "w", draft: state.pivotDraft, pivot: JSON.stringify(state.pivot) }, pivotDraft: null });
+		elements.pivotStaleButton.fire("click");
+		return state.pivot.rows;
+	};
+	assert.deepEqual(update({ rows: ["Region", "Status"] }, false), ["Region", "Status"]);
+	assert.deepEqual(update({ rows: ["Status"] }, true), ["Status"], "kept when the panel was closed");
+	assert.equal(state.pivotPendingDraft, null, "and no longer waiting");
+	assert.deepEqual(update({}, false), ["Region"], "nothing waits: the same pivot is read again");
+});

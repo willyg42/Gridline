@@ -18,8 +18,24 @@ export const maximumPivotMeasures = 8;
 export const maximumLeafCells = 500;
 // The cell limit a person may choose: how many leaf cells Snowflake returns
 // (totals are always exact). Only a non-default choice is stored.
-export const leafLimitChoices = [500, 1000, 2000, 5000];
-export const leafCap = (pivot) => (leafLimitChoices.includes(pivot?.leafLimit) ? pivot.leafLimit : maximumLeafCells);
+export const leafLimitChoices = [500, 1000, 2000, 5000, 10_000, 25_000, 100_000];
+// Past 25,000 cells the values in each count too, so what is read and drawn
+// stays bounded: 100,000 cells of one or two values, as the server allows
+// (PivotLeafLimit in internal/model/aggregates.go).
+const cellsAnyValues = 25_000;
+const valuesRead = 200_000;
+export const largestLeafLimit = (pivot) => leafLimitChoices.findLast((limit) => limit <= cellsAnyValues || limit * Math.max(1, pivot?.measures?.length || 0) <= valuesRead);
+export const leafCap = (pivot) => (leafLimitChoices.includes(pivot?.leafLimit) ? Math.min(pivot.leafLimit, largestLeafLimit(pivot)) : maximumLeafCells);
+
+// widerLimit is the cell limit to offer for a pivot that was cut short: the
+// next one that holds all of it, when its size is known, or else the next one.
+// Null at the highest.
+export function widerLimit(pivot, result) {
+	if (!result?.leaf?.truncated) return null;
+	const higher = leafLimitChoices.filter((limit) => limit > leafCap(pivot) && limit <= largestLeafLimit(pivot));
+	const all = cellsInAll(pivot, result)?.count;
+	return (all && higher.find((limit) => limit >= all)) || higher[0] || null;
+}
 export const maximumDecimals = 6;
 export const maximumPivotFilters = 10;
 export const pivotMeasureFormats = [["automatic", "Auto format"], ["number", "Number"], ["currency", "Currency"], ["percent", "Percentage"], ["accounting", "Accounting (1,234)"], ["thousands", "Thousands"], ["millions", "Millions"], ["billions", "Billions"]];
@@ -375,7 +391,7 @@ export function addedKey(draft, axis, key) {
 export function pivotHint(draft) {
 	if (!draft.rows.length && !draft.columns.length) return "Add a row or column field.";
 	if (!draft.measures.length) return "Add at least one value.";
-	return `Snowflake returns at most ${leafCap(draft)} pivot cells plus accurate totals.`;
+	return `Snowflake returns at most ${leafCap(draft).toLocaleString("en-US")} pivot cells plus accurate totals.`;
 }
 
 // draftProblem is why a draft cannot be applied, or "" if it can.
@@ -769,6 +785,16 @@ export function activeColumnSort(pivot) {
 	return sort.measureIndex === rule.measureIndex && sort.direction === rule.direction ? sort : null;
 }
 
+// rowOrderOf is what decides the order of a pivot's rows, as text: the same
+// for two pivots whose rows come in the same order, so a refresh, another
+// value or another cell limit is told from a new ranking or sort.
+export function rowOrderOf(pivot) {
+	const rule = pivot?.rowRule;
+	const measure = rule ? pivot.measures?.[rule.measureIndex] : null;
+	const ranked = measure ? [measureKeyOf(measure), measure.showAs || "normal", measure.compareTo || "", rule.direction, shownOrder(rule), rule.limit || 0, rule.operator || "", rule.operator ? Number(rule.value) || 0 : 0, rule.field || ""] : null;
+	return JSON.stringify([pivot?.labelSort || "", activeColumnSort(pivot)?.key || "", ranked, Boolean(ranked && flatRows(pivot))]);
+}
+
 const operatorWords = { greater_than: "greater than", greater_than_or_equal: "at least", less_than: "less than", less_than_or_equal: "at most" };
 
 // ruleDescription is the ranking in words, such as "Top 5 · largest Sum of Net sales".
@@ -852,7 +878,7 @@ export function missingText(labels, formatNumber = String) {
 function cutText(pivot, result, formatNumber, missing = []) {
 	if (!result.leaf?.truncated) return "";
 	const cap = leafCap(pivot);
-	const widen = cap < leafLimitChoices.at(-1) ? "raise the cell limit in the Pivot panel" : "add a filter to narrow it";
+	const widen = cap < largestLeafLimit(pivot) ? "raise the cell limit in the Pivot panel" : "add a filter to narrow it";
 	const column = activeColumnSort(pivot);
 	const rule = pivot?.rowRule;
 	const sorted = column ? `; the sort by ${column.label || "that column"} orders only the cells read`

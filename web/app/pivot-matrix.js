@@ -5,8 +5,18 @@ import { buildPivotMatrix } from "./globals.js";
 
 let last = null;
 
+// settingsWithoutOrder is a pivot's settings as text, without the order its
+// rows are shown in: a sort alone changes no value, so the matrix and the rows
+// already worked out serve it. A Top N or value rule also chooses the rows, and
+// a value compared with the row before changes with the order: those keep it.
+export function settingsWithoutOrder(pivot) {
+	const { labelSort, columnSort, rowRule, ...rest } = pivot || {};
+	const ordered = rowRule?.limit > 0 || rowRule?.operator || (rest.measures || []).some((measure) => String(measure.showAs || "").endsWith("FromPreviousRow"));
+	return JSON.stringify(ordered ? pivot : rest);
+}
+
 export function pivotMatrix(result, pivot) {
-	const key = JSON.stringify(pivot);
+	const key = settingsWithoutOrder(pivot);
 	// The pivot's own values are found again by identity, so a copy starts afresh.
 	if (last && last.result === result && last.measures === pivot?.measures && last.key === key) return last.matrix;
 	last = { result, measures: pivot?.measures, key, matrix: buildPivotMatrix(result, pivot) };

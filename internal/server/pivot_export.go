@@ -88,7 +88,7 @@ func (app application) openPivotExport(ctx context.Context, provider any, spec m
 	if _, ok := provider.(model.TableAggregator); !ok {
 		return nil, errPivotExportUnsupported
 	}
-	spec.Limit = int(min(limit, int64(model.MaximumPivotLeafCells)))
+	spec.Limit = int(min(limit, int64(model.PivotLeafLimit(len(spec.Measures)))))
 	result, err := app.pivotFromAggregates(ctx, spec)
 	if err != nil {
 		return nil, err
@@ -528,7 +528,7 @@ type comparedCells struct {
 }
 
 func (app application) readComparedCells(ctx context.Context, provider any, spec model.PivotSpec) (*comparedCells, error) {
-	stream, err := app.openPivotExport(ctx, provider, spec, int64(model.MaximumPivotLeafCells))
+	stream, err := app.openPivotExport(ctx, provider, spec, int64(model.PivotLeafLimit(len(spec.Measures))))
 	if err != nil {
 		return nil, err
 	}
@@ -575,7 +575,7 @@ func fieldsKey(values []any) string {
 func comparedNote(spec model.PivotSpec, cells *comparedCells, labels map[string]string) [2]string {
 	text := fmt.Sprintf("values from %s, matched by %s", spec.Source, listOrNone(fieldNames(labels, append(append([]string(nil), spec.Rows...), spec.Columns...))))
 	if cells.truncated {
-		text += fmt.Sprintf("; only its first %d cells, as on screen", model.MaximumPivotLeafCells)
+		text += fmt.Sprintf("; only its first %d cells, as on screen", model.PivotLeafLimit(len(spec.Measures)))
 	}
 	if cells.spread != nil {
 		text += "; each month shared out over its days"

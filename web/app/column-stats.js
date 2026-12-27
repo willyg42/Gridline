@@ -32,7 +32,9 @@ let tableController = null;
 // The selection summary's whole-column total this profile will answer.
 let sharing = null;
 
-const selectedColumn = () => statisticsColumn(state.selection, state.page, state.pivotResult);
+// A pivot worksheet, built or not, has no table column to describe: the
+// selection of the worksheet before it does not count.
+const selectedColumn = () => (elements.connectedTableFrame?.classList?.contains?.("summary-view") ? null : statisticsColumn(state.selection, state.page, state.pivotResult));
 const keyFor = (column) => JSON.stringify(statisticsDefinition({ ...state, calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets) }, column));
 
 export function renderColumnStatsButton() {

@@ -17,21 +17,29 @@ const aggregateCacheTTL = 5 * time.Minute
 
 const maximumAggregateCacheEntries = 64
 
+// maximumAggregateCacheValues bounds what the cache holds in all, in values
+// (each answer's rows times its columns): a pivot of 100,000 cells is some
+// 400,000 to 1,100,000, a hundred MB or so at most, and the oldest answers
+// make room for it.
+const maximumAggregateCacheValues = 2_000_000
+
 type aggregateCacheEntry struct {
 	result    model.AggregateResult
 	createdAt time.Time
 	expiresAt time.Time
+	values    int
 }
 
 type aggregateResultCache struct {
-	mu      sync.Mutex
-	entries map[[32]byte]aggregateCacheEntry
-	ttl     time.Duration
-	limit   int
+	mu        sync.Mutex
+	entries   map[[32]byte]aggregateCacheEntry
+	ttl       time.Duration
+	limit     int
+	maxValues int
 }
 
 func newAggregateResultCache() *aggregateResultCache {
-	return &aggregateResultCache{entries: make(map[[32]byte]aggregateCacheEntry), ttl: aggregateCacheTTL, limit: maximumAggregateCacheEntries}
+	return &aggregateResultCache{entries: make(map[[32]byte]aggregateCacheEntry), ttl: aggregateCacheTTL, limit: maximumAggregateCacheEntries, maxValues: maximumAggregateCacheValues}
 }
 
 func (cache *aggregateResultCache) reset() {
@@ -84,7 +92,16 @@ func (cache *aggregateResultCache) put(key [32]byte, result model.AggregateResul
 			delete(cache.entries, existingKey)
 		}
 	}
-	if len(cache.entries) >= cache.limit {
+	delete(cache.entries, key)
+	size := len(result.Rows) * max(1, len(result.Columns))
+	if size > cache.maxValues {
+		return
+	}
+	held := size
+	for _, entry := range cache.entries {
+		held += entry.values
+	}
+	for len(cache.entries) > 0 && (len(cache.entries) >= cache.limit || held > cache.maxValues) {
 		var oldestKey [32]byte
 		var oldestTime time.Time
 		for existingKey, entry := range cache.entries {
@@ -92,10 +109,11 @@ func (cache *aggregateResultCache) put(key [32]byte, result model.AggregateResul
 				oldestKey, oldestTime = existingKey, entry.createdAt
 			}
 		}
+		held -= cache.entries[oldestKey].values
 		delete(cache.entries, oldestKey)
 	}
 	result.Cached = false
-	cache.entries[key] = aggregateCacheEntry{result: result, createdAt: now, expiresAt: now.Add(cache.ttl)}
+	cache.entries[key] = aggregateCacheEntry{result: result, createdAt: now, expiresAt: now.Add(cache.ttl), values: size}
 }
 
 // cachedAggregate is the aggregate this server already holds for spec, if it
@@ -264,8 +282,8 @@ func (app application) pivotLevelTotals(ctx context.Context, spec model.PivotSpe
 const rankedGroupsCap = model.MaximumRankedGroups
 
 // aggregateToRank is a grouped query whose groups a row rule ranks: checked
-// like any other, then read up to rankedGroupsCap groups rather than a
-// pivot's cell limit, and not remembered (the ranked result is what is kept).
+// like any other, then read up to rankedGroupsCap groups, or the pivot's cell
+// limit when that is higher, and not remembered (the ranked result is what is kept).
 func (app application) aggregateToRank(ctx context.Context, spec model.AggregateSpec) (model.AggregateResult, error) {
 	provider, err := app.providerFor(ctx)
 	if err != nil {
@@ -277,7 +295,7 @@ func (app application) aggregateToRank(ctx context.Context, spec model.Aggregate
 	}
 	spec.Dimensions, spec.Measures, spec.Filters = slices.Clone(spec.Dimensions), slices.Clone(spec.Measures), slices.Clone(spec.Filters)
 	spec.SearchColumns, spec.CalculatedColumns = slices.Clone(spec.SearchColumns), slices.Clone(spec.CalculatedColumns)
-	spec.Limit, spec.ForRanking = rankedGroupsCap, true
+	spec.Limit = max(rankedGroupsCap, spec.Limit)
 	if err := model.ValidateAggregateSpec(&spec); err != nil {
 		return model.AggregateResult{}, err
 	}

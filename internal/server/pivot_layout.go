@@ -29,8 +29,8 @@ import (
 // past that bound is written one line per cell instead, and the file's
 // record says so.
 
-// maximumLaidOutCells bounds the cells of a laid-out pivot: the grid's own.
-const maximumLaidOutCells = model.MaximumPivotLeafCells
+// maximumLaidOutCells bounds the cells of a laid-out pivot.
+const maximumLaidOutCells = model.MaximumLaidOutCells
 
 // totalCell marks a value of a subtotal or total line, written in bold.
 type totalCell struct{ value any }

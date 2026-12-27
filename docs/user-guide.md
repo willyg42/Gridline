@@ -1068,7 +1068,9 @@ starts it again.
   Sum of Net sales. The name shows in the grid, charts and the full pivot
   export, and is saved with the workbook. Clear it to go back to the default.
 - Snowflake computes the pivot over the whole filtered table and returns at
-  most 500 cells by default (raise it to 5,000 with Cell limit). Totals always
+  most 500 cells by default. Raise it with Cell limit to 25,000, or to 100,000
+  for a pivot of one or two values, or press **Read up to … cells** in the
+  banner of a pivot that was cut short. Totals always
   cover the whole filtered table. A pivot of row fields only that has more rows
   than that stops at the first rows by label; the banner then offers **Show
   the 100 largest**, which ranks the rows by the first value (Top 100, with a
@@ -1557,7 +1559,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   warehouse for its group, so an average, a distinct count or a % of a target
   is right for the group, not a sum of the lines. Months, years, weeks and days
   are dates shown as the pivot shows them (May 2026, Week of Oct 19, 2026, 2026), so a spreadsheet
-  still sorts and filters them as dates. A pivot with more than 5,000 cells is
+  still sorts and filters them as dates. A pivot with more than 25,000 cells is
   written one line per cell instead, and the Provenance sheet says so. A CSV
   file is always one line per cell; a value shown as a share of a total (% of
   grand total, of its row or of its column) is divided by that total there
