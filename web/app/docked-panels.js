@@ -4,7 +4,7 @@
 // are <dialog> elements shown without blocking the page, so this file adds what
 // a blocking dialog gives for free: Escape, and putting focus back.
 import { elements } from "./elements.js";
-import { closeOtherPanels, registerPanel } from "./panels.js";
+import { closeOtherPanels, escapeClosesList, registerPanel } from "./panels.js";
 
 const docked = new Set();
 const prepared = new WeakSet();
@@ -33,11 +33,38 @@ function arrange() {
 	}
 }
 
+// The buttons pinned to a panel's foot (Update, Save) stay in view as it
+// scrolls. A control the keyboard moves to is scrolled clear of them, and in a
+// panel too short to spare the room they scroll with the rest (WCAG 2.4.11).
+const footers = ".pivot-panel-actions, .chart-dialog-actions, .calculated-column-actions, .value-dialog-actions";
+const watchedFooters = new WeakSet();
+
+// footerFits says whether a panel is tall enough to keep its foot pinned.
+export const footerFits = (panelHeight, footerHeight) => panelHeight >= footerHeight * 2.5 + 120;
+
+function clearOfFooter(panel) {
+	if (watchedFooters.has(panel) || typeof ResizeObserver !== "function") return;
+	const footer = panel.querySelector?.(footers);
+	if (!footer) return;
+	watchedFooters.add(panel);
+	const measure = () => {
+		if (!panel.clientHeight) return;
+		const pinned = footerFits(panel.clientHeight, footer.offsetHeight);
+		panel.classList.toggle("footer-flows", !pinned);
+		panel.style.scrollPaddingBottom = pinned ? `${footer.offsetHeight + 8}px` : "";
+	};
+	const sizes = new ResizeObserver(measure);
+	sizes.observe(panel);
+	sizes.observe(footer);
+	measure();
+}
+
 // dockPanel and undockPanel are for a panel that shows and hides itself.
 export function dockPanel(panel) {
 	if (docked.has(panel)) return;
 	docked.add(panel);
 	arrange();
+	clearOfFooter(panel);
 }
 
 export function undockPanel(panel) {
@@ -50,8 +77,8 @@ function prepare(dialog) {
 	dialog.addEventListener("keydown", (event) => {
 		// The formula suggestions use Escape first, to close themselves.
 		if (event.key !== "Escape" || event.defaultPrevented) return;
-		// Escape on a dropdown closes the dropdown, not the panel.
-		if (event.target?.tagName === "SELECT") return;
+		// Escape on an open dropdown closes the dropdown, not the panel.
+		if (escapeClosesList(event)) return;
 		event.preventDefault();
 		event.stopPropagation();
 		dialog.close();

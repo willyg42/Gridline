@@ -338,6 +338,9 @@ test("show-as labels, layout switches and the label sort cycle", async () => {
 	assert.equal(shownMeasureLabel(sum, twice, fields), "Sum of Net sales", "the first keeps its name");
 	const { numberedMeasureName } = await import("./pivot-draft.js");
 	assert.deepEqual(twice.map((measure) => numberedMeasureName(measure, twice, fields)), ["", "", "Sum of Net sales (2)", "Sum of Net sales (3)"], "a file's header is numbered the same");
+	const { exportValueColumns, numberedNames } = await import("./pivot-draft.js");
+	assert.deepEqual([...numberedNames([sum, budget, again], (measure) => (measure === budget ? "Budget" : "Sum of Net sales")).values()], ["Sum of Net sales", "Budget", "Sum of Net sales (2)"], "the grid's headings are numbered the same");
+	assert.deepEqual(exportValueColumns([sum, again], [sum], fields).values.map((value) => value.name), ["Sum of Net sales", "Sum of Net sales (2)"], "and a laid-out file's and an email's");
 	assert.equal(shownMeasureLabel(versus, [budget, versus], fields), "Sum of Net sales (Difference from Budget)", "a comparison names the value it compares with");
 	assert.equal(shownMeasureLabel({ ...versus, compareTo: "missing" }, measures, fields), "Sum of Net sales (Difference from another value)");
 	assert.deepEqual(pivotLayout({}), { grandTotalRow: true, grandTotalColumn: true, subtotals: true, layout: "compact", subtotalsAt: "top", sparkline: "", flat: false });

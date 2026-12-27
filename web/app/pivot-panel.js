@@ -1418,12 +1418,16 @@ export function registerPivotEvents() {
 		openPivotFieldMenu(elements.addPivotMeasure, "value", choices.map(({ id, label }) => ({ id, label })), (id) => {
 			const choice = choices.find((entry) => entry.id === id);
 			if (!choice || !state.pivotDraft) return;
-			const before = state.pivotDraft.measures.length;
+			const before = state.pivotDraft.measures;
 			state.pivotDraft.measures = withAddedMeasure(state.pivotDraft.measures, choice.measure);
 			draftChanged();
 			// Said, as removing one is: the new value appears below the button.
-			const added = state.pivotDraft.measures.length > before ? state.pivotDraft.measures.at(-1) : null;
+			// The first one takes the place of the row count a new pivot starts with.
+			const last = state.pivotDraft.measures.at(-1);
+			const added = before.includes(last) ? null : last;
 			if (added) announce(`${pivotMeasureLabel(added, state.pivotDraft.measures)} added to values`);
+			// The menu that had the keyboard is gone: it goes to the new value.
+			(added ? elements.pivotMeasures.lastElementChild?.querySelector(".pivot-measure-settings") : elements.addPivotMeasure)?.focus();
 		}, "Add a value");
 	});
 	for (const zone of [elements.pivotRows, elements.pivotColumns]) {

@@ -27,7 +27,10 @@ the source table.
   an open side panel, the sheet tabs and the status bar (zoom and paging);
   Shift+F6 goes back. Inside the grid, Tab and the arrows keep moving
   between cells. Where a browser keeps F6 for itself, the command palette's
-  **Go to the next part of the page** does the same.
+  **Go to the next part of the page** does the same. The side panel is
+  whichever is open: Columns, Filter, Pivot, Conditional formatting, or the
+  settings for a chart or a calculated column. Running a panel's command from
+  the palette while it is open goes to it.
 - In the pivot panel the field list is one Tab stop. Up and Down move from
   field to field, Left and Right between a field's tick, grouping, **Row**,
   **Column** and menu, and Home and End go to the first and last field. Focus
@@ -382,7 +385,9 @@ selection.
   two numbers or dates in a row extend as a series. Ctrl/Cmd+D fills down and
   Ctrl/Cmd+R fills right.
 - Ctrl/Cmd+Z undoes and Ctrl/Cmd+Y redoes. One action can change up to 10,000
-  cells within the loaded rows.
+  cells within the loaded rows. Adding, changing, moving, deleting or clearing
+  conditional formatting rules, deleting a chart and renaming the connected
+  table are each one step too.
 - The status bar shows Count, Sum, Average, Min and Max for the selection, in
   the cells' own number format (currency, percent, decimals or a format code)
   when they all share one; a mix of formats shows plain numbers, to 15

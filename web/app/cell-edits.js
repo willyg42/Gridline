@@ -20,7 +20,7 @@ import { editRefusal, refuseEdit } from "./protection.js";
 
 // protectedKind is what a recorded action changes, as sheet protection asks;
 // sorting, filtering and column layout are not protected.
-const protectedKind = (domain) => ({ content: "content", format: "format", note: "note", calculated: "calculated" })[domain] || "";
+const protectedKind = (domain) => ({ content: "content", format: "format", note: "note", calculated: "calculated", rules: "format" })[domain] || "";
 
 // refusesAction tells the person when undoing or redoing `action` is refused.
 // Taking a calculated column away or back also takes away or brings back what
@@ -185,6 +185,34 @@ function applyEditAction(action, property) {
 	state.formulaValueCache.clear();
 }
 
+// Steps put back whole by the feature they belong to: the colour rules, a
+// chart deleted and the table's name.
+const steps = {
+	rules: (rules) => actions.restoreConditionalRules(rules),
+	chart: (step) => actions.restoreChartStep(step),
+	tableName: (name) => actions.restoreTableName(name),
+};
+
+// undoAction is a message's own Undo button. It takes back `action` while it
+// is the last change, as Ctrl+Z would; false once something was done since,
+// it was undone already, or another worksheet is open.
+export function undoAction(action) {
+	if (state.editUndo.at(-1) !== action) return false;
+	undoEdit();
+	return true;
+}
+
+// onUndoKeydown is Ctrl+Z and Ctrl+Y outside the grid (the charts, the
+// Conditional formatting panel); a text box keeps the keys for its typing.
+export function onUndoKeydown(event) {
+	if (!(event.ctrlKey || event.metaKey) || event.altKey || event.target?.closest?.("input, textarea")) return;
+	const key = event.key.toLowerCase();
+	if (key !== "z" && (key !== "y" || event.shiftKey)) return;
+	event.preventDefault();
+	if (key === "y" || event.shiftKey) redoEdit();
+	else undoEdit();
+}
+
 export function undoEdit() {
 	const action = state.editUndo.at(-1);
 	if (!action) {
@@ -215,6 +243,10 @@ export function undoEdit() {
 		actions.restorePivotStyle(action.previous);
 		return;
 	}
+	if (steps[action.domain]) {
+		steps[action.domain](action.previous);
+		return;
+	}
 	applyEditAction(action, "previous");
 	actions.persistWorkbook();
 	actions.render();
@@ -229,7 +261,7 @@ export function redoEdit() {
 	if (refusesAction(action)) return;
 	state.editRedo.pop();
 	state.editUndo.push(action);
-	actions.showToast(`${action.label} restored`);
+	actions.showToast(`${action.label} ${steps[action.domain] ? "redone" : "restored"}`);
 	if (action.domain === "query") {
 		applyQueryDefinition(action.next, `Restoring the ${action.label.toLowerCase()}…`);
 		return;
@@ -248,6 +280,10 @@ export function redoEdit() {
 	}
 	if (action.domain === "pivotStyle") {
 		actions.restorePivotStyle(action.next);
+		return;
+	}
+	if (steps[action.domain]) {
+		steps[action.domain](action.next);
 		return;
 	}
 	applyEditAction(action, "next");
