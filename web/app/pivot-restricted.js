@@ -22,6 +22,13 @@ export function restrictedPivotFields(pivot, restrictedOf) {
 	return [...found.values()];
 }
 
+// sheetsShowing are the ids of the worksheets with a pivot that shows a column
+// of `source`: what formulas elsewhere remember of them goes with it.
+export function sheetsShowing(worksheets, source, key) {
+	const shows = (table) => table.type === "connectedTable" && restrictedPivotFields(table.view?.pivot, (from) => new Set((from || table.source) === source ? [key] : [])).length > 0;
+	return (worksheets || []).filter((sheet) => (sheet.objects || []).some(shows)).map((sheet) => sheet.id);
+}
+
 // withoutRestrictedFields is a pivot without them: { pivot, left }, `left`
 // being what was left out. Values compared with one that goes, go too. Its
 // last value gives way to the count a pivot starts with. A pivot with no

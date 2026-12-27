@@ -1,8 +1,10 @@
 package server
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -16,11 +18,11 @@ import (
 
 // The query history keeps what one person asked of their tables, and the
 // changes they made that a data steward asks about (a column restricted, a
-// value typed over a cell, a note), after the page closes. It is a record for
-// people to read, apart from the workbook: no rows, result sets, session IDs,
-// search text or typed values, and nothing a view can be restored from. The
-// browser says what was asked; who asked, and when a change was made, are the
-// server's to say.
+// value typed over a cell, a note, a schedule changed), after the page closes.
+// It is a record for people to read, apart from the workbook: no rows, result
+// sets, session IDs, search text or typed values, and nothing a view can be
+// restored from. The browser says what was asked; who asked, when a change was
+// made, and that the history was cleared, are the server's to say.
 //
 // This is a replaceable adapter: one JSON file for the people who use this
 // process. A deployment with several instances would need a shared store behind
@@ -40,14 +42,17 @@ const (
 )
 
 var (
-	historyKinds   = []string{"rows", "pivot", "question", "export", historyChange}
-	historyActions = []string{historyRestrict, historyLift, "typed", "note"}
+	historyKinds = []string{"rows", "pivot", "question", "export", historyChange}
+	// historyActions are the changes a browser can record. A cleared history is
+	// recorded by the server itself.
+	historyActions = []string{historyRestrict, historyLift, "typed", "note", "anyway", "schedule"}
 )
 
 const (
 	historyChange   = "change"
 	historyRestrict = "restrict"
 	historyLift     = "lift"
+	historyCleared  = "cleared"
 )
 
 // historyEntry is one line of the history. Text names filter values of the
@@ -217,29 +222,37 @@ func (history *queryHistory) beforeClearing(person string, entry historyEntry) b
 }
 
 // Clear deletes one person's queries, and keeps the changes they made: those
-// are the record a data steward asks about. When the file cannot be written
-// nothing is cleared, so what is listed is what is on disk.
-func (history *queryHistory) Clear(person string) error {
+// are the record a data steward asks about, with an entry saying it was
+// cleared, by whom and of how many queries. It is about no one table. When the
+// file cannot be written nothing is cleared, so what is listed is what is on
+// disk.
+func (history *queryHistory) Clear(person, who string) error {
 	history.mu.Lock()
 	defer history.mu.Unlock()
 	before := history.people[person]
-	changes := make([]historyEntry, 0, len(before))
+	changes := make([]historyEntry, 0, len(before)+1)
 	for _, entry := range before {
 		if entry.Kind == historyChange {
 			changes = append(changes, entry)
 		}
 	}
-	history.people[person] = changes
-	if len(changes) == 0 {
-		delete(history.people, person)
+	now := history.now()
+	text := "Cleared the query history"
+	if queries := len(before) - len(changes); queries == 1 {
+		text += ": 1 query deleted"
+	} else if queries > 1 {
+		text += fmt.Sprintf(": %d queries deleted", queries)
 	}
+	history.people[person] = append(changes, historyEntry{ID: "cleared-" + rand.Text(), At: now.UTC().Format(historyTime), Kind: historyChange, Action: historyCleared, Text: text, Who: who})
 	if err := history.save(); err != nil {
 		if len(before) > 0 {
 			history.people[person] = before
+		} else {
+			delete(history.people, person)
 		}
 		return err
 	}
-	history.cleared[person] = history.now()
+	history.cleared[person] = now
 	return nil
 }
 
@@ -261,11 +274,12 @@ func (history *queryHistory) List(person string) []historyEntry {
 }
 
 // trimLocked drops entries past their time, and the oldest beyond the limits.
-// Queries, typed values and notes, and restrictions are counted apart, so a day
-// of scrolling or typing does not push out the record of a restriction.
+// Queries, typed values and notes, and the other changes (restrictions,
+// schedules, a cleared history) are counted apart, so a day of scrolling or
+// typing does not push out the record of a restriction.
 func (history *queryHistory) trimLocked(person string) {
 	list, oldest := history.people[person], history.now().Add(-historyKeptFor)
-	queries, edits, restrictions := 0, 0, 0
+	queries, edits, others := 0, 0, 0
 	kept := make([]historyEntry, 0, len(list))
 	for index := len(list) - 1; index >= 0; index-- {
 		entry := list[index]
@@ -276,8 +290,8 @@ func (history *queryHistory) trimLocked(person string) {
 		count, limit := &queries, historyMaxQueries
 		if entry.Kind == historyChange {
 			count, limit = &edits, historyMaxChanges
-			if entry.Action == historyRestrict || entry.Action == historyLift {
-				count = &restrictions
+			if entry.Action != "typed" && entry.Action != "note" {
+				count = &others
 			}
 		}
 		if *count++; *count <= limit {
@@ -373,7 +387,7 @@ func (app application) handleClearQueryHistory(w http.ResponseWriter, r *http.Re
 	if history == nil {
 		return
 	}
-	if err := history.Clear(app.historyPerson(r)); err != nil {
+	if err := history.Clear(app.historyPerson(r), app.historyUser(r, "")); err != nil {
 		app.logger.Error("the query history could not be cleared", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "The history file could not be written, so nothing was cleared."})
 		return

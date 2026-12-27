@@ -18,7 +18,7 @@ import { rowsInWords, valuesRead } from "./scan-rules.js";
 import { blendPivot, comparedSource, otherTableColumns, otherTableName } from "./pivot-blend.js";
 import { matchFields, requestRowRule } from "./pivot-blend-model.js";
 import { agreedLargeScan, askLargeScan, largeScanQuestion } from "./scan-guard.js";
-import { noteWait, pivotReadAge, pivotTiming } from "./pivot-timing.js";
+import { noteWait, pivotTiming, readBeforeAsked, stampReads } from "./pivot-timing.js";
 import { leftOutOfPivotText, plainColumnName, restrictedPivotFields, restrictedPivotText, withoutRestrictedFields } from "./pivot-restricted.js";
 import { restrictedKeys, sharedRestrictions } from "./restricted-columns.js";
 import { heldPivot, holdPivot, keepResult, keptResult, noteRestored, pivotSnapshot, putBackHeld, recordPivotStep } from "./pivot-steps.js";
@@ -1525,14 +1525,14 @@ export function distinctAggregates(measures) {
 
 // `fresh` reads again though the server holds an answer from the last few
 // minutes: a refresh asks for that, an update does not.
-function fetchPivot(request, signal, fresh = false) {
-	return api("/api/v1/pivot", {
+async function fetchPivot(request, signal, fresh = false) {
+	return stampReads(await api("/api/v1/pivot", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(fresh ? { ...request, fresh } : request),
 		signal,
 		fallbackMessage: "Pivot table failed",
-	});
+	}));
 }
 
 // The whole-period date range of each query a pivot that leaves partial
@@ -1681,6 +1681,7 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 	});
 	try {
 		const askedAt = performance.now();
+		const updateAsked = Date.now();
 		const asked = pivotRequest();
 		const own = await pivotLeavingOutPartials(asked, controller.signal, fresh);
 		// The same days last year as a partial latest period, when a value asks.
@@ -1704,9 +1705,9 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		result.rowsKey = rowsKey;
 		result.restrictedOut = leftOut;
 		// When its figures were read: a while ago for an answer the server held.
-		const age = pivotReadAge(result);
-		result.readAt = new Date(Date.now() - age).toISOString();
-		result.readBefore = age > 0 ? (pivotTiming(result).ms === null ? "all" : "some") : "";
+		const readEarlier = readBeforeAsked(result, updateAsked);
+		result.readAt = new Date(readEarlier ?? Date.now()).toISOString();
+		result.readBefore = readEarlier !== null ? (pivotTiming(result).ms === null ? "all" : "some") : "";
 		state.pivotResult = result;
 		state.pivotStale = false;
 		state.pivotHeld = null;

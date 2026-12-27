@@ -64,6 +64,7 @@ export function restrictedFormulaNote(labels, exposure = "result") {
 	const its = one ? "its" : "their";
 	if (exposure === "own") return `${uses}, and gives back ${its} own values: this column would show again what the restriction hides.`;
 	if (exposure === "near") return `${uses}: ${its} own values can be worked back from what this column shows.`;
+	if (exposure === "some") return `${uses}: in some rows this column can show ${its} own values exactly, such as a number that is already round, a short text, or a group of one row.`;
 	return `${uses}: this column would show a result worked out from ${one ? "it" : "them"}, such as a rank, a band or a total, not ${its} own values. A group of one row shows that row's value.`;
 }
 
@@ -90,16 +91,16 @@ export function derivedNote(derived) {
 // which the browser cannot see all of (an operator may set it to any
 // columns), so it could still match the restricted one. A search of chosen
 // columns drops it; with none left, or none chosen, the scope is the table's
-// first text columns without the restricted ones. `textTypes` are the types
+// first text columns without the restricted ones, or its first columns of any
+// type when no text column is left. `textTypes` are the types
 // the table's own search covers, `limit` how many it takes, and `restricted`
 // the keys already restricted.
 export function searchScopeWithout(searchColumns, columns, key, { textTypes, limit, restricted = new Set() }) {
 	const left = (searchColumns || []).filter((chosen) => chosen !== key);
 	if (left.length) return left;
-	return (columns || [])
-		.filter((column) => !column.calculated && textTypes.has(column.type) && column.key !== key && !restricted.has(column.key))
-		.slice(0, limit)
-		.map((column) => column.key);
+	const allowed = (columns || []).filter((column) => !column.calculated && column.key !== key && !restricted.has(column.key));
+	const text = allowed.filter((column) => textTypes.has(column.type));
+	return (text.length ? text : allowed).slice(0, limit).map((column) => column.key);
 }
 
 // A restriction covers the table, not one sheet: every sheet of the workbook
@@ -191,6 +192,7 @@ export function withRestrictedNamed(request, key) {
 export function schedulesNote(label, parts) {
 	const names = [...new Set(parts.map((part) => part.schedule.name))];
 	if (!names.length) return "";
-	const which = names.length === 1 ? `the scheduled export ${names[0]} still sends it` : `${names.length} scheduled exports still send it`;
+	const shown = names.length > 6 ? [...names.slice(0, 5), `${names.length - 5} more`] : names;
+	const which = names.length === 1 ? `the scheduled export ${names[0]} still sends it` : `the scheduled exports ${shown.slice(0, -1).join(", ")} and ${shown.at(-1)} still send it`;
 	return `Restricted ${label}, but ${which}`;
 }

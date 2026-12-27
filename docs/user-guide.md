@@ -233,7 +233,8 @@ the source table.
 
 ### Jumping to a row or cell
 
-The name box takes a row number, a cell such as `B1000001`, a range such as
+The name box takes a row number, a cell such as `B1000001`, whole columns such as
+`C:C`, a range such as
 `A1000248:C1000255`, a defined name (see Editing and formulas), or a
 column's name such as `Net sales`, which goes to that column in the current
 row. The start of a name, or of one of its words, is enough (`transac` for
@@ -2027,20 +2028,24 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   Ctrl+Z puts back the sort, filters and search you had, and on a pivot the
   pivot too, in one step. A jump to a row far down is listed too (*Jump to row
   1,000,000,000 · sorted by Net sales ↓*). **Changes only** shows what was
-  changed instead of asked: a column restricted or its restriction lifted,
-  values typed over cells, and notes, each with the cell or column, when, and
-  the Snowflake user, never what was typed. Typing on a blank sheet is not
-  listed.
+  changed instead of asked: a column restricted, its restriction lifted, or a
+  column built from it saved with **Save anyway**; values typed over cells, and
+  notes; scheduled exports created, changed (**Use this view** and **Add this
+  view** too) or deleted; and the history being cleared. Each has the cell,
+  column or schedule, when, and the Snowflake user, never what was typed. A
+  cell comes with the sort and the filtered columns at the time (*Typed a value
+  in C3 (Target sales) · sorted by Month ↓*), as C3 is another row under another
+  sort. Typing on a blank sheet is not listed.
   Run on your own computer, the history is kept after the page closes, for the
   account and user signed in: the latest 500 queries, 500 typed values and
-  notes, and 500 restrictions, for up to 90 days, in `query-history.json` in
+  notes, and 500 other changes, for up to 90 days, in `query-history.json` in
   Gridline's settings folder. It is each person's own list, not an audit log
   across people, and it keeps no rows, typed values, note or search text, nor
   the value of a filter on a hidden or restricted column. Entries from before
   the page was opened cannot be returned to. A hosted deployment keeps none.
   **Clear history…** asks first, then deletes your queries on every table, from
-  this session and from the file, for good. Restrictions, typed values and notes
-  stay, as the record of what was changed.
+  this session and from the file, for good. The changes stay,
+  as the record of what was changed, with an entry saying the history was cleared.
   Scheduled exports of the table are listed too, from their
   own run log (each schedule keeps its latest 10 runs, also listed under
   **Runs** on its row in **Scheduled exports**, which says who made it:

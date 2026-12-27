@@ -78,7 +78,7 @@ func (cache *aggregateResultCache) get(key [32]byte, now time.Time) (model.Aggre
 	// list; the cached one keeps the warehouse's order.
 	result.Rows = slices.Clone(result.Rows)
 	result.Cached = true
-	result.AgeMS = max(0, now.Sub(entry.createdAt).Milliseconds())
+	result.AgeMS, result.ReadAt = max(0, now.Sub(entry.createdAt).Milliseconds()), entry.createdAt
 	return result, true
 }
 
@@ -113,7 +113,7 @@ func (cache *aggregateResultCache) put(key [32]byte, result model.AggregateResul
 		held -= cache.entries[oldestKey].values
 		delete(cache.entries, oldestKey)
 	}
-	result.Cached, result.AgeMS = false, 0
+	result.Cached, result.AgeMS, result.ReadAt = false, 0, time.Time{}
 	cache.entries[key] = aggregateCacheEntry{result: result, createdAt: now, expiresAt: now.Add(cache.ttl), values: size}
 }
 
@@ -210,8 +210,9 @@ func (app application) handlePivot(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	asked := time.Now()
 	if request.Fresh {
-		ctx = readingAgain(ctx, time.Now())
+		ctx = readingAgain(ctx, asked)
 	}
 	result, err := app.pivot(ctx, spec)
 	if err != nil {
@@ -224,7 +225,27 @@ func (app application) handlePivot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result.LevelTotals = levels
+	settlePivotAges(&result, asked, time.Now())
 	writeJSON(w, http.StatusOK, result)
+}
+
+// settlePivotAges says how old each reused part of a pivot is as its answer
+// is sent. A part read for this same request (a pivot without column fields
+// has its rows for its row totals) is not an older figure, so it has no age.
+func settlePivotAges(result *model.PivotResult, asked, now time.Time) {
+	parts := []*model.AggregateResult{&result.Leaf, &result.RowTotals, &result.ColumnTotals, &result.GrandTotal}
+	for index := range result.LevelTotals {
+		parts = append(parts, &result.LevelTotals[index].Rows, &result.LevelTotals[index].Cells)
+	}
+	for _, part := range parts {
+		switch {
+		case part.ReadAt.IsZero():
+		case !part.ReadAt.Before(asked):
+			part.AgeMS = 0
+		default:
+			part.AgeMS = max(1, now.Sub(part.ReadAt).Milliseconds())
+		}
+	}
 }
 
 // pivot is the pivot's cells and totals: remembered, run as one query by a

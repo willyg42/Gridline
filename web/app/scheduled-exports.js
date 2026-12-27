@@ -22,6 +22,7 @@ import { fileRulesNote } from "./conditional-format-model.js";
 import { automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, queryRestrictedNote, restrictedUses, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
+import { noteSchedule } from "./change-log.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
 import { exportRows } from "./large-export-client.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
@@ -126,6 +127,7 @@ async function updatePart(schedule, part) {
 	try {
 		const body = { export: withSheetLeftOut(definition, currentEdits().length), fingerprint, ...(part.sheet === null ? {} : { sheet: part.sheet }) };
 		const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+		noteSchedule(`Changed ${part.sheet === null ? "" : `the sheet ${part.name} of `}the schedule ${saved.name} to send the ${showing?.pivot ? "pivot" : "view"} on ${state.worksheetName} as it was then`, saved, state.source);
 		await refresh();
 		const where = part.sheet === null ? "" : `'s sheet ${part.name}`;
 		setStatus(`${saved.name}${where} now sends this sheet as it is now, from its next run. Its name, times and recipients are unchanged.`);
@@ -327,6 +329,7 @@ async function addSheet(schedule) {
 	const wanted = sheetLabel();
 	const sheet = uniqueSheetName(wanted, schedule);
 	const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/sheets`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sheet, export: withSheetLeftOut(definition, currentEdits().length), ...(await originOf(sendable(definition, "xlsx"))) }) });
+	noteSchedule(`Added the ${showing?.pivot ? "pivot" : "view"} on ${state.worksheetName} to the schedule ${saved.name}, as its sheet ${sheet}`, saved, state.source);
 	await refresh();
 	// The same worksheet added twice is most often a slip: say so.
 	const twice = sheet !== wanted ? ` It already had a sheet named ${wanted}, so this one is ${sheet}; remove one if it was added twice.` : "";
@@ -335,6 +338,7 @@ async function addSheet(schedule) {
 
 async function removeSheet(schedule, sheet) {
 	const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/sheets/${sheet.index}`, { method: "DELETE" });
+	noteSchedule(`Took the sheet ${sheet.name} out of the schedule ${saved.name}`, saved);
 	await refresh();
 	setStatus(`Took ${sheet.name} out of ${saved.name}. Files already written keep it.`);
 }
@@ -433,6 +437,7 @@ function editEmail(schedule, item, line, actions) {
 			return;
 		}
 		const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/email`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to, onlyWithRows: onlyBox.checked, intro: intro.value.trim() }) });
+		noteSchedule(`Changed the email settings of the schedule ${saved.name}`, saved);
 		// Saved: the row is drawn afresh with its new addresses, and the
 		// keyboard goes back to the Email… button the edit was opened from.
 		delete item.dataset.asking;
@@ -539,6 +544,7 @@ async function remove(schedule) {
 	clearTimeout(poll);
 	const index = schedules.findIndex((existing) => existing.id === schedule.id);
 	await request(`${path}/${encodeURIComponent(schedule.id)}`, { method: "DELETE" });
+	noteSchedule(`Deleted the schedule ${schedule.name}`, schedule);
 	schedules = schedules.filter((existing) => existing.id !== schedule.id);
 	// With none left the form is a first schedule's again, with its name.
 	if (!schedules.length) {
@@ -647,6 +653,7 @@ async function saveEdit(form) {
 		try {
 			const saved = await request(`${path}/${encodeURIComponent(id)}/timing`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(timingBody(form)) });
 			justSaved = saved.id;
+			noteSchedule(`Changed the schedule ${saved.name}: ${cadenceText(saved)}`, saved);
 			await refresh();
 			setStatus(`Saved ${saved.name}: ${cadenceText(saved)}. What it exports and whom it emails are unchanged.`);
 			endEdit(id);
@@ -728,6 +735,7 @@ async function add(event) {
 		const origin = await originOf(definition);
 		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, withSheetLeftOut(definition, currentEdits().length), sheetLabel()), ...origin }) });
 		justSaved = saved.id;
+		noteSchedule(`Created the schedule ${saved.name}: ${cadenceText(saved)}`, saved);
 		await refresh();
 		setStatus(savedText(saved, folderName(folder)));
 		// The saved schedule is shown where the list is, with the status above it.
@@ -955,6 +963,7 @@ export async function takeOutOfSchedules(parts, source, keys, label, toast) {
 			const fingerprint = await definitionFingerprint(sendable(changed, format));
 			await request(`${path}/${encodeURIComponent(part.schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ export: changed, fingerprint, ...(part.sheet === null ? {} : { sheet: part.sheet }) }) });
 			done.push(part.name);
+			noteSchedule(`Took ${label} out of ${part.sheet === null ? "" : `the sheet ${part.name} of `}the schedule ${part.schedule.name}`, part.schedule);
 		} catch (error) {
 			// The others still have it taken out.
 			failed.push(`${label} could not be taken out of ${part.name}, which still sends it: ${error.message}.`);

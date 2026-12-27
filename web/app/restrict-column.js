@@ -11,8 +11,12 @@ import { renderColumnPanel } from "./columns-panel.js";
 import { derivedFromRestricted } from "./restricted-columns.js";
 import { schedulesNote, takeOutLabel } from "./restricted-columns.js";
 import { forgetResults } from "./pivot-steps.js";
+import { sheetsShowing } from "./pivot-restricted.js";
+import { forgetPivotValues } from "./pivot-values.js";
 import { hideRestrictedPivot } from "./pivot-panel.js";
 import { noteChange } from "./change-log.js";
+import { keepOutOfSearch } from "./query-history.js";
+import { updateSearchScope } from "./search-scope-view.js";
 import { openScheduledExports, restrictInSchedules, schedulesSendingColumns, takeOutOfSchedules, tellRestrictions } from "./scheduled-exports.js";
 
 const labelOf = (key) => state.availableColumns.find((column) => column.key === key)?.label || key;
@@ -103,15 +107,20 @@ function confirmRestriction() {
 	}
 	Object.assign(state.columnLayout, change);
 	restrictAcross(state.worksheets, state.source, key, true, activeConnectedTable());
-	const scope = searchScopeWithout(state.searchColumns, state.availableColumns, key, { textTypes, limit: automaticSearchColumnLimit, restricted: new Set(state.columnLayout.restricted || []) });
+	const scopeWithout = (searchColumns) => searchScopeWithout(searchColumns, state.availableColumns, key, { textTypes, limit: automaticSearchColumnLimit, restricted: new Set(state.columnLayout.restricted || []) });
+	const scope = scopeWithout(state.searchColumns);
 	const searchChanged = scope.join("\u001f") !== state.searchColumns.join("\u001f");
 	state.searchColumns = scope;
+	updateSearchScope();
+	keepOutOfSearch(scopeWithout);
 	noteChange({ action: "restrict", text: `Restricted ${label}`, columns: [key] });
 	actions.persistWorkbook();
 	renderColumnPanel();
 	if (!schedules?.length) actions.showToast(`Restricted ${label}`);
 	// A pivot showing it is read again without it; none kept for undo has it.
+	// Nor does a formula on another sheet keep reading what it showed.
 	forgetResults();
+	for (const id of sheetsShowing(state.worksheets, state.source, key)) forgetPivotValues(id);
 	const pivotHidden = hideRestrictedPivot();
 	if (wasShown || (searchChanged && state.search)) actions.resetPaging("Updating Snowflake projection…");
 	else if (pivotHidden) actions.loadPivot({ automatic: true });

@@ -232,3 +232,11 @@ test("clearing leaves the changes of every table", () => {
 	const left = onlyChanges(new Map([["t1", [run({ id: "a" }), { id: "b", kind: "change" }]], ["t2", [run({ kind: "export", id: "c" })]]]));
 	assert.deepEqual([...left].map(([id, runs]) => [id, runs.map((each) => each.id)]), [["t1", ["b"]], ["t2", []]]);
 });
+
+test("a cleared history is listed on every table, and a tiny cost reads in words", () => {
+	const cleared = { id: "c", kind: "change", text: "Cleared the query history: 2 queries deleted" };
+	assert.deepEqual(keptRuns([cleared, { id: "x", kind: "rows", source: "OTHER", text: "All rows" }], ["DB.S.A"], new Map(), "Sheet").map((run) => run.id), ["c"]);
+	const tiny = () => "<0.0001 credits";
+	assert.ok(runFacts({ kind: "scheduled", at: "2026-12-27T10:00:00Z", elapsedMs: 5 }, tiny).includes("under 0.0001 credits"));
+	assert.ok(runFacts({ kind: "rows", at: "2026-12-27T10:00:00Z", elapsedMs: 5 }, tiny).includes("under 0.0001 credits"));
+});

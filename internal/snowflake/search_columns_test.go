@@ -32,8 +32,11 @@ func TestSearchColumnsForChoosesTheRequestedTextColumns(t *testing.T) {
 	if got := names(provider.searchColumnsFor([]string{"Name", "City", "Name"})); got != "Name,City" {
 		t.Fatalf("chosen = %s", got)
 	}
-	if got := names(provider.searchColumnsFor([]string{"Payload", "Nope"})); got != "Region" {
-		t.Fatalf("columns that cannot be searched fall back to the default, got %s", got)
+	if got := names(provider.searchColumnsFor([]string{"Payload", "Nope"})); got != "" {
+		t.Fatalf("columns that cannot be searched match nothing, not the default columns, got %s", got)
+	}
+	if sql, args := searchPredicateSQL(nil), searchArgs("West", 0); sql != "(? = '')" || len(args) != 1 {
+		t.Fatalf("a search of no columns = %s with %d values", sql, len(args))
 	}
 	provider.searchColumns = nil
 	if got := provider.searchColumnsFor([]string{"Name"}); len(got) != 0 {

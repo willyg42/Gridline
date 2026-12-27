@@ -12,6 +12,7 @@
 
 ### Fixed
 
+- A formula on another sheet that read a pivot's values no longer keeps showing a column's figures once the column is restricted.
 - A file, its Provenance sheet and a scheduled email no longer say a restricted
   column was left out when the file uses it: as a pivot's field or value, from
   a compared table, in a copy or a formula, or to filter or sort. They say *Uses

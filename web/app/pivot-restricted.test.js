@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadBrowserModules, fakeActions } from "./test-env.js";
 
-const [{ leftOutOfPivotText, restrictedNote, restrictedPivotText, withoutPivotFields, withoutRestrictedFields }, panel, { pivotPendingText }, { state }, { registerActions }, { elements }] = await loadBrowserModules(["./pivot-restricted.js", "./pivot-panel.js", "./pivot-grid.js", "./state.js", "./actions.js", "./elements.js"]);
+const [{ leftOutOfPivotText, restrictedNote, restrictedPivotText, sheetsShowing, withoutPivotFields, withoutRestrictedFields }, panel, { pivotPendingText }, { state }, { registerActions }, { elements }] = await loadBrowserModules(["./pivot-restricted.js", "./pivot-panel.js", "./pivot-grid.js", "./state.js", "./actions.js", "./elements.js"]);
 
 const sum = (column, more = {}) => ({ function: "sum", column, ...more });
 const restricted = (own, other = []) => (source) => new Set(source ? other : own);
@@ -96,4 +96,17 @@ test("a compared table's column is taken out of a scheduled pivot, and a pivot o
 	assert.equal(next.pivotOptions.chart, undefined);
 	assert.equal(withoutPivotFields({ pivot: { source: "S", rows: ["pay"], columns: [], measures: [sum("sales")] } }, "S", ["pay"]), null);
 	assert.deepEqual(withoutPivotFields({ pivot: { source: "S", rows: ["region"], columns: [], measures: [sum("pay")] } }, "S", ["pay"]).pivot.measures, [{ function: "count", column: "" }]);
+});
+
+test("the pivots that show a column are found on every sheet, a compared table's too", () => {
+	const sheet = (id, source, pivot) => ({ id, objects: [{ type: "connectedTable", source, view: { pivot } }] });
+	const worksheets = [
+		sheet("own", "S", { rows: ["region"], columns: [], measures: [sum("pay")] }),
+		sheet("grouped", "S", { rows: ["pay@bin"], columns: [], measures: [] }),
+		sheet("without", "S", { rows: ["region"], columns: [], measures: [sum("sales")] }),
+		sheet("elsewhere", "T", { rows: ["region"], columns: [], measures: [sum("pay")] }),
+		sheet("compared", "T", { rows: ["region"], columns: [], measures: [sum("pay", { from: "S" })] }),
+		{ id: "blank", objects: [] },
+	];
+	assert.deepEqual(sheetsShowing(worksheets, "S", "pay").filter((id) => id !== "grouped"), ["own", "compared"]);
 });
