@@ -1863,3 +1863,12 @@ million rows in your own account; on the demo the same step goes straight on.
 3. Choose **Chart**: the title offered ends *Aug 2026 and Sep 2026*. Under Show data labels a note says why the bars look the same height.
 4. Click the % change heading, then open **Sort and filter rows**: it says the rows are sorted by Sep 2026.
 5. Open File › Scheduled exports and emails… with no mail server set up: the first line of the form says what to ask IT for.
+
+## Totals and copies of long ranges
+
+1. On RESTAURANT_PERFORMANCE sort by Net sales, largest first, and type `F500000:F503000` in the name box: the status bar gives the exact figures of 3,001 rows. Filter by a region, or search, and the figures follow. Sort by Order ID: the bar says why there is no exact total.
+2. Type `D1:G5000` and press Ctrl+C: a status counts the rows as they are read, then *20,000 cells copied*. Paste into a text editor: 5,000 lines. Press Escape while a longer copy runs: *Copy cancelled*. `A1:H12000` copies the loaded rows only, and says the limit.
+3. Query history names the range of each total, with its rows.
+4. Click the letter F: the name box reads `F:F`. Open **Column statistics**: both ends of every band can be read, and the median stands between the 25th and 75th percentiles.
+5. Add a second worksheet, go back to the first and select a column: nothing asks about warehouse credits.
+6. Filter the table and add a calculated column `=[Net sales]/SUM([Net sales] WITHIN [Region])`: the panel shows the right form. Typed that way, it says that WITHIN covers the whole table.

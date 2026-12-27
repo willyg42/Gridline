@@ -16,6 +16,7 @@ import { updateSearchScope } from "./search-scope-view.js";
 import { followedScope, scopeDiffers } from "./pivot-follow.js";
 import { updateFollowBar } from "./follow-bar.js";
 import { state } from "./state.js";
+import { recallSourceInfo } from "./freshness.js";
 import { actions } from "./actions.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { renderFilterControls } from "./filters-panel.js";
@@ -254,6 +255,9 @@ function showWorksheet(sheet) {
 	state.edgeNavigationPending = false;
 	actions.updateLocationHistoryControls();
 	elements.search.value = state.search;
+	// What is known of this sheet's table (the demo's costs nothing), before
+	// anything below asks whether a read needs agreeing to.
+	recallSourceInfo();
 	updateSearchScope();
 	elements.pageSize.value = String(state.pageSize);
 	state.zoom = validZoom(table.view?.zoom);

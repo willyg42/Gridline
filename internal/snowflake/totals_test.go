@@ -118,3 +118,68 @@ func TestTotalsOverAStretchOfRowsInTheSessionsOrder(t *testing.T) {
 		t.Fatalf("the filter, then rows 10 to 100 as 91 rows after 9: %#v", args)
 	}
 }
+
+// The stretch ends on the very rows the grid shows only if rows with equal
+// sort values are settled as the pages settle them.
+func TestAStretchIsReadInTheOrderOfThePages(t *testing.T) {
+	filters := []model.Filter{{Column: "status", Operator: "equals", Value: "Open"}}
+	for name, test := range map[string]struct {
+		key  bool
+		spec model.QuerySpec
+	}{
+		"sorted":             {spec: model.QuerySpec{Sort: "net_sales", Direction: "desc"}},
+		"filtered":           {spec: model.QuerySpec{Filters: filters}},
+		"sorted, with a key": {key: true, spec: model.QuerySpec{Sort: "net_sales", Direction: "desc"}},
+		"plain, with a key":  {key: true, spec: model.QuerySpec{}},
+	} {
+		provider := pivotTestProvider(nil)
+		if test.key {
+			provider.cursorColumns = provider.columns[:2]
+		}
+		test.spec.Limit = 250
+		spec := provider.inKeyOrder(test.spec)
+		page, err := provider.buildOffsetQueryPlan(spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, pageOrder, _ := strings.Cut(provider.stablePageSQL(page.SQL, spec), "ORDER BY ")
+		query, _, _, err := provider.totalsQuery(spec, []string{"net_sales"}, nil, &model.RowRange{From: 10, To: 100})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pageOrder == "" || !strings.Contains(query, "ORDER BY "+pageOrder+")") {
+			t.Fatalf("%s: the pages are in the order %q, the stretch is\n%s", name, pageOrder, query)
+		}
+	}
+}
+
+// Nothing says which rows an unsorted table without a key shows at 500 to 900,
+// so a total of them would be of rows picked anew: it is not given.
+func TestAStretchOfUnorderedRowsIsNotTotalled(t *testing.T) {
+	db, fake := fakesql.New(t)
+	provider := pivotTestProvider(db)
+	request := model.TotalsRequest{Columns: []string{"net_sales"}, Rows: &model.RowRange{From: 500, To: 900}}
+	totals, err := provider.Totals(context.Background(), model.QuerySpec{Limit: 250}, request)
+	if err != nil || !totals.Unavailable || totals.Reason != model.UnfixedOrderReason {
+		t.Fatalf("%+v %v", totals, err)
+	}
+	if calls := fake.CallCount(); calls != 0 {
+		t.Fatalf("nothing is asked of the warehouse: %d queries", calls)
+	}
+}
+
+func TestAPageSaysWhetherItsRowsHaveAFixedOrder(t *testing.T) {
+	for name, test := range map[string]struct {
+		spec    model.QuerySpec
+		unfixed bool
+	}{
+		"plain":  {model.QuerySpec{Limit: 10}, true},
+		"sorted": {model.QuerySpec{Limit: 10, Sort: "net_sales"}, false},
+	} {
+		db, _ := fakesql.New(t, fakesql.Response{Match: "SELECT", Columns: []string{"REGION", "STATUS", "NET_SALES"}, Rows: [][]driver.Value{{"West", "Open", int64(1)}}})
+		page, err := pivotTestProvider(db).Query(context.Background(), test.spec)
+		if err != nil || page.UnfixedOrder != test.unfixed {
+			t.Fatalf("%s: %v %v", name, page.UnfixedOrder, err)
+		}
+	}
+}

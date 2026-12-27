@@ -79,6 +79,7 @@ func (Provider) ColumnStatistics(_ context.Context, spec model.ColumnStatisticsS
 				}
 				total := sum.value()
 				result.Sum, result.Average, result.Median = total, total/float64(rows), weightedMedian(numbers)
+				result.LowerQuartile, result.UpperQuartile = weightedPercentile(numbers, 0.25), weightedPercentile(numbers, 0.75)
 			}
 		}
 	}

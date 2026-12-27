@@ -48,13 +48,18 @@ func uniqueQuery(ctx context.Context, spec model.QuerySpec) (model.QueryPage, er
 
 // uniqueTotals totals columns over every group of a unique-rows view, which
 // is how the view is counted: Rows is the number of groups.
-func uniqueTotals(ctx context.Context, spec model.QuerySpec, keys []string) (model.Totals, error) {
+func uniqueTotals(ctx context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
 	rows, _, err := uniqueGroups(ctx, spec)
 	if err != nil {
 		return model.Totals{}, err
 	}
-	columns := make([]model.ColumnTotals, len(keys))
-	for position, key := range keys {
+	if request.Rows != nil {
+		// The groups are held in the order the pages show them.
+		to := min(request.Rows.To, int64(len(rows)))
+		rows = rows[min(request.Rows.From-1, to):to]
+	}
+	columns := make([]model.ColumnTotals, len(request.Columns))
+	for position, key := range request.Columns {
 		column := &columns[position]
 		for _, row := range rows {
 			value, found := row[key]

@@ -75,3 +75,13 @@ test("the median says when it is an estimate, and is left out when there is none
 	assert.match(of({ median: 2.5, medianApproximate: true }).title, /Estimated/);
 	assert.equal(of({}), undefined);
 });
+
+// hr (round 32): a pay review reads the quartiles beside the median.
+test("the 25th and 75th percentiles stand either side of the median, estimates marked", () => {
+	const of = (result) => statisticsSummary({ kind: "number", rows: 4, blank: 0, distinct: 4, sum: 10, average: 2.5, minimum: 1, maximum: 4, median: 2.5, lowerQuartile: 1.75, upperQuartile: 3.25, ...result }, page.columns[1]);
+	const labels = of({}).map(({ label }) => label);
+	assert.deepEqual(labels.slice(labels.indexOf("Median") - 1, labels.indexOf("Median") + 2), ["25th percentile", "Median", "75th percentile"]);
+	const upper = of({ medianApproximate: true }).find(({ label }) => label === "75th percentile");
+	assert.equal(upper.value, "≈ $3.25");
+	assert.match(upper.title, /Estimated by Snowflake: close to the value three quarters/);
+});

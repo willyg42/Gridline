@@ -944,6 +944,9 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .control-table:has(button[hidden]):has(span:empty) { display: none; }
 /* The counts are as wide as the widest of them, so a billion fits. */
 .column-stats-bars { display: grid; grid-template-columns: minmax(0, 128px) minmax(24px, 1fr) max-content; gap: var(--space-1); }
+/* Both ends of a band can be read: on one line where they fit, else on two. */
+.column-stats-bars.bands { grid-template-columns: fit-content(164px) minmax(24px, 1fr) max-content; }
+.column-stats-bars.bands .column-stats-bar-label { font-variant-numeric: tabular-nums; white-space: normal; }
 .column-stats-bars > * { grid-column: 1 / -1; }
 .column-stats-bars strong { margin-bottom: var(--space-half); font-size: 11px; }
 .column-stats-bar { display: grid; grid-template-columns: subgrid; align-items: center; gap: var(--space-2); font-size: 11px; }
@@ -1533,12 +1536,13 @@ td.format-color-yellow { color: var(--format-yellow); }
 .sheet-footer { flex: 0 0 42px; height: 42px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); border-top: 1px solid var(--line); background: var(--grey-98); }
 .sheet-tabs, #sheetTabs { align-self: stretch; display: flex; align-items: center; }
 /* Many tabs scroll rather than squeeze the page buttons. What is selected
-   never changes their room: the figures have a fixed least width beside them. */
+   hardly changes their room: the figures have a fixed least width beside them,
+   and only a whole column's button takes more. */
 .sheet-footer > .sheet-tabs { min-width: 220px; flex: 0 1 auto; }
 .sheet-tabs > button { flex: none; }
 /* A tab keeps its name on one line; past the room there is, the tabs scroll. */
 #sheetTabs { min-width: 0; overflow-x: auto; scrollbar-width: thin; }
-.sheet-tab { flex: none; white-space: nowrap; align-self: stretch; padding: 0 var(--space-4); border: 0; border-right: 1px solid var(--line); background: var(--surface); color: var(--blue-text); font-size: 11px; font-weight: 700; box-shadow: inset 0 2px var(--blue); }
+.sheet-tab { flex: none; white-space: nowrap; align-self: stretch; padding: 0 var(--space-3); border: 0; border-right: 1px solid var(--line); background: var(--surface); color: var(--blue-text); font-size: 11px; font-weight: 700; box-shadow: inset 0 2px var(--blue); }
 .sheet-tab:not(.active) { color: var(--text-muted); background: var(--grey-98); box-shadow: none; }
 .sheet-tab.protected::before { content: "🔒\FE0E" / ""; margin-right: var(--space-1); font-size: 11px; }
 .protect-dialog { width: min(520px, calc(100vw - 32px)); }
@@ -1589,7 +1593,9 @@ td.format-color-yellow { color: var(--format-yellow); }
 .button.danger:hover { background: var(--red-39); }
 /* The figures for the selection take the room the tabs leave, on up to two
    lines; the ones that do not fit are in the list More opens. */
-.selection-area { flex: 1 1 0; min-width: 334px; display: flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.selection-area { flex: 1 1 0; min-width: 250px; display: flex; align-items: center; justify-content: center; gap: var(--space-2); }
+/* With a whole column selected, room for its button beside the figures. */
+.selection-area:has(> #columnStatsButton:not([hidden])) { min-width: 334px; }
 .selection-figures { flex: 1 1 0; min-width: 0; max-height: 30px; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: center; column-gap: var(--space-1); color: var(--blue-41); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 600; line-height: 15px; }
 .selection-figures > span { flex: none; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .selection-figures > span:has(~ span:not([hidden]))::after { content: " ·"; }

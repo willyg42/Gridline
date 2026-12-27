@@ -18,6 +18,7 @@ import { paintPivotCells } from "./conditional-format.js";
 import { showToast } from "./toast.js";
 import { announce } from "./announce.js";
 import { number } from "./format.js";
+import { evenDecimals } from "./column-decimals.js";
 import { pivotRowPlan } from "./pivot-rows.js";
 import { changePivot, heldPivot } from "./pivot-steps.js";
 import { addsUp, otherLabel as otherRowLabel, otherShown, otherValues } from "./pivot-other.js";
@@ -235,8 +236,8 @@ export function sortPivotLabels() {
 // grand, row or column total when the value is shown as a percentage.
 // show fills a value cell and keeps the number behind it, so a selection can
 // add up what it shows.
-function show(cell, value, type, format, cellFormat) {
-	actions.setCellContent(cell, value, type, format, cellFormat);
+function show(cell, value, type, format, cellFormat, least = 0) {
+	actions.setCellContent(cell, value, type, format, cellFormat, false, least);
 	if (Number.isFinite(Number(value)) && value !== null && value !== "") {
 		cell.dataset.value = String(Number(value));
 		// How the number is shown, so a selection's sum can be shown alike.
@@ -291,12 +292,16 @@ function fillValue(cell, measure, key, value, totals, type, context = {}) {
 	}
 	const automatic = (format?.decimals === undefined || wholeMoney.has(measure)) && Number.isFinite(Number(value)) && !Number.isInteger(Number(value));
 	const shown = automatic ? Math.round(Number(value) * 1e6) / 1e6 : value;
-	show(cell, shown, type, "", format);
+	show(cell, shown, type, "", format, alikeDecimals.get(measure));
 	if (wholeMoney.has(measure)) setExact(cell, () => exactText(shown, type));
 }
 
 // wholeMoney are the values of the pivot being drawn that show no cents.
 let wholeMoney = new Set();
+
+// alikeDecimals are the decimals each plain number on Automatic shows in the
+// pivot being drawn, so that 1.000000 stands under 1.000007.
+let alikeDecimals = new Map();
 
 // largeMoney says whether a value of money left on Automatic drops its cents:
 // when every amount shown is a million or more, where cents are noise. A
@@ -1032,6 +1037,8 @@ export function renderPivotGrid() {
 	const sortedRows = shownValueOrder(sortRowNodes(matrix.rows, labelSort), matrix, labelSort);
 	const anyPartialRow = sortedRows.some(partialWithin);
 	wholeMoney = new Set(matrix.measures.filter((measure) => largeMoney(measure, typeOf(matrix.aggregateKey(measure)), [...matrix.cells.values()].map((source) => source?.[matrix.aggregateKey(measure)]))));
+	alikeDecimals = new Map(matrix.measures.filter((measure) => typeOf(matrix.aggregateKey(measure)) === "number" && !drawnFormat(measure, "number"))
+		.map((measure) => [measure, evenDecimals([...matrix.cells.values(), matrix.grandTotal].map((source) => Math.round(Number(source?.[matrix.aggregateKey(measure)]) * 1e6) / 1e6))]));
 	// "Difference from the previous row" compares with the period before, or, for
 	// rows that are not periods, the row above among its siblings, as shown.
 	const leftOut = ruleLeavesOut(state.pivot.rowRule, matrix.rowFields);

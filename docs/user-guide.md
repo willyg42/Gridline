@@ -147,10 +147,12 @@ the source table.
   statistics** in the footer. Snowflake counts its rows, blanks and distinct
   values (an estimate on large tables) and finds its minimum and maximum, over
   the current search and filters. Numbers and dates get a ten-bar
-  distribution; text gets its ten most common values. If you pick another
+  distribution, each bar with both ends of its band; text gets its ten most
+  common values. If you pick another
   column or change the search or filters, press **Compute** to update.
-- A column of numbers also gets its **Sum**, **Average** and **Median** there
-  (the median is an estimate on Snowflake, marked ≈). When the
+- A column of numbers also gets its **Sum**, **Average**, **Median** and **25th**
+  and **75th percentile** there (the median and the percentiles are estimates on
+  Snowflake, marked ≈). When the
   table has more rows than are loaded, the button reads **Total all rows**,
   and its answer also replaces the loaded-rows figures in the status bar;
   selecting the column again, sorting, or coming back from another sheet
@@ -282,8 +284,8 @@ exactly those rows in Snowflake: count, sum, average, minimum and maximum, in
 your sort, filters and search. On a table of more than 100 million rows it
 covers the loaded rows until you have agreed once to read the whole table, as
 for a selected column. Shift and an arrow then move the far end of the
-selection. Copying, clearing and formatting act on the loaded rows, as for a
-selected column.
+selection. Copying reads the rows it needs first, up to its limit; clearing and
+formatting act on rows the grid can hold (see Editing and formulas).
 
 ## Editing and formulas
 
@@ -351,8 +353,9 @@ selection.
   rows. Copying the formula sideways moves the columns (`$F:$F` stays put).
 - A range that runs past the loaded rows, such as `=SUM(F2:F5000000)`, is
   added up by Snowflake over exactly those rows of the result, in its sort,
-  filters and search, for SUM, AVERAGE, MIN, MAX and COUNT. Other functions
-  read a range from the loaded rows.
+  filters and search, for SUM, AVERAGE, MIN, MAX and COUNT. Where the rows have
+  no fixed order (see **Total selected rows** below) it shows `#REF!` instead.
+  Other functions read a range from the loaded rows.
 - Names stand for cells, ranges or whole columns. Select the cells, type a
   name such as `Sales` into the name box and press Enter; then `=SUM(Sales)`
   works like `=SUM($F$2:$F$500)`. A name can cover a whole column (select its
@@ -434,7 +437,8 @@ selection.
   cells within the loaded rows. Adding, changing, moving, deleting or clearing
   conditional formatting rules, deleting a chart and renaming the connected
   table are each one step too.
-- The sheet tabs keep their room whatever is selected. Figures that do not fit
+- The sheet tabs keep their room whatever cells are selected; a whole column's
+  **Column statistics** button takes a little of it. Figures that do not fit
   beside them are under **More**, by mouse or keyboard, and in the tooltip.
 - The status bar shows Count, Sum, Average, Min and Max for the selection, in
   the cells' own number format (currency, percent, decimals or a format code)
@@ -450,12 +454,26 @@ selection.
   selected rows those are.
   A selection keeps its first cell however far you scroll: click F5000, scroll
   to row 6,987 and Shift+click there to select F5000:F6987, or type a long range
-  such as `E40000000:E40001000` in the name box. The grid still holds only the
-  rows near the view, so **Total selected rows** beside the figures has Snowflake
-  work out the exact ones over every selected row. Copy, fill, formats and
-  Delete load a selection first when it is short enough to hold (1,250 rows at
-  250 a page); past that Copy takes the loaded rows and says which, and the
-  others say they changed nothing.
+  such as `E40000000:E40001000` in the name box. The name box shows a whole
+  column as `F:F`, and takes that typed too. The grid still holds only the rows
+  near the view, so Snowflake works out the exact figures over every selected
+  row, in the order on screen, ties included: at once, or on a table of more than
+  100 million rows after **Total selected rows** beside the figures and a yes.
+  Sorting, filtering and searching keep them exact. A table with no row key set
+  up that is not sorted, searched or filtered has no fixed order, so the rows
+  Snowflake numbers 500 to 900 may not be those on screen: the bar keeps to the
+  loaded rows and says **No exact total: the rows have no fixed order until you
+  sort, search or filter**. A selection of every row is totalled all the same.
+  The demo cannot total part of a view that Order ID sorts, searches or filters,
+  and says so.
+- Copy reads the selected rows that are not loaded first, up to 10,000 rows and
+  100,000 cells at once, saying how far it is; Escape or **Cancel** stops it and
+  leaves the clipboard as it was. A browser that does not let a page copy a
+  moment after the key press says to press Ctrl+C once more. Past the limit Copy
+  takes the loaded rows and says which; filter to fewer rows, or use **File ›
+  Export all rows**. Fill, formats and Delete load a selection first when it is
+  short enough for the grid to hold (1,250 rows at 250 a page), and past that say
+  they changed nothing.
 
 A value typed into a Snowflake column must suit it: a number column takes a
 number, a percent column a percentage, and a date column a date, typed as
@@ -474,8 +492,9 @@ shows `#REF!`.
 
 Select cells to show them as numbers, currency, percentages, dates or plain
 text, change decimal places and alignment, or clear formatting. Formatting
-changes only how values look. Plain numbers show every decimal the value has;
-currency and percentages round to their usual places. Each press of a decimal
+changes only how values look. Plain numbers show every decimal the value has,
+and the numbers of a column or a pivot value left on **Automatic** show as many
+decimals as the one that needs the most (0.90 beside 0.92), up to six; currency and percentages round to their usual places. Each press of a decimal
 button adds or takes away one place from what the cell or pivot value shows: 0.63
 becomes 0.6 or 0.627. A cell shows up to 15 decimals and a pivot value up to 6.
 
@@ -893,7 +912,9 @@ starts it again.
   total. A blank value has no rank and is left out of the figures. WITHIN
   works over the whole table too: each group's rank or total counts all its
   rows, whatever the sheet's search and filters, so a filtered sheet still
-  shows each row's rank in its whole department.
+  shows each row's rank in its whole department. The panel says so while you type
+  one on a filtered or searched sheet, and shows the right form when WITHIN is
+  put inside the function (`SUM([Pay] WITHIN [Department])`).
   `SUMIF`, `COUNTIF` and `AVERAGEIF` count only the rows whose column meets a
   criterion, as a spreadsheet's do. `=COUNTIF([Status], "Active")` counts the
   active rows of the table. `=[Pay] / SUMIF([Status], "Active", [Pay])` is a
@@ -1794,7 +1815,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   rows are ranked by: *Highest Region: West, Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A list
   of one row field without periods (restaurants, regions) names its highest and
   lowest rows by the first value, with their other values beside it: *Highest
-  Restaurant: R1186, Sum of Net sales $3.1M · Share of revenue 2.4%*. A pivot without column fields cut by a Top N or value filter (the regions
+  Restaurant: R1186, Sum of Net sales $3.1M · Share of revenue 2.4%*. Rows that
+  tie are named together (*Lowest Region: East and North (tied)*), and when every
+  row is the same one line says so: *Highest and lowest Region: all 6 are equal*.
+  A pivot without column fields cut by a Top N or value filter (the regions
   under target, or the stores under target in each region) lists the rows it
   shows with their values, up to 25, each named by all its row fields (*West ·
   R1186*), under *The 2 rows the pivot shows*. A pivot with weeks, months or

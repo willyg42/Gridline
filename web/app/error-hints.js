@@ -8,7 +8,7 @@ import { splitAloneProblem, textFormatProblem } from "./formula-assistant-model.
 const explanations = {
 	"#REF!": {
 		summary: "points at a cell that is not loaded.",
-		detail: "Row numbers count across the whole result, not the page you see, and a formula can only read the rows held in the grid. Another worksheet's table is read cell by cell only while it is open; SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS and MINIFS over its whole columns, such as 'Orders'!E:E, work from any sheet.",
+		detail: "Row numbers count across the whole result, not the page you see, and a formula can only read the rows held in the grid. Another worksheet's table is read cell by cell only while it is open; SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS and MINIFS over its whole columns, such as 'Orders'!E:E, work from any sheet. A long range past them is totalled in Snowflake, once the table is sorted, searched or filtered so that its rows have a fixed order.",
 		action: "Use Go to (Ctrl+G) to load the rows it refers to.",
 	},
 	"#NAME?": {
