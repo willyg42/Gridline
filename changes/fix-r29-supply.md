@@ -11,4 +11,4 @@
 
 - The details of an Excel export of a pivot sorted as one list say so, not "within each group".
 - Opening the Pivot panel beside a pivot no longer widens its value columns so that the last one is pushed out of view.
-- A number that rounds to zero is never shown as a negative zero, such as "-0.0%" in the status bar or "(0.0M)" in a cell shown in millions.
+- A number that rounds to zero has no minus sign: "0.0%" in the status bar, not "-0.0%".

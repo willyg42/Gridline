@@ -154,12 +154,12 @@ test("money in thousands or millions keeps its dollar sign", async () => {
 	assert.equal(formatWithCode(505418700000, inDollars(presetCodes.billions)).text.replace(/\u2008/g, "").trim(), "$505.4B");
 });
 
-test("a number that rounds to nothing is shown as a zero, not a negative one", () => {
+test("a number that rounds to nothing has no minus, but keeps the code's own brackets", () => {
 	const text = (value, code) => formatWithCode(value, code).text;
 	assert.equal(text(-0.0004, "0.0%"), "0.0%");
 	assert.equal(text(-0.2, "#,##0"), "0");
-	assert.equal(text(-0.2, "#,##0;(#,##0)"), "0");
+	assert.equal(text(-0.2, "#,##0;(#,##0)"), "(0)");
 	assert.equal(text(-2, "#,##0;(#,##0)"), "(2)");
 	assert.equal(text(-0.2, "0.00;-0.0"), "-0.2");
-	assert.equal(text(-0.2, "0.00;[Red]-0"), "-0", "the code's own positive section would show 0.20");
+	assert.equal(text(-0.2, "0.00;[Red]-0"), "-0");
 });
