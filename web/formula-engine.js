@@ -193,7 +193,10 @@ function formatISODate(year, month, day) {
 		"mmmm": (d) => monthNames[d.month - 1], "mmm": (d) => monthNames[d.month - 1].slice(0, 3), "mm": (d) => pad2(d.month), "m": (d) => String(d.month),
 		"dddd": weekdayOf, "ddd": (d) => weekdayOf(d).slice(0, 3), "dd": (d) => pad2(d.day), "d": (d) => String(d.day),
 	};
-	const textNumberFormat = /^(?!\$.*%$)(\$)?(#,##)?(0{1,10})(?:\.(0{1,6}))?(%)?$/;
+	// A number format: $ before, thousands separators, digits and decimals, then
+	// commas that each divide by a thousand ($#,##0.0,, is millions), and % or a
+	// text after it: K, M or B behind such commas, or any text in quotes.
+	const textNumberFormat = /^(?!\$.*%$)(\$)?(#,##)?(0{1,10})(?:\.(0{1,6}))?(?:(%)|(,{1,4})?(?:( ?)"([^"]{1,20})")?|(,{1,4})( ?[KMB]))$/;
 
 	// textDateFormat is a date format's parts in order (mmm, d, yyyy) with the
 	// spaces, commas, dots, dashes and slashes between them, or null when it
@@ -214,7 +217,8 @@ function formatISODate(year, month, day) {
 
 	// textFormat writes a value in one of the formats TEXT accepts: numbers as 0, 0.00, #,##0 or
 	// #,##0.00 (with $ before or % after), with more zeros before the point for at least as many
-	// digits (00 writes 5 as 05), and dates such as mmm d, yyyy. Anything else is refused.
+	// digits (00 writes 5 as 05) and commas after it for thousands, millions or billions
+	// ($#,##0.0,,"M"), and dates such as mmm d, yyyy. Anything else is refused.
 	function textFormat(value, format) {
 		const layout = String(format ?? "").trim();
 		const dateParts = textDateFormat(layout);
@@ -228,6 +232,7 @@ function formatISODate(year, month, day) {
 		if (isBlank(value)) return "";
 		let number = toNumber(value);
 		if (match[5]) number *= 100;
+		number /= 1000 ** (match[6] || match[9] || "").length;
 		const decimals = match[4] ? match[4].length : 0;
 		const factor = 10 ** decimals;
 		const rounded = Math.sign(number) * Math.round((Math.abs(number) + Number.EPSILON) * factor) / factor;
@@ -235,7 +240,7 @@ function formatISODate(year, month, day) {
 		const whole = digits.padStart(match[3].length, "0");
 		const grouped = match[2] ? whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") : whole;
 		const negative = rounded < 0;
-		return `${negative ? "-" : ""}${match[1] || ""}${grouped}${fraction ? `.${fraction}` : ""}${match[5] ? "%" : ""}`;
+		return `${negative ? "-" : ""}${match[1] || ""}${grouped}${fraction ? `.${fraction}` : ""}${match[5] ? "%" : ""}${match[7] || ""}${match[8] || match[10] || ""}`;
 	}
 
 	function pad2(number) {
@@ -528,8 +533,8 @@ function formatISODate(year, month, day) {
 		return weeks * 5 + Math.min(days - weeks * 7, 5);
 	}
 
-	// The dotted names spreadsheets also accept for the same functions.
-	const functionAliases = { "RANK.EQ": "RANK", "PERCENTILE.INC": "PERCENTILE", "QUARTILE.INC": "QUARTILE", "PERCENTRANK.INC": "PERCENTRANK" };
+	// The other names spreadsheets also accept for the same functions.
+	const functionAliases = { "RANK.EQ": "RANK", "PERCENTILE.INC": "PERCENTILE", "QUARTILE.INC": "QUARTILE", "PERCENTRANK.INC": "PERCENTRANK", REGEXTEST: "REGEXMATCH" };
 
 	// sortedNumbers is the numbers of a range, smallest first; none is #NUM!.
 	function sortedNumbers(values) {
@@ -1236,7 +1241,7 @@ function formatISODate(year, month, day) {
 		}
 	}
 
-	const api = { tokenizeFormula, expandNames, parseCellReference, evaluateFormulaExpression, properCase, textFormatSupported };
+	const api = { tokenizeFormula, expandNames, functionAliases, parseCellReference, evaluateFormulaExpression, properCase, textFormatSupported };
 	if (typeof module !== "undefined" && module.exports) module.exports = api;
 	else root.GridlineFormula = api;
 })(globalThis);

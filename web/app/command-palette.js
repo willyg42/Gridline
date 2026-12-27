@@ -9,7 +9,7 @@ import { focusPanelOf, moveToRegion } from "./regions.js";
 import { onClosed } from "./dialog-close.js";
 import { showToast } from "./toast.js";
 import { isUnavailable, unavailableReason } from "./availability.js";
-import { commands, isPaletteKey, rankCommands, shortcutText, withRecent } from "./commands.js";
+import { commands, helpTopics, isPaletteKey, rankCommands, shortcutText, withRecent } from "./commands.js";
 import { goToReference, showGoToDialog } from "./navigation.js";
 import { columnIndexToLetters, columnMatches } from "./globals.js";
 import { showNameManager } from "./name-manager.js";
@@ -20,6 +20,7 @@ import { removeTrace, showTrace } from "./trace.js";
 import { showGoToSpecial } from "./go-to-special.js";
 import { showFindBar } from "./find-bar.js";
 import { showHelp, showShortcutSheet } from "./shortcuts.js";
+import { glossary, startHere } from "./help-content.js";
 import { updatePivotNow } from "./pivot-panel.js";
 import { openColumnFilter, sortColumn } from "./filters-panel.js";
 import { pivotShown, togglePivotGroup } from "./pivot-selection.js";
@@ -174,6 +175,8 @@ function render() {
 	shown = rankCommands(elements.commandSearch.value, commands.filter(offered), readRecent());
 	// Typing a column's name offers going to it, after the commands it matches.
 	shown = [...shown, ...columnCommands(elements.commandSearch.value)];
+	// Words that name no command (last month) may be answered in Help.
+	shown = [...shown, ...helpTopics(elements.commandSearch.value, { questions: startHere, terms: glossary, deep: !shown.length })];
 	active = Math.min(active, Math.max(0, shown.length - 1));
 	shown.forEach((command, index) => {
 		const item = document.createElement("li");
@@ -277,6 +280,10 @@ function run(index = active) {
 	// cell (Q1) still goes to its column.
 	if (command.letter) {
 		goToReference(`${command.letter}${state.pageRowNumbers?.[state.selection?.focusRow] || 1}`).catch((error) => showToast(error.message));
+		return;
+	}
+	if (command.help) {
+		showHelp(command.help.tab, command.help.title);
 		return;
 	}
 	rememberRecent(command.id);

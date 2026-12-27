@@ -656,8 +656,6 @@ export function confirmPastePreview() {
 export function registerGridEvents() {
 	elements.grid.addEventListener("scroll", onGridScroll, { passive: true });
 	elements.grid.addEventListener("wheel", wheelPastEdge, { passive: true });
-	// A summary cut short by the footer's width is read whole on hover.
-	elements.selectionSummary?.addEventListener?.("mouseenter", ({ target }) => { target.title = target.scrollWidth > target.clientWidth ? target.textContent : ""; });
 	// The rows and columns drawn fit the grid's size: when it grows (a picker or
 	// panel closes, the window is resized) the window is worked out again.
 	// Only a change of at least a row or a narrow column counts (a scrollbar

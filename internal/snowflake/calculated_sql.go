@@ -319,11 +319,16 @@ func compileFormulaFunction(name string, nodes []*formula.Node, resolveReference
 		if nodes[1].Kind != "string" {
 			return sqlExpression{}, errors.New("function TEXT expects its format as text, such as \"#,##0.00\" or \"yyyy-mm-dd\"")
 		}
-		sql, uses, err := textFormatSQL(arguments[0].SQL, nodes[1].Value)
+		sql, uses, suffix, err := textFormatSQL(arguments[0].SQL, nodes[1].Value)
 		if err != nil {
 			return sqlExpression{}, err
 		}
-		return sqlExpression{SQL: sql, Args: reorderedArgs(arguments, make([]int, uses)...)}, nil
+		args := reorderedArgs(arguments, make([]int, uses)...)
+		if suffix != "" {
+			// Typed by the person, so it is bound, not written into the statement.
+			sql, args = "("+sql+" || ?)", append(args, suffix)
+		}
+		return sqlExpression{SQL: sql, Args: args}, nil
 	case "CONCAT":
 		for index := range sqlArguments {
 			sqlArguments[index] = "COALESCE(TO_VARCHAR(" + sqlArguments[index] + "), '')"
@@ -547,11 +552,12 @@ func numberModel(forced int, grouped bool) string {
 
 // textFormatSQL turns a value into text in one of the formats TEXT accepts
 // (formula.ParseTextFormat). It also says how many times the value is written
-// in the expression, since its arguments are bound once for each.
-func textFormatSQL(value, format string) (sql string, uses int, err error) {
+// in the expression, since its arguments are bound once for each, and the text
+// to write after a number ("M"), if any, for the caller to bind.
+func textFormatSQL(value, format string) (sql string, uses int, suffix string, err error) {
 	parsed, err := formula.ParseTextFormat(format)
 	if err != nil {
-		return "", 0, err
+		return "", 0, "", err
 	}
 	if len(parsed.Date) == 0 {
 		digits := numberModel(parsed.Whole, parsed.Grouped)
@@ -559,14 +565,19 @@ func textFormatSQL(value, format string) (sql string, uses int, err error) {
 			digits += "." + strings.Repeat("0", parsed.Decimals)
 		}
 		number := "TRY_TO_DOUBLE(TO_VARCHAR(" + value + "))"
+		if parsed.Thousands > 0 {
+			// Rounded first, and 0 added, so a small negative amount reads 0.0,
+			// not -0.0, as in a cell.
+			number = "ROUND(" + number + " / 1" + strings.Repeat("000", parsed.Thousands) + ", " + strconv.Itoa(parsed.Decimals) + ") + 0"
+		}
 		switch {
 		case parsed.Percent:
-			return "(TO_VARCHAR(" + number + " * 100, 'FM" + digits + "') || '%')", 1, nil
+			return "(TO_VARCHAR(" + number + " * 100, 'FM" + digits + "') || '%')", 1, "", nil
 		case parsed.Dollars:
 			// The sign goes before the dollar: -$1,234.
-			return "REPLACE('$' || TO_VARCHAR(" + number + ", 'FM" + digits + "'), '$-', '-$')", 1, nil
+			return "REPLACE('$' || TO_VARCHAR(" + number + ", 'FM" + digits + "'), '$-', '-$')", 1, parsed.Suffix, nil
 		}
-		return "TO_VARCHAR(" + number + ", 'FM" + digits + "')", 1, nil
+		return "TO_VARCHAR(" + number + ", 'FM" + digits + "')", 1, parsed.Suffix, nil
 	}
 	date := "TRY_TO_DATE(TO_VARCHAR(" + value + "))"
 	var pieces []string
@@ -597,9 +608,9 @@ func textFormatSQL(value, format string) (sql string, uses int, err error) {
 	}
 	endRun()
 	if len(pieces) == 1 {
-		return pieces[0], uses, nil
+		return pieces[0], uses, "", nil
 	}
-	return "(" + strings.Join(pieces, " || ") + ")", uses, nil
+	return "(" + strings.Join(pieces, " || ") + ")", uses, "", nil
 }
 
 // blankEmptyResults turns an "" result into a blank (NULL) when another result

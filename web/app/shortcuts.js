@@ -210,12 +210,20 @@ export function showHelpTab(name, focusTab = false) {
 }
 
 // showHelp opens Help on a tab: the ? button on Start here, the ? key on the
-// shortcuts, as a newcomer and a keyboard user each look for first.
-export function showHelp(tab = "start") {
+// shortcuts, as a newcomer and a keyboard user each look for first. `topic` is
+// the heading (a question, or a word explained) to open it at.
+export function showHelp(tab = "start", topic = "") {
 	const dialog = elements.shortcutDialog;
 	if (!dialog) return;
 	showHelpTab(tab);
 	if (!dialog.open) dialog.showModal();
+	if (!topic) return;
+	const heading = [...(panels()[tab]?.querySelectorAll?.("h3, dt") || [])].find((each) => each.textContent === topic);
+	if (!heading) return;
+	// Reached by the keyboard and read out, as following a link to it would.
+	heading.tabIndex = -1;
+	heading.focus({ preventScroll: true });
+	heading.scrollIntoView({ block: "start" });
 }
 
 export function showShortcutSheet() {

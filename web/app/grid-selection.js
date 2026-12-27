@@ -3,16 +3,16 @@
 import { elements } from "./elements.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { keepListPickerAt, renderListButton } from "./validation.js";
-import { errorExplanation } from "./error-hints.js";
+import { errorExplanation, formulaProblem } from "./error-hints.js";
 import { refreshFormulaHighlight } from "./formula-highlight.js";
 import { state, virtualRowHeight, virtualHeaderHeight } from "./state.js";
 import { actions } from "./actions.js";
 import { revealingScrollLeft, rowNumberWidth } from "./column-layout.js";
 import { columnIndexToLetters } from "./globals.js";
-import { formatNumericValue, formatSummaryNumber, number } from "./format.js";
+import { booleanText, formatNumericValue, formatSummaryNumber, number } from "./format.js";
 import { formatWithCode } from "./number-format-code.js";
 import { activeCellOf, cellCount, clampIndex, rangeReference, selectionBoundsFor } from "./selection.js";
-import { columnFormatFor, formatForCell, formulaForCell, getCellValue, hiddenColumnReason } from "./cell-values.js";
+import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, hiddenColumnReason } from "./cell-values.js";
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
 import { wholeColumnTotals } from "./column-totals.js";
@@ -282,7 +282,7 @@ export function renderSelection(scroll = false, options = {}) {
 		// the cell, so a #BUSY! answered from Snowflake does not linger there.
 		if (!(state.pivotResult && !elements.pivotBanner.hidden)) {
 			const value = getCellValue(activeRow, activeColumn);
-			renderFormulaError(value, value === "#REF!" ? hiddenColumnReason(formulaForCell(activeRow, activeColumn)) : "");
+			renderFormulaError(value, value === "#REF!" ? hiddenColumnReason(formulaForCell(activeRow, activeColumn)) : formulaProblem(value, formulaForCell(activeRow, activeColumn)?.expression));
 		}
 		return;
 	}
@@ -292,9 +292,12 @@ export function renderSelection(scroll = false, options = {}) {
 	const formula = formulaForCell(activeRow, activeColumn);
 	const value = getCellValue(activeRow, activeColumn);
 	elements.reference.value = nameForSelection() || currentSelectionReference();
-	elements.formula.value = formula?.expression || (value === null || value === undefined ? "" : String(value));
-	elements.formula.classList.toggle("has-formula", Boolean(formula));
-	renderFormulaError(value, value === "#REF!" ? hiddenColumnReason(formula) : "");
+	// A calculated column's cell holds the column's formula, as a spreadsheet's
+	// formula cell does; the grid shows its value.
+	const expression = formula?.expression || calculatedFormulaForCell(activeRow, activeColumn);
+	elements.formula.value = expression || (value === null || value === undefined ? "" : booleanText(value));
+	elements.formula.classList.toggle("has-formula", Boolean(expression));
+	renderFormulaError(value, value === "#REF!" ? hiddenColumnReason(formula) : formulaProblem(value, formula?.expression));
 	state.formulaEditing = false;
 	refreshFormulaHighlight();
 	// The first summary of a sheet that loads or comes back is written
@@ -335,10 +338,10 @@ function renderPickedCells(cells) {
 
 // renderFormulaError explains an error in the active cell at the end of the
 // formula bar, so the reason is on screen without hovering.
-function renderFormulaError(value, hidden = "") {
+export function renderFormulaError(value, reason = "") {
 	const target = elements.formulaError;
 	if (!target) return;
-	const explanation = errorExplanation(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, hidden);
+	const explanation = errorExplanation(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, reason);
 	target.hidden = !explanation;
 	target.replaceChildren();
 	if (!explanation) return void (target.title = "");

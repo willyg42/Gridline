@@ -12,6 +12,7 @@ import (
 	"image/color"
 	"io"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -46,6 +47,18 @@ type exportFormat struct {
 	// MaxRows is a limit the format itself imposes; 0 means none.
 	MaxRows int64
 	Open    func(w io.Writer, columns []model.ExportColumn) (rowSink, error)
+}
+
+// leadingZeros finds a text made of digits that starts with 0.
+var leadingZeros = regexp.MustCompile(`^\s*-?0[0-9]`)
+
+// fileNumber is a value written as a number in a typed file. A month "03" or a
+// store "0042" is a label, and as a number it would lose its zeros.
+func fileNumber(value any) (float64, bool) {
+	if text, isText := value.(string); isText && leadingZeros.MatchString(text) {
+		return 0, false
+	}
+	return numericValue(value)
 }
 
 // numericExportType says whether a column's values are numbers in a typed
@@ -188,7 +201,7 @@ func (sink *jsonLinesSink) WriteRow(row []any) error {
 		encoded := []byte("null")
 		if value != nil {
 			if numericExportType(sink.columns[index].Type) {
-				if number, ok := numericValue(value); ok {
+				if number, ok := fileNumber(value); ok {
 					// Keep the warehouse's own digits when it sent them as text.
 					if text, isText := value.(string); isText {
 						encoded = []byte(strings.TrimSpace(text))
@@ -599,7 +612,7 @@ func (sink *xlsxSink) WriteRow(row []any) error {
 		case value == nil:
 			sink.out.WriteString("<c/>")
 		case numericExportType(sink.columns[index].Type):
-			if number, ok := numericValue(value); ok {
+			if number, ok := fileNumber(value); ok {
 				sink.out.WriteString("<c" + styled(sink.columnStyles[index]) + "><v>" + numberText(value, number, 'g') + "</v></c>")
 			} else {
 				sink.text(csvValue(value), bold)

@@ -8,6 +8,8 @@
 	const numberFormats = new Set(["number", "currency", "percent", "date", "text", "custom"]);
 	// A custom format is a code (see web/app/number-format-code.js), kept with the format.
 	const maximumCodeLength = 100;
+	// As many places as Automatic can show, so a step from there is one place.
+	const maximumCellDecimals = 15;
 	const alignments = new Set(["left", "center", "right"]);
 
 	function normalizeCellFormat(input) {
@@ -19,7 +21,7 @@
 			else delete result.numberFormat;
 		}
 		const decimals = Number(input?.decimals);
-		if (Number.isInteger(decimals) && decimals >= 0 && decimals <= 6) result.decimals = decimals;
+		if (Number.isInteger(decimals) && decimals >= 0 && decimals <= maximumCellDecimals) result.decimals = decimals;
 		if (alignments.has(input?.alignment)) result.alignment = input.alignment;
 		return Object.keys(result).length ? result : null;
 	}
@@ -50,5 +52,5 @@
 		return values.every((value) => value === values[0]) ? values[0] : "mixed";
 	}
 
-	return { applyFormatChanges, commonFormatValue, mergeCellFormat, normalizeCellFormat };
+	return { applyFormatChanges, commonFormatValue, maximumCellDecimals, mergeCellFormat, normalizeCellFormat };
 });

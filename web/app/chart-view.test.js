@@ -5,7 +5,7 @@ import { builtPivotOf,
 	chartSummary,
 	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartTitleText, chartValueText, donutCentreTitle, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, pieSlices, pointTitle, resizedDockHeight, keyedDockHeight, dockHeightBounds, resizedWidth,
-	dataLabelsDrawn, dataLabelsNote, dataLabelWidth, legendLabelWidth, labelsSuggested, secondaryAxisSuits, wrappedLabel, scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, targetOutside, beyondBounds, truncationText, horizontalBarLayout, barColor, targetColoured,
+	dataLabelsDrawn, dataLabelsNote, dataLabelWidth, legendLabelWidth, labelsSuggested, secondaryAxisSuits, wrappedLabel, scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, targetOutside, beyondBounds, truncationText, horizontalBarLayout, horizontalBarsHeight, grownDockHeight, barColor, targetColoured,
 	noteLines, trendLines, trendOf, trendsDrawn,
 } from "./chart-view.js";
 
@@ -955,4 +955,22 @@ test("a chart asked for on a table's sheet finds the pivot already made from it"
 	const sheets = [{ id: "w1" }, { id: "p1", follows: "w1", built: true }, { id: "p2", follows: "w1", built: true }, { id: "p3", follows: "w1", built: false }, { id: "p4", follows: "w9", built: true }];
 	assert.equal(builtPivotOf(sheets, "w1", (sheet) => sheet).id, "p2", "the latest one that is built");
 	assert.equal(builtPivotOf(sheets, "w2", (sheet) => sheet), null);
+});
+
+test("a Top 10 across asks for the height its names and labels need", () => {
+	const categories = Array.from({ length: 11 }, (_, index) => ({ label: `Restaurant ${index}`, path: [] }));
+	const top = data({ config: { type: "horizontal_bar", showLegend: false, showLabels: true }, categories, series: [{ label: "Revenue", path: [], values: categories.map((_, index) => 100 - index) }] });
+	const wanted = horizontalBarsHeight(560, top);
+	assert.ok(wanted > 62 + 11 * 13, `${wanted}`);
+	assert.equal(horizontalBarsHeight(560, { ...top, config: { ...top.config, type: "bar" } }), 0, "upright bars need no more");
+	assert.equal(grownDockHeight(200, 160, 260, 700), 300, "the dock grows by what the card lacks");
+	assert.equal(grownDockHeight(200, 160, 900, 700), 420, "up to three fifths");
+	assert.equal(grownDockHeight(300, 260, 200, 700), 0, "never smaller");
+});
+
+test("month names are shortened, not cut, when there is no room for them", () => {
+	const names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+	const months = data({ categories: names.map((label) => ({ label, path: [label] })), series: [{ label: "Sales", path: [], values: names.map(() => 5) }] });
+	const small = { width: 520, height: 240 };
+	assert.deepEqual(categoryLabels(months, cartesianScale(small, months)).map((label) => label.text), names.map((name) => name.slice(0, 3)));
 });

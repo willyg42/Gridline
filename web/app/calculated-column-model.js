@@ -2,6 +2,7 @@
 // columns, and what must be cleaned up when one is deleted. Pure functions; the
 // dialog that uses them lives in calculated-columns.js. The formula engine is
 // passed in so these can be tested without the page.
+import { hasLeadingZero } from "./format.js";
 
 // buildCalculatedColumn validates a draft and returns the column to save, with
 // the compiled expression and the source columns it depends on. It throws an
@@ -149,12 +150,16 @@ export function inheritedCalculatedType(expression, columns, rangeType = null) {
 // General shows what its formula returns: Text when every result is text, Date
 // when every result is a date, otherwise Number, or the currency or percent
 // format `inherited` from the formula's first column. Blanks and errors are
-// skipped; with nothing to go by it stays Number.
-export function guessedCalculatedType(values, inherited = "") {
+// skipped; with nothing to go by it stays Number. `text` says the formula
+// itself always gives text (TEXT, RIGHT, &): Text then, though it is made of
+// digits, as is a value with a zero in front (03), which no number has.
+export function guessedCalculatedType(values, inherited = "", text = false) {
 	const seen = (values || []).filter((value) => value !== null && value !== undefined && value !== "" && !(typeof value === "string" && value.startsWith("#")));
+	if (text) return "text";
 	if (!seen.length) return inherited || "number";
 	const isDate = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 	if (seen.every(isDate)) return "date";
+	if (seen.some(hasLeadingZero)) return "text";
 	if (seen.every((value) => typeof value === "string" && !isDate(value) && !Number.isFinite(Number(value)))) return "text";
 	// A test such as [Net sales] > 1000 answers TRUE or FALSE, not money.
 	if (seen.every((value) => typeof value === "boolean")) return "number";

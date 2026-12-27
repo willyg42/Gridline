@@ -146,6 +146,8 @@ test("the Go To dialog closes after a reference is accepted", async () => {
 	classes.add("error");
 	await events.onGoToSubmit({ preventDefault() {} });
 	assert.equal(elements.goToDialog.closed, 1, "with no page loaded the jump is a no-op that still closes");
+	// supply (round 30): from the Pivot panel, focus went back to Update.
+	assert.equal(focused, 1, "the grid has the keyboard, wherever Go to was opened from");
 	assert.equal(classes.has("error"), false, "a previous error is cleared on submit");
 	assert.equal(elements.goToInput.ariaInvalid, "false", "and the field is no longer marked wrong");
 });

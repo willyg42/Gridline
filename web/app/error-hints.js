@@ -1,6 +1,8 @@
 // Plain-language explanations for the error values a formula can show: a short
 // summary for the formula bar when the cell is selected, and the full text for
 // the cell's tooltip, so a bare "#REF!" is never a dead end.
+import { textFormatSupported } from "./globals.js";
+import { splitAloneProblem, textFormatProblem } from "./formula-assistant-model.js";
 
 // Every error a cell formula can produce, with what it means and what to do.
 const explanations = {
@@ -54,15 +56,26 @@ const explanations = {
 
 export const errorCodes = Object.keys(explanations);
 
+// formulaProblem is what a #VALUE! comes from when the formula itself shows
+// it: a TEXT format that is not one, or a TEXTSPLIT with nothing around it to
+// pick a part. "" otherwise.
+export function formulaProblem(value, expression) {
+	if (value !== "#VALUE!" || !expression) return "";
+	const problem = splitAloneProblem(expression) || textFormatProblem(expression, textFormatSupported);
+	return problem && `${problem}.`;
+}
+
 // errorExplanation returns { code, summary, full, action? } for a cell showing value, or
 // null when value is not an error. loaded is the first and last row number
 // held in the grid.
-// hidden, when given, is why a #REF! has no column to read (hiddenColumnReason).
-export function errorExplanation(value, loaded, hidden = "") {
+// reason, when given, is why a #REF! has no column to read (hiddenColumnReason),
+// or what in the formula itself makes it #VALUE! (formulaProblem).
+export function errorExplanation(value, loaded, reason = "") {
 	if (typeof value !== "string" || !value.startsWith("#")) return null;
 	const code = errorCodes.find((candidate) => value.startsWith(candidate));
 	if (!code) return null;
-	if (code === "#REF!" && hidden) return { code, summary: `This formula ${hidden}`, full: `#REF!: this formula ${hidden} Show the column again and the formula comes back as it was.` };
+	if (code === "#VALUE!" && reason) return { code, summary: reason, full: `#VALUE!: ${reason}` };
+	if (code === "#REF!" && reason) return { code, summary: `This formula ${reason}`, full: `#REF!: this formula ${reason} Show the column again and the formula comes back as it was.` };
 	const { summary, detail, action } = explanations[code];
 	const range = code === "#REF!" && loaded?.first ? ` The loaded rows are ${loaded.first.toLocaleString("en-US")}–${loaded.last.toLocaleString("en-US")}.` : "";
 	const full = `${code}: this formula ${summary} ${detail}${range}${action ? ` ${action}` : ""}`;
@@ -71,6 +84,6 @@ export function errorExplanation(value, loaded, hidden = "") {
 
 // errorHint returns the tooltip for a cell showing value, or "" when value is
 // not an error.
-export function errorHint(value, loaded, hidden = "") {
-	return errorExplanation(value, loaded, hidden)?.full || "";
+export function errorHint(value, loaded, reason = "") {
+	return errorExplanation(value, loaded, reason)?.full || "";
 }

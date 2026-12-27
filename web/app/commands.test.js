@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { commandById, commands, isPaletteKey, matchScore, rankCommands, recentLimit, shortcutText, withRecent } from "./commands.js";
+import { commandById, commands, isPaletteKey, matchScore, rankCommands, recentLimit, shortcutText, withRecent, helpTopics } from "./commands.js";
+import { glossary, startHere } from "./help-content.js";
 import { loadBrowserModules } from "./test-env.js";
 
 const [{ shortcutGroups }] = await loadBrowserModules(["./shortcuts.js"]);
@@ -65,4 +66,15 @@ test("shortcuts show with the platform's key names, and the palette key is Ctrl 
 test("typing a toolbar button's name finds that button's command first", () => {
 	assert.equal(rankCommands("columns")[0].id, "columns");
 	assert.equal(rankCommands("Columns")[0].id, "columns");
+});
+
+// firstrun (round 30): "last month" found nothing, though Help answers it.
+test("words that name no command find the answer in Help", () => {
+	const find = (query) => helpTopics(query, { questions: startHere, terms: glossary, deep: !rankCommands(query).length }).map((topic) => topic.name);
+	assert.deepEqual(find("last month"), ["How do I compare this month with last month?"]);
+	assert.deepEqual(find("credits"), ["Credits"]);
+	assert.deepEqual(find("mail server"), ["How do I send a report every week?"], "in an answer's own words, when no command matches");
+	assert.deepEqual(find("xyzzy"), []);
+	assert.deepEqual(find("mo"), [], "two letters are too few");
+	assert.deepEqual(helpTopics("credits", { questions: startHere, terms: glossary })[0].help, { tab: "words", title: "Credits" });
 });

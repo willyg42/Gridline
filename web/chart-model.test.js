@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { buildChartData, measureIdentity, measureKeysFor, normalizeChartObject, resolveMeasures } = require("./chart-model.js");
+const { buildChartData, measureIdentity, measureKeysFor, normalizeChartObject, renamedColors, resolveMeasures } = require("./chart-model.js");
 const { aggregateKey, buildPivotMatrix } = require("./pivot-model.js");
 
 function sampleMatrix() {
@@ -461,4 +461,12 @@ test("a chart's colours go with its series' names, not their places", () => {
 test("a series' own colour is a hex value, written one way", () => {
 	const colorsOf = (seriesColors) => normalizeChartObject({ config: { type: "bar", measureIndex: 0, seriesColors } }).config.seriesColors;
 	assert.deepEqual(colorsOf([{ name: "A", color: "#1A73E8" }, { name: "B", color: "abc" }, { name: "C", color: "url(x)" }, { name: "", color: "red" }, { name: "A", color: "red" }, { name: "D", place: 9 }]), [{ name: "A", color: "#1a73e8" }, { name: "B", color: "#aabbcc" }]);
+});
+
+test("a renamed value keeps its colour, also after a column's name", () => {
+	const saved = [{ name: "Revenue", color: "#7b2d8e", place: 0 }, { name: "West · Revenue", color: "#112233", place: 1 }, { name: "Cost", place: 2 }];
+	const renames = new Map([["Revenue", "Sales"]]);
+	assert.deepEqual(renamedColors(saved, renames), [{ name: "Sales", color: "#7b2d8e", place: 0 }, { name: "West · Sales", color: "#112233", place: 1 }, { name: "Cost", place: 2 }]);
+	assert.equal(renamedColors(saved, new Map([["Other", "X"]])), saved, "nothing to change");
+	assert.deepEqual(renamedColors([{ name: "Sales", place: 1 }, saved[0]], renames), [{ name: "Sales", color: "#7b2d8e", place: 0 }]);
 });
