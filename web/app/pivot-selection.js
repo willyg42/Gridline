@@ -15,7 +15,7 @@ import { showToast } from "./toast.js";
 import { renderProtection } from "./protection.js";
 import { indexToLetters } from "./formula-columns.js";
 import { pivotDataFrom, pivotGridFromCells, rememberPivotData, rememberPivotValues, shownCellFormat } from "./pivot-values.js";
-import { labelFor } from "./globals.js";
+import { columnNamed, labelFor, parseGoToReference } from "./globals.js";
 import { dimensionLabel, splitDimension } from "./field-keys.js";
 import { measureLabel, shownMeasureLabel } from "./pivot-draft.js";
 import { activeWorksheet } from "./workbook-access.js";
@@ -105,6 +105,22 @@ export function summaryFormat(values, activeFormat = "") {
 	return percent(chosen) ? null : chosen;
 }
 
+// unitOf is what a picked number counts: money, a percentage or a plain number.
+function unitOf(format) {
+	const { type, cellFormat } = sharedFormat([{ number: 0, format }]) || {};
+	const kind = cellFormat?.numberFormat || type;
+	const code = kind === "custom" ? String(cellFormat.code || "") : "";
+	if (kind === "percent" || code.includes("%")) return "percent";
+	if (kind === "currency" || code.includes("$") || (code && type === "currency")) return "currency";
+	return "number";
+}
+
+// mixedUnits says whether the picked numbers count different things (revenue
+// beside its share of the total), which no one sum or minimum describes.
+export function mixedUnits(values) {
+	return new Set(values.filter((value) => Number.isFinite(value.number)).map((value) => unitOf(value.format))).size > 1;
+}
+
 // shownLike formats a sum the way the picked cells show numbers, as in a
 // sheet's status bar; plain automatic numbers keep the summary's decimals.
 function shownLike(values, activeFormat) {
@@ -122,8 +138,9 @@ export function summaryParts(values, formatCount = (value) => number.format(valu
 	const numbers = filled.map((value) => value.number).filter((value) => Number.isFinite(value));
 	const parts = [`Count ${formatCount(filled.length)}`];
 	// Every picked number is added up, of one value or several (forecast
-	// beside actual), as a sheet's status bar does.
-	if (numbers.length) {
+	// beside actual), as a sheet's status bar does, unless they are in
+	// different units: revenue and a share make no sum.
+	if (numbers.length && !mixedUnits(filled)) {
 		const sum = numbers.reduce((total, value) => total + value, 0);
 		parts.push(`Sum ${formatNumber(sum)}`, `Average ${formatNumber(sum / numbers.length)}`, `Min ${formatNumber(Math.min(...numbers))}`, `Max ${formatNumber(Math.max(...numbers))}`);
 	}
@@ -184,7 +201,7 @@ function followSheet() {
 	selectionSheet = id;
 }
 
-function pivotShown() {
+export function pivotShown() {
 	return Boolean(state.pivotResult) && !elements.pivotBanner.hidden;
 }
 
@@ -296,7 +313,7 @@ export function renderPivotSelection() {
 	active?.classList.add("active-cell");
 	pointAtActiveCell(active || null);
 	elements.formula.value = formulaBarText(active);
-	if (elements.reference) elements.reference.value = blockReference(selection.anchor, selection.focus, elements.head?.querySelectorAll?.("tr").length || 1);
+	if (elements.reference) elements.reference.value = blockReference(selection.anchor, selection.focus, headingRowCount());
 	// Opening another pivot sheet also shows its active cell.
 	if (!carried || selectionSheet !== shownSheet) active?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 	shownSheet = selectionSheet;
@@ -310,6 +327,67 @@ export function renderPivotSelection() {
 export function pivotCellReference(position, headingRows = 1) {
 	if (!position) return "";
 	return `${indexToLetters(position.column)}${headingRows + position.row + 1}`;
+}
+
+// headingRowCount is how many heading rows the pivot is drawn with.
+const headingRowCount = () => elements.head?.querySelectorAll?.("tr").length || 1;
+
+// numberPivotRows writes each row's number as the name box counts it: the
+// heading rows first, so the row numbered 3 holds B3.
+export function numberPivotRows() {
+	const headings = [...(elements.head?.querySelectorAll?.("tr") || [])];
+	const rows = [...headings, ...elements.body.querySelectorAll("tr")];
+	rows.forEach((row, index) => {
+		const cell = row.children[0];
+		if (cell?.classList.contains("row-number")) cell.textContent = number.format(index + 1);
+	});
+}
+
+// pivotReference is the picked pivot cells' address, or null with no pivot shown.
+export function pivotReference() {
+	if (!pivotShown()) return null;
+	return selection ? blockReference(selection.anchor, selection.focus, headingRowCount()) : "";
+}
+
+// pivotDestination turns a typed row, cell or range into the pivot cells it
+// names, counting rows as the name box does; an end past the pivot stops at
+// its last cell. It throws what to say when the place holds no pivot cell.
+export function pivotDestination(destination, size, headingRows, column = 0) {
+	const first = `A${headingRows + 1}`;
+	const last = pivotCellReference({ row: size.rows - 1, column: size.columns - 1 }, headingRows);
+	const startColumn = destination.startColumn ?? column;
+	const endColumn = destination.endColumn ?? column;
+	const top = destination.startRow - headingRows - 1;
+	const bottom = destination.endRow - headingRows - 1;
+	if (bottom < 0) throw new Error(`Row ${number.format(destination.endRow)} holds the pivot's headings; its cells are ${first}:${last}`);
+	if (top >= size.rows || startColumn >= size.columns) throw new Error(`The pivot's cells are ${first}:${last}`);
+	return {
+		anchor: clamp({ row: top, column: startColumn }, size),
+		focus: clamp({ row: bottom, column: endColumn }, size),
+	};
+}
+
+// goToPivotReference selects the cells a typed reference, or a column's
+// heading, names on the pivot shown.
+export function goToPivotReference(text) {
+	const cells = currentGrid();
+	const size = sizeOf(cells);
+	if (!size.rows || !size.columns) throw new Error("The pivot has no cells to go to yet");
+	const column = selection ? selection.focus.column : 0;
+	let destination;
+	try {
+		destination = parseGoToReference(text);
+	} catch {
+		const headings = [...(elements.head?.querySelectorAll?.("tr") || [])].at(-1);
+		const named = columnNamed(text, [...(headings?.children || [])].slice(1).map(headingText));
+		if (named < 0) throw new Error("Enter a row number, a cell or range such as B3 or A2:B6, or a column's heading");
+		const row = headingRowCount() + 1 + (selection?.focus.row || 0);
+		destination = { startRow: row, endRow: row, startColumn: named, endColumn: named };
+	}
+	const { anchor, focus } = pivotDestination(destination, size, headingRowCount(), column);
+	select(anchor, focus);
+	elements.grid.focus({ preventScroll: true });
+	return true;
 }
 
 function blockReference(anchor, focus, headingRows) {

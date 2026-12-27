@@ -13,6 +13,7 @@ import { announce } from "./announce.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { applyColumnLayoutToPage, normalizeColumnLayout } from "./columns-panel.js";
 import { warehouseCalculatedColumnMetadata } from "./calculated-columns.js";
+import { pivotReference } from "./pivot-selection.js";
 import { clampColumn, currentSelectionReference, renderSelection } from "./grid-selection.js";
 import { renderVirtualRows } from "./grid-render.js";
 import {
@@ -25,7 +26,8 @@ export function updateLocationHistoryControls() {
 }
 
 export function showGoToDialog() {
-	if (!state.page?.rows.length) {
+	const onPivot = pivotReference();
+	if (onPivot === null && !state.page?.rows.length) {
 		showToast("Open a worksheet before using Go To");
 		return;
 	}
@@ -34,10 +36,10 @@ export function showGoToDialog() {
 		elements.goToInput.select();
 		return;
 	}
-	elements.goToHint.textContent = "Deep rows may take longer on large keyless sources.";
+	elements.goToHint.textContent = onPivot === null ? "Deep rows may take longer on large keyless sources." : "Rows are counted from the pivot's headings, as its row numbers are.";
 	elements.goToHint.classList.remove("error");
 	elements.goToInput.ariaInvalid = "false";
-	elements.goToInput.value = currentSelectionReference();
+	elements.goToInput.value = onPivot ?? currentSelectionReference();
 	// The column names to pick from as you type, as a name box offers them.
 	const list = elements.goToColumns;
 	if (list?.ownerDocument) {

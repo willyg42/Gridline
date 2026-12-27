@@ -16,7 +16,7 @@ import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
 import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, shownInOrder, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotBannerText, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
-import { renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
+import { numberPivotRows, renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
 import { isPivotNoteKey, noteMeta, noteOverdue, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
 import { fillSparkline, fillSparklineNote } from "./sparkline.js";
 import { drawnPartialText, drawnPartials, partialSteps, tableSpans } from "./partial-periods.js";
@@ -461,7 +461,8 @@ export function renderPivotPending(status = state.pivotStatus) {
 	elements.pivotBannerText.textContent = status === "unbuilt" ? "Pivot: no fields yet" : building ? "Pivot: building…" : "Pivot: not built";
 	elements.pivotBannerText.textContent += pendingChangesNote();
 	elements.visibleRows.textContent = building ? "Building pivot…" : "";
-	if (elements.pivotStaleButton) elements.pivotStaleButton.hidden = true;
+	// Offers made about a pivot drawn before are not this one's.
+	for (const offer of [elements.pivotStaleButton, elements.pivotLargest, elements.pivotWholeOffer]) if (offer) offer.hidden = true;
 	elements.pivotButton.classList.add("active");
 }
 
@@ -1038,6 +1039,7 @@ function markPivotNotes() {
 
 function finishPivotGrid(fragment, header, bodyRows, matrix) {
 	elements.body.replaceChildren(fragment);
+	numberPivotRows();
 	if (keptScroll && elements.grid) {
 		elements.grid.scrollLeft = keptScroll.left;
 		elements.grid.scrollTop = keptScroll.top;
