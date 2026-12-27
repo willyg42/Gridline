@@ -149,7 +149,7 @@ func TestAValueThatRoundsToNothingHasNoSign(t *testing.T) {
 		{-0.001, model.ExportColumn{Type: "currency"}, "$0.00"},
 		{-0.001, model.ExportColumn{Type: "number"}, "0.00"},
 		{0.001, model.ExportColumn{Type: "number"}, "0.00"},
-		{-0.2, model.ExportColumn{Format: "#,##0;(#,##0)"}, "0"},
+		{-0.2, model.ExportColumn{Format: "#,##0;(#,##0)"}, "(0)"},
 		{-0.2, model.ExportColumn{Format: "0.00;-0"}, "-0"},
 		{-2, model.ExportColumn{Format: "#,##0;(#,##0)"}, "(2)"},
 		{-0.02, model.ExportColumn{Type: "percent"}, "-2.0%"},
