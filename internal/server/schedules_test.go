@@ -207,8 +207,19 @@ func TestAScheduledPivotExportIsWrittenToTheFolder(t *testing.T) {
 		t.Fatalf("the run log lists the run for Query history: %+v", runs)
 	}
 	entries, _ := os.ReadDir(folder)
-	if len(entries) != 1 {
-		t.Fatalf("no temporary file is left: %v", entries)
+	if len(entries) != 2 {
+		t.Fatalf("the file and its record, and no temporary file, are left: %v", entries)
+	}
+	// steward (round 32): a file of rows only said nothing of where it came from.
+	recordName := recordFileName(listed.Schedules[0].LastFile)
+	record, err := os.ReadFile(filepath.Join(folder, recordName))
+	if err != nil || !strings.HasPrefix(string(record), "Record of "+listed.Schedules[0].LastFile+"\r\n") {
+		t.Fatalf("the record beside the file names it: %q %v", record, err)
+	}
+	for _, want := range []string{demoSource, listed.Schedules[0].LastQueryID, "Rows written"} {
+		if !strings.Contains(string(record), want) {
+			t.Errorf("the record gives %q: %s", want, record)
+		}
 	}
 	if response := send(http.MethodDelete, "/api/v1/export-schedules/"+schedule.ID, ""); response.Code != http.StatusNoContent {
 		t.Fatalf("deleted: %d", response.Code)
@@ -610,6 +621,29 @@ func TestAScheduledFileNamesItsSheetAfterTheScheduleWhenTheTabKeptTheAppsName(t 
 	}
 }
 
+// hr (round 32): the card listed "Pivot (3)" and "Pivot (2)", and the file's
+// tabs were "MoM pack" and "Pivot (2)".
+func TestAPackNamesEachTabAfterItsOwnSheet(t *testing.T) {
+	for _, test := range []struct {
+		sheet string
+		more  []string
+		want  []string
+	}{
+		{"Pivot (3)", []string{"Pivot (2)"}, []string{"Pivot (3)", "Pivot (2)"}},
+		{"Pay: bands/2026", []string{"pay bands 2026"}, []string{"Pay bands 2026", "pay bands 2026 (2)"}},
+		// Saved before the sheet's name was kept.
+		{"", []string{"Pivot (2)"}, []string{"MoM pack", "Pivot (2)"}},
+	} {
+		schedule := exportSchedule{Name: "MoM pack", Sheet: test.sheet}
+		for _, name := range test.more {
+			schedule.Sheets = append(schedule.Sheets, scheduleSheet{Name: name})
+		}
+		if got := schedule.sheetNames(); !slices.Equal(got, test.want) {
+			t.Errorf("tabs = %q, want %q", got, test.want)
+		}
+	}
+}
+
 func TestAScheduledRunAndARunNowAreNamedApart(t *testing.T) {
 	schedule := exportSchedule{Name: "West sales"}
 	if got := scheduleRunner(schedule, false); got != "scheduled export: West sales" {
@@ -689,5 +723,48 @@ func TestARunNamesTheColumnsItSent(t *testing.T) {
 	}
 	if got := appendNew([]string{"Region"}, []string{"Region", "Status", ""}); !slices.Equal(got, []string{"Region", "Status"}) {
 		t.Errorf("a pack's sheets add only new names: %v", got)
+	}
+}
+
+func TestOnlyFilesThatCannotHoldTheirRecordGetOneBeside(t *testing.T) {
+	for format, wanted := range map[string]int{"csv": 2, "tsv": 2, "jsonl": 2, "xlsx": 1, "parquet": 1} {
+		dir := t.TempDir()
+		folder := filepath.Join(dir, "Scheduled exports")
+		runtime := NewRuntime(demo.Provider{}, "demo", false, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), WithExportSchedules(filepath.Join(dir, "schedules.json"), folder))
+		send := func(method, path, body string) *httptest.ResponseRecorder {
+			request := httptest.NewRequest(method, path, strings.NewReader(body))
+			request.Header.Set("Content-Type", "application/json")
+			recorder := httptest.NewRecorder()
+			runtime.Handler.ServeHTTP(recorder, request)
+			return recorder
+		}
+		created := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"Rows","every":"day","at":"07:00","export":{"format":"`+format+`","source":"`+demoSource+`","limit":100,"offset":0,"columns":["order_id","region"]}}`)
+		var schedule exportSchedule
+		if err := json.NewDecoder(created.Body).Decode(&schedule); err != nil || created.Code != http.StatusCreated {
+			t.Fatalf("%s created: %d %v", format, created.Code, err)
+		}
+		send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/run", "")
+		var listed scheduleList
+		for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+			if err := json.NewDecoder(send(http.MethodGet, "/api/v1/export-schedules", "").Body).Decode(&listed); err != nil {
+				t.Fatal(err)
+			}
+			if len(listed.Schedules) == 1 && listed.Schedules[0].LastOutcome != "" {
+				break
+			}
+		}
+		entries, _ := os.ReadDir(folder)
+		if len(entries) != wanted {
+			t.Errorf("%s: %d files, want %d: %v", format, len(entries), wanted, entries)
+		}
+		if format == "jsonl" {
+			data, _ := os.ReadFile(filepath.Join(folder, listed.Schedules[0].LastFile))
+			for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+				if row := map[string]any{}; json.Unmarshal([]byte(line), &row) != nil || len(row) != 2 {
+					t.Fatalf("every line of the file is still a row: %q", line)
+				}
+			}
+		}
+		runtime.Close()
 	}
 }

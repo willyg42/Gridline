@@ -147,10 +147,12 @@ the source table.
   statistics** in the footer. Snowflake counts its rows, blanks and distinct
   values (an estimate on large tables) and finds its minimum and maximum, over
   the current search and filters. Numbers and dates get a ten-bar
-  distribution; text gets its ten most common values. If you pick another
+  distribution, each bar with both ends of its band; text gets its ten most
+  common values. If you pick another
   column or change the search or filters, press **Compute** to update.
-- A column of numbers also gets its **Sum**, **Average** and **Median** there
-  (the median is an estimate on Snowflake, marked ≈). When the
+- A column of numbers also gets its **Sum**, **Average**, **Median** and **25th**
+  and **75th percentile** there (the median and the percentiles are estimates on
+  Snowflake, marked ≈). When the
   table has more rows than are loaded, the button reads **Total all rows**,
   and its answer also replaces the loaded-rows figures in the status bar;
   selecting the column again, sorting, or coming back from another sheet
@@ -170,7 +172,11 @@ the source table.
   sort and filters, and goes there, starting again from the top (or bottom)
   once. One press reads up to 100,000 rows; if none of them match it says so,
   and Enter keeps looking. It matches the columns on screen, ignoring case. To
-  show only the matching rows, use the search box (Ctrl+K) instead. On a pivot
+  show only the matching rows, use the search box (Ctrl+K) instead: it keeps
+  the rows with a value that contains what you type, and the arrow beside it
+  says which columns it reads (every column of the demo data; in Snowflake the
+  table's first eight text columns, or those your administrator set) and lets
+  you choose others. On a pivot
   it goes through the pivot's own cells: a label, or an amount as it is shown.
 - **Restrict column…** (right-click a column heading) keeps a sensitive column,
   such as pay, from being shown or summed by accident. The column is hidden and
@@ -178,12 +184,18 @@ the source table.
   search, formula suggestions and exports. A grey marker between the headings
   shows where it was, so the letters' jump is explained; clicking it opens
   Columns, where only **Lift** shows it again. A filter that already used it
-  keeps working. A pivot that already used it as a field or a value leaves it
-  out the next time it is read and says so, keeping its other fields and values
-  (a pivot of only that value counts rows instead, and one with no other row or
-  column field asks you to choose another). Where pivots wait for **Update**,
-  the sheet says the restriction is why, and shows no figures until then. A calculated column built from it keeps working too,
-  and the Columns panel says it is built from a restricted column; while you
+  keeps working. Every pivot that uses it as a field or a value loses it and
+  keeps its other fields and values. A pivot of only that value shows Count of
+  Rows instead, and one with no other row or column field asks you to choose
+  another. The Restrict dialog names each of those pivots by its sheet and says
+  what it will show, and the bar above the pivot goes on saying so (*Shows
+  Count of Rows instead of Sum of Pay*). Restricting is one step for Ctrl+Z, on
+  every sheet it changed: undoing it, or lifting the restriction, gives the
+  pivots back their values, fields, sort and chart settings. A pivot you
+  changed since stays as it is, and the message says so. Where pivots wait for
+  **Update**, the sheet says the restriction is why, and shows no figures until
+  then. A calculated column built from it keeps working too,
+  and the Columns panel and its heading (**fx·R**) say it is built from a restricted column; while you
   type a formula that reads one (`=[Pay]*1`, or through another calculated
   column), the line under it says so, and tells a formula that gives back the
   column's own values, or lets them be worked back, from one that shows only a
@@ -198,8 +210,16 @@ the source table.
   the column, with **Take it out of … too** ticked, which names the calculated
   columns built from it that go as well: it removes them all from the views and
   pivots those schedules send, from their next run. Columns built from another
-  restricted column stay. Left unticked, the schedule goes on sending it, and
-  its card, file and email say so (*Uses restricted columns*). The restriction is saved with the workbook and covers the table on every sheet:
+  restricted column stay. The dialog also says what goes with it, such as a
+  Top N, and names the schedules that only filter, sort, search or match two
+  tables by the column: that stays, and their files say so. Left unticked, the
+  schedule goes on sending it, its card, file and email say so (*Uses
+  restricted columns*), and the query history records that it was left in.
+  Undoing or lifting the restriction changes no schedule by itself: the message
+  names those that still leave the column out, with **Put it back**. A view or
+  pivot that you schedule, add to a schedule or put in place of the scheduled
+  one asks first when it would begin to send a restricted column or one built
+  from it: **Leave it out** or **Send it too**. The restriction is saved with the workbook and covers the table on every sheet:
   each sheet of the same table restricts it too, and a new sheet of that table
   neither offers it in its column list nor shows its sample values. To show
   the column again, choose **Lift** beside it in the Columns panel (on any of
@@ -282,8 +302,8 @@ exactly those rows in Snowflake: count, sum, average, minimum and maximum, in
 your sort, filters and search. On a table of more than 100 million rows it
 covers the loaded rows until you have agreed once to read the whole table, as
 for a selected column. Shift and an arrow then move the far end of the
-selection. Copying, clearing and formatting act on the loaded rows, as for a
-selected column.
+selection. Copying reads the rows it needs first, up to its limit; clearing and
+formatting act on rows the grid can hold (see Editing and formulas).
 
 ## Editing and formulas
 
@@ -351,8 +371,9 @@ selection.
   rows. Copying the formula sideways moves the columns (`$F:$F` stays put).
 - A range that runs past the loaded rows, such as `=SUM(F2:F5000000)`, is
   added up by Snowflake over exactly those rows of the result, in its sort,
-  filters and search, for SUM, AVERAGE, MIN, MAX and COUNT. Other functions
-  read a range from the loaded rows.
+  filters and search, for SUM, AVERAGE, MIN, MAX and COUNT. Where the rows have
+  no fixed order (see **Total selected rows** below) it shows `#REF!` instead.
+  Other functions read a range from the loaded rows.
 - Names stand for cells, ranges or whole columns. Select the cells, type a
   name such as `Sales` into the name box and press Enter; then `=SUM(Sales)`
   works like `=SUM($F$2:$F$500)`. A name can cover a whole column (select its
@@ -434,7 +455,8 @@ selection.
   cells within the loaded rows. Adding, changing, moving, deleting or clearing
   conditional formatting rules, deleting a chart and renaming the connected
   table are each one step too.
-- The sheet tabs keep their room whatever is selected. Figures that do not fit
+- The sheet tabs keep their room whatever cells are selected; a whole column's
+  **Column statistics** button takes a little of it. Figures that do not fit
   beside them are under **More**, by mouse or keyboard, and in the tooltip.
 - The status bar shows Count, Sum, Average, Min and Max for the selection, in
   the cells' own number format (currency, percent, decimals or a format code)
@@ -450,12 +472,26 @@ selection.
   selected rows those are.
   A selection keeps its first cell however far you scroll: click F5000, scroll
   to row 6,987 and Shift+click there to select F5000:F6987, or type a long range
-  such as `E40000000:E40001000` in the name box. The grid still holds only the
-  rows near the view, so **Total selected rows** beside the figures has Snowflake
-  work out the exact ones over every selected row. Copy, fill, formats and
-  Delete load a selection first when it is short enough to hold (1,250 rows at
-  250 a page); past that Copy takes the loaded rows and says which, and the
-  others say they changed nothing.
+  such as `E40000000:E40001000` in the name box. The name box shows a whole
+  column as `F:F`, and takes that typed too. The grid still holds only the rows
+  near the view, so Snowflake works out the exact figures over every selected
+  row, in the order on screen, ties included: at once, or on a table of more than
+  100 million rows after **Total selected rows** beside the figures and a yes.
+  Sorting, filtering and searching keep them exact. A table with no row key set
+  up that is not sorted, searched or filtered has no fixed order, so the rows
+  Snowflake numbers 500 to 900 may not be those on screen: the bar keeps to the
+  loaded rows and says **No exact total: the rows have no fixed order until you
+  sort, search or filter**. A selection of every row is totalled all the same.
+  The demo cannot total part of a view that Order ID sorts, searches or filters,
+  and says so.
+- Copy reads the selected rows that are not loaded first, up to 10,000 rows and
+  100,000 cells at once, saying how far it is; Escape or **Cancel** stops it and
+  leaves the clipboard as it was. A browser that does not let a page copy a
+  moment after the key press says to press Ctrl+C once more. Past the limit Copy
+  takes the loaded rows and says which; filter to fewer rows, or use **File ›
+  Export all rows**. Fill, formats and Delete load a selection first when it is
+  short enough for the grid to hold (1,250 rows at 250 a page), and past that say
+  they changed nothing.
 
 A value typed into a Snowflake column must suit it: a number column takes a
 number, a percent column a percentage, and a date column a date, typed as
@@ -474,8 +510,9 @@ shows `#REF!`.
 
 Select cells to show them as numbers, currency, percentages, dates or plain
 text, change decimal places and alignment, or clear formatting. Formatting
-changes only how values look. Plain numbers show every decimal the value has;
-currency and percentages round to their usual places. Each press of a decimal
+changes only how values look. Plain numbers show every decimal the value has,
+and the numbers of a column or a pivot value left on **Automatic** show as many
+decimals as the one that needs the most (0.90 beside 0.92), up to six; currency and percentages round to their usual places. Each press of a decimal
 button adds or takes away one place from what the cell or pivot value shows: 0.63
 becomes 0.6 or 0.627. A cell shows up to 15 decimals and a pivot value up to 6.
 
@@ -893,7 +930,9 @@ starts it again.
   total. A blank value has no rank and is left out of the figures. WITHIN
   works over the whole table too: each group's rank or total counts all its
   rows, whatever the sheet's search and filters, so a filtered sheet still
-  shows each row's rank in its whole department.
+  shows each row's rank in its whole department. The panel says so while you type
+  one on a filtered or searched sheet, and shows the right form when WITHIN is
+  put inside the function (`SUM([Pay] WITHIN [Department])`).
   `SUMIF`, `COUNTIF` and `AVERAGEIF` count only the rows whose column meets a
   criterion, as a spreadsheet's do. `=COUNTIF([Status], "Active")` counts the
   active rows of the table. `=[Pay] / SUMIF([Status], "Active", [Pay])` is a
@@ -1136,11 +1175,18 @@ starts it again.
   you open the panel, and the panel's heading says they are not applied yet.
   Opening the panel on that worksheet shows them still waiting. **Discard
   changes** beside Update goes back to the pivot as it is shown.
-  A pivot sheet's search and filters follow its data sheet. With automatic
+  A pivot sheet's filters follow its data sheet. Its search does not: a pivot
+  made while the data sheet is searched keeps that search as its own, and
+  searching the data sheet later leaves the pivot alone. The bar above a pivot
+  names the search and filters that narrow it, and **Clear search** there takes
+  its search away. With automatic
   updates off, a change there does not rebuild the pivot by itself: the pivot
   from before stays on screen in a dashed frame, marked out of date, with an
   **Update** button in the bar above it, as a pivot in other spreadsheets
-  waits for Refresh. Alt+F5, **Update pivot** in the right-click menu or the
+  waits for Refresh. Reloading the page keeps it so: the pivot comes back over
+  the rows it was built on, still out of date. On a table of 100 million rows or
+  more a reload reads nothing for it, and when its figures are no longer held
+  the sheet says so and waits for Update. Alt+F5, **Update pivot** in the right-click menu or the
   command palette, and **Refresh data** update it too. While a pivot is built
   again, whatever was changed, the one before stays on screen, greyed and
   marked as updating, until the new one is ready; **Cancel** goes back to it.
@@ -1154,8 +1200,8 @@ starts it again.
   Gridline still holds, which costs nothing: Query time says *Cached*, and Data
   freshness and the time above the grid say when the figures were really read.
   **Refresh data** always reads again.
-  Changing the search or filters on the pivot sheet itself gives it its own,
-  even the first time, so they stay as you left them.
+  Changing the filters on the pivot sheet itself gives it its own, even the
+  first time, so they stay as you left them.
   Very large tables start with it off.
 - **Clear pivot** in the panel, or Remove pivot in the bar above it, takes the
   pivot away at once; Ctrl+Z puts it back as it was, fields, settings and
@@ -1313,7 +1359,11 @@ starts it again.
 
 **Chart** makes a bar, horizontal bar, stacked bar, line, area, pie, donut, scatter, KPI or waterfall chart from
 the pivot on the current worksheet. Rows become categories, columns become
-series, and you choose the value. A line chart of two row fields and no column
+series, and you choose the value. The chart is added as soon as you choose
+**Chart**: its settings beside the grid apply as you change them, and closing
+them keeps it. Ctrl+Z takes the chart back, or what you changed the last time
+its settings were open. **Delete** on its card, or **Delete chart** in the
+settings, removes it, with **Undo** in the message. A line chart of two row fields and no column
 fields, such as Region then Business date by week, draws a line per region
 across the weeks; with several values (sales and its moving average), a line
 for each value of each region, such as *Central · Sum of Net sales*. A chart you give no title is named for what it draws, with its periods (*Sum of Net sales by Region, Aug 2026 and Sep 2026*). Titles, legends, labels and widths are saved;
@@ -1494,7 +1544,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   any of them, so the two columns stay the same size even when one has a total
   below the others. Put the name in single quotes
   when it has spaces or brackets: `='Q4 targets'!A1`, `='Pivot (2)'!B2`. A
-  name that no longer exists shows #REF!.
+  name that no longer exists shows #REF!, and selecting the cell says which
+  worksheet, or which column, is missing.
 - A report sheet can total a **table worksheet** by condition:
   `=SUMIFS('Worksheet 1'!E:E, 'Worksheet 1'!C:C, A2)` adds the Net sales of
   every row of that worksheet's table whose Region is in A2, and COUNTIFS,
@@ -1505,8 +1556,22 @@ desktop app, after **File › Save**, it autosaves to that file.
   cell shows #BUSY! while it is worked out, and, as on the table itself, a very
   large table is read only once you agree to it (until then the cell shows
   #BUSY!, and #BLOCKED! if you decline; typing a formula in again asks once
-  more). Other cells of a table worksheet (`='Worksheet 1'!B2`, a stretch such
-  as `Targets!C2:C20`) cannot be read from another worksheet yet.
+  more).
+- A formula can also read **single cells and short ranges of a table
+  worksheet**: `='Worksheet 1'!B2`, `=SUM(Targets!C2:C20)` or
+  `=XLOOKUP(A2, Targets!A:A, Targets!C:C)`. The value is the one that worksheet
+  shows at that address, in its own sort, filters, search and shown columns,
+  with anything typed over the cell there, whether or not the worksheet is
+  open. Only the pages needed are read, and the cell shows #BUSY! meanwhile. It
+  follows the other worksheet: sort or filter it and the value changes. Sort
+  that worksheet if an address should keep its row: with no sort, on a table
+  without a row key, the row at an address can change, and the cell's tooltip
+  says so. SUM, AVERAGE, MIN, MAX and COUNT of a longer range are worked out in
+  Snowflake; other functions read up to 5,000 rows. A row very far down a very
+  large table asks before it is read. A cell past the last row is empty.
+  A cell formula names columns by letter: `Targets![Sales]` is refused, with the
+  letter to write instead. Rename a worksheet and the formulas that read it
+  change with it.
 - A cell formula can also read a **pivot**'s cells, for a summary sheet built
   from it: `=Pivot!B2`, `=SUM(Pivot!B2:B7)`, `=COUNT(Pivot!B:B)`. The address
   is the one the name box shows on the pivot sheet: the pivot laid out from A1
@@ -1615,13 +1680,15 @@ desktop app, after **File › Save**, it autosaves to that file.
   them), the table, search, filters, sort, columns, calculated columns, the time the
   table was read as of, the rows written, whether every matching row is in the
   file, the warehouse query ID, the warehouse and its size (*DEMO_WH
-  (X-Small)*), an estimate of its credits (*at most ≈0.0008 for 2.9 s,
+  (X-Small)*), an estimate of its credits (*at most 0.0008 for 2.9 s,
   including writing the file*: the size's published rate times the export's
   time, not a bill) and the Gridline version. It counts and names the restricted
   columns left out (*Restricted columns left out: 2: Pay, Bonus*; names only,
   never their values). One that the file has in any form is named under *Uses
   restricted columns* instead, with how: *Transactions (shown as Sum of
-  Transactions)*, or that the rows are filtered or sorted by it. A filter on a
+  Transactions)*, or that the rows are filtered or sorted by it, or that it
+  matches the two tables of a comparison. *Changed by a restriction* says what
+  else went: *Shows Count of Rows instead of Sum of Pay*. A filter on a
   restricted column, or on one built from it, is named without its value (*Pay
   filter (value not kept)*). Calculated columns that the file does not have or
   read are not listed. A pivot's
@@ -1642,7 +1709,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   each sheet from its first query.
   CSV, TSV and JSON Lines
   stay plain data so other tools can read them; after one of those exports,
-  **File › Save export record…** saves the same items as a text note. A very large
+  **File › Save export record…**, or **Save its record** in the message, saves
+  the same items as a text note. A scheduled CSV, TSV or JSON Lines file gets
+  that note beside it in the folder, named after it (`Orders 2026-12-28
+  0700-record.txt`), and an email attaches both. A very large
   export prepared in Snowflake has a **Record** button beside it in **File ›
   Exports** that saves the note, with the rows written, whether the result is
   complete, the warehouse query ID and the file names.
@@ -1757,9 +1827,14 @@ desktop app, after **File › Save**, it autosaves to that file.
   as *Region-pack 2026-12-28 0630.csv*, to the *Scheduled exports* folder
   beside your saved connections. **Open folder** shows it. Once saved, the
   schedule is marked in the list and the dialog says *Scheduled: Worksheet 1 -
-  Daily, next run …*; the form below is ready for another. The list says when
-  each schedule runs next and how its last run went, with the warehouse query
-  it read (to find it in the warehouse's query history); **Run now** writes one
+  Daily, next run …*; the form below is ready for another. The form lists what
+  is sent, starting with whether the file has a chart, and **More about this
+  file** has the rest. **Schedule** stays in view however many schedules are
+  listed; when the form is out of sight below them, it first goes to the form.
+  Each schedule in the list says whether its file has a chart, when it runs
+  next and how its last run went (*File saved, 6 rows*). Its **Runs** list
+  each run with the ID of the query it read, to find it in Snowflake's query
+  history; the last run's is also in the line's tooltip. **Run now** writes one
   at once and **Delete** asks in the row first (**Delete schedule** or
   **Keep**), then removes the schedule but keeps the files it wrote. Runs
   happen only while Gridline is running, and only on the connection the
@@ -1779,11 +1854,14 @@ desktop app, after **File › Save**, it autosaves to that file.
   all at once, until they are fixed. Set up
   the mail server once with **Email settings…**: its name, STARTTLS (port 587)
   or TLS (port 465), the address files are sent from, and the user name and
-  password if it needs them; **Send test email**, or Enter in the address
+  password if it asks for a sign-in (a mail relay inside a company often does
+  not, and both stay empty). An account that also asks for a code or an
+  approval when you sign in needs an app password, made in the account's
+  security settings, or a mail relay from your IT team. **Send test email**, or Enter in the address
   beside it, checks them as typed, before
   **Save** keeps them (a kept password is used only for the same server and
   user name). The password is
-  kept in your computer's credential store, never in a file, and **Remove**
+  kept in this computer's password store, never in a file, and **Remove**
   forgets it. Each message names the schedule, its rows and when it ran; for
   a pivot laid out in Excel it also gives the grand total of each value
   (*Sum of Net sales: $36,827,864,511,351.40*), so the headline reads without
@@ -1802,7 +1880,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   rows are ranked by: *Highest Region: West, Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A list
   of one row field without periods (restaurants, regions) names its highest and
   lowest rows by the first value, with their other values beside it: *Highest
-  Restaurant: R1186, Sum of Net sales $3.1M · Share of revenue 2.4%*. A pivot without column fields cut by a Top N or value filter (the regions
+  Restaurant: R1186, Sum of Net sales $3.1M · Share of revenue 2.4%*. Rows that
+  tie are named together (*Lowest Region: East and North (tied)*), and when every
+  row is the same one line says so: *Highest and lowest Region: all 6 are equal*.
+  A pivot without column fields cut by a Top N or value filter (the regions
   under target, or the stores under target in each region) lists the rows it
   shows with their values, up to 25, each named by all its row fields (*West ·
   R1186*), under *The 2 rows the pivot shows*. A pivot with weeks, months or
@@ -1814,7 +1895,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   the days it covers under the table. When the file leaves out
   restricted columns, the message says which on a line of its own: *Left out: Pay, Bonus
   (restricted).* Those the file uses are on a line before it: *Uses restricted
-  columns: Pay (shown as Sum of Pay).* A pack says it sheet by sheet where its
+  columns: Pay (shown as Sum of Pay).* A line after them says what else a
+  restriction changed: *Because of a restriction, it shows Count of Rows
+  instead of Sum of Pay.* A pack says it sheet by sheet where its
   sheets differ, and a filter on a restricted column is named without its
   value. The schedule form warns before you schedule a view or pivot that is
   filtered or sorted by one. Tick **Don't send an email when the export has no rows, unless its dates have no data at all** (or
@@ -1836,11 +1919,15 @@ desktop app, after **File › Save**, it autosaves to that file.
   four in a pack), drawn from the same rows, with the chart's data labels when
   it shows them and *(right axis)* beside a value on the second axis; a reader whose mail shows only
   plain text gets the text alone, and a pie or donut stays in the file. A pack
-  gives each pivot sheet's, named for its sheet. Addresses typed with a name
+  gives each pivot sheet's, named for its sheet. When figures are marked F or
+  U, a line at the end says what the letters mean. Addresses typed with a name
   (*Jo Smith <jo@example.com>*) keep the name on the message's To line. The file is attached (a file over 20 MB is named instead, as it stays in the
   folder). The list and Query history say whom the last run went to; a file
-  not emailed is named in red with the mail server it tried and where to fix
-  it. The file is written either way. A server without encryption is allowed only
+  not emailed is named in red with the server and port it tried, what went
+  wrong and what to check: the name was not found, the connection was refused
+  or timed out, the security type does not match, the certificate is not
+  trusted, or the server refused the sign-in, the sender or a recipient. A
+  failed test email says the same. The file is written either way. A server without encryption is allowed only
   on your own computer.
 - **When a run fails.** A run that wrote no file, or whose email did not go out,
   is said in a line above the sheet that names the schedule (*The scheduled
@@ -1855,12 +1942,14 @@ desktop app, after **File › Save**, it autosaves to that file.
   when it was scheduled. When the sheet it came from now shows it changed (a
   value added, a filter, other fields), Scheduled exports… says so on the
   schedule: *The pivot on this sheet has changed since Region daily was
-  scheduled; runs still send it as it was then.* **Use this pivot** (or
+  scheduled (its chart was removed); runs still send it as it was then.* **Use this pivot** (or
   **Use this view**) sends it as it is now from the next run, keeping the
   name, times and recipients. For a view it names what differs (*now shows
-  Net sales*, *no longer shows Status*, *sort*, *filters*, *search*, *conditional formatting*). A pack's
-  sheets say so each. Renaming the tab is no change, nor is a restricted
-  column that was taken out of the schedule when it was restricted, and a pivot is never swapped for the rows (while a pivot is
+  Net sales*, *no longer shows Status*, *sort*, *filters*, *search*, *conditional formatting*); for a pivot, *its row
+  fields*, *its values*, *its filters*, *its sort*, *its chart was changed*
+  and the like. A change it has no name for is said without one. A pack's
+  sheets say so each. Renaming the tab is no change, nor is anything that a
+  restriction itself took out of the sheet or the schedule, and a pivot is never swapped for the rows (while a pivot is
   not built yet, nothing is said). Schedules made before this version say
   nothing until updated.
 - **Scheduled packs.** An Excel schedule can write several views and pivots
@@ -1898,8 +1987,9 @@ the demo data never opens worksheets against the wrong tables.
 
 The Pivot panel and the settings for charts, calculated columns, pivot values
 and row comparison open to the right of the grid, which stays visible and
-usable. A chart is previewed with a dashed outline until you save it; Cancel or
-Escape leaves it as it was. Switching worksheets closes open settings.
+usable. A chart is kept as it is drawn, so Escape, **Done** or switching
+worksheets closes its settings and leaves it as it stands. Switching worksheets
+closes open settings.
 
 ## Pivot layout and chart tables
 

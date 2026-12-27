@@ -90,6 +90,31 @@ export function queryScopeHash(query) {
 	return (hash >>> 0).toString(36);
 }
 
+// editScopeHash names the view a table without row keys counts its rows in:
+// its source, sort, filters and search. Which columns are shown does not
+// change which row is which (unique rows, which group by them, aside), so
+// hiding, moving or adding a column keeps the edits where they are.
+export function editScopeHash(snapshot) {
+	const query = { ...snapshot };
+	if (!query.unique) {
+		const used = new Set([query.sort, ...(query.thenBy || []).map((entry) => entry.column), ...(query.filters || []).map((filter) => filter.column), ...(query.searchColumns || [])]);
+		query.calculatedColumns = (query.calculatedColumns || []).filter((column) => used.has(column.key));
+		delete query.columns;
+	}
+	return queryScopeHash(query);
+}
+
+// isPlaceId says whether a row's id is only its place in the result, as in a
+// table without row keys, so it names a row under one view alone.
+export const isPlaceId = (id) => /^(offset|position):/.test(id);
+
+// pageReadAs names what a page was read as: its table, its view and, for its
+// calculated columns, their definitions. Another worksheet's formula reads a
+// page the grid holds only while the worksheet still shows that view.
+export function pageReadAs(query, { connection = "", asOf = "" } = {}) {
+	return { rows: JSON.stringify([connection, asOf, query.pageSize, editScopeHash(query)]), calculated: JSON.stringify(query.calculatedColumns || []) };
+}
+
 // rowNumberFor is the 1-based row number of a loaded row within the whole result.
 export function rowNumberFor({ pageRowNumbers, pageIndex, pageSize }, row) {
 	return pageRowNumbers[row] || ((pageIndex - 1) * pageSize) + row + 1;

@@ -1,4 +1,4 @@
-// The line above the grid on a pivot worksheet that has its own search or
+// The line above the grid on a pivot worksheet that has its own
 // filters but used to follow its data worksheet's: it offers to follow again.
 import { connectedTableForWorksheet } from "./globals.js";
 import { elements } from "./elements.js";
@@ -11,6 +11,6 @@ export function updateFollowBar() {
 	const origin = pausedOrigin(activeConnectedTable(), state.worksheets, connectedTableForWorksheet);
 	elements.followBar.hidden = !origin;
 	if (!origin) return;
-	elements.followBarText.textContent = `This worksheet has its own search and filters.`;
+	elements.followBarText.textContent = "This worksheet has its own filters.";
 	elements.pivotRelink.textContent = relinkText(origin.name);
 }

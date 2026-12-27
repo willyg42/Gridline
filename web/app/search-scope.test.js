@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hiddenColumnCount, maximumSearchColumns, pruneSearchColumns, searchCostNote, searchableColumns, searchPlaceholder, searchScopeNote, toggleSearchColumn } from "./search-scope.js";
+import { defaultSearch, hiddenColumnCount, maximumSearchColumns, pruneSearchColumns, searchCostNote, searchableColumns, searchPlaceholder, searchScopeNote, toggleSearchColumn } from "./search-scope.js";
 
 test("ticking adds in order, unticking removes, and a repeat changes nothing", () => {
 	let { columns } = toggleSearchColumn([], "b", true);
@@ -26,7 +26,12 @@ test("the placeholder and note say how many columns are searched", () => {
 	assert.equal(searchPlaceholder([]), "Search rows");
 	assert.equal(searchPlaceholder(["a"]), "Search 1 column");
 	assert.equal(searchPlaceholder(["a", "b"]), "Search 2 columns");
-	assert.match(searchScopeNote([]), /default columns/);
+	assert.match(searchScopeNote([]), /default columns\. Tick/);
+	// firstrun (round 32): it said text columns only, and numbers matched.
+	const own = [{ key: "a", label: "Region" }, { key: "b", label: "Net sales" }];
+	assert.match(searchScopeNote([], defaultSearch(["a", "b"], [...own, { key: "c", calculated: true }])), /^Searching every column, numbers and dates included\./);
+	assert.match(searchScopeNote([], defaultSearch(["a"], own)), /default columns: Region\. Tick/);
+	assert.equal(defaultSearch(undefined, own), null);
 	assert.match(searchScopeNote(["a", "b"]), /2 columns/);
 });
 

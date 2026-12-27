@@ -4,6 +4,7 @@
 // shows its data, or the source picker if it has none yet.
 import { sharedRestrictions, withSharedRestrictions } from "./restricted-columns.js";
 import { hideRestrictedPivot } from "./pivot-panel.js";
+import { takeHeldSteps } from "./restriction-steps.js";
 import { hideLoadFailure } from "./load-error.js";
 import { normalizeValidations } from "./validation-model.js";
 import { forgetValidationView } from "./validation.js";
@@ -14,8 +15,10 @@ import { applyZoom, validZoom } from "./zoom.js";
 import { closeOtherPanels } from "./panels.js";
 import { updateSearchScope } from "./search-scope-view.js";
 import { followedScope, scopeDiffers } from "./pivot-follow.js";
+import { scopeOf } from "./pivot-scope.js";
 import { updateFollowBar } from "./follow-bar.js";
 import { state } from "./state.js";
+import { recallSourceInfo } from "./freshness.js";
 import { actions } from "./actions.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { renderFilterControls } from "./filters-panel.js";
@@ -25,6 +28,8 @@ import { freshRuntime, isPivotActive, savedCollapsed, snapshotRuntime } from "./
 import { cancelledWorksheetTarget, duplicatedWorksheet, movedWorksheets, nextWorksheetNumber, renamedWorksheetName, worksheetAfterDelete } from "./worksheet-names.js";
 import { openSheetTabMenu } from "./sheet-tab-menu.js";
 import { adjacentSheet, tabMove } from "./sheet-tab-keys.js";
+import { findWorksheet } from "./sheet-references.js";
+import { renameSheetInFormulas } from "./sheet-rename.js";
 import { titleWorksheet } from "./page-title.js";
 import { normalizeNames } from "./defined-names.js";
 import { renderNameOptions } from "./name-manager.js";
@@ -102,8 +107,11 @@ export function renameActiveWorksheet(input) {
 	const nextName = renamedWorksheetName(input);
 	if (!nextName) return false;
 	const previous = activeWorksheet().name;
+	const named = findWorksheet(state.worksheets, previous) === activeWorksheet();
 	state.worksheetName = nextName;
 	activeWorksheet().name = nextName;
+	// Formulas that read this worksheet by name go on reading it.
+	if (named && nextName !== previous) renameSheetInFormulas(previous, nextName);
 	const table = activeConnectedTable();
 	if (headingFollowsTab(table, previous)) {
 		table.name = nextName;
@@ -160,7 +168,7 @@ function captureActiveRuntime() {
 	table.runtime = snapshotRuntime(state, elements.grid.scrollTop, elements.grid.scrollLeft);
 }
 
-// followDataWorksheet brings a pivot worksheet's search and filters up to date
+// followDataWorksheet brings a pivot worksheet's filters up to date
 // with the worksheet it follows. When they differ, the pages it had loaded were
 // read with the old ones, so it starts from its saved view rather than its
 // remembered runtime.
@@ -174,7 +182,10 @@ function followDataWorksheet(table) {
 	}
 	const current = table.runtime || table.view;
 	if (!scopeDiffers(current, scope)) return;
-	table.view = { ...table.view, search: scope.search, searchColumns: [...scope.searchColumns], filters: structuredClone(scope.filters) };
+	// What a pivot not read since the workbook opened was built over: it comes
+	// back over those rows, and waits for Update to take the new filters.
+	if (isPivotActive(table.view?.pivot)) table.pivotBuiltOver ||= scopeOf(table.view);
+	table.view = { ...table.view, filters: structuredClone(scope.filters) };
 	// The pivot it showed stays in view, marked out of date, until the one
 	// over the new rows arrives.
 	if (table.runtime?.pivotResult) stalePivots.set(table, { result: table.runtime.pivotResult, collapsed: table.runtime.pivotCollapsed, pivot: JSON.stringify(table.runtime.pivot || null), scroll: { top: table.runtime.gridScrollTop, left: table.runtime.gridScrollLeft } });
@@ -246,6 +257,8 @@ function showWorksheet(sheet) {
 	hideLoadFailure();
 	Object.assign(state, table.runtime || freshRuntime({ view: table.view, columnLayout: state.columnLayout, pivotCollapsed: table.pivotCollapsed }));
 	restoreStalePivot(table);
+	// A restriction made on another sheet that changed this one is its last step.
+	state.editUndo.push(...takeHeldSteps(table));
 	// Read before a column was restricted on another sheet: read again without it.
 	hideRestrictedPivot();
 	if (!state.countState) state.countState = state.exactCount !== null ? "ready" : "idle";
@@ -254,6 +267,9 @@ function showWorksheet(sheet) {
 	state.edgeNavigationPending = false;
 	actions.updateLocationHistoryControls();
 	elements.search.value = state.search;
+	// What is known of this sheet's table (the demo's costs nothing), before
+	// anything below asks whether a read needs agreeing to.
+	recallSourceInfo();
 	updateSearchScope();
 	elements.pageSize.value = String(state.pageSize);
 	state.zoom = validZoom(table.view?.zoom);
@@ -290,8 +306,8 @@ function showWorksheet(sheet) {
 	}
 }
 
-// relinkPivot makes the open pivot worksheet follow its data worksheet's search
-// and filters again. Showing the worksheet again applies them the same way a
+// relinkPivot makes the open pivot worksheet follow its data worksheet's
+// filters again. Showing the worksheet again applies them the same way a
 // switch back to it would, and reloads the pivot if they differ.
 export function relinkPivot() {
 	const { sheet, table } = saveWorksheetTable();
@@ -300,7 +316,7 @@ export function relinkPivot() {
 	captureActiveRuntime();
 	table.followPaused = false;
 	showWorksheet(sheet);
-	actions.showToast("This pivot follows its data worksheet's search and filters again");
+	actions.showToast("This pivot follows its data worksheet's filters again");
 }
 
 export function switchWorksheet(id) {

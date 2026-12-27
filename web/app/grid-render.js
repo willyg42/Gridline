@@ -4,28 +4,29 @@ import { typedInputLabels, typedInputNote } from "./calculated-typed-inputs.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
-import { calculateColumnWindow, calculateVirtualWindow, columnIndexToLetters, connectedTableForWorksheet } from "./globals.js";
+import { calculateColumnWindow, calculateVirtualWindow, columnIndexToLetters } from "./globals.js";
 import { elements } from "./elements.js";
 import { showsNullMarker } from "./loading-model.js";
 import { state, virtualRowHeight, virtualHeaderHeight, virtualOverscan, virtualColumnOverscan, gridReservedWidth } from "./state.js";
 import { actions } from "./actions.js";
+import { columnDecimals } from "./column-decimals.js";
 import { booleanText, formatDateValue, formatNumericValue, hasLeadingZero, number } from "./format.js";
 import { formatWithCode, withDecimals } from "./number-format-code.js";
 import { showToast } from "./toast.js";
 import { sortArrow } from "./sort-model.js";
 import { columnPinnedOffsets, hiddenRuns, rowNumberWidth } from "./column-layout.js";
-import { errorHint, formulaProblem } from "./error-hints.js";
+import { errorHint } from "./error-hints.js";
 import { applyReferenceColour } from "./formula-highlight.js";
 import { highlightCell, searchesColumn } from "./search-highlight.js";
 import { applyColumnLayoutToPage, applyPinnedCellStyle, openColumnsPanel, showColumns, showOutlineLevel, startColumnResize, toggleColumnGroup } from "./columns-panel.js";
-import { restrictedKeys } from "./restricted-columns.js";
+import { restrictedKeys, restrictedSourceText } from "./restricted-columns.js";
 import { outlineDepth, outlineMarks } from "./column-groups.js";
 import { applyOutlineDepth, outlineRowHeight } from "./row-density.js";
 import { fitNewColumns } from "./column-fit.js";
 import { showCutColumn } from "./cut-column.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
-import { formatForCell, formulaForCell, getCellValue, hiddenColumnReason, storedNoteForCell, typedTotalNote, valueForCell } from "./cell-values.js";
+import { formatForCell, formulaForCell, getCellValue, errorReason, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell } from "./cell-values.js";
 import { noteMeta, noteOverdue, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
@@ -35,6 +36,7 @@ import { labelGridRoles } from "./grid-a11y.js";
 import { firstReferencedCell, firstReferencedRangeStart, isMoneyFormat, isScaledCountFormat, inheritedNumberFormat, inheritedPivotFormat, inheritedSheetColumnFormat } from "./formula-format.js";
 import { ratioFormat } from "./formula-ratio.js";
 import { pivotDataOf, pivotFormatAt, pivotValueFormat } from "./pivot-values.js";
+import { sheetColumnsShown } from "./sheet-cells.js";
 import { findWorksheet } from "./sheet-references.js";
 
 // pivotDataForSheet is the drawn data of the pivot sheet of that name, or null.
@@ -79,7 +81,7 @@ function isAmountAt({ sheet, column, row, value }, isAmount, columns, depth, [ow
 		const data = pivotDataForSheet(sheet);
 		const format = data ? (value !== undefined ? pivotValueFormat(data, value) : row && pivotFormatAt(data, row, column)) : null;
 		if (format) return isAmount(format);
-		const type = sheetColumnsFor(sheet)?.[column]?.type;
+		const type = sheetColumnsShown(sheet)?.[column]?.type;
 		return type ? type === "currency" : undefined;
 	}
 	const type = columns[column]?.type;
@@ -93,7 +95,7 @@ function isAmountAt({ sheet, column, row, value }, isAmount, columns, depth, [ow
 function readFormat(formula, ownFormat, rowIndex, columnIndex, columns, depth) {
 	const fromPivot = inheritedPivotFormat(formula.expression, pivotDataForSheet, { formatAt: pivotFormatAt, valueFormat: pivotValueFormat });
 	if (fromPivot) return { ...ownFormat, ...fromPivot };
-	const inherited = inheritedNumberFormat(formula.expression, columns) || inheritedSheetColumnFormat(formula.expression, sheetColumnsFor);
+	const inherited = inheritedNumberFormat(formula.expression, columns) || inheritedSheetColumnFormat(formula.expression, sheetColumnsShown);
 	if (inherited) return { ...ownFormat, numberFormat: inherited };
 	// Followed a few cells deep at most: =C2 over =B2 over GETPIVOTDATA.
 	const start = depth < 4 ? firstReferencedCell(formula.expression) || firstReferencedRangeStart(formula.expression) : null;
@@ -105,14 +107,6 @@ function readFormat(formula, ownFormat, rowIndex, columnIndex, columns, depth) {
 	const { numberFormat, decimals, currencySymbol, code } = theirs;
 	return { ...ownFormat, numberFormat, ...(decimals !== undefined ? { decimals } : {}), ...(currencySymbol !== undefined ? { currencySymbol } : {}), ...(numberFormat === "custom" && code !== undefined ? { code } : {}) };
 }
-
-// sheetColumnsFor is the columns another table worksheet shows, A first, as
-// last drawn this session (with their types), or null.
-const sheetColumnsFor = (name) => {
-	const worksheet = findWorksheet(state.worksheets, name);
-	const columns = worksheet ? connectedTableForWorksheet(worksheet)?.runtime?.page?.columns : null;
-	return Array.isArray(columns) ? columns : null;
-};
 
 function gutterWidth() {
 	return rowNumberWidth(state.pageRowNumbers?.at(-1));
@@ -397,7 +391,9 @@ function buildHeader(window) {
 		label.append(mark);
 	}
 	if (letterOnly) cell.classList.add("letter-only-heading");
-	label.title = column.calculated ? column.expression : column.label;
+	// A column built from a restricted one says so: its values tell of that one.
+	const source = restrictedSourceText(column, state.calculatedColumns, state.columnLayout, (key) => state.availableColumns.find((each) => each.key === key)?.label || key);
+	label.title = column.calculated ? `${column.expression}${source ? `\n${source}` : ""}` : column.label;
 	// Pressing a heading selects its column, as in other spreadsheets; Shift
 	// extends, and dragging across headings selects each one passed. Sorting is
 	// in the column's ⌁ panel and its right-click menu.
@@ -415,9 +411,10 @@ function buildHeader(window) {
 	filterButton.className = "column-filter-button";
 	if (column.calculated) {
 		filterButton.classList.add("calculated-edit-button");
-		filterButton.textContent = "fx";
-		filterButton.title = `Edit ${column.label}`;
-		filterButton.setAttribute("aria-label", `Edit calculated column ${column.label}`);
+		filterButton.textContent = source ? "fx·R" : "fx";
+		filterButton.classList.toggle("built-from-restricted", Boolean(source));
+		filterButton.title = `Edit ${column.label}${source ? `. ${source}` : ""}`;
+		filterButton.setAttribute("aria-label", `Edit calculated column ${column.label}${source ? `. ${source}` : ""}`);
 		filterButton.dataset.calculatedColumnKey = column.key;
 		filterButton.addEventListener("click", (event) => {
 			event.stopPropagation();
@@ -491,7 +488,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.classList.add("formula-cell");
 		// Worked out first: its total then knows which typed values are in it.
 		getCellValue(rowIndex, columnIndex);
-		cell.title = [formula.expression, typedTotalNote(formula)].filter(Boolean).join("\n");
+		cell.title = [formula.expression, typedTotalNote(formula), sheetCellNotes(formula)].filter(Boolean).join("\n");
 	} else if (overlay.found) {
 		cell.classList.add("overlay-cell");
 		// A blank sheet's cells are its own: only a value typed over a table's needs saying.
@@ -519,7 +516,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.classList.add("showing-formula");
 		cell.textContent = formula.expression;
 	} else {
-		setCellContent(cell, value, column.type, column.format, cellFormat, Boolean(column.calculated));
+		setCellContent(cell, value, column.type, column.format, cellFormat, Boolean(column.calculated), columnDecimals(column));
 		// In a general column a number lines up on the right, as a typed text stays on the left.
 		if (column.type === "general" && typeof value === "number") cell.classList.add("general-number");
 	}
@@ -529,13 +526,13 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.textContent = "null";
 		if (!cell.title) cell.title = "No value (NULL) in Snowflake";
 	}
-	if (state.search && searchesColumn(state.searchColumns, column.key)) highlightCell(cell, state.search, () => document.createElement("mark"));
+	if (state.search && searchesColumn(state.searchColumns, column.key, state.page?.defaultSearchColumns)) highlightCell(cell, state.search, () => document.createElement("mark"), formula || overlay.found || column.calculated ? null : value);
 	const invalid = invalidMark(column, value, overlay.found && !formula);
 	if (invalid) {
 		cell.classList.add("invalid-value");
 		cell.title = invalid;
 	}
-	const hint = errorHint(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, value === "#REF!" ? hiddenColumnReason(formula) : formulaProblem(value, formula?.expression));
+	const hint = errorHint(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, errorReason(value, formula));
 	if (hint) {
 		cell.title = formula ? `${hint}\n${formula.expression}` : hint;
 		cell.classList.add("error-value");
@@ -558,7 +555,7 @@ export function cellShownText(rowIndex, columnIndex) {
 	const formula = formulaForCell(rowIndex, columnIndex);
 	if (state.showFormulas && formula) return formula.expression;
 	const cell = document.createElement("td");
-	setCellContent(cell, getCellValue(rowIndex, columnIndex), column.type, column.format, shownCellFormat(rowIndex, columnIndex, columns), Boolean(column.calculated));
+	setCellContent(cell, getCellValue(rowIndex, columnIndex), column.type, column.format, shownCellFormat(rowIndex, columnIndex, columns), Boolean(column.calculated), columnDecimals(column));
 	return cell.textContent;
 }
 
@@ -580,7 +577,8 @@ function setCustomContent(cell, value, code) {
 	if (shown?.color) cell.classList.add(`format-color-${shown.color}`);
 }
 
-export function setCellContent(cell, value, type, format = "", cellFormat = null, calculated = false) {
+// `least` is the fewest decimals a number on Automatic shows (column-decimals.js).
+export function setCellContent(cell, value, type, format = "", cellFormat = null, calculated = false, least = 0) {
 	if (cellFormat?.alignment) cell.classList.add(`cell-align-${cellFormat.alignment}`);
 	const numberFormat = cellFormat?.numberFormat || (format === "plain" ? "text" : type);
 	if (value === null || value === undefined || value === "") cell.textContent = "";
@@ -598,7 +596,7 @@ export function setCellContent(cell, value, type, format = "", cellFormat = null
 	}
 	else if (cellFormat?.numberFormat === "date") cell.textContent = formatDateValue(value) || String(value);
 	else if (cellFormat?.numberFormat === "custom") setCustomContent(cell, value, cellFormat.code);
-	else if (["currency", "number", "percent"].includes(numberFormat) && !hasLeadingZero(value) && Number.isFinite(Number(value))) cell.textContent = formatNumericValue(typeof value === "string" && plainDecimal.test(value) ? value : Number(value), numberFormat, numberDecimals(numberFormat, cellFormat), calculated);
+	else if (["currency", "number", "percent"].includes(numberFormat) && !hasLeadingZero(value) && Number.isFinite(Number(value))) cell.textContent = formatNumericValue(typeof value === "string" && plainDecimal.test(value) ? value : Number(value), numberFormat, numberDecimals(numberFormat, cellFormat), calculated, cellFormat?.numberFormat ? 0 : least);
   else if (!cellFormat?.numberFormat && type === "status") {
     const badge = document.createElement("span");
     badge.className = `status-value ${String(value).toLowerCase().replace(" ", "-")}`;

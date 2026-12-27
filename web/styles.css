@@ -786,7 +786,6 @@ dialog.docked-panel { z-index: 33; }
 /* Too short a panel to spare the room (docked-panels.js): its buttons scroll with the rest. */
 .footer-flows .pivot-panel-actions, .footer-flows .chart-dialog-actions, .footer-flows .calculated-column-actions, .footer-flows .value-dialog-actions { position: static; }
 dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40; margin: 0; }
-.chart-card.preview { border-style: dashed; border-color: var(--blue-68); }
 .pivot-panel-heading, .pivot-panel-actions, .pivot-panel-options { display: flex; align-items: center; gap: var(--space-2); }
 .pivot-panel-heading { justify-content: space-between; margin-bottom: var(--space-2); }
 .pivot-panel-heading div { display: flex; flex-direction: column; }
@@ -945,6 +944,9 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .control-table:has(button[hidden]):has(span:empty) { display: none; }
 /* The counts are as wide as the widest of them, so a billion fits. */
 .column-stats-bars { display: grid; grid-template-columns: minmax(0, 128px) minmax(24px, 1fr) max-content; gap: var(--space-1); }
+/* Both ends of a band can be read: on one line where they fit, else on two. */
+.column-stats-bars.bands { grid-template-columns: fit-content(164px) minmax(24px, 1fr) max-content; }
+.column-stats-bars.bands .column-stats-bar-label { font-variant-numeric: tabular-nums; white-space: normal; }
 .column-stats-bars > * { grid-column: 1 / -1; }
 .column-stats-bars strong { margin-bottom: var(--space-half); font-size: 11px; }
 .column-stats-bar { display: grid; grid-template-columns: subgrid; align-items: center; gap: var(--space-2); font-size: 11px; }
@@ -1163,6 +1165,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-card-header { flex: 0 0 38px; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) 0 var(--space-3); border-bottom: 1px solid var(--line); background: linear-gradient(90deg, var(--grey-98-5), var(--surface)); user-select: none; }
 .chart-card-header strong { min-width: 0; flex: 1; overflow: hidden; color: var(--blue-27); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .chart-card-header button { width: 25px; height: 25px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--text-muted); font-size: 12px; }
+.chart-card-header button.chart-delete-button { width: auto; padding: 0 var(--space-2); font-size: 11px; }
 .chart-card-header button:hover { background: var(--grey-95-2); color: var(--blue-text); }
 .chart-card-body { position: relative; min-height: 0; flex: 1; padding: var(--space-2) var(--space-3) var(--space-3); }
 /* A chart enlarged to the window, over the workbook. */
@@ -1195,6 +1198,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-mark-quiet { opacity: 0; }
 /* A partial period: paler, so its short bar does not read as a drop. */
 .chart-mark.chart-partial { fill-opacity: .4; stroke-dasharray: 3 2; stroke-width: 1px; }
+/* Its point on a line: a ring small enough that dashes would break it up. */
+.chart-mark.chart-mark-partial { fill-opacity: 1; stroke-dasharray: none; stroke-width: 1.75px; }
 .chart-mark-quiet:hover, .chart-mark-quiet:focus-visible { opacity: 1; }
 .chart-card-header button[aria-pressed="true"] { background: var(--blue-soft); color: var(--blue-text); }
 .chart-table { height: 100%; overflow: auto; }
@@ -1289,6 +1294,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid th.sortable:hover { background: var(--grey-95); }
 .data-grid th.calculated-column { background: var(--grey-97); }
 .data-grid th.calculated-column .column-label { color: var(--purple-37); }
+.calculated-edit-button.built-from-restricted { width: 31px; }
 .calculated-edit-button { width: 25px; color: var(--purple-44) !important; font: 700 9px Georgia, serif !important; opacity: 1 !important; }
 /* The last column, after the table's own: not held at the right edge, where it
    covered the heading and cells of the column under it. */
@@ -1534,12 +1540,13 @@ td.format-color-yellow { color: var(--format-yellow); }
 .sheet-footer { flex: 0 0 42px; height: 42px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); border-top: 1px solid var(--line); background: var(--grey-98); }
 .sheet-tabs, #sheetTabs { align-self: stretch; display: flex; align-items: center; }
 /* Many tabs scroll rather than squeeze the page buttons. What is selected
-   never changes their room: the figures have a fixed least width beside them. */
+   hardly changes their room: the figures have a fixed least width beside them,
+   and only a whole column's button takes more. */
 .sheet-footer > .sheet-tabs { min-width: 220px; flex: 0 1 auto; }
 .sheet-tabs > button { flex: none; }
 /* A tab keeps its name on one line; past the room there is, the tabs scroll. */
 #sheetTabs { min-width: 0; overflow-x: auto; scrollbar-width: thin; }
-.sheet-tab { flex: none; white-space: nowrap; align-self: stretch; padding: 0 var(--space-4); border: 0; border-right: 1px solid var(--line); background: var(--surface); color: var(--blue-text); font-size: 11px; font-weight: 700; box-shadow: inset 0 2px var(--blue); }
+.sheet-tab { flex: none; white-space: nowrap; align-self: stretch; padding: 0 var(--space-3); border: 0; border-right: 1px solid var(--line); background: var(--surface); color: var(--blue-text); font-size: 11px; font-weight: 700; box-shadow: inset 0 2px var(--blue); }
 .sheet-tab:not(.active) { color: var(--text-muted); background: var(--grey-98); box-shadow: none; }
 .sheet-tab.protected::before { content: "🔒\FE0E" / ""; margin-right: var(--space-1); font-size: 11px; }
 .protect-dialog { width: min(520px, calc(100vw - 32px)); }
@@ -1581,6 +1588,7 @@ td.format-color-yellow { color: var(--format-yellow); }
 .delete-sheet-dialog::backdrop { background: var(--blue-13-a40); backdrop-filter: blur(2px); }
 .delete-sheet-dialog h2 { margin: var(--space-3) 0 var(--space-2); font-size: 18px; }
 .delete-sheet-dialog p { margin: 0; color: var(--blue-47); font-size: 12px; line-height: 1.55; }
+.restrict-pivots { margin: var(--space-1) 0 var(--space-2); padding-left: var(--space-4); font-size: 12px; line-height: 1.5; }
 .restrict-schedules { margin-top: var(--space-2); }
 .restrict-schedules .check-row { display: flex; gap: var(--space-2); align-items: center; margin-top: var(--space-1); font-size: 12px; color: var(--blue-47); }
 .delete-sheet-dialog p.restrict-column-note { margin-top: var(--space-2); color: var(--muted); }
@@ -1590,7 +1598,9 @@ td.format-color-yellow { color: var(--format-yellow); }
 .button.danger:hover { background: var(--red-39); }
 /* The figures for the selection take the room the tabs leave, on up to two
    lines; the ones that do not fit are in the list More opens. */
-.selection-area { flex: 1 1 0; min-width: 334px; display: flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.selection-area { flex: 1 1 0; min-width: 250px; display: flex; align-items: center; justify-content: center; gap: var(--space-2); }
+/* With a whole column selected, room for its button beside the figures. */
+.selection-area:has(> #columnStatsButton:not([hidden])) { min-width: 334px; }
 .selection-figures { flex: 1 1 0; min-width: 0; max-height: 30px; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: center; column-gap: var(--space-1); color: var(--blue-41); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 600; line-height: 15px; }
 .selection-figures > span { flex: none; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .selection-figures > span:has(~ span:not([hidden]))::after { content: " ·"; }
@@ -1812,7 +1822,16 @@ body.blank-sheet .views-menu { display: none; }
 .server-workbook-list .row-action:disabled { background: transparent; color: var(--text-muted); opacity: 0.6; cursor: default; }
 .server-workbook-list .row-action[aria-disabled="true"] { color: var(--text-muted); cursor: progress; }
 .server-workbook-list .row-action.danger { border-color: var(--danger-fill); color: var(--red-46); }
-.scheduled-exports-dialog { width: min(640px, calc(100vw - 32px)); }
+.scheduled-exports-dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; overflow: hidden; }
+/* One part scrolls, the schedules and the form together: what happened stays above it and Schedule below. */
+.scheduled-exports-dialog[open] { display: flex; flex-direction: column; }
+.scheduled-exports-dialog > h2 { margin: var(--space-5) var(--space-6) 0; }
+.scheduled-exports-dialog > :not(.schedule-body) { flex: none; }
+.scheduled-exports-dialog > .server-workbook-status { margin: var(--space-2) var(--space-6); }
+.schedule-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 var(--space-6) var(--space-3); }
+.scheduled-exports-dialog > .delete-sheet-actions { flex-wrap: wrap; margin: 0; padding: var(--space-3) var(--space-6); border-top: 1px solid var(--grey-95); }
+.schedule-body > .server-workbook-list { max-height: none; overflow: visible; }
+.schedule-body > .server-workbook-list:empty + .schedule-form { margin-top: var(--space-2); border-top: 0; padding-top: 0; }
 /* A schedule's buttons go under its text, which needs the width. */
 #scheduledExportsList > li { flex-wrap: wrap; row-gap: var(--space-1); padding-bottom: var(--space-2); }
 #scheduledExportsList > li > .large-export-info + .row-action { margin-left: var(--space-3); }
@@ -1820,6 +1839,11 @@ body.blank-sheet .views-menu { display: none; }
 .schedule-form { display: grid; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--grey-95); }
 .schedule-form h3 { margin: 0; font-size: 14px; }
 .schedule-form .schedule-what { margin: 0; color: var(--blue-47); font-size: 12px; }
+.schedule-form .schedule-facts { display: grid; gap: var(--space-half); margin: 0; padding-left: var(--space-4); line-height: 1.45; }
+/* Whether there is a chart comes first and stands out. */
+#scheduleWhat > li:first-child:not(:only-child) { color: var(--ink); font-weight: 600; }
+.schedule-more summary { cursor: pointer; width: fit-content; }
+.schedule-more .schedule-facts { margin-top: var(--space-1); }
 /* A pack's sheets, in the order they are written; added ones can be removed. */
 .schedule-runs { font-size: 12px; color: var(--text-muted); }
 .schedule-runs summary { cursor: pointer; width: fit-content; }
@@ -1845,6 +1869,9 @@ body.blank-sheet .views-menu { display: none; }
 .server-workbook-list .schedule-email-edit { width: 100%; height: 28px; margin-top: var(--space-1); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; }
 .server-workbook-list .row-action.primary-action { border-color: var(--blue-47); }
 .mail-settings-dialog { width: min(560px, calc(100vw - 32px)); }
+/* On a low screen the fields scroll and what happened, and Save, stay in view. */
+.mail-settings-foot { position: sticky; bottom: calc(-1 * var(--space-6)); margin: 0 calc(-1 * var(--space-6)) calc(-1 * var(--space-6)); padding: 0 var(--space-6) var(--space-5); background: Canvas; }
+.mail-settings-foot .delete-sheet-actions { margin-top: var(--space-3); }
 .server-workbook-list .stacked { display: flex; flex-direction: column; gap: var(--space-half); }
 .server-workbook-list .detail { color: var(--blue-47); font-size: 12px; }
 .server-workbook-list .detail.schedule-problem { color: var(--red-40); font-weight: 600; }

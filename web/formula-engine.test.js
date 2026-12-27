@@ -527,3 +527,12 @@ test("TEXT writes thousands, millions and billions", () => {
 	})) assert.equal(run(expression), expected, expression);
 	assert.equal(run('=TEXT(705600000000,"$#,##0.0,,,""bn""")'), "$705.6bn");
 });
+
+test("a value still on its way is waited for, and a long stretch of another sheet is totalled there", () => {
+	const busy = () => { throw new Error("#BUSY!"); };
+	assert.equal(evaluateFormulaExpression("=IFERROR(Orders!B2, 0)", { sheetReference: busy }), "#BUSY!");
+	assert.equal(evaluateFormulaExpression("=IFERROR(Orders!B2, 0)", { sheetReference: () => { throw new Error("#REF!"); } }), 0);
+	const resolvers = { sheetRange: () => [1, 2], sheetRows: () => [40, 2] };
+	assert.equal(evaluateFormulaExpression("=SUM(Orders!B2:B9000)", resolvers), 42);
+	assert.equal(evaluateFormulaExpression('=TEXTJOIN("-", TRUE, Orders!B2:B9000)', resolvers), "1-2");
+});

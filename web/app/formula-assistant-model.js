@@ -51,6 +51,16 @@ export function calculatedFormulaHint(diagnostic, compile) {
 	}
 }
 
+// wholeTableNote says what a formula with whole-column functions covers on a
+// sheet that shows only some rows: every row of the table, as the server works
+// them out before the search and filters. "" when nothing is left out.
+export function wholeTableNote(expression, { search = "", filters = [] } = {}) {
+	if (!search && !filters?.length) return "";
+	const within = /\bWITHIN\s*\(/i.test(String(expression || "").replace(/"(?:[^"]|"")*"|\[[^\]]*\]/g, ""));
+	const by = search && filters?.length ? "search and filters keep" : search ? "search keeps" : "filters keep";
+	return `${within ? "WITHIN covers every row of each group in the whole table" : "This covers every row of the table"}, not only the rows this sheet's ${by}.`;
+}
+
 // suggestionsAnnouncement is what a screen reader hears when the suggestion
 // list opens or changes length: nothing while it stays the same, so typing
 // through a list is not read out on every key.

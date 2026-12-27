@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadBrowserModules, fakeActions } from "./test-env.js";
 
-const [{ leftOutOfPivotText, restrictedNote, restrictedPivotText, sheetsShowing, withoutPivotFields, withoutRestrictedFields }, panel, { pivotPendingText }, { state }, { registerActions }, { elements }] = await loadBrowserModules(["./pivot-restricted.js", "./pivot-panel.js", "./pivot-grid.js", "./state.js", "./actions.js", "./elements.js"]);
+const [{ leftOutOfPivotText, restrictedNote, restrictedPivotText, sheetsShowing, takenOutText, withoutPivotFields, withoutRestrictedFields }, panel, { pivotPendingText }, { state }, { registerActions }, { elements }] = await loadBrowserModules(["./pivot-restricted.js", "./pivot-panel.js", "./pivot-grid.js", "./state.js", "./actions.js", "./elements.js"]);
 
 const sum = (column, more = {}) => ({ function: "sum", column, ...more });
 const restricted = (own, other = []) => (source) => new Set(source ? other : own);
@@ -85,7 +85,9 @@ test("a scheduled pivot without a column keeps its other values, order, chart an
 	assert.equal(next.pivotOptions.layout.order.value, 0);
 	assert.deepEqual(next.pivotOptions.chart, { type: "bar", value: 1, lines: [0] });
 	assert.deepEqual(next.conditionalFormats, [{ measure: 1, condition: "top" }]);
-	assert.ok(!JSON.stringify(next).includes("pay"));
+	const { takenOut, ...sent } = next;
+	assert.ok(!JSON.stringify(sent).includes("pay"));
+	assert.deepEqual(takenOut, { values: [{ name: "Pay", function: "sum", column: "pay" }], columns: [], order: "", instead: false });
 	assert.equal(scheduled.pivot.rows.length, 2, "the schedule read is as it was");
 });
 
@@ -93,9 +95,27 @@ test("a compared table's column is taken out of a scheduled pivot, and a pivot o
 	const next = withoutPivotFields(scheduled, "T", ["target"]);
 	assert.equal(next.pivotOptions.compare, undefined);
 	assert.deepEqual(next.pivotOptions.values.map((value) => value.name), ["Pay", "Sales"]);
-	assert.equal(next.pivotOptions.chart, undefined);
+	assert.deepEqual([next.pivotOptions.chart.value, next.pivotOptions.chart.lines], [1, [0]], "the chart plots what stands at its place, as on screen");
+	assert.deepEqual(next.takenOut.values.map((value) => value.name), ["Attainment"]);
 	assert.equal(withoutPivotFields({ pivot: { source: "S", rows: ["pay"], columns: [], measures: [sum("sales")] } }, "S", ["pay"]), null);
 	assert.deepEqual(withoutPivotFields({ pivot: { source: "S", rows: ["region"], columns: [], measures: [sum("pay")] } }, "S", ["pay"]).pivot.measures, [{ function: "count", column: "" }]);
+});
+
+// steward (round 32, B22): restricting the month of the targets table dropped
+// Sum of Target sales from the next file, and nothing said so.
+test("a column that only matches a compared table stays, and takes no figure with it", () => {
+	const month = { pivot: { source: "S", rows: ["region", "day@month"], columns: [], measures: [sum("sales")] }, pivotOptions: { values: [{ measure: 0, name: "Sales" }, { measure: 1, name: "Sum of Target sales" }], compare: { source: "T", rows: ["region", "month"], columns: [], measures: [sum("target_sales")] } } };
+	const next = withoutPivotFields(month, "T", ["month"]);
+	assert.deepEqual(next, month);
+	assert.deepEqual(withoutPivotFields(month, "S", ["day"]).pivotOptions.compare.rows, ["region"], "the pivot's own field goes on both sides");
+});
+
+test("a count that stands in is written as the pivot on screen writes it", () => {
+	const only = { format: "xlsx", pivot: { source: "S", rows: ["region"], columns: [], measures: [sum("pay")], rowRule: { measureIndex: 0, direction: "desc", limit: 5 } }, pivotOptions: { values: [{ measure: 0, name: "Sum of Pay" }], chart: { type: "bar", value: 0, title: "Pay by region", yTitle: "Dollars", axisMax: 9 } } };
+	const next = withoutPivotFields(only, "S", ["pay"], () => "Region");
+	assert.deepEqual(next.pivotOptions.values, [{ measure: 0, name: "Count of Rows" }]);
+	assert.deepEqual(next.pivotOptions.chart, { type: "bar", value: 0, title: "Count of Rows by Region", titlePeriods: true });
+	assert.equal(takenOutText(next.takenOut), "shows Count of Rows instead of Sum of Pay, and has every row, as its Top N or value filter used a restricted column");
 });
 
 test("the pivots that show a column are found on every sheet, a compared table's too", () => {

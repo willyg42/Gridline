@@ -112,26 +112,24 @@ func (provider Provider) Totals(ctx context.Context, spec model.QuerySpec, reque
 }
 
 func (Provider) totals(ctx context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
-	if everyRowUnique(spec) && request.Rows == nil && len(request.When) == 0 {
+	if everyRowUnique(spec) && len(request.When) == 0 {
 		return Provider{}.everyRowTotals(ctx, spec, request)
 	}
 	if spec.Unique {
-		if request.Rows != nil || len(request.When) > 0 {
+		if len(request.When) > 0 {
 			return model.Totals{Unavailable: true}, nil
 		}
-		return uniqueTotals(ctx, spec, request.Columns)
-	}
-	if request.Rows != nil {
-		// Which rows a stretch covers depends on the order, which the demo
-		// only knows unsorted and unfiltered.
-		if len(request.When) > 0 || spec.Sort != "" || spec.Search != "" || len(spec.Filters) > 0 {
-			return model.Totals{Unavailable: true}, nil
-		}
-		return rangeTotals(request.Columns, *request.Rows)
+		return uniqueTotals(ctx, spec, request)
 	}
 	t, err := tableFor(spec.CalculatedColumns)
 	if err != nil {
 		return model.Totals{}, err
+	}
+	if request.Rows != nil {
+		if len(request.When) == 0 && spec.Sort == "" && !t.needsCycleTotals(spec, request) {
+			return rangeTotals(request.Columns, *request.Rows)
+		}
+		return t.stretchTotals(ctx, spec, request)
 	}
 	if t.needsCycleTotals(spec, request) {
 		return t.cycleTotals(spec, request)

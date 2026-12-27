@@ -42,13 +42,25 @@ export function askedColumns(init) {
 	}
 }
 
+// askedRows is the stretch of rows a total covers, { from, to }, or null for
+// whole columns.
+export function askedRows(init) {
+	try {
+		const { rows } = JSON.parse(init.body);
+		return Number.isFinite(rows?.from) && Number.isFinite(rows?.to) ? { from: rows.from, to: rows.to } : null;
+	} catch {
+		return null;
+	}
+}
+
 export function observedFetch(fetchImpl, url, init) {
 	const question = questionFor(url);
 	if (!question) return fetchImpl(url, init);
 	const profile = question === "Column statistics";
 	const columns = question === "Whole-column total" || profile ? askedColumns(init) : [];
 	const asked = profile ? askedScope(init) : null;
-	const about = { ...(columns.length ? { columns } : {}), ...(asked ? { asked } : {}) };
+	const range = question === "Whole-column total" ? askedRows(init) : null;
+	const about = { ...(columns.length ? { columns } : {}), ...(range ? { range } : {}), ...(asked ? { asked } : {}) };
 	const started = now();
 	return Promise.resolve(fetchImpl(url, init)).then((response) => {
 		if (response?.ok && typeof response.clone === "function") {
@@ -56,6 +68,8 @@ export function observedFetch(fetchImpl, url, init) {
 			response.clone().json().then((payload) => {
 				// A look in the server's cache that found nothing asked Snowflake nothing.
 				if (payload?.found === false) return;
+				// Nor did a total this view cannot give.
+				if (payload?.unavailable === true) return;
 				// A background count still under way has no answer yet.
 				if (payload?.state === "queued" || payload?.state === "running" || payload?.state === "idle") return;
 				// The warehouse's own time where the answer says it, else the wait.

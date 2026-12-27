@@ -3,6 +3,7 @@ package snowflake
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -21,6 +22,14 @@ func (provider *Provider) Totals(parent context.Context, spec model.QuerySpec, r
 	}
 	if spec.Search != "" && len(scoped.searchColumns) == 0 {
 		return model.Totals{}, model.ErrSearchDisabled
+	}
+	if request.Rows != nil {
+		// A stretch is only worth totalling when it is sure to be the rows the
+		// grid shows at those positions.
+		spec = scoped.inKeyOrder(spec)
+		if spec.Sort == "" && len(scoped.stableTieTerms(spec)) == 0 {
+			return model.Totals{Unavailable: true, Reason: model.UnfixedOrderReason}, nil
+		}
 	}
 	query, args, numeric, err := scoped.totalsQuery(spec, request.Columns, request.When, request.Rows)
 	if err != nil {
@@ -114,11 +123,13 @@ func (provider *Provider) totalsQuery(spec model.QuerySpec, columns []string, wh
 	base, baseArgs := plan.baseSQL, plan.whereArgs
 	if rows != nil {
 		// A stretch of rows is the session's rows in its order, from one row
-		// to another, as its pages count them.
-		order := ""
-		if plan.windowOrder != "" {
-			order = "\nORDER BY " + plan.windowOrder
+		// to another, as its pages count them: rows with equal sort values are
+		// settled the same way, or the stretch could begin or end on others.
+		order := provider.rowOrderSQL(plan, spec)
+		if order == "" {
+			return "", nil, nil, errors.New("these rows have no fixed order to count a stretch in")
 		}
+		order = "\nORDER BY " + order
 		base = "FROM (SELECT *\n" + plan.baseSQL + order + "\nLIMIT ? OFFSET ?)"
 		baseArgs = append(append(append([]any{}, plan.whereArgs...), plan.windowArgs...), rows.To-rows.From+1, rows.From-1)
 	}

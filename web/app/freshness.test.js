@@ -15,7 +15,9 @@ test("credits follow query time and the size's hourly rate", () => {
 
 test("credits are shown with sensible precision", () => {
 	assert.equal(fresh.formatCredits(0), "0 credits");
-	assert.equal(fresh.formatCredits(0.00002), "<0.0001 credits");
+	assert.equal(fresh.formatCredits(0.00002), "less than 0.0001 credits");
+	assert.equal(fresh.formatCredits(0.00002, "at most"), "less than 0.0001 credits", "a bound on a bound says it once");
+	assert.equal(fresh.formatCredits(0.00123, "at most"), "at most 0.0012 credits");
 	assert.equal(fresh.formatCredits(0.00123), "0.0012 credits");
 	assert.equal(fresh.formatCredits(0.456), "0.456 credits");
 	assert.equal(fresh.formatCredits(12.345), "12.35 credits");
@@ -86,7 +88,7 @@ test("the cell limit shows what the last pivot cost, as a guide to the next", ()
 	fresh.observeResult("/api/v1/pivot", { leaf: { elapsedMs: 1000 }, rowTotals: { elapsedMs: 500 }, columnTotals: null, grandTotal: { elapsedMs: 500 } });
 	assert.equal(state.lastPivot.ms, 2000, "every warehouse query of one pivot counts");
 	const note = fresh.pivotCostNote(state.lastPivot, "S", 4);
-	assert.match(note.text, /^Last run ≈0\.0022 credits$/);
+	assert.match(note.text, /^Last run about 0\.0022 credits$/);
 	assert.match(note.title, /2\.0 s/);
 	assert.equal(fresh.pivotCostNote(state.lastPivot, "OTHER", 4).text, "", "another table's cost says nothing");
 	assert.equal(fresh.pivotCostNote(state.lastPivot, "S", 0).text, "", "no size, no estimate");
@@ -212,4 +214,44 @@ test("a reused answer says when it was read and that Refresh reads it again", ()
 	assert.match(shown("all").title, /^Read from Snowflake at .* and reused \(answers are kept for up to 5 minutes\); Refresh reads them again/);
 	assert.match(shown("some").title, /^Some of these figures were read from Snowflake at /);
 	assert.doesNotMatch(shown("").title, /reused/);
+});
+
+// hr (round 32): back on the demo's big table from another sheet, a total asked
+// about warehouse credits, as nothing had said yet that the table is a sample.
+test("a table described once is known again as soon as its sheet is shown", async (t) => {
+	const kept = { sourceInfo: state.sourceInfo, source: state.source, worksheets: state.worksheets, activeWorksheetId: state.activeWorksheetId };
+	const { fetch } = globalThis;
+	t.after(() => { Object.assign(state, kept); globalThis.fetch = fetch; });
+	const asked = [];
+	let answers = true;
+	globalThis.fetch = async (url) => {
+		const source = new URL(url, "http://x").searchParams.get("source");
+		asked.push(source);
+		return answers ? { ok: true, json: async () => ({ source, sample: true }) } : { ok: false, json: async () => ({ error: "no" }) };
+	};
+	const settled = () => new Promise((resolve) => setTimeout(resolve, 5));
+	const show = (source, connection = "") => {
+		Object.assign(state, { source, activeWorksheetId: "w", worksheets: [{ id: "w", activeObjectId: "t", objects: [{ id: "t", type: "connectedTable", source, connection }] }] });
+		fresh.recallSourceInfo();
+	};
+	show("DEMO.S.ONE");
+	await settled();
+	show("DEMO.S.TWO");
+	await settled();
+	assert.equal(state.sourceInfo.source, "DEMO.S.TWO", "a new table is asked about at once");
+	show("DEMO.S.ONE");
+	assert.deepEqual([state.sourceInfo.source, state.sourceInfo.info.sample], ["DEMO.S.ONE", true], "and one seen before is known without waiting");
+	assert.deepEqual(asked, ["DEMO.S.ONE", "DEMO.S.TWO"]);
+	// A failed look is not the word of the demo.
+	answers = false;
+	show("DEMO.S.THREE");
+	await settled();
+	assert.deepEqual([state.sourceInfo.source, state.sourceInfo.info], ["DEMO.S.THREE", null]);
+	// Nor is a table of the same name on another connection, which is asked
+	// about once and not over and over.
+	show("DEMO.S.ONE");
+	asked.length = 0;
+	show("DEMO.S.ONE", "finance");
+	await settled();
+	assert.deepEqual([state.sourceInfo.info, asked], [null, ["DEMO.S.ONE"]]);
 });

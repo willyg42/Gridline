@@ -1,7 +1,7 @@
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import {
-	asOfHeader, configureScope, connectionHeader, connectionLabel, notOpenMessage, readsAsOf, resolveConnection, scopedFetch, scopesRequest, withConnectionHeader,
+	asOfHeader, configureScope, connectionHeader, connectionLabel, notOpenMessage, readsAsOf, resolveConnection, scopedFetch, scopedFetchFor, scopesRequest, withConnectionHeader,
 } from "./connection-scope.js";
 import * as scope from "./connection-scope.js";
 
@@ -120,4 +120,15 @@ test("without a pin no time is sent", async () => {
 test("the row comparison runs on the table's connection, and is not pinned", () => {
 	assert.equal(scopesRequest("/api/v1/row-diff"), true);
 	assert.equal(readsAsOf("/api/v1/row-diff"), false);
+});
+
+test("another worksheet's table is asked for on its own connection, whatever the open one's is", async () => {
+	const sent = [];
+	configureScope({ label: () => "ANA @ org-east · READER", asOf: () => "", extras: () => [east, west] });
+	const ask = (table) => scopedFetchFor(table, async (url, init) => { sent.push([new Headers(init.headers).get(connectionHeader), new Headers(init.headers).get(asOfHeader)]); })("/api/v1/query-sessions", {});
+	await ask({ connection: "ANA @ org-west", asOf: "2026-12-01T00:00:00Z" });
+	await ask({});
+	assert.deepEqual(sent, [["c2", "2026-12-01T00:00:00Z"], [null, null]]);
+	await assert.rejects(ask({ connection: "ANA @ org-gone" }));
+	assert.equal(sent.length, 2, "one that is not open is never sent on another");
 });

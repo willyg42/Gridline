@@ -759,10 +759,6 @@ func TestTotalsOverAStretchOfDemoRows(t *testing.T) {
 	if far.Rows != RowCount-1 || *far.Sum != *whole.Sum-float64(Row(0)["transactions"].(int64)) {
 		t.Fatalf("all but the first row: %+v against %+v", far, whole)
 	}
-	sorted, _ := Provider{}.Totals(context.Background(), model.QuerySpec{Sort: "net_sales"}, model.TotalsRequest{Columns: []string{"transactions"}, Rows: &model.RowRange{From: 1, To: 9}})
-	if !sorted.Unavailable {
-		t.Fatal("a sorted stretch stays with the loaded rows")
-	}
 }
 
 func TestTheTableRepeatsEveryCycleButTheOrderID(t *testing.T) {
@@ -897,7 +893,7 @@ func TestDemoTotalsCarryAQueryIDOnlyWhenAnswered(t *testing.T) {
 	if err != nil || totals.QueryID == "" {
 		t.Fatalf("a whole-column total should carry a query ID: %+v, %v", totals, err)
 	}
-	unavailable, err := Provider{}.Totals(context.Background(), model.QuerySpec{Sort: "region"}, model.TotalsRequest{Columns: []string{"transactions"}, Rows: &model.RowRange{From: 0, To: 10}})
+	unavailable, err := Provider{}.Totals(context.Background(), model.QuerySpec{Sort: "order_id", Direction: "desc"}, model.TotalsRequest{Columns: []string{"transactions"}, Rows: &model.RowRange{From: 1, To: 10}})
 	if err != nil || !unavailable.Unavailable || unavailable.QueryID != "" {
 		t.Fatalf("an unavailable total asks nothing and has no query ID: %+v, %v", unavailable, err)
 	}

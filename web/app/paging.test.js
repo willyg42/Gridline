@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	buildQueryParams, composeRollingPage, getCachedPage, isCalculatedColumnKey, newCursorHistory, pageCacheKey,
+	buildQueryParams, composeRollingPage, editScopeHash, getCachedPage, isCalculatedColumnKey, isPlaceId, pageReadAs, newCursorHistory, pageCacheKey,
 	projectedColumnKeys, queryScopeHash, rememberPage, rowNumberFor,
 } from "./paging.js";
 
@@ -189,4 +189,16 @@ test("a range stays selected after a sort when both corners are on the page", as
 	assert.equal(keptRange({ column: "net_sales", row: 5, anchor: { column: "gone", row: 1 } }, page), null);
 	assert.equal(keptRange({ column: "net_sales", row: 5, anchor: { column: "region", row: 900 } }, page), null, "a corner past the page");
 	assert.equal(keptRange({ column: "net_sales", row: 900, anchor: { column: "region", row: 1 } }, page), null, "the active cell past the page");
+});
+
+test("a page is named by the view it was read under, on its connection and as of its time", () => {
+	const read = (more, table) => pageReadAs({ ...baseQuery, ...more }, table).rows;
+	assert.equal(read({ columns: ["region"] }), read({}), "which columns are shown moves no row");
+	for (const more of [{ sort: "region" }, { direction: "desc" }, { search: "west" }, { filters: [{ column: "a", operator: "equals", value: "1" }] }, { pageSize: 100 }]) assert.notEqual(read(more), read({}), JSON.stringify(more));
+	assert.notEqual(read({}, { connection: "ANA @ ACME" }), read({}));
+	assert.notEqual(read({}, { asOf: "2026-12-01T00:00:00Z" }), read({}));
+	const calculated = { key: "__calculated__x", expression: "a*2" };
+	assert.equal(editScopeHash({ ...baseQuery, calculatedColumns: [calculated] }), editScopeHash(baseQuery));
+	assert.notEqual(pageReadAs({ ...baseQuery, calculatedColumns: [calculated] }).calculated, pageReadAs(baseQuery).calculated);
+	assert.deepEqual(["offset:4", "position:2", "ORD-1"].map(isPlaceId), [true, true, false]);
 });

@@ -1106,7 +1106,8 @@ function formatISODate(year, month, day) {
 				try {
 					return parseExpression();
 				} catch (error) {
-					if (["#FORMULA!", "#NAME?"].includes(error.message)) throw error;
+					// A value still on its way is not an error to replace with another.
+					if (["#FORMULA!", "#NAME?", "#BUSY!"].includes(error.message)) throw error;
 					position = start;
 					skipArgument();
 					return errorValue;
@@ -1212,7 +1213,10 @@ function formatISODate(year, month, day) {
 							// aggregate, are totalled where that table lives.
 							const wholeLetters = !/\d/.test(token.start) && !/\d/.test(token.end);
 							const totalled = conditionalFunctions.includes(name) || wholeAggregates.includes(name);
-							const values = wholeLetters && totalled && resolvers.sheetColumns ? resolvers.sheetColumns(token.sheet, token.start, token.end) : resolvers.sheetRange(token.sheet, token.start, token.end);
+							// The five aggregates may total a long stretch of its rows there too.
+							const read = wholeLetters && totalled && resolvers.sheetColumns ? resolvers.sheetColumns
+								: !wholeLetters && wholeAggregates.includes(name) && resolvers.sheetRows ? resolvers.sheetRows : resolvers.sheetRange;
+							const values = read(token.sheet, token.start, token.end);
 							// Whole columns (Quotas!A:B) name no rows; their width comes from the letters.
 							const columnOf = (reference) => (/\d/.test(reference) ? parseCellReference(reference).column : parseCellReference(`${reference}1`).column);
 							if ((lookupFunctions.includes(name) || name === "SUMPRODUCT") && Array.isArray(values)) values.width = Math.abs(columnOf(token.end) - columnOf(token.start)) + 1;

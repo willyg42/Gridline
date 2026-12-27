@@ -21,11 +21,14 @@ export function creditsFor(elapsedMs, creditsPerHour) {
 	return (elapsedMs / 3_600_000) * creditsPerHour;
 }
 
-export function formatCredits(credits) {
+// formatCredits writes an amount of credits. `words` go before an estimate
+// ("about", "at most", "up to about"); one too small to write is said to be
+// less than the least amount written, which needs none of them.
+export function formatCredits(credits, words = "") {
 	if (credits === null || credits === undefined) return "";
 	if (credits === 0) return "0 credits";
-	if (credits < 0.0001) return "<0.0001 credits";
-	return `${credits < 0.01 ? credits.toFixed(4) : credits < 1 ? credits.toFixed(3) : credits.toFixed(2)} credits`;
+	if (credits < 0.0001) return "less than 0.0001 credits";
+	return `${words ? `${words} ` : ""}${credits < 0.01 ? credits.toFixed(4) : credits < 1 ? credits.toFixed(3) : credits.toFixed(2)} credits`;
 }
 
 export { agoText };
@@ -105,16 +108,16 @@ export function computeDisplay({ warehouse, info, lastMs, spend, today = null, l
 	}
 	if (rate > 0) {
 		const last = creditsFor(lastMs, rate);
-		if (last !== null && lastMs > 0) parts.push(`last query about ${formatCredits(last)}`);
+		if (last !== null && lastMs > 0) parts.push(`last query ${formatCredits(last, "about")}`);
 		const session = creditsFor(spend?.elapsedMs, rate);
-		if (today && today.queries > 0) parts.push(`today about ${formatCredits(today.credits)}`);
-		else if (session !== null && spend.queries > 0) parts.push(`this session about ${formatCredits(session)}`);
+		if (today && today.queries > 0) parts.push(`today ${formatCredits(today.credits, "about")}`);
+		else if (session !== null && spend.queries > 0) parts.push(`this session ${formatCredits(session, "about")}`);
 		// The workbook's own running figure, once it says more than today's does.
-		if (workbook && workbook.queries > 0 && workbook.credits > (today?.credits || 0) + 0.00005) parts.push(`this workbook about ${formatCredits(workbook.credits)}`);
+		if (workbook && workbook.queries > 0 && workbook.credits > (today?.credits || 0) + 0.00005) parts.push(`this workbook ${formatCredits(workbook.credits, "about")}`);
 		title += `${warehouseSizeNote(size)}Estimated from query time × the ${size} warehouse's ${number.format(rate)} credit(s) per hour${info.sample ? " (demo figures)" : ""}. ` +
 			`${spend?.queries ? `${number.format(spend.queries)} warehouse queries so far in this session. ` : ""}` +
-			`${workbook?.queries ? `This workbook ${shared ? "for you" : "in this browser"}: about ${formatCredits(workbook.credits)} over ${number.format(workbook.queries)} queries since ${new Date(workbook.since).toLocaleDateString()}. ` : ""}` +
-			`${today?.queries ? `Today ${shared ? "for you" : "in this browser"}: about ${formatCredits(today.credits)} over ${number.format(today.queries)} queries${limit ? `, against your alert at ${formatCredits(limit)}` : ""}. ` : ""}` +
+			`${workbook?.queries ? `This workbook ${shared ? "for you" : "in this browser"}: ${formatCredits(workbook.credits, "about")} over ${number.format(workbook.queries)} queries since ${new Date(workbook.since).toLocaleDateString()}. ` : ""}` +
+			`${today?.queries ? `Today ${shared ? "for you" : "in this browser"}: ${formatCredits(today.credits, "about")} over ${number.format(today.queries)} queries${limit ? `, against your alert at ${formatCredits(limit)}` : ""}. ` : ""}` +
 			`${cap ? `Queries stop for the day at ${formatCredits(cap)}${today && today.credits >= cap ? " and have stopped" : ""}. ` : ""}` +
 			"Actual billing is per second with a one-minute minimum when the warehouse resumes, and the warehouse is shared, so treat this as a guide.";
 	} else if (info) {
@@ -283,12 +286,36 @@ export function pivotCostNote(lastPivot, source, creditsPerHour) {
 	const credits = lastPivot && lastPivot.source === source ? creditsFor(lastPivot.ms, creditsPerHour) : null;
 	if (credits === null) return { text: "", title: "" };
 	return {
-		text: `Last run ≈${formatCredits(credits)}`.replace("≈<", "under "),
+		text: `Last run ${formatCredits(credits, "about")}`,
 		title: `The last pivot on this table took ${(lastPivot.ms / 1000).toFixed(1)} s of warehouse time. A larger cell limit or more fields can take longer; billing is per second with a one-minute minimum when the warehouse resumes, so treat this as a guide.`,
 	};
 }
 
+// What the server said of each table shown this visit, by connection and
+// table. Switching sheets goes back to the table's own answer at once: without
+// it the table counted as not described yet until the next look, a minute
+// later, and the demo asked about credits it does not use.
+const describedSources = new Map();
+const describedKey = (source) => JSON.stringify([activeConnectedTable()?.connection || "", source]);
+let describing = "";
+// describes says state.sourceInfo is of this table on its own connection: two
+// connections can have a table of the same name.
+const describes = (source, key) => state.sourceInfo?.source === source && (state.sourceInfo.key ?? key) === key;
+
+// recallSourceInfo makes state.sourceInfo that of the table on screen, asking
+// for it when this visit has not had it.
+export function recallSourceInfo() {
+	const { source } = state;
+	if (!source || isBlankSheetSource(source)) return;
+	const key = describedKey(source);
+	if (describes(source, key)) return;
+	const known = describedSources.get(key);
+	if (known) state.sourceInfo = known;
+	if (describing !== key) loadSourceInfo();
+}
+
 export function renderFreshness() {
+	recallSourceInfo();
 	const table = activeConnectedTable();
 	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
 	const read = shownRead(table);
@@ -314,23 +341,31 @@ export function renderFreshness() {
 // the rest of the visit; a refresh asks again so a newer change time shows.
 export async function loadSourceInfo(force = false) {
 	const source = state.source;
-	const recent = state.sourceInfo?.source === source && state.sourceInfo.info && Date.now() - state.sourceInfo.fetchedAt < 120_000;
+	const key = describedKey(source);
+	const recent = describes(source, key) && state.sourceInfo.info && Date.now() - state.sourceInfo.fetchedAt < 120_000;
 	// A blank sheet has no table to ask about.
 	if (!source || isBlankSheetSource(source) || (!force && recent)) return;
 	state.sourceInfoController?.abort();
 	const controller = new AbortController();
 	state.sourceInfoController = controller;
+	describing = key;
 	try {
 		const info = await api(`/api/v1/source-info?${new URLSearchParams({ source })}`, { signal: controller.signal, fallbackMessage: "Source information unavailable" });
-		if (controller.signal.aborted || source !== state.source) return;
-		state.sourceInfo = { source, info, fetchedAt: Date.now() };
+		if (controller.signal.aborted) return;
+		// Kept under its own table, whichever is on screen by now.
+		const described = { source, key, info, fetchedAt: Date.now() };
+		describedSources.set(key, described);
+		if (key === describedKey(state.source)) state.sourceInfo = described;
 	} catch {
 		if (controller.signal.aborted) return;
 		// The stamps are a courtesy: without them the grid works as before. A
 		// failed look-again keeps what was known rather than blanking it.
-		if (state.sourceInfo?.source !== source || !state.sourceInfo.info) state.sourceInfo = { source, info: null };
+		if (key === describedKey(state.source) && (!describes(source, key) || !state.sourceInfo.info)) state.sourceInfo = { source, key, info: null };
 	} finally {
-		if (state.sourceInfoController === controller) state.sourceInfoController = null;
+		if (state.sourceInfoController === controller) {
+			state.sourceInfoController = null;
+			describing = "";
+		}
 		renderFreshness();
 	}
 }

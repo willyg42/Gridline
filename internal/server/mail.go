@@ -33,7 +33,7 @@ import (
 
 // The mail server sends scheduled files to the people named on a schedule.
 // Its settings are kept in a file beside the schedules; the password is kept
-// in the operating system's credential store, or in memory for this run when
+// in the operating system's password store, or in memory for this run when
 // there is none, and is never written to a file, a log or a reply.
 
 const (
@@ -44,6 +44,7 @@ const (
 	// is named in the message instead, with where it was written.
 	maximumMailAttachment = 20 << 20
 	mailDialTimeout       = 30 * time.Second
+	mailGreetingTimeout   = 30 * time.Second
 	mailSendTimeout       = 2 * time.Minute
 )
 
@@ -69,7 +70,7 @@ type mailServerView struct {
 	Username      string `json:"username,omitempty"`
 	PasswordSaved bool   `json:"passwordSaved"`
 	// SessionOnly says the password is held until Gridline closes, as this
-	// computer has no credential store to keep it in.
+	// computer has no password store to keep it in.
 	SessionOnly bool `json:"sessionOnly,omitempty"`
 }
 
@@ -79,7 +80,7 @@ type mailStore struct {
 	secrets  secretStore
 	settings *mailSettings
 	// password is the password held for this run when there is no
-	// credential store.
+	// password store.
 	password string
 	logger   *slog.Logger
 	// send is how a message leaves; tests replace it.
@@ -124,7 +125,7 @@ func (store *mailStore) passwordLocked() string {
 	password, err := store.secrets.Get(mailPasswordKey)
 	if err != nil {
 		if !errors.Is(err, errSecretNotFound) {
-			store.logger.Warn("the mail server password could not be read from the credential store", "error", err)
+			store.logger.Warn("the mail server password could not be read from the password store", "error", err)
 		}
 		return ""
 	}
@@ -159,8 +160,8 @@ func (store *mailStore) save(settings mailSettings, password string, clearPasswo
 		if store.secrets == nil {
 			store.password = password
 		} else if err := store.secrets.Set(mailPasswordKey, password); err != nil {
-			store.logger.Warn("the mail server password could not be kept in the credential store", "error", err)
-			return errors.New("the password could not be kept in this computer's credential store")
+			store.logger.Warn("the mail server password could not be kept in the password store", "error", err)
+			return errors.New("the password could not be kept in this computer's password store")
 		}
 	}
 	return nil
@@ -170,7 +171,7 @@ func (store *mailStore) forgetPasswordLocked() {
 	store.password = ""
 	if store.secrets != nil {
 		if err := store.secrets.Delete(mailPasswordKey); err != nil && !errors.Is(err, errSecretNotFound) {
-			store.logger.Warn("the mail server password could not be removed from the credential store", "error", err)
+			store.logger.Warn("the mail server password could not be removed from the password store", "error", err)
 		}
 	}
 }
@@ -187,17 +188,6 @@ func (store *mailStore) remove() error {
 		}
 	}
 	return nil
-}
-
-// address is the mail server's host and port, as the run log names it, or
-// "" when none is set.
-func (store *mailStore) address() string {
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	if store.settings == nil {
-		return ""
-	}
-	return net.JoinHostPort(store.settings.Host, strconv.Itoa(store.settings.Port))
 }
 
 // errNoMailServer is the reason a file is not emailed when no server is set.
@@ -424,7 +414,7 @@ func cleanRecipients(list []string) ([]string, error) {
 	return out, nil
 }
 
-// mailMessage is a plain-text message with at most one file attached. With
+// mailMessage is a plain-text message with at most one file, and its record, attached. With
 // Charts it is also written as a page, the same text with each chart's
 // picture in it after its first ChartsAfter paragraphs; the plain text stays
 // for a reader that shows no pages.
@@ -437,6 +427,9 @@ type mailMessage struct {
 	Tables   []mailTable
 	FileName string
 	File     []byte
+	// RecordName and Record are the file's record, when it cannot hold its own.
+	RecordName string
+	Record     []byte
 }
 
 // mailChartImage is a chart's picture, as a PNG, and its title. Note says
@@ -716,18 +709,24 @@ func (message mailMessage) build(from string, to []string, at time.Time) ([]byte
 		}
 		out.WriteString("--" + related + "--\r\n--" + alternative + "--\r\n")
 	}
-	if message.FileName != "" && message.File != nil {
+	for _, attached := range []struct {
+		name string
+		data []byte
+	}{{message.FileName, message.File}, {message.RecordName, message.Record}} {
+		if attached.name == "" || attached.data == nil {
+			continue
+		}
 		name := strings.Map(func(r rune) rune {
 			if r < 0x20 || r == '"' || r == '\\' {
 				return '_'
 			}
 			return r
-		}, message.FileName)
+		}, attached.name)
 		out.WriteString("--" + boundary + "\r\n")
 		out.WriteString("Content-Type: " + attachmentType(name) + "\r\n")
 		out.WriteString("Content-Transfer-Encoding: base64\r\n")
 		out.WriteString("Content-Disposition: " + mime.FormatMediaType("attachment", map[string]string{"filename": name}) + "\r\n\r\n")
-		writeBase64(&out, message.File)
+		writeBase64(&out, attached.data)
 	}
 	out.WriteString("--" + boundary + "--\r\n")
 	return out.Bytes(), nil
@@ -743,6 +742,8 @@ func attachmentType(name string) string {
 		return "text/tab-separated-values"
 	case ".jsonl":
 		return "application/jsonl"
+	case ".txt":
+		return "text/plain; charset=utf-8"
 	default:
 		return "application/octet-stream"
 	}
@@ -758,78 +759,92 @@ func randomToken(size int) (string, error) {
 
 // sendMail hands a message to the mail server: over TLS from the start, or
 // upgraded with STARTTLS, which must be offered; signing in only over
-// encryption (or to a server on this computer).
+// encryption (or to a server on this computer). What went wrong is a
+// mailFailure, which says it in plain words.
 func sendMail(ctx context.Context, settings mailSettings, password string, to []string, message []byte) error {
 	address := net.JoinHostPort(settings.Host, strconv.Itoa(settings.Port))
 	dialer := &net.Dialer{Timeout: mailDialTimeout}
 	security := &tls.Config{ServerName: settings.Host, MinVersion: tls.VersionTLS12}
 	conn, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {
-		return fmt.Errorf("the mail server could not be reached: %w", err)
+		return settings.unreachable(err)
 	}
+	// The connection closes if the run is cancelled.
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
+	// A server that expects another kind of security says nothing at all: it
+	// is given less time to begin than to take the message.
+	_ = conn.SetDeadline(time.Now().Add(mailGreetingTimeout))
 	if settings.Security == "tls" {
 		// Reached, so a failure now is the encryption, not the network.
 		encrypted := tls.Client(conn, security)
 		if err := encrypted.HandshakeContext(ctx); err != nil {
 			conn.Close()
-			return fmt.Errorf("the mail server's TLS could not be started (is it STARTTLS, port 587?): %w", err)
+			return settings.notEncrypted(err)
 		}
 		conn = encrypted
 	}
+	client, err := smtp.NewClient(conn, settings.Host)
+	if err != nil {
+		conn.Close()
+		return settings.noGreeting(err)
+	}
+	defer client.Close()
 	deadline, ok := ctx.Deadline()
 	if !ok {
 		deadline = time.Now().Add(mailSendTimeout)
 	}
 	_ = conn.SetDeadline(deadline)
-	// The connection closes if the run is cancelled.
-	stop := context.AfterFunc(ctx, func() { conn.Close() })
-	defer stop()
-	client, err := smtp.NewClient(conn, settings.Host)
-	if err != nil {
-		conn.Close()
-		return fmt.Errorf("the mail server did not answer as one: %w", err)
+	if err := client.Hello("localhost"); err != nil {
+		return settings.refused("the connection", "Ask your IT team whether it takes mail from this computer", err)
 	}
-	defer client.Close()
 	if settings.Security == "starttls" {
 		if offered, _ := client.Extension("STARTTLS"); !offered {
-			return errors.New("the mail server does not offer STARTTLS; choose TLS or another port")
+			return &mailFailure{settings.where() + " does not offer STARTTLS", "Under Security choose TLS, usually port 465, or try another port", nil}
 		}
 		if err := client.StartTLS(security); err != nil {
-			return fmt.Errorf("the mail server's encryption could not be started: %w", err)
+			return settings.notEncrypted(err)
 		}
 	}
 	if settings.Username != "" {
 		if err := client.Auth(smtp.PlainAuth("", settings.Username, password, settings.Host)); err != nil {
-			return fmt.Errorf("the mail server refused the user name or password: %w", err)
+			return settings.notSignedIn(password, err)
 		}
 	}
 	if err := client.Mail(settings.From); err != nil {
-		return fmt.Errorf("the mail server refused the sender %s: %w", settings.From, err)
+		return settings.refused("the sender "+settings.From, "Check Send from: many servers take only the address of the account that signs in", err)
 	}
 	for _, recipient := range to {
 		if err := client.Rcpt(recipient); err != nil {
-			return fmt.Errorf("the mail server refused %s: %w", recipient, err)
+			return settings.refused("the recipient "+recipient, "Check the address. Some servers send outside the company only after a sign-in, or not at all", err)
 		}
 	}
+	const messageFix = "It may be too large, or of a kind the server blocks: ask your IT team"
 	writer, err := client.Data()
 	if err != nil {
-		return fmt.Errorf("the mail server refused the message: %w", err)
+		return settings.refused("the message", messageFix, err)
 	}
 	if _, err := writer.Write(message); err != nil {
 		writer.Close()
-		return fmt.Errorf("the message could not be sent: %w", err)
+		return settings.lost(err)
 	}
 	if err := writer.Close(); err != nil {
-		return fmt.Errorf("the mail server did not accept the message: %w", err)
+		return settings.refused("the message", messageFix, err)
 	}
-	return client.Quit()
+	// The server has the message: how it says goodbye changes nothing.
+	_ = client.Quit()
+	return nil
 }
 
-// mailProblem is the short reason, for the run log, that a message was not
-// sent; the detail goes to the server log.
+// mailProblem is the reason, for the page and the run log, that a message was
+// not sent and what to check; the detail goes to the server log.
 func mailProblem(err error) string {
 	if errors.Is(err, errNoMailServer) {
 		return err.Error()
+	}
+	var failure *mailFailure
+	if errors.As(err, &failure) {
+		return failure.plain()
 	}
 	text := err.Error()
 	if index := strings.Index(text, ": "); index > 0 {
@@ -837,6 +852,17 @@ func mailProblem(err error) string {
 	}
 	if utf8.RuneCountInString(text) > 160 {
 		text = truncateRunes(text, 160)
+	}
+	return text
+}
+
+// notEmailed is what a schedule's last run says when its message was not
+// sent: the same words as a failed test, and where the settings are.
+func notEmailed(err error) string {
+	text := "Not emailed: " + mailProblem(err)
+	var failure *mailFailure
+	if errors.As(err, &failure) {
+		text += ". The settings are in File › Scheduled exports › Email settings"
 	}
 	return text
 }

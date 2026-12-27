@@ -539,7 +539,7 @@ happen. Anything else is a finding.
   Ctrl+Z puts back the sort, filters and search. Refreshing the same view updates its entry rather than
   adding one. On a live sign-in, Open in Snowflake opens that query's page.
   Run Column statistics, type `=SUM(E:E)` in a cell, turn on Unique rows and
-  build a pivot: each is listed with its time and "≈… credits", the unique
+  build a pivot: each is listed with its time and "about … credits", the unique
   view reads "Unique rows · sorted by Rows ↓", and the newest view stays
   marked On screen with questions listed above it. In demo data the
   whole-column total has a Copy query ID too. Choose All worksheets: a Pivot
@@ -615,7 +615,7 @@ happen. Anything else is a finding.
 - Pivot Region by Sum of Net sales and schedule it (File › Scheduled
   exports…): the row has no note. Add Sum of Transactions and open Scheduled
   exports… again: the row says the pivot on this sheet has changed since it
-  was scheduled, with Use this pivot. Reload the page before the pivot is
+  was scheduled (its values), with Use this pivot. Reload the page before the pivot is
   rebuilt: no note (rows are showing). Rebuild it: the note is back. Press
   Use this pivot with Enter: the note goes, the status says the schedule now
   sends this sheet as it is now, focus is on its Run now, and Run now writes
@@ -715,9 +715,9 @@ happen. Anything else is a finding.
   own Order ID, with no question about reading the table. Click **Hide Order
   ID**: after the usual question, the grid shows each combination with its
   Rows count.
-- After a scheduled export runs, open **Query history**: its entry has "at most
-  ≈… credits". Open its Excel file: Provenance lists "Warehouse: DEMO_WH
-  (X-Small)" and "Estimated credits: at most ≈…".
+- After a scheduled export runs, open **Query history**: its entry has "at
+  most … credits". Open its Excel file: Provenance lists "Warehouse: DEMO_WH
+  (X-Small)" and "Estimated credits: at most …".
 - On a Region pivot of Net sales and Transactions, select both values of the
   first row and choose **Millions** in the toolbar: both read in millions, and
   the status says "Sum of Net sales, Sum of Transactions: Millions". Press
@@ -808,8 +808,8 @@ happen. Anything else is a finding.
   people with **Email…** (Enter saves, Escape cancels). Type `ana@example.com,
   ben; cy@` in **Email to** and press Tab: the field turns red and "ben and cy@
   are not email addresses." shows under it; fixing both restores the hint. Stop the mail server
-  and run again: the file is written and the row says "Not emailed: the mail
-  server could not be reached". **Remove** clears the settings and the stored
+  and run again: the file is written and the row says "Not emailed: 127.0.0.1 on
+  port … refused the connection", with what to check. **Remove** clears the settings and the stored
   password. A server on another computer with security None is refused.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
@@ -999,6 +999,12 @@ happen. Anything else is a finding.
 - A pivot value shown as % difference from the previous row: a change that
   rounds to zero reads `0.0%` with no F or U, and its tooltip says No change.
 - Click **+**, then **Blank sheet**: columns A to Z, no query status or paging.
+- On a blank sheet beside two table worksheets type `='Worksheet 2'!C3`,
+  `=SUM('Worksheet 2'!C2:C20)` and `='Worksheet 1'!D50000`: #BUSY!, then what
+  those worksheets show. Sort Worksheet 2 the other way: the values follow, also
+  after a reload. `=SUM('Worksheet 2'!E:E)` on a four-column table names the
+  last column, and `=SUM('Worksheet 2'![Target sales])` is refused with the
+  letter to write.
 - Click **+**, then **Blank sheet**: columns A to Z, no query status or paging,
   and typing at once (no click) starts an entry in A1.
   Type a heading, `$120,000`, `95000` and `=SUM(B2:B3)`: the numbers are
@@ -1094,16 +1100,18 @@ happen. Anything else is a finding.
 - Compare a Region pivot of Sum of Net sales with SALES_TARGETS (Target sales)
   and add Net sales again as **% of another value** of Target sales. Schedule
   it and **Run now**: the file has Sales, Target and the attainment (about
-  0.92) for each region, and the list shows the run's query ID. **Delete** asks
+  0.92) for each region, and **Runs** in the list has the run's query ID. **Delete** asks
   in the row with **Keep** focused; Escape or Keep puts the row back.
 - Build a small pivot (Region in Rows), then **File › Scheduled exports…**: the
   form says it schedules this pivot. Name it, choose Every Week, Monday, 06:30,
   and **Schedule**: the list shows "Every Monday at 6:30 AM", the next Monday
-  and "not run yet". **Run now**: the status names the file written, and
+  "no chart" and "not run yet". **Run now**: the status names the file saved, and
   **Open folder** shows it in the *Scheduled exports* folder, a CSV with one
   line per region. Close Gridline past a scheduled time and start it again: the
   missed run happens once within a minute. **Delete** removes the schedule and
   keeps the file. In a managed deployment the menu item is not shown.
+  With several schedules listed, at 1366x768: only the part between the title
+  and the buttons scrolls, and **Schedule** is always in view.
 
 ### 4.9 Connections and real data (needs a real account)
 
@@ -1218,7 +1226,7 @@ the owner and should be run on every release.
 
 - Connect with the owner's account; confirm queries run as that user and the
   header shows the right account, role and warehouse.
-- **Remember** saves to the operating-system credential store and not to the
+- **Remember** saves to the computer's password store and not to the
   profile file; "Forget" removes it; a restart reconnects without typing.
 - Add a second connection; each worksheet keeps its own; closing one shows a
   sign-in-again notice with the matching saved connection selected.
@@ -1394,7 +1402,7 @@ the owner and should be run on every release.
 ## Axis titles
 
 1. Open a bar chart's ✎ and type a horizontal and a vertical title under **Axis titles**. The chart shows the horizontal one under the category labels and the vertical one turned up beside the value labels, as you type.
-2. Choose Pie: **Axis titles** is hidden. Choose Bar again and **Save chart**; reload, and the titles are still there.
+2. Choose Pie: **Axis titles** is hidden. Choose Bar again and **Done**; reload, and the titles are still there.
 3. Export the pivot as Excel (.xlsx): the file's chart has both axis titles.
 
 ## Notes stay with their row after a sort
@@ -1712,7 +1720,18 @@ the owner and should be run on every release.
 
 1. Build a pivot by Region, then change it to Business date by day and Restaurant and Update; press Esc while it builds.
 2. The Region pivot is back, with its values, and the toast says the rows you had stay.
-3. On a pivot sheet that follows its data sheet's search, change the search on the data sheet and go back: a toast says the rows changed and the pivot is being updated, as agreed for this tab.
+3. On a pivot sheet that follows its data sheet's filters, change a filter on the data sheet and go back: a toast says the rows changed and the pivot is being updated, as agreed for this tab.
+
+## A pivot out of date through a reload
+
+1. Build a pivot by Region on the demo data, then search the data sheet for 18500 and reload: the pivot has every region still, and its bar says nothing about a search.
+2. Search the pivot sheet for Central: it is out of date. Reload: the same figures are back, still out of date, and Query history lists no new query that ran.
+3. Restart the server and reload: the sheet says the figures are no longer kept, and Update builds it. The bar names the search, with **Clear search**.
+
+## A chart kept from the start
+
+1. Choose Chart on a pivot, change its type, and go to another worksheet without choosing Done. Go back: the chart is there as you set it.
+2. Ctrl+Z takes it away in one step, and Ctrl+Y brings it back with its type.
 
 ## Keyboard and screen reader slips (round 22)
 
@@ -1777,7 +1796,7 @@ the owner and should be run on every release.
 ## Latest whole month, connection and schedule wording
 
 1. Pivot the demo by Business date (month): the info bar reads *… · Business date: Oct 28, 2025 – Oct 27, 2026 · latest whole month Sep 2026*. Tick *Leave out partial periods* and Update: it reads *whole months only, Nov 1, 2025 – Sep 30, 2026* once.
-2. Open Connect to Snowflake: the sign-in hint, the private key wording, *Counting all rows*, and the line about passwords not remembered all show.
+2. Open Connect to Snowflake: the sign-in hint, the private key wording, the line on credits, *Show how many rows a table has* under More options, and the line about passwords not remembered all show.
 3. Open Schedule: *Runs only while Gridline is running.* shows under the time.
 4. In Email settings, send a test to a server that refuses it, then Save: the message says the last test failed and emails may not arrive.
 
@@ -1864,3 +1883,12 @@ million rows in your own account; on the demo the same step goes straight on.
 3. Choose **Chart**: the title offered ends *Aug 2026 and Sep 2026*. Under Show data labels a note says why the bars look the same height.
 4. Click the % change heading, then open **Sort and filter rows**: it says the rows are sorted by Sep 2026.
 5. Open File › Scheduled exports and emails… with no mail server set up: the first line of the form says what to ask IT for.
+
+## Totals and copies of long ranges
+
+1. On RESTAURANT_PERFORMANCE sort by Net sales, largest first, and type `F500000:F503000` in the name box: the status bar gives the exact figures of 3,001 rows. Filter by a region, or search, and the figures follow. Sort by Order ID: the bar says why there is no exact total.
+2. Type `D1:G5000` and press Ctrl+C: a status counts the rows as they are read, then *20,000 cells copied*. Paste into a text editor: 5,000 lines. Press Escape while a longer copy runs: *Copy cancelled*. `A1:H12000` copies the loaded rows only, and says the limit.
+3. Query history names the range of each total, with its rows.
+4. Click the letter F: the name box reads `F:F`. Open **Column statistics**: both ends of every band can be read, and the median stands between the 25th and 75th percentiles.
+5. Add a second worksheet, go back to the first and select a column: nothing asks about warehouse credits.
+6. Filter the table and add a calculated column `=[Net sales]/SUM([Net sales] WITHIN [Region])`: the panel shows the right form. Typed that way, it says that WITHIN covers the whole table.

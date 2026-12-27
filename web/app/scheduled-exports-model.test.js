@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, restrictedLines, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote } from "./scheduled-exports-model.js";
+import { recordNote, addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, restrictedLines, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote, chartFact, chartsText, scheduleFacts } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -23,12 +23,13 @@ test("a monthly schedule sends its day", () => {
 
 test("the list says what is next and how the last run went", () => {
 	const fresh = { every: "day", at: "07:00", request: { format: "xlsx" }, next: "2026-12-28T07:00:00" };
-	assert.equal(scheduleDetail(fresh, count, "en-US"), "Every day at 7:00 AM · XLSX · next Mon, Dec 28, 7:00 AM · not run yet");
+	assert.equal(scheduleDetail(fresh, count, "en-US"), "Every day at 7:00 AM · XLSX, no chart · next Mon, Dec 28, 7:00 AM · not run yet");
 	// While Run now is going, the line says so rather than "not run yet".
 	assert.match(scheduleDetail(fresh, count, "en-US", { running: true }), /next Mon, Dec 28, 7:00 AM · running now: reading the table in Snowflake and writing the file$/);
 	const ran = { ...fresh, lastRun: "2026-12-24T07:00:00", lastOutcome: "Written", lastFile: "Pack 2026-12-24 0700.xlsx", lastRows: 1250 };
-	assert.match(scheduleDetail(ran, count, "en-US"), /last run Thu, Dec 24, 7:00 AM: Written, 1,250 rows$/);
-	assert.match(scheduleDetail({ ...ran, lastQueryId: "01b2-c3" }, count, "en-US"), /: Written, 1,250 rows · query 01b2-c3$/, "the query the run read");
+	assert.match(scheduleDetail(ran, count, "en-US"), /last run Thu, Dec 24, 7:00 AM: File saved, 1,250 rows$/);
+	assert.match(scheduleDetail({ ...ran, lastQueryId: "01b2-c3" }, count, "en-US"), /: File saved, 1,250 rows$/, "the query the run read is not in the line");
+	assert.match(scheduleDetail({ ...ran, lastOutcome: "Written, cut short at the row limit (1,250 rows)" }, count, "en-US"), /: File saved, cut short at the row limit \(1,250 rows\)$/, "the count once");
 	const skipped = { ...fresh, lastRun: "2026-12-24T07:00:00", lastOutcome: "Skipped: not connected to Snowflake" };
 	assert.match(scheduleDetail(skipped, count, "en-US"), /: Skipped: not connected to Snowflake$/, "no row count when nothing was written");
 	assert.match(scheduleDetail({ ...fresh, waiting: "Waiting for Gridline to connect to ACME as ANA" }, count, "en-US"), / · Waiting for Gridline to connect to ACME as ANA · not run yet$/);
@@ -49,12 +50,18 @@ test("the form sends a tidy schedule and says what is missing", () => {
 	assert.equal(scheduleFormProblem({ name: "Pack", at: "07:00" }), "");
 });
 
-test("the schedule form says where a pivot's file differs from the pivot", () => {
-	assert.equal(pivotFileNote(), "");
-	assert.equal(pivotFileNote({ wholePeriods: true }), "Partial periods are left out, worked out again on each run.");
-	assert.equal(pivotFileNote({ leftOut: "Values from T are not in the file: T has no Status field.", wholePeriods: true }), "Values from T are not in the file: T has no Status field. Partial periods are left out, worked out again on each run.");
-	assert.equal(pivotFileNote({ plain: ["Running total"] }), "Running total is written as plain values; the headings say so.");
-	assert.equal(pivotFileNote({ plain: ["Running total", "% of row total"] }), "Running total and % of row total are written as plain values; the headings say so.");
+// firstrun (round 32): one grey paragraph held it all, the chart in the middle.
+test("the schedule form lists what is sent in a few lines, the chart first, and folds the rest away", () => {
+	const chart = { type: "bar", title: "Sum of Net sales by Region" };
+	const pivot = scheduleFacts({ pivot: true, format: "xlsx", chart, chartWritten: true, wholePeriods: true, latestPeriods: 2, plain: ["Running total", "% of row total"], notes: " The cell note is not in the file." });
+	assert.deepEqual(pivot.facts, ["With its chart: bar chart, Sum of Net sales by Region.", "This pivot laid out as it is shown, with its filters, totals and order.", "Only the latest two whole periods in the data are kept, worked out again on each run."]);
+	assert.deepEqual(pivot.more.slice(0, 2), ["Running total and % of row total are written as plain values; the headings say so.", "The cell note is not in the file."]);
+	assert.match(pivot.more.at(-1), /^For several sheets in one file/);
+	const csv = scheduleFacts({ pivot: true, format: "csv", wholePeriods: true, leftOut: "Values from T are not in the file: T has no Status field.", typed: typedNote(1) });
+	assert.deepEqual(csv.facts, ["No chart: only an Excel file has one.", "Every cell of this pivot, with its filters, one line per row and column.", "Partial periods are left out, worked out again on each run.", "Values from T are not in the file: T has no Status field.", typedNote(1)], "what the file lacks is never folded away");
+	const view = scheduleFacts({ format: "csv", columns: "Column: Region.", size: "This view has 2,000,000 rows." });
+	assert.deepEqual(view.facts, ["No chart: a chart goes with a pivot.", "Every row of this view, with its filters, search, sort and columns.", "Each run reads the table as it is then.", "Column: Region.", "This view has 2,000,000 rows."]);
+	assert.deepEqual(view.more.map((line) => line.slice(0, 19)), ["A small text file b", "For several sheets "]);
 });
 
 test("an Excel schedule can hold more sheets, a pack named sheet by sheet", () => {
@@ -62,7 +69,7 @@ test("an Excel schedule can hold more sheets, a pack named sheet by sheet", () =
 	assert.deepEqual(packSheets(pack), [{ name: "Region pivot", index: -1 }, { name: "Targets", index: 0 }]);
 	assert.deepEqual(packSheets({ name: "Rows", request: { format: "csv" } }), [{ name: "Rows", index: -1 }], "a schedule's own sheet is named for it when not named");
 	assert.equal(sourceText(pack), "Pivot of ORDERS and 1 more sheet");
-	assert.match(scheduleDetail({ ...pack, every: "day", at: "07:00" }, count, "en-US"), /XLSX, 2 sheets/);
+	assert.match(scheduleDetail({ ...pack, every: "day", at: "07:00" }, count, "en-US"), /XLSX, 2 sheets, no chart/);
 	assert.equal(addSheetProblem(pack), "");
 	assert.match(addSheetProblem({ name: "Rows", request: { format: "csv" } }), /Only an Excel/);
 	const full = { ...pack, sheets: Array.from({ length: 9 }, (_, index) => ({ name: `S${index}` })) };
@@ -111,16 +118,16 @@ test("a schedule's row names whom it emails, and its last run whether it did", (
 	assert.equal(emailToText({ emailTo: ["a@x.io", "b@x.io"] }), "Emails a@x.io, b@x.io");
 	assert.equal(emailToText({ emailTo: ["a@x.io", "b@x.io", "c@x.io", "d@x.io"] }), "Emails a@x.io, b@x.io and 2 more");
 	const detail = scheduleDetail({ every: "day", at: "07:00", lastRun: "2026-12-28T07:00:00Z", lastOutcome: "Written", lastFile: "x.csv", lastRows: 3, lastEmailed: "Emailed to a@x.io" }, count, "en-US");
-	assert.match(detail, /Written, 3 rows · Emailed to a@x\.io$/);
+	assert.match(detail, /File saved, 3 rows · Emailed to a@x\.io$/);
 	// To the people its row already names: said once.
 	const same = scheduleDetail({ every: "day", at: "07:00", emailTo: ["a@x.io"], lastRun: "2026-12-28T07:00:00Z", lastOutcome: "Written", lastFile: "x.csv", lastRows: 3, lastEmailed: "Emailed to a@x.io" }, count, "en-US");
-	assert.match(same, /Written, 3 rows · emailed$/);
+	assert.match(same, /File saved, 3 rows · emailed$/);
 	assert.deepEqual(scheduleBody({ name: "N", every: "day", at: "07:00", emailTo: ["a@x.io"] }, {}).emailTo, ["a@x.io"]);
 	assert.equal("emailTo" in scheduleBody({ name: "N", every: "day", at: "07:00" }, {}), false);
 });
 
 test("a file not emailed is named on its own line, not lost in the detail", () => {
-	const schedule = { every: "day", at: "07:00", lastRun: "2026-12-28T07:00:00Z", lastOutcome: "Written", lastFile: "x.csv", lastRows: 3, lastEmailed: "Not emailed: the mail server could not be reached (127.0.0.1:2599); check File › Scheduled exports › Email settings" };
+	const schedule = { every: "day", at: "07:00", lastRun: "2026-12-28T07:00:00Z", lastOutcome: "Written", lastFile: "x.csv", lastRows: 3, lastEmailed: "Not emailed: 127.0.0.1 on port 2599 refused the connection. Check the port. The settings are in File › Scheduled exports › Email settings" };
 	assert.match(emailProblem(schedule), /^Not emailed: .*Email settings$/);
 	assert.doesNotMatch(scheduleDetail(schedule, count, "en-US"), /Not emailed/);
 	assert.equal(emailProblem({ lastEmailed: "Emailed to a@x.io" }), "");
@@ -158,14 +165,48 @@ test("only parts scheduled from the sheet showing that changed since are flagged
 	assert.match(changedText({ sheet: 0, name: "Targets" }, schedule, false), /view .* Monday pack \(its sheet Targets\)/);
 });
 
-test("the schedule form says whether the file has the pivot's chart", () => {
-	const bar = { type: "bar", title: "Sum of Net sales by Region" };
-	assert.equal(chartFileNote({ format: "xlsx", chart: bar, drawn: true }), "Its bar chart, Sum of Net sales by Region, is drawn beside the pivot in the file.");
-	assert.equal(chartFileNote({ format: "xlsx", chart: { type: "line", title: "" }, drawn: true }), "Its line chart is drawn beside the pivot in the file.");
-	assert.equal(chartFileNote({ format: "csv", chart: bar, drawn: true }), "Its bar chart is drawn only in an Excel file.");
-	assert.equal(chartFileNote({ format: "xlsx", chart: { type: "scatter", title: "x" }, drawn: false }), "Its scatter chart is not drawn in the file; bar, line, pie and donut charts are.");
-	assert.equal(chartFileNote({ format: "csv", chart: { type: "kpi" }, drawn: false }), "", "a CSV file says nothing about a chart it could never hold");
-	assert.equal(chartFileNote({ format: "xlsx", chart: null, drawn: false }), "");
+test("the schedule form says whether the file has the pivot's chart, and why not", () => {
+	assert.equal(chartFact({ format: "xlsx", chart: { type: "line", title: "" }, written: true }), "With its chart: line chart.");
+	assert.equal(chartFact({ format: "xlsx", chart: null, written: false }), "No chart: this pivot has none.");
+	assert.equal(chartFact({ format: "csv", chart: { type: "bar" }, written: false }), "No chart: only an Excel file has one.");
+	assert.equal(chartFact({ format: "xlsx", chart: { type: "scatter", title: "x" }, written: false }), "No chart: a scatter chart stays on screen. Bar, line, pie and donut charts are sent.");
+	assert.equal(chartFact({ format: "xlsx", chart: { type: "bar" }, written: false }), "No chart: the file does not have the value its bar chart plots.");
+});
+
+test("a schedule's row says whether its file has a chart", () => {
+	const charted = { format: "xlsx", pivot: {}, pivotOptions: { chart: { type: "bar" } } };
+	assert.equal(chartsText({ request: charted }), "with a chart");
+	assert.equal(chartsText({ request: { format: "xlsx", pivot: {} } }), "no chart");
+	assert.equal(chartsText({ request: { ...charted, format: "csv" } }), "no chart", "only an Excel file has one");
+	assert.equal(chartsText({ request: { format: "xlsx" }, sheets: [{ name: "A", request: charted }] }), "1 chart");
+	assert.equal(chartsText({ request: charted, sheets: [{ name: "A", request: charted }] }), "2 charts");
+});
+
+// firstrun (round 32): "has changed" did not say that only its chart was gone.
+test("a changed pivot says what changed, once for each thing", () => {
+	const chart = { type: "bar", value: 0, title: "Sales by Region", titlePeriods: true };
+	const now = { fileName: "Pivot", format: "xlsx", pivot: { source: "S", search: "", filters: [], calculatedColumns: [], rows: ["region"], columns: [], measures: [{ function: "sum", column: "sales", format: "automatic", showAs: "normal", decimals: null }], limit: 500 }, pivotOptions: { values: [{ measure: 0, compareTo: 0 }], layout: { order: { value: 0, direction: "desc" } }, chart } };
+	// As the server keeps it: without its empty parts and zeros.
+	const kept = { source: "S", limit: 0, sort: "", filters: null, columns: null, fileName: "Pivot", format: "xlsx", pivot: { source: "S", search: "", filters: null, rows: ["region"], columns: null, measures: [{ function: "sum", column: "sales", format: "automatic" }], limit: 500 }, pivotOptions: { values: [{ measure: 0 }], layout: { order: { value: 0, direction: "desc" } }, chart } };
+	const after = (pivot, options = {}, rest = {}) => ({ ...now, ...rest, pivot: { ...now.pivot, ...pivot }, pivotOptions: { ...now.pivotOptions, ...options } });
+	const filters = [{ column: "region", operator: "equals", value: "West" }];
+	assert.deepEqual(viewDifferences({ ...kept, pivotOptions: { ...now.pivotOptions } }, now), [], "nothing sent differs");
+	assert.deepEqual(viewDifferences(kept, after({}, { chart: undefined })), ["its chart was removed"]);
+	assert.deepEqual(viewDifferences(kept, after({ columns: ["status"] })), ["its column fields"]);
+	assert.deepEqual(viewDifferences({ ...kept, pivotOptions: { ...kept.pivotOptions, chart: undefined } }, now), ["a chart was added"]);
+	assert.deepEqual(viewDifferences(kept, after({}, { chart: { ...chart, type: "line" } })), ["its chart was changed"]);
+	assert.deepEqual(viewDifferences(kept, after({ filters })), ["its filters"]);
+	assert.deepEqual(viewDifferences(kept, after({ search: "18500" })), ["its search"]);
+	assert.deepEqual(viewDifferences(kept, after({}, { wholePeriods: true, latestPeriods: 2 })), ["which periods it keeps"]);
+	assert.deepEqual(viewDifferences(kept, after({}, { layout: { order: { value: 0, direction: "asc" } } })), ["its sort"]);
+	assert.deepEqual(viewDifferences(kept, after({}, { layout: { order: { value: 0, direction: "desc", limit: 10 } } })), ["its Top N or value filter"]);
+	assert.deepEqual(viewDifferences(kept, after({}, { layout: { order: { value: 0, direction: "desc" }, hideSubtotals: true } })), ["its layout or totals"]);
+	assert.deepEqual(viewDifferences(kept, after({ rows: ["store"] }, { chart: { ...chart, title: "Sales by Store" } })), ["its row fields"], "the chart's own title follows the fields");
+	assert.deepEqual(viewDifferences(kept, after({ measures: [{ function: "avg", column: "sales" }] }, { chart: { ...chart, title: "Average" }, layout: { order: { value: 1, direction: "desc" } } })), ["its values"]);
+	assert.deepEqual(viewDifferences(kept, after({ filters }, { chart: undefined })), ["its filters", "its chart was removed"]);
+	assert.equal(viewDifferences(kept, after({ limit: 5000 })), null, "a change without a name is still a change");
+	assert.deepEqual(viewDifferences(kept, after({ limit: 5000, filters })), ["its filters", "other settings"]);
+	assert.match(changedText({ sheet: null }, { name: "Pack" }, true, ["its chart was removed"]), /since Pack was scheduled \(its chart was removed\); runs still send/);
 });
 
 test("the schedule dialog names the columns a view sends and the hidden ones it leaves out", () => {
@@ -210,11 +251,11 @@ test("a second schedule cannot take an existing one's name", () => {
 	assert.equal(nameTaken("", existing), "", "an empty name is left to the form's own check");
 });
 
-test("a file's chart switches rows and columns as on screen, except a combo chart", async () => {
-	const { chartFileNote } = await import("./scheduled-exports-model.js");
-	assert.doesNotMatch(chartFileNote({ format: "xlsx", chart: { type: "line", switched: true }, drawn: true }), /switched/);
-	assert.match(chartFileNote({ format: "xlsx", chart: { type: "bar", switched: true, lineMeasures: [1] }, drawn: true }), /rows and columns are switched only on screen/);
-	assert.doesNotMatch(chartFileNote({ format: "xlsx", chart: { type: "bar" }, drawn: true }), /switched/);
+test("a file's chart switches rows and columns as on screen, except a combo chart", () => {
+	const more = (chart) => scheduleFacts({ pivot: true, format: "xlsx", chart, chartWritten: true }).more.join(" ");
+	assert.doesNotMatch(more({ type: "line", switched: true }), /switched/);
+	assert.match(more({ type: "bar", switched: true, lineMeasures: [1] }), /rows and columns are switched only on screen/);
+	assert.doesNotMatch(more({ type: "bar" }), /switched/);
 });
 
 test("a schedule names the columns built from a restricted one as the sheet does", async () => {
@@ -240,7 +281,7 @@ test("a schedule says who made it and lists its runs", () => {
 	assert.match(lines[1], /: failed$/);
 	assert.deepEqual(runLines({}, String), []);
 	// steward (round 24): a run's log did not say which columns it sent.
-	assert.match(runLines({ runs: [{ at, outcome: "Written", rows: 2, columns: ["Region", "Net sales"] }] }, String, "en-US")[0], / · Columns: Region, Net sales$/);
+	assert.match(runLines({ runs: [{ at, outcome: "Written", rows: 2, queryId: "01b2-c3", columns: ["Region", "Net sales"] }] }, String, "en-US")[0], /: File saved · Snowflake query ID: 01b2-c3 · Columns: Region, Net sales$/);
 	assert.match(runLines({ runs: [{ at, outcome: "Written, cut short at the row limit (5000 rows)", file: "a.csv", rows: 5000 }] }, String, "en-US")[0], /\(5000 rows\)$/, "the count once");
 });
 
@@ -270,7 +311,7 @@ test("a view that differs only as the server keeps it, or not at all, has no dif
 	const calc = { key: "c1", name: "Band", formula: "=[Pay]>1" };
 	assert.deepEqual(viewDifferences({ ...scheduled, calculatedColumns: [calc] }, { ...current, calculatedColumns: [{ ...calc, formulaLeftOut: true }] }), [], "a formula marked as left out is no change");
 	assert.deepEqual(viewDifferences({ ...scheduled, calculatedColumns: [calc] }, { ...current, calculatedColumns: [{ ...calc, formula: "=[Pay]>2" }] }), ["calculated columns"]);
-	assert.equal(viewDifferences({ ...scheduled, pivot: { rows: [] } }, current), null, "a pivot is not compared field by field");
+	assert.equal(viewDifferences({ ...scheduled, pivot: { rows: [] } }, current), null, "rows and a pivot are not compared");
 	assert.equal(changedText({ sheet: null }, { name: "Daily" }, false, ["now shows Net sales", "sort"]), "The view on this sheet has changed since Daily was scheduled (now shows Net sales; sort); runs still send it as it was then.");
 });
 
@@ -334,7 +375,7 @@ test("a last run that wrote no file is a problem to notice", () => {
 });
 
 test("a scheduled pivot says it keeps only the latest periods, and fixed dates point to them", () => {
-	assert.equal(pivotFileNote({ wholePeriods: true, latestPeriods: 2 }), "Partial periods are left out, worked out again on each run. Only the latest two whole periods in the data are kept, worked out again on each run.");
+	assert.match(scheduleFacts({ pivot: true, wholePeriods: true, latestPeriods: 2 }).facts[2], /^Only the latest two whole periods in the data are kept/);
 	const fixed = [{ column: "day", operator: "between", value: "2026-09-01", valueTo: "2026-09-30" }];
 	const columns = [{ key: "day", label: "Day", type: "date" }];
 	assert.match(fixedDatesNote(fixed, columns, true), /Keep only the latest 1 whole period/);
@@ -357,9 +398,9 @@ test("a schedule is named by its values, and Run now says whom it went to", () =
 	assert.equal(pivotSubject(["A", "B", "C"], ["Region", "Status"], ["Day"]), "3 values by Region, Status and Day");
 	assert.equal(pivotSubject([], ["Region"], ["Month"]), "Region by Month");
 	const run = { name: "Sales", lastOutcome: "Written", lastFile: "sales.xlsx" };
-	assert.equal(ranText({ ...run, lastEmailed: "Emailed to me@example.com" }), "Sales: Sent to me@example.com. Written — sales.xlsx");
-	assert.equal(ranText({ ...run, lastEmailed: "Not emailed: no server" }), "Sales: Written — sales.xlsx");
-	assert.equal(ranText(run), "Sales: Written — sales.xlsx");
+	assert.equal(ranText({ ...run, lastEmailed: "Emailed to me@example.com" }), "Sales: Sent to me@example.com. File saved — sales.xlsx");
+	assert.equal(ranText({ ...run, lastEmailed: "Not emailed: no server" }), "Sales: File saved — sales.xlsx");
+	assert.equal(ranText(run), "Sales: File saved — sales.xlsx");
 });
 
 // steward (round 30): a pack's run did not say which columns were on which
@@ -393,5 +434,12 @@ test("the form warns of a filter, sort or search by a restricted column, and a c
 	assert.deepEqual(restrictedUses({ request: {} }), []);
 	const pivot = { pivot: { source: "S", rows: ["region"] } };
 	assert.deepEqual(viewDifferences({ ...pivot, restrictedColumns: ["pay"], restrictedLeftOut: 1 }, pivot), [], "only the restriction's record differs");
-	assert.equal(viewDifferences(pivot, { pivot: { source: "S", rows: ["day"] } }), null);
+	assert.deepEqual(viewDifferences(pivot, { pivot: { source: "S", rows: ["day"] } }), ["its row fields"]);
+});
+
+// steward (round 32): a JSON Lines file away from its email said nothing of itself.
+test("the form says that a file of rows only gets a record beside it", () => {
+	for (const format of ["csv", "tsv", "jsonl"]) assert.match(recordNote(format), /-record\.txt.*where it came from.*An email attaches both/);
+	for (const format of ["xlsx", "parquet", ""]) assert.equal(recordNote(format), "");
+	assert.ok(scheduleFacts({ format: "jsonl" }).more.includes(recordNote("jsonl")));
 });

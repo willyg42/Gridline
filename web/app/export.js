@@ -10,6 +10,7 @@ import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { buildCsv, csvFileName, exportFileLabel, exportQualifier } from "./csv.js";
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
+import { shownScope } from "./pivot-scope.js";
 import { exportOrder, exportValueColumns, numberedMeasureName, pivotLayout } from "./pivot-draft.js";
 import { comparedPivot } from "./pivot-blend.js";
 import { exportedChart } from "./charts.js";
@@ -25,6 +26,7 @@ import { cellText as shownText, pivotLines } from "./pivot-selection.js";
 import { headingCells } from "./pivot-columns.js";
 import { windowedPivot } from "./pivot-window.js";
 import { derivedFromRestricted, restrictedKeys, sharedRestrictions } from "./restricted-columns.js";
+import { withTakenOut } from "./schedule-restricted.js";
 import { shownColumnKeys } from "./paging.js";
 import { activeRules } from "./conditional-format.js";
 import { fileRules } from "./conditional-format-model.js";
@@ -247,7 +249,8 @@ export function exportLabel() {
 // shownPivotDefinition is the export of the pivot as it is shown, with the
 // values of a table it is compared with, when its fields match there.
 async function shownPivotDefinition(format) {
-	const request = pivotRequest();
+	// Of the figures shown: a pivot out of date is not built again for its file.
+	const request = pivotRequest(shownScope(state));
 	const compared = await comparedPivot(request, undefined, state.pivotResult);
 	// The file joins a compared table on every field; one that matches only the
 	// outer row fields is left out of it (the schedule form says so).
@@ -277,7 +280,7 @@ export function withLeftOut(definition, notes, typed, restricted = 0) {
 // from it: its notes, `typed` typed cells, and the columns restricted in its
 // table and in one its pivot is compared with.
 export function withSheetLeftOut(definition, typed) {
-	const out = withLeftOut(definition, sheetNoteCount(), typed, restrictedColumnKeys());
+	const out = withLeftOut(withTakenOut(definition), sheetNoteCount(), typed, restrictedColumnKeys());
 	const compared = definition.pivotOptions?.compare?.source;
 	const keys = compared ? [...sharedRestrictions(state.worksheets, compared)] : [];
 	return keys.length ? { ...out, restrictedCompared: keys } : out;
@@ -393,7 +396,9 @@ async function exportAll(format = "csv") {
 		});
 		// The desktop window reports its own result once the file is saved, or
 		// says nothing if the person cancelled; only a browser download "starts".
-		if (outcome === "started") actions.showToast(exportStartedText(body, pivotShowing, formatRows, knownRows, typed.length, onSheet, notes));
+		// A file of rows only is offered its record, which the others hold.
+		const record = ["csv", "tsv", "jsonl"].includes(format) && lastRecord?.fileName === body.fileName ? [{ label: "Save its record", run: saveExportRecord }] : [];
+		if (outcome === "started") actions.showToast(exportStartedText(body, pivotShowing, formatRows, knownRows, typed.length, onSheet, notes), ...record);
 		// Snowflake's query for it is listed by the server; this says a file was made.
 		if (outcome === "started" || outcome === "saved") recordExport(`Exported ${pivotShowing ? "the pivot" : "all rows"} as ${String(format).toUpperCase()}`, body.fileName || "");
 	} catch {

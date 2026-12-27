@@ -15,7 +15,7 @@ import { activeConnectedTable } from "./workbook-access.js";
 import { definitionOf } from "./query-history.js";
 import { queryHistoryLink } from "./query-info.js";
 import { byTime, describeRun, runFacts, runKey, scheduledRuns, keptRun, keptRuns, onlyChanges, withRows, withRun, workbookRuns } from "./run-history-model.js";
-import { connectedTableForWorksheet } from "./globals.js";
+import { columnIndexToLetters, connectedTableForWorksheet } from "./globals.js";
 import { updateSearchScope } from "./search-scope-view.js";
 import { openPivotSettings, returnToPivotView } from "./pivot-panel.js";
 import { registerPanel } from "./panels.js";
@@ -139,7 +139,7 @@ export function recordExport(text, file) {
 // screen, with the search and filters it was asked under.
 // A question that failed carries its message in `failed`; `asked` is the
 // search and filters its own request named, when it named them.
-export function recordQuestion({ question, elapsedMs, queryId, cached, failed, basis, countedAt, columns, asked }) {
+export function recordQuestion({ question, elapsedMs, queryId, cached, failed, basis, countedAt, columns, range, asked }) {
 	const id = tableId();
 	if (!id || !question) return;
 	// A question with a search and filters of its own (a whole-table total asked
@@ -147,8 +147,17 @@ export function recordQuestion({ question, elapsedMs, queryId, cached, failed, b
 	const view = definitionOf(state);
 	const definition = asked ? { ...view, ...asked } : view;
 	const wholeTable = Boolean(asked) && !asked.search && !asked.filters.length && Boolean(view.search || view.filters.length);
-	const run = { kind: "question", question, definition, ...(wholeTable ? { wholeTable } : {}), at: new Date().toISOString(), elapsedMs, queryId: cached ? "" : queryId, cached, ...(basis ? { basis } : {}), ...(countedAt ? { countedAt } : {}), ...(failed ? { failed: String(failed).slice(0, 300) } : {}), ...(columns?.length ? { columns: [...columns] } : {}) };
+	const run = { kind: "question", question, definition, ...(wholeTable ? { wholeTable } : {}), at: new Date().toISOString(), elapsedMs, queryId: cached ? "" : queryId, cached, ...(basis ? { basis } : {}), ...(countedAt ? { countedAt } : {}), ...(failed ? { failed: String(failed).slice(0, 300) } : {}), ...(columns?.length ? { columns: [...columns] } : {}), ...(range ? { range: rangeAsked(range, columns) } : {}) };
 	addRun(id, run);
+}
+
+// rangeAsked is a stretch of rows with its reference as the grid shows it now
+// (F5000:F6987), where its columns stand side by side.
+function rangeAsked({ from, to }, columns = []) {
+	const at = columns.map((key) => (state.page?.columns || []).findIndex((column) => column.key === key));
+	// A request of five columns or more names only its first five.
+	const together = at.length > 0 && at.length < 5 && at.every((index, place) => index >= 0 && index === at[0] + place);
+	return { from, to, ...(together ? { reference: `${columnIndexToLetters(at[0])}${from}:${columnIndexToLetters(at.at(-1))}${to}` } : {}) };
 }
 
 // recordJump lists the page read for a jump to a row that was not loaded: in
@@ -161,9 +170,9 @@ export function recordJump(row, { elapsedMs, queryId = "", failed, cancelled } =
 }
 
 // creditsText estimates a query's credits from the warehouse size, when known.
-function creditsText(elapsedMs) {
+function creditsText(elapsedMs, words) {
 	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
-	return formatCredits(creditsFor(elapsedMs, info?.creditsPerHour || 0));
+	return formatCredits(creditsFor(elapsedMs, info?.creditsPerHour || 0), words);
 }
 
 // noteRunRows adds the row count to the latest run once the count arrives.

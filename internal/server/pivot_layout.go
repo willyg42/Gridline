@@ -2875,8 +2875,7 @@ func extremeRows(ticket model.ExportTicket, field string, columns []model.Export
 		}
 		return found
 	}
-	var lowest, highest *model.ExportLowest
-	compared := 0
+	var compared []*model.ExportLowest
 	key := labelKey([]any{period})
 	for _, line := range lines {
 		if len(line) < 2+len(columns) || labelKey(line[1:2]) != key {
@@ -2886,18 +2885,9 @@ func extremeRows(ticket model.ExportTicket, field string, columns []model.Export
 		if !ok {
 			continue
 		}
-		compared++
-		if lowest == nil || number < lowest.Item.Value {
-			lowest = row(line, number)
-		}
-		if highest == nil || number > highest.Item.Value {
-			highest = row(line, number)
-		}
+		compared = append(compared, row(line, number))
 	}
-	if compared < 2 {
-		return nil, nil
-	}
-	return lowest, highest
+	return tiedExtremes(compared)
 }
 
 // shareName is a share's or a variance's heading for a sentence: "% of Sum of
@@ -2918,8 +2908,7 @@ func shareName(header string) string {
 // value of those a reader ranks by (rankedValue), each with its other values,
 // or none when fewer than two compare.
 func extremeLeaves(ticket model.ExportTicket, field string, columns []model.ExportColumn, signed []bool, rows [][]any, leaves []int) (*model.ExportLowest, *model.ExportLowest) {
-	var lowest, highest *model.ExportLowest
-	compared := 0
+	var compared []*model.ExportLowest
 	values := ticket.PivotOptions.Values
 	pick, column := rankedValue(ticket)
 	if column >= len(columns) {
@@ -2937,22 +2926,13 @@ func extremeLeaves(ticket model.ExportTicket, field string, columns []model.Expo
 		}
 		item[0].Column.Header = shareName(item[0].Column.Header)
 		cells[column] = nil
-		compared++
 		found := &model.ExportLowest{Field: field, Label: csvValue(rows[at][0]), Item: item[0], Also: headline(columns, cells, signed)}
 		if flagged && column+1 < len(cells) {
 			found.Mark, _ = cells[column+1].(string)
 		}
-		if lowest == nil || found.Item.Value < lowest.Item.Value {
-			lowest = found
-		}
-		if highest == nil || found.Item.Value > highest.Item.Value {
-			highest = found
-		}
+		compared = append(compared, found)
 	}
-	if compared < 2 {
-		return nil, nil
-	}
-	return lowest, highest
+	return tiedExtremes(compared)
 }
 
 // periodRow is the place of the one row field that is a period (a date field

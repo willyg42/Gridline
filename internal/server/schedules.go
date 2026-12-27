@@ -140,12 +140,14 @@ func cleanOrigin(origin scheduleOrigin) scheduleOrigin {
 // (Worksheet 2, Pivot, Pivot (3)), which says nothing to a file's reader.
 var automaticTabName = regexp.MustCompile(`(?i)^(worksheet|sheet|pivot)( ?\d+| \(\d+\))?$`)
 
-// sheetNames are the names of a pack's data sheets, in order. The first is
-// the tab's name, or the schedule's when the tab kept the name the app gave
-// it, so the file says "Weekly revenue by region" rather than "Pivot (2)".
+// sheetNames are the names of a schedule's data sheets, in order, made safe
+// and unique. In a pack each is its own sheet's name, as the schedule's card
+// lists them. A file of one sheet whose tab kept the name the app gave it says
+// the schedule's instead: "Weekly revenue by region", not "Pivot (2)". So does
+// a schedule saved before its sheet's name was kept.
 func (schedule exportSchedule) sheetNames() []string {
 	first := strings.TrimSpace(schedule.Sheet)
-	if first == "" || automaticTabName.MatchString(first) {
+	if first == "" || (len(schedule.Sheets) == 0 && automaticTabName.MatchString(first)) {
 		first = firstNonEmpty(schedule.Name, first)
 	}
 	names := []string{first}
@@ -585,6 +587,9 @@ type scheduleRun struct {
 	Rows    int64
 	QueryID string
 	Emailed string
+	// RecordFile says where the file came from, beside a file of a type that
+	// cannot hold its own record.
+	RecordFile string
 	// RunNow says someone pressed Run now, rather than the schedule's time
 	// coming round.
 	RunNow bool
@@ -895,7 +900,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		return scheduleRun{Outcome: "Failed: " + err.Error()}
 	}
 	ticket := model.ExportTicket{Spec: spec, Pivot: schedule.Request.Pivot, MeasureNames: schedule.Request.MeasureNames, PivotOptions: schedule.Request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: format.Name,
-		NotesLeftOut: leftOutCount(schedule.Request.NotesLeftOut), TypedLeftOut: leftOutCount(schedule.Request.TypedLeftOut), RestrictedLeftOut: leftOutCount(schedule.Request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(schedule.Request.RestrictedColumns), RestrictedCompared: restrictedKeys(schedule.Request.RestrictedCompared), Rules: exportRules(schedule.Request, spec.Columns)}
+		NotesLeftOut: leftOutCount(schedule.Request.NotesLeftOut), TypedLeftOut: leftOutCount(schedule.Request.TypedLeftOut), RestrictedLeftOut: leftOutCount(schedule.Request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(schedule.Request.RestrictedColumns), RestrictedCompared: restrictedKeys(schedule.Request.RestrictedCompared), TakenOut: schedule.Request.TakenOut, Rules: exportRules(schedule.Request, spec.Columns)}
 	ticket.NoWhole = &model.WholePeriods{}
 	ticket = app.withRecordContext(ctx, provider, ticket)
 	stream, notes, err := app.openExportStream(ctx, provider, ticket, format.Name)
@@ -935,9 +940,11 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 			return newXLSXSinkWithRecord(w, schedule.sheetNames()[0], columns, nil, true)
 		}
 	}
+	holdsRecord := false
 	format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
 		sink, err := open(w, columns)
 		if recorded, ok := sink.(recordedSink); ok && err == nil {
+			holdsRecord = true
 			recorded.setRecord(func(rows int64) [][2]string { return finishRecord(recordLines, stream, rows, ticket.Compute, started) })
 		}
 		return sink, err
@@ -956,6 +963,10 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		return scheduleRun{Outcome: "Failed: the file could not be named", Rows: rows, QueryID: stream.QueryID()}
 	}
 	keep = true
+	recordFile := ""
+	if !holdsRecord {
+		recordFile = app.writeRunRecord(name, finishRecord(recordLines, stream, rows, ticket.Compute, started))
+	}
 	headlines := []sheetHeadline{{filtered: filteredText(ticket), look: look}}
 	if laid, ok := stream.(*model.SliceExportStream); ok {
 		headlines[0].laid = laid
@@ -966,9 +977,31 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	if truncated {
 		// The rows written, not the configured limit: a provider may stop
 		// sooner (the demo writes at most a few thousand).
-		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)) + partlyOutcome(partly), File: name, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Restricted: restricted}
+		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)) + partlyOutcome(partly), File: name, RecordFile: recordFile, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Restricted: restricted}
 	}
-	return scheduleRun{Outcome: "Written" + partlyOutcome(partly), File: name, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Headlines: headlines, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Restricted: restricted}
+	return scheduleRun{Outcome: "Written" + partlyOutcome(partly), File: name, RecordFile: recordFile, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Headlines: headlines, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Restricted: restricted}
+}
+
+// writeRunRecord writes a run's record as a text file beside its file, and
+// returns its name; "" when it could not be, which leaves the run's file good.
+func (app application) writeRunRecord(fileName string, lines [][2]string) string {
+	temp, err := os.CreateTemp(app.schedules.folder, ".gridline-*.txt")
+	if err == nil {
+		_, err = temp.WriteString(recordNote(fileName, lines))
+		err = errors.Join(err, temp.Close())
+	}
+	name := ""
+	if err == nil {
+		name, err = placeRunFile(app.schedules.folder, temp.Name(), recordFileName(fileName))
+	}
+	if err != nil {
+		app.logger.Error("scheduled export record", "error", err)
+		if temp != nil {
+			_ = os.Remove(temp.Name())
+		}
+		return ""
+	}
+	return name
 }
 
 // writeScheduledPack writes an Excel pack: each export streamed into its own
@@ -1034,7 +1067,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s: %s", names[index], err), Rows: total}
 		}
 		ticket := model.ExportTicket{Spec: spec, Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: "xlsx",
-			NotesLeftOut: leftOutCount(request.NotesLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), RestrictedCompared: restrictedKeys(request.RestrictedCompared), Rules: exportRules(request, spec.Columns)}
+			NotesLeftOut: leftOutCount(request.NotesLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), RestrictedCompared: restrictedKeys(request.RestrictedCompared), TakenOut: request.TakenOut, Rules: exportRules(request, spec.Columns)}
 		ticket.NoWhole = &model.WholePeriods{}
 		ticket = app.withRecordContext(ctx, provider, ticket)
 		stream, notes, err := app.openExportStream(ctx, provider, ticket, "xlsx")

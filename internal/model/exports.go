@@ -184,6 +184,10 @@ type ExportLowest struct {
 	Field string
 	Label string
 	Item  ExportHeadline
+	// Tied are the labels of the other rows with the same value, and All says
+	// that every row has it.
+	Tied []string
+	All  bool
 	// Mark is its F or U against plan, when the value is flagged.
 	Mark string
 	// Also are the row's other values (its share of the total), for a pivot

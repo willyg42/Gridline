@@ -14,8 +14,10 @@ import { announce } from "./announce.js";
 import { applyNoteChanges } from "./cell-notes-model.js";
 import { validateEntry } from "./validation.js";
 import { forgetTrace } from "./trace.js";
+import { columnByNameProblem } from "./column-by-name.js";
 import { allowScanQuestion } from "./column-totals.js";
 import { allowSheetScanQuestion } from "./sheet-totals.js";
+import { allowSheetCellReads, releaseSheetCells } from "./sheet-cells.js";
 import { editRefusal, refuseEdit } from "./protection.js";
 import { bringBack, loadSelectionFirst } from "./selection-rows.js";
 import { isPivotActive } from "./worksheet-state.js";
@@ -205,14 +207,17 @@ export function overlayFromInput(input, column, blankAsValue = true) {
 	if (text.startsWith("=")) {
 		const diagnostic = formulaDiagnostic(text, "cell");
 		if (diagnostic.state !== "ready") throw Object.assign(new Error(diagnostic.message), { position: diagnostic.position });
+		const byName = columnByNameProblem(text);
+		if (byName) throw Object.assign(new Error(byName.message), { position: byName.position });
 		tokenizeFormula(text.slice(1));
 		// A name not defined yet is allowed: the cell shows #NAME? until it is.
 		const validation = evaluateFormulaExpression(text, { name: () => "A1", reference: () => 0, range: () => [0], columns: () => [0], conditional: () => ({ rows: 0, numbers: 0, sum: 0 }), lookup: () => ({ found: true, values: [0] }), sheetReference: () => 0, sheetRange: () => [0], pivotData: () => 0 });
 		if (validation === "#FORMULA!" || validation === "#NAME?") throw new Error(`Invalid or unsupported formula: ${validation}`);
 		// A formula typed in may ask about reading the whole table again.
 		allowScanQuestion(() => actions.renderVirtualRows(true));
-		// Or about reading another worksheet's whole table.
-		if (allowSheetScanQuestion()) {
+		// Or about another worksheet's table, or read rows of it that failed.
+		const [totals, cells] = [allowSheetScanQuestion(), allowSheetCellReads()];
+		if (totals || cells) {
 			state.formulaValueCache?.clear();
 			queueMicrotask(() => actions.renderVirtualRows(true));
 		}
@@ -245,6 +250,7 @@ export function commitEditAction(label, changes, domain = "content", formatChang
 	forgetTrace();
 	state.editRedo = [];
 	state.formulaValueCache.clear();
+	releaseSheetCells();
 	logCellChange(state.editUndo.at(-1));
 	return true;
 }
@@ -269,6 +275,7 @@ function applyEditAction(action, property) {
 	if (action.formatChanges) applyFormatChanges(state.formats, action.formatChanges, property);
 	forgetTrace();
 	state.formulaValueCache.clear();
+	releaseSheetCells();
 }
 
 // changedPlace is where an action's cells are on this sheet: the block they
@@ -344,10 +351,11 @@ function takeStep(action, property, done) {
 }
 
 // Steps put back whole by the feature they belong to: the colour rules, a
-// chart deleted and the table's name.
+// chart deleted, a column restricted and the table's name.
 const steps = {
 	rules: (rules) => actions.restoreConditionalRules(rules),
 	chart: (step) => actions.restoreChartStep(step),
+	restriction: (step) => actions.restoreRestriction(step),
 	tableName: (name) => actions.restoreTableName(name),
 };
 

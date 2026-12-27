@@ -21,7 +21,7 @@ import { shownValueOrder } from "./pivot-grid.js";
 import { suggestedChart } from "./chart-table.js";
 import { dimensionLabel } from "./field-keys.js";
 import {
-	builtPivotOf, categoryLimitFor, chartPeriods, chartTitleText, closeBarsNote, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
+	axisFields, builtPivotOf, categoryLimitFor, chartPeriods, chartTitleText, closeBarsNote, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
 } from "./chart-view.js";
 import { contrastHint, paletteLabels, seriesColor, seriesColorLabels } from "./chart-palettes.js";
 import { parseFilterNumber } from "./filter-model.js";
@@ -29,11 +29,12 @@ import { groupOtherShown, otherShown, withGroupOthersCharted, withOther } from "
 import { pivotMatrix } from "./pivot-matrix.js";
 import { isPivotActive } from "./worksheet-state.js";
 
-// The chart being set up in the settings panel, drawn as it will look. Nothing
-// is saved until Save; closing the panel drops it.
-let preview = null;
-// Set while the settings are being opened: the preview is drawn just before.
-let openingSettings = false;
+// The chart open in the settings panel, or null: { id, fresh, colors, step }.
+// Its settings apply to it as they are made. `fresh` is a chart this panel
+// made, whose data labels and secondary axis follow what it plots until they
+// are chosen; `colors` are those it remembered as the panel opened; `step` is
+// what Ctrl+Z takes back, which the panel's changes go into.
+let editing = null;
 
 // A field's name as people read it, with its date grouping: "Business date (week)".
 const columnLabel = (key) => dimensionLabel(state.availableColumns, key);
@@ -107,15 +108,16 @@ function activeCharts() {
 // title: the pivot's rows, or its columns once rows and columns are switched.
 const axisFieldLabels = (config) => ((config?.switched ? state.pivot?.columns : state.pivot?.rows) || []).map(columnLabel);
 
-// showAxisFields names the fields along the axis and the fields drawn as
-// series: the pivot's rows and columns, the other way round once Switch
-// rows/columns is ticked.
+// showAxisFields names the fields along the axis and what is drawn as series.
 function showAxisFields() {
-	const rows = state.pivot.rows.map(columnLabel).join(" → ") || "Pivot rows";
-	const columns = state.pivot.columns.map(columnLabel).join(" → ") || "Pivot columns";
-	const switched = !elements.chartSwitchLabel.hidden && elements.chartSwitch.checked;
-	elements.chartCategories.textContent = switched ? columns : rows;
-	elements.chartSeries.textContent = switched ? rows : columns;
+	const { config } = chartFromForm(editedChart(), "fields");
+	const { categories, series } = axisFields(config, {
+		rows: state.pivot.rows.map(columnLabel),
+		columns: state.pivot.columns.map(columnLabel),
+		values: plottedLabels(state.pivot.measures[config.measureIndex] || state.pivot.measures[0], config),
+	});
+	elements.chartCategories.textContent = categories;
+	elements.chartSeries.textContent = series;
 }
 
 export function exportedChart() {
@@ -248,14 +250,10 @@ export function renderCharts() {
 		if (ready || state.pivotStatus !== "building" || !pivotActive()) state.chartAfterPivot = false;
 		if (ready && !elements.chartDialog.open) queueMicrotask(() => openChartDialog());
 	}
-	// A preview belongs to its open settings: however they closed, it goes with them.
-	if (preview && !openingSettings && !elements.chartDialog.open) preview = null;
 	const allCharts = activeCharts();
 	const matrix = chartMatrix();
 	if (pivotActive()) followRenamedValues(allCharts);
-	// The preview stands in for the chart being edited, or adds a new one.
-	const previewed = preview && pivotActive() ? [...allCharts.map((chart) => (chart.id === preview.id ? preview : chart)), ...(allCharts.some((chart) => chart.id === preview.id) ? [] : [preview])] : allCharts;
-	const charts = matrix ? previewed : [];
+	const charts = matrix ? allCharts : [];
 	const dock = chartDock();
 	// Opening a sheet without charts takes away the dock the keyboard was on.
 	const leaving = chartsSheet !== state.activeWorksheetId && charts.length === 0 && elements.chartDock.contains?.(document.activeElement);
@@ -277,7 +275,9 @@ export function renderCharts() {
 	// The card area is measured once it is visible, so the cards fit it. A
 	// collapsed dock draws nothing and redraws when it is expanded.
 	const area = { width: elements.chartCards.clientWidth, height: elements.chartCards.clientHeight };
-	if (matrix) for (const chart of allCharts) rememberSeriesColors(chart, matrix);
+	// Not while it is being set up: the series of a layout tried and left would
+	// keep the first colors of the palette.
+	if (matrix) for (const chart of allCharts) if (chart.id !== editing?.id) rememberSeriesColors(chart, matrix);
 	for (const chart of dock.collapsed ? [] : charts) {
 		const size = dockCardSize(chart, area);
 		const card = document.createElement("article");
@@ -297,7 +297,9 @@ export function renderCharts() {
 		edit.addEventListener("click", () => openChartDialog(chart));
 		const close = document.createElement("button");
 		close.type = "button";
-		close.textContent = "×";
+		close.className = "chart-delete-button";
+		// In words: a cross reads as closing the chart, which would keep it.
+		close.textContent = "Delete";
 		close.title = "Delete chart";
 		close.setAttribute("aria-label", `Delete ${title.textContent}`);
 		close.addEventListener("click", () => removeChart(chart.id));
@@ -333,7 +335,7 @@ export function renderCharts() {
 		const body = document.createElement("div");
 		body.className = "chart-card-body";
 		renderChartBody(body, { ...chart, size }, matrix, title.textContent);
-		if (chart === preview) noteLabelsFit(chart.config, size, matrix);
+		if (chart.id === editing?.id) noteLabelsFit(chart.config, size, matrix);
 		// A KPI and the table view have no plot to make a picture of.
 		const drawable = Boolean(body.querySelector("svg"));
 		setUnavailable(picture, drawable ? "" : showing ? "Switch back to the chart to copy it as a picture" : "A KPI card has no picture to copy");
@@ -348,11 +350,6 @@ export function renderCharts() {
 			for (const sibling of elements.chartCards.querySelectorAll(".chart-card")) sibling.classList.toggle("selected", sibling === card);
 		});
 		card.append(header, body, resize);
-		if (chart === preview) {
-			// Its own buttons wait until the settings are saved or closed.
-			card.inert = true;
-			card.classList.add("preview");
-		}
 		fragment.append(card);
 	}
 	// A redraw replaces every control, so focus goes back to the same one.
@@ -434,7 +431,10 @@ async function chartExistingPivot(sheet) {
 		label: "New pivot instead",
 		run: () => {
 			if (!here()) return;
-			if (elements.chartDialog.open) elements.chartDialog.close();
+			// The chart just made here was not what was asked for.
+			const made = editing?.fresh ? editing : null;
+			if (made && removeChart(made.id, { record: false })) state.editUndo = state.editUndo.filter((action) => action !== made.step);
+			else if (elements.chartDialog.open) elements.chartDialog.close();
 			actions.switchWorksheet(from);
 			elements.pivotButton.click();
 		},
@@ -468,13 +468,19 @@ function openChartDialog(chart = null) {
 		actions.showToast(needsPivotMessage);
 		return;
 	}
-	preview = null;
+	// Chart pressed again on a new chart just as it was made: it is that one,
+	// not a second like it.
+	if (!chart && elements.chartDialog.open && editing?.fresh && !editing.touched && editedChart()) {
+		elements.chartTitle.focus();
+		return;
+	}
 	// A new chart's data labels and secondary axis follow what it plots until
-	// they are chosen; a saved chart keeps its own.
+	// they are chosen; one made before keeps its own.
+	editing = { id: chart?.id || "", fresh: !chart, touched: false, colors: chart?.config?.seriesColors, step: null };
 	chosenByHand.clear();
 	state.editingChartId = chart?.id || "";
 	if (chart) state.selectedChartId = chart.id;
-	elements.chartDialogTitle.textContent = chart ? "Edit chart" : "Create chart";
+	elements.chartDialogTitle.textContent = chart ? "Edit chart" : "New chart";
 	elements.chartTitle.value = chart?.title || "";
 	const matrix = chart ? null : chartMatrix();
 	const suggested = suggestedChart(state.pivot, state.availableColumns, { rows: matrix?.rows.length, columns: matrix?.columns.length });
@@ -515,16 +521,34 @@ function openChartDialog(chart = null) {
 	elements.chartPalette.value = chart?.config?.palette || "standard";
 	chosenColors = new Map((chart?.config?.seriesColors || []).filter((item) => item.color).map((item) => [item.name, item.color]));
 	elements.chartSeriesColors.replaceChildren();
-	elements.deleteChart.hidden = !chart;
 	updateChartDialogOptions();
-	showAxisFields();
+	suggestOptions();
 	chartDock().collapsed = false;
-	openingSettings = true;
-	previewChart();
-	openingSettings = false;
+	if (!chart) addChart();
+	showFormChoices();
+	renderCharts();
 	openDocked(elements.chartDialog, "chart", { returnTo: () => elements.chartCards.querySelector(`[data-chart-id="${CSS.escape(state.selectedChartId || "none")}"] button`) || elements.chartButton });
-	elements.chartCards.querySelector(".chart-card.preview")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+	elements.chartCards.querySelector(".chart-card.selected")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 	elements.chartTitle.focus();
+	if (!chart) announce(`Chart added: ${shownTitle(editedChart(), chartMatrix()) || "chart"}`);
+}
+
+// addChart puts the chart the new settings describe on the worksheet: it
+// belongs to the pivot from here, whatever becomes of the panel. It is one
+// step for Ctrl+Z, with what the panel goes on to change.
+function addChart() {
+	const chart = chartFromForm(null, crypto.randomUUID());
+	const sheet = activeWorksheet();
+	sheet.objects ||= [];
+	const index = sheet.objects.length;
+	sheet.objects.push(chart);
+	editing.id = chart.id;
+	editing.step = { label: "Insert chart", domain: "chart", previous: { removed: chart.id }, next: { chart, index } };
+	pushAction(state.editUndo, editing.step, editHistoryLimit);
+	state.editRedo = [];
+	state.editingChartId = chart.id;
+	state.selectedChartId = chart.id;
+	actions.persistWorkbook();
 }
 
 // renderAlsoValues lists the pivot's other values as boxes to tick, keeping
@@ -755,7 +779,6 @@ function chartFromForm(existing, id) {
 
 const editedChart = () => activeCharts().find((chart) => chart.id === state.editingChartId);
 
-// previewChart draws the chart the form describes, without saving it.
 // chosenByHand are the new chart's options the user has set in the dialog,
 // which suggestions then leave alone.
 const chosenByHand = new Set();
@@ -771,7 +794,7 @@ function suggestOptions() {
 	const draw = (choices) => drawnData(matrix, { ...config, ...choices });
 	const secondaryShown = !elements.chartSecondaryAxisLabel.hidden && !elements.chartAlso.hidden && (config.alsoMeasures || []).length > 0;
 	const suits = secondaryShown && secondaryAxisSuits(draw({ secondaryAxis: true }));
-	const fresh = !state.editingChartId;
+	const fresh = Boolean(editing?.fresh);
 	if (fresh && !chosenByHand.has("secondary")) elements.chartSecondaryAxis.checked = suits;
 	if (elements.chartSecondaryHint) elements.chartSecondaryHint.hidden = !suits || elements.chartSecondaryAxis.checked;
 	if (fresh && !chosenByHand.has("labels") && !elements.chartShowLabels.disabled) elements.chartShowLabels.checked = labelsSuggested(draw({ showLabels: true }));
@@ -788,24 +811,54 @@ function noteLabelsFit(config, size, matrix) {
 	elements.chartLabelsHint.hidden = !note;
 }
 
-function previewChart(event) {
-	// A box can report its change as the panel closes: there is nothing to draw then.
-	if (event && !elements.chartDialog.open) return;
+// showFormChoices brings what the panel says and offers in step with its chart.
+function showFormChoices() {
+	elements.chartRightAxis.hidden = !rightAxisShown();
+	showAxisFields();
+	const chart = editedChart();
+	if (chart) renderSeriesColors(chart.config, chartMatrix());
+}
+
+// lookOf is what the panel sets of a chart: its name, title and settings, not
+// its size or place.
+const lookOf = (chart) => structuredClone({ name: chart.name, title: chart.title, config: chart.config });
+
+// applyForm makes a change in the panel to the chart itself, and draws it.
+function applyForm(event) {
+	// A box can report its change as the panel closes: it is applied already.
+	if (!elements.chartDialog.open) return;
+	const chart = editedChart();
+	if (!chart || !editing) return;
 	if (event?.target === elements.chartShowLabels) chosenByHand.add("labels");
 	if (event?.target === elements.chartSecondaryAxis) chosenByHand.add("secondary");
-	suggestOptions();
-	const existing = editedChart();
-	const next = chartFromForm(existing, existing?.id || preview?.id || crypto.randomUUID());
-	// Leaving a box typed in reports a change already drawn. Drawing it again
+	// Done takes the settings as they stand.
+	if (event) suggestOptions();
+	const before = lookOf(chart);
+	const next = lookOf(chartFromForm({ ...chart, config: { ...chart.config, seriesColors: editing.colors } }, chart.id));
+	// Leaving a box typed in reports a change already made. Drawing it again
 	// would replace the card the keyboard is on its way to.
-	if (event?.type === "change" && preview && JSON.stringify(next) === JSON.stringify(preview)) return;
-	preview = next;
-	elements.chartRightAxis.hidden = !rightAxisShown();
-	renderSeriesColors(preview.config, chartMatrix());
+	if (JSON.stringify(next) === JSON.stringify(before)) {
+		showFormChoices();
+		return;
+	}
+	editing.touched = true;
+	Object.assign(chart, next);
+	// Into the step that made the chart, or one step for this visit to the panel.
+	if (editing.step && state.editUndo.at(-1) === editing.step) {
+		if (editing.step.next.look) editing.step.next.look = structuredClone(next);
+	} else {
+		editing.step = { label: "Edit chart", domain: "chart", previous: { edited: chart.id, look: before }, next: { edited: chart.id, look: structuredClone(next) } };
+		pushAction(state.editUndo, editing.step, editHistoryLimit);
+	}
+	state.editRedo = [];
+	actions.persistWorkbook();
+	showFormChoices();
 	renderCharts();
 }
 
-function saveChart(event) {
+// finishChart is Done: the chart has every change already, so it only closes
+// the panel, unless something typed could not be used.
+function finishChart(event) {
 	event.preventDefault();
 	// A target that is not an amount is said so, rather than quietly dropped.
 	if (!elements.chartTargetLabel.hidden && elements.chartTarget.value.trim() && typedTarget() === null) {
@@ -834,19 +887,8 @@ function saveChart(event) {
 		color.focus();
 		return;
 	}
-	const sheet = activeWorksheet();
-	const existing = editedChart();
-	const chart = chartFromForm(existing, existing?.id || crypto.randomUUID());
-	preview = null;
-	if (existing) Object.assign(existing, chart);
-	else sheet.objects.push(chart);
-	state.selectedChartId = chart.id;
-	state.editingChartId = "";
-	chartDock().collapsed = false;
+	applyForm();
 	elements.chartDialog.close();
-	actions.persistWorkbook();
-	renderCharts();
-	announce(`${existing ? "Chart saved" : "Chart added"}: ${shownTitle(chart, chartMatrix()) || "chart"}`);
 }
 
 // removeChart deletes a chart from the open worksheet and redraws. The toast
@@ -859,6 +901,7 @@ function removeChart(chartId, { record = true } = {}) {
 	const name = elements.chartCards?.querySelector?.(`[data-chart-id="${CSS.escape(chartId)}"] .chart-card-header strong`)?.textContent || "";
 	const [removed] = sheet.objects.splice(index, 1);
 	state.selectedChartId = "";
+	closeSettingsOf(chartId);
 	actions.persistWorkbook();
 	renderCharts();
 	// Redo takes it away again, and leaves the keyboard where it is.
@@ -881,9 +924,25 @@ function removeChart(chartId, { record = true } = {}) {
 	return true;
 }
 
-// restoreChartStep is Undo and Redo of deleting a chart.
+// closeSettingsOf closes the panel when it is that chart's: what it shows is
+// no longer what the chart is.
+function closeSettingsOf(chartId) {
+	if (editing?.id !== chartId) return;
+	editing = null;
+	state.editingChartId = "";
+	if (elements.chartDialog.open) elements.chartDialog.close();
+}
+
+// restoreChartStep is Undo and Redo of making, changing or deleting a chart.
 export function restoreChartStep(step) {
-	if (step.chart) restoreChart(activeWorksheet(), step.chart, step.index, { quiet: true });
+	if (step.edited) {
+		const chart = activeCharts().find((item) => item.id === step.edited);
+		if (!chart) return;
+		closeSettingsOf(chart.id);
+		Object.assign(chart, structuredClone(step.look));
+		actions.persistWorkbook();
+		renderCharts();
+	} else if (step.chart) restoreChart(activeWorksheet(), step.chart, step.index, { quiet: true });
 	else removeChart(step.removed, { record: false });
 }
 
@@ -911,54 +970,41 @@ function focusAfterRemoval(index) {
 }
 
 function deleteEditingChart() {
-	const editing = state.editingChartId;
-	state.editingChartId = "";
-	// Closed first, so focus goes where the deletion puts it, not back to the dialog's opener.
-	elements.chartDialog.close();
-	removeChart(editing);
+	// removeChart closes the panel first, so focus goes where the deletion puts
+	// it, not back to the dialog's opener.
+	removeChart(state.editingChartId);
 }
 
 export function registerChartEvents() {
 	elements.chartButton.addEventListener("click", () => openChartDialog());
-	for (const place of [elements.chartButton, elements.chartDock]) place.addEventListener("keydown", onUndoKeydown);
+	for (const place of [elements.chartButton, elements.chartDock, elements.chartDialog]) place.addEventListener("keydown", onUndoKeydown);
 	registerChartEnlargeEvents();
-	elements.chartForm.addEventListener("submit", saveChart);
-	elements.chartType.addEventListener("change", () => {
-		updateChartDialogOptions();
-		// A pie has no switch: its slices are the rows again.
-		showAxisFields();
-	});
+	elements.chartForm.addEventListener("submit", finishChart);
+	elements.chartType.addEventListener("change", updateChartDialogOptions);
 	elements.chartMeasure.addEventListener("change", updateChartDialogOptions);
 	// Switched, the title names what is along the axis.
-	elements.chartSwitch.addEventListener("change", () => {
-		showAxisFields();
-		showDefaultTitle();
-	});
+	elements.chartSwitch.addEventListener("change", showDefaultTitle);
 	elements.chartAlsoList.addEventListener("change", () => {
 		limitAlsoValues();
 		showDefaultTitle();
 	});
-	elements.chartForm.addEventListener("input", previewChart);
+	elements.chartForm.addEventListener("input", applyForm);
 	elements.chartTarget.addEventListener("input", () => elements.chartTarget.setCustomValidity?.(""));
 	const bounds = [elements.chartAxisMin, elements.chartAxisMax, elements.chartRightMin, elements.chartRightMax];
 	for (const input of bounds) input.addEventListener("input", () => bounds.forEach((item) => item.setCustomValidity?.("")));
-	elements.chartForm.addEventListener("change", previewChart);
+	elements.chartForm.addEventListener("change", applyForm);
 	// The Chart button says whether its panel is open, however it opened or closed.
 	if (typeof MutationObserver === "function" && elements.chartButton) {
 		new MutationObserver(() => elements.chartButton.setAttribute("aria-expanded", String(elements.chartDialog.open)))
 			.observe(elements.chartDialog, { attributes: true, attributeFilter: ["open"] });
 	}
 	elements.chartDialog.addEventListener("close", () => {
-		// A late close must not drop the chart a reopened panel is showing.
+		// A late close must not let go of the chart a reopened panel is showing.
 		if (elements.chartDialog.open) return;
 		state.editingChartId = "";
-		if (!preview) return;
-		preview = null;
+		if (!editing) return;
+		editing = null;
 		renderCharts();
-	});
-	elements.cancelChart.addEventListener("click", () => {
-		state.editingChartId = "";
-		elements.chartDialog.close();
 	});
 	elements.deleteChart.addEventListener("click", deleteEditingChart);
 	elements.chartDockToggle.addEventListener("click", () => {

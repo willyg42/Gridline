@@ -104,14 +104,22 @@ export function withConnectionHeader(init = {}, id = "", asOf = "") {
 	return { ...init, headers };
 }
 
-// scopedFetch is fetch for the Snowflake-backed endpoints.
+// scopedFetch is fetch for the Snowflake-backed endpoints, for the table on screen.
 export function scopedFetch(url, init = {}, fetchImpl = (...args) => fetch(...args)) {
+	return fetchInScope(url, init, activeLabel(), activeAsOf(), fetchImpl);
+}
+
+// scopedFetchFor is the same for another worksheet's table: a formula that
+// reads it runs on that table's connection, as of its time, not the open one's.
+export const scopedFetchFor = ({ connection = "", asOf = "" }, fetchImpl) => (url, init = {}) => fetchInScope(url, init, connection, asOf, fetchImpl);
+
+function fetchInScope(url, init, label, asOf, fetchImpl = (...args) => fetch(...args)) {
 	if (!scopesRequest(url)) return fetchImpl(url, init);
 	let id;
 	try {
-		id = scopeFor();
+		id = scopeFor(label);
 	} catch (error) {
 		return Promise.reject(error);
 	}
-	return fetchImpl(url, withConnectionHeader(init, id, readsAsOf(url) ? activeAsOf() : ""));
+	return fetchImpl(url, withConnectionHeader(init, id, readsAsOf(url) ? asOf : ""));
 }

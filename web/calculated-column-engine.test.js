@@ -73,3 +73,29 @@ test("a formula is known to give text from its functions, not from its values", 
 	for (const expression of ['=TEXT([Net sales],"00")', '=INDEX(TEXTSPLIT([Status],"-"),2)', "=RIGHT([Status],2)", "=MID([Status],1,2)", "=LEFT([Status],2)", '=[Status]&"1"', '=IF([Net sales]>1,TEXT([Net sales],"00"),"")', '=LET(a,LEFT([Status],2),a)']) assert.equal(text(expression), true, expression);
 	for (const expression of ["=[Net sales]*2", "=LEN([Status])", '=IF([Net sales]>1,[Net sales],"")', "=ROUND([Net sales],2)"]) assert.equal(text(expression), false, expression);
 });
+
+// hr (round 32): =[Target]/SUM([Target] WITHIN [Region]) was called valid, and
+// saving it then failed.
+test("the live check refuses a whole-column formula that saving would, with the form that works", () => {
+	const columns = [{ key: "pay", label: "Pay", type: "currency" }, { key: "dept", label: "Department", type: "text" }, { key: "level", label: "Level (new)", type: "text" }];
+	const check = (expression) => compileCalculatedExpression(expression, columns);
+	for (const wrong of ["=[Pay]/SUM([Pay] WITHIN [Department])", "=[Pay]/SUM([Pay], WITHIN [Department])", "=[Pay] / sum([Pay]) within [Department]"]) {
+		assert.throws(() => check(wrong), /WITHIN goes around the function: write WITHIN\(SUM\(\[Pay\]\), \[Department\]\)$/, wrong);
+	}
+	assert.throws(() => check("=RANK([Pay] WITHIN [Department], [Level (new)])"), /write WITHIN\(RANK\(\[Pay\]\), \[Department\], \[Level \(new\)\]\)$/);
+	for (const [expression, why] of [
+		["=[Pay] / SUM([Pay]", /Invalid calculated-column formula/],
+		["=[Pay] SUM([Pay])", /Invalid calculated-column formula/],
+		["=SUM([Pay]) * NOSUCH(1)", /#NAME\?/],
+		["=SUM([Pay] * 2)", /SUM in a calculated column reads a column/],
+		["=SUM([Pay], [Pay])", /SUM in a calculated column takes 1 column/],
+		["=WITHIN(SUM([Pay]))", /WITHIN takes a formula and up to 4 columns/],
+		["=WITHIN([Pay], [Department])", /WITHIN works out a whole-column function/],
+		['=WITHIN(SUM([Pay]), "Sales")', /WITHIN groups by columns/],
+		["=WITHIN(WITHIN(SUM([Pay]), [Department]), [Level (new)])", /cannot be inside another/],
+		["=PERCENTILE([Pay])", /PERCENTILE in a calculated column takes 2 arguments/],
+	]) assert.throws(() => check(expression), why, expression);
+	for (const right of ["=[Pay] / WITHIN(SUM([Pay]), [Department], [Level (new)])", "=WITHIN(RANK.EQ([Pay], [Pay], 1), [Department])", "=WITHIN(IF([Pay] > AVERAGE([Pay]), \"above\", \"SUM([Pay] WITHIN [Department])\"), [Department])", "=NTILE(4, [Pay])", "=LET(total, SUM([Pay]), ROUND([Pay] / total, 3))", "=SUMIF([Department], \"a, b\", [Pay]) / COUNT([Pay])", "=IF(QUARTILE.INC([Pay], 1) > 5, MAX([Pay], 1), 0)", "=PERCENTRANK([Pay], [Pay]) * 100", "=[Pay] - MEDIAN([Pay])"]) {
+		assert.equal(check(right).whole, true, right);
+	}
+});

@@ -19,7 +19,7 @@ change log records what shipped). Add anything new you notice while working.
   letters meant and are rewritten when columns are hidden, shown or moved;
   a formula or name whose column is hidden is `#REF!` until it is shown
   again, rather than being rewritten to `#REF!` for good. Names are per
-  worksheet: a formula cannot use another worksheet's names or cells. Insert
+  worksheet: a formula cannot use another worksheet's names. Insert
   and delete rows or
   columns are deliberately absent: a connected table is read-only, so only
   calculated columns and typed overlays change.
@@ -41,8 +41,8 @@ change log records what shipped). Add anything new you notice while working.
 
 ## Pivots and charts
 
-- A pivot worksheet follows its data worksheet's search and filters only until
-  its own are edited; "Follow <worksheet> again", on a line above the grid, takes them back. The sort is not followed.
+- A pivot worksheet follows its data worksheet's filters only until its own are
+  edited, and never its search; "Follow <worksheet> again", on a line above the grid, takes them back. The sort is not followed.
 - Pivot filter suggestions follow the worksheet's filters and search and the
   pivot's filters on other columns (checked on the 5,000,000-row table on
   2026-12-22: the counts agreed with the pivot's). The

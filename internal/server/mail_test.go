@@ -312,6 +312,14 @@ func TestAScheduledFileIsEmailedToItsPeople(t *testing.T) {
 	if file, err := parts.NextPart(); err != nil || file.FileName() != run.LastFile {
 		t.Errorf("the file is attached by its name %q: %v", run.LastFile, err)
 	}
+	if record, err := parts.NextPart(); err != nil || record.FileName() != recordFileName(run.LastFile) || !strings.HasPrefix(record.Header.Get("Content-Type"), "text/plain") {
+		t.Errorf("and its record beside it: %v", err)
+	} else if encoded, _ := io.ReadAll(record); true {
+		decoded, _ := base64.StdEncoding.DecodeString(strings.ReplaceAll(string(encoded), "\r\n", ""))
+		if !strings.HasPrefix(string(decoded), "Record of "+run.LastFile) || !strings.Contains(string(decoded), demoSource) {
+			t.Errorf("the record says where the file came from: %q", decoded)
+		}
+	}
 	// No longer emailed once the people are taken off.
 	changed := send(http.MethodPut, "/api/v1/export-schedules/"+schedule.ID+"/email", `{"to":[]}`)
 	if changed.Code != http.StatusOK || strings.Contains(changed.Body.String(), "emailTo") || strings.Contains(changed.Body.String(), "intro") {
@@ -329,7 +337,7 @@ func TestAScheduledFileIsEmailedToItsPeople(t *testing.T) {
 			break
 		}
 	}
-	if got := listed.Schedules[0].LastEmailed; !strings.HasPrefix(got, "Not emailed: the mail server could not be reached (127.0.0.1:") || !strings.HasSuffix(got, "check File › Scheduled exports › Email settings") || !strings.HasPrefix(listed.Schedules[0].LastOutcome, "Written") {
+	if got := listed.Schedules[0].LastEmailed; !strings.HasPrefix(got, "Not emailed: 127.0.0.1 on port "+strconv.Itoa(server.port())+" refused the connection. Check the port") || !strings.HasSuffix(got, "The settings are in File › Scheduled exports › Email settings") || !strings.HasPrefix(listed.Schedules[0].LastOutcome, "Written") {
 		t.Errorf("written, and why it was not emailed: %q %q", got, listed.Schedules[0].LastOutcome)
 	}
 }
@@ -384,7 +392,7 @@ func TestTLSToAPlainServerSaysTheEncryptionFailed(t *testing.T) {
 	server := startFakeMailServer(t)
 	settings := mailSettings{Host: "127.0.0.1", Port: server.port(), Security: "tls", From: "a@example.com"}
 	err := sendMail(t.Context(), settings, "", []string{"b@example.com"}, []byte("x"))
-	if err == nil || !strings.Contains(mailProblem(err), "TLS could not be started") {
+	if err == nil || !strings.Contains(mailProblem(err), "does not use TLS from the start. Under Security choose STARTTLS") {
 		t.Fatalf("reached, but not over TLS: %v", err)
 	}
 	if _, _, _, messages := server.received(); len(messages) != 0 {
