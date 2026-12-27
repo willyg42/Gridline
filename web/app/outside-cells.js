@@ -1,7 +1,7 @@
 // The ruled area beside a table's last column and below its last row holds no
 // cells, though it looks as if it does. A press there leaves the selection
 // where it was; what is typed, pasted or deleted next is refused, with what to
-// do instead, rather than changing the cell picked before. Moving with the
+// do instead (a calculated column with the formula typed, or a blank sheet), rather than changing the cell picked before. Moving with the
 // keyboard, or a press on a cell, goes on from that cell as usual.
 import { actions } from "./actions.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
@@ -16,6 +16,8 @@ let pressedWith = null;
 // refused says something typed there was refused: the Enter or Tab that ends it
 // must not move on to a cell for the next words to land in.
 let refused = false;
+// What was typed there so far, offered as a calculated column's formula.
+let typed = "";
 const selectionNow = () => JSON.stringify([state.activeWorksheetId, state.selection]);
 
 export const outsideCells = () => pressedWith !== null && pressedWith === selectionNow();
@@ -33,6 +35,7 @@ export function landsOutside(event, grid = elements.grid) {
 export function noteOutsidePress() {
 	pressedWith = selectionNow();
 	refused = false;
+	typed = "";
 	elements.grid.classList.add("outside-cells");
 	setLiveText(elements.selectionSummary, "No cells here · select a cell to work with it");
 }
@@ -40,6 +43,7 @@ export function noteOutsidePress() {
 export function leaveOutside() {
 	if (pressedWith === null) return;
 	pressedWith = null;
+	typed = "";
 	elements.grid.classList.remove("outside-cells");
 }
 
@@ -72,11 +76,22 @@ export function refuseOutside(event) {
 	if (changesCells(event)) {
 		event.preventDefault();
 		refused = true;
+		if (event.key === "Backspace") typed = typed.slice(0, -1);
+		else if (event.key === "Delete") typed = "";
+		else if (event.key.length === 1 && event.ctrlKey === event.altKey) typed += event.key;
 		sayNoCells();
 		return true;
 	}
 	if (refused && ["Enter", "Tab"].includes(event.key)) {
 		event.preventDefault();
+		// A whole formula ended with Enter opens as a calculated column, which
+		// Save adds or Esc drops.
+		if (event.key === "Enter" && isFormula(typed) && !isBlankSheetSource(state.source)) {
+			const formula = typed;
+			leaveOutside();
+			setLiveText(elements.selectionSummary, "");
+			actions.addCalculatedColumn(formula);
+		}
 		return true;
 	}
 	const copies = (event.ctrlKey || event.metaKey) && ["c", "x", "v"].includes(event.key.toLowerCase());
@@ -84,13 +99,19 @@ export function refuseOutside(event) {
 	return false;
 }
 
+const isFormula = (text) => /^=\s*\S/.test(text);
+
+// offeredFormula is the button for a calculated column with what was typed.
+const offeredFormula = (text) => `Add column with ${text.length > 32 ? `${text.slice(0, 31)}…` : text}`;
+
 export function sayNoCells() {
 	if (isBlankSheetSource(state.source)) {
 		showToast("The sheet's cells end here. Select a cell to type in it.");
 		return;
 	}
-	showToast("No cells here: this is a table from Snowflake. Add a calculated column to work something out for every row, or a blank sheet to type freely.", [
-		{ label: "Add calculated column", run: () => actions.addCalculatedColumn() },
+	const formula = isFormula(typed) ? typed : "";
+	showToast(`No cells here: this is a table from Snowflake. ${formula ? "Press Enter to add it as a calculated column, worked out for every row, or use" : "Add a calculated column to work something out for every row, or"} a blank sheet to type freely.`, [
+		{ label: formula ? offeredFormula(formula) : "Add calculated column", run: () => (formula ? actions.addCalculatedColumn(formula) : actions.addCalculatedColumn()) },
 		{ label: "Blank sheet", run: () => actions.addBlankSheet() },
 	]);
 }

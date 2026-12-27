@@ -6,7 +6,7 @@
 
 import { isPeriodField } from "./field-keys.js";
 import { decimalsOf, formatWithCode, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
-import { formatNumericValue } from "./format.js";
+import { formatNumericValue, noNegativeZero } from "./format.js";
 import { seriesColor } from "./chart-palettes.js";
 
 export const minimumChartSize = { width: 320, height: 220 };
@@ -35,6 +35,14 @@ const alongAxis = new Set(["bar", "stacked_bar"]);
 export const categoryLimitFor = (type) => (type === "line" || type === "area" ? maximumLineCategories : alongAxis.has(type) ? maximumColumnCategories : maximumChartCategories);
 export const maximumChartSeries = 8;
 
+// builtPivotOf is the latest worksheet with a pivot of the worksheet `id`'s
+// rows, which a chart asked for there can draw. `pivotOf` gives a worksheet's
+// { follows, built }.
+export const builtPivotOf = (worksheets, id, pivotOf) => (worksheets || []).findLast((sheet) => {
+	const { follows, built } = pivotOf(sheet) || {};
+	return sheet.id !== id && follows === id && built;
+}) || null;
+
 export const needsPivotMessage = "A chart summarises a pivot. Choose rows and values here, then choose Chart.";
 
 // chartValueText formats a value the way the pivot value it charts is formatted.
@@ -56,7 +64,7 @@ export function chartValueText(value, measure, compact = false, even = false) {
 	if (compact) options.notation = "compact";
 	if (format === "currency" || (measure?.money && Boolean(presetCodes[format]))) Object.assign(options, { style: "currency", currency: "USD" });
 	if (format === "percent") Object.assign(options, { style: "percent" });
-	return new Intl.NumberFormat("en-US", options).format(Number(value));
+	return new Intl.NumberFormat("en-US", { ...noNegativeZero, ...options }).format(Number(value));
 }
 
 const scaledPresets = new Set(["thousands", "millions", "billions"]);
@@ -91,7 +99,7 @@ export function chartLabelText(value, measure, seriesValues = []) {
 		const options = { notation: "compact", minimumFractionDigits: decimals, maximumFractionDigits: decimals };
 		if (format === "currency" || format === "accounting" || (measure?.money && Boolean(presetCodes[format]))) Object.assign(options, { style: "currency", currency: "USD" });
 		if (format === "percent") Object.assign(options, { style: "percent" });
-		return new Intl.NumberFormat("en-US", options);
+		return new Intl.NumberFormat("en-US", { ...noNegativeZero, ...options });
 	};
 	const distinct = [...new Set(seriesValues.filter((item) => item !== null && Number.isFinite(Number(item))).map(Number))];
 	const alike = (decimals) => new Set(distinct.map((item) => formatter(decimals).format(item))).size < distinct.length;

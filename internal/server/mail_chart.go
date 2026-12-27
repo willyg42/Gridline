@@ -1219,7 +1219,7 @@ func valueLabels(series mailChartSeries) []string {
 func shortValue(value float64, decimals int, kind axisKind) string {
 	magnitude, unit := math.Abs(value), ""
 	if kind.percent {
-		return strconv.FormatFloat(value*100, 'f', decimals, 64) + "%"
+		return signedText(strconv.FormatFloat(magnitude*100, 'f', decimals, 64)+"%", value, false)
 	}
 	for _, each := range []struct {
 		size   float64
@@ -1236,10 +1236,7 @@ func shortValue(value float64, decimals int, kind axisKind) string {
 	if kind.currency {
 		text = "$" + text
 	}
-	if value < 0 {
-		text = "-" + text
-	}
-	return text
+	return signedText(text, value, false)
 }
 
 type chartBox struct{ x0, y0, x1, y1 float64 }

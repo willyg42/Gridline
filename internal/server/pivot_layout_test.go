@@ -497,7 +497,7 @@ func TestAPivotAcrossMonthsHeadlinesTheLatestMonthAndNamesItsRun(t *testing.T) {
 		}
 		return grand
 	}, 1)
-	want := "\nSep 2026, the latest complete period\n  Sum of Net sales: $7.00\n\nGrand total, Aug 2026 – Sep 2026\n  Sum of Net sales: $12.00\n"
+	want := "\nSep 2026, the latest complete period\n  Sum of Net sales: $7.00\n\nGrand total, Aug 2026 – Sep 2026\n  Sum of Net sales: $12.00\n\nThe 1 row the pivot shows\n  West: Aug 2026 $5.00 · Sep 2026 $7.00 · Total $12.00\n"
 	if got := headlineText(laid, "", ""); got != want {
 		t.Errorf("the latest month first, then the run's total:\n got %q\nwant %q", got, want)
 	}

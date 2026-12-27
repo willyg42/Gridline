@@ -3,6 +3,7 @@
 // the applied pivot is described. Pure functions; the panel and grid that use
 // them live in pivot-panel.js and pivot-grid.js.
 
+import { bannerPart } from "./pivot-banner.js";
 import { dimensionLabel, isCalendarBucket, pivotFieldUsable, splitDimension, timeRuleNames } from "./field-keys.js";
 import { decimalsOf, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput, rollingProblem } from "./filter-model.js";
@@ -816,7 +817,6 @@ export function pivotRowHeading(rowFields, columns) {
 	return rowFields.map((key) => labelOf(columns, key)).join(" / ");
 }
 
-// pivotBannerText describes the applied pivot above the grid.
 // wholeText says what a pivot that leaves partial periods out covers.
 function wholeText(whole) {
 	if (!whole) return "";
@@ -894,11 +894,13 @@ export function tieText(pivot, result, formatNumber = String) {
 	return ` · ${formatNumber(ties)} more ${ties === 1 ? "row ties" : "rows tie"} with the ${ordinal(rule.limit)}, left out by label order`;
 }
 
+// pivotBannerParts describes the applied pivot above the grid.
 // `filtered` says whether a search or filter narrows the rows the pivot reads,
 // so the banner says what its totals cover: those rows, or the whole table.
 // `today` is the local date (YYYY-MM-DD) and `dataSpans` the dates the table
 // itself covers (tableSpans), for saying the data stops well before today.
-export function pivotBannerText({ rowFields, columnFields, pivot, result, empty, filtered = false, today = "", dataSpans = [], missing = [] }, columns, formatNumber) {
+// It is a list of statements, those marked `detail` folded away (pivot-banner.js).
+export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty, filtered = false, today = "", dataSpans = [], missing = [] }, columns, formatNumber) {
 	const rows = rowFields.map((key) => labelOf(columns, key)).join(" → ");
 	const columnsText = columnFields.map((key) => labelOf(columns, key)).join(" → ");
 	const rule = ruleDescription(pivot, columns, formatNumber);
@@ -910,8 +912,27 @@ export function pivotBannerText({ rowFields, columnFields, pivot, result, empty,
 	const range = dataRangeText((result.grandTotal?.spans || []).filter((span) => !kept.has(span?.column)), (key) => labelOf(columns, key));
 	const latest = result.wholePeriods ? "" : latestWholeText([...rowFields, ...columnFields], result.grandTotal?.spans);
 	const ends = dataEndsText([...rowFields, ...columnFields], dataSpans, today);
-	return `Pivot: ${fields}${range ? ` · ${range}` : ""}${latest ? ` · ${latest}` : ""}${ends ? ` · ${ends}` : ""}${rule ? ` · ${rule}` : ""}${tieText(pivot, result, formatNumber)}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${cutText(pivot, result, formatNumber, missing)}${empty ? " · no rows matched" : ""}${wholeText(result.wholePeriods)}${result.sameDays ? ` · ${result.sameDays.text}` : ""}${compareText(result)} · totals cover ${filtered ? "every row the search and filters keep" : kept.size ? "every row" : "the whole table"}${kept.size ? " in those periods" : ""}`;
+	const covers = `totals cover ${filtered ? "every row the search and filters keep" : kept.size ? "every row" : "the whole table"}${kept.size ? " in those periods" : ""}`;
+	return [
+		bannerPart(`Pivot: ${fields}`),
+		bannerPart(range, true),
+		bannerPart(latest, true),
+		bannerPart(ends),
+		bannerPart(rule),
+		bannerPart(tieText(pivot, result, formatNumber)),
+		bannerPart(filterCount ? `${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""),
+		bannerPart(cutText(pivot, result, formatNumber, missing)),
+		bannerPart(empty ? "no rows matched" : ""),
+		bannerPart(wholeText(result.wholePeriods)),
+		bannerPart(result.sameDays?.text),
+		// Which table it is compared with; that some values are blank is not folded.
+		bannerPart(compareText(result), !result.blendProblem && !result.blendMissing),
+		bannerPart(covers, true),
+	].flat();
 }
+
+// pivotBannerText is all of it as one text.
+export const pivotBannerText = (...args) => pivotBannerParts(...args).map((part) => part.text).join(" · ");
 
 export const valueLimitMessage = `Use at most ${maximumPivotMeasures} values.`;
 

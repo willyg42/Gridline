@@ -558,6 +558,7 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .change-notice { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); padding: var(--space-1) var(--space-2); border-radius: 8px; background: var(--blue-soft); color: var(--text); font-size: 12px; }
 .change-notice[hidden] { display: none; }
 .change-notice > span { flex: 1; min-width: 0; }
+.schedule-notice { border: 1px solid var(--amber-81); background: var(--grey-97-5); }
 .change-notice-close { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 16px; line-height: 1; }
 .auto-refresh { height: 26px; border: 1px solid var(--line-strong); border-radius: 6px; background: transparent; color: inherit; font-size: 11px; }
 .tool-button.pinned { background: var(--blue-soft); color: var(--blue-text); }
@@ -862,7 +863,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .frozen-bar .frozen-note { color: var(--text-muted); }
 .frozen-bar button { border: 0; background: transparent; color: var(--purple-40); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .follow-bar button { border: 0; background: transparent; color: var(--purple-40); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
-.pivot-banner span { flex: 1; min-width: 0; }
+.pivot-banner > span { flex: 1; min-width: 0; }
+#pivotBannerText:not(.details-open) .pivot-banner-detail { display: none; }
 .pivot-banner button { flex: 0 0 auto; }
 #pivotPeriodOffers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); }
 #pivotPeriodOffers[hidden] { display: none; }
@@ -1249,10 +1251,11 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid { width: max-content; min-width: 100%; border-spacing: 0; table-layout: fixed; font-size: var(--grid-text); user-select: none; }
 /* A pivot with a few columns keeps readable widths instead of stretching across the window. */
 .summary-view .data-grid { min-width: 0; }
-/* A pivot built over rows that have since changed stays, dimmed, until the new one arrives. */
-/* The headings stay solid, with muted text: faded, the rows scrolling under them would show through and be drawn over them. */
-.pivot-stale .data-grid tbody { opacity: 0.5; }
-.pivot-stale .data-grid thead th { color: var(--text-muted); }
+/* A pivot built over rows that have since changed stays until the new one arrives: a dashed frame
+   and the bar above say it is out of date, and its figures keep their full contrast. */
+.connected-table-frame.pivot-stale { border: 2px dashed var(--warning); box-shadow: none; }
+.pivot-banner:has(#pivotStaleButton:not([hidden])) { border-inline-start: 4px solid var(--warning); background: var(--grey-97-5); color: var(--ink); }
+.pivot-banner #pivotStaleButton { padding: var(--space-1) var(--space-3); border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); }
 .summary-view .data-grid th:not(.row-number) { min-width: 150px; }
 .summary-view .data-grid th.pivot-row-label { min-width: 240px; }
 .data-grid th { position: sticky; top: 0; z-index: 3; height: var(--header-height); padding: 0 var(--space-2); background: var(--grey-98); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line-strong); color: var(--blue-47); text-align: left; font-weight: 700; white-space: nowrap; user-select: none; }
@@ -1321,6 +1324,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 /* The message, offers and all, keeps to the part of the grid in view, however
    wide the pivot is, and is narrow enough to be read whole beside its panel. */
 .data-grid .pivot-empty-why { position: sticky; left: var(--space-3); box-sizing: border-box; width: calc(var(--pivot-room, 100%) - (2 * var(--space-3))); max-width: 560px; padding: var(--space-2) 0; line-height: 1.5; }
+.pivot-period-offers[hidden] { display: none; }
+.no-rows .pivot-period-offers { justify-content: center; margin: 0; }
 .pivot-period-offers { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
 .pivot-period-offer { padding: var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 11px; font-style: normal; }
 .data-grid tr.pivot-other-row td.pivot-row-label { font-style: italic; color: var(--text-muted); }
@@ -1697,7 +1702,7 @@ td.pivot-value.variance-flag { font-weight: 700; box-shadow: inset 3px 0 0 curre
 #pivotFilterValue { grid-area: 2 / 1; }
 #pivotFilterValueTo { grid-area: 3 / 1; }
 .pivot-filter-form small { grid-area: 4 / 1 / 5 / 3; color: var(--text-muted); font-size: 11px; }
-.pivot-filter-form small.problem { color: var(--red-40); }
+.pivot-filter-form small.problem, #filterValueStatus.problem { color: var(--red-40); }
 .pivot-filter-form button { border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); font-size: 11px; font-weight: 700; padding: 0 var(--space-2); }
 .pivot-row-rules > summary { cursor: pointer; list-style: revert; }
 /* Headed as the panel's other sections are (Rows, Layout), not larger. */
@@ -2009,7 +2014,7 @@ body:has(#welcome:not([hidden])) #savedState { display: none; }
   .toolbar .views-menu, .toolbar .search-scope { position: static; }
   .toolbar .views-menu-list, .toolbar .search-scope-panel { top: 100%; right: var(--space-2); left: var(--space-2); width: auto; min-width: 0; }
   .pivot-banner, .follow-bar { flex-wrap: wrap; }
-  .pivot-banner span { flex: 1 1 100%; }
+  .pivot-banner > span { flex: 1 1 100%; }
   .formula-bar { grid-template-columns: 27px 27px 72px 32px minmax(0, 1fr) auto; }
   .formula-bar input { min-width: 0; }
 }

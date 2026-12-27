@@ -8,7 +8,7 @@ import { state, pageCacheLimit, prefetchDepth, virtualRowHeight, virtualHeaderHe
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
-import { currentResultSize, forgetMatchingCounts, loadAsyncExactCount, loadExactCount, matchingText, noteLoadedEnd, renderMatchingCount, renderPagination } from "./row-count.js";
+import { currentResultSize, forgetMatchingCounts, loadAsyncExactCount, loadExactCount, noteLoadedEnd, renderMatchingCount, renderPagination, spokenMatching } from "./row-count.js";
 import {
 composeRollingPage as composeRollingSegments, getCachedPage, keptCell, keptRange, newCursorHistory, pageCacheKey, projectedColumnKeys,
 	rememberPage as rememberPageInCache, rowNumberFor,
@@ -145,7 +145,7 @@ export async function loadPage(cursor = "", options = {}) {
 	const asked = doneText(options.message);
 	// A pivot sheet says its pivot when it is built, not the rows under it first.
 	if (state.page.rows.length && !pivotActive()) {
-		const shown = [elements.visibleRows.textContent, matchingText()].filter(Boolean).join(", ");
+		const shown = [elements.visibleRows.textContent, spokenMatching()].filter(Boolean).join(", ");
 		announce(asked && !asked.startsWith("Loaded page") ? `${asked}: ${shown}` : shown);
 	}
 	schedulePagePrefetch(state.page.nextCursor, state.prefetchGeneration, requestContext);

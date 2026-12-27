@@ -443,7 +443,9 @@ export function registerWorksheetEvents() {
 		if (event.key === "Enter" || event.key === "Escape") {
 			event.preventDefault();
 			finishWorksheetRename(event.key === "Enter");
-			elements.grid.focus({ preventScroll: true });
+			// Escape changed nothing: back to the tab it started from.
+			const tab = event.key === "Escape" ? elements.sheetTabs.querySelector('[aria-selected="true"]') : null;
+			(tab || elements.grid).focus({ preventScroll: true });
 		}
 	});
 }

@@ -1581,21 +1581,25 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		}
 		return value
 	}
+	// columnName is a column's heading: "Week of Oct 26, 2026 (partial)".
+	columnName := func(tuple []any) string {
+		parts := make([]string, len(tuple))
+		for index, label := range tuple {
+			parts[index] = periodLabel(label, columnFields[index])
+			if partial(label, columnFields[index]) {
+				parts[index] += " (partial)"
+			}
+		}
+		return strings.Join(parts, " · ")
+	}
 	slots := make([]chartSlot, len(header))
 	for index := range slots {
 		slots[index] = chartSlot{value: -1}
 	}
 	if hasColumns {
 		for _, tuple := range columnTuples {
-			parts := make([]string, len(tuple))
-			for index, label := range tuple {
-				parts[index] = periodLabel(label, columnFields[index])
-				if partial(label, columnFields[index]) {
-					parts[index] += " (partial)"
-				}
-			}
 			for index, value := range valueColumns {
-				header = append(header, named(strings.Join(parts, " · "), value))
+				header = append(header, named(columnName(tuple), value))
 				slots = append(slots, chartSlot{value: index})
 			}
 		}
@@ -1789,15 +1793,58 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	}
 	var kept []model.ExportKeptRow
 	keptMore := 0
+	var ofColumns *model.ExportKeptColumns
 	if rowCount == 0 {
 		line(nil, 0, false)
 	} else {
 		walk(written, 0)
-		// Without column fields each innermost line is a row the filter
-		// kept, which a message lists, named by its labels (West · R1186). A
-		// small pivot's rows are listed in any order, filtered or not.
-		if !hasColumns && (allRowsTotal || len(leaves) <= model.MaximumKeptRows) {
+		// Each innermost line is a row the filter kept, which a message
+		// lists, named by its labels (West · R1186). A small pivot's rows are
+		// listed in any order, filtered or not. With column fields (weeks) its
+		// values are those of the latest columns that fit, and of the total.
+		if allRowsTotal || len(leaves) <= model.MaximumKeptRows {
 			signed := differenceColumns(ticket.PivotOptions.Values)
+			items := func(row []any) []model.ExportHeadline { return headline(valueColumns, row[rowCount:], signed) }
+			if hasColumns && len(leaves) > 0 {
+				// The F/U columns hold no number and are not listed.
+				numbers := values
+				for _, value := range ticket.PivotOptions.Values {
+					if value.Flag != nil && value.Kind != "" {
+						numbers--
+					}
+				}
+				var from int
+				from, ofColumns = keptColumns(columnFields[0], columnTuples, numbers, totalColumn)
+				for at := from; at < from+ofColumns.Shown; at++ {
+					ofColumns.Headings = append(ofColumns.Headings, columnName(columnTuples[at]))
+				}
+				if totalColumn {
+					ofColumns.Headings = append(ofColumns.Headings, "Total")
+				}
+				items = func(row []any) []model.ExportHeadline {
+					var out []model.ExportHeadline
+					add := func(at int, under string) {
+						cells := slices.Clone(row[rowCount+at*values : rowCount+(at+1)*values])
+						for index, cell := range cells {
+							if total, ok := cell.(totalCell); ok {
+								cells[index] = total.value
+							}
+						}
+						for _, item := range headline(valueColumns, cells, signed) {
+							item.Under = under
+							out = append(out, item)
+						}
+					}
+					for index, heading := range ofColumns.Headings {
+						at := from + index
+						if index == ofColumns.Shown {
+							at = len(columnTuples)
+						}
+						add(at, heading)
+					}
+					return out
+				}
+			}
 			for leafAt, at := range leaves {
 				if len(kept) == model.MaximumKeptRows {
 					keptMore++
@@ -1813,7 +1860,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 						names[index] += " (partial)"
 					}
 				}
-				kept = append(kept, model.ExportKeptRow{Label: strings.Join(names, " · "), Items: headline(valueColumns, row[rowCount:], signed)})
+				kept = append(kept, model.ExportKeptRow{Label: strings.Join(names, " · "), Items: items(row)})
 			}
 		}
 		// Nothing left out, nothing to add up: no "Other (0 items)".
@@ -1869,7 +1916,14 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			}
 		}
 	}
-	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: totalItems, AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore, DataRows: int64(len(leaves)), DataEnd: ticket.DataEnd}
+	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: totalItems, AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore, KeptColumns: ofColumns, DataRows: int64(len(leaves)), DataEnd: ticket.DataEnd}
+	if len(kept) > 0 && len(header) >= rowCount {
+		names := make([]string, rowCount)
+		for index := range names {
+			names[index] = header[index].Header
+		}
+		laid.KeptBy = strings.Join(names, " · ")
+	}
 	if laid.Chart != nil && !laid.Chart.Grouped && otherAt >= 0 && ticket.PivotOptions.Chart != nil && ticket.PivotOptions.Chart.LeaveOutOther {
 		laid.Chart.SkipRow = &otherAt
 	}
@@ -1884,7 +1938,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	// A list of one field (restaurants, regions) without periods: the message
 	// names its highest and lowest rows, with their values, beside the total.
 	if rowCount == 1 && !hasColumns && !(allRowsTotal && len(kept) > 0) && periodRow(rowFields) < 0 {
-		laid.Lowest, laid.Highest = extremeLeaves(header[0].Header, valueColumns, signed, rows, leaves)
+		laid.Lowest, laid.Highest = extremeLeaves(ticket, header[0].Header, valueColumns, signed, rows, leaves)
 	}
 	// periods names the run of a period field's labels, from first to last,
 	// those only partly in, and the latest whole one whose totals are known.
@@ -2110,48 +2164,84 @@ func joinedNames(names []string) string {
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
+// rankedValue is the value a reader ranks a pivot's rows by, as its place
+// among the values and its column among the value columns (an F/U column
+// follows each flagged value): the value the rows are sorted by when that is
+// a variance, else a share of another value (attainment), a % difference from
+// one or a difference from one, else the value the rows are sorted or ranked
+// by, else the first.
+func rankedValue(ticket model.ExportTicket) (value, column int) {
+	values := ticket.PivotOptions.Values
+	columns := make([]int, len(values))
+	next := 0
+	for at, value := range values {
+		columns[at] = next
+		next++
+		if value.Flag != nil && value.Kind != "" {
+			next++
+		}
+	}
+	ranked := -1
+	if order := ticket.PivotOptions.Layout.Order; order != nil {
+		// Its value is counted in columns by now (withFlagColumns).
+		ranked = slices.Index(columns, order.Value)
+	}
+	if rule := ticket.Pivot.RowRule; ranked < 0 && rule != nil {
+		ranked = slices.IndexFunc(values, func(value model.PivotExportValue) bool { return value.Measure == rule.MeasureIndex })
+	}
+	variances := []string{"percentOfValue", "percentDiffFromValue", "diffFromValue"}
+	if ranked >= 0 && slices.Contains(variances, values[ranked].Kind) {
+		return ranked, columns[ranked]
+	}
+	for _, kind := range variances {
+		if at := slices.IndexFunc(values, func(value model.PivotExportValue) bool { return value.Kind == kind }); at >= 0 {
+			return at, columns[at]
+		}
+	}
+	if ranked >= 0 {
+		return ranked, columns[ranked]
+	}
+	return 0, 0
+}
+
+// keptColumns are the columns of a pivot whose rows a message lists: the
+// latest ones that fit beside the total when they run across time, else the
+// first. from is the first of them; values counts the values under each.
+func keptColumns(field string, tuples [][]any, values int, total bool) (from int, kept *model.ExportKeptColumns) {
+	kept = &model.ExportKeptColumns{Of: len(tuples), Name: "columns", Total: total}
+	room := model.MaximumKeptValues
+	if total {
+		room -= values
+	}
+	kept.Shown = min(max(room/max(values, 1), 1), len(tuples))
+	_, bucket := model.SplitDimension(field)
+	switch bucket {
+	case "day", "week", "month", "quarter", "year":
+		kept.Name = bucket + "s"
+	}
+	if model.IsPeriodField(field) {
+		kept.Latest = true
+	} else if len(tuples) > 0 {
+		_, kept.Latest = labelDay(tuples[len(tuples)-1][0])
+	}
+	if kept.Latest {
+		from = len(tuples) - kept.Shown
+	}
+	return from, kept
+}
+
 // extremeRows are the rows of a one-field pivot (regions) with the lowest and
-// the highest value in the latest period, of the value a reader ranks by: a
-// share of another value (attainment) if there is one, else the value the
-// rows are ranked by, else the first. Nil with fewer than two rows to compare.
+// the highest value in the latest period, of the value a reader ranks by
+// (rankedValue). Nil with fewer than two rows to compare.
 func extremeRows(ticket model.ExportTicket, field string, columns []model.ExportColumn, signed []bool, lines [][]any, period any) (*model.ExportLowest, *model.ExportLowest) {
 	values := ticket.PivotOptions.Values
-	pick := -1
-	for at, value := range values {
-		if value.Kind == "percentOfValue" {
-			pick = at
-			break
-		}
-	}
-	if rule := ticket.Pivot.RowRule; pick < 0 && rule != nil {
-		for at, value := range values {
-			if value.Measure == rule.MeasureIndex {
-				pick = at
-				break
-			}
-		}
-	}
-	pick = max(pick, 0)
-	// Its column among the value columns: each F/U column before it comes in between.
-	column := pick
-	for at := 0; at < pick && at < len(values); at++ {
-		if values[at].Flag != nil && values[at].Kind != "" {
-			column++
-		}
-	}
+	pick, column := rankedValue(ticket)
 	if column >= len(columns) {
 		return nil, nil
 	}
 	row := func(line []any, number float64) *model.ExportLowest {
 		found := &model.ExportLowest{Field: field, Label: csvValue(line[0]), Item: model.ExportHeadline{Column: columns[column], Value: number, Signed: column < len(signed) && signed[column]}}
-		// A share named as the pivot names it reads as its "% of Sum of
-		// Target sales", not the long "Sum of Net sales (% of Sum of Target
-		// sales)"; a name of its own (Attainment) has no such tail.
-		if header := found.Item.Column.Header; strings.HasSuffix(header, ")") {
-			if open := strings.LastIndex(header, " (% of "); open > 0 {
-				found.Item.Column.Header = header[open+2 : len(header)-1]
-			}
-		}
+		found.Item.Column.Header = shareName(found.Item.Column.Header)
 		if pick < len(values) && values[pick].Flag != nil && values[pick].Kind != "" && 3+column < len(line) {
 			if mark, ok := line[3+column].(string); ok {
 				found.Mark = mark
@@ -2184,21 +2274,48 @@ func extremeRows(ticket model.ExportTicket, field string, columns []model.Export
 	return lowest, highest
 }
 
-// extremeLeaves are a one-field pivot's rows with the lowest and highest first
-// value, each with its other values, or none when fewer than two compare.
-func extremeLeaves(field string, columns []model.ExportColumn, signed []bool, rows [][]any, leaves []int) (*model.ExportLowest, *model.ExportLowest) {
+// shareName is a share's or a variance's heading for a sentence: "% of Sum of
+// Target sales", not the long "Sum of Net sales (% of Sum of Target sales)"
+// the pivot names it by. A name of its own (Attainment) has no such tail.
+func shareName(header string) string {
+	if strings.HasSuffix(header, ")") {
+		for _, start := range []string{" (% of ", " (% difference from "} {
+			if open := strings.LastIndex(header, start); open > 0 {
+				return header[open+2 : len(header)-1]
+			}
+		}
+	}
+	return header
+}
+
+// extremeLeaves are a one-field pivot's rows with the lowest and highest
+// value of those a reader ranks by (rankedValue), each with its other values,
+// or none when fewer than two compare.
+func extremeLeaves(ticket model.ExportTicket, field string, columns []model.ExportColumn, signed []bool, rows [][]any, leaves []int) (*model.ExportLowest, *model.ExportLowest) {
 	var lowest, highest *model.ExportLowest
 	compared := 0
+	values := ticket.PivotOptions.Values
+	pick, column := rankedValue(ticket)
+	if column >= len(columns) {
+		return nil, nil
+	}
+	flagged := pick < len(values) && values[pick].Flag != nil && values[pick].Kind != ""
 	for _, at := range leaves {
-		if at >= len(rows) || len(rows[at]) < 2 {
+		if at >= len(rows) || len(rows[at]) < 2+column {
 			continue
 		}
-		items := headline(columns, rows[at][1:], signed)
-		if len(items) == 0 || items[0].Column.Header != columns[0].Header {
+		cells := slices.Clone(rows[at][1:])
+		item := headline(columns[column:column+1], cells[column:column+1], signed[min(column, len(signed)):])
+		if len(item) == 0 {
 			continue
 		}
+		item[0].Column.Header = shareName(item[0].Column.Header)
+		cells[column] = nil
 		compared++
-		found := &model.ExportLowest{Field: field, Label: csvValue(rows[at][0]), Item: items[0], Also: items[1:]}
+		found := &model.ExportLowest{Field: field, Label: csvValue(rows[at][0]), Item: item[0], Also: headline(columns, cells, signed)}
+		if flagged && column+1 < len(cells) {
+			found.Mark, _ = cells[column+1].(string)
+		}
 		if lowest == nil || found.Item.Value < lowest.Item.Value {
 			lowest = found
 		}

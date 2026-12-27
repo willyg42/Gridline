@@ -179,7 +179,7 @@ test("undo puts back the earlier cell and redo reapplies it, each saved and anno
 	assert.equal(state.formulaValueCache.size, 0);
 	assert.equal(named(calls, "persistWorkbook").length, 1);
 	assert.equal(named(calls, "render").length, 1);
-	assert.deepEqual(toasts(calls), ["Cell edit undone"]);
+	assert.deepEqual(toasts(calls), ["Cell edit undone in A101"]);
 	state.formulaValueCache.set("stale", 1);
 	edits.redoEdit();
 	assert.equal(state.values[key("a", "net")], 5);
@@ -188,7 +188,7 @@ test("undo puts back the earlier cell and redo reapplies it, each saved and anno
 	assert.equal(state.formulaValueCache.size, 0);
 	assert.equal(named(calls, "persistWorkbook").length, 2);
 	assert.equal(named(calls, "render").length, 2);
-	assert.deepEqual(toasts(calls), ["Cell edit undone", "Cell edit restored"]);
+	assert.deepEqual(toasts(calls), ["Cell edit undone in A101", "Cell edit restored in A101"]);
 });
 
 test("undo and redo of a format change touch formats, not values", () => {
@@ -317,4 +317,47 @@ test("Ctrl+Z outside the grid undoes, but a text box keeps it for its typing", (
 	assert.equal(press("Z", false, { shiftKey: true }), true, "Ctrl+Shift+Z redoes");
 	assert.deepEqual(restored, ["back", "gone"]);
 	assert.equal(press("b", false), false);
+});
+
+// a11y (round 29): undo said "Cell edit undone" with no cell, and the active cell stayed put.
+test("undo and redo name the cells they change and make them the selection", () => {
+	const calls = setUp();
+	const change = (row, column) => ({ key: key(row, column), previous: null, next: { kind: "value", value: 5 } });
+	const selected = () => [state.selection.anchorRow, state.selection.anchorColumn, state.selection.focusRow, state.selection.focusColumn];
+	edits.commitEditAction("Cell edit", [change("c", "name")]);
+	edits.undoEdit();
+	assert.equal(toasts(calls).at(-1), "Cell edit undone in B103");
+	assert.deepEqual(selected(), [2, 1, 2, 1]);
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+	edits.redoEdit();
+	assert.equal(toasts(calls).at(-1), "Cell edit restored in B103");
+	assert.deepEqual(selected(), [2, 1, 2, 1], "redo goes there too");
+	edits.commitEditAction("Clear range", [change("a", "net"), change("a", "name"), change("b", "net"), change("b", "name")]);
+	edits.undoEdit();
+	assert.equal(toasts(calls).at(-1), "Clear range undone in A101:B102");
+	assert.deepEqual(selected(), [0, 0, 1, 1], "the whole block is selected");
+	edits.commitEditAction("Fill", [change("a", "net"), change("c", "name")]);
+	edits.undoEdit();
+	assert.equal(toasts(calls).at(-1), "Fill undone in A101 and 1 more cell");
+	edits.commitEditAction("Number format", [{ key: "\u001ecolumn\u001fname", previous: null, next: { align: "right" } }], "format");
+	edits.undoEdit();
+	assert.equal(toasts(calls).at(-1), "Number format undone in column B");
+	assert.equal(state.selection.mode, "columns");
+});
+
+test("undo of a row not loaded goes to it, and of one this view does not show says so", async () => {
+	const calls = setUp();
+	const went = [];
+	registerActions({ goToReference: async (place) => { went.push(place); } });
+	state.page.rowIds = [];
+	const loaded = cellValues.formulaCellKey(0, 0);
+	const far = loaded.replace(/position:\d+/, "position:5000");
+	edits.commitEditAction("Cell edit", [{ key: far, previous: null, next: { kind: "value", value: 5 } }]);
+	edits.undoEdit();
+	assert.equal(toasts(calls).at(-1), "Cell edit undone in A5000");
+	assert.deepEqual(went, ["A5000"]);
+	edits.commitEditAction("Cell edit", [{ key: "gone\u001fnet", previous: null, next: { kind: "value", value: 5 } }]);
+	edits.undoEdit();
+	assert.equal(toasts(calls).at(-1), "Cell edit undone in a row not shown here");
+	assert.equal(went.length, 1);
 });

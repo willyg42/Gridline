@@ -31,6 +31,7 @@ import { revealPivotColumn } from "./pivot-scroll.js";
 import { drawnPivotCell, groupsInPlan, registerPivotWindow, revealPivotRow, whenPivotRowsDraw, windowedPivot } from "./pivot-window.js";
 import { groupToToggle } from "./pivot-rows.js";
 import { setGroupCollapsed } from "./pivot-grid.js";
+import { openPivotFieldFilter } from "./pivot-panel.js";
 
 // cellGrid lists the pivot's body cells row by row, without the row
 // numbers, so a selection can be described by row and column index.
@@ -720,6 +721,13 @@ function onKeyDown(event) {
 		copiedSelection = null;
 		if (copied && sameCells(copied, selection)) return;
 		if (anchor.row !== focus.row || anchor.column !== focus.column) select(focus);
+		return;
+	}
+	// Alt+Down opens the filter of the field the cell is under, as on a table.
+	if (event.key === "ArrowDown" && event.altKey && !event.shiftKey && !modifier) {
+		event.preventDefault();
+		const rows = state.pivot?.rows || [];
+		openPivotFieldFilter(rows[selection?.focus.column ?? 0] || state.pivot?.columns?.[0] || rows[0]);
 		return;
 	}
 	// Alt+Shift+Left closes the group the cell is in and Alt+Shift+Right opens it.

@@ -6,6 +6,7 @@ import { setLiveText } from "./live-text.js";
 import { api } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
+import { noNegativeZero } from "./format.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { activeConnectedTable } from "./workbook-access.js";
@@ -534,5 +535,5 @@ export function sampleText(sample, type) {
 	const text = String(sample);
 	if (!/e[+-]?\d+$/i.test(text) || !Number.isFinite(Number(text))) return text;
 	const value = Number(text);
-	return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2, ...(type === "currency" ? { style: "currency", currency: "USD" } : {}) }).format(value);
+	return new Intl.NumberFormat("en-US", { ...noNegativeZero, maximumFractionDigits: 2, ...(type === "currency" ? { style: "currency", currency: "USD" } : {}) }).format(value);
 }

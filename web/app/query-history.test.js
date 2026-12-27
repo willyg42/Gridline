@@ -88,3 +88,31 @@ test("clearing the followed search on a pivot sheet that has read nothing gives 
 	assert.equal(state.editUndo.at(-1).previous.search, "R2029", "and Ctrl+Z puts the search back");
 	assert.ok(calls.some((call) => call[0] === "toast"));
 });
+
+// a11y (round 29): undoing a pivot's own filter left it cut off from its data sheet.
+test("undoing the filter that gave a pivot its own makes it follow its data sheet again", (t) => {
+	setUp();
+	const kept = { worksheets: state.worksheets, active: state.activeWorksheetId, source: state.source };
+	t.after(() => { state.worksheets = kept.worksheets; state.activeWorksheetId = kept.active; state.source = kept.source; });
+	const data = { type: "connectedTable", id: "d", source: "A.B.C", view: { search: "", filters: [] } };
+	const pivot = { type: "connectedTable", id: "p", source: "A.B.C", followsWorksheetId: "w1", followPaused: false };
+	state.worksheets = [{ id: "w1", name: "Data", objects: [data], activeObjectId: "d" }, { id: "w2", name: "Pivot", objects: [pivot], activeObjectId: "p" }];
+	state.activeWorksheetId = "w2";
+	state.source = "A.B.C";
+	const filterIt = () => {
+		history.rememberLoadedQuery({});
+		state.filters = [{ column: "region", operator: "equals", value: "West" }];
+		history.recordQueryChange();
+	};
+	filterIt();
+	assert.equal(pivot.followPaused, true);
+	edits.undoEdit();
+	assert.equal(pivot.followPaused, false, "back to following");
+	edits.redoEdit();
+	assert.equal(pivot.followPaused, true, "its own again");
+	edits.undoEdit();
+	filterIt();
+	data.view = { search: "R1", filters: [] };
+	edits.undoEdit();
+	assert.equal(pivot.followPaused, true, "the data sheet moved on meanwhile, so the bar goes on offering to follow it");
+});

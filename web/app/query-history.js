@@ -8,7 +8,8 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { editHistoryLimit, pushAction } from "./edit-history.js";
 import { updateSearchScope } from "./search-scope-view.js";
-import { changedOwnScope } from "./pivot-follow.js";
+import { changedOwnScope, pausedOrigin, scopeDiffers } from "./pivot-follow.js";
+import { connectedTableForWorksheet } from "./globals.js";
 import { activeConnectedTable } from "./workbook-access.js";
 
 const copy = (value) => structuredClone(value);
@@ -47,20 +48,36 @@ export function recordQueryChange() {
 	if (!previous) return false;
 	const label = changeLabel(previous, next);
 	if (!label) return false;
-	stopFollowingIfChanged(previous, next);
-	pushAction(state.editUndo, { label, domain: "query", previous, next }, editHistoryLimit);
+	const unlinked = stopFollowingIfChanged(previous, next);
+	pushAction(state.editUndo, { label, domain: "query", previous, next, ...(unlinked ? { unlinked } : {}) }, editHistoryLimit);
 	state.editRedo = [];
 	return true;
 }
 
 // stopFollowingIfChanged gives a pivot worksheet its own search and filters
 // once they are edited there. Kept as a pause, so the pivot bar can offer to
-// follow the worksheet again.
+// follow the worksheet again. Says whether this change ended the link.
 export function stopFollowingIfChanged(previous, next) {
 	const table = activeConnectedTable();
-	if (!table?.followsWorksheetId || table.followPaused || !changedOwnScope(previous, next)) return;
+	if (!table?.followsWorksheetId || table.followPaused || !changedOwnScope(previous, next)) return false;
 	table.followPaused = true;
 	actions.showToast("This pivot now has its own search and filters");
+	updateFollowBar();
+	return true;
+}
+
+// restoreFollowing puts back what a change did to the link when it is undone
+// or redone (`undone` false): taking back the filter that gave a pivot its own
+// makes it follow its data worksheet again, if that one still has the search
+// and filters the pivot goes back to.
+export function restoreFollowing(action, undone) {
+	const table = activeConnectedTable();
+	if (!action.unlinked || !table?.followsWorksheetId) return;
+	if (undone) {
+		const origin = pausedOrigin(table, state.worksheets, connectedTableForWorksheet);
+		if (!origin || scopeDiffers(action.previous, connectedTableForWorksheet(origin).view)) return;
+	}
+	table.followPaused = !undone;
 	updateFollowBar();
 }
 

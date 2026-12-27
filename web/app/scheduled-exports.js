@@ -12,11 +12,12 @@ import { notesNote } from "./edits-export.js";
 import { derivedFromRestricted, restrictedKeys, schedulesNote, schedulesSending, withoutColumns, withRestrictedNamed } from "./restricted-columns.js";
 import { exportedChart } from "./charts.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
-import { pivotActive, pivotRequest } from "./pivot-panel.js";
+import { pivotActive, pivotMeasureLabel, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote } from "./scheduled-exports-model.js";
+import { automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText } from "./scheduled-exports-model.js";
+import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
 import { exportRows } from "./large-export-client.js";
@@ -54,6 +55,8 @@ async function refresh() {
 	schedules = body.schedules || [];
 	folder = body.folder || "";
 	if (elements.scheduledExportsFolder && folder) elements.scheduledExportsFolder.title = folder;
+	// The list says what failed and why, so the notice above the sheet goes.
+	if (elements.scheduledExportsDialog.open) lookedAtSchedules(schedules);
 	showing = await showingNow(schedules);
 	render();
 }
@@ -124,10 +127,21 @@ async function updatePart(schedule, part) {
 		const where = part.sheet === null ? "" : `'s sheet ${part.name}`;
 		setStatus(`${saved.name}${where} now sends this sheet as it is now, from its next run. Its name, times and recipients are unchanged.`);
 		// The list was drawn again: keep the keyboard on the same schedule.
-		[...elements.scheduledExportsList.children].find((item) => item.dataset.scheduleId === saved.id)?.querySelector("button")?.focus();
+		focusRowAction(saved.id, "Edit");
 	} catch (error) {
 		setStatus(error.message, true);
 	}
+}
+
+// focusRowAction puts the keyboard on a schedule's button by what it does
+// ("Email", "Edit"), or on Edit when the row has no such button: a key pressed
+// once too often then opens a form, and sends nothing.
+function focusRowAction(id, does) {
+	const row = [...(elements.scheduledExportsList.children || [])].find((item) => item.dataset.scheduleId === id);
+	const buttons = [...(row?.querySelectorAll?.(".row-action") || [])];
+	const target = buttons.find((button) => does && button.dataset.does === does && !button.disabled) || buttons.find((button) => button.dataset.does === "Edit");
+	target?.focus();
+	return Boolean(target);
 }
 
 function render() {
@@ -137,10 +151,13 @@ function render() {
 	const list = elements.scheduledExportsList;
 	const busy = new Map([...(list.children || [])].filter((item) => item.dataset.asking).map((item) => [item.dataset.scheduleId, item]));
 	// A row's button in use (Run now becomes Running…) keeps the keyboard
-	// once its row is drawn afresh, by its place in the row.
+	// once its row is drawn afresh: the same button, by what it does. One no
+	// longer there (Save, after the addresses were saved) gives way to the
+	// button that opened it, never to Run now.
 	const focused = document.activeElement?.closest?.(".row-action") && list.contains?.(document.activeElement) ? document.activeElement : null;
 	const focusedRow = focused?.closest?.("[data-schedule-id]");
-	const focusedAt = focusedRow ? [...focusedRow.querySelectorAll(".row-action")].indexOf(focused) : -1;
+	// (A sheet taken out leaves its Remove: the next one's would take another.)
+	const focusedDoes = focused?.dataset.does === "Remove" ? "" : focused?.dataset.does || "";
 	const rows = schedules.map((schedule) => busy.get(schedule.id) || scheduleItem(schedule));
 	if (!busy.size) {
 		list.replaceChildren(...rows);
@@ -150,10 +167,7 @@ function render() {
 			if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
 		});
 	}
-	if (focusedRow && !focusedRow.isConnected && focusedAt >= 0) {
-		const row = rows.find((item) => item.dataset.scheduleId === focusedRow.dataset.scheduleId);
-		row?.querySelectorAll(".row-action")[focusedAt]?.focus();
-	}
+	if (focusedRow && !focusedRow.isConnected) focusRowAction(focusedRow.dataset.scheduleId, focusedDoes);
 	const status = elements.scheduledExportsStatus;
 	if (status.dataset.error !== "true" && (!status.textContent || status.dataset.idle === "true")) {
 		setStatus(schedules.length
@@ -392,20 +406,22 @@ function editEmail(schedule, item, line, actions) {
 		cancel.remove();
 		item.append(...actions);
 		// Focus goes back to the Email… button the edit was opened from.
-		actions.find((action) => action.textContent === "Email…")?.focus();
+		actions.find((action) => action.dataset.does === "Email")?.focus();
 	};
 	const save = rowAction("Save", `Save whom ${schedule.name} emails`, async () => {
 		const to = parseRecipients(input.value);
-		const problem = recipientsProblem(to, mailServer().configured);
+		const problem = recipientsProblem(to, mailServer().configured) || endingQuestion(to, "choose Save");
 		if (problem) {
 			setStatus(problem, true);
 			input.focus();
 			return;
 		}
 		const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/email`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to, onlyWithRows: onlyBox.checked, intro: intro.value.trim() }) });
-		// Saved: the row is drawn afresh with its new addresses.
+		// Saved: the row is drawn afresh with its new addresses, and the
+		// keyboard goes back to the Email… button the edit was opened from.
 		delete item.dataset.asking;
 		await refresh();
+		focusRowAction(saved.id, "Email");
 		setStatus(to.length ? `${saved.name} emails each file to ${to.join(", ")}${saved.onlyWithRows ? ", except when it has no rows (unless its dates have no data at all)" : ""}.` : `${saved.name} no longer emails its file.`);
 	}, schedule.name);
 	save.classList.add("primary-action");
@@ -451,6 +467,8 @@ function rowAction(label, title, run, owner = "") {
 	button.className = "row-action";
 	button.textContent = label;
 	button.title = title;
+	// What it does, whatever its words are at the moment (Running… is Run now).
+	button.dataset.does = label === "Running…" ? "Run now" : label.replace(/…$/, "");
 	if (owner) button.setAttribute("aria-label", `${label}: ${owner}`);
 	button.addEventListener("click", () => whileBusy(button, async () => {
 		try {
@@ -491,7 +509,7 @@ function watchRun(id, before) {
 			if (now.waiting) setStatus(`${now.name}: ${now.waiting}.`, true);
 			else {
 				const problem = emailProblem(now);
-				const written = `${now.name}: ${now.lastOutcome}${now.lastFile ? ` — ${now.lastFile}` : ""}`;
+				const written = ranText(now);
 				setStatus(problem ? `${written}. ${problem}.` : written, Boolean(problem) || !/^Written/.test(now.lastOutcome || ""));
 			}
 			return;
@@ -519,9 +537,10 @@ async function remove(schedule) {
 	render();
 	setStatus(`Deleted the schedule ${schedule.name}. Files it wrote stay in the folder.`);
 	// The keyboard goes to the schedule that took its place (or the one
-	// before it), or with none left to the new schedule's name, not the page.
-	const rows = [...elements.scheduledExportsList.children].filter((item) => item.dataset.scheduleId);
-	keepFocus((rows[index] || rows[index - 1])?.querySelector("button") || elements.scheduleName);
+	// before it), on its Edit… button, which sends nothing if Enter is pressed
+	// again, or with none left to the new schedule's name, not the page.
+	const near = schedules[index] || schedules[index - 1];
+	if (!near || !focusRowAction(near.id, "Edit")) keepFocus(elements.scheduleName);
 }
 
 // pivotNote says where the pivot's file differs from the pivot on screen.
@@ -581,7 +600,7 @@ function endEdit(id = editing?.id) {
 	syncEmail();
 	const row = [...(elements.scheduledExportsList.children || [])].find((item) => item.dataset.scheduleId === id);
 	row?.scrollIntoView?.({ block: "nearest" });
-	[...(row?.querySelectorAll(".row-action") || [])].find((button) => button.textContent === "Edit…")?.focus();
+	focusRowAction(id, "Edit");
 }
 
 async function saveEdit(form) {
@@ -651,7 +670,8 @@ async function add(event) {
 	event.preventDefault();
 	const form = { name: elements.scheduleName.value, every: elements.scheduleEvery.value, weekday: elements.scheduleWeekday.value, monthDay: elements.scheduleMonthDay.value, at: elements.scheduleAt.value, emailTo: parseRecipients(elements.scheduleEmailTo?.value), onlyWithRows: Boolean(elements.scheduleOnlyWithRows?.checked), intro: elements.scheduleIntro?.value || "" };
 	const others = editing ? schedules.filter((schedule) => schedule.id !== editing.id) : schedules;
-	const problem = scheduleFormProblem(form) || (editing ? "" : recipientsProblem(form.emailTo, mailServer().configured)) || nameTaken(form.name, others);
+	const problem = scheduleFormProblem(form) || (editing ? "" : recipientsProblem(form.emailTo, mailServer().configured)) || nameTaken(form.name, others)
+		|| (editing ? "" : endingQuestion(form.emailTo, "choose Schedule"));
 	if (problem) {
 		setStatus(problem, true);
 		return;
@@ -693,9 +713,11 @@ async function add(event) {
 function checkAddresses(input, show) {
 	let checked = false;
 	const check = () => {
-		const problem = addressesProblem(parseRecipients(input.value));
+		const list = parseRecipients(input.value);
+		const problem = addressesProblem(list);
 		input.setAttribute("aria-invalid", problem ? "true" : "false");
-		show(problem);
+		const cut = problem ? "" : list.find(missingEnding);
+		show(cut ? missingEndingText(cut) : problem);
 	};
 	input.addEventListener("blur", () => {
 		checked = true;
@@ -758,7 +780,8 @@ export function zoneText(date = new Date(), locale = undefined) {
 }
 
 // suggestedName is a new schedule's name: the tab's own name, or for a tab
-// still named as it was made ("Pivot (2)", "Worksheet 3") a pivot's fields,
+// still named as it was made ("Pivot (2)", "Worksheet 3") a pivot's values and
+// fields ("Net sales by Region"),
 // and how often it runs: "Worksheet 1 - Daily".
 function suggestedName() {
 	const tab = String(state.worksheetName || "").trim();
@@ -766,7 +789,11 @@ function suggestedName() {
 	let base = tab || exportLabel();
 	if (generic && state.pivotResult && pivotActive()) {
 		const label = (keys) => (keys || []).map((key) => dimensionLabel(state.availableColumns, key));
-		base = pivotSheetName(label(state.pivot.rows), label(state.pivot.columns));
+		// The values themselves name it, not how else they are shown (% change).
+		const measures = state.pivot.measures || [];
+		const plain = measures.filter((measure) => (measure.showAs || "normal") === "normal");
+		const values = (plain.length ? plain : measures).map((measure) => (measure.function === "sum" && !measure.name && state.availableColumns.find((column) => column.key === measure.column)?.label) || pivotMeasureLabel(measure));
+		base = pivotSubject(values, label(state.pivot.rows), label(state.pivot.columns)).slice(0, 60);
 	}
 	return suggestedScheduleName(base, elements.scheduleEvery?.value);
 }
@@ -926,8 +953,9 @@ export async function registerScheduledExportEvents() {
 	});
 	// The item shows only where this computer writes the files: a local run.
 	try {
-		await request(path);
+		const body = await request(path);
 		elements.scheduledExportsButton.hidden = false;
+		registerScheduleNotice(open, body.schedules);
 	} catch {
 		elements.scheduledExportsButton.hidden = true;
 	}

@@ -74,6 +74,12 @@
         <button class="button ghost" id="serverConflictCopy" type="button">Save as a copy…</button>
         <button class="button ghost" id="serverConflictReload" type="button">Discard my changes and reload</button>
       </div>
+      <span class="visually-hidden" id="scheduleNoticeLive" role="status"></span>
+      <div class="change-notice schedule-notice" id="scheduleNotice" hidden>
+        <span id="scheduleNoticeText"></span>
+        <button class="metric-link" id="scheduleNoticeOpen" type="button" aria-haspopup="dialog">Open Scheduled exports</button>
+        <button class="change-notice-close" id="scheduleNoticeDismiss" type="button" aria-label="Dismiss: scheduled exports failed" title="Dismiss">×</button>
+      </div>
 
       <section class="metrics empty" id="datasetMetrics" aria-label="Dataset status" hidden>
         <div class="metrics-empty" id="metricsEmpty"></div>
@@ -121,7 +127,7 @@
         <div class="welcome-copy">
           <span class="setup-step">WELCOME</span>
           <h2 id="welcomeTitle">Work with your Snowflake data like a spreadsheet</h2>
-          <p>Connect with your own Snowflake sign-in. Queries run as you, so your roles and policies apply, and nothing is sent anywhere except to Snowflake.</p>
+          <p>Connect with your own Snowflake sign-in. Queries run as you, so your roles and policies apply, and your data goes nowhere but Snowflake and this computer unless you send it: a scheduled email leaves through the mail server you set up.</p>
           <p>Or explore the demo data first: sample tables to try everything on, at no charge.</p>
         </div>
         <div class="welcome-saved" id="welcomeSaved" hidden>
@@ -340,8 +346,8 @@
 			<label>Column<select id="filterColumn" required></select></label>
 			<label>Condition<select id="filterOperator" required></select></label>
 			<div class="filter-values">
-			  <label id="filterValueLabel">Value<input id="filterValue" list="filterValueSuggestions" required autocomplete="off"><datalist id="filterValueSuggestions"></datalist></label>
-			  <label id="filterValueToLabel" hidden>And<input id="filterValueTo"></label>
+			  <label id="filterValueLabel">Value<input id="filterValue" list="filterValueSuggestions" required autocomplete="off" aria-describedby="filterHint filterValueStatus"><datalist id="filterValueSuggestions"></datalist></label>
+			  <label id="filterValueToLabel" hidden>And<input id="filterValueTo" aria-describedby="filterHint filterValueStatus"></label>
 			</div>
 			<div class="filter-pick" id="filterPick" hidden>
 			  <button class="button ghost filter-list-values" id="filterListValuesButton" type="button" hidden>List values…</button>
@@ -353,7 +359,7 @@
 			  <button class="button ghost" id="cancelFilterEditButton" type="button" hidden>Cancel edit</button>
 			  <button class="button primary" id="applyFilterButton" type="submit">Apply filter</button>
 			</div>
-			<div class="filter-panel-secondary"><button type="button" id="clearAllFiltersButton">Clear all filters</button><span id="filterValueStatus">Popular values load as you type.</span></div>
+			<div class="filter-panel-secondary"><button type="button" id="clearAllFiltersButton">Clear all filters</button><span id="filterValueStatus" role="status">Popular values load as you type.</span></div>
 		  </form>
 		</div>
 
@@ -431,7 +437,8 @@
 
 		<div class="pivot-banner" id="pivotBanner" hidden>
 		  <span id="pivotBannerText"></span>
-		  <button type="button" id="pivotStaleButton" hidden title="Build the pivot again over the rows as they are now">Update</button>
+		  <button type="button" id="pivotBannerDetails" aria-expanded="false" aria-controls="pivotBannerText" title="The dates the data covers, what the totals cover and what the marks mean" hidden>Details</button>
+		  <button type="button" id="pivotStaleButton" hidden aria-keyshortcuts="Alt+F5" title="Build the pivot again over the rows as they are now (Alt+F5)">Update</button>
 		  <button type="button" id="pivotLargestButton" hidden>Show the 100 largest</button>
 		  <div id="pivotPeriodOffers" hidden></div>
 		  <button type="button" id="pivotWholeOfferButton" hidden title="Show only the weeks, months, quarters or years the data covers in full, so no change is worked out from a partial one">Leave out partial periods</button>
@@ -473,6 +480,7 @@
         <div class="no-rows" id="noRows" role="status" hidden>
 		  <strong id="noRowsTitle"></strong>
 		  <p id="noRowsDetail"></p>
+		  <div class="pivot-period-offers" id="noRowsPeriods" hidden></div>
 		  <div class="no-rows-items" id="noRowsItems"></div>
 		  <button class="button" id="noRowsClear" type="button">Clear all</button>
 		</div>

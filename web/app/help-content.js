@@ -39,6 +39,7 @@ export const startHere = [
 		steps: [
 			"Build the pivot with the months across the top: on the date field in the Pivot panel, choose ⋯ › Add to Columns by month (or set its grouping to Month and choose Column).",
 			"Choose ⋯ on the value, then Add % change from the previous month. Each month shows its change from the one before.",
+			"To keep just those two months, choose ⋯ on the date in Rows or Columns, then Latest 2 whole months. For more or fewer, set Keep only the latest under Layout.",
 			"Last month means the last month in the data: once a pivot by a date has read the dates, Data freshness says where the data ends when that is over a month ago, and a pivot by month names the latest whole month in its info bar.",
 		],
 	},
@@ -61,8 +62,8 @@ export const startHere = [
 	{
 		question: "How do I add a calculation?",
 		steps: [
-			"Type a formula in any cell, as in other spreadsheet apps: =SUM(E2:E20).",
 			"For a value on every row of the table, choose Add column and write the formula once; Snowflake works it out for every row.",
+			"On a blank sheet (+, then Blank sheet), type a formula in any cell: =SUM(E2:E20). On a table's worksheet a formula goes in one of the table's cells, over its value on your sheet; the space beside the table has no cells.",
 			"For a rank or a share of a total, a column can read the whole column: =RANK([Net sales]), or =[Net sales] / WITHIN(SUM([Net sales]), [Region]) for each row's share of its region.",
 		],
 	},
