@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ elements }, { announce, announceFirst }] = await loadBrowserModules(["./elements.js", "./announce.js"]);
+const [{ elements }, { announce, announceFirst, cancelAnnouncement }] = await loadBrowserModules(["./elements.js", "./announce.js"]);
 const later = () => new Promise((resolve) => setTimeout(resolve, 90));
 
 test("a message is cleared first and then set, so the same words are read again", async () => {
@@ -34,4 +34,17 @@ test("a sheet's name leads the rows it loads, which would otherwise replace it",
 	announce("Sorted by Region");
 	await later();
 	assert.equal(elements.gridAnnouncer.textContent, "Sorted by Region", "said once, not before every message");
+});
+
+test("words no longer true are taken back, said or not, and never another message", async () => {
+	elements.gridAnnouncer = { textContent: "" };
+	announce("3 suggestions");
+	cancelAnnouncement("3 suggestions");
+	await later();
+	assert.equal(elements.gridAnnouncer.textContent, "", "never said");
+	announce("3 suggestions");
+	announce("Now at B3");
+	cancelAnnouncement("3 suggestions");
+	await later();
+	assert.equal(elements.gridAnnouncer.textContent, "Now at B3");
 });

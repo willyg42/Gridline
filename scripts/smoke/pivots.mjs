@@ -1116,6 +1116,19 @@ export async function run(page, baseUrl) {
 		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Status", "Row")}; await wait(50); $('applyPivotButton').click(); return true; })()`);
 		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.includes('Status')", "the pivot by region and status");
 		await page.until("$('pivotPanelNote').textContent === 'Summarized in Snowflake' && $('discardPivotButton').hidden", "no changes waiting after Update");
+		// A group closes and opens from the keyboard, and stays closed after Update.
+		const groupRows = "document.querySelectorAll('#gridBody tr').length";
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("ArrowDown");
+		const before = await page.eval(groupRows);
+		await page.press("ArrowLeft", { alt: true, shift: true });
+		await page.until(`${groupRows} < ${before} && / collapsed$/.test($('gridAnnouncer').textContent)`, "a group collapsed and announced");
+		const after = await page.eval(groupRows);
+		await page.eval("$('applyPivotButton').click(); true");
+		await page.until(`!$('pivotBanner').hidden && ${groupRows} === ${after}`, "still collapsed after Update");
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("ArrowRight", { alt: true, shift: true });
+		await page.until(`${groupRows} === ${before}`, "expanded again");
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});

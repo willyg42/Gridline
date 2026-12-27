@@ -42,7 +42,7 @@ test("a pivot sheet opens at its first cell, then with its own selection", () =>
 	assert.deepEqual(sheetSelection(undefined, false), { anchor: { row: 0, column: 0 }, focus: { row: 0, column: 0 } });
 	const own = { anchor: { row: 2, column: 1 }, focus: { row: 4, column: 3 } };
 	assert.equal(sheetSelection(own, true), own);
-	assert.equal(sheetSelection(null, true), null, "cleared with Escape, it stays cleared");
+	assert.equal(sheetSelection(null, true), null, "with nothing picked it stays so");
 });
 
 test("a block is the rectangle between the two picked cells, whichever way it was dragged", () => {

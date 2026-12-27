@@ -21,7 +21,7 @@ export const startHere = [
 	{
 		question: "How do I sort, filter or find rows?",
 		steps: [
-			"Click a column heading's filter button to sort it or keep only some values.",
+			"Click a column heading's filter button, or press Alt+Down on a cell of the column, to sort it or keep only some values.",
 			"Ctrl+K searches every column of the table; Ctrl+F finds a value in the rows on screen.",
 			"Filter in the toolbar builds conditions such as Net sales greater than 1,000.",
 		],

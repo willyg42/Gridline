@@ -8,7 +8,7 @@ import { state, pageCacheLimit, prefetchDepth, virtualRowHeight, virtualHeaderHe
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
-import { currentResultSize, forgetMatchingCounts, loadAsyncExactCount, loadExactCount, noteLoadedEnd, renderMatchingCount, renderPagination } from "./row-count.js";
+import { currentResultSize, forgetMatchingCounts, loadAsyncExactCount, loadExactCount, matchingText, noteLoadedEnd, renderMatchingCount, renderPagination } from "./row-count.js";
 import {
 composeRollingPage as composeRollingSegments, getCachedPage, keptCell, keptRange, newCursorHistory, pageCacheKey, projectedColumnKeys,
 	rememberPage as rememberPageInCache, rowNumberFor,
@@ -144,7 +144,10 @@ export async function loadPage(cursor = "", options = {}) {
 	// Say what finished: the sort or filter that was asked for, and the rows now shown.
 	const asked = doneText(options.message);
 	// A pivot sheet says its pivot when it is built, not the rows under it first.
-	if (state.page.rows.length && !pivotActive()) announce(asked && !asked.startsWith("Loaded page") ? `${asked}: ${elements.visibleRows.textContent}` : elements.visibleRows.textContent);
+	if (state.page.rows.length && !pivotActive()) {
+		const shown = [elements.visibleRows.textContent, matchingText()].filter(Boolean).join(", ");
+		announce(asked && !asked.startsWith("Loaded page") ? `${asked}: ${shown}` : shown);
+	}
 	schedulePagePrefetch(state.page.nextCursor, state.prefetchGeneration, requestContext);
 	if (pivotActive()) await loadPivot({ automatic: true });
   } catch (error) {

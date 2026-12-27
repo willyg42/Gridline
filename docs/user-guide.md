@@ -47,7 +47,8 @@ the source table.
   edge to resize it; double-click the edge to fit the column to its heading and
   the values on screen, for a number cut short with "…", or right-click the
   heading › **Fit column width**. Ctrl+Z undoes either.
-- A column's filter button lists its values with their row counts. Tick the
+- A column's filter button, or Alt+Down on one of its cells, lists its values
+  with their row counts. Tick the
   ones to keep and apply. The list shows the 100 most common; search to find
   others, and your ticks stay while you search. With nothing ticked, pressing
   Enter after a search keeps the values it lists (type `Southeast`, press
@@ -532,7 +533,7 @@ sets what may be typed into that column:
   Closed, one per line (so a value may contain a comma) or separated by
   commas on one line. Case does not matter, and the entry takes the list's
   own spelling. The active cell shows a ▾ that opens the list; Alt+Down opens
-  it from the keyboard. The arrow keys, Home, End, Page Up and Page Down move,
+  it from the keyboard (in other columns it opens the column's filter). The arrow keys, Home, End, Page Up and Page Down move,
   typing a letter jumps to a value, Enter chooses, and Escape or Alt+Up
   closes it.
 - **Whole number** or **Decimal number**, optionally from a lowest to a
@@ -895,6 +896,10 @@ starts it again.
   =SUM adds the pasted cells. Enter on a value, like a double-click, opens the rows behind it. The
   pivot itself stays read-only: typing into a cell says so, and points to the
   Pivot panel or copying the cells into a worksheet.
+- **Collapse a group of rows** with the ▼ beside its label, or from any cell in
+  it with Alt+Shift+Left; Alt+Shift+Right opens it again. Both are in the
+  cell's right-click menu and the command palette too. Groups stay collapsed
+  after Update while the row fields they belong to are unchanged.
 - **Right-click a pivot cell** (or press the menu key, or Shift+F10) for
   **Copy** and **Copy with headers**; on a value, **Sort largest to smallest** and **Sort smallest to
   largest** by that value (a value shown as a difference, a percentage or a

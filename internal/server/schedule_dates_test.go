@@ -261,8 +261,12 @@ func TestAMessagesNumbersAreATableInItsPage(t *testing.T) {
 		t.Errorf("the text keeps its lines: %s", body.parts[0].body)
 	}
 	page := string(body.parts[1].parts[0].body)
-	if strings.Count(page, "<table") != 2 || strings.Contains(page, "West <b>") || !strings.Contains(page, ">West &lt;b&gt;</td>") || !strings.Contains(page, ">Var %</th>") || !strings.Contains(page, "and 3 more, in the file") {
+	if strings.Count(page, "<table") != 2 || strings.Contains(page, "West <b>") || !strings.Contains(page, ">West &lt;b&gt;</th>") || !strings.Contains(page, ">Var %</th>") || !strings.Contains(page, "and 3 more, in the file") {
 		t.Errorf("two tables, every value escaped: %s", page)
+	}
+	// Read out by a screen reader: the language, and headings for rows and columns.
+	if !strings.Contains(page, "<html lang=\"en\">") || strings.Count(page, "<th scope=\"row\"") != 3 || strings.Contains(page, "<th style") {
+		t.Errorf("a language and scoped headings: %s", page)
 	}
 	if strings.Contains(page, "·") || !strings.Contains(page, "Filtered: Region equals West") || !strings.Contains(page, "The file is attached") {
 		t.Errorf("no long lines, and the rest of the text: %s", page)

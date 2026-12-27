@@ -568,7 +568,7 @@ const funnelIcon = '<svg class="funnel-icon" viewBox="0 0 16 16" width="12" heig
 function setUpFilterButton(button, column) {
 	if (state.filters.some((filter) => filter.column === column.key)) button.classList.add("active");
 	button.innerHTML = funnelIcon;
-	button.title = `Filter ${column.label}`;
+	button.title = `Filter ${column.label} (Alt+Down from its cells)`;
 	button.setAttribute("aria-label", `Filter ${column.label}`);
 	button.tabIndex = -1;
 	// It opens the filter panel, which a screen reader can go to from here.
