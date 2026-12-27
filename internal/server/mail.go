@@ -134,6 +134,9 @@ func (store *mailStore) save(settings mailSettings, password string, clearPasswo
 	if err := validateMailSettings(&settings); err != nil {
 		return err
 	}
+	if err := missingEnding(settings.From); err != nil {
+		return err
+	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	if store.path != "" {
@@ -355,6 +358,24 @@ func cleanAddress(text string) (string, error) {
 		return "", errors.New("not an email address")
 	}
 	return address.Address, nil
+}
+
+// missingEnding is an error naming the first address whose host has no ending
+// (me@example), which is a slip far more often than a name on a company
+// network. localhost has none. Checked when an address is given, not when a
+// file is sent, so a schedule saved before keeps running.
+func missingEnding(addresses ...string) error {
+	for _, text := range addresses {
+		address, err := cleanAddress(text)
+		if err != nil {
+			continue
+		}
+		host := address[strings.LastIndexByte(address, '@')+1:]
+		if !strings.Contains(host, ".") && !strings.EqualFold(host, "localhost") {
+			return fmt.Errorf("%s has no ending, such as .com, after the @; check the address", address)
+		}
+	}
+	return nil
 }
 
 // plainAddress says an address can be written as it is into the mail

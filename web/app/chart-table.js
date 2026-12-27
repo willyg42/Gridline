@@ -35,8 +35,12 @@ export function chartTable(data, { rowLabel = "", valueLabel = "Value", yLabel =
 // series, a line per region. Groups over dates down the rows (Region, then
 // Month) are a line per group too. Two values over dates alone start as bars,
 // as an inserted chart does; Scatter is a choice, for two values that are
-// compared with each other.
-export function suggestedChart(pivot, columns) {
+// compared with each other. A line over two or three dates says little, so with
+// several series (`rows` by `columns` as the pivot has them) and so few dates
+// it is bars side by side, the pivot's rows along the axis.
+const fewestDatesForALine = 4;
+
+export function suggestedChart(pivot, columns, { rows = 0, columns: across = 0 } = {}) {
 	const [field] = pivot.rows;
 	const isDate = (key) => {
 		const { column, bucket } = splitDimension(key || "");
@@ -46,6 +50,9 @@ export function suggestedChart(pivot, columns) {
 	};
 	const single = pivot.rows.length === 1;
 	const columnFields = pivot.columns || [];
+	const fewDates = (dates, series) => dates > 0 && dates < fewestDatesForALine && series > 1;
+	if (single && columnFields.length && isDate(field) && fewDates(rows, across)) return { type: "bar", sort: "pivot" };
+	if (single && columnFields.length === 1 && isDate(columnFields[0]) && fewDates(across, rows)) return { type: "bar", sort: "pivot" };
 	if (single && isDate(field)) return { type: "line", sort: "pivot" };
 	if (single && columnFields.length === 1 && isDate(columnFields[0])) return { type: "line", sort: "pivot", switched: true };
 	// Region then Month, nothing across: the chart draws a line per region.

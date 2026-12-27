@@ -73,6 +73,9 @@ func (app application) handleScheduleEmail(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	to, err := cleanRecipients(request.To)
+	if err == nil {
+		err = missingEnding(to...)
+	}
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return

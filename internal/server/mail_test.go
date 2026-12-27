@@ -653,3 +653,16 @@ func TestTheMessageSaysWhereOldDataEnds(t *testing.T) {
 		t.Errorf("the query ID is named as Snowflake's: %q", text)
 	}
 }
+
+// firstrun (round 29): me@example was scheduled without a word.
+func TestAnAddressWithoutAnEndingIsNamedWhenGiven(t *testing.T) {
+	if err := missingEnding("ana@example.com", "Ben <ben@example>"); err == nil || !strings.Contains(err.Error(), "ben@example has no ending") {
+		t.Errorf("the address is named: %v", err)
+	}
+	if err := missingEnding("ana@example.com", "ops@localhost"); err != nil {
+		t.Errorf("localhost has no ending: %v", err)
+	}
+	if _, err := cleanRecipients([]string{"ops@relay"}); err != nil {
+		t.Errorf("a schedule saved before keeps running: %v", err)
+	}
+}

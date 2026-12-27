@@ -81,6 +81,7 @@ export function pivotFieldMenu(draft, place, key, index = 0, { dateField = false
 		return entry(`${id}@year`, `Add to ${name} by year`, placeField(draft, id, `${column}@year`)?.refused || "");
 	};
 	return [
+		place === "list" ? null : latestEntry(draft, column, isDate),
 		axis("rows", "Rows"),
 		axis("columns", "Columns"),
 		byMonth("columns", "Columns"),
@@ -91,6 +92,34 @@ export function pivotFieldMenu(draft, place, key, index = 0, { dateField = false
 		entry("filters", "Add to Filters…", (draft.filters || []).length >= maximumPivotFilters ? `A pivot takes at most ${maximumPivotFilters} filters` : ""),
 		...(place === "list" ? [] : [...moveEntries(index, draft[place].length), entry("remove", "Remove")]),
 	].filter(Boolean);
+}
+
+// The periods the latest of which can be kept, shortest first.
+const keptPeriods = ["week", "month", "quarter", "year"];
+
+// keptPeriodOf is the period a date column's latest are counted by: the
+// shortest it is grouped by on either axis (year, then month: months), or "".
+function keptPeriodOf(draft, column) {
+	const buckets = [...draft.rows, ...draft.columns].map(splitDimension).filter((field) => field.column === column).map((field) => field.bucket);
+	return keptPeriods.find((period) => buckets.includes(period)) || "";
+}
+
+// latestEntry offers a date field its latest two whole periods, for comparing
+// one with the one before, or every period again once those are all it shows.
+function latestEntry(draft, column, isDate) {
+	const period = keptPeriodOf(draft, column);
+	if (!period) {
+		const grouped = [...draft.rows, ...draft.columns].map(splitDimension).some((field) => field.column === column && isCalendarBucket(field.bucket));
+		return isDate(column) && !grouped ? entry("latest", "Latest 2 whole periods", "Group it by week, month, quarter or year first") : null;
+	}
+	return draft.wholePeriods && draft.latestPeriods === 2 ? entry("everyPeriod", `Show every ${period} again`) : entry("latest", `Latest 2 whole ${period}s`);
+}
+
+// keepLatestPeriods is what choosing it changes: only the latest two periods
+// the data covers in full, or (id "everyPeriod") all of them, partial ones too.
+export function keepLatestPeriods(draft, id) {
+	const { wholePeriods, latestPeriods, ...rest } = draft;
+	return id === "everyPeriod" ? rest : { ...rest, wholePeriods: true, latestPeriods: 2 };
 }
 
 // moveMeasure swaps the value at index with the one offset places away, and

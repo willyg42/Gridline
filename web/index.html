@@ -121,7 +121,7 @@
         <div class="welcome-copy">
           <span class="setup-step">WELCOME</span>
           <h2 id="welcomeTitle">Work with your Snowflake data like a spreadsheet</h2>
-          <p>Connect with your own Snowflake sign-in. Queries run as you, so your roles and policies apply, and nothing is sent anywhere except to Snowflake.</p>
+          <p>Connect with your own Snowflake sign-in. Queries run as you, so your roles and policies apply, and your data goes nowhere but Snowflake and this computer unless you send it: a scheduled email leaves through the mail server you set up.</p>
           <p>Or explore the demo data first: sample tables to try everything on, at no charge.</p>
         </div>
         <div class="welcome-saved" id="welcomeSaved" hidden>
@@ -431,6 +431,7 @@
 
 		<div class="pivot-banner" id="pivotBanner" hidden>
 		  <span id="pivotBannerText"></span>
+		  <button type="button" id="pivotBannerDetails" aria-expanded="false" aria-controls="pivotBannerText" title="The dates the data covers, what the totals cover and what the marks mean" hidden>Details</button>
 		  <button type="button" id="pivotStaleButton" hidden title="Build the pivot again over the rows as they are now">Update</button>
 		  <button type="button" id="pivotLargestButton" hidden>Show the 100 largest</button>
 		  <div id="pivotPeriodOffers" hidden></div>
@@ -473,6 +474,7 @@
         <div class="no-rows" id="noRows" role="status" hidden>
 		  <strong id="noRowsTitle"></strong>
 		  <p id="noRowsDetail"></p>
+		  <div class="pivot-period-offers" id="noRowsPeriods" hidden></div>
 		  <div class="no-rows-items" id="noRowsItems"></div>
 		  <button class="button" id="noRowsClear" type="button">Clear all</button>
 		</div>

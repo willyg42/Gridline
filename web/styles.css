@@ -862,7 +862,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .frozen-bar .frozen-note { color: var(--text-muted); }
 .frozen-bar button { border: 0; background: transparent; color: var(--purple-40); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .follow-bar button { border: 0; background: transparent; color: var(--purple-40); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
-.pivot-banner span { flex: 1; min-width: 0; }
+.pivot-banner > span { flex: 1; min-width: 0; }
+#pivotBannerText:not(.details-open) .pivot-banner-detail { display: none; }
 .pivot-banner button { flex: 0 0 auto; }
 #pivotPeriodOffers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); }
 #pivotPeriodOffers[hidden] { display: none; }
@@ -1318,6 +1319,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 /* The message, offers and all, keeps to the part of the grid in view, however
    wide the pivot is, and is narrow enough to be read whole beside its panel. */
 .data-grid .pivot-empty-why { position: sticky; left: var(--space-3); box-sizing: border-box; width: calc(var(--pivot-room, 100%) - (2 * var(--space-3))); max-width: 560px; padding: var(--space-2) 0; line-height: 1.5; }
+.pivot-period-offers[hidden] { display: none; }
+.no-rows .pivot-period-offers { justify-content: center; margin: 0; }
 .pivot-period-offers { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
 .pivot-period-offer { padding: var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 11px; font-style: normal; }
 .data-grid tr.pivot-other-row td.pivot-row-label { font-style: italic; color: var(--text-muted); }
@@ -2005,7 +2008,7 @@ body:has(#welcome:not([hidden])) #savedState { display: none; }
   .toolbar .views-menu, .toolbar .search-scope { position: static; }
   .toolbar .views-menu-list, .toolbar .search-scope-panel { top: 100%; right: var(--space-2); left: var(--space-2); width: auto; min-width: 0; }
   .pivot-banner, .follow-bar { flex-wrap: wrap; }
-  .pivot-banner span { flex: 1 1 100%; }
+  .pivot-banner > span { flex: 1 1 100%; }
   .formula-bar { grid-template-columns: 27px 27px 72px 32px minmax(0, 1fr) auto; }
   .formula-bar input { min-width: 0; }
 }

@@ -301,7 +301,7 @@ export async function run(page, baseUrl) {
 		await page.until("cellText(2, 1).replace(/,/g, '') === '2521134042822'", "the sum over every row", 20000);
 		// COUNTIF and SUMIF over whole columns count and add up the matching rows
 		// of the whole table: regions take turns, so exactly a sixth are West.
-		assert(/Continue covers whole-column formulas on this table until this tab is closed/.test(asked.text), `the question says what Continue covers: ${asked.text}`);
+		assert(/Continue covers every read of this table until this tab is closed/.test(asked.text), `the question says what Continue covers: ${asked.text}`);
 		// Past the moment of agreeing, a later read is pointed out.
 		await page.eval("new Promise((resolve) => setTimeout(() => resolve(true), 2200))");
 		await page.eval("window.__toasts = []; new MutationObserver(() => window.__toasts.push($('toast').textContent)).observe($('toast'), { childList: true, characterData: true, subtree: true }); true");
