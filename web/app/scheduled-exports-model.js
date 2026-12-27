@@ -2,6 +2,8 @@
 // list and what is sent to save one. The server owns the timing and the runs;
 // these only say what it reports.
 
+import { describeFilter, hasFixedDates } from "./filter-model.js";
+
 export const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 // clockText shows "07:30" as the reader's locale writes a time of day.
@@ -357,7 +359,7 @@ export function suggestedScheduleName(base, every) {
 // when it next runs, where its files go, and whom they are emailed to.
 export function savedText(saved, folderName, locale) {
 	const next = whenText(saved.next, locale);
-	const emailed = saved.emailTo?.length ? ` Each one is emailed to ${saved.emailTo.join(", ")}${saved.onlyWithRows ? ", except when it has no rows" : ""}.` : "";
+	const emailed = saved.emailTo?.length ? ` Each one is emailed to ${saved.emailTo.join(", ")}${saved.onlyWithRows ? ", except when it has no rows (unless its dates have no data at all)" : ""}.` : "";
 	return `Scheduled: ${saved.name}${next ? `, next run ${next}` : ""}. Files are written to the ${folderName} folder while Gridline is running.${emailed}`;
 }
 
@@ -415,6 +417,16 @@ export function pivotRestrictedNote(pivot, columns, { restricted = new Set(), de
 	if (!used.length) return "";
 	const list = used.length === 1 ? used[0] : `${used.slice(0, -1).join(", ")} and ${used.at(-1)}`;
 	return `${list} ${used.length === 1 ? "is" : "are"} restricted or built from a restricted column, and the file has what ${used.length === 1 ? "it shows" : "they show"} in this pivot.`;
+}
+
+// fixedDatesNote says, for a schedule whose date filters name fixed dates,
+// that every run covers those same dates, and what to use instead. "" when
+// its dates move on by themselves or it has no date filter.
+export function fixedDatesNote(filters, columns) {
+	const columnOf = (filter) => (columns || []).find((column) => column.key === filter.column);
+	const fixed = (filters || []).filter((filter) => hasFixedDates(filter, columnOf(filter)?.type));
+	if (!fixed.length) return "";
+	return `Every run covers the same dates: ${fixed.map((filter) => describeFilter(filter, columnOf(filter))).join("; ")}. For dates that move on with each run, change the filter to Last N days, weeks or months, or to one such as Last month, before you schedule it.`;
 }
 
 // typedNote says that a scheduled run, which reads Snowflake, leaves out the

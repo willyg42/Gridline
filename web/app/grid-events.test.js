@@ -382,6 +382,7 @@ test("copy writes the selection as text and as a range payload", () => {
 	events.onGridCopy(event);
 	assert.equal(event.prevented, 1);
 	assert.equal(event.stored["text/plain"], "1\t0\r\n2\t0");
+	assert.equal(event.stored["text/html"], "<table><tr><td>1</td><td>0</td></tr><tr><td>2</td><td>0</td></tr></table>", "and as a table, for the formats");
 	const payload = JSON.parse(event.stored[gridRangeClipboardType]);
 	assert.deepEqual({ version: payload.version, startGlobalRow: payload.startGlobalRow, startColumn: payload.startColumn, rows: payload.matrix.length }, { version: 1, startGlobalRow: 1, startColumn: 0, rows: 2 });
 	assert.deepEqual(toasts, ["4 cells copied"]);

@@ -569,6 +569,7 @@ func extendWriteDeadline(w http.ResponseWriter) {
 func writeExport(ctx context.Context, w io.Writer, stream model.ExportStream, format exportFormat, extend func()) (rows int64, truncated bool, err error) {
 	flusher, _ := w.(http.Flusher)
 	chart := exportChartOf(stream)
+	laid, _ := stream.(*model.SliceExportStream)
 	stream = withMoneyRounded(stream)
 	columns := stream.Columns()
 	sink, err := format.Open(w, columns)
@@ -578,6 +579,9 @@ func writeExport(ctx context.Context, w io.Writer, stream model.ExportStream, fo
 	// A workbook draws the chart its rows carry; other files have none.
 	if charted, ok := sink.(interface{ setChart(*model.ExportChart) }); ok && chart != nil {
 		charted.setChart(chart)
+	}
+	if fitted, ok := sink.(interface{ measureAhead([][]any) }); ok && laid != nil {
+		fitted.measureAhead(laid.Rows)
 	}
 	flush := func() error {
 		if err := sink.Flush(); err != nil {

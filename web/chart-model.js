@@ -225,7 +225,7 @@
 		const allSeries = matrix.columns || [];
 		// Periods (months, quarters) past the limit keep the latest, the ones a
 		// report discusses; anything else keeps the first, in the pivot's order.
-		const period = (path) => String(path?.at?.(-1)?.dimension || "").includes("@");
+		const period = (path) => /@(?!weekday$|monthofyear$)/.test(String(path?.at?.(-1)?.dimension || ""));
 		// In date order only: a pivot sorted by a value has no "latest" end.
 		const inDateOrder = (paths) => paths.every((path, index) => period(path) && (index === 0 || String(paths[index - 1].at(-1).value) <= String(path.at(-1).value)));
 		const latestCategories = !sorted && allCategories.length > maxCategories && inDateOrder(allCategories.map((node) => node.path || []));

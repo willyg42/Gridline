@@ -182,3 +182,11 @@ test("pivots of the same fields are told apart by their Top N, Other and cell li
 	assert.equal(pivot({ rowRule: { measureIndex: 0, direction: "desc", operator: "greater_than", value: 5, other: true } }), "Pivot by Region across Status · 1 value · value filter · with Other");
 	assert.equal(pivot({ rowRule: { measureIndex: 0, direction: "desc", other: true } }), "Pivot by Region across Status · 1 value", "a sort alone leaves nothing out");
 });
+
+test("a whole-table total asked for beside a search is named and counted on its own", () => {
+	const searched = { kind: "question", question: "Column statistics", columns: ["net_sales"], definition: { search: "R2029", filters: [] } };
+	const whole = { ...searched, definition: { search: "", filters: [] }, wholeTable: true };
+	assert.equal(describeRun(searched, () => "Net sales"), 'Column statistics of Net sales · Search "R2029"');
+	assert.equal(describeRun(whole, () => "Net sales"), "Column statistics of Net sales · whole table");
+	assert.equal(withRun([searched], whole).length, 2);
+});

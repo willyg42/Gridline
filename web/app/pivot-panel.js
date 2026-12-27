@@ -14,17 +14,17 @@ import { drawnPivotCells } from "./page-render.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { editHistoryLimit, pushAction } from "./edit-history.js";
-import { rowsInWords } from "./scan-rules.js";
+import { rowsInWords, valuesRead } from "./scan-rules.js";
 import { blendPivot, comparedSource, otherTableColumns, otherTableName } from "./pivot-blend.js";
 import { matchFields, requestRowRule } from "./pivot-blend-model.js";
 import { agreedLargeScan, askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { pivotTiming } from "./pivot-timing.js";
-import { rememberLoadedQuery } from "./query-history.js";
+import { applyQueryDefinition, definitionOf, rememberLoadedQuery, stopFollowingIfChanged } from "./query-history.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { renderPivotCost } from "./freshness.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { isPivotActive } from "./worksheet-state.js";
-import { describeFilter, filterHint, filterNeedsValue, filterUsesRangeInput, inputTypeFor, operatorsFor } from "./filter-model.js";
+import { describeFilter, filterHint, filterNeedsValue, filterUsesRangeInput, hasSameFilter, inputTypeFor, isRollingDate, operatorsFor, relativeDatesNote, rollingMost, typedFilter, valueLabelFor } from "./filter-model.js";
 import { aggregateKey as measureKeyOf } from "./globals.js";
 import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, isFiscalBucket, months, withFiscalStart, dimensionLabel, numericColumns, pivotFieldUsable, reconcileMeasure, splitDimension, usesAnyField } from "./field-keys.js";
 
@@ -40,6 +40,7 @@ import {
 import { keepShownRows, rankedHere } from "./pivot-shown-rule.js";
 import { otherProblem } from "./pivot-other.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
+import { comparesSameDays, sameDaysRequest } from "./same-days.js";
 import { fieldListMove, samePart } from "./pivot-field-keys.js";
 import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
@@ -183,6 +184,7 @@ function openPivotPanel() {
 	elements.pivotButton.setAttribute("aria-expanded", "true");
 	// Each opening starts with every field listed, not the last search.
 	elements.pivotFieldSearch.value = "";
+	clearFilterForm();
 	renderPivotPanel();
 	elements.pivotFieldSearch.focus();
 }
@@ -309,6 +311,11 @@ function runFieldMove(id, place, key, index) {
 		fieldBuckets.set(column, "month");
 		addPivotField(axis, monthly);
 		home = [axis, draft[axis].indexOf(monthly)];
+	} else if (id === "rows@year" || id === "columns@year") {
+		const [axis] = id.split("@");
+		const yearly = keyWithBucket(splitDimension(key).column, "year");
+		addPivotField(axis, yearly);
+		home = [axis, draft[axis].indexOf(yearly)];
 	} else if (id === "rows" || id === "columns") {
 		addPivotField(id, key);
 		home = [id, draft[id].indexOf(key)];
@@ -448,18 +455,58 @@ function refreshFilterForm() {
 	elements.pivotFilterValue.hidden = !filterNeedsValue(current);
 	elements.pivotFilterValue.type = inputTypeFor(column?.type, current) === "text" ? "text" : inputTypeFor(column?.type, current);
 	// "Is one of" takes a list, and nothing else on the form says so.
-	elements.pivotFilterValue.placeholder = current === "in_list" ? "Value, value, …" : "Value";
+	elements.pivotFilterValue.placeholder = current === "in_list" ? "Value, value, …" : isRollingDate(current) ? `How many ${valueLabelFor(current).toLowerCase()}` : "Value";
 	elements.pivotFilterValue.title = filterHint(column?.type, current);
 	elements.pivotFilterValueTo.hidden = !filterUsesRangeInput(current);
 	elements.pivotFilterValueTo.type = elements.pivotFilterValue.type;
+	elements.pivotFilterValue.min = isRollingDate(current) ? "1" : "";
+	elements.pivotFilterValue.max = isRollingDate(current) ? String(rollingMost(current)) : "";
+	showFilterNote();
 }
 
-async function suggestFilterValues() {
+// showFilterNote writes the line under the filter form: what is missing from
+// it, or which dates a relative condition covers.
+function showFilterNote(problem = "", box = "") {
+	const operator = elements.pivotFilterOperator.value;
+	const note = problem || [isRollingDate(operator) ? filterHint("date", operator) : "", relativeDatesNote(operator, elements.pivotFilterValue.value)].filter(Boolean).join(" ");
+	elements.pivotFilterNote.textContent = note;
+	elements.pivotFilterNote.hidden = !note;
+	elements.pivotFilterNote.classList.toggle("problem", Boolean(problem));
+	elements.pivotFilterValue.setAttribute("aria-invalid", String(box === "value"));
+	elements.pivotFilterValueTo.setAttribute("aria-invalid", String(box === "valueTo"));
+}
+
+// clearFilterForm puts the form back to its first condition with nothing typed.
+function clearFilterForm() {
+	elements.pivotFilterValue.value = "";
+	elements.pivotFilterValueTo.value = "";
+	elements.pivotFilterOperator.value = "";
+	refreshFilterForm();
+}
+
+// filterFormFilled says whether a condition was picked or a value typed in the
+// form and not added; choosing only the field is not a filter yet.
+function filterFormFilled() {
+	const type = filterColumns().find((item) => item.key === elements.pivotFilterColumn.value)?.type;
+	const { value, hidden } = elements.pivotFilterValue;
+	return elements.pivotFilterOperator.value !== operatorsFor(type)[0][0] || Boolean(!hidden && value.trim());
+}
+
+// Suggesting values reads the table, so on a very large one it waits until
+// that was agreed to: the Down arrow in the value box asks (`ask`), and typing
+// a value is not interrupted.
+async function suggestFilterValues({ ask = false } = {}) {
 	suggestionController?.abort();
 	elements.pivotFilterSuggestions.replaceChildren();
 	const column = filterColumns().find((item) => item.key === elements.pivotFilterColumn.value);
 	// Text and status columns hold categories worth listing; numbers and dates are typed.
 	if (!column || !["text", "status"].includes(column.type) || !state.source) return;
+	const question = largeScanQuestion(valuesRead);
+	if (question) {
+		elements.pivotFilterValue.title = `${filterHint(column.type, elements.pivotFilterOperator.value)} Press ↓ to list the values.`.trim();
+		if (!ask || !(await askLargeScan(question)) || !state.pivotDraft) return;
+		elements.pivotFilterValue.focus();
+	}
 	const controller = new AbortController();
 	suggestionController = controller;
 	try {
@@ -475,31 +522,38 @@ async function suggestFilterValues() {
 	} catch { /* suggestions are optional */ }
 }
 
-function addPivotFilterFromForm() {
+// takeTypedFilter adds the form's filter to the draft; false when it is not
+// complete, which is said under the form.
+function takeTypedFilter() {
 	const draft = state.pivotDraft;
-	if (!draft) return;
-	const operator = elements.pivotFilterOperator.value;
-	const filter = { column: elements.pivotFilterColumn.value, operator, value: filterNeedsValue(operator) ? elements.pivotFilterValue.value.trim() : "" };
-	if (filterNeedsValue(operator) && filter.value === "") {
-		elements.pivotHint.textContent = "Enter a value for the filter.";
-		return;
-	}
-	if (filterUsesRangeInput(operator)) {
-		filter.valueTo = elements.pivotFilterValueTo.value.trim();
-		if (!filter.valueTo) {
-			elements.pivotHint.textContent = "Enter both values for the filter.";
-			return;
-		}
-	}
-	const next = withPivotFilter(draft.filters, filter);
-	if (next.refused) {
-		elements.pivotHint.textContent = next.refused;
-		return;
+	if (!draft) return false;
+	const column = elements.pivotFilterColumn.value;
+	const typed = typedFilter({ column, operator: elements.pivotFilterOperator.value, value: elements.pivotFilterValue.value, valueTo: elements.pivotFilterValueTo.value }, filterColumns().find((item) => item.key === column)?.type);
+	const next = typed.problem ? null : hasSameFilter(draft.filters || [], typed.filter) ? { filters: draft.filters } : withPivotFilter(draft.filters, typed.filter);
+	if (typed.problem || next.refused) {
+		showFilterNote(typed.problem || next.refused, typed.field);
+		const box = typed.field === "valueTo" ? elements.pivotFilterValueTo : elements.pivotFilterValue;
+		if (typed.problem) box.focus?.();
+		elements.pivotFilterNote.scrollIntoView?.({ block: "nearest" });
+		return false;
 	}
 	draft.filters = next.filters;
-	elements.pivotFilterValue.value = "";
-	elements.pivotFilterValueTo.value = "";
-	draftChanged();
+	clearFilterForm();
+	return true;
+}
+
+function addPivotFilterFromForm() {
+	if (takeTypedFilter()) draftChanged();
+}
+
+// updateFromPanel is Update: a filter filled in but not added is part of what
+// was asked for, so it is added first; one not complete stops the update.
+function updateFromPanel() {
+	if (state.pivotDraft && filterFormFilled()) {
+		if (!takeTypedFilter()) return;
+		renderPivotPanel();
+	}
+	applyPivot({ keepOpen: true });
 }
 
 // topRowsButton is the Top 10 action on a row field.
@@ -881,6 +935,7 @@ function openValueSettings(measure) {
 		elements.pivotValueWhenValue.value = "";
 		elements.pivotValueWhenValueTo.value = "";
 	}
+	elements.pivotValueSameDays.checked = measure.sameDays === true;
 	elements.pivotValueDirection.value = varianceChoice(measure).direction;
 	elements.pivotValueFlag.value = varianceChoice(measure).flagAbove ?? "";
 	elements.pivotValueTolerance.value = varianceChoice(measure).tolerance ?? "";
@@ -952,6 +1007,10 @@ function openValueSettings(measure) {
 			elements.pivotValueShowAsNote.textContent = note;
 			elements.pivotValueShowAsNote.hidden = !note;
 		}
+		const sameDays = !fromOther && comparesSameDays(measure.showAs, state.pivotDraft);
+		elements.pivotValueSameDaysLabel.hidden = !sameDays;
+		if (sameDays && elements.pivotValueSameDays.checked) measure.sameDays = true;
+		else delete measure.sameDays;
 		const variance = varianceChoice(measure);
 		elements.pivotValueCompareLabel.hidden = !variance.needsValue;
 		elements.pivotValueDirectionLabel.hidden = !variance.variance;
@@ -990,6 +1049,8 @@ function openValueSettings(measure) {
 		elements.pivotValueWhenValueTo.hidden = !whenColumn || !filterUsesRangeInput(operator);
 		if (whenColumn && operator) {
 			elements.pivotValueWhenValue.type = inputTypeFor(whenColumn.type, operator);
+			elements.pivotValueWhenValue.placeholder = isRollingDate(operator) ? `How many ${valueLabelFor(operator).toLowerCase()}` : "Value";
+			elements.pivotValueWhenValue.title = isRollingDate(operator) ? filterHint(whenColumn.type, operator) : "";
 			elements.pivotValueWhenValueTo.type = inputTypeFor(whenColumn.type, operator);
 			measure.when = { column: whenColumn.key, operator, value: filterNeedsValue(operator) ? elements.pivotValueWhenValue.value : "" };
 			if (filterUsesRangeInput(operator)) measure.when.valueTo = elements.pivotValueWhenValueTo.value;
@@ -1010,7 +1071,7 @@ function openValueSettings(measure) {
 	// A new field brings its own summary, unless one was chosen for the old.
 	let shownColumn = measure.column || "";
 	const typeOf = (key) => state.availableColumns.find((column) => column.key === key)?.type || "";
-	for (const control of [elements.pivotValueWhenOperator, elements.pivotValueWhenValue, elements.pivotValueWhenValueTo, elements.pivotValueFunction, elements.pivotValueDenominator, elements.pivotValueTimeRule, elements.pivotValueTimeColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueFlag, elements.pivotValueTolerance]) control.onchange = () => { sync(); draftChanged(); };
+	for (const control of [elements.pivotValueSameDays, elements.pivotValueWhenOperator, elements.pivotValueWhenValue, elements.pivotValueWhenValueTo, elements.pivotValueFunction, elements.pivotValueDenominator, elements.pivotValueTimeRule, elements.pivotValueTimeColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueFlag, elements.pivotValueTolerance]) control.onchange = () => { sync(); draftChanged(); };
 	// The on-plan band is one setting for every value compared with the same one.
 	elements.pivotValueTolerance.onchange = () => {
 		sync();
@@ -1221,6 +1282,9 @@ export async function loadPivot({ automatic = false } = {}) {
 	try {
 		const asked = pivotRequest();
 		const own = await pivotLeavingOutPartials(asked, controller.signal);
+		// The same days last year as a partial latest period, when a value asks.
+		const sameDays = sameDaysRequest(own.request, state.pivot, own.result.grandTotal?.spans);
+		if (sameDays) own.result = { ...own.result, sameDays: { ...sameDays, request: undefined, result: sameDays.request && await fetchPivot(sameDays.request, controller.signal) } };
 		// Values from a table the pivot is compared with join its cells by field
 		// values, over the same periods.
 		const blended = await blendPivot(own.result, own.request, controller.signal);
@@ -1246,6 +1310,7 @@ export async function loadPivot({ automatic = false } = {}) {
 		// The pivot's time is its queries that ran: cells, row, column and grand
 		// totals. Its size is the cells drawn, as the footer counts them.
 		recordRun("pivot", result.leaf, { rows: drawnPivotCells(elements.body) || result.leaf?.rows?.length, elapsedMs: pivotTiming(result).ms ?? undefined });
+		if (result.sameDays?.result) recordQuestion({ question: "Same days last year", elapsedMs: pivotTiming(result.sameDays.result).ms ?? undefined, queryId: result.sameDays.result.leaf?.queryId || "", cached: Boolean(result.sameDays.result.leaf?.cached) });
 		if (result.comparedRead) recordQuestion({ question: `Compare with ${result.comparedRead.name}`, ...result.comparedRead });
 		announce(`Pivot ready: ${elements.visibleRows.textContent}`);
 	} catch (error) {
@@ -1359,6 +1424,41 @@ export function restorePivot(snapshot) {
 	loadPivot();
 }
 
+// viewSnapshot is a pivot worksheet's whole view: its pivot, and the search,
+// filters and sort of the rows under it.
+const viewSnapshot = () => ({ ...pivotSnapshot(), definition: definitionOf(state) });
+
+// returnToPivotView goes back to a pivot run earlier, over the rows it was
+// built on, as one step: Ctrl+Z puts back the pivot and the rows' search and
+// filters that were showing.
+export function returnToPivotView(pivot, definition) {
+	const previous = viewSnapshot();
+	const next = { pivot: structuredClone(pivot), pivotSheet: previous.pivotSheet, collapsed: [], definition: definitionOf(definition) };
+	stopFollowingIfChanged(previous.definition, next.definition);
+	pushAction(state.editUndo, { label: "Return to an earlier view", domain: "pivotView", previous, next }, editHistoryLimit);
+	state.editRedo = [];
+	return restorePivotView(next, "Returning to an earlier view…");
+}
+
+// restorePivotView shows a remembered pivot view: returning to it, and undo
+// and redo of that.
+export function restorePivotView(snapshot, message) {
+	if (!pivotHasFields(snapshot.pivot)) removePivot();
+	else {
+		clearTimeout(liveTimer);
+		state.pivotController?.abort();
+		adoptPivot(snapshot.pivot);
+		state.pivotDraft = elements.pivotPanel?.hidden === false ? draftFromPivot(state.pivot, pivotActive()) : null;
+		const table = activeConnectedTable();
+		if (table) table.pivotSheet = snapshot.pivotSheet;
+		clearPivotSelection();
+		// It was asked for, so it is built at once, not left to wait for Update.
+		readRows.delete(state.activeWorksheetId);
+		refreshPivotPanel();
+	}
+	return applyQueryDefinition(snapshot.definition, message);
+}
+
 function removePivot() {
 	// Chart settings describe the pivot that is going away.
 	closeOtherPanels("pivot");
@@ -1423,12 +1523,16 @@ export function registerPivotEvents() {
 		openPivotFieldMenu(elements.addPivotMeasure, "value", choices.map(({ id, label }) => ({ id, label })), (id) => {
 			const choice = choices.find((entry) => entry.id === id);
 			if (!choice || !state.pivotDraft) return;
-			const before = state.pivotDraft.measures.length;
+			const before = state.pivotDraft.measures;
 			state.pivotDraft.measures = withAddedMeasure(state.pivotDraft.measures, choice.measure);
 			draftChanged();
 			// Said, as removing one is: the new value appears below the button.
-			const added = state.pivotDraft.measures.length > before ? state.pivotDraft.measures.at(-1) : null;
+			// The first one takes the place of the row count a new pivot starts with.
+			const last = state.pivotDraft.measures.at(-1);
+			const added = before.includes(last) ? null : last;
 			if (added) announce(`${pivotMeasureLabel(added, state.pivotDraft.measures)} added to values`);
+			// The menu that had the keyboard is gone: it goes to the new value.
+			(added ? elements.pivotMeasures.lastElementChild?.querySelector(".pivot-measure-settings") : elements.addPivotMeasure)?.focus();
 		}, "Add a value");
 	});
 	for (const zone of [elements.pivotRows, elements.pivotColumns]) {
@@ -1489,8 +1593,13 @@ export function registerPivotEvents() {
 	});
 	elements.pivotFilterColumn.addEventListener("change", () => { refreshFilterForm(); suggestFilterValues(); });
 	elements.pivotFilterOperator.addEventListener("change", refreshFilterForm);
-	elements.pivotFilterValue.addEventListener("input", suggestFilterValues);
-	elements.pivotFilterValue.addEventListener("keydown", (event) => { if (event.key === "Enter") addPivotFilterFromForm(); });
+	elements.pivotFilterValue.addEventListener("input", () => { showFilterNote(); suggestFilterValues(); });
+	elements.pivotFilterValueTo.addEventListener("input", () => showFilterNote());
+	elements.pivotFilterValueTo.addEventListener("keydown", (event) => { if (event.key === "Enter") addPivotFilterFromForm(); });
+	elements.pivotFilterValue.addEventListener("keydown", (event) => {
+		if (event.key === "Enter") addPivotFilterFromForm();
+		if (event.key === "ArrowDown" && largeScanQuestion(valuesRead)) suggestFilterValues({ ask: true });
+	});
 	elements.addPivotFilter.addEventListener("click", addPivotFilterFromForm);
 	elements.pivotLeafLimit.addEventListener("change", () => {
 		if (!state.pivotDraft) return;
@@ -1499,11 +1608,12 @@ export function registerPivotEvents() {
 		else state.pivotDraft.leafLimit = limit;
 		draftChanged();
 	});
-	elements.applyPivot.addEventListener("click", () => applyPivot({ keepOpen: true }));
+	elements.applyPivot.addEventListener("click", updateFromPanel);
 	elements.discardPivot?.addEventListener("click", () => {
 		clearTimeout(liveTimer);
 		state.pivotPendingDraft = null;
 		state.pivotDraft = draftFromPivot(state.pivot, pivotActive());
+		clearFilterForm();
 		renderPivotPanel();
 	});
 	elements.clearPivot.addEventListener("click", clearPivot);

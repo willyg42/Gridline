@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
 const [{ state }, { elements }, edits, cellValues] = await loadBrowserModules(["./state.js", "./elements.js", "./cell-edits.js", "./cell-values.js"]);
@@ -281,4 +282,39 @@ test("the formula bar can be focused for editing, or started with typed text", (
 	assert.deepEqual(seen, []);
 	assert.equal(state.formulaEditing, false);
 	assert.equal(elements.formula.value, "x");
+});
+
+// a11y and supply (round 27): Ctrl+Z passed over colour rules, a deleted
+// chart and a renamed table, and undid something older instead.
+test("a feature's own steps are undone and redone in order with the cell edits", () => {
+	const calls = setUp();
+	const restored = [];
+	registerActions({ restoreConditionalRules: (rules) => restored.push(["rules", rules]), restoreChartStep: (step) => restored.push(["chart", step]), restoreTableName: (name) => restored.push(["name", name]) });
+	const older = { label: "Column layout", domain: "layout", previous: "before", next: "after" };
+	const rename = { label: "Rename table", domain: "tableName", previous: "Orders", next: "Sales" };
+	const rules = { label: "Add rule", domain: "rules", previous: [], next: [{ id: "r" }] };
+	state.editUndo = [older, rename, rules];
+	assert.equal(edits.undoAction(rename), false, "a message's Undo is only for the last change");
+	edits.undoEdit();
+	edits.undoEdit();
+	assert.deepEqual(restored, [["rules", []], ["name", "Orders"]]);
+	assert.deepEqual(state.editUndo, [older], "the older change is still there");
+	edits.redoEdit();
+	assert.deepEqual(restored.at(-1), ["name", "Sales"]);
+	assert.equal(edits.undoAction(rename), true);
+	assert.equal(toasts(calls).at(-1), "Rename table undone");
+});
+
+test("Ctrl+Z outside the grid undoes, but a text box keeps it for its typing", () => {
+	setUp();
+	const restored = [];
+	registerActions({ restoreChartStep: (step) => restored.push(step) });
+	state.editUndo = [{ label: "Delete chart", domain: "chart", previous: "back", next: "gone" }];
+	const press = (name, inText, extra = {}) => { let prevented = false; edits.onUndoKeydown({ key: name, ctrlKey: true, target: { closest: () => (inText ? {} : null) }, preventDefault() { prevented = true; }, ...extra }); return prevented; };
+	assert.equal(press("z", true), false);
+	assert.deepEqual(restored, []);
+	assert.equal(press("z", false), true);
+	assert.equal(press("Z", false, { shiftKey: true }), true, "Ctrl+Shift+Z redoes");
+	assert.deepEqual(restored, ["back", "gone"]);
+	assert.equal(press("b", false), false);
 });

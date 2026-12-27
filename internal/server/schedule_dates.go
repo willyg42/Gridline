@@ -30,7 +30,7 @@ type emptyDates struct {
 
 // narrowingDates are the date filters that choose a period. "Is blank" and
 // the "not" filters do not: they keep most of a table.
-var narrowingDates = []string{"equals", "after", "on_or_after", "before", "on_or_before", "between", "last_n_days"}
+var narrowingDates = []string{"equals", "after", "on_or_after", "before", "on_or_before", "between"}
 
 // dateFiltersOf are the filters of an export that choose its dates, on date
 // columns of the table itself. A group joined by OR counts only when all of it
@@ -41,7 +41,7 @@ func dateFiltersOf(filters []model.Filter, columns []model.Column) []model.Filte
 		dates[strings.ToLower(column.Key)] = column.Type == "date" && !column.Calculated
 	}
 	chooses := func(filter model.Filter) bool {
-		return dates[strings.ToLower(filter.Column)] && (model.IsRelativeDateOperator(filter.Operator) || slices.Contains(narrowingDates, filter.Operator))
+		return dates[strings.ToLower(filter.Column)] && (model.IsRelativeDateOperator(filter.Operator) || model.IsRollingDateOperator(filter.Operator) || slices.Contains(narrowingDates, filter.Operator))
 	}
 	mixed := map[string]bool{}
 	for _, filter := range filters {
@@ -153,7 +153,11 @@ func datesText(filters []model.Filter, columns []model.Column, at time.Time) str
 	for index, line := range searchAndFilterLines(labels, "", filters)[1:] {
 		// How a group is joined is said between its parts instead.
 		text, _, _ := strings.Cut(line[1], " (one of a group")
-		if first, last, ok := model.RelativeDateSpan(filters[index].Operator, at); ok {
+		first, last, ok := model.RelativeDateSpan(filters[index].Operator, at)
+		if count, err := model.RollingDateCount(filters[index].Operator, filters[index].Value); err == nil {
+			first, last, ok = model.RollingDateSpan(filters[index].Operator, count, at)
+		}
+		if ok {
 			text += " (" + first.Format("Jan 2, 2006")
 			if !last.Equal(first) {
 				text += " to " + last.Format("Jan 2, 2006")

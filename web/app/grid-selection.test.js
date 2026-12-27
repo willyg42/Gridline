@@ -483,3 +483,63 @@ test("a summary that arrives after the page has gone does nothing", () => {
 	assert.doesNotThrow(() => sel.renderSelectionSummary());
 	assert.equal(elements.selectionSummary.textContent, before);
 });
+
+// scale (round 27): sorting, or coming back to a sheet, read the whole table
+// again for a total neither can change.
+test("a sort reuses the whole-column total; a filter or a refresh asks again", async (t) => {
+	setUp();
+	forgetColumnTotals();
+	const totals = querySessionClient.totals;
+	t.after(() => { querySessionClient.totals = totals; Object.assign(state, { exactCount: null, sort: "", direction: "asc", filters: [] }); forgetColumnTotals(); });
+	Object.assign(state, { exactCount: 5000, sort: "", filters: [], requestEpoch: 1 });
+	state.page.nextCursor = "more";
+	let asked = 0;
+	querySessionClient.totals = async () => { asked += 1; return { rows: 5000, count: 5000, numbers: 5000, sum: 100 + asked, average: 1, minimum: 0, maximum: 9 }; };
+	const waited = () => new Promise((resolve) => setTimeout(resolve, 260));
+	state.selection = { mode: "columns", anchorRow: 0, anchorColumn: 0, focusRow: 3, focusColumn: 0 };
+	sel.renderSelectionSummary();
+	await waited();
+	assert.equal(asked, 1);
+	Object.assign(state, { sort: "net", direction: "desc", requestEpoch: 2 });
+	sel.renderSelectionSummary();
+	assert.match(elements.selectionSummary.textContent, /^All 5,000 rows .*Sum 101/, "shown at once after a sort");
+	state.filters = [{ column: "name", operator: "equals", value: "x" }];
+	sel.renderSelectionSummary();
+	await waited();
+	assert.equal(asked, 2, "a filter changes the total");
+	state.filters = [];
+	sel.renderSelectionSummary();
+	assert.match(elements.selectionSummary.textContent, /Sum 101/);
+	forgetColumnTotals();
+	sel.renderSelectionSummary();
+	await waited();
+	assert.equal(asked, 3, "Refresh reads the data again");
+});
+
+test("a view that moves on before its total is asked for does not keep another view's answer", async (t) => {
+	setUp();
+	forgetColumnTotals();
+	const totals = querySessionClient.totals;
+	t.after(() => { querySessionClient.totals = totals; Object.assign(state, { exactCount: null, filters: [] }); forgetColumnTotals(); });
+	Object.assign(state, { exactCount: 5000, filters: [] });
+	state.page.nextCursor = "more";
+	const asked = [];
+	querySessionClient.totals = async (query) => { asked.push(query.filters.length); return { rows: 1, count: 1, numbers: 1, sum: query.filters.length, average: 1, minimum: 0, maximum: 9 }; };
+	state.selection = { mode: "columns", anchorRow: 0, anchorColumn: 0, focusRow: 3, focusColumn: 0 };
+	sel.renderSelectionSummary();
+	state.filters = [{ column: "name", operator: "equals", value: "x" }];
+	await new Promise((resolve) => setTimeout(resolve, 520));
+	assert.deepEqual(asked, [1], "only the view on screen is asked about");
+	state.filters = [];
+	sel.renderSelectionSummary();
+	assert.match(elements.selectionSummary.textContent, /^Loaded rows only/, "the first view's total is still to be read");
+});
+
+test("rows that could not be read leave no figures of the view before", (t) => {
+	setUp();
+	t.after(() => { state.connectedTableError = ""; });
+	elements.selectionSummary.textContent = "All 9 rows  ·  Sum 60";
+	state.connectedTableError = "Today's cap was reached";
+	sel.renderSelectionSummary();
+	assert.equal(elements.selectionSummary.textContent, "");
+});

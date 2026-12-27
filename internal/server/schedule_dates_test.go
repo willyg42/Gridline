@@ -276,3 +276,18 @@ func TestAMessagesNumbersAreATableInItsPage(t *testing.T) {
 		t.Errorf("at most %d rows: %d", maximumMailTableRows, count)
 	}
 }
+
+// Last N weeks and months choose dates as Last week does, and are named with
+// the days they cover; a day of the week does not choose a period.
+func TestTheDateCheckReadsRollingDates(t *testing.T) {
+	columns := []model.Column{{Key: "day", Label: "Business date", Type: "date"}}
+	rolling := model.Filter{Column: "day", Operator: "last_n_months", Value: "2"}
+	kept := dateFiltersOf([]model.Filter{rolling, {Column: "day", Operator: "on_weekday", Value: "Monday"}}, columns)
+	if len(kept) != 1 || kept[0].Operator != "last_n_months" {
+		t.Fatalf("kept %v, want the rolling filter alone", kept)
+	}
+	text := datesText(kept, columns, time.Date(2026, 12, 27, 8, 0, 0, 0, time.UTC))
+	if want := "(Oct 1, 2026 to Nov 30, 2026)"; !strings.Contains(text, want) {
+		t.Fatalf("%q does not say %q", text, want)
+	}
+}

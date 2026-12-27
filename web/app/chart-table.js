@@ -40,6 +40,8 @@ export function suggestedChart(pivot, columns) {
 	const [field] = pivot.rows;
 	const isDate = (key) => {
 		const { column, bucket } = splitDimension(key || "");
+		// Days of the week are a category like any other; months of the year, a line.
+		if (bucket === "weekday") return false;
 		return Boolean(bucket) || columns.find((candidate) => candidate.key === column)?.type === "date";
 	};
 	const single = pivot.rows.length === 1;
@@ -48,5 +50,5 @@ export function suggestedChart(pivot, columns) {
 	if (single && columnFields.length === 1 && isDate(columnFields[0])) return { type: "line", sort: "pivot", switched: true };
 	// Region then Month, nothing across: the chart draws a line per region.
 	if (pivot.rows.length >= 2 && !columnFields.length && isDate(pivot.rows.at(-1)) && !pivot.rows.slice(0, -1).some(isDate)) return { type: "line", sort: "pivot" };
-	return { type: "bar", sort: single && !pivot.labelSort && !pivot.rowRule ? "value" : "pivot" };
+	return { type: "bar", sort: single && !splitDimension(field).bucket && !pivot.labelSort && !pivot.rowRule ? "value" : "pivot" };
 }

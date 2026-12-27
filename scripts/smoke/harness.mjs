@@ -393,16 +393,17 @@ async function openDemoTable(page, baseUrl) {
 	await agreeToPivots(page);
 }
 
-// agreeToPivots answers the question a pivot of the billion-row demo asks, as
+// agreeToPivots answers the question a pivot, a count of matching rows and a
+// list of values of the billion-row demo each ask, as
 // a person who has agreed to it once in this tab would have, so the features
-// that build pivots go straight to them. The pivots feature asks it itself.
+// that use them go straight to them. The pivots and counts features ask it themselves.
 async function agreeToPivots(page) {
 	await page.eval(`(async () => {
 		const { state } = await import('/app/state.js');
-		const key = state.source + '\\u001fPivots';
+		const keys = ['Pivots', 'Counts', 'Values'].map((kind) => state.source + '\\u001f' + kind);
 		const kept = JSON.parse(sessionStorage.getItem('gridline:scan-approved') || '[]');
-		sessionStorage.setItem('gridline:scan-approved', JSON.stringify([...new Set([...kept, key])]));
-		state.scanApproved?.add(key);
+		sessionStorage.setItem('gridline:scan-approved', JSON.stringify([...new Set([...kept, ...keys])]));
+		for (const key of keys) state.scanApproved?.add(key);
 		return true;
 	})()`);
 }

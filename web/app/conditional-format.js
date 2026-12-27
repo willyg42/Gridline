@@ -12,6 +12,8 @@ import { setUnavailable } from "./availability.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
+import { editHistoryLimit, pushAction } from "./edit-history.js";
+import { onUndoKeydown, undoAction } from "./cell-edits.js";
 import { getCellValue } from "./cell-values.js";
 import { compileCalculatedExpression, evaluateCalculatedExpression } from "./globals.js";
 import { rankColumns } from "./page-loading.js";
@@ -238,16 +240,27 @@ function paintIcon(cell, icon) {
 	cell.append(mark);
 }
 
-function saveRules(rules) {
+// saveRules is one change to the rules, taken back by one Ctrl+Z. It returns
+// the undo step, or false when the sheet is protected.
+function saveRules(rules, label) {
 	// The panel stays open beside the grid, so the sheet may be protected after it opened.
 	if (refuseEdit("format")) return false;
-	state.conditionalFormats = rules;
+	const step = { label, domain: "rules", previous: structuredClone(state.conditionalFormats || []), next: structuredClone(rules) };
+	pushAction(state.editUndo, step, editHistoryLimit);
+	state.editRedo = [];
+	restoreConditionalRules(rules);
+	return step;
+}
+
+// restoreConditionalRules puts the worksheet's rules in force: a change, or
+// its Undo and Redo.
+export function restoreConditionalRules(rules) {
+	state.conditionalFormats = structuredClone(rules);
 	actions.persistWorkbook();
 	// A pivot is drawn whole, so it is drawn again with the new colours.
 	if (state.pivotResult) actions.render();
 	else actions.renderVirtualRows(true);
 	renderRuleList();
-	return true;
 }
 
 function option(value, label) {
@@ -398,7 +411,7 @@ export function submitRule() {
 		return false;
 	} else rules.push(rule);
 	// A refused save keeps the draft, so it can be saved after unprotecting.
-	if (saveRules(rules) === false) return false;
+	if (!saveRules(rules, index >= 0 ? "Edit rule" : "Add rule")) return false;
 	resetForm();
 	announce(`Rule ${index >= 0 ? "saved" : "added"}: ${describeRule(rule, columnLabel(rule.column))}`);
 	return true;
@@ -461,12 +474,12 @@ export function renderRuleList() {
 		const up = ruleButton("↑", "Move up (earlier rules win)", () => {
 			const next = activeRules();
 			[next[index - 1], next[index]] = [next[index], next[index - 1]];
-			saveRules(next);
+			saveRules(next, "Move rule");
 		});
 		setUnavailable(up, index === 0 ? "This rule is already first" : "");
 		const remove = ruleButton("×", `Delete rule: ${description}`, () => {
 			if (editingRuleId === rule.id) resetForm();
-			saveRules(activeRules().filter((candidate) => candidate.id !== rule.id));
+			saveRules(activeRules().filter((candidate) => candidate.id !== rule.id), "Delete rule");
 		});
 		row.append(swatch(rule), name, up, remove);
 		elements.conditionalRuleList.append(row);
@@ -479,6 +492,7 @@ export function registerConditionalFormatEvents() {
 		if (elements.conditionalFormatPanel.hidden) openConditionalFormatPanel();
 		else closeConditionalFormatPanel();
 	});
+	elements.conditionalFormatPanel.addEventListener?.("keydown", onUndoKeydown);
 	elements.closeConditionalFormat.addEventListener("click", closeConditionalFormatPanel);
 	elements.conditionalCondition.addEventListener("change", renderFormInputs);
 	elements.conditionalRuleForm.addEventListener("submit", (event) => {
@@ -488,11 +502,11 @@ export function registerConditionalFormatEvents() {
 	elements.cancelConditionalEdit.addEventListener("click", () => { resetForm(); renderRuleList(); });
 	elements.clearConditionalRules.addEventListener("click", () => {
 		const cleared = [...(state.conditionalFormats || [])];
-		if (!cleared.length || saveRules([]) === false) return;
+		const step = cleared.length ? saveRules([], "Clear rules") : false;
+		if (!step) return;
 		resetForm();
 		// Said aloud, with a way back, as a deleted rule's colours leave the grid at once.
-		const text = `${cleared.length === 1 ? "1 rule" : `${cleared.length} rules`} cleared`;
-		announce(text);
-		actions.showToast(text, { label: "Undo", run: () => { if (saveRules(cleared) !== false) announce(`${cleared.length === 1 ? "Rule" : "Rules"} restored`); } });
+		// The message is itself read out.
+		actions.showToast(`${cleared.length === 1 ? "1 rule" : `${cleared.length} rules`} cleared · Ctrl+Z puts ${cleared.length === 1 ? "it" : "them"} back`, { label: "Undo", run: () => { if (!undoAction(step)) actions.showToast("Something changed since: undo it with Ctrl+Z on that worksheet"); } });
 	});
 }

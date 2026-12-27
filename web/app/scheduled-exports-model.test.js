@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote, viewDifferences, suggestedScheduleName, savedText } from "./scheduled-exports-model.js";
+import { ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote, viewDifferences, suggestedScheduleName, savedText, fixedDatesNote } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -282,7 +282,7 @@ test("a new schedule is named for its sheet and how often it runs", () => {
 test("a saved schedule is named with when it next runs", () => {
 	const next = new Date(2026, 11, 27, 7, 0).toISOString();
 	const text = savedText({ name: "Worksheet 1 - Daily", next, emailTo: ["ana@example.com"], onlyWithRows: true }, "Scheduled exports", "en-US");
-	assert.match(text, /^Scheduled: Worksheet 1 - Daily, next run Sun, Dec 27, 7:00\sAM\. Files are written to the Scheduled exports folder while Gridline is running\. Each one is emailed to ana@example\.com, except when it has no rows\.$/);
+	assert.match(text, /^Scheduled: Worksheet 1 - Daily, next run Sun, Dec 27, 7:00\sAM\. Files are written to the Scheduled exports folder while Gridline is running\. Each one is emailed to ana@example\.com, except when it has no rows \(unless its dates have no data at all\)\.$/);
 	assert.equal(savedText({ name: "A" }, "X"), "Scheduled: A. Files are written to the X folder while Gridline is running.");
 });
 
@@ -302,4 +302,14 @@ test("editing a schedule sends its name and times, not what it exports or whom i
 	const form = { name: " Monday pack ", every: "week", weekday: "1", monthDay: "4", at: "06:30", emailTo: ["ana@example.com"], onlyWithRows: true, intro: "Hello" };
 	assert.deepEqual(timingBody(form), { name: "Monday pack", every: "week", weekday: 1, at: "06:30" });
 	assert.deepEqual(timingBody({ ...form, every: "month" }), { name: "Monday pack", every: "month", weekday: 0, monthDay: 4, at: "06:30" });
+});
+
+test("a schedule over fixed dates says every run covers the same ones", () => {
+	const columns = [{ key: "day", label: "Business date", type: "date" }, { key: "region", label: "Region", type: "text" }];
+	const note = fixedDatesNote([{ column: "day", operator: "between", value: "2026-09-01", valueTo: "2026-09-30" }, { column: "region", operator: "equals", value: "West" }], columns);
+	assert.match(note, /^Every run covers the same dates: Business date Between /);
+	assert.match(note, /Last N days, weeks or months/);
+	assert.ok(!note.includes("West"));
+	assert.equal(fixedDatesNote([{ column: "day", operator: "last_n_months", value: "2" }, { column: "region", operator: "equals", value: "West" }], columns), "");
+	assert.equal(fixedDatesNote([], columns), "");
 });

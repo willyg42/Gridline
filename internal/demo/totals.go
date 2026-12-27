@@ -17,6 +17,7 @@ var demoCycles = map[string]int64{"net_sales": demoPeriod, "transactions": 2_400
 
 type demoCycle struct {
 	sum, minimum, maximum float64
+	total                 float64   // the sum over every demo row
 	prefix                []float64 // prefix[i] is the sum of the cycle's first i values
 	// counted is each value with how many of all the demo rows hold it, lowest first.
 	counted []countedValue
@@ -57,6 +58,15 @@ func loadCycles() {
 			}
 		}
 		cycle.sum = cycle.prefix[length]
+		var total exactSum
+		for index := int64(0); index < length; index++ {
+			rows := RowCount / length
+			if index < RowCount%length {
+				rows++
+			}
+			total.add(demoNumber(Row(index)[column]), rows)
+		}
+		cycle.total = total.value()
 		counts := map[float64]int64{}
 		for index := int64(0); index < length; index++ {
 			rows := RowCount / length
@@ -137,8 +147,7 @@ func (Provider) totals(ctx context.Context, spec model.QuerySpec, request model.
 		}
 		totals := model.ColumnTotals{Count: RowCount}
 		if cycle, numeric := cycles[key]; numeric {
-			length := demoCycles[key]
-			sum := float64(RowCount/length)*cycle.sum + cycle.prefix[RowCount%length]
+			sum := cycle.total
 			minimum, maximum := cycle.minimum, cycle.maximum
 			totals.Numbers, totals.Sum, totals.Minimum, totals.Maximum = RowCount, &sum, &minimum, &maximum
 		}
@@ -318,6 +327,9 @@ func rangeTotals(keys []string, rows model.RowRange) (model.Totals, error) {
 			length := demoCycles[key]
 			upTo := func(n int64) float64 { return float64(n/length)*cycle.sum + cycle.prefix[n%length] }
 			sum := upTo(to) - upTo(rows.From-1)
+			if count == RowCount {
+				sum = cycle.total
+			}
 			minimum, maximum := cycle.minimum, cycle.maximum
 			if count < length {
 				minimum, maximum = math.Inf(1), math.Inf(-1)

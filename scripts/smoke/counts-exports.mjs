@@ -1,6 +1,6 @@
 // Smoke test: row counts, matching counts, exports and the freshness stamp.
 // Run on its own with: node scripts/smoke/counts-exports.mjs
-import { assert, fresh, helpers, runFeature, step } from "./harness.mjs";
+import { agreeToPivots, assert, fresh, helpers, runFeature, step } from "./harness.mjs";
 
 export const name = "counts-exports";
 
@@ -43,6 +43,14 @@ export async function run(page, baseUrl) {
 		try {
 			await page.until("!$('matchingMetric').hidden && $('matchingCount').textContent === '—'", "the matching tile, not yet counted");
 			assert(await page.eval("$('matchingCountButton').textContent") === "Count matches", "the tile should offer a count");
+			// Counting reads the whole table, so it asks once; Cancel counts nothing.
+			await page.eval("(async () => { const { state } = await import('/app/state.js'); state.scanApproved?.clear(); sessionStorage.removeItem('gridline:scan-approved'); $('matchingCountButton').click(); return true; })()");
+			await page.until("$('scanDialog').open", "the question before counting");
+			assert((await page.eval("$('scanDialogText').textContent")).startsWith("Counting the matching rows reads about 1.2 billion rows"), "the question names the count");
+			await page.eval("$('scanDialog').querySelector('button[value=cancel]').click(); true");
+			await page.until("!$('scanDialog').open", "the question closed");
+			assert(await page.eval("$('matchingCount').textContent") === "—", "Cancel counts nothing");
+			await agreeToPivots(page);
 			await page.eval("$('matchingCountButton').click(); true");
 			const text = await page.until("/^[\\d,]+$/.test($('matchingCount').textContent) && $('matchingCount').textContent", "the matching count", 45000);
 			const matching = Number(text.replace(/,/g, ""));

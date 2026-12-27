@@ -288,11 +288,15 @@ func (provider *Provider) compileFilterPredicate(filter model.Filter, calculatio
 		return "", nil, fmt.Errorf("unsupported text filter operator %q", filter.Operator)
 	case "date":
 		dateSQL := fmt.Sprintf("TO_DATE(%s)", identifier)
+		if bucket := model.CalendarFilterBucket(filter.Operator); bucket != "" {
+			number, _ := model.CalendarNumber(filter.Value, bucket)
+			return map[string]string{"weekday": "DAYOFWEEKISO", "monthofyear": "MONTH"}[bucket] + "(" + dateSQL + ") = ?", append(args, number), nil
+		}
 		switch filter.Operator {
 		case "today", "yesterday", "this_week", "last_week", "this_month", "last_month", "this_quarter", "last_quarter", "this_year", "last_year", "year_to_date":
 			return dateSQL + relativeDateSQL(filter.Operator), args, nil
-		case "last_n_days":
-			return dateSQL + " BETWEEN DATEADD('DAY', -TO_NUMBER(?), CURRENT_DATE()) AND CURRENT_DATE()", append(args, filter.Value), nil
+		case "last_n_days", "last_n_weeks", "last_n_months":
+			return dateSQL + rollingDateSQL(filter.Operator), append(args, filter.Value), nil
 		case "equals":
 			return dateSQL + " = TO_DATE(?)", append(args, filter.Value), nil
 		case "not_equals":
@@ -366,4 +370,20 @@ func relativeDateSQL(operator string) string {
 	}
 	// year_to_date
 	return fmt.Sprintf(" BETWEEN DATE_TRUNC('YEAR', %s) AND %s", today, today)
+}
+
+// rollingDateSQL is the condition, after a date expression, for the last N
+// days, weeks or months: the same spans as model.RollingDateSpan, with the
+// count as its one bound argument.
+func rollingDateSQL(operator string) string {
+	const today = "CURRENT_DATE()"
+	if operator == "last_n_days" {
+		return fmt.Sprintf(" BETWEEN DATEADD('DAY', 1 - TO_NUMBER(?), %s) AND %s", today, today)
+	}
+	unit := "WEEK"
+	if operator == "last_n_months" {
+		unit = "MONTH"
+	}
+	start := fmt.Sprintf("DATE_TRUNC('%s', %s)", unit, today)
+	return fmt.Sprintf(" BETWEEN DATEADD('%s', -TO_NUMBER(?), %s) AND DATEADD('DAY', -1, %s)", unit, start, start)
 }

@@ -1373,7 +1373,7 @@ the owner and should be run on every release.
 
 ## Filter values without repeated queries
 
-1. On a table, open **Filter** on Region and wait for its values; Query history shows one *List of values*.
+1. On a table, open **Filter** on Region (on the billion-row demo it asks **Read the whole table?** once for the tab; Cancel says the values are not listed, and a click in the box asks again) and wait for its values; Query history shows one *List of values*.
 2. Close and open it again, or sort the grid and open it: no new *List of values* runs.
 3. Type part of a value: the list narrows with no new query while the first list was complete (it does not say *most common values*).
 4. Choose **Refresh**, then open the filter: the values are read again, once.
@@ -1449,7 +1449,7 @@ the owner and should be run on every release.
 ## No value list for a comparison
 
 1. Open Query history, then open a number column's filter (its operator starts at Greater than) and type a number: no "List of values" run is added.
-2. Change the condition to Equals: one "List of values" run is added and suggestions appear.
+2. Change the condition to Equals and click in the value box: one "List of values" run is added and suggestions appear. On the billion-row demo, before lists of values are agreed to, the panel says to press ↓ instead, and ↓ asks.
 3. A date column with Before or Between adds none either.
 
 ## A sorted file without subtotals keeps the groups' order

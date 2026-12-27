@@ -22,8 +22,20 @@ export const numericColumns = (columns, warehouseFormulas = false) => columns.fi
 // Date columns can be grouped by day, week, month, quarter or year. A bucketed
 // field is the column key plus "@" and the bucket, for example
 // "business_date@month"; the server turns it into DATE_TRUNC in Snowflake.
-export const dateBuckets = [["day", "Day"], ["week", "Week"], ["month", "Month"], ["quarter", "Quarter"], ["year", "Year"]];
+// Day of week and month of year group dates across the years, in calendar order
+// (every Monday together): they are not periods, so none is partial and time
+// comparisons do not run along them.
+export const dateBuckets = [["day", "Day"], ["week", "Week"], ["month", "Month"], ["quarter", "Quarter"], ["year", "Year"], ["weekday", "Day of week"], ["monthofyear", "Month of year"]];
 const bucketNames = dateBuckets.map(([name]) => name);
+const calendarBuckets = { weekday: "day of week", monthofyear: "month of year" };
+export const isCalendarBucket = (bucket) => Object.hasOwn(calendarBuckets, bucket || "");
+
+// isPeriodField says whether a field is a date grouped into periods that
+// follow one another (weeks, months, fiscal quarters).
+export function isPeriodField(key) {
+	const { bucket } = splitDimension(key || "");
+	return Boolean(bucket) && !isCalendarBucket(bucket);
+}
 
 // Fiscal buckets group a date by the fiscal year, quarter or period it is in, for a
 // fiscal year that starts in a given month: "fy4", "fq4" and "fp4" are the year,
@@ -71,5 +83,5 @@ export function dimensionLabel(columns, key) {
 	const base = columns.find((item) => item.key === column);
 	if (!base) return key;
 	const fiscal = fiscalPattern.exec(bucket);
-	return bucket ? `${base.label} (${fiscal ? fiscalNames[fiscal[1]] : bucket})` : base.label;
+	return bucket ? `${base.label} (${fiscal ? fiscalNames[fiscal[1]] : calendarBuckets[bucket] || bucket})` : base.label;
 }

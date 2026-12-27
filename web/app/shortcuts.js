@@ -221,6 +221,7 @@ export function registerShortcutSheet() {
 	if (!elements.shortcutDialog) return;
 	elements.helpButton?.addEventListener("click", () => showHelp("start"));
 	document.getElementById("welcomeHelp")?.addEventListener("click", () => showHelp("start"));
+	document.getElementById("conn_help")?.addEventListener("click", () => showHelp("words"));
 	const tabs = elements.helpTabs || [];
 	tabs.forEach((tab, index) => {
 		tab.addEventListener("click", () => showHelpTab(tab.dataset.helpTab, true));

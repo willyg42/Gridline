@@ -158,3 +158,11 @@ test("a drilled sheet keeps one of each repeated filter", () => {
 	assert.equal(withoutRepeats([west, { ...west, value: "East" }]).length, 2);
 	assert.equal(withoutRepeats([west, { ...west, group: 2 }]).length, 2, "in another group it is another condition");
 });
+
+test("the rows behind a day of the week or month of the year are found by name", () => {
+	assert.deepEqual(drillDetailFilters([{ dimension: "d@weekday", value: "7" }, { dimension: "d@monthofyear", value: "01" }]), [
+		{ column: "d", operator: "on_weekday", value: "Sunday" },
+		{ column: "d", operator: "in_month", value: "January" },
+	]);
+	assert.deepEqual(drillDetailFilters([{ dimension: "d@weekday", value: null }]), [{ column: "d", operator: "is_blank", value: "" }]);
+});

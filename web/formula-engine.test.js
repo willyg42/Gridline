@@ -143,6 +143,13 @@ test("FIND, TEXT and row-wise MIN and MAX", () => {
 	assert.equal(run('=TEXT("2026-12-20", "mmm yyyy")'), "Dec 2026");
 	assert.equal(run('=TEXT("2026-03-05", "dd/mm/yyyy")'), "05/03/2026");
 	assert.equal(run('=TEXT("2026-03-05", "mmmm")'), "March");
+	// marketing (round 27): everyday chart labels and headlines were refused.
+	assert.equal(run('=TEXT("2026-10-05", "mmm d")'), "Oct 5");
+	assert.equal(run('=TEXT("2026-10-05", "MMM D, YYYY")'), "Oct 5, 2026");
+	assert.equal(run('=TEXT("2026-10-05", "dddd, m/d/yy")'), "Monday, 10/5/26");
+	assert.equal(run('=TEXT(18500, "$#,##0")'), "$18,500");
+	assert.equal(run('=TEXT(-1234.5, "$#,##0.00")'), "-$1,234.50");
+	for (const bad of ["$0%", "mmmmm d", "mmm d q", ", ", "yyy"]) assert.equal(run(`=TEXT(5, "${bad}")`), "#VALUE!", bad);
 	assert.equal(run('=TEXT(5, "0.000000000")'), "#VALUE!", "an unsupported format is refused");
 	assert.equal(run("=MIN(3, 1, 2)"), 1);
 	assert.equal(run("=MAX(3, 1, 2)"), 3);

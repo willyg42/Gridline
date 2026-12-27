@@ -5,7 +5,7 @@
 import { announce } from "./announce.js";
 import { actions } from "./actions.js";
 import { elements } from "./elements.js";
-import { moveToRegion } from "./regions.js";
+import { focusPanelOf, moveToRegion } from "./regions.js";
 import { onClosed } from "./dialog-close.js";
 import { showToast } from "./toast.js";
 import { isUnavailable, unavailableReason } from "./availability.js";
@@ -52,6 +52,7 @@ const runners = {
 		const button = document.querySelector(".calculated-add-header button");
 		if (!button || !state.page || state.pivotResult || getComputedStyle(button).display === "none") showToast("Calculated columns go on the rows of a connected table");
 		else if (!elements.calculatedColumnDialog.open) openCalculatedColumnDialog();
+		else elements.calculatedColumnName.focus();
 	},
 	noteList: () => openNoteList(),
 	pasteSpecial: () => openPasteSpecial(),
@@ -249,7 +250,11 @@ function run(index = active) {
 	}
 	rememberRecent(command.id);
 	if (command.runner) runners[command.runner]();
-	else targetOf(command)?.click();
+	else {
+		// "Insert chart" while another chart is being edited still starts a new one.
+		const control = targetOf(command);
+		if ((control === elements.chartButton && state.editingChartId) || !focusPanelOf(control)) control?.click();
+	}
 }
 
 function onSearchKeydown(event) {

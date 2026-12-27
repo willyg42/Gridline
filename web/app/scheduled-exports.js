@@ -16,7 +16,7 @@ import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { cadenceText, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences } from "./scheduled-exports-model.js";
+import { cadenceText, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote } from "./scheduled-exports-model.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
 import { exportRows } from "./large-export-client.js";
@@ -406,7 +406,7 @@ function editEmail(schedule, item, line, actions) {
 		// Saved: the row is drawn afresh with its new addresses.
 		delete item.dataset.asking;
 		await refresh();
-		setStatus(to.length ? `${saved.name} emails each file to ${to.join(", ")}${saved.onlyWithRows ? ", except when it has no rows" : ""}.` : `${saved.name} no longer emails its file.`);
+		setStatus(to.length ? `${saved.name} emails each file to ${to.join(", ")}${saved.onlyWithRows ? ", except when it has no rows (unless its dates have no data at all)" : ""}.` : `${saved.name} no longer emails its file.`);
 	}, schedule.name);
 	save.classList.add("primary-action");
 	const cancel = document.createElement("button");
@@ -624,6 +624,12 @@ function syncForm() {
 	if (!blank) elements.scheduleWhat.textContent += notesNote(sheetNoteCount());
 	// A pack is several views in one Excel file, added one by one.
 	if (!blank) elements.scheduleWhat.textContent += " For several sheets in one file, schedule it as Excel, then show each other view or pivot and choose Add this view on the schedule.";
+	const pivotDates = pivotShowing ? [...(state.pivot?.filters || []), ...(state.pivot?.measures || []).map((measure) => measure.when).filter(Boolean)] : [];
+	const fixed = blank ? "" : fixedDatesNote([...(state.filters || []), ...pivotDates], state.availableColumns);
+	if (elements.scheduleFixedDates) {
+		elements.scheduleFixedDates.textContent = fixed;
+		elements.scheduleFixedDates.hidden = !fixed;
+	}
 	elements.scheduleAdd.disabled = blank;
 }
 

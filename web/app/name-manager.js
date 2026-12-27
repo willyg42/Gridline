@@ -11,6 +11,7 @@ import { absoluteReference, defineName, findName, parseNamedReference, removeNam
 import { currentSelectionReference, renderSelection, selectColumn } from "./grid-selection.js";
 import { spanSelection } from "./selection.js";
 import { goToReference } from "./navigation.js";
+import { goToPivotReference, pivotShown } from "./pivot-selection.js";
 
 // The column keys on screen, in order, which a name's letters stand for.
 function screenKeys() {
@@ -82,6 +83,8 @@ export async function goToName(entry) {
 // a reference goes there, and any other word becomes a name for the selection.
 export async function nameBoxEntry(text) {
 	const value = String(text || "").trim();
+	// On a pivot the name box counts the pivot's own cells.
+	if (pivotShown()) return goToPivotReference(value);
 	const known = findName(state.names, value);
 	if (known) return goToName(known);
 	if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(value) && !/^[A-Za-z]+\d+$/.test(value)) {

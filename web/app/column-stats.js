@@ -274,8 +274,11 @@ export function registerColumnStatsEvents() {
 		renderColumnStatsPanel();
 	});
 	elements.controlTableButton?.addEventListener("click", loadTableTotal);
-	elements.refreshColumnStats.addEventListener("click", () => {
+	// Compute, once the search was cleared, reads more than was agreed to.
+	elements.refreshColumnStats.addEventListener("click", async () => {
 		const column = selectedColumn() || shown?.column;
-		if (column) loadColumnStats(column);
+		const question = column ? largeScanQuestion("Column statistics") : null;
+		if (question && !(await askLargeScan(question))) return;
+		if (column && shown) loadColumnStats(column);
 	});
 }

@@ -14,8 +14,9 @@ import {
 } from "./grid-selection.js";
 import { spanSelection } from "./selection.js";
 import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste, selectionClipboardPayload, selectionTSV, selectionTSVWithHeaders } from "./clipboard-actions.js";
+import { blockHtml } from "./clipboard-html.js";
 import { countTableRows, fillViewport, findDataEdge, globalRowNumber, loadRollingPage, setLoading, updateVisiblePageFromViewport } from "./page-loading.js";
-import { currentResultSize, loadMatchingCount, matchingFiltered } from "./row-count.js";
+import { currentResultSize, loadMatchingCount, matchingFiltered, whenAgreedToCount } from "./row-count.js";
 import { renderVirtualRows } from "./grid-render.js";
 import { applyFillPlan, fillSelection, renderFillPreview } from "./fill.js";
 import { openFillByExample } from "./fill-by-example.js";
@@ -311,21 +312,23 @@ function jumpSelection(event, modifier) {
 		if (filtered && !event.shiftKey) {
 			const from = elements.cellReference?.value;
 			const counting = "Counting the matching rows to reach the last one…";
-			showToast(counting);
-			loadMatchingCount()
-				.then(() => {
-					dismissToast(counting);
-					const counted = currentResultSize();
-					if (!counted?.exact || elements.cellReference?.value !== from) return;
-					return goToReference(`${columnIndexToLetters(target.column)}${counted.rows}`).then((arrived) => { if (arrived) fillViewport(); });
-				})
-				.catch((error) => showToast(error.message));
+			whenAgreedToCount(() => {
+				showToast(counting);
+				loadMatchingCount()
+					.then(() => {
+						dismissToast(counting);
+						const counted = currentResultSize();
+						if (!counted?.exact || elements.cellReference?.value !== from) return;
+						return goToReference(`${columnIndexToLetters(target.column)}${counted.rows}`).then((arrived) => { if (arrived) fillViewport(); });
+					})
+					.catch((error) => showToast(error.message));
+			});
 			return true;
 		}
 		// The table's count is offered, as the tile offers it.
 		showToast("This is the last loaded row. Ctrl+End reaches the last row of all once the rows are counted.", {
 			label: filtered ? "Count matching rows" : "Count rows",
-			run: () => (filtered ? loadMatchingCount() : countTableRows()),
+			run: () => (filtered ? whenAgreedToCount(() => loadMatchingCount()) : countTableRows()),
 		});
 	}
 	// Page Down on the last loaded row asks for the next page, as the arrow does.
@@ -488,11 +491,20 @@ function moveSelectionBy(movement, extend, here) {
 	}
 }
 
+// writeRange adds the copied cells beside the plain text: as a table whose
+// numbers carry the formats they are shown in, for other programs, and as
+// Gridline's own range, for a paste here. It returns the latter's text.
+function writeRange(event, range) {
+	event.clipboardData.setData("text/html", blockHtml(range.matrix));
+	const payload = JSON.stringify(range);
+	event.clipboardData.setData(gridRangeClipboardType, payload);
+	return payload;
+}
+
 function writeSelectionToClipboard(event) {
 	const { text, cells } = selectionTSV();
 	event.clipboardData.setData("text/plain", text);
-	const payload = JSON.stringify(selectionClipboardPayload());
-	event.clipboardData.setData(gridRangeClipboardType, payload);
+	const payload = writeRange(event, selectionClipboardPayload());
 	rememberCopy(text, payload);
 	return cells;
 }
@@ -513,8 +525,7 @@ export function onGridCopyWithHeaders(event) {
 	if (refuseSeparateCells("Copy")) return;
 	const { text, cells } = selectionTSVWithHeaders();
 	event.clipboardData.setData("text/plain", text);
-	const payload = JSON.stringify(selectionClipboardPayload({ withHeaders: true }));
-	event.clipboardData.setData(gridRangeClipboardType, payload);
+	const payload = writeRange(event, selectionClipboardPayload({ withHeaders: true }));
 	rememberCopy(text, payload);
 	showToast(`${cellsText(cells)} copied with headers`);
 }

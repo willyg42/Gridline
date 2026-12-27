@@ -92,7 +92,7 @@ export function textFormatProblem(expression, supported) {
 		}
 		const literal = /^\s*"((?:[^"]|"")*)"\s*$/.exec(second);
 		if (literal && !supported(literal[1].replace(/""/g, '"'))) {
-			return `TEXT does not support the format "${literal[1]}"; use 0, 00, 0.00, #,##0, #,##0.00 (any of them with % at the end) or one of the dates yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy, dd-mmm-yyyy, mmm yyyy, mmmm yyyy, yyyy-mm, yyyy, yy, mmm, mmmm, dd, ddd, dddd`;
+			return `TEXT does not support the format "${literal[1]}"; use a number format such as 0, 00, 0.00, #,##0, #,##0.00 or 0.0%, with $ in front for dollars ($#,##0), or a date made of d, dd, ddd, dddd, m, mm, mmm, mmmm, yy and yyyy with spaces, commas, dots, - or / between, such as mmm d, yyyy`;
 		}
 	}
 	return "";

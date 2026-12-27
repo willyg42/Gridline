@@ -35,14 +35,23 @@
 		return fields.map((field) => ({ dimension: field, value: row[field] ?? null }));
 	}
 
+	// calendarNames name the days of the week, from Monday as weeks start, and
+	// the months of the year: the server sends their places ("1", "01").
+	const calendarNames = {
+		weekday: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+		monthofyear: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+	};
+
 	const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 	// periodText is how a date grouped by month, quarter, year or week reads:
 	// Oct 2025, Q4 2025, 2025, Week of Oct 27, 2025. The warehouse sends the
-	// period's first day; other values, and fiscal periods (already named), are
+	// period's first day; a day of the week or month of the year is named
+	// (Monday, January); other values, and fiscal periods (already named), are
 	// left as they are (null).
 	function periodText(value, dimension) {
 		const bucket = String(dimension || "").split("@")[1];
+		if (Object.hasOwn(calendarNames, bucket || "")) return calendarNames[bucket][Number(value) - 1] ?? null;
 		const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ""));
 		if (!bucket || !match) return null;
 		const [, year, month, day] = match;
@@ -249,6 +258,7 @@
 	// reach back to the start of that span, since it would then add up the wrong figure. Only
 	// sums and counts add up across periods. The result is { axis, problem, compute }.
 	function buildTimeSeries(matrix, fiscalStart) {
+		const own = matrix;
 		const rowField = matrix.rowFields.at(-1);
 		const columnField = matrix.columnFields.at(-1);
 		const isTime = (field) => /@(day|week|month|quarter|year|f[yqp](1[0-2]|[1-9]))$/.test(String(field || ""));
@@ -269,7 +279,7 @@
 		const grandRow = "\u001egrand";
 		// With the periods down the rows, the row-total column reads each row's total.
 		const rowTotalColumn = { key: "\u001erowtotal", path: [] };
-		const valueAt = (line, other, aggKey) => {
+		const valueAt = (line, other, aggKey, matrix = own) => {
 			let source;
 			if (axis === "rows" && other === rowTotalColumn.key) source = matrix.rowTotals.get(line.key);
 			else if (axis === "rows") source = matrix.cells.get(`${line.key}\u001f${other}`);
@@ -283,7 +293,7 @@
 			if (!groups.has(id)) groups.set(id, known.filter(([candidate]) => groupKey(candidate, other) === id).map(([candidate, item]) => ({ line: candidate, item })));
 			return groups.get(id);
 		};
-		const compute = (kind, rowNode, column, aggKey) => {
+		const compute = (kind, rowNode, column, aggKey, sameDays = false) => {
 			const line = axis === "rows" ? rowNode : column;
 			if (!line) return { reason: "Not a period" };
 			const other = axis === "rows" ? column.key : rowNode ? rowNode.key : grandRow;
@@ -306,6 +316,14 @@
 				// are not every day (the first of each month), the same date.
 				const before = series.find((entry) => entry.item.start === item.start - item.lastYear && entry.item.span === item.span)
 					|| (item.sameDateLastYear !== undefined ? series.find((entry) => entry.item.start === item.sameDateLastYear && entry.item.span === item.span) : undefined);
+				// The latest period, partial, against the same days of it last year.
+				const days = sameDays ? matrix.sameDays : null;
+				if (days && before && days.field === field && days.period === String(line.path.at(-1)?.value).slice(0, 10)) {
+					const value = valueAt(before.line, other, aggKey, days.matrix);
+					if (value === null && days.matrix.cutShort) return { reason: cutReason };
+					if (value === null && !additive(aggKey)) return { reason: "No values on the same days last year" };
+					return { ...(kind === "priorYear" ? { value: value ?? 0 } : { value: valueAt(line, other, aggKey), base: value ?? 0 }), drew: [], sameDays: days.text };
+				}
 				const prior = before ? valueAt(before.line, other, aggKey) : covered ? 0 : null;
 				if (prior === null) return { reason: "The pivot does not go back a year" };
 				const drew = before ? [before.line] : [];
@@ -474,6 +492,12 @@
 				cells: new Map((level.cells?.rows || []).map((row) => [`${keyOf(row)}\u001f${tupleKey(columnFields.map((field) => row[field] ?? null))}`, row])),
 			});
 		}
+		// Outer groups the subtotals name but no row came back for: the pivot
+		// stopped before them, unless a Top N or value rule left them out.
+		const rule = config?.rowRule;
+		const outer = result?.leaf?.truncated && rowFields.length > 1 && !(rule?.limit > 0 || rule?.operator) ? levels.get(1) : null;
+		const listed = new Set(rows.map((node) => node.key));
+		const missingGroups = outer ? buildRowTree([...outer.rows.values()].map((row) => [row[rowFields[0]] ?? null]), rowFields.slice(0, 1)).filter((node) => !listed.has(node.key)).map((node) => node.label) : [];
 		const parentTotals = new Map();
 		const parentCells = new Map();
 		const summarize = (nodes) => {
@@ -516,7 +540,7 @@
 			const column = columnKey === series.rowTotalColumn?.key ? series.rowTotalColumn : columns.find((candidate) => candidate.key === columnKey);
 			const node = nodeByKey.get(rowKey);
 			if (!column || !node) return null;
-			const shown = series.compute(measure.showAs, node, column, aggregateKey(measure));
+			const shown = series.compute(measure.showAs, node, column, aggregateKey(measure), measure.sameDays);
 			if (!shown || shown.reason || shown.value === undefined || shown.value === null) return null;
 			if (!measure.showAs.includes("iffFrom")) return shown.value;
 			return varianceOf(measure.showAs, shown.value, shown.base)?.amount ?? null;
@@ -592,6 +616,9 @@
 			rowFields,
 			columnFields,
 			measures,
+			// sameDays is the pivot again over last year's same days as the
+			// latest, partial period, when a value asks for them.
+			sameDays: result?.sameDays?.result ? { ...result.sameDays, matrix: buildPivotMatrix(result.sameDays.result, config) } : null,
 			rows,
 			parentTotals,
 			parentCells,
@@ -603,6 +630,8 @@
 			// cutShort says the cells stopped at the cell limit: a cell that is not
 			// there may not have been read, rather than had no rows.
 			cutShort: Boolean(result?.leaf?.truncated),
+			// missingGroups are the outer groups it stopped before, by name.
+			missingGroups,
 			// unread says a leaf cell has no value because the pivot stopped at its
 			// cell limit before it, not because no rows have it.
 			unread: (rowKey, columnKey) => {

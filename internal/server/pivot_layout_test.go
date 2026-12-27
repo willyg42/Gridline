@@ -2,6 +2,7 @@ package server
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"math"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/willyg42/gridline/internal/demo"
 	"github.com/willyg42/gridline/internal/model"
 )
 
@@ -1287,5 +1289,45 @@ func TestAFileLabelsWeeksAndOtherAsThePivotDoes(t *testing.T) {
 		if got := otherName(items); got != want {
 			t.Errorf("otherName(%d) = %q, want %q", items, got, want)
 		}
+	}
+}
+
+// marketing (round 27): weekdays sorted Friday, Monday, Saturday.
+func TestAPivotFileNamesDaysOfTheWeekInOrder(t *testing.T) {
+	app := identityApp()
+	pivot := model.PivotSpec{Source: demoSource, Rows: []string{"business_date@weekday"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "net_sales"}}, Limit: 500}
+	if err := model.ValidatePivotSpec(&pivot); err != nil {
+		t.Fatal(err)
+	}
+	for _, format := range []string{"xlsx", "csv"} {
+		stream, _, err := app.openExportStream(context.Background(), demo.Provider{}, model.ExportTicket{Pivot: &pivot, RowLimit: 1000}, format)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if columns := stream.Columns(); columns[0].Type != "text" {
+			t.Errorf("%s: a day is text: %+v", format, columns[0])
+		}
+		var days []string
+		for {
+			row, ok, err := stream.Next()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !ok {
+				break
+			}
+			if day, isText := row[0].(string); isText {
+				days = append(days, day)
+			}
+		}
+		if got := strings.Join(days, " "); got != "Monday Tuesday Wednesday Thursday Friday Saturday Sunday" {
+			t.Errorf("%s: %s", format, got)
+		}
+		if laid, ok := stream.(*model.SliceExportStream); ok && (laid.Period != "" || len(laid.Partial) > 0 || laid.Periods != "") {
+			t.Errorf("a day of the week is no latest period: %q %q %v", laid.Period, laid.Periods, laid.Partial)
+		}
+	}
+	if compareAxisLabels("Tuesday", "Monday") <= 0 || compareAxisLabels("April", "March") <= 0 || compareAxisLabels("Texas", "Maine") <= 0 {
+		t.Error("a chart's days and months run in calendar order, other labels by name")
 	}
 }
