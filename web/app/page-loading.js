@@ -25,7 +25,7 @@ import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { loadSourceInfo, recordSpend } from "./freshness.js";
 import { recordQueryChange, rememberLoadedQuery } from "./query-history.js";
 import { hideLoadFailure, showLoadFailure } from "./load-error.js";
-import { loadingView } from "./loading-model.js";
+import { doneText, loadingView } from "./loading-model.js";
 import { announce } from "./announce.js";
 import { recordFailure, recordRun } from "./run-history.js";
 import { blankSheetPage, isBlankSheetSource } from "./blank-sheet-model.js";
@@ -142,9 +142,9 @@ export async function loadPage(cursor = "", options = {}) {
 	if (!cursor && targetPage === 1 && !pivotActive()) recordRun("rows", page, { cached: Boolean(cachedPage), rows: currentResultSize()?.exact ? currentResultSize().rows : undefined });
 	countTableRows();
 	// Say what finished: the sort or filter that was asked for, and the rows now shown.
-	const asked = String(options.message || "").replace(/…$/, "");
+	const asked = doneText(options.message);
 	// A pivot sheet says its pivot when it is built, not the rows under it first.
-	if (state.page.rows.length && !pivotActive()) announce(asked && !asked.startsWith("Loading page") ? `${asked}: ${elements.visibleRows.textContent}` : elements.visibleRows.textContent);
+	if (state.page.rows.length && !pivotActive()) announce(asked && !asked.startsWith("Loaded page") ? `${asked}: ${elements.visibleRows.textContent}` : elements.visibleRows.textContent);
 	schedulePagePrefetch(state.page.nextCursor, state.prefetchGeneration, requestContext);
 	if (pivotActive()) await loadPivot({ automatic: true });
   } catch (error) {

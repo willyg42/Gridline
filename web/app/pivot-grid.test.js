@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { markerLegend, cutShortSortNote, flatRowOrder, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { markerLegend, cutShortSortNote, flatRowOrder, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -201,4 +201,13 @@ test("a pivot kept after its rows changed says whether it is updating or waits f
 test("the banner explains F and U once they are shown", () => {
 	assert.equal(markerLegend(3), " · F favourable · U unfavourable");
 	assert.equal(markerLegend(0), "");
+});
+
+// a11y (round 27): sorting a pivot from its cell menu was silent.
+test("a sorted pivot says its order in words", () => {
+	const columns = [{ key: "region", label: "Region", type: "text" }, { key: "net", label: "Net sales", type: "currency" }];
+	const pivot = { rows: ["region"], columns: [], measures: [{ function: "sum", column: "net" }], rowRule: { measureIndex: 0, direction: "desc", limit: 0, operator: "", value: 0 } };
+	assert.equal(sortedText(pivot, columns), "Rows sorted by Sum of Net sales, largest to smallest");
+	assert.equal(sortedText({ ...pivot, rowRule: null, labelSort: "asc" }, columns), "Rows sorted by Region, A to Z");
+	assert.equal(sortedText({ ...pivot, rowRule: null }, columns), "Rows back in their own order");
 });

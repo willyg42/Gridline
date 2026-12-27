@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { elapsedText, loadingView, showsNullMarker } from "./loading-model.js";
+import { elapsedText, loadingView, showsNullMarker, doneText } from "./loading-model.js";
 
 test("a quick read over a loaded page shows nothing, then counts up and says it is still running", () => {
 	assert.deepEqual(loadingView(400, true), { visible: false, covering: false, elapsed: "", long: false });
@@ -27,4 +27,14 @@ test("only a source NULL gets the null marker", () => {
 	assert.equal(showsNullMarker(null, { formula: true }), false);
 	assert.equal(showsNullMarker(null, { calculated: true }), false);
 	assert.equal(showsNullMarker(null, { showingFormula: true }), false);
+});
+
+// a11y (rounds 25 and 27): "Sorting by Net sales: Rows 1-21" was said when done.
+test("what was asked for is said as done once it is", () => {
+	assert.equal(doneText("Sorting by Net sales (smallest to largest)…"), "Sorted by Net sales (smallest to largest)");
+	assert.equal(doneText("Applying filter in Snowflake…"), "Applied filter");
+	assert.equal(doneText("Adding Avg ticket…"), "Added Avg ticket");
+	assert.equal(doneText("Updating Snowflake projection…"), "Columns updated");
+	assert.equal(doneText("Showing unique rows"), "Showing unique rows", "a state is said as it is");
+	assert.equal(doneText(undefined), "");
 });

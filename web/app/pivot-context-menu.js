@@ -49,6 +49,16 @@ function describe(cell) {
 	return { kind: "other" };
 }
 
+// sorts runs a menu's sort, if that is what was chosen. The menu had the
+// keyboard: it goes back to the grid first, not to the page.
+function sorts(id, measure, column = null) {
+	if (!["sort-desc", "sort-asc", "label-asc", "label-desc"].includes(id)) return false;
+	elements.grid.focus({ preventScroll: true });
+	if (id.startsWith("label-")) sortPivotLabelsTo(id === "label-asc" ? "asc" : "desc");
+	else sortPivotRowsBy(measure, id === "sort-desc" ? "desc" : "asc", column);
+	return true;
+}
+
 function run(id, cell, measure) {
 	if (id === "copy" || id === "copy-headers") {
 		elements.grid.focus({ preventScroll: true });
@@ -63,8 +73,7 @@ function run(id, cell, measure) {
 		const copied = document.execCommand?.("copy");
 		document.removeEventListener("copy", write, { capture: true });
 		if (!copied) showToast("Press Ctrl+C to copy the selected cells");
-	} else if (id === "sort-desc" || id === "sort-asc") sortPivotRowsBy(measure, id === "sort-desc" ? "desc" : "asc", cell.pivotColumn || null);
-	else if (id === "label-asc" || id === "label-desc") sortPivotLabelsTo(id === "label-asc" ? "asc" : "desc");
+	} else if (sorts(id, measure, cell.pivotColumn || null)) return;
 	else if (id === "drill") {
 		const button = cell.querySelector(".pivot-drill, button[aria-label^='Show underlying rows']");
 		if (button) button.click();
@@ -103,9 +112,7 @@ function headingMenu(heading, event) {
 	const y = event.clientY || rect.bottom;
 	const anchor = { getBoundingClientRect: () => ({ left: x, bottom: y - 2 }), focus: () => elements.grid.focus({ preventScroll: true }) };
 	openPivotFieldMenu(anchor, "", entries, (id) => {
-		if (id === "label-asc" || id === "label-desc") sortPivotLabelsTo(id === "label-asc" ? "asc" : "desc");
-		else if (id === "sort-desc" || id === "sort-asc") sortPivotRowsBy(measure, id === "sort-desc" ? "desc" : "asc");
-		else if (id === "settings") openPivotSettings();
+		if (!sorts(id, measure) && id === "settings") openPivotSettings();
 	}, "Pivot heading actions");
 	return true;
 }

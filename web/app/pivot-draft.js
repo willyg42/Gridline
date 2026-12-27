@@ -98,6 +98,20 @@ function sameNamedBefore(measure, measures, columns, label = unnumberedLabel(mea
 	return list.slice(0, position).filter((other) => !measureName(other.name) && unnumberedLabel(other, list, columns) === label).length;
 }
 
+// numberedNames numbers the values without a name of their own that
+// `nameOf` names alike, the second "Sum of Net sales (2)", as
+// shownMeasureLabel does: a Map from each value to its name.
+export function numberedNames(measures, nameOf) {
+	const seen = new Map();
+	return new Map((measures || []).map((measure) => {
+		const name = nameOf(measure);
+		if (measureName(measure.name)) return [measure, name];
+		const count = (seen.get(name) || 0) + 1;
+		seen.set(name, count);
+		return [measure, count > 1 ? `${name} (${count})` : name];
+	}));
+}
+
 // numberedMeasureName is the name a value takes in a file's header: its
 // custom name, or its numbered default name when an earlier value has the
 // same one, and "" when the file's own header will do.
@@ -178,7 +192,7 @@ export function exportValueColumns(measures, requested, columns, compared = [], 
 			values.push({ ...value, flag: exportFlag(measure, kind) });
 			continue;
 		}
-		const name = kind ? `${measureLabel(measure, columns)} (values, not ${showAsLabel(measure).toLowerCase()})` : measureLabel(measure, columns);
+		const name = kind ? `${measureLabel(measure, columns)} (values, not ${showAsLabel(measure).toLowerCase()})` : shownMeasureLabel(measure, measures, columns);
 		if (kind) plain.push(showAsLabel(measure));
 		values.push(withCode({ measure: index, name: name.slice(0, maximumMeasureNameLength) }, valueFileCode(measure, "", typeOf(measure))));
 	}

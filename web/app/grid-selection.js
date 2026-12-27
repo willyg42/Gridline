@@ -303,7 +303,10 @@ export function renderSelection(scroll = false, options = {}) {
 
 const initialSummary = "Select cells to summarize";
 let quietSummary = false;
-const writeSummary = (text) => setLiveText(elements.selectionSummary, text, { quiet: quietSummary });
+// One cell's figures only repeat its value, which the screen reader has just
+// read, so they are shown but not said; a range's are said.
+const oneCell = () => state.selection.mode === "cells" && !state.selection.span && selectedCellCount() === 1;
+const writeSummary = (text) => setLiveText(elements.selectionSummary, text, { quiet: quietSummary || oneCell() });
 
 // renderPickedCells outlines each of the separate cells that are drawn, and
 // marks their row and column headings.

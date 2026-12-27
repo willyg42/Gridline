@@ -279,6 +279,36 @@ test("Escape closes whichever side panels are open", () => {
 	assert.equal(elements.columnsPanel.hidden, false);
 });
 
+// a11y (round 27): Escape on a closed dropdown left the panel open.
+test("Escape on a dropdown closes its open list first, then the panel", () => {
+	setUp();
+	const select = { tagName: "SELECT", open: true, matches(selector) { return selector === ":open" && this.open; }, closest: () => null };
+	elements.filterPanel.hidden = false;
+	events.onDocumentKeydown(key("Escape", { target: select }));
+	assert.equal(elements.filterPanel.hidden, false, "the list had it");
+	select.open = false;
+	events.onDocumentKeydown(key("Escape", { target: select }));
+	assert.equal(elements.filterPanel.hidden, true);
+	select.matches = () => { throw new Error("unknown pseudo-class"); };
+	elements.filterPanel.hidden = false;
+	events.onDocumentKeydown(key("Escape", { target: select }));
+	assert.equal(elements.filterPanel.hidden, false, "a browser that cannot say keeps the panel");
+	elements.filterPanel.hidden = true;
+});
+
+test("renaming the connected table is one undo step", () => {
+	setUp();
+	state.editUndo = [];
+	elements.connectedTableName.value = "Sales";
+	events.onConnectedTableRename();
+	assert.deepEqual(state.editUndo, [{ label: "Rename table", domain: "tableName", previous: "Orders", next: "Sales" }]);
+	events.restoreTableName("Orders");
+	assert.equal(elements.connectedTableName.value, "Orders");
+	events.onConnectedTableRename();
+	assert.equal(state.editUndo.length, 1, "the same name is no change");
+	state.editUndo = [];
+});
+
 // a11y (round 25): Escape in the pivot panel sent the keyboard to the grid.
 test("Escape inside the pivot panel goes back to the Pivot button", (t) => {
 	setUp();

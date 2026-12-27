@@ -37,10 +37,10 @@ import { closeColumnsPanel, registerColumnsPanelEvents, restoreColumnLayout } fr
 import { closeFilterPanel, registerFilterEvents } from "./app/filters-panel.js";
 import { bindUniqueRows } from "./app/unique-rows.js";
 import { registerColumnStatsEvents } from "./app/column-stats.js";
-import { registerConditionalFormatEvents } from "./app/conditional-format.js";
+import { registerConditionalFormatEvents, restoreConditionalRules } from "./app/conditional-format.js";
 import { loadPivot, refreshPivotPanel, registerPivotEvents, restorePivot, restorePivotView } from "./app/pivot-panel.js";
 import { restorePivotStyle } from "./app/pivot-value-format.js";
-import { registerChartEvents } from "./app/charts.js";
+import { registerChartEvents, restoreChartStep } from "./app/charts.js";
 import { registerSavedViews } from "./app/saved-views.js";
 import { registerCalculatedColumnEvents, restoreCalculatedColumns } from "./app/calculated-columns.js";
 import { getCellValue } from "./app/cell-values.js";
@@ -57,7 +57,7 @@ import { registerPivotSelection } from "./app/pivot-selection.js";
 import { registerScrollRailEvents } from "./app/scroll-rail.js";
 import { registerContextMenuEvents } from "./app/context-menu.js";
 import { registerPivotContextMenu } from "./app/pivot-context-menu.js";
-import { registerToolbarEvents } from "./app/toolbar-events.js";
+import { registerToolbarEvents, restoreTableName } from "./app/toolbar-events.js";
 import { registerShortcutSheet } from "./app/shortcuts.js";
 
 // Feature modules call these through app/actions.js instead of importing each other.
@@ -81,6 +81,9 @@ registerActions({
 	restorePivot,
 	restorePivotView,
 	restorePivotStyle,
+	restoreConditionalRules,
+	restoreChartStep,
+	restoreTableName,
 	refreshPivotPanel,
 	renameActiveWorksheet,
 	switchWorksheet,
