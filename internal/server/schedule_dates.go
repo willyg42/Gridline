@@ -26,6 +26,10 @@ type emptyDates struct {
 	Without []string
 	// Unchecked says the warehouse could not be asked.
 	Unchecked bool
+	// Partly names the periods only partly loaded, of an export that leaves
+	// partial periods out and found no whole one: its rows are of a part of
+	// one (partlyLoaded).
+	Partly []string
 }
 
 // narrowingDates are the date filters that choose a period. "Is blank" and
@@ -180,9 +184,12 @@ func datesText(filters []model.Filter, columns []model.Column, at time.Time) str
 }
 
 // warning is the message's own paragraph about a run whose dates hold no
-// data, or could not be checked; "" when its filters simply kept nothing.
+// data, only part of a period, or could not be checked; "" when its filters
+// simply kept nothing.
 func (dates emptyDates) warning() string {
 	switch {
+	case len(dates.Partly) > 0:
+		return "WARNING: no period is loaded in full. " + strings.Join(dates.Partly, "; ") + ". The data may be late. What this report holds is only that part, not a whole period: do not compare it with one."
 	case len(dates.Without) > 0:
 		return "WARNING: there is no data at all for " + strings.Join(dates.Without, "; or for ") + ". The data may be late. This does not mean there was nothing to report."
 	case dates.Unchecked:
@@ -194,6 +201,8 @@ func (dates emptyDates) warning() string {
 // record is what the run log adds to whom the file was emailed.
 func (dates emptyDates) record() string {
 	switch {
+	case len(dates.Partly) > 0:
+		return ", with a warning: no period is loaded in full: " + strings.Join(dates.Partly, "; ")
 	case len(dates.Without) > 0:
 		return ", with a warning: no data at all for " + strings.Join(dates.Without, "; or for ")
 	case dates.Unchecked:

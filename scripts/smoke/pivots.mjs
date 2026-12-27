@@ -354,7 +354,7 @@ export async function run(page, baseUrl) {
 			$('applyPivotButton').click(); return true;
 		})()`);
 		await page.until("!$('pivotBanner').hidden && document.querySelector('#gridBody tr:last-child').textContent.includes('Grand total')", "the pivot with shares");
-		const head = await page.eval("[...document.querySelectorAll('#gridHead th')].map((th) => th.textContent)");
+		const head = await page.eval("[...document.querySelectorAll('#gridHead tr:not(.pivot-band) th')].map((th) => th.textContent)");
 		assert(!head.some((text) => text.startsWith("Total")) && head.some((text) => text.includes("% of grand total")), `no total column, and headings say how values are shown: ${head}`);
 		const shares = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-value')].map((td) => td.textContent).filter((text) => text !== '—')");
 		assert(shares.length > 3 && shares.every((text) => /%$/.test(text)), `values are percentages: ${shares.slice(0, 4)}`);
@@ -720,7 +720,7 @@ export async function run(page, baseUrl) {
 			$('applyPivotButton').click(); return true;
 		})()`);
 		await page.until("!$('pivotBanner').hidden && [...document.querySelectorAll('#gridHead th')].some((th) => th.textContent.startsWith('Revenue'))", "the grid to show the value's name");
-		const heads = await page.eval("[...document.querySelectorAll('#gridHead th')].map((th) => th.textContent)");
+		const heads = await page.eval("[...document.querySelectorAll('#gridHead tr:not(.pivot-band) th')].map((th) => th.textContent)");
 		assert(heads.some((text) => /^Count of Status/.test(text)) && !heads.some((text) => /Sum of Net sales/.test(text)), `the name replaces the default heading: ${heads}`);
 		assert(await page.eval("$('pivotValueName').placeholder") === "Sum of Net sales", "the name box shows the default name until one is typed");
 		// The workbook is saved a moment after a change.
@@ -738,7 +738,7 @@ export async function run(page, baseUrl) {
 		})()`);
 		await build("Row");
 		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region') && document.querySelectorAll('#gridBody tr').length > 3 && document.querySelector('#gridBody tr:last-child').textContent.includes('Grand total')", "a rows-only pivot: one row per region and a grand total");
-		const rowsOnlyHeaders = await page.eval("[...document.querySelectorAll('#gridHead th')].map((th) => th.textContent)");
+		const rowsOnlyHeaders = await page.eval("[...document.querySelectorAll('#gridHead tr:not(.pivot-band) th')].map((th) => th.textContent)");
 		assert(rowsOnlyHeaders.length === 3 && !rowsOnlyHeaders.some((text) => text.startsWith('Total')), `one value column, no Total block: ${rowsOnlyHeaders}`);
 		const grand = await page.eval("[...document.querySelectorAll('#gridBody tr:last-child td')].map((td) => td.textContent.replace(/[^0-9]/g, ''))");
 		assert(grand[2] === '1248395172', `the grand total covers the demo rows: ${grand}`);
@@ -889,13 +889,13 @@ export async function run(page, baseUrl) {
 		const rows = "[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')]";
 		assert(await page.eval(`${rows}.length`) === 5, "the ranking keeps the top five rows");
 		assert(await page.eval("document.querySelector('#gridBody tr.pivot-total-row .pivot-row-label').textContent") === "Total of all rows", "the total row says it covers every row because the ranking hides rows");
-		const header = await page.eval("[...document.querySelectorAll('#gridHead th')].map((th) => th.textContent)");
+		const header = await page.eval("[...document.querySelectorAll('#gridHead tr:not(.pivot-band) th')].map((th) => th.textContent)");
 		assert(header[1] === "Region" && header.filter((text) => text.startsWith("Total · ")).length === 2, `the header names the row field and a total per value: ${header}`);
 		const totals = await page.eval(`${rows}.map((tr) => [...tr.querySelectorAll('td.pivot-total-cell')].map((td) => td.textContent))`);
 		const sums = totals.map((pair) => Number(pair[1].replace(/[^0-9.]/g, "")));
 		assert(sums.every((sum, index) => index === 0 || sums[index - 1] >= sum), `rows are ordered by the ranked value, largest first: ${sums}`);
 		assert(totals.every((pair) => /[.][0-9]$/.test(pair[1]) && pair[1].includes("$")), `the value is shown as currency with one decimal, as chosen: ${totals.map((pair) => pair[1])}`);
-		assert(await page.eval("document.querySelectorAll('#gridHead th.pivot-total-cell').length") === 2, "a total column per value");
+		assert(await page.eval("document.querySelectorAll('#gridHead tr:not(.pivot-band) th.pivot-total-cell').length") === 2, "a total column per value");
 		assert(await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-value:not(.pivot-total-cell)')].some((td) => td.textContent === '—')"), "combinations with no rows show a dash");
 		const bodyValue = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-value:not(.pivot-total-cell)')].filter((td) => td.textContent !== '—').map((td) => td.textContent)");
 		assert(bodyValue.some((text) => text.includes("$") && /[.][0-9]$/.test(text)) && bodyValue.some((text) => !text.includes("$")), `each value uses its own format: ${bodyValue}`);
@@ -1114,6 +1114,32 @@ export async function run(page, baseUrl) {
 		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Status", "Row")}; await wait(50); $('applyPivotButton').click(); return true; })()`);
 		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.includes('Status')", "the pivot by region and status");
 		await page.until("$('pivotPanelNote').textContent === 'Summarized in Snowflake' && $('discardPivotButton').hidden", "no changes waiting after Update");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	await step("keeps the latest whole months, holds the row labels when scrolled, and names each month once above its values", async () => {
+		const build = (rows, columns) => page.eval(`(async () => {
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
+			const { state } = await import('/app/state.js');
+			state.pivotDraft = { rows: ${JSON.stringify(rows)}, columns: ${JSON.stringify(columns)}, layout: "tabular", wholePeriods: true, latestPeriods: 2, measures: ["net_sales", "transactions", "labor_pct"].map((column) => ({ function: "sum", column })) };
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await build(["region", "business_date@month"], []);
+		await page.until("/Aug and Sep 2026, the latest two whole months/.test($('pivotBannerText').textContent) && document.querySelectorAll('#gridBody td.pivot-value').length > 30", "the latest two whole months");
+		assert(await page.eval("$('pivotWholePeriods').checked && $('pivotLatestPeriods').value === '2' && !/Jul 2026|Oct 2026/.test($('gridBody').textContent)"), "the panel shows the choice and no other month is in the pivot");
+		const edges = `(() => { const grid = $('gridWrap').getBoundingClientRect(); const box = (cell) => { const at = cell.getBoundingClientRect(); return { left: at.left - grid.left, right: at.right - grid.left }; }; const heads = [...document.querySelectorAll('#gridHead tr:last-child th')]; const active = document.querySelector('#gridBody .active-cell'); return { width: $('gridWrap').clientWidth, scrollable: $('gridWrap').scrollWidth > $('gridWrap').clientWidth + 1, labels: heads.slice(1, 3).map(box), last: box(heads.at(-1)), active: box(active) }; })()`;
+		await page.eval("document.querySelector('#gridBody td.pivot-value').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); $('gridWrap').focus(); pressKey('End'); true");
+		await page.eval("wait(400)");
+		const end = await page.eval(edges);
+		assert(!end.scrollable || Math.abs(end.last.right - end.width) <= 2, `the last column ends at the edge: ${JSON.stringify(end)}`);
+		assert(end.labels[0].left >= 0 && end.labels[1].left >= end.labels[0].right - 1, `the row labels stay in view: ${JSON.stringify(end)}`);
+		await build(["region"], ["business_date@month"]);
+		await page.until("document.querySelector('#gridHead tr.pivot-band')", "the months above their values");
+		const heads = await page.eval("({ rows: document.querySelectorAll('#gridHead tr').length, band: [...document.querySelectorAll('#gridHead .pivot-band-text')].map((text) => text.textContent), first: document.querySelector('#gridHead tr:last-child').children[2].textContent, number: document.querySelector('#gridBody .row-number').textContent })");
+		assert(heads.rows === 2 && heads.band.join() === "Aug 2026,Sep 2026,Total" && heads.first === "Aug 2026 · Sum of Net sales" && heads.number === "2", `each month once, its values named in full for copying, and row numbers as before: ${JSON.stringify(heads)}`);
+		const moved = await page.eval(edges);
+		assert(moved.active.left >= moved.labels[0].right - 2 && moved.active.right <= moved.width + 2, `the active cell is in view after the month moved to Columns: ${JSON.stringify(moved)}`);
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});

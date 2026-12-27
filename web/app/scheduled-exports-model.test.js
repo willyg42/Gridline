@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote, viewDifferences, suggestedScheduleName, savedText, fixedDatesNote } from "./scheduled-exports-model.js";
+import { ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -312,4 +312,26 @@ test("a schedule over fixed dates says every run covers the same ones", () => {
 	assert.ok(!note.includes("West"));
 	assert.equal(fixedDatesNote([{ column: "day", operator: "last_n_months", value: "2" }, { column: "region", operator: "equals", value: "West" }], columns), "");
 	assert.equal(fixedDatesNote([], columns), "");
+});
+
+// supply (round 28): "... - Monthly" stayed the name of a weekly schedule.
+test("a schedule's suggested name is told from one a person gave", () => {
+	assert.equal(automaticBase("Region by month - Monthly", "month"), "Region by month");
+	assert.equal(automaticBase("Region by month - Monthly (2)", "month"), "Region by month");
+	assert.equal(automaticBase("Region by month - Monthly", "week"), "", "it does not say how often it runs");
+	assert.equal(automaticBase("Exceptions", "week"), "");
+});
+
+test("a last run that wrote no file is a problem to notice", () => {
+	assert.equal(runProblem({ lastOutcome: "Failed: the folder is not there" }), "The last run wrote no file. Run now tries it again.");
+	assert.equal(runProblem({ lastOutcome: "Written", lastFile: "a.xlsx" }), "");
+	assert.equal(runProblem({}), "", "not run yet");
+});
+
+test("a scheduled pivot says it keeps only the latest periods, and fixed dates point to them", () => {
+	assert.equal(pivotFileNote({ wholePeriods: true, latestPeriods: 2 }), "Partial periods are left out, worked out again on each run. Only the latest two whole periods in the data are kept, worked out again on each run.");
+	const fixed = [{ column: "day", operator: "between", value: "2026-09-01", valueTo: "2026-09-30" }];
+	const columns = [{ key: "day", label: "Day", type: "date" }];
+	assert.match(fixedDatesNote(fixed, columns, true), /Keep only the latest 1 whole period/);
+	assert.doesNotMatch(fixedDatesNote(fixed, columns), /Keep only/);
 });

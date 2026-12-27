@@ -38,6 +38,7 @@
   --aqua: #12b8aa;
   --row-height: 28px;
   --header-height: 36px;
+  --pivot-band-height: 26px;
   --grid-text: 12px;
   font-family: "DM Sans", system-ui, sans-serif;
   --amber-68: #c9a227;
@@ -1027,8 +1028,6 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
    numbers and any frozen columns. */
 .grid-wrap { scroll-padding-top: var(--header-height); scroll-padding-left: calc(var(--row-number-width, 52px) + var(--frozen-width, 0px)); }
 .grid-wrap { position: relative; flex: 1 1 auto; width: 100%; height: auto; min-height: 0; overflow: auto; outline: 0; }
-/* Room past a pivot's last column, so scrolled all the way right the column beside its labels is whole (pivot-scroll.js). */
-.summary-view .grid-wrap:not(:has(td.pivot-pending)) { padding-right: var(--pivot-spare, 0); }
 /* The dock keeps its height however long the pivot above it is (a long
    pivot scrolls), so a chart is readable by default: at least 240px, or half
    the space when that is less, and about a third of a tall window. */
@@ -1170,6 +1169,14 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid .pivot-row-label { position: sticky; left: var(--row-number-width, 52px); z-index: 3; min-width: 220px; background: var(--surface); font-weight: 600; }
 /* The heading above the pinned labels stays pinned on top of the headings that scroll under it. */
 .data-grid th.pivot-row-label { z-index: 5; background: var(--grey-98); }
+/* A pivot's column labels (weeks) once above their values, over the headings of the values (pivot-band.js).
+   A label stays in view, past the frozen row labels, while its values scroll. */
+.data-grid .pivot-band th { height: var(--pivot-band-height); border-bottom-color: var(--line); }
+.data-grid .pivot-band .pivot-band-label { border-right-color: transparent; }
+.data-grid .pivot-band .pivot-band-label:nth-child(2) { left: var(--row-number-width, 52px); z-index: 5; }
+.data-grid .pivot-band .pivot-band-text { position: sticky; left: calc(var(--pivot-frozen, 52px) + var(--space-2)); }
+.data-grid .pivot-band + tr th { top: var(--pivot-band-height); }
+.grid-wrap:has(.pivot-band) { scroll-padding-top: calc(var(--header-height) + var(--pivot-band-height)); }
 /* A pivot worksheet while its pivot builds, or after it could not be built. */
 /* The prompt wraps to the room the grid has, so its button stays in view beside a docked panel. */
 .data-grid:has(td.pivot-pending) { width: 100%; }
@@ -1547,6 +1554,7 @@ td.pivot-value.variance-flag { font-weight: 700; box-shadow: inset 3px 0 0 curre
 .pivot-layout { padding-top: var(--space-2); border-top: 1px solid var(--grey-95); }
 .pivot-layout-options { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-top: var(--space-1); }
 .pivot-layout-options label { display: flex; align-items: center; gap: var(--space-1); font-size: 11px; }
+#pivotLatestPeriods { width: 52px; }
 .data-grid th.pivot-row-label { cursor: pointer; }
 .pivot-cost { color: var(--blue-47); font-size: 11px; white-space: nowrap; }
 .pivot-live { display: flex; align-items: center; gap: var(--space-1); color: var(--blue-41); font-size: 11px; white-space: nowrap; }

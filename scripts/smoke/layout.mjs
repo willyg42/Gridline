@@ -47,7 +47,8 @@ export async function run(page, baseUrl) {
 		await page.eval("smokePick(0, 0); pressKey('?'); true");
 		assert(await page.eval("!$('shortcutDialog').open && $('formulaValue').value === '?' && document.activeElement === $('formulaValue')"), "? on the grid starts typing into the cell");
 		await page.eval("pressKey('Escape'); true");
-		await page.eval("$('gridWrap').focus(); pressKey('/', { ctrlKey: true }); true");
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("/", { ctrl: true });
 		await page.until("$('shortcutDialog').open", "the shortcut sheet from Ctrl+/ on the grid");
 		await page.eval("$('shortcutDialog').close(); true");
 		await page.eval("$('searchInput').blur(); $('helpButton').click(); true");

@@ -96,9 +96,10 @@ type SliceExportStream struct {
 	Lowest *ExportLowest
 	// Highest is the row with the highest value there, of the same value.
 	Highest *ExportLowest
-	// Kept are the rows a Top N or value filter keeps, each with its values,
-	// for a message to list (the exceptions a filter picks out), when there
-	// are no column fields: the innermost rows, named by all their labels.
+	// Kept are the rows a Top N or value filter keeps, or all the rows of a
+	// pivot with at most MaximumKeptRows, each with its values, for a message
+	// to list (the exceptions a filter picks out), when there are no column
+	// fields: the innermost rows, named by all their labels.
 	// KeptMore counts those past MaximumKeptRows.
 	Kept     []ExportKeptRow
 	KeptMore int

@@ -50,6 +50,10 @@ type ExportTicket struct {
 	// periods of its date fields, so an Excel file can mark the others
 	// "(partial)" as the pivot does. The server fills it.
 	Partial *WholePeriods `json:"-"`
+	// NoWhole, when given, is filled as the export opens if partial periods
+	// were to be left out but no period is loaded in full: the file then keeps
+	// the partial ones, as the pivot does, and a scheduled email says so.
+	NoWhole *WholePeriods `json:"-"`
 	// Covered is, for a pivot by a period, the days each date field's rows
 	// cover (First to Last): its whole periods when only they are kept, else
 	// the data's first and last day. A total of all rows names them, as the

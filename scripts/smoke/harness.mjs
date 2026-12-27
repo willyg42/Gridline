@@ -189,7 +189,7 @@ class Page {
 		const keys = {
 			Tab: [9, "Tab", ""], Enter: [13, "Enter", "\r"], Escape: [27, "Escape", ""], " ": [32, "Space", " "],
 			ArrowLeft: [37, "ArrowLeft", ""], ArrowUp: [38, "ArrowUp", ""], ArrowRight: [39, "ArrowRight", ""], ArrowDown: [40, "ArrowDown", ""],
-			Home: [36, "Home", ""], End: [35, "End", ""], F2: [113, "F2", ""], Delete: [46, "Delete", ""],
+			Home: [36, "Home", ""], End: [35, "End", ""], F2: [113, "F2", ""], Delete: [46, "Delete", ""], "/": [191, "Slash", "/"],
 		};
 		const [code, name, text] = keys[key] || [key.toUpperCase().charCodeAt(0), `Key${key.toUpperCase()}`, key];
 		const modifiers = (alt ? 1 : 0) | (ctrl ? 2 : 0) | (shift ? 8 : 0);

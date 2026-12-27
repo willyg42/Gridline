@@ -108,12 +108,7 @@ func (app application) openPivotExport(ctx context.Context, provider any, spec m
 	return &model.SliceExportStream{Header: header, Rows: rows, Cut: leaf.Truncated, QueryText: leaf.QueryID, Others: result.OtherGroups}, nil
 }
 
-var (
-	errExportUnsupported = errors.New("export is not enabled for this data provider")
-	// errNoWholePeriod is an export that leaves partial periods out of data
-	// with no whole period at all.
-	errNoWholePeriod = errors.New("leaving partial periods out leaves nothing")
-)
+var errExportUnsupported = errors.New("export is not enabled for this data provider")
 
 // openTicketStream opens what a ticket exports: its rows, or its pivot as
 // the pivot is shown. notes are lines for the file's record that are known
@@ -149,12 +144,22 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 	}
 	var notes [][2]string
 	if ticket.PivotOptions.WholePeriods {
-		periods, err := wholePeriodsOf(ctx, provider, spec)
+		periods, err := wholePeriodsOf(ctx, provider, spec, ticket.PivotOptions.LatestPeriods)
 		if err != nil {
 			return ticket, nil, err
 		}
 		if periods.None {
-			return ticket, nil, fmt.Errorf("%w: the data covers no whole %s", errNoWholePeriod, periods.Period)
+			// The pivot shows its partial periods then, tagged, rather than
+			// nothing: the file has the same rows, marked the same way.
+			if ticket.NoWhole != nil {
+				*ticket.NoWhole = periods
+			}
+			ticket.PivotOptions.WholePeriods, ticket.PivotOptions.LatestPeriods = false, 0
+			ticket, notes, err := app.foldWholePeriods(ctx, provider, ticket, markPartial)
+			if !markPartial {
+				notes = append(notes, [2]string{"Partial periods", fmt.Sprintf("kept: the data covers no whole %s", periods.Period)})
+			}
+			return ticket, notes, err
 		}
 		spec.PivotFilters = append(append([]model.Filter(nil), spec.PivotFilters...), periods.Filters()...)
 		ticket.Covered = &periods
@@ -172,7 +177,7 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 	}
 	if markPartial && !ticket.PivotOptions.WholePeriods && len(model.PivotSpans(spec)) > 0 {
 		// Partial periods kept are marked as the pivot marks them.
-		periods, err := wholePeriodsOf(ctx, provider, spec)
+		periods, err := wholePeriodsOf(ctx, provider, spec, 0)
 		switch {
 		case err != nil:
 			app.logger.Debug("export leaves partial periods unmarked", "error", err)
@@ -188,7 +193,7 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 	}
 	ticket.Pivot = &spec
 	ticket.PivotOptions.Compare = compare
-	ticket.PivotOptions.WholePeriods = false
+	ticket.PivotOptions.WholePeriods, ticket.PivotOptions.LatestPeriods = false, 0
 	return ticket, notes, nil
 }
 
@@ -256,8 +261,9 @@ func dataSpan(periods model.WholePeriods) *model.WholePeriods {
 // wholePeriodsOf works out, from the first and last date of the rows the
 // pivot reads, which of its weeks, months, quarters or years are whole. It
 // asks the warehouse for the dates with a one-row total, as the pivot on
-// screen learns them from its grand total.
-func wholePeriodsOf(ctx context.Context, provider any, spec model.PivotSpec) (model.WholePeriods, error) {
+// screen learns them from its grand total. latest, when not 0, keeps only that
+// many of the latest whole ones.
+func wholePeriodsOf(ctx context.Context, provider any, spec model.PivotSpec, latest int) (model.WholePeriods, error) {
 	spans := model.PivotSpans(spec)
 	if len(spans) == 0 {
 		return model.WholePeriods{}, nil
@@ -273,7 +279,7 @@ func wholePeriodsOf(ctx context.Context, provider any, spec model.PivotSpec) (mo
 	if err != nil {
 		return model.WholePeriods{}, err
 	}
-	return model.WholePeriodsOf(append(append([]string(nil), spec.Rows...), spec.Columns...), result.Spans), nil
+	return model.LatestWholePeriodsOf(append(append([]string(nil), spec.Rows...), spec.Columns...), result.Spans, latest), nil
 }
 
 // wholePeriodsText says what an export that leaves partial periods out
@@ -284,7 +290,14 @@ func wholePeriodsText(periods model.WholePeriods) string {
 	}
 	parts := make([]string, 0, len(periods.Kept))
 	for _, period := range periods.Kept {
-		parts = append(parts, fmt.Sprintf("whole %ss only, %s to %s", period.Period, period.First, period.Last))
+		which := "whole " + period.Period + "s only"
+		switch {
+		case period.Latest == 1:
+			which = "the latest whole " + period.Period + " only"
+		case period.Latest > 1:
+			which = fmt.Sprintf("the latest %d whole %ss only", period.Latest, period.Period)
+		}
+		parts = append(parts, fmt.Sprintf("%s, %s to %s", which, period.First, period.Last))
 	}
 	return "left out: " + strings.Join(parts, "; ")
 }

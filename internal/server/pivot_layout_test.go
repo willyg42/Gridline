@@ -542,7 +542,7 @@ func TestMonthsDownTheRowsHeadlineTheLatestMonthToo(t *testing.T) {
 		}
 		return grand
 	}, 1)
-	want := "\nSep 2026, the latest complete period\n  Sum of Net sales: $7.00\n\nGrand total, Aug 2026 – Sep 2026\n  Sum of Net sales: $12.00\n"
+	want := "\nSep 2026, the latest complete period\n  Sum of Net sales: $7.00\n\nGrand total, Aug 2026 – Sep 2026\n  Sum of Net sales: $12.00\n\nThe 2 rows the pivot shows\n  Aug 2026: Sum of Net sales $5.00\n  Sep 2026: Sum of Net sales $7.00\n"
 	if got := headlineText(laid, "", ""); got != want {
 		t.Errorf("months down the rows, sorted any way:\n got %q\nwant %q", got, want)
 	}
@@ -561,8 +561,8 @@ func TestMonthsDownTheRowsHeadlineTheLatestMonthToo(t *testing.T) {
 		}
 		return grand
 	}, 1)
-	if got := headlineText(laid, "", ""); got != "\nGrand total, Aug 2026 – Sep 2026\n  Sum of Net sales: $12.00\n" {
-		t.Errorf("Region then Month names the run alone: %q", got)
+	if got := headlineText(laid, "", ""); got != "\nGrand total, Aug 2026 – Sep 2026\n  Sum of Net sales: $12.00\n\nThe 2 rows the pivot shows\n  West · Aug 2026: Sum of Net sales $5.00\n  West · Sep 2026: Sum of Net sales $7.00\n" {
+		t.Errorf("Region then Month names the run alone, then its rows: %q", got)
 	}
 }
 

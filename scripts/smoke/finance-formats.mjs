@@ -195,7 +195,7 @@ export async function run(page, baseUrl) {
 			$('applyPivotButton').click(); return true;
 		})()`);
 		await page.until("!$('pivotBanner').hidden && document.querySelector('#gridHead').textContent.includes('where Status Equals On plan')", "the heading to name the condition");
-		const heads = await page.eval("[...document.querySelectorAll('#gridHead th')].map((th) => th.textContent)");
+		const heads = await page.eval("[...document.querySelectorAll('#gridHead tr:not(.pivot-band) th')].map((th) => th.textContent)");
 		const rows = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')].map((row) => [...row.querySelectorAll('td.pivot-value')].map((td) => td.textContent))");
 		// Each status column has the conditional sum and a count; only the On plan column has any sales.
 		const onPlan = heads.findIndex((text) => text.startsWith("On plan") && text.includes("where")) - 2;

@@ -504,10 +504,6 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 		return
 	}
-	if errors.Is(err, errNoWholePeriod) {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
-		return
-	}
 	if err != nil {
 		app.writeProviderError(w, "open export", err)
 		return

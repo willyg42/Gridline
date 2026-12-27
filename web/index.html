@@ -396,6 +396,7 @@
 				  <label>Trend <select id="pivotSparkline" title="A small chart in each row of every value across the pivot's columns, such as months. Needs a column field."><option value="">None</option><option value="line">Line</option><option value="column">Columns</option></select></label>
 				  <label>Subtotals at <select id="pivotSubtotalsAt"><option value="top">Top of group</option><option value="bottom">Bottom of group</option></select></label>
 				  <label id="pivotWholePeriodsLabel" title="Show only the weeks, months, quarters or years the data covers in full, so a part-week at either end does not sit beside whole ones."><input type="checkbox" id="pivotWholePeriods"> Leave out partial periods</label>
+				  <label id="pivotLatestPeriodsLabel" title="Keep only the latest whole weeks, months, quarters or years the data has, counted back from where the data ends: 1 for the latest, 2 for it and the one before. They are worked out again on every update and scheduled run. Blank keeps every whole period.">Keep only the latest <input type="number" id="pivotLatestPeriods" min="1" max="120" step="1" placeholder="all" inputmode="numeric"> whole periods</label>
 				  <label>Fiscal year starts in <select id="pivotFiscalStart" title="Used by the fiscal year, quarter and period groupings of a date field."></select></label>
 				</div>
 			  </section>

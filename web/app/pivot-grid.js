@@ -5,7 +5,8 @@ import { dimensionLabel } from "./field-keys.js";
 import { buildPivotMatrix, buildTimeSeries, measureIdentity, periodText, previousRows, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, varianceOf } from "./globals.js";
 import { elements } from "./elements.js";
 import { bracketsNegatives } from "./number-format-code.js";
-import { fitPivotEdges } from "./pivot-scroll.js";
+import { headingBand, setHeading } from "./pivot-band.js";
+import { fitPivotEdges, settlePivotScroll } from "./pivot-scroll.js";
 import { emptyPivotText, readNoData } from "./no-rows-model.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -18,7 +19,7 @@ import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
 import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotBannerText, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
-import { numberPivotRows, renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
+import { numberPivotRows, renderPivotSelection, selectFirstCellIfFocused, showActivePivotCell } from "./pivot-selection.js";
 import { isPivotNoteKey, noteMeta, noteOverdue, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
 import { fillSparkline, fillSparklineNote } from "./sparkline.js";
 import { drawnPartialText, drawnPartials, partialSteps, latestPeriodOffers, tableSpans } from "./partial-periods.js";
@@ -205,6 +206,8 @@ export function leaveOutPartialPeriods() {
 	if (!state.pivot || state.pivot.wholePeriods) return;
 	state.pivot = { ...state.pivot, wholePeriods: true };
 	if (state.pivotDraft) state.pivotDraft.wholePeriods = true;
+	// The panel, open beside the pivot, ticks its box.
+	actions.refreshPivotPanel();
 	actions.persistWorkbook();
 	state.pivotResult = null;
 	actions.loadPivot();
@@ -535,15 +538,17 @@ export function renderPivotPending(status = state.pivotStatus) {
 // how much in its tooltip; the values under it are set in italics (styles.css).
 // The tag's word is drawn by the style sheet, so copying the heading copies
 // the period alone; screen readers hear the note as the cell's description.
-function markPartial(cell, notes) {
+// With the tag on the line above it (pivot-band.js), a heading has the note alone.
+function markPartial(cell, notes, tagged = true) {
 	if (!cell || !notes.length) return;
-	const tag = document.createElement("span");
-	tag.className = "pivot-partial-tag";
 	const text = notes.map((note) => note.text).join("\n");
-	tag.title = text;
 	cell.title = cell.title ? `${cell.title}\n${text}` : text;
 	cell.setAttribute("aria-description", text);
-	(cell.querySelector(".pivot-label") || cell).append(tag);
+	if (!tagged) return;
+	const tag = document.createElement("span");
+	tag.className = "pivot-partial-tag";
+	tag.title = text;
+	(cell.querySelector(".pivot-label, .pivot-band-text") || cell).append(tag);
 }
 
 // drawnFrom are the other periods a shown value was worked out from: those
@@ -712,6 +717,8 @@ function dataEnd(result, filters) {
 let keptScroll = null;
 let pendingScroll = null;
 let drawnSheet = "";
+// The row and column fields of the pivot last drawn.
+let drawnShape = "";
 // pivotOnScreen says the grid shows this worksheet's pivot now, so its scroll is the pivot's.
 const pivotOnScreen = () => drawnSheet === state.activeWorksheetId && Boolean(elements.grid) && Boolean(elements.body?.querySelector?.("td.pivot-value, td.pivot-row-label, td.pivot-pending"));
 
@@ -835,21 +842,23 @@ export function renderPivotGrid() {
 	// value's name stays on the total column and in each heading's tooltip.
 	// Without a total column the headings keep it, so it is still on screen.
 	const oneValue = matrix.measures.length === 1 && showTotalColumn;
+	// Otherwise each column's label stands once above its values (pivot-band.js).
+	const banded = valueColumns.length > 0 && !oneValue;
 	for (const column of valueColumns) {
 		for (const measure of matrix.measures) {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("th");
 			const full = `${column.label} · ${heading(measure, key)}`;
 			const mark = sortedColumn ? markFor(measure, column.key) : "";
-			cell.textContent = `${oneValue ? column.label : full}${mark}`;
+			setHeading(cell, banded ? column.label : "", `${oneValue ? column.label : heading(measure, key)}${mark}`);
 			sayOrder(cell, mark);
 			// A click sorts the rows by this column, as the total's heading does.
 			const measureIndex = state.pivot.measures.indexOf(measure);
 			cell.className = "sortable";
-			cell.title = `${oneValue ? `${full}: ` : ""}Sort rows by this column`;
+			cell.title = `${full}: Sort rows by this column`;
 			cell.dataset.measure = String(measureIndex);
 			cell.addEventListener("click", () => sortPivotColumn(measureIndex, { key: column.key, label: column.label }));
-			markPartial(cell, partialColumns.get(column.key));
+			markPartial(cell, partialColumns.get(column.key), !banded);
 			header.append(cell);
 		}
 	}
@@ -859,7 +868,7 @@ export function renderPivotGrid() {
 			const cell = document.createElement("th");
 			cell.className = "pivot-total-cell sortable";
 			const measureIndex = state.pivot.measures.indexOf(measure);
-			cell.textContent = `${rowsOnly ? "" : "Total · "}${heading(measure, key)}${markFor(measure, "")}`;
+			setHeading(cell, banded ? "Total" : "", `${rowsOnly || banded ? "" : "Total · "}${heading(measure, key)}${markFor(measure, "")}`);
 			sayOrder(cell, markFor(measure, ""));
 			cell.title = "Sort rows by this total";
 			cell.dataset.measure = String(measureIndex);
@@ -872,12 +881,19 @@ export function renderPivotGrid() {
 			const cell = document.createElement("th");
 			cell.className = "pivot-trend-cell";
 			const name = heading(measure, matrix.aggregateKey(measure));
-			cell.textContent = `Trend · ${name}`;
+			setHeading(cell, banded ? "Trend" : "", banded ? name : `Trend · ${name}`);
 			cell.title = trendShort || trendSkip(measure) || `Each row's ${name} across the columns, from ${trendLabels[0]} to ${trendLabels.at(-1)}`;
 			header.append(cell);
 		}
 	}
-	elements.head.replaceChildren(header);
+	const span = matrix.measures.length;
+	const band = banded ? headingBand(labelHeadings.length, [
+		...valueColumns.map((column) => ({ label: column.label, span })),
+		...(showTotalColumn ? [{ label: "Total", span, total: true }] : []),
+		...(trend ? [{ label: "Trend", span }] : []),
+	]) : null;
+	if (band) valueColumns.forEach((column, index) => markPartial(band.cells[index], partialColumns.get(column.key)));
+	elements.head.replaceChildren(...(band ? [band.row] : []), header);
 	const fragment = document.createDocumentFragment();
 	const grand = matrix.grandTotal;
 	// Running totals and prior-year values are worked out along the pivot's time field.
@@ -1123,11 +1139,17 @@ function finishPivotGrid(fragment, header, bodyRows, matrix) {
 	if (keptScroll && elements.grid) {
 		elements.grid.scrollLeft = keptScroll.left;
 		elements.grid.scrollTop = keptScroll.top;
+		settlePivotScroll();
 	}
 	markPivotNotes();
 	labelGridRoles();
 	describeGrid({ rows: bodyRows, columns: header.children.length, readOnly: true });
 	renderPivotSelection();
+	// A field moved between Rows and Columns: the columns are others now, so
+	// the view follows the active cell instead of staying part-way across them.
+	const shape = JSON.stringify([matrix.rowFields, matrix.columnFields]);
+	if (keptScroll && drawnShape && shape !== drawnShape) showActivePivotCell();
+	drawnShape = shape;
 	selectFirstCellIfFocused();
 	elements.pivotBanner.hidden = false;
 	const offer = largestOffer(state.pivot, state.pivotResult, state.availableColumns);

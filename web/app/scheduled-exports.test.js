@@ -119,3 +119,30 @@ test("scheduled exports: Edit changes a schedule's name and times in the form, n
 	assert.equal(server.calls.some((call) => call.method === "POST"), false);
 	assert.equal(elements.scheduleHeading.textContent, "Schedule this view", "the form is for a new schedule again");
 });
+
+test("scheduled exports: editing how often a schedule runs renames it while its name is the suggested one", async () => {
+	fakeActions({ createQuerySnapshot: () => ({ source: "DB.S.ORDERS", search: "", filters: [], pageSize: 100 }) });
+	const server = scheduleServer(true);
+	const request = { format: "xlsx", source: "DB.S.ORDERS" };
+	server.schedules = [{ id: "s1", name: "Regions - Monthly", every: "month", day: 1, at: "07:00", request }, { id: "s2", name: "Exceptions", every: "month", day: 1, at: "07:00", request }];
+	const button = listen(elements.scheduledExportsButton);
+	const every = listen(elements.scheduleEvery);
+	listen(elements.scheduleForm);
+	elements.scheduledExportsDialog.showModal = () => { elements.scheduledExportsDialog.open = true; };
+	Object.assign(state, { page: { rows: [] }, source: "DB.S.ORDERS", worksheetName: "Orders", search: "", filters: [], pivotResult: null });
+	await scheduled.registerScheduledExportEvents();
+	await button.click();
+	const rename = async (schedule, value) => {
+		scheduled.startEdit(schedule);
+		elements.scheduleEvery.value = value;
+		await every.change();
+		return elements.scheduleName.value;
+	};
+	assert.equal(await rename(server.schedules[0], "week"), "Regions - Weekly");
+	assert.equal(await rename(server.schedules[1], "week"), "Exceptions", "a name a person gave stays");
+	scheduled.startEdit(server.schedules[0]);
+	elements.scheduleName.value = "Mine";
+	elements.scheduleEvery.value = "day";
+	await every.change();
+	assert.equal(elements.scheduleName.value, "Mine", "typed over in the form");
+});

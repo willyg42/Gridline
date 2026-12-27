@@ -47,7 +47,7 @@ func TestAPivotExportLeavesOutThePartialPeriodsTheDataHasWhenItIsWritten(t *test
 		t.Fatal(err)
 	}
 	kept := drain(t, whole)
-	periods, err := wholePeriodsOf(context.Background(), demo.Provider{}, spec)
+	periods, err := wholePeriodsOf(context.Background(), demo.Provider{}, spec, 0)
 	if err != nil || len(periods.Kept) != 1 {
 		t.Fatalf("the whole weeks of the data: %#v %v", periods, err)
 	}
