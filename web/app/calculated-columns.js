@@ -139,6 +139,9 @@ export function openCalculatedColumnDialog(column = null) {
 	resetSaveButton();
 }
 
+// oneLine is a formula with its line breaks as spaces.
+export const oneLine = (text) => String(text).replace(/\r?\n|\r/g, " ");
+
 // What the dialog held when it opened, so Escape can tell whether closing it
 // would throw typing away.
 let openedDraft = "";
@@ -386,6 +389,14 @@ export function registerCalculatedColumnEvents() {
 	elements.calculatedColumnDialog.addEventListener("keydown", keepTypedDraft);
 	elements.calculatedColumnDialog.addEventListener("input", () => { escapeWarned = false; });
 	elements.calculatedColumnDialog.addEventListener("close", refreshFormulaHighlight);
+	// Several lines tall, but one line of text: a pasted line break is a space.
+	elements.calculatedColumnFormula.addEventListener("input", () => {
+		const field = elements.calculatedColumnFormula;
+		if (!/[\r\n]/.test(field.value)) return;
+		const caret = field.value.slice(0, field.selectionStart).replace(/\r?\n|\r/g, " ").length;
+		field.value = oneLine(field.value);
+		field.setSelectionRange(caret, caret);
+	});
 	elements.calculatedColumnFormula.addEventListener("input", validateCalculatedFormulaDraft);
 	elements.calculatedColumnFormula.addEventListener("input", resetSaveButton);
 	// Only typing moves the type; saving re-checks the formula but keeps the type shown.
@@ -396,6 +407,11 @@ export function registerCalculatedColumnEvents() {
 	});
 	elements.calculatedColumnType.addEventListener("change", () => { typeChosen = true; });
 	elements.calculatedColumnFormula.addEventListener("focus", validateCalculatedFormulaDraft);
-	elements.calculatedColumnFormula.addEventListener("keydown", (event) => handleFormulaAssistantKey(event, elements.calculatedColumnFormula));
+	elements.calculatedColumnFormula.addEventListener("keydown", (event) => {
+		if (handleFormulaAssistantKey(event, elements.calculatedColumnFormula) || event.key !== "Enter" || event.isComposing) return;
+		// Enter saves, as in any one-line field of the form.
+		event.preventDefault();
+		elements.calculatedColumnForm.requestSubmit();
+	});
 	elements.calculatedColumnFormula.addEventListener("blur", () => { setTimeout(() => { elements.calculatedFormulaAssistant.hidden = true; }, 80); });
 }

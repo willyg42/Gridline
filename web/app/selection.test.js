@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	cellCount, clampIndex, positiveModulo, rangeReference, selectionBoundsFor, shiftedRows, sourceCoordinateForFill, visibleRowIndex,
+	activeCellOf, cellCount, clampIndex, positiveModulo, rangeReference, selectionBoundsFor, shiftedRows, sourceCoordinateForFill, visibleRowIndex,
 } from "./selection.js";
 
 const cellSelection = (anchorRow, anchorColumn, focusRow, focusColumn, mode = "cells") => ({ anchorRow, anchorColumn, focusRow, focusColumn, mode });
@@ -94,4 +94,12 @@ test("a selection that runs past the loaded rows paints the loaded part of its s
 	assert.deepEqual(up.span, { from: 1, to: 900, anchor: 900 });
 	assert.equal(up.focusRow, 0);
 	assert.deepEqual(selectionBoundsFor(down, 3, 8, [999_998, 999_999, 1_000_000]), { startRow: 0, endRow: 2, startColumn: 2, endColumn: 5 });
+});
+
+test("the active cell of a range is where it began; whole rows and unloaded starts keep their focus", () => {
+	assert.deepEqual(activeCellOf(cellSelection(0, 5, 2, 5)), { row: 0, column: 5 });
+	assert.deepEqual(activeCellOf(cellSelection(4, 7, 4, 0, "rows")), { row: 4, column: 0 });
+	const span = { ...cellSelection(9, 1, 9, 1), span: { from: 1, to: 500, anchor: 1 } };
+	assert.deepEqual(activeCellOf({ ...span, focusRow: 3 }, [491, 492, 493, 494]), { row: 3, column: 1 });
+	assert.deepEqual(activeCellOf({ ...span, anchorRow: 0 }, [1, 2, 3]), { row: 0, column: 1 });
 });

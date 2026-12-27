@@ -60,7 +60,8 @@ type exportSchedule struct {
 	EmailTo []string `json:"emailTo,omitempty"`
 	// OnlyWithRows emails a run's file only when it has data rows: an
 	// exceptions report sends nothing on a clean week. The file is written
-	// either way.
+	// either way. When the export's dates hold no data at all, it is emailed
+	// with a warning instead: late data is not a clean week.
 	OnlyWithRows bool `json:"onlyWithRows,omitempty"`
 	// Intro is a line of the schedule's own that opens each message ("DCs
 	// below forecast last week: please comment by Wednesday"), plain text.
@@ -76,6 +77,9 @@ type exportSchedule struct {
 	MonthDay int       `json:"monthDay,omitempty"`
 	At       string    `json:"at"`
 	Created  time.Time `json:"created"`
+	// Retimed is when its day or time was last changed: it is next due at the
+	// new time after that, not at one already past.
+	Retimed time.Time `json:"retimed,omitzero"`
 	// CreatedBy is who made the schedule: the verified person in a deployment
 	// with one identity per person, else the Snowflake user signed in, or
 	// empty on demo data.
@@ -231,15 +235,23 @@ func nextRun(schedule exportSchedule, after time.Time) time.Time {
 	return time.Time{}
 }
 
+// timedFrom is the moment a schedule's next run is counted from: the latest
+// of its making, its last run and the last change of its time.
+func timedFrom(schedule exportSchedule) time.Time {
+	from := schedule.Created
+	for _, moment := range []time.Time{schedule.LastRun, schedule.Retimed} {
+		if moment.After(from) {
+			from = moment
+		}
+	}
+	return from
+}
+
 // dueSince is when a schedule last became due on or before now, if it has not
 // run since: a run missed while Gridline was closed happens once when it next
 // runs, as a calendar reminder does, not once for each missed day.
 func dueSince(schedule exportSchedule, now time.Time) (time.Time, bool) {
-	reference := schedule.Created
-	if schedule.LastRun.After(reference) {
-		reference = schedule.LastRun
-	}
-	next := nextRun(schedule, reference.In(now.Location()))
+	next := nextRun(schedule, timedFrom(schedule).In(now.Location()))
 	if next.IsZero() || next.After(now) {
 		return time.Time{}, false
 	}
@@ -350,11 +362,7 @@ func (store *scheduleStore) list() []exportSchedule {
 		if due, ok := dueSince(schedule, now); ok {
 			schedule.Next = due
 		} else {
-			reference := schedule.Created
-			if schedule.LastRun.After(reference) {
-				reference = schedule.LastRun
-			}
-			schedule.Next = nextRun(schedule, reference.In(now.Location()))
+			schedule.Next = nextRun(schedule, timedFrom(schedule).In(now.Location()))
 		}
 		out[index] = schedule
 	}
@@ -502,6 +510,30 @@ func (store *scheduleStore) replaceRequest(id string, sheet *int, export exportR
 	return *schedule, nil
 }
 
+// retime changes a schedule's name and when it runs; what it exports, whom it
+// emails and its runs stay.
+func (store *scheduleStore) retime(id string, wanted exportSchedule) (exportSchedule, error) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	index := slices.IndexFunc(store.schedules, func(schedule exportSchedule) bool { return schedule.ID == id })
+	if index < 0 {
+		return exportSchedule{}, errScheduleGone
+	}
+	schedule := &store.schedules[index]
+	before := *schedule
+	schedule.Name = wanted.Name
+	if schedule.Every != wanted.Every || schedule.Weekday != wanted.Weekday || schedule.MonthDay != wanted.MonthDay || schedule.At != wanted.At {
+		schedule.Every, schedule.Weekday, schedule.MonthDay, schedule.At = wanted.Every, wanted.Weekday, wanted.MonthDay, wanted.At
+		// A run that was waiting was due at the old time.
+		schedule.Retimed, schedule.Waiting = store.now(), ""
+	}
+	if err := store.saveLocked(); err != nil {
+		*schedule = before
+		return exportSchedule{}, err
+	}
+	return *schedule, nil
+}
+
 func (store *scheduleStore) get(id string) (exportSchedule, bool) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
@@ -545,6 +577,8 @@ type scheduleRun struct {
 	// the run log.
 	LeftOut []string
 	Unnamed int
+	// Dates says, of a run without rows, whether its dates hold any data.
+	Dates emptyDates
 }
 
 // scheduleRunRecord is one run in a schedule's run log.
@@ -703,9 +737,13 @@ func (app application) runSchedule(schedule exportSchedule, runNow bool) {
 	}
 	run := app.writeScheduledExport(schedule, started, runNow)
 	run.RunNow = runNow
+	emails := run.File != "" && len(schedule.EmailTo) > 0
+	if emails && dataRowsOf(run) == 0 {
+		run.Dates = app.emptyRunDates(schedule, run, started)
+	}
 	switch {
-	case run.File == "" || len(schedule.EmailTo) == 0:
-	case schedule.OnlyWithRows && dataRowsOf(run) == 0:
+	case !emails:
+	case schedule.OnlyWithRows && dataRowsOf(run) == 0 && run.Dates.warning() == "":
 		run.Emailed = "Not emailed: no rows this time, as asked"
 	default:
 		run.Emailed = app.emailScheduledFile(schedule, run, started)
@@ -1205,6 +1243,32 @@ func (app application) handleUpdateSchedule(w http.ResponseWriter, r *http.Reque
 	app.writeScheduleChange(w, saved, err)
 }
 
+// handleRetimeSchedule changes a schedule's name, day and time, checked as a
+// new schedule's are.
+func (app application) handleRetimeSchedule(w http.ResponseWriter, r *http.Request) {
+	if app.schedulesUnavailable(w) {
+		return
+	}
+	var request struct {
+		Name     string `json:"name"`
+		Every    string `json:"every"`
+		Weekday  int    `json:"weekday"`
+		MonthDay int    `json:"monthDay"`
+		At       string `json:"at"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, mailRequestMaxBytes)).Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "give the schedule's name, day and time"})
+		return
+	}
+	wanted := exportSchedule{Name: request.Name, Every: request.Every, Weekday: request.Weekday, MonthDay: request.MonthDay, At: request.At}
+	if err := validateSchedule(&wanted); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	saved, err := app.schedules.retime(r.PathValue("id"), wanted)
+	app.writeScheduleChange(w, saved, err)
+}
+
 // handleRemoveScheduleSheet takes an added sheet out of a scheduled pack.
 func (app application) handleRemoveScheduleSheet(w http.ResponseWriter, r *http.Request) {
 	if app.schedulesUnavailable(w) {
@@ -1229,7 +1293,7 @@ func (app application) writeScheduleChange(w http.ResponseWriter, saved exportSc
 		app.logger.Error("change scheduled export", "error", err)
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "the scheduled export could not be saved"})
 	default:
-		saved.Next = nextRun(saved, saved.Created)
+		saved.Next = nextRun(saved, timedFrom(saved))
 		writeJSON(w, http.StatusOK, saved)
 	}
 }

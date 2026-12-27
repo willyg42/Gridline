@@ -60,7 +60,48 @@ async function chooseConnection(label) {
 	state.sourceSearchController?.abort();
 	state.setupColumnsController?.abort();
 	elements.sourceSearchInput.value = "";
+	searchFound = null;
 	await showSourceSetup();
+}
+
+// While a search is typed, the tables it found (none until it answers); null
+// without one. The table picked before is hidden by a search that does not
+// find it, so Open worksheet waits for a choice rather than opening it.
+let searchFound = null;
+
+function hiddenBySearch() {
+	return Boolean(searchFound) && !searchFound.some((source) => source.identifier === elements.sourceTableSelect.value);
+}
+
+function setOpenAvailability(reason = "") {
+	setUnavailable(elements.openWorksheet, reason || (hiddenBySearch() ? "Choose one of the tables found, or clear the search" : ""));
+}
+
+// clearSearch ends the search, when a table is picked from the lists instead.
+function clearSearch() {
+	if (!elements.sourceSearchInput.value) return;
+	clearTimeout(searchTimer);
+	elements.sourceSearchInput.value = "";
+	runSourceSearch();
+}
+
+// chooseByEnter is Enter in the search box: it chooses the table found, or
+// the one named exactly as typed; among several it moves to the first, where
+// Enter chooses. Open worksheet has the keyboard next, so Enter opens it.
+async function chooseByEnter() {
+	const query = elements.sourceSearchInput.value.trim();
+	if (query.length < 2) return;
+	if (!searchFound?.length || searchTimer) {
+		clearTimeout(searchTimer);
+		searchTimer = 0;
+		await runSourceSearch();
+		if (elements.sourceSearchInput.value.trim() !== query) return;
+	}
+	const found = searchFound || [];
+	const exact = found.filter((source) => source.table.toLowerCase() === query.toLowerCase());
+	const [only] = found.length === 1 ? found : exact.length === 1 ? exact : [];
+	if (!only) return void elements.sourceSearchResults.querySelector(".source-result")?.focus();
+	if (await chooseSource(only)) elements.openWorksheet.focus();
 }
 
 function renderSearchResults(sources, summary) {
@@ -113,6 +154,8 @@ let searchTimer = 0;
 async function runSourceSearch() {
 	const query = elements.sourceSearchInput.value.trim();
 	state.sourceSearchController?.abort();
+	searchFound = query.length < 2 ? null : [];
+	renderOpenAvailability();
 	if (query.length < 2) {
 		showRecentSources();
 		if (query) elements.sourceSearchStatus.textContent = "Keep typing to search";
@@ -124,6 +167,8 @@ async function runSourceSearch() {
 	try {
 		const result = await api(`/api/v1/source-search?${new URLSearchParams({ q: query })}`, { signal: controller.signal, fallbackMessage: "Search failed" });
 		if (controller.signal.aborted) return;
+		searchFound = result.sources || [];
+		renderOpenAvailability();
 		renderSearchResults(result.sources || [], searchSummary({ query, count: (result.sources || []).length, searched: result.databases, total: result.totalDatabases, partial: result.partial }));
 	} catch (error) {
 		if (error.name !== "AbortError") renderSearchResults([], error.message);
@@ -138,11 +183,11 @@ async function chooseSource(source) {
 		await loadDatabaseSources(source.database);
 	} catch (error) {
 		elements.sourceSetupStatus.textContent = error.message;
-		return;
+		return false;
 	}
 	if (!state.sources.some((candidate) => candidate.identifier === source.identifier)) {
 		elements.sourceSetupStatus.textContent = "That table is no longer available to you";
-		return;
+		return false;
 	}
 	renderSourceSelectors();
 	elements.sourceDatabase.value = source.database;
@@ -150,10 +195,12 @@ async function chooseSource(source) {
 	elements.sourceSchema.value = source.schema;
 	renderSourceTables();
 	elements.sourceTableSelect.value = source.identifier;
-	loadSetupColumns();
 	elements.sourceSearchInput.value = "";
+	searchFound = null;
+	loadSetupColumns();
 	showRecentSources();
 	elements.sourceSetupStatus.textContent = `Selected ${source.table}`;
+	return true;
 }
 
 // The table picker covers the sheet: while it shows, the toolbar, panels and
@@ -198,6 +245,7 @@ export async function showSourceSetup() {
 		loadedFor = label;
 	}
 	renderSourceConnection();
+	searchFound = null;
 	showRecentSources();
 	if (state.sources.length || state.databases.length) {
 		renderSourceSelectors();
@@ -388,8 +436,14 @@ function renderSetupColumnSummary() {
 	const names = restricted.size ? state.setupColumns.filter((column) => restricted.has(column.key)).map((column) => column.label || column.key) : [];
 	const summary = columnsSummary(state.setupSelectedColumns.size, offeredSetupColumns().length, names);
 	elements.sourceColumnsSummary.textContent = summary.text;
-	setUnavailable(elements.openWorksheet, summary.openDisabled ? "Choose at least one column" : "");
+	setOpenAvailability(summary.openDisabled ? "Choose at least one column" : "");
 	elements.toggleSourceColumns.textContent = summary.toggleLabel;
+}
+
+// renderOpenAvailability says again whether Open worksheet can be used, when
+// the search changes; while the columns are read, it already says it cannot.
+function renderOpenAvailability() {
+	if (state.setupColumns.length) renderSetupColumnSummary();
 }
 
 // openBlankSheet makes this worksheet a blank sheet to type into: nothing is
@@ -442,6 +496,7 @@ export function registerSourceSetupEvents() {
 	elements.blankSheetButton.addEventListener("click", openBlankSheet);
 	elements.sourceConnection.addEventListener("change", () => chooseConnection(elements.sourceConnection.value));
 	elements.sourceDatabase.addEventListener("change", async () => {
+		clearSearch();
 		try {
 			await loadDatabaseSources(elements.sourceDatabase.value);
 		} catch (error) {
@@ -452,11 +507,19 @@ export function registerSourceSetupEvents() {
 	});
 	elements.sourceSearchInput.addEventListener("input", () => {
 		clearTimeout(searchTimer);
-		searchTimer = setTimeout(runSourceSearch, 250);
+		searchTimer = setTimeout(() => { searchTimer = 0; runSourceSearch(); }, 250);
+		// What was found is for the text before: nothing is, until it answers.
+		searchFound = elements.sourceSearchInput.value.trim().length < 2 ? null : [];
+		renderOpenAvailability();
+	});
+	elements.sourceSearchInput.addEventListener("keydown", (event) => {
+		if (event.key !== "Enter" || event.isComposing) return;
+		event.preventDefault();
+		chooseByEnter();
 	});
 	elements.sourceRefresh.addEventListener("click", refreshSourceList);
-	elements.sourceSchema.addEventListener("change", renderSourceTables);
-	elements.sourceTableSelect.addEventListener("change", loadSetupColumns);
+	elements.sourceSchema.addEventListener("change", () => { clearSearch(); renderSourceTables(); });
+	elements.sourceTableSelect.addEventListener("change", () => { clearSearch(); loadSetupColumns(); });
 	elements.sourceColumnSearch.addEventListener("input", renderSetupColumns);
 	elements.toggleSourceColumns.addEventListener("click", () => {
 		state.setupSelectedColumns = selectionToggle(offeredSetupColumns(), state.setupSelectedColumns);

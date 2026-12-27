@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cutColumnAtRight, rightEndSnap, snappedScrollLeft,
+import { cutColumnAtRight, revealingScrollLeft, rightEndSnap, snappedScrollLeft,
 	clampColumnWidth, columnMatchesQuery, columnNeighbour, columnPinnedOffsets, defaultLayout, layoutedColumns, moveColumn, normalizeLayout,
 	hiddenRuns, visibleColumnCount, withFrozen, withoutRestriction, withPinToggled, withRestriction, withVisibility,
 } from "./column-layout.js";
@@ -229,4 +229,13 @@ test("scrolled to the right end, the column cut at the frozen edge comes back wh
 	assert.equal(rightEndSnap(columns, 708, 60), 708, "no room: the last column stays whole instead");
 	assert.equal(rightEndSnap(columns, 583, 165), 583, "already at a column's start");
 	assert.equal(rightEndSnap(columns.map(({ pinned, ...column }) => column), 708, 165), 708, "nothing frozen, nothing moves");
+});
+
+test("a column is brought into view whole, stopping at a column's start past frozen ones", () => {
+	const columns = [{ key: "id", width: 100, pinned: true }, { key: "a", width: 250 }, { key: "b", width: 180 }, { key: "c", width: 150 }];
+	const at = { scrollLeft: 0, viewportWidth: 600, gutter: 50 };
+	assert.equal(revealingScrollLeft(columns, 3, at), 250);
+	assert.equal(revealingScrollLeft(columns, 1, { ...at, scrollLeft: 250 }), 0);
+	assert.equal(revealingScrollLeft(columns, 0, { ...at, scrollLeft: 250 }), 250, "a frozen column is always in view");
+	assert.equal(revealingScrollLeft(columns.map((column) => ({ ...column, pinned: false })), 3, at), 130, "without frozen columns, just far enough");
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fixedDatesNote, ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote, viewDifferences, suggestedScheduleName, savedText } from "./scheduled-exports-model.js";
+import { ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote, viewDifferences, suggestedScheduleName, savedText, fixedDatesNote } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -187,7 +187,7 @@ test("an exceptions report can email only when it has rows", () => {
 	const body = scheduleBody({ name: "Late stores", every: "day", at: "07:00", emailTo: ["ana@example.com"], onlyWithRows: true }, {});
 	assert.equal(body.onlyWithRows, true);
 	assert.equal("onlyWithRows" in scheduleBody({ name: "Late stores", every: "day", at: "07:00", onlyWithRows: true }, {}), false, "no one to email, nothing to hold back");
-	assert.equal(emailToText({ emailTo: ["ana@example.com"], onlyWithRows: true }), "Emails ana@example.com, but not when the export has no rows");
+	assert.equal(emailToText({ emailTo: ["ana@example.com"], onlyWithRows: true }), "Emails ana@example.com, but not when the export has no rows (unless its dates have no data at all)");
 	assert.equal(emailToText({ emailTo: ["ana@example.com"] }), "Emails ana@example.com");
 });
 
@@ -282,7 +282,7 @@ test("a new schedule is named for its sheet and how often it runs", () => {
 test("a saved schedule is named with when it next runs", () => {
 	const next = new Date(2026, 11, 27, 7, 0).toISOString();
 	const text = savedText({ name: "Worksheet 1 - Daily", next, emailTo: ["ana@example.com"], onlyWithRows: true }, "Scheduled exports", "en-US");
-	assert.match(text, /^Scheduled: Worksheet 1 - Daily, next run Sun, Dec 27, 7:00\sAM\. Files are written to the Scheduled exports folder while Gridline is running\. Each one is emailed to ana@example\.com, except when it has no rows\.$/);
+	assert.match(text, /^Scheduled: Worksheet 1 - Daily, next run Sun, Dec 27, 7:00\sAM\. Files are written to the Scheduled exports folder while Gridline is running\. Each one is emailed to ana@example\.com, except when it has no rows \(unless its dates have no data at all\)\.$/);
 	assert.equal(savedText({ name: "A" }, "X"), "Scheduled: A. Files are written to the X folder while Gridline is running.");
 });
 
@@ -296,6 +296,12 @@ test("a schedule holds the sheet showing when a part came from it unchanged", ()
 	assert.equal(holdsShowing({ origin: "sheet-9", fingerprint: "x", request: { format: "xlsx" }, sheets: [{ origin: "sheet-1", fingerprint: "f-now", request: { pivot: {} } }] }, showing), true, "as an added sheet");
 	assert.equal(holdsShowing({ origin: "sheet-1", fingerprint: "f-now", request: { format: "xlsx" } }, showing), false, "a view from the sheet is not the pivot");
 	assert.equal(holdsShowing({ origin: "sheet-1", fingerprint: "f-now", request: pivotRequest }, null), false);
+});
+
+test("editing a schedule sends its name and times, not what it exports or whom it emails", () => {
+	const form = { name: " Monday pack ", every: "week", weekday: "1", monthDay: "4", at: "06:30", emailTo: ["ana@example.com"], onlyWithRows: true, intro: "Hello" };
+	assert.deepEqual(timingBody(form), { name: "Monday pack", every: "week", weekday: 1, at: "06:30" });
+	assert.deepEqual(timingBody({ ...form, every: "month" }), { name: "Monday pack", every: "month", weekday: 0, monthDay: 4, at: "06:30" });
 });
 
 test("a schedule over fixed dates says every run covers the same ones", () => {

@@ -1591,13 +1591,19 @@ desktop app, after **File › Save**, it autosaves to that file.
   shows with their values, up to 25, each named by all its row fields (*West ·
   R1186*), under *The 2 rows the pivot shows*. When the file leaves out
   restricted columns, the message says which: *Left out: Pay, Bonus
-  (restricted).* Tick **Don't send an email when the export has no rows** (or
+  (restricted).* Tick **Don't send an email when the export has no rows, unless its dates have no data at all** (or
   set it under **Email…**) and a run with no data rows, only its
   totals, is not sent: the run log says *Not emailed: no rows this time, as
-  asked*, and the file is still written. A **Message** of your own, up to 300
+  asked*, and the file is still written. Late data is not a clean run: when the
+  table has no rows at all for the export's dates (*Last week*, but the data
+  ends in October), the email is sent with a warning in its subject and first
+  line, and the run log says which dates had no data. To tell the two apart, a
+  run without rows counts the rows its date filters keep, and nothing else; an
+  export without a date filter is not checked. A **Message** of your own, up to 300
   characters (set when scheduling or under **Email…**), opens each email above
   the summary: *DCs below forecast last week: please comment by Wednesday*.
-  The message also says what the file was filtered by (*Filtered: Region equals
+  The numbers are laid out as small tables; a reader whose mail shows only plain
+  text gets the same numbers as lines. The message also says what the file was filtered by (*Filtered: Region equals
   West*), and that an Excel file has a chart sheet when it has one. When the
   Excel file draws a bar, horizontal bar, stacked bar or line chart beside a
   pivot, the email shows that chart as a picture under its opening lines (up to
@@ -1610,6 +1616,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   not emailed is named in red with the mail server it tried and where to fix
   it. The file is written either way. A server without encryption is allowed only
   on your own computer.
+- **Edit…** on a schedule changes its name, day and time in the same form. What
+  it exports, its runs and whom it emails stay. With a new time it next runs at
+  that time, never at one already past.
 - **Changed since scheduled.** A schedule sends the view or pivot as it was
   when it was scheduled. When the sheet it came from now shows it changed (a
   value added, a filter, other fields), Scheduled exports… says so on the

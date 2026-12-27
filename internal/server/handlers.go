@@ -162,6 +162,7 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/export-schedules/open-folder", app.handleOpenScheduleFolder)
 	mux.HandleFunc("PUT /api/v1/export-schedules/{id}/email", app.handleScheduleEmail)
 	mux.HandleFunc("PUT /api/v1/export-schedules/{id}/request", app.handleUpdateSchedule)
+	mux.HandleFunc("PUT /api/v1/export-schedules/{id}/timing", app.handleRetimeSchedule)
 	mux.HandleFunc("GET /api/v1/mail-server", app.handleGetMailServer)
 	mux.HandleFunc("PUT /api/v1/mail-server", app.handleSaveMailServer)
 	mux.HandleFunc("DELETE /api/v1/mail-server", app.handleRemoveMailServer)

@@ -309,6 +309,7 @@ export const elements = {
 	mailClose: document.querySelector("#mailClose"),
 	mailSave: document.querySelector("#mailSave"),
 	scheduleAdd: document.querySelector("#scheduleAdd"),
+	scheduleCancelEdit: document.querySelector("#scheduleCancelEdit"),
   toast: document.querySelector("#toast"),
 	sheetTabs: document.querySelector("#sheetTabs"),
 	sheetNameInput: document.querySelector("#sheetNameInput"),

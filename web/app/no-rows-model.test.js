@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { emptyPivotText, noRowsView } from "./no-rows-model.js";
+import { emptyPivotText, noRowsView, readNoData } from "./no-rows-model.js";
 
 test("an empty result lists the search and each filter that narrowed it", () => {
 	const view = noRowsView({ search: "zz", filters: [{ column: "region", operator: "equals", value: "Mars" }], columns: [{ key: "region", label: "Region", type: "text" }] });
@@ -24,7 +24,7 @@ test("several filters are counted, and a table with nothing narrowing it is just
 test("an empty pivot says which filters keep no rows and where the data ends", () => {
 	const columns = [{ key: "business_date", label: "Business date", type: "date" }];
 	const text = emptyPivotText({ filters: [{ column: "business_date", operator: "last_week" }], columns, latest: "2026-10-27" });
-	assert.match(text, /^No rows match the filter: Business date .+\. The latest data is Oct 27, 2026\.$/);
+	assert.match(text, /^There is no data at all for Business date .+\. The data ends Oct 27, 2026\.$/);
 	assert.equal(emptyPivotText({}), "No rows to summarize.");
 });
 
@@ -32,4 +32,25 @@ test("an empty pivot says which filters keep no rows and where the data ends", (
 test("an empty pivot names the value filter that kept no row", () => {
 	const text = emptyPivotText({ valueFilter: "Var % less than -10%", latest: "2026-10-27" });
 	assert.equal(text, "No rows have Var % less than -10%, the pivot's value filter. Change it in Pivot settings to see rows.");
+});
+
+// supply (round 27): last week had no data at all, yet the -2% filter was blamed.
+test("a value filter is not blamed when its period has no data", () => {
+	const columns = [{ key: "business_date", label: "Business date", type: "date" }, { key: "region", label: "Region", type: "text" }];
+	const lastWeek = { column: "business_date", operator: "last_week" };
+	const rule = { columns, latest: "2026-10-27", valueFilter: "Var % less than -2%", noData: true };
+	assert.match(emptyPivotText({ ...rule, filters: [lastWeek] }), /^There is no data at all for Business date Last week \(.+\)\. The data ends Oct 27, 2026\. The value filter \(Var % less than -2%\) had nothing to check\.$/);
+	assert.match(emptyPivotText({ ...rule, filters: [lastWeek, { column: "region", operator: "equals", value: "West" }] }), /^No rows match the filters: /);
+	assert.match(emptyPivotText({ ...rule, filters: [lastWeek], noData: false }), /^No rows have Var % less than -2%/);
+});
+
+test("whether the filters keep any data is read from the grand total", () => {
+	const result = (grandTotal) => ({ grandTotal });
+	assert.equal(readNoData(result({ spans: [{ column: "d", first: "", last: "" }], rows: [] })), true);
+	assert.equal(readNoData(result({ spans: [{ column: "d", first: "2026-01-01", last: "2026-01-07" }], rows: [] })), false);
+	const columns = [{ key: "n" }];
+	assert.equal(readNoData(result({ columns, measures: [{ function: "count" }], rows: [{ n: 0 }] })), true);
+	assert.equal(readNoData(result({ columns, measures: [{ function: "sum" }], rows: [{ n: 0 }] })), false, "a sum of 0 is data");
+	assert.equal(readNoData(result({ columns, measures: [{ function: "sum" }], rows: [{ n: null }] })), true);
+	assert.equal(readNoData(null), false);
 });

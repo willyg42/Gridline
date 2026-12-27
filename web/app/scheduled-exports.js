@@ -16,7 +16,7 @@ import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { fixedDatesNote, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, viewDifferences } from "./scheduled-exports-model.js";
+import { cadenceText, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote } from "./scheduled-exports-model.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
 import { exportRows } from "./large-export-client.js";
@@ -226,6 +226,7 @@ function scheduleItem(schedule) {
 	const actions = [runButton];
 	if (schedule.request?.format === "xlsx") actions.push(addSheetAction(schedule));
 	if (!mailServer().unavailable) actions.push(rowAction("Email…", `Choose whom ${schedule.name} emails its file to`, () => editEmail(schedule, item, line, actions), schedule.name));
+	actions.push(rowAction("Edit…", `Change the name, day and time of ${schedule.name}`, () => startEdit(schedule), schedule.name));
 	actions.push(deleteButton);
 	item.append(info, ...actions);
 	return item;
@@ -366,7 +367,7 @@ function editEmail(schedule, item, line, actions) {
 	const onlyBox = document.createElement("input");
 	onlyBox.type = "checkbox";
 	onlyBox.checked = Boolean(schedule.onlyWithRows);
-	only.append(onlyBox, " Don't send an email when the export has no rows");
+	only.append(onlyBox, " Don't send an email when the export has no rows, unless its dates have no data at all");
 	const intro = document.createElement("input");
 	intro.type = "text";
 	intro.className = "schedule-email-edit schedule-intro-edit";
@@ -405,7 +406,7 @@ function editEmail(schedule, item, line, actions) {
 		// Saved: the row is drawn afresh with its new addresses.
 		delete item.dataset.asking;
 		await refresh();
-		setStatus(to.length ? `${saved.name} emails each file to ${to.join(", ")}${saved.onlyWithRows ? ", except when it has no rows" : ""}.` : `${saved.name} no longer emails its file.`);
+		setStatus(to.length ? `${saved.name} emails each file to ${to.join(", ")}${saved.onlyWithRows ? ", except when it has no rows (unless its dates have no data at all)" : ""}.` : `${saved.name} no longer emails its file.`);
 	}, schedule.name);
 	save.classList.add("primary-action");
 	const cancel = document.createElement("button");
@@ -505,6 +506,7 @@ async function remove(schedule) {
 	const index = schedules.findIndex((existing) => existing.id === schedule.id);
 	await request(`${path}/${encodeURIComponent(schedule.id)}`, { method: "DELETE" });
 	schedules = schedules.filter((existing) => existing.id !== schedule.id);
+	if (editing?.id === schedule.id) endEdit();
 	render();
 	setStatus(`Deleted the schedule ${schedule.name}. Files it wrote stay in the folder.`);
 	// The keyboard goes to the schedule that took its place (or the one
@@ -536,9 +538,70 @@ function chartNote() {
 	return chartFileNote({ format: elements.scheduleFormat?.value, chart, drawn: Boolean(chart && fileChartTypes.has(chart.type)) });
 }
 
+// editing is the schedule whose name, day and time the form is changing, or
+// null while it makes a new one.
+let editing = null;
+
+// startEdit puts a schedule in the form, to change its name and when it
+// runs. What it exports is not in the form: "Use this view" changes that.
+export function startEdit(schedule) {
+	editing = schedule;
+	resetForm();
+	elements.scheduleName.value = schedule.name;
+	elements.scheduleEvery.value = schedule.every;
+	if (schedule.every === "week") elements.scheduleWeekday.value = String(schedule.weekday);
+	if (schedule.every === "month") elements.scheduleMonthDay.value = String(schedule.monthDay);
+	elements.scheduleAt.value = schedule.at;
+	lastSuggested = "";
+	syncForm();
+	syncEmail();
+	elements.scheduleForm.scrollIntoView?.({ block: "nearest" });
+	elements.scheduleName.focus?.();
+	elements.scheduleName.select?.();
+}
+
+// endEdit gives the form back to a new schedule, and the keyboard to the
+// row the edit was opened from.
+function endEdit(id = editing?.id) {
+	editing = null;
+	resetForm();
+	elements.scheduleName.value = savedOne ? "" : freeName(suggestedName(), schedules.map((schedule) => schedule.name));
+	lastSuggested = elements.scheduleName.value;
+	syncForm();
+	syncEmail();
+	const row = [...(elements.scheduledExportsList.children || [])].find((item) => item.dataset.scheduleId === id);
+	row?.scrollIntoView?.({ block: "nearest" });
+	[...(row?.querySelectorAll(".row-action") || [])].find((button) => button.textContent === "Edit…")?.focus();
+}
+
+async function saveEdit(form) {
+	const { id } = editing;
+	await whileBusy(elements.scheduleAdd, async () => {
+		try {
+			const saved = await request(`${path}/${encodeURIComponent(id)}/timing`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(timingBody(form)) });
+			justSaved = saved.id;
+			await refresh();
+			setStatus(`Saved ${saved.name}: ${cadenceText(saved)}. What it exports and whom it emails are unchanged.`);
+			endEdit(id);
+		} catch (error) {
+			setStatus(error.message, true);
+		}
+	});
+}
+
 function syncForm() {
 	elements.scheduleWeekdayField.hidden = elements.scheduleEvery.value !== "week";
 	elements.scheduleMonthDayField.hidden = elements.scheduleEvery.value !== "month";
+	const format = elements.scheduleFormat.parentElement;
+	if (format) format.hidden = Boolean(editing);
+	if (elements.scheduleCancelEdit) elements.scheduleCancelEdit.hidden = !editing;
+	elements.scheduleAdd.textContent = editing ? "Save changes" : "Schedule";
+	if (editing) {
+		elements.scheduleHeading.textContent = `Edit ${editing.name}`;
+		elements.scheduleWhat.textContent = "Change its name and when it runs. What it exports, its file type and whom it emails stay as they are.";
+		elements.scheduleAdd.disabled = false;
+		return;
+	}
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
 	const blank = !state.page || isBlankSheetSource(state.source);
 	elements.scheduleHeading.textContent = `Schedule ${savedOne ? "another" : "this"} ${pivotShowing ? "pivot" : "view"}`;
@@ -573,11 +636,13 @@ function syncForm() {
 async function add(event) {
 	event.preventDefault();
 	const form = { name: elements.scheduleName.value, every: elements.scheduleEvery.value, weekday: elements.scheduleWeekday.value, monthDay: elements.scheduleMonthDay.value, at: elements.scheduleAt.value, emailTo: parseRecipients(elements.scheduleEmailTo?.value), onlyWithRows: Boolean(elements.scheduleOnlyWithRows?.checked), intro: elements.scheduleIntro?.value || "" };
-	const problem = scheduleFormProblem(form) || recipientsProblem(form.emailTo, mailServer().configured) || nameTaken(form.name, schedules);
+	const others = editing ? schedules.filter((schedule) => schedule.id !== editing.id) : schedules;
+	const problem = scheduleFormProblem(form) || (editing ? "" : recipientsProblem(form.emailTo, mailServer().configured)) || nameTaken(form.name, others);
 	if (problem) {
 		setStatus(problem, true);
 		return;
 	}
+	if (editing) return saveEdit(form);
 	const definition = await currentExportDefinition(elements.scheduleFormat.value);
 	if (!definition) return;
 	await whileBusy(elements.scheduleAdd, async () => {
@@ -631,7 +696,7 @@ function checkAddresses(input, show) {
 // field where email is not offered.
 function syncEmail() {
 	const server = mailServer();
-	const offered = !server.unavailable;
+	const offered = !server.unavailable && !editing;
 	for (const element of [elements.scheduleEmailTo?.parentElement, elements.scheduleOnlyWithRows?.parentElement, elements.scheduleIntro?.parentElement, elements.scheduleEmailHint, elements.mailSettingsButton]) {
 		if (element) element.hidden = !offered;
 	}
@@ -698,7 +763,7 @@ let lastSuggested = "";
 
 function renameForCadence() {
 	// After a save the name is left for the person to give.
-	if (elements.scheduleName.value !== lastSuggested || (savedOne && !lastSuggested)) return;
+	if (editing || elements.scheduleName.value !== lastSuggested || (savedOne && !lastSuggested)) return;
 	elements.scheduleName.value = freeName(suggestedName(), schedules.map((schedule) => schedule.name));
 	lastSuggested = elements.scheduleName.value;
 }
@@ -714,6 +779,7 @@ async function open() {
 	opener = active?.closest?.("details")?.querySelector("summary") || (active !== document.body ? active : null);
 	// Each time it opens the form starts afresh, its name included, so a second
 	// schedule is not made from the last one's choices by accident.
+	editing = null;
 	resetForm();
 	savedOne = false;
 	elements.scheduleName.placeholder = "";
@@ -823,6 +889,14 @@ export async function registerScheduledExportEvents() {
 	elements.scheduleEvery.addEventListener("change", renameForCadence);
 	elements.scheduleFormat.addEventListener("change", syncForm);
 	elements.scheduleForm.addEventListener("submit", add);
+	elements.scheduleCancelEdit?.addEventListener("click", () => endEdit());
+	// Escape leaves the edit, not the whole dialog.
+	elements.scheduleForm.addEventListener("keydown", (event) => {
+		if (event.key !== "Escape" || !editing) return;
+		event.preventDefault();
+		event.stopPropagation();
+		endEdit();
+	});
 	if (elements.scheduleEmailTo) checkAddresses(elements.scheduleEmailTo, (problem) => {
 		if (!problem) return syncEmail();
 		elements.scheduleEmailHint.textContent = problem;

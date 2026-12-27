@@ -10,7 +10,7 @@ import { cellsText, number } from "./format.js";
 import { dismissToast, showToast } from "./toast.js";
 import { clearSelectionOverlays, commitFormulaToSelection, focusFormulaBar, redoEdit, startTypingInCell, undoEdit } from "./cell-edits.js";
 import {
-	clampColumn, clampRow, extendCellSelection, refuseSeparateCells, revealFocusColumn, selectedCellCount, renderSelection, selectAllCells, selectCell, selectColumn, selectRow, selectionBounds,
+	activeCell, clampColumn, clampRow, extendCellSelection, refuseSeparateCells, revealFirstColumns, revealFocusColumn, selectedCellCount, renderSelection, selectAllCells, selectCell, selectColumn, selectRow, selectionBounds,
 } from "./grid-selection.js";
 import { spanSelection } from "./selection.js";
 import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste, selectionClipboardPayload, selectionTSV, selectionTSVWithHeaders } from "./clipboard-actions.js";
@@ -199,8 +199,9 @@ export function onGridKeydown(event) {
 	// Ctrl+Space selects the column and Shift+Space the row, as in other spreadsheets.
 	if (event.key === " " && !event.altKey && (modifier !== event.shiftKey)) {
 		event.preventDefault();
-		if (modifier) selectColumn(state.selection.focusColumn, false, state.selection.focusRow);
-		else selectRow(state.selection.focusRow, false, state.selection.focusColumn);
+		const { row, column } = activeCell();
+		if (modifier) selectColumn(column, false, row);
+		else selectRow(row, false, column);
 		return;
 	}
 	if (startsTyping(event)) {
@@ -277,7 +278,8 @@ export function onGridKeydown(event) {
 // moving or (with Shift) extending the selection. Returns whether the key was one.
 function jumpSelection(event, modifier) {
 	if (!state.page?.rows.length || event.altKey) return false;
-	const at = { row: state.selection.focusRow, column: state.selection.focusColumn };
+	// Shift moves a range's far end; without it the keys start at the active cell.
+	const at = event.shiftKey ? { row: state.selection.focusRow, column: state.selection.focusColumn } : activeCell();
 	const size = { rows: state.page.rows.length, columns: state.page.columns.length };
 	const screen = screenRowCount(elements.grid.clientHeight, virtualHeaderHeight, virtualRowHeight);
 	const target = navigationTarget(event.key, modifier, at, size, screen);
@@ -287,7 +289,7 @@ function jumpSelection(event, modifier) {
 	// Ctrl+Home means the start of the result, which may not be loaded any more.
 	if (modifier && event.key === "Home" && state.pageRowNumbers?.[0] > 1) {
 		if (event.shiftKey) extendBeyondLoadedRows(1, 0);
-		else goToReference("A1").catch((error) => showToast(error.message));
+		else goToReference("A1").then((arrived) => { if (arrived) revealFirstColumns(); }).catch((error) => showToast(error.message));
 		return true;
 	}
 	// Ctrl+End means the end of the result, which is read if its size is known.
@@ -340,6 +342,7 @@ function jumpSelection(event, modifier) {
 	}
 	if (event.shiftKey) extendCellSelection(target.row, target.column);
 	else selectCell(target.row, target.column);
+	if (event.key === "Home") revealFirstColumns();
 	return true;
 }
 
@@ -447,24 +450,25 @@ let tabRun = null;
 // moveSelection moves or extends the selection by [rows, columns]. `key` is the
 // key that asked for it, when Tab and Enter should keep a typed row together.
 export function moveSelection(movement, extend, key = "") {
-	const here = { row: state.selection.focusRow, column: state.selection.focusColumn };
+	// A plain move starts at the active cell; Shift moves the range's far end.
+	const here = extend ? { row: state.selection.focusRow, column: state.selection.focusColumn } : activeCell();
 	const inRun = Boolean(tabRun && tabRun.row === here.row && tabRun.column === here.column);
 	let start = null;
 	if (!extend && key === "Tab") start = inRun ? tabRun.startColumn : here.column;
 	else if (!extend && key === "Enter" && movement[0] > 0 && movement[1] === 0 && inRun) movement = [1, tabRun.startColumn - here.column];
 	tabRun = null;
-	moveSelectionBy(movement, extend);
+	moveSelectionBy(movement, extend, here);
 	if (start !== null) tabRun = { startColumn: start, row: state.selection.focusRow, column: state.selection.focusColumn };
 }
 
-function moveSelectionBy(movement, extend) {
-	if (!extend && movement[0] > 0 && state.selection.focusRow >= state.page.rows.length - 1 && state.pageSegments.at(-1)?.page.nextCursor) {
+function moveSelectionBy(movement, extend, here) {
+	if (!extend && movement[0] > 0 && here.row >= state.page.rows.length - 1 && state.pageSegments.at(-1)?.page.nextCursor) {
 		const priorLength = state.page.rows.length;
-		loadRollingPage("next").then(() => selectCell(Math.min(priorLength, state.page.rows.length - 1), state.selection.focusColumn));
+		loadRollingPage("next").then(() => selectCell(Math.min(priorLength, state.page.rows.length - 1), here.column));
 		return;
 	}
-	if (!extend && movement[0] < 0 && state.selection.focusRow <= 0 && state.pageSegments[0]?.pageIndex > 1) {
-		loadRollingPage("previous").then(() => selectCell(Math.max(0, state.pageSegments[0].page.rows.length - 1), state.selection.focusColumn));
+	if (!extend && movement[0] < 0 && here.row <= 0 && state.pageSegments[0]?.pageIndex > 1) {
+		loadRollingPage("previous").then(() => selectCell(Math.max(0, state.pageSegments[0].page.rows.length - 1), here.column));
 		return;
 	}
 	if (extend && state.selection.mode === "rows" && movement[1] === 0) {
@@ -483,7 +487,7 @@ function moveSelectionBy(movement, extend) {
 	} else if (extend) {
 		extendCellSelection(state.selection.focusRow + movement[0], state.selection.focusColumn + movement[1]);
 	} else {
-		selectCell(state.selection.focusRow + movement[0], state.selection.focusColumn + movement[1]);
+		selectCell(here.row + movement[0], here.column + movement[1]);
 	}
 }
 

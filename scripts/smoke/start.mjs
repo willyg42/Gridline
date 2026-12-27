@@ -27,6 +27,13 @@ export async function run(page, baseUrl) {
 		await page.eval("$('sourceSearchInput').value = 'restaur'; $('sourceSearchInput').dispatchEvent(new Event('input', { bubbles: true })); true");
 		await page.until("document.querySelectorAll('#sourceSearchResults .source-result').length === 1", "one search result for the demo table");
 		assert((await page.eval("$('sourceSearchResults').textContent")).includes("RESTAURANT_PERFORMANCE"), "the result should name the table");
+		// Open worksheet waits while the search hides the table picked before; Enter chooses the one found.
+		await page.eval("$('sourceSearchInput').value = 'target'; $('sourceSearchInput').dispatchEvent(new Event('input', { bubbles: true })); $('sourceSearchInput').focus(); true");
+		assert(await page.eval("isOff($('openWorksheetButton'))"), "Open worksheet does not open a table the search has hidden");
+		await page.press("Enter");
+		await page.until("$('sourceTableSelect').value.includes('SALES_TARGETS') && document.activeElement === $('openWorksheetButton')", "Enter to choose the table found");
+		await page.eval("$('sourceSearchInput').value = 'restaur'; $('sourceSearchInput').dispatchEvent(new Event('input', { bubbles: true })); true");
+		await page.until("document.querySelectorAll('#sourceSearchResults .source-result').length === 1 && $('sourceSearchResults').textContent.includes('RESTAURANT')", "the demo table found again");
 		await page.eval("document.querySelector('#sourceSearchResults .source-result').click(); true");
 		await page.until("$('sourceTableSelect').value.includes('RESTAURANT_PERFORMANCE')", "the chosen table selected in the picker");
 		await page.until("!isOff($('openWorksheetButton'))", "columns discovered for the chosen table");

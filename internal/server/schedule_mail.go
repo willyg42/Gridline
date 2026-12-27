@@ -101,6 +101,12 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		Subject: fmt.Sprintf("%s · %s", mailLine(schedule.Name), at.Format("Mon 2 Jan 2006")),
 	}
 	var text strings.Builder
+	// Dates without any data come before everything, in the subject too.
+	if warning := run.Dates.warning(); warning != "" {
+		message.Subject = "Check the data: " + message.Subject
+		text.WriteString(warning + "\n\n")
+		message.ChartsAfter++
+	}
 	// The schedule's own line first, as a person's note above a report.
 	if intro, err := cleanIntro(schedule.Intro); err == nil && intro != "" {
 		text.WriteString(intro + "\n\n")
@@ -113,7 +119,9 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 	text.WriteString(runSummary(run, scheduleSource(schedule), schedule.Connection))
 	text.WriteString(leftOutText(run))
 	for _, headline := range run.Headlines {
-		text.WriteString(headlineText(headline.laid, headline.sheet, headline.filtered))
+		block, tables := headlineParts(headline.laid, headline.sheet, headline.filtered)
+		text.WriteString(block)
+		message.Tables = append(message.Tables, tables...)
 	}
 	info, err := os.Stat(path)
 	switch {
@@ -144,7 +152,7 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		}
 		return "Not emailed: " + problem
 	}
-	return emailedText(schedule.EmailTo)
+	return emailedText(schedule.EmailTo) + run.Dates.record()
 }
 
 // mailCharts are the pictures of the charts a run's Excel file draws, for the
@@ -239,7 +247,11 @@ func runSummary(run scheduleRun, source, connection string) string {
 		// number matches the rows the pivot shows and the schedule's card.
 		if len(run.Headlines) == 1 {
 			rows := dataRowsOf(run)
-			if totals := run.Rows - rows; totals > 0 && rows > 0 {
+			if rows == 0 && run.Rows > 0 {
+				// Its total line alone is not a row of data.
+				return fmt.Sprintf("%s: 0 rows from %s, on %s.\n", run.Outcome, source, connection)
+			}
+			if totals := run.Rows - rows; totals > 0 {
 				return fmt.Sprintf("%s: %s %s and %s from %s, on %s.\n", run.Outcome, groupDigits(rows), rowsWord(rows), totalLinesText(totals), source, connection)
 			}
 		}
@@ -336,7 +348,28 @@ func filteredText(ticket model.ExportTicket) string {
 // periods, then the grand total, which says what partial periods it holds.
 // In a pack each block is named for its sheet.
 func headlineText(laid *model.SliceExportStream, sheet, filtered string) string {
+	text, _ := headlineParts(laid, sheet, filtered)
+	return text
+}
+
+// headlineParts is headlineText with each of its blocks as a table too, for
+// the message's page.
+func headlineParts(laid *model.SliceExportStream, sheet, filtered string) (string, []mailTable) {
 	var text strings.Builder
+	var tables []mailTable
+	// begin and end mark a block: the paragraph a table stands for.
+	from := 0
+	begin := func(title string) {
+		text.WriteString("\n")
+		from = text.Len()
+		text.WriteString(title + "\n")
+		tables = append(tables, mailTable{Title: title})
+	}
+	line := func(cells ...string) {
+		table := &tables[len(tables)-1]
+		table.Rows = append(table.Rows, cells)
+	}
+	end := func() { tables[len(tables)-1].Text = strings.TrimSuffix(text.String()[from:], "\n") }
 	if filtered != "" {
 		if sheet != "" {
 			filtered = mailLine(sheet) + " · " + filtered
@@ -344,7 +377,7 @@ func headlineText(laid *model.SliceExportStream, sheet, filtered string) string 
 		text.WriteString(model.PlainName(filtered) + "\n")
 	}
 	if laid == nil || (len(laid.Headline) == 0 && laid.Period == "" && len(laid.Kept) == 0 && laid.Highest == nil) {
-		return text.String()
+		return text.String(), nil
 	}
 	block := func(title string, items []model.ExportHeadline) {
 		if sheet != "" {
@@ -352,10 +385,12 @@ func headlineText(laid *model.SliceExportStream, sheet, filtered string) string 
 		}
 		// The heading is built here around names already cut to length; only
 		// its line breaks and the like are taken out, so it is never cut short.
-		text.WriteString("\n" + model.PlainName(title) + "\n")
+		begin(model.PlainName(title))
 		for _, item := range items {
 			fmt.Fprintf(&text, "  %s: %s\n", mailLine(headlineName(item.Column)), headlineValue(item))
+			line(mailLine(headlineName(item.Column)), headlineValue(item))
 		}
+		end()
 	}
 	// The highest first, as a reader asks for it, then the lowest.
 	extremes := func() {
@@ -374,7 +409,9 @@ func headlineText(laid *model.SliceExportStream, sheet, filtered string) string 
 				value += " · " + mailLine(headlineName(also.Column)) + " " + headlineValue(also)
 			}
 			fmt.Fprintf(&text, "  %s %s: %s, %s %s\n", extreme.name, mailLine(extreme.row.Field), mailLine(extreme.row.Label), mailLine(headlineName(extreme.row.Item.Column)), value)
+			line(fmt.Sprintf("%s %s: %s", extreme.name, mailLine(extreme.row.Field), mailLine(extreme.row.Label)), mailLine(headlineName(extreme.row.Item.Column))+" "+value)
 		}
+		end()
 	}
 	if laid.Period != "" {
 		block(laid.Period+", the latest complete period", laid.PeriodHeadline)
@@ -410,7 +447,9 @@ func headlineText(laid *model.SliceExportStream, sheet, filtered string) string 
 		if sheet != "" {
 			heading = mailLine(sheet) + " · " + heading
 		}
-		text.WriteString("\n" + model.PlainName(heading) + "\n")
+		begin(model.PlainName(heading))
+		table := &tables[len(tables)-1]
+		table.Head, table.Rows = keptTable(laid.Kept)
 		for _, row := range laid.Kept {
 			values := make([]string, 0, len(row.Items))
 			for _, item := range row.Items {
@@ -420,9 +459,33 @@ func headlineText(laid *model.SliceExportStream, sheet, filtered string) string 
 		}
 		if laid.KeptMore > 0 {
 			fmt.Fprintf(&text, "  and %d more, in the file\n", laid.KeptMore)
+			table.Note = fmt.Sprintf("and %d more, in the file", laid.KeptMore)
 		}
+		end()
 	}
-	return text.String()
+	return text.String(), tables
+}
+
+// keptTable is the rows a filter keeps under a heading for each value, in the
+// order the values first come; a value a row lacks is left empty.
+func keptTable(kept []model.ExportKeptRow) (head []string, rows [][]string) {
+	head = []string{""}
+	for _, row := range kept {
+		cells := make([]string, len(head))
+		cells[0] = mailLine(row.Label)
+		for _, item := range row.Items {
+			name := mailLine(headlineName(item.Column))
+			at := slices.Index(head[1:], name) + 1
+			// Two values of one name each keep a column of their own.
+			if at == 0 || cells[at] != "" {
+				head, cells = append(head, name), append(cells, "")
+				at = len(head) - 1
+			}
+			cells[at] = headlineValue(item)
+		}
+		rows = append(rows, cells)
+	}
+	return head, rows
 }
 
 // maximumMailLabel is how many characters of a name from the data or the

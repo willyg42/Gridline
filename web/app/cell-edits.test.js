@@ -79,11 +79,20 @@ test("committing the formula bar stores the value, records it, saves and redraws
 
 test("committing the formula bar edits the cell the cursor is on, kept inside the page", () => {
 	setUp();
-	state.selection.focusRow = 99;
-	state.selection.focusColumn = 1;
+	state.selection = { mode: "cells", anchorRow: 99, anchorColumn: 1, focusRow: 99, focusColumn: 1 };
 	elements.formula.value = "typed";
 	edits.commitFormulaInput();
 	assert.equal(state.values[key("c", "name")], "typed");
+});
+
+// supply (round 27): F1, Shift+Down twice, 7, Enter put the 7 in F3.
+test("typing into a selected range edits the cell it began in, not its far end", () => {
+	setUp();
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 1, focusRow: 2, focusColumn: 1 };
+	elements.formula.value = "typed";
+	edits.commitFormulaInput();
+	assert.equal(state.values[key("a", "name")], "typed");
+	assert.equal(state.values[key("c", "name")], undefined);
 });
 
 test("committing an unchanged cell records nothing and leaves edit mode", () => {

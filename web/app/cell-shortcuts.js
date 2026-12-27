@@ -6,7 +6,7 @@ import { state } from "./state.js";
 import { showToast } from "./toast.js";
 import { commitEditAction, overlayFromInput } from "./cell-edits.js";
 import { formulaCellKey, overlayForCell } from "./cell-values.js";
-import { clampColumn, clampRow } from "./grid-selection.js";
+import { activeCell } from "./grid-selection.js";
 
 // todayText writes a date as year-month-day in the computer's own time zone.
 export function todayText(now = new Date()) {
@@ -16,8 +16,7 @@ export function todayText(now = new Date()) {
 // insertToday puts today's date in the active cell as a typed value, which can be undone.
 export function insertToday(now = new Date()) {
 	if (!state.page?.rows.length) return false;
-	const row = clampRow(state.selection.focusRow);
-	const column = clampColumn(state.selection.focusColumn);
+	const { row, column } = activeCell();
 	let next;
 	let warning = "";
 	try {
