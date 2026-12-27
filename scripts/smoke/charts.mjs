@@ -105,8 +105,8 @@ export async function run(page, baseUrl) {
 		await page.until("!$('chartDialog').open", "Auto bounds to be saved");
 		await page.eval("document.querySelector('#chartDock .chart-card-header button').click(); true");
 		await page.until("$('chartDialog').open", "the dialog for a line chart");
-		await page.eval("$('cancelChartButton').click(); true");
-		await page.until("!$('chartDialog').open", "cancel to close the dialog");
+		await page.eval("$('chartDialog').close(); true");
+		await page.until("!$('chartDialog').open", "the settings to close");
 		// Drill through from a point.
 		const drill = async (trigger, label, charts) => {
 			await page.eval(trigger + "; true");
@@ -122,7 +122,7 @@ export async function run(page, baseUrl) {
 		assert(/Region/.test(pointChips) && /Status/.test(pointChips), `a point drills into its region and status: ${pointChips}`);
 		// A second chart: a number tile showing the grand total.
 		await page.eval("$('chartButton').click(); true");
-		await page.until("$('chartDialog').open && $('chartDialogTitle').textContent === 'Create chart' && $('deleteChartButton').hidden && $('chartType').value === 'bar'", "the create dialog");
+		await page.until("$('chartDialog').open && $('chartDialogTitle').textContent === 'New chart' && !$('deleteChartButton').hidden && $('chartType').value === 'bar'", "the new chart's settings");
 		await page.eval("$('chartType').value = 'kpi'; fire($('chartType'), 'change'); $('chartTitle').value = 'Total rows'; $('chartForm').requestSubmit(); true");
 		await page.until("document.querySelectorAll('#chartDock .chart-card').length === 2 && document.querySelectorAll('#chartDock .chart-kpi').length === 1", "the number tile");
 		const kpi = await page.eval("({ value: document.querySelector('#chartDock .chart-kpi strong').textContent, label: document.querySelector('#chartDock .chart-kpi span').textContent })");
@@ -306,7 +306,7 @@ export async function run(page, baseUrl) {
 		await page.until("$('chartDialog').open", "a new chart's dialog");
 		await page.eval("$('chartType').value = 'bar'; fire($('chartType'), 'change'); true");
 		assert(await page.eval("$('chartWaterfallStartLabel').hidden"), "the starting balance option is for a waterfall only");
-		await page.eval("$('cancelChartButton').click(); true");
+		await page.eval("$('deleteChartButton').click(); true");
 		await remove(card);
 
 		// Combo: bars of the first value with the second ticked under Also plot, drawn as lines.
@@ -540,31 +540,70 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
-	await step("previews a chart beside its settings, and Cancel leaves nothing behind", async () => {
+	// firstrun (round 32): a chart drawn but not saved was lost on a worksheet switch.
+	await step("a chart is kept from the moment it is drawn, as one step to undo", async () => {
+		const cards = "document.querySelectorAll('#chartDock .chart-card')";
 		await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; $('applyPivotButton').click(); return true; })()`);
 		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Region')", "the pivot");
 		await page.eval("$('chartButton').focus(); $('chartButton').click(); true");
-		await page.until("$('chartDialog').open && document.querySelectorAll('#chartDock .chart-card.preview rect.chart-mark').length > 2", "a preview of the new chart");
+		await page.until(`$('chartDialog').open && ${cards}.length === 1 && document.querySelectorAll('#chartDock rect.chart-mark').length > 2`, "the new chart");
 		assert(await page.eval("(() => { const grid = $('connectedTableFrame').getBoundingClientRect(); const panel = $('chartDialog').getBoundingClientRect(); return grid.width > 300 && panel.width > 250 && panel.left >= grid.right && panel.right <= innerWidth && Math.abs(panel.top - grid.top) < 2; })()"), "the settings do not cover the pivot");
-		await page.eval("$('chartType').value = 'line'; fire($('chartType'), 'change'); true");
-		await page.until("document.querySelectorAll('#chartDock .chart-card.preview circle.chart-mark').length > 2", "the preview to follow the settings");
-		await page.press("Escape");
-		await page.until("!$('chartDialog').open && $('chartDock').hidden", "the preview to go with the settings");
-		assert(await page.eval("document.activeElement === $('chartButton')"), "focus returns to the Chart button");
-		assert(!(await page.eval("GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => /\"type\":\"chart\"/.test(text || ''))")), "an unsaved chart is not in the workbook");
-		// Closed and reopened in one go, the settings still show their chart.
-		await page.eval("(async () => { $('chartButton').click(); $('chartDialog').close(); $('chartButton').click(); await wait(100); return true; })()");
-		assert(await page.eval("$('chartDialog').open && document.querySelectorAll('#chartDock .chart-card.preview').length === 1"), "a late close leaves the reopened preview alone");
-		await page.press("Escape");
-		await page.until("!$('chartDialog').open && $('chartDock').hidden", "the settings to close");
-		// Leaving the worksheet closes the settings, which belong to its pivot.
+		assert(await page.eval("$('chartSeries').textContent") === "Count of Rows", "with no column field, the value is the series");
+		// Chart again, on one just made, is that chart.
 		await page.eval("$('chartButton').click(); true");
-		await page.until("$('chartDialog').open", "the settings again");
+		assert(await page.eval(`${cards}.length`) === 1, "not a second like it");
+		await page.eval("$('chartType').value = 'line'; fire($('chartType'), 'change'); true");
+		await page.until("document.querySelectorAll('#chartDock circle.chart-mark').length > 2", "the chart to follow the settings");
+		await page.press("Escape");
+		await page.until(`!$('chartDialog').open && ${cards}.length === 1`, "the chart to stay as the settings close");
+		await page.until("GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => /\"type\":\"chart\"/.test(text || ''))", "the chart in the workbook");
+		assert(await page.eval("(async () => (await import('/app/charts.js')).exportedChart()?.type)()") === "line", "a file or a scheduled email takes it");
+		// Leaving the worksheet with the settings open keeps the chart, and what was set.
+		await page.eval("document.querySelector('#chartDock .chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open && $('chartDialogTitle').textContent === 'Edit chart'", "its settings");
+		await page.eval("$('chartTitle').value = 'Kept'; fire($('chartTitle'), 'input'); true");
 		await page.eval("$('sheetTabs').children[0].querySelector('button')?.click() ?? $('sheetTabs').children[0].click(); true");
 		await page.until("!$('chartDialog').open && $('pivotBanner').hidden", "the settings to close with the worksheet");
 		await page.eval("$('sheetTabs').children[1].querySelector('button')?.click() ?? $('sheetTabs').children[1].click(); true");
-		await page.until("!$('pivotBanner').hidden", "the pivot worksheet");
+		await page.until("!$('pivotBanner').hidden && document.querySelector('#chartDock .chart-card strong')?.textContent === 'Kept'", "the chart on the pivot worksheet");
+		// The title is one step back, the chart with its type another.
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("z", { ctrl: true });
+		await page.until("/by Region/.test(document.querySelector('#chartDock .chart-card strong')?.textContent)", "the title taken back");
+		await page.press("z", { ctrl: true });
+		await page.until(`${cards}.length === 0`, "the chart taken back");
+		await page.press("y", { ctrl: true });
+		await page.until(`${cards}.length === 1 && document.querySelectorAll('#chartDock circle.chart-mark').length > 2`, "the chart back, as a line");
+		const remove = "document.querySelector('#chartDock .chart-delete-button')";
+		assert(await page.eval(`${remove}.textContent === 'Delete' && ${remove}.title === 'Delete chart' && /^Delete /.test(${remove}.getAttribute('aria-label'))`), "the control says what it does");
+		await page.eval(`${remove}.click(); true`);
+		await page.until(`${cards}.length === 0 && /Chart deleted/.test($('toast').textContent)`, "the chart deleted, with Undo");
 		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	// firstrun (round 32): the only month, a partial one, drew nothing.
+	await step("a line of one partial month shows a point, and the settings name the lines", async () => {
+		await page.eval(`(async () => {
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			const bucket = field('Business date').querySelector('select'); bucket.value = 'month'; fire(bucket, 'change');
+			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			[...field('Business date').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			$('pivotFilterColumn').value = 'business_date'; fire($('pivotFilterColumn'), 'change');
+			$('pivotFilterOperator').value = 'on_or_after'; fire($('pivotFilterOperator'), 'change');
+			$('pivotFilterValue').value = '2026-10-01'; $('addPivotFilterButton').click();
+			await wait(100); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && /Oct 2026/.test($('gridBody').textContent)", "one month a region", 30000);
+		await page.eval("$('chartButton').click(); true");
+		await page.until("$('chartDialog').open", "the chart settings");
+		await page.eval("$('chartType').value = 'line'; fire($('chartType'), 'change'); true");
+		const points = await page.eval("[...document.querySelectorAll('#chartDock circle.chart-mark-partial')].map((point) => { const style = getComputedStyle(point); return { stroke: style.stroke, fill: style.fill, width: parseFloat(style.strokeWidth), dash: style.strokeDasharray }; })");
+		assert(points.length > 0 && points.every((point) => point.stroke !== "none" && point.stroke !== point.fill && point.width > 1 && point.dash === "none"), `each region has a ring in its colour: ${JSON.stringify(points)}`);
+		const named = await page.eval("[$('chartCategories').textContent, $('chartSeries').textContent]");
+		assert(named[0] === "Business date (month)" && named[1] === "Region", `months along the axis and a line per region: ${JSON.stringify(named)}`);
+		await page.eval("$('deleteChartButton').click(); $('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 	await step("a trendline leaves partial periods out, and a series takes a colour of its own", async () => {

@@ -19,6 +19,8 @@ test("an empty column choice searches every column", () => {
 	assert.equal(searchesColumn([], "a"), true);
 	assert.equal(searchesColumn(["b"], "a"), false);
 	assert.equal(searchesColumn(["a", "b"], "a"), true);
+	assert.equal(searchesColumn([], "a", ["b"]), false, "a column the default search does not read is not marked");
+	assert.equal(searchesColumn(["a"], "a", ["b"]), true);
 });
 
 test("a plain cell gets marks, and a cell with its own markup is left alone", () => {
@@ -31,4 +33,16 @@ test("a plain cell gets marks, and a cell with its own markup is left alone", ()
 	assert.equal(cell.children[1].className, "search-match");
 	const badge = { textContent: "On plan", children: [{}], replaceChildren() { throw new Error("should not run"); } };
 	highlightCell(badge, "plan", make);
+});
+
+test("a value that matches as it is stored, not as it is shown, is marked whole", () => {
+	const make = () => ({ className: "", textContent: "" });
+	const draw = (textContent, raw) => {
+		const cell = { textContent, children: [], replaceChildren(...kids) { this.children = kids; } };
+		highlightCell(cell, "18500", make, raw);
+		return cell.children.map((mark) => mark.textContent);
+	};
+	assert.deepEqual(draw("$18,500.70", 18500.7), ["$18,500.70"]);
+	assert.deepEqual(draw("$18,501.70", 18501.7), []);
+	assert.deepEqual(draw("$18,500.70", null), []);
 });

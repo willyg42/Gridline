@@ -170,7 +170,11 @@ the source table.
   sort and filters, and goes there, starting again from the top (or bottom)
   once. One press reads up to 100,000 rows; if none of them match it says so,
   and Enter keeps looking. It matches the columns on screen, ignoring case. To
-  show only the matching rows, use the search box (Ctrl+K) instead. On a pivot
+  show only the matching rows, use the search box (Ctrl+K) instead: it keeps
+  the rows with a value that contains what you type, and the arrow beside it
+  says which columns it reads (every column of the demo data; in Snowflake the
+  table's first eight text columns, or those your administrator set) and lets
+  you choose others. On a pivot
   it goes through the pivot's own cells: a label, or an amount as it is shown.
 - **Restrict column…** (right-click a column heading) keeps a sensitive column,
   such as pay, from being shown or summed by accident. The column is hidden and
@@ -1136,11 +1140,18 @@ starts it again.
   you open the panel, and the panel's heading says they are not applied yet.
   Opening the panel on that worksheet shows them still waiting. **Discard
   changes** beside Update goes back to the pivot as it is shown.
-  A pivot sheet's search and filters follow its data sheet. With automatic
+  A pivot sheet's filters follow its data sheet. Its search does not: a pivot
+  made while the data sheet is searched keeps that search as its own, and
+  searching the data sheet later leaves the pivot alone. The bar above a pivot
+  names the search and filters that narrow it, and **Clear search** there takes
+  its search away. With automatic
   updates off, a change there does not rebuild the pivot by itself: the pivot
   from before stays on screen in a dashed frame, marked out of date, with an
   **Update** button in the bar above it, as a pivot in other spreadsheets
-  waits for Refresh. Alt+F5, **Update pivot** in the right-click menu or the
+  waits for Refresh. Reloading the page keeps it so: the pivot comes back over
+  the rows it was built on, still out of date. On a table of 100 million rows or
+  more a reload reads nothing for it, and when its figures are no longer held
+  the sheet says so and waits for Update. Alt+F5, **Update pivot** in the right-click menu or the
   command palette, and **Refresh data** update it too. While a pivot is built
   again, whatever was changed, the one before stays on screen, greyed and
   marked as updating, until the new one is ready; **Cancel** goes back to it.
@@ -1154,8 +1165,8 @@ starts it again.
   Gridline still holds, which costs nothing: Query time says *Cached*, and Data
   freshness and the time above the grid say when the figures were really read.
   **Refresh data** always reads again.
-  Changing the search or filters on the pivot sheet itself gives it its own,
-  even the first time, so they stay as you left them.
+  Changing the filters on the pivot sheet itself gives it its own, even the
+  first time, so they stay as you left them.
   Very large tables start with it off.
 - **Clear pivot** in the panel, or Remove pivot in the bar above it, takes the
   pivot away at once; Ctrl+Z puts it back as it was, fields, settings and
@@ -1305,7 +1316,11 @@ starts it again.
 
 **Chart** makes a bar, horizontal bar, stacked bar, line, area, pie, donut, scatter, KPI or waterfall chart from
 the pivot on the current worksheet. Rows become categories, columns become
-series, and you choose the value. A line chart of two row fields and no column
+series, and you choose the value. The chart is added as soon as you choose
+**Chart**: its settings beside the grid apply as you change them, and closing
+them keeps it. Ctrl+Z takes the chart back, or what you changed the last time
+its settings were open. **Delete** on its card, or **Delete chart** in the
+settings, removes it, with **Undo** in the message. A line chart of two row fields and no column
 fields, such as Region then Business date by week, draws a line per region
 across the weeks; with several values (sales and its moving average), a line
 for each value of each region, such as *Central · Sum of Net sales*. A chart you give no title is named for what it draws, with its periods (*Sum of Net sales by Region, Aug 2026 and Sep 2026*). Titles, legends, labels and widths are saved;
@@ -1904,8 +1919,9 @@ the demo data never opens worksheets against the wrong tables.
 
 The Pivot panel and the settings for charts, calculated columns, pivot values
 and row comparison open to the right of the grid, which stays visible and
-usable. A chart is previewed with a dashed outline until you save it; Cancel or
-Escape leaves it as it was. Switching worksheets closes open settings.
+usable. A chart is kept as it is drawn, so Escape, **Done** or switching
+worksheets closes its settings and leaves it as it stands. Switching worksheets
+closes open settings.
 
 ## Pivot layout and chart tables
 

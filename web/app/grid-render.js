@@ -529,7 +529,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.textContent = "null";
 		if (!cell.title) cell.title = "No value (NULL) in Snowflake";
 	}
-	if (state.search && searchesColumn(state.searchColumns, column.key)) highlightCell(cell, state.search, () => document.createElement("mark"));
+	if (state.search && searchesColumn(state.searchColumns, column.key, state.page?.defaultSearchColumns)) highlightCell(cell, state.search, () => document.createElement("mark"), formula || overlay.found || column.calculated ? null : value);
 	const invalid = invalidMark(column, value, overlay.found && !formula);
 	if (invalid) {
 		cell.classList.add("invalid-value");

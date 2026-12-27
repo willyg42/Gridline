@@ -52,9 +52,9 @@ export function keepOutOfSearch(scopeFor) {
 export function recordQueryChange() {
 	const next = definitionOf(state);
 	const table = activeConnectedTable();
-	// A pivot worksheet that follows another starts from that one's search and
-	// filters, before it has read rows or built a pivot of its own: clearing
-	// them there is a change too, and gives it its own.
+	// A pivot worksheet that follows another starts from its saved view,
+	// before it has read rows or built a pivot of its own: clearing the search
+	// or filters it was made with is a change too.
 	const previous = state.queryBaseline || (table?.followsWorksheetId && table.view ? definitionOf(table.view) : null);
 	state.queryBaseline = next;
 	if (!previous) return false;
@@ -78,22 +78,22 @@ export function takeBackQueryChange(action, redo = []) {
 	return true;
 }
 
-// stopFollowingIfChanged gives a pivot worksheet its own search and filters
-// once they are edited there. Kept as a pause, so the pivot bar can offer to
+// stopFollowingIfChanged gives a pivot worksheet its own filters once they
+// are edited there. Kept as a pause, so the pivot bar can offer to
 // follow the worksheet again. Says whether this change ended the link.
 export function stopFollowingIfChanged(previous, next) {
 	const table = activeConnectedTable();
 	if (!table?.followsWorksheetId || table.followPaused || !changedOwnScope(previous, next)) return false;
 	table.followPaused = true;
-	actions.showToast("This pivot now has its own search and filters");
+	actions.showToast("This pivot now has its own filters");
 	updateFollowBar();
 	return true;
 }
 
 // restoreFollowing puts back what a change did to the link when it is undone
 // or redone (`undone` false): taking back the filter that gave a pivot its own
-// makes it follow its data worksheet again, if that one still has the search
-// and filters the pivot goes back to.
+// makes it follow its data worksheet again, if that one still has the filters
+// the pivot goes back to.
 export function restoreFollowing(action, undone) {
 	const table = activeConnectedTable();
 	if (!action.unlinked || !table?.followsWorksheetId) return;

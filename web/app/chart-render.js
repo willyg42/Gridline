@@ -65,7 +65,8 @@ function appendMark(svg, mark, data, categoryIndex, seriesIndex, value, title) {
 	const partial = partialAt(data, categoryIndex, seriesIndex) || data.series[seriesIndex]?.partial;
 	if (partial) {
 		mark.classList.add("chart-partial");
-		mark.setAttribute("stroke", mark.getAttribute("fill") || "");
+		// A line's hollow point has its outline already; its fill is the background's.
+		if (!mark.getAttribute("stroke")) mark.setAttribute("stroke", mark.getAttribute("fill") || "");
 		title = `${title} · ${partial}`;
 	}
 	const caption = svgElement("title");

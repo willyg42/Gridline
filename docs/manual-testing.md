@@ -1396,7 +1396,7 @@ the owner and should be run on every release.
 ## Axis titles
 
 1. Open a bar chart's ✎ and type a horizontal and a vertical title under **Axis titles**. The chart shows the horizontal one under the category labels and the vertical one turned up beside the value labels, as you type.
-2. Choose Pie: **Axis titles** is hidden. Choose Bar again and **Save chart**; reload, and the titles are still there.
+2. Choose Pie: **Axis titles** is hidden. Choose Bar again and **Done**; reload, and the titles are still there.
 3. Export the pivot as Excel (.xlsx): the file's chart has both axis titles.
 
 ## Notes stay with their row after a sort
@@ -1713,7 +1713,18 @@ the owner and should be run on every release.
 
 1. Build a pivot by Region, then change it to Business date by day and Restaurant and Update; press Esc while it builds.
 2. The Region pivot is back, with its values, and the toast says the rows you had stay.
-3. On a pivot sheet that follows its data sheet's search, change the search on the data sheet and go back: a toast says the rows changed and the pivot is being updated, as agreed for this tab.
+3. On a pivot sheet that follows its data sheet's filters, change a filter on the data sheet and go back: a toast says the rows changed and the pivot is being updated, as agreed for this tab.
+
+## A pivot out of date through a reload
+
+1. Build a pivot by Region on the demo data, then search the data sheet for 18500 and reload: the pivot has every region still, and its bar says nothing about a search.
+2. Search the pivot sheet for Central: it is out of date. Reload: the same figures are back, still out of date, and Query history lists no new query that ran.
+3. Restart the server and reload: the sheet says the figures are no longer kept, and Update builds it. The bar names the search, with **Clear search**.
+
+## A chart kept from the start
+
+1. Choose Chart on a pivot, change its type, and go to another worksheet without choosing Done. Go back: the chart is there as you set it.
+2. Ctrl+Z takes it away in one step, and Ctrl+Y brings it back with its type.
 
 ## Keyboard and screen reader slips (round 22)
 

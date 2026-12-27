@@ -1232,3 +1232,18 @@ export function donutCentreTitle(sum, grandTotal, measure) {
 	if (!Number.isFinite(grandTotal) || Math.abs(grandTotal - sum) <= Math.abs(grandTotal) * 1e-9) return shown;
 	return `${shown} · Grand total of every row: ${chartValueText(grandTotal, measure)}`;
 }
+
+// axisFields names what a chart draws along its axis and as series, for its
+// settings: `rows`, `columns` and `values` are the names of the pivot's
+// fields and of the values plotted. They are the pivot's rows and columns, the
+// other way round once switched; without column fields the series are the
+// values, and a line of two row fields draws the last along the axis and a
+// line for each of the others, as buildChartData does.
+export function axisFields(config, { rows, columns, values }) {
+	const names = (fields) => fields.join(" → ");
+	const perValue = (text) => (values.length > 1 ? `${text}, for each value` : text);
+	if (["pie", "donut", "waterfall"].includes(config.type)) return { categories: names(rows) || "Grand total", series: values[0] };
+	if (config.switched) return { categories: names(columns) || "Grand total", series: perValue(names(rows) || values.join(", ")) };
+	if (config.type === "line" && !columns.length && rows.length > 1) return { categories: rows.at(-1), series: perValue(names(rows.slice(0, -1))) };
+	return { categories: names(rows) || "Grand total", series: columns.length ? perValue(names(columns)) : values.join(", ") };
+}

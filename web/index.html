@@ -441,6 +441,7 @@
 		<div class="pivot-banner" id="pivotBanner" hidden>
 		  <span id="pivotBannerText"></span>
 		  <button type="button" id="pivotBannerDetails" aria-expanded="false" aria-controls="pivotBannerText" title="The dates the data covers and what the totals cover" hidden>Details</button>
+		  <button type="button" id="pivotClearSearchButton" hidden title="Clear this pivot's own search, so it covers every row its filters keep">Clear search</button>
 		  <button type="button" id="pivotStaleButton" hidden aria-keyshortcuts="Alt+F5" title="Build the pivot again over the rows as they are now (Alt+F5)">Update</button>
 		  <button type="button" id="pivotWiderButton" hidden></button>
 		  <button type="button" id="pivotLargestButton" hidden>Show the 100 largest</button>
@@ -658,7 +659,7 @@
 	  <form id="chartForm">
 		<div class="chart-dialog-heading">
 		  <span class="chart-dialog-icon">▥</span>
-		  <div><h2 id="chartDialogTitle">Create chart</h2><p>Visualize the current bounded pivot result.</p></div>
+		  <div><h2 id="chartDialogTitle">New chart</h2><p>Kept with this pivot. Changes here show, and are kept, as you make them.</p></div>
 		</div>
 		<label>Title<input id="chartTitle" maxlength="120" placeholder="Chart title"></label>
 		<div class="chart-dialog-grid">
@@ -707,12 +708,11 @@
 		  <label>Palette <select id="chartPalette"></select></label>
 		  <div class="chart-series-colors" id="chartSeriesColors"></div>
 		</fieldset>
-		<p class="chart-dialog-note">Charts stay linked to this pivot and refresh with its filters, ranking rules, and source data. A line draws up to 400 points, a bar or stacked bar 100 categories, and other charts 30, with up to 8 series. The chart below the pivot shows your changes as you make them.</p>
+		<p class="chart-dialog-note">Charts stay linked to this pivot and refresh with its filters, ranking rules, and source data. A line draws up to 400 points, a bar or stacked bar 100 categories, and other charts 30, with up to 8 series.</p>
 		<div class="chart-dialog-actions">
-		  <button class="button danger" id="deleteChartButton" type="button" hidden>Delete chart</button>
+		  <button class="button danger" id="deleteChartButton" type="button">Delete chart</button>
 		  <span></span>
-		  <button class="button ghost" id="cancelChartButton" type="button">Cancel</button>
-		  <button class="button primary" type="submit">Save chart</button>
+		  <button class="button primary" type="submit">Done</button>
 		</div>
 	  </form>
 	</dialog>

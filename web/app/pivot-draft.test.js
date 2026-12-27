@@ -389,7 +389,7 @@ test("pivot filters are sent one group each, bounded, and count in the banner an
 	assert.equal(draftIsApplied({ ...structuredClone(pivot), filters: [] }, pivot), true, "no filters is the same as an absent list");
 	assert.equal(draftIsApplied({ ...structuredClone(pivot), filters: [one] }, pivot), false);
 	assert.equal(draftIsApplied({ ...structuredClone(pivot), filters: [one] }, { ...structuredClone(pivot), filters: [one] }), true);
-	assert.match(pivotBannerText({ rowFields: ["region"], columnFields: [], pivot: { ...pivot, filters: [one] }, result: { leaf: {} } }, columns, format), /· 1 filter · totals/);
+	assert.match(pivotBannerText({ rowFields: ["region"], columnFields: [], pivot: { ...pivot, filters: [one] }, result: { leaf: {} } }, columns, format), /· Only rows matching .+ · totals/);
 });
 
 test("the cell limit is a choice of four, stored only when it is not the default", async () => {

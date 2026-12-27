@@ -120,7 +120,7 @@ func (t table) sortedQuery(spec model.QuerySpec, start int64, selected []model.C
 		Source:  model.DataSource{Identifier: "DEMO.PUBLIC.RESTAURANT_PERFORMANCE", Database: "DEMO", Schema: "PUBLIC", Table: "RESTAURANT_PERFORMANCE", Type: "TABLE"},
 		QueryID: fmt.Sprintf("demo-%x", start+int64(spec.Limit)), ElapsedMS: 42,
 		Warehouse: "DEMO_WH", CountMode: "exact", SupportsWarehouseFormulas: true,
-		UniqueKey: []string{"order_id"},
+		UniqueKey: []string{"order_id"}, DefaultSearchColumns: t.columnKeys(),
 	}
 	if end < order.rows {
 		page.NextCursor = encodeCursor(end)
