@@ -47,3 +47,12 @@ test("a total's columns are read from its request", async () => {
 	assert.deepEqual(askedColumns({ body: "not json" }), []);
 	assert.deepEqual(askedColumns(undefined), []);
 });
+
+test("a column profile is reported with the column, search and filters its request named", async () => {
+	const seen = [];
+	questionHooks.onQuestion = (entry) => seen.push(entry);
+	await observedFetch(async () => response({ elapsedMs: 5 }), "/api/v1/column-statistics", { body: JSON.stringify({ column: "net_sales", search: "", filters: [] }) });
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.deepEqual([seen[0].columns, seen[0].asked], [["net_sales"], { search: "", searchColumns: [], filters: [] }]);
+	questionHooks.onQuestion = null;
+});

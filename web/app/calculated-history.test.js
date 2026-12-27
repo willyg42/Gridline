@@ -69,3 +69,14 @@ test("a calculated column's own number format is part of its record", () => {
 	assert.deepEqual(action.previous.formats, {}, "only the calculated columns' own formats are kept");
 	assert.equal(action.next.formats["\u001ecolumn\u001fcalc_1"].numberFormat, "custom");
 });
+
+test("undo and redo of returning to an earlier pivot restore the whole view", () => {
+	const restored = [];
+	fakeActions({ restorePivotView: (snapshot) => restored.push(snapshot), showToast: () => {} });
+	const previous = { pivot: { rows: ["region"] }, definition: { search: "" } };
+	const next = { pivot: { rows: ["status"] }, definition: { search: "R2029" } };
+	Object.assign(state, { editUndo: [{ label: "Return to an earlier view", domain: "pivotView", previous, next }], editRedo: [] });
+	edits.undoEdit();
+	edits.redoEdit();
+	assert.deepEqual(restored, [previous, next]);
+});

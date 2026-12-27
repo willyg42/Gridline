@@ -30,6 +30,7 @@ const known = [
 	"restoreCalculatedColumns",
 	"goToReference",
 	"restorePivot",
+	"restorePivotView",
 	"restorePivotStyle",
 	"restoreConditionalRules",
 	"restoreChartStep",

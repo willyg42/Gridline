@@ -15,7 +15,7 @@ import { queryHistoryLink } from "./query-info.js";
 import { byTime, describeRun, runFacts, runKey, scheduledRuns, withRows, withRun, workbookRuns } from "./run-history-model.js";
 import { connectedTableForWorksheet } from "./globals.js";
 import { updateSearchScope } from "./search-scope-view.js";
-import { adoptPivot } from "./pivot-panel.js";
+import { returnToPivotView } from "./pivot-panel.js";
 import { creditsFor, formatCredits } from "./freshness.js";
 import { questionHooks } from "./warehouse-questions.js";
 import { dimensionLabel } from "./field-keys.js";
@@ -88,11 +88,17 @@ export function recordExport(text, file) {
 
 // recordQuestion lists a question asked of Snowflake about the table on
 // screen, with the search and filters it was asked under.
-// A question that failed carries its message in `failed`.
-export function recordQuestion({ question, elapsedMs, queryId, cached, failed, basis, countedAt, columns }) {
+// A question that failed carries its message in `failed`; `asked` is the
+// search and filters its own request named, when it named them.
+export function recordQuestion({ question, elapsedMs, queryId, cached, failed, basis, countedAt, columns, asked }) {
 	const id = tableId();
 	if (!id || !question) return;
-	const run = { kind: "question", question, definition: definitionOf(state), at: new Date().toISOString(), elapsedMs, queryId: cached ? "" : queryId, cached, ...(basis ? { basis } : {}), ...(countedAt ? { countedAt } : {}), ...(failed ? { failed: String(failed).slice(0, 300) } : {}), ...(columns?.length ? { columns: [...columns] } : {}) };
+	// A question with a search and filters of its own (a whole-table total asked
+	// for beside the search's) is listed under those, not the view's.
+	const view = definitionOf(state);
+	const definition = asked ? { ...view, ...asked } : view;
+	const wholeTable = Boolean(asked) && !asked.search && !asked.filters.length && Boolean(view.search || view.filters.length);
+	const run = { kind: "question", question, definition, ...(wholeTable ? { wholeTable } : {}), at: new Date().toISOString(), elapsedMs, queryId: cached ? "" : queryId, cached, ...(basis ? { basis } : {}), ...(countedAt ? { countedAt } : {}), ...(failed ? { failed: String(failed).slice(0, 300) } : {}), ...(columns?.length ? { columns: [...columns] } : {}) };
 	state.runHistory.set(id, withRun(listFor(id), run));
 	if (elements.runHistoryDialog?.open) renderRunHistory();
 }
@@ -125,13 +131,16 @@ function copyQueryId(queryId, button) {
 
 // returnToRun makes a run's view current and reads it again.
 function returnToRun(run) {
+	if (run.kind === "pivot" && run.pivot) {
+		returnToPivotView(run.pivot, run.definition);
+		return;
+	}
 	const target = definitionOf(run.definition);
 	Object.assign(state, { sort: target.sort, direction: target.direction, thenBy: target.thenBy, search: target.search, searchColumns: target.searchColumns, filters: target.filters, unique: target.unique });
 	if (elements.search) {
 		elements.search.value = target.search;
 		updateSearchScope();
 	}
-	if (run.kind === "pivot" && run.pivot) adoptPivot(run.pivot);
 	actions.resetPaging("Returning to an earlier view…");
 }
 

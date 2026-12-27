@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { costLine, rowsInWords, scanApprovalKey, scanApprovedFor, scanConfirmation, scanScope, storedApprovals, warehouseNote } from "./scan-rules.js";
+import { countingRead, valuesRead, costLine, rowsInWords, scanApprovalKey, scanApprovedFor, scanConfirmation, scanScope, storedApprovals, warehouseNote } from "./scan-rules.js";
 
 test("only a very large table, not yet agreed to, needs a question", () => {
 	assert.equal(scanConfirmation({ rows: 5_000_000, what: "Column statistics", approved: false }), null);
@@ -123,4 +123,20 @@ test("on demo data the question says nothing is charged, not what credits it use
 	assert.match(elsewhere.text, /nothing is charged/);
 	const real = scanConfirmation({ rows: 1_200_000_000, what: "Building a pivot", approved: false, warehouse: "WH", info: { ...info, sample: false } });
 	assert.match(real.lead, /uses warehouse credits/, "a real account still says what it costs");
+});
+
+// scale (round 27): Count matches and a filter's list of values read the whole
+// table without the question totals and pivots ask.
+test("counting matches and listing values ask, each as a kind of its own", () => {
+	const count = scanConfirmation({ rows: 1_248_395_172, what: countingRead, approved: false, narrowed: true });
+	assert.equal(count.title, "Read the whole table?", "a count reads the table to find what matches");
+	assert.match(count.text, /^Counting the matching rows reads about 1\.2 billion rows/);
+	assert.match(count.text, /Continue covers counts of matching rows on this table until this tab is closed\.$/, "it does not run again by itself");
+	const values = scanConfirmation({ rows: 1_248_395_172, what: valuesRead, approved: false });
+	assert.match(values.lead, /Continue covers lists of a column's values on this table/);
+	assert.equal(scanConfirmation({ rows: 1_248_395_172, what: valuesRead, approved: false, narrowed: true }).title, "Read the matching rows?");
+	assert.equal(scanConfirmation({ rows: 5_000_000, what: countingRead, approved: false }), null, "a table that is not large is not asked about");
+	const approved = new Set([scanApprovalKey("T", countingRead)]);
+	assert.equal(scanApprovedFor(approved, "T", countingRead, 5_000_000_000), true);
+	assert.equal(scanApprovedFor(approved, "T", valuesRead), false);
 });

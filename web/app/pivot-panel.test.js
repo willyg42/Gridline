@@ -150,3 +150,21 @@ test("a value shown twice asks the warehouse for its summary once", () => {
 	assert.deepEqual(sent.map((measure) => measure.name || `${measure.function}:${measure.column}${measure.when ? ":West" : ""}`), ["sum:Sales", "count:", "sum:Sales:West"]);
 	assert.deepEqual(panel.distinctAggregates([]), []);
 });
+
+// scale (round 27): Return to this on a pivot left nothing to undo.
+test("returning to an earlier pivot is one undo step that keeps the pivot and the rows' search", (t) => {
+	setUp(null);
+	const reloads = [];
+	fakeActions({ resetPaging: (message, options) => reloads.push([message, options]), persistWorkbook: () => {}, render: () => {}, showToast: () => {} });
+	const keys = ["pivot", "pivotResult", "search", "searchColumns", "filters", "editUndo", "editRedo", "worksheets", "queryBaseline", "thenBy", "availableColumns"];
+	const before = Object.fromEntries(keys.map((key) => [key, state[key]]));
+	t.after(() => Object.assign(state, before));
+	const now = { rows: ["Region", "Status"], columns: [], measures: [{ column: "Year", function: "count" }] };
+	const earlier = { rows: ["Region"], columns: [], measures: [{ column: "Year", function: "count" }] };
+	Object.assign(state, { pivot: now, pivotResult: {}, search: "R2029", searchColumns: [], filters: [], thenBy: [], editUndo: [], editRedo: [], worksheets: [] });
+	panel.returnToPivotView(earlier, { search: "", filters: [] });
+	assert.deepEqual([state.pivot.rows, state.search, state.editUndo.length], [["Region"], "", 1]);
+	assert.equal(reloads[0][1].recordHistory, false, "the search it changes is not a second step");
+	panel.restorePivotView(state.editUndo[0].previous, "Undoing");
+	assert.deepEqual([state.pivot, state.search], [now, "R2029"]);
+});
