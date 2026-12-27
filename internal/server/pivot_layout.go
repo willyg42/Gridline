@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"math/big"
 	"regexp"
@@ -43,6 +44,9 @@ type pivotLines struct {
 	// others is how many rows the warehouse's Top N or value filter left
 	// out, when it counted them; nil otherwise.
 	others *int64
+	// groupOthers is the same for each group, when the pivot has an Other row
+	// in each.
+	groupOthers []model.PivotGroupOther
 }
 
 // openExportStream opens what a ticket exports, in the shape its format
@@ -573,6 +577,9 @@ func (app application) readLevel(ctx context.Context, provider any, ticket model
 			read.others = &count
 		}
 	}
+	if counter, ok := stream.(model.GroupOtherCounter); ok {
+		read.groupOthers = counter.OthersByGroup()
+	}
 	return read, notes, stream.QueryID(), true, nil
 }
 
@@ -585,7 +592,11 @@ type levelKey struct {
 
 // wantedLevels is the levels a laid-out pivot reads, its rows first: the
 // lines it writes, and the totals it ranks them by.
-func wantedLevels(rowCount int, hasColumns bool, layout model.PivotExportLayout) []levelKey {
+//
+// `others` is the depth of the groups that have an Other line of their own (0
+// for none): their totals, and those of the rows they keep, are read whatever
+// is written.
+func wantedLevels(rowCount int, hasColumns bool, layout model.PivotExportLayout, others int) []levelKey {
 	wanted := []levelKey{{rowCount, hasColumns}}
 	// Rows sorted by a value are ranked within their groups, and the groups
 	// by their own totals, as on screen: those totals are read even when the
@@ -604,6 +615,15 @@ func wantedLevels(rowCount int, hasColumns bool, layout model.PivotExportLayout)
 	}
 	if totals {
 		wanted = append(wanted, levelKey{rowCount, false})
+	}
+	if others > 0 {
+		for depth := others; depth <= others+1; depth++ {
+			for _, level := range []levelKey{{depth, hasColumns}, {depth, false}} {
+				if !slices.Contains(wanted, level) {
+					wanted = append(wanted, level)
+				}
+			}
+		}
 	}
 	if !layout.HideGrandTotalRow && rowCount > 0 {
 		wanted = append(wanted, levelKey{0, hasColumns})
@@ -636,7 +656,7 @@ func (app application) layOutPivot(ctx context.Context, provider any, ticket mod
 		}
 		return true, nil
 	}
-	wanted := wantedLevels(len(rowFields), hasColumns, layout)
+	wanted := wantedLevels(len(rowFields), hasColumns, layout, ticket.Pivot.OtherLevel())
 	for index, level := range wanted {
 		if ok, err := read(level.rows, level.columns); err != nil || !ok {
 			return nil, nil, err
@@ -1533,6 +1553,117 @@ func otherLine(ticket model.ExportTicket, root *rowGroup, rowCount, width, value
 	return row
 }
 
+// otherLabels are the labels of a group's Other row: the group's own, then a
+// mark no label is.
+func otherLabels(group []any) []any {
+	return append(slices.Clone(group), "\x00other")
+}
+
+// groupOther is a group's Other row: the group it closes and its name.
+type groupOther struct {
+	labels []any
+	name   string
+}
+
+// groupOthers works out the Other row of each group whose Top N leaves members
+// out: the group's own totals less those of the members kept, under each
+// column and in the total column. They are put among the cells of the kept
+// members' depth, as amounts, so that a share or a change from the previous
+// column is worked out for them as for any row. A value that does not add up,
+// or is shown another way, is left blank, as on screen.
+func groupOthers(ticket model.ExportTicket, root *rowGroup, depth, values int, columnTuples [][]any, byColumns, byRow map[int]map[cellsKey][]any, counts []model.PivotGroupOther) map[string]groupOther {
+	left := map[string]int64{}
+	for _, count := range counts {
+		left[labelKey(count.Group)] = count.Count
+	}
+	addsUp := make([]bool, values)
+	at := 0
+	for _, value := range ticket.PivotOptions.Values {
+		if at < values {
+			addsUp[at] = groupOtherAddsUp(ticket, value)
+		}
+		at++
+		if value.Flag != nil && value.Kind != "" {
+			at++
+		}
+	}
+	if len(ticket.PivotOptions.Values) == 0 {
+		for index := range addsUp {
+			addsUp[index] = groupOtherAddsUp(ticket, model.PivotExportValue{Measure: index})
+		}
+	}
+	columnKeys := []string{""}
+	if len(ticket.Pivot.Columns) > 0 {
+		columnKeys = nil
+		for _, tuple := range columnTuples {
+			columnKeys = append(columnKeys, labelKey(tuple))
+		}
+	}
+	out := map[string]groupOther{}
+	rest := func(cells map[int]map[cellsKey][]any, group *rowGroup, columns string) {
+		total := cells[depth][cellsKey{labelKey(group.labels), columns}]
+		if total == nil {
+			return
+		}
+		row := make([]any, len(total))
+		for index := range row {
+			if index >= values || !addsUp[index] {
+				continue
+			}
+			sum, ok := exactNumber(total[index])
+			if !ok {
+				continue
+			}
+			for _, member := range group.children {
+				if part := cells[depth+1][cellsKey{labelKey(member.labels), columns}]; index < len(part) {
+					if value, ok := exactNumber(part[index]); ok {
+						sum.Sub(sum, value)
+					}
+				}
+			}
+			row[index], _ = sum.Float64()
+		}
+		cells[depth+1][cellsKey{labelKey(otherLabels(group.labels)), columns}] = row
+	}
+	var visit func(group *rowGroup)
+	visit = func(group *rowGroup) {
+		if len(group.labels) < depth {
+			for _, child := range group.children {
+				visit(child)
+			}
+			return
+		}
+		key := labelKey(group.labels)
+		count, counted := left[key]
+		if counted && count == 0 {
+			return
+		}
+		name := otherName(-1)
+		if counted {
+			name = otherName(int(count))
+		}
+		out[key] = groupOther{labels: group.labels, name: name}
+		for _, columns := range columnKeys {
+			rest(byColumns, group, columns)
+		}
+		if len(ticket.Pivot.Columns) > 0 {
+			rest(byRow, group, "")
+		}
+	}
+	visit(root)
+	return out
+}
+
+// groupOtherAddsUp says whether a value written is shown in a group's Other
+// row: a sum or a count, as it is, as a share of a total, or as a change from
+// the previous column.
+func groupOtherAddsUp(ticket model.ExportTicket, value model.PivotExportValue) bool {
+	if _, change := model.PreviousColumnKinds[value.Kind]; change || value.Kind == "percentOfRow" {
+		value.Kind = ""
+	}
+	return otherAddsUp(ticket, value)
+}
+
 // otherAddsUp says whether a value written can be found for Other as the
 // total less the rows: a sum or a count, as it is or as a share of the grand
 // or a column total (each of which is the whole, 100%).
@@ -1592,6 +1723,20 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	root := &rowGroup{index: map[string]*rowGroup{}}
 	var columnTuples [][]any
 	seenColumns := map[string]bool{}
+	// An Other line in each group may have a value under a column none of the
+	// rows kept has, which the groups' own totals name.
+	othersIn := ticket.Pivot.OtherLevel()
+	if hasColumns && othersIn > 0 {
+		if groups := level(othersIn, true); groups != nil {
+			for _, line := range groups.lines {
+				tuple := line[othersIn : othersIn+columnCount]
+				if key := labelKey(tuple); !seenColumns[key] {
+					seenColumns[key] = true
+					columnTuples = append(columnTuples, tuple)
+				}
+			}
+		}
+	}
 	for _, line := range leaf.lines {
 		group := root
 		for depth := 1; depth <= rowCount; depth++ {
@@ -1647,7 +1792,8 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	allRowsTotal := orderBy.Keeps() || (rule != nil && (rule.Limit > 0 || strings.TrimSpace(rule.Operator) != ""))
 	// With an Other line the rows written and Other make up the total again.
 	writeOther := layout.Other && allRowsTotal && rowCount > 0 && !layout.HideGrandTotalRow
-	if writeOther {
+	// So do an Other line in each group.
+	if writeOther || othersIn > 0 {
 		allRowsTotal = false
 	}
 	// Rows sorted by their totals need the totals, shown or not.
@@ -1655,7 +1801,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	needTotals := totalColumn || (hasColumns && (orderBy != nil || shares))
 	for depth := 0; depth <= rowCount; depth++ {
 		byColumns[depth] = index(level(depth, hasColumns), depth, hasColumns)
-		if needTotals {
+		if needTotals || (hasColumns && othersIn > 0 && (depth == othersIn || depth == othersIn+1)) {
 			byRow[depth] = index(level(depth, false), depth, false)
 		}
 	}
@@ -1800,6 +1946,11 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			}
 			return leftValue > rightValue
 		})
+	}
+
+	others := map[string]groupOther{}
+	if othersIn > 0 {
+		others = groupOthers(ticket, root, othersIn, values, columnTuples, byColumns, byRow, leaf.groupOthers)
 	}
 
 	// The header: the row fields, then a column for each value under each
@@ -1970,7 +2121,19 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	var rows [][]any
 	// Where the Other line is written, for a chart that leaves it out.
 	otherAt := -1
-	line := func(labels []any, depth int, total bool) {
+	var line func(labels []any, depth int, total bool)
+	// Where the groups' Other lines are written, by their names.
+	otherLines := map[int]groupOther{}
+	otherLineOf := func(group *rowGroup) {
+		other, found := others[labelKey(group.labels)]
+		if !found {
+			return
+		}
+		otherLines[len(rows)] = other
+		line(otherLabels(other.labels), othersIn+1, false)
+		rows[len(rows)-1][othersIn] = other.name
+	}
+	line = func(labels []any, depth int, total bool) {
 		row := make([]any, len(header))
 		mark := func(value any) any {
 			if total && value != nil {
@@ -2050,6 +2213,11 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 				line(child.labels, depth+1, true)
 			}
 		}
+		// After the members its Top N keeps, the rest of them; as one list the
+		// groups' come together, after every row.
+		if othersIn > 0 && depth == othersIn && written == root {
+			otherLineOf(group)
+		}
 	}
 	var kept []model.ExportKeptRow
 	keptMore := 0
@@ -2078,6 +2246,19 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		line(nil, 0, false)
 	} else {
 		walk(written, 0)
+		if othersIn > 0 && written != root {
+			var visit func(group *rowGroup)
+			visit = func(group *rowGroup) {
+				if len(group.labels) == othersIn {
+					otherLineOf(group)
+					return
+				}
+				for _, child := range group.children {
+					visit(child)
+				}
+			}
+			visit(root)
+		}
 		// Each innermost line is a row the filter kept, which a message
 		// lists, named by its labels (West · R1186). A small pivot's rows are
 		// listed in any order, filtered or not. With column fields (weeks) its
@@ -2139,8 +2320,25 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 					return out
 				}
 			}
+			groupLines := slices.Sorted(maps.Keys(otherLines))
+			// The groups' Other lines are listed where they are written.
+			keepOthers := func(before int) {
+				for len(groupLines) > 0 && groupLines[0] < before {
+					at := groupLines[0]
+					groupLines = groupLines[1:]
+					if keptMore > 0 {
+						continue
+					}
+					var names []string
+					for index, label := range otherLines[at].labels {
+						names = append(names, periodLabel(label, rowFields[index]))
+					}
+					kept = append(kept, model.ExportKeptRow{Label: strings.Join(append(names, otherLines[at].name), " · "), Items: items(rows[at]), Row: at, Other: true})
+				}
+			}
 			for leafAt, at := range leaves {
-				if len(kept) == model.MaximumKeptRows {
+				keepOthers(at)
+				if len(kept) >= model.MaximumKeptRows {
 					keptMore++
 					continue
 				}
@@ -2156,6 +2354,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 				}
 				kept = append(kept, model.ExportKeptRow{Label: strings.Join(names, " · "), Items: items(row), Row: at})
 			}
+			keepOthers(len(rows))
 			keptItems = items
 		}
 		// Nothing left out, nothing to add up: no "Other (0 items)".
@@ -2223,7 +2422,16 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		}
 	}
 	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: totalItems, AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore, KeptColumns: ofColumns, DataRows: int64(len(leaves)), DataEnd: ticket.DataEnd,
-		OtherLine: otherAt >= 0, Labels: rowCount, Leaves: leaves, ValueColumns: valueColumnsOf}
+		OtherLines: len(otherLines), Labels: rowCount, Leaves: leaves, ValueColumns: valueColumnsOf}
+	if otherAt >= 0 {
+		laid.OtherLines++
+	}
+	if laid.Chart != nil && len(otherLines) > 0 {
+		laid.Chart.SkipRows = map[int]bool{}
+		for at := range otherLines {
+			laid.Chart.SkipRows[at] = true
+		}
+	}
 	acrossOf := func(column int) []any {
 		if !hasColumns || (column-rowCount)/values >= len(columnTuples) {
 			return nil
@@ -2533,8 +2741,8 @@ func groupedBlocks(laid *model.SliceExportStream) []xlsxChartRows {
 		return nil
 	}
 	var blocks []xlsxChartRows
-	for _, row := range laid.Rows {
-		if len(row) <= chart.Category || row[0] == nil {
+	for at, row := range laid.Rows {
+		if len(row) <= chart.Category || row[0] == nil || chart.SkipRows[at] {
 			continue
 		}
 		_, groupTotal := row[0].(totalCell)

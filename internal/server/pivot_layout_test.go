@@ -1347,25 +1347,25 @@ func TestKeptRowsOfTwoFieldsAreNamedByBoth(t *testing.T) {
 func TestASortedFileReadsTheTotalsItRanksBy(t *testing.T) {
 	has := func(levels []levelKey, want levelKey) bool { return slices.Contains(levels, want) }
 	bare := model.PivotExportLayout{HideSubtotals: true, HideGrandTotalRow: true, HideGrandTotalColumn: true}
-	if got := wantedLevels(2, false, bare); len(got) != 1 {
+	if got := wantedLevels(2, false, bare, 0); len(got) != 1 {
 		t.Errorf("unsorted, only the rows: %v", got)
 	}
 	sorted := bare
 	sorted.Order = &model.PivotExportOrder{Value: 0, Direction: "desc"}
-	if got := wantedLevels(2, false, sorted); !has(got, levelKey{1, false}) {
+	if got := wantedLevels(2, false, sorted, 0); !has(got, levelKey{1, false}) {
 		t.Errorf("the regions' totals, to rank them by: %v", got)
 	}
-	if got := wantedLevels(2, true, sorted); !has(got, levelKey{1, false}) || !has(got, levelKey{2, false}) {
+	if got := wantedLevels(2, true, sorted, 0); !has(got, levelKey{1, false}) || !has(got, levelKey{2, false}) {
 		t.Errorf("across columns, ranked by the hidden total column: %v", got)
 	}
 	byColumn := sorted
 	byColumn.Order = &model.PivotExportOrder{Value: 0, Direction: "desc", Column: []any{"Open"}}
-	if got := wantedLevels(2, true, byColumn); has(got, levelKey{2, false}) || !has(got, levelKey{1, true}) {
+	if got := wantedLevels(2, true, byColumn, 0); has(got, levelKey{2, false}) || !has(got, levelKey{1, true}) {
 		t.Errorf("ranked by one column, its cells, not the total column: %v", got)
 	}
 	flat := sorted
 	flat.Flat = true
-	if got := wantedLevels(2, false, flat); len(got) != 1 {
+	if got := wantedLevels(2, false, flat, 0); len(got) != 1 {
 		t.Errorf("as one list the groups are not ranked: %v", got)
 	}
 }

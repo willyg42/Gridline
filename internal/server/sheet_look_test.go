@@ -296,11 +296,12 @@ func TestAWideTableLeavesColumnsToTheFile(t *testing.T) {
 
 func TestRowsAreCountedInTheSameWordsEverywhere(t *testing.T) {
 	for want, got := range map[string]string{
-		"6 rows and a total line":                 rowsText(6, 1, false),
-		"10 rows, an Other line and a total line": rowsText(10, 2, true),
-		"10 rows and an Other line":               rowsText(10, 1, true),
-		"1 row and 3 total lines":                 rowsText(1, 3, false),
-		"2 rows":                                  rowsText(2, 0, false),
+		"6 rows and a total line":                 rowsText(6, 1, 0),
+		"10 rows, an Other line and a total line": rowsText(10, 2, 1),
+		"10 rows and an Other line":               rowsText(10, 1, 1),
+		"6 rows, 3 Other lines and 4 total lines": rowsText(6, 7, 3),
+		"1 row and 3 total lines":                 rowsText(1, 3, 0),
+		"2 rows":                                  rowsText(2, 0, 0),
 	} {
 		if got != want {
 			t.Errorf("%q, want %q", got, want)

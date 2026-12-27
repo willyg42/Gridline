@@ -256,6 +256,7 @@ test("clicking a Total header ranks largest first, then smallest first, then cle
 test("clicking another value's Total header switches to it and keeps the limit and filter", () => {
 	const rule = { measureIndex: 0, direction: "asc", limit: 5, operator: "greater_than", value: 100 };
 	assert.deepEqual(nextHeaderRule(rule, 2), { measureIndex: 2, direction: "desc", limit: 5, operator: "greater_than", value: 100 });
+	assert.equal(nextHeaderRule({ ...rule, other: true }, 2).other, true, "Other stays with the rows it stands for");
 });
 
 test("clicking the ranked value's header on a Top 10 turns the kept rows round, never into a Bottom 10", async () => {

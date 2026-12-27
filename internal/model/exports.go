@@ -112,8 +112,9 @@ type SliceExportStream struct {
 	// DataRows is how many innermost lines were written: the data, without
 	// the subtotal, Other and total lines.
 	DataRows int64
-	// OtherLine says an Other line adds up the rows a filter left out.
-	OtherLine bool
+	// OtherLines is how many Other lines add up rows a filter left out: one, or
+	// one in each group.
+	OtherLines int
 	// Labels is how many of the first columns name a laid-out pivot's rows,
 	// Leaves are its innermost lines among Rows, and ValueColumns are, for each
 	// value written, its columns under the column fields (not the total's).
@@ -129,6 +130,9 @@ type SliceExportStream struct {
 	// Others is, for a pivot's cells under a Top N or value filter ranked in
 	// the warehouse, how many rows it left out, when that was counted.
 	Others *int64
+	// GroupOthers is the same for each group, when the rule asks for an Other
+	// row in each.
+	GroupOthers []PivotGroupOther
 }
 
 // OtherCounter is an export stream of a pivot's cells that knows how many
@@ -137,6 +141,13 @@ type SliceExportStream struct {
 // returned ok=false.
 type OtherCounter interface {
 	OtherGroups() (count int64, ok bool)
+}
+
+// GroupOtherCounter is one that knows how many members of each group a Top N
+// inside the group left out, for the group's own Other row. It is nil when
+// they were not counted. Valid once Next has returned ok=false.
+type GroupOtherCounter interface {
+	OthersByGroup() []PivotGroupOther
 }
 
 // MaximumKeptRows is how many kept rows a message lists.
@@ -242,6 +253,9 @@ type ExportChart struct {
 	// row under the header: the Other line, when the chart on screen leaves
 	// it out. Nil when none is.
 	SkipRow *int
+	// SkipRows are written rows a chart of a line for each group leaves out:
+	// the groups' Other lines, which are none of its periods.
+	SkipRows map[int]bool
 	// Labels says the chart on screen writes each value beside its bar or
 	// point; the file's chart and the picture in a scheduled email do too.
 	Labels bool
@@ -286,5 +300,6 @@ func (stream *SliceExportStream) OtherGroups() (int64, bool) {
 	}
 	return *stream.Others, true
 }
-func (stream *SliceExportStream) QueryID() string { return stream.QueryText }
-func (stream *SliceExportStream) Close() error    { return nil }
+func (stream *SliceExportStream) OthersByGroup() []PivotGroupOther { return stream.GroupOthers }
+func (stream *SliceExportStream) QueryID() string                  { return stream.QueryText }
+func (stream *SliceExportStream) Close() error                     { return nil }

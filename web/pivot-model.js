@@ -242,6 +242,20 @@
 		return fromResult ? "all" : "shown";
 	}
 
+	// otherInGroups is the place among the row fields of the one whose items a
+	// Top N leaves out are added up as an Other row in each group (the rest of
+	// each region's restaurants), or 0 when none are. A value filter can leave a
+	// whole group out, with no row to show its Other in; and only a ranking the
+	// query makes, of this table's own values, comes with each group's totals.
+	function otherInGroups(config) {
+		const rule = config?.rowRule;
+		if (!rule?.other || !(rule.limit > 0) || rule.operator || !rule.field) return 0;
+		const measures = config.measures || [];
+		const kind = measures[rule.measureIndex]?.showAs;
+		if ((kind && kind !== "normal") || measures.some((measure) => measure?.from)) return 0;
+		return Math.max(0, (config.rows || []).indexOf(rule.field));
+	}
+
 	// rankKinds are the "show values as" choices that rank a value among its
 	// row's siblings (the employees of one department, or the regions), 1 for
 	// the largest or for the smallest; the "All" ones rank it among every row
@@ -598,9 +612,16 @@
 		// Over rows a Top N keeps, a compared table's subtotals would cover the
 		// whole group beside the sum of the rows shown: its values are added up
 		// from the rows shown too, where those have them.
-		const covers = (level) => subtotalCovers(rule, rowFields, level, Boolean(result?.rankedHere && levels.has(level + 1)));
+		// With an Other row in each group its subtotals are the group's own, whole,
+		// as the query sent them: never the rows shown added up.
+		const wholeAbove = Array.isArray(result?.groupOthers) ? otherInGroups(config) : 0;
+		const covers = (level) => {
+			if (level < wholeAbove) return complete ? "" : "all";
+			return subtotalCovers(rule, rowFields, level, Boolean(result?.rankedHere && levels.has(level + 1)));
+		};
 		const leafValues = new Set([...rowTotals.values()].flatMap((row) => Object.keys(row).filter((key) => row[key] !== null && row[key] !== undefined)));
 		const withLevel = (node, rowsUnder, own) => {
+			if (node.level < wholeAbove) return own ?? {};
 			const shownOnly = covers(node.level) === "shown";
 			// The warehouse's own subtotal needs nothing added up under it.
 			if (own && !shownOnly && (!complete || rolledKeys.every((key) => key in own))) return own;
@@ -767,5 +788,5 @@
 		return matrix;
 	}
 
-	return { aggregateKey, measuresUnder, previousRows, ruleLeavesOut, subtotalCovers, buildPivotMatrix, buildTimeSeries, labelFor, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
+	return { aggregateKey, measuresUnder, otherInGroups, previousRows, ruleLeavesOut, subtotalCovers, buildPivotMatrix, buildTimeSeries, labelFor, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
 });

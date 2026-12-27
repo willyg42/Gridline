@@ -200,3 +200,14 @@ test("weeks from a mid-month start still read the whole month they start in", ()
 	const plain = otherRequest(request, { source: "T", measures: [] }, [{ field: "region", other: "region" }, { field: "business_date@month", other: "month@month" }]);
 	assert.equal(plain.pivotFilters[0].value, "2025-11-03", "a month matched to a month is carried as it is");
 });
+
+test("Other is asked for only inside a field, where each group has its own", () => {
+	const keyOf = (measure) => `${measure.function}:${measure.column}`;
+	const sales = { function: "sum", column: "net_sales" };
+	const rule = { measureIndex: 0, direction: "desc", limit: 10, other: true, shownDirection: "asc" };
+	const pivot = { rows: ["region", "restaurant"], measures: [sales] };
+	const plain = { measureIndex: 0, direction: "desc", limit: 10 };
+	assert.deepEqual(requestRowRule({ ...pivot, rowRule: { ...rule, field: "restaurant" } }, [sales], keyOf), { ...plain, field: "restaurant", other: true });
+	assert.deepEqual(requestRowRule({ ...pivot, rowRule: { ...rule, field: "region" } }, [sales], keyOf), { ...plain, field: "region" });
+	assert.deepEqual(requestRowRule({ ...pivot, rowRule: rule }, [sales], keyOf), plain);
+});

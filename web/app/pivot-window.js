@@ -547,10 +547,10 @@ export function drawPivotWindow({ scrollTop, scrollLeft } = {}) {
 
 // pivotRowAt finds a row of a large pivot by the field items it is for, without
 // working out the rows that show values; `other` looks at the few that show
-// none and the rows after them (Other, the grand total). -1 when there is none.
+// none, the groups' Other rows and the rows after them (Other, the grand total). -1 when there is none.
 export function pivotRowAt(byPath, other) {
 	const { plan, count } = windowedPivot();
-	const found = plan.findIndex((entry, index) => (entry.values ? byPath(entry.node.path) : other(index)));
+	const found = plan.findIndex((entry, index) => (entry.values && !entry.node.other ? byPath(entry.node.path) : other(index)));
 	if (found >= 0) return found;
 	for (let index = plan.length; index < count; index += 1) if (other(index)) return index;
 	return -1;

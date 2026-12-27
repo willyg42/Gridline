@@ -1634,7 +1634,8 @@ the owner and should be run on every release.
 ## How many items Other holds
 
 1. On the demo, pivot Region with Sum of Net sales, Top 3, *Show the rest as Other*: the last row reads *Other (3 items)*, and its tooltip *The 3 rows the Top or value filter leaves out*.
-2. Rank a field within each parent (City within Region): no Other row is offered, as before.
+2. Pivot Region then Restaurant, sorted by Sum of Net sales, Within *Restaurant in each Region*, Top 5, *Show the rest as Other*: each region ends with *Other (1,545 items)*, its rows add up to its subtotal, and the last line is *Grand total*. In an Excel file the same lines are there.
+3. Add *Greater than* 5: the box is unavailable, with the reason under it, and the subtotals say *total of rows shown*.
 
 ## A chart's spoken summary
 

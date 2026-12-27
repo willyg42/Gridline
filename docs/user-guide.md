@@ -1182,8 +1182,16 @@ starts it again.
   named as it is here. When the rule leaves nothing out, no Other row is drawn. Sums and counts are worked out to the cent,
   as the total less the rows shown, and so are shares of the grand total. An
   average, a distinct count, a median or a ratio cannot be worked out that
-  way, so it is blank for Other. It applies to whole rows or to the first row
-  field, with or without column fields. When the pivot was cut short at its
+  way, so it is blank for Other. When the rule keeps the top rows inside
+  another field (the Top 10 restaurants in each region), each region has an
+  Other row of its own, after its restaurants, and its subtotal is the region's
+  whole total. Such an Other row also shows its share of its row and its change
+  from the previous column; ranks, running totals and changes from the row
+  above are blank for it, and no rows open from it. As one list, the Other rows
+  come last. A line chart with a line for each group leaves them out. This
+  needs a Top or Bottom number of rows ranked by a value of this table shown as
+  it is: with a value filter, a value shown as a share, change or rank, or
+  another table's values, the box is unavailable and the reason is beside it. When the pivot was cut short at its
   cell limit, Other is not drawn, since it would count the unread rows; a Top
   N reads the cells of the rows it keeps, so a Top 10 of thousands of rows is
   not cut short.
@@ -1204,7 +1212,7 @@ starts it again.
   in each region), the group's subtotal adds up only the rows kept and is
   headed **total of rows shown**, in the grid and in an Excel file; an average,
   distinct count or ratio cannot be added up, so it is blank there. *Show the
-  rest as Other* is not offered for such a ranking.
+  rest as Other* gives each group its whole total again.
 - The footer and Query history give a pivot's size in the same words: the cells
   shown, and how many of them have rows when that differs (subtotals, empty
   cells and each further value are cells too). The cell limit counts those with

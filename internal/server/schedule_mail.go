@@ -336,8 +336,11 @@ func runSummary(run scheduleRun, source, connection string) string {
 				return fmt.Sprintf("%s: 0 rows from %s, on %s.\n", run.Outcome, source, connection)
 			}
 			if totals := run.Rows - rows; totals > 0 {
-				other := run.Headlines[0].laid != nil && run.Headlines[0].laid.OtherLine
-				return fmt.Sprintf("%s: %s from %s, on %s.\n", run.Outcome, rowsText(rows, totals, other), source, connection)
+				others := 0
+				if laid := run.Headlines[0].laid; laid != nil {
+					others = laid.OtherLines
+				}
+				return fmt.Sprintf("%s: %s from %s, on %s.\n", run.Outcome, rowsText(rows, totals, others), source, connection)
 			}
 		}
 		return fmt.Sprintf("%s: %s %s from %s, on %s.\n", run.Outcome, groupDigits(run.Rows), rowsWord(run.Rows), source, connection)
@@ -349,9 +352,9 @@ func runSummary(run scheduleRun, source, connection string) string {
 	fmt.Fprintf(&text, "%s, %s %s in all, on %s:\n", run.Outcome, groupDigits(all), rowsWord(all), connection)
 	for _, headline := range run.Headlines {
 		rows := headlineDataRows(run, headline)
-		held := rowsText(rows, 0, false)
+		held := rowsText(rows, 0, 0)
 		if headline.laid != nil {
-			held = rowsText(rows, headline.rows-rows, headline.laid.OtherLine)
+			held = rowsText(rows, headline.rows-rows, headline.laid.OtherLines)
 		}
 		fmt.Fprintf(&text, "  %s: %s from %s\n", mailLine(headline.sheet), held, headline.source)
 	}
@@ -359,19 +362,34 @@ func runSummary(run scheduleRun, source, connection string) string {
 }
 
 // rowsText counts a sheet's rows as every record of it does: "6 rows and a
-// total line", or "10 rows, an Other line and a total line" when one of the
-// `more` lines adds up the rows a filter left out.
-func rowsText(rows, more int64, other bool) string {
-	text := groupDigits(rows) + " " + rowsWord(rows)
+// total line", or "10 rows, an Other line and a total line" when `others` of
+// the `more` lines add up the rows a filter left out.
+func rowsText(rows, more int64, others int) string {
+	parts := []string{groupDigits(rows) + " " + rowsWord(rows)}
 	switch {
 	case more <= 0:
-		return text
-	case other && more == 1:
-		return text + " and an Other line"
-	case other:
-		return text + ", an Other line and " + totalLinesText(more-1)
+		return parts[0]
+	case others == 1:
+		parts = append(parts, "an Other line")
+	case others > 1:
+		parts = append(parts, fmt.Sprintf("%d Other lines", others))
 	}
-	return text + " and " + totalLinesText(more)
+	if totals := more - int64(others); totals > 0 {
+		parts = append(parts, totalLinesText(totals))
+	}
+	return joinedNames(parts)
+}
+
+// otherLinesText names the Other lines after the rows they follow, or is
+// nothing when there are none.
+func otherLinesText(others int) string {
+	switch {
+	case others <= 0:
+		return ""
+	case others == 1:
+		return " and the Other line"
+	}
+	return " and the Other lines"
 }
 
 // totalLinesText is "a total line" or "3 total lines".
@@ -550,16 +568,14 @@ func headlineParts(laid *model.SliceExportStream, sheet, filtered string, look *
 		// The rows a filter keeps are often the point of the report (the
 		// regions under target), so they are listed, not only attached.
 		rows, columns := fitKept(laid.Kept, laid.KeptBy, laid.KeptColumns)
-		shown, other := len(rows)+laid.KeptMore, false
+		shown, others := len(rows)+laid.KeptMore, 0
 		for _, row := range rows {
 			if row.Other {
-				shown, other = shown-1, true
+				shown, others = shown-1, others+1
 			}
 		}
 		heading := fmt.Sprintf("The %d %s the pivot shows", shown, rowsWord(int64(shown)))
-		if other {
-			heading += " and the Other line"
-		}
+		heading += otherLinesText(others)
 		otherColumns := ""
 		if of := columns; of != nil && of.Shown < of.Of {
 			which := "first"
@@ -594,9 +610,7 @@ func headlineParts(laid *model.SliceExportStream, sheet, filtered string, look *
 			if otherColumns != "" {
 				more += " " + rowsWord(int64(laid.KeptMore))
 			}
-			if laid.OtherLine && !other {
-				more += " and the Other line"
-			}
+			more += otherLinesText(laid.OtherLines - others)
 			notes = append(notes, more+", in the file")
 		}
 		if otherColumns != "" {

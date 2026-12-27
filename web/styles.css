@@ -853,6 +853,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 /* The Other choice is a checkbox beside its words, across the whole row. */
 .pivot-rule-grid .pivot-rule-other { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-1); color: var(--text); font-weight: 600; }
 .pivot-rule-grid .pivot-rule-other input { width: auto; height: auto; margin: 0; padding: 0; }
+.pivot-rule-grid .pivot-layout-note { grid-column: 1 / -1; font-weight: 400; }
 /* Only the hint and Update stay pinned, so the wells above are not covered;
    the options scroll with the panel. */
 .pivot-panel-options { flex-wrap: wrap; margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--grey-95); }

@@ -39,7 +39,7 @@ import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, groupingWord
 const warehouseFormulas = () => state.page?.supportsWarehouseFormulas === true;
 import {
 	pivotCellCount, decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, addValueChoices, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
-	appliedShape, draftIsApplied, restyledPivot, rankedField, toggleTopRows, topRowsActive, leafCap, largestLeafLimit, widerLimit, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, shownAsPercentage, thresholdText, tickField, untickField, withoutMeasure,
+	appliedShape, draftIsApplied, restyledPivot, keepsRows, rankedField, toggleTopRows, topRowsActive, leafCap, largestLeafLimit, widerLimit, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, shownAsPercentage, thresholdText, tickField, untickField, withoutMeasure,
 	addedKey, fieldGrouping, regroupField, regroupPlace, summaryForNewField, summaryType,
 	ratioFields, timeShowAsNote, asFlatList, exactDateToGroup, fieldsNote, flatProblem, flatRows, sortBasisText,
 } from "./pivot-draft.js";
@@ -1523,7 +1523,10 @@ function renderPivotRowRule(draft) {
 	if (rule) elements.pivotRankingDetails.open = true;
 	for (const control of [elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold]) setUnavailable(control, rule ? "" : "Choose a value to sort by first");
 	elements.pivotRankOther.checked = Boolean(rule?.other);
-	setUnavailable(elements.pivotRankOther, otherProblem({ ...draft, rowRule: rule }));
+	const problem = otherProblem({ ...draft, rowRule: rule });
+	setUnavailable(elements.pivotRankOther, problem);
+	// Said beside the box too, once there is a rule for Other to go with.
+	layoutNote(elements.pivotRankOtherNote, rule && keepsRows(rule) ? problem : "");
 }
 
 function updatePivotRowRule() {

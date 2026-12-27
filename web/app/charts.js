@@ -25,7 +25,7 @@ import {
 } from "./chart-view.js";
 import { contrastHint, paletteLabels, seriesColor, seriesColorLabels } from "./chart-palettes.js";
 import { parseFilterNumber } from "./filter-model.js";
-import { otherShown, withOther } from "./pivot-other.js";
+import { groupOtherShown, otherShown, withGroupOthersCharted, withOther } from "./pivot-other.js";
 import { pivotMatrix } from "./pivot-matrix.js";
 import { isPivotActive } from "./worksheet-state.js";
 
@@ -230,7 +230,10 @@ function downloadBlob(blob, fileName) {
 // Other, when the pivot shows it, is the chart's last slice or bar.
 function chartMatrix() {
 	const built = state.pivotResult && pivotActive() ? pivotMatrix(state.pivotResult, state.pivot) : null;
-	return built && withOther({ ...built, rows: periodsInDateOrder(shownValueOrder(sortRowNodes(built.rows, state.pivot.labelSort), built, state.pivot.labelSort)) }, state.pivot, built.cutShort || Boolean(state.pivotResult?.rowTotals?.truncated), state.pivotResult?.otherGroups);
+	if (!built) return null;
+	const ordered = { ...built, rows: periodsInDateOrder(shownValueOrder(sortRowNodes(built.rows, state.pivot.labelSort), built, state.pivot.labelSort)) };
+	if (groupOtherShown(state.pivot)) return withGroupOthersCharted(ordered, state.pivot, state.pivotResult);
+	return withOther(ordered, state.pivot, built.cutShort || Boolean(state.pivotResult?.rowTotals?.truncated), state.pivotResult?.otherGroups);
 }
 
 // chartsSheet is the worksheet the dock was last drawn for.
@@ -494,7 +497,7 @@ function openChartDialog(chart = null) {
 	if (elements.chartTargetColors) elements.chartTargetColors.checked = chart?.config?.targetColors === true;
 	elements.chartShowLegend.checked = chart?.config?.showLegend !== false;
 	// Offered while the pivot shows an Other row.
-	elements.chartIncludeOtherLabel.hidden = !otherShown(state.pivot) || state.pivotResult?.otherGroups === 0;
+	elements.chartIncludeOtherLabel.hidden = !(otherShown(state.pivot) || groupOtherShown(state.pivot)) || state.pivotResult?.otherGroups === 0;
 	elements.chartIncludeOther.checked = chart?.config?.leaveOutOther !== true;
 	elements.chartShowLabels.checked = chart?.config?.showLabels === true;
 	elements.chartTarget.value = Number.isFinite(chart?.config?.target) ? targetText(chart.config.target, saved.measureIndex) : "";

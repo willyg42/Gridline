@@ -20,7 +20,7 @@ import { announce } from "./announce.js";
 import { number } from "./format.js";
 import { pivotRowPlan } from "./pivot-rows.js";
 import { changePivot, heldPivot } from "./pivot-steps.js";
-import { addsUp, otherLabel as otherRowLabel, otherShown, otherValues } from "./pivot-other.js";
+import { addsUp, flatGroupOthers, groupOthers, groupOtherShown, otherDrawn, otherLabel as otherRowLabel, otherShown, otherValues, withGroupOthers } from "./pivot-other.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
 import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice, rowOrderOf, rowsLeftOut, widerLimit, pivotBannerParts } from "./pivot-draft.js";
@@ -117,7 +117,7 @@ export function sortPivotRowsBy(measureIndex, direction, column = null) {
 		return;
 	}
 	const byColumn = column?.key && !rule?.limit && !rule?.operator ? { columnSort: { key: column.key, label: column.label || "", measureIndex, direction } } : {};
-	const rowRule = { measureIndex, direction, limit: rule?.limit || 0, operator: rule?.operator || "", value: rule?.value || 0, ...(rule?.field ? { field: rule.field } : {}) };
+	const rowRule = { measureIndex, direction, limit: rule?.limit || 0, operator: rule?.operator || "", value: rule?.value || 0, ...(rule?.field ? { field: rule.field } : {}), ...(rule?.other ? { other: true } : {}) };
 	const here = reorderHere(rowRule);
 	applySort({ ...rest, ...byColumn, rowRule }, !here);
 }
@@ -428,8 +428,18 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	cell.title = `${verdict}${highlight}: ${shown(value)} compared with ${shown(base)}${unmarked ? ". A partial period has only some of its days, so its change is not a like-for-like comparison" : ""}`;
 }
 
+// otherTitle says what an Other row holds.
+function otherTitle(leftOut, where = "") {
+	const rows = leftOut === undefined || leftOut === null ? "Every row" : `The ${Number(leftOut).toLocaleString("en-US")} ${Number(leftOut) === 1 ? "row" : "rows"}`;
+	return `${rows} ${where}the Top or value filter leaves out, added up. An average, distinct count or ratio cannot be worked out this way, so it is blank.`;
+}
+
 // drillThroughPivot opens the rows behind a pivot cell (a path of row and column values) in a new worksheet.
 export function drillThroughPivot(path) {
+	if (path?.some((step) => step.other)) {
+		showToast("Other adds up several items: show them all, or a longer Top, to open the rows of one");
+		return;
+	}
 	// A period is named as the pivot shows it ("Nov 2025"), not by its first day.
 	const named = (path || []).map((step) => ({ ...step, label: periodText(step.value, step.dimension) || undefined }));
 	actions.drillThroughPath(named, { truncated: state.pivotResult?.leaf?.truncated });
@@ -1032,7 +1042,10 @@ export function renderPivotGrid() {
 	const previousRow = previousRows(sortedRows, { among: matrix.rows, gaps: leftOut });
 	// As one list, the groups repeat on every row and cannot be collapsed.
 	const flat = tabular && flatRows(state.pivot);
-	const plan = pivotRowPlan(flat ? flatRowOrder(sortedRows, matrix) : sortedRows, { tabular, subtotals: layout.subtotals, atBottom: layout.subtotalsAt === "bottom", collapsed: flat ? new Set() : state.pivotCollapsed, depth: matrix.rowFields.length });
+	// Each group's Other goes in once the rows are in order.
+	const others = groupOthers(matrix, state.pivot, state.pivotResult);
+	const planned = flat ? [...flatRowOrder(sortedRows, matrix), ...flatGroupOthers(sortedRows, others)] : withGroupOthers(sortedRows, others);
+	const plan = pivotRowPlan(planned, { tabular, subtotals: layout.subtotals, atBottom: layout.subtotalsAt === "bottom", collapsed: flat ? new Set() : state.pivotCollapsed, depth: matrix.rowFields.length });
 	if (flat) for (const entry of plan) for (const label of entry.labels) label.toggle = null;
 	// A change with nothing before it anywhere is said in the banner.
 	const leavesOf = (nodes) => nodes.flatMap((node) => (node.leaf ? [node] : leavesOf(node.children || [])));
@@ -1052,14 +1065,16 @@ export function renderPivotGrid() {
 	const drawRow = (entry, from = 0, to = across.length) => {
 		const { node, kind, values: showValues, labels } = entry;
 		const row = newElement("tr");
-		if (kind !== "leaf") row.className = kind === "subtotal" ? "pivot-parent-row pivot-subtotal-row" : "pivot-parent-row";
+		if (node.other) row.className = "pivot-other-row";
+		else if (kind !== "leaf") row.className = kind === "subtotal" ? "pivot-parent-row pivot-subtotal-row" : "pivot-parent-row";
 		const numberCell = newElement("td");
 		numberCell.className = "row-number";
 		const labelCells = labels.map((label, index) => labelCellFor(label, index, node, tabular, matrix.rowFields.length));
 		// As the grand total says it covers all rows, a subtotal says which it does.
 		if (showValues && !node.leaf) sayCovers(labelCells[Math.min(node.level, labelCells.length - 1)], matrix.subtotalCovers?.(node.level), kind);
+		if (node.other) labelCells.findLast((cell) => cell.textContent).title = otherTitle(node.count, "of this group ");
 		row.append(numberCell, ...labelCells);
-		row.pivotPath = node.path;
+		row.pivotPath = node.other ? node.path.slice(0, -1) : node.path;
 		const partialRow = partialSteps(node.path, spans);
 		if (partialRow.length) {
 			if (!crossed) row.classList.add("pivot-partial-row");
@@ -1068,12 +1083,24 @@ export function renderPivotGrid() {
 		row.append(...drawCells(entry, from, to));
 		return row;
 	};
-	const cellsOf = (item, column) => (column && item ? (item.leaf ? matrix.cells : matrix.parentCells).get(`${item.key}\u001f${column.key}`) : undefined);
+	const cellsOf = (item, column) => (column && item?.other ? item.cells.get(column.key) : column && item ? (item.leaf ? matrix.cells : matrix.parentCells).get(`${item.key}\u001f${column.key}`) : undefined);
+	// groupOtherCell is a value of a group's Other row: no single item is behind
+	// it, so it names none, opens no rows and is not coloured by a rule.
+	const groupOtherCell = (cell, measure, value, totals, options) => {
+		cell.classList.add("pivot-other-value");
+		if (otherDrawn(measure)) fillValue(cell, measure, matrix.aggregateKey(measure), value, totals, typeOf(matrix.aggregateKey(measure)), options);
+		else {
+			cell.textContent = "—";
+			cell.title = addsUp(measure) ? "Not worked out for Other: it is several items, not one" : "Only a sum or a count can be added up for Other";
+		}
+		cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
+		return cell;
+	};
 	// drawCells draws some of a row's value cells, by their places across.
 	const drawCells = ({ node, values: showValues }, from, to) => {
 		if (from >= to) return [];
 		const rowPartial = partialWithin(node);
-		const total = node.leaf ? matrix.rowTotals.get(node.key) : matrix.parentTotals.get(node.key);
+		const total = node.other ? node.total : node.leaf ? matrix.rowTotals.get(node.key) : matrix.parentTotals.get(node.key);
 		const before = previousRow.get(node.key);
 		const beforeTotal = before ? (before.leaf ? matrix.rowTotals.get(before.key) : matrix.parentTotals.get(before.key)) : undefined;
 		// A column's cell is looked up once for all its values, and as the one before the next.
@@ -1094,6 +1121,7 @@ export function renderPivotGrid() {
 			const cell = newElement("td");
 			const partial = cellPartial(node, column);
 			cell.className = partial.length ? "pivot-value pivot-partial" : "pivot-value";
+			if (node.other) return groupOtherCell(cell, measure, here?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, { source: here, previous, partial: partial.length > 0 || (rowPartial && !crossed), previousPartial: columnIndex > 0 && cellPartial(node, valueColumns[columnIndex - 1]).length > 0 });
 			let timeResult;
 			if (showValues) fillValue(cell, measure, key, here?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { rank: () => matrix.shownValue(measure, node.key, column.key), source: here, previous, partial: partial.length > 0 || (rowPartial && !crossed), previousPartial: columnIndex > 0 && cellPartial(node, valueColumns[columnIndex - 1]).length > 0, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, column, key, measure.sameDays)) : undefined });
 			// Past the cell limit a cell was not read: it looks unlike an empty one.
@@ -1123,6 +1151,7 @@ export function renderPivotGrid() {
 			const key = matrix.aggregateKey(measure);
 			const cell = newElement("td");
 			cell.className = `pivot-value pivot-total-cell${rowsOnly ? " pivot-only-value" : ""}`;
+			if (node.other) return groupOtherCell(cell, measure, total?.[key], { grand, row: total, column: grand }, { source: total, previous: null });
 			let timeResult;
 			if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { rank: () => matrix.shownRowTotal(measure, node.key), partial: rowPartial || anyPartialColumn, source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: timeSeries && node.leaf && (rowsOnly || timeSeries.axis === "rows") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, rowsOnly ? matrix.columns[0] : timeSeries.rowTotalColumn, key, measure.sameDays)) : undefined });
 			// With no column field these are the pivot's values themselves.
@@ -1167,7 +1196,7 @@ export function renderPivotGrid() {
 		otherLabel.className = "pivot-row-label";
 		const leftOut = state.pivotResult?.otherGroups;
 		otherLabel.textContent = otherRowLabel(leftOut);
-		otherLabel.title = `${leftOut === undefined || leftOut === null ? "Every row" : `The ${Number(leftOut).toLocaleString("en-US")} ${Number(leftOut) === 1 ? "row" : "rows"}`} the Top or value filter leaves out, added up. An average, distinct count or ratio cannot be worked out this way, so it is blank.`;
+		otherLabel.title = otherTitle(leftOut);
 		otherRow.append(otherNumber, otherLabel);
 		for (let extra = 1; extra < labelHeadings.length; extra += 1) {
 			const blank = document.createElement("td");
@@ -1224,7 +1253,8 @@ export function renderPivotGrid() {
 	// every row, so say so rather than implying it sums what is shown.
 	const rule = state.pivot.rowRule;
 	// With Other drawn, the rows shown and Other make up the total again.
-	const rowsHidden = Boolean(rule && (rule.limit > 0 || rule.operator)) && !other;
+	const whole = groupOtherShown(state.pivot) && Array.isArray(state.pivotResult?.groupOthers) && !matrix.cutShort && !state.pivotResult.rowTotals?.truncated;
+	const rowsHidden = Boolean(rule && (rule.limit > 0 || rule.operator)) && !other && !whole;
 	totalLabel.textContent = rowsHidden ? "Total of all rows" : "Grand total";
 	if (rowsHidden) totalLabel.title = "This total includes the rows the Top or value filter hides, not only those shown";
 	totalRow.append(totalNumber, totalLabel);
