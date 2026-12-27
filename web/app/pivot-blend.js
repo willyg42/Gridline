@@ -3,6 +3,7 @@
 // pivot's result. The rules are in pivot-blend-model.js.
 import { state } from "./state.js";
 import { aggregateKey, api } from "./globals.js";
+import { heldAnswer } from "./pivot-scope.js";
 import { oldestRead, stampReads } from "./pivot-timing.js";
 import { blendResults, keptToOwnRows, matchFields, narrowedOnlyHere, otherRequest } from "./pivot-blend-model.js";
 
@@ -62,13 +63,13 @@ export async function blendPivot(result, request, signal, fresh = false) {
 	const compared = await comparedPivot(request, signal, result);
 	if (!compared) return result;
 	if (compared.problem) return { ...result, blendProblem: compared.problem };
-	const other = stampReads(await api("/api/v1/pivot", {
+	const other = stampReads(heldAnswer(await api("/api/v1/pivot", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(fresh ? { ...compared.request, fresh } : compared.request),
+		body: JSON.stringify({ ...compared.request, ...(fresh ? { fresh } : {}), ...(request.heldOnly ? { heldOnly: true } : {}) }),
 		signal,
 		fallbackMessage: `Could not read ${compared.name}`,
-	}));
+	})));
 	// The read of the other table is a query of its own, for the Query history.
 	const parts = [other?.leaf, other?.rowTotals, other?.columnTotals, other?.grandTotal].filter((part) => part && !part.cached && Number.isFinite(part.elapsedMs));
 	return {

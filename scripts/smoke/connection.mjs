@@ -14,6 +14,8 @@ export async function run(page, baseUrl) {
 		await page.until("!document.querySelector('[data-auth=pat]').hidden && document.querySelector('[data-auth=password]').hidden", "the token field to appear");
 		const status = await page.eval("$('connectionStatus').textContent");
 		assert(/demo/i.test(status), `the dialog should say the demo data is showing, got: ${status}`);
+		// firstrun (round 32): nothing said that queries on an account cost credits.
+		assert(await page.eval("/^Queries on your own account use Snowflake credits\\./.test($('conn_creditsNote').textContent) && $('conn_creditsNote').offsetParent !== null"), "the form says queries use credits");
 		await page.eval("$('connectionCancel').click(); true");
 	});
 }

@@ -94,6 +94,9 @@ type QueryPage struct {
 	// sort, search, filter or known key), so another query over "rows 500 to
 	// 900" need not read the rows this page would show there.
 	UnfixedOrder bool `json:"unfixedOrder,omitempty"`
+	// DefaultSearchColumns are the columns a search reads when the request
+	// names none, by key, so the page can say what its search covers.
+	DefaultSearchColumns []string `json:"defaultSearchColumns,omitempty"`
 }
 
 type DataSource struct {

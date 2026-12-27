@@ -615,7 +615,7 @@ happen. Anything else is a finding.
 - Pivot Region by Sum of Net sales and schedule it (File › Scheduled
   exports…): the row has no note. Add Sum of Transactions and open Scheduled
   exports… again: the row says the pivot on this sheet has changed since it
-  was scheduled, with Use this pivot. Reload the page before the pivot is
+  was scheduled (its values), with Use this pivot. Reload the page before the pivot is
   rebuilt: no note (rows are showing). Rebuild it: the note is back. Press
   Use this pivot with Enter: the note goes, the status says the schedule now
   sends this sheet as it is now, focus is on its Run now, and Run now writes
@@ -808,8 +808,8 @@ happen. Anything else is a finding.
   people with **Email…** (Enter saves, Escape cancels). Type `ana@example.com,
   ben; cy@` in **Email to** and press Tab: the field turns red and "ben and cy@
   are not email addresses." shows under it; fixing both restores the hint. Stop the mail server
-  and run again: the file is written and the row says "Not emailed: the mail
-  server could not be reached". **Remove** clears the settings and the stored
+  and run again: the file is written and the row says "Not emailed: 127.0.0.1 on
+  port … refused the connection", with what to check. **Remove** clears the settings and the stored
   password. A server on another computer with security None is refused.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
@@ -1094,16 +1094,18 @@ happen. Anything else is a finding.
 - Compare a Region pivot of Sum of Net sales with SALES_TARGETS (Target sales)
   and add Net sales again as **% of another value** of Target sales. Schedule
   it and **Run now**: the file has Sales, Target and the attainment (about
-  0.92) for each region, and the list shows the run's query ID. **Delete** asks
+  0.92) for each region, and **Runs** in the list has the run's query ID. **Delete** asks
   in the row with **Keep** focused; Escape or Keep puts the row back.
 - Build a small pivot (Region in Rows), then **File › Scheduled exports…**: the
   form says it schedules this pivot. Name it, choose Every Week, Monday, 06:30,
   and **Schedule**: the list shows "Every Monday at 6:30 AM", the next Monday
-  and "not run yet". **Run now**: the status names the file written, and
+  "no chart" and "not run yet". **Run now**: the status names the file saved, and
   **Open folder** shows it in the *Scheduled exports* folder, a CSV with one
   line per region. Close Gridline past a scheduled time and start it again: the
   missed run happens once within a minute. **Delete** removes the schedule and
   keeps the file. In a managed deployment the menu item is not shown.
+  With several schedules listed, at 1366x768: only the part between the title
+  and the buttons scrolls, and **Schedule** is always in view.
 
 ### 4.9 Connections and real data (needs a real account)
 
@@ -1218,7 +1220,7 @@ the owner and should be run on every release.
 
 - Connect with the owner's account; confirm queries run as that user and the
   header shows the right account, role and warehouse.
-- **Remember** saves to the operating-system credential store and not to the
+- **Remember** saves to the computer's password store and not to the
   profile file; "Forget" removes it; a restart reconnects without typing.
 - Add a second connection; each worksheet keeps its own; closing one shows a
   sign-in-again notice with the matching saved connection selected.
@@ -1394,7 +1396,7 @@ the owner and should be run on every release.
 ## Axis titles
 
 1. Open a bar chart's ✎ and type a horizontal and a vertical title under **Axis titles**. The chart shows the horizontal one under the category labels and the vertical one turned up beside the value labels, as you type.
-2. Choose Pie: **Axis titles** is hidden. Choose Bar again and **Save chart**; reload, and the titles are still there.
+2. Choose Pie: **Axis titles** is hidden. Choose Bar again and **Done**; reload, and the titles are still there.
 3. Export the pivot as Excel (.xlsx): the file's chart has both axis titles.
 
 ## Notes stay with their row after a sort
@@ -1711,7 +1713,18 @@ the owner and should be run on every release.
 
 1. Build a pivot by Region, then change it to Business date by day and Restaurant and Update; press Esc while it builds.
 2. The Region pivot is back, with its values, and the toast says the rows you had stay.
-3. On a pivot sheet that follows its data sheet's search, change the search on the data sheet and go back: a toast says the rows changed and the pivot is being updated, as agreed for this tab.
+3. On a pivot sheet that follows its data sheet's filters, change a filter on the data sheet and go back: a toast says the rows changed and the pivot is being updated, as agreed for this tab.
+
+## A pivot out of date through a reload
+
+1. Build a pivot by Region on the demo data, then search the data sheet for 18500 and reload: the pivot has every region still, and its bar says nothing about a search.
+2. Search the pivot sheet for Central: it is out of date. Reload: the same figures are back, still out of date, and Query history lists no new query that ran.
+3. Restart the server and reload: the sheet says the figures are no longer kept, and Update builds it. The bar names the search, with **Clear search**.
+
+## A chart kept from the start
+
+1. Choose Chart on a pivot, change its type, and go to another worksheet without choosing Done. Go back: the chart is there as you set it.
+2. Ctrl+Z takes it away in one step, and Ctrl+Y brings it back with its type.
 
 ## Keyboard and screen reader slips (round 22)
 
@@ -1776,7 +1789,7 @@ the owner and should be run on every release.
 ## Latest whole month, connection and schedule wording
 
 1. Pivot the demo by Business date (month): the info bar reads *… · Business date: Oct 28, 2025 – Oct 27, 2026 · latest whole month Sep 2026*. Tick *Leave out partial periods* and Update: it reads *whole months only, Nov 1, 2025 – Sep 30, 2026* once.
-2. Open Connect to Snowflake: the sign-in hint, the private key wording, *Counting all rows*, and the line about passwords not remembered all show.
+2. Open Connect to Snowflake: the sign-in hint, the private key wording, the line on credits, *Show how many rows a table has* under More options, and the line about passwords not remembered all show.
 3. Open Schedule: *Runs only while Gridline is running.* shows under the time.
 4. In Email settings, send a test to a server that refuses it, then Save: the message says the last test failed and emails may not arrive.
 

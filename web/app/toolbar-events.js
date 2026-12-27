@@ -333,7 +333,7 @@ export async function onRefreshClick({
 } = {}) {
 	const place = state.page?.rows.length ? current() : "";
 	await reset();
-	if (!automatic && state.pivotStatus === "outdated" && isPivotActive(state.pivot)) await updatePivot();
+	if (!automatic && ["outdated", "unheld"].includes(state.pivotStatus) && isPivotActive(state.pivot)) await updatePivot();
 	if (!place || !state.page?.rows.length || state.connectedTableError) return;
 	if (place === current()) return;
 	try {

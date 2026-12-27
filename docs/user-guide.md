@@ -172,7 +172,11 @@ the source table.
   sort and filters, and goes there, starting again from the top (or bottom)
   once. One press reads up to 100,000 rows; if none of them match it says so,
   and Enter keeps looking. It matches the columns on screen, ignoring case. To
-  show only the matching rows, use the search box (Ctrl+K) instead. On a pivot
+  show only the matching rows, use the search box (Ctrl+K) instead: it keeps
+  the rows with a value that contains what you type, and the arrow beside it
+  says which columns it reads (every column of the demo data; in Snowflake the
+  table's first eight text columns, or those your administrator set) and lets
+  you choose others. On a pivot
   it goes through the pivot's own cells: a label, or an amount as it is shown.
 - **Restrict column…** (right-click a column heading) keeps a sensitive column,
   such as pay, from being shown or summed by accident. The column is hidden and
@@ -1157,11 +1161,18 @@ starts it again.
   you open the panel, and the panel's heading says they are not applied yet.
   Opening the panel on that worksheet shows them still waiting. **Discard
   changes** beside Update goes back to the pivot as it is shown.
-  A pivot sheet's search and filters follow its data sheet. With automatic
+  A pivot sheet's filters follow its data sheet. Its search does not: a pivot
+  made while the data sheet is searched keeps that search as its own, and
+  searching the data sheet later leaves the pivot alone. The bar above a pivot
+  names the search and filters that narrow it, and **Clear search** there takes
+  its search away. With automatic
   updates off, a change there does not rebuild the pivot by itself: the pivot
   from before stays on screen in a dashed frame, marked out of date, with an
   **Update** button in the bar above it, as a pivot in other spreadsheets
-  waits for Refresh. Alt+F5, **Update pivot** in the right-click menu or the
+  waits for Refresh. Reloading the page keeps it so: the pivot comes back over
+  the rows it was built on, still out of date. On a table of 100 million rows or
+  more a reload reads nothing for it, and when its figures are no longer held
+  the sheet says so and waits for Update. Alt+F5, **Update pivot** in the right-click menu or the
   command palette, and **Refresh data** update it too. While a pivot is built
   again, whatever was changed, the one before stays on screen, greyed and
   marked as updating, until the new one is ready; **Cancel** goes back to it.
@@ -1175,8 +1186,8 @@ starts it again.
   Gridline still holds, which costs nothing: Query time says *Cached*, and Data
   freshness and the time above the grid say when the figures were really read.
   **Refresh data** always reads again.
-  Changing the search or filters on the pivot sheet itself gives it its own,
-  even the first time, so they stay as you left them.
+  Changing the filters on the pivot sheet itself gives it its own, even the
+  first time, so they stay as you left them.
   Very large tables start with it off.
 - **Clear pivot** in the panel, or Remove pivot in the bar above it, takes the
   pivot away at once; Ctrl+Z puts it back as it was, fields, settings and
@@ -1326,7 +1337,11 @@ starts it again.
 
 **Chart** makes a bar, horizontal bar, stacked bar, line, area, pie, donut, scatter, KPI or waterfall chart from
 the pivot on the current worksheet. Rows become categories, columns become
-series, and you choose the value. A line chart of two row fields and no column
+series, and you choose the value. The chart is added as soon as you choose
+**Chart**: its settings beside the grid apply as you change them, and closing
+them keeps it. Ctrl+Z takes the chart back, or what you changed the last time
+its settings were open. **Delete** on its card, or **Delete chart** in the
+settings, removes it, with **Undo** in the message. A line chart of two row fields and no column
 fields, such as Region then Business date by week, draws a line per region
 across the weeks; with several values (sales and its moving average), a line
 for each value of each region, such as *Central · Sum of Net sales*. A chart you give no title is named for what it draws, with its periods (*Sum of Net sales by Region, Aug 2026 and Sep 2026*). Titles, legends, labels and widths are saved;
@@ -1770,9 +1785,14 @@ desktop app, after **File › Save**, it autosaves to that file.
   as *Region-pack 2026-12-28 0630.csv*, to the *Scheduled exports* folder
   beside your saved connections. **Open folder** shows it. Once saved, the
   schedule is marked in the list and the dialog says *Scheduled: Worksheet 1 -
-  Daily, next run …*; the form below is ready for another. The list says when
-  each schedule runs next and how its last run went, with the warehouse query
-  it read (to find it in the warehouse's query history); **Run now** writes one
+  Daily, next run …*; the form below is ready for another. The form lists what
+  is sent, starting with whether the file has a chart, and **More about this
+  file** has the rest. **Schedule** stays in view however many schedules are
+  listed; when the form is out of sight below them, it first goes to the form.
+  Each schedule in the list says whether its file has a chart, when it runs
+  next and how its last run went (*File saved, 6 rows*). Its **Runs** list
+  each run with the ID of the query it read, to find it in Snowflake's query
+  history; the last run's is also in the line's tooltip. **Run now** writes one
   at once and **Delete** asks in the row first (**Delete schedule** or
   **Keep**), then removes the schedule but keeps the files it wrote. Runs
   happen only while Gridline is running, and only on the connection the
@@ -1792,11 +1812,14 @@ desktop app, after **File › Save**, it autosaves to that file.
   all at once, until they are fixed. Set up
   the mail server once with **Email settings…**: its name, STARTTLS (port 587)
   or TLS (port 465), the address files are sent from, and the user name and
-  password if it needs them; **Send test email**, or Enter in the address
+  password if it asks for a sign-in (a mail relay inside a company often does
+  not, and both stay empty). An account that also asks for a code or an
+  approval when you sign in needs an app password, made in the account's
+  security settings, or a mail relay from your IT team. **Send test email**, or Enter in the address
   beside it, checks them as typed, before
   **Save** keeps them (a kept password is used only for the same server and
   user name). The password is
-  kept in your computer's credential store, never in a file, and **Remove**
+  kept in this computer's password store, never in a file, and **Remove**
   forgets it. Each message names the schedule, its rows and when it ran; for
   a pivot laid out in Excel it also gives the grand total of each value
   (*Sum of Net sales: $36,827,864,511,351.40*), so the headline reads without
@@ -1852,11 +1875,15 @@ desktop app, after **File › Save**, it autosaves to that file.
   four in a pack), drawn from the same rows, with the chart's data labels when
   it shows them and *(right axis)* beside a value on the second axis; a reader whose mail shows only
   plain text gets the text alone, and a pie or donut stays in the file. A pack
-  gives each pivot sheet's, named for its sheet. Addresses typed with a name
+  gives each pivot sheet's, named for its sheet. When figures are marked F or
+  U, a line at the end says what the letters mean. Addresses typed with a name
   (*Jo Smith <jo@example.com>*) keep the name on the message's To line. The file is attached (a file over 20 MB is named instead, as it stays in the
   folder). The list and Query history say whom the last run went to; a file
-  not emailed is named in red with the mail server it tried and where to fix
-  it. The file is written either way. A server without encryption is allowed only
+  not emailed is named in red with the server and port it tried, what went
+  wrong and what to check: the name was not found, the connection was refused
+  or timed out, the security type does not match, the certificate is not
+  trusted, or the server refused the sign-in, the sender or a recipient. A
+  failed test email says the same. The file is written either way. A server without encryption is allowed only
   on your own computer.
 - **When a run fails.** A run that wrote no file, or whose email did not go out,
   is said in a line above the sheet that names the schedule (*The scheduled
@@ -1871,10 +1898,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   when it was scheduled. When the sheet it came from now shows it changed (a
   value added, a filter, other fields), Scheduled exports… says so on the
   schedule: *The pivot on this sheet has changed since Region daily was
-  scheduled; runs still send it as it was then.* **Use this pivot** (or
+  scheduled (its chart was removed); runs still send it as it was then.* **Use this pivot** (or
   **Use this view**) sends it as it is now from the next run, keeping the
   name, times and recipients. For a view it names what differs (*now shows
-  Net sales*, *no longer shows Status*, *sort*, *filters*, *search*, *conditional formatting*). A pack's
+  Net sales*, *no longer shows Status*, *sort*, *filters*, *search*, *conditional formatting*); for a pivot, *its row
+  fields*, *its values*, *its filters*, *its sort*, *its chart was changed*
+  and the like. A change it has no name for is said without one. A pack's
   sheets say so each. Renaming the tab is no change, nor is a restricted
   column that was taken out of the schedule when it was restricted, and a pivot is never swapped for the rows (while a pivot is
   not built yet, nothing is said). Schedules made before this version say
@@ -1914,8 +1943,9 @@ the demo data never opens worksheets against the wrong tables.
 
 The Pivot panel and the settings for charts, calculated columns, pivot values
 and row comparison open to the right of the grid, which stays visible and
-usable. A chart is previewed with a dashed outline until you save it; Cancel or
-Escape leaves it as it was. Switching worksheets closes open settings.
+usable. A chart is kept as it is drawn, so Escape, **Done** or switching
+worksheets closes its settings and leaves it as it stands. Switching worksheets
+closes open settings.
 
 ## Pivot layout and chart tables
 

@@ -81,7 +81,7 @@ func openProfileStore(logger *slog.Logger) *server.ProfileStore {
 	}
 	secrets, err := server.OpenOSKeyring()
 	if err != nil {
-		logger.Warn("no operating-system credential store; connection secrets will not be saved", "error", err)
+		logger.Warn("this computer has no password store Gridline can use; connection secrets will not be saved", "error", err)
 		secrets = nil
 	}
 	return server.NewProfileStore(path, secrets)

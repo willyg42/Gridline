@@ -54,7 +54,7 @@
 	}
 
 	// addRequestBody is the body for adding a connection beside the current one.
-	// It remembers the connection (secrets in the system keychain) when asked, as
+	// It remembers the connection (secrets in this computer's password store) when asked, as
 	// the main sign-in does; the server names it after who and which role when
 	// no name was typed.
 	function addRequestBody(values) {
@@ -100,7 +100,7 @@
 	function secretNote(method, remember) {
 		if (!secrets[method]) return `You sign in on your company's page in the browser, so Gridline never sees your password.${remember ? " The details above are saved on this computer." : ""}`;
 		const [held, goes] = secrets[method];
-		return remember ? `${goes} to your system keychain.` : `Not remembered: ${held[0].toLowerCase()}${held.slice(1)} in Gridline's memory only until you quit it.`;
+		return remember ? `${goes} to this computer's password store, not to a file.` : `Not remembered: ${held[0].toLowerCase()}${held.slice(1)} in Gridline's memory only until you quit it.`;
 	}
 
 	// welcomeModel decides whether the welcome card shows and what is on it. It
@@ -164,7 +164,7 @@
 	}
 
 	// Sign-in methods that need nothing from the person once the secret is in the
-	// keychain. Single sign-on opens a browser and a password may need a fresh MFA
+	// password store. Single sign-on opens a browser and a password may need a fresh MFA
 	// code, so those are offered, not started.
 	const silentMethods = ["key_pair", "pat"];
 
@@ -257,7 +257,7 @@
 		}
 
 		// connectProfile signs in with a saved connection in one click. Secrets come
-		// from the system keychain; single sign-on opens the browser.
+		// from the password store; single sign-on opens the browser.
 		async function connectProfile(name, automatic = false) {
 			const profile = profiles.find((item) => item.name === name);
 			setWelcomeStatus(profile?.authMethod === "external_browser"
@@ -439,7 +439,7 @@
 			fields.account.value = wanted.account;
 			if (wanted.user) fields.user.value = wanted.user;
 			if (wanted.role) fields.role.value = wanted.role;
-			// A saved connection signs in with its keychain secrets: pick it, and
+			// A saved connection signs in with its saved secrets: pick it, and
 			// only a one-time passcode (if any) is left to type.
 			const saved = savedProfileFor(profiles, event.detail.label);
 			if (saved) {
@@ -473,7 +473,7 @@
 			event.preventDefault();
 			const profile = $("conn_profile").value;
 			const values = valuesFromForm();
-			// A saved profile connects with the secrets held in the system keychain
+			// A saved profile connects with the secrets held in the password store
 			// unless the user typed fresh ones.
 			const reusesSavedSecrets = profile && !values.password && !values.token && !values.privateKey.includes("BEGIN");
 			const addingNow = adding();
