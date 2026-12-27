@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
+import { blankSheetSource } from "./blank-sheet-model.js";
 
 const [{ state }, { elements }, clip] = await loadBrowserModules(["./state.js", "./elements.js", "./clipboard-actions.js"]);
 const sep = "\u001f";
@@ -33,11 +34,15 @@ function setUp(selection = { anchorRow: 0, anchorColumn: 0, focusRow: 0, focusCo
 	elements.toast = { classList: { add() {}, remove() {} }, set textContent(text) { toasts.push(text); } };
 	elements.pastePreviewSummary = { textContent: "" };
 	elements.pastePreviewRange = { textContent: "" };
+	elements.pastePreviewNote = { textContent: "" };
 	elements.pastePreviewTable = { rows: [], replaceChildren() { this.rows = []; }, append(row) { this.rows.push(row); } };
 	elements.pastePreviewDialog = { opened: 0, showModal() { this.opened += 1; } };
 	elements.confirmPastePreview = { focused: 0, focus() { this.focused += 1; } };
 	return calls;
 }
+
+// typedAt puts something typed under a paste, which it then asks about.
+const typedAt = (id, column) => { state.values[key(id, column)] = "typed"; };
 
 const named = (calls, name) => calls.filter((call) => call[0] === name);
 const toast = () => toasts;
@@ -94,15 +99,17 @@ test("a single pasted value is applied straight away", () => {
 	assert.deepEqual(state.selection, { mode: "cells", anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 0 });
 });
 
-test("a pasted block waits for confirmation and shows a preview", () => {
+test("a block pasted over something typed waits for confirmation and shows a preview", () => {
 	const calls = setUp({ anchorRow: 0, anchorColumn: 1, focusRow: 0, focusColumn: 1 });
+	typedAt("a", "name");
 	clip.requestPaste("p\t5\nq\t6");
 	assert.equal(elements.pastePreviewDialog.opened, 1);
+	assert.equal(elements.pastePreviewNote.textContent, "This replaces what was typed in 1 cell. Ctrl+Z puts it back. The table in Snowflake does not change.");
 	assert.equal(elements.confirmPastePreview.focused, 1);
 	assert.equal(elements.pastePreviewSummary.textContent, "2 rows × 2 columns · 4 cells");
 	assert.equal(elements.pastePreviewRange.textContent, "B101:C102");
 	assert.equal(elements.pastePreviewTable.rows.length, 2);
-	assert.equal(Object.keys(state.values).length, 0, "nothing is written before confirming");
+	assert.deepEqual(state.values, { [key("a", "name")]: "typed" }, "nothing is written before confirming");
 	assert.equal(state.pendingPaste.dimensions.cells, 4);
 	assert.equal(named(calls, "persistWorkbook").length, 0);
 	clip.applyPreparedPaste(state.pendingPaste);
@@ -117,6 +124,7 @@ test("the preview shows at most eight rows of six columns", () => {
 	state.page.rows = Array.from({ length: 12 }, () => ({}));
 	state.page.rowIds = state.page.rows.map((_, index) => `r${index}`);
 	state.page.columns = Array.from({ length: 8 }, (_, index) => ({ key: `c${index}`, label: `C${index}`, type: "text" }));
+	typedAt("r0", "c0");
 	clip.requestPaste(Array.from({ length: 10 }, () => Array.from({ length: 7 }, () => "v").join("\t")).join("\n"));
 	assert.equal(elements.pastePreviewTable.rows.length, 8);
 	assert.equal(elements.pastePreviewSummary.textContent, "10 rows × 7 columns · 70 cells");
@@ -199,7 +207,6 @@ test("every formula in a block moves by the same distance, so a block pasted in 
 test("empty and missing pasted cells become blanks", () => {
 	setUp({ anchorRow: 0, anchorColumn: 1, focusRow: 0, focusColumn: 1 });
 	clip.requestPaste("", rich([[null, {}]]));
-	clip.applyPreparedPaste(state.pendingPaste);
 	assert.deepEqual(toast(), ["2 cells pasted"]);
 	assert.equal(state.values[key("a", "name")], "");
 	assert.equal(state.values[key("a", "qty")], "");
@@ -220,9 +227,9 @@ test("typed text starting with an equals sign becomes a formula", () => {
 
 test("the preview text shows values and formulas as they will be stored", () => {
 	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
-	clip.requestPaste("", rich([[{ value: 3 }, { formula: "=C101" }]]));
-	assert.deepEqual(state.pendingPaste.preview, [["3", "=C101"]]);
-	assert.equal(state.pendingPaste.changes[0].previous, null);
+	const prepared = clip.preparePaste("", rich([[{ value: 3 }, { formula: "=C101" }]]));
+	assert.deepEqual(prepared.preview, [["3", "=C101"]]);
+	assert.equal(prepared.changes[0].previous, null);
 	state.values[key("a", "net")] = 1;
 	clip.requestPaste("", rich([[{ value: 3 }, { formula: "=C101" }]]));
 	assert.deepEqual({ ...state.pendingPaste.changes[0].previous }, { kind: "value", value: 1 }, "the replaced contents are remembered for undo");
@@ -242,6 +249,7 @@ test("opening the preview again starts from an empty table and shows only six co
 	state.page.columns = Array.from({ length: 8 }, (_, index) => ({ key: `c${index}`, label: `C${index}`, type: "text" }));
 	state.page.rows = [{}, {}];
 	state.page.rowIds = ["a", "b"];
+	typedAt("a", "c0");
 	const sevenWide = "1\t2\t3\t4\t5\t6\t7\n1\t2\t3\t4\t5\t6\t7";
 	clip.requestPaste(sevenWide);
 	clip.requestPaste(sevenWide);
@@ -300,4 +308,43 @@ test("skip blanks keeps the cells under blank copied cells", () => {
 	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
 	const prepared = clip.preparePaste("", copied([[{ value: "" }, { value: "y2" }]]), { mode: "all", skipBlanks: true });
 	assert.deepEqual(prepared.changes.map((change) => change.key), [key("a", "name")]);
+});
+
+// marketing (round 30): a paste into a blank sheet asked about worksheet
+// overlays and the Snowflake source, which a blank sheet has none of.
+test("a block pasted into a blank sheet goes straight in, as one step to undo", (t) => {
+	const { source } = state;
+	t.after(() => { state.source = source; });
+	setUp({ anchorRow: 0, anchorColumn: 1, focusRow: 0, focusColumn: 1 });
+	state.source = blankSheetSource;
+	clip.requestPaste("p\t5\nq\t6");
+	assert.equal(elements.pastePreviewDialog.opened, 0);
+	assert.equal(state.values[key("a", "name")], "p");
+	assert.equal(state.values[key("b", "qty")], 6);
+	assert.equal(state.editUndo.length, 1);
+	assert.deepEqual(toast(), ["4 cells pasted"]);
+});
+
+// a11y (round 30): every paste of several cells asked, even over untouched cells.
+test("over a table a paste asks only when something typed would be replaced", () => {
+	const at = { anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+	setUp(at);
+	clip.requestPaste("1\tp\n2\tq");
+	assert.equal(elements.pastePreviewDialog.opened, 0, "nothing typed there: it goes straight in");
+	assert.equal(state.values[key("b", "name")], "q");
+	assert.equal(state.editUndo.length, 1, "as one step to undo");
+	clip.requestPaste("1\tp\n2\tq");
+	assert.equal(elements.pastePreviewDialog.opened, 0, "the same values again replace nothing");
+	setUp(at);
+	state.values[key("a", "name")] = "";
+	clip.requestPaste("1\tp");
+	assert.equal(elements.pastePreviewDialog.opened, 0, "a cell cleared before holds nothing to lose");
+	setUp(at);
+	state.formulas[key("a", "net")] = { expression: "=C101", bindings: {}, ranges: {} };
+	state.values[key("b", "name")] = "kept";
+	clip.requestPaste("1\tp\n2\tq");
+	assert.equal(elements.pastePreviewDialog.opened, 1);
+	assert.match(elements.pastePreviewNote.textContent, /^This replaces what was typed in 2 cells, 1 of them a formula\. Ctrl\+Z/);
+	assert.equal(clip.replacedText({ cells: 3, formulas: 3 }).split(".")[0], "This replaces formulas in 3 cells");
+	assert.equal(clip.replacedText({ cells: 1, formulas: 1 }).split(".")[0], "This replaces a formula");
 });

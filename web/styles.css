@@ -274,21 +274,21 @@
   --grey-99-2: #04192d;
   --orange-36: #f4c478;
   --orange-42: #c68623;
-  --orange-47: #bf8223;
+  --orange-47: #d6983c;
   --orange-47-2: #e5690b;
-  --purple-33: #8570b6;
+  --purple-33: #a08dcb;
   --purple-33-2: #9f8cc0;
-  --purple-37: #785fb1;
+  --purple-37: #a38ddb;
   --purple-40: #a78bd6;
   --purple-42: #9d84d6;
-  --purple-44: #6d52a4;
+  --purple-44: #a287da;
   --purple-49: #9b83ed;
   --purple-83: #2b1b4c;
   --purple-94: #14053a;
   --red-39: #cb4152;
-  --red-40: #e12c1e;
-  --red-42: #cb5262;
-  --red-46: #cf626f;
+  --red-40: #f0796d;
+  --red-42: #e07f8b;
+  --red-46: #e07f8a;
   --red-47: #e08a92;
   --red-47-2: #e08a8a;
   --teal-43: #82dcc1;
@@ -442,21 +442,21 @@
     --grey-99-2: #04192d;
     --orange-36: #f4c478;
     --orange-42: #c68623;
-    --orange-47: #bf8223;
+    --orange-47: #d6983c;
     --orange-47-2: #e5690b;
-    --purple-33: #8570b6;
+    --purple-33: #a08dcb;
     --purple-33-2: #9f8cc0;
-    --purple-37: #785fb1;
+    --purple-37: #a38ddb;
     --purple-40: #a78bd6;
     --purple-42: #9d84d6;
-    --purple-44: #6d52a4;
+    --purple-44: #a287da;
     --purple-49: #9b83ed;
     --purple-83: #2b1b4c;
     --purple-94: #14053a;
     --red-39: #cb4152;
-    --red-40: #e12c1e;
-    --red-42: #cb5262;
-    --red-46: #cf626f;
+    --red-40: #f0796d;
+    --red-42: #e07f8b;
+    --red-46: #e07f8a;
     --red-47: #e08a92;
     --red-47-2: #e08a8a;
     --teal-43: #82dcc1;
@@ -588,6 +588,9 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .metric strong { display: block; margin: var(--space-half) 0 var(--space-half); font-size: 17px; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .metric small { color: var(--text-muted); font-size: 11px; }
 .metrics.with-matching { grid-template-columns: 1.1fr 1fr .8fr 1.1fr 1fr 1fr; }
+/* What is wrong with a number box; gone as soon as the box holds a number. */
+.number-box-error { display: none; color: var(--red-46); font-size: 11px; font-weight: 400; }
+input:invalid + .number-box-error { display: block; }
 .field-error { margin: var(--space-1) 0 0; font-size: 11px; color: var(--red-40); }
 .metric small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .metric.stale small { color: var(--orange-47-2); font-weight: 700; }
@@ -827,10 +830,15 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-drop-zone { display: flex; flex-wrap: wrap; gap: var(--space-1); min-height: 38px; margin-top: var(--space-half); padding: var(--space-half) var(--space-1); border: 1px dashed var(--grey-85); border-radius: 8px; background: var(--grey-99); }
 .pivot-drop-zone.drag-over { border-color: var(--blue-68); background: var(--grey-97-2); }
 .pivot-axis-field { min-width: 110px; cursor: grab; background: var(--surface); }
+/* Which periods of a date are kept, beside its grouping. */
+.pivot-axis-field { flex-wrap: wrap; }
+.pivot-axis-field > .pivot-periods-mark { flex: 1 0 100%; color: var(--blue-text); font-size: 11px; font-weight: 600; }
 .pivot-measures { display: grid; gap: var(--space-1); margin-top: var(--space-1); }
 .pivot-measure { display: grid; grid-template-columns: minmax(0, 1fr) 28px 28px 28px; gap: var(--space-1); align-items: center; }
 .pivot-measure > span { overflow: hidden; padding: 0 var(--space-2); border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); font-size: 11px; line-height: 29px; text-overflow: ellipsis; white-space: nowrap; }
 .pivot-measure > button { height: 31px; }
+.pivot-measure > .pivot-measure-note { grid-column: 1 / -1; margin: 0; color: var(--text-muted); font-size: 11px; }
+.pivot-measure > .pivot-measure-fix { grid-column: 1 / -1; justify-self: start; height: 26px; border-color: var(--line-strong); background: var(--canvas); color: var(--blue-text); font-size: 11px; }
 .pivot-measure > .pivot-measure-settings { border-color: var(--line-strong); background: var(--canvas); color: var(--blue-41); }
 .pivot-measure select { min-width: 0; height: 31px; padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 7px; background: var(--surface); font-size: 11px; }
 .pivot-measure button { border: 1px solid var(--grey-87); border-radius: 7px; background: var(--grey-98-2); color: var(--red-47-2); }
@@ -840,7 +848,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-measure input { min-width: 0; height: 31px; padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 7px; font-size: 11px; }
 .pivot-row-rules { padding-top: var(--space-2); border-top: 1px solid var(--grey-95); }
 .pivot-rule-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); margin-top: var(--space-1); }
-.pivot-rule-grid label { display: grid; gap: var(--space-1); color: var(--text-muted); font-size: 11px; font-weight: 700; }
+.pivot-rule-grid label { display: grid; align-content: start; gap: var(--space-1); color: var(--text-muted); font-size: 11px; font-weight: 700; }
 .pivot-rule-grid select, .pivot-rule-grid input { min-width: 0; height: 30px; padding: 0 var(--space-1); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 11px; }
 /* The Other choice is a checkbox beside its words, across the whole row. */
 .pivot-rule-grid .pivot-rule-other { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-1); color: var(--text); font-weight: 600; }
@@ -1522,8 +1530,9 @@ td.format-color-yellow { color: var(--format-yellow); }
 
 .sheet-footer { flex: 0 0 42px; height: 42px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); border-top: 1px solid var(--line); background: var(--grey-98); }
 .sheet-tabs, #sheetTabs { align-self: stretch; display: flex; align-items: center; }
-/* Many tabs scroll rather than squeeze the status and the page buttons. */
-.sheet-footer > .sheet-tabs { min-width: 220px; flex: 0 100 auto; }
+/* Many tabs scroll rather than squeeze the page buttons. What is selected
+   never changes their room: the figures have a fixed least width beside them. */
+.sheet-footer > .sheet-tabs { min-width: 220px; flex: 0 1 auto; }
 .sheet-tabs > button { flex: none; }
 /* A tab keeps its name on one line; past the room there is, the tabs scroll. */
 #sheetTabs { min-width: 0; overflow-x: auto; scrollbar-width: thin; }
@@ -1576,8 +1585,14 @@ td.format-color-yellow { color: var(--format-yellow); }
 .delete-sheet-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-5); }
 .button.danger { border-color: var(--danger-fill); background: var(--danger-fill); color: var(--on-accent); }
 .button.danger:hover { background: var(--red-39); }
-/* One line: the tabs give way first, and what still does not fit is cut, and read on hover. */
-.selection-summary { flex: 1 1 auto; min-width: 180px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--blue-41); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 600; text-align: center; line-height: 1.3; }
+/* The figures for the selection take the room the tabs leave, on up to two
+   lines; the ones that do not fit are in the list More opens. */
+.selection-area { flex: 1 1 0; min-width: 334px; display: flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.selection-figures { flex: 1 1 0; min-width: 0; max-height: 30px; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: center; column-gap: var(--space-1); color: var(--blue-41); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 600; line-height: 15px; }
+.selection-figures > span { flex: none; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.selection-figures > span:has(~ span:not([hidden]))::after { content: " ·"; }
+.selection-list { inset: auto; margin: 0; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: var(--space-3); border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); box-shadow: 0 10px 30px var(--shadow-strong); font-size: 12px; font-variant-numeric: tabular-nums; }
+.selection-list ul { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .pagination { display: flex; flex: 0 0 auto; white-space: nowrap; align-items: center; gap: var(--space-1); padding-right: var(--space-2); color: var(--muted); font-size: 11px; }
 .zoom-control { display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-half); margin-left: auto; color: var(--muted); font-size: 11px; }
 .zoom-control button { width: 24px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--blue-41); font-size: 14px; line-height: 1; }
@@ -1587,7 +1602,10 @@ td.format-color-yellow { color: var(--format-yellow); }
 .page-size-label select { height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--blue-41); padding: 0 var(--space-5) 0 var(--space-2); font-size: 11px; }
 .pagination button { width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--blue-41); font-size: 17px; }
 .pagination button:is(:disabled, [aria-disabled="true"]) { color: var(--grey-81); cursor: default; }
-.toast { position: fixed; right: 26px; bottom: 24px; z-index: 10; transform: translateY(20px); opacity: 0; padding: var(--space-2) var(--space-3); border-radius: 9px; background: var(--toast-fill); color: var(--on-accent); font-size: 11px; box-shadow: 0 10px 30px var(--shadow-strong); transition: .2s ease; pointer-events: none; }
+/* Above the status bar and the grid's own scrollbar (--toast-clear, set as it
+   shows), and beside a docked panel, whose buttons are at its foot. */
+.toast { position: fixed; right: 26px; bottom: max(24px, calc(var(--toast-clear, 0px) + 24px)); max-width: calc(100vw - 52px); z-index: 10; transform: translateY(20px); opacity: 0; padding: var(--space-2) var(--space-3); border-radius: 9px; background: var(--toast-fill); color: var(--on-accent); font-size: 11px; box-shadow: 0 10px 30px var(--shadow-strong); transition: .2s ease; pointer-events: none; }
+body.panel-docked .toast { right: calc(var(--dock-width) + 56px); max-width: calc(100vw - var(--dock-width) - 82px); }
 .toast.show { transform: translateY(0); opacity: 1; }
 .toast.has-action { pointer-events: auto; }
 .toast button { margin-left: var(--space-3); padding: var(--space-half) var(--space-2); border: 1px solid var(--on-accent-line); border-radius: 6px; background: transparent; color: var(--on-accent); font: inherit; font-weight: 700; cursor: pointer; }
@@ -1596,6 +1614,11 @@ td.format-color-yellow { color: var(--format-yellow); }
 @media (max-width: 1100px) {
   .workspace { padding: var(--space-5) var(--space-5) var(--space-7); }
   .metrics { grid-template-columns: repeat(2, 1fr); }
+  /* The sheet tabs get a line of their own above the figures and the paging. */
+  .sheet-footer { flex: 0 0 auto; flex-wrap: wrap; height: auto; min-height: 42px; row-gap: 0; }
+  .sheet-footer > .sheet-tabs { flex: 1 1 100%; min-width: 0; min-height: 40px; }
+  /* Two lines' room, used or not, so the grid does not move as the selection does. */
+  .selection-area { min-width: 0; min-height: 30px; }
 }
 
 /* In a narrow window, or zoomed to 200%, nothing scrolls sideways: the top
@@ -1604,9 +1627,8 @@ td.format-color-yellow { color: var(--format-yellow); }
 @media (max-width: 900px) {
   .topbar { flex-wrap: wrap; }
   .topbar-actions { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
-  .sheet-footer { flex: 0 0 auto; flex-wrap: wrap; height: auto; min-height: 42px; row-gap: 0; }
-  .sheet-footer > .sheet-tabs { flex: 1 1 100%; min-width: 0; min-height: 40px; overflow-x: auto; }
-  .selection-summary { flex: 1; min-width: 0; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  /* The figures, and then zoom and paging, each on a line of their own. */
+  .selection-area { flex: 1 1 100%; padding: 0 var(--space-2); }
 }
 
 /* In a narrow window the table's name gets the room: the source path and the
@@ -1626,10 +1648,14 @@ td.format-color-yellow { color: var(--format-yellow); }
    is no room beside it, and the top bar's buttons wrap (WCAG 1.4.10). */
 @media (max-width: 560px) {
   :root { --dock-width: min(340px, calc(100vw - 40px)); }
+  body.panel-docked .toast { right: 26px; max-width: calc(100vw - 52px); }
   body.panel-docked .connected-table-frame { margin-right: 0; }
   dialog.docked-panel, .pivot-panel { left: auto; right: 20px; }
   .filter-panel, .columns-panel { left: var(--space-2); }
   .topbar-actions { flex: 0 1 auto; min-width: 0; }
+  .selection-area { flex-wrap: wrap; }
+  .selection-figures { flex-basis: 100%; }
+  .pagination { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; min-width: 0; margin-left: auto; padding: var(--space-1) var(--space-2); }
 }
 
 @media (max-height: 760px) {
@@ -1692,6 +1718,8 @@ td.pivot-value.variance-flag { font-weight: 700; box-shadow: inset 3px 0 0 curre
 .pivot-layout-options { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-top: var(--space-1); }
 .pivot-layout-options label { display: flex; align-items: center; gap: var(--space-1); font-size: 11px; }
 #pivotLatestPeriods { width: 52px; }
+/* Why a layout choice is off, or what making it changed, on a line of its own. */
+.pivot-layout-note { flex: 1 0 100%; color: var(--text-muted); font-size: 11px; }
 .data-grid th.pivot-row-label { cursor: pointer; }
 .pivot-cost { color: var(--blue-47); font-size: 11px; white-space: nowrap; }
 .pivot-live { display: flex; align-items: center; gap: var(--space-1); color: var(--blue-41); font-size: 11px; white-space: nowrap; }
@@ -1746,6 +1774,9 @@ body.blank-sheet .views-menu { display: none; }
 .menu-item { display: flex; justify-content: space-between; gap: var(--space-6); text-align: left; background: none; border: 0; padding: var(--space-1) var(--space-2); border-radius: 4px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-item:hover, .menu-item:focus-visible { background: var(--canvas); outline: none; }
 .menu-item:is(:disabled, [aria-disabled="true"]) { color: var(--muted); cursor: default; background: none; }
+/* A command that is off keeps its reason in view, under its name. */
+.menu-item.explained { flex-direction: column; gap: var(--space-half); }
+.menu-item.explained small { font-size: 11px; }
 .menu-item.indented, .recent-list .menu-item { padding-left: var(--space-5); }
 .menu-item kbd { padding: 0; border: 0; background: none; box-shadow: none; font: inherit; font-size: 11px; color: var(--muted); }
 .recent-item { display: block; }
@@ -1777,7 +1808,7 @@ body.blank-sheet .views-menu { display: none; }
 .server-workbook-list .row-action:hover, .server-workbook-list .row-action:focus-visible { background: var(--grey-97-2); }
 .server-workbook-list .row-action:disabled { background: transparent; color: var(--text-muted); opacity: 0.6; cursor: default; }
 .server-workbook-list .row-action[aria-disabled="true"] { color: var(--text-muted); cursor: progress; }
-.server-workbook-list .row-action.danger { border-color: var(--danger-fill); color: var(--danger-fill); }
+.server-workbook-list .row-action.danger { border-color: var(--danger-fill); color: var(--red-46); }
 .scheduled-exports-dialog { width: min(640px, calc(100vw - 32px)); }
 /* A schedule's buttons go under its text, which needs the width. */
 #scheduledExportsList > li { flex-wrap: wrap; row-gap: var(--space-1); padding-bottom: var(--space-2); }
@@ -1803,6 +1834,9 @@ body.blank-sheet .views-menu { display: none; }
 .schedule-form p.schedule-what[hidden], .schedule-form label[hidden] { display: none; }
 /* Fixed dates in a schedule: easy to miss among the notes, so marked as a warning (text stays body colour for contrast). */
 .schedule-form p.schedule-warning { padding: var(--space-2) var(--space-3); border-inline-start: 4px solid var(--warning); border-radius: 0 6px 6px 0; background: var(--grey-97-5); color: var(--ink); }
+/* Which restricted columns a file leaves out, or tells of: a line for each. */
+.schedule-form p.schedule-restricted { color: var(--ink); font-weight: 600; }
+.schedule-restricted .schedule-fact { display: block; }
 .schedule-form .schedule-what.schedule-problem { color: var(--red-40); font-weight: 600; }
 .schedule-form input[aria-invalid="true"], .schedule-email-edit[aria-invalid="true"] { border-color: var(--red-40); }
 .server-workbook-list .schedule-email-edit { width: 100%; height: 28px; margin-top: var(--space-1); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; }
@@ -1962,7 +1996,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visib
 .column-outline-toggle { position: absolute; z-index: 2; }
 .column-outline-toggle.side-end { right: calc(var(--space-2) + (var(--outline-slot, 0) * 20px)); }
 .column-outline-toggle.side-start { left: calc(var(--space-half) + (var(--outline-slot, 0) * 20px)); }
-.column-outline-toggle:hover, .outline-level-button:hover, .column-outline-toggle:focus-visible, .outline-level-button:focus-visible { border-color: var(--blue); color: var(--blue); }
+.column-outline-toggle:hover, .outline-level-button:hover, .column-outline-toggle:focus-visible, .outline-level-button:focus-visible { border-color: var(--blue); color: var(--blue-text); }
 .outline-levels { position: absolute; top: var(--space-half); left: var(--space-half); display: flex; flex-wrap: wrap; gap: var(--space-half); width: 40px; }
 
 /* Print: the dialog, and the print-only copy of the grid (print.js). The copy

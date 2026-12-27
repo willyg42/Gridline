@@ -228,7 +228,7 @@ func TestThePartialCellsOfAChart(t *testing.T) {
 	rows := [][]any{{"2025-09-01", 1.0}, {"2025-10-01", 1.0}}
 	chart := &model.ExportChart{Series: []model.ExportChartSeries{{Column: 1}}}
 	none := func(int) []any { return nil }
-	got := partialChartCells(ticket, chart, rows, []int{0, 1}, [][]any{{"2025-09-01"}, {"2025-10-01"}}, none)
+	got, _ := partialChartCells(ticket, chart, rows, []int{0, 1}, [][]any{{"2025-09-01"}, {"2025-10-01"}}, none)
 	if len(got) != 1 || !got[[2]int{1, 1}] {
 		t.Errorf("October is partial: %v", got)
 	}
@@ -239,9 +239,9 @@ func TestThePartialCellsOfAChart(t *testing.T) {
 	chart.Series = append(chart.Series, model.ExportChartSeries{Column: 2})
 	years := func(column int) []any { return []any{[]string{"", "2024-01-01", "2025-01-01"}[column]} }
 	partial.Kept[0].DataFirst = "2023-01-01"
-	got = partialChartCells(ticket, chart, rows, []int{0, 1}, [][]any{{10}, {9}}, years)
-	if len(got) != 1 || !got[[2]int{0, 2}] {
-		t.Errorf("October 2025 only: %v", got)
+	got, note := partialChartCells(ticket, chart, rows, []int{0, 1}, [][]any{{10}, {9}}, years)
+	if len(got) != 1 || !got[[2]int{0, 2}] || note != "Partial (dashed): October 2025: Oct 1 – Oct 4, 2025 only" {
+		t.Errorf("October 2025 only: %v %q", got, note)
 	}
 }
 

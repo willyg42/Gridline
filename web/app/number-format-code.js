@@ -287,10 +287,10 @@ export function adjustCodeDecimals(code, delta) {
 	return parseFormatCode(result).ok ? result : code;
 }
 
-// withDecimals sets how many decimal places a code shows, up to six.
+// withDecimals sets how many decimal places a code shows.
 export function withDecimals(code, decimals) {
 	let result = code;
-	for (let step = 0; step < 8 && decimalsOf(result) !== decimals; step += 1) {
+	for (let step = 0; step < 16 && decimalsOf(result) !== decimals; step += 1) {
 		const next = adjustCodeDecimals(result, decimalsOf(result) < decimals ? 1 : -1);
 		if (next === result) break;
 		result = next;

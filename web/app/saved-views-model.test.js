@@ -73,3 +73,15 @@ test("a view's summary calls a restricted column restricted, not hidden", () => 
 	assert.equal(viewSummary({ hidden: ["net_sales"] }, (key) => key, new Set(["net_sales"])), "1 restricted column");
 	assert.equal(viewSummary(definition), "2 hidden columns");
 });
+
+test("an out of date pivot names the view it was built from and the one Update will use", async () => {
+	const { pivotViewNote } = await import("./saved-views-model.js");
+	const filter = (value) => ({ search: "", searchColumns: [], filters: [{ column: "region", operator: "equals", value }] });
+	const views = [{ id: "a", name: "West only", definition: { ...filter("West"), sort: "net", direction: "desc" } }, { id: "b", name: "Leaders", definition: filter("Central") }];
+	assert.equal(pivotViewNote(views, filter("Central"), filter("West")), "built from view “Leaders”, and Update will use view “West only”");
+	assert.equal(pivotViewNote(views, filter("Central"), filter("")), "built from view “Leaders”, and Update will use the filters now set");
+	assert.equal(pivotViewNote(views, {}, filter("West")), "built from all rows, and Update will use view “West only”");
+	assert.equal(pivotViewNote(views, filter("West"), filter("West")), "", "only the sort changed");
+	assert.equal(pivotViewNote(views, filter("X"), filter("Y")), "", "no view is involved");
+	assert.equal(pivotViewNote([], filter("X"), {}), "");
+});

@@ -163,3 +163,9 @@ test("a lookup takes the format of the cells it returns", () => {
 	assert.equal(inheritedCalculatedType('=XLOOKUP("West", [Region], [Transactions])', columns), "");
 	assert.equal(inheritedCalculatedType("=INDEX([Net sales], 2)", columns), "currency");
 });
+
+test("a formula whose result is text is suggested as Text, and so are digits with leading zeros", () => {
+	assert.equal(guessedCalculatedType(["10", "11"], "", true), "text", "TEXT gives text, also when it reads as a number");
+	assert.equal(guessedCalculatedType(["10", "03"], ""), "text");
+	assert.equal(guessedCalculatedType([10, 3], ""), "number");
+});

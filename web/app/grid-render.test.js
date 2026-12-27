@@ -594,3 +594,19 @@ test("a typed-over cell's tooltip gives Snowflake's own value", async () => {
 	assert.match(typedOverTitle("", { type: "currency" }), /value: blank/);
 	assert.match(typedOverTitle("West", { type: "text" }), /value: West/);
 });
+
+test("a text of digits keeps its leading zeros in a number column", () => {
+	assert.equal(cellOf("number", "03").textContent, "03");
+	assert.equal(cellOf("number", "0000000001").textContent, "0000000001");
+	assert.equal(cellOf("number", "0.5").textContent, "0.5");
+	assert.equal(cellOf("number", 0).textContent, "0");
+});
+
+test("true and false are written TRUE and FALSE whatever the column's type", () => {
+	assert.equal(cellOf("number", true).textContent, "TRUE");
+	assert.equal(cellOf("text", false).textContent, "FALSE");
+});
+
+test("decimals chosen on Automatic show in a sheet cell", () => {
+	assert.equal(cellOf("general", 0.73730407523511, "", { decimals: 2 }).textContent, "0.74");
+});

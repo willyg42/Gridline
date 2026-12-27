@@ -31,6 +31,12 @@ export function openPivotFieldMenu(button, label, entries, run, menuName = `Move
 		item.textContent = entry.label;
 		if (entry.keys) item.setAttribute("aria-keyshortcuts", entry.keys);
 		setUnavailable(item, entry.disabled ? entry.reason : "");
+		if (entry.explained) {
+			const why = document.createElement("small");
+			why.textContent = entry.reason;
+			item.classList.add("explained");
+			item.append(why);
+		}
 		item.addEventListener("click", () => {
 			closePivotFieldMenu();
 			run(entry.id);

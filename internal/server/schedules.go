@@ -569,6 +569,10 @@ type scheduleRun struct {
 	// Columns names the fields the file was written with, as the grid names
 	// them, so a run's log shows what each run sent.
 	Columns []string
+	// FilteredBy names the columns a file of one sheet was filtered by, and
+	// Sheets says what each sheet of a pack held.
+	FilteredBy []string
+	Sheets     []scheduleRunSheet
 	// Headlines are the laid-out pivots written, whose grand totals and
 	// latest period go in the message's text; not kept in the run log.
 	Headlines []sheetHeadline
@@ -582,6 +586,14 @@ type scheduleRun struct {
 	Dates emptyDates
 }
 
+// scheduleRunSheet is one sheet of a pack in a run's log: its columns, and
+// those it was filtered by, named as the grid names them.
+type scheduleRunSheet struct {
+	Name       string   `json:"name"`
+	Columns    []string `json:"columns,omitempty"`
+	FilteredBy []string `json:"filteredBy,omitempty"`
+}
+
 // scheduleRunRecord is one run in a schedule's run log.
 type scheduleRunRecord struct {
 	At         time.Time `json:"at"`
@@ -593,6 +605,9 @@ type scheduleRunRecord struct {
 	Emailed    string    `json:"emailed,omitempty"`
 	RunNow     bool      `json:"runNow,omitempty"`
 	Columns    []string  `json:"columns,omitempty"`
+	FilteredBy []string  `json:"filteredBy,omitempty"`
+	// Sheets are a pack's, whose Columns above are those of them all.
+	Sheets []scheduleRunSheet `json:"sheets,omitempty"`
 }
 
 func (store *scheduleStore) finish(id string, at time.Time, duration time.Duration, run scheduleRun) {
@@ -601,7 +616,7 @@ func (store *scheduleStore) finish(id string, at time.Time, duration time.Durati
 		// them: a pivot's total lines are not rows of data.
 		rows := dataRowsOf(run)
 		schedule.LastRun, schedule.LastOutcome, schedule.LastFile, schedule.LastRows, schedule.LastQueryID, schedule.LastEmailed = at, run.Outcome, run.File, rows, run.QueryID, run.Emailed
-		record := scheduleRunRecord{At: at, DurationMs: max(duration.Milliseconds(), 0), Outcome: run.Outcome, File: run.File, Rows: rows, QueryID: run.QueryID, Emailed: run.Emailed, RunNow: run.RunNow, Columns: run.Columns}
+		record := scheduleRunRecord{At: at, DurationMs: max(duration.Milliseconds(), 0), Outcome: run.Outcome, File: run.File, Rows: rows, QueryID: run.QueryID, Emailed: run.Emailed, RunNow: run.RunNow, Columns: run.Columns, FilteredBy: run.FilteredBy, Sheets: run.Sheets}
 		schedule.Runs = append([]scheduleRunRecord{record}, schedule.Runs[:min(len(schedule.Runs), maximumScheduleRuns-1)]...)
 		schedule.Waiting, schedule.Checked = "", at
 	})
@@ -860,7 +875,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		return scheduleRun{Outcome: "Failed: " + err.Error()}
 	}
 	ticket := model.ExportTicket{Spec: spec, Pivot: schedule.Request.Pivot, MeasureNames: schedule.Request.MeasureNames, PivotOptions: schedule.Request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: format.Name,
-		NotesLeftOut: leftOutCount(schedule.Request.NotesLeftOut), TypedLeftOut: leftOutCount(schedule.Request.TypedLeftOut), RestrictedLeftOut: leftOutCount(schedule.Request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(schedule.Request.RestrictedColumns)}
+		NotesLeftOut: leftOutCount(schedule.Request.NotesLeftOut), TypedLeftOut: leftOutCount(schedule.Request.TypedLeftOut), RestrictedLeftOut: leftOutCount(schedule.Request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(schedule.Request.RestrictedColumns), Rules: exportRules(schedule.Request, spec.Columns)}
 	ticket.NoWhole = &model.WholePeriods{}
 	ticket = app.withRecordContext(ctx, provider, ticket)
 	stream, notes, err := app.openExportStream(ctx, provider, ticket, format.Name)
@@ -892,7 +907,8 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	if app.support != nil {
 		version = app.support.version
 	}
-	recordLines := append(exportRecordLines(ticket, scheduleRunner(schedule, runNow), version, format, started), notes...)
+	look := sheetLookOf(ticket, stream)
+	recordLines := append(append(exportRecordLines(ticket, scheduleRunner(schedule, runNow), version, format, started), notes...), look.lines(format.Name)...)
 	open := format.Open
 	if format.Name == "xlsx" {
 		open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
@@ -906,7 +922,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		}
 		return sink, err
 	}
-	rows, truncated, err := writeExport(ctx, temp, stream, format, func() {})
+	rows, truncated, err := writeExport(ctx, temp, stream, withLook(format, look), func() {})
 	closeErr := temp.Close()
 	if err == nil {
 		err = closeErr
@@ -920,18 +936,19 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		return scheduleRun{Outcome: "Failed: the file could not be named", Rows: rows, QueryID: stream.QueryID()}
 	}
 	keep = true
-	headlines := []sheetHeadline{{filtered: filteredText(ticket)}}
+	headlines := []sheetHeadline{{filtered: filteredText(ticket), look: look}}
 	if laid, ok := stream.(*model.SliceExportStream); ok {
 		headlines[0].laid = laid
+		look.colourKept(laid)
 	}
 	leftOut := restrictedNames(ticket)
 	partly := appendNew(nil, partlyLoaded(ticket))
 	if truncated {
 		// The rows written, not the configured limit: a provider may stop
 		// sooner (the demo writes at most a few thousand).
-		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)) + partlyOutcome(partly), File: name, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Columns: sentColumns(ticket), LeftOut: leftOut, Unnamed: max(0, ticket.RestrictedLeftOut-len(leftOut))}
+		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)) + partlyOutcome(partly), File: name, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), LeftOut: leftOut, Unnamed: max(0, ticket.RestrictedLeftOut-len(leftOut))}
 	}
-	return scheduleRun{Outcome: "Written" + partlyOutcome(partly), File: name, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Headlines: headlines, Columns: sentColumns(ticket), LeftOut: leftOut, Unnamed: max(0, ticket.RestrictedLeftOut-len(leftOut))}
+	return scheduleRun{Outcome: "Written" + partlyOutcome(partly), File: name, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Headlines: headlines, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), LeftOut: leftOut, Unnamed: max(0, ticket.RestrictedLeftOut-len(leftOut))}
 }
 
 // writeScheduledPack writes an Excel pack: each export streamed into its own
@@ -986,6 +1003,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	var total int64
 	var queries, short, columns, leftOut, partly []string
 	var headlines []sheetHeadline
+	var sheets []scheduleRunSheet
 	unnamed := 0
 	for index, request := range requests {
 		// Timed from before its queries: a laid-out pivot reads all it needs
@@ -996,7 +1014,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s: %s", names[index], err), Rows: total}
 		}
 		ticket := model.ExportTicket{Spec: spec, Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: "xlsx",
-			NotesLeftOut: leftOutCount(request.NotesLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns)}
+			NotesLeftOut: leftOutCount(request.NotesLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), Rules: exportRules(request, spec.Columns)}
 		ticket.NoWhole = &model.WholePeriods{}
 		ticket = app.withRecordContext(ctx, provider, ticket)
 		stream, notes, err := app.openExportStream(ctx, provider, ticket, "xlsx")
@@ -1007,20 +1025,23 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 			}
 			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s could not start; File › Download support bundle has the details", names[index]), Rows: total}
 		}
-		rows, truncated, err := writeExport(ctx, io.Discard, stream, pack.format(), func() {})
+		look := sheetLookOf(ticket, stream)
+		rows, truncated, err := writeExport(ctx, io.Discard, stream, withLook(pack.format(), look), func() {})
 		total += rows
 		if id := stream.QueryID(); id != "" {
 			queries = append(queries, id)
 		}
 		laid, _ := stream.(*model.SliceExportStream)
+		look.colourKept(laid)
 		columns = appendNew(columns, sentColumns(ticket))
+		sheets = append(sheets, scheduleRunSheet{Name: names[index], Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket)})
 		named := restrictedNames(ticket)
 		leftOut = appendNew(leftOut, named)
 		partly = appendNew(partly, partlyLoaded(ticket))
 		unnamed = max(unnamed, ticket.RestrictedLeftOut-len(named))
-		headlines = append(headlines, sheetHeadline{sheet: names[index], laid: laid, filtered: filteredText(ticket), rows: rows, source: requestSource(request)})
+		headlines = append(headlines, sheetHeadline{sheet: names[index], laid: laid, filtered: filteredText(ticket), rows: rows, source: requestSource(request), look: look})
 		record = append(record, [2]string{"Sheet", names[index]})
-		record = append(record, finishRecord(append(exportSourceLines(ticket), notes...), stream, rows, ticket.Compute, sheetStarted)...)
+		record = append(record, finishRecord(append(append(exportSourceLines(ticket), notes...), look.lines("xlsx")...), stream, rows, ticket.Compute, sheetStarted)...)
 		stream.Close()
 		if err != nil {
 			app.logger.Error("scheduled pack stopped", "schedule", schedule.ID, "sheet", index+1, "error", err)
@@ -1034,7 +1055,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	if closeErr := temp.Close(); err == nil {
 		err = closeErr
 	}
-	run := scheduleRun{Rows: total, QueryID: strings.Join(queries, ", "), Dates: emptyDates{Partly: partly}, Headlines: headlines, Columns: columns, LeftOut: leftOut, Unnamed: unnamed}
+	run := scheduleRun{Rows: total, QueryID: strings.Join(queries, ", "), Dates: emptyDates{Partly: partly}, Headlines: headlines, Columns: columns, Sheets: sheets, LeftOut: leftOut, Unnamed: unnamed}
 	if err != nil {
 		app.logger.Error("scheduled pack could not be finished", "schedule", schedule.ID, "error", err)
 		run.Outcome = "Failed: the file could not be written"

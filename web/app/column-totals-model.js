@@ -25,6 +25,9 @@ export function totalsColumns({ mode, startColumn, endColumn, columns, supportsW
 	return selected.map((column) => column.key);
 }
 
+// typedCountText is "1 typed value" or "3 typed values".
+export const typedCountText = (count, formatCount = (value) => value.toLocaleString("en-US")) => `${formatCount(count)} typed ${count === 1 ? "value" : "values"}`;
+
 // totalsParts is the summary's pieces for totals over every row: the same
 // figures as for loaded rows, led by how many rows they cover. Snowflake
 // totals the table's values, so values typed over cells of these columns
@@ -33,7 +36,7 @@ export function totalsColumns({ mode, startColumn, endColumn, columns, supportsW
 export function totalsParts(totals, formatCount, formatNumber, span = null, typed = 0) {
 	const covers = span ? `Rows ${formatCount(span.from)}–${formatCount(span.to)}` : `All ${formatCount(totals.rows)} rows`;
 	const parts = [covers];
-	if (typed > 0) parts.push(`Snowflake values: ${formatCount(typed)} typed ${typed === 1 ? "value" : "values"} on this sheet not included`);
+	if (typed > 0) parts.push(`Snowflake values: ${typedCountText(typed, formatCount)} on this sheet not included`);
 	parts.push(`Count ${formatCount(totals.count)}`);
 	if (totals.sum !== null && totals.sum !== undefined) {
 		parts.push(`Sum ${formatNumber(totals.sum)}`);

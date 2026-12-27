@@ -27,8 +27,8 @@ the source table.
   Connect), the toolbar, the formula bar, the grid (or the table picker of a
   new worksheet), the charts under a pivot, an open side panel, the sheet tabs and the status bar (zoom and paging);
   Shift+F6 goes back. Over an out-of-date pivot it stops at **Update** too.
-  Inside the grid, Tab and the arrows keep moving
-  between cells. Where a browser keeps F6 for itself, the command palette's
+  From the line of figures it goes to the toolbar. Inside the grid, a pivot's
+  too, Tab and the arrows keep moving between cells. Where a browser keeps F6 for itself, the command palette's
   **Go to the next part of the page** does the same. The side panel is
   whichever is open: Columns, Filter, Pivot, Conditional formatting, or the
   settings for a chart or a calculated column. Running a panel's command from
@@ -57,7 +57,9 @@ the source table.
   ones to keep and apply. The list shows the 100 most common; search to find
   others, and your ticks stay while you search. With nothing ticked, pressing
   Enter after a search keeps the values it lists (type `Southeast`, press
-  Enter). Up to 500 can be ticked. On an
+  Enter). Down goes from the search box into the list, which is one Tab stop:
+  the arrows, Home, End or a value's first letters move through it, and Space
+  ticks. Up to 500 can be ticked. On an
   amount (a number, currency or percent column) it starts on **Greater than**
   with a box for the amount instead; pick **Is one of** to tick values.
 - **Filter** also builds conditions by column type: text, ranges, blanks and
@@ -148,7 +150,8 @@ the source table.
   the current search and filters. Numbers and dates get a ten-bar
   distribution; text gets its ten most common values. If you pick another
   column or change the search or filters, press **Compute** to update.
-- A column of numbers also gets its **Sum** and **Average** there. When the
+- A column of numbers also gets its **Sum**, **Average** and **Median** there
+  (the median is an estimate on Snowflake, marked ≈). When the
   table has more rows than are loaded, the button reads **Total all rows**,
   and its answer also replaces the loaded-rows figures in the status bar;
   selecting the column again, sorting, or coming back from another sheet
@@ -179,15 +182,18 @@ the source table.
   used it keeps working. A calculated column built from it keeps working too,
   and the Columns panel says it is built from a restricted column; while you
   type a formula that reads one (`=[Pay]*1`, or through another calculated
-  column), the line under it says so, and Save asks once more (**Save
-  anyway**) before adding a column, or an edit, that reads a restricted
-  column it did not read before. A file's
+  column), the line under it says so, and tells a formula that gives back the
+  column's own values, or lets them be worked back, from one that shows only a
+  rank, a band or a total. Saving a column, or an edit, that reads a restricted
+  column it did not read before then offers **Save and restrict**, which adds
+  it hidden and left out of files as the column itself is, or **Save
+  anyway**. A file's
   Provenance names such a column without its formula (*Formula left out:
   built from a restricted column*), so a pay band's cut-offs do not travel
   with the file. A scheduled export keeps the view or pivot as it was when it
   was scheduled, so the Restrict dialog names the schedules that still send
-  the column, with **Take it out of … too** ticked: it removes the column (and
-  the calculated columns built from it) from the views those schedules send,
+  the column, with **Take it out of … too** ticked, which names the calculated
+  columns built from it that go as well: it removes them all from the views those schedules send,
   from their next run; a schedule's pivot
   that uses it is named, to change in File › Scheduled exports. The restriction is saved with the workbook and covers the table on every sheet:
   each sheet of the same table restricts it too, and a new sheet of that table
@@ -280,6 +286,9 @@ Select a cell and start typing to replace it, type `=` to start a formula, or
 press `F2` to edit what is there; the editing happens in the formula bar.
 Text from an input method (Japanese, Chinese or Korean, or an on-screen
 keyboard) replaces the cell the same way.
+A calculated column's cell shows the column's formula. Changing it there and
+pressing Enter opens the column's settings with the new formula, to save for
+every row; a plain value goes over the one cell.
 A value typed over a table's cell stays in the workbook; Snowflake's table is
 unchanged. Its tooltip gives Snowflake's own value, and right-click ›
 **Restore Snowflake value** shows that value again (Ctrl+Z brings the typing
@@ -299,7 +308,9 @@ selection.
 - A whole-column reference such as `=SUM(F:F)` covers every row of the table,
   in your filters and search: SUM, AVERAGE, MIN, MAX and COUNT take `F:F` or
   `F:H`, and Snowflake adds them up (the cell shows `#BUSY!` for a moment).
-  Values you typed over in the grid are not included. On a table of more than
+  Values you typed over in the grid are not included. (The status bar's summary
+  of loaded cells does include them, and says how many: *Includes 1 typed
+  value*; so does the tooltip of a formula that totals a range.) On a table of more than
   100 million rows the formula asks before the first whole-table read
   (**Read the whole table?**), naming the warehouse it runs on and its credits
   an hour. With a filter or search on it asks **Read the matching rows?**
@@ -392,8 +403,10 @@ selection.
   as shown with headers** puts the columns' names above it. In a
   pivot, the first Escape after a copy keeps the selection; the next one goes
   back to one cell.
-- Paste tabular data with Ctrl/Cmd+V. A paste of several cells shows a preview
-  and is checked before anything changes. Cells copied in Gridline bring their
+- Paste tabular data with Ctrl/Cmd+V. It goes straight in and one undo takes it
+  back. Over a table, a paste of several cells that would replace something you
+  typed, a value or a formula, first shows a preview and says how many cells it
+  replaces. Cells copied in Gridline bring their
   formulas, with references moved, and their formats: a table's money and
   percentage columns stay money and percentages on a blank sheet. Pasted here,
   cells copied with headers bring the names as their first row.
@@ -416,6 +429,8 @@ selection.
   cells within the loaded rows. Adding, changing, moving, deleting or clearing
   conditional formatting rules, deleting a chart and renaming the connected
   table are each one step too.
+- The sheet tabs keep their room whatever is selected. Figures that do not fit
+  beside them are under **More**, by mouse or keyboard, and in the tooltip.
 - The status bar shows Count, Sum, Average, Min and Max for the selection, in
   the cells' own number format (currency, percent, decimals or a format code)
   when they all share one; a mix of formats shows plain numbers, to 15
@@ -446,7 +461,9 @@ shows `#REF!`.
 Select cells to show them as numbers, currency, percentages, dates or plain
 text, change decimal places and alignment, or clear formatting. Formatting
 changes only how values look. Plain numbers show every decimal the value has;
-currency and percentages round to their usual places.
+currency and percentages round to their usual places. Each press of a decimal
+button adds or takes away one place from what the cell or pivot value shows: 0.63
+becomes 0.6 or 0.627. A cell shows up to 15 decimals and a pivot value up to 6.
 
 Finance formats: **Accounting** shows whole numbers with negatives in brackets and
 a dash for zero; **Thousands**, **Millions** and **Billions** show the number
@@ -679,9 +696,13 @@ or after a delimiter, for example `=TEXTAFTER([Account], "-")`; they respect
 case and give a blank when the delimiter is not there.
 `INDEX(TEXTSPLIT([Campaign], "_"), 2)` is the second part of a name split at
 every underscore, blank past the last part; in a column and in a cell,
-`TEXTSPLIT` works only inside `INDEX`.
+`TEXTSPLIT` works only inside `INDEX`; on its own it says so.
 
-`REGEXMATCH(text, pattern)` says whether a pattern is found in a text,
+A calculated column whose formula gives text (`TEXT`, `LEFT`, `RIGHT`, `MID`, `&`
+and the like) starts with the type Text, so `03` keeps its zero.
+
+`REGEXMATCH(text, pattern)`, also called `REGEXTEST`, says whether a pattern is
+found in a text (`TRUE` or `FALSE`),
 `REGEXEXTRACT(text, pattern)` gives the first piece it matches (or what its
 first group in brackets matched), and `REGEXREPLACE(text, pattern,
 replacement)` replaces every match. They work in cells and in calculated
@@ -752,7 +773,9 @@ where 1 January can be in week 52 or 53 of the year before; `DAYS(end, start)`; 
 which respects case and counts from 1; and `TEXT(value, format)`. `TEXT` accepts
 `0`, `0.00`, `#,##0` and `#,##0.00`, with `$` in front for dollars (`$#,##0`)
 or `%` after to show a percentage; more zeros before the point, as in `00` or
-`000`, write at least that many digits, so `TEXT(5, "00")` is `05`. It also
+`000`, write at least that many digits, so `TEXT(5, "00")` is `05`. Each comma
+after the digits divides by 1,000, and K, M, B or a text in quotes behind it is
+written after the number: `TEXT(705600000000, "$#,##0.0,,,B")` is `$705.6B`. It also
 accepts a date made of `d` (the day, `5`), `dd` (`05`), `ddd` (the weekday,
 `Mon`), `dddd` (`Monday`), `m`, `mm`, `mmm` (`Jan`), `mmmm` (`January`), `yy`
 and `yyyy`, with spaces, commas, dots, `-` or `/` between them: `mmm d`,
@@ -788,13 +811,16 @@ functions by their other names.
 and calculated columns; the data worksheet is left as it was. Until you choose
 its first fields, the new worksheet asks for them instead of showing the table's
 rows; **Choose fields** opens the Pivot panel again if you closed it, with its
-field search cleared so every field is listed. In a narrow window the prompt
+field search cleared so every field is listed. Once you choose some, it names
+the fields picked so far and has an **Update** button of its own. In a narrow window the prompt
 wraps beside the panel, so its button stays in view. **Remove
 pivot** takes the worksheet back to its rows. A calculated column
 is a pivot field like any other: group rows or columns by it, summarize it as a
 value, filter the pivot by it, and drill into it. (In the demo data, summaries
 of a calculated column that reads the order ID, which is different on every
 row, cover the first 141,600 rows, as summaries filtered by the order ID do.)
+The field list leaves out restricted columns; search for one by name and the
+list says that it is restricted.
 
 While Snowflake builds or refreshes a pivot, its worksheet says *Building the
 pivot table in Snowflake…*; it never shows the table's rows in the meantime.
@@ -928,8 +954,9 @@ starts it again.
   =SUM adds the pasted cells. Enter on a value, like a double-click, opens the rows behind it. The
   pivot itself stays read-only: typing into a cell says so, and points to the
   Pivot panel or copying the cells into a worksheet.
-- **Collapse a group of rows** with the ▼ beside its label, or from any cell in
-  it with Alt+Shift+Left; Alt+Shift+Right opens it again. Both are in the
+- **Collapse a group of rows** with the ▼ beside its label, or with Space on
+  the label's cell, which also opens it again. From any cell in the group,
+  Alt+Shift+Left collapses it and Alt+Shift+Right opens it. Both are in the
   cell's right-click menu and the command palette too. Groups stay collapsed
   after Update while the row fields they belong to are unchanged.
 - **Right-click a pivot cell** (or press the menu key, or Shift+F10) for
@@ -1004,7 +1031,8 @@ starts it again.
   more than once, so Sum of Net sales can sit beside the same sum shown as a %
   difference from the previous column. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**
-  and coloured; the banner then reads *F favourable · U unfavourable*. Untick
+  and coloured; the bar above the pivot then says what the letters mean, *F
+  favourable · U unfavourable*. Untick
   **Mark changes F (favourable) or U (unfavourable)** to leave the letters out:
   the sign stays (or a ▲ or ▼ beside a percentage of another value), so the
   color never carries the meaning alone, and copies, files and emails leave
@@ -1162,7 +1190,14 @@ starts it again.
   year** group the same day or month of every week or year together, in calendar
   order; they are not periods, so none is marked partial and time calculations
   do not run along them. With Month of year in Rows, the date's menu in the field
-  list offers **Add to Columns by year**: a column for each year. A value you rename is headed by its new name
+  list offers **Add to Columns by year**: a column for each year. A date you
+  add without choosing its grouping goes in by month when its dates are known to
+  cover more than two months (by year past twenty years), and by exact date
+  otherwise; the list shows which before you tick it. **Use exact dates** in the
+  message, or *Exact date* in its grouping, lists every day. The span is taken
+  from the date filters, what earlier pivots and statistics read, and the rows
+  on screen: nothing is read to find it. Pivots already saved keep their
+  grouping. A value you rename is headed by its new name
   alone, such as *Oct 2025 · MoM %*. The grouping beside a date in the field
   list and the one on its Rows or Columns chip are the same setting: change
   either and both show it. A date placed twice (by year in Rows and by month in
@@ -1189,7 +1224,9 @@ starts it again.
   says which days it covers.
 - **This period against the one before.** Open **⋯** on a value in the Pivot
   panel and choose **Add % change from the previous month** (or week, quarter
-  or year, as the pivot is grouped); it sits beside the value. When a date
+  or year, as the pivot is grouped); it sits beside the value. It runs across a
+  date in Columns, or down a date that is the last field in Rows; with the month
+  above Region the command is off and says which field to move. When a date
   filter keeps only one period, or fewer than it asked for because the data
   ends early, the info bar offers ones that have data: *Use Aug and Sep 2026,
   the latest two whole months*. A comparison with nothing before it to compare
@@ -1205,10 +1242,16 @@ starts it again.
   choose are kept as chosen.
 - **Latest 2 whole months**, in the ⋯ menu of a date in Rows or Columns, keeps
   only the latest two months (or weeks, quarters, years) the data covers in
-  full; **Show every month again** undoes it.
+  full; **Show every month again** undoes it. The date's chip in the panel says
+  so, *latest 2 whole months*.
+- **Same period last year on exact dates.** Year to date and comparisons with
+  last year need a date grouped by day, week, month, quarter or year. On exact
+  dates they show only dashes: the panel says so under the value, with a button
+  to group the date by month.
 - **The bar above a pivot** says what the pivot is of and anything that changes
-  how its numbers read. **Details** shows the rest: the dates the data covers,
-  what the totals cover, and what F and U mean.
+  how its numbers read: where the data ends, the latest whole month when the
+  last one is partial, and what F and U mean. **Details** shows the rest: the
+  dates the data covers and what the totals cover.
 - **Leave out partial periods** (in Layout) keeps only the weeks, months,
   quarters or years the data covers in full. The pivot first reads which dates
   its search and filters leave, then, if a period at either end is partial,
@@ -1219,6 +1262,8 @@ starts it again.
   starts in October), the partial ones are shown and the banner says so. The
   first build costs two queries; the range is remembered for the session, so
   changing values or the layout asks once. Fiscal periods are not covered yet.
+  **Keep only the latest** below it keeps a number of the latest whole periods,
+  and turns this on when it is off.
 - A pivot by week, month or quarter whose data stops a whole period or more
   before today says so in its banner, such as *Data ends Oct 27, 2026: there is
   no data for Nov or Dec*, so "last month" is read against the data. The date is
@@ -1584,7 +1629,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   scheduled file follows new data). With it off, the partial periods kept are
   marked as the pivot marks them: an Excel file shows "Oct 2025 (partial)"
   (the labels stay dates), "Q4 2025 (partial)" and "Oct 2026 (partial)" in
-  a heading, and its Provenance sheet says which periods are partial. A value
+  a heading, and its Provenance sheet says which periods are partial. A month
+  covered only in part in a pivot of months of the year by years (October of
+  2025) has no heading of its own: its cells are in italics, and Provenance gives
+  the days covered. Its chart draws partial periods dashed or paler, with a note
+  under it. A value
   shown against another (attainment, a variance to target) is followed in an
   Excel file by its F/U column, marked as the pivot marks it: by the value's
   direction and on-plan band, with no mark on target, in a partial period or
@@ -1620,13 +1669,24 @@ desktop app, after **File › Save**, it autosaves to that file.
   Provenance sheet lists the filters, the value columns and the whole periods
   kept.
 - **Number formats and dates in Excel.** An Excel file shows numbers as the
-  grid does: money as dollars and cents (cents too where a pivot on screen
-  leaves them off very large amounts), percentages as percentages (to one
+  grid does: money as dollars and cents (without cents in a pivot whose
+  amounts are all a million or more, as on screen), percentages as percentages (to one
   decimal), and a pivot's values in the format chosen for them (Currency,
   Percentage, Number, Accounting, Thousands, Millions, with their decimals); a
   % of another value, such as attainment, is a percentage. Dates are real dates
   (a date and time where there is one), so they sort, group and filter as dates
   in a spreadsheet. The numbers stay exact: only how they are shown changes.
+  The headings stay in view when you scroll, and a pivot's row labels too.
+- **Conditional formatting in Excel.** An Excel file has the sheet's
+  conditional formatting as rules of its own, so the colors follow edits made
+  there: comparisons, text contains, blank or not, top and bottom N, color
+  scales, data bars and icon sets. In a pivot they color the cells they do on
+  screen, not the totals. Top N, scales, bars and icons rank the cells in the
+  file. Rules that a file cannot carry (a formula, or a rule on a column that is
+  hidden, restricted or written as plain values) are left out and named under
+  *Conditional formatting left out* on the Provenance sheet, without what a
+  hidden or restricted column is compared with. Other file types hold values
+  only; their record says so.
 - **Large exports** (only where the administrator turned them on). When more rows
   match than a direct download holds, **Export all rows** asks what to do:
   download the first rows now, or **Prepare in Snowflake**. Snowflake then writes
@@ -1675,7 +1735,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   all at once, until they are fixed. Set up
   the mail server once with **Email settings…**: its name, STARTTLS (port 587)
   or TLS (port 465), the address files are sent from, and the user name and
-  password if it needs them; **Send test email** checks them as typed, before
+  password if it needs them; **Send test email**, or Enter in the address
+  beside it, checks them as typed, before
   **Save** keeps them (a kept password is used only for the same server and
   user name). The password is
   kept in your computer's credential store, never in a file, and **Remove**
@@ -1703,8 +1764,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   R1186*), under *The 2 rows the pivot shows*. A pivot with weeks, months or
   any other field across the top lists its rows too, with the latest columns
   that fit and the total: *The 6 rows the pivot shows, for the latest 2 of 4
-  weeks and the total*, and a line says that the other weeks are in the file. When the file leaves out
-  restricted columns, the message says which: *Left out: Pay, Bonus
+  weeks and the total*, and a line says that the other weeks are in the file. A pivot with an **Other**
+  line lists it last. The table has the sheet's conditional formatting (data
+  bars are in the file only), and a month covered only in part has a star, with
+  the days it covers under the table. When the file leaves out
+  restricted columns, the message says which on a line of its own: *Left out: Pay, Bonus
   (restricted).* Tick **Don't send an email when the export has no rows, unless its dates have no data at all** (or
   set it under **Email…**) and a run with no data rows, only its
   totals, is not sent: the run log says *Not emailed: no rows this time, as
@@ -1746,7 +1810,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   scheduled; runs still send it as it was then.* **Use this pivot** (or
   **Use this view**) sends it as it is now from the next run, keeping the
   name, times and recipients. For a view it names what differs (*now shows
-  Net sales*, *no longer shows Status*, *sort*, *filters*, *search*). A pack's
+  Net sales*, *no longer shows Status*, *sort*, *filters*, *search*, *conditional formatting*). A pack's
   sheets say so each. Renaming the tab is no change, nor is a restricted
   column that was taken out of the schedule when it was restricted, and a pivot is never swapped for the rows (while a pivot is
   not built yet, nothing is said). Schedules made before this version say
@@ -1794,8 +1858,8 @@ Escape leaves it as it was. Switching worksheets closes open settings.
 - **Layout.** In the Pivot panel, *Row labels* is Compact (every row field in
   one indented column) or Tabular (a column per field, labels repeated on every
   row, for copying). *Subtotals at* puts each subtotal on the group's own row
-  or on a row after it. *Sort as one list* (Tabular, with Subtotals off and
-  two or more row fields) ranks every innermost row together when the pivot
+  or on a row after it. *Sort as one list* (with two or more row fields; ticking it
+  sets Tabular and turns Subtotals off, and says so) ranks every innermost row together when the pivot
   is sorted by a value, as a flat table sorts: the worst region-month first,
   whatever its region, each row naming its groups. A scheduled file keeps the
   same order. *Trend* adds a column with a small line or column chart
@@ -1810,8 +1874,9 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   Snowflake anything again.
 - **Moving fields without dragging.** The ⋯ button on a field, or a right-click,
   lists every move: to Rows, Columns, Values or Filters, up or down, or off the
-  pivot. On a date not yet grouped it also offers **Add to Columns by month**
-  and **Add to Rows by month**, in one step. Arrow keys and Enter choose;
+  pivot. In the field list, a date offers **Add to Columns by month** and **Add
+  to Rows by month**, in one step, or names the grouping it has there. A command
+  that needs something first says what under its name. Arrow keys and Enter choose;
   Escape closes the menu.
 - **Keyboard.** A chart is one Tab stop. The arrow keys, Home and End move
   between its bars, points or slices, each read with its value, and Enter or
@@ -1860,7 +1925,8 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   keys choose, Enter runs, Escape closes and puts you back where you were.
   Recent commands come first, and each shows its shortcut. A command that is
   unavailable is greyed out with the reason. Some browsers keep Ctrl+Shift+P
-  for a private window; the ⌕ button always works.
+  for a private window; the ⌕ button always works. Words that Help explains
+  (last month, credits) find its answer here too.
 - **Row density.** The ⇕ button beside the format controls steps the grid
   through Standard (the default), Comfortable and Compact rows. The header and
   the text size step with the rows, and your choice is kept in this browser.
@@ -1944,8 +2010,23 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   sheets; **This worksheet** goes back to the sheet's own.
   **Return to this** asks Snowflake for that view again;
   Ctrl+Z puts back the sort, filters and search you had, and on a pivot the
-  pivot too, in one step. Only what was asked is kept, not the rows, and the list
-  clears when the page closes. Scheduled exports of the table are listed too, from their
+  pivot too, in one step. A jump to a row far down is listed too (*Jump to row
+  1,000,000,000 · sorted by Net sales ↓*). **Changes only** shows what was
+  changed instead of asked: a column restricted or its restriction lifted,
+  values typed over cells, and notes, each with the cell or column, when, and
+  the Snowflake user, never what was typed. Typing on a blank sheet is not
+  listed.
+  Run on your own computer, the history is kept after the page closes, for the
+  account and user signed in: the latest 500 queries, 500 typed values and
+  notes, and 500 restrictions, for up to 90 days, in `query-history.json` in
+  Gridline's settings folder. It is each person's own list, not an audit log
+  across people, and it keeps no rows, typed values, note or search text, nor
+  the value of a filter on a hidden or restricted column. Entries from before
+  the page was opened cannot be returned to. A hosted deployment keeps none.
+  **Clear history…** asks first, then deletes your queries on every table, from
+  this session and from the file, for good. Restrictions, typed values and notes
+  stay, as the record of what was changed.
+  Scheduled exports of the table are listed too, from their
   own run log (each schedule keeps its latest 10 runs, also listed under
   **Runs** on its row in **Scheduled exports**, which says who made it:
   *Made by ANA on Dec 1, 2026*, and the columns each run sent:

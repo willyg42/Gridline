@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"html"
 	"log/slog"
+	"maps"
 	"mime"
 	"mime/quotedprintable"
 	"net"
@@ -26,6 +27,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/willyg42/gridline/internal/model"
 )
 
 // The mail server sends scheduled files to the people named on a schedule.
@@ -436,49 +439,122 @@ type mailMessage struct {
 	File     []byte
 }
 
-// mailChartImage is a chart's picture, as a PNG, and its title.
+// mailChartImage is a chart's picture, as a PNG, and its title. Note says
+// which of its periods are partial, for a reader who cannot see it.
 type mailChartImage struct {
 	Title string
+	Note  string
 	PNG   []byte
 }
 
 // mailTable is a block of a message's numbers as a table. Text is the
 // paragraph of the message it stands for, which stays in the plain text. Head,
-// when given, heads the columns; the first column names each row.
+// when given, heads the columns; the first column names each row. Groups, when
+// given, are a row of headings over Head from its second column on (a week
+// over its values). Looks are cells' conditional formatting, by row and column.
 type mailTable struct {
-	Text  string
-	Title string
-	Head  []string
-	Rows  [][]string
-	Note  string
+	Text   string
+	Title  string
+	Groups []mailHeadGroup
+	Head   []string
+	Rows   [][]string
+	Looks  map[[2]int]mailCellLook
+	Notes  []string
+}
+
+// mailHeadGroup is a heading over the next Span columns.
+type mailHeadGroup struct {
+	Name string
+	Span int
+}
+
+// mailCellLook is a cell's look; one of a partial month is in italics.
+type mailCellLook struct {
+	model.CellLook
+	partial bool
 }
 
 // maximumMailTableRows bounds a table of a message; the file has every row.
 const maximumMailTableRows = 50
 
+// A table of more than a few columns is set smaller, and its headings break
+// at their spaces.
+const (
+	compactMailColumns = 5
+	mailCharacter      = 6.4
+	mailCellPadding    = 12
+)
+
+// wide is about how many pixels wide the table is at the smaller size.
+func (table mailTable) wide() int {
+	total := 0
+	for column := range table.Head {
+		most := 0
+		for _, word := range strings.Fields(table.Head[column]) {
+			most = max(most, utf8.RuneCountInString(word))
+		}
+		for row, cells := range table.Rows {
+			if column >= len(cells) {
+				continue
+			}
+			characters := utf8.RuneCountInString(cells[column])
+			if table.Looks[[2]int{row, column}].Icon.Glyph != "" {
+				characters += 2
+			}
+			if column == 0 {
+				characters = min(characters, 24)
+			}
+			most = max(most, characters)
+		}
+		total += int(float64(most)*mailCharacter) + mailCellPadding
+	}
+	return total
+}
+
 // page is the table as HTML, every text in it escaped.
 func (table mailTable) page() string {
-	const cell = "padding:4px 12px 4px 0;border-bottom:1px solid #e3e7ee;vertical-align:top;"
+	compact := len(table.Head) > compactMailColumns
+	size, padding := 14, "4px 12px 4px 0"
+	coloured := slices.ContainsFunc(slices.Collect(maps.Values(table.Looks)), func(look mailCellLook) bool { return look.Fill != "" })
+	if coloured {
+		padding = "4px 8px"
+	}
+	if compact {
+		size, padding = 12, "3px 6px"
+	}
+	cell := "padding:" + padding + ";border-bottom:1px solid #e3e7ee;vertical-align:top;"
 	var out strings.Builder
-	fmt.Fprintf(&out, "<p style=\"margin:0 0 4px\"><strong>%s</strong></p>\n<table style=\"border-collapse:collapse;margin:0 0 14px;font-size:14px\">\n", html.EscapeString(table.Title))
+	fmt.Fprintf(&out, "<p style=\"margin:0 0 4px\"><strong>%s</strong></p>\n<table style=\"border-collapse:collapse;margin:0 0 14px;font-size:%dpx\">\n", html.EscapeString(table.Title), size)
 	align := func(column int) string {
 		if column == 0 {
 			return cell + "text-align:left"
 		}
 		return cell + "text-align:right"
 	}
-	if len(table.Head) > 0 {
-		out.WriteString("<tr>")
-		for column, name := range table.Head {
-			fmt.Fprintf(&out, "<th scope=\"col\" style=\"%s;color:#5b6780;font-weight:600\">%s</th>", align(column), html.EscapeString(name))
+	const heading = ";color:#5b6780;font-weight:600"
+	if len(table.Groups) > 0 {
+		// The columns' heading (a week) once, over its values.
+		fmt.Fprintf(&out, "<tr><th scope=\"col\" rowspan=\"2\" style=\"%s;vertical-align:bottom%s\">%s</th>", align(0), heading, html.EscapeString(table.Head[0]))
+		for _, group := range table.Groups {
+			fmt.Fprintf(&out, "<th scope=\"colgroup\" colspan=\"%d\" style=\"%stext-align:center;border-left:1px solid #e3e7ee%s\">%s</th>", group.Span, cell, heading, html.EscapeString(group.Name))
 		}
 		out.WriteString("</tr>\n")
 	}
-	rows, note := table.Rows, table.Note
-	if len(rows) > maximumMailTableRows {
-		rows, note = rows[:maximumMailTableRows], "and more, in the file"
+	if len(table.Head) > 0 {
+		out.WriteString("<tr>")
+		for column, name := range table.Head {
+			if column == 0 && len(table.Groups) > 0 {
+				continue
+			}
+			fmt.Fprintf(&out, "<th scope=\"col\" style=\"%s;vertical-align:bottom%s\">%s</th>", align(column), heading, html.EscapeString(name))
+		}
+		out.WriteString("</tr>\n")
 	}
-	for _, row := range rows {
+	rows, notes := table.Rows, table.Notes
+	if len(rows) > maximumMailTableRows {
+		rows, notes = rows[:maximumMailTableRows], append([]string{"and more, in the file"}, notes...)
+	}
+	for at, row := range rows {
 		out.WriteString("<tr>")
 		for column, value := range row {
 			// The first cell names its row, and is read out with each value of it.
@@ -486,12 +562,26 @@ func (table mailTable) page() string {
 				fmt.Fprintf(&out, "<th scope=\"row\" style=\"%s;font-weight:400\">%s</th>", align(column), html.EscapeString(value))
 				continue
 			}
-			fmt.Fprintf(&out, "<td style=\"%s\">%s</td>", align(column), html.EscapeString(value))
+			look, icon := table.Looks[[2]int{at, column}], ""
+			style := align(column) + ";white-space:nowrap"
+			if look.Fill != "" {
+				style += ";background-color:#" + look.Fill
+			}
+			if look.Fill != "" || look.Text != "" {
+				style += ";color:#" + readableText(look.Text, look.Fill)
+			}
+			if look.partial {
+				style += ";font-style:italic"
+			}
+			if look.Icon.Glyph != "" {
+				icon = fmt.Sprintf("<span role=\"img\" aria-label=\"%s\" style=\"color:#%s;font-style:normal\">%s</span> ", html.EscapeString(look.Icon.Name), readableText(look.Icon.Colour, look.Fill), html.EscapeString(look.Icon.Glyph))
+			}
+			fmt.Fprintf(&out, "<td style=\"%s\">%s%s</td>", style, icon, html.EscapeString(value))
 		}
 		out.WriteString("</tr>\n")
 	}
 	out.WriteString("</table>\n")
-	if note != "" {
+	for _, note := range notes {
 		fmt.Fprintf(&out, "<p style=\"margin:0 0 14px\">%s</p>\n", html.EscapeString(note))
 	}
 	return out.String()
@@ -529,7 +619,7 @@ func chartPage(text string, after int, charts []mailChartImage, ids []string, ta
 	page.WriteString("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"></head>\n<body style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:#1f2a44\">\n")
 	pictures := func() {
 		for index, chart := range charts {
-			fmt.Fprintf(&page, "<p style=\"margin:0 0 14px\"><img src=\"cid:%s\" alt=\"%s\" width=\"640\" style=\"display:block;width:100%%;max-width:640px;height:auto;border:1px solid #e3e7ee\"></p>\n", html.EscapeString(ids[index]), html.EscapeString("Chart: "+chart.Title))
+			fmt.Fprintf(&page, "<p style=\"margin:0 0 14px\"><img src=\"cid:%s\" alt=\"%s\" width=\"640\" style=\"display:block;width:100%%;max-width:640px;height:auto;border:1px solid #e3e7ee\"></p>\n", html.EscapeString(ids[index]), html.EscapeString(strings.TrimSuffix("Chart: "+chart.Title+". "+chart.Note, ". ")))
 		}
 	}
 	paragraphs := 0

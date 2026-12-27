@@ -591,6 +591,17 @@ func (manager *connectionManager) ExtraProvider(id string) (model.TableProvider,
 	return extra.provider, true
 }
 
+// extraUser is the Snowflake user of an added connection, or "" when it is
+// not open.
+func (manager *connectionManager) extraUser(id string) string {
+	manager.mu.RLock()
+	defer manager.mu.RUnlock()
+	if extra, ok := manager.extras[id]; ok {
+		return extra.info.User
+	}
+	return ""
+}
+
 // Connections lists the added connections, oldest id first.
 func (manager *connectionManager) Connections() []extraConnectionView {
 	manager.mu.RLock()

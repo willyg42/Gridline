@@ -79,6 +79,24 @@ export function currentView(views, definition, chosenId = "") {
 	return matching.find((view) => view.id === chosenId) || matching[0] || null;
 }
 
+// scopeName names the rows a search and filters select: the saved view that has
+// them, "all rows" without any, or `otherwise`.
+function scopeName(views, scope, otherwise) {
+	const of = (view) => { const { search, searchColumns, filters } = viewDefinition(view); return JSON.stringify([search, search ? searchColumns : [], filters]); };
+	const view = (views || []).find((candidate) => of(candidate.definition) === of(scope));
+	return view ? `view “${view.name}”` : of(scope) === of({}) ? "all rows" : otherwise;
+}
+
+// pivotViewNote says which view's rows a pivot was built from and which Update
+// will use, when either is a saved view and they differ; "" otherwise. `built`
+// and `now` are the search and filters of each.
+export function pivotViewNote(views, built, now) {
+	if (!built || !views?.length) return "";
+	const from = scopeName(views, built, "other filters");
+	const next = scopeName(views, now, "the filters now set");
+	return from !== next && [from, next].some((name) => name.startsWith("view ")) ? `built from ${from}, and Update will use ${next}` : "";
+}
+
 // withSavedView adds a view of `definition` named `name`, or replaces the
 // definition of the view already called that.
 export function withSavedView(views, { id, name, definition }) {

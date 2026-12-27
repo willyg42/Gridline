@@ -13,12 +13,12 @@ import { sortChips, sortedAs, sortPhrase, sortWith, sortWithout, sortWords } fro
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { setUnavailable } from "./availability.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
-import { closeOtherPanels, registerPanel } from "./panels.js";
+import { closeOtherPanels, keyboardOnGrid, registerPanel } from "./panels.js";
 import {
 	describeFilter, firstFilterOperator, listedRowCount, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, filterPanelPlace, suggestsValues, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor, parseFilterNumber, filterValueText,
 	hasSameFilter, isRollingDate, nextFilterGroup, normalizedFilter, operatorsFor, relativeDatesNote, rollingMost, rollingProblem, valueLabelFor,
 } from "./filter-model.js";
-import { pickSearchMatches, pickedValues, registerValueListEvents, renderValueList, resetPickedValues } from "./filter-values.js";
+import { enterValueList, pickSearchMatches, pickedValues, registerValueListEvents, renderValueList, resetPickedValues } from "./filter-values.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { activeConnectedTable } from "./workbook-access.js";
@@ -91,9 +91,10 @@ function fitFilterPanel() {
 }
 
 // Where Escape puts the keyboard: the grid when the panel was opened for a
-// column (its heading, its menu or Alt+Down), else the toolbar's button.
-let openedForColumn = false;
-export const filterPanelOpener = () => (openedForColumn ? elements.grid : elements.filterButton);
+// column (its heading, its menu or Alt+Down) or by a command run from a cell,
+// else the toolbar's button.
+let openedFromGrid = false;
+export const filterPanelOpener = () => (openedFromGrid ? elements.grid : elements.filterButton);
 
 // openColumnFilter opens the panel on a column from the keyboard, as its
 // heading's filter button does, or says why that column has none.
@@ -106,7 +107,7 @@ export function openColumnFilter(column) {
 
 export function openFilterPanel(columnKey = "", filterIndex = -1) {
 	if (!state.page) return;
-	openedForColumn = Boolean(columnKey) && filterIndex < 0;
+	openedFromGrid = (Boolean(columnKey) && filterIndex < 0) || keyboardOnGrid();
 	closeOtherPanels("filters");
 	setStatus("");
 	elements.filterPanel.hidden = false;
@@ -171,7 +172,7 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 export function closeFilterPanel() {
 	state.distinctValueController?.abort();
 	elements.filterPanel.hidden = true;
-	openedForColumn = false;
+	openedFromGrid = false;
 	elements.filterButton.classList.remove("active");
 	elements.filterButton.setAttribute?.("aria-expanded", "false");
 	state.editingFilterIndex = -1;
@@ -227,7 +228,7 @@ export function sortColumn(column, direction, addToSort = false) {
 	}
 }
 
-const hintFor = (columnType) => (picking() ? "Tick the values to keep." : [filterHint(columnType, elements.filterOperator.value), relativeDatesNote(elements.filterOperator.value, elements.filterValue.value)].filter(Boolean).join(" "));
+const hintFor = (columnType) => (picking() ? "Tick the values to keep. ↓ goes to the list." : [filterHint(columnType, elements.filterOperator.value), relativeDatesNote(elements.filterOperator.value, elements.filterValue.value)].filter(Boolean).join(" "));
 
 // updateFilterOperators fills the condition list for the chosen column and sets
 // the value inputs to suit it, keeping the chosen condition when the new column offers it.
@@ -410,7 +411,7 @@ function deferValueList() {
 	if (picking()) renderValueList([], chosenColumn()?.type, "");
 	offerValueList(false);
 	const listed = filterNeedsValue(elements.filterOperator.value) && suggestsValues(elements.filterOperator.value);
-	setStatus(!listed ? "" : !picking() && valuesQuestion() ? askForValues : "Click or type in the box to see values");
+	setStatus(!listed ? "" : !picking() && valuesQuestion() ? askForValues : "Type in the box, click it or press ↓ to see values");
 }
 
 // Listing a column's values reads every row the other filters leave, however
@@ -621,7 +622,11 @@ export function registerFilterEvents() {
 	// Asking for the list of the column the panel opened on reads its values.
 	elements.filterValue.addEventListener("pointerdown", () => loadDistinctFilterValues(true));
 	elements.filterValue.addEventListener("keydown", (event) => {
-		if (event.key === "ArrowDown") loadDistinctFilterValues("list");
+		if (event.key !== "ArrowDown" || event.altKey || event.ctrlKey || event.metaKey) return;
+		// Down goes into the list of values to tick; the first asks for it, if
+		// it is not there yet.
+		if (picking() && enterValueList()) event.preventDefault();
+		else loadDistinctFilterValues("list");
 	});
 	elements.filterListValues?.addEventListener("click", () => loadDistinctFilterValues("list"));
 	elements.filterGroup.addEventListener("change", () => {

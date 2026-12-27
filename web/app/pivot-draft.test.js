@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { missingText,
-	activeColumnSort, forgetShownShareDecimals, noteShownShareDecimals, keepsRows, decimalsFromInput, draftFromPivot, exportValueColumns, valueFileCode, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, rowsLeftOut, pivotBannerText,
+import {
+	asFlatList, exactDateToGroup, fieldsNote, flatProblem, flatRows, missingText, activeColumnSort, forgetShownShareDecimals, noteShownShareDecimals, keepsRows, decimalsFromInput, draftFromPivot, exportValueColumns, valueFileCode, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText, rowsLeftOut,
 	pivotFields, pivotHint, pivotRowHeading, placeField, rowRuleForControls, rowRuleFromControls, ruleDescription, withoutMeasure,
 } from "./pivot-draft.js";
 import { aggregateKey } from "./globals.js";
@@ -973,4 +973,50 @@ test("a cut pivot says how many of its rows are missing", () => {
 	assert.match(text(cut({ groups: 1550 })), /cell limit reached: 1050 of 1550 rows are missing, though the grand total counts them; only the first 500 .*cells were read \(raise/);
 	assert.match(text(cut()), /only 500 rows are listed and more are missing, though the grand total counts them/);
 	assert.match(text(cut({ groups: 1550 }), { ...pivot, columns: ["status"] }), /cells were read, others in these rows show … \(raise/);
+});
+
+test("a step of decimals starts from what the value shows on Automatic", async () => {
+	const { formattedMeasures } = await import("./pivot-draft.js");
+	const measures = [{ function: "average", column: "ratio", format: "automatic", decimals: null }, { function: "sum", column: "sales", format: "automatic", showAs: "percentOfGrand", decimals: null }];
+	const ratio = new Map([[0, { decimals: 6, percent: false }]]);
+	assert.equal(formattedMeasures(measures, [0], { decimalsStep: -1, shown: ratio })[0].decimals, 5, "0.737267 becomes 0.73727");
+	assert.equal(formattedMeasures(measures, [0], { decimalsStep: 1, shown: ratio }), null, "a pivot value has at most 6");
+	assert.equal(formattedMeasures(measures, [0], { decimalsStep: 1, shown: new Map([[0, { decimals: 4, percent: false }]]) })[0].decimals, 5);
+	const [, share] = formattedMeasures(measures, [1], { decimalsStep: 1, shown: new Map([[1, { decimals: 1, percent: true }]]) });
+	assert.equal(share.decimals, 2, "16.7% becomes 16.67%");
+	assert.equal(share.format, "percent");
+});
+
+// supply (round 30): Sort as one list was greyed out until two other settings were changed.
+test("sorting as one list sets the layout it needs and says what changed", () => {
+	const two = { rows: ["region", "day@month"] };
+	assert.equal(flatProblem(two), "");
+	assert.match(flatProblem({ rows: ["region"] }), /needs two row fields/);
+	const { layout, changed } = asFlatList(two);
+	assert.equal(flatRows({ ...two, ...layout }), true);
+	assert.equal(changed, "set Row labels to Tabular and turned Subtotals off");
+	assert.equal(asFlatList({ ...two, layout: "tabular" }).changed, "turned Subtotals off");
+	assert.equal(asFlatList({ ...two, ...layout }).changed, "");
+});
+
+// hr (round 30): a value against last year on exact dates showed only dashes.
+test("a value along periods finds the exact date to group", () => {
+	const isDate = (key) => key === "day";
+	const at = (rows, columns = [], showAs = "percentDiffFromPriorYear") => exactDateToGroup(showAs, { rows, columns }, isDate);
+	assert.deepEqual(at(["region", "day"]), { axis: "rows", index: 1, column: "day" });
+	assert.deepEqual(at(["region"], ["day"]), { axis: "columns", index: 0, column: "day" });
+	assert.equal(at(["region", "day@month"]), null, "it has its periods");
+	assert.equal(at(["region"]), null, "no date to group");
+	assert.equal(at(["day", "region"]), null, "grouping a date that is not last would not help");
+	assert.equal(at(["day"], [], "percentDiffFromPreviousRow"), null, "row by row works along exact dates");
+});
+
+// hr (round 30): a search for a restricted field was an empty list and no word.
+test("the field list says what it leaves out", () => {
+	const columns = [{ key: "sales", label: "Net sales" }, { key: "region", label: "Region" }, { key: "c", label: "Double txn", calculated: true }];
+	assert.equal(fieldsNote(columns, ["sales"], "", true), "", "nothing to explain until it is looked for");
+	assert.equal(fieldsNote(columns, ["sales"], "net", true), "Net sales is restricted in this workbook, so a pivot does not offer it.");
+	assert.equal(fieldsNote(columns, ["sales"], "zzz", true), "No field matches “zzz”.");
+	assert.equal(fieldsNote(columns, [], "region", true), "");
+	assert.match(fieldsNote(columns, [], "", false), /^Double txn is a calculated column worked out in the browser/);
 });

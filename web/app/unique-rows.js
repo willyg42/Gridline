@@ -4,6 +4,7 @@
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
+import { takeBackQueryChange } from "./query-history.js";
 import { largeScanQuestion, askLargeScan } from "./scan-guard.js";
 import { alreadyUniqueOn, uniqueRowsChange, uniqueRowsLabel, uniqueRowsNote } from "./unique-rows-model.js";
 
@@ -26,12 +27,16 @@ export async function toggleUniqueRows() {
 	const before = { unique: state.unique, sort: state.sort, direction: state.direction, thenBy: state.thenBy, filters: state.filters };
 	Object.assign(state, uniqueRowsChange({ ...before, visibleKeys }));
 	renderUniqueRowsButton();
-	await actions.resetPaging(state.unique ? "Showing unique rows" : "Showing every row", { quietFailure: state.unique });
+	const [last, redo] = [state.editUndo.at(-1), state.editRedo];
+	const loading = actions.resetPaging(state.unique ? "Showing unique rows" : "Showing every row", { quietFailure: state.unique });
+	const recorded = state.editUndo.at(-1) === last ? null : state.editUndo.at(-1);
+	await loading;
 	// When unique rows cannot be shown (each row is already unique, say), the
 	// view goes back to every row and says why, rather than stopping at an error.
 	if (state.unique && state.connectedTableError) {
 		const reason = state.connectedTableError;
 		Object.assign(state, before);
+		takeBackQueryChange(recorded, redo);
 		renderUniqueRowsButton();
 		await actions.resetPaging("Showing every row", { recordHistory: false });
 		actions.showToast(`Unique rows not shown: ${reason}`);

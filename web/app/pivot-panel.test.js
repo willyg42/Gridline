@@ -232,3 +232,68 @@ test("the banner's Update applies what waits in the panel, open or closed", (t) 
 	assert.equal(state.pivotPendingDraft, null, "and no longer waiting");
 	assert.deepEqual(update({}, false), ["Region"], "nothing waits: the same pivot is read again");
 });
+
+// firstrun (round 30): the panel and then a dialog gave the same warning.
+test("a large table's warning is left to the question Update asks, until it is agreed to", (t) => {
+	const kept = { page: state.page, source: state.source, exactCount: state.exactCount, scanApproved: state.scanApproved, measures: state.availableColumns };
+	t.after(() => Object.assign(state, { page: kept.page, source: kept.source, exactCount: kept.exactCount, scanApproved: kept.scanApproved, availableColumns: kept.measures }));
+	const hint = (approved) => {
+		setUp({ rows: ["Region"], columns: [], measures: [{ column: "Sales", function: "sum" }] });
+		elements.scanDialog.showModal = () => {};
+		Object.assign(state, { source: "DB.S.BIG", exactCount: 1_200_000_000, scanApproved: new Set(approved ? ["DB.S.BIG\u001f*"] : []) });
+		elements.pivotFieldSearch.fire("input");
+		return elements.pivotHint.textContent;
+	};
+	assert.equal(hint(false), "Large source: changes wait until you choose Update.");
+	assert.match(hint(true), /which reads about 1\.2 billion rows/);
+});
+
+// firstrun (round 30): ticking a date over a year of data listed every day.
+test("a date ticked over a long span goes in by month, with its exact dates one step away", (t) => {
+	const before = { page: state.page, filters: state.filters, source: state.source };
+	t.after(() => Object.assign(state, before));
+	const day = { key: "Day", label: "Day", type: "date" };
+	const start = (rows, draft = { rows: [], columns: [], measures: [] }) => {
+		setUp(draft);
+		const calls = fakeActions();
+		globalThis.document.createElement = () => new FakeNode();
+		Object.assign(state, { availableColumns: [...columns, day], filters: [], page: { rows, columns: [] } });
+		elements.pivotFieldSearch.fire("input");
+		const field = elements.pivotFields.children.find((each) => each.dataset.fieldKey === "Day");
+		return { calls, tick: field.children[0], bucket: field.children[2] };
+	};
+	const long = [{ Day: "2025-10-28" }, { Day: "2026-10-27" }];
+	const saved = start(long, { rows: ["Day"], columns: [], measures: [] });
+	assert.equal(saved.bucket.value, "", "a pivot by exact date stays so");
+	assert.deepEqual(state.pivotDraft.rows, ["Day"]);
+	const { calls, tick, bucket } = start(long);
+	assert.equal(bucket.value, "month", "the list shows the grouping before it is ticked");
+	tick.checked = true;
+	tick.fire("change");
+	assert.deepEqual(state.pivotDraft.rows, ["Day@month"]);
+	const toast = calls.find(([name]) => name === "showToast");
+	assert.match(toast[1], /Day is grouped by month/);
+	assert.equal(toast[2].label, "Use exact dates");
+	toast[2].run();
+	assert.deepEqual(state.pivotDraft.rows, ["Day"]);
+	assert.equal(elements.pivotFields.children.find((each) => each.dataset.fieldKey === "Day").children[2].value, "", "and the list remembers it");
+});
+
+// a11y (round 30): the chip appeared and nothing was said.
+test("adding a pivot filter is said, and so is one already there", (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	setUp({ rows: ["Region"], columns: [], measures: [{ function: "count", column: "" }], filters: [] });
+	const add = () => {
+		elements.pivotFilterColumn.value = "Region";
+		elements.pivotFilterOperator.value = "equals";
+		elements.pivotFilterValue.value = "Central";
+		elements.gridAnnouncer.textContent = "";
+		elements.addPivotFilter.fire("click");
+		t.mock.timers.tick(100);
+		return elements.gridAnnouncer.textContent;
+	};
+	assert.equal(add(), "Filter Region Equals Central added");
+	assert.equal(state.pivotDraft.filters.length, 1);
+	assert.equal(add(), "Filter Region Equals Central is already there");
+	assert.equal(state.pivotDraft.filters.length, 1);
+});

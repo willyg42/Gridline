@@ -160,6 +160,25 @@ export function rankCommands(query, list = commands, recent = []) {
 		.map((entry) => entry.command);
 }
 
+// helpTopics are Help's answers that match a search, at most three: a question
+// or a word explained there that has every term, or, with `deep` (no command
+// matched), one whose answer has them. Each opens Help at that answer.
+export function helpTopics(query, { questions, terms, deep = false }) {
+	const wanted = words(query);
+	if (!wanted.length || String(query).trim().length < 3) return [];
+	const has = (text) => {
+		const found = words(text);
+		return wanted.every((term) => found.some((word) => word.startsWith(term)));
+	};
+	const topics = [
+		...questions.map(({ question, steps }) => ({ title: question, body: steps.join(" "), tab: "start" })),
+		...terms.map(({ term, meaning }) => ({ title: term, body: meaning, tab: "words" })),
+	];
+	const named = topics.filter((topic) => has(topic.title));
+	const shown = named.length || !deep ? named : topics.filter((topic) => has(`${topic.title} ${topic.body}`));
+	return shown.slice(0, 3).map(({ title, tab }) => ({ id: `help-${tab}-${words(title).join("-")}`, name: title, group: "Help", help: { tab, title } }));
+}
+
 export const recentLimit = 5;
 
 // withRecent puts a command at the front of the recent list.

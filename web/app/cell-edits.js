@@ -7,9 +7,9 @@ import { actions } from "./actions.js";
 import { cellsText, number } from "./format.js";
 import { effectiveChanges, pushAction, sameOverlay } from "./edit-history.js";
 import { valueOverlayFromText } from "./cell-input.js";
-import { createFormulaRecord, formulaCellKey, getCellValue, noteLocation, overlayForCell, traceLocator } from "./cell-values.js";
+import { calculatedFormulaForCell, createFormulaRecord, formulaCellKey, getCellValue, noteLocation, overlayForCell, traceLocator } from "./cell-values.js";
 import { applyQueryDefinition, restoreFollowing } from "./query-history.js";
-import { activeCell, currentSelectionReference, renderSelection, revealFocusColumn, selectedCells } from "./grid-selection.js";
+import { activeCell, renderSelection, revealFocusColumn, selectedCells } from "./grid-selection.js";
 import { announce } from "./announce.js";
 import { applyNoteChanges } from "./cell-notes-model.js";
 import { validateEntry } from "./validation.js";
@@ -19,6 +19,9 @@ import { allowSheetScanQuestion } from "./sheet-totals.js";
 import { editRefusal, refuseEdit } from "./protection.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { pageBlocked } from "./panels.js";
+import { cellChange, changeHooks, noteChange } from "./change-log.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
 
 // protectedKind is what a recorded action changes, as sheet protection asks;
 // sorting, filtering and column layout are not protected.
@@ -42,9 +45,22 @@ export function activeFormulaTarget() {
 	return activeCell();
 }
 
+// columnFormulaTyped is what the formula bar holds for a calculated column's
+// cell: "same" for the column's own formula left as it is, "changed" for one
+// that reads columns by name, which only the column can hold, and "" for
+// anything else, which goes over the one cell.
+export function columnFormulaTyped(text, row, column) {
+	const own = calculatedFormulaForCell(row, column);
+	if (!own) return "";
+	if (text === own) return "same";
+	return text.startsWith("=") && /\[[^\]]+\]/.test(text) ? "changed" : "";
+}
+
 // commitFormulaInput applies the formula bar to the active cell. A formula
 // that cannot be used is reported; with keepOnError the typed text stays in the
 // bar, focused, with the caret where the problem is, so it can be corrected.
+// A calculated column's formula changed here changes the whole column: its
+// settings open with it, and "column" is returned.
 export function commitFormulaInput({ keepOnError = false } = {}) {
 	if (!state.page?.rows.length) return;
 	if (refuseEdit("content")) {
@@ -56,6 +72,16 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 	const next = elements.formula.value.trim();
 	const previous = overlayForCell(row, column);
 	state.formulaEditing = false;
+	const typed = columnFormulaTyped(next, row, column);
+	if (typed === "same") return true;
+	if (typed === "changed") {
+		const definition = calculatedColumnDefinition(state.page.columns[column].key);
+		renderSelection(false);
+		// The settings give the keyboard back to where it was: the grid.
+		elements.grid?.focus?.({ preventScroll: true });
+		openCalculatedColumnDialog(definition, { formula: next });
+		return "column";
+	}
 	let nextOverlay = null;
 	let warning = "";
 	try {
@@ -85,7 +111,10 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 	const shownCell = elements.body.querySelector?.(`td[data-row="${row}"][data-column="${column}"]`);
 	const icon = shownCell?.querySelector?.(".cf-icon")?.textContent || "";
 	const shown = shownCell ? (icon ? shownCell.textContent.replace(icon, "") : shownCell.textContent) : undefined;
-	if (nextOverlay?.kind === "formula" && shown !== undefined) announce(`${currentSelectionReference()} is ${shown || "empty"}`);
+	// With a range selected, only the active cell was filled, as Enter does.
+	const cell = `${columnIndexToLetters(column)}${actions.globalRowNumber(row)}`;
+	const several = selectedCells().length > 1;
+	if (nextOverlay?.kind === "formula" && shown !== undefined) announce(`${cell} is ${shown || "empty"}${several ? `. Only ${cell} was filled, not the rest of the selection` : ""}`);
 	return true;
 }
 
@@ -101,6 +130,8 @@ export function commitFormulaToSelection() {
 	}
 	const { row: activeRow, column: activeColumn } = activeFormulaTarget();
 	const text = elements.formula.value.trim();
+	// A calculated column already has its formula in every row.
+	if (columnFormulaTyped(text, activeRow, activeColumn)) return commitFormulaInput();
 	const changes = [];
 	const warnings = new Set();
 	try {
@@ -175,7 +206,17 @@ export function commitEditAction(label, changes, domain = "content", formatChang
 	forgetTrace();
 	state.editRedo = [];
 	state.formulaValueCache.clear();
+	logCellChange(state.editUndo.at(-1));
 	return true;
+}
+
+// logCellChange records typing over a table's cells, or a note, in the Query
+// history: which cells, never what was typed. A blank sheet is all typing.
+function logCellChange(action, step = "", place = undefined) {
+	if (!changeHooks.onChange || !["content", "note"].includes(action.domain) || !action.changes.length || isBlankSheetSource(state.source)) return;
+	const where = place === undefined ? changedPlace(action) : place;
+	const labelOf = (key) => state.availableColumns.find((column) => column.key === key)?.label || key;
+	noteChange(cellChange({ domain: action.domain, changes: action.changes, place: where?.name || "a pivot value", labelOf, step }));
 }
 
 function applyEditAction(action, property) {
@@ -253,6 +294,7 @@ function takeStep(action, property, done) {
 	const place = changedPlace(action);
 	actions.showToast(`${action.label} ${done}${place ? ` in ${place.name}` : ""}`, null);
 	applyEditAction(action, property);
+	logCellChange(action, property === "previous" ? "undone" : "redone", place);
 	actions.persistWorkbook();
 	actions.render();
 	showChangedPlace(place);
@@ -289,10 +331,10 @@ export function onUndoKeydown(event) {
 	else undoEdit();
 }
 
-// saidWithRows is true for a sort, filter or search taken back on a sheet of
-// rows: "Undid the filter: Rows 1-21" is announced once they are read, so the
+// saidWithRows is true for a sort, filter, search or calculated column taken
+// back on a sheet of rows: "Undid the filter: Rows 1-21" is announced once they are read, so the
 // message on screen is not read out as well. A pivot announces only itself.
-const saidWithRows = (action) => action.domain === "query" && !isPivotActive(state.pivot);
+const saidWithRows = (action) => ["query", "calculated"].includes(action.domain) && !isPivotActive(state.pivot);
 
 // Steps that change cells: what is in them, their formats or their notes.
 const cellDomains = new Set(["content", "format", "note"]);

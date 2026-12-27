@@ -12,7 +12,7 @@ import { number } from "./format.js";
 import { isCalculatedColumnKey } from "./paging.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { clampIndex } from "./selection.js";
-import { closeOtherPanels, registerPanel } from "./panels.js";
+import { closeOtherPanels, keyboardOnGrid, registerPanel } from "./panels.js";
 import { currentFittedWidths, widthToFit } from "./column-fit.js";
 import { gridScale } from "./zoom.js";
 import {
@@ -144,8 +144,14 @@ export function autoFitColumn(event, column) {
 	actions.render();
 }
 
+// Where Escape puts the keyboard: the cell the panel's command was run from,
+// else the toolbar's button.
+let openedFromGrid = false;
+export const columnsPanelOpener = () => (openedFromGrid ? elements.grid : elements.columnsButton);
+
 export function openColumnsPanel() {
 	if (!state.page) return;
+	openedFromGrid = keyboardOnGrid();
 	closeOtherPanels("columns");
 	elements.columnsPanel.hidden = false;
 	elements.columnsButton.classList.add("active");
@@ -155,6 +161,7 @@ export function openColumnsPanel() {
 }
 
 export function closeColumnsPanel() {
+	openedFromGrid = false;
 	elements.columnsPanel.hidden = true;
 	elements.columnsButton.classList.remove("active");
 	elements.columnsButton.setAttribute("aria-expanded", "false");

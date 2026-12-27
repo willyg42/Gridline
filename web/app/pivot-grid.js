@@ -2,7 +2,7 @@
 // one column per column value and measure, row and column totals, and a grand
 // total row. Double-clicking a cell shows the rows behind it.
 import { dimensionLabel, splitDimension } from "./field-keys.js";
-import { buildTimeSeries, measureIdentity, periodText, previousRows, ruleLeavesOut, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, varianceOf } from "./globals.js";
+import { buildTimeSeries, connectedTableForWorksheet, measureIdentity, periodText, previousRows, ruleLeavesOut, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, varianceOf } from "./globals.js";
 import { elements } from "./elements.js";
 import { bracketsNegatives } from "./number-format-code.js";
 import { headingBand, setHeading } from "./pivot-band.js";
@@ -23,6 +23,7 @@ import { addsUp, otherLabel as otherRowLabel, otherShown, otherValues } from "./
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
 import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice, rowOrderOf, rowsLeftOut, widerLimit, pivotBannerParts } from "./pivot-draft.js";
+import { renderFormulaError } from "./grid-selection.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { noteActiveCellInView, numberPivotRows, renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
 import { isPivotNoteKey, noteMeta, noteOverdue, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
@@ -30,6 +31,8 @@ import { fillSparkline, fillSparklineNote } from "./sparkline.js";
 import { cellPartials, partialMonths } from "./cell-partials.js";
 import { calendarCoverageText, coverageAdvice } from "./calendar-coverage.js";
 import { bannerPart, showBanner } from "./pivot-banner.js";
+import { normalizeSavedViews, pivotViewNote } from "./saved-views-model.js";
+import { pickedSoFar } from "./pivot-picked.js";
 import { offerButton, periodOffers } from "./period-offers.js";
 import { crossesMonths, drawnPartialText, drawnPartials, partialSteps, earlierPeriodOffer, nothingToCompareText, tableSpans } from "./partial-periods.js";
 
@@ -82,7 +85,8 @@ function showSorted(ask) {
 
 // sortsInDraft copies the sort just made on the grid (a heading, a value's
 // menu) into the Pivot panel's draft when the panel is open, so its Update
-// keeps the order rather than putting back the one it opened with.
+// keeps the order rather than putting back the one it opened with, and draws
+// the panel again, so its Order says the same as the arrow on the heading.
 function sortsInDraft() {
 	const draft = state.pivotDraft;
 	if (!draft) return;
@@ -91,6 +95,7 @@ function sortsInDraft() {
 		else draft[key] = structuredClone(state.pivot[key]);
 	}
 	draft.rowRule = state.pivot.rowRule ? structuredClone(state.pivot.rowRule) : null;
+	actions.refreshPivotPanel();
 }
 
 // sortPivotRowsBy puts the rows in order of one value, largest ("desc") or
@@ -460,12 +465,14 @@ function labelCellFor(label, index, node, tabular, depth) {
 		toggle.dataset.group = group.key;
 		cell.setAttribute("aria-expanded", String(!shut));
 		toggle.pivotGroup = group;
-		toggle.addEventListener("click", (event) => {
+		// The grid is one Tab stop: Space on the label's cell, or
+		// Alt+Shift+Left and Right in the group, does the same.
+		toggle.tabIndex = -1;
+		cell.setAttribute("aria-keyshortcuts", "Space");
+		toggle.addEventListener("click", () => {
 			setGroupCollapsed(group, !shut);
-			// The redraw replaced the button. Pressed from the keyboard, focus
-			// stays on it; clicked, the grid keeps the keyboard.
-			const again = event.detail ? null : [...elements.body.querySelectorAll("button[data-group]")].find((button) => button.dataset.group === group.key);
-			(again || elements.grid)?.focus({ preventScroll: true });
+			// The redraw replaced the button: the grid keeps the keyboard.
+			elements.grid?.focus({ preventScroll: true });
 		});
 		content.append(toggle);
 	} else {
@@ -493,8 +500,18 @@ function labelCellFor(label, index, node, tabular, depth) {
 	return cell;
 }
 
-// pivotPendingText is what a pivot worksheet says while it has no pivot to show.
-export function pivotPendingText(status) {
+// pickedFields are the fields chosen in the Pivot panel for a pivot not built
+// yet, in words (pickedSoFar), or null: those in the open panel, or kept when
+// it was closed.
+function pickedFields() {
+	const kept = state.pivotPendingDraft?.sheetId === state.activeWorksheetId ? state.pivotPendingDraft.draft : null;
+	return pickedSoFar(elements.pivotPanel?.hidden === false ? state.pivotDraft : kept, state.availableColumns);
+}
+
+// pivotPendingText is what a pivot worksheet says while it has no pivot to
+// show. `picked` is what the panel holds for one not built yet.
+export function pivotPendingText(status, picked = null) {
+	if (status === "unbuilt" && picked) return { text: picked.text, action: picked.ready ? "Update" : "" };
 	if (status === "unbuilt") return { text: "Choose fields in the Pivot panel to build the pivot table: a field to group the rows by, and a value to add up.", action: "Choose fields" };
 	if (!status || status === "building") return { text: "Building the pivot table in Snowflake…", action: "" };
 	if (status === "cancelled") return { text: "The pivot table was not built: it was cancelled.", action: "Build it" };
@@ -524,7 +541,8 @@ function hideOffers() {
 // renderPivotPending fills the grid while a pivot builds, or after it was
 // cancelled or failed, with a way to build it again.
 export function renderPivotPending(status = state.pivotStatus) {
-	const { text, action } = pivotPendingText(status);
+	const picked = status === "unbuilt" ? pickedFields() : null;
+	const { text, action } = pivotPendingText(status, picked);
 	// Where the pivot was scrolled, for it to come back there once built.
 	noteActiveCellInView();
 	if (!pendingScroll && pivotOnScreen()) pendingScroll = { sheet: drawnSheet, left: elements.grid.scrollLeft || 0, top: elements.grid.scrollTop || 0 };
@@ -540,8 +558,13 @@ export function renderPivotPending(status = state.pivotStatus) {
 		button.type = "button";
 		button.className = "button";
 		button.textContent = action;
-		// A sheet with no fields yet opens the panel; otherwise the pivot is built again.
-		button.addEventListener("click", () => status === "unbuilt" ? elements.pivotButton.click() : actions.loadPivot());
+		// A sheet with no fields yet opens the panel, whose Update builds one with
+		// fields chosen; otherwise the pivot is built again.
+		button.addEventListener("click", () => {
+			if (status !== "unbuilt") return actions.loadPivot();
+			if (elements.pivotPanel.hidden) elements.pivotButton.click();
+			if (picked) elements.applyPivot.click();
+		});
 		cell.append(button);
 	}
 	row.append(cell);
@@ -550,9 +573,10 @@ export function renderPivotPending(status = state.pivotStatus) {
 	// No cell is selected on a sheet with nothing to show, so nothing from the
 	// sheet shown before stays in the formula bar or the name box.
 	elements.formula.value = "";
+	renderFormulaError(null);
 	if (elements.reference) elements.reference.value = "";
 	const building = status !== "unbuilt" && (status === "building" || !status);
-	showBanner([bannerPart(status === "unbuilt" ? "Pivot: no fields yet" : building ? "Pivot: building…" : "Pivot: not built"), bannerPart(pendingChangesNote())].flat());
+	showBanner([bannerPart(status === "unbuilt" ? (picked ? "Pivot: not built yet" : "Pivot: no fields yet") : building ? "Pivot: building…" : "Pivot: not built"), bannerPart(pendingChangesNote())].flat());
 	elements.visibleRows.textContent = building ? "Building pivot…" : "";
 	hideOffers();
 	elements.pivotButton.classList.add("active");
@@ -1309,8 +1333,9 @@ function finishPivotGrid(fragment, header, bodyRows, matrix, comparison, inWindo
 	const marked = pivotCellsWith("pivot-partial-drawn", "pivot-partial-change");
 	const partialNote = partialComparisonNote(state.pivot, marked);
 	parts.push(...bannerPart(partialNote), ...bannerPart(coverageNote(matrix, comparison.partialMonths)));
-	// F and U beside a difference are explained once, where they are shown.
-	parts.push(...bannerPart(markerLegend(pivotCellsWith("variance-favourable", "variance-unfavourable") - pivotCellsWith("variance-letterless")), true));
+	// F and U beside a difference are explained once, where they are shown, and
+	// not folded away: the letters mean nothing to someone new to them.
+	parts.push(...bannerPart(markerLegend(pivotCellsWith("variance-favourable", "variance-unfavourable") - pivotCellsWith("variance-letterless"))));
 	if (elements.pivotWholeOffer) elements.pivotWholeOffer.hidden = !partialNote;
 	// A relative date that keeps fewer whole periods than it asks for offers
 	// the latest whole ones; the pivot stays as it is until one is chosen.
@@ -1323,7 +1348,7 @@ function finishPivotGrid(fragment, header, bodyRows, matrix, comparison, inWindo
 	}
 	parts.unshift(...bannerPart(uncompared.text));
 	parts.push(...bannerPart(pendingChangesNote()));
-	parts.unshift(...bannerPart(staleText(state.pivotStale, state.pivotStatus)));
+	parts.unshift(...bannerPart(staleText(state.pivotStale, state.pivotStatus, viewNote())));
 	showBanner(parts);
 	if (elements.pivotStaleButton) elements.pivotStaleButton.hidden = !state.pivotStale || state.pivotStatus === "building";
 	elements.pivotButton.classList.add("active");
@@ -1337,11 +1362,20 @@ function localDay(now = new Date()) {
 // markerLegend explains the F and U marks beside differences, when any show.
 export const markerLegend = (marked) => (marked > 0 ? " · F favourable · U unfavourable" : "");
 
+// viewNote names the saved views of the sheet this pivot follows, or its own.
+function viewNote() {
+	const table = activeConnectedTable();
+	const origin = table?.followsWorksheetId && !table.followPaused ? state.worksheets.find((sheet) => sheet.id === table.followsWorksheetId) : null;
+	return pivotViewNote(normalizeSavedViews((origin ? connectedTableForWorksheet(origin) : table)?.savedViews), state.pivotResult?.builtOver, state);
+}
+
 // staleText leads the banner of a pivot kept on screen after the rows under it
 // changed: it is being built again, or waits for Update, or could not be.
-export function staleText(stale, status) {
+// `views` names the saved views it was built from and will be, when it can.
+export function staleText(stale, status, views = "") {
 	if (!stale) return "";
 	if (status === "building") return "Updating… showing the pivot from before the rows changed ·";
+	if (views && (status === "outdated" || !status)) return `Out of date: ${views} (Alt+F5) ·`;
 	if (status === "outdated") return "Out of date: the search or filters changed; choose Update (Alt+F5) ·";
 	if (status === "cancelled") return "Not updated (cancelled): showing the pivot from before the rows changed ·";
 	if (status) return `Not updated (${status}): showing the pivot from before the rows changed ·`;

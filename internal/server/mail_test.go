@@ -305,7 +305,7 @@ func TestAScheduledFileIsEmailedToItsPeople(t *testing.T) {
 	// break in it cannot start a header of its own.
 	if text, _ := io.ReadAll(body); !strings.HasPrefix(string(text), "DCs below forecast: Bcc: eve@example.com please comment\r\n\r\nMonday rows, written by Gridline") || parsed.Header.Get("Bcc") != "" {
 		t.Errorf("the message opens with the schedule's line: %q", text)
-	} else if !strings.Contains(string(text), "\r\nLeft out: Net sales (restricted).\r\n") {
+	} else if !strings.Contains(string(text), "\r\n\r\nLeft out: Net sales (restricted).\r\n\r\n") {
 		// hr (round 25): the message did not say a restricted column was left out.
 		t.Errorf("the message names the restricted column left out: %q", text)
 	}

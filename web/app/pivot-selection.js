@@ -12,6 +12,7 @@ import { formatSummaryNumber, number } from "./format.js";
 import { pointAtActiveCell } from "./grid-a11y.js";
 import { state } from "./state.js";
 import { showToast } from "./toast.js";
+import { renderFormulaError } from "./grid-selection.js";
 import { renderProtection } from "./protection.js";
 import { indexToLetters } from "./formula-columns.js";
 import { pivotDataFrom, pivotGridFromCells, rememberPivotData, rememberPivotValues, shownCellFormat } from "./pivot-values.js";
@@ -477,6 +478,9 @@ export function renderPivotSelection({ moved: change = "" } = {}) {
 		markSelection();
 		return;
 	}
+	// The formula bar is the pivot's from here on: an error explained for a
+	// cell of the sheet shown before goes.
+	renderFormulaError(null);
 	const cells = currentGrid();
 	rememberDrawnPivot(cells);
 	const size = sizeOf(cells);
@@ -848,6 +852,15 @@ function onKeyDown(event) {
 		openNoteEditor();
 		return;
 	}
+	// Space on a group's own cell closes or opens the group, as it presses a button.
+	if (event.key === " " && !modifier && !event.altKey && !event.shiftKey) {
+		const toggle = pickPivotCell(null)?.querySelector?.("button[data-group]");
+		if (toggle) {
+			event.preventDefault();
+			togglePivotGroup(toggle.getAttribute("aria-expanded") === "true", toggle.pivotGroup);
+			return;
+		}
+	}
 	// Typing says why nothing is typed whether or not a cell is selected yet.
 	if (typesIntoCell(event)) {
 		// Say why nothing is typed, as a protected sheet does.
@@ -867,6 +880,16 @@ function onKeyDown(event) {
 		else select(to);
 		// The label column is always in view, so Home scrolls the first values back itself.
 		if (event.key === "Home") elements.grid.scrollLeft = 0;
+		return;
+	}
+	// Tab goes to the next cell and Shift+Tab to the one before, as on a table's
+	// rows; F6 leaves the grid. An empty pivot's offers are buttons in the grid,
+	// which only Tab reaches, so there it keeps its usual meaning.
+	if (event.key === "Tab" && !modifier && !event.altKey) {
+		if (elements.body.querySelector?.(".pivot-empty-note button")) return;
+		event.preventDefault();
+		// From the active cell alone, however wide the selection.
+		select(selection ? moved(selection.focus, event.shiftKey ? "ArrowLeft" : "ArrowRight", size) : { row: 0, column: 0 });
 		return;
 	}
 	if (!event.key.startsWith("Arrow") || event.altKey) return;

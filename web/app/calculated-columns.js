@@ -2,7 +2,7 @@
 // by a formula. The rules are in calculated-column-model.js and the formula
 // assistant is in formula-assistant.js; this file reads and writes the live
 // state and the DOM.
-import { calculatedColumnMetadata, compileCalculatedExpression, createCalculatedColumn, evaluateCalculatedExpression, textFormatSupported } from "./globals.js";
+import { calculatedColumnMetadata, compileCalculatedExpression, createCalculatedColumn, evaluateCalculatedExpression, returnsText, textFormatSupported } from "./globals.js";
 import { elements } from "./elements.js";
 import { openDocked } from "./docked-panels.js";
 import { refreshFormulaHighlight } from "./formula-highlight.js";
@@ -11,7 +11,7 @@ import { actions } from "./actions.js";
 import { announce } from "./announce.js";
 import { normalizeColumnLayout } from "./columns-panel.js";
 import { authoringColumns, handleFormulaAssistantKey, onSuggestionAccepted, overrideDiagnostic, renderFormulaAssistant } from "./formula-assistant.js";
-import { calculatedFormulaHint, textFormatProblem } from "./formula-assistant-model.js";
+import { calculatedFormulaHint, splitAloneProblem, textFormatProblem } from "./formula-assistant-model.js";
 import { calculatedState, collectOverlays, recordCalculatedChange } from "./calculated-history.js";
 import { columnFormatFor, columnFormatKey } from "./cell-values.js";
 import { presetCodes, presetFor } from "./number-format-code.js";
@@ -23,13 +23,16 @@ import { bareColumnHint } from "./bare-columns.js";
 import { sheetRangeProblem } from "./calculated-specs.js";
 import { rangeNumberFormat, sheetReader } from "./sheet-references.js";
 import { restrictedFormulaNote, restrictedReached } from "./restricted-columns.js";
+import { restrictedExposure } from "./formula-exposure.js";
+import { noteChange } from "./change-log.js";
+import { withRestriction } from "./column-layout.js";
 import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
 
 // compileWithSheets also checks that the blank-sheet ranges a formula reads
 // can be sent with it.
 function compileWithSheets(expression, columns) {
 	const compiled = compileCalculatedExpression(expression, columns);
-	const problem = sheetRangeProblem(expression, state.worksheets) || textFormatProblem(expression, textFormatSupported);
+	const problem = sheetRangeProblem(expression, state.worksheets) || splitAloneProblem(expression, "[Campaign]") || textFormatProblem(expression, textFormatSupported);
 	if (problem) throw new Error(problem);
 	return compiled;
 }
@@ -50,6 +53,15 @@ function sampleResults(expression) {
 		return (state.page?.rows || []).slice(0, 25).map((row) => evaluateCalculatedExpression(compiled, (key) => row[key], readSheetRange));
 	} catch {
 		return [];
+	}
+}
+
+// alwaysText says whether the formula's answer is text on every row.
+function alwaysText(expression) {
+	try {
+		return returnsText(compileCalculatedExpression(expression, authoringColumns()));
+	} catch {
+		return false;
 	}
 }
 
@@ -88,6 +100,14 @@ function restrictedLabels(expression) {
 	return restrictedReached(dependencies, others, state.columnLayout).map(label);
 }
 
+// restrictedNote words what a formula shows of the restricted columns it
+// reads (`labels`), or "" when it reads none.
+function restrictedNote(expression, labels = restrictedLabels(expression)) {
+	if (!labels.length) return "";
+	const others = state.calculatedColumns.filter((column) => column.id !== state.editingCalculatedColumnId);
+	return restrictedFormulaNote(labels, restrictedExposure(expression, authoringColumns(), others, new Set(state.columnLayout.restricted)));
+}
+
 // rowCells is the formula being typed with any cells named by letter (=E2/F2)
 // read as this row's columns, by the letters on screen (see formula-columns.js).
 function rowCells() {
@@ -120,7 +140,7 @@ function validateCalculatedFormulaDraft() {
 	// A formula over a restricted column works, but says so: it shows the
 	// restricted values again, worked out.
 	if (hint.valid) {
-		const note = restrictedFormulaNote(restrictedLabels(cells.expression));
+		const note = restrictedNote(cells.expression);
 		if (note) {
 			hint.message = note;
 			hint.warning = true;
@@ -146,7 +166,8 @@ function keepDraft() {
 }
 
 // openCalculatedColumnDialog opens the panel for a new column, or `column` to
-// change it. `formula` is one already typed elsewhere: only a name is missing.
+// change it. `formula` is one already typed elsewhere: for a new column only a
+// name is missing; for `column` it is its formula changed, not saved yet.
 export function openCalculatedColumnDialog(column = null, { formula = "" } = {}) {
 	if (refuseEdit("calculated")) return;
 	// Opened for another column with one half typed.
@@ -156,7 +177,7 @@ export function openCalculatedColumnDialog(column = null, { formula = "" } = {})
 	const texts = calculatedColumnTexts(Boolean(column));
 	elements.calculatedColumnDialogTitle.textContent = texts.title;
 	elements.calculatedColumnName.value = column?.name || column?.label || "";
-	elements.calculatedColumnFormula.value = column?.expression || formula;
+	elements.calculatedColumnFormula.value = column?.expression || "";
 	elements.calculatedColumnFormula.placeholder = formulaPlaceholder(state.availableColumns, state.columnLayout?.restricted);
 	elements.calculatedColumnType.value = column ? shownType(column) : "number";
 	typeChosen = Boolean(column);
@@ -165,8 +186,10 @@ export function openCalculatedColumnDialog(column = null, { formula = "" } = {})
 	elements.calculatedColumnHint.textContent = texts.hint;
 	elements.calculatedColumnFormula.setAttribute("aria-invalid", "false");
 	openDocked(elements.calculatedColumnDialog, "calculated-column", { onReplaced: keepDraft });
-	elements.calculatedColumnName.focus();
-	openedDraft = draftTexts();
+	(column && formula ? elements.calculatedColumnFormula : elements.calculatedColumnName).focus();
+	if (column) openedDraft = draftTexts();
+	if (formula) elements.calculatedColumnFormula.value = formula;
+	if (!column) openedDraft = draftTexts();
 	escapeWarned = false;
 	resetSaveButton();
 	if (formula) {
@@ -263,39 +286,36 @@ function readsWholeColumns(expression) {
 }
 
 // confirmedRestricted is the formula whose use of a restricted column the
-// person agreed to with Save anyway; any edit asks again.
+// person was asked about; any edit asks again.
 let confirmedRestricted = null;
 
-function saveButton() {
-	return elements.calculatedColumnForm?.querySelector("button[type=submit]");
-}
 
 function resetSaveButton() {
 	confirmedRestricted = null;
-	const button = saveButton();
-	if (button) button.textContent = "Save column";
+	if (elements.saveCalculatedColumn) elements.saveCalculatedColumn.textContent = "Save column";
+	if (elements.saveAnywayCalculatedColumn) elements.saveAnywayCalculatedColumn.hidden = true;
 }
 
 // asksAboutRestricted is true when Save must first say that the column shows
 // values worked out from a restricted column: a new column, or an edit that
-// reads a restricted column the saved one did not.
+// reads a restricted column the saved one did not. Save then restricts the new
+// column too, the safer of the two answers and the one Enter gives, and Save
+// anyway leaves it showing.
 function asksAboutRestricted(column, index) {
 	const labels = restrictedLabels(column.expression);
 	if (!labels.length || confirmedRestricted === column.expression) return false;
 	const saved = index >= 0 ? state.calculatedColumns[index] : null;
 	const had = new Set(saved ? restrictedLabels(saved.expression) : []);
 	if (labels.every((label) => had.has(label))) return false;
-	setHint({ warning: true, message: `${restrictedFormulaNote(labels)} Anyone who sees this sheet sees them. Choose Save anyway to add it, or change the formula.` });
+	setHint({ warning: true, message: `${restrictedNote(column.expression, labels)} Save and restrict adds it hidden and left out of files; Save anyway shows it to anyone who sees this sheet.` });
 	confirmedRestricted = column.expression;
-	const button = saveButton();
-	if (button) {
-		button.textContent = "Save anyway";
-		button.focus();
-	}
+	elements.saveCalculatedColumn.textContent = "Save and restrict";
+	elements.saveAnywayCalculatedColumn.hidden = false;
+	elements.saveCalculatedColumn.focus();
 	return true;
 }
 
-async function saveCalculatedColumn(event) {
+async function saveCalculatedColumn(event, { anyway = false } = {}) {
 	event.preventDefault();
 	try {
 		if (!validateCalculatedFormulaDraft()) throw new Error(elements.calculatedColumnHint.textContent);
@@ -307,6 +327,9 @@ async function saveCalculatedColumn(event) {
 			const question = largeScanQuestion("A whole-column formula such as RANK or SUM", { wholeTable: true });
 			if (question && !(await askLargeScan(question))) return;
 		}
+		// Asked, and not told to show it anyway: it is restricted as it is saved.
+		const restrict = confirmedRestricted === column.expression && !anyway;
+		if (restrict && !withRestriction({ ...state.columnLayout, order: [...new Set([...state.columnLayout.order, column.key])] }, column.key)) throw new Error("At least one column must stay visible, so this one can't be restricted");
 		const index = state.calculatedColumns.findIndex((candidate) => candidate.id === column.id);
 		const before = calculatedState();
 		const wasAccounting = index >= 0 && shownType(state.calculatedColumns[index]) === "accounting";
@@ -314,14 +337,19 @@ async function saveCalculatedColumn(event) {
 		else state.calculatedColumns.push(column);
 		setAccounting(column.key, elements.calculatedColumnType.value === "accounting", wasAccounting);
 		refreshCalculatedColumnMetadata();
+		if (restrict) {
+			Object.assign(state.columnLayout, withRestriction(state.columnLayout, column.key));
+		}
 		recordCalculatedChange(before);
+		if (restrict) noteChange({ action: "restrict", text: `Restricted ${column.name}, a calculated column, as it was saved`, columns: [column.key] });
 		actions.persistWorkbook();
 		const typed = { name: elements.calculatedColumnName.value, formula: elements.calculatedColumnFormula.value, type: elements.calculatedColumnType.value };
 		elements.calculatedColumnDialog.close();
 		state.editingCalculatedColumnId = "";
 		state.connectedTableError = "";
 		// A new column lands at the far right: scroll to it and select it so it is seen.
-		const loading = actions.resetPaging(index >= 0 ? `Updating ${column.name}…` : `Adding ${column.name}…`, { ...(index >= 0 ? { sameRows: true } : { focusColumnKey: column.key }), quietFailure: true });
+		const loading = actions.resetPaging(index >= 0 ? `Updating ${column.name}…` : `Adding ${column.name}…`, { ...(index >= 0 ? { sameRows: true } : restrict ? {} : { focusColumnKey: column.key }), quietFailure: true });
+		if (restrict) actions.showToast(`${column.name} was saved and restricted: lift it in the Columns panel to show it`);
 		Promise.resolve(loading).then(() => putBackIfItFailed(before, column, typed, index >= 0));
 	} catch (error) {
 		setHint({ error: true, message: error.message });
@@ -418,6 +446,9 @@ export function restoreCalculatedColumns(snapshot, removed, bringBack) {
 	state.columnLayout.widths = { ...snapshot.layout.widths };
 	if (snapshot.layout.groups?.length) state.columnLayout.groups = structuredClone(snapshot.layout.groups);
 	else delete state.columnLayout.groups;
+	// A calculated column that comes back comes back restricted, if it was. Undo
+	// lifts no restriction.
+	if (snapshot.restricted) state.columnLayout.restricted = [...new Set([...(state.columnLayout.restricted || []), ...snapshot.restricted])];
 	for (const [name, entries] of Object.entries(removed || {})) {
 		for (const [key, value] of Object.entries(entries)) {
 			if (bringBack) state[name][key] = structuredClone(value);
@@ -427,12 +458,14 @@ export function restoreCalculatedColumns(snapshot, removed, bringBack) {
 	state.formulaValueCache?.clear();
 	refreshCalculatedColumnMetadata();
 	actions.persistWorkbook();
-	actions.resetPaging("Restoring calculated columns…", { recordHistory: false, sameRows: true });
+	// Said once the rows are read: "Undid the calculated column: Rows 1–23".
+	actions.resetPaging(`${bringBack ? "Undoing" : "Restoring"} the calculated column…`, { recordHistory: false, sameRows: true });
 }
 
 export function registerCalculatedColumnEvents() {
 	onSuggestionAccepted("calculated", validateCalculatedFormulaDraft);
 	elements.calculatedColumnForm.addEventListener("submit", saveCalculatedColumn);
+	elements.saveAnywayCalculatedColumn?.addEventListener("click", (event) => saveCalculatedColumn(event, { anyway: true }));
 	elements.cancelCalculatedColumn.addEventListener("click", () => {
 		elements.calculatedColumnDialog.close();
 		state.editingCalculatedColumnId = "";
@@ -455,7 +488,7 @@ export function registerCalculatedColumnEvents() {
 	elements.calculatedColumnFormula.addEventListener("input", () => {
 		if (typeChosen || state.pivotResult || elements.calculatedColumnHint.classList.contains("error")) return;
 		const { expression } = rowCells();
-		elements.calculatedColumnType.value = guessedCalculatedType(sampleResults(expression), inheritedCalculatedType(expression, authoringColumns(), (sheet, start, end) => rangeNumberFormat(state.worksheets, sheet, start, end)));
+		elements.calculatedColumnType.value = guessedCalculatedType(sampleResults(expression), inheritedCalculatedType(expression, authoringColumns(), (sheet, start, end) => rangeNumberFormat(state.worksheets, sheet, start, end)), alwaysText(expression));
 	});
 	elements.calculatedColumnType.addEventListener("change", () => { typeChosen = true; });
 	elements.calculatedColumnFormula.addEventListener("focus", validateCalculatedFormulaDraft);

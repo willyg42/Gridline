@@ -735,11 +735,67 @@ func headline(columns []model.ExportColumn, totals []any, signed []bool) []model
 			break
 		}
 		if value, ok := headlineNumber(total); ok {
-			out = append(out, model.ExportHeadline{Column: columns[index], Value: value, Signed: index < len(signed) && signed[index]})
+			out = append(out, model.ExportHeadline{Column: columns[index], Value: value, Signed: index < len(signed) && signed[index], At: index})
 		}
 	}
 	return out
 }
+
+// wholeMoneyFrom is the amount from which cents are noise (largeMoneyFrom in
+// web/app/pivot-grid.js).
+const wholeMoneyFrom = 1_000_000
+
+// withWholeMoney are a pivot's value columns, those of money left on Automatic
+// without cents when every amount in them is a million or more, as the pivot
+// shows them. The cells keep the exact amounts. A difference between two
+// values reads as the value itself does.
+func withWholeMoney(leaf *pivotLines, first int, values []model.PivotExportValue) []model.ExportColumn {
+	columns := slices.Clone(leaf.columns[first:])
+	large := func(at int) bool {
+		found := false
+		for _, line := range leaf.lines {
+			if number, ok := numericValue(line[first+at]); ok && number != 0 {
+				if math.Abs(number) < wholeMoneyFrom {
+					return false
+				}
+				found = true
+			}
+		}
+		return found
+	}
+	automatic := func(at int) bool {
+		return at < len(columns) && columns[at].Type == "currency" && columns[at].Format == ""
+	}
+	if len(values) == 0 {
+		for at := range columns {
+			if automatic(at) && large(at) {
+				columns[at].Format = wholeMoneyCode
+			}
+		}
+		return columns
+	}
+	whole := map[int]bool{}
+	place := make([]int, len(values))
+	next := 0
+	for index, value := range values {
+		place[index] = next
+		next++
+		if value.Flag != nil && value.Kind != "" {
+			next++
+		}
+		if (value.Kind == "" || model.IsPreviousKind(value.Kind)) && automatic(place[index]) && large(place[index]) {
+			whole[value.Measure] = true
+		}
+	}
+	for index, value := range values {
+		if whole[value.Measure] && automatic(place[index]) {
+			columns[place[index]].Format = wholeMoneyCode
+		}
+	}
+	return columns
+}
+
+const wholeMoneyCode = `"$"#,##0`
 
 // largestShares are a total's values, each share of it that is always 100%
 // (those of `kind`) given as its largest part instead: `parts` are the
@@ -1557,7 +1613,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 
 	// The header: the row fields, then a column for each value under each
 	// column, then the totals.
-	valueColumns := leaf.columns[rowCount+columnCount:]
+	valueColumns := withWholeMoney(leaf, rowCount+columnCount, ticket.PivotOptions.Values)
 	partial := func(label any, field string) bool {
 		day, ok := labelDay(label)
 		return ok && ticket.Partial != nil && ticket.Partial.Partial(field, day)
@@ -1794,6 +1850,26 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	var kept []model.ExportKeptRow
 	keptMore := 0
 	var ofColumns *model.ExportKeptColumns
+	var keptItems func(row []any) []model.ExportHeadline
+	// flags says which values have their F or U in the column after them.
+	flags := map[int]bool{}
+	valueColumnsOf := make([][]int, 0, values)
+	for at, index := 0, 0; at < values; at, index = at+1, index+1 {
+		var places []int
+		for tuple := range max(1, len(columnTuples)) {
+			if hasColumns && len(columnTuples) == 0 {
+				break
+			}
+			places = append(places, rowCount+tuple*values+at)
+		}
+		valueColumnsOf = append(valueColumnsOf, places)
+		if index < len(ticket.PivotOptions.Values) {
+			if value := ticket.PivotOptions.Values[index]; value.Flag != nil && value.Kind != "" && at+1 < values {
+				flags[at] = true
+				at++
+			}
+		}
+	}
 	if rowCount == 0 {
 		line(nil, 0, false)
 	} else {
@@ -1804,7 +1880,26 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		// values are those of the latest columns that fit, and of the total.
 		if allRowsTotal || len(leaves) <= model.MaximumKeptRows {
 			signed := differenceColumns(ticket.PivotOptions.Values)
-			items := func(row []any) []model.ExportHeadline { return headline(valueColumns, row[rowCount:], signed) }
+			// Each value is listed with its place in the file and its F or U.
+			listed := func(cells []any, at int) []model.ExportHeadline {
+				plain := make([]any, len(cells))
+				for index, cell := range cells {
+					plain[index] = cell
+					if total, ok := cell.(totalCell); ok {
+						plain[index] = total.value
+					}
+				}
+				items := headline(valueColumns, plain, signed)
+				for index := range items {
+					place := items[index].At
+					items[index].At = at + place
+					if flags[place] {
+						items[index].Mark = csvValue(plain[place+1])
+					}
+				}
+				return items
+			}
+			items := func(row []any) []model.ExportHeadline { return listed(row[rowCount:], rowCount) }
 			if hasColumns && len(leaves) > 0 {
 				// The F/U columns hold no number and are not listed.
 				numbers := values
@@ -1824,13 +1919,8 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 				items = func(row []any) []model.ExportHeadline {
 					var out []model.ExportHeadline
 					add := func(at int, under string) {
-						cells := slices.Clone(row[rowCount+at*values : rowCount+(at+1)*values])
-						for index, cell := range cells {
-							if total, ok := cell.(totalCell); ok {
-								cells[index] = total.value
-							}
-						}
-						for _, item := range headline(valueColumns, cells, signed) {
+						first := rowCount + at*values
+						for _, item := range listed(row[first:first+values], first) {
 							item.Under = under
 							out = append(out, item)
 						}
@@ -1860,13 +1950,18 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 						names[index] += " (partial)"
 					}
 				}
-				kept = append(kept, model.ExportKeptRow{Label: strings.Join(names, " · "), Items: items(row)})
+				kept = append(kept, model.ExportKeptRow{Label: strings.Join(names, " · "), Items: items(row), Row: at})
 			}
+			keptItems = items
 		}
 		// Nothing left out, nothing to add up: no "Other (0 items)".
 		if writeOther && otherItems != 0 {
 			otherAt = len(rows)
 			rows = append(rows, otherLine(ticket, root, rowCount, len(header), values, hasColumns, totalColumn, columnTuples, byColumns, byRow, otherItems))
+			// A message lists it under the rows kept, as the pivot shows it.
+			if len(kept) > 0 && keptMore == 0 {
+				kept = append(kept, model.ExportKeptRow{Label: otherName(otherItems), Items: keptItems(rows[otherAt]), Row: otherAt, Other: true})
+			}
 		}
 		if !layout.HideGrandTotalRow {
 			line(nil, 0, true)
@@ -1916,7 +2011,20 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			}
 		}
 	}
-	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: totalItems, AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore, KeptColumns: ofColumns, DataRows: int64(len(leaves)), DataEnd: ticket.DataEnd}
+	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: totalItems, AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore, KeptColumns: ofColumns, DataRows: int64(len(leaves)), DataEnd: ticket.DataEnd,
+		OtherLine: otherAt >= 0, Labels: rowCount, Leaves: leaves, ValueColumns: valueColumnsOf}
+	acrossOf := func(column int) []any {
+		if !hasColumns || (column-rowCount)/values >= len(columnTuples) {
+			return nil
+		}
+		return columnTuples[(column-rowCount)/values]
+	}
+	laid.PartialCells, laid.PartialNotes = partialMonthCells(ticket, rows, leaves, leafLabels, acrossOf)
+	for index := range laid.Kept {
+		for item := range laid.Kept[index].Items {
+			laid.Kept[index].Items[item].Partial = laid.PartialCells[[2]int{laid.Kept[index].Row, laid.Kept[index].Items[item].At}]
+		}
+	}
 	if len(kept) > 0 && len(header) >= rowCount {
 		names := make([]string, rowCount)
 		for index := range names {
@@ -1927,13 +2035,8 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	if laid.Chart != nil && !laid.Chart.Grouped && otherAt >= 0 && ticket.PivotOptions.Chart != nil && ticket.PivotOptions.Chart.LeaveOutOther {
 		laid.Chart.SkipRow = &otherAt
 	}
-	if laid.Chart != nil && laid.Chart.Trendline {
-		laid.Chart.Partial = partialChartCells(ticket, laid.Chart, rows, leaves, leafLabels, func(column int) []any {
-			if !hasColumns || (column-rowCount)/values >= len(columnTuples) {
-				return nil
-			}
-			return columnTuples[(column-rowCount)/values]
-		})
+	if laid.Chart != nil {
+		laid.Chart.Partial, laid.Chart.PartialNote = partialChartCells(ticket, laid.Chart, rows, leaves, leafLabels, acrossOf)
 	}
 	// A list of one field (restaurants, regions) without periods: the message
 	// names its highest and lowest rows, with their values, beside the total.
@@ -2019,45 +2122,135 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 }
 
 // partialChartCells are the chart's cells of a period the data covers only in
-// part, which its trendline leaves out: those of a partial period along the
-// axis (the rows, or the columns when they are switched), and those of a
-// month of the year beside its year (October of 2025), as on screen.
-func partialChartCells(ticket model.ExportTicket, chart *model.ExportChart, rows [][]any, leaves []int, leafLabels [][]any, columnLabels func(column int) []any) map[[2]int]bool {
+// part, which are drawn as on screen (dashed or paler) and its trendline
+// leaves out: those of a partial period along the axis (the rows, or the
+// columns when they are switched), and those of a month of the year beside its
+// year (October of 2025). The note names the periods and the days covered.
+func partialChartCells(ticket model.ExportTicket, chart *model.ExportChart, rows [][]any, leaves []int, leafLabels [][]any, columnLabels func(column int) []any) (map[[2]int]bool, string) {
 	if ticket.Partial == nil {
-		return nil
+		return nil, ""
 	}
-	among := func(labels []any, fields []string) bool {
+	among := func(labels []any, fields []string) string {
 		for index, label := range labels {
 			if day, ok := labelDay(label); ok && index < len(fields) && ticket.Partial.Partial(fields[index], day) {
-				return true
+				return partialPeriodNote(day, fields[index], *ticket.Partial)
 			}
 		}
-		return false
+		return ""
 	}
 	fields := append(slices.Clone(ticket.Pivot.Rows), ticket.Pivot.Columns...)
 	crossed := crossesMonths(ticket.Pivot.Rows, ticket.Pivot.Columns)
 	out := map[[2]int]bool{}
+	var notes []string
 	for at, row := range leaves {
 		for _, series := range chart.Series {
 			if rows[row][series.Column] == nil {
 				continue
 			}
 			across := columnLabels(series.Column)
-			partial := false
+			note := ""
 			switch {
 			case crossed:
-				partial = partialMonth(append(slices.Clone(leafLabels[at]), across...), fields, *ticket.Partial)
+				note = partialMonth(append(slices.Clone(leafLabels[at]), across...), fields, *ticket.Partial)
 			case chart.Switched:
-				partial = among(across, ticket.Pivot.Columns)
+				note = among(across, ticket.Pivot.Columns)
 			default:
-				partial = among(leafLabels[at], ticket.Pivot.Rows)
+				note = among(leafLabels[at], ticket.Pivot.Rows)
 			}
-			if partial {
+			if note != "" {
 				out[[2]int{row, series.Column}] = true
+				notes = appendNew(notes, []string{note})
 			}
 		}
 	}
-	return out
+	if len(notes) == 0 {
+		return out, ""
+	}
+	return out, "Partial (dashed): " + someOf(notes, 3)
+}
+
+// partialMonthCells are the cells of a pivot with a date's months of the year
+// on one axis and its years on the other whose month the data covers only in
+// part, and a note for each such month. No row or column of theirs is that
+// month alone, so no heading marks them.
+func partialMonthCells(ticket model.ExportTicket, rows [][]any, leaves []int, leafLabels [][]any, columnLabels func(column int) []any) (map[[2]int]bool, []string) {
+	if ticket.Partial == nil || !crossesMonths(ticket.Pivot.Rows, ticket.Pivot.Columns) {
+		return nil, nil
+	}
+	fields := append(slices.Clone(ticket.Pivot.Rows), ticket.Pivot.Columns...)
+	out := map[[2]int]bool{}
+	var notes []string
+	for at, row := range leaves {
+		for column := len(ticket.Pivot.Rows); column < len(rows[row]); column++ {
+			across := columnLabels(column)
+			if across == nil || rows[row][column] == nil {
+				continue
+			}
+			if note := partialMonth(append(slices.Clone(leafLabels[at]), across...), fields, *ticket.Partial); note != "" {
+				out[[2]int{row, column}] = true
+				notes = appendNew(notes, []string{note})
+			}
+		}
+	}
+	return out, notes
+}
+
+// someOf lists up to `most` notes and counts the rest.
+func someOf(notes []string, most int) string {
+	if len(notes) <= most {
+		return strings.Join(notes, "; ")
+	}
+	return fmt.Sprintf("%s; and %d more", strings.Join(notes[:most], "; "), len(notes)-most)
+}
+
+// partialPeriodNote names a partial period and the days of it the data
+// covers: "Oct 2026: Oct 1 – Oct 27, 2026 only".
+func partialPeriodNote(day, field string, periods model.WholePeriods) string {
+	_, bucket := model.SplitDimension(field)
+	name := periodLabel(day, field)
+	period, known := periods.Of(field)
+	first, last, ok := model.PeriodBounds(day, strings.ToLower(bucket))
+	if !known || !ok {
+		return name
+	}
+	covered, _ := coveredText(period, first, last)
+	if covered == "" {
+		return name
+	}
+	return name + ": " + covered + " only"
+}
+
+// coveredText is the days from first to last that a date's data covers, "Oct
+// 28 – Oct 31, 2025", and whether that is only part of them; "" when none are.
+func coveredText(period model.WholePeriod, first, last time.Time) (string, bool) {
+	from, to := first.Format(time.DateOnly), last.Format(time.DateOnly)
+	start, end := from, to
+	if period.DataFirst > from {
+		from = period.DataFirst
+	}
+	ends := period.DataLast
+	if _, monthEnd, isDay := model.PeriodBounds(ends, "month"); period.Monthly && isDay {
+		// Monthly figures: the last one stands for its whole month.
+		ends = monthEnd.Format(time.DateOnly)
+	}
+	if ends != "" && ends < to {
+		to = ends
+	}
+	if from > to {
+		return "", false
+	}
+	partial := from != start || to != end
+	left, leftErr := time.Parse(time.DateOnly, from[:min(10, len(from))])
+	right, rightErr := time.Parse(time.DateOnly, to[:min(10, len(to))])
+	switch {
+	case leftErr != nil || rightErr != nil:
+		return "", partial
+	case left.Equal(right):
+		return right.Format("Jan 2, 2006"), partial
+	case left.Year() != right.Year():
+		return left.Format("Jan 2, 2006") + " – " + right.Format("Jan 2, 2006"), partial
+	}
+	return left.Format("Jan 2") + " – " + right.Format("Jan 2, 2006"), partial
 }
 
 // crossesMonths says whether a pivot has a date's months of the year on one
@@ -2072,9 +2265,10 @@ func crossesMonths(rows, columns []string) bool {
 	return crosses(rows, columns) || crosses(columns, rows)
 }
 
-// partialMonth says whether the month named by a month of the year and the
-// year (or quarter) beside it is one the data covers only in part.
-func partialMonth(labels []any, fields []string, periods model.WholePeriods) bool {
+// partialMonth is the note of the month named by a month of the year and the
+// year (or quarter) beside it, when the data covers it only in part: "October
+// 2025: Oct 28 – Oct 31, 2025 only"; else "".
+func partialMonth(labels []any, fields []string, periods model.WholePeriods) string {
 	for at, field := range fields {
 		column, bucket := model.SplitDimension(field)
 		if bucket != "monthofyear" || at >= len(labels) {
@@ -2097,14 +2291,14 @@ func partialMonth(labels []any, fields []string, periods model.WholePeriods) boo
 			if !ok {
 				continue
 			}
-			ends := period.DataLast
-			if _, monthEnd, isDay := model.PeriodBounds(ends, "month"); period.Monthly && isDay {
-				ends = monthEnd.Format(time.DateOnly)
+			covered, partial := coveredText(period, first, last)
+			if !partial || covered == "" {
+				return ""
 			}
-			return (period.DataFirst != "" && period.DataFirst > first.Format(time.DateOnly)) || (ends != "" && ends < last.Format(time.DateOnly))
+			return first.Format("January 2006") + ": " + covered + " only"
 		}
 	}
-	return false
+	return ""
 }
 
 // groupedBlocks are a grouped chart's groups (regions) in the sheet's order,

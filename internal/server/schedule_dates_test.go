@@ -245,7 +245,7 @@ func TestAMessagesNumbersAreATableInItsPage(t *testing.T) {
 		KeptMore: 3,
 		KeptBy:   "Region",
 	}
-	text, tables := headlineParts(laid, "", "Filtered: Region equals West")
+	text, tables := headlineParts(laid, "", "Filtered: Region equals West", nil)
 	if text != headlineText(laid, "", "Filtered: Region equals West") || len(tables) != 2 {
 		t.Fatalf("the text as before, and its two blocks: %d", len(tables))
 	}
@@ -276,12 +276,12 @@ func TestAMessagesNumbersAreATableInItsPage(t *testing.T) {
 	if strings.Contains(page, "></th>") || !strings.Contains(page, ">Region</th>") {
 		t.Errorf("an empty heading: %s", page)
 	}
-	if head, _ := keptTable(laid.Kept, "", nil); head[0] != "Row" {
+	if head := keptTable(laid.Kept, "", nil).Head; head[0] != "Row" {
 		t.Errorf("labels of no named field: %v", head)
 	}
 	// East has no Net sales: its cell is empty, its Var % under its heading.
-	if head, rows := keptTable(laid.Kept, laid.KeptBy, nil); len(head) != 3 || head[0] != "Region" || rows[1][1] != "" || rows[1][2] != "-2.0%" {
-		t.Errorf("each value under its own heading: %v %v", head, rows)
+	if table := keptTable(laid.Kept, laid.KeptBy, nil); len(table.Head) != 3 || table.Head[0] != "Region" || table.Rows[1][1] != "" || table.Rows[1][2] != "-2.0%" {
+		t.Errorf("each value under its own heading: %v %v", table.Head, table.Rows)
 	}
 	long := mailTable{Rows: make([][]string, maximumMailTableRows+5)}
 	if count := strings.Count(long.page(), "<tr>"); count != maximumMailTableRows {

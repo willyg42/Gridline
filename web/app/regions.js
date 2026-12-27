@@ -52,8 +52,21 @@ function regions() {
 		panel: { root: panel, target: () => panelHome(panel) },
 		tabs: { root: document.querySelector(".sheet-tabs"), target: () => document.querySelector('#sheetTabs [aria-selected="true"]') || firstUsable(document.querySelector(".sheet-tabs")) },
 		// The status bar is the footer past the sheet tabs: zoom and paging.
-		status: { root: document.querySelector(".zoom-control")?.parentElement, contains: (element) => Boolean(element.closest(".zoom-control, .pagination, #columnStatsButton")), target: () => firstUsable(document.querySelector(".zoom-control")) || firstUsable(document.querySelector(".pagination")) },
+		status: { root: document.querySelector(".zoom-control")?.parentElement, contains: (element) => Boolean(element.closest(".zoom-control, .pagination, .selection-area")), target: () => firstUsable(document.querySelector(".zoom-control")) || firstUsable(document.querySelector(".pagination")) },
 	};
+}
+
+// regionAbove is the last region shown that comes before a control outside
+// them all in the page, or "" for one in a dialog or with none before it.
+function regionAbove(active, all, shown) {
+	if (!active || active === document.body || active.closest("dialog")) return "";
+	const before = (one, other) => Boolean(one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING);
+	let above = "";
+	for (const name of shown) {
+		const { root } = all[name];
+		if (root && before(root, active) && (!above || before(all[above].root, root))) above = name;
+	}
+	return above;
 }
 
 // moveToRegion handles F6 and Shift+F6; it returns true when it moved focus.
@@ -63,7 +76,8 @@ export function moveToRegion(backwards) {
 	const active = document.activeElement;
 	const within = (name) => Boolean(active && (all[name].contains ? all[name].contains(active) : all[name].root?.contains(active)));
 	const current = Object.keys(all).find(within) || "";
-	const next = nextRegion(current, shown, backwards);
+	const above = current ? "" : regionAbove(active, all, shown);
+	const next = nextRegion(current || above, shown, backwards, Boolean(above));
 	const target = next ? all[next].target() : null;
 	if (!target) return false;
 	target.focus();

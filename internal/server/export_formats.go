@@ -12,6 +12,8 @@ import (
 	"image/color"
 	"io"
 	"math"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -45,6 +47,18 @@ type exportFormat struct {
 	// MaxRows is a limit the format itself imposes; 0 means none.
 	MaxRows int64
 	Open    func(w io.Writer, columns []model.ExportColumn) (rowSink, error)
+}
+
+// leadingZeros finds a text made of digits that starts with 0.
+var leadingZeros = regexp.MustCompile(`^\s*-?0[0-9]`)
+
+// fileNumber is a value written as a number in a typed file. A month "03" or a
+// store "0042" is a label, and as a number it would lose its zeros.
+func fileNumber(value any) (float64, bool) {
+	if text, isText := value.(string); isText && leadingZeros.MatchString(text) {
+		return 0, false
+	}
+	return numericValue(value)
 }
 
 // numericExportType says whether a column's values are numbers in a typed
@@ -187,7 +201,7 @@ func (sink *jsonLinesSink) WriteRow(row []any) error {
 		encoded := []byte("null")
 		if value != nil {
 			if numericExportType(sink.columns[index].Type) {
-				if number, ok := numericValue(value); ok {
+				if number, ok := fileNumber(value); ok {
 					// Keep the warehouse's own digits when it sent them as text.
 					if text, isText := value.(string); isText {
 						encoded = []byte(strings.TrimSpace(text))
@@ -377,6 +391,8 @@ type xlsxSink struct {
 	// first rows, which wait in held until the widths are written.
 	widths *columnWidths
 	held   *bytes.Buffer
+	// look is how the sheet is drawn beyond its values, when it is known.
+	look *sheetLook
 }
 
 // setChart asks the sheet to draw a chart from its rows.
@@ -459,14 +475,14 @@ func startXLSXSheet(archive *zip.Writer, number int, columns []model.ExportColum
 	for index, column := range columns {
 		sink.columnStyles[index] = styles.forColumn(column)
 	}
+	if _, err := io.WriteString(sheet, xlsxHeader+`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">`); err != nil {
+		return nil, err
+	}
 	above := false
 	for _, column := range columns {
 		above = above || column.Above != ""
 	}
 	if !above {
-		if _, err := io.WriteString(sheet, xlsxHeader+`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`); err != nil {
-			return nil, err
-		}
 		sink.out.WriteString("<sheetData><row>")
 		headings := make([]string, len(columns))
 		for index, column := range columns {
@@ -480,9 +496,6 @@ func startXLSXSheet(archive *zip.Writer, number int, columns []model.ExportColum
 	// Two header rows, as a pivot is laid out: each heading above (a month)
 	// merged across its values, then the values' own names under it.
 	sink.headerRows = 2
-	if _, err := io.WriteString(sheet, xlsxHeader+`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`); err != nil {
-		return nil, err
-	}
 	sink.out.WriteString("<sheetData><row>")
 	headings := make([]string, len(columns))
 	for index, column := range columns {
@@ -537,11 +550,13 @@ func (sink *xlsxSink) endSheet() error {
 		}
 		sink.out.WriteString("</mergeCells>")
 	}
+	rules, extension := sink.rulesXML()
+	sink.out.WriteString(rules)
 	chart := sink.drawsChart()
 	if chart {
 		sink.out.WriteString(`<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1"/>`)
 	}
-	sink.out.WriteString("</worksheet>")
+	sink.out.WriteString(extension + "</worksheet>")
 	if chart {
 		if err := sink.out.Flush(); err != nil {
 			return err
@@ -588,13 +603,16 @@ func (sink *xlsxSink) WriteRow(row []any) error {
 			if bold {
 				style = sink.styles.bold(style)
 			}
+			if sink.look != nil && sink.look.partial[[2]int{int(sink.rows - 1), index}] {
+				style = sink.styles.italic(style)
+			}
 			return styleAttribute(style)
 		}
 		switch {
 		case value == nil:
 			sink.out.WriteString("<c/>")
 		case numericExportType(sink.columns[index].Type):
-			if number, ok := numericValue(value); ok {
+			if number, ok := fileNumber(value); ok {
 				sink.out.WriteString("<c" + styled(sink.columnStyles[index]) + "><v>" + numberText(value, number, 'g') + "</v></c>")
 			} else {
 				sink.text(csvValue(value), bold)
@@ -881,16 +899,19 @@ type xlsxStyleSet struct {
 	formats map[string]int
 	styles  []xlsxCellStyle
 	index   map[xlsxCellStyle]int
+	// highlights are the conditional formatting styles used, by name.
+	highlights []string
 }
 
 type xlsxCellStyle struct {
 	format int
 	bold   bool
+	italic bool
 }
 
 func newXLSXStyleSet() *xlsxStyleSet {
 	set := &xlsxStyleSet{formats: map[string]int{}, index: map[xlsxCellStyle]int{}}
-	for _, style := range []xlsxCellStyle{{0, false}, {0, true}, {14, false}, {163, false}} {
+	for _, style := range []xlsxCellStyle{{}, {bold: true}, {format: 14}, {format: 163}} {
 		set.style(style)
 	}
 	return set
@@ -933,6 +954,25 @@ func (set *xlsxStyleSet) bold(style int) int {
 	return set.style(xlsxCellStyle{format: set.styles[style].format, bold: true})
 }
 
+// italic is the italic form of a style, for a value of a partial month.
+func (set *xlsxStyleSet) italic(style int) int {
+	if style < 0 || style >= len(set.styles) {
+		return style
+	}
+	form := set.styles[style]
+	form.italic = true
+	return set.style(form)
+}
+
+// highlight is the number of a conditional formatting style (light-red).
+func (set *xlsxStyleSet) highlight(name string) int {
+	if at := slices.Index(set.highlights, name); at >= 0 {
+		return at
+	}
+	set.highlights = append(set.highlights, name)
+	return len(set.highlights) - 1
+}
+
 func styleAttribute(style int) string {
 	if style == 0 {
 		return ""
@@ -949,19 +989,41 @@ func (set *xlsxStyleSet) write(archive *zip.Writer) error {
 	for index, code := range set.codes {
 		fmt.Fprintf(&out, `<numFmt numFmtId="%d" formatCode="%s"/>`, 164+index, xmlAttribute(code))
 	}
-	out.WriteString(`</numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>`)
+	out.WriteString(`</numFmts><fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><i/><sz val="11"/><name val="Calibri"/></font><font><b/><i/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>`)
 	fmt.Fprintf(&out, `<cellXfs count="%d">`, len(set.styles))
 	for _, style := range set.styles {
 		font, apply := 0, ""
 		if style.bold {
-			font, apply = 1, ` applyFont="1"`
+			font++
+		}
+		if style.italic {
+			font += 2
+		}
+		if font > 0 {
+			apply = ` applyFont="1"`
 		}
 		if style.format != 0 {
 			apply += ` applyNumberFormat="1"`
 		}
 		fmt.Fprintf(&out, `<xf numFmtId="%d" fontId="%d" fillId="0" borderId="0" xfId="0"%s/>`, style.format, font, apply)
 	}
-	out.WriteString(`</cellXfs></styleSheet>`)
+	out.WriteString(`</cellXfs>`)
+	if len(set.highlights) > 0 {
+		fmt.Fprintf(&out, `<dxfs count="%d">`, len(set.highlights))
+		for _, name := range set.highlights {
+			style := model.RuleStyles[name]
+			out.WriteString(`<dxf>`)
+			if style.Text != "" {
+				out.WriteString(`<font><color rgb="FF` + strings.ToUpper(style.Text) + `"/></font>`)
+			}
+			if style.Fill != "" {
+				out.WriteString(`<fill><patternFill><bgColor rgb="FF` + strings.ToUpper(style.Fill) + `"/></patternFill></fill>`)
+			}
+			out.WriteString(`</dxf>`)
+		}
+		out.WriteString(`</dxfs>`)
+	}
+	out.WriteString(`</styleSheet>`)
 	entry, err := archive.Create("xl/styles.xml")
 	if err != nil {
 		return err

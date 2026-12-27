@@ -25,6 +25,9 @@ import { cellText as shownText, pivotLines } from "./pivot-selection.js";
 import { windowedPivot } from "./pivot-window.js";
 import { derivedFromRestricted, restrictedKeys } from "./restricted-columns.js";
 import { shownColumnKeys } from "./paging.js";
+import { activeRules } from "./conditional-format.js";
+import { fileRules } from "./conditional-format-model.js";
+import { pivotRuleColumns } from "./pivot-grid.js";
 
 // cellText is a grid cell's text without its buttons (expand, collapse and drill arrows).
 function cellText(cell) {
@@ -277,9 +280,35 @@ export const restrictedColumnKeys = () => [...(state.columnLayout?.restricted ||
 export async function currentExportDefinition(format = "csv") {
 	if (!state.page || isBlankSheetSource(state.source)) return null;
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
-	return withFormulasLeftOut(pivotShowing
+	return withShownRules(withFormulasLeftOut(pivotShowing
 		? await shownPivotDefinition(format)
-		: shownRowsDefinition(format), formulasToLeaveOut());
+		: shownRowsDefinition(format), formulasToLeaveOut()));
+}
+
+// withShownRules adds the conditional formatting of what is showing, for an
+// Excel file to carry and other files' records to name. A pivot's value is
+// known to the file by its place there: one written as plain values (a moving
+// average) is not what its rule colours.
+export function withShownRules(definition) {
+	if (!definition) return definition;
+	const pivot = Boolean(definition.pivot);
+	const shown = pivot ? pivotRuleColumns() : [...(state.page?.columns || []), ...(state.availableColumns || [])];
+	const byKey = new Map(shown.map((column, index) => [column.key, { ...column, index }]));
+	const rules = activeRules().filter((rule) => byKey.has(rule.column));
+	if (!rules.length) return definition;
+	let measureOf = null;
+	if (pivot) {
+		const values = definition.pivotOptions?.values || [];
+		const measures = state.pivot?.measures || [];
+		const { positions } = exportValueColumns(measures, definition.pivot.measures, state.availableColumns, definition.pivotOptions?.compare?.measures || [], { previousColumns: definition.format === "xlsx" && (definition.pivot.columns || []).length > 0, previousRows: definition.format === "xlsx" && (definition.pivot.rows || []).length > 0 });
+		measureOf = (key) => {
+			const index = shown.length === measures.length ? byKey.get(key).index : -1;
+			const place = positions[index] ?? -1;
+			const shownAs = measures[index]?.showAs;
+			return place >= 0 && place < values.length && (!shownAs || shownAs === "normal" || values[place].kind) ? place : -1;
+		};
+	}
+	return { ...definition, conditionalFormats: fileRules(rules, { columns: (definition.columns || []).filter((key) => !restrictedColumnKeys().includes(key)), measureOf, labelOf: (key) => byKey.get(key)?.label || key }) };
 }
 
 // formulasToLeaveOut are the calculated columns a file's record names
@@ -311,9 +340,9 @@ async function exportAll(format = "csv") {
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
 	setExporting(true);
 	try {
-		const definition = withFormulasLeftOut(pivotShowing
+		const definition = withShownRules(withFormulasLeftOut(pivotShowing
 			? await shownPivotDefinition(format)
-			: shownRowsDefinition(format), formulasToLeaveOut());
+			: shownRowsDefinition(format), formulasToLeaveOut()));
 		// An Excel file lists the typed cells on a second sheet; other files cannot.
 		const typed = currentEdits();
 		const onSheet = format === "xlsx" && !pivotShowing && typed.length > 0 && typed.length <= maxSheetEdits;

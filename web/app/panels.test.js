@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { closeOtherPanels, registerPanel, resetPanels } from "./panels.js";
+import { loadBrowserModules } from "./test-env.js";
+
+const [{ elements }, { closeOtherPanels, keyboardOnGrid, registerPanel, resetPanels }] = await loadBrowserModules(["./elements.js", "./panels.js"]);
 
 test.beforeEach(() => resetPanels());
 
@@ -36,4 +38,21 @@ test("registering a panel again replaces how it closes", () => {
 	registerPanel("filters", () => calls.push("new"));
 	closeOtherPanels("columns");
 	assert.deepEqual(calls, ["new"]);
+});
+
+test("a panel opened while the keyboard is on the grid goes back to the grid", (t) => {
+	const { document: page } = globalThis;
+	const grid = elements.grid;
+	t.after(() => {
+		globalThis.document = page;
+		elements.grid = grid;
+	});
+	const cell = {};
+	elements.grid = { contains: (element) => element === elements.grid || element === cell };
+	globalThis.document = { activeElement: elements.grid };
+	assert.equal(keyboardOnGrid(), true);
+	globalThis.document = { activeElement: cell };
+	assert.equal(keyboardOnGrid(), true, "a control inside it counts");
+	globalThis.document = { activeElement: {} };
+	assert.equal(keyboardOnGrid(), false, "the toolbar's button does not");
 });

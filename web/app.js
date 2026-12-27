@@ -23,6 +23,7 @@ import { registerGridReveal } from "./app/grid-a11y.js";
 import { registerWorkbookFileEvents } from "./app/workbook-files.js";
 import { registerServerWorkbookEvents } from "./app/server-workbooks.js";
 import { registerFreshnessEvents } from "./app/freshness.js";
+import { registerSelectionFigures } from "./app/selection-figures.js";
 import { registerStatusDensityEvents } from "./app/status-density.js";
 import { registerRowDensityEvents } from "./app/row-density.js";
 import { registerZoomEvents } from "./app/zoom.js";
@@ -62,6 +63,7 @@ import { registerContextMenuEvents } from "./app/context-menu.js";
 import { registerPivotContextMenu } from "./app/pivot-context-menu.js";
 import { registerToolbarEvents, restoreTableName } from "./app/toolbar-events.js";
 import { registerShortcutSheet } from "./app/shortcuts.js";
+import { registerNumberBoxes } from "./app/number-boxes.js";
 
 // Feature modules call these through app/actions.js instead of importing each other.
 registerActions({
@@ -103,6 +105,7 @@ registerActions({
 	renderFormattingToolbar,
 });
 
+registerNumberBoxes();
 registerToolbarEvents();
 registerFocusKeeper();
 registerGridReveal();
@@ -143,6 +146,7 @@ window.addEventListener("pagehide", keepLastChange);
 registerServerWorkbookEvents();
 registerFreshnessEvents();
 registerStatusDensityEvents();
+registerSelectionFigures();
 registerRowDensityEvents();
 registerZoomEvents();
 registerThemeEvents();

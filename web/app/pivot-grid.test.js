@@ -200,6 +200,7 @@ test("a pivot kept after its rows changed says whether it is updating or waits f
 	assert.equal(staleText(false, "building"), "");
 	assert.match(staleText(true, "building"), /^Updating… showing the pivot from before the rows changed/);
 	assert.match(staleText(true, "outdated"), /^Out of date: the search or filters changed; choose Update/);
+	assert.match(staleText(true, "outdated", "built from view “A”, and Update will use view “B”"), /^Out of date: built from view “A”, and Update will use view “B” \(Alt\+F5\)/);
 	assert.match(staleText(true, "cancelled"), /^Not updated \(cancelled\)/);
 	assert.match(staleText(true, "Warehouse suspended"), /^Not updated \(Warehouse suspended\)/);
 });
@@ -247,4 +248,15 @@ test("a pivot of other rows or columns is another layout; a refresh, a value or 
 		assert.ok(!same(change), JSON.stringify(change));
 	}
 	assert.ok(!same({}, "another search"), "nor over other rows");
+});
+
+// supply (round 30): the panel's Order kept the old direction after a sort from a heading.
+test("a sort from a heading redraws the open panel with the new order", (t) => {
+	const calls = setUp(undefined);
+	registerActions({ refreshPivotPanel: () => calls.push(["refreshPivotPanel", state.pivotDraft?.rowRule?.direction]) });
+	t.after(() => { state.pivotDraft = null; });
+	state.pivotDraft = structuredClone(state.pivot);
+	sortPivotRows(1);
+	sortPivotRows(1);
+	assert.deepEqual(calls.filter(([name]) => name === "refreshPivotPanel").map(([, direction]) => direction), ["desc", "asc"]);
 });

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanLatestPeriods, keptPeriodsText, latestPeriodFilters, latestPeriodsNote } from "./latest-periods.js";
+import { cleanLatestPeriods, keptPeriodsText, latestPeriodFilters, latestPeriodsNote, registerLatestPeriods } from "./latest-periods.js";
 import { wholePeriodFilters } from "./partial-periods.js";
 
 const spans = [{ column: "day", first: "2025-10-28", last: "2026-10-27" }];
@@ -43,4 +43,21 @@ test("only a whole number from 1 is taken, up to the server's limit", () => {
 	assert.equal(latestPeriodsNote(1), "Only the latest whole period in the data is kept, worked out again on each run.");
 	assert.equal(latestPeriodsNote(2), "Only the latest two whole periods in the data are kept, worked out again on each run.");
 	assert.equal(latestPeriodsNote(0), "");
+});
+
+// supply (round 30): the box was greyed out until partial periods were left out.
+test("choosing how many of the latest periods to keep leaves partial ones out too, and says so", () => {
+	const draft = {};
+	const said = [];
+	let change;
+	const input = { value: "4", addEventListener: (_, run) => { change = run; } };
+	registerLatestPeriods(input, () => draft, () => said.push("changed"), () => said.push("turned on"));
+	change();
+	assert.deepEqual([draft, said], [{ wholePeriods: true, latestPeriods: 4 }, ["changed", "turned on"]]);
+	input.value = "2";
+	change();
+	assert.deepEqual([draft.latestPeriods, said.length], [2, 3], "said once");
+	input.value = "";
+	change();
+	assert.deepEqual(draft, { wholePeriods: true }, "cleared, every whole period is kept");
 });

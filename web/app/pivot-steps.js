@@ -22,6 +22,7 @@ const valuesIn = (result) => [result.leaf, result.rowTotals, result.columnTotals
 	.reduce((total, part) => total + ((part?.rows?.length || 0) * Math.max(1, part?.columns?.length || 1)), 0);
 
 // keyFor names everything a result depends on: the pivot, and the rows it is of.
+// An added connection's label has its role; changing the main one reloads the page.
 function keyFor(pivot) {
 	const table = activeConnectedTable();
 	return JSON.stringify([state.activeWorksheetId, table?.connection || "", table?.asOf || "", state.source, state.search || "", state.searchColumns || [], state.filters || [], calculatedColumnSpecs(state.calculatedColumns || [], state.worksheets || []), pivot]);

@@ -361,3 +361,74 @@ test("undo of a row not loaded goes to it, and of one this view does not show sa
 	assert.equal(toasts(calls).at(-1), "Cell edit undone in a row not shown here");
 	assert.equal(went.length, 1);
 });
+
+test("typing, undo and redo are logged by cell, without what was typed; a format is not", async (t) => {
+	const { changeHooks } = await import("./change-log.js");
+	t.after(() => { changeHooks.onChange = null; });
+	setUp();
+	const heard = [];
+	changeHooks.onChange = (change) => heard.push(change);
+	elements.formula.value = "987654";
+	edits.commitFormulaInput();
+	edits.undoEdit();
+	edits.redoEdit();
+	assert.deepEqual(heard.map((change) => change.action), ["typed", "typed", "typed"]);
+	assert.match(heard[0].text, /^Typed a value in A\d+ \(Net\)$/);
+	assert.match(heard[1].text, /by undo$/);
+	assert.doesNotMatch(JSON.stringify(heard), /987654/);
+});
+
+// A calculated column at column 2, worked out by Snowflake.
+function withCalculated() {
+	setUp();
+	const column = { id: "avg", key: "__calculated__avg", name: "Avg", label: "Avg", type: "number", calculated: true, expression: "=[Net]*2" };
+	state.calculatedColumns = [column];
+	state.page.columns.push(column);
+	state.page.rows.forEach((row) => { row[column.key] = row.net * 2; });
+	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 2, focusRow: 1, focusColumn: 2 };
+	return column;
+}
+
+// steward (round 30): the formula bar showed 34500000000 for a calculated cell.
+test("a calculated column's cell has the column's formula, unless something is typed over it", () => {
+	withCalculated();
+	assert.equal(cellValues.calculatedFormulaForCell(1, 2), "=[Net]*2");
+	assert.equal(cellValues.calculatedFormulaForCell(1, 0), "", "a table's own column has none");
+	assert.equal(edits.columnFormulaTyped("=[Net]*2", 1, 2), "same");
+	assert.equal(edits.columnFormulaTyped("=[Net]*3", 1, 2), "changed");
+	assert.equal(edits.columnFormulaTyped("=A101*3", 1, 2), "", "a formula over cells goes over the one cell");
+	assert.equal(edits.columnFormulaTyped("7", 1, 2), "");
+	state.values[key("b", "__calculated__avg")] = 7;
+	assert.equal(cellValues.calculatedFormulaForCell(1, 2), "");
+});
+
+test("Enter on a calculated cell's unchanged formula edits nothing; a value goes over the cell", () => {
+	withCalculated();
+	elements.formula.value = "=[Net]*2";
+	assert.equal(edits.commitFormulaInput(), true);
+	assert.equal(edits.commitFormulaToSelection(), true);
+	assert.deepEqual([state.editUndo.length, state.formulas, state.values], [0, {}, {}]);
+	assert.equal(state.formulaEditing, false);
+	elements.formula.value = "7";
+	edits.commitFormulaInput();
+	assert.equal(state.values[key("b", "__calculated__avg")], 7);
+});
+
+// a11y (round 30): "E1:E3 is 11" was said though only E1 was filled.
+test("a formula entered with a range selected says the one cell it filled", (t) => {
+	const { body, gridAnnouncer } = elements;
+	t.after(() => { Object.assign(elements, { body, gridAnnouncer }); });
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const enter = (bounds) => {
+		setUp({ bounds });
+		elements.gridAnnouncer = { textContent: "" };
+		elements.body = { querySelector: () => ({ textContent: "11", querySelector: () => null }), querySelectorAll: () => [] };
+		elements.formula.value = "=5+6";
+		edits.commitFormulaInput();
+		t.mock.timers.tick(100);
+		return elements.gridAnnouncer.textContent;
+	};
+	assert.equal(enter({ startRow: 0, startColumn: 0, endRow: 2, endColumn: 0 }), "A101 is 11. Only A101 was filled, not the rest of the selection");
+	assert.equal(Object.keys(state.formulas).length, 1);
+	assert.equal(enter({ startRow: 0, startColumn: 0, endRow: 0, endColumn: 0 }), "A101 is 11");
+});

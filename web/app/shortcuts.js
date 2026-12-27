@@ -38,6 +38,7 @@ export const shortcutGroups = [
 			{ keys: ["Alt", "Shift", "←"], label: "Ungroup the selected columns", handler: "grid", combos: ["Alt+Shift+ArrowLeft"] },
 			{ keys: ["Alt", "Shift", "←"], label: "On a pivot: collapse the group the cell is in", handler: "pivot" },
 			{ keys: ["Alt", "Shift", "→"], label: "On a pivot: expand the group", handler: "pivot" },
+			{ keys: ["Space"], label: "On a pivot: collapse or expand the group named in the cell", handler: "pivot" },
 			{ keys: ["Alt", "↓"], label: "On a pivot: filter the field the cell is under, in the Pivot panel", handler: "pivot" },
 			{ keys: ["Alt", "F5"], label: "Update the pivot, or on a table refresh its data", handler: "document", combos: ["Alt+F5"] },
 			{ keys: ["Ctrl", "Enter"], label: "In the Pivot panel: update the pivot", handler: "pivot" },
@@ -210,12 +211,20 @@ export function showHelpTab(name, focusTab = false) {
 }
 
 // showHelp opens Help on a tab: the ? button on Start here, the ? key on the
-// shortcuts, as a newcomer and a keyboard user each look for first.
-export function showHelp(tab = "start") {
+// shortcuts, as a newcomer and a keyboard user each look for first. `topic` is
+// the heading (a question, or a word explained) to open it at.
+export function showHelp(tab = "start", topic = "") {
 	const dialog = elements.shortcutDialog;
 	if (!dialog) return;
 	showHelpTab(tab);
 	if (!dialog.open) dialog.showModal();
+	if (!topic) return;
+	const heading = [...(panels()[tab]?.querySelectorAll?.("h3, dt") || [])].find((each) => each.textContent === topic);
+	if (!heading) return;
+	// Reached by the keyboard and read out, as following a link to it would.
+	heading.tabIndex = -1;
+	heading.focus({ preventScroll: true });
+	heading.scrollIntoView({ block: "start" });
 }
 
 export function showShortcutSheet() {
