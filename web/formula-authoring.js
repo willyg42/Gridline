@@ -113,8 +113,14 @@
 		return { ...item, example: item.example.replace(/\[[^\]]+\]/g, () => `${String.fromCharCode(65 + column++)}1`) };
 	}
 
+	// withoutQuotedText blanks the quoted text of a formula, keeping every
+	// position: brackets and words inside it are text (&" [new]"), not columns
+	// or functions. A quote inside a column's brackets belongs to its name.
+	const withoutQuotedText = (source) => source.replace(/\[[^\]"]*(?:"[^\]"]*)*\]|"(?:[^"]|"")*(?:"|$)/g, (part) => (part[0] === "[" ? part : " ".repeat(part.length)));
+
 	function activeToken(text, caret) {
-		const before = String(text || "").slice(0, caret);
+		const written = String(text || "").slice(0, caret);
+		const before = withoutQuotedText(written);
 		const bracket = before.lastIndexOf("[");
 		const close = before.lastIndexOf("]");
 		if (bracket > close) return { kind: "column", query: before.slice(bracket + 1), start: bracket, end: caret };
@@ -122,8 +128,8 @@
 		const start = caret - (match?.[1]?.length || 0);
 		// Letters after a colon, a sheet's "!" or a "$" are a reference
 		// (Targets!C:C, $B$2), and letters inside quotes are text: no function.
-		const quotes = (before.slice(0, start).match(/"/g) || []).length;
-		if (/[:!$]$/.test(before.slice(0, start)) || quotes % 2 === 1) return { kind: "reference", query: "", start, end: caret };
+		const inQuotes = written.replace(/\[[^\]"]*(?:"[^\]"]*)*\]|"(?:[^"]|"")*"/g, "").includes('"');
+		if (/[:!$]$/.test(before.slice(0, start)) || inQuotes) return { kind: "reference", query: "", start, end: caret };
 		return { kind: "function", query: match?.[1] || "", start, end: caret };
 	}
 
@@ -198,7 +204,7 @@
 	function arithmeticOnText(scanned, columns) {
 		const byName = new Map();
 		for (const column of columns) for (const name of [column.key, column.label]) if (name) byName.set(String(name).trim().toLocaleLowerCase(), column);
-		const unquoted = scanned.replace(/"(?:[^"]|"")*"/g, (text) => " ".repeat(text.length));
+		const unquoted = withoutQuotedText(scanned);
 		for (const match of unquoted.matchAll(/\[([^\]]+)\]/g)) {
 			const column = byName.get(match[1].trim().toLocaleLowerCase());
 			if (!column) continue;
@@ -253,7 +259,7 @@
 		if (stack.length) return { state: "incomplete", position: stack.at(-1).index, message: `Complete the ${stack.at(-1).character === "[" ? "column reference" : "function"}.` };
 		if (mode === "calculated") {
 			const lookup = new Set(columns.flatMap((column) => [column.key, column.label]).filter(Boolean).map((value) => String(value).trim().toLocaleLowerCase()));
-			for (const match of source.matchAll(/\[([^\]]+)\]/g)) {
+			for (const match of withoutQuotedText(source).matchAll(/\[([^\]]+)\]/g)) {
 				if (!lookup.has(match[1].trim().toLocaleLowerCase())) {
 					const suggestion = nearestName(match[1].trim(), columns.map((column) => column.label || column.key).filter(Boolean));
 					return { state: "error", position: match.index, suggestion, message: `Unknown column [${match[1].trim()}] at character ${match.index + 1}.${didYouMean(suggestion, (name) => `[${name}]`)}` };

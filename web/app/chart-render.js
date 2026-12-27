@@ -7,12 +7,14 @@ import { pivotMeasureLabel } from "./pivot-panel.js";
 import { chartTable } from "./chart-table.js";
 import { pivotRowHeading } from "./pivot-draft.js";
 import { state } from "./state.js";
-import { chartPartialNote } from "./partial-periods.js";
+import { calendarCoverageText } from "./calendar-coverage.js";
+import { chartPartialNote, monthsWithYears } from "./partial-periods.js";
 import {
-	axisTicks, axisTickTexts, chartSummary, denseMarkers, secondaryTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, chartBodyState, chartDrillPath, chartValueText, donutCentreTitle, legendItems, legendLayout, legendVisible, linePoints, markTitle, categoryLimitFor, barColor,
-	maximumChartSeries, paletteColor, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
+	axisTicks, axisTickTexts, partialAt, chartSummary, denseMarkers, secondaryTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, chartBodyState, chartDrillPath, chartValueText, donutCentreTitle, legendItems, legendLayout, legendVisible, linePoints, markTitle, categoryLimitFor, barColor,
+	maximumChartSeries, trendLines, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 	waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle,
 } from "./chart-view.js";
+import { seriesColor } from "./chart-palettes.js";
 
 function svgElement(name, attributes = {}) {
 	const element = document.createElementNS("http://www.w3.org/2000/svg", name);
@@ -52,11 +54,12 @@ function appendChartTruncation(body, data) {
 	const notice = document.createElement("span");
 	notice.className = "chart-truncation";
 	notice.textContent = text;
+	notice.title = text;
 	body.append(notice);
 }
 
 function appendMark(svg, mark, data, categoryIndex, seriesIndex, value, title) {
-	const partial = data.categories[categoryIndex]?.partial || data.series[seriesIndex]?.partial;
+	const partial = partialAt(data, categoryIndex, seriesIndex) || data.series[seriesIndex]?.partial;
 	if (partial) {
 		mark.classList.add("chart-partial");
 		mark.setAttribute("stroke", mark.getAttribute("fill") || "");
@@ -65,8 +68,9 @@ function appendMark(svg, mark, data, categoryIndex, seriesIndex, value, title) {
 	const caption = svgElement("title");
 	caption.textContent = title;
 	mark.append(caption);
-	mark.setAttribute("role", "img");
-	mark.setAttribute("aria-label", title);
+	// It opens the rows behind it, on a click or Enter: a button, named so.
+	mark.setAttribute("role", "button");
+	mark.setAttribute("aria-label", `${title}, show the rows`);
 	mark.addEventListener("click", () => drillThroughPivot(chartDrillPath(data, categoryIndex, seriesIndex)));
 	svg.append(mark);
 }
@@ -159,17 +163,24 @@ function renderCartesianChart(body, chart, data, title) {
 	const dense = denseMarkers(scale, data);
 	const lines = linePoints(data, scale);
 	// An area chart's fills go under every line, so no fill hides a line.
-	for (const line of lines) if (line.area) svg.append(svgElement("path", { d: line.area, fill: paletteColor(line.seriesIndex), "fill-opacity": .18, stroke: "none", class: "chart-area" }));
+	for (const line of lines) if (line.area) svg.append(svgElement("path", { d: line.area, fill: seriesColor(data.config, line.seriesIndex), "fill-opacity": .18, stroke: "none", class: "chart-area" }));
 	for (const line of lines) {
-		if (line.path) svg.append(svgElement("path", { d: line.path, fill: "none", stroke: paletteColor(line.seriesIndex), "stroke-width": 2 }));
-		if (line.partialPath) svg.append(svgElement("path", { d: line.partialPath, fill: "none", stroke: paletteColor(line.seriesIndex), "stroke-width": 2, "stroke-dasharray": "4 3", class: "chart-partial-line" }));
+		if (line.path) svg.append(svgElement("path", { d: line.path, fill: "none", stroke: seriesColor(data.config, line.seriesIndex), "stroke-width": 2 }));
+		if (line.partialPath) svg.append(svgElement("path", { d: line.partialPath, fill: "none", stroke: seriesColor(data.config, line.seriesIndex), "stroke-width": 2, "stroke-dasharray": "4 3", class: "chart-partial-line" }));
 		for (const point of line.points) {
 			// A partial period's point is hollow, as its step is dashed.
-			const fill = point.partial ? "var(--surface)" : paletteColor(line.seriesIndex);
-			const mark = svgElement("circle", { cx: point.x, cy: point.y, r: 3.5, fill, ...(point.partial ? { stroke: paletteColor(line.seriesIndex), "stroke-width": 1.5 } : {}), class: `${dense && !point.partial ? "chart-mark chart-mark-quiet" : "chart-mark"}${point.partial ? " chart-mark-partial" : ""}` });
+			const fill = point.partial ? "var(--surface)" : seriesColor(data.config, line.seriesIndex);
+			const mark = svgElement("circle", { cx: point.x, cy: point.y, r: 3.5, fill, ...(point.partial ? { stroke: seriesColor(data.config, line.seriesIndex), "stroke-width": 1.5 } : {}), class: `${dense && !point.partial ? "chart-mark chart-mark-quiet" : "chart-mark"}${point.partial ? " chart-mark-partial" : ""}` });
 			appendMark(svg, mark, data, point.categoryIndex, line.seriesIndex, point.value, markTitle(data, point.categoryIndex, line.seriesIndex, point.value));
 			if (point.label) appendDataLabel(svg, point.label, point.value, data, line.seriesIndex);
 		}
+	}
+	for (const trend of trendLines(data, scale)) {
+		const line = svgElement("line", { x1: trend.x1, y1: trend.y1, x2: trend.x2, y2: trend.y2, stroke: seriesColor(data.config, trend.seriesIndex), class: "chart-trend-line" });
+		const caption = svgElement("title");
+		caption.textContent = trend.title;
+		line.append(caption);
+		svg.append(line);
 	}
 	const target = targetLine(data, scale);
 	if (target) {
@@ -332,7 +343,7 @@ function renderScatterChart(body, chart, data, title) {
 	yName.textContent = yLabel;
 	svg.append(xName, yName);
 	for (const point of layout.points) {
-		const mark = svgElement("circle", { cx: point.cx, cy: point.cy, r: 4, fill: paletteColor(point.seriesIndex), "fill-opacity": .8, class: "chart-mark" });
+		const mark = svgElement("circle", { cx: point.cx, cy: point.cy, r: 4, fill: seriesColor(data.config, point.seriesIndex), "fill-opacity": .8, class: "chart-mark" });
 		appendMark(svg, mark, data, point.categoryIndex, point.seriesIndex, point.x, pointTitle(data, point, xLabel, yLabel));
 	}
 	body.append(navigableChart(svg, title, data));
@@ -384,8 +395,14 @@ function renderChartTable(body, data, title) {
 export function renderChartBody(body, chart, matrix, title) {
 	body.replaceChildren();
 	const spans = state.pivotResult?.grandTotal?.spans;
+	// Months of the year beside their years are judged a month at a time.
+	const partialPoint = (path) => (monthsWithYears(path) === path ? null : partialOf(path));
 	const partialOf = (path) => chartPartialNote(path, spans, (steps) => matrix?.labelFor?.(steps) || String(steps[0]?.value ?? ""));
-	const data = matrix ? buildChartData(matrix, chart.config, { partialOf, maxCategories: categoryLimitFor(chart.config?.type), maxSeries: maximumChartSeries, measureLabel: pivotMeasureLabel }) : null;
+	const data = matrix ? buildChartData(matrix, chart.config, { partialOf, partialPoint, maxCategories: categoryLimitFor(chart.config?.type), maxSeries: maximumChartSeries, measureLabel: pivotMeasureLabel }) : null;
+	if (data) {
+		const plotted = [...new Set(data.series.map((series) => series.measureIndex))].map((index) => matrix.measures[index]);
+		data.coverage = calendarCoverageText({ fields: [...matrix.rowFields, ...matrix.columnFields], measures: plotted, filters: state.pivotResult?.conditions, spans });
+	}
 	const view = chartBodyState(matrix, data);
 	if (view.kind === "empty") {
 		const empty = document.createElement("div");

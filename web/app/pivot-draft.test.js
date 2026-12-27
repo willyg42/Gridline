@@ -905,3 +905,23 @@ test("a cut-short pivot names the outer groups it does not show, a few at most",
 	assert.equal(missingText(["Southwest", "West"]), "; Southwest and West not shown");
 	assert.equal(missingText(["A", "B", "C", "D", "E"]), "; A, B, C and 2 more not shown");
 });
+
+// marketing (round 28): Month of year in Rows was moved, not joined by the years, from the field list.
+test("a date by month of year on one axis joins the other by year from the field list", async () => {
+	const { addedKey } = await import("./pivot-draft.js");
+	const draft = { rows: ["day@monthofyear"], columns: [], measures: [] };
+	assert.equal(addedKey(draft, "columns", "day@monthofyear"), "day@year");
+	assert.equal(addedKey(draft, "rows", "day@monthofyear"), "day@monthofyear", "on its own axis nothing changes");
+	assert.equal(addedKey({ ...draft, rows: ["day@month"] }, "columns", "day@month"), "day@month", "a month moves, as before");
+	assert.equal(addedKey({ ...draft, columns: ["day@year"] }, "columns", "day@monthofyear"), "day@monthofyear", "placed twice already");
+	assert.equal(addedKey(draft, "columns", "region"), "region");
+});
+
+test("a ratio column is offered as an average, after the amounts", async () => {
+	const { isRateColumn, summaryType } = await import("./pivot-draft.js");
+	const rate = (expression) => isRateColumn({ calculated: true, expression });
+	for (const formula of ["=[Net sales] / [Transactions]", "=ROUND([Net sales]/[Transactions], 2)", "=[A] / NULLIF([B], 0)", "=([A]-[B])/[A]"]) assert.equal(rate(formula), true, formula);
+	for (const formula of ["=[Net sales] / 12", "=[Net sales] * [Rate]", "=[Net sales] / [Units] * [Orders]", '=[Region] & " a/[b]"']) assert.equal(rate(formula), false, formula);
+	assert.equal(summaryType({ type: "currency" }), "currency");
+	assert.equal(summaryType({ type: "currency", calculated: true, expression: "=[A]/[B]" }), "percent");
+});

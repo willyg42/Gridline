@@ -506,7 +506,16 @@ async function remove(schedule) {
 	const index = schedules.findIndex((existing) => existing.id === schedule.id);
 	await request(`${path}/${encodeURIComponent(schedule.id)}`, { method: "DELETE" });
 	schedules = schedules.filter((existing) => existing.id !== schedule.id);
+	// With none left the form is a first schedule's again, with its name.
+	if (!schedules.length) {
+		savedOne = false;
+		elements.scheduleName.placeholder = "";
+	}
 	if (editing?.id === schedule.id) endEdit();
+	else if (!schedules.length) {
+		if (!elements.scheduleName.value) lastSuggested = elements.scheduleName.value = suggestedName();
+		syncForm();
+	}
 	render();
 	setStatus(`Deleted the schedule ${schedule.name}. Files it wrote stay in the folder.`);
 	// The keyboard goes to the schedule that took its place (or the one
@@ -628,7 +637,11 @@ function syncForm() {
 	const pivotDates = pivotShowing ? [...(state.pivot?.filters || []), ...(state.pivot?.measures || []).map((measure) => measure.when).filter(Boolean)] : [];
 	const fixed = blank ? "" : fixedDatesNote([...(state.filters || []), ...pivotDates], state.availableColumns, pivotShowing && [...(state.pivot?.rows || []), ...(state.pivot?.columns || [])].some((key) => /@(week|month|quarter|year)$/.test(key)));
 	if (elements.scheduleFixedDates) {
-		elements.scheduleFixedDates.textContent = fixed;
+		// Its first words are the warning; the rest says which dates and what to do.
+		const [warning, ...rest] = fixed.split(": ");
+		const strong = document.createElement("strong");
+		strong.textContent = `⚠ ${warning}`;
+		elements.scheduleFixedDates.replaceChildren(...(fixed ? [strong, `: ${rest.join(": ")}`] : []));
 		elements.scheduleFixedDates.hidden = !fixed;
 	}
 	elements.scheduleAdd.disabled = blank;

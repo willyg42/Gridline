@@ -64,11 +64,14 @@ const textPairs = [
 	...["--ink", "--muted", "--text-muted", "--blue-text", "--positive", "--negative"].flatMap((text) => [[text, "--surface"], [text, "--canvas"]]),
 	["--on-accent", "--blue"], ["--on-accent", "--danger-fill"], ["--on-accent", "--toast-fill"], ["--on-accent", "--hero-start"],
 	["--blue-text", "--blue-soft"], ["--ink", "--blue-soft"],
+	// The bars above a pivot and their links, and the calculated column panel's mark.
+	["--purple-33-2", "--grey-96"], ["--purple-40", "--grey-96"], ["--purple-42", "--purple-94"], ["--purple-42", "--surface"],
 ];
 const cuePairs = [
 	["--blue", "--surface"], ["--selection-edge", "--surface"], ["--focus-soft", "--surface"], ["--warning", "--surface"],
 	["--positive", "--surface"], ["--negative", "--surface"],
 	...[0, 1, 2, 3, 4, 5].map((index) => [`--ref-${index}`, "--surface"]),
+	...["cool", "warm", "blues"].flatMap((palette) => Array.from({ length: 8 }, (_, index) => [`--${palette}-${index + 1}`, "--surface"])),
 ];
 
 for (const [name, theme] of Object.entries(themes)) {

@@ -402,6 +402,19 @@ test("copy with headers leads the plain text with the columns' names", () => {
 	assert.deepEqual(toasts, ["4 cells copied with headers"]);
 });
 
+test("copy as shown takes the text the cells show, for a message or slides", () => {
+	setUp();
+	state.page.columns[0].type = "currency";
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 1, focusColumn: 1 };
+	const event = clipboardEvent();
+	events.onGridCopyAsShown(event);
+	assert.equal(event.stored["text/plain"], "$1.00\t0\r\n$2.00\t0");
+	assert.equal(event.stored["text/html"], "<table><tr><td>$1.00</td><td>0</td></tr><tr><td>$2.00</td><td>0</td></tr></table>");
+	assert.equal(event.stored[gridRangeClipboardType], undefined, "the texts themselves are pasted, not the numbers");
+	assert.deepEqual(toasts, ["4 cells copied as shown"]);
+	state.page.columns[0].type = "text";
+});
+
 test("cut copies then reports what happened to the source", () => {
 	setUp();
 	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 1 };
@@ -738,7 +751,7 @@ function candidateCombos() {
 	const shifted = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter", "Space", "F2"].map((name) => `Shift+${name}`);
 	const characters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", "/", "=", "-", ";", "`", "Space"];
 	const jumps = ["Home", "End", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].map((name) => `Ctrl+${name}`);
-	const alt = ["=", "-", ";", "`", "D", "A"].map((name) => `Alt+${name}`);
+	const alt = ["=", "-", ";", "`", "D", "A", "ArrowDown"].map((name) => `Alt+${name}`);
 	const ctrlAlt = ["V"].map((name) => `Ctrl+Alt+${name}`);
 	const altShift = ["ArrowLeft", "ArrowRight"].map((name) => `Alt+Shift+${name}`);
 	const brackets = ["[", "]"].map((name) => `Ctrl+${name}`);

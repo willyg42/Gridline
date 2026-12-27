@@ -503,6 +503,18 @@ func TestAPivotAcrossMonthsHeadlinesTheLatestMonthAndNamesItsRun(t *testing.T) {
 	if got := headlineText(laid, "Attainment", ""); !strings.Contains(got, "\nAttainment · Sep 2026, the latest complete period\n") || !strings.Contains(got, "\nAttainment · Grand total, Aug 2026 – Sep 2026\n") {
 		t.Errorf("a pack's sheet names its blocks: %q", got)
 	}
+	laid.DataEnd = &model.DataEnd{Day: "2026-10-27", Period: "month"}
+	if got := headlineText(laid, "", ""); !strings.Contains(got, "\nSep 2026, the latest complete period (the data ends Oct 27, 2026)\n") {
+		t.Errorf("the latest month says where the data ends: %q", got)
+	}
+	run := scheduleRun{Headlines: []sheetHeadline{{laid: laid}, {laid: laid}, {}}}
+	if got := dataAgeText(run, time.Date(2026, 12, 27, 7, 0, 0, 0, time.UTC)); got != "NOTE: the data ends Oct 27, 2026, 61 days before this run. Nothing newer is in this report." {
+		t.Errorf("old data is said once: %q", got)
+	}
+	if got := dataAgeText(run, time.Date(2026, 11, 5, 7, 0, 0, 0, time.UTC)); got != "" {
+		t.Errorf("data into the last whole month is not old: %q", got)
+	}
+	laid.DataEnd = nil
 	laid.Partial = []string{"Oct 2026"}
 	if got := headlineText(laid, "", ""); !strings.Contains(got, "Grand total, Aug 2026 – Sep 2026 (only part of Oct 2026)") {
 		t.Errorf("a total with a partial month says so: %q", got)

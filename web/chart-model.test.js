@@ -420,3 +420,21 @@ test("a chart can leave out the pivot's Other row", () => {
 	assert.equal(normalizeChartObject({ config: { leaveOutOther: true } }).config.leaveOutOther, true, "kept with the chart");
 	assert.equal("leaveOutOther" in normalizeChartObject({ config: {} }).config, false);
 });
+
+test("a chart keeps its colours, right axis and trendline, and only what it can use", () => {
+	const kept = (config) => normalizeChartObject({ config: { type: "line", ...config } }).config;
+	const right = { alsoMeasures: [1], secondaryAxis: true, rightTitle: " Average  check ", rightMin: "10", rightMax: 20 };
+	const { rightTitle, rightMin, rightMax, palette, seriesColors, trendline } = kept({ ...right, palette: "cool", seriesColors: ["", "red", "", "nope"], trendline: true });
+	assert.deepEqual({ rightTitle, rightMin, rightMax, palette, seriesColors, trendline }, { rightTitle: "Average check", rightMin: 10, rightMax: 20, palette: "cool", seriesColors: ["", "red"], trendline: true });
+	const plain = kept({ ...right, secondaryAxis: false, palette: "standard", seriesColors: ["", "x"], trendline: "yes" });
+	for (const key of ["rightTitle", "rightMin", "rightMax", "palette", "seriesColors", "trendline"]) assert.equal(key in plain, false, key);
+	assert.equal("trendline" in kept({ type: "pie", trendline: true }), false);
+	assert.equal("rightMin" in kept({ ...right, rightMin: 30 }), false, "a minimum above the maximum is dropped");
+});
+
+test("the browser names the palettes and colours the chart model keeps", async () => {
+	const { chartPaletteNames, chartSeriesColors } = require("./chart-model.js");
+	const { paletteLabels, seriesColorLabels } = await import("./app/chart-palettes.js");
+	assert.deepEqual(Object.keys(paletteLabels), ["standard", ...chartPaletteNames]);
+	assert.deepEqual(Object.keys(seriesColorLabels), chartSeriesColors);
+});

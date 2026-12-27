@@ -847,7 +847,7 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 		return column
 	}
 	wanted := columnOf(chart.Value)
-	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 0, Sorted: chart.Sorted && chart.Type != "line", Area: chart.Type == "line" && chart.Area, XTitle: chart.XTitle, YTitle: chart.YTitle, Labels: chart.Labels}
+	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 0, Sorted: chart.Sorted && chart.Type != "line", Area: chart.Type == "line" && chart.Area, XTitle: chart.XTitle, YTitle: chart.YTitle, Labels: chart.Labels, ChartLook: chart.ChartLook}
 	if chart.Target != nil && chartDrawsTarget(chart.Type) {
 		target := *chart.Target
 		plan.Target = &target
@@ -934,11 +934,39 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 	}
 	// A switched chart has no lines, and may hold more columns than series.
 	lines = lines[:min(len(lines), max(0, maximumChartSeries-len(plan.Series)))]
+	placeSeries(header, plan.Series, lines)
 	plan.Series = append(plan.Series, lines...)
 	// The lines on an axis of their own, as on screen: not for a stacked or
 	// horizontal bar chart, which draw them on the one axis.
 	plan.Secondary = chart.Secondary && len(lines) > 0 && (chart.Type == "bar" || (chart.Type == "line" && !chart.Area))
 	return plan
+}
+
+// placeSeries gives a chart's series their places on screen, where each column
+// label's bar is followed by its lines.
+func placeSeries(header []model.ExportColumn, series, lines []model.ExportChartSeries) {
+	columns := map[string]int{}
+	for at := range series {
+		columns[header[series[at].Column].Above] = at
+	}
+	drawn := map[string]int{}
+	for at := range lines {
+		label := header[lines[at].Column].Above
+		drawn[label]++
+	}
+	each := 1
+	for _, count := range drawn {
+		each = max(each, 1+count)
+	}
+	for at := range series {
+		series[at].Place = at * each
+	}
+	clear(drawn)
+	for at := range lines {
+		label := header[lines[at].Column].Above
+		drawn[label]++
+		lines[at].Place = columns[label]*each + drawn[label]
+	}
 }
 
 // groupedChart is the line chart of a pivot of two row fields and no column
@@ -961,7 +989,7 @@ func groupedChart(ticket model.ExportTicket, header []model.ExportColumn, slots 
 		}
 		return column
 	}
-	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 1, Grouped: true, XTitle: chart.XTitle, YTitle: chart.YTitle, Labels: chart.Labels}
+	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 1, Grouped: true, XTitle: chart.XTitle, YTitle: chart.YTitle, Labels: chart.Labels, ChartLook: chart.ChartLook}
 	for _, value := range append([]int{chart.Value}, chart.Lines...) {
 		wanted := columnOf(value)
 		for index, slot := range slots {
@@ -1753,7 +1781,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		grand = byRow[0][cellsKey{"", ""}]
 	}
 	signed := differenceColumns(ticket.PivotOptions.Values)
-	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, withoutShares(grand, ticket.PivotOptions.Values), signed), AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore, DataRows: int64(len(leaves))}
+	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, withoutShares(grand, ticket.PivotOptions.Values), signed), AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore, DataRows: int64(len(leaves)), DataEnd: ticket.DataEnd}
 	if laid.Chart != nil && !laid.Chart.Grouped && otherAt >= 0 && ticket.PivotOptions.Chart != nil && ticket.PivotOptions.Chart.LeaveOutOther {
 		laid.Chart.SkipRow = &otherAt
 	}

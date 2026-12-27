@@ -9,6 +9,7 @@ import { closeOtherPanels, escapeClosesList, registerPanel } from "./panels.js";
 const docked = new Set();
 const prepared = new WeakSet();
 const fallbacks = new WeakMap();
+const followed = new WeakSet();
 let watcher = null;
 
 // place lines the docked panels up with the grid's frame, which has just given
@@ -17,9 +18,25 @@ function place() {
 	const frame = elements.connectedTableFrame?.getBoundingClientRect?.();
 	const style = document.documentElement?.style;
 	if (!frame || !style?.setProperty) return;
-	style.setProperty("--dock-top", `${Math.round(frame.top)}px`);
+	// In a short window the workspace scrolls: the panel keeps to what is in view.
+	const view = elements.connectedTableFrame.closest?.(".workspace")?.getBoundingClientRect?.() || frame;
+	const top = Math.max(frame.top, view.top);
+	const height = Math.max(0, Math.min(frame.bottom, view.bottom) - top);
+	style.setProperty("--dock-top", `${Math.round(top)}px`);
 	style.setProperty("--dock-left", `${Math.round(frame.right + 10)}px`);
-	style.setProperty("--dock-height", `${Math.round(frame.height)}px`);
+	style.setProperty("--dock-height", `${Math.round(height)}px`);
+}
+
+// The frame can be mostly scrolled out of view in a short window, and the
+// panel beside it with it: it is brought back as the panel opens or the
+// keyboard goes into it.
+function bringIntoView() {
+	const frame = elements.connectedTableFrame;
+	const box = frame?.getBoundingClientRect?.();
+	const view = frame?.closest?.(".workspace")?.getBoundingClientRect?.();
+	if (!box || !view || (box.top >= view.top - 1 && box.bottom <= view.bottom + 1)) return;
+	frame.scrollIntoView?.({ block: "start" });
+	place();
 }
 
 function arrange() {
@@ -30,6 +47,7 @@ function arrange() {
 	if (!watcher && typeof ResizeObserver === "function" && elements.connectedTableFrame) {
 		watcher = new ResizeObserver(() => { if (docked.size) place(); });
 		watcher.observe(elements.connectedTableFrame);
+		elements.connectedTableFrame.closest(".workspace")?.addEventListener("scroll", () => { if (docked.size) place(); }, { passive: true });
 	}
 }
 
@@ -37,7 +55,11 @@ function arrange() {
 // scrolls. A control the keyboard moves to is scrolled clear of them, and in a
 // panel too short to spare the room they scroll with the rest (WCAG 2.4.11).
 const footers = ".pivot-panel-actions, .chart-dialog-actions, .calculated-column-actions, .value-dialog-actions";
-const watchedFooters = new WeakSet();
+const watchedFooters = new WeakMap();
+
+// footerChanged measures a panel's foot at once, for one whose buttons just
+// changed: the next control focused is then scrolled clear of the new height.
+export const footerChanged = (panel) => watchedFooters.get(panel)?.();
 
 // footerFits says whether a panel is tall enough to keep its foot pinned.
 export const footerFits = (panelHeight, footerHeight) => panelHeight >= footerHeight * 2.5 + 120;
@@ -46,13 +68,18 @@ function clearOfFooter(panel) {
 	if (watchedFooters.has(panel) || typeof ResizeObserver !== "function") return;
 	const footer = panel.querySelector?.(footers);
 	if (!footer) return;
-	watchedFooters.add(panel);
+	let height = 0;
 	const measure = () => {
 		if (!panel.clientHeight) return;
 		const pinned = footerFits(panel.clientHeight, footer.offsetHeight);
 		panel.classList.toggle("footer-flows", !pinned);
 		panel.style.scrollPaddingBottom = pinned ? `${footer.offsetHeight + 8}px` : "";
+		// A foot that grew (Discard changes appears) may cover the control in use.
+		const focused = document.activeElement;
+		if (pinned && height && footer.offsetHeight > height && panel.contains?.(focused) && !footer.contains(focused)) focused.scrollIntoView({ block: "nearest" });
+		height = footer.offsetHeight;
 	};
+	watchedFooters.set(panel, measure);
 	const sizes = new ResizeObserver(measure);
 	sizes.observe(panel);
 	sizes.observe(footer);
@@ -64,6 +91,11 @@ export function dockPanel(panel) {
 	if (docked.has(panel)) return;
 	docked.add(panel);
 	arrange();
+	bringIntoView();
+	if (!followed.has(panel)) {
+		followed.add(panel);
+		panel.addEventListener?.("focusin", (event) => { if (event.target?.matches?.(":focus-visible")) bringIntoView(); });
+	}
 	clearOfFooter(panel);
 }
 

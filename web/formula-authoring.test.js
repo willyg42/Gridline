@@ -97,3 +97,11 @@ test("NTILE is offered in a calculated column, not in a cell", () => {
 	assert.equal(formulaDiagnostic("=WITHIN(NTILE([Pay], 4), [Department])", "calculated", [{ key: "pay", label: "Pay", type: "currency" }, { key: "department", label: "Department", type: "text" }]).state, "ready");
 	assert.equal(formulaDiagnostic("=NTILE(A1:A9, 4)", "cell").state, "error");
 });
+
+test("brackets inside quoted text are text, not columns", () => {
+	assert.equal(formulaDiagnostic('=[Net Sales]&" [new]"', "calculated", columns).state, "ready");
+	assert.equal(formulaDiagnostic('=[Guests]&" ""[old]"" [new"', "calculated", columns).state, "ready");
+	assert.match(formulaDiagnostic('=" [new]"&[Nope]', "calculated", columns).message, /Unknown column \[Nope\] at character 11/);
+	assert.deepEqual(formulaSuggestions('=[Guests]&" [n', 14, "calculated", columns), [], "no columns offered inside quotes");
+	assert.equal(formulaSuggestions('=" [new]"&[net', 14, "calculated", columns)[0].label, "[Net Sales]");
+});

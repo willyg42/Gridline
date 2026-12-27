@@ -135,6 +135,31 @@
   --series-7: #6a4ce2;
   --series-8: #ec4647;
   --series-other: #767676;
+  /* Further chart palettes, as chart-palettes.js names them. */
+  --cool-1: #2e638b;
+  --cool-2: #8e7ffa;
+  --cool-3: #449f76;
+  --cool-4: #192a5e;
+  --cool-5: #191eba;
+  --cool-6: #094930;
+  --cool-7: #5953e0;
+  --cool-8: #5884af;
+  --warm-1: #b1471f;
+  --warm-2: #8e3c68;
+  --warm-3: #e26f0c;
+  --warm-4: #671659;
+  --warm-5: #db63be;
+  --warm-6: #551709;
+  --warm-7: #c22ba6;
+  --warm-8: #862a17;
+  --blues-1: #4467e4;
+  --blues-2: #223b4a;
+  --blues-3: #7294aa;
+  --blues-4: #03118a;
+  --blues-5: #5e8eef;
+  --blues-6: #445375;
+  --blues-7: #3042b7;
+  --blues-8: #5d7687;
   /* Formula reference colours. */
   --ref-0: #1a6fd6;
   --ref-1: #c5221f;
@@ -252,10 +277,10 @@
   --orange-47: #bf8223;
   --orange-47-2: #e5690b;
   --purple-33: #8570b6;
-  --purple-33-2: #917eb3;
+  --purple-33-2: #9f8cc0;
   --purple-37: #785fb1;
-  --purple-40: #7d60ac;
-  --purple-42: #6d52a8;
+  --purple-40: #a78bd6;
+  --purple-42: #9d84d6;
   --purple-44: #6d52a4;
   --purple-49: #9b83ed;
   --purple-83: #2b1b4c;
@@ -277,6 +302,31 @@
   --series-7: #9887ef;
   --series-8: #eb6263;
   --series-other: #8f8f8f;
+  /* Further chart palettes, as chart-palettes.js names them. */
+  --cool-1: #576d8f;
+  --cool-2: #9a99b2;
+  --cool-3: #72ed7b;
+  --cool-4: #aabafa;
+  --cool-5: #5758d0;
+  --cool-6: #3f743e;
+  --cool-7: #d2e1fc;
+  --cool-8: #3690fe;
+  --warm-1: #e3aea5;
+  --warm-2: #b43490;
+  --warm-3: #fca12e;
+  --warm-4: #ac8b9e;
+  --warm-5: #f7d9ed;
+  --warm-6: #d37746;
+  --warm-7: #e79bef;
+  --warm-8: #9d542d;
+  --blues-1: #6b72b6;
+  --blues-2: #c3e6f7;
+  --blues-3: #88aabd;
+  --blues-4: #648dfa;
+  --blues-5: #9ec6fc;
+  --blues-6: #61687b;
+  --blues-7: #595fe0;
+  --blues-8: #6c909d;
   /* Formula reference colours. */
   --ref-0: #8ab4f8;
   --ref-1: #f28b82;
@@ -395,10 +445,10 @@
     --orange-47: #bf8223;
     --orange-47-2: #e5690b;
     --purple-33: #8570b6;
-    --purple-33-2: #917eb3;
+    --purple-33-2: #9f8cc0;
     --purple-37: #785fb1;
-    --purple-40: #7d60ac;
-    --purple-42: #6d52a8;
+    --purple-40: #a78bd6;
+    --purple-42: #9d84d6;
     --purple-44: #6d52a4;
     --purple-49: #9b83ed;
     --purple-83: #2b1b4c;
@@ -420,6 +470,31 @@
     --series-7: #9887ef;
     --series-8: #eb6263;
     --series-other: #8f8f8f;
+    /* Further chart palettes, as chart-palettes.js names them. */
+    --cool-1: #576d8f;
+    --cool-2: #9a99b2;
+    --cool-3: #72ed7b;
+    --cool-4: #aabafa;
+    --cool-5: #5758d0;
+    --cool-6: #3f743e;
+    --cool-7: #d2e1fc;
+    --cool-8: #3690fe;
+    --warm-1: #e3aea5;
+    --warm-2: #b43490;
+    --warm-3: #fca12e;
+    --warm-4: #ac8b9e;
+    --warm-5: #f7d9ed;
+    --warm-6: #d37746;
+    --warm-7: #e79bef;
+    --warm-8: #9d542d;
+    --blues-1: #6b72b6;
+    --blues-2: #c3e6f7;
+    --blues-3: #88aabd;
+    --blues-4: #648dfa;
+    --blues-5: #9ec6fc;
+    --blues-6: #61687b;
+    --blues-7: #595fe0;
+    --blues-8: #6c909d;
     /* Formula reference colours. */
     --ref-0: #8ab4f8;
     --ref-1: #f28b82;
@@ -462,7 +537,10 @@ button { cursor: pointer; }
 
 .app-shell { height: 100vh; height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); overflow: hidden; }
 
-.workspace { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: var(--space-3) var(--space-8) var(--space-7); overflow: hidden; }
+/* In a window too short for the grid to keep some rows (zoomed in, WCAG 1.4.4
+   and 1.4.10) the workspace scrolls, as the sheet card keeps its height. */
+.workspace { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: var(--space-3) var(--space-8) var(--space-7); overflow: hidden auto; }
+.workspace > * { flex-shrink: 0; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-2); }
 .eyebrow { color: var(--text-muted); font-size: 11px; font-weight: 700; letter-spacing: .14em; }
 /* Clipped, a little past its edge for the title's focus ring, so at a large
@@ -587,7 +665,7 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .metrics-toggle { border: 0; background: none; padding: 0; font: inherit; font-size: 11px; font-weight: 700; color: var(--blue-text); cursor: pointer; }
 .insight { background: linear-gradient(135deg, var(--grey-98-4), var(--surface)); }
 
-.sheet-card { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; overflow: hidden; box-shadow: 0 8px 30px var(--shadow-soft); }
+.sheet-card { position: relative; flex: 1 0 auto; min-height: 0; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; overflow: hidden; box-shadow: 0 8px 30px var(--shadow-soft); }
 .source-setup { position: absolute; inset: 0 0 42px; z-index: 20; display: grid; place-items: start center; overflow-y: auto; padding: var(--space-8); background: linear-gradient(145deg, var(--grey-97-a93), var(--grey-96-a93)); backdrop-filter: blur(5px); }
 .source-setup[hidden] { display: none; }
 .source-setup-card { width: min(780px, 100%); padding: var(--space-6); border: 1px solid var(--grey-88-2); border-radius: 16px; background: var(--surface); box-shadow: 0 22px 70px var(--shadow); }
@@ -701,31 +779,37 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-wells section > strong + span { margin-left: var(--space-1); }
 .pivot-panel-heading button { border: 0; background: transparent; color: var(--muted); font-size: 18px; }
 .pivot-search { display: flex; align-items: center; gap: var(--space-1); height: 32px; margin-bottom: var(--space-2); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 7px; color: var(--muted); }
-.pivot-search input { width: 100%; border: 0; outline: 0; font-size: 11px; }
-.pivot-builder { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.pivot-search input { width: 100%; border: 0; outline: 0; background: transparent; font-size: 11px; }
+.pivot-builder { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .pivot-builder section > strong, .pivot-wells section > strong { font-size: 11px; }
-.pivot-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); max-height: 220px; margin-top: var(--space-2); overflow-x: hidden; overflow-y: auto; }
+.pivot-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-half); max-height: clamp(116px, 18vh, 320px); margin-top: var(--space-1); scrollbar-width: thin; overflow-x: hidden; overflow-y: auto; }
 .pivot-field input[type=checkbox] { margin: 0; }
 .pivot-field, .pivot-axis-field { display: flex; align-items: center; gap: var(--space-1); min-height: 31px; padding: var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: 7px; background: var(--canvas); font-size: 11px; }
 /* A field keeps room for its name: its buttons go below it before the name
    is cut to a few letters (Business date and its grouping). */
-.pivot-field { cursor: grab; flex-wrap: wrap; }
-.pivot-fields .pivot-field > span { min-width: 8em; }
+.pivot-field { cursor: grab; flex-wrap: wrap; min-height: 28px; padding: var(--space-half) var(--space-1); }
+.pivot-fields .pivot-field > button { padding: 0 var(--space-1); }
+.pivot-fields .pivot-field > span { min-width: 6.5em; }
+/* As wide as its own choice where the browser can, so a date keeps one line; a long one (Month of year) is cut, and named in its tooltip. */
+.pivot-fields .pivot-field > .pivot-bucket { field-sizing: content; max-width: 76px; text-overflow: ellipsis; }
 .pivot-field span, .pivot-axis-field span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pivot-field button, .pivot-axis-field button { border: 0; border-radius: 5px; background: var(--grey-95-3); color: var(--blue-41); font-size: 11px; }
 /* Row and Column show whether the field is there: outlined and bold, not by colour alone. */
 .pivot-field button[aria-pressed="true"] { background: var(--blue-soft); color: var(--blue-text); font-weight: 700; box-shadow: inset 0 0 0 1px currentColor; }
-.pivot-other-table { display: grid; gap: var(--space-1); margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--line-strong); font-size: 11px; }
-.pivot-other-table label { display: grid; gap: var(--space-half); font-weight: 600; }
-.pivot-other-table .pivot-fields { max-height: 120px; margin-top: 0; }
+.pivot-other-table { margin-top: var(--space-1); font-size: 11px; }
+.pivot-other-table > summary { cursor: pointer; padding: var(--space-half) 0; color: var(--blue-text); font-weight: 600; }
+.pivot-other-table > :not(summary) { margin-top: var(--space-1); }
+.pivot-other-table label { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; }
+.pivot-other-table label select { flex: 1; min-width: 0; }
+.pivot-other-table .pivot-fields { max-height: 120px; }
 .pivot-other-table .pivot-fields:empty { display: none; }
 .pivot-other-table .pivot-field { cursor: default; }
-.pivot-other-hint { margin: 0; color: var(--muted); }
+.pivot-other-table .pivot-other-hint { margin-bottom: 0; color: var(--muted); }
 .pivot-other-hint:empty { display: none; }
 .pivot-wells { display: grid; gap: var(--space-2); }
 .pivot-wells section { position: relative; }
 .pivot-wells section > button { float: right; border: 0; background: transparent; color: var(--blue-text); font-size: 11px; font-weight: 700; }
-.pivot-drop-zone { display: flex; flex-wrap: wrap; gap: var(--space-1); min-height: 42px; margin-top: var(--space-1); padding: var(--space-1); border: 1px dashed var(--grey-85); border-radius: 8px; background: var(--grey-99); }
+.pivot-drop-zone { display: flex; flex-wrap: wrap; gap: var(--space-1); min-height: 38px; margin-top: var(--space-half); padding: var(--space-half) var(--space-1); border: 1px dashed var(--grey-85); border-radius: 8px; background: var(--grey-99); }
 .pivot-drop-zone.drag-over { border-color: var(--blue-68); background: var(--grey-97-2); }
 .pivot-axis-field { min-width: 110px; cursor: grab; background: var(--surface); }
 .pivot-measures { display: grid; gap: var(--space-1); margin-top: var(--space-1); }
@@ -752,7 +836,9 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-panel-options .pivot-cost { flex: 1; }
 .pivot-panel-actions { position: sticky; bottom: -14px; z-index: 1; flex-wrap: wrap; background: var(--surface); margin: var(--space-2) calc(-1 * var(--space-3)) 0; padding: var(--space-2) var(--space-3) var(--space-3); border-top: 1px solid var(--grey-95); box-shadow: 0 -6px 10px -8px var(--shadow-strong); }
 .pivot-panel-actions span { flex: 1; }
-.pivot-panel-actions #pivotHint { flex: 1 0 100%; order: -1; }
+/* Beside Update where it fits; above it once Discard changes is there too. */
+.pivot-panel-actions #pivotHint { flex: 1 1 150px; order: -1; }
+.pivot-panel-actions:has(#discardPivotButton:not([hidden])) #pivotHint { flex-basis: 100%; }
 .pivot-panel-actions #applyPivotButton { margin-left: auto; }
 /* The banner grows with its text rather than cutting its first and last lines. */
 .pivot-banner { flex: 0 0 auto; min-height: 34px; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--purple-83); background: var(--grey-96); color: var(--purple-33-2); font-size: 11px; font-weight: 600; }
@@ -765,6 +851,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .follow-bar button { border: 0; background: transparent; color: var(--purple-40); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .pivot-banner span { flex: 1; min-width: 0; }
 .pivot-banner button { flex: 0 0 auto; }
+#pivotPeriodOffers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); }
+#pivotPeriodOffers[hidden] { display: none; }
 .pivot-banner button { border: 0; background: transparent; color: var(--purple-33-2); font-size: 11px; font-weight: 700; }
 .filter-chip { display: inline-flex; align-items: center; gap: var(--space-1); height: 25px; padding: 0 var(--space-1) 0 var(--space-2); border: 1px solid var(--blue-87); border-radius: 14px; background: var(--grey-98-5); color: var(--blue-text); font-size: 11px; font-weight: 600; }
 .filter-group-chip { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: 17px; background: var(--surface); }
@@ -857,7 +945,9 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .column-stats-button { flex: 0 0 auto; height: 24px; padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--blue-text); font-size: 11px; font-weight: 700; }
 .column-stats-button:hover { border-color: var(--blue-76-3); background: var(--grey-97-2); }
 
-.connected-table-frame { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin: var(--space-1) var(--space-2) 0; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 9px 9px 0 0; background: var(--surface); transition: border-color .15s, box-shadow .15s; }
+.connected-table-frame { position: relative; flex: 1 1 0px; min-height: 232px; display: flex; flex-direction: column; margin: var(--space-1) var(--space-2) 0; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 9px 9px 0 0; background: var(--surface); transition: border-color .15s, box-shadow .15s; }
+/* With charts open, room for the grid's rows and a chart that can be read. */
+.connected-table-frame:has(> .chart-dock:not([hidden], .collapsed)) { min-height: 392px; }
 .connected-table-frame.selected { border-color: var(--blue-68); box-shadow: 0 0 0 2px var(--focus-ring); }
 
 .formula-bar { position: relative; flex: 0 0 32px; height: 32px; display: grid; grid-template-columns: 27px 27px 90px 38px 1fr auto; align-items: center; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11px; }
@@ -868,7 +958,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .location-history:hover:not(:disabled, [aria-disabled="true"]) { background: var(--grey-97-2); color: var(--blue-text); }
 .location-history:is(:disabled, [aria-disabled="true"]) { color: var(--grey-81); cursor: default; }
 .fx { font-family: Georgia, serif; font-style: italic; color: var(--blue-41); }
-.formula-bar input { height: 100%; padding: 0 var(--space-3); border: 0; outline: 0; color: var(--blue-32); font: 11px "JetBrains Mono", monospace; }
+.formula-bar input { height: 100%; padding: 0 var(--space-3); border: 0; outline: 0; background: var(--surface); color: var(--blue-32); font: 11px "JetBrains Mono", monospace; }
 .formula-bar input:focus { background: var(--grey-99-2); box-shadow: inset 0 0 0 2px var(--focus-soft); }
 .formula-bar input.has-formula { color: var(--blue-text); font-weight: 600; }
 /* Formula references: a tinted layer over the formula bar's text, and the same colour on the columns and loaded cells they point at. */
@@ -1031,10 +1121,10 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 /* The dock keeps its height however long the pivot above it is (a long
    pivot scrolls), so a chart is readable by default: at least 240px, or half
    the space when that is less, and about a third of a tall window. */
-.chart-dock { flex: 0 0 auto; box-sizing: border-box; display: flex; flex-direction: column; height: clamp(min(240px, 50%), 38%, 360px); max-height: calc(100% - 92px); min-height: 29px; border-top: 1px solid var(--line-strong); background: var(--canvas); }
+.chart-dock { flex: 0 0 auto; box-sizing: border-box; display: flex; flex-direction: column; height: clamp(min(240px, 50%), 38%, 360px); max-height: calc(100% - 152px); min-height: 29px; border-top: 1px solid var(--line-strong); background: var(--canvas); }
 /* In a short window (zoomed in), the dock gives way before the grid does:
    a few rows stay in view, and the dock keeps at least its toggle. */
-.grid-area:has(~ .chart-dock:not([hidden])) { min-height: 60px; }
+.grid-area:has(~ .chart-dock:not([hidden])) { min-height: 120px; }
 .chart-dock.collapsed { height: auto; }
 .chart-dock-toggle { flex: 0 0 auto; display: flex; align-items: center; gap: var(--space-1); width: 100%; height: 28px; padding: 0 var(--space-3); border: 0; background: transparent; color: var(--blue-41); font-size: 11px; font-weight: 700; text-align: left; }
 .chart-dock-toggle:hover { background: var(--grey-95-2); color: var(--blue-text); }
@@ -1063,11 +1153,13 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 /* Axis labels at 4.5:1 or more in both themes (WCAG 1.4.3). */
 .chart-axis-label { fill: var(--blue-41); font: 9px "DM Sans", sans-serif; }
 .chart-axis-title { fill: var(--blue-41); font: 600 10px "DM Sans", sans-serif; }
-.chart-data-label { fill: var(--blue-35); font: 8px "JetBrains Mono", monospace; pointer-events: none; }
+/* A label over a bar or slice stands on a rim of the card's colour, so it reads on any series colour. */
+.chart-data-label { fill: var(--ink); font: 8px "JetBrains Mono", monospace; pointer-events: none; paint-order: stroke; stroke: var(--surface); stroke-width: 2.5px; stroke-linejoin: round; }
+.chart-trend-line { fill: none; stroke-width: 1.5; stroke-dasharray: 2 3; }
 .chart-target-line { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 3; }
 .chart-target-label { fill: var(--ink); font: 600 9px "DM Sans", sans-serif; pointer-events: none; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
 .chart-axis-title { fill: var(--blue-41); font: 600 9px "DM Sans", sans-serif; }
-.chart-slice-label { fill: var(--on-accent); font: 700 9px "DM Sans", sans-serif; pointer-events: none; paint-order: stroke; stroke: var(--grey-0-a18); stroke-width: 2px; }
+.chart-slice-label { fill: var(--ink); font: 700 9px "DM Sans", sans-serif; pointer-events: none; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
 .chart-donut-total { fill: var(--ink); font: 700 15px "DM Sans", sans-serif; pointer-events: none; }
 .chart-slice { stroke: var(--surface); stroke-width: 1.5; }
 .chart-mark { cursor: pointer; transition: opacity .12s; }
@@ -1090,7 +1182,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-legend-more { color: var(--text-muted); font-weight: 600; pointer-events: auto; cursor: default; }
 /* max-width is legendLabelWidth in chart-view.js. */
 .chart-legend b { overflow: hidden; max-width: 240px; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.chart-truncation { position: absolute; left: 12px; bottom: 5px; color: var(--orange-47); font-size: 11px; }
+/* At most the lines noteRoom in chart-view.js leaves under the plot; whole on hover. */
+.chart-truncation { position: absolute; right: 12px; left: 12px; bottom: 5px; display: -webkit-box; overflow: hidden; color: var(--orange-47); font-size: 11px; line-height: 15px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .chart-kpi { height: 100%; display: grid; place-content: center; gap: var(--space-2); text-align: center; cursor: pointer; }
 .chart-kpi strong { color: var(--blue-22); font-size: clamp(30px, 7vw, 54px); line-height: 1; letter-spacing: -.04em; }
 .chart-kpi span { color: var(--text-muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
@@ -1128,6 +1221,10 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 #chartSecondaryAxisLabel[hidden] { display: none; }
 .chart-axis-bounds { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2) var(--space-3); margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: 8px; }
 .chart-axis-bounds[hidden] { display: none; }
+.chart-series-colors { display: grid; grid-column: 1 / -1; gap: var(--space-1); }
+.chart-series-colors label { display: grid; grid-template-columns: 12px minmax(0, 1fr) 110px; align-items: center; gap: var(--space-2); }
+.chart-series-colors i { width: 12px; height: 12px; border-radius: 3px; }
+.chart-series-colors span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chart-axis-bounds legend { padding: 0 var(--space-1); font-weight: 600; }
 .chart-options label { display: flex; align-items: center; gap: var(--space-2); }
 .chart-options input { accent-color: var(--blue); }
@@ -1246,6 +1343,12 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 /* Spaced from the select handle, so each 22px target has 24px to itself (WCAG 2.5.8). */
 .column-filter-button { flex: 0 0 auto; width: 22px; height: 22px; margin-left: var(--space-1); padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--text-muted); font-size: 12px; opacity: .7; }
 .data-grid th:hover .column-filter-button, .column-filter-button.active, .column-filter-button:focus-visible { opacity: 1; }
+.funnel-icon { vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.tool-button .funnel-icon { margin-right: var(--space-1); color: var(--text-muted); }
+.column-filter-button.active .funnel-icon { fill: currentColor; }
+.align-default-icon { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+/* A press beside the cells: the selection stays, quietened, as typing does not go to it. */
+.outside-cells .data-grid td:is(.active-cell, .range-selected) { filter: grayscale(1); }
 .column-filter-button:hover, .column-filter-button.active { background: var(--blue-92); color: var(--blue-text); }
 /* Small buttons keep their look but take a click over at least 24 by 24 pixels
    (WCAG 2.5.8): a filter chip's and a filter group's ×, a header's filter
@@ -1393,6 +1496,9 @@ td.format-color-yellow { color: var(--format-yellow); }
 
 .sheet-footer { flex: 0 0 42px; height: 42px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); border-top: 1px solid var(--line); background: var(--grey-98); }
 .sheet-tabs, #sheetTabs { align-self: stretch; display: flex; align-items: center; }
+/* Many tabs scroll rather than squeeze the status and the page buttons. */
+.sheet-footer > .sheet-tabs { min-width: 0; flex: 0 1 auto; }
+.sheet-tabs > button { flex: none; }
 /* A tab keeps its name on one line; past the room there is, the tabs scroll. */
 #sheetTabs { min-width: 0; overflow-x: auto; scrollbar-width: thin; }
 .sheet-tab { flex: none; white-space: nowrap; align-self: stretch; padding: 0 var(--space-4); border: 0; border-right: 1px solid var(--line); background: var(--surface); color: var(--blue-text); font-size: 11px; font-weight: 700; box-shadow: inset 0 2px var(--blue); }
@@ -1445,7 +1551,7 @@ td.format-color-yellow { color: var(--format-yellow); }
 .button.danger { border-color: var(--danger-fill); background: var(--danger-fill); color: var(--on-accent); }
 .button.danger:hover { background: var(--red-39); }
 .selection-summary { flex: 1; min-width: 180px; overflow: hidden; color: var(--blue-41); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 600; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
-.pagination { display: flex; align-items: center; gap: var(--space-1); padding-right: var(--space-2); color: var(--muted); font-size: 11px; }
+.pagination { display: flex; flex: 0 0 auto; white-space: nowrap; align-items: center; gap: var(--space-1); padding-right: var(--space-2); color: var(--muted); font-size: 11px; }
 .zoom-control { display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-half); margin-left: auto; color: var(--muted); font-size: 11px; }
 .zoom-control button { width: 24px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--blue-41); font-size: 14px; line-height: 1; }
 .zoom-control button:is(:disabled, [aria-disabled="true"]) { color: var(--grey-81); cursor: default; }
@@ -1484,6 +1590,9 @@ td.format-color-yellow { color: var(--format-yellow); }
   h1 { min-width: 0; flex: 1 1 0; }
   .table-source, .table-connection { display: none; }
   .saved-state > span:last-child { display: none; }
+  /* The toolbar's groups wrap within themselves, so none runs past the edge. */
+  .toolbar-left, .toolbar-right, .format-bar { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  .filter-panel, .columns-panel { max-width: calc(100% - 2 * var(--space-2)); }
 }
 
 /* On a phone, or zoomed to 400%, a docked panel lies over the grid, as there
@@ -1492,6 +1601,7 @@ td.format-color-yellow { color: var(--format-yellow); }
   :root { --dock-width: min(340px, calc(100vw - 40px)); }
   body.panel-docked .connected-table-frame { margin-right: 0; }
   dialog.docked-panel, .pivot-panel { left: auto; right: 20px; }
+  .filter-panel, .columns-panel { left: var(--space-2); }
   .topbar-actions { flex: 0 1 auto; min-width: 0; }
 }
 
@@ -1664,6 +1774,8 @@ body.blank-sheet .views-menu { display: none; }
 .schedule-when { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .schedule-when label { flex: 1 1 120px; }
 .schedule-form p.schedule-what[hidden], .schedule-form label[hidden] { display: none; }
+/* Fixed dates in a schedule: easy to miss among the notes, so marked as a warning (text stays body colour for contrast). */
+.schedule-form p.schedule-warning { padding: var(--space-2) var(--space-3); border-inline-start: 4px solid var(--warning); border-radius: 0 6px 6px 0; background: var(--grey-97-5); color: var(--ink); }
 .schedule-form .schedule-what.schedule-problem { color: var(--red-40); font-weight: 600; }
 .schedule-form input[aria-invalid="true"], .schedule-email-edit[aria-invalid="true"] { border-color: var(--red-40); }
 .server-workbook-list .schedule-email-edit { width: 100%; height: 28px; margin-top: var(--space-1); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; }
@@ -1731,6 +1843,8 @@ circle.chart-mark:focus-visible { r: 6px; }
 /* Text fields show the same clear 2px ring as buttons and selects, not only a
    faint glow (WCAG 1.4.11); inside the formula bar it sits within the field. */
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visible, textarea:focus-visible { outline: 2px solid var(--blue-text); outline-offset: -1px; }
+/* A search box is outlined once, around its icon and input together (above). */
+:is(.search, .column-search, .source-column-search, .pivot-search) input[type="search"]:focus:focus-visible { outline: 0; }
 .formula-bar input:focus-visible, .formula-bar .cell-reference:focus-visible { outline-offset: -2px; }
 
 /* People who ask their system for less motion get none. */
@@ -1866,3 +1980,15 @@ button[aria-busy="true"] { cursor: progress; opacity: .7; }
 
 /* Nothing is saved yet while the welcome screen shows, so it does not say so. */
 body:has(#welcome:not([hidden])) #savedState { display: none; }
+
+/* On a phone, or zoomed to 400%, the toolbar's menus open under the whole
+   toolbar, as wide as it, and the bars wrap their buttons below their text. */
+@media (max-width: 560px) {
+  .toolbar { position: relative; }
+  .toolbar .views-menu, .toolbar .search-scope { position: static; }
+  .toolbar .views-menu-list, .toolbar .search-scope-panel { top: 100%; right: var(--space-2); left: var(--space-2); width: auto; min-width: 0; }
+  .pivot-banner, .follow-bar { flex-wrap: wrap; }
+  .pivot-banner span { flex: 1 1 100%; }
+  .formula-bar { grid-template-columns: 27px 27px 72px 32px minmax(0, 1fr) auto; }
+  .formula-bar input { min-width: 0; }
+}

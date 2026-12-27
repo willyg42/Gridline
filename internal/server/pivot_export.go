@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/willyg42/gridline/internal/model"
@@ -143,6 +144,8 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 		compare = &copied
 	}
 	var notes [][2]string
+	// The filters the dates are read under, before any of its own are added.
+	asked := spec.Filters
 	if ticket.PivotOptions.WholePeriods {
 		periods, err := wholePeriodsOf(ctx, provider, spec, ticket.PivotOptions.LatestPeriods)
 		if err != nil {
@@ -163,6 +166,7 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 		}
 		spec.PivotFilters = append(append([]model.Filter(nil), spec.PivotFilters...), periods.Filters()...)
 		ticket.Covered = &periods
+		ticket.DataEnd = model.DataEndOf(periods, asked, spec.Search, time.Now())
 		if err := model.ValidatePivotSpec(&spec); err != nil {
 			return ticket, nil, err
 		}
@@ -186,6 +190,7 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 			// none is called the latest complete one.
 			ticket.Partial = &periods
 			ticket.Covered = dataSpan(periods)
+			ticket.DataEnd = model.DataEndOf(periods, asked, spec.Search, time.Now())
 			if text := partialPeriodsText(periods); text != "" {
 				notes = append(notes, [2]string{"Partial periods", text})
 			}

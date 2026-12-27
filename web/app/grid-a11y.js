@@ -36,6 +36,21 @@ export function labelGridRoles() {
 	}
 }
 
+// registerGridReveal scrolls the workspace, which scrolls in a short window,
+// so the grid is in view whenever the keyboard is on it. A pointer is where
+// the grid already shows, so a click never moves the page.
+export function registerGridReveal() {
+	const grid = elements.grid;
+	const reveal = () => grid.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+	grid.addEventListener("focus", () => { if (grid.matches(":focus-visible")) reveal(); });
+	grid.addEventListener("keydown", (event) => { if (!["Control", "Shift", "Alt", "Meta"].includes(event.key)) reveal(); });
+}
+
+// nameGrid names the grid after its table, so arriving at it says what it shows.
+export function nameGrid(name) {
+	elements.grid?.setAttribute?.("aria-label", name || "Data grid");
+}
+
 // describeGrid sets the grid's size. rows is null when the result's size is
 // not known, which is said as -1.
 export function describeGrid({ rows, columns, readOnly = false }) {

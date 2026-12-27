@@ -77,6 +77,7 @@ type PivotExportChart struct {
 	// Labels says the chart on screen shows data labels, for its picture in
 	// a scheduled email.
 	Labels bool `json:"labels,omitempty"`
+	ChartLook
 }
 
 // MaximumChartAxisTitle is how many characters an axis title may have.
@@ -424,6 +425,9 @@ func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error
 		if (chart.XTitle != "" || chart.YTitle != "") && (chart.Type == "pie" || chart.Type == "donut") {
 			return errors.New("a pie or donut chart has no axes to title")
 		}
+		if err := chart.ChartLook.validate(chart.Type); err != nil {
+			return err
+		}
 	}
 	for index := range options.Values {
 		value := &options.Values[index]
@@ -532,6 +536,8 @@ type WholePeriod struct {
 	// only those are kept (fewer than asked when the data has fewer); 0 when
 	// every whole period is.
 	Latest int
+	// Monthly says every date is the first of a month: monthly figures.
+	Monthly bool
 }
 
 // MaximumLatestPeriods is the most whole periods a pivot can be told to keep.
@@ -650,7 +656,7 @@ func WholePeriodsOf(fields []string, spans []DateSpan) WholePeriods {
 			}
 		}
 		if !merged {
-			kept = append(kept, WholePeriod{Column: column, Period: bucket, First: first, Last: last, DataFirst: span.First[:min(10, len(span.First))], DataLast: span.Last[:min(10, len(span.Last))]})
+			kept = append(kept, WholePeriod{Column: column, Period: bucket, First: first, Last: last, DataFirst: span.First[:min(10, len(span.First))], DataLast: span.Last[:min(10, len(span.Last))], Monthly: span.MonthStarts})
 		}
 	}
 	for _, period := range kept {

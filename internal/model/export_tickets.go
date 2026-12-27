@@ -59,6 +59,9 @@ type ExportTicket struct {
 	// the data's first and last day. A total of all rows names them, as the
 	// rows listed (a Top 25) may cover fewer. The server fills it.
 	Covered *WholePeriods `json:"-"`
+	// DataEnd is where the data of a pivot by a period ends, when the read of
+	// its dates tells. The server fills it.
+	DataEnd *DataEnd `json:"-"`
 	// FlagFields are, for an Excel pivot, all its row and column fields: the
 	// file then has the pivot's F and U beside the values that ask for them.
 	// The server fills it.

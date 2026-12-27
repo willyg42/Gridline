@@ -20,9 +20,12 @@ import { removeTrace, showTrace } from "./trace.js";
 import { showGoToSpecial } from "./go-to-special.js";
 import { showFindBar } from "./find-bar.js";
 import { showHelp, showShortcutSheet } from "./shortcuts.js";
-import { sortColumn } from "./filters-panel.js";
+import { openColumnFilter, sortColumn } from "./filters-panel.js";
+import { pivotShown, togglePivotGroup } from "./pivot-selection.js";
 import { openCalculatedColumnDialog } from "./calculated-columns.js";
 import { state } from "./state.js";
+import { copySheetAsShown } from "./context-menu.js";
+import { copyPivotCells } from "./pivot-context-menu.js";
 import { setZoom, zoomIn, zoomOut } from "./zoom.js";
 import { openFillByExample } from "./fill-by-example.js";
 import { clearColumnGroups, collapseActiveGroup, expandActiveGroup, groupSelectedColumns, ungroupSelectedColumns } from "./columns-panel.js";
@@ -46,6 +49,12 @@ const runners = {
 	nextSheet: () => actions.openAdjacentSheet(1),
 	previousSheet: () => actions.openAdjacentSheet(-1),
 	previousRegion: () => setTimeout(() => moveToRegion(true)),
+	// Once the grid has the keyboard back, as the copy reads its selection.
+	copyAsShown: () => setTimeout(() => {
+		if (state.pivotResult) copyPivotCells("copy-shown");
+		else if (state.page && state.selection) copySheetAsShown();
+		else showToast("Select the cells to copy first");
+	}),
 	cellNote: () => openNoteEditor(),
 	// As the + Add calculated column heading does, on a table's rows.
 	addCalculatedColumn: () => {
@@ -68,6 +77,13 @@ const runners = {
 	clearOutline: () => { if (!clearColumnGroups()) showToast("No columns are grouped"); },
 	collapseGroup: () => collapseActiveGroup(),
 	expandGroup: () => expandActiveGroup(),
+	collapsePivotGroup: () => pivotGroupCommand(true),
+	expandPivotGroup: () => pivotGroupCommand(false),
+	filterColumn: () => {
+		const column = state.page && !state.pivotResult ? state.page.columns[state.selection?.focusColumn] : null;
+		if (column) openColumnFilter(column);
+		else showToast("Select a cell in the column to filter.");
+	},
 	clearCircles: () => toggleInvalidCircles(false),
 	tracePrecedents: () => showTrace("precedents"),
 	traceDependents: () => showTrace("dependents"),
@@ -82,6 +98,11 @@ const runners = {
 	sortAscending: () => sortActiveColumn("asc"),
 	sortDescending: () => sortActiveColumn("desc"),
 };
+
+function pivotGroupCommand(shut) {
+	if (!pivotShown()) showToast("Open a pivot with more than one row field to collapse its groups");
+	else togglePivotGroup(shut);
+}
 
 // The column of the active cell, as the sort commands mean it.
 function sortActiveColumn(direction) {

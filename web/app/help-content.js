@@ -21,7 +21,7 @@ export const startHere = [
 	{
 		question: "How do I sort, filter or find rows?",
 		steps: [
-			"Click a column heading's filter button to sort it or keep only some values.",
+			"Click a column heading's filter button, or press Alt+Down on a cell of the column, to sort it or keep only some values.",
 			"Ctrl+K searches every column of the table; Ctrl+F finds a value in the rows on screen.",
 			"Filter in the toolbar builds conditions such as Net sales greater than 1,000.",
 		],
@@ -38,7 +38,7 @@ export const startHere = [
 		question: "How do I compare this month with last month?",
 		steps: [
 			"Build the pivot with the months across the top: on the date field in the Pivot panel, choose ⋯ › Add to Columns by month (or set its grouping to Month and choose Column).",
-			"Choose ⚙ on the value, then Show values as › % difference from the previous column. Each month shows its change from the one before.",
+			"Choose ⋯ on the value, then Add % change from the previous month. Each month shows its change from the one before.",
 			"Last month means the last month in the data: once a pivot by a date has read the dates, Data freshness says where the data ends when that is over a month ago, and a pivot by month names the latest whole month in its info bar.",
 		],
 	},

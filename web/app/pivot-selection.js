@@ -22,12 +22,14 @@ import { activeWorksheet } from "./workbook-access.js";
 import { openNoteEditor } from "./cell-notes.js";
 import { renderPivotFormatting } from "./pivot-value-format.js";
 import { redoEdit, undoEdit } from "./cell-edits.js";
-import { gridRangeClipboardType, rememberCopy } from "./clipboard-actions.js";
+import { gridRangeClipboardType, rememberCopy, writeShownTexts } from "./clipboard-actions.js";
 import { formatTSVValue } from "./clipboard.js";
 import { blockHtml } from "./clipboard-html.js";
 import { setLiveText } from "./live-text.js";
 import { headingRows } from "./pivot-band.js";
 import { revealPivotColumn } from "./pivot-scroll.js";
+import { groupToToggle } from "./pivot-rows.js";
+import { setGroupCollapsed } from "./pivot-grid.js";
 
 // cellGrid lists the pivot's body cells row by row, without the row
 // numbers, so a selection can be described by row and column index.
@@ -422,10 +424,11 @@ function blockReference(anchor, focus, headingRows) {
 
 // formulaBarText is what the formula bar shows for a pivot cell: what the
 // cell shows, a value as formatted ($4,439.3M) and a label as its words. A
-// pivot cell has no formula or typed value behind it to show instead.
+// pivot cell has no formula or typed value behind it to show instead. A large
+// amount drawn without its cents is written here with them.
 export function formulaBarText(cell) {
 	if (!cell) return "";
-	return cellText(cell);
+	return cell.dataset?.exact || cellText(cell);
 }
 
 // rememberDrawnPivot keeps the pivot's values as drawn, for formulas on other
@@ -489,6 +492,30 @@ export function pivotCellAbout(cell) {
 function select(anchor, focus = anchor) {
 	selection = { anchor, focus };
 	renderPivotSelection();
+}
+
+// pivotGroupAt is the group of rows that closing (shut) or opening from a
+// pivot cell acts on, or null.
+export function pivotGroupAt(cell, shut) {
+	const groups = [...elements.body.querySelectorAll("button[data-group]")].map((button) => ({ group: button.pivotGroup, shut: button.getAttribute("aria-expanded") === "false" }));
+	return groupToToggle(groups, cell?.parentElement?.pivotPath || [], shut, cell?.querySelector?.("button[data-group]")?.dataset.group);
+}
+
+// togglePivotGroup closes or opens the active cell's group from the keyboard,
+// the menu or the command palette. The active cell stays in its column, on
+// the group's own row once its rows are gone.
+export function togglePivotGroup(shut, group = pivotGroupAt(pickPivotCell(null), shut)) {
+	if (!group) {
+		const grouped = elements.body.querySelector("button[data-group]");
+		showToast(grouped ? `No group here to ${shut ? "collapse" : "expand"}` : "This pivot has no groups to collapse: it needs a second row field");
+		return;
+	}
+	const column = selection?.focus.column ?? 0;
+	setGroupCollapsed(group, shut);
+	const cells = currentGrid();
+	const row = cells.findIndex((line) => line.some((cell) => cell.querySelector?.("button[data-group]")?.dataset.group === group.key));
+	if (row >= 0 && shut) select({ row, column });
+	elements.grid.focus({ preventScroll: true });
 }
 
 // pickPivotCell is the cell a right-click acts on: the clicked cell, selected
@@ -571,9 +598,16 @@ function onKeyDown(event) {
 		redoEdit();
 		return;
 	}
+	// Escape gives up a wider selection; the active cell stays, as in a sheet.
 	if (event.key === "Escape" && selection) {
-		selection = null;
-		renderPivotSelection();
+		const { anchor, focus } = selection;
+		if (anchor.row !== focus.row || anchor.column !== focus.column) select(focus);
+		return;
+	}
+	// Alt+Shift+Left closes the group the cell is in and Alt+Shift+Right opens it.
+	if (event.altKey && event.shiftKey && !modifier && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+		event.preventDefault();
+		togglePivotGroup(event.key === "ArrowLeft");
 		return;
 	}
 	if (event.key === "Enter" && selection) {
@@ -685,6 +719,19 @@ export function writePivotSelection(clipboardData, { headers = false } = {}) {
 	rememberCopy(text, payload);
 	const count = (block.bottom - block.top + 1) * (block.right - block.left + 1);
 	showToast(`${number.format(count)} ${count === 1 ? "cell" : "cells"} copied from the pivot${headers ? " with headers" : ""}`);
+	return true;
+}
+
+// writePivotShown puts the selected cells on a copy's clipboard as the text
+// they show ($704.9M), for a message or slides. False when nothing is selected.
+export function writePivotShown(clipboardData) {
+	if (!pivotShown() || !selection || !clipboardData) return false;
+	const cells = currentGrid();
+	const block = blockOf(selection.anchor, selection.focus);
+	const texts = cells.slice(block.top, block.bottom + 1).map((row) => row.slice(block.left, block.right + 1).map(cellText));
+	writeShownTexts(clipboardData, texts);
+	const count = texts.reduce((total, row) => total + row.length, 0);
+	showToast(`${number.format(count)} ${count === 1 ? "cell" : "cells"} copied from the pivot as shown`);
 	return true;
 }
 

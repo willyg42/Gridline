@@ -89,6 +89,23 @@ test("a field dropped on the other axis moves there", () => {
 	assert.deepEqual(state.pivotDraft.columns, ["Status", "Year"]);
 });
 
+test("a date by month of year dragged from the list to Columns adds its years beside it; dragged from Rows it moves", () => {
+	const day = { key: "Day", label: "Day", type: "date" };
+	const start = () => {
+		setUp({ rows: ["Day@monthofyear"], columns: [], measures: [] });
+		state.availableColumns = [...columns, day];
+		elements.pivotFieldSearch.fire("input");
+	};
+	start();
+	elements.pivotFields.children.find((field) => field.dataset.fieldKey === "Day").fire("dragstart");
+	elements.pivotColumns.fire("drop");
+	assert.deepEqual([state.pivotDraft.rows, state.pivotDraft.columns], [["Day@monthofyear"], ["Day@year"]]);
+	start();
+	rowItems()[0].fire("dragstart");
+	elements.pivotColumns.fire("drop");
+	assert.deepEqual([state.pivotDraft.rows, state.pivotDraft.columns], [[], ["Day@monthofyear"]]);
+});
+
 test("a drop that would break the field limit is refused with a message", () => {
 	setUp({ rows: ["Region", "Status", "Segment", "Store"], columns: ["Year", "Month"], measures: [] });
 	state.pivotDraggedField = "Extra";

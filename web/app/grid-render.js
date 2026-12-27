@@ -32,7 +32,8 @@ import { traceClasses } from "./trace.js";
 import { renderSelection, revealFocusColumn, selectAllCells, selectColumn } from "./grid-selection.js";
 import { conditionalPainter } from "./conditional-format.js";
 import { labelGridRoles } from "./grid-a11y.js";
-import { firstReferencedCell, firstReferencedRangeStart, isMoneyFormat, isRatio, inheritedNumberFormat, inheritedPivotFormat, inheritedSheetColumnFormat } from "./formula-format.js";
+import { firstReferencedCell, firstReferencedRangeStart, isMoneyFormat, isScaledCountFormat, inheritedNumberFormat, inheritedPivotFormat, inheritedSheetColumnFormat } from "./formula-format.js";
+import { ratioFormat } from "./formula-ratio.js";
 import { pivotDataOf, pivotFormatAt, pivotValueFormat } from "./pivot-values.js";
 import { findWorksheet } from "./sheet-references.js";
 
@@ -51,8 +52,31 @@ function shownCellFormat(rowIndex, columnIndex, columns, depth = 0) {
 	const formula = formulaForCell(rowIndex, columnIndex);
 	if (!formula || ownFormat?.numberFormat) return ownFormat;
 	const shown = readFormat(formula, ownFormat, rowIndex, columnIndex, columns, depth);
-	// Money divided by money is a ratio (attainment), shown as a percentage.
-	return shown?.numberFormat && isMoneyFormat(shown) && isRatio(formula.expression) ? { ...ownFormat, numberFormat: "percent", decimals: 1 } : shown;
+	// Money divided by money is a ratio (attainment, growth), shown as a
+	// percentage; multiplied up (=B4/B3*100) it is a plain number.
+	const isAmount = [isMoneyFormat, isScaledCountFormat].find((test) => test(shown));
+	if (!isAmount || depth >= 4) return shown;
+	const ratio = ratioFormat(formula.expression, (reference) => isAmountAt(reference, isAmount, columns, depth, [rowIndex, columnIndex]));
+	if (!ratio) return shown;
+	return ratio === "percent" ? { ...ownFormat, numberFormat: "percent", decimals: 1 } : ownFormat;
+}
+
+// isAmountAt says whether a cell a formula reads shows an amount by the test
+// (money, or a count in millions); undefined when it is not on this page.
+function isAmountAt({ sheet, column, row, value }, isAmount, columns, depth, [ownRow, ownColumn]) {
+	if (sheet) {
+		const data = pivotDataForSheet(sheet);
+		const format = data ? (value !== undefined ? pivotValueFormat(data, value) : row && pivotFormatAt(data, row, column)) : null;
+		if (format) return isAmount(format);
+		const type = sheetColumnsFor(sheet)?.[column]?.type;
+		return type ? type === "currency" : undefined;
+	}
+	const type = columns[column]?.type;
+	if (type === "currency") return isAmount === isMoneyFormat;
+	const index = row ? state.pageRowNumbers.indexOf(row) : -1;
+	if (index < 0 || (index === ownRow && column === ownColumn) || column >= columns.length) return type && type !== "general" ? false : undefined;
+	const format = shownCellFormat(index, column, columns, depth + 1);
+	return format?.numberFormat ? isAmount(format) : false;
 }
 
 function readFormat(formula, ownFormat, rowIndex, columnIndex, columns, depth) {
@@ -513,6 +537,18 @@ function buildRow(rowData, rowIndex, window, paint = null) {
   return row;
 }
 
+// cellShownText is the text a cell of the loaded rows shows ($704.9M), for a
+// copy into a message or slides. An empty cell or a NULL is empty.
+export function cellShownText(rowIndex, columnIndex) {
+	const { columns } = state.page;
+	const column = columns[columnIndex];
+	const formula = formulaForCell(rowIndex, columnIndex);
+	if (state.showFormulas && formula) return formula.expression;
+	const cell = document.createElement("td");
+	setCellContent(cell, getCellValue(rowIndex, columnIndex), column.type, column.format, shownCellFormat(rowIndex, columnIndex, columns), Boolean(column.calculated));
+	return cell.textContent;
+}
+
 // Passing decimal text straight to the formatter keeps digits a number would lose.
 const plainDecimal = /^-?\d+(\.\d+)?$/;
 
@@ -562,10 +598,13 @@ export function setCellContent(cell, value, type, format = "", cellFormat = null
 	}
 }
 
+// funnelIcon is the sign of a filter, as on the toolbar's Filter button.
+const funnelIcon = '<svg class="funnel-icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2 3h12L9.5 8.5v4.5l-3-1.5v-3z"/></svg>';
+
 function setUpFilterButton(button, column) {
 	if (state.filters.some((filter) => filter.column === column.key)) button.classList.add("active");
-	button.textContent = "⌁";
-	button.title = `Filter ${column.label}`;
+	button.innerHTML = funnelIcon;
+	button.title = `Filter ${column.label} (Alt+Down from its cells)`;
 	button.setAttribute("aria-label", `Filter ${column.label}`);
 	button.tabIndex = -1;
 	// It opens the filter panel, which a screen reader can go to from here.

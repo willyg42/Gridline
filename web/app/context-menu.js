@@ -6,14 +6,14 @@ import { maximumPinnedColumns, state } from "./state.js";
 import { actions } from "./actions.js";
 import { showToast } from "./toast.js";
 import { contextMenuItems } from "./context-menu-model.js";
-import { sortWith, sortWithout } from "./sort-model.js";
+import { sortPhrase, sortWith, sortWithout } from "./sort-model.js";
 import { nextFilterGroup, groupLogic, normalizedFilter } from "./filter-model.js";
 import { activeCell, revealFocusColumn, selectCell, selectColumn, selectRow, selectionBounds } from "./grid-selection.js";
 import { clearSelectionOverlays, restoreSelectionValues } from "./cell-edits.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { formulaForCell, noteForCell, overlayForCell } from "./cell-values.js";
 import { removeTrace, showTrace, tracing } from "./trace.js";
-import { onGridCopy, onGridCopyWithHeaders, onGridCut } from "./grid-events.js";
+import { onGridCopy, onGridCopyAsShown, onGridCopyWithHeaders, onGridCut } from "./grid-events.js";
 import { lastCopiedPayload, requestPaste } from "./clipboard-actions.js";
 import { columnNeighbour } from "./column-layout.js";
 import { autoFitColumn, freezeThroughColumn, groupSelectedColumns, hideColumn, moveColumnBeside, selectionIsGrouped, ungroupSelectedColumns, unfreezeColumns } from "./columns-panel.js";
@@ -105,6 +105,11 @@ function contextFor(target) {
 	};
 }
 
+// copySheetAsShown copies a sheet's selected cells as the text they show.
+export function copySheetAsShown() {
+	clipboard("copy", onGridCopyAsShown);
+}
+
 // clipboard runs the grid's own copy or cut handler, so a menu copy carries the
 // same text and formulas as the keyboard one.
 function clipboard(command, handler) {
@@ -142,7 +147,7 @@ function sortBy(column, direction) {
 	state.sort = column ? column.key : "";
 	state.direction = direction;
 	state.thenBy = [];
-	actions.resetPaging(column ? `Sorting by ${column.label}…` : "Clearing the sort…");
+	actions.resetPaging(column ? `Sorting by ${column.label} (${sortPhrase(column.type, direction)})…` : "Clearing the sort…");
 }
 
 function applySort(next, message) {
@@ -158,14 +163,15 @@ const runners = {
 	cut: () => clipboard("cut", onGridCut),
 	copy: () => clipboard("copy", onGridCopy),
 	"copy-headers": () => clipboard("copy", onGridCopyWithHeaders),
+	"copy-shown": copySheetAsShown,
 	paste,
 	clear: () => clearSelectionOverlays("Clear range"),
 	"filter-value": filterByValue,
 	"sort-asc": ({ column }) => sortBy(column, "asc"),
 	"sort-desc": ({ column }) => sortBy(column, "desc"),
 	"sort-clear": () => sortBy(null, "asc"),
-	"sort-then-asc": ({ column }) => applySort(sortWith(state, column.key, "asc"), `Then sorting by ${column.label}…`),
-	"sort-then-desc": ({ column }) => applySort(sortWith(state, column.key, "desc"), `Then sorting by ${column.label}…`),
+	"sort-then-asc": ({ column }) => applySort(sortWith(state, column.key, "asc"), `Adding ${column.label} to the sort (${sortPhrase(column.type, "asc")})…`),
+	"sort-then-desc": ({ column }) => applySort(sortWith(state, column.key, "desc"), `Adding ${column.label} to the sort (${sortPhrase(column.type, "desc")})…`),
 	"sort-remove": ({ column }) => applySort(sortWithout(state, column.key), `Removing ${column.label} from the sort…`),
 	filter: ({ column }) => openFilterPanel(column.key),
 	"filter-clear": ({ column }) => {

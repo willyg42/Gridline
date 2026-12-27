@@ -64,6 +64,12 @@ export function sortChips(view, labelFor) {
 
 // sortWords names the two directions the way other spreadsheets do for the
 // column's type.
+// sortPhrase is the direction inside a sentence: "smallest to largest", "A to Z".
+export function sortPhrase(type, direction) {
+	const words = sortWords(type)[direction];
+	return /^[AZ] /.test(words) ? words : words.toLowerCase();
+}
+
 export function sortWords(type) {
 	if (["number", "currency", "percent"].includes(type)) return { asc: "Smallest to largest", desc: "Largest to smallest" };
 	if (["date", "timestamp", "datetime"].includes(type)) return { asc: "Oldest to newest", desc: "Newest to oldest" };

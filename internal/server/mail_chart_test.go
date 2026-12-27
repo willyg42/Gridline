@@ -161,7 +161,7 @@ func TestAChartPictureIsABoundedPNG(t *testing.T) {
 		for y := 0; y < mailChartHeight*mailChartScale && !found; y += 2 {
 			for x := 0; x < mailChartWidth*mailChartScale && !found; x += 2 {
 				r, g, b, _ := picture.At(x, y).RGBA()
-				found = uint8(r>>8) == chartColours[0].R && uint8(g>>8) == chartColours[0].G && uint8(b>>8) == chartColours[0].B
+				found = uint8(r>>8) == chartPaletteColours[""][0].R && uint8(g>>8) == chartPaletteColours[""][0].G && uint8(b>>8) == chartPaletteColours[""][0].B
 			}
 		}
 		if !found {

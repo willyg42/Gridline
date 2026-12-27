@@ -447,13 +447,14 @@ test("rows ranked by a value shown as a % difference are ordered by what it show
 	const leaf = (key, value) => ({ key, label: key, children: [], value });
 	const rows = [
 		{ key: "East", label: "East", children: [leaf("E-Jan", -0.038), leaf("E-Feb", 0.042), leaf("E-Mar", -0.02)] },
-		{ key: "West", label: "West", children: [leaf("W-Jan", 0.01), leaf("W-Feb", null)] },
+		{ key: "West", label: "West", children: [leaf("W-Jan", null), leaf("W-Feb", 0.01), leaf("W-Mar", -0.5)] },
 	];
 	const sorted = sortRowNodesByValue(rows, (node) => (node.children.length ? null : node.value), "desc");
 	assert.deepEqual(sorted.map((node) => node.key), ["East", "West"], "groups with no value of their own keep their order");
 	assert.deepEqual(sorted[0].children.map((node) => node.key), ["E-Feb", "E-Mar", "E-Jan"], "largest % difference first");
-	assert.deepEqual(sorted[1].children.map((node) => node.key), ["W-Jan", "W-Feb"], "a group with a blank keeps its order");
+	assert.deepEqual(sorted[1].children.map((node) => node.key), ["W-Feb", "W-Mar", "W-Jan"], "a blank comes last");
 	assert.deepEqual(sortRowNodesByValue(rows, (node) => node.value ?? 0, "asc")[0].children.map((node) => node.key), ["E-Jan", "E-Mar", "E-Feb"]);
+	assert.deepEqual(sortRowNodesByValue(rows, (node) => node.value, "asc")[1].children.map((node) => node.key), ["W-Mar", "W-Feb", "W-Jan"], "and last the other way too");
 	assert.equal(sortRowNodesByValue(rows, () => 1, ""), rows);
 });
 

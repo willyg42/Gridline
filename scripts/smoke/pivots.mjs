@@ -516,7 +516,7 @@ export async function run(page, baseUrl) {
 		})()`);
 		const choose = (label) => page.eval(`[...document.querySelectorAll('[role=menu][aria-label="Pivot cell actions"] .menu-item')].find((item) => item.textContent === ${JSON.stringify(label)}).click(); true`);
 		const valueMenu = await menuOn("#gridBody tr:nth-child(3) td.pivot-value");
-		assert(JSON.stringify(valueMenu) === JSON.stringify(["Copy", "Copy with headers", "Sort largest to smallest", "Sort smallest to largest", "Show the rows behind this", "Number format…", "Conditional formatting…", "Value field settings…", "New note…", "Pivot settings…"]), `a value cell's menu: ${JSON.stringify(valueMenu)}`);
+		assert(JSON.stringify(valueMenu) === JSON.stringify(["Copy", "Copy with headers", "Copy as shown", "Sort largest to smallest", "Sort smallest to largest", "Show the rows behind this", "Number format…", "Conditional formatting…", "Value field settings…", "New note…", "Pivot settings…"]), `a value cell's menu: ${JSON.stringify(valueMenu)}`);
 		assert(await page.eval("document.querySelector('#gridBody tr:nth-child(3) td.pivot-value').classList.contains('active-cell')"), "the right-clicked cell is selected");
 		await choose("Copy");
 		// A scripted click carries no user gesture, so the browser may refuse the copy
@@ -541,7 +541,7 @@ export async function run(page, baseUrl) {
 		assert(sortedMenu.includes("Sort largest to smallest (off)"), `the current order is not offered again: ${JSON.stringify(sortedMenu)}`);
 		await page.eval("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true");
 		const labelMenu = await menuOn("#gridBody tr:nth-child(2) td.pivot-row-label");
-		assert(labelMenu[1] === "Copy with headers" && labelMenu[2] === "Sort A to Z" && labelMenu[3] === "Sort Z to A", `a label's menu sorts by label: ${JSON.stringify(labelMenu)}`);
+		assert(labelMenu[1] === "Copy with headers" && labelMenu[2] === "Copy as shown" && labelMenu[3] === "Sort A to Z" && labelMenu[4] === "Sort Z to A", `a label's menu sorts by label: ${JSON.stringify(labelMenu)}`);
 		await choose("Sort Z to A");
 		const descending = "(() => { const v = [...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-row-label')].map((c) => c.textContent.replace('↗', '').trim()); return v.length > 3 && v.every((x, i) => !i || v[i - 1].localeCompare(x) >= 0); })()";
 		await page.until(`!$('pivotBanner').hidden && ${descending}`, "rows Z to A");
@@ -1095,6 +1095,8 @@ export async function run(page, baseUrl) {
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete').click(); true");
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete schedule').click(); true");
 		await page.until("$('scheduledExportsList').children.length === 0", "the pack deleted");
+		// firstrun (round 28): with none left it still said "Schedule another pivot", with no name.
+		assert(await page.eval("$('scheduleHeading').textContent === 'Schedule this pivot' && $('scheduleName').value !== ''"), "with no schedules left the form is a first schedule's again, with a name");
 		await page.eval("$('scheduledExportsClose').click(); $('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
@@ -1114,6 +1116,19 @@ export async function run(page, baseUrl) {
 		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Status", "Row")}; await wait(50); $('applyPivotButton').click(); return true; })()`);
 		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.includes('Status')", "the pivot by region and status");
 		await page.until("$('pivotPanelNote').textContent === 'Summarized in Snowflake' && $('discardPivotButton').hidden", "no changes waiting after Update");
+		// A group closes and opens from the keyboard, and stays closed after Update.
+		const groupRows = "document.querySelectorAll('#gridBody tr').length";
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("ArrowDown");
+		const before = await page.eval(groupRows);
+		await page.press("ArrowLeft", { alt: true, shift: true });
+		await page.until(`${groupRows} < ${before} && / collapsed$/.test($('gridAnnouncer').textContent)`, "a group collapsed and announced");
+		const after = await page.eval(groupRows);
+		await page.eval("$('applyPivotButton').click(); true");
+		await page.until(`!$('pivotBanner').hidden && ${groupRows} === ${after}`, "still collapsed after Update");
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("ArrowRight", { alt: true, shift: true });
+		await page.until(`${groupRows} === ${before}`, "expanded again");
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});

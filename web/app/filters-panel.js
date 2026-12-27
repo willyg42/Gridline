@@ -8,9 +8,10 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
-import { sortChips, sortedAs, sortWith, sortWithout, sortWords } from "./sort-model.js";
+import { sortChips, sortedAs, sortPhrase, sortWith, sortWithout, sortWords } from "./sort-model.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { setUnavailable } from "./availability.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import {
 	describeFilter, firstFilterOperator, listedRowCount, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, filterPanelPlace, suggestsValues, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor, parseFilterNumber, filterValueText,
@@ -86,8 +87,23 @@ function fitFilterPanel() {
 	panel.style.maxHeight = `${Math.max(240, Math.floor(globalThis.innerHeight - top - 12))}px`;
 }
 
+// Where Escape puts the keyboard: the grid when the panel was opened for a
+// column (its heading, its menu or Alt+Down), else the toolbar's button.
+let openedForColumn = false;
+export const filterPanelOpener = () => (openedForColumn ? elements.grid : elements.filterButton);
+
+// openColumnFilter opens the panel on a column from the keyboard, as its
+// heading's filter button does, or says why that column has none.
+export function openColumnFilter(column) {
+	if (!column) return;
+	if (isBlankSheetSource(state.source)) showToast("A blank sheet has no column filters");
+	else if (!filterableColumns().some((item) => item.key === column.key)) showToast(`${column.label} cannot be filtered`);
+	else openFilterPanel(column.key);
+}
+
 export function openFilterPanel(columnKey = "", filterIndex = -1) {
 	if (!state.page) return;
+	openedForColumn = Boolean(columnKey) && filterIndex < 0;
 	closeOtherPanels("filters");
 	elements.filterPanel.hidden = false;
 	placeFilterPanel(columnKey);
@@ -152,6 +168,7 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 export function closeFilterPanel() {
 	state.distinctValueController?.abort();
 	elements.filterPanel.hidden = true;
+	openedForColumn = false;
 	elements.filterButton.classList.remove("active");
 	elements.filterButton.setAttribute?.("aria-expanded", "false");
 	state.editingFilterIndex = -1;
@@ -191,7 +208,7 @@ export function sortColumn(column, direction, addToSort = false) {
 		showToast(`${column.label} cannot be sorted`);
 		return;
 	}
-	const words = sortWords(column.type)[direction].toLowerCase();
+	const words = sortPhrase(column.type, direction);
 	if (addToSort) {
 		const next = sortWith(state, column.key, direction);
 		if (!next) {

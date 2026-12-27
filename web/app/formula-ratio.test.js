@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ratioFormat } from "./formula-ratio.js";
+
+test("money over money is a percentage, however the ratio is written", () => {
+	for (const formula of [
+		"=B2/C2", "=B4/B3-1", "=(B4-B3)/B3", "=1-B4/B3", "=-(B4-B3)/$B$3", "=B4/B3%", "=SUM(E:E)/SUM(F:F)", "=SUM(B2:B4)/SUM(C2:C4)-1",
+		"='Q4 pack'!B2 / $C$2", "=ROUND(B4/B3-1,3)", "=IFERROR(B4/B3-1,0)", "=IF(B3=0,\"\",B4/B3-1)", "=B2/C2/(B3/C3)",
+		"=A2/GETPIVOTDATA(\"Sum of Target sales\",Pivot!A1,\"Region\",\"West\")",
+	]) assert.equal(ratioFormat(formula), "percent", formula);
+});
+
+test("a ratio multiplied up is a plain number, and an amount stays one", () => {
+	for (const formula of ["=B4/B3*100", "=100*(B4-B3)/B3", "=B2/C2/D2"]) assert.equal(ratioFormat(formula), "number", formula);
+	for (const formula of ["=A2/12", "=B2-C2", "=SUM(E:E)/COUNT(E:E)", "=B4/B3*B2", "=B2*1.1", "=B4+B3/B2", "=B4/B3&\"x\"", "=B4/B3>1", "=UNKNOWN(B4)/B3", "=B4/", "B4/B3"]) assert.equal(ratioFormat(formula), "", formula);
+});
+
+test("money over a count keeps the money format", () => {
+	const isMoney = ({ column, value }) => (value ? value !== "Orders" : column !== 2);
+	assert.equal(ratioFormat("=B2/C2", isMoney), "");
+	assert.equal(ratioFormat("=B2/D2", isMoney), "percent");
+	assert.equal(ratioFormat("=A2/GETPIVOTDATA(\"Orders\",Pivot!A1)", isMoney), "");
+});

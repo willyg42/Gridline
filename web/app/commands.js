@@ -31,6 +31,7 @@ export const commands = [
 
 	// Data
 	{ id: "columns", name: "Columns: show, hide or freeze", group: "Data", target: "#columnsButton", synonyms: ["columns", "reorder", "pin"] },
+	{ id: "filter-column", name: "Open the active column's filter…", group: "Data", runner: "filterColumn", shortcut: "Alt+ArrowDown", synonyms: ["autofilter", "pick values", "list of values", "heading"] },
 	{ id: "filter", name: "Filter rows", group: "Data", target: "#filterButton", synonyms: ["where", "condition", "narrow"] },
 	{ id: "unique-rows", name: "Unique rows", group: "Data", target: "#uniqueRowsToggle", synonyms: ["remove duplicates", "distinct", "dedupe", "duplicates", "group"] },
 	{ id: "sort-ascending", name: "Sort the column ascending", group: "Data", runner: "sortAscending", synonyms: ["a to z", "smallest to largest", "oldest to newest", "order"] },
@@ -56,6 +57,7 @@ export const commands = [
 	// Sheet and view
 	{ id: "query-history", name: "Query history", group: "View", target: "#runHistoryButton", synonyms: ["recent", "previous views", "runs", "back"] },
 	{ id: "go-to", name: "Go to a row or cell", group: "View", runner: "goTo", shortcut: "Ctrl+G", synonyms: ["jump", "navigate", "row number"] },
+	{ id: "copy-as-shown", name: "Copy as shown", group: "Edit", runner: "copyAsShown", synonyms: ["copy text", "formatted", "slides", "message", "email"] },
 	{ id: "data-validation", name: "Data validation", group: "Edit", runner: "dataValidation", synonyms: ["allowed values", "dropdown list", "restrict entries", "validate"] },
 	{ id: "circle-invalid", name: "Circle invalid data", group: "View", runner: "circleInvalid", synonyms: ["show invalid values", "check rules"] },
 	{ id: "clear-circles", name: "Clear validation circles", group: "View", runner: "clearCircles", synonyms: ["hide invalid marks"] },
@@ -89,6 +91,8 @@ export const commands = [
 	{ id: "clear-outline", name: "Clear the column outline", group: "View", runner: "clearOutline", synonyms: ["remove all groups", "ungroup all"] },
 	{ id: "collapse-group", name: "Collapse the active column's group", group: "View", runner: "collapseGroup", synonyms: ["hide detail", "fold", "outline"] },
 	{ id: "expand-group", name: "Expand the group beside the active column", group: "View", runner: "expandGroup", synonyms: ["show detail", "unfold", "outline"] },
+	{ id: "collapse-pivot-group", name: "Collapse the pivot group", group: "View", runner: "collapsePivotGroup", shortcut: "Alt+Shift+ArrowLeft", synonyms: ["hide detail", "fold", "close group"] },
+	{ id: "expand-pivot-group", name: "Expand the pivot group", group: "View", runner: "expandPivotGroup", shortcut: "Alt+Shift+ArrowRight", synonyms: ["show detail", "unfold", "open group"] },
 	{ id: "restore-columns", name: "Restore the default columns", group: "View", target: "#resetColumnsButton", synonyms: ["reset layout", "show all columns"] },
 	{ id: "row-density", name: "Change row density", group: "View", target: "#densityButton", synonyms: ["compact", "comfortable", "row height", "spacing"] },
 	{ id: "theme", name: "Switch light or dark theme", group: "View", target: "#themeButton", synonyms: ["dark mode", "light mode", "appearance"] },

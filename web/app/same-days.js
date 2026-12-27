@@ -31,8 +31,8 @@ const shortDay = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US
 // sameDaysRequest is the pivot's request again over last year's same days,
 // with the period it is for ({ field, period, text, request }), or null: no
 // value asks for it, or the latest period is whole. When the pivot does not go
-// back to those days there is no request, only the text saying so: the period
-// is then compared as before and flagged.
+// back to those days there is no request, only the text saying so, and the
+// period shows a dash: against the few days there are it would read as a rise.
 export function sameDaysRequest(request, pivot, spans) {
 	const field = alongField(pivot);
 	if (!field || pivot.wholePeriods || !(pivot.measures || []).some((measure) => measure.sameDays && !measure.from && priorYearKinds.includes(measure.showAs))) return null;

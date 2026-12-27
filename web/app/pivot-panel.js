@@ -7,7 +7,7 @@ import { keepLargestRows, leaveOutPartialPeriods, pivotPendingText } from "./piv
 import { api, measureIdentity, measureKeysFor, resolveMeasures } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
-import { dockPanel, openDocked, undockPanel } from "./docked-panels.js";
+import { dockPanel, footerChanged, openDocked, undockPanel } from "./docked-panels.js";
 import { announce } from "./announce.js";
 import { recordFailure, recordQuestion, recordRun } from "./run-history.js";
 import { drawnPivotCells } from "./page-render.js";
@@ -34,7 +34,7 @@ const warehouseFormulas = () => state.page?.supportsWarehouseFormulas === true;
 import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, addValueChoices, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
 	appliedShape, draftIsApplied, restyledPivot, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, shownAsPercentage, thresholdText, tickField, untickField, withoutMeasure,
-	fieldGrouping, regroupField, regroupPlace, summaryForNewField,
+	addedKey, fieldGrouping, regroupField, regroupPlace, summaryForNewField, summaryType,
 	ratioFields, timeShowAsNote,
 } from "./pivot-draft.js";
 import { keepShownRows, rankedHere } from "./pivot-shown-rule.js";
@@ -42,8 +42,9 @@ import { otherProblem } from "./pivot-other.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { comparesSameDays, sameDaysRequest } from "./same-days.js";
 import { fieldListMove, samePart } from "./pivot-field-keys.js";
-import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
+import { addChange, chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
+import { keptCollapsed } from "./pivot-rows.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { cleanLatestPeriods, latestPeriodFilters, registerLatestPeriods } from "./latest-periods.js";
 import { onSettledChange } from "./typed-select.js";
@@ -62,6 +63,7 @@ function bucketSelect(label, value, onChange) {
 	const fiscalStart = state.pivotDraft?.fiscalStart || 1;
 	select.append(new Option("Exact date", ""), ...dateBuckets.map(([bucket, text]) => new Option(text, bucket)), ...fiscalBuckets(fiscalStart).map(([bucket, text]) => new Option(text, bucket)));
 	select.value = value;
+	select.title = `Group ${label} by ${select.selectedOptions?.[0]?.text.toLowerCase() || "exact date"}`;
 	// Typing a grouping's name must not redraw the panel at its first letter.
 	onSettledChange(select, onChange);
 	select.addEventListener("mousedown", (event) => event.stopPropagation());
@@ -229,6 +231,27 @@ function closePivotPanel() {
 	elements.pivotButton.setAttribute("aria-expanded", "false");
 }
 
+// addFromList adds a field of the list to an axis. A date there by month of
+// year on the other axis stays, with its years beside it, and the message
+// offers to move it instead.
+function addFromList(axis, key, targetIndex = null) {
+	const added = addedKey(state.pivotDraft, axis, key);
+	addPivotField(axis, added, targetIndex);
+	if (added === key || !state.pivotDraft[axis].includes(added)) return;
+	const label = dimensionLabel(state.availableColumns, key);
+	actions.showToast(`${dimensionLabel(state.availableColumns, added)} added to ${axis === "rows" ? "Rows" : "Columns"}, beside ${label}`, { label: "Move it instead", run: () => {
+		if (!state.pivotDraft) return;
+		state.pivotDraft[axis] = state.pivotDraft[axis].filter((item) => item !== added);
+		addPivotField(axis, key);
+	} });
+}
+
+// dropPivotField puts the dragged field on an axis: added when it came from
+// the field list, moved when it came from the other box.
+function dropPivotField(axis, targetIndex = null) {
+	(state.pivotDraggedFromList ? addFromList : addPivotField)(axis, state.pivotDraggedField, targetIndex);
+}
+
 function addPivotField(axis, key, targetIndex = null) {
 	const draft = state.pivotDraft;
 	const placed = placeField(draft, axis, key, targetIndex);
@@ -266,13 +289,15 @@ function addValueFromField(key) {
 		return;
 	}
 	// The same field may be a value more than once, as Sum and as its % change.
-	const measure = measureForField(columnKey, numericColumns([column], warehouseFormulas()).length > 0, column?.type);
+	const measure = measureForField(columnKey, numericColumns([column], warehouseFormulas()).length > 0, summaryType(column));
 	draft.rows = draft.rows.filter((item) => item !== key);
 	draft.columns = draft.columns.filter((item) => item !== key);
 	draft.measures = withAddedMeasure(draft.measures, measure);
 	draftChanged();
 	announce(`${column.label} added to values`);
 }
+
+const isDateColumn = (key) => state.availableColumns.find((column) => column.key === key)?.type === "date";
 
 // fieldMenuButton is the ⋯ button that offers every move dragging can make.
 // index is the field's position in rows, columns or values.
@@ -281,12 +306,12 @@ function fieldMenuButton(place, keyOf, label, index = 0, { dateField = false } =
 	button.type = "button";
 	button.className = "pivot-field-menu";
 	button.textContent = "⋯";
-	button.title = "Move or remove";
+	button.title = place === "values" ? "Show its % change, move or remove" : "Move or remove";
 	button.setAttribute("aria-label", `Move ${label}`);
 	button.setAttribute("aria-haspopup", "menu");
 	button.dataset.place = place;
 	button.dataset.index = String(index);
-	button.addEventListener("click", () => openPivotFieldMenu(button, label, pivotFieldMenu(state.pivotDraft, place, keyOf(), index, { dateField }), (id) => runFieldMove(id, place, keyOf(), index)));
+	button.addEventListener("click", () => openPivotFieldMenu(button, label, pivotFieldMenu(state.pivotDraft, place, keyOf(), index, { dateField, isDate: isDateColumn }), (id) => runFieldMove(id, place, keyOf(), index)));
 	return button;
 }
 
@@ -311,9 +336,9 @@ function runFieldMove(id, place, key, index) {
 		fieldBuckets.set(column, "month");
 		addPivotField(axis, monthly);
 		home = [axis, draft[axis].indexOf(monthly)];
-	} else if (id === "rows@year" || id === "columns@year") {
-		const [axis] = id.split("@");
-		const yearly = keyWithBucket(splitDimension(key).column, "year");
+	} else if (/^(rows|columns)@(year|monthofyear)$/.test(id)) {
+		const [axis, bucket] = id.split("@");
+		const yearly = keyWithBucket(splitDimension(key).column, bucket);
 		addPivotField(axis, yearly);
 		home = [axis, draft[axis].indexOf(yearly)];
 	} else if (id === "rows" || id === "columns") {
@@ -328,6 +353,11 @@ function runFieldMove(id, place, key, index) {
 		suggestFilterValues();
 		(elements.pivotFilterValue.hidden ? elements.pivotFilterOperator : elements.pivotFilterValue).focus();
 		return;
+	} else if (id === "change") {
+		Object.assign(draft, addChange(draft, index, isDateColumn));
+		draftChanged();
+		announce(`${pivotMeasureLabel(draft.measures[index + 1])} added to values`);
+		home = ["values", index + 1];
 	} else if (id === "settings") {
 		openValueSettings(draft.measures[index]);
 		return;
@@ -384,7 +414,7 @@ function setLayoutOption(field, value) {
 function toggleFieldUse(column, key, checked) {
 	const draft = state.pivotDraft;
 	if (!draft) return;
-	const next = checked ? tickField(draft, column.key, key, numericColumns([column], warehouseFormulas()).length > 0, column.type) : untickField(draft, column.key);
+	const next = checked ? tickField(draft, column.key, key, numericColumns([column], warehouseFormulas()).length > 0, summaryType(column)) : untickField(draft, column.key);
 	if (next.refused) {
 		renderPivotPanel();
 		elements.pivotHint.textContent = next.refused;
@@ -611,6 +641,8 @@ function renderOtherTable(draft) {
 	const names = [...new Set([...otherSources.list, ...(chosen ? [chosen] : [])])];
 	elements.pivotOtherSource.replaceChildren(new Option("No other table", ""), ...names.map((source) => new Option(otherTableName(source), source)));
 	elements.pivotOtherSource.value = chosen;
+	// Folded away until a table is compared; then what is taken from it shows.
+	if (chosen && elements.pivotOtherTable) elements.pivotOtherTable.open = true;
 	elements.pivotOtherFields.replaceChildren();
 	setLiveText(elements.pivotOtherHint, chosen ? "" : names.length ? "Bring in values from another table, such as targets or a budget, matched by the fields both tables have." : "");
 	if (!chosen) return;
@@ -659,6 +691,18 @@ function fieldListFocus() {
 	return { key: field.dataset.fieldKey, part: control.dataset.part || "tick" };
 }
 
+// wellsFocus is the control the keyboard is on among the fields placed in
+// Rows, Columns and Values: a redraw (Update, from a value's settings button)
+// puts it back on the same one at once, rather than leaving it on the page.
+function wellsFocus() {
+	const control = document.activeElement;
+	const zone = [elements.pivotRows, elements.pivotColumns, elements.pivotMeasures].find((each) => each?.contains?.(control) && each !== control);
+	const item = zone && [...zone.children].findIndex((each) => each.contains(control));
+	if (!zone || item < 0) return null;
+	const at = [...zone.children[item].querySelectorAll("button, select")].indexOf(control);
+	return { focus: () => zone.children[item]?.querySelectorAll("button, select")[at]?.focus({ preventScroll: true }) };
+}
+
 // fieldControls are one field's controls, in order: tick, grouping, Row, Column, menu.
 const fieldControls = (field) => [...field.querySelectorAll("[data-part]")];
 
@@ -696,15 +740,17 @@ function renderPivotPanel() {
 	closePivotFieldMenu();
 	const draft = state.pivotDraft || { rows: [], columns: [], measures: [] };
 	const focused = fieldListFocus();
+	const placed = wellsFocus();
 	elements.pivotFields.replaceChildren();
 	for (const column of pivotFields(offered(), elements.pivotFieldSearch.value, warehouseFormulas())) {
 		const field = document.createElement("div");
 		field.className = "pivot-field";
 		field.draggable = true;
 		field.dataset.fieldKey = column.key;
-		const pickedKey = () => keyWithBucket(column.key, fieldBuckets.get(column.key) || "");
+		// Grouped as its list shows, which is as it is placed.
+		const pickedKey = () => keyWithBucket(column.key, fieldGrouping(state.pivotDraft || draft, column.key) ?? fieldBuckets.get(column.key) ?? "");
 		const placedOn = (axis) => draft[axis].some((key) => splitDimension(key).column === column.key);
-		field.addEventListener("dragstart", () => { state.pivotDraggedField = pickedKey(); });
+		field.addEventListener("dragstart", () => Object.assign(state, { pivotDraggedField: pickedKey(), pivotDraggedFromList: true }));
 		const name = document.createElement("span");
 		name.textContent = column.label;
 		name.title = column.label;
@@ -724,7 +770,7 @@ function renderPivotPanel() {
 				const current = state.pivotDraft?.[axis] || [];
 				const index = current.findIndex((key) => splitDimension(key).column === column.key);
 				if (index < 0) {
-					addPivotField(axis, pickedKey());
+					addFromList(axis, pickedKey());
 					return;
 				}
 				const removed = dimensionLabel(state.availableColumns, current[index]);
@@ -775,12 +821,12 @@ function renderPivotPanel() {
 			const item = document.createElement("div");
 			item.className = "pivot-axis-field";
 			item.draggable = true;
-			item.addEventListener("dragstart", () => { state.pivotDraggedField = key; });
+			item.addEventListener("dragstart", () => Object.assign(state, { pivotDraggedField: key, pivotDraggedFromList: false }));
 			item.addEventListener("dragover", (event) => event.preventDefault());
 			item.addEventListener("drop", (event) => {
 				event.preventDefault();
 				event.stopPropagation(); // the axis zone's own drop would move the field to the end
-				addPivotField(axis, state.pivotDraggedField, index);
+				dropPivotField(axis, index);
 			});
 			const label = document.createElement("span");
 			label.textContent = dimensionLabel(state.availableColumns, key);
@@ -820,6 +866,7 @@ function renderPivotPanel() {
 	renderOtherTable(draft);
 	elements.pivotMeasures.replaceChildren();
 	draft.measures.forEach((measure, index) => elements.pivotMeasures.append(buildPivotMeasureControl(measure, index)));
+	placed?.focus();
 	renderPivotRowRule(draft);
 	renderPivotFilters(draft);
 	const layout = pivotLayout(draft);
@@ -847,6 +894,7 @@ function renderPivotPanel() {
 	elements.applyPivot.textContent = liveUpdateEnabled() ? "Apply" : "Update";
 	// Changes not applied yet can be thrown away, back to the pivot shown.
 	if (elements.discardPivot) elements.discardPivot.hidden = !unappliedDraft(draft);
+	footerChanged(elements.pivotPanel);
 	// Said at the top too, where it stays in view when the buttons scroll away.
 	if (elements.pivotPanelNote) {
 		const waiting = unappliedDraft(draft);
@@ -855,7 +903,7 @@ function renderPivotPanel() {
 	}
 	const sourceRows = Number(state.exactCount ?? state.page?.approximateRows);
 	// A pivot over a large table states what Update reads, as other full reads ask.
-	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && sourceRows >= largeSourceRows) elements.pivotHint.textContent = `Large source: automatic updates are off. Change fields, then choose Update, which reads ${state.search || state.filters?.length ? `the rows matching the filters, found among up to ${rowsInWords(sourceRows)}` : `about ${rowsInWords(sourceRows)}`} rows in Snowflake.`;
+	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && sourceRows >= largeSourceRows) elements.pivotHint.textContent = `Large source: changes wait for Update, which reads ${state.search || state.filters?.length ? `the rows matching the filters, found among up to ${rowsInWords(sourceRows)}` : `about ${rowsInWords(sourceRows)}`} rows in Snowflake.`;
 }
 
 // buildPivotMeasureControl is a value row: its name, a settings button and remove.
@@ -1074,7 +1122,7 @@ function openValueSettings(measure) {
 	};
 	// A new field brings its own summary, unless one was chosen for the old.
 	let shownColumn = measure.column || "";
-	const typeOf = (key) => state.availableColumns.find((column) => column.key === key)?.type || "";
+	const typeOf = (key) => summaryType(state.availableColumns.find((column) => column.key === key));
 	for (const control of [elements.pivotValueSameDays, elements.pivotValueWhenOperator, elements.pivotValueWhenValue, elements.pivotValueWhenValueTo, elements.pivotValueFunction, elements.pivotValueDenominator, elements.pivotValueTimeRule, elements.pivotValueTimeColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueFlag, elements.pivotValueTolerance]) control.onchange = () => { sync(); draftChanged(); };
 	// The on-plan band is one setting for every value compared with the same one.
 	elements.pivotValueTolerance.onchange = () => {
@@ -1145,6 +1193,8 @@ function updatePivotRowRule() {
 // follow its values, so a chart of a value that was renamed keeps working.
 export function adoptPivot(next) {
 	const before = state.pivot.measures || [];
+	// Groups collapsed stay so while the fields they are of do.
+	state.pivotCollapsed = keptCollapsed(state.pivotCollapsed || [], state.pivot.rows || [], next.rows || []);
 	state.pivot = structuredClone(next);
 	for (const object of activeWorksheet()?.objects || []) {
 		if (object.type !== "chart") continue;
@@ -1301,9 +1351,10 @@ export async function loadPivot({ automatic = false } = {}) {
 		// Whether a search or filter narrowed the rows it was built over, for
 		// the banner, which still says so while the pivot is out of date.
 		result.filtered = Boolean(asked.search || asked.filters?.length || asked.pivotFilters?.length);
+		// And those conditions, for what the dates cover.
+		result.conditions = [...(asked.filters || []), ...(asked.pivotFilters || [])];
 		state.pivotResult = result;
 		state.pivotStale = false;
-		state.pivotCollapsed = new Set();
 		// A pivot that queried Snowflake is a read of the table: the refresh
 		// time, data freshness and query ID say so, not "Not queried yet".
 		const table = activeConnectedTable();
@@ -1523,7 +1574,7 @@ export function registerPivotEvents() {
 	elements.addPivotMeasure.addEventListener("click", () => {
 		if (!state.pivotDraft || state.pivotDraft.measures.length >= maximumPivotMeasures) return;
 		const numbers = numericColumns(offered().filter((column) => pivotFieldUsable(column, warehouseFormulas())), warehouseFormulas());
-		const percentKeys = numbers.filter((column) => column.type === "percent").map((column) => column.key);
+		const percentKeys = numbers.filter((column) => summaryType(column) === "percent").map((column) => column.key);
 		const choices = addValueChoices(state.pivotDraft.measures, numbers, percentKeys);
 		openPivotFieldMenu(elements.addPivotMeasure, "value", choices.map(({ id, label }) => ({ id, label })), (id) => {
 			const choice = choices.find((entry) => entry.id === id);
@@ -1549,7 +1600,7 @@ export function registerPivotEvents() {
 		zone.addEventListener("drop", (event) => {
 			event.preventDefault();
 			zone.classList.remove("drag-over");
-			addPivotField(zone.dataset.axis, state.pivotDraggedField);
+			dropPivotField(zone.dataset.axis);
 		});
 	}
 	// Values takes a dropped field too, as a sum or a count.
