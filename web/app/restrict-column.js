@@ -10,8 +10,10 @@ import { automaticSearchColumnLimit, textTypes } from "./search-scope.js";
 import { renderColumnPanel } from "./columns-panel.js";
 import { derivedFromRestricted } from "./restricted-columns.js";
 import { schedulesNote, takeOutLabel } from "./restricted-columns.js";
+import { forgetResults } from "./pivot-steps.js";
+import { hideRestrictedPivot } from "./pivot-panel.js";
 import { noteChange } from "./change-log.js";
-import { openScheduledExports, restrictInSchedules, schedulesSendingColumns, takeOutOfSchedules } from "./scheduled-exports.js";
+import { openScheduledExports, restrictInSchedules, schedulesSendingColumns, takeOutOfSchedules, tellRestrictions } from "./scheduled-exports.js";
 
 const labelOf = (key) => state.availableColumns.find((column) => column.key === key)?.label || key;
 
@@ -38,15 +40,18 @@ export function askToRestrict(key) {
 // dialog opens: null until read (or when lifting).
 let pendingSchedules = null;
 
-// keysRestricting are the column and the calculated columns that would be
-// built from a restricted column once it is restricted.
-function keysRestricting(key) {
-	const layout = { ...state.columnLayout, restricted: [...(state.columnLayout.restricted || []), key] };
-	return [key, ...derivedFromRestricted(state.calculatedColumns, layout).map((column) => column.key)];
+// stillSending says which schedules send the column, as a sentence of its own.
+function stillSending(label, parts) {
+	const note = schedulesNote(label, parts).replace(`Restricted ${label}, but `, "");
+	return `${note.charAt(0).toUpperCase()}${note.slice(1)}`;
 }
 
 // builtFrom are the calculated columns worked out from one column.
 const builtFrom = (key) => derivedFromRestricted(state.calculatedColumns, { restricted: [key] });
+
+// keysRestricting are the column and what is built from it. Columns built
+// from another restricted column were decided on when that was restricted.
+const keysRestricting = (key) => [key, ...builtFrom(key).map((column) => column.key)];
 
 // findSchedules says in the dialog which scheduled exports still send the
 // column, as a restriction does not change what a saved schedule sends,
@@ -58,12 +63,14 @@ async function findSchedules(key, label) {
 	if (!dialog.open || dialog.dataset.columnKey !== key || state.source !== source) return;
 	pendingSchedules = parts;
 	if (!parts.length) return;
-	const views = parts.filter((part) => !part.pivot);
-	const note = schedulesNote(label, parts).replace(`Restricted ${label}, but `, "");
-	elements.restrictSchedulesText.textContent = `${note[0].toUpperCase()}${note.slice(1)}: a saved schedule keeps the columns it was made with.${views.length < parts.length ? " A scheduled pivot that uses it is changed in File › Scheduled exports." : ""}`;
-	elements.restrictSchedulesTakeOut.hidden = !views.length;
+	const keys = keysRestricting(key);
+	const sortKey = parts.flatMap(({ request }) => [request.sort, ...(request.thenBy || []).map((each) => each.column)]).find((each) => keys.includes(each));
+	const sortedBy = sortKey ? labelOf(sortKey) : "";
+	const note = stillSending(label, parts);
+	elements.restrictSchedulesText.textContent = `${note}: a saved schedule keeps the columns it was made with.${sortedBy ? ` Its sort by ${sortedBy} goes with it.` : ""}`;
+	elements.restrictSchedulesTakeOut.hidden = false;
 	elements.restrictSchedulesCheck.checked = true;
-	const names = [...new Set(views.map((part) => part.schedule.name))];
+	const names = [...new Set(parts.map((part) => part.schedule.name))];
 	elements.restrictSchedulesLabel.textContent = takeOutLabel(names, builtFrom(key).map((column) => column.label || column.name || column.key));
 	elements.restrictSchedules.hidden = false;
 }
@@ -80,6 +87,7 @@ function confirmRestriction() {
 		Object.assign(state.columnLayout, withoutRestriction(state.columnLayout, key));
 		if (!state.columnLayout.restricted.length) delete state.columnLayout.restricted;
 		restrictAcross(state.worksheets, state.source, key, false, activeConnectedTable());
+		tellRestrictions(state.source, { lift: [key] }).catch(() => {});
 		actions.persistWorkbook();
 		noteChange({ action: "lift", text: `Lifted the restriction on ${label}` });
 		renderColumnPanel();
@@ -102,13 +110,22 @@ function confirmRestriction() {
 	actions.persistWorkbook();
 	renderColumnPanel();
 	if (!schedules?.length) actions.showToast(`Restricted ${label}`);
+	// A pivot showing it is read again without it; none kept for undo has it.
+	forgetResults();
+	const pivotHidden = hideRestrictedPivot();
 	if (wasShown || (searchChanged && state.search)) actions.resetPaging("Updating Snowflake projection…");
+	else if (pivotHidden) actions.loadPivot({ automatic: true });
 	else actions.render();
 	// Schedules made before keep the column until it is taken out of them.
-	const keys = [key, ...derivedFromRestricted(state.calculatedColumns, state.columnLayout).map((column) => column.key)];
-	if (!schedules) restrictInSchedules(state.source, keys, label, actions.showToast);
-	else if (schedules.length && takeOut) takeOutOfSchedules(schedules, keys, label, actions.showToast);
-	else if (schedules.length) actions.showToast(`Restricted ${label}. ${schedulesNote(label, schedules).replace(`Restricted ${label}, but t`, "T")}.`, { label: "Scheduled exports", run: () => openScheduledExports() });
+	const source = state.source;
+	const keys = keysRestricting(key);
+	const tell = () => tellRestrictions(source, { restrict: [key] }).catch(() => {});
+	// Told once it is taken out, so a part it left does not count as keeping it.
+	if (schedules?.length && takeOut) takeOutOfSchedules(schedules, source, keys, label, actions.showToast).then(tell);
+	else tell();
+	if (!schedules) restrictInSchedules(source, keys, label, actions.showToast);
+	else if (schedules.length && takeOut) return;
+	else if (schedules.length) actions.showToast(`Restricted ${label}. ${stillSending(label, schedules)}.`, { label: "Scheduled exports", run: () => openScheduledExports() });
 }
 
 export function registerRestrictColumnEvents() {

@@ -1,6 +1,7 @@
 // Draws a pivot result: row labels with collapse toggles and drill buttons,
 // one column per column value and measure, row and column totals, and a grand
 // total row. Double-clicking a cell shows the rows behind it.
+import { restrictedNote } from "./pivot-restricted.js";
 import { dimensionLabel, splitDimension } from "./field-keys.js";
 import { buildTimeSeries, connectedTableForWorksheet, measureIdentity, periodText, previousRows, ruleLeavesOut, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, varianceOf } from "./globals.js";
 import { elements } from "./elements.js";
@@ -511,6 +512,7 @@ function pickedFields() {
 // pivotPendingText is what a pivot worksheet says while it has no pivot to
 // show. `picked` is what the panel holds for one not built yet.
 export function pivotPendingText(status, picked = null) {
+	if (status === "restricted") return state.pivotRestricted || { text: "This pivot uses a restricted column.", action: "Update" };
 	if (status === "unbuilt" && picked) return { text: picked.text, action: picked.ready ? "Update" : "" };
 	if (status === "unbuilt") return { text: "Choose fields in the Pivot panel to build the pivot table: a field to group the rows by, and a value to add up.", action: "Choose fields" };
 	if (!status || status === "building") return { text: "Building the pivot table in Snowflake…", action: "" };
@@ -561,7 +563,7 @@ export function renderPivotPending(status = state.pivotStatus) {
 		// A sheet with no fields yet opens the panel, whose Update builds one with
 		// fields chosen; otherwise the pivot is built again.
 		button.addEventListener("click", () => {
-			if (status !== "unbuilt") return actions.loadPivot();
+			if (status !== "unbuilt" && action !== "Choose fields") return actions.loadPivot();
 			if (elements.pivotPanel.hidden) elements.pivotButton.click();
 			if (picked) elements.applyPivot.click();
 		});
@@ -1367,6 +1369,7 @@ function finishPivotGrid(fragment, header, bodyRows, matrix, comparison, inWindo
 		elements.pivotPeriodOffers.replaceChildren(...offers.map(({ filter, offer }) => offerButton(filter, offer)));
 	}
 	parts.unshift(...bannerPart(uncompared.text));
+	parts.push(...bannerPart(restrictedNote(state.pivotResult.restrictedOut), true));
 	parts.push(...bannerPart(pendingChangesNote()));
 	parts.unshift(...bannerPart(staleText(state.pivotStale, state.pivotStatus, viewNote())));
 	showBanner(parts);

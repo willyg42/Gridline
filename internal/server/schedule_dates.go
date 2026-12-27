@@ -142,26 +142,27 @@ func (app application) datesWithoutData(ctx context.Context, provider any, reque
 			return "", nil
 		}
 	}
-	return datesText(dates, columns, at) + " in " + source, nil
+	return datesText(dates, columns, request, at) + " in " + source, nil
 }
 
 // datesText names date filters as a reader would, a relative one with the
 // days it covers.
-func datesText(filters []model.Filter, columns []model.Column, at time.Time) string {
+func datesText(filters []model.Filter, columns []model.Column, request exportRequest, at time.Time) string {
 	labels := map[string]string{}
 	for _, column := range columns {
 		labels[column.Key] = firstNonEmpty(column.Label, column.Key)
 	}
+	restricted := restrictionsOf(model.ExportTicket{Spec: request.QuerySpec, Pivot: request.Pivot, Labels: labels, RestrictedColumns: request.RestrictedColumns})
 	groups := map[string]string{}
 	var order []string
-	for index, line := range searchAndFilterLines(labels, "", filters)[1:] {
+	for index, line := range searchAndFilterLines(labels, restricted, "", nil, filters)[1:] {
 		// How a group is joined is said between its parts instead.
 		text, _, _ := strings.Cut(line[1], " (one of a group")
 		first, last, ok := model.RelativeDateSpan(filters[index].Operator, at)
 		if count, err := model.RollingDateCount(filters[index].Operator, filters[index].Value); err == nil {
 			first, last, ok = model.RollingDateSpan(filters[index].Operator, count, at)
 		}
-		if ok {
+		if ok && !restricted.withheld(filters[index].Column) {
 			text += " (" + first.Format("Jan 2, 2006")
 			if !last.Equal(first) {
 				text += " to " + last.Format("Jan 2, 2006")

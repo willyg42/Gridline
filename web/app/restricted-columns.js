@@ -144,9 +144,9 @@ export function restrictAcross(worksheets, source, key, restrict, except = null)
 // schedulesSending are the parts of saved schedules (a schedule's own
 // export, sheet null, or a sheet of its pack, by index) over `source` that
 // still write one of `keys`: a column restricted after they were scheduled.
-// A view lists it among its columns; a pivot uses it as a field, a value or
-// a filter. Each part says which, as a view's column can be taken out and a
-// pivot's cannot without changing what it reports.
+// A view lists it among its columns; a pivot has it as a field or in a
+// value, its own or one from this table compared with. (A filter or sort by
+// it sends no value of it; the schedule's card says so.)
 export function schedulesSending(schedules, source, keys) {
 	const wanted = new Set(keys);
 	const parts = [];
@@ -154,11 +154,10 @@ export function schedulesSending(schedules, source, keys) {
 		const all = [{ sheet: null, request: schedule.request }, ...(schedule.sheets || []).map((part, index) => ({ sheet: index, name: part.name, request: part.request }))];
 		for (const { sheet, name, request } of all) {
 			const pivot = request?.pivot;
-			if ((pivot?.source || request?.source) !== source) continue;
-			const filters = [...(pivot?.filters || request?.filters || []), ...(pivot?.pivotFilters || [])];
+			const read = [pivot, request?.pivotOptions?.compare].filter((each) => each && each.source === source);
 			const used = pivot
-				? [...(pivot.rows || []), ...(pivot.columns || []), ...(pivot.measures || []).map((measure) => measure.column), ...filters.map((filter) => filter.column)].map((key) => String(key || "").split("@")[0])
-				: [...(request.columns || [])];
+				? read.flatMap((each) => [...(each.rows || []), ...(each.columns || []), ...(each.measures || []).flatMap((measure) => [measure.column, measure.denominator])]).map((key) => String(key || "").split("@")[0])
+				: request?.source === source ? request.columns || [] : [];
 			if (used.some((key) => wanted.has(key))) parts.push({ schedule, sheet, name: name || schedule.name, pivot: Boolean(pivot), request });
 		}
 	}

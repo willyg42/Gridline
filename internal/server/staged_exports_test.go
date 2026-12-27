@@ -320,7 +320,7 @@ func TestTheSweeperRemovesExpiredExportsWithOneConnection(t *testing.T) {
 	store := newStagedExportStore(newMemoryStagedRepository(10))
 	clock := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	store.now = func() time.Time { return clock }
-	job, err := store.start(context.Background(), warehouse, "local", "", "", model.QuerySpec{Source: "orders"}, "orders.csv", "csv")
+	job, err := store.start(context.Background(), warehouse, "local", "", "", model.QuerySpec{Source: "orders"}, nil, "orders.csv", "csv")
 	if err != nil {
 		t.Fatal(err)
 	}

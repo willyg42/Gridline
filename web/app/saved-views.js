@@ -30,9 +30,12 @@ const columnLabel = (key) => {
 // chosenView is the view the menu's Update, Rename and Delete act on: the one
 // on screen, or the one last chosen while it still exists.
 function chosenView(views, table) {
-	const shown = currentView(views, onScreen(), chosen.get(table?.id));
+	const shown = currentView(views, onScreen(), chosen.get(table?.id), state.columnLayout?.restricted);
 	return shown || views.find((view) => view.id === chosen.get(table?.id)) || null;
 }
+
+// shownViewName is the name of the saved view on screen, or "".
+export const shownViewName = (table = activeConnectedTable()) => currentView(tableViews(table), onScreen(), chosen.get(table?.id), state.columnLayout?.restricted)?.name || "";
 
 function storeViews(table, views, message) {
 	table.savedViews = views;
@@ -46,7 +49,7 @@ export function renderViewsMenu() {
 	if (!elements.viewsMenu) return;
 	const table = activeConnectedTable();
 	const views = tableViews(table);
-	const shown = currentView(views, onScreen(), chosen.get(table?.id));
+	const shown = currentView(views, onScreen(), chosen.get(table?.id), state.columnLayout?.restricted);
 	elements.viewsMenuLabel.textContent = shown ? shown.name : "Views";
 	// The button keeps its width; the whole name is on hover.
 	elements.viewsMenuLabel.title = shown ? shown.name : "";
