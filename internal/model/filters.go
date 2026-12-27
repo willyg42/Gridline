@@ -71,6 +71,18 @@ func FilterList(filter Filter) ([]string, bool) {
 	return values, blank
 }
 
+// CalendarFilterBucket is the calendar bucket a filter picks one value of
+// ("on_weekday" Monday, "in_month" January, of any week or year), or "".
+func CalendarFilterBucket(operator string) string {
+	switch operator {
+	case "on_weekday":
+		return "weekday"
+	case "in_month":
+		return "monthofyear"
+	}
+	return ""
+}
+
 func ValidateFilter(column Column, filter Filter) error {
 	allowed := map[string]map[string]bool{
 		"text":     {"equals": true, "not_equals": true, "contains": true, "not_contains": true, "starts_with": true, "ends_with": true, "in_list": true, "is_blank": true, "is_not_blank": true},
@@ -78,7 +90,7 @@ func ValidateFilter(column Column, filter Filter) error {
 		"number":   {"equals": true, "not_equals": true, "greater_than": true, "greater_than_or_equal": true, "less_than": true, "less_than_or_equal": true, "between": true, "not_between": true, "in_list": true, "is_blank": true, "is_not_blank": true},
 		"currency": {"equals": true, "not_equals": true, "greater_than": true, "greater_than_or_equal": true, "less_than": true, "less_than_or_equal": true, "between": true, "not_between": true, "in_list": true, "is_blank": true, "is_not_blank": true},
 		"percent":  {"equals": true, "not_equals": true, "greater_than": true, "greater_than_or_equal": true, "less_than": true, "less_than_or_equal": true, "between": true, "not_between": true, "in_list": true, "is_blank": true, "is_not_blank": true},
-		"date":     {"equals": true, "not_equals": true, "after": true, "on_or_after": true, "before": true, "on_or_before": true, "between": true, "not_between": true, "today": true, "yesterday": true, "this_week": true, "last_week": true, "this_month": true, "last_month": true, "this_quarter": true, "last_quarter": true, "this_year": true, "last_year": true, "year_to_date": true, "last_n_days": true, "is_blank": true, "is_not_blank": true},
+		"date":     {"equals": true, "not_equals": true, "after": true, "on_or_after": true, "before": true, "on_or_before": true, "between": true, "not_between": true, "today": true, "yesterday": true, "this_week": true, "last_week": true, "this_month": true, "last_month": true, "this_quarter": true, "last_quarter": true, "this_year": true, "last_year": true, "year_to_date": true, "last_n_days": true, "on_weekday": true, "in_month": true, "is_blank": true, "is_not_blank": true},
 	}
 	if !allowed[column.Type][filter.Operator] {
 		return fmt.Errorf("operator %q is not valid for column %q", filter.Operator, column.Key)
@@ -96,6 +108,12 @@ func ValidateFilter(column Column, filter Filter) error {
 		days, err := strconv.Atoi(filter.Value)
 		if err != nil || days < 1 || days > 3650 {
 			return errors.New("last N days must be between 1 and 3650")
+		}
+		return nil
+	}
+	if bucket := CalendarFilterBucket(filter.Operator); bucket != "" {
+		if _, ok := CalendarNumber(filter.Value, bucket); !ok {
+			return fmt.Errorf("filter value for %q must be a %s", column.Key, map[string]string{"weekday": "day such as Monday", "monthofyear": "month such as January"}[bucket])
 		}
 		return nil
 	}

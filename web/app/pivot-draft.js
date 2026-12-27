@@ -3,7 +3,7 @@
 // the applied pivot is described. Pure functions; the panel and grid that use
 // them live in pivot-panel.js and pivot-grid.js.
 
-import { dimensionLabel, pivotFieldUsable, splitDimension, timeRuleNames } from "./field-keys.js";
+import { dimensionLabel, isCalendarBucket, pivotFieldUsable, splitDimension, timeRuleNames } from "./field-keys.js";
 import { decimalsOf, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput } from "./filter-model.js";
 import { aggregateKey as measureKeyOf, timeKinds, varianceKinds } from "./globals.js";
@@ -320,10 +320,15 @@ export const limitMessage = "Use at most four row fields, three column fields, a
 // broken, or null when the request does not make sense.
 export function placeField(draft, axis, key, targetIndex = null) {
 	if (!draft || !["rows", "columns"].includes(axis)) return null;
-	// A date column can sit on the pivot once, whatever its bucket.
-	const base = splitDimension(key).column;
-	const rows = draft.rows.filter((field) => splitDimension(field).column !== base);
-	const columns = draft.columns.filter((field) => splitDimension(field).column !== base);
+	// A date column can sit on the pivot once, whatever its bucket, and once
+	// more as a day of the week or month of the year: months down, years across.
+	const base = splitDimension(key);
+	const other = (field) => {
+		const { column, bucket } = splitDimension(field);
+		return column !== base.column || (Boolean(bucket) && Boolean(base.bucket) && isCalendarBucket(bucket) !== isCalendarBucket(base.bucket));
+	};
+	const rows = draft.rows.filter(other);
+	const columns = draft.columns.filter(other);
 	const target = axis === "rows" ? rows : columns;
 	const maximum = axis === "rows" ? maximumPivotRows : maximumPivotColumns;
 	if (target.length >= maximum || rows.length + columns.length >= maximumPivotFields) return { refused: limitMessage };
@@ -850,7 +855,7 @@ export function pivotBannerText({ rowFields, columnFields, pivot, result, empty,
 	const range = dataRangeText((result.grandTotal?.spans || []).filter((span) => !kept.has(span?.column)), (key) => labelOf(columns, key));
 	const latest = result.wholePeriods ? "" : latestWholeText([...rowFields, ...columnFields], result.grandTotal?.spans);
 	const ends = dataEndsText([...rowFields, ...columnFields], dataSpans, today);
-	return `Pivot: ${fields}${range ? ` · ${range}` : ""}${latest ? ` · ${latest}` : ""}${ends ? ` · ${ends}` : ""}${rule ? ` · ${rule}` : ""}${tieText(pivot, result, formatNumber)}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${cutText(pivot, result, formatNumber)}${empty ? " · no rows matched" : ""}${wholeText(result.wholePeriods)}${compareText(result)} · totals cover ${filtered ? "every row the search and filters keep" : "the whole table"}`;
+	return `Pivot: ${fields}${range ? ` · ${range}` : ""}${latest ? ` · ${latest}` : ""}${ends ? ` · ${ends}` : ""}${rule ? ` · ${rule}` : ""}${tieText(pivot, result, formatNumber)}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${cutText(pivot, result, formatNumber)}${empty ? " · no rows matched" : ""}${wholeText(result.wholePeriods)}${result.sameDays ? ` · ${result.sameDays.text}` : ""}${compareText(result)} · totals cover ${filtered ? "every row the search and filters keep" : "the whole table"}`;
 }
 
 export const valueLimitMessage = `Use at most ${maximumPivotMeasures} values.`;

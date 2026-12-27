@@ -880,3 +880,11 @@ test("+ Add value offers the fields to add, the likeliest first, then a count", 
 	assert.deepEqual(addValueChoices([{ function: "count", column: "" }], numbers, ["labor_pct"]).map((choice) => choice.id), ["field:net_sales", "field:transactions", "field:labor_pct", "count"]);
 	assert.deepEqual(addValueChoices([], [], []).map((choice) => choice.label), ["Count of Rows"], "a table without numbers offers a count");
 });
+
+test("a date sits on the pivot once, and once more as a day of the week or month of the year", () => {
+	const draft = { rows: ["date@monthofyear"], columns: [], measures: [] };
+	assert.deepEqual(placeField(draft, "columns", "date@year"), { rows: ["date@monthofyear"], columns: ["date@year"] });
+	assert.deepEqual(placeField({ ...draft, columns: ["date@year"] }, "rows", "date@month"), { rows: ["date@monthofyear", "date@month"], columns: [] }, "another period replaces the year");
+	assert.deepEqual(placeField(draft, "columns", "date@weekday"), { rows: [], columns: ["date@weekday"] }, "and another part of the calendar the month");
+	assert.deepEqual(placeField(draft, "columns", "date"), { rows: [], columns: ["date"] }, "the exact date still moves");
+});

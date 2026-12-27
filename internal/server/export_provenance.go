@@ -531,6 +531,7 @@ var operatorNames = map[string]string{
 	"in_list": "is one of", "not_equals": "does not equal", "not_contains": "does not contain",
 	"is_blank": "is blank", "is_not_blank": "is not blank", "greater_than_or_equal": "is greater than or equal to",
 	"less_than_or_equal": "is less than or equal to", "greater_than": "is greater than", "less_than": "is less than",
+	"on_weekday": "falls on a", "in_month": "falls in",
 	"between": "is between", "not_between": "is not between",
 }
 

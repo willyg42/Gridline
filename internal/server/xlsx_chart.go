@@ -140,7 +140,7 @@ func groupedAxis(blocks []xlsxChartRows) []any {
 	first := blocks[0].labels
 	aligned := true
 	for at := 1; at < len(first) && aligned; at++ {
-		aligned = compareLabels(first[at-1], first[at]) < 0
+		aligned = compareAxisLabels(first[at-1], first[at]) < 0
 	}
 	for _, block := range blocks[1:] {
 		if !aligned {
@@ -164,8 +164,36 @@ func groupedAxis(blocks []xlsxChartRows) []any {
 			}
 		}
 	}
-	sort.SliceStable(axis, func(i, j int) bool { return compareLabels(axis[i], axis[j]) < 0 })
+	sort.SliceStable(axis, func(i, j int) bool { return compareAxisLabels(axis[i], axis[j]) < 0 })
 	return axis
+}
+
+// compareAxisLabels orders an axis's labels as written: two days of the week
+// or two months of the year in calendar order, others as the pivot does.
+func compareAxisLabels(left, right any) int {
+	for _, bucket := range []string{"weekday", "monthofyear"} {
+		a, aNamed := calendarPlace(left, bucket)
+		b, bNamed := calendarPlace(right, bucket)
+		if aNamed && bNamed {
+			return a - b
+		}
+	}
+	return compareLabels(left, right)
+}
+
+// calendarPlace is the place in the week or year of a label that is a full
+// day or month name (Mar, a label of its own, is not one).
+func calendarPlace(label any, bucket string) (int, bool) {
+	text, ok := label.(string)
+	if !ok {
+		return 0, false
+	}
+	place, ok := model.CalendarNumber(text, bucket)
+	if !ok {
+		return 0, false
+	}
+	name, _ := model.CalendarName(strconv.Itoa(place), bucket)
+	return place, name == text
 }
 
 // collectChart notes a written row's cells for the sheet's chart.

@@ -288,6 +288,10 @@ func (provider *Provider) compileFilterPredicate(filter model.Filter, calculatio
 		return "", nil, fmt.Errorf("unsupported text filter operator %q", filter.Operator)
 	case "date":
 		dateSQL := fmt.Sprintf("TO_DATE(%s)", identifier)
+		if bucket := model.CalendarFilterBucket(filter.Operator); bucket != "" {
+			number, _ := model.CalendarNumber(filter.Value, bucket)
+			return map[string]string{"weekday": "DAYOFWEEKISO", "monthofyear": "MONTH"}[bucket] + "(" + dateSQL + ") = ?", append(args, number), nil
+		}
 		switch filter.Operator {
 		case "today", "yesterday", "this_week", "last_week", "this_month", "last_month", "this_quarter", "last_quarter", "this_year", "last_year", "year_to_date":
 			return dateSQL + relativeDateSQL(filter.Operator), args, nil

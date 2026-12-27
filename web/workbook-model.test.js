@@ -423,7 +423,7 @@ test("a pivot keeps its fiscal year start only when it is not January", () => {
 });
 
 test("a pivot value keeps the time calculations it shows values as", () => {
-	const load = (showAs) => connectedTableForWorksheet(normalizeWorkbook({ version: 3, worksheets: [{ objects: [{ id: "t", type: "connectedTable", view: { pivot: { rows: ["a"], columns: [], measures: [{ function: "sum", column: "x", showAs, direction: "lower" }] } } }] }] }, sequentialIDs()).worksheets[0]).view.pivot.measures[0];
+	const load = (showAs, sameDays) => connectedTableForWorksheet(normalizeWorkbook({ version: 3, worksheets: [{ objects: [{ id: "t", type: "connectedTable", view: { pivot: { rows: ["a"], columns: [], measures: [{ function: "sum", column: "x", showAs, sameDays, direction: "lower" }] } } }] }] }, sequentialIDs()).worksheets[0]).view.pivot.measures[0];
 	for (const kind of ["yearToDate", "quarterToDate", "trailingTwelveMonths", "priorYear"]) {
 		const measure = load(kind);
 		assert.equal(measure.showAs, kind);
@@ -431,6 +431,8 @@ test("a pivot value keeps the time calculations it shows values as", () => {
 	}
 	assert.equal(load("diffFromPriorYear").direction, "lower", "a change from last year can be favourable or not");
 	assert.equal(load("lastDecade").showAs, undefined);
+	assert.equal(load("priorYear", true).sameDays, true);
+	assert.equal(load("yearToDate", true).sameDays, undefined, "only a comparison with last year has the same days");
 });
 
 test("keeps a ratio's denominator and a balance's rule across dates", () => {

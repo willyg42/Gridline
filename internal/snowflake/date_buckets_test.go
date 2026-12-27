@@ -92,3 +92,55 @@ func TestDemoGroupsByFiscalQuarter(t *testing.T) {
 		}
 	}
 }
+
+func TestDayOfWeekAndMonthOfYearGroupInCalendarOrder(t *testing.T) {
+	provider := seekTestProvider()
+	provider.columns = append(provider.columns, snowflakeColumn{name: "OrderDate", databaseType: "DATE", ui: model.Column{Key: "OrderDate", Label: "Order date", Type: "date"}})
+	for bucket, expected := range map[string]string{
+		"weekday":     `TO_VARCHAR(DAYOFWEEKISO(TO_DATE("OrderDate")))`,
+		"monthofyear": `LPAD(TO_VARCHAR(MONTH(TO_DATE("OrderDate"))), 2, '0')`,
+	} {
+		plan, err := provider.buildPivotQueryPlan(model.PivotSpec{Rows: []string{"orderdate@" + bucket}, Columns: []string{"orderdate@year"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 100})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(plan.SQL, expected+` AS "__dimension_0"`) || !strings.Contains(plan.SQL, `ORDER BY "__grouping_id", "__dimension_0"`) {
+			t.Fatalf("%s: sql = %s", bucket, plan.SQL)
+		}
+		if _, err := provider.buildAggregateQueryPlan(model.AggregateSpec{Dimensions: []string{"Region@" + bucket}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 10}); err == nil {
+			t.Fatalf("%s: a text column has no days", bucket)
+		}
+	}
+	for operator, test := range map[string]struct {
+		value, sql string
+		place      int
+	}{
+		"on_weekday": {"Sunday", `DAYOFWEEKISO(TO_DATE("OrderDate")) = ?`, 7},
+		"in_month":   {"oct", `MONTH(TO_DATE("OrderDate")) = ?`, 10},
+	} {
+		sql, args, err := provider.buildFilterPredicatesWithCalculations([]model.Filter{{Column: "OrderDate", Operator: operator, Value: test.value}}, nil)
+		if err != nil || !strings.Contains(sql, test.sql) || len(args) != 1 || args[0] != test.place {
+			t.Errorf("%s: %s %v %v", operator, sql, args, err)
+		}
+	}
+}
+
+func TestDemoGroupsAndFiltersByDayOfWeek(t *testing.T) {
+	provider := demo.Provider{}
+	pivot := func(filters ...model.Filter) []map[string]any {
+		t.Helper()
+		result, err := provider.Aggregate(context.Background(), model.AggregateSpec{Dimensions: []string{"business_date@weekday"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Filters: filters, Limit: 500})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.Rows
+	}
+	rows := pivot()
+	if len(rows) != 7 || rows[0]["business_date@weekday"] != "1" || rows[6]["business_date@weekday"] != "7" {
+		t.Fatalf("Monday to Sunday: %v", rows)
+	}
+	only := pivot(model.Filter{Column: "business_date", Operator: "on_weekday", Value: "Sunday"})
+	if len(only) != 1 || only[0]["business_date@weekday"] != "7" || only[0]["__aggregate__count__rows"] != rows[6]["__aggregate__count__rows"] {
+		t.Fatalf("the rows behind Sunday are Sunday's: %v, of %v", only, rows[6])
+	}
+}

@@ -54,7 +54,53 @@ func FiscalLabel(day time.Time, kind byte, startMonth int) string {
 	return label
 }
 
+// Calendar buckets group dates by the day of the week or the month of the year
+// they fall on, whatever the week or year: every Monday together, every
+// October together. Their values are text that sorts in calendar order, "1"
+// (Monday, as weeks start) to "7" and "01" to "12"; CalendarName names them.
+// They are not periods: none is partial, latest or a year before another.
+var calendarBucketLabels = map[string]string{"weekday": "day of week", "monthofyear": "month of year"}
+
+// IsCalendarBucket says whether a bucket is the day of week or month of year.
+func IsCalendarBucket(bucket string) bool { return calendarBucketLabels[bucket] != "" }
+
+// CalendarName is the name of a calendar bucket's value: "Monday" for "1".
+func CalendarName(value, bucket string) (string, bool) {
+	number, err := strconv.Atoi(value)
+	switch {
+	case err != nil || number < 1:
+	case bucket == "weekday" && number <= 7:
+		return time.Weekday(number % 7).String(), true
+	case bucket == "monthofyear" && number <= 12:
+		return time.Month(number).String(), true
+	}
+	return "", false
+}
+
+// CalendarNumber reads a day or month name, in full or its first three
+// letters, as its place in the week (Monday is 1) or the year.
+func CalendarNumber(name, bucket string) (int, bool) {
+	name = strings.TrimSpace(name)
+	for number := 1; number <= 12; number++ {
+		full, ok := CalendarName(strconv.Itoa(number), bucket)
+		if ok && (strings.EqualFold(name, full) || strings.EqualFold(name, full[:3])) {
+			return number, true
+		}
+	}
+	return 0, false
+}
+
+// IsPeriodField says whether a pivot field is a date grouped into periods that
+// follow one another (weeks, months, fiscal quarters).
+func IsPeriodField(field string) bool {
+	_, bucket := SplitDimension(field)
+	return bucket != "" && !IsCalendarBucket(bucket)
+}
+
 func isBucket(name string) bool {
+	if IsCalendarBucket(name) {
+		return true
+	}
 	if _, ok := DateBuckets[name]; ok {
 		return true
 	}
@@ -85,6 +131,13 @@ func BucketedColumn(base Column, key, bucket string) Column {
 		base.Format = ""
 		return base
 	}
+	if IsCalendarBucket(bucket) {
+		base.Key = key
+		base.Label = fmt.Sprintf("%s (%s)", base.Label, calendarBucketLabels[bucket])
+		base.Type = "text"
+		base.Format = ""
+		return base
+	}
 	base.Key = key
 	base.Label = fmt.Sprintf("%s (%s)", base.Label, dateBucketLabels[bucket])
 	base.Type = "date"
@@ -105,6 +158,10 @@ func BucketDateText(value, bucket string) (string, bool) {
 		return FiscalLabel(day, kind, start), true
 	}
 	switch bucket {
+	case "weekday":
+		return strconv.Itoa((int(day.Weekday())+6)%7 + 1), true
+	case "monthofyear":
+		return fmt.Sprintf("%02d", int(day.Month())), true
 	case "week":
 		day = day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7))
 	case "month":

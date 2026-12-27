@@ -554,6 +554,7 @@
 		<label>Number format<select id="pivotValueFormat"></select></label>
 		<label>Show values as<select id="pivotValueShowAs" aria-describedby="pivotValueShowAsNote"></select></label>
 		<p id="pivotValueShowAsNote" class="pivot-value-note" hidden></p>
+		<label class="pivot-value-check" id="pivotValueSameDaysLabel" hidden title="The latest period, when the data covers only part of it, is compared with the same days a year before (Oct 1 to 27 with Oct 1 to 27), so the change is like for like. Building the pivot then asks Snowflake one more question."><input id="pivotValueSameDays" type="checkbox"> Compare a partial latest period with the same days last year</label>
 		<label id="pivotValueCompareLabel" hidden>Compared with<select id="pivotValueCompare"></select></label>
 		<label id="pivotValueDirectionLabel" hidden>Favourable when the value is<select id="pivotValueDirection"><option value="higher">Higher (revenue, profit)</option><option value="lower">Lower (cost, expense)</option></select></label>
 		<label id="pivotValueFlagLabel" hidden>Highlight changes of at least (%)<input id="pivotValueFlag" type="number" min="0" max="100000" step="any" placeholder="None" title="Cells whose change is at least this percent of the compared value are shown bold with a bar, so they can be commented on. Smaller changes are still marked F or U: to leave them unmarked, set On plan within."></label>

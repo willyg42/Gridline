@@ -54,8 +54,9 @@ the source table.
 - **Filter** also builds conditions by column type: text, ranges, blanks and
   relative dates, grouped with All or Any. Dates are filtered by condition, not
   by ticking. Relative dates are Today, Yesterday, This or Last week (weeks
-  start on Monday), month, quarter or year, Year to date, and Last N days,
-  counted from the warehouse's current date, so a saved filter moves on with
+  start on Monday), month, quarter or year, Year to date, and Last N days.
+  **Day of week is** and **Month of year is** keep every Monday or every
+  January, whatever the year. Relative dates are counted from the warehouse's current date, so a saved filter moves on with
   the calendar. A relative date's chip says which dates it covers today
   (*Business date Last quarter (Jul 1 – Sep 30, 2026)*). Click a filter chip to
   edit it. Amounts can be typed as you would in a cell: `30%`, `1,250`,
@@ -361,7 +362,8 @@ selection.
 - **INDEX** returns the value at a row (and column) of a range, counted from 1:
   `=INDEX(E2:E40, MATCH("R1042", D2:D40, 0))`. It works within ranges.
 - Ctrl/Cmd+C copies the selected cells (numbers as plain numbers, without
-  headings). **Copy with headers** in the right-click menu adds a first line
+  headings). Pasted into a spreadsheet, a number also brings the format it is
+  shown in (dollars, percent, decimals). **Copy with headers** in the right-click menu adds a first line
   of the columns' names.
 - Paste tabular data with Ctrl/Cmd+V. A paste of several cells shows a preview
   and is checked before anything changes. Cells copied in Gridline bring their
@@ -843,7 +845,12 @@ starts it again.
   shown for these. Along days or weeks, last year is 52 weeks back, so a week
   is compared with the same week and a day with the same weekday; dates that
   are not every day (the first of each month, grouped by day) are compared
-  with the same date a year before. The value's settings say under **Show
+  with the same date a year before. When the data covers only part of the
+  latest week, month, quarter or year, **Compare a partial latest period with
+  the same days last year** in the value's settings compares, say, October 1 to
+  27 with October 1 to 27 a year before, not with the whole month. It asks
+  Snowflake one more question, over those days alone, and needs the pivot to
+  cover them; an exported file has the values themselves. The value's settings say under **Show
   values as** which period a value is compared with. Until a date field grouped by day, week,
   month, quarter or year is last in Rows or Columns, they say
   so instead; a week
@@ -856,9 +863,13 @@ starts it again.
   each pivot sheet keeps its own selection. The formula bar shows the active
   cell as it is shown ($4,439.3M, or a row's label), and
   the name box names the cell as if the pivot started at A1 with its headings
-  in row 1 (the first value under one heading row is B2). The status bar shows the Count, Sum, Average, Min and Max
-  of what is picked, in the value's format, and Ctrl+C copies the numbers
-  themselves, unformatted, as a sheet's cells copy (as text and as a table),
+  in row 1 (the first value under one heading row is B2). The row numbers count
+  the same way, and a reference typed in the name box or Go To selects that
+  cell of the pivot. The status bar shows the Count, Sum, Average, Min and Max
+  of what is picked, in the value's format (the Count alone when dollars,
+  percentages and plain numbers are picked together), and Ctrl+C copies the
+  numbers themselves, as a sheet's cells copy (as text, and as a table whose
+  numbers keep the format they are shown in),
   ready to paste into another sheet, a message or slides. **Copy with
   headers** in the right-click menu adds the pivot's heading row and, beside
   the picked values, their row labels.
@@ -1065,7 +1076,11 @@ starts it again.
   leaves out".
 - Date fields can be grouped by day, week, month, quarter or year, and read as
   periods: *Week of Oct 27, 2025*, *Oct 2025*, *Q4 2025*, *2025*. Sorting by
-  label still runs in date order. A value you rename is headed by its new name
+  label still runs in date order. **Day of week** (Monday first) and **Month of
+  year** group the same day or month of every week or year together, in calendar
+  order; they are not periods, so none is marked partial and time calculations
+  do not run along them. With Month of year in Rows, the date's menu in the field
+  list offers **Add to Columns by year**: a column for each year. A value you rename is headed by its new name
   alone, such as *Oct 2025 · MoM %*. The grouping beside a date in the field
   list and the one on its Rows or Columns chip are the same setting: change
   either and both show it. A date placed twice (by year in Rows and by month in
