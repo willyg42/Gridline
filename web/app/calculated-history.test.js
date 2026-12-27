@@ -80,3 +80,12 @@ test("undo and redo of returning to an earlier pivot restore the whole view", ()
 	edits.redoEdit();
 	assert.deepEqual(restored, [previous, next]);
 });
+
+test("undo and redo keep a restricted calculated column restricted", () => {
+	setUp();
+	const before = history.calculatedState();
+	state.calculatedColumns.push({ id: "1", key: "calc_1", name: "Copy", expression: "[a]*1" });
+	state.columnLayout.restricted = ["a", "calc_1"];
+	history.recordCalculatedChange(before);
+	assert.deepEqual(state.editUndo.at(-1).next.restricted, ["calc_1"], "only calculated columns belong to this step");
+});

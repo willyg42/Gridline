@@ -200,6 +200,7 @@ test("a pivot kept after its rows changed says whether it is updating or waits f
 	assert.equal(staleText(false, "building"), "");
 	assert.match(staleText(true, "building"), /^Updating… showing the pivot from before the rows changed/);
 	assert.match(staleText(true, "outdated"), /^Out of date: the search or filters changed; choose Update/);
+	assert.match(staleText(true, "outdated", "built from view “A”, and Update will use view “B”"), /^Out of date: built from view “A”, and Update will use view “B” \(Alt\+F5\)/);
 	assert.match(staleText(true, "cancelled"), /^Not updated \(cancelled\)/);
 	assert.match(staleText(true, "Warehouse suspended"), /^Not updated \(Warehouse suspended\)/);
 });

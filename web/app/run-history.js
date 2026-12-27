@@ -3,7 +3,9 @@
 // whole-column totals), newest first, each with when it ran, how long it took,
 // its estimated credits, how many rows came back and its Snowflake query ID. Returning to a view asks Snowflake again, and Ctrl+Z
 // puts back the sort, filters and search. Only definitions are kept, in memory, per connected table; they
-// are not saved with the workbook.
+// are not saved with the workbook. On a person's own computer the server also
+// keeps what ran, in words (history-store.js), so an earlier session's queries,
+// and the changes a data steward asks about (change-log.js), are listed too.
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -12,7 +14,7 @@ import { openDocked } from "./docked-panels.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { definitionOf } from "./query-history.js";
 import { queryHistoryLink } from "./query-info.js";
-import { byTime, describeRun, runFacts, runKey, scheduledRuns, withRows, withRun, workbookRuns } from "./run-history-model.js";
+import { byTime, describeRun, runFacts, runKey, scheduledRuns, keptRun, keptRuns, withRows, withRun, workbookRuns } from "./run-history-model.js";
 import { connectedTableForWorksheet } from "./globals.js";
 import { updateSearchScope } from "./search-scope-view.js";
 import { openPivotSettings, returnToPivotView } from "./pivot-panel.js";
@@ -20,16 +22,65 @@ import { registerPanel } from "./panels.js";
 import { creditsFor, formatCredits } from "./freshness.js";
 import { questionHooks } from "./warehouse-questions.js";
 import { dimensionLabel } from "./field-keys.js";
+import { keepEntry, loadHistory, sendHistory, startKeepingHistory } from "./history-store.js";
+import { changeHooks } from "./change-log.js";
+import { scopeFor } from "./connection-scope.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
 
 let account = null;
 // The scheduled exports, with their latest runs, read once per opening.
 let schedules = [];
+// What the server keeps from this person's earlier sessions, read once per
+// opening, and who it says they are.
+let earlier = [];
+let person = "";
 
 const tableId = () => activeConnectedTable()?.id || "";
 const listFor = (id = tableId()) => state.runHistory.get(id) || [];
 // A date field by month reads "Business date (month)", as on the pivot's chips.
 const labelFor = (key) => dimensionLabel(state.availableColumns, key);
 const columnFor = (key) => state.availableColumns.find((column) => column.key === key) || null;
+
+// readsOf is a column with the columns it is worked out from, all the way down.
+function readsOf(key) {
+	const reads = new Set();
+	const visit = (each) => {
+		if (reads.has(each)) return;
+		reads.add(each);
+		for (const dependency of state.calculatedColumns.find((column) => column.key === each)?.dependencies || []) visit(dependency);
+	};
+	// A pivot's date field is its column with a grouping: business_date@month.
+	visit(String(key).split("@")[0]);
+	return [...reads];
+}
+
+// keep has the server keep a run of the table on screen, as it now stands.
+function keep(run) {
+	if (!run?.id || isBlankSheetSource(run.source || state.source)) return;
+	let connection = "";
+	try {
+		connection = scopeFor();
+	} catch { /* its connection was closed: the server names nobody */ }
+	const withheld = new Set([...(state.columnLayout.hidden || []), ...(state.columnLayout.restricted || [])]);
+	keepEntry(keptRun(run, { source: run.source || state.source, sheet: run.sheet || state.worksheetName, connection, labelFor, columnFor, withheld, readsOf }));
+}
+
+// addRun lists a run of the table on screen and has it kept.
+function addRun(id, run) {
+	const next = withRun(listFor(id), { id: crypto.randomUUID(), ...run });
+	state.runHistory.set(id, next);
+	keep(next[0]);
+	if (elements.runHistoryDialog?.open) renderRunHistory();
+}
+
+// recordChange lists a change a data steward asks about. One made to another
+// sheet's table (`source`) is kept under that table, not listed under this.
+function recordChange({ action, text, columns, source, sheet }) {
+	const id = tableId();
+	const run = { kind: "change", action, text, at: new Date().toISOString(), who: person, ...(columns?.length ? { columns } : {}) };
+	if (source && source !== state.source) keep({ ...run, id: crypto.randomUUID(), source, sheet });
+	else if (id) addRun(id, run);
+}
 
 // columnsOfRun are the columns of the table a run read: another sheet's runs
 // are named by its own fields (Target sales, not target_sales).
@@ -55,9 +106,7 @@ export function recordFailure(kind, message, { cancelled = false } = {}) {
 	const view = kind === "pivot" && state.pivot?.measures?.length ? { kind: "pivot", definition: definitionOf(state), pivot: structuredClone(state.pivot) } : { kind: "rows", definition: definitionOf(state) };
 	// A query stopped by Cancel or Esc is listed as cancelled, not failed.
 	const outcome = cancelled ? { cancelled: true } : { failed: String(message).slice(0, 300) };
-	const run = { ...view, at: new Date().toISOString(), ...outcome, queryId: "" };
-	state.runHistory.set(id, withRun(listFor(id), run));
-	if (elements.runHistoryDialog?.open) renderRunHistory();
+	addRun(id, { ...view, at: new Date().toISOString(), ...outcome, queryId: "" });
 }
 
 // recordRun adds what just came back. result is a page or a pivot's leaf result.
@@ -73,8 +122,7 @@ export function recordRun(kind, result, { cached = false, rows, elapsedMs } = {}
 		cached,
 		rows,
 	};
-	state.runHistory.set(id, withRun(listFor(id), run));
-	if (elements.runHistoryDialog?.open) renderRunHistory();
+	addRun(id, run);
 }
 
 // recordExport lists a file made in the browser from the sheet, such as its
@@ -83,8 +131,7 @@ export function recordRun(kind, result, { cached = false, rows, elapsedMs } = {}
 export function recordExport(text, file) {
 	const id = tableId();
 	if (!id || !text) return;
-	state.runHistory.set(id, withRun(listFor(id), { kind: "export", text, file, definition: definitionOf(state), at: new Date().toISOString() }));
-	if (elements.runHistoryDialog?.open) renderRunHistory();
+	addRun(id, { kind: "export", text, file, definition: definitionOf(state), at: new Date().toISOString() });
 }
 
 // recordQuestion lists a question asked of Snowflake about the table on
@@ -100,8 +147,16 @@ export function recordQuestion({ question, elapsedMs, queryId, cached, failed, b
 	const definition = asked ? { ...view, ...asked } : view;
 	const wholeTable = Boolean(asked) && !asked.search && !asked.filters.length && Boolean(view.search || view.filters.length);
 	const run = { kind: "question", question, definition, ...(wholeTable ? { wholeTable } : {}), at: new Date().toISOString(), elapsedMs, queryId: cached ? "" : queryId, cached, ...(basis ? { basis } : {}), ...(countedAt ? { countedAt } : {}), ...(failed ? { failed: String(failed).slice(0, 300) } : {}), ...(columns?.length ? { columns: [...columns] } : {}) };
-	state.runHistory.set(id, withRun(listFor(id), run));
-	if (elements.runHistoryDialog?.open) renderRunHistory();
+	addRun(id, run);
+}
+
+// recordJump lists the page read for a jump to a row that was not loaded: in
+// a sorted table Snowflake works through every row before it, so it can be the
+// slowest read of all.
+export function recordJump(row, { elapsedMs, queryId = "", failed, cancelled } = {}) {
+	const id = tableId();
+	if (!id) return;
+	addRun(id, { kind: "question", question: "Jump to row", row, definition: definitionOf(state), at: new Date().toISOString(), elapsedMs, queryId, ...(failed ? { failed: String(failed).slice(0, 300) } : {}), ...(cancelled ? { cancelled: true } : {}) });
 }
 
 // creditsText estimates a query's credits from the warehouse size, when known.
@@ -120,6 +175,7 @@ export function noteRunRows(rows) {
 	const next = withRows(list, runKey(current), rows);
 	if (next === list) return;
 	state.runHistory.set(id, next);
+	keep(next[0]);
 	if (elements.runHistoryDialog?.open) renderRunHistory();
 }
 
@@ -165,7 +221,7 @@ function entryFor(run, current) {
 	name.title = name.textContent;
 	const facts = document.createElement("span");
 	facts.className = "run-history-facts";
-	const listed = runFacts(run, creditsText);
+	const listed = runFacts(run.kind === "change" ? { ...run, who: run.who || person } : run, creditsText);
 	// A file not emailed reads in red, as on its schedule.
 	const notEmailed = run.kind === "scheduled" && String(run.emailed || "").startsWith("Not emailed") && listed.at(-1) === run.emailed;
 	facts.textContent = (notEmailed ? listed.slice(0, -1) : listed).join(" · ");
@@ -185,8 +241,8 @@ function entryFor(run, current) {
 		go.textContent = "Go to worksheet";
 		go.addEventListener("click", () => actions.switchWorksheet(run.sheetId));
 		tools.append(go);
-	} else if (run.kind === "question" || run.kind === "scheduled") {
-		// A question or a scheduled export is not a view to return to.
+	} else if (run.kept || !isView(run)) {
+		// A question, a file, a change or an earlier session's entry is not a view to return to.
 	} else if (current) {
 		const badge = document.createElement("span");
 		badge.className = "run-history-current";
@@ -223,29 +279,39 @@ function entryFor(run, current) {
 	return item;
 }
 
+const isView = (run) => run.kind === "rows" || run.kind === "pivot";
+const hasQuery = (run) => run.kind !== "change";
+
+// listRuns draws the entries, or only the changes among them.
+function listRuns(runs, nothing, isCurrent) {
+	const changesOnly = elements.runHistoryChanges?.checked === true;
+	const list = byTime(changesOnly ? runs.filter((run) => !hasQuery(run)) : runs);
+	elements.runHistoryList.replaceChildren(...list.map((run) => entryFor(run, isCurrent(run))));
+	elements.runHistoryEmpty.textContent = changesOnly ? "No column was restricted, value typed or note written yet." : nothing;
+	elements.runHistoryEmpty.hidden = list.length > 0;
+}
+
 export function renderRunHistory() {
 	const currentKey = runKey(currentRun());
 	if (scope === "workbook") {
 		const sheets = state.worksheets.map((sheet) => ({ name: sheet.name, sheetId: sheet.id, tableId: connectedTableForWorksheet(sheet)?.id || "" })).filter((sheet) => sheet.tableId);
 		const sheetOf = new Map(sheets.map((sheet) => [sheet.tableId, sheet.sheetId]));
 		const own = workbookRuns(state.runHistory, sheets).map((run) => ({ ...run, sheetId: sheetOf.get(run.tableId) }));
-		const newestHere = own.find((run) => run.tableId === tableId() && run.kind !== "question");
+		const newestHere = own.find((run) => run.tableId === tableId() && isView(run));
 		const sources = state.worksheets.map((sheet) => connectedTableForWorksheet(sheet)?.source);
-		const list = byTime([...own, ...scheduledRuns(schedules, sources).map((run) => ({ ...run, sheetName: "Scheduled" }))]);
-		elements.runHistoryList.replaceChildren(...list.map((run) => entryFor(run, run === newestHere && runKey(run) === currentKey)));
-		elements.runHistoryEmpty.textContent = "Nothing has run in this workbook yet.";
-		elements.runHistoryEmpty.hidden = list.length > 0;
+		const kept = keptRuns(earlier, sources, state.runHistory).map((run) => ({ ...run, sheetName: run.sheet || "" }));
+		const list = [...own, ...kept, ...scheduledRuns(schedules, sources).map((run) => ({ ...run, sheetName: "Scheduled" }))];
+		listRuns(list, "Nothing has run in this workbook yet.", (run) => run === newestHere && runKey(run) === currentKey);
 		return;
 	}
 	const own = listFor();
 	// The newest view is the one on screen, if it is still what is shown;
 	// questions asked since then do not change that.
-	const newestView = own.find((run) => run.kind !== "question");
+	const newestView = own.find(isView);
+	// An earlier session's, or another sheet's, name the sheet they were on.
+	const kept = keptRuns(earlier, [state.source], state.runHistory).map((run) => (run.sheet && run.sheet !== state.worksheetName ? { ...run, sheetName: run.sheet } : run));
 	// Scheduled exports of this table are listed with the session's own reads.
-	const list = byTime([...own, ...scheduledRuns(schedules, [state.source])]);
-	elements.runHistoryList.replaceChildren(...list.map((run) => entryFor(run, run === newestView && runKey(run) === currentKey)));
-	elements.runHistoryEmpty.textContent = "Nothing has run on this table yet.";
-	elements.runHistoryEmpty.hidden = list.length > 0;
+	listRuns([...own, ...kept, ...scheduledRuns(schedules, [state.source])], "Nothing has run on this table yet.", (run) => run === newestView && runKey(run) === currentKey);
 }
 
 // The account names Snowflake's history page; it is read once per opening.
@@ -257,6 +323,14 @@ async function loadAccount() {
 	} catch {
 		account = null;
 	}
+	if (elements.runHistoryDialog.open) renderRunHistory();
+}
+
+// loadEarlier reads what the server keeps for the person signed in.
+async function loadEarlier() {
+	const history = await loadHistory();
+	earlier = history.entries;
+	person = history.who || person;
 	if (elements.runHistoryDialog.open) renderRunHistory();
 }
 
@@ -290,10 +364,15 @@ export function openRunHistory() {
 	});
 	loadAccount();
 	loadSchedules();
+	loadEarlier();
 }
 
 export function registerRunHistoryEvents() {
 	questionHooks.onQuestion = recordQuestion;
+	changeHooks.onChange = recordChange;
+	startKeepingHistory();
+	globalThis.addEventListener?.("pagehide", () => sendHistory({ closing: true }));
+	elements.runHistoryChanges?.addEventListener("change", renderRunHistory);
 	elements.runHistoryButton.addEventListener("click", () => {
 		if (elements.runHistoryDialog.open) elements.runHistoryDialog.close();
 		else openRunHistory();

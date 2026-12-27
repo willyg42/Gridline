@@ -12,11 +12,11 @@ import { columnIndexToLetters } from "./globals.js";
 import { formatNumericValue, formatSummaryNumber, number } from "./format.js";
 import { formatWithCode } from "./number-format-code.js";
 import { activeCellOf, cellCount, clampIndex, rangeReference, selectionBoundsFor } from "./selection.js";
-import { columnFormatFor, formatForCell, formulaForCell, getCellValue, hiddenColumnReason } from "./cell-values.js";
+import { columnFormatFor, formatForCell, formulaForCell, getCellValue, hiddenColumnReason, overlayForCell } from "./cell-values.js";
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
 import { wholeColumnTotals } from "./column-totals.js";
-import { totalsColumns, totalsParts } from "./column-totals-model.js";
+import { totalsColumns, totalsParts, typedCountText } from "./column-totals-model.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
 import { pointAtActiveCell } from "./grid-a11y.js";
 import { nameForSelection } from "./name-manager.js";
@@ -425,8 +425,12 @@ export function renderSelectionSummary(bounds) {
 	const numericValues = [];
 	let sample = null;
 	let mixed = false;
+	// Typed values in a sum of loaded cells are in it, and it says so.
+	const anyTyped = !isBlankSheetSource(state.source) && [state.values, state.formulas].some((store) => Object.keys(store || {}).length);
+	let typed = 0;
 	for (const { row, column } of selectedCells(bounds)) {
 		const value = getCellValue(row, column);
+		if (anyTyped && overlayForCell(row, column)) typed += 1;
 		if (value !== null && value !== undefined && value !== "") count += 1;
 		const type = state.page.columns[column].type;
 		// A blank sheet's general cells add up when they hold a number.
@@ -444,6 +448,7 @@ export function renderSelectionSummary(bounds) {
 	const formatValue = summaryFormatter(mixed ? null : sample);
 	const parts = [`Count ${number.format(count)}`];
 	if (picked) parts.unshift(picked.length === 1 ? "1 cell" : `${number.format(picked.length)} separate cells`);
+	if (typed && !oneCell()) parts.push(`Includes ${typedCountText(typed)}`);
 	if (numericValues.length) {
 		const sum = numericValues.reduce((total, value) => total + value, 0);
 		parts.push(`Sum ${formatValue(sum)}`);

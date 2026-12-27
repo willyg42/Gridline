@@ -68,6 +68,25 @@ func DefaultSpendPath() (string, error) {
 	return filepath.Join(dir, "Gridline", "spend.json"), nil
 }
 
+// WithQueryHistory keeps each person's query history in the file at path (in
+// memory when it is ""). It needs to know people apart, so a deployment that
+// runs everyone as one identity goes without.
+func WithQueryHistory(path string) RuntimeOption {
+	return func(app *application) {
+		app.history = newQueryHistory(path, app.logger)
+	}
+}
+
+// DefaultHistoryPath is where the query history lives, beside the saved
+// connections and apart from any workbook.
+func DefaultHistoryPath() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "Gridline", "query-history.json"), nil
+}
+
 // WithExportSchedules keeps scheduled exports in the file at path (in memory
 // when it is "") and writes their files to folder. Local runs only.
 func WithExportSchedules(path, folder string) RuntimeOption {
@@ -170,6 +189,10 @@ func finishRuntime(app application, mode string, managed bool, options []Runtime
 	if app.schedules != nil && managed {
 		app.logger.Error("scheduled exports run only on local runs; they are turned off")
 		app.schedules = nil
+	}
+	if app.history != nil && managed && app.callers == nil {
+		app.logger.Error("the query history needs to know people apart; it is turned off")
+		app.history = nil
 	}
 	if app.workbooks != nil && app.callers == nil {
 		app.logger.Error("server workbooks need caller identity; they are turned off")

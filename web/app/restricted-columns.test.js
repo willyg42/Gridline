@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { derivedFromRestricted, derivedNote, offeredColumns, restrictAcross, restrictedFormulaNote, restrictedKeys, restrictedReached, schedulesNote, schedulesSending, withoutColumns, withRestrictedNamed, searchScopeWithout, sharedRestrictions, withSharedRestrictions } from "./restricted-columns.js";
+import { derivedFromRestricted, derivedNote, offeredColumns, restrictAcross, restrictedFormulaNote, takeOutLabel, restrictedKeys, restrictedReached, schedulesNote, schedulesSending, withoutColumns, withRestrictedNamed, searchScopeWithout, sharedRestrictions, withSharedRestrictions } from "./restricted-columns.js";
 
 const columns = [
 	{ key: "name", label: "Name", type: "text" },
@@ -38,8 +38,10 @@ test("a formula reading a restricted column, directly or through another, is poi
 	assert.deepEqual(restrictedReached(["calc:ratio"], calculated, layout), ["pay"], "through a compa-ratio");
 	assert.deepEqual(restrictedReached(["dept", "calc:loop"], calculated, layout), [], "none, and a loop ends");
 	assert.deepEqual(restrictedReached(["pay"], calculated, {}), [], "nothing is restricted");
-	assert.match(restrictedFormulaNote(["Pay"]), /^Uses Pay, a restricted column: this column would show values worked out from it/);
+	assert.match(restrictedFormulaNote(["Pay"]), /^Uses Pay, a restricted column: this column would show a result worked out from it, .*not its own values/);
 	assert.match(restrictedFormulaNote(["Pay", "Bonus"]), /^Uses Pay and Bonus, restricted columns: .* from them/);
+	assert.match(restrictedFormulaNote(["Pay"], "own"), /gives back its own values/);
+	assert.match(restrictedFormulaNote(["Pay"], "near"), /its own values can be worked back/);
 	assert.equal(restrictedFormulaNote([]), "");
 });
 
@@ -102,4 +104,11 @@ test("a column taken out of a schedule is named as restricted", () => {
 	assert.deepEqual(withRestrictedNamed(request, "pay"), { columns: ["region"], restrictedLeftOut: 2, restrictedColumns: ["bonus", "pay"] });
 	assert.equal(withRestrictedNamed(request, "bonus"), request, "named once");
 	assert.deepEqual(withRestrictedNamed({ columns: [] }, "pay"), { columns: [], restrictedLeftOut: 1, restrictedColumns: ["pay"] });
+});
+
+test("the Restrict dialog's tick box names the columns built from it that go too", () => {
+	assert.equal(takeOutLabel(["Daily"]), "Take it out of Daily too, from the next run");
+	assert.equal(takeOutLabel(["Daily"], ["Share"]), "Take it, and Share, which is built from it, out of Daily too, from the next run");
+	assert.equal(takeOutLabel(["Daily", "Weekly"], ["Share", "Band"]), "Take it, and Share and Band, which are built from it, out of 2 scheduled exports too, from the next run");
+	assert.equal(takeOutLabel(["Daily"], ["A", "B", "C", "D"]), "Take it, and the 4 columns built from it, out of Daily too, from the next run");
 });

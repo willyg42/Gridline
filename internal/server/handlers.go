@@ -40,6 +40,9 @@ type application struct {
 	workbooks *workbookStore
 	// spend, when set, keeps each person's estimated warehouse use.
 	spend *spendLedger
+	// history, when set, keeps each person's query history and the changes a
+	// steward asks about (local runs only).
+	history *queryHistory
 	// schedules, when set, writes saved exports to a folder on a schedule
 	// (local runs only).
 	schedules *scheduleStore
@@ -146,6 +149,8 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("PUT /api/v1/spend/limit", app.handleSpendLimit)
 	mux.HandleFunc("PUT /api/v1/spend/cap", app.handleSpendCap)
 	mux.HandleFunc("POST /api/v1/spend/import", app.handleImportSpend)
+	mux.HandleFunc("GET /api/v1/query-history", app.handleGetQueryHistory)
+	mux.HandleFunc("POST /api/v1/query-history", app.handleAddQueryHistory)
 	mux.HandleFunc("GET /api/v1/query-stats", app.handleQueryStats)
 	mux.HandleFunc("GET /api/v1/support-bundle", app.handleSupportBundle)
 	mux.HandleFunc("POST /api/v1/open-log-folder", app.handleOpenLogFolder)

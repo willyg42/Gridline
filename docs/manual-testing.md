@@ -1828,3 +1828,13 @@ the owner and should be run on every release.
 1. On the demo, pivot Region by Business date (month) with Sum of Net sales, then ⋯ on the value › **Add % change from the previous month**. Add the filter Business date Last month: the info bar offers *Use Aug and Sep 2026, the latest two whole months* first. With Last 2 months it says why the change is blank and makes the same offer.
 2. On the demo table, click the ruled area right of the last column and type `=SUM(E:E)`, then Enter: no cell changes, and a message offers **Add calculated column** and **Blank sheet**. An arrow key, then typing, edits a cell as usual. Search for one order and do the same below the last row.
 3. Email a scheduled Excel pivot by month of the demo: the message opens with *NOTE: the data ends Oct 27, 2026, … days before this run*.
+
+## Restrictions, changes and history a steward can check
+
+1. On SALES_TARGETS restrict Target transactions, then add a calculated column `=[Target transactions]*1`: the line under the formula says it gives back the column's own values. `=NTILE(4,[Target transactions])` says it shows only a result such as a rank or a band.
+2. Choose Save, then **Save and restrict**: the column is added hidden and restricted. Ctrl+Z takes it away and Ctrl+Y brings it back still restricted.
+3. Type a number over a cell and add a note, then open **Query history** and tick **Changes only**: the restriction, the typed value and the note are listed by cell and column, with who and when, and without the number or the note's words.
+4. Reload the page and open the table again: the earlier entries are still listed, with their dates. `query-history.json` in Gridline's settings folder holds neither the number, the note's words nor any search text.
+5. Select the cells around the typed value: the status bar says *Includes 1 typed value*. A formula over that range says so in its tooltip.
+6. On RESTAURANT_PERFORMANCE sort by Net sales and go to row 1,000,000,000: Query history lists *Jump to row 1,000,000,000*.
+7. Save two views with different filters, build a pivot on one, and switch the worksheet to the other: the pivot says which view it was built from and which Update will use.
