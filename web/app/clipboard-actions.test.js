@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
+import { blankSheetSource } from "./blank-sheet-model.js";
 
 const [{ state }, { elements }, clip] = await loadBrowserModules(["./state.js", "./elements.js", "./clipboard-actions.js"]);
 const sep = "\u001f";
@@ -300,4 +301,19 @@ test("skip blanks keeps the cells under blank copied cells", () => {
 	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
 	const prepared = clip.preparePaste("", copied([[{ value: "" }, { value: "y2" }]]), { mode: "all", skipBlanks: true });
 	assert.deepEqual(prepared.changes.map((change) => change.key), [key("a", "name")]);
+});
+
+// marketing (round 30): a paste into a blank sheet asked about worksheet
+// overlays and the Snowflake source, which a blank sheet has none of.
+test("a block pasted into a blank sheet goes straight in, as one step to undo", (t) => {
+	const { source } = state;
+	t.after(() => { state.source = source; });
+	setUp({ anchorRow: 0, anchorColumn: 1, focusRow: 0, focusColumn: 1 });
+	state.source = blankSheetSource;
+	clip.requestPaste("p\t5\nq\t6");
+	assert.equal(elements.pastePreviewDialog.opened, 0);
+	assert.equal(state.values[key("a", "name")], "p");
+	assert.equal(state.values[key("b", "qty")], 6);
+	assert.equal(state.editUndo.length, 1);
+	assert.deepEqual(toast(), ["4 cells pasted"]);
 });

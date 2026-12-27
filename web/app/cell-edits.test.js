@@ -361,3 +361,39 @@ test("undo of a row not loaded goes to it, and of one this view does not show sa
 	assert.equal(toasts(calls).at(-1), "Cell edit undone in a row not shown here");
 	assert.equal(went.length, 1);
 });
+
+// A calculated column at column 2, worked out by Snowflake.
+function withCalculated() {
+	setUp();
+	const column = { id: "avg", key: "__calculated__avg", name: "Avg", label: "Avg", type: "number", calculated: true, expression: "=[Net]*2" };
+	state.calculatedColumns = [column];
+	state.page.columns.push(column);
+	state.page.rows.forEach((row) => { row[column.key] = row.net * 2; });
+	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 2, focusRow: 1, focusColumn: 2 };
+	return column;
+}
+
+// steward (round 30): the formula bar showed 34500000000 for a calculated cell.
+test("a calculated column's cell has the column's formula, unless something is typed over it", () => {
+	withCalculated();
+	assert.equal(cellValues.calculatedFormulaForCell(1, 2), "=[Net]*2");
+	assert.equal(cellValues.calculatedFormulaForCell(1, 0), "", "a table's own column has none");
+	assert.equal(edits.columnFormulaTyped("=[Net]*2", 1, 2), "same");
+	assert.equal(edits.columnFormulaTyped("=[Net]*3", 1, 2), "changed");
+	assert.equal(edits.columnFormulaTyped("=A101*3", 1, 2), "", "a formula over cells goes over the one cell");
+	assert.equal(edits.columnFormulaTyped("7", 1, 2), "");
+	state.values[key("b", "__calculated__avg")] = 7;
+	assert.equal(cellValues.calculatedFormulaForCell(1, 2), "");
+});
+
+test("Enter on a calculated cell's unchanged formula edits nothing; a value goes over the cell", () => {
+	withCalculated();
+	elements.formula.value = "=[Net]*2";
+	assert.equal(edits.commitFormulaInput(), true);
+	assert.equal(edits.commitFormulaToSelection(), true);
+	assert.deepEqual([state.editUndo.length, state.formulas, state.values], [0, {}, {}]);
+	assert.equal(state.formulaEditing, false);
+	elements.formula.value = "7";
+	edits.commitFormulaInput();
+	assert.equal(state.values[key("b", "__calculated__avg")], 7);
+});

@@ -112,7 +112,8 @@ var errSmallTable = errors.New("This is not available on the Sales targets demo 
 
 // fixedQuery is a page of a small table: every matching row, sorted, from the
 // cursor's position. With a handful of rows it is exact, unlike the large
-// table's pages, which sort what they read.
+// table's pages, which sort what they read. Its calculated columns are worked
+// out with each row, so they sort, filter and group like its own.
 func (t table) fixedQuery(spec model.QuerySpec) (model.QueryPage, error) {
 	if spec.Unique {
 		return model.QueryPage{}, errSmallTable
@@ -173,7 +174,7 @@ func (t table) fixedQuery(spec model.QuerySpec) (model.QueryPage, error) {
 	end := min(total, start+limit)
 	page := model.QueryPage{
 		Columns: selected, AvailableColumns: t.columns, ApproximateRows: t.rowCount(), Source: t.source,
-		QueryID: fmt.Sprintf("demo-targets-%x", start), ElapsedMS: 12, Warehouse: "DEMO_WH", CountMode: "exact",
+		QueryID: fmt.Sprintf("demo-targets-%x", start), ElapsedMS: 12, Warehouse: "DEMO_WH", CountMode: "exact", SupportsWarehouseFormulas: true,
 		StartRow: start + 1,
 		Rows:     make([]map[string]any, 0, end-start), RowIDs: make([]string, 0, end-start),
 	}
@@ -195,8 +196,8 @@ func (t table) fixedQuery(spec model.QuerySpec) (model.QueryPage, error) {
 }
 
 // isSmallTable says whether a demo source is one of the small tables, which
-// the reads written for the generated table (statistics, totals, exports,
-// finding, ranking) do not cover; err is set for a source the demo lacks.
+// the reads written for the generated table (finding, looking up,
+// ranking, data edges) do not cover; err is set for a source the demo lacks.
 func isSmallTable(source string) (bool, error) {
 	t, err := tableIn(source, nil)
 	if err != nil {

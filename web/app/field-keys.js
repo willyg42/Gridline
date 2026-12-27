@@ -75,6 +75,13 @@ export function reconcileMeasure(measure, numericKeys, fieldKeys = numericKeys) 
 // usesAnyField says whether a summary can use a field that is not a number.
 export const usesAnyField = (fn) => fn === "count" || fn === "distinct";
 
+// groupingWords is a date grouping as a sentence says it: "month", "day of
+// week", "fiscal quarter", or "" for exact dates.
+export function groupingWords(bucket) {
+	const fiscal = fiscalPattern.exec(bucket || "");
+	return fiscal ? fiscalNames[fiscal[1]] : calendarBuckets[bucket] || bucket || "";
+}
+
 // dimensionLabel is a field's display name, or its key if it no longer exists.
 export function dimensionLabel(columns, key) {
 	const exact = columns.find((column) => column.key === key);
@@ -82,6 +89,5 @@ export function dimensionLabel(columns, key) {
 	const { column, bucket } = splitDimension(key);
 	const base = columns.find((item) => item.key === column);
 	if (!base) return key;
-	const fiscal = fiscalPattern.exec(bucket);
-	return bucket ? `${base.label} (${fiscal ? fiscalNames[fiscal[1]] : calendarBuckets[bucket] || bucket})` : base.label;
+	return bucket ? `${base.label} (${groupingWords(bucket)})` : base.label;
 }

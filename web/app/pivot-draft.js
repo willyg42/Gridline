@@ -325,6 +325,23 @@ export function pivotFields(columns, query, warehouseFormulas = false) {
 	return columns.filter((field) => pivotFieldUsable(field, warehouseFormulas) && (!needle || field.label.toLowerCase().includes(needle)));
 }
 
+// fieldsNote says what the field list leaves out, so a field looked for is
+// not just missing: restricted columns and, where formulas are worked out in
+// the browser alone, calculated ones; and that nothing matches a search.
+export function fieldsNote(columns, restricted, query, warehouseFormulas = false) {
+	const needle = String(query || "").trim();
+	const matching = columns.filter((column) => !needle || column.label.toLowerCase().includes(needle.toLowerCase()));
+	const isRestricted = (column) => Boolean(restricted?.includes(column.key));
+	const named = (list) => (list.length > 3 ? `${list.slice(0, 3).map((column) => column.label).join(", ")} and ${list.length - 3} more` : list.map((column) => column.label).join(", "));
+	const kept = needle ? matching.filter(isRestricted) : [];
+	const local = matching.filter((column) => !isRestricted(column) && !pivotFieldUsable(column, warehouseFormulas));
+	const notes = [];
+	if (kept.length) notes.push(`${named(kept)} ${kept.length === 1 ? "is" : "are"} restricted in this workbook, so a pivot does not offer ${kept.length === 1 ? "it" : "them"}.`);
+	if (local.length) notes.push(`${named(local)} ${local.length === 1 ? "is a calculated column" : "are calculated columns"} worked out in the browser on this table, for the rows loaded, so a pivot cannot use ${local.length === 1 ? "it" : "them"}.`);
+	if (needle && !matching.length) notes.push(`No field matches “${needle}”.`);
+	return notes.join(" ");
+}
+
 // pivotFiltersForRequest is the pivot's own filters as the server takes them:
 // each in a group of its own, so every one narrows the pivot (AND).
 export const pivotFiltersForRequest = (filters) => (filters || []).map((filter, index) => ({ ...filter, group: `pivot-${index + 1}`, groupLogic: "and" }));
@@ -617,7 +634,7 @@ export function summaryForNewField(fn, from, to, typeOf) {
 // isStartingCount says whether a value is the Count of Rows a new pivot starts
 // with, untouched: every setting blank or at its default.
 const startingCount = { function: "count", format: "automatic", showAs: "normal" };
-function isStartingCount(measure) {
+export function isStartingCount(measure) {
 	return measure?.function === "count" && Object.entries(measure).every(([key, value]) => value === undefined || value === null || value === "" || startingCount[key] === value);
 }
 
@@ -944,13 +961,14 @@ export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty
 	// the same days are not said twice; otherwise the latest whole period is named.
 	const kept = new Set((result.wholePeriods?.kept || []).map((range) => range.column));
 	const range = dataRangeText((result.grandTotal?.spans || []).filter((span) => !kept.has(span?.column)), (key) => labelOf(columns, key));
+	// It decides what "last month" means, so it is not folded.
 	const latest = result.wholePeriods ? "" : latestWholeText([...rowFields, ...columnFields], result.grandTotal?.spans);
 	const ends = dataEndsText([...rowFields, ...columnFields], dataSpans, today);
 	const covers = `totals cover ${filtered ? "every row the search and filters keep" : kept.size ? "every row" : "the whole table"}${kept.size ? " in those periods" : ""}`;
 	return [
 		bannerPart(`Pivot: ${fields}`),
 		bannerPart(range, true),
-		bannerPart(latest, true),
+		bannerPart(latest),
 		bannerPart(ends),
 		bannerPart(rule),
 		bannerPart(tieText(pivot, result, formatNumber)),
@@ -1140,6 +1158,32 @@ export function ratioFields(column, columns) {
 	if (own && own.type !== "currency" && money.length) return { column: money[0].key, denominator: own.key };
 	const below = counts.find((candidate) => candidate.key !== column) || (columns || []).find((candidate) => candidate.key !== column);
 	return { column, denominator: below?.key || "" };
+}
+
+// flatProblem says why the rows cannot be sorted as one list, or "". Tabular
+// row labels and no subtotals, which it also needs, are set with it (asFlatList).
+export const flatProblem = (draft) => ((draft?.rows || []).length < 2 ? "needs two row fields; one field is already one list" : "");
+
+// asFlatList is the layout that sorts the rows as one list, and what had to
+// change for it, in words.
+export function asFlatList(draft) {
+	const layout = pivotLayout(draft);
+	const changed = [...(layout.layout === "tabular" ? [] : ["set Row labels to Tabular"]), ...(layout.subtotals ? ["turned Subtotals off"] : [])];
+	return { layout: { layout: "tabular", subtotals: false, flat: true }, changed: changed.join(" and ") };
+}
+
+// exactDateToGroup is where the exact date is that leaves a value worked out
+// along a period (the same period last year, year to date) all dashes:
+// { axis, index, column }, or null when the value has its periods or no date
+// in Rows or Columns could give it them by being grouped.
+export function exactDateToGroup(showAs, draft, isDate) {
+	if (!timeShowAsNote(showAs, draft).startsWith("Needs ")) return null;
+	for (const axis of ["rows", "columns"]) {
+		const index = (draft?.[axis] || []).length - 1;
+		const { column, bucket } = splitDimension(draft?.[axis]?.[index] || "");
+		if (index >= 0 && !bucket && isDate(column)) return { axis, index, column };
+	}
+	return null;
 }
 
 // timeShowAsNote says, under Show values as, when a choice worked out along

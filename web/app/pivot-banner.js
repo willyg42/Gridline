@@ -1,6 +1,6 @@
 // The bar above a pivot: what it is of on one line, with anything that changes
 // how its numbers are to be read. The rest (the dates the data covers, what the
-// totals cover, what F and U mean) is folded behind Details.
+// totals cover) is folded behind Details.
 import { elements } from "./elements.js";
 
 // Whether the details are open; kept from one pivot to the next, until reload.

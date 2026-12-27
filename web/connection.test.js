@@ -206,3 +206,13 @@ test("a remembered label gives back who, where and which role", () => {
 	}
 	assert.deepEqual(Connection.parseLabel(""), { user: "", account: "", role: "" });
 });
+
+test("the note under the sign-in says what is kept for the method chosen", () => {
+	const { secretNote } = Connection;
+	assert.match(secretNote("external_browser", false), /never sees your password/);
+	assert.doesNotMatch(secretNote("external_browser", true), /keychain|key\b/);
+	assert.match(secretNote("pat", false), /^Not remembered: your access token is held in Gridline's memory only/);
+	assert.match(secretNote("pat", true), /^Your access token goes to your system keychain/);
+	assert.match(secretNote("password", false), /your password is held/);
+	assert.match(secretNote("key_pair", true), /passphrase, and a key you paste, go/);
+});
