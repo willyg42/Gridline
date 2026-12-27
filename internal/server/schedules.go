@@ -855,7 +855,11 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	defer release()
 	ctx, cancel := context.WithTimeout(ctx, app.exports.timeout)
 	defer cancel()
-	ticket := model.ExportTicket{Spec: schedule.Request.QuerySpec, Pivot: schedule.Request.Pivot, MeasureNames: schedule.Request.MeasureNames, PivotOptions: schedule.Request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: format.Name,
+	spec, err := scheduledSpec(schedule.Request)
+	if err != nil {
+		return scheduleRun{Outcome: "Failed: " + err.Error()}
+	}
+	ticket := model.ExportTicket{Spec: spec, Pivot: schedule.Request.Pivot, MeasureNames: schedule.Request.MeasureNames, PivotOptions: schedule.Request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: format.Name,
 		NotesLeftOut: leftOutCount(schedule.Request.NotesLeftOut), TypedLeftOut: leftOutCount(schedule.Request.TypedLeftOut), RestrictedLeftOut: leftOutCount(schedule.Request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(schedule.Request.RestrictedColumns)}
 	ticket.NoWhole = &model.WholePeriods{}
 	ticket = app.withRecordContext(ctx, provider, ticket)
@@ -987,7 +991,11 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 		// Timed from before its queries: a laid-out pivot reads all it needs
 		// while opening.
 		sheetStarted := time.Now()
-		ticket := model.ExportTicket{Spec: request.QuerySpec, Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: "xlsx",
+		spec, err := scheduledSpec(request)
+		if err != nil {
+			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s: %s", names[index], err), Rows: total}
+		}
+		ticket := model.ExportTicket{Spec: spec, Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: "xlsx",
 			NotesLeftOut: leftOutCount(request.NotesLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns)}
 		ticket.NoWhole = &model.WholePeriods{}
 		ticket = app.withRecordContext(ctx, provider, ticket)
@@ -1371,6 +1379,16 @@ func groupDigits(count int64) string {
 
 // maximumRunColumns is how many fields a run's log names.
 const maximumRunColumns = 100
+
+// scheduledSpec is what a run reads for a view: without its restricted
+// columns, for a schedule saved before the server checked them. A pivot
+// carries its own fields.
+func scheduledSpec(request exportRequest) (model.QuerySpec, error) {
+	if request.Pivot != nil {
+		return request.QuerySpec, nil
+	}
+	return withoutRestricted(request.QuerySpec, request.RestrictedColumns)
+}
 
 // sentColumns names the fields a file is written with, as the grid names
 // them: a pivot's row and column fields and the columns its values read, or

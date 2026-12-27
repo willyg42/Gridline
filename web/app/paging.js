@@ -49,6 +49,11 @@ export function projectedColumnKeys({ layoutReady, columnLayout, calculatedColum
 	return projected;
 }
 
+// shownColumnKeys lists the columns a file is written with: the visible ones
+// in layout order, and never one that only a calculated column reads. A file
+// is worked out by the server, which reads those itself.
+export const shownColumnKeys = (layout) => projectedColumnKeys({ ...layout, supportsWarehouseFormulas: true });
+
 // The page cache is an LRU over a Map: reading or writing moves a key to the end.
 export function getCachedPage(cache, key) {
 	const page = cache.get(key);

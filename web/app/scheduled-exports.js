@@ -874,6 +874,7 @@ function pivotsLineFor(parts) {
 // `parts`, from their next run, and says what it did.
 export async function takeOutOfSchedules(parts, keys, label, toast) {
 	const done = [];
+	const failed = [];
 	for (const part of parts.filter((each) => !each.pivot)) {
 		const format = part.sheet === null ? part.request.format : "xlsx";
 		// keys[0] is the column restricted; the others are built from it.
@@ -883,13 +884,13 @@ export async function takeOutOfSchedules(parts, keys, label, toast) {
 			await request(`${path}/${encodeURIComponent(part.schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ export: changed, fingerprint, ...(part.sheet === null ? {} : { sheet: part.sheet }) }) });
 			done.push(part.name);
 		} catch (error) {
-			toast(`${label} could not be taken out of ${part.name}: ${error.message}`);
-			return;
+			// The others still have it taken out.
+			failed.push(`${label} could not be taken out of ${part.name}, which still sends it: ${error.message}.`);
 		}
 	}
 	const built = keys.length > 1 ? ` and ${keys.length - 1 === 1 ? "the column" : `the ${keys.length - 1} columns`} built from it` : "";
 	const took = done.length ? `Took ${label}${built} out of ${done.join(", ")}, from ${done.length === 1 ? "its" : "their"} next run.` : "";
-	toast([`Restricted ${label}.`, took, pivotsLineFor(parts)].filter(Boolean).join(" "));
+	toast([`Restricted ${label}.`, ...failed, took, pivotsLineFor(parts)].filter(Boolean).join(" "));
 }
 
 // restrictInSchedules runs after a column is restricted without the dialog's
