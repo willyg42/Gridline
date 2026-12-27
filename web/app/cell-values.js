@@ -7,9 +7,12 @@ import {
 } from "./globals.js";
 import { findName, relabelName } from "./defined-names.js";
 import { blankSheetTable, findWorksheet, isPivotWorksheet, sheetReader } from "./sheet-references.js";
-import { otherSheetConditional, tableWorksheet, typedOnSheet } from "./sheet-totals.js";
+import { otherSheetConditional, typedOnSheet } from "./sheet-totals.js";
+import { isErrorValue, noting, sheetColumnKeys, tableCells } from "./sheet-cells.js";
+import { missingSheet, withReasons } from "./sheet-errors.js";
+import { formulaProblem } from "./error-hints.js";
 import { pivotDataOf, pivotValuesOf } from "./pivot-values.js";
-import { columnKeysFor, relabelFormula, relabelSheetColumns, sheetColumnKeysFor } from "./formula-columns.js";
+import { columnKeysFor, indexToLetters, relabelFormula, relabelSheetColumns, sheetColumnKeysFor } from "./formula-columns.js";
 import { noteText } from "./cell-notes-model.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
 import { typedCountText } from "./column-totals-model.js";
@@ -24,15 +27,6 @@ function screenColumnKeys() {
 // currentFormula is a saved formula brought up to date with the columns on
 // screen (see formula-columns.js), and kept that way. A formula saved before
 // formulas remembered their columns takes the columns as they are now.
-// sheetColumnKeys is another table worksheet's column keys on screen, in
-// order, as last drawn this session, or null when not known.
-function sheetColumnKeys(name) {
-	const worksheet = findWorksheet(state.worksheets, name);
-	if (!worksheet || isPivotWorksheet(worksheet)) return null;
-	const columns = worksheet.id === state.activeWorksheetId ? state.page?.columns : connectedTableForWorksheet(worksheet)?.runtime?.page?.columns;
-	return Array.isArray(columns) ? columns.map((column) => column.key) : null;
-}
-
 // hiddenColumnReason says which column a #REF! formula points at that is no
 // longer shown ("Labor % on Worksheet 1, written F"), or "" when none is: the
 // error then has another cause.
@@ -86,7 +80,7 @@ export function relabelWorksheetFormulas() {
 }
 import { state } from "./state.js";
 import { actions } from "./actions.js";
-import { isCalculatedColumnKey, queryScopeHash } from "./paging.js";
+import { editScopeHash as scopeHash, isCalculatedColumnKey, isPlaceId, queryScopeHash } from "./paging.js";
 import { coordinatesForBinding as bindingCoordinates, localCoordinates, normalizeReference, referenceCoordinates, resolveRange, resolveReference } from "./formula-refs.js";
 import { calculatedColumnDefinition } from "./calculated-columns.js";
 import { wholeColumnLookup, wholeColumnTotals } from "./column-totals.js";
@@ -106,7 +100,7 @@ function priorKeys(row, column) {
 	// Only a row with no key of its own was ever kept by its number: a row
 	// key such as 5 would otherwise take the note or value of whichever row
 	// is fifth after a sort.
-	if (raw.startsWith("offset:") || raw.startsWith("position:")) keys.push(`${actions.globalRowNumber(row)}\u001f${columnKey}`, `${legacyViewIdentity(raw)}\u001f${columnKey}`);
+	if (isPlaceId(raw)) keys.push(`${actions.globalRowNumber(row)}\u001f${columnKey}`, `${legacyViewIdentity(raw)}\u001f${columnKey}`);
 	return keys;
 }
 
@@ -382,7 +376,7 @@ function getCalculatedColumnValue(row, columnKey, stack = new Set()) {
 
 export function rowIdentity(row) {
 	const identity = rawRowIdentity(row);
-	if (!identity.startsWith("offset:") && !identity.startsWith("position:")) return identity;
+	if (!isPlaceId(identity)) return identity;
 	return `view:${editScopeHash()}\u001e${identity}`;
 }
 
@@ -390,19 +384,7 @@ function rawRowIdentity(row) {
 	return state.page.rowIds?.[row] || `position:${actions.globalRowNumber(row)}`;
 }
 
-// editScopeHash names the view a table without row keys counts its rows in:
-// its source, sort, filters and search. Which columns are shown does not
-// change which row is which (unique rows, which group by them, aside), so
-// hiding, moving or adding a column keeps the edits where they are.
-function editScopeHash() {
-	const query = { ...actions.createQuerySnapshot() };
-	if (!query.unique) {
-		const used = new Set([query.sort, ...(query.thenBy || []).map((entry) => entry.column), ...(query.filters || []).map((filter) => filter.column), ...(query.searchColumns || [])]);
-		query.calculatedColumns = (query.calculatedColumns || []).filter((column) => used.has(column.key));
-		delete query.columns;
-	}
-	return queryScopeHash(query);
-}
+const editScopeHash = () => scopeHash(actions.createQuerySnapshot());
 
 // legacyViewIdentity is a row's identity as edits were saved before the view
 // left out the columns shown.
@@ -454,24 +436,44 @@ export function nameReference(name) {
 	return entry?.reference || null;
 }
 
-// otherSheetColumns are whole columns of another worksheet (Orders!C:C): a
-// table's are totalled in Snowflake by a conditional aggregate, so they stand
-// for themselves; a blank or pivot sheet's are read as its cells are.
-function otherSheetColumns(sheetName, start, end) {
-	const worksheet = findWorksheet(state.worksheets, sheetName);
-	if (worksheet && tableWorksheet(state.worksheets, worksheet.id) && !isPivotWorksheet(worksheet)) return { wholeColumns: { start: start.replaceAll("$", "").toUpperCase(), end: end.replaceAll("$", "").toUpperCase() }, sheet: worksheet.id };
-	return cellSheetReader().range(sheetName, start, end);
+// A cell formula reads other sheets' blank cells, their tables and, as last
+// drawn this session, their pivots. A calculated column runs in Snowflake, so
+// it reads only blank sheets, which are kept in the workbook.
+const cellSheetReader = () => sheetReader(state.worksheets, { pivotValues: (worksheet) => pivotValuesOf(worksheet.id), pivotData: (worksheet) => pivotDataOf(worksheet.id), tables: tableCells });
+
+// readSheet reads another sheet through `read`; an error there is this
+// formula's error, and a sheet the workbook does not have is said to be missing.
+function readSheet(name, read) {
+	if (!findWorksheet(state.worksheets, name)) throw missingSheet(name);
+	const value = read(cellSheetReader());
+	if (isErrorValue(value)) throw new Error(value);
+	return value;
 }
 
-// A cell formula reads other sheets' blank cells and, as last drawn this
-// session, their pivots. A calculated column runs in Snowflake, so it reads
-// only blank sheets, which are kept in the workbook.
-const cellSheetReader = () => sheetReader(state.worksheets, { pivotValues: (worksheet) => pivotValuesOf(worksheet.id), pivotData: (worksheet) => pivotDataOf(worksheet.id) });
+// sheetRowsTotal is a range of another sheet in SUM and the like. A long one
+// is Snowflake's total, which leaves out what was typed over those columns.
+function sheetRowsTotal(formula, name, start, end, stack) {
+	const answer = readSheet(name, (reader) => reader.rows(name, start, end, stack));
+	if (answer.totals) {
+		const [first, last] = [start, end].map((reference) => columnLettersToIndex(normalizeReference(reference).replace(/\d+$/, ""))).sort((left, right) => left - right);
+		const sheet = findWorksheet(state.worksheets, name).id;
+		for (let column = first; column <= last; column += 1) noteTotalled(formula, indexToLetters(column), indexToLetters(column), true, sheet);
+	}
+	return answer;
+}
 
-// isThisBlankSheet says whether a sheet name in a formula is the blank sheet on screen.
-function isThisBlankSheet(name) {
+// isThisSheet says whether a sheet name in a formula is the sheet on screen,
+// and isThisBlankSheet whether that is a blank one.
+function isThisSheet(name) {
 	const worksheet = findWorksheet(state.worksheets, name);
-	return Boolean(worksheet && worksheet.id === state.activeWorksheetId && blankSheetTable(worksheet) && !state.pivotResult);
+	return Boolean(worksheet && worksheet.id === state.activeWorksheetId && !isPivotWorksheet(worksheet) && !state.pivotResult);
+}
+const isThisBlankSheet = (name) => isThisSheet(name) && Boolean(blankSheetTable(findWorksheet(state.worksheets, name)));
+
+// loadedHere says whether a reference naming the sheet on screen is among its
+// loaded rows, and so read as this sheet's own.
+function loadedHere(name, ...references) {
+	return isThisSheet(name) && (isThisBlankSheet(name) || references.every((reference) => state.pageRowNumbers.includes(parseCellReference(reference).globalRow)));
 }
 
 function thisSheetRange(start, end, stack, formula) {
@@ -542,7 +544,7 @@ function evaluateFormula(formula, stack = new Set()) {
 	// A column the formula refers to is not on screen (hidden or removed),
 	// here or on the other sheet it reads.
 	if (formula.missing || formula.sheetMissing) return "#REF!";
-	return evaluateFormulaExpression(formula.expression, {
+	const { resolvers, reason } = withReasons({
 		name: nameReference,
 		reference: (reference) => resolveFormulaReference(reference, stack, formula),
 		isNumber: (reference) => cellHoldsNumber(reference, stack, formula),
@@ -558,14 +560,33 @@ function evaluateFormula(formula, stack = new Set()) {
 			return answer;
 		},
 		lookup: (question) => resolveLookupColumns(question, stack, formula),
-		// A reference naming the blank sheet the formula is on ('Targets'!C:C on
+		// A reference naming the sheet the formula is on ('Targets'!C:C on
 		// Targets) is read as this sheet's own, so a formula inside the range it
 		// totals is a #CYCLE!, not counted twice.
-		sheetReference: (sheet, reference) => (isThisBlankSheet(sheet) ? resolveFormulaReference(reference, stack, formula) : cellSheetReader().reference(sheet, reference)),
-		sheetRange: (sheet, start, end) => (isThisBlankSheet(sheet) ? thisSheetRange(start, end, stack, formula) : cellSheetReader().range(sheet, start, end)),
-		sheetColumns: (sheet, start, end) => (isThisBlankSheet(sheet) ? resolveWholeColumns(start, end, stack, formula) : otherSheetColumns(sheet, start, end)),
+		sheetReference: (sheet, reference) => (loadedHere(sheet, reference) ? resolveFormulaReference(reference, stack, formula) : readSheet(sheet, (reader) => reader.reference(sheet, reference, stack))),
+		sheetRange: (sheet, start, end) => ((/\d/.test(start) ? loadedHere(sheet, start, end) : isThisBlankSheet(sheet)) ? thisSheetRange(start, end, stack, formula) : readSheet(sheet, (reader) => reader.range(sheet, start, end, stack))),
+		sheetColumns: (sheet, start, end) => (isThisBlankSheet(sheet) ? resolveWholeColumns(start, end, stack, formula) : readSheet(sheet, (reader) => reader.columns(sheet, start, end, stack))),
+		sheetRows: (sheet, start, end) => (loadedHere(sheet, start, end) ? resolveFormulaRange(start, end, stack, formula) : sheetRowsTotal(formula, sheet, start, end, stack)),
 		pivotData: (sheet, valueName, pairs) => cellSheetReader().pivotData(sheet, valueName, pairs),
 	});
+	const { result, notes } = noting(() => evaluateFormulaExpression(formula.expression, resolvers));
+	sheetNotes.set(formula, { result, reason: reason(result), notes });
+	return result;
+}
+
+// What each formula's last working out had to say of the other sheets it read.
+const sheetNotes = new WeakMap();
+
+// sheetCellNotes is that as lines for the formula's tooltip: "" for none.
+export const sheetCellNotes = (formula) => (sheetNotes.get(formula)?.notes || []).join("\n");
+
+// errorReason says why a formula shows `value`, an error, when more is known
+// than the error itself says: see errorExplanation.
+export function errorReason(value, formula) {
+	const known = formula ? sheetNotes.get(formula) : null;
+	const why = known && known.result === value ? known.reason : null;
+	if (value !== "#REF!") return why || formulaProblem(value, formula?.expression);
+	return hiddenColumnReason(formula) || why || "";
 }
 
 // resolveLookupColumns answers XLOOKUP and VLOOKUP over whole columns:
@@ -675,7 +696,7 @@ function formulaReferenceContext() {
 		rowIdentity,
 		legacyRowIdentity: (row) => {
 			const raw = rawRowIdentity(row);
-			return raw.startsWith("offset:") || raw.startsWith("position:") ? legacyViewIdentity(raw) : null;
+			return isPlaceId(raw) ? legacyViewIdentity(raw) : null;
 		},
 		getCellValue,
 	};

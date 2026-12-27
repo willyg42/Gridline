@@ -36,7 +36,7 @@ export function refreshCostNote(minutes, lastMs, creditsPerHour, autoSuspendSeco
 	if (!(creditsPerHour > 0)) return `${lead}. Each run that wakes a suspended warehouse is billed for at least a minute.`;
 	const idle = autoSuspendSeconds > 0 ? autoSuspendSeconds : 0;
 	if (idle && idle >= minutes * 60) {
-		return `${lead}. That keeps the warehouse from suspending (it waits ${durationText(idle)} idle first), so it runs the whole hour: about ${formatCredits(creditsPerHour)} an hour, unless others use it too.`;
+		return `${lead}. That keeps the warehouse from suspending (it waits ${durationText(idle)} idle first), so it runs the whole hour: ${formatCredits(creditsPerHour, "about")} an hour, unless others use it too.`;
 	}
 	const queried = lastMs > 0 ? lastMs / 1000 : 0;
 	const billed = Math.max(60, queried + idle);
@@ -44,7 +44,7 @@ export function refreshCostNote(minutes, lastMs, creditsPerHour, autoSuspendSeco
 	const why = idle
 		? `each run wakes the warehouse, which then stays up ${durationText(idle)} before it suspends`
 		: "each run that wakes the warehouse is billed for at least a minute, more if it stays up between runs";
-	return `${lead}: up to about ${formatCredits(cost)} an hour, as ${why}.`;
+	return `${lead}: ${formatCredits(cost, "up to about")} an hour, as ${why}.`;
 }
 
 // durationText is a length of time in a few words: "10 min", "45 s".

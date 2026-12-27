@@ -312,6 +312,14 @@ func TestAScheduledFileIsEmailedToItsPeople(t *testing.T) {
 	if file, err := parts.NextPart(); err != nil || file.FileName() != run.LastFile {
 		t.Errorf("the file is attached by its name %q: %v", run.LastFile, err)
 	}
+	if record, err := parts.NextPart(); err != nil || record.FileName() != recordFileName(run.LastFile) || !strings.HasPrefix(record.Header.Get("Content-Type"), "text/plain") {
+		t.Errorf("and its record beside it: %v", err)
+	} else if encoded, _ := io.ReadAll(record); true {
+		decoded, _ := base64.StdEncoding.DecodeString(strings.ReplaceAll(string(encoded), "\r\n", ""))
+		if !strings.HasPrefix(string(decoded), "Record of "+run.LastFile) || !strings.Contains(string(decoded), demoSource) {
+			t.Errorf("the record says where the file came from: %q", decoded)
+		}
+	}
 	// No longer emailed once the people are taken off.
 	changed := send(http.MethodPut, "/api/v1/export-schedules/"+schedule.ID+"/email", `{"to":[]}`)
 	if changed.Code != http.StatusOK || strings.Contains(changed.Body.String(), "emailTo") || strings.Contains(changed.Body.String(), "intro") {

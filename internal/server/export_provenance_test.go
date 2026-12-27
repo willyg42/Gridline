@@ -217,7 +217,7 @@ func TestTheRecordGivenAtOnceNamesFieldsAsTheFileDoes(t *testing.T) {
 func TestTheCreditEstimateFollowsTheSizeAndTheTime(t *testing.T) {
 	compute := &model.ExportCompute{Warehouse: "WH", Size: "Medium", CreditsPerHour: 4}
 	lines := computeLines(compute, 90*time.Second)
-	if len(lines) != 2 || lines[0][1] != "WH (Medium)" || !strings.Contains(lines[1][1], "at most ≈0.100 for 1 min 30 s") {
+	if len(lines) != 2 || lines[0][1] != "WH (Medium)" || !strings.Contains(lines[1][1], "at most 0.100 credits for 1 min 30 s") {
 		t.Fatalf("lines = %v", lines)
 	}
 	if got := computeLines(&model.ExportCompute{Warehouse: "WH"}, time.Second); len(got) != 1 {

@@ -170,9 +170,9 @@ export function recordJump(row, { elapsedMs, queryId = "", failed, cancelled } =
 }
 
 // creditsText estimates a query's credits from the warehouse size, when known.
-function creditsText(elapsedMs) {
+function creditsText(elapsedMs, words) {
 	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
-	return formatCredits(creditsFor(elapsedMs, info?.creditsPerHour || 0));
+	return formatCredits(creditsFor(elapsedMs, info?.creditsPerHour || 0), words);
 }
 
 // noteRunRows adds the row count to the latest run once the count arrives.

@@ -539,7 +539,7 @@ happen. Anything else is a finding.
   Ctrl+Z puts back the sort, filters and search. Refreshing the same view updates its entry rather than
   adding one. On a live sign-in, Open in Snowflake opens that query's page.
   Run Column statistics, type `=SUM(E:E)` in a cell, turn on Unique rows and
-  build a pivot: each is listed with its time and "≈… credits", the unique
+  build a pivot: each is listed with its time and "about … credits", the unique
   view reads "Unique rows · sorted by Rows ↓", and the newest view stays
   marked On screen with questions listed above it. In demo data the
   whole-column total has a Copy query ID too. Choose All worksheets: a Pivot
@@ -715,9 +715,9 @@ happen. Anything else is a finding.
   own Order ID, with no question about reading the table. Click **Hide Order
   ID**: after the usual question, the grid shows each combination with its
   Rows count.
-- After a scheduled export runs, open **Query history**: its entry has "at most
-  ≈… credits". Open its Excel file: Provenance lists "Warehouse: DEMO_WH
-  (X-Small)" and "Estimated credits: at most ≈…".
+- After a scheduled export runs, open **Query history**: its entry has "at
+  most … credits". Open its Excel file: Provenance lists "Warehouse: DEMO_WH
+  (X-Small)" and "Estimated credits: at most …".
 - On a Region pivot of Net sales and Transactions, select both values of the
   first row and choose **Millions** in the toolbar: both read in millions, and
   the status says "Sum of Net sales, Sum of Transactions: Millions". Press
@@ -999,6 +999,12 @@ happen. Anything else is a finding.
 - A pivot value shown as % difference from the previous row: a change that
   rounds to zero reads `0.0%` with no F or U, and its tooltip says No change.
 - Click **+**, then **Blank sheet**: columns A to Z, no query status or paging.
+- On a blank sheet beside two table worksheets type `='Worksheet 2'!C3`,
+  `=SUM('Worksheet 2'!C2:C20)` and `='Worksheet 1'!D50000`: #BUSY!, then what
+  those worksheets show. Sort Worksheet 2 the other way: the values follow, also
+  after a reload. `=SUM('Worksheet 2'!E:E)` on a four-column table names the
+  last column, and `=SUM('Worksheet 2'![Target sales])` is refused with the
+  letter to write.
 - Click **+**, then **Blank sheet**: columns A to Z, no query status or paging,
   and typing at once (no click) starts an entry in A1.
   Type a heading, `$120,000`, `95000` and `=SUM(B2:B3)`: the numbers are

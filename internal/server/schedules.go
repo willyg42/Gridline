@@ -587,6 +587,9 @@ type scheduleRun struct {
 	Rows    int64
 	QueryID string
 	Emailed string
+	// RecordFile says where the file came from, beside a file of a type that
+	// cannot hold its own record.
+	RecordFile string
 	// RunNow says someone pressed Run now, rather than the schedule's time
 	// coming round.
 	RunNow bool
@@ -937,9 +940,11 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 			return newXLSXSinkWithRecord(w, schedule.sheetNames()[0], columns, nil, true)
 		}
 	}
+	holdsRecord := false
 	format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
 		sink, err := open(w, columns)
 		if recorded, ok := sink.(recordedSink); ok && err == nil {
+			holdsRecord = true
 			recorded.setRecord(func(rows int64) [][2]string { return finishRecord(recordLines, stream, rows, ticket.Compute, started) })
 		}
 		return sink, err
@@ -958,6 +963,10 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		return scheduleRun{Outcome: "Failed: the file could not be named", Rows: rows, QueryID: stream.QueryID()}
 	}
 	keep = true
+	recordFile := ""
+	if !holdsRecord {
+		recordFile = app.writeRunRecord(name, finishRecord(recordLines, stream, rows, ticket.Compute, started))
+	}
 	headlines := []sheetHeadline{{filtered: filteredText(ticket), look: look}}
 	if laid, ok := stream.(*model.SliceExportStream); ok {
 		headlines[0].laid = laid
@@ -968,9 +977,31 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	if truncated {
 		// The rows written, not the configured limit: a provider may stop
 		// sooner (the demo writes at most a few thousand).
-		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)) + partlyOutcome(partly), File: name, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Restricted: restricted}
+		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)) + partlyOutcome(partly), File: name, RecordFile: recordFile, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Restricted: restricted}
 	}
-	return scheduleRun{Outcome: "Written" + partlyOutcome(partly), File: name, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Headlines: headlines, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Restricted: restricted}
+	return scheduleRun{Outcome: "Written" + partlyOutcome(partly), File: name, RecordFile: recordFile, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Headlines: headlines, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Restricted: restricted}
+}
+
+// writeRunRecord writes a run's record as a text file beside its file, and
+// returns its name; "" when it could not be, which leaves the run's file good.
+func (app application) writeRunRecord(fileName string, lines [][2]string) string {
+	temp, err := os.CreateTemp(app.schedules.folder, ".gridline-*.txt")
+	if err == nil {
+		_, err = temp.WriteString(recordNote(fileName, lines))
+		err = errors.Join(err, temp.Close())
+	}
+	name := ""
+	if err == nil {
+		name, err = placeRunFile(app.schedules.folder, temp.Name(), recordFileName(fileName))
+	}
+	if err != nil {
+		app.logger.Error("scheduled export record", "error", err)
+		if temp != nil {
+			_ = os.Remove(temp.Name())
+		}
+		return ""
+	}
+	return name
 }
 
 // writeScheduledPack writes an Excel pack: each export streamed into its own

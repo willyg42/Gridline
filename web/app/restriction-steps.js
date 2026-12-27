@@ -14,6 +14,7 @@ import { restrictAcross, searchScopeWithout } from "./restricted-columns.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { automaticSearchColumnLimit, textTypes } from "./search-scope.js";
 import { updateSearchScope } from "./search-scope-view.js";
+import { forgetSheetCells } from "./sheet-cells.js";
 import { keepOutOfSearch } from "./query-history.js";
 import { forgetResults } from "./pivot-steps.js";
 import { sheetsShowing } from "./pivot-restricted.js";
@@ -105,6 +106,8 @@ function restrictNow(restriction, how = "") {
 	restriction.made = made;
 	forgetResults();
 	for (const id of showing) forgetPivotValues(id);
+	// So do the rows that formulas on other sheets read of it.
+	forgetSheetCells();
 	hideRestrictedPivot();
 	const pivots = leaveOutEverywhere();
 	const changed = pivots.filter((each) => !each.stuck);

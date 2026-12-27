@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, chartFact, chartsText, scheduleFacts, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, restrictedLines, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote } from "./scheduled-exports-model.js";
+import { recordNote, addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, restrictedLines, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote, chartFact, chartsText, scheduleFacts } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -61,7 +61,7 @@ test("the schedule form lists what is sent in a few lines, the chart first, and 
 	assert.deepEqual(csv.facts, ["No chart: only an Excel file has one.", "Every cell of this pivot, with its filters, one line per row and column.", "Partial periods are left out, worked out again on each run.", "Values from T are not in the file: T has no Status field.", typedNote(1)], "what the file lacks is never folded away");
 	const view = scheduleFacts({ format: "csv", columns: "Column: Region.", size: "This view has 2,000,000 rows." });
 	assert.deepEqual(view.facts, ["No chart: a chart goes with a pivot.", "Every row of this view, with its filters, search, sort and columns.", "Each run reads the table as it is then.", "Column: Region.", "This view has 2,000,000 rows."]);
-	assert.equal(view.more.length, 1);
+	assert.deepEqual(view.more.map((line) => line.slice(0, 19)), ["A small text file b", "For several sheets "]);
 });
 
 test("an Excel schedule can hold more sheets, a pack named sheet by sheet", () => {
@@ -435,4 +435,11 @@ test("the form warns of a filter, sort or search by a restricted column, and a c
 	const pivot = { pivot: { source: "S", rows: ["region"] } };
 	assert.deepEqual(viewDifferences({ ...pivot, restrictedColumns: ["pay"], restrictedLeftOut: 1 }, pivot), [], "only the restriction's record differs");
 	assert.deepEqual(viewDifferences(pivot, { pivot: { source: "S", rows: ["day"] } }), ["its row fields"]);
+});
+
+// steward (round 32): a JSON Lines file away from its email said nothing of itself.
+test("the form says that a file of rows only gets a record beside it", () => {
+	for (const format of ["csv", "tsv", "jsonl"]) assert.match(recordNote(format), /-record\.txt.*where it came from.*An email attaches both/);
+	for (const format of ["xlsx", "parquet", ""]) assert.equal(recordNote(format), "");
+	assert.ok(scheduleFacts({ format: "jsonl" }).more.includes(recordNote("jsonl")));
 });

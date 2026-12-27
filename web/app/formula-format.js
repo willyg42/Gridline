@@ -68,8 +68,9 @@ export function inheritedPivotFormat(expression, pivotDataFor, { formatAt, value
 	return data ? formatAt(data, Number(cell[4]), columnIndex(cell[3])) : null;
 }
 
-// Another sheet's column, whole or as a range: 'Worksheet 1'!E:E or Sales!E2:E90.
-const sheetColumnReference = new RegExp(String.raw`(?<![A-Za-z0-9_.$'])${sheetName}!\$?([A-Za-z]{1,3})\$?\d*:\$?[A-Za-z]{1,3}\$?\d*`);
+// Another sheet's column, whole, as a range or one cell of it:
+// 'Worksheet 1'!E:E, Sales!E2:E90 or Sales!E2.
+const sheetColumnReference = new RegExp(String.raw`(?<![A-Za-z0-9_.$'])${sheetName}!\$?([A-Za-z]{1,3})(?:\$?\d*:\$?[A-Za-z]{1,3}\$?\d*|\$?\d+(?![\dA-Za-z(]))`);
 
 // inheritedSheetColumnFormat is "currency" or "percent" when the formula's
 // first reference to another sheet's columns is to such a column, as

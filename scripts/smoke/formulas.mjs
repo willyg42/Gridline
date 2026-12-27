@@ -1,6 +1,6 @@
 // Smoke test: formula suggestions and calculated columns.
 // Run on its own with: node scripts/smoke/formulas.mjs
-import { assert, billReads, fresh, runFeature, step } from "./harness.mjs";
+import { assert, billReads, fresh, helpers, runFeature, step } from "./harness.mjs";
 
 export const name = "formulas";
 
@@ -578,6 +578,38 @@ export async function run(page, baseUrl) {
 		await page.eval("$('fillExampleName').value = 'Region code'; $('fillExampleSaveButton').click(); true");
 		await page.until("!$('fillExampleDialog').open && [...document.querySelectorAll('#gridHead th')].some((th) => /Region code/.test(th.textContent))", "the new calculated column");
 		await page.until(`(async () => { const { state } = await import('/app/state.js'); const key = state.page.columns.find((column) => column.label === 'Region code')?.key; return [...document.querySelectorAll('#gridBody td[data-column-key="' + key + '"]')].some((td) => td.textContent === ${JSON.stringify(example)}); })()`, "the warehouse to fill the example's row the same way");
+	});
+
+	await step("reads a cell and a range of another worksheet's table, follows its sort, and comes back after a reload", async () => {
+		await fresh(page, baseUrl);
+		await page.eval("$('addSheetButton').click(); true");
+		await page.until("!$('sourceSetup').hidden && !$('blankSheetButton').hidden", "the new worksheet's picker");
+		await page.eval("$('blankSheetButton').click(); true");
+		await page.until("$('sourceSetup').hidden && document.activeElement === $('gridWrap')", "the blank sheet open, ready to type into");
+		const type = (row, input) => page.eval(`(async () => { smokePick(${row}, 0); await wait(80); const bar = $('formulaValue'); bar.focus(); bar.value = ${JSON.stringify(input)}; bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await wait(80); return true; })()`);
+		const shown = (row) => `document.querySelector('td[data-row="${row}"][data-column="0"]')?.textContent`;
+		const open = (label) => page.eval(`[...$('sheetTabs').querySelectorAll('button')].find((button) => button.textContent.trim().startsWith(${JSON.stringify(label)})).click(); true`);
+		await type(0, "='Worksheet 1'!A3");
+		await type(1, "=SUM('Worksheet 1'!E1:E3)");
+		await type(2, "='Worksheet 1'!A1500");
+		await type(3, "=SUM('Worksheet 1'!Z:Z)");
+		await page.until(`/^ORD-/.test(${shown(0)}) && /^\\$[\\d,.]+$/.test(${shown(1)}) && /^ORD-/.test(${shown(2)})`, "the values of Worksheet 1");
+		const why = await page.eval("document.querySelector('td[data-row=\"3\"][data-column=\"0\"]').title");
+		assert(/Worksheet 1, which has no column Z: its last column is [A-Z] \(/.test(why), `the missing column and the last one named: ${why}`);
+		await type(4, "=SUM('Worksheet 1'![Net sales])");
+		const refused = await page.eval("document.body.innerText");
+		assert(refused.includes("for Net sales write 'Worksheet 1'!E:E"), "a column named in brackets answered with its letter");
+		await page.eval("$('formulaValue').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true");
+		await open("Worksheet 1");
+		await page.until("/Net sales/.test($('gridHead').textContent)", "Worksheet 1");
+		await page.eval("(async () => { const { state } = await import('/app/state.js'); const { actions } = await import('/app/actions.js'); state.sort = 'order_id'; state.direction = state.direction === 'desc' ? 'asc' : 'desc'; actions.resetPaging('sorting'); return true; })()");
+		const before = await page.until("(async () => { const { state } = await import('/app/state.js'); await wait(300); return !state.loading && state.page?.rows[2]?.order_id; })()", "Worksheet 1 in its new order");
+		await open("Worksheet 2");
+		await page.until(`${shown(0)} === ${JSON.stringify(before)}`, "the cell to follow the new order");
+		await page.eval("(async () => { await (await import('/app/workbook-persistence.js')).workbookWritten(); return true; })()");
+		await page.reload();
+		await page.eval(helpers);
+		await page.until(`${shown(0)} === ${JSON.stringify(before)}`, "the value again after a reload, its worksheet not opened");
 	});
 }
 

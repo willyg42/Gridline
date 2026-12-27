@@ -152,6 +152,12 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		}
 		message.FileName, message.File = run.File, data
 		fmt.Fprintf(&text, "\nThe file is attached: %s.%s\n", run.File, chartNote(run.Headlines, run.File))
+		if run.RecordFile != "" {
+			if record, err := os.ReadFile(filepath.Join(app.schedules.folder, run.RecordFile)); err == nil {
+				message.RecordName, message.Record = run.RecordFile, record
+				fmt.Fprintf(&text, "Where it came from is attached too: %s.\n", run.RecordFile)
+			}
+		}
 	}
 	if run.QueryID != "" {
 		fmt.Fprintf(&text, "Snowflake query ID: %s\n", run.QueryID)

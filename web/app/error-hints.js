@@ -8,7 +8,7 @@ import { splitAloneProblem, textFormatProblem } from "./formula-assistant-model.
 const explanations = {
 	"#REF!": {
 		summary: "points at a cell that is not loaded.",
-		detail: "Row numbers count across the whole result, not the page you see, and a formula can only read the rows held in the grid. Another worksheet's table is read cell by cell only while it is open; SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS and MINIFS over its whole columns, such as 'Orders'!E:E, work from any sheet. A long range past them is totalled in Snowflake, once the table is sorted, searched or filtered so that its rows have a fixed order.",
+		detail: "Row numbers count across the whole result, not the page you see, and a formula reads the rows of its own sheet held in the grid. Cells of another worksheet, such as 'Orders'!E5, are read from any sheet. A long range is totalled in Snowflake, once the table is sorted, searched or filtered so that its rows have a fixed order.",
 		action: "Use Go to (Ctrl+G) to load the rows it refers to.",
 	},
 	"#NAME?": {
@@ -69,11 +69,13 @@ export function formulaProblem(value, expression) {
 // null when value is not an error. loaded is the first and last row number
 // held in the grid.
 // reason, when given, is why a #REF! has no column to read (hiddenColumnReason),
-// or what in the formula itself makes it #VALUE! (formulaProblem).
+// or what in the formula itself makes it #VALUE! (formulaProblem). For any
+// error it may be { summary, detail, action? }, which says it all (sheet-errors.js).
 export function errorExplanation(value, loaded, reason = "") {
 	if (typeof value !== "string" || !value.startsWith("#")) return null;
 	const code = errorCodes.find((candidate) => value.startsWith(candidate));
 	if (!code) return null;
+	if (reason?.summary) return { code, summary: `This formula ${reason.summary}`, full: `${code}: this formula ${reason.summary}${reason.detail ? ` ${reason.detail}` : ""}${reason.action ? ` ${reason.action}` : ""}`, ...(reason.action ? { action: reason.action } : {}) };
 	if (code === "#VALUE!" && reason) return { code, summary: reason, full: `#VALUE!: ${reason}` };
 	if (code === "#REF!" && reason) return { code, summary: `This formula ${reason}`, full: `#REF!: this formula ${reason} Show the column again and the formula comes back as it was.` };
 	const { summary, detail, action } = explanations[code];

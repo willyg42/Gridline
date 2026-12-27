@@ -46,7 +46,7 @@ test("the facts say when, how long or from the cache, how many and how often", (
 	assert.deepEqual(facts.slice(1), ["120 ms", "1,248,395,172 rows", "run 3 times"]);
 	assert.deepEqual(runFacts(run({ cached: true, kind: "pivot", rows: 14 })).slice(1), ["from the cache, no query", "14 pivot cells"]);
 	assert.deepEqual(runFacts(run({ cached: true, kind: "pivot", rows: 1 })).slice(1), ["from the cache, no query", "1 pivot cell"], "one cell is singular");
-	assert.deepEqual(runFacts(run({ repeats: 1 }), (ms) => `${ms / 1000} credits`).slice(1), ["120 ms", "≈0.12 credits"], "with the warehouse size known, an estimate of its credits");
+	assert.deepEqual(runFacts(run({ repeats: 1 }), (ms, words) => `${words} ${ms / 1000} credits`).slice(1), ["120 ms", "about 0.12 credits"], "with the warehouse size known, an estimate of its credits");
 	assert.deepEqual(runFacts(run({ cached: true }), () => "1 credits").slice(1), ["from the page cache"], "an answer from the cache cost nothing");
 });
 
@@ -96,16 +96,16 @@ test("scheduled exports of a table are listed with their runs, newest first", as
 	assert.deepEqual(runs.map((run) => run.name || run.kind), ["Daily orders", "rows", "Monday pack"], "only this table's schedules, merged by time");
 	assert.equal(describeRun(runs[2], (key) => key), 'Scheduled export "Monday pack"');
 	assert.equal(runs[2].queryId, "q2, q3");
-	const facts = runFacts(runs[2], () => "0.01 credits");
+	const facts = runFacts(runs[2], (ms, words) => `${words} 0.01 credits`);
 	assert.ok(/^Dec 21 /.test(facts[0]), `a scheduled run gives its date: ${facts[0]}`);
-	assert.deepEqual(facts.slice(1), ["2,400 ms", "at most ≈0.01 credits", "File saved, 2 sheets", "92 rows", "Emailed to rvp@example.com"], "its time includes writing the file: the estimate is an upper bound; whom it was emailed to");
+	assert.deepEqual(facts.slice(1), ["2,400 ms", "at most 0.01 credits", "File saved, 2 sheets", "92 rows", "Emailed to rvp@example.com"], "its time includes writing the file: the estimate is an upper bound; whom it was emailed to");
 	assert.equal(runs[0].failed, "sheet Orders could not start; see the run log");
 	assert.equal(runs[0].rows, undefined, "a failed run gives no row count");
 	assert.deepEqual(scheduledRuns(undefined, ["sales"]), []);
 });
 
 test("a count says where it came from instead of a warehouse time", () => {
-	const count = (over) => runFacts(run({ kind: "question", question: "Count of all rows", elapsedMs: 0, queryId: "", ...over }), () => "≈0.0001 credits");
+	const count = (over) => runFacts(run({ kind: "question", question: "Count of all rows", elapsedMs: 0, queryId: "", ...over }), () => "about 0.0001 credits");
 	assert.ok(count({ basis: "metadata" }).includes("from table metadata, no query"));
 	assert.ok(!count({ basis: "metadata" }).some((fact) => / ms$|credits/.test(fact)), "no time or credits for a read of metadata");
 	assert.ok(count({ basis: "earlier", queryId: "q9" }).includes("counted earlier this session"));
@@ -241,9 +241,9 @@ test("a pivot's size in Query history is worded as its footer words it", () => {
 test("a cleared history is listed on every table, and a tiny cost reads in words", () => {
 	const cleared = { id: "c", kind: "change", text: "Cleared the query history: 2 queries deleted" };
 	assert.deepEqual(keptRuns([cleared, { id: "x", kind: "rows", source: "OTHER", text: "All rows" }], ["DB.S.A"], new Map(), "Sheet").map((run) => run.id), ["c"]);
-	const tiny = () => "<0.0001 credits";
-	assert.ok(runFacts({ kind: "scheduled", at: "2026-12-27T10:00:00Z", elapsedMs: 5 }, tiny).includes("under 0.0001 credits"));
-	assert.ok(runFacts({ kind: "rows", at: "2026-12-27T10:00:00Z", elapsedMs: 5 }, tiny).includes("under 0.0001 credits"));
+	const tiny = () => "less than 0.0001 credits";
+	assert.ok(runFacts({ kind: "scheduled", at: "2026-12-27T10:00:00Z", elapsedMs: 5 }, tiny).includes("less than 0.0001 credits"));
+	assert.ok(runFacts({ kind: "rows", at: "2026-12-27T10:00:00Z", elapsedMs: 5 }, tiny).includes("less than 0.0001 credits"));
 });
 
 // scale (round 32): 1,988 rows were listed as a whole-column total.

@@ -1,0 +1,288 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fakeActions, loadBrowserModules } from "./test-env.js";
+
+const [cells, { sheetReader }, { state }, { pageReadAs }, { sheetQuery, forgetSheetTotals }, values, { blankSheetPage }, { setConnections }, { elements }] = await loadBrowserModules([
+	"./sheet-cells.js", "./sheet-references.js", "./state.js", "./paging.js", "./sheet-totals.js", "./cell-values.js", "./blank-sheet-model.js", "./connection-scope.js", "./elements.js",
+]);
+const { noting, tableCells, sheetColumnKeys, sheetColumnsShown, releaseSheetCells, allowSheetCellReads, forgetSheetCells } = cells;
+const sep = "\u001f";
+const wait = (ms = 120) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const columns = [{ key: "region", label: "Region", type: "text" }, { key: "net", label: "Net sales", type: "currency" }, { key: "pay", label: "Pay", type: "currency" }];
+
+const tableSheet = (name, { view = {}, layout = { order: ["region", "net"], hidden: [] }, ...more } = {}) => ({
+	id: name, name, activeObjectId: `${name}-t`,
+	objects: [{ id: `${name}-t`, type: "connectedTable", source: "DB.S.ORDERS", columnLayout: layout, view: { pageSize: 10, sort: "net", direction: "asc", thenBy: [], search: "", searchColumns: [], filters: [], ...view }, values: {}, formulas: {}, ...more }],
+});
+const blankSheet = (name, formulas = {}, typed = {}) => ({ id: name, name, activeObjectId: `${name}-t`, objects: [{ id: `${name}-t`, type: "connectedTable", source: "gridline:sheet", values: typed, formulas }] });
+
+// serve answers the two requests a page takes from `total` rows, noting them.
+function serve(t, { total = 25, keyed = true, delay = 0, fail = null } = {}) {
+	const seen = { sessions: [], pages: [], aborted: 0, headers: [] };
+	const before = { fetch: globalThis.fetch, worksheets: state.worksheets, active: state.activeWorksheetId };
+	let size = 10;
+	globalThis.fetch = async (url, init = {}) => {
+		seen.headers.push(new Headers(init.headers || {}));
+		if (delay) await new Promise((resolve, reject) => { setTimeout(resolve, delay); init.signal?.addEventListener("abort", () => { seen.aborted += 1; reject(new DOMException("aborted", "AbortError")); }); });
+		if (init.method === "POST" && String(url).endsWith("/query-sessions")) {
+			const definition = JSON.parse(init.body);
+			size = definition.limit;
+			seen.sessions.push(definition);
+			return { ok: true, status: 201, json: async () => ({ id: `s${seen.sessions.length}`, expiresAt: "" }) };
+		}
+		const row = Number(new URL(url, "http://x").searchParams.get("row") || 1);
+		seen.pages.push(row);
+		if (fail?.()) return { ok: false, status: 502, json: async () => ({ error: "Snowflake did not answer" }) };
+		const count = Math.max(0, Math.min(size, total - row + 1));
+		return { ok: true, status: 200, json: async () => ({
+			columns: columns.slice(0, 2), startRow: row, nextCursor: row + size <= total ? "next" : "", approximateRows: total,
+			rows: Array.from({ length: count }, (_, at) => ({ region: `R${row + at}`, net: `${row + at}.50` })),
+			rowIds: Array.from({ length: count }, (_, at) => (keyed ? `k${row + at}` : `offset:${row + at - 1}`)),
+		}) };
+	};
+	state.activeWorksheetId = "Report";
+	const calls = fakeActions({});
+	t.after(() => {
+		forgetSheetCells();
+		forgetSheetTotals();
+		globalThis.fetch = before.fetch;
+		state.worksheets = before.worksheets;
+		state.activeWorksheetId = before.active;
+		setConnections({});
+	});
+	seen.renders = () => calls.filter(([name]) => name === "renderVirtualRows").length;
+	return seen;
+}
+
+const reader = () => sheetReader(state.worksheets, { tables: tableCells });
+const reasonOf = (run) => { try { run(); } catch (error) { return `${error.message} ${error.reason?.summary || ""}`; } return ""; };
+
+// steward (round 32): ='Worksheet 2'!C3 on a blank sheet was #REF!.
+test("a cell of another worksheet's table is read in that worksheet's own view, whether or not it was opened", async (t) => {
+	const seen = serve(t);
+	state.worksheets = [blankSheet("Report"), tableSheet("Orders", { view: { search: "west", filters: [{ column: "region", operator: "equals", value: "R" }] } })];
+	assert.match(reasonOf(() => reader().reference("Orders", "B3")), /^#BUSY! is reading rows of Orders\.$/, "on its way");
+	assert.match(reasonOf(() => reader().reference("orders", "A4")), /^#BUSY!/);
+	await wait();
+	assert.equal(reader().reference("Orders", "$B$3"), 3.5, "the number, not its text");
+	assert.equal(reader().reference("Orders", "A4"), "R4");
+	assert.deepEqual(seen.pages, [1], "one page, shared by the formulas");
+	assert.equal(seen.sessions.length, 1);
+	const { sort, search, filters, columns: asked, limit } = seen.sessions[0];
+	assert.deepEqual({ sort, search, asked, limit, filter: filters[0].column }, { sort: "net", search: "west", asked: ["region", "net"], limit: 10, filter: "region" });
+	assert.ok(seen.renders() >= 1, "and the grid is drawn when it arrives");
+});
+
+test("a range reads the pages it needs, and rows past the end are empty", async (t) => {
+	const seen = serve(t);
+	state.worksheets = [blankSheet("Report"), tableSheet("Orders")];
+	assert.throws(() => reader().range("Orders", "B9", "B12"), /#BUSY!/);
+	await wait();
+	assert.deepEqual(reader().range("Orders", "B9", "B12"), [9.5, 10.5, 11.5, 12.5]);
+	assert.deepEqual([...seen.pages].sort((a, b) => a - b), [1, 11]);
+	assert.throws(() => reader().range("Orders", "A24", "A27"), /#BUSY!/);
+	await wait();
+	const { result, notes } = noting(() => reader().range("Orders", "A24", "A27"));
+	assert.deepEqual(result, ["R24", "R25", "", ""]);
+	assert.match(notes.join(), /Row 26 is past the last row of Orders \(25\)/);
+	assert.equal(reader().reference("Orders", "A900"), "", "no page is asked for past the end");
+	assert.equal(seen.pages.length, 3);
+	assert.match(reasonOf(() => reader().range("Orders", "A1", "A9000")), /^#REF! reads 9,000 rows of Orders; at most 5,000/);
+	assert.deepEqual(reader().range("Orders", "A", "A").length, 25, "a whole column of a short table, for a lookup");
+});
+
+test("rows the worksheet already holds are read from it, until its view changes", async (t) => {
+	const seen = serve(t);
+	const sheet = tableSheet("Orders");
+	const [table] = sheet.objects;
+	state.worksheets = [blankSheet("Report"), sheet];
+	const query = sheetQuery(table, state.worksheets);
+	const page = { columns: columns.slice(0, 2), rows: [{ region: "Held", net: 7 }], rowIds: ["k1"], nextCursor: "", readAs: pageReadAs(query, table) };
+	table.runtime = { ...table.view, page, pageSegments: [{ pageIndex: 1, page }], values: {}, formulas: {} };
+	assert.equal(reader().reference("Orders", "A1"), "Held");
+	assert.equal(seen.pages.length, 0, "nothing is asked for");
+	table.runtime.sort = "region";
+	await wait(0);
+	assert.throws(() => reader().reference("Orders", "A1"), /#BUSY!/, "sorted another way, the rows are other rows");
+	await wait();
+	assert.equal(reader().reference("Orders", "A1"), "R1");
+	assert.equal(seen.sessions[0].sort, "region");
+});
+
+test("what was typed over a cell there is its value, chains are followed, and a loop is #CYCLE!", async (t) => {
+	serve(t);
+	const orders = tableSheet("Orders", {
+		values: { [`k2${sep}net`]: 700 },
+		formulas: { [`k3${sep}net`]: { expression: "=B2*2" }, [`k4${sep}net`]: { expression: "=Report!A1+B3", bindings: { B3: { rowId: "k3", columnKey: "net" } } }, [`k5${sep}net`]: { expression: "=Report!A2" }, [`k6${sep}net`]: { expression: "=SUM(B1:B3)" }, [`k7${sep}net`]: { expression: "=1/0" } },
+	});
+	state.worksheets = [blankSheet("Report", { [`sheet:2${sep}A`]: { expression: "=Orders!B5" }, [`sheet:3${sep}A`]: { expression: "=SUM(Orders!B1:B4)" } }, { [`sheet:1${sep}A`]: 1 }), orders];
+	assert.throws(() => reader().reference("Orders", "B2"), /#BUSY!/);
+	assert.throws(() => reader().range("Report", "A1", "A3"), /#BUSY!/, "a total over a cell still waiting waits too");
+	await wait();
+	assert.equal(reader().reference("Orders", "B2"), 700);
+	assert.equal(reader().reference("Orders", "B3"), 1400);
+	assert.equal(reader().reference("Orders", "B4"), 1401, "through a blank sheet, and a cell pinned to its row");
+	assert.equal(reader().reference("Orders", "B6"), 1.5 + 700 + 1400);
+	assert.equal(reader().reference("Report", "A3"), 1.5 + 700 + 1400 + 1401);
+	assert.throws(() => reader().reference("Orders", "B5"), /#CYCLE!/);
+	assert.throws(() => reader().reference("Orders", "B7"), /#DIV\/0!/);
+});
+
+test("a table without row keys: typed values keep to their view, and the row at an address is said to change", async (t) => {
+	serve(t, { keyed: false });
+	const orders = tableSheet("Orders", { view: { sort: "" } });
+	state.worksheets = [blankSheet("Report"), orders];
+	const { editScopeHash } = await import("./paging.js");
+	const scope = editScopeHash(sheetQuery(orders.objects[0], state.worksheets));
+	orders.objects[0].values = { [`view:${scope}\u001eoffset:1${sep}net`]: 42, [`view:other\u001eoffset:2${sep}net`]: 43 };
+	assert.throws(() => reader().reference("Orders", "B2"), /#BUSY!/);
+	await wait();
+	const { result, notes } = noting(() => reader().reference("Orders", "B2"));
+	assert.equal(result, 42);
+	assert.match(notes.join(), /can change: it has no sort and its table has no row key/);
+	assert.equal(reader().reference("Orders", "B3"), 3.5, "typed under another view, it is not in this one");
+	orders.objects[0].view.sort = "net";
+	await wait(0);
+	try { reader().reference("Orders", "A1"); } catch { /* on its way */ }
+	await wait();
+	assert.deepEqual(noting(() => reader().reference("Orders", "A1")).notes, [], "sorted, ties and all, a row keeps its place");
+});
+
+test("a restricted column is never read, and a column that is not there is named with the last one", async (t) => {
+	const seen = serve(t);
+	const orders = tableSheet("Orders", { layout: { order: ["region", "net", "pay"], hidden: [] } });
+	const other = tableSheet("Other", { layout: { order: ["region", "net", "pay"], hidden: ["pay"], restricted: ["pay"] } });
+	state.worksheets = [blankSheet("Report"), orders, other];
+	assert.match(reasonOf(() => reader().reference("Orders", "C1")), /^#REF! reads column C of Orders, which has no column C: its last column is B \(net\)\.$/);
+	assert.deepEqual(sheetColumnKeys("Orders"), ["region", "net"]);
+	assert.throws(() => reader().reference("Other", "B1"), /#BUSY!/);
+	await wait();
+	assert.match(reasonOf(() => reader().reference("Other", "E1")), /last column is B \(Net sales\)/);
+	assert.deepEqual(sheetColumnsShown("Other").map((column) => column.type), ["text", "currency"]);
+	assert.ok(seen.sessions.every((session) => !session.columns.includes("pay")));
+});
+
+test("another worksheet is read on its own connection, as of its own time", async (t) => {
+	const seen = serve(t);
+	setConnections({ extras: [{ id: "c2", connection: { user: "ANA", account: "ACME", state: "connected" } }] });
+	state.worksheets = [blankSheet("Report"), tableSheet("Orders", { connection: "ANA @ ACME", asOf: "2026-12-01T00:00:00Z" }), tableSheet("Gone", { connection: "BO @ OTHER" })];
+	assert.throws(() => reader().reference("Orders", "A1"), /#BUSY!/);
+	assert.throws(() => reader().reference("Gone", "A1"), /#BUSY!/);
+	await wait();
+	assert.equal(reader().reference("Orders", "A1"), "R1");
+	assert.ok(seen.headers.length === 2 && seen.headers.every((headers) => headers.get("X-Gridline-Connection") === "c2" && headers.get("X-Gridline-As-Of") === "2026-12-01T00:00:00Z"));
+	assert.match(reasonOf(() => reader().reference("Gone", "A1")), /^#REF! could not read Gone: This table uses BO @ OTHER, which is not signed in/, "never the main connection instead");
+});
+
+test("a read that failed says so, is not repeated by itself, and is tried again when the formula is typed again", async (t) => {
+	let broken = true;
+	const seen = serve(t, { fail: () => broken });
+	state.worksheets = [blankSheet("Report"), tableSheet("Orders")];
+	assert.throws(() => reader().reference("Orders", "A1"), /#BUSY!/);
+	await wait();
+	assert.match(reasonOf(() => reader().reference("Orders", "A1")), /could not read Orders: Snowflake did not answer\./);
+	await wait();
+	assert.equal(seen.pages.length, 1);
+	broken = false;
+	assert.equal(allowSheetCellReads(), true);
+	assert.equal(allowSheetCellReads(), false);
+	assert.throws(() => reader().reference("Orders", "A1"), /#BUSY!/);
+	await wait();
+	assert.equal(reader().reference("Orders", "A1"), "R1");
+});
+
+test("a read no formula asks for any more is cancelled", async (t) => {
+	const seen = serve(t, { delay: 3000 });
+	state.worksheets = [blankSheet("Report"), tableSheet("Orders"), tableSheet("Kept", { view: { sort: "region" } })];
+	assert.throws(() => reader().reference("Orders", "A1"), /#BUSY!/);
+	assert.throws(() => reader().reference("Kept", "A1"), /#BUSY!/);
+	await wait();
+	releaseSheetCells();
+	await wait(0);
+	assert.throws(() => reader().reference("Kept", "A1"), /#BUSY!/, "still wanted");
+	await wait(600);
+	assert.equal(seen.aborted, 1);
+});
+
+test("what is kept is bounded, and formulas that need more are told so rather than read for ever", async (t) => {
+	const seen = serve(t, { total: 90_000 });
+	state.worksheets = [blankSheet("Report"), tableSheet("Orders", { view: { pageSize: 1000 } })];
+	const read = () => Array.from({ length: 22 }, (_, page) => reasonOf(() => reader().reference("Orders", `A${page * 1000 + 1}`)));
+	fakeActions({ renderVirtualRows: read });
+	read();
+	await wait(700);
+	const answers = read();
+	assert.equal(answers.filter((answer) => answer === "").length, 20);
+	assert.match(answers.at(-1), /already read 20,000 rows of other worksheets/);
+	const asked = seen.pages.length;
+	await wait(200);
+	assert.equal(seen.pages.length, asked, "nothing goes on being read");
+	assert.equal(asked, 20);
+	// Only the last rows are on screen now: the others make room.
+	const last = () => reasonOf(() => reader().reference("Orders", "A21001"));
+	fakeActions({ renderVirtualRows: last });
+	allowSheetCellReads();
+	last();
+	await wait(300);
+	assert.equal(last(), "");
+});
+
+test("a very deep row of a very large table is asked about, and a shallow one is not", async (t) => {
+	const seen = serve(t, { total: 900_000_000 });
+	const { scanDialog } = elements;
+	const asked = [];
+	const listeners = [];
+	elements.scanDialog = { returnValue: "", querySelector: () => ({ focus() {} }), addEventListener: (name, listener) => listeners.push(listener), removeEventListener() {}, showModal() { asked.push(elements.scanDialogText.textContent); setTimeout(() => { this.returnValue = "cancel"; listeners.splice(0).forEach((listener) => listener({ target: this })); }, 5); } };
+	t.after(() => { elements.scanDialog = scanDialog; });
+	const orders = tableSheet("Orders");
+	orders.objects[0].runtime = { ...orders.objects[0].view, exactCount: 900_000_000, page: null, pageSegments: [], values: {}, formulas: {} };
+	state.worksheets = [blankSheet("Report"), orders];
+	assert.throws(() => reader().reference("Orders", "A5"), /#BUSY!/);
+	await wait();
+	assert.equal(reader().reference("Orders", "A5"), "R5");
+	assert.equal(asked.length, 0);
+	assert.throws(() => reader().reference("Orders", "A800000000"), /#BUSY!/);
+	await wait();
+	assert.equal(asked.length, 1);
+	assert.match(reasonOf(() => reader().reference("Orders", "A800000000")), /^#BLOCKED! needs rows far down Orders, which was not agreed to\./);
+	assert.equal(seen.pages.length, 1, "and is not read");
+});
+
+test("a cell formula shows the other worksheet's value, waits through IFERROR, and says why it cannot", async (t) => {
+	serve(t);
+	const saved = { ...state };
+	t.after(() => Object.assign(state, saved));
+	const report = blankSheet("Report");
+	Object.assign(state, { source: "gridline:sheet", worksheets: [report, tableSheet("Orders")], page: blankSheetPage(), formulas: {}, values: {}, names: [], filters: [], calculatedColumns: [], pivotResult: null, search: "", formulaValueCache: new Map() });
+	state.pageRowNumbers = state.page.rows.map((_, index) => index + 1);
+	fakeActions({ globalRowNumber: (row) => row + 1, createQuerySnapshot: () => ({ source: "gridline:sheet", sort: "", filters: [], columns: [], calculatedColumns: [] }) });
+	const show = (expression) => {
+		state.formulas = { [values.formulaCellKey(0, 0)]: values.createFormulaRecord(expression) };
+		state.formulaValueCache.clear();
+		const value = values.getCellValue(0, 0);
+		return [value, values.errorReason(value, values.formulaForCell(0, 0))?.summary || ""];
+	};
+	assert.deepEqual(show('=IFERROR(Orders!B2, "none")'), ["#BUSY!", "is reading rows of Orders."]);
+	await wait();
+	assert.deepEqual(show('=IFERROR(Orders!B2, "none")'), [2.5, ""]);
+	assert.deepEqual(show("=ISNUMBER(Orders!B2)"), [true, ""]);
+	assert.deepEqual(show("=SUM(Orders!B1:B3)"), [7.5, ""]);
+	assert.deepEqual(show("=SUM(Orders!E:E)"), ["#REF!", "reads column E of Orders, which has no column E: its last column is B (Net sales)."]);
+	assert.deepEqual(show("=Nowhere!A1"), ["#REF!", "reads a worksheet named Nowhere, which is not in this workbook."]);
+});
+
+test("a long range of rows in no fixed order says why it has no total", async (t) => {
+	serve(t, { total: 900, keyed: false });
+	const answered = globalThis.fetch;
+	globalThis.fetch = async (url, init = {}) => (String(url).endsWith("/totals")
+		? { ok: true, status: 200, json: async () => ({ unavailable: true, reason: "the rows have no fixed order until you sort, search or filter" }) }
+		: answered(url, init));
+	state.worksheets = [blankSheet("Report"), tableSheet("Orders", { view: { sort: "" } })];
+	const total = () => reader().rows("Orders", "B1", "B400");
+	assert.match(reasonOf(total), /^#BUSY!/);
+	await wait(200);
+	assert.match(reasonOf(total), /^#BUSY!/, "the first page is here, the total is on its way");
+	await wait(200);
+	assert.equal(reasonOf(total), "#REF! gets no total from Orders: the rows have no fixed order until you sort, search or filter.");
+});

@@ -324,6 +324,7 @@ export function scheduleFacts({ pivot = false, format = "csv", chart = null, cha
 		facts: [pivot ? chartFact({ format, chart, written: chartWritten }) : "No chart: a chart goes with a pivot.", what, periods, columns, leftOut, everyRow, size, typed].filter(Boolean),
 		more: [
 			switched,
+			recordNote(format),
 			plain.length ? `${plain.join(" and ")} ${plain.length === 1 ? "is" : "are"} written as plain values; the headings say so.` : "",
 			colours,
 			notes.trim(),
@@ -680,4 +681,10 @@ export const largeViewRows = 1_000_000;
 export function viewSizeNote(rows, { estimated = false, formatNumber = String } = {}) {
 	if (!(Number(rows) > largeViewRows)) return "";
 	return `This view has ${estimated ? "about " : ""}${formatNumber(rows)} rows: every run writes as many as the export limit allows, far more than a spreadsheet opens. Filter the view, or schedule a pivot of it, for a file people can read.`;
+}
+
+// recordNote says, of a file type that holds rows only, that where the file
+// came from is written beside it; "" for one that holds that itself.
+export function recordNote(format) {
+	return ["csv", "tsv", "jsonl"].includes(format) ? "A small text file beside it (its name ends in -record.txt) says where it came from: table, filters, time and query. An email attaches both." : "";
 }

@@ -52,6 +52,8 @@ test("a formula over another sheet's money column reads as money", () => {
 	assert.equal(inheritedSheetColumnFormat("=SUM(Targets!C:C)", columnsFor), "", "a sheet not yet drawn");
 	assert.equal(inheritedSheetColumnFormat("=SUM(E:E)", columnsFor), "", "this sheet's columns are read elsewhere");
 	assert.equal(inheritedSheetColumnFormat("=\"'Worksheet 1'!E:E\"", columnsFor), "", "text is not a reference");
+	assert.equal(inheritedSheetColumnFormat("='Worksheet 1'!E3", columnsFor), "currency", "one cell of it too");
+	assert.equal(inheritedSheetColumnFormat("='Worksheet 1'!$F$3*2", columnsFor), "percent");
 });
 
 test("a formula's first single-cell reference on this sheet", async () => {
