@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -60,12 +61,12 @@ func TestAMessageListsTheRowsOfAPivotWithWeeksAcross(t *testing.T) {
 	}
 	weeks = append(weeks, "2026-10-05")
 	laid := weeksAcross("business_date@week", weeks, nil)
-	text, tables := headlineParts(laid, "", "")
+	text, tables := headlineParts(laid, "", "", nil)
 	for _, want := range []string{
 		"\n  Highest Region: Central, Var % +5.0% F\n",
 		"\n  Lowest Region: West, Var % -3.0% F\n",
-		"\nThe 3 rows the pivot shows, for the latest 3 of 5 weeks and the total\n  Central\n    Week of Sep 21, 2026: Net sales $102.00 · Var % +5.0%\n",
-		"    Week of Oct 5, 2026: Net sales $104.00 · Var % +5.0%\n    Total: Net sales $1,000.00 · Var % +5.0%\n  East\n",
+		"\nThe 3 rows the pivot shows, for the latest 3 of 5 weeks and the total\n  Central\n    Week of Sep 21, 2026: Net sales $102.00 · Var % +5.0% F\n",
+		"    Week of Oct 5, 2026: Net sales $104.00 · Var % +5.0% F\n    Total: Net sales $1,000.00 · Var % +5.0% F\n  East\n",
 		"  the other 2 weeks are in the file\n",
 	} {
 		if !strings.Contains(text, want) {
@@ -73,20 +74,24 @@ func TestAMessageListsTheRowsOfAPivotWithWeeksAcross(t *testing.T) {
 		}
 	}
 	table := tables[len(tables)-1]
-	if len(table.Head) != 9 || table.Head[1] != "Week of Sep 21, 2026 · Net sales" || table.Head[8] != "Total · Var %" || len(table.Rows) != 3 || table.Rows[0][7] != "$1,000.00" {
+	if len(table.Head) != 9 || table.Head[1] != "Net sales" || table.Head[8] != "Var %" || !slices.Equal(table.Groups, []mailHeadGroup{{"Week of Sep 21, 2026", 2}, {"Week of Sep 28, 2026", 2}, {"Week of Oct 5, 2026", 2}, {"Total", 2}}) || len(table.Rows) != 3 || table.Rows[0][7] != "$1,000.00" {
 		t.Errorf("a column for each week's values and the total's: %q %q", table.Head, table.Rows)
 	}
-	if table.Note != "the other 2 weeks are in the file" || !strings.Contains(text, table.Text) {
-		t.Errorf("the table says what was left out: %q", table.Note)
+	page := table.page()
+	if strings.Count(page, "Week of Sep 21, 2026") != 1 || !strings.Contains(page, `rowspan="2"`) || !strings.Contains(page, `scope="colgroup" colspan="2"`) || !strings.Contains(page, "+5.0% F</td>") {
+		t.Errorf("each week is named once, over its values: %s", page)
+	}
+	if !slices.Equal(table.Notes, []string{"the other 2 weeks are in the file"}) || !strings.Contains(text, table.Text) {
+		t.Errorf("the table says what was left out: %q", table.Notes)
 	}
 }
 
 func TestAMessageKeepsEveryValueUnderItsOwnWeek(t *testing.T) {
 	// Two weeks fit whole; West lacks the first.
 	laid := weeksAcross("business_date@week", []any{"2026-09-28", "2026-10-05"}, nil)
-	text, tables := headlineParts(laid, "", "")
+	text, tables := headlineParts(laid, "", "", nil)
 	table := tables[len(tables)-1]
-	if !strings.Contains(text, "\nThe 3 rows the pivot shows\n") || table.Note != "" {
+	if !strings.Contains(text, "\nThe 3 rows the pivot shows\n") || len(table.Notes) > 0 {
 		t.Errorf("nothing left out, nothing said:\n%s", text)
 	}
 	if got := table.Rows[2]; got[0] != "West" || got[1] != "" || got[2] != "" || got[3] != "$301.00" {

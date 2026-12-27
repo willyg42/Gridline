@@ -35,6 +35,9 @@ type ExportTicket struct {
 	RestrictedLeftOut int `json:"restrictedLeftOut,omitempty"`
 	// RestrictedColumns are those columns' keys, for the record to name them.
 	RestrictedColumns []string `json:"restrictedColumns,omitempty"`
+	// Rules are the sheet's conditional formatting rules, which an Excel file
+	// carries where it can; its record names the others.
+	Rules []ExportRule `json:"rules,omitempty"`
 	// Sheet names an Excel file's data sheet: the worksheet tab exported.
 	Sheet string `json:"sheet,omitempty"`
 	// Labels name the source's fields as the grid does, for the file's record

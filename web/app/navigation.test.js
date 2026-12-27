@@ -632,3 +632,18 @@ test("a jump can put its row at the top of the view", async () => {
 	await nav.goToReference("A3", { align: "top" });
 	assert.equal(elements.grid.scrollTop, 2 * 43);
 });
+
+test("a jump to a row that was not loaded is listed in Query history, once cancelled too", async () => {
+	setUp();
+	state.runHistory = new Map();
+	querySessionClient.pageAtRow = async () => makePage(41, 4, { next: "n" });
+	await nav.goToReference("A42");
+	const [run] = state.runHistory.get("t1");
+	assert.deepEqual([run.question, run.row, run.queryId, Boolean(run.cancelled)], ["Jump to row", 42, "q", false]);
+	querySessionClient.pageAtRow = async () => {
+		nav.cancelJump();
+		throw Object.assign(new Error("stopped"), { name: "AbortError" });
+	};
+	await nav.goToReference("A82").catch(() => {});
+	assert.deepEqual([state.runHistory.get("t1")[0].row, state.runHistory.get("t1")[0].cancelled], [82, true]);
+});

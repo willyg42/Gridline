@@ -544,6 +544,17 @@ test("rows that could not be read leave no figures of the view before", (t) => {
 	assert.equal(elements.selectionSummary.textContent, "");
 });
 
+test("the summary of loaded cells says how many typed values are in it", () => {
+	setUp();
+	state.values = { "a\u001fnet": 16 };
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 2, focusColumn: 0 };
+	sel.renderSelectionSummary();
+	assert.equal(elements.selectionSummary.textContent, "Count 3  ·  Includes 1 typed value  ·  Sum 66  ·  Average 22  ·  Min 16  ·  Max 30");
+	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 0, focusRow: 2, focusColumn: 0 };
+	sel.renderSelectionSummary();
+	assert.doesNotMatch(elements.selectionSummary.textContent, /typed/);
+});
+
 test("a calculated column's cell shows its formula in the formula bar", () => {
 	setUp();
 	const column = { id: "avg", key: "__calculated__avg", name: "Avg", label: "Avg", type: "number", calculated: true, expression: "=[Net]\n*2" };

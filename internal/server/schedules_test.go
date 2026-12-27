@@ -273,7 +273,7 @@ func TestAScheduledExcelPackWritesASheetPerExport(t *testing.T) {
 		runtime.Handler.ServeHTTP(recorder, request)
 		return recorder
 	}
-	pivot := `{"format":"xlsx","pivot":{"source":"` + demoSource + `","rows":["region"],"columns":[],"measures":[{"function":"sum","column":"net_sales"}],"limit":500},"measureNames":["Sales"],"notesLeftOut":1,"typedLeftOut":2}`
+	pivot := `{"format":"xlsx","pivot":{"source":"` + demoSource + `","rows":["region"],"columns":[],"measures":[{"function":"sum","column":"net_sales"}],"filters":[{"column":"status","operator":"not_equals","value":"None"}],"limit":500},"measureNames":["Sales"],"notesLeftOut":1,"typedLeftOut":2}`
 	targets := `{"format":"csv","pivot":{"source":"DEMO.PUBLIC.SALES_TARGETS","rows":["region","month@month"],"columns":[],"measures":[{"function":"sum","column":"target_sales"}],"limit":500},"measureNames":["Target sales"]}`
 	created := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"Monday pack","sheet":"Region pivot","every":"week","weekday":1,"at":"07:00","export":`+pivot+`}`)
 	if created.Code != http.StatusCreated {
@@ -335,6 +335,11 @@ func TestAScheduledExcelPackWritesASheetPerExport(t *testing.T) {
 	}
 	if ran.LastOutcome != "Written, 3 sheets" || ran.LastRows <= 6 {
 		t.Fatalf("the pack is written with both sheets' rows: %q, %d rows", ran.LastOutcome, ran.LastRows)
+	}
+	// steward (round 30): the record said neither which sheet had which
+	// columns nor what a pivot was filtered by.
+	if sheets := ran.Runs[0].Sheets; len(sheets) != 3 || sheets[0].Name != "Region pivot" || strings.Join(sheets[0].Columns, ", ") != "Region, Net sales" || strings.Join(sheets[0].FilteredBy, ", ") != "Status" || len(sheets[2].FilteredBy) != 0 || strings.Join(sheets[2].Columns, ", ") != "Region, Target sales" {
+		t.Errorf("each sheet's columns and filters: %+v", sheets)
 	}
 	data, err := os.ReadFile(filepath.Join(folder, ran.LastFile))
 	if err != nil {

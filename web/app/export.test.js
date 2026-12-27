@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ exportChart, exportDefinition, withFormulasLeftOut, withLeftOut, exportHeading, exportLayout, exportRecordFileName, exportRecordText, exportSavedText, exportStartedText, pivotExportDefinition, shownRowsDefinition }, { state }, { registerActions }] = await loadBrowserModules(["./export.js", "./state.js", "./actions.js"]);
+const [{ exportChart, exportDefinition, withFormulasLeftOut, withLeftOut, withShownRules, exportHeading, exportLayout, exportRecordFileName, exportRecordText, exportSavedText, exportStartedText, pivotExportDefinition, shownRowsDefinition }, { state }, { registerActions }, { setPivotRuleColumns }] = await loadBrowserModules(["./export.js", "./state.js", "./actions.js", "./pivot-grid.js"]);
 
 test("with a pivot showing, the export asks for every pivot cell and says so", () => {
 	const pivot = { source: "S", rows: ["region"], columns: [], measures: [{ function: "count" }], limit: 500 };
@@ -137,4 +137,24 @@ test("a file of rows is asked for with the columns on screen, not those a formul
 	const definition = shownRowsDefinition("csv");
 	assert.deepEqual(definition.columns, ["region", "__calculated__x"]);
 	assert.equal(definition.calculatedColumns.length, 1, "the formula still goes with it");
+});
+
+test("a pivot's rules go with the file by the value's place in it", (t) => {
+	const before = { rules: state.conditionalFormats, pivot: state.pivot, result: state.pivotResult, columns: state.availableColumns };
+	t.after(() => {
+		Object.assign(state, { conditionalFormats: before.rules, pivot: before.pivot, pivotResult: before.result, availableColumns: before.columns });
+		setPivotRuleColumns([]);
+	});
+	const measures = [{ function: "sum", column: "sales", showAs: "runningTotal" }, { function: "count" }];
+	const pivot = { source: "S", rows: ["region"], columns: [], measures: [{ function: "sum", column: "sales" }, { function: "count" }] };
+	const columns = [{ key: "sales", label: "Net sales", type: "currency" }];
+	Object.assign(state, { pivot: { measures }, pivotResult: {}, availableColumns: columns, conditionalFormats: [{ id: "a", column: "pivot:x", condition: "top", count: 2, style: "green" }, { id: "b", column: "pivot:y", condition: "less_than", value: "5", style: "yellow" }, { id: "c", column: "sales", condition: "less_than", value: "5", style: "yellow" }] });
+	setPivotRuleColumns([{ key: "pivot:x", label: "Running total", type: "currency" }, { key: "pivot:y", label: "Orders", type: "number" }]);
+	const definition = pivotExportDefinition(pivot, "S", "xlsx", { measures }, columns);
+	assert.deepEqual(withShownRules(definition).conditionalFormats, [
+		{ column: "Running total", condition: "top" },
+		{ measure: 1, column: "Orders", condition: "less_than", value: "5", style: "yellow" },
+	], "a value written as plain values is not what its rule colours, and the table's own rules stay out");
+	state.conditionalFormats = [];
+	assert.equal(withShownRules(definition), definition, "no rules, no change to what a schedule sent");
 });

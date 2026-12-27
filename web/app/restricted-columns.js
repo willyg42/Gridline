@@ -55,10 +55,25 @@ export function restrictedReached(dependencies, calculatedColumns, layout) {
 
 // restrictedFormulaNote is the warning under a formula that reads a
 // restricted column (`labels`, their names), or "" when it reads none.
-export function restrictedFormulaNote(labels) {
+// `exposure` is how much of it the formula shows (formula-exposure.js).
+export function restrictedFormulaNote(labels, exposure = "result") {
 	if (!labels?.length) return "";
 	const list = labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
-	return `Uses ${list}, ${labels.length === 1 ? "a restricted column" : "restricted columns"}: this column would show values worked out from ${labels.length === 1 ? "it" : "them"}, and is marked as built from a restricted column.`;
+	const one = labels.length === 1;
+	const uses = `Uses ${list}, ${one ? "a restricted column" : "restricted columns"}`;
+	const its = one ? "its" : "their";
+	if (exposure === "own") return `${uses}, and gives back ${its} own values: this column would show again what the restriction hides.`;
+	if (exposure === "near") return `${uses}: ${its} own values can be worked back from what this column shows.`;
+	return `${uses}: this column would show a result worked out from ${one ? "it" : "them"}, such as a rank, a band or a total, not ${its} own values. A group of one row shows that row's value.`;
+}
+
+// takeOutLabel is the Restrict dialog's tick box: which schedules the column
+// is taken out of, and that the columns built from it (`built`, their names)
+// go too.
+export function takeOutLabel(schedules, built = []) {
+	const from = schedules.length === 1 ? schedules[0] : `${schedules.length} scheduled exports`;
+	const what = !built.length ? "it" : built.length > 3 ? `it, and the ${built.length} columns built from it,` : `it, and ${built.length === 1 ? `${built[0]}, which is` : `${built.slice(0, -1).join(", ")} and ${built.at(-1)}, which are`} built from it,`;
+	return `Take ${what} out of ${from} too, from the next run`;
 }
 
 // derivedNote says which calculated columns are built from a restricted

@@ -112,6 +112,20 @@ type SliceExportStream struct {
 	// DataRows is how many innermost lines were written: the data, without
 	// the subtotal, Other and total lines.
 	DataRows int64
+	// OtherLine says an Other line adds up the rows a filter left out.
+	OtherLine bool
+	// Labels is how many of the first columns name a laid-out pivot's rows,
+	// Leaves are its innermost lines among Rows, and ValueColumns are, for each
+	// value written, its columns under the column fields (not the total's).
+	Labels       int
+	Leaves       []int
+	ValueColumns [][]int
+	// PartialCells are the cells, by row and column, of a month of the year
+	// beside its year (October of 2025) that the data covers only in part: no
+	// heading of theirs can say so. PartialNotes name those months and the days
+	// covered: "October 2025: Oct 28 – Oct 31, 2025 only".
+	PartialCells map[[2]int]bool
+	PartialNotes []string
 	// Others is, for a pivot's cells under a Top N or value filter ranked in
 	// the warehouse, how many rows it left out, when that was counted.
 	Others *int64
@@ -147,6 +161,10 @@ type ExportKeptColumns struct {
 type ExportKeptRow struct {
 	Label string
 	Items []ExportHeadline
+	// Row is its line among the rows laid out, and Other says it adds up the
+	// rows the filter left out.
+	Row   int
+	Other bool
 }
 
 // ExportLowest is the row with the lowest value in the latest period: its
@@ -174,6 +192,20 @@ type ExportHeadline struct {
 	// Largest names the column (or row) whose share this is: a total's own
 	// share of itself is always 100%, so the message gives its largest part.
 	Largest string
+	// At is the value's column in the file; Mark its F or U against plan, and
+	// Partial says it is of a month the data covers only in part.
+	At      int
+	Mark    string
+	Partial bool
+	// Look is how the sheet's conditional formatting shows it.
+	Look CellLook
+}
+
+// CellLook is a cell's conditional formatting: its fill and text colour
+// ("ffc7ce"), and its icon, each empty for none.
+type CellLook struct {
+	Fill, Text string
+	Icon       RuleIcon
 }
 
 // ExportChart is a chart a workbook draws beside its data sheet from the
@@ -217,8 +249,10 @@ type ExportChart struct {
 	// and a grouped chart's first column, by which their labels are named.
 	CategoryField, GroupField string
 	// Partial are the plotted cells of periods the data covers only in part,
-	// by row under the header and column: a trendline leaves them out.
-	Partial map[[2]int]bool
+	// by row under the header and column: they are drawn dashed or paler, and
+	// a trendline leaves them out. PartialNote says which they are.
+	Partial     map[[2]int]bool
+	PartialNote string
 	ChartLook
 }
 

@@ -1628,6 +1628,8 @@ export async function loadPivot({ automatic = false } = {}) {
 		// Whether a search or filter narrowed the rows it was built over, for
 		// the banner, which still says so while the pivot is out of date.
 		result.filtered = Boolean(asked.search || asked.filters?.length || asked.pivotFilters?.length);
+		// Their search and filters, to name the view it was built from.
+		result.builtOver = { search: asked.search, searchColumns: asked.searchColumns, filters: asked.filters };
 		// And those conditions, for what the dates cover.
 		result.conditions = [...(asked.filters || []), ...(asked.pivotFilters || [])];
 		state.pivotResult = result;

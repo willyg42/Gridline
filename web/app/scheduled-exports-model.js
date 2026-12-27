@@ -93,7 +93,14 @@ export function runLines(schedule, formatNumber, locale) {
 		if (run.runNow) parts.push("Run now");
 		if (run.emailed) parts.push(run.emailed);
 		// The fields that run sent, so a column restricted since shows when it left.
+		// A pack says it sheet by sheet, each with the columns it was filtered by.
+		const filtered = (names) => (names?.length ? `filtered by ${names.join(", ")}` : "");
+		if (run.sheets?.length) {
+			for (const sheet of run.sheets) parts.push(`${sheet.name}: ${[(sheet.columns || []).join(", "), filtered(sheet.filteredBy)].filter(Boolean).join("; ")}`);
+			return parts.join(" · ");
+		}
 		if (run.columns?.length) parts.push(`Columns: ${run.columns.join(", ")}`);
+		if (run.filteredBy?.length) parts.push(`Filtered by: ${run.filteredBy.join(", ")}`);
 		return parts.join(" · ");
 	});
 }
@@ -292,7 +299,8 @@ export function pivotFileNote({ wholePeriods = false, latestPeriods = 0, plain =
 
 // stableText writes a definition with its keys in order, so the same view
 // or pivot always reads the same. The file name is left out: a run names its
-// file for the schedule, so a renamed tab is no change to what it sends.
+// file for the schedule, so a renamed tab is no change to what it sends. So is
+// the conditional formatting for a file that holds values only.
 export function stableText(definition) {
 	const write = (value) => {
 		if (Array.isArray(value)) return `[${value.map(write).join(",")}]`;
@@ -301,9 +309,9 @@ export function stableText(definition) {
 		}
 		return JSON.stringify(value ?? null);
 	};
-	const { fileName, ...rest } = definition || {};
+	const { fileName, conditionalFormats, ...rest } = definition || {};
 	void fileName;
-	return write(rest);
+	return write(rest.format === "xlsx" && conditionalFormats ? { ...rest, conditionalFormats } : rest);
 }
 
 // definitionFingerprint is a short hash of stableText, as the schedule keeps
@@ -385,6 +393,7 @@ export function viewDifferences(scheduled, current, labelOf = (key) => key) {
 	if (!same(formulas(scheduled), formulas(current))) differences.push("calculated columns");
 	// Which columns a search reads is kept only when it is not the automatic choice.
 	if ((scheduled.search || current.search) && Array.isArray(scheduled.searchColumns) && !same(list(scheduled.searchColumns), list(current.searchColumns))) differences.push("columns searched");
+	if (scheduled.format === "xlsx" && !same(list(scheduled.conditionalFormats), list(current.conditionalFormats))) differences.push("conditional formatting");
 	return differences;
 }
 
@@ -442,25 +451,39 @@ export function chartFileNote({ format, chart, drawn }) {
 // columnsNote names the columns a scheduled view writes and the hidden ones
 // it leaves out, so it is plain before a schedule sends the file which
 // columns leave the workbook. `shown` and `all` are columns ({ key, label });
-// a long list names its first few and counts the rest. Restricted columns
-// are named as restricted, not hidden, and a column it writes that is built
-// from one (`derived`, { key, label }) is pointed out before the file is sent.
-export function columnsNote(shown, all, listed = 8, { restricted = new Set(), derived = [] } = {}) {
-	const name = (column) => column.label || column.key;
-	const names = (columns) => (columns.length > listed ? `${columns.slice(0, listed).map(name).join(", ")} and ${columns.length - listed} more` : columns.map(name).join(", "));
+// a long list names its first few and counts the rest. The restricted ones
+// left out are not among the hidden: restrictedLines tells them apart.
+export function columnsNote(shown, all, listed = 8, { restricted = new Set() } = {}) {
+	const names = (columns) => someNames(columns, listed);
 	if (!shown?.length) return "";
 	const kept = new Set(shown.map((column) => column.key));
 	const left = (all || []).filter((column) => !kept.has(column.key));
-	const leftRestricted = left.filter((column) => restricted.has(column.key));
 	const leftHidden = left.filter((column) => !restricted.has(column.key));
 	const parts = [`${shown.length === 1 ? "Column" : `${shown.length} columns`}: ${names(shown)}.`];
-	if (leftRestricted.length) parts.push(`Left out, as ${leftRestricted.length === 1 ? "it is" : "they are"} restricted: ${names(leftRestricted)}.`);
 	if (leftHidden.length) parts.push(`Left out, as they are hidden: ${names(leftHidden)}.`);
+	return parts.join(" ");
+}
+
+function someNames(columns, listed) {
+	const name = (column) => column.label || column.key;
+	return columns.length > listed ? `${columns.slice(0, listed).map(name).join(", ")} and ${columns.length - listed} more` : columns.map(name).join(", ");
+}
+
+// restrictedLines are the facts about restricted columns that whoever sends a
+// view must not miss, each for a line of its own: those left out, and the
+// columns in the file that are built from one (`derived`, { key, label }).
+export function restrictedLines(shown, all, listed = 8, { restricted = new Set(), derived = [] } = {}) {
+	if (!shown?.length) return [];
+	const names = (columns) => someNames(columns, listed);
+	const kept = new Set(shown.map((column) => column.key));
+	const left = (all || []).filter((column) => !kept.has(column.key) && restricted.has(column.key));
+	const parts = [];
+	if (left.length) parts.push(`Left out, as ${left.length === 1 ? "it is" : "they are"} restricted: ${names(left)}.`);
 	// Named as the sheet shows them: a calculated column's own key is an ID.
 	const derivedKeys = new Set((derived || []).map((column) => column.key));
 	const sentDerived = shown.filter((column) => derivedKeys.has(column.key));
 	if (sentDerived.length) parts.push(`${names(sentDerived)} ${sentDerived.length === 1 ? "is" : "are"} built from a restricted column and ${sentDerived.length === 1 ? "is" : "are"} in the file.`);
-	return parts.join(" ");
+	return parts;
 }
 
 // pivotRestrictedNote says which of a pivot's fields and values are built

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -74,6 +75,23 @@ type exportRequest struct {
 	RestrictedColumns []string `json:"restrictedColumns,omitempty"`
 	// Sheet is the worksheet tab's name, for an Excel file's data sheet.
 	Sheet string `json:"sheet,omitempty"`
+	// ConditionalFormats are the sheet's conditional formatting rules.
+	ConditionalFormats []model.ExportRule `json:"conditionalFormats,omitempty"`
+}
+
+// exportRules are a request's rules for its file: those on a column the file
+// leaves out only name it, so what they compare with is neither kept nor told.
+func exportRules(request exportRequest, columns []string) []model.ExportRule {
+	rules := slices.Clone(request.ConditionalFormats[:min(len(request.ConditionalFormats), model.MaximumExportRules)])
+	if request.Pivot != nil {
+		return rules
+	}
+	for index, rule := range rules {
+		if slices.Contains(request.RestrictedColumns, rule.Column) || !slices.Contains(columns, rule.Column) {
+			rules[index] = rule.Bare()
+		}
+	}
+	return rules
 }
 
 // exportStore holds pending download tickets in a repository (shared between
@@ -395,6 +413,16 @@ func (app application) checkExportRequest(r *http.Request, request *exportReques
 	if !ok {
 		return spec, exportFormat{}, refuse(http.StatusBadRequest, "choose an export format: csv, tsv, jsonl, parquet or xlsx")
 	}
+	values := -1
+	if request.Pivot != nil {
+		if values = len(request.PivotOptions.Values); values == 0 {
+			values = len(request.Pivot.Measures)
+		}
+	}
+	if err := model.ValidateExportRules(request.ConditionalFormats, values); err != nil {
+		return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
+	}
+	request.ConditionalFormats = exportRules(*request, spec.Columns)
 	if err := validateExportEdits(*request, format); err != nil {
 		return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
 	}
@@ -453,7 +481,7 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 	ticket := model.ExportTicket{
 		Owner: principalFrom(r.Context()).ID, Connection: connectionFrom(r.Context()), AsOf: asOfText(r.Context()), Spec: spec,
 		Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Edits: request.Edits, NotesLeftOut: leftOutCount(request.NotesLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), TypedLeftOut: leftOutCount(request.TypedLeftOut), FileName: fileName,
-		Sheet: truncateRunes(strings.TrimSpace(request.Sheet), maximumScheduleNameSize),
+		Sheet: truncateRunes(strings.TrimSpace(request.Sheet), maximumScheduleNameSize), Rules: request.ConditionalFormats,
 	}
 	id, expires, err := app.exports.create(r.Context(), ticket, format)
 	if err != nil {
@@ -479,6 +507,9 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 	if ticket.Pivot != nil && ticket.PivotOptions.WholePeriods {
 		// The file says which; they are worked out as it is written.
 		lines = append(lines, [2]string{"Partial periods", "left out: the whole periods are worked out when the file is written"})
+	}
+	if ticket.Format = format.Name; ticket.Format != "xlsx" {
+		lines = append(lines, sheetLookOf(ticket, nil).lines(ticket.Format)...)
 	}
 	for _, line := range lines {
 		record = append(record, exportRecordLine{Item: line[0], Value: line[1]})
@@ -554,7 +585,8 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	if app.support != nil {
 		version = app.support.version
 	}
-	recordLines := append(exportRecordLines(ticket, who.ID, version, format, started), notes...)
+	look := sheetLookOf(ticket, stream)
+	recordLines := append(append(exportRecordLines(ticket, who.ID, version, format, started), notes...), look.lines(format.Name)...)
 	record := func(rows int64) [][2]string { return finishRecord(recordLines, stream, rows, ticket.Compute, started) }
 	open := format.Open
 	if format.Name == "xlsx" {
@@ -570,6 +602,7 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 		}
 		return sink, err
 	}
+	format = withLook(format, look)
 	w.Header().Set("Content-Type", format.ContentType)
 	w.Header().Set("Content-Disposition", `attachment; filename="`+ticket.FileName+`"`)
 	w.Header().Set("Cache-Control", "no-store")

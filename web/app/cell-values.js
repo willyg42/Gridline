@@ -11,6 +11,9 @@ import { otherSheetConditional, tableWorksheet } from "./sheet-totals.js";
 import { pivotDataOf, pivotValuesOf } from "./pivot-values.js";
 import { columnKeysFor, relabelFormula, relabelSheetColumns, sheetColumnKeysFor } from "./formula-columns.js";
 import { noteText } from "./cell-notes-model.js";
+import { overlayKeysOfColumn } from "./calculated-column-model.js";
+import { typedCountText } from "./column-totals-model.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
 
 // The column keys on screen, in order, which formula letters stand for. A
 // pivot shows its own columns, and its formulas are left as they are.
@@ -475,7 +478,56 @@ function thisSheetRange(start, end, stack, formula) {
 	return !/\d/.test(start) && !/\d/.test(end) ? resolveWholeColumns(start, end, stack, formula) : resolveFormulaRange(start, end, stack, formula);
 }
 
+// The ranges each formula totalled when it was last worked out, and whether
+// Snowflake did (its own values) or the loaded cells were read (typed ones
+// included), for the formula's tooltip to say.
+const totalledRanges = new WeakMap();
+
+function noteTotalled(formula, start, end, whole) {
+	const list = totalledRanges.get(formula);
+	if (list) list.push({ start: start.replaceAll("$", ""), end: end.replaceAll("$", ""), whole });
+}
+
+// typedTotalNote says how the values typed over this sheet's cells count in
+// what a formula totals: "Includes 1 typed value", or that Snowflake's total
+// leaves them out; "" when none is in its ranges.
+export function typedTotalNote(formula) {
+	const ranges = totalledRanges.get(formula);
+	if (!ranges?.length || isBlankSheetSource(state.source)) return "";
+	const stores = [state.values || {}, state.formulas || {}];
+	const included = new Set();
+	const excluded = new Set();
+	let rows = null;
+	for (const { start, end, whole } of ranges) {
+		const [first, last] = [start, end].map((reference) => columnLettersToIndex(reference.replace(/\d+$/, "").toUpperCase())).sort((left, right) => left - right);
+		const keys = state.page.columns.slice(Math.max(0, first), last + 1).flatMap((column) => stores.flatMap((store) => overlayKeysOfColumn(store, column.key)));
+		if (whole) {
+			for (const key of keys) excluded.add(key);
+			continue;
+		}
+		if (!keys.length) continue;
+		const bound = formula.ranges?.[`${normalizeReference(start)}:${normalizeReference(end)}`];
+		if (bound) {
+			const cells = new Set(bound.map((binding) => `${binding.rowId}\u001f${binding.columnKey}`));
+			for (const key of keys) if (cells.has(key)) included.add(key);
+			continue;
+		}
+		rows ||= traceLocator().rows;
+		const [from, to] = [start, end].map((reference) => Number(reference.match(/\d+$/)?.[0]) || null).sort((left, right) => left - right);
+		for (const key of keys) {
+			const row = state.pageRowNumbers[rows.get(key.slice(0, key.lastIndexOf("\u001f")))];
+			if (row !== undefined && (!from || (row >= from && row <= to))) included.add(key);
+		}
+	}
+	return [included.size ? `Includes ${typedCountText(included.size)}` : "", excluded.size ? `Snowflake values: ${typedCountText(excluded.size)} on this sheet not included` : ""].filter(Boolean).join("\n");
+}
+
 function evaluateFormula(formula, stack = new Set()) {
+	totalledRanges.set(formula, []);
+	const total = (start, end, answer) => {
+		noteTotalled(formula, start, end, Boolean(answer?.totals));
+		return answer;
+	};
 	// A column the formula refers to is not on screen (hidden or removed),
 	// here or on the other sheet it reads.
 	if (formula.missing || formula.sheetMissing) return "#REF!";
@@ -484,9 +536,13 @@ function evaluateFormula(formula, stack = new Set()) {
 		reference: (reference) => resolveFormulaReference(reference, stack, formula),
 		isNumber: (reference) => cellHoldsNumber(reference, stack, formula),
 		range: (start, end) => resolveFormulaRange(start, end, stack, formula),
-		rows: (start, end) => resolveFormulaRows(start, end, stack, formula),
-		columns: (start, end) => resolveWholeColumns(start, end, stack, formula),
-		conditional: (question) => resolveConditionalColumns(question, stack, formula),
+		rows: (start, end) => total(start, end, resolveFormulaRows(start, end, stack, formula)),
+		columns: (start, end) => total(start, end, resolveWholeColumns(start, end, stack, formula)),
+		conditional: (question) => {
+			const answer = resolveConditionalColumns(question, stack, formula);
+			if (!question.sheet) for (const letters of new Set([...question.conditions.map((condition) => condition.column), question.sum])) noteTotalled(formula, letters, letters, !answer.cells);
+			return answer;
+		},
 		lookup: (question) => resolveLookupColumns(question, stack, formula),
 		// A reference naming the blank sheet the formula is on ('Targets'!C:C on
 		// Targets) is read as this sheet's own, so a formula inside the range it

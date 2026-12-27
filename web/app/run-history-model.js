@@ -13,7 +13,8 @@ export const runHistoryLimit = 50;
 // and a run that failed from one that came back.
 export function runKey(run) {
 	// Each file made in the browser is its own entry, never folded into the last.
-	return JSON.stringify([run.kind, run.definition, run.pivot || null, run.kind === "question" ? [run.question, ...(run.columns || [])].join("|") : null, Boolean(run.failed), Boolean(run.cancelled), ...(run.kind === "export" ? [run.at] : [])]);
+	if (run.kind === "change") return run.id;
+	return JSON.stringify([run.kind, run.definition, run.pivot || null, run.kind === "question" ? [run.question, ...(run.columns || []), ...(Number.isFinite(run.row) ? [run.row] : [])].join("|") : null, Boolean(run.failed), Boolean(run.cancelled), ...(run.kind === "export" ? [run.at] : [])]);
 }
 
 // warehouseQuestions name the questions, other than reading rows or building
@@ -43,7 +44,7 @@ export function questionFor(url) {
 export function withRun(list, run, limit = runHistoryLimit) {
 	const [latest, ...rest] = list;
 	if (latest && runKey(latest) === runKey(run)) {
-		return [{ ...latest, ...run, rows: run.rows ?? latest.rows, repeats: (latest.repeats || 1) + 1 }, ...rest];
+		return [{ ...latest, ...run, ...(latest.id ? { id: latest.id } : {}), rows: run.rows ?? latest.rows, repeats: (latest.repeats || 1) + 1 }, ...rest];
 	}
 	return [{ ...run, repeats: 1 }, ...list].slice(0, limit);
 }
@@ -71,8 +72,11 @@ function pivotVariant(pivot, labelOf) {
 	return parts;
 }
 
-// describeRun names a run the way the chips above the grid do.
-export function describeRun(run, labelFor, columnFor = () => null) {
+// describeRun names a run the way the chips above the grid do. An entry kept
+// from an earlier session, or a change, comes with its words. `filterText` and
+// `searchText` word its conditions otherwise, as keptRun does.
+export function describeRun(run, labelFor, columnFor = () => null, { filterText = describeFilter, searchText = (search) => `Search "${search}"` } = {}) {
+	if (run.kept || run.kind === "change") return run.text;
 	if (run.kind === "scheduled") return `${run.runNow ? "Run now" : "Scheduled export"} "${run.name}"${run.runBy ? ` by ${run.runBy}` : ""}`;
 	// A file made in the browser, with no warehouse query: what it held.
 	if (run.kind === "export") return run.text;
@@ -82,7 +86,8 @@ export function describeRun(run, labelFor, columnFor = () => null) {
 	const { definition = {} } = run;
 	const parts = [];
 	// A total names the columns it added up: "Whole-column total of Net sales".
-	if (run.kind === "question") parts.push(run.columns?.length ? `${run.question} of ${run.columns.map(labelFor).join(", ")}` : run.question);
+	if (Number.isFinite(run.row)) parts.push(`${run.question} ${run.row.toLocaleString("en-US")}`);
+	else if (run.kind === "question") parts.push(run.columns?.length ? `${run.question} of ${run.columns.map(labelFor).join(", ")}` : run.question);
 	// Asked of the whole table while a search or filter narrowed the view.
 	if (run.wholeTable) parts.push("whole table");
 	// Unique rows sort by their count as "Rows", never the internal column.
@@ -95,12 +100,12 @@ export function describeRun(run, labelFor, columnFor = () => null) {
 		parts.push(`Pivot${rows ? ` by ${rows}` : ""}${columns ? ` across ${columns}` : ""}${values ? ` · ${values} value${values === 1 ? "" : "s"}` : ""}`);
 		// Variants of one layout are told apart by their Top N, Other and cell limit.
 		parts.push(...pivotVariant(run.pivot, labelOf));
-		for (const filter of run.pivot?.filters || []) parts.push(describeFilter(filter, columnFor(filter.column)));
+		for (const filter of run.pivot?.filters || []) parts.push(filterText(filter, columnFor(filter.column)));
 	}
 	const sort = describeSort(definition, labelOf);
-	if (sort && run.kind === "rows") parts.push(`sorted by ${sort}`);
-	for (const filter of definition.filters || []) parts.push(describeFilter(filter, columnFor(filter.column)));
-	if (definition.search) parts.push(`Search "${definition.search}"`);
+	if (sort && (run.kind === "rows" || Number.isFinite(run.row))) parts.push(`sorted by ${sort}`);
+	for (const filter of definition.filters || []) parts.push(filterText(filter, columnFor(filter.column)));
+	if (definition.search) parts.push(searchText(definition.search));
 	const text = parts.join(" · ");
 	return text ? text[0].toUpperCase() + text.slice(1) : "All rows";
 }
@@ -161,8 +166,10 @@ const clock = (at) => {
 // warehouse time into an estimate ("" when the warehouse size is unknown).
 export function runFacts(run, credits = () => "") {
 	// A scheduled run may be from another day: it gives the date too.
-	const facts = [run.kind === "scheduled" ? dated(run.at) : clock(run.at)];
-	if (run.failed) facts.push(`Failed: ${run.failed}`);
+	const facts = [run.kind === "scheduled" || run.kept ? dated(run.at) : clock(run.at)];
+	if (run.kind === "change") return [...facts, run.who ? `by ${run.who}` : ""].filter(Boolean);
+	if (run.failed === true) facts.push("Failed");
+	else if (run.failed) facts.push(`Failed: ${run.failed}`);
 	else if (run.cancelled) facts.push("Cancelled before it finished");
 	else if (run.cached) facts.push(run.kind === "pivot" ? "from the cache, no query" : "from the page cache");
 	// A count says where it came from, with no warehouse time of its own
@@ -186,6 +193,49 @@ export function runFacts(run, credits = () => "") {
 	if (run.kind === "scheduled" && run.emailed) facts.push(run.emailed);
 	if (run.repeats > 1) facts.push(`run ${run.repeats} times`);
 	return facts.filter(Boolean);
+}
+
+// keptRun is a run as the server keeps it after the page closes: words, not a
+// definition. Its words never hold search text, nor the value of a filter that
+// reads a hidden or restricted column (`withheld`), directly or through a
+// calculated column (`readsOf` gives a column's own key and those it reads);
+// `plain` holds no filter value at all, for a column restricted later. Why a
+// run failed can quote a value, so only that it failed is kept.
+export function keptRun(run, { source, sheet, connection = "", labelFor, columnFor = () => null, withheld = new Set(), readsOf = (key) => [key] }) {
+	const { id, at, kind } = run;
+	const entry = { id, at, kind, source, sheet, ...(connection ? { connection } : {}) };
+	if (kind === "change") return { ...entry, action: run.action, text: run.text, ...(run.columns?.length ? { columns: run.columns } : {}) };
+	const filters = [...(run.definition?.filters || []), ...(kind === "pivot" ? run.pivot?.filters || [] : [])];
+	const plainFilter = (filter, column) => `${column?.label || labelFor(filter.column)} filter (value not kept)`;
+	const hidden = (filter) => readsOf(filter.column).some((key) => withheld.has(key));
+	const words = (filterText) => describeRun(run, labelFor, columnFor, { filterText, searchText: () => "Search (text not kept)" });
+	return {
+		...entry,
+		text: words((filter, column) => (hidden(filter) ? plainFilter : describeFilter)(filter, column)),
+		...(filters.length ? { plain: words(plainFilter), reads: [...new Set(filters.flatMap((filter) => readsOf(filter.column)))] } : {}),
+		...(Number.isFinite(run.elapsedMs) ? { elapsedMs: Math.round(run.elapsedMs) } : {}),
+		...(Number.isFinite(run.rows) ? { rows: run.rows } : {}),
+		...Object.fromEntries(["queryId", "basis", "countedAt", "file"].filter((name) => run[name]).map((name) => [name, String(run[name])])),
+		...(run.cached ? { cached: true } : {}),
+		...(run.failed ? { failed: true } : {}),
+		...(run.cancelled ? { cancelled: true } : {}),
+		...(run.repeats > 1 ? { repeats: run.repeats } : {}),
+	};
+}
+
+// keptRuns are the entries the server kept about `sources`, newest first,
+// other than those this session still holds itself. With `sheet`, those run on
+// a worksheet of another name are left to the list of all worksheets.
+export function keptRuns(entries, sources, histories, sheet = "") {
+	const wanted = new Set((sources || []).filter(Boolean));
+	const held = new Set([...(histories?.values() || [])].flat().map((run) => run.id));
+	return (entries || []).filter((entry) => wanted.has(entry.source) && !held.has(entry.id) && (!sheet || !entry.sheet || entry.sheet === sheet)).map((entry) => ({ ...entry, kept: true })).reverse();
+}
+
+// onlyChanges is every table's runs without the queries: what a cleared
+// history still holds.
+export function onlyChanges(histories) {
+	return new Map([...histories].map(([id, runs]) => [id, runs.filter((run) => run.kind === "change")]));
 }
 
 // workbookRuns lists every worksheet's runs together, newest first, each
