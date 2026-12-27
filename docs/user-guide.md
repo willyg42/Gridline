@@ -1486,7 +1486,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   any of them, so the two columns stay the same size even when one has a total
   below the others. Put the name in single quotes
   when it has spaces or brackets: `='Q4 targets'!A1`, `='Pivot (2)'!B2`. A
-  name that no longer exists shows #REF!.
+  name that no longer exists shows #REF!, and selecting the cell says which
+  worksheet, or which column, is missing.
 - A report sheet can total a **table worksheet** by condition:
   `=SUMIFS('Worksheet 1'!E:E, 'Worksheet 1'!C:C, A2)` adds the Net sales of
   every row of that worksheet's table whose Region is in A2, and COUNTIFS,
@@ -1497,8 +1498,22 @@ desktop app, after **File › Save**, it autosaves to that file.
   cell shows #BUSY! while it is worked out, and, as on the table itself, a very
   large table is read only once you agree to it (until then the cell shows
   #BUSY!, and #BLOCKED! if you decline; typing a formula in again asks once
-  more). Other cells of a table worksheet (`='Worksheet 1'!B2`, a stretch such
-  as `Targets!C2:C20`) cannot be read from another worksheet yet.
+  more).
+- A formula can also read **single cells and short ranges of a table
+  worksheet**: `='Worksheet 1'!B2`, `=SUM(Targets!C2:C20)` or
+  `=XLOOKUP(A2, Targets!A:A, Targets!C:C)`. The value is the one that worksheet
+  shows at that address, in its own sort, filters, search and shown columns,
+  with anything typed over the cell there, whether or not the worksheet is
+  open. Only the pages needed are read, and the cell shows #BUSY! meanwhile. It
+  follows the other worksheet: sort or filter it and the value changes. Sort
+  that worksheet if an address should keep its row: with no sort, on a table
+  without a row key, the row at an address can change, and the cell's tooltip
+  says so. SUM, AVERAGE, MIN, MAX and COUNT of a longer range are worked out in
+  Snowflake; other functions read up to 5,000 rows. A row very far down a very
+  large table asks before it is read. A cell past the last row is empty.
+  A cell formula names columns by letter: `Targets![Sales]` is refused, with the
+  letter to write instead. Rename a worksheet and the formulas that read it
+  change with it.
 - A cell formula can also read a **pivot**'s cells, for a summary sheet built
   from it: `=Pivot!B2`, `=SUM(Pivot!B2:B7)`, `=COUNT(Pivot!B:B)`. The address
   is the one the name box shows on the pivot sheet: the pivot laid out from A1
@@ -1607,7 +1622,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   them), the table, search, filters, sort, columns, calculated columns, the time the
   table was read as of, the rows written, whether every matching row is in the
   file, the warehouse query ID, the warehouse and its size (*DEMO_WH
-  (X-Small)*), an estimate of its credits (*at most ≈0.0008 for 2.9 s,
+  (X-Small)*), an estimate of its credits (*at most 0.0008 for 2.9 s,
   including writing the file*: the size's published rate times the export's
   time, not a bill) and the Gridline version. It counts and names the restricted
   columns left out (*Restricted columns left out: 2: Pay, Bonus*; names only,
@@ -1634,7 +1649,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   each sheet from its first query.
   CSV, TSV and JSON Lines
   stay plain data so other tools can read them; after one of those exports,
-  **File › Save export record…** saves the same items as a text note. A very large
+  **File › Save export record…**, or **Save its record** in the message, saves
+  the same items as a text note. A scheduled CSV, TSV or JSON Lines file gets
+  that note beside it in the folder, named after it (`Orders 2026-12-28
+  0700-record.txt`), and an email attaches both. A very large
   export prepared in Snowflake has a **Record** button beside it in **File ›
   Exports** that saves the note, with the rows written, whether the result is
   complete, the warehouse query ID and the file names.

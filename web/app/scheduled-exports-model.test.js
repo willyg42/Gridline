@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, restrictedLines, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote } from "./scheduled-exports-model.js";
+import { recordNote, addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, restrictedLines, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -394,4 +394,10 @@ test("the form warns of a filter, sort or search by a restricted column, and a c
 	const pivot = { pivot: { source: "S", rows: ["region"] } };
 	assert.deepEqual(viewDifferences({ ...pivot, restrictedColumns: ["pay"], restrictedLeftOut: 1 }, pivot), [], "only the restriction's record differs");
 	assert.equal(viewDifferences(pivot, { pivot: { source: "S", rows: ["day"] } }), null);
+});
+
+// steward (round 32): a JSON Lines file away from its email said nothing of itself.
+test("the form says that a file of rows only gets a record beside it", () => {
+	for (const format of ["csv", "tsv", "jsonl"]) assert.match(recordNote(format), /-record\.txt.*where it came from.*An email attaches both/);
+	for (const format of ["xlsx", "parquet", ""]) assert.equal(recordNote(format), "");
 });

@@ -579,3 +579,9 @@ export function viewSizeNote(rows, { estimated = false, formatNumber = String } 
 	if (!(Number(rows) > largeViewRows)) return "";
 	return `This view has ${estimated ? "about " : ""}${formatNumber(rows)} rows: every run writes as many as the export limit allows, far more than a spreadsheet opens. Filter the view, or schedule a pivot of it, for a file people can read.`;
 }
+
+// recordNote says, of a file type that holds rows only, that where the file
+// came from is written beside it; "" for one that holds that itself.
+export function recordNote(format) {
+	return ["csv", "tsv", "jsonl"].includes(format) ? "A small text file beside it (its name ends in -record.txt) says where it came from: table, filters, time and query. An email attaches both." : "";
+}

@@ -25,6 +25,8 @@ import { freshRuntime, isPivotActive, savedCollapsed, snapshotRuntime } from "./
 import { cancelledWorksheetTarget, duplicatedWorksheet, movedWorksheets, nextWorksheetNumber, renamedWorksheetName, worksheetAfterDelete } from "./worksheet-names.js";
 import { openSheetTabMenu } from "./sheet-tab-menu.js";
 import { adjacentSheet, tabMove } from "./sheet-tab-keys.js";
+import { findWorksheet } from "./sheet-references.js";
+import { renameSheetInFormulas } from "./sheet-rename.js";
 import { titleWorksheet } from "./page-title.js";
 import { normalizeNames } from "./defined-names.js";
 import { renderNameOptions } from "./name-manager.js";
@@ -102,8 +104,11 @@ export function renameActiveWorksheet(input) {
 	const nextName = renamedWorksheetName(input);
 	if (!nextName) return false;
 	const previous = activeWorksheet().name;
+	const named = findWorksheet(state.worksheets, previous) === activeWorksheet();
 	state.worksheetName = nextName;
 	activeWorksheet().name = nextName;
+	// Formulas that read this worksheet by name go on reading it.
+	if (named && nextName !== previous) renameSheetInFormulas(previous, nextName);
 	const table = activeConnectedTable();
 	if (headingFollowsTab(table, previous)) {
 		table.name = nextName;

@@ -21,11 +21,14 @@ export function creditsFor(elapsedMs, creditsPerHour) {
 	return (elapsedMs / 3_600_000) * creditsPerHour;
 }
 
-export function formatCredits(credits) {
+// formatCredits writes an amount of credits. `words` go before an estimate
+// ("about", "at most", "up to about"); one too small to write is said to be
+// less than the least amount written, which needs none of them.
+export function formatCredits(credits, words = "") {
 	if (credits === null || credits === undefined) return "";
 	if (credits === 0) return "0 credits";
-	if (credits < 0.0001) return "<0.0001 credits";
-	return `${credits < 0.01 ? credits.toFixed(4) : credits < 1 ? credits.toFixed(3) : credits.toFixed(2)} credits`;
+	if (credits < 0.0001) return "less than 0.0001 credits";
+	return `${words ? `${words} ` : ""}${credits < 0.01 ? credits.toFixed(4) : credits < 1 ? credits.toFixed(3) : credits.toFixed(2)} credits`;
 }
 
 export { agoText };
@@ -105,16 +108,16 @@ export function computeDisplay({ warehouse, info, lastMs, spend, today = null, l
 	}
 	if (rate > 0) {
 		const last = creditsFor(lastMs, rate);
-		if (last !== null && lastMs > 0) parts.push(`last query about ${formatCredits(last)}`);
+		if (last !== null && lastMs > 0) parts.push(`last query ${formatCredits(last, "about")}`);
 		const session = creditsFor(spend?.elapsedMs, rate);
-		if (today && today.queries > 0) parts.push(`today about ${formatCredits(today.credits)}`);
-		else if (session !== null && spend.queries > 0) parts.push(`this session about ${formatCredits(session)}`);
+		if (today && today.queries > 0) parts.push(`today ${formatCredits(today.credits, "about")}`);
+		else if (session !== null && spend.queries > 0) parts.push(`this session ${formatCredits(session, "about")}`);
 		// The workbook's own running figure, once it says more than today's does.
-		if (workbook && workbook.queries > 0 && workbook.credits > (today?.credits || 0) + 0.00005) parts.push(`this workbook about ${formatCredits(workbook.credits)}`);
+		if (workbook && workbook.queries > 0 && workbook.credits > (today?.credits || 0) + 0.00005) parts.push(`this workbook ${formatCredits(workbook.credits, "about")}`);
 		title += `${warehouseSizeNote(size)}Estimated from query time × the ${size} warehouse's ${number.format(rate)} credit(s) per hour${info.sample ? " (demo figures)" : ""}. ` +
 			`${spend?.queries ? `${number.format(spend.queries)} warehouse queries so far in this session. ` : ""}` +
-			`${workbook?.queries ? `This workbook ${shared ? "for you" : "in this browser"}: about ${formatCredits(workbook.credits)} over ${number.format(workbook.queries)} queries since ${new Date(workbook.since).toLocaleDateString()}. ` : ""}` +
-			`${today?.queries ? `Today ${shared ? "for you" : "in this browser"}: about ${formatCredits(today.credits)} over ${number.format(today.queries)} queries${limit ? `, against your alert at ${formatCredits(limit)}` : ""}. ` : ""}` +
+			`${workbook?.queries ? `This workbook ${shared ? "for you" : "in this browser"}: ${formatCredits(workbook.credits, "about")} over ${number.format(workbook.queries)} queries since ${new Date(workbook.since).toLocaleDateString()}. ` : ""}` +
+			`${today?.queries ? `Today ${shared ? "for you" : "in this browser"}: ${formatCredits(today.credits, "about")} over ${number.format(today.queries)} queries${limit ? `, against your alert at ${formatCredits(limit)}` : ""}. ` : ""}` +
 			`${cap ? `Queries stop for the day at ${formatCredits(cap)}${today && today.credits >= cap ? " and have stopped" : ""}. ` : ""}` +
 			"Actual billing is per second with a one-minute minimum when the warehouse resumes, and the warehouse is shared, so treat this as a guide.";
 	} else if (info) {
@@ -283,7 +286,7 @@ export function pivotCostNote(lastPivot, source, creditsPerHour) {
 	const credits = lastPivot && lastPivot.source === source ? creditsFor(lastPivot.ms, creditsPerHour) : null;
 	if (credits === null) return { text: "", title: "" };
 	return {
-		text: `Last run ≈${formatCredits(credits)}`.replace("≈<", "under "),
+		text: `Last run ${formatCredits(credits, "about")}`,
 		title: `The last pivot on this table took ${(lastPivot.ms / 1000).toFixed(1)} s of warehouse time. A larger cell limit or more fields can take longer; billing is per second with a one-minute minimum when the warehouse resumes, so treat this as a guide.`,
 	};
 }

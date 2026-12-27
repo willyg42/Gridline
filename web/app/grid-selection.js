@@ -3,7 +3,7 @@
 import { elements } from "./elements.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { keepListPickerAt, renderListButton } from "./validation.js";
-import { errorExplanation, formulaProblem } from "./error-hints.js";
+import { errorExplanation } from "./error-hints.js";
 import { refreshFormulaHighlight } from "./formula-highlight.js";
 import { state, virtualRowHeight, virtualHeaderHeight } from "./state.js";
 import { actions } from "./actions.js";
@@ -13,7 +13,7 @@ import { booleanText, formatNumericValue, formatSummaryNumber, number } from "./
 import { formatWithCode } from "./number-format-code.js";
 import { activeCellOf, activeRowLoaded, activeRowNumber, cellCount, clampIndex, placeSelection, rangeReference, rowSpan, selectionBoundsFor, selectionEnds } from "./selection.js";
 import { largeScanQuestion } from "./scan-guard.js";
-import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, hiddenColumnReason, overlayForCell } from "./cell-values.js";
+import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, errorReason, overlayForCell } from "./cell-values.js";
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
 import { wholeColumnTotals } from "./column-totals.js";
@@ -310,7 +310,7 @@ export function renderSelection(scroll = false, options = {}) {
 		// the cell, so a #BUSY! answered from Snowflake does not linger there.
 		if (!away && !(state.pivotResult && !elements.pivotBanner.hidden)) {
 			const value = getCellValue(activeRow, activeColumn);
-			renderFormulaError(value, value === "#REF!" ? hiddenColumnReason(formulaForCell(activeRow, activeColumn)) : formulaProblem(value, formulaForCell(activeRow, activeColumn)?.expression));
+			renderFormulaError(value, errorReason(value, formulaForCell(activeRow, activeColumn)));
 		}
 		return;
 	}
@@ -334,7 +334,7 @@ export function renderSelection(scroll = false, options = {}) {
 	if (barShown.size > 10) barShown.delete(barShown.keys().next().value);
 	elements.formula.value = shownInBar.text;
 	elements.formula.classList.toggle("has-formula", shownInBar.formula);
-	renderFormulaError(value, value === "#REF!" ? hiddenColumnReason(formula) : formulaProblem(value, formula?.expression));
+	renderFormulaError(value, errorReason(value, formula));
 	state.formulaEditing = false;
 	refreshFormulaHighlight();
 	// The first summary of a sheet that loads or comes back is written

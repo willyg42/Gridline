@@ -3,11 +3,13 @@
 // workbook, so any of them can be read without a query, and, where the caller
 // passes `pivotValues`, pivot sheets as last drawn this session (laid out from
 // A1, headings first). A pivot not drawn since the workbook opened is #N/A. A
-// cell on a sheet that shows a table is not loaded unless that sheet is open,
-// so it is #REF!. Pure functions over plain workbook data.
+// sheet that shows a table is read through `tables` (sheet-cells.js), where the
+// caller passes it, and is #REF! otherwise. Pure functions over plain workbook data.
 import { connectedTableForWorksheet, evaluateFormulaExpression, parseCellReference } from "./globals.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { getPivotData, pivotGridValue } from "./pivot-values.js";
+import { withReasons } from "./sheet-errors.js";
+import { findName } from "./defined-names.js";
 
 // pivotRange is the values of a block of a drawn pivot, row by row; whole
 // columns (B:B) cover the pivot's rows.
@@ -110,9 +112,10 @@ export function rangeNumberFormat(worksheets, sheetName, start, end) {
 
 // sheetReader answers references into the blank sheets among `worksheets`, and
 // into their pivot sheets when `pivotValues(worksheet)` gives a drawn pivot's
-// grid. `stack` carries the cells being worked out, so a loop between sheets
-// is #CYCLE!.
-export function sheetReader(worksheets, { pivotValues = null, pivotData = null } = {}) {
+// grid, and those that show a table through `tables`. `stack` carries the cells
+// being worked out, so a loop between sheets is #CYCLE!.
+export function sheetReader(worksheets, { pivotValues = null, pivotData = null, tables = null } = {}) {
+	const showsTable = (worksheet) => Boolean(worksheet && tables?.shows(worksheet));
 	const pivotGrid = (worksheet) => (pivotValues && isPivotWorksheet(worksheet) ? { grid: pivotValues(worksheet) } : null);
 	const reader = {
 		reference(sheetName, reference, stack = new Set()) {
@@ -120,7 +123,7 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null }
 			const table = blankSheetTable(worksheet);
 			if (!table) {
 				const pivot = pivotGrid(worksheet);
-				if (!pivot) return "#REF!";
+				if (!pivot) return showsTable(worksheet) ? tables.reference(worksheet, reference, stack, reader) : "#REF!";
 				const { column, globalRow } = parseCellReference(reference);
 				return column < 0 || globalRow < 1 ? "#REF!" : pivotCellValue(pivot.grid, globalRow, column);
 			}
@@ -133,6 +136,7 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null }
 			const table = blankSheetTable(worksheet);
 			if (!table) {
 				const pivot = pivotGrid(worksheet);
+				if (!pivot && showsTable(worksheet)) return tables.range(worksheet, start, end, stack, reader);
 				if (!pivot) throw new Error("#REF!");
 				if (!pivot.grid) throw new Error("#N/A");
 				return pivotRange(pivot.grid, start, end);
@@ -145,10 +149,25 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null }
 			for (let row = Math.min(from.globalRow, to.globalRow); row <= Math.max(from.globalRow, to.globalRow); row += 1) {
 				for (let column = Math.min(from.column, to.column); column <= Math.max(from.column, to.column); column += 1) {
 					if (column > 25) throw new Error("#REF!");
-					values.push(reader.cell(sheetName, table, row, columnLetter(column), stack));
+					const value = reader.cell(sheetName, table, row, columnLetter(column), stack);
+					// A loop is the whole range's error, not a cell to leave out.
+					if (value === "#CYCLE!" && tables) throw new Error(value);
+					values.push(value);
 				}
 			}
 			return values;
+		},
+		// columns are whole columns in an aggregate: a table's stand for
+		// themselves, to be totalled in Snowflake.
+		columns(sheetName, start, end, stack = new Set()) {
+			const worksheet = findWorksheet(worksheets, sheetName);
+			if (!showsTable(worksheet)) return reader.range(sheetName, start, end, stack);
+			return { wholeColumns: { start: start.replaceAll("$", "").toUpperCase(), end: end.replaceAll("$", "").toUpperCase() }, sheet: worksheet.id };
+		},
+		// rows is a range in an aggregate, which a table may total in Snowflake.
+		rows(sheetName, start, end, stack = new Set()) {
+			const worksheet = findWorksheet(worksheets, sheetName);
+			return showsTable(worksheet) ? tables.rows(worksheet, start, end, stack, reader) : reader.range(sheetName, start, end, stack);
 		},
 		// pivotData answers GETPIVOTDATA from a pivot sheet's drawn values.
 		pivotData(sheetName, valueName, pairs) {
@@ -163,15 +182,41 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null }
 			if (!formula) return Object.prototype.hasOwnProperty.call(table.values || {}, key) ? table.values[key] : "";
 			const stackKey = `${String(sheetName).toLowerCase()}!${key}`;
 			if (stack.has(stackKey)) return "#CYCLE!";
+			const resolvers = {
+				reference: (reference) => reader.reference(sheetName, reference, stack),
+				range: (start, end) => reader.range(sheetName, start, end, stack),
+				sheetReference: (otherSheet, reference) => reader.reference(otherSheet, reference, stack),
+				sheetRange: (otherSheet, start, end) => reader.range(otherSheet, start, end, stack),
+				pivotData: (otherSheet, valueName, pairs) => reader.pivotData(otherSheet, valueName, pairs),
+			};
+			if (tables) {
+				Object.assign(resolvers, {
+					name: (name) => findName(table.names, name)?.reference || null,
+					columns: resolvers.range,
+					sheetColumns: (otherSheet, start, end) => reader.columns(otherSheet, start, end, stack),
+					sheetRows: (otherSheet, start, end) => reader.rows(otherSheet, start, end, stack),
+					conditional: ({ conditions, sum, sheet }) => {
+						if (sheet) return tables.conditional({ conditions, sum, sheet });
+						const last = Math.max(...[...conditions.map((condition) => condition.column), sum].map((letters) => lastUsedRowOf(table, letters, letters)));
+						const cells = (letters) => reader.range(sheetName, `${letters}1`, `${letters}${last}`, stack);
+						return { cells: conditions.map((condition) => cells(condition.column)), sums: cells(sum) };
+					},
+					lookup: ({ column: within, returns }) => {
+						const last = Math.max(...[within, ...returns].map((letters) => lastUsedRowOf(table, letters, letters)));
+						const cells = (letters) => reader.range(sheetName, `${letters}1`, `${letters}${last}`, stack);
+						return { cells: cells(within), returns: returns.map(cells) };
+					},
+				});
+			}
+			const explained = withReasons(resolvers);
 			stack.add(stackKey);
 			try {
-				return evaluateFormulaExpression(formula.expression, {
-					reference: (reference) => reader.reference(sheetName, reference, stack),
-					range: (start, end) => reader.range(sheetName, start, end, stack),
-					sheetReference: (otherSheet, reference) => reader.reference(otherSheet, reference, stack),
-					sheetRange: (otherSheet, start, end) => reader.range(otherSheet, start, end, stack),
-					pivotData: (otherSheet, valueName, pairs) => reader.pivotData(otherSheet, valueName, pairs),
-				});
+				const result = evaluateFormulaExpression(formula.expression, explained.resolvers);
+				// Rows still on their way, or an error with a reason to say, are the
+				// answer of every formula that reads this cell.
+				const reason = explained.reason(result);
+				if (reason) throw Object.assign(new Error(result), { reason });
+				return result;
 			} finally {
 				stack.delete(stackKey);
 			}

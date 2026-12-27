@@ -186,9 +186,8 @@ export function runFacts(run, credits = () => "") {
 		facts.push(`${run.elapsedMs.toLocaleString("en-US")} ms`);
 		// A scheduled run's time includes writing its file, so its estimate is
 		// an upper bound on what the warehouse charged for it.
-		const estimate = credits(run.elapsedMs);
-		if (estimate.startsWith("<")) facts.push(`under ${estimate.slice(1)}`);
-		else if (estimate) facts.push(run.kind === "scheduled" ? `at most ≈${estimate}` : `≈${estimate}`);
+		const estimate = credits(run.elapsedMs, run.kind === "scheduled" ? "at most" : "about");
+		if (estimate) facts.push(estimate);
 	}
 	if (run.kind === "scheduled" && !run.failed && run.outcome) facts.push(run.outcome);
 	// The file it wrote, as named in the exports folder.

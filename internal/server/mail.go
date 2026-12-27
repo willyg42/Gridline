@@ -424,7 +424,7 @@ func cleanRecipients(list []string) ([]string, error) {
 	return out, nil
 }
 
-// mailMessage is a plain-text message with at most one file attached. With
+// mailMessage is a plain-text message with at most one file, and its record, attached. With
 // Charts it is also written as a page, the same text with each chart's
 // picture in it after its first ChartsAfter paragraphs; the plain text stays
 // for a reader that shows no pages.
@@ -437,6 +437,9 @@ type mailMessage struct {
 	Tables   []mailTable
 	FileName string
 	File     []byte
+	// RecordName and Record are the file's record, when it cannot hold its own.
+	RecordName string
+	Record     []byte
 }
 
 // mailChartImage is a chart's picture, as a PNG, and its title. Note says
@@ -716,18 +719,24 @@ func (message mailMessage) build(from string, to []string, at time.Time) ([]byte
 		}
 		out.WriteString("--" + related + "--\r\n--" + alternative + "--\r\n")
 	}
-	if message.FileName != "" && message.File != nil {
+	for _, attached := range []struct {
+		name string
+		data []byte
+	}{{message.FileName, message.File}, {message.RecordName, message.Record}} {
+		if attached.name == "" || attached.data == nil {
+			continue
+		}
 		name := strings.Map(func(r rune) rune {
 			if r < 0x20 || r == '"' || r == '\\' {
 				return '_'
 			}
 			return r
-		}, message.FileName)
+		}, attached.name)
 		out.WriteString("--" + boundary + "\r\n")
 		out.WriteString("Content-Type: " + attachmentType(name) + "\r\n")
 		out.WriteString("Content-Transfer-Encoding: base64\r\n")
 		out.WriteString("Content-Disposition: " + mime.FormatMediaType("attachment", map[string]string{"filename": name}) + "\r\n\r\n")
-		writeBase64(&out, message.File)
+		writeBase64(&out, attached.data)
 	}
 	out.WriteString("--" + boundary + "--\r\n")
 	return out.Bytes(), nil
@@ -743,6 +752,8 @@ func attachmentType(name string) string {
 		return "text/tab-separated-values"
 	case ".jsonl":
 		return "application/jsonl"
+	case ".txt":
+		return "text/plain; charset=utf-8"
 	default:
 		return "application/octet-stream"
 	}

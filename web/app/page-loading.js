@@ -11,7 +11,7 @@ import { placeToast, showToast } from "./toast.js";
 import { currentResultSize, forgetMatchingCounts, loadAsyncExactCount, loadExactCount, noteLoadedEnd, renderMatchingCount, renderPagination, spokenMatching } from "./row-count.js";
 import {
 composeRollingPage as composeRollingSegments, getCachedPage, keptCell, keptRange, newCursorHistory, pageCacheKey, projectedColumnKeys,
-	rememberPage as rememberPageInCache, rowNumberFor,
+	pageReadAs, rememberPage as rememberPageInCache, rowNumberFor,
 } from "./paging.js";
 import { placeSelection, selectionEnds, visibleRowIndex as firstVisibleRow } from "./selection.js";
 import { activeConnectedTable } from "./workbook-access.js";
@@ -31,6 +31,7 @@ import { announce } from "./announce.js";
 import { recordFailure, recordRun } from "./run-history.js";
 import { blankSheetPage, isBlankSheetSource } from "./blank-sheet-model.js";
 import { calculatedColumnSpecs, sheetRangesSignature } from "./calculated-specs.js";
+import { forgetSheetCells, releaseSheetCells } from "./sheet-cells.js";
 import { forgetSheetTotals } from "./sheet-totals.js";
 import { forgetColumnTotals } from "./column-totals.js";
 
@@ -270,6 +271,7 @@ async function getPageData(cursor, key, signal, context) {
 	if (existingPrefetch) return existingPrefetch;
 	const page = await querySessionClient.page(context.query, cursor, signal, context.epoch);
 	recordSpend(page.elapsedMs);
+	markRead(page, context.query);
 	if (context.epoch === state.requestEpoch && context.cache === state.pageCache) rememberPage(context.cache, key, page);
 	return page;
 }
@@ -310,7 +312,14 @@ export function rankColumns(rules, signal) {
 }
 
 export async function getPageAtRow(row, signal, context) {
-	return querySessionClient.pageAtRow(context.query, row, signal, context.epoch);
+	return markRead(await querySessionClient.pageAtRow(context.query, row, signal, context.epoch), context.query);
+}
+
+// markRead notes what a page was read as, for formulas on other worksheets
+// that read this one's rows (sheet-cells.js).
+function markRead(page, query) {
+	if (page) page.readAs = pageReadAs(query, activeConnectedTable() || {});
+	return page;
 }
 
 async function prefetchFollowingPages(cursor, generation, context) {
@@ -460,6 +469,7 @@ export function countTableRows() {
 
 export function invalidateAsyncRequests() {
 	state.requestEpoch += 1;
+	releaseSheetCells();
 	state.requestController?.abort();
 	state.countController?.abort();
 	clearTimeout(state.countPollTimer);
@@ -597,6 +607,7 @@ export function resetPaging(message, options = {}) {
 		// A refresh reads other worksheets' totals again too, in new sessions,
 		// and counts matching rows and totals whole columns afresh.
 		forgetSheetTotals();
+		forgetSheetCells();
 		forgetMatchingCounts();
 		forgetColumnTotals();
 		forgetResults();

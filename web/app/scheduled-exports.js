@@ -19,7 +19,7 @@ import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.j
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
 import { fileRulesNote } from "./conditional-format-model.js";
-import { automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, queryRestrictedNote, restrictedUses, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText } from "./scheduled-exports-model.js";
+import { recordNote, automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, chartFileNote, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotRestrictedNote, queryRestrictedNote, restrictedUses, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, viewDifferences, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { noteSchedule } from "./change-log.js";
@@ -688,6 +688,8 @@ function syncForm() {
 	showRestricted(pivotShowing, blank);
 	const colours = blank ? "" : fileRulesNote(withShownRules(pivotShowing ? { pivot: pivotRequest(), format: elements.scheduleFormat.value } : { columns: [] }).conditionalFormats, elements.scheduleFormat.value);
 	if (colours) elements.scheduleWhat.textContent += ` ${colours}`;
+	const record = blank ? "" : recordNote(elements.scheduleFormat.value);
+	if (record) elements.scheduleWhat.textContent += ` ${record}`;
 	// A view of millions of rows makes a file no one can open: said before it is scheduled.
 	if (!blank && !pivotShowing) {
 		const filtered = matchingFiltered();

@@ -392,7 +392,9 @@ async function exportAll(format = "csv") {
 		});
 		// The desktop window reports its own result once the file is saved, or
 		// says nothing if the person cancelled; only a browser download "starts".
-		if (outcome === "started") actions.showToast(exportStartedText(body, pivotShowing, formatRows, knownRows, typed.length, onSheet, notes));
+		// A file of rows only is offered its record, which the others hold.
+		const record = ["csv", "tsv", "jsonl"].includes(format) && lastRecord?.fileName === body.fileName ? [{ label: "Save its record", run: saveExportRecord }] : [];
+		if (outcome === "started") actions.showToast(exportStartedText(body, pivotShowing, formatRows, knownRows, typed.length, onSheet, notes), ...record);
 		// Snowflake's query for it is listed by the server; this says a file was made.
 		if (outcome === "started" || outcome === "saved") recordExport(`Exported ${pivotShowing ? "the pivot" : "all rows"} as ${String(format).toUpperCase()}`, body.fileName || "");
 	} catch {

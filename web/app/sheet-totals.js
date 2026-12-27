@@ -8,12 +8,15 @@
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { connectedTableForWorksheet, createQuerySessionClient } from "./globals.js";
-import { scopedFetch } from "./connection-scope.js";
+import { scopedFetchFor } from "./connection-scope.js";
 import { observedFetch } from "./warehouse-questions.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
 import { askLargeScan, largeScanQuestionFor } from "./scan-guard.js";
+import { uniqueRowsColumn } from "./unique-rows-model.js";
+import { sheetColumnsShown } from "./sheet-cells.js";
+import { missingColumn, sheetError } from "./sheet-errors.js";
 
 const settleMs = 150;
 const maximumPending = 4;
@@ -27,10 +30,20 @@ const pending = new Map();
 const declined = new Set();
 let asking = false;
 
-function clientFor(sheetId) {
+// liveTable is a worksheet's table as it is now: the one on screen keeps its
+// view, columns and typed values in the state until it is left.
+export function liveTable(worksheet) {
+	const table = connectedTableForWorksheet(worksheet);
+	if (!table || worksheet.id !== state.activeWorksheetId) return table;
+	return { ...table, source: state.source, columnLayout: state.columnLayout, calculatedColumns: state.calculatedColumns, names: state.names, runtime: state };
+}
+
+// sheetClient reads one worksheet through a query session of its own.
+export function sheetClient(sheetId) {
 	if (!clients.has(sheetId)) {
 		clients.set(sheetId, createQuerySessionClient({
-			fetchImpl: (url, init) => observedFetch(scopedFetch, url, init),
+			// On that worksheet's own connection, as of its own time.
+			fetchImpl: (url, init) => observedFetch(scopedFetchFor(tableWorksheet(state.worksheets, sheetId)?.table || {}), url, init),
 			getSession: () => sessions.get(sheetId) || null,
 			setSession: (session) => (session ? sessions.set(sheetId, session) : sessions.delete(sheetId)),
 			isCurrent: () => true,
@@ -50,6 +63,10 @@ export function visibleColumnKeys(table) {
 	return layout.order.filter((key) => !hidden.has(key));
 }
 
+// labelIn gives a column's heading on a worksheet, or its key while unknown.
+// `read` are its columns as read elsewhere, when it has not been opened.
+export const labelIn = (table, read = []) => (key) => [...(table.runtime?.page?.columns || []), ...read].find((column) => column.key === key)?.label || (table.calculatedColumns || []).find((column) => column.key === key)?.name || key;
+
 const columnIndex = (letters) => [...String(letters).replaceAll("$", "").toUpperCase()].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
 
 // sheetQuery is the structured query a worksheet's table shows (never SQL):
@@ -65,7 +82,8 @@ export function sheetQuery(table, worksheets) {
 		search: view.search || "",
 		searchColumns: [...(view.searchColumns || [])],
 		filters: structuredClone(view.filters || []),
-		columns: visibleColumnKeys(table),
+		// The count of a unique row comes with it; it is not asked for.
+		columns: visibleColumnKeys(table).filter((key) => key !== uniqueRowsColumn),
 		...(view.unique ? { unique: true } : {}),
 		calculatedColumns: calculatedColumnSpecs(table.calculatedColumns, worksheets),
 	};
@@ -75,7 +93,7 @@ export function sheetQuery(table, worksheets) {
 // (not a blank sheet), with that table.
 export function tableWorksheet(worksheets, sheetId) {
 	const worksheet = (worksheets || []).find((sheet) => sheet.id === sheetId);
-	const table = worksheet ? connectedTableForWorksheet(worksheet) : null;
+	const table = worksheet ? liveTable(worksheet) : null;
 	return table && !isBlankSheetSource(table.source) ? { worksheet, table } : null;
 }
 
@@ -91,32 +109,37 @@ export function typedOnSheet(sheetId, letters) {
 // otherSheetConditional answers a conditional aggregate whose columns are on
 // another worksheet: { rows, numbers, sum, maximum, minimum } once Snowflake
 // has worked it out. While it is being asked it throws #BUSY!, and #BLOCKED!
-// when reading that whole table was declined.
-export function otherSheetConditional({ sheet, conditions, sum }) {
+// when reading that whole table was declined. `rows` ({ from, to }) totals
+// only those rows, in that worksheet's order, and `through` the last of
+// several columns totalled together.
+export function otherSheetConditional({ sheet, conditions, sum, through = sum, rows = null }) {
 	const found = tableWorksheet(state.worksheets, sheet);
 	if (!found) throw new Error("#REF!");
 	const { worksheet, table } = found;
 	const keys = visibleColumnKeys(table);
 	// A worksheet never shown has no columns yet: open it once.
-	if (!keys.length) throw new Error("#REF!");
+	if (!keys.length) throw sheetError("#REF!", { summary: `totals a column of ${worksheet.name}, which has not been opened yet.`, detail: "Open that worksheet once, so its columns are known." });
 	const keyOf = (letters) => {
 		const key = keys[columnIndex(letters)];
-		if (!key) throw new Error("#REF!");
+		if (!key) throw missingColumn(worksheet.name, letters, keys, labelIn(table, sheetColumnsShown(worksheet.name) || []));
 		return key;
 	};
 	const calculated = new Set((table.calculatedColumns || []).map((column) => column.key));
 	const warehouse = table.runtime?.page?.supportsWarehouseFormulas === true;
 	const when = conditions.map((condition) => ({ column: keyOf(condition.column), criterion: condition.criterion }));
 	const sumKey = keyOf(sum);
-	if (!warehouse && [sumKey, ...when.map((condition) => condition.column)].some((key) => calculated.has(key))) throw new Error("#VALUE!");
+	const sums = keys.slice(keys.indexOf(sumKey), keys.indexOf(keyOf(through)) + 1);
+	if (!warehouse && [...sums, ...when.map((condition) => condition.column)].some((key) => calculated.has(key))) throw new Error("#VALUE!");
 	const query = sheetQuery(table, state.worksheets);
-	const key = JSON.stringify([sheet, query, when, sumKey]);
+	const key = JSON.stringify([sheet, table.connection || "", table.asOf || "", query, when, sums, rows]);
 	const known = remembered.get(key);
 	if (known?.status === "ready") return known.totals;
 	if (known?.status === "failed") throw new Error("#VALUE!");
 	if (known?.status === "unsupported") throw new Error("#VALUE!");
 	if (declined.has(table.source)) throw new Error("#BLOCKED!");
-	const question = largeScanQuestionFor(scanFacts(table), action);
+	// Rows of a table in no order are read down to the last of them, no further.
+	const inOrder = query.sort || query.thenBy.length || query.search || query.filters.length || query.unique;
+	const question = largeScanQuestionFor(rows && !inOrder ? { ...scanFacts(table), rows: rows.to } : scanFacts(table), action);
 	if (question) {
 		if (!asking) {
 			asking = true;
@@ -126,12 +149,12 @@ export function otherSheetConditional({ sheet, conditions, sum }) {
 		}
 		throw new Error("#BUSY!");
 	}
-	if (!pending.has(key) && pending.size < maximumPending) ask(key, worksheet.id, query, sumKey, when);
+	if (!pending.has(key) && pending.size < maximumPending) ask(key, worksheet.id, query, sums, rows ? null : when, rows);
 	throw new Error("#BUSY!");
 }
 
 // scanFacts is what the large-table question needs to know of another sheet.
-function scanFacts(table) {
+export function scanFacts(table) {
 	const view = table.runtime || table.view || {};
 	return {
 		source: table.source,
@@ -142,10 +165,10 @@ function scanFacts(table) {
 	};
 }
 
-function ask(key, sheetId, query, sumKey, when) {
+function ask(key, sheetId, query, sums, when, rows) {
 	const controller = new AbortController();
 	const timer = setTimeout(() => {
-		clientFor(sheetId).totals(query, [sumKey], controller.signal, 0, when)
+		sheetClient(sheetId).totals(query, sums, controller.signal, 0, when, rows)
 			.then((totals) => remember(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported" }))
 			.catch((error) => { if (error.name !== "AbortError") remember(key, { status: "failed", error: error.message }); })
 			.finally(() => {

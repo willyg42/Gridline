@@ -19,7 +19,7 @@ change log records what shipped). Add anything new you notice while working.
   letters meant and are rewritten when columns are hidden, shown or moved;
   a formula or name whose column is hidden is `#REF!` until it is shown
   again, rather than being rewritten to `#REF!` for good. Names are per
-  worksheet: a formula cannot use another worksheet's names or cells. Insert
+  worksheet: a formula cannot use another worksheet's names. Insert
   and delete rows or
   columns are deliberately absent: a connected table is read-only, so only
   calculated columns and typed overlays change.

@@ -29,7 +29,8 @@ export const sheetKey = (name) => String(name || "").trim().toLowerCase();
 // `change`, which returns the letters to write in their place. A reference to
 // another sheet ('Worksheet 1'!E:E) is that sheet's columns: its letters go to
 // `changeSheet(sheet, letters)` instead, and are kept when there is none.
-export function mapColumnLetters(expression, change, changeSheet = (sheet, letters) => letters) {
+// `changePrefix(sheet, prefix)` may write another name before the !.
+export function mapColumnLetters(expression, change, changeSheet = (sheet, letters) => letters, changePrefix = (sheet, prefix) => prefix) {
 	const text = String(expression);
 	let output = "";
 	let index = 0;
@@ -41,7 +42,7 @@ export function mapColumnLetters(expression, change, changeSheet = (sheet, lette
 			const after = rest.slice(prefix[0].length);
 			const cell = after.match(cellPattern);
 			const columns = after.match(columnsPattern);
-			output += prefix[0];
+			output += changePrefix(sheet, prefix[0]);
 			index += prefix[0].length;
 			if (columns) {
 				output += `${columns[1]}${changeSheet(sheet, columns[2].toUpperCase())}:${columns[3]}${changeSheet(sheet, columns[4].toUpperCase())}`;

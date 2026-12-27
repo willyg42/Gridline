@@ -14,8 +14,9 @@ import (
 // An export carries a record of where it came from: the table, the filters, the
 // time it reads as of, who ran it and how many rows it holds. Excel files get a
 // sheet named Provenance and Parquet files get file metadata. Delimited and JSON
-// Lines files stay plain so other tools can read them; the browser offers a text
-// note for those (File > Save export record).
+// Lines files stay plain so other tools can read them line by line: a scheduled
+// run writes the record as a text file beside the file and emails both, and the
+// browser offers it for a download (File > Save export record).
 
 // exportRecord returns the lines of the record, given the number of rows written.
 // It is called once, as the file is finished.
@@ -189,22 +190,24 @@ func computeLines(compute *model.ExportCompute, took time.Duration) [][2]string 
 	lines := [][2]string{{"Warehouse", warehouse}}
 	if compute.CreditsPerHour > 0 {
 		credits := took.Hours() * compute.CreditsPerHour
-		lines = append(lines, [2]string{"Estimated credits", fmt.Sprintf("at most ≈%s for %s, including writing the file (the size's published rate × the time; not a bill)", creditsText(credits), secondsText(took))})
+		lines = append(lines, [2]string{"Estimated credits", fmt.Sprintf("%s for %s, including writing the file (the size's published rate × the time; not a bill)", creditsAtMost(credits), secondsText(took))})
 	}
 	return lines
 }
 
-// creditsText writes credits as the grid does: "<0.0001", "0.0042", "0.125", "3.50".
-func creditsText(credits float64) string {
+// creditsAtMost writes an upper bound on credits in the app's words
+// (formatCredits): "less than 0.0001 credits", "at most 0.0042 credits",
+// "at most 3.50 credits".
+func creditsAtMost(credits float64) string {
 	switch {
 	case credits < 0.0001:
-		return "<0.0001"
+		return "less than 0.0001 credits"
 	case credits < 0.01:
-		return fmt.Sprintf("%.4f", credits)
+		return fmt.Sprintf("at most %.4f credits", credits)
 	case credits < 1:
-		return fmt.Sprintf("%.3f", credits)
+		return fmt.Sprintf("at most %.3f credits", credits)
 	default:
-		return fmt.Sprintf("%.2f", credits)
+		return fmt.Sprintf("at most %.2f credits", credits)
 	}
 }
 

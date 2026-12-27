@@ -4,7 +4,7 @@ import { typedInputLabels, typedInputNote } from "./calculated-typed-inputs.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
-import { calculateColumnWindow, calculateVirtualWindow, columnIndexToLetters, connectedTableForWorksheet } from "./globals.js";
+import { calculateColumnWindow, calculateVirtualWindow, columnIndexToLetters } from "./globals.js";
 import { elements } from "./elements.js";
 import { showsNullMarker } from "./loading-model.js";
 import { state, virtualRowHeight, virtualHeaderHeight, virtualOverscan, virtualColumnOverscan, gridReservedWidth } from "./state.js";
@@ -14,7 +14,7 @@ import { formatWithCode, withDecimals } from "./number-format-code.js";
 import { showToast } from "./toast.js";
 import { sortArrow } from "./sort-model.js";
 import { columnPinnedOffsets, hiddenRuns, rowNumberWidth } from "./column-layout.js";
-import { errorHint, formulaProblem } from "./error-hints.js";
+import { errorHint } from "./error-hints.js";
 import { applyReferenceColour } from "./formula-highlight.js";
 import { highlightCell, searchesColumn } from "./search-highlight.js";
 import { applyColumnLayoutToPage, applyPinnedCellStyle, openColumnsPanel, showColumns, showOutlineLevel, startColumnResize, toggleColumnGroup } from "./columns-panel.js";
@@ -25,7 +25,7 @@ import { fitNewColumns } from "./column-fit.js";
 import { showCutColumn } from "./cut-column.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
-import { formatForCell, formulaForCell, getCellValue, hiddenColumnReason, storedNoteForCell, typedTotalNote, valueForCell } from "./cell-values.js";
+import { formatForCell, formulaForCell, getCellValue, errorReason, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell } from "./cell-values.js";
 import { noteMeta, noteOverdue, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
@@ -35,6 +35,7 @@ import { labelGridRoles } from "./grid-a11y.js";
 import { firstReferencedCell, firstReferencedRangeStart, isMoneyFormat, isScaledCountFormat, inheritedNumberFormat, inheritedPivotFormat, inheritedSheetColumnFormat } from "./formula-format.js";
 import { ratioFormat } from "./formula-ratio.js";
 import { pivotDataOf, pivotFormatAt, pivotValueFormat } from "./pivot-values.js";
+import { sheetColumnsShown } from "./sheet-cells.js";
 import { findWorksheet } from "./sheet-references.js";
 
 // pivotDataForSheet is the drawn data of the pivot sheet of that name, or null.
@@ -79,7 +80,7 @@ function isAmountAt({ sheet, column, row, value }, isAmount, columns, depth, [ow
 		const data = pivotDataForSheet(sheet);
 		const format = data ? (value !== undefined ? pivotValueFormat(data, value) : row && pivotFormatAt(data, row, column)) : null;
 		if (format) return isAmount(format);
-		const type = sheetColumnsFor(sheet)?.[column]?.type;
+		const type = sheetColumnsShown(sheet)?.[column]?.type;
 		return type ? type === "currency" : undefined;
 	}
 	const type = columns[column]?.type;
@@ -93,7 +94,7 @@ function isAmountAt({ sheet, column, row, value }, isAmount, columns, depth, [ow
 function readFormat(formula, ownFormat, rowIndex, columnIndex, columns, depth) {
 	const fromPivot = inheritedPivotFormat(formula.expression, pivotDataForSheet, { formatAt: pivotFormatAt, valueFormat: pivotValueFormat });
 	if (fromPivot) return { ...ownFormat, ...fromPivot };
-	const inherited = inheritedNumberFormat(formula.expression, columns) || inheritedSheetColumnFormat(formula.expression, sheetColumnsFor);
+	const inherited = inheritedNumberFormat(formula.expression, columns) || inheritedSheetColumnFormat(formula.expression, sheetColumnsShown);
 	if (inherited) return { ...ownFormat, numberFormat: inherited };
 	// Followed a few cells deep at most: =C2 over =B2 over GETPIVOTDATA.
 	const start = depth < 4 ? firstReferencedCell(formula.expression) || firstReferencedRangeStart(formula.expression) : null;
@@ -105,14 +106,6 @@ function readFormat(formula, ownFormat, rowIndex, columnIndex, columns, depth) {
 	const { numberFormat, decimals, currencySymbol, code } = theirs;
 	return { ...ownFormat, numberFormat, ...(decimals !== undefined ? { decimals } : {}), ...(currencySymbol !== undefined ? { currencySymbol } : {}), ...(numberFormat === "custom" && code !== undefined ? { code } : {}) };
 }
-
-// sheetColumnsFor is the columns another table worksheet shows, A first, as
-// last drawn this session (with their types), or null.
-const sheetColumnsFor = (name) => {
-	const worksheet = findWorksheet(state.worksheets, name);
-	const columns = worksheet ? connectedTableForWorksheet(worksheet)?.runtime?.page?.columns : null;
-	return Array.isArray(columns) ? columns : null;
-};
 
 function gutterWidth() {
 	return rowNumberWidth(state.pageRowNumbers?.at(-1));
@@ -491,7 +484,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.classList.add("formula-cell");
 		// Worked out first: its total then knows which typed values are in it.
 		getCellValue(rowIndex, columnIndex);
-		cell.title = [formula.expression, typedTotalNote(formula)].filter(Boolean).join("\n");
+		cell.title = [formula.expression, typedTotalNote(formula), sheetCellNotes(formula)].filter(Boolean).join("\n");
 	} else if (overlay.found) {
 		cell.classList.add("overlay-cell");
 		// A blank sheet's cells are its own: only a value typed over a table's needs saying.
@@ -535,7 +528,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.classList.add("invalid-value");
 		cell.title = invalid;
 	}
-	const hint = errorHint(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, value === "#REF!" ? hiddenColumnReason(formula) : formulaProblem(value, formula?.expression));
+	const hint = errorHint(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, errorReason(value, formula));
 	if (hint) {
 		cell.title = formula ? `${hint}\n${formula.expression}` : hint;
 		cell.classList.add("error-value");
