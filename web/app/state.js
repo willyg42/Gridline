@@ -131,7 +131,7 @@ export const state = {
 	// Pivot panel changes closed without Update: { sheetId, draft, pivot }, kept
 	// for that worksheet until applied, discarded or the pivot changes.
 	pivotPendingDraft: null,
-	pivotCollapsed: new Set(),
+	pivotCollapsed: new Set(initialConnectedTable.pivotCollapsed || []),
 	// This session's runs per connected table (definitions only; not saved).
 	runHistory: new Map(),
 	pivotDraggedField: "",

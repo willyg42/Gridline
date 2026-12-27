@@ -7,10 +7,11 @@ import { createFormulaRecord, formulaCellKey, getCellValue, overlayForCell } fro
 import { commitEditAction } from "./cell-edits.js";
 import { currentRangeReference } from "./fill.js";
 import { refuseSeparateCells, selectionBounds } from "./grid-selection.js";
+import { loadSelectionFirst } from "./selection-rows.js";
 
 export function autosumSelection() {
 	if (!state.page?.rows.length) return false;
-	if (refuseSeparateCells("AutoSum")) return false;
+	if (refuseSeparateCells("AutoSum") || loadSelectionFirst("AutoSum", autosumSelection)) return false;
 	const plan = autosumPlan(selectionBounds(), {
 		rowCount: state.page.rows.length,
 		columnCount: state.page.columns.length,

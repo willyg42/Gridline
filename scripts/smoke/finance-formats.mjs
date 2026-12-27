@@ -148,10 +148,11 @@ export async function run(page, baseUrl) {
 		let rows = await cells();
 		const valueColumns = rows[0].length;
 		assert(valueColumns >= 4, `several value columns: ${valueColumns}`);
-		// Values are in pairs (sum, count) for each year column; the sum is the first of each pair.
-		const sums = rows.map((row) => row.filter((_, index) => index % 2 === 0));
-		assert(sums.every((row) => row[0].text === "—"), `the first column has nothing to compare with: ${JSON.stringify(sums[0])}`);
-		const later = sums.flatMap((row) => row.slice(1)).filter((cell) => cell.text !== "—");
+		// The first quarter and the total have nothing before them, so they show the
+		// count alone; each quarter between has its change, then its count.
+		const sums = rows.map((row) => row.slice(1, -1).filter((_, index) => index % 2 === 0));
+		assert(valueColumns % 2 === 0 && rows.every((row) => !/[FU—]/.test(row[0].text + row.at(-1).text)), `no blank change under the first quarter or the total: ${JSON.stringify(rows[0])}`);
+		const later = sums.flat().filter((cell) => cell.text !== "—");
 		assert(later.length > 3 && later.every((cell) => /^[+-]?\$?[\d,.]+( [FU])?$/.test(cell.text)), `later columns show a difference, marked F or U: ${JSON.stringify(sums.slice(0, 2))} heads ${JSON.stringify(rows.length)}`);
 		const marked = later.filter((cell) => / [FU]$/.test(cell.text));
 		assert(marked.length > 0, "a change is marked favourable or unfavourable");
@@ -173,7 +174,7 @@ export async function run(page, baseUrl) {
 			$('pivotValueDialog').close(); await wait(30); $('applyPivotButton').click(); return true; })()`);
 		await page.until("document.querySelector('#gridHead').textContent.includes('% difference from Sum of Net sales')", "the heading to name the value it is compared with");
 		rows = await cells();
-		const counts = rows.flatMap((row) => row.filter((_, index) => index % 2 === 1)).filter((cell) => cell.text !== "—");
+		const counts = rows.flatMap((row) => row.filter((_, index) => index % 2 === 0)).filter((cell) => cell.text !== "—");
 		assert(counts.length > 3 && counts.every((cell) => /%/.test(cell.text)), `a percentage difference: ${JSON.stringify(counts.slice(0, 3))}`);
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");

@@ -21,7 +21,7 @@ import { shownValueOrder } from "./pivot-grid.js";
 import { suggestedChart } from "./chart-table.js";
 import { dimensionLabel } from "./field-keys.js";
 import {
-	builtPivotOf, categoryLimitFor, chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
+	builtPivotOf, categoryLimitFor, chartPeriods, chartTitleText, closeBarsNote, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
 } from "./chart-view.js";
 import { contrastHint, paletteLabels, seriesColor, seriesColorLabels } from "./chart-palettes.js";
 import { parseFilterNumber } from "./filter-model.js";
@@ -133,7 +133,9 @@ export function exportedChart() {
 		...(config?.xTitle ? { xTitle: config.xTitle } : {}),
 		...(config?.yTitle ? { yTitle: config.yTitle } : {}),
 		...Object.fromEntries(["axisMin", "axisMax", "palette", "seriesColors", "trendline", ...(config?.secondaryAxis && lines.length ? ["rightTitle", "rightMin", "rightMax"] : [])].filter((key) => config?.[key] !== undefined).map((key) => [key, config[key]])),
-		// The title the card shows: its own, or "<values> by <row fields>".
+		// The title the card shows: its own, or "<values> by <row fields>", which a
+		// file ends with the periods it has then (a schedule's next month).
+		...(chart.title ? {} : { titlePeriods: true }),
 		title: chartTitleText({ ...chart, config }, plottedLabels(state.pivot?.measures?.[config?.measureIndex || 0], config), axisFieldLabels(config)) || "",
 		measureIndex: config?.measureIndex || 0,
 		...(lines.length ? { lineMeasures: lines } : {}),
@@ -283,8 +285,7 @@ export function renderCharts() {
 		const header = document.createElement("header");
 		header.className = "chart-card-header";
 		const title = document.createElement("strong");
-		const data = buildChartData(matrix, chart.config, { measureLabel: pivotMeasureLabel });
-		title.textContent = data ? chartTitleText(chart, plottedLabels(data.measure, chart.config), axisFieldLabels(chart.config)) : chart.title || chart.name;
+		title.textContent = shownTitle(chart, matrix);
 		const edit = document.createElement("button");
 		edit.type = "button";
 		edit.textContent = "✎";
@@ -364,8 +365,7 @@ export function renderCharts() {
 		elements.chartCards.querySelector(`[data-chart-id="${CSS.escape(focusedChart)}"] .chart-card-header`)?.children[headerPlace]?.focus({ preventScroll: true });
 	}
 	refreshEnlargedChart(charts, matrix, (chart) => {
-		const data = buildChartData(matrix, chart.config, { measureLabel: pivotMeasureLabel });
-		return data ? chartTitleText(chart, plottedLabels(data.measure, chart.config), axisFieldLabels(chart.config)) : chart.title || chart.name;
+		return shownTitle(chart, matrix);
 	});
 	elements.chartButton.classList.toggle("active", allCharts.length > 0);
 	// Its highlight says the sheet has charts; its name says so too.
@@ -585,8 +585,15 @@ function updateChartDialogOptions() {
 // showDefaultTitle puts the title the chart gets when it is left empty in the title box.
 function showDefaultTitle() {
 	const measure = state.pivot.measures[Number(elements.chartMeasure.value)] || state.pivot.measures[0];
-	const also = elements.chartAlso.hidden ? [] : checkedAlsoValues();
-	elements.chartTitle.placeholder = measure ? chartTitleText({}, plottedLabels(measure, { alsoMeasures: also }), axisFieldLabels({ switched: !elements.chartSwitchLabel.hidden && elements.chartSwitch.checked })) : "Chart title";
+	const matrix = measure ? chartMatrix() : null;
+	const { config } = chartFromForm(editedChart(), "title");
+	elements.chartTitle.placeholder = measure ? chartTitleText({}, plottedLabels(measure, config), axisFieldLabels(config), matrix ? chartPeriods(drawnData(matrix, config), matrix) : "") : "Chart title";
+}
+
+// shownTitle is the title a chart's card shows: its own, or what it draws.
+function shownTitle(chart, matrix) {
+	const data = drawnData(matrix, chart.config);
+	return data ? chartTitleText(chart, plottedLabels(data.measure, chart.config), axisFieldLabels(chart.config), chartPeriods(data, matrix)) : chart.title || chart.name;
 }
 
 // plottedLabels names the charted value and the values it also plots.
@@ -768,10 +775,12 @@ function suggestOptions() {
 }
 
 // noteLabelsFit says beside Show data labels that the card has no room for
-// them (ticked and not drawn is not left unexplained), at the size it is drawn.
+// them (ticked and not drawn is not left unexplained), at the size it is drawn,
+// and that bars of nearly equal values look alike.
 function noteLabelsFit(config, size, matrix) {
 	if (!elements.chartLabelsHint) return;
-	const note = elements.chartShowLabels.disabled || config.showTable ? "" : dataLabelsNote(size, drawnData(matrix, config));
+	const data = drawnData(matrix, config);
+	const note = config.showTable ? "" : [elements.chartShowLabels.disabled ? "" : dataLabelsNote(size, data), closeBarsNote(data)].filter(Boolean).join(" ");
 	elements.chartLabelsHint.textContent = note;
 	elements.chartLabelsHint.hidden = !note;
 }
@@ -834,7 +843,7 @@ function saveChart(event) {
 	elements.chartDialog.close();
 	actions.persistWorkbook();
 	renderCharts();
-	announce(`${existing ? "Chart saved" : "Chart added"}: ${chartTitleText(chart, plottedLabels(state.pivot?.measures?.[chart.config?.measureIndex || 0], chart.config), (state.pivot?.rows || []).map(columnLabel)) || chart.title || "chart"}`);
+	announce(`${existing ? "Chart saved" : "Chart added"}: ${shownTitle(chart, chartMatrix()) || "chart"}`);
 }
 
 // removeChart deletes a chart from the open worksheet and redraws. The toast

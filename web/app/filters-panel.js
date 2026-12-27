@@ -322,6 +322,15 @@ function renderSortChips() {
 	elements.filterChips.append(wrapper);
 }
 
+// filterGroupName says over a group's chips how its filters combine: nothing
+// for one filter alone, "All of" or "Any of" for several, and with several
+// groups which one it is ("Group 2 · Any of").
+export function filterGroupName(groups, index) {
+	const { entries, logic } = groups[index];
+	const combined = entries.length > 1 ? (logic === "or" ? "Any of" : "All of") : "";
+	return [groups.length > 1 ? `Group ${index + 1}` : "", combined].filter(Boolean).join(" · ");
+}
+
 function renderFilterChips() {
 	elements.filterChips.replaceChildren();
 	// A pivot orders its own rows: the rows' sort does nothing there, so its
@@ -329,12 +338,16 @@ function renderFilterChips() {
 	const pivotShown = Boolean(state.pivotResult) || isPivotActive(state.pivot) || Boolean(activeConnectedTable()?.pivotSheet);
 	elements.filterChips.hidden = state.filters.length === 0 && (!state.sort || pivotShown);
 	if (!pivotShown) renderSortChips();
-	groupedFilters(state.filters).forEach((group, groupIndex) => {
+	const groups = groupedFilters(state.filters);
+	groups.forEach((group, groupIndex) => {
 		const wrapper = document.createElement("span");
 		wrapper.className = "filter-group-chip";
-		const groupLabel = document.createElement("strong");
-		groupLabel.textContent = `Group ${groupIndex + 1} · ${group.logic === "or" ? "Any" : "All"}`;
-		wrapper.append(groupLabel);
+		const name = filterGroupName(groups, groupIndex);
+		if (name) {
+			const groupLabel = document.createElement("strong");
+			groupLabel.textContent = name;
+			wrapper.append(groupLabel);
+		}
 		group.entries.forEach(({ filter, index }) => {
 			const column = knownColumns().find((item) => item.key === filter.column);
 			const chip = document.createElement("span");
@@ -358,18 +371,20 @@ function renderFilterChips() {
 			chip.append(remove);
 			wrapper.append(chip);
 		});
+		elements.filterChips.append(wrapper);
+		// One filter alone is cleared by its own ×.
+		if (group.entries.length < 2) return;
 		const clearGroup = document.createElement("button");
 		clearGroup.type = "button";
 		clearGroup.className = "filter-group-clear";
 		clearGroup.textContent = "×";
-		clearGroup.title = `Clear group ${groupIndex + 1}`;
-		clearGroup.setAttribute("aria-label", `Clear filter group ${groupIndex + 1}`);
+		clearGroup.title = groups.length > 1 ? `Clear group ${groupIndex + 1}` : "Clear these filters";
+		clearGroup.setAttribute("aria-label", groups.length > 1 ? `Clear filter group ${groupIndex + 1}` : "Clear these filters");
 		clearGroup.addEventListener("click", () => {
 			state.filters = state.filters.filter((filter) => normalizedFilter(filter).group !== group.group);
 			actions.resetPaging("Clearing filter group…");
 		});
 		wrapper.append(clearGroup);
-		elements.filterChips.append(wrapper);
 	});
 }
 

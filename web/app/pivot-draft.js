@@ -7,7 +7,7 @@ import { bannerPart } from "./pivot-banner.js";
 import { dimensionLabel, isCalendarBucket, pivotFieldUsable, splitDimension, timeRuleNames } from "./field-keys.js";
 import { decimalsOf, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput, rollingProblem } from "./filter-model.js";
-import { aggregateKey as measureKeyOf, timeKinds, varianceKinds } from "./globals.js";
+import { aggregateKey as measureKeyOf, subtotalCovers, timeKinds, varianceKinds } from "./globals.js";
 import { keptPeriodsText } from "./latest-periods.js";
 import { dataEndsText, dataRangeText, latestWholeText } from "./partial-periods.js";
 
@@ -810,6 +810,14 @@ export function activeColumnSort(pivot) {
 	return sort.measureIndex === rule.measureIndex && sort.direction === rule.direction ? sort : null;
 }
 
+// sortBasisText says under Sort and filter rows which figures sort the rows:
+// one column's, once its heading was clicked, else each row's total.
+export function sortBasisText(draft) {
+	const label = activeColumnSort(draft)?.label;
+	if (label) return `Sorted by ${label}, whose heading was clicked. Choose another value or order here to go by each row's total`;
+	return draft.columns?.length ? "By each row's total. To sort by one column, such as a month, click its heading in the pivot" : "By the value you choose";
+}
+
 // rowOrderOf is what decides the order of a pivot's rows, as text: the same
 // for two pivots whose rows come in the same order, so a refresh, another
 // value or another cell limit is told from a new ranking or sort.
@@ -950,6 +958,24 @@ export function cellsInAll(pivot, result) {
 	return { count, upTo: Boolean(pivot?.rows?.length && pivot?.columns?.length) };
 }
 
+// pivotCellCount says how big a pivot is, for the footer and Query history
+// alike. The cell limit counts the combinations of the row and column fields
+// that have rows; a whole pivot draws more (empty cells, subtotals, a cell for
+// each value), so both numbers are given and named when they differ. Cut off,
+// it is the cells read, of how many when that is known, as the banner says.
+// `rows` is the number alone.
+export function pivotCellCount(pivot, result, drawn = 0) {
+	const format = (value) => value.toLocaleString("en-US");
+	const withRows = result?.leaf?.rows?.length || 0;
+	const cap = leafCap(pivot);
+	if (result?.leaf?.truncated) {
+		const of = cellsInAll(pivot, result);
+		return { rows: withRows, cells: of ? `${format(Math.min(cap, of.count))} of ${of.upTo ? "up to " : ""}${format(of.count)} pivot cells read` : `First ${format(cap)} pivot cells read` };
+	}
+	const rows = drawn || withRows;
+	return { rows, cells: `${format(rows)} ${rows === 1 ? "value" : "values"}${withRows && rows !== withRows ? ` shown · ${format(withRows)} ${withRows === 1 ? "cell" : "cells"} with rows` : ", not counting totals"}` };
+}
+
 // ordinal is 1st, 2nd, 3rd, 4th ... 11th, 12th, 13th, 21st.
 function ordinal(value) {
 	const tens = value % 100;
@@ -986,6 +1012,9 @@ export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty
 	const latest = result.wholePeriods ? "" : latestWholeText([...rowFields, ...columnFields], result.grandTotal?.spans);
 	const ends = dataEndsText([...rowFields, ...columnFields], dataSpans, today);
 	const covers = `totals cover ${filtered ? "every row the search and filters keep" : kept.size ? "every row" : "the whole table"}${kept.size ? " in those periods" : ""}`;
+	// Subtotals of groups the rule leaves rows out of do not cover those.
+	const inside = rowFields.length > 1 && pivot?.layout?.subtotals !== false ? subtotalCovers(pivot?.rowRule, rowFields, 0, Boolean(result.rankedHere && result.levelTotals?.length)) : "";
+	const totalsCover = inside === "shown" ? `grand ${covers}, subtotals only the rows shown` : covers;
 	return [
 		bannerPart(`Pivot: ${fields}`),
 		bannerPart(range, true),
@@ -1000,7 +1029,7 @@ export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty
 		bannerPart(result.sameDays?.text),
 		// Which table it is compared with; that some values are blank is not folded.
 		bannerPart(compareText(result), !result.blendProblem && !result.blendMissing),
-		bannerPart(covers, true),
+		bannerPart(totalsCover, true),
 	].flat();
 }
 
@@ -1147,7 +1176,10 @@ export function draftIsApplied(draft, pivot) {
 		if (!item || typeof item !== "object" || Array.isArray(item)) return item;
 		return Object.fromEntries(Object.keys(item).sort().map((name) => [name, item[name]]));
 	});
-	return clean(appliedShape(draft)) === clean(pivot);
+	// The panel fills in the settings a value leaves to their defaults, which a
+	// pivot opened with the workbook may lack: that is no change.
+	const filled = (shape) => ({ ...shape, measures: (shape.measures || []).map((measure) => normalizeMeasure({ ...measure })) });
+	return clean(filled(appliedShape(draft))) === clean(filled(pivot));
 }
 
 // topRowsActive says whether the Top N action on a row field is on.
@@ -1160,7 +1192,7 @@ export function topRowsActive(draft, field) {
 // above it; used again on the same field it removes the ranking. It is the same
 // row rule the ranking section edits, so it replaces a ranking on another field.
 export function toggleTopRows(draft, field = draft.rows[0]) {
-	if (!draft.rows.length || !draft.measures.length) return { refused: "Add a value to rank by first." };
+	if (!draft.rows.length || !draft.measures.length) return { refused: "Add a value to sort by first." };
 	if (topRowsActive(draft, field)) return { rowRule: null };
 	const rule = draft.rowRule;
 	return { rowRule: { measureIndex: rule?.measureIndex ?? 0, direction: rule?.direction || "desc", limit: rule?.limit || 10, operator: rule?.operator || "", value: rule?.value || 0, field } };

@@ -48,6 +48,10 @@ type PivotExportChart struct {
 	Type string `json:"type"`
 	// Title is the chart's heading; empty means none.
 	Title string `json:"title,omitempty"`
+	// TitlePeriods ends the heading with the periods the chart covers across
+	// the pivot's columns (Aug 2026 and Sep 2026), as the default title on
+	// screen does: worked out for each file, so a schedule names its own.
+	TitlePeriods bool `json:"titlePeriods,omitempty"`
 	// Value is the value plotted: its place among the values written (Values),
 	// or among the pivot's summaries when Values is empty.
 	Value int `json:"value"`

@@ -509,6 +509,12 @@ func withFlagColumns(order *model.PivotExportOrder, values []model.PivotExportVa
 // when `columns`, all its column fields: the same on a compared table, whose
 // fields are the pivot's, in the same order.
 func levelTicket(ticket model.ExportTicket, rows int, columns bool) model.ExportTicket {
+	// A subtotal of groups a Top N leaves rows out of adds up the rows it
+	// keeps, as on screen: those rows are read, then added up.
+	addUp := 0
+	if rows > 0 && rows <= rowsShownDepth(*ticket.Pivot) {
+		addUp, rows = rows, len(ticket.Pivot.Rows)
+	}
 	trim := func(spec model.PivotSpec) model.PivotSpec {
 		spec.Rows = append([]string(nil), spec.Rows[:min(rows, len(spec.Rows))]...)
 		if !columns {
@@ -521,6 +527,7 @@ func levelTicket(ticket model.ExportTicket, rows int, columns bool) model.Export
 		return spec
 	}
 	level := ticket
+	level.AddUpRows = addUp
 	spec := trim(*ticket.Pivot)
 	level.Pivot = &spec
 	if ticket.PivotOptions.Compare != nil {
@@ -618,7 +625,8 @@ func (app application) layOutPivot(ctx context.Context, provider any, ticket mod
 	var queryID string
 	var totals *spreadTotals
 	read := func(rows int, columns bool) (bool, error) {
-		lines, more, id, ok, err := app.readLevel(ctx, provider, levelTicket(ticket, rows, columns), ticket, totals.forLevel(rows, columns))
+		ticketOf := levelTicket(ticket, rows, columns)
+		lines, more, id, ok, err := app.readLevel(ctx, provider, ticketOf, ticket, totals.forLevel(len(ticketOf.Pivot.Rows), columns))
 		if err != nil || !ok {
 			return ok, err
 		}
@@ -659,6 +667,9 @@ func chartNotes(ticket model.ExportTicket, stream model.ExportStream) [][2]strin
 		return nil
 	}
 	laid, ok := stream.(*model.SliceExportStream)
+	if ok && laid.Chart == nil && len(ticket.Pivot.Rows) == 1 && slices.Contains([]string{"pie", "donut"}, chart.Type) && chartsPreviousColumn(ticket) {
+		return [][2]string{{"Chart", "Left out: a " + strings.ToLower(chart.Name()) + " chart draws each row's total, and a change from the previous column has none"}}
+	}
 	if !ok || laid.Chart == nil {
 		return [][2]string{{"Chart", "Left out: a chart is drawn beside a pivot with one row field, or a line chart beside one with two row fields and no column fields"}}
 	}
@@ -940,7 +951,8 @@ const maximumChartSeries = 8
 // layoutChart plans the chart a workbook draws beside the laid-out pivot:
 // the row labels against the plotted value's columns, one series for each
 // column label (a pie or donut plots the row totals). `slots` gives each
-// header column's value column, and whether it is a total, or -1.
+// header column's value column, and whether it is a total, or -1. A column left
+// out of the file (blankChanges) has none.
 func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots []chartSlot) *model.ExportChart {
 	chart := ticket.PivotOptions.Chart
 	if chart == nil {
@@ -970,6 +982,13 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 		plan.Target = &target
 	}
 	pie := chart.Type == "pie" || chart.Type == "donut"
+	if chartsPreviousColumn(ticket) {
+		// No row has a total to rank it by, or to draw a slice of.
+		if pie {
+			return nil
+		}
+		plan.Sorted = false
+	}
 	var total *model.ExportChartSeries
 	for index, slot := range slots {
 		if slot.value != wanted {
@@ -1059,30 +1078,162 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 	return plan
 }
 
+// chartPeriods names the periods across the columns that a chart covers, for
+// its default title, as on screen (chartPeriods in web/app/chart-view.js).
+func chartPeriods(fields []string, tuples [][]any) string {
+	if len(fields) != 1 {
+		return ""
+	}
+	if _, bucket := model.SplitDimension(fields[0]); !slices.Contains([]string{"week", "month", "quarter", "year"}, bucket) {
+		return ""
+	}
+	var names []string
+	for _, tuple := range tuples {
+		if len(tuple) != 1 || tuple[0] == nil {
+			continue
+		}
+		if name := periodLabel(tuple[0], fields[0]); !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	if len(names) > 2 {
+		return names[0] + " – " + names[len(names)-1]
+	}
+	return strings.Join(names, " and ")
+}
+
+// chartsPreviousColumn says the chart's value is a change from the previous
+// column, which has no row totals.
+func chartsPreviousColumn(ticket model.ExportTicket) bool {
+	chart, values := ticket.PivotOptions.Chart, ticket.PivotOptions.Values
+	if chart == nil || len(ticket.Pivot.Columns) == 0 || chart.Value < 0 || chart.Value >= len(values) {
+		return false
+	}
+	_, change := model.PreviousColumnKinds[values[chart.Value].Kind]
+	return change
+}
+
+// blankChanges are the columns of a laid-out pivot, by their place in its
+// header, that a value shown against the previous column would leave blank in
+// every row: its own, and its F or U, in the first column and in the total,
+// which have no column before them. The file leaves them out, as the grid does
+// (measuresUnder in web/pivot-model.js): not where the column would have
+// nothing left, nor in the only column, so that each value is somewhere.
+func blankChanges(values []model.PivotExportValue, rowCount, width, columns int, total bool) map[int]bool {
+	var changes []int
+	at := 0
+	for _, value := range values {
+		_, change := model.PreviousColumnKinds[value.Kind]
+		if change {
+			changes = append(changes, at)
+		}
+		at++
+		if value.Flag != nil && value.Kind != "" {
+			if change {
+				changes = append(changes, at)
+			}
+			at++
+		}
+	}
+	blank := map[int]bool{}
+	if at != width || len(changes) == width {
+		return blank
+	}
+	for _, change := range changes {
+		if columns > 1 {
+			blank[rowCount+change] = true
+		}
+		if total {
+			blank[rowCount+columns*width+change] = true
+		}
+	}
+	return blank
+}
+
+// leaveOutColumns takes columns out of a laid-out pivot: from its header and
+// its lines, and from the places that name the columns after them.
+func leaveOutColumns(laid *model.SliceExportStream, blank map[int]bool) {
+	if len(blank) == 0 {
+		return
+	}
+	place := make([]int, len(laid.Header))
+	next := 0
+	for at := range place {
+		place[at] = next
+		if !blank[at] {
+			next++
+		}
+	}
+	header := make([]model.ExportColumn, 0, next)
+	for at, column := range laid.Header {
+		if !blank[at] {
+			header = append(header, column)
+		}
+	}
+	laid.Header = header
+	for index, row := range laid.Rows {
+		kept := make([]any, 0, next)
+		for at, cell := range row {
+			if !blank[at] {
+				kept = append(kept, cell)
+			}
+		}
+		laid.Rows[index] = kept
+	}
+	cells := func(marked map[[2]int]bool) map[[2]int]bool {
+		if marked == nil {
+			return nil
+		}
+		moved := make(map[[2]int]bool, len(marked))
+		for cell, value := range marked {
+			if !blank[cell[1]] {
+				moved[[2]int{cell[0], place[cell[1]]}] = value
+			}
+		}
+		return moved
+	}
+	laid.PartialCells = cells(laid.PartialCells)
+	for value, columns := range laid.ValueColumns {
+		var kept []int
+		for _, at := range columns {
+			if !blank[at] {
+				kept = append(kept, place[at])
+			}
+		}
+		laid.ValueColumns[value] = kept
+	}
+	for _, row := range laid.Kept {
+		for index := range row.Items {
+			row.Items[index].At = place[row.Items[index].At]
+		}
+	}
+	if chart := laid.Chart; chart != nil {
+		// Its series are none of the columns left out (layoutChart).
+		for index := range chart.Series {
+			chart.Series[index].Column = place[chart.Series[index].Column]
+		}
+		if chart.OrderBy != nil {
+			column := place[*chart.OrderBy]
+			chart.OrderBy = &column
+		}
+		chart.Partial = cells(chart.Partial)
+	}
+}
+
 // placeSeries gives a chart's series their places on screen, where each column
-// label's bar is followed by its lines.
+// label's bar is followed by its lines. A first column whose change is left
+// out has a line fewer.
 func placeSeries(header []model.ExportColumn, series, lines []model.ExportChartSeries) {
-	columns := map[string]int{}
+	place := 0
 	for at := range series {
-		columns[header[series[at].Column].Above] = at
-	}
-	drawn := map[string]int{}
-	for at := range lines {
-		label := header[lines[at].Column].Above
-		drawn[label]++
-	}
-	each := 1
-	for _, count := range drawn {
-		each = max(each, 1+count)
-	}
-	for at := range series {
-		series[at].Place = at * each
-	}
-	clear(drawn)
-	for at := range lines {
-		label := header[lines[at].Column].Above
-		drawn[label]++
-		lines[at].Place = columns[label]*each + drawn[label]
+		series[at].Place = place
+		place++
+		for line := range lines {
+			if header[lines[line].Column].Above == header[series[at].Column].Above {
+				lines[line].Place = place
+				place++
+			}
+		}
 	}
 }
 
@@ -1803,6 +1954,19 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		shareCells(ticket.PivotOptions.Values, byColumns, byRow, rowCount, hasColumns)
 	}
 
+	// A subtotal says which rows it covers when a filter leaves some of its
+	// group out, as the grid's does: the warehouse's rule adds up those kept, a
+	// rule on a value as written leaves the group's own total.
+	subtotalLabel := func(depth int) string {
+		switch {
+		case rule != nil && depth <= rowsShownDepth(*ticket.Pivot):
+			return rowsShownLabel
+		case orderBy.Keeps() && depth <= ruledDepth(rowFields, orderBy.Field):
+			return allRowsTotalLabel
+		}
+		return "Total"
+	}
+
 	var rows [][]any
 	// Where the Other line is written, for a chart that leaves it out.
 	otherAt := -1
@@ -1829,7 +1993,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		case depth == 0 && rowCount > 0:
 			row[0] = totalCell{"Grand total"}
 		case total && depth < rowCount:
-			row[depth] = totalCell{"Total"}
+			row[depth] = totalCell{subtotalLabel(depth)}
 		}
 		at := rowCount
 		key := labelKey(labels[:depth])
@@ -2051,6 +2215,13 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			}
 		}
 	}
+	var blank map[int]bool
+	if hasColumns {
+		blank = blankChanges(ticket.PivotOptions.Values, rowCount, values, len(columnTuples), totalColumn)
+		for at := range blank {
+			slots[at] = chartSlot{value: -1}
+		}
+	}
 	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: totalItems, AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore, KeptColumns: ofColumns, DataRows: int64(len(leaves)), DataEnd: ticket.DataEnd,
 		OtherLine: otherAt >= 0, Labels: rowCount, Leaves: leaves, ValueColumns: valueColumnsOf}
 	acrossOf := func(column int) []any {
@@ -2058,6 +2229,18 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			return nil
 		}
 		return columnTuples[(column-rowCount)/values]
+	}
+	if laid.Chart != nil && ticket.PivotOptions.Chart.TitlePeriods {
+		covered := columnTuples
+		if laid.Chart.Type != "pie" && laid.Chart.Type != "donut" {
+			covered = nil
+			for _, series := range laid.Chart.Series {
+				covered = append(covered, acrossOf(series.Column))
+			}
+		}
+		if periods := chartPeriods(columnFields, covered); periods != "" && laid.Chart.Title != "" {
+			laid.Chart.Title += ", " + periods
+		}
 	}
 	laid.PartialCells, laid.PartialNotes = partialMonthCells(ticket, rows, leaves, leafLabels, acrossOf)
 	for index := range laid.Kept {
@@ -2158,6 +2341,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		}
 		periods(labels, rowFields[at], totals)
 	}
+	leaveOutColumns(laid, blank)
 	return laid
 }
 

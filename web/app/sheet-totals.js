@@ -138,6 +138,7 @@ function scanFacts(table) {
 		rows: table.runtime?.exactCount ?? table.runtime?.page?.approximateRows ?? null,
 		warehouse: table.runtime?.page?.warehouse || "",
 		narrowed: Boolean(view.search || view.filters?.length),
+		connection: table.connection || "",
 	};
 }
 

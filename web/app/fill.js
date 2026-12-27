@@ -11,6 +11,7 @@ import { formulaCellKey, getCellValue, overlayForCell } from "./cell-values.js";
 import { commitEditAction, overlayFromInput } from "./cell-edits.js";
 import { refuseSeparateCells, renderSelection, renderSelectionSummary, selectionBounds } from "./grid-selection.js";
 import { refuseEdit } from "./protection.js";
+import { loadSelectionFirst } from "./selection-rows.js";
 import { setLiveText } from "./live-text.js";
 
 function seriesForFill(sourceBounds, direction, row, column, cache) {
@@ -88,7 +89,8 @@ export function applyFillPlan(plan, label = "Fill range") {
 }
 
 export function fillSelection(direction) {
-	if (refuseSeparateCells(direction === "down" ? "Fill down" : "Fill right")) return;
+	const command = direction === "down" ? "Fill down" : "Fill right";
+	if (refuseSeparateCells(command) || loadSelectionFirst(command, () => fillSelection(direction))) return;
 	const bounds = selectionBounds();
 	let sourceBounds;
 	let fillBounds;
@@ -102,7 +104,7 @@ export function fillSelection(direction) {
 		showToast(direction === "down" ? "Select at least two rows to fill down" : "Select at least two columns to fill right");
 		return;
 	}
-	applyFillPlan({ direction, sourceBounds, fillBounds, selectionBounds: bounds }, direction === "down" ? "Fill down" : "Fill right");
+	applyFillPlan({ direction, sourceBounds, fillBounds, selectionBounds: bounds }, command);
 }
 
 export function renderFillPreview(plan) {

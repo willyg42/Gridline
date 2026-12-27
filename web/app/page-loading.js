@@ -7,13 +7,13 @@ import { elements } from "./elements.js";
 import { state, pageCacheLimit, prefetchDepth, virtualRowHeight, virtualHeaderHeight, rollingPageLimit, querySessionClient } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
-import { showToast } from "./toast.js";
+import { placeToast, showToast } from "./toast.js";
 import { currentResultSize, forgetMatchingCounts, loadAsyncExactCount, loadExactCount, noteLoadedEnd, renderMatchingCount, renderPagination, spokenMatching } from "./row-count.js";
 import {
 composeRollingPage as composeRollingSegments, getCachedPage, keptCell, keptRange, newCursorHistory, pageCacheKey, projectedColumnKeys,
 	rememberPage as rememberPageInCache, rowNumberFor,
 } from "./paging.js";
-import { shiftedRows, visibleRowIndex as firstVisibleRow } from "./selection.js";
+import { placeSelection, selectionEnds, visibleRowIndex as firstVisibleRow } from "./selection.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { showSourceSetup } from "./source-setup.js";
 import { applyColumnLayoutToPage, normalizeColumnLayout } from "./columns-panel.js";
@@ -118,7 +118,15 @@ export async function loadPage(cursor = "", options = {}) {
 	renderVirtualRows(true);
 	updateVisiblePageFromViewport();
 	const revealIndex = options.focusColumnKey ? state.page.columns.findIndex((column) => column.key === options.focusColumnKey) : -1;
-	if (revealIndex >= 0) selectCell(0, revealIndex);
+	if (revealIndex >= 0) {
+		// A column just added shows on the row the person was on, near or far.
+		const row = options.focusRowNumber || 1;
+		if (row <= state.page.rows.length) selectCell(row - 1, revealIndex);
+		else {
+			selectCell(0, revealIndex);
+			goBackToKept({ row }, revealIndex);
+		}
+	}
 	// After a sort or filter the active cell stays in its column and row,
 	// or goes to the first row when its row is past the first page.
 	const kept = options.keepCell && !Number.isInteger(options.focusColumn) ? keptCell(options.keepCell, state.page) : null;
@@ -137,9 +145,7 @@ export async function loadPage(cursor = "", options = {}) {
 	// A change that leaves the rows where they were (a calculated column added
 	// back or taken away) goes back to the active cell's row, past the first page too.
 	const keptRow = Number(options.keepCell?.row);
-	if (kept && options.keepCell.sameRows && keptRow > state.page.rows.length) {
-		actions.goToReference(`${columnIndexToLetters(kept.column)}${keptRow}`, { recordHistory: false }).catch(() => {});
-	}
+	if (kept && options.keepCell.sameRows && Math.max(keptRow, Number(options.keepCell.anchor?.row) || 0) > state.page.rows.length) goBackToKept(options.keepCell, kept.column);
 	if (Number.isInteger(options.focusColumn)) {
 		const targetRow = options.focusRow === "end" ? Math.max(0, state.page.rows.length - 1) : 0;
 		selectCell(targetRow, options.focusColumn, { scroll: false });
@@ -188,6 +194,15 @@ export async function loadPage(cursor = "", options = {}) {
 	// Cancelled before anything was loaded: say so, and offer to start again.
 	if (controller.cancelledByUser && !state.page) showLoadFailure("Loading was cancelled. Nothing was read.", requestContext.query, () => loadPage("", { pageIndex: 1, history: newCursorHistory(), force: true }));
   }
+}
+
+// goBackToKept goes to the active cell's row past the first page, or to the
+// range that was selected, after a change that left the rows where they were.
+// The view stays across where it is, unless the column is out of sight.
+function goBackToKept(place, column) {
+	const anchorColumn = place.anchor ? state.page.columns.findIndex((each) => each.key === place.anchor.column) : -1;
+	const start = anchorColumn >= 0 ? `${columnIndexToLetters(anchorColumn)}${place.anchor.row}:` : "";
+	return Promise.resolve(actions.goToReference(`${start}${columnIndexToLetters(column)}${place.row}`, { recordHistory: false })).catch(() => {});
 }
 
 // showBlankSheet draws a blank sheet from the page made in the browser: no
@@ -349,10 +364,6 @@ export function composeRollingPage(latestPage) {
 	return page;
 }
 
-function shiftSelectionRows(delta, rowCount) {
-	Object.assign(state.selection, shiftedRows(state.selection, delta, rowCount));
-}
-
 export async function loadRollingPage(direction) {
 	if (!state.page || state.edgeNavigationPending || !state.pageSegments.length) return;
 	const first = state.pageSegments[0];
@@ -378,9 +389,11 @@ export async function loadRollingPage(direction) {
 			rememberCursor(targetPage, cursor);
 		}
 		state.pageSegments = update.segments;
-		const nextRowCount = state.page.rows.length + page.rows.length - (update.evicted?.page.rows.length || 0);
-		shiftSelectionRows(update.selectionShift, nextRowCount);
+		// The selection stays on its own rows of the result, also once they are
+		// no longer among the loaded ones.
+		const ends = selectionEnds(state.selection, state.pageRowNumbers);
 		state.page = composeRollingPage(page);
+		state.selection = placeSelection(state.selection, ends, state.pageRowNumbers);
 		const table = activeConnectedTable();
 		if (table) {
 			table.lastRefreshedAt = new Date().toISOString();
@@ -391,7 +404,14 @@ export async function loadRollingPage(direction) {
 		state.formulaValueCache.clear();
 		state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
 		clearEdgeLoading();
+		// A formula being typed while the grid scrolls is not finished by it.
+		const typing = state.formulaEditing && document.activeElement === elements.formula ? { text: elements.formula.value, from: elements.formula.selectionStart, to: elements.formula.selectionEnd } : null;
 		actions.render();
+		if (typing) {
+			elements.formula.value = typing.text;
+			elements.formula.setSelectionRange?.(typing.from, typing.to);
+			state.formulaEditing = true;
+		}
 		elements.grid.scrollTop = Math.max(1, oldScrollTop + update.scrollAdjustment);
 		state.lastGridScrollTop = elements.grid.scrollTop;
 		renderVirtualRows(true);
@@ -412,7 +432,8 @@ export async function loadRollingPage(direction) {
 }
 
 function loadPageAtRestingEdge() {
-	if (state.edgeNavigationPending || !state.pageSegments.length) return;
+	// A range being loaded from Go to picks its own pages.
+	if (state.edgeNavigationPending || state.rangeLoading || !state.pageSegments.length) return;
 	const first = state.pageSegments[0];
 	const last = state.pageSegments.at(-1);
 	const remaining = Math.max(0, elements.grid.scrollHeight - elements.grid.scrollTop - elements.grid.clientHeight);
@@ -468,6 +489,8 @@ function renderLoadingStatus() {
 	if (elements.loadingLabel.textContent !== label) elements.loadingLabel.textContent = label;
 	if (elements.loadingElapsed.textContent !== view.elapsed) elements.loadingElapsed.textContent = view.elapsed;
 	elements.loadingCancel.hidden = !loading.cancel;
+	// A message on screen makes way for the status, and comes back down after.
+	if (elements.toast?.classList?.contains?.("show")) placeToast();
 }
 
 // setLoading shows the warehouse status. cancel, when given, is what Cancel and
@@ -583,7 +606,7 @@ export function resetPaging(message, options = {}) {
 	// nothing; while new ones are read it would name the old ones, so it goes
 	// until the new page says whether it is empty too.
 	if (elements.noRows) elements.noRows.hidden = true;
-	return loadPage("", { pageIndex: 1, history: newCursorHistory(), message, freshPivot: Boolean(options.clearCache), focusColumnKey: options.focusColumnKey, keepCell: options.focusColumnKey ? null : keptPlace(options), quietFailure: options.quietFailure });
+	return loadPage("", { pageIndex: 1, history: newCursorHistory(), message, freshPivot: Boolean(options.clearCache), focusColumnKey: options.focusColumnKey, focusRowNumber: options.focusColumnKey && !state.unique ? keptPlace(options)?.row : 0, keepCell: options.focusColumnKey ? null : keptPlace(options), quietFailure: options.quietFailure });
 }
 
 // While a filter leaves no rows there is no active cell: the last one is kept
@@ -605,13 +628,17 @@ function keptPlace(options) {
 // rather than send it back to A1.
 function activeCellPlace() {
 	const column = state.page?.columns?.[state.selection?.focusColumn]?.key;
-	const row = state.pageRowNumbers?.[state.selection?.focusRow];
+	const ends = state.page && state.selection ? selectionEnds(state.selection, state.pageRowNumbers) : {};
+	const row = ends.focus;
 	if (!column || !Number.isInteger(row)) return null;
 	// Whole columns stay selected: a sort or filter leaves the columns in place.
-	if (state.selection.mode === "columns") return { column, row, columns: { ...state.selection } };
+	if (state.selection.mode === "columns") {
+		const { span: _, ...columns } = state.selection;
+		return { column, row, columns };
+	}
 	// So does a range of cells, by its far corner.
 	const anchorColumn = state.page.columns[state.selection.anchorColumn]?.key;
-	const anchorRow = state.pageRowNumbers?.[state.selection.anchorRow];
+	const anchorRow = ends.anchor;
 	const range = state.selection.mode === "cells" && anchorColumn && Number.isInteger(anchorRow) && (anchorColumn !== column || anchorRow !== row);
 	return { column, row, ...(range ? { anchor: { column: anchorColumn, row: anchorRow } } : {}) };
 }

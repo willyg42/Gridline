@@ -1,6 +1,6 @@
 // Smoke test: editing cells, Go to, fill, copy and paste, Paste Special, formats and notes.
 // Run on its own with: node scripts/smoke/editing.mjs
-import { assert, fresh, helpers, runFeature, step } from "./harness.mjs";
+import { assert, billReads, fresh, helpers, runFeature, step } from "./harness.mjs";
 
 export const name = "editing";
 
@@ -254,6 +254,7 @@ export async function run(page, baseUrl) {
 		await page.eval("$('closeConditionalFormatButton').click(); true");
 		await page.eval("document.querySelector('#gridHead th[data-column-key=\"transactions\"] .column-select-handle').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); true");
 		await page.until("!$('columnStatsButton').hidden", "the statistics button for the column");
+		await billReads(page);
 		await page.eval("$('columnStatsButton').click(); true");
 		await page.until("$('scanDialog').open", "the question before reading a very large table");
 		await page.eval("$('scanDialogConfirm').click(); true");

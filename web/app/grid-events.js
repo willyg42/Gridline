@@ -5,14 +5,16 @@ import { groupSelectedColumns, ungroupSelectedColumns } from "./columns-panel.js
 import { edgeNavigation, calculateFillTarget, columnIndexToLetters } from "./globals.js";
 import { elements } from "./elements.js";
 import { rightEndSnap, snappedScrollLeft } from "./column-layout.js";
-import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
+import { rollingPageLimit, state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
 import { cellsText, number } from "./format.js";
 import { dismissToast, showToast } from "./toast.js";
 import { clearSelectionOverlays, commitFormulaToSelection, focusFormulaBar, redoEdit, startTypingInCell, undoEdit } from "./cell-edits.js";
 import {
-	activeCell, clampColumn, clampRow, extendCellSelection, refuseSeparateCells, revealFirstColumns, revealFocusColumn, selectedCellCount, renderSelection, selectAllCells, selectCell, selectColumn, selectRow, selectionBounds,
+	activeCell, activeCellAway, clampColumn, extendCellSelection, refuseSeparateCells, revealFirstColumns, revealFocusColumn, selectedCellCount, renderSelection, selectAllCells, selectCell, selectColumn, selectRow, selectionBounds,
 } from "./grid-selection.js";
-import { spanSelection } from "./selection.js";
+import { placeSelection, rowSpan, selectionEnds, spanSelection } from "./selection.js";
+import { bringBack, farEndAway, loadSelectionFirst, selectedRowsMissing } from "./selection-rows.js";
+import { rowsFitWindow } from "./paging.js";
 import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste, selectionClipboardPayload, selectionTSV, selectionTSVWithHeaders, writeShownTexts } from "./clipboard-actions.js";
 import { blockHtml } from "./clipboard-html.js";
 import { countTableRows, fillViewport, findDataEdge, globalRowNumber, loadRollingPage, setLoading, updateVisiblePageFromViewport } from "./page-loading.js";
@@ -90,7 +92,7 @@ export function onGridScroll() {
 		state.virtualRenderFrame = 0;
 		renderVirtualRows();
 		updateVisiblePageFromViewport();
-		if (!direction || state.edgeNavigationPending || !state.page) return;
+		if (!direction || state.edgeNavigationPending || state.rangeLoading || !state.page) return;
 		const firstSegment = state.pageSegments[0];
 		const lastSegment = state.pageSegments.at(-1);
 		const edge = edgeNavigation({
@@ -135,9 +137,63 @@ function startsComposing(event) {
 	return (event.key === "Process" || event.keyCode === 229) && !event.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey;
 }
 
+// Keys pressed while the grid goes back to the selection, in order.
+let heldKeys = null;
+const modifierKeys = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"]);
+const farEndKeys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"]);
+
+// heldForReturn handles a key for a selection scrolled so far out of view that
+// its rows are no longer loaded: the grid goes back to it first, as a
+// spreadsheet does, then acts on the key and any others pressed meanwhile.
+function heldForReturn(event) {
+	if (modifierKeys.has(event.key)) return false;
+	if (heldKeys) {
+		event.preventDefault();
+		heldKeys.push(keyCopy(event));
+		return true;
+	}
+	if (!state.page?.rows.length || !state.selection?.span) return false;
+	const modifier = event.ctrlKey || event.metaKey;
+	const extending = event.shiftKey && !event.altKey && farEndKeys.has(event.key);
+	// The start and end of the table are the same from anywhere.
+	if (modifier && (event.key === "Home" || event.key === "End")) return false;
+	// Keys the grid leaves to the page, and those that do not ask where the cell is.
+	if (event.key === "Escape" || startsComposing(event)) return false;
+	if (modifier && !event.altKey && ["a", "c", "f", "g", "h", "p", "s", "v", "x", "y", "z"].includes(event.key.toLowerCase())) return false;
+	if (/^F\d+$/.test(event.key) && event.key !== "F2") return false;
+	if (extending ? followingFarEnd || !farEndAway() : !activeCellAway()) return false;
+	event.preventDefault();
+	heldKeys = [keyCopy(event)];
+	bringBack(extending ? "focus" : "active")
+		.then((arrived) => replayKeys(arrived ? heldKeys : []), (error) => {
+			heldKeys = null;
+			showToast(error.message);
+		});
+	return true;
+}
+
+const keyCopy = ({ key, code, ctrlKey, metaKey, shiftKey, altKey }) => ({ key, code, ctrlKey, metaKey, shiftKey, altKey, preventDefault() {} });
+
+function replayKeys(keys) {
+	heldKeys = null;
+	while (keys.length) {
+		if (!startsTyping(keys[0])) {
+			onGridKeydown(keys.shift());
+			continue;
+		}
+		let text = "";
+		while (keys.length && startsTyping(keys[0])) text += keys.shift().key;
+		startTypingInCell(text);
+		// The bar has the keyboard now; Enter or Tab finishes the edit there.
+		if (["Enter", "Tab"].includes(keys[0]?.key)) elements.formula.dispatchEvent(new KeyboardEvent("keydown", { key: keys[0].key, shiftKey: keys[0].shiftKey, bubbles: true, cancelable: true }));
+		return;
+	}
+}
+
 export function onGridKeydown(event) {
 	if (summaryViewActive()) return;
 	if (refuseOutside(event)) return;
+	if (heldForReturn(event)) return;
 	// A focused button in the grid (an outline −, + or level, a hidden-columns
 	// marker, a heading's filter) takes Enter and Space itself.
 	if (event.target?.closest?.("button") && ["Enter", " ", "Spacebar"].includes(event.key)) return;
@@ -290,6 +346,11 @@ function jumpSelection(event, modifier) {
 	const target = navigationTarget(event.key, modifier, at, size, screen);
 	if (!target) return false;
 	event.preventDefault();
+	// Shift with Page Down or Page Up goes on past the loaded rows.
+	if (event.shiftKey && !modifier && (event.key === "PageDown" || event.key === "PageUp")) {
+		moveSelection([event.key === "PageDown" ? screen : -screen, 0], true);
+		return true;
+	}
 	if (modifier && event.key.startsWith("Arrow")) return jumpToDataEdge(event, at, size);
 	// Ctrl+Home means the start of the result, which may not be loaded any more.
 	if (modifier && event.key === "Home" && state.pageRowNumbers?.[0] > 1) {
@@ -338,11 +399,11 @@ function jumpSelection(event, modifier) {
 	}
 	// Page Down on the last loaded row asks for the next page, as the arrow does.
 	if (event.key === "PageDown" && target.row === at.row) {
-		moveSelection([1, 0], event.shiftKey);
+		moveSelection([1, 0], false);
 		return true;
 	}
 	if (event.key === "PageUp" && target.row === at.row) {
-		moveSelection([-1, 0], event.shiftKey);
+		moveSelection([-1, 0], false);
 		return true;
 	}
 	if (event.shiftKey) extendCellSelection(target.row, target.column);
@@ -430,7 +491,7 @@ function jumpBeyondLoadedRows(at, step, extend = false) {
 // stay selected, and the summary totals them in Snowflake.
 function extendBeyondLoadedRows(row, column) {
 	const before = state.selection;
-	const anchor = before.span?.anchor ?? globalRowNumber(before.anchorRow);
+	const anchor = rowSpan(before)?.anchor ?? globalRowNumber(before.anchorRow);
 	return goToReference(`${columnIndexToLetters(column)}${row}`)
 		.then((arrived) => {
 			if (!arrived) return arrived;
@@ -455,6 +516,11 @@ let tabRun = null;
 // moveSelection moves or extends the selection by [rows, columns]. `key` is the
 // key that asked for it, when Tab and Enter should keep a typed row together.
 export function moveSelection(movement, extend, key = "") {
+	// From the formula bar, the cell may have been scrolled out of view.
+	if (!extend && activeCellAway()) {
+		bringBack().then((arrived) => { if (arrived && !activeCellAway()) moveSelection(movement, extend, key); }).catch((error) => showToast(error.message));
+		return;
+	}
 	// A plain move starts at the active cell; Shift moves the range's far end.
 	const here = extend ? { row: state.selection.focusRow, column: state.selection.focusColumn } : activeCell();
 	const inRun = Boolean(tabRun && tabRun.row === here.row && tabRun.column === here.column);
@@ -468,32 +534,102 @@ export function moveSelection(movement, extend, key = "") {
 
 function moveSelectionBy(movement, extend, here) {
 	if (!extend && movement[0] > 0 && here.row >= state.page.rows.length - 1 && state.pageSegments.at(-1)?.page.nextCursor) {
-		const priorLength = state.page.rows.length;
-		loadRollingPage("next").then(() => selectCell(Math.min(priorLength, state.page.rows.length - 1), here.column));
+		stepPastLoaded("next", here);
 		return;
 	}
 	if (!extend && movement[0] < 0 && here.row <= 0 && state.pageSegments[0]?.pageIndex > 1) {
-		loadRollingPage("previous").then(() => selectCell(Math.max(0, state.pageSegments[0].page.rows.length - 1), here.column));
+		stepPastLoaded("previous", here);
 		return;
 	}
-	if (extend && state.selection.mode === "rows" && movement[1] === 0) {
-		state.selection.focusRow = clampRow(state.selection.focusRow + movement[0]);
-		renderSelection(true);
+	if (extend && movement[0] && ["rows", "cells"].includes(state.selection.mode)) {
+		extendFarEnd(movement);
 	} else if (extend && state.selection.mode === "columns" && movement[0] === 0) {
 		state.selection.focusColumn = clampColumn(state.selection.focusColumn + movement[1]);
-		renderSelection(true);
-	} else if (extend && state.selection.span) {
-		// A selection that runs past the loaded rows keeps its anchor; Shift and
-		// an arrow move its far end, as in any other selection.
-		const { span } = state.selection;
-		const far = span.anchor === span.from ? span.to : span.from;
-		state.selection = spanSelection(state.selection, span.anchor, Math.max(1, far + movement[0]), clampColumn(state.selection.focusColumn + movement[1]), state.pageRowNumbers);
 		renderSelection(true);
 	} else if (extend) {
 		extendCellSelection(state.selection.focusRow + movement[0], state.selection.focusColumn + movement[1]);
 	} else {
 		selectCell(here.row + movement[0], here.column + movement[1]);
 	}
+}
+
+// stepPastLoaded reads the next or previous page, then goes to the row beside
+// the one the active cell was on.
+function stepPastLoaded(direction, here) {
+	const row = globalRowNumber(here.row) + (direction === "next" ? 1 : -1);
+	loadRollingPage(direction).then(() => {
+		const index = state.pageRowNumbers.indexOf(row);
+		if (index >= 0) selectCell(index, here.column);
+	});
+}
+
+// extendFarEnd moves the selection's far end by rows and columns of the whole
+// result, past the loaded rows too: those it reaches are read, and the cell
+// the selection began at stays where it is, loaded or not.
+function extendFarEnd([rows, columns]) {
+	const { selection, pageRowNumbers } = state;
+	const ends = selectionEnds(selection, pageRowNumbers);
+	const last = pageRowNumbers.at(-1);
+	const more = Boolean(state.pageSegments.at(-1)?.page.nextCursor);
+	const size = currentResultSize();
+	// How far there are rows for sure, or one page on where that is not known.
+	const end = !more ? last : size?.exact ? size.rows : last + state.pageSize;
+	ends.focus = Math.max(1, Math.min(end, ends.focus + rows));
+	state.selection = placeSelection({ ...selection, focusColumn: clampColumn(selection.focusColumn + columns) }, ends, pageRowNumbers);
+	delete state.selection.picked;
+	renderSelection(true);
+	if (farEndAway()) followFarEnd();
+}
+
+let followingFarEnd = false;
+
+// followFarEnd reads page after page until the selection's far end is loaded,
+// and shows it. Keys pressed meanwhile move it on.
+async function followFarEnd() {
+	if (followingFarEnd) return;
+	followingFarEnd = true;
+	const epoch = state.requestEpoch;
+	const same = () => state.requestEpoch === epoch && farEndAway();
+	try {
+		while (same()) {
+			// A page the scroll asked for is already on its way.
+			if (state.edgeNavigationPending) await new Promise((resolve) => { setTimeout(resolve, 20); });
+			else if (!await loadRollingPage(selectionEnds(state.selection).focus > state.pageRowNumbers.at(-1) ? "next" : "previous")) break;
+		}
+	} finally {
+		followingFarEnd = false;
+	}
+	if (state.requestEpoch !== epoch) return;
+	if (farEndAway()) {
+		// The rows end here, or the page could not be read.
+		const ends = selectionEnds(state.selection);
+		ends.focus = ends.focus > state.pageRowNumbers.at(-1) ? state.pageRowNumbers.at(-1) : state.pageRowNumbers[0];
+		state.selection = placeSelection(state.selection, ends, state.pageRowNumbers);
+	}
+	renderSelection(true);
+}
+
+// copyScope handles a copy of rows that are not all loaded: "" when they are;
+// the words for a copy of the loaded part alone; or null when nothing is
+// copied, because the rows are being read first or none of them is loaded.
+function copyScope() {
+	const { mode } = state.selection;
+	const loaded = state.page.rows.length;
+	if (mode === "columns" || mode === "all") return state.page.nextCursor || state.page.previousCursor ? `: the ${number.format(loaded)} loaded rows only, not the whole column${mode === "all" ? "s" : ""}` : "";
+	if (!selectedRowsMissing()) return "";
+	const { from, to } = rowSpan(state.selection);
+	const all = number.format(to - from + 1);
+	if (rowsFitWindow(from, to, state.pageSize, rollingPageLimit)) {
+		// The clipboard only takes what is ready at the key press.
+		loadSelectionFirst("Copy", () => showToast(from === to ? "The selected row is loaded again. Press Ctrl+C once more to copy." : `All ${all} selected rows are loaded now. Press Ctrl+C once more to copy them.`));
+		return null;
+	}
+	const { startRow, endRow } = selectionBounds();
+	if (endRow < startRow) {
+		showToast(`Nothing copied: ${all} rows are selected, and none of them is loaded here`);
+		return null;
+	}
+	return `: rows ${number.format(globalRowNumber(startRow))}–${number.format(globalRowNumber(endRow))} only, of the ${all} selected`;
 }
 
 // writeRange adds the copied cells beside the plain text: as a table whose
@@ -518,7 +654,9 @@ export function onGridCopy(event) {
 	if (!clipboardEventUsable(event)) return;
 	event.preventDefault();
 	if (refuseSeparateCells("Copy")) return;
-	showToast(`${cellsText(writeSelectionToClipboard(event))} copied`);
+	const scope = copyScope();
+	if (scope === null) return;
+	showToast(`${cellsText(writeSelectionToClipboard(event))} copied${scope}`);
 }
 
 // onGridCopyWithHeaders copies the selection led by its columns' names:
@@ -528,11 +666,13 @@ export function onGridCopyWithHeaders(event) {
 	if (!clipboardEventUsable(event)) return;
 	event.preventDefault();
 	if (refuseSeparateCells("Copy")) return;
+	const scope = copyScope();
+	if (scope === null) return;
 	const { text, cells } = selectionTSVWithHeaders();
 	event.clipboardData.setData("text/plain", text);
 	const payload = writeRange(event, selectionClipboardPayload({ withHeaders: true }));
 	rememberCopy(text, payload);
-	showToast(`${cellsText(cells)} copied with headers`);
+	showToast(`${cellsText(cells)} copied with headers${scope}`);
 }
 
 // onGridCopyAsShown copies the selection as the text its cells show ($704.9M),
@@ -542,12 +682,14 @@ export function onGridCopyAsShown(event, { headers = false } = {}) {
 	if (!clipboardEventUsable(event)) return;
 	event.preventDefault();
 	if (refuseSeparateCells("Copy")) return;
+	const scope = copyScope();
+	if (scope === null) return;
 	const { startRow, endRow, startColumn, endColumn } = selectionBounds();
 	const texts = Array.from({ length: endRow - startRow + 1 }, (_, row) => Array.from({ length: endColumn - startColumn + 1 }, (_, column) => cellShownText(startRow + row, startColumn + column)));
 	const cells = texts.length * texts[0].length;
 	if (headers) texts.unshift(state.page.columns.slice(startColumn, endColumn + 1).map((column) => column.label || column.key));
 	writeShownTexts(event.clipboardData, texts);
-	showToast(`${cellsText(cells)} copied as shown${headers ? " with headers" : ""}`);
+	showToast(`${cellsText(cells)} copied as shown${headers ? " with headers" : ""}${scope}`);
 }
 
 export function onGridCut(event) {
@@ -555,6 +697,7 @@ export function onGridCut(event) {
 	event.preventDefault();
 	if (outsideCells()) return sayNoCells();
 	if (refuseSeparateCells("Cut")) return;
+	if (loadSelectionFirst("Cut", () => showToast("The selected rows are loaded now. Press Ctrl+X once more to cut them."))) return;
 	const cells = writeSelectionToClipboard(event);
 	// A protected sheet still copies, but keeps its cells.
 	const refusal = editRefusal("content");

@@ -21,7 +21,7 @@ import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { renderFilterControls } from "./filters-panel.js";
 import { loadAsyncExactCount } from "./row-count.js";
 import { newCursorHistory } from "./paging.js";
-import { freshRuntime, isPivotActive, snapshotRuntime } from "./worksheet-state.js";
+import { freshRuntime, isPivotActive, savedCollapsed, snapshotRuntime } from "./worksheet-state.js";
 import { cancelledWorksheetTarget, duplicatedWorksheet, movedWorksheets, nextWorksheetNumber, renamedWorksheetName, worksheetAfterDelete } from "./worksheet-names.js";
 import { openSheetTabMenu } from "./sheet-tab-menu.js";
 import { adjacentSheet, tabMove } from "./sheet-tab-keys.js";
@@ -146,6 +146,7 @@ export function saveWorksheetTable() {
 		table.validations = state.validations;
 		table.calculatedColumns = state.calculatedColumns;
 		table.names = state.names;
+		table.pivotCollapsed = savedCollapsed(state);
 	}
 	return { sheet, table };
 }
@@ -243,7 +244,7 @@ function showWorksheet(sheet) {
 	state.calculatedColumnCache.clear();
 	state.connectedTableError = "";
 	hideLoadFailure();
-	Object.assign(state, table.runtime || freshRuntime({ view: table.view, columnLayout: state.columnLayout }));
+	Object.assign(state, table.runtime || freshRuntime({ view: table.view, columnLayout: state.columnLayout, pivotCollapsed: table.pivotCollapsed }));
 	restoreStalePivot(table);
 	// Read before a column was restricted on another sheet: read again without it.
 	hideRestrictedPivot();

@@ -45,6 +45,7 @@ test("GETPIVOTDATA finds a value by its field items, whatever the layout, and fi
 	assert.equal(getPivotData(data, "Sales vs target", [["Region", "West"]]), -0.02, "a value shown as a variance, by its name");
 	assert.equal(getPivotData(data, "Sum of Net sales", [["Region", "East"]]), "", "a blank value");
 	assert.equal(getPivotData(data, "Sum of Net sales", [["Region", "North"]]), "#REF!", "an item the pivot does not show");
+	assert.equal(getPivotData(data, "Sales vs target", [["Business date", "Jan 2026"]]), "", "a value left out of a column the pivot shows");
 	assert.equal(getPivotData(data, "Sum of Profit", []), "#REF!", "a value the pivot does not have");
 	assert.equal(getPivotData(data, "Sum of Net sales", [["Region", "West"], ["Region", "West"]]), "#REF!", "a field named twice");
 });

@@ -451,3 +451,33 @@ test("a formula entered with a range selected says the one cell it filled", (t) 
 	assert.equal(Object.keys(state.formulas).length, 1);
 	assert.equal(enter({ startRow: 0, startColumn: 0, endRow: 0, endColumn: 0 }), "A101 is 11");
 });
+
+test("text typed for a cell scrolled out of the loaded rows is never lost, nor put in another cell", async (t) => {
+	const { placeSelection } = await import("./selection.js");
+	const away = () => {
+		const calls = setUp();
+		state.selection = placeSelection({ mode: "cells", anchorColumn: 0, focusColumn: 0 }, { anchor: 5, focus: 5 }, state.pageRowNumbers);
+		elements.formula.value = "42";
+		return calls;
+	};
+	const settle = () => new Promise((resolve) => { setTimeout(resolve, 5); });
+	t.after(() => registerActions({ goToReference: async () => {} }));
+
+	let calls = away();
+	registerActions({ goToReference: async () => false });
+	edits.commitFormulaInput();
+	await settle();
+	assert.deepEqual([elements.formula.value, state.formulaEditing, state.values], ["42", true, {}], "still in the bar, entered nowhere");
+	assert.match(calls.find(([name]) => name === "showToast")[1], /still in the formula bar/);
+
+	calls = away();
+	registerActions({ goToReference: async () => {
+		state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 0 };
+		elements.formula.value = "20";
+		return false;
+	} });
+	edits.commitFormulaInput();
+	await settle();
+	assert.deepEqual([elements.formula.value, state.values], ["20", {}], "the cell chosen meanwhile keeps its own");
+	assert.match(calls.find(([name]) => name === "showToast")[1], /was not entered/);
+});

@@ -235,7 +235,18 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 			return nil, nil, err
 		}
 	}
-	return otherCounting{withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(spec), flagsOf(ticket, append(append([]string(nil), spec.Rows...), spec.Columns...))), cells}, notes, nil
+	rowFields := spec.Rows
+	if depth := ticket.AddUpRows; depth > 0 && depth < len(spec.Rows) {
+		measures := spec.Measures
+		if compare := ticket.PivotOptions.Compare; compared != nil && compare != nil {
+			measures = append(append([]model.AggregateMeasure(nil), measures...), compare.Measures...)
+		}
+		if stream, err = addUpLines(stream, len(spec.Rows), len(spec.Columns), depth, measures); err != nil {
+			return nil, nil, err
+		}
+		rowFields = spec.Rows[:depth]
+	}
+	return otherCounting{withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(spec), flagsOf(ticket, append(append([]string(nil), rowFields...), spec.Columns...))), cells}, notes, nil
 }
 
 // otherCounting keeps, through the streams that rename and add value

@@ -127,14 +127,18 @@ export function pivotValueFormat(pivotData, valueName) {
 // getPivotData answers GETPIVOTDATA(value, pivot, field1, item1, …): the
 // value shown for exactly those field items, the fields left out being totals,
 // as a pivot's subtotals and grand totals are. #REF! when the pivot has no
-// such value or does not show that combination.
+// such value or does not show that combination; blank where the pivot shows
+// that combination without this value (a change from the column before, in the
+// first column or the total).
 export function getPivotData(pivotData, valueName, pairs) {
 	const measure = pivotData.measures.findIndex((names) => names.includes(folded(valueName)));
 	if (measure < 0) return "#REF!";
 	const wanted = pairs.map(([field, item]) => ({ field: folded(field), item: folded(item) }));
 	if (new Set(wanted.map((pair) => pair.field)).size !== wanted.length) return "#REF!";
-	const found = pivotData.cells.find((cell) => cell.measure === measure && cell.path.length === wanted.length
+	const asked = pivotData.cells.filter((cell) => cell.path.length === wanted.length
 		&& wanted.every((pair) => cell.path.some((part) => part.fields.includes(pair.field) && part.items.includes(pair.item))));
-	if (!found) return "#REF!";
+	if (!asked.length) return "#REF!";
+	const found = asked.find((cell) => cell.measure === measure);
+	if (!found) return "";
 	return found.value === undefined || found.value === null ? "" : found.value;
 }

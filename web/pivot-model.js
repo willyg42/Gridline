@@ -144,6 +144,18 @@
 	// in the same cell, rather than the previous column, row or year.
 	const comparesWithValue = (kind) => kind.endsWith("FromValue") || kind === "percentOfValue";
 
+	// measuresUnder are the values a pivot shows under its column at place `at`
+	// of `count` (-1 for the total): not a change from the previous column where
+	// there is none before it, as in the first column and the total, which would
+	// be blank in every row. They stay where the column would have nothing left,
+	// and in the only column, so that each value is somewhere. A file leaves out
+	// the same ones (withoutBlankChanges in internal/server/pivot_layout.go).
+	function measuresUnder(measures, at, count) {
+		if (at > 0 || (at === 0 && count === 1)) return measures;
+		const shown = measures.filter((measure) => !String(measure?.showAs || "").endsWith("FromPreviousColumn"));
+		return shown.length ? shown : measures;
+	}
+
 	// periodPlace is where a row's own value lies in time, and where the period
 	// after it starts, or null for a value that is not a period or a date.
 	function periodPlace(node) {
@@ -192,6 +204,18 @@
 	// out rows of its innermost field, rather than whole outer groups.
 	function ruleLeavesOut(rule, rowFields) {
 		return Boolean(rule && (rule.limit > 0 || rule.operator) && !(rule.field && rule.field !== rowFields.at(-1)));
+	}
+
+	// subtotalCovers says what the subtotals of the row field at `level` add up
+	// under a Top N or value filter: "shown", only the rows the rule keeps, when
+	// it leaves rows out inside those groups and they are added up here; "all",
+	// every row of the group, when the subtotals came with the result; and ""
+	// when the rule leaves nothing out inside them.
+	function subtotalCovers(rule, rowFields, level, fromResult) {
+		if (!rule || !(rule.limit > 0 || rule.operator)) return "";
+		const at = rule.field ? rowFields.indexOf(rule.field) : -1;
+		if (level >= (at < 0 ? rowFields.length - 1 : at)) return "";
+		return fromResult ? "all" : "shown";
 	}
 
 	// rankKinds are the "show values as" choices that rank a value among its
@@ -543,6 +567,16 @@
 		const missingGroups = outer ? buildRowTree([...outer.rows.values()].map((row) => [row[rowFields[0]] ?? null]), rowFields.slice(0, 1)).filter((node) => !listed.has(node.key)).map((node) => node.label) : [];
 		const parentTotals = new Map();
 		const parentCells = new Map();
+		// Over rows a Top N keeps, a compared table's subtotals would cover the
+		// whole group beside the sum of the rows shown: its values are added up
+		// from the rows shown too, where those have them.
+		const covers = (level) => subtotalCovers(rule, rowFields, level, Boolean(result?.rankedHere && levels.has(level + 1)));
+		const leafValues = new Set([...rowTotals.values()].flatMap((row) => Object.keys(row).filter((key) => row[key] !== null && row[key] !== undefined)));
+		const withLevel = (node, rolled, own) => {
+			if (!own) return rolled;
+			if (covers(node.level) !== "shown") return { ...rolled, ...own };
+			return { ...rolled, ...Object.fromEntries(Object.entries(own).filter(([key]) => !leafValues.has(key))) };
+		};
 		const summarize = (nodes) => {
 			for (const node of nodes) {
 				if (!node.children.length) continue;
@@ -551,10 +585,10 @@
 				if (!complete && !level) continue;
 				const keys = leafKeys(node);
 				const rolled = (rows) => (complete ? rollup(rows, measures) : {});
-				parentTotals.set(node.key, { ...rolled(keys.map((key) => rowTotals.get(key))), ...level?.rows.get(node.key) });
+				parentTotals.set(node.key, withLevel(node, rolled(keys.map((key) => rowTotals.get(key))), level?.rows.get(node.key)));
 				for (const column of columns) {
 					const cell = `${node.key}\u001f${column.key}`;
-					parentCells.set(cell, { ...rolled(keys.map((key) => cells.get(`${key}\u001f${column.key}`))), ...level?.cells.get(cell) });
+					parentCells.set(cell, withLevel(node, rolled(keys.map((key) => cells.get(`${key}\u001f${column.key}`))), level?.cells.get(cell)));
 				}
 			}
 		};
@@ -661,6 +695,9 @@
 			rowFields,
 			columnFields,
 			measures,
+			// measuresAt are the values shown under a column, by its place, or -1
+			// for the total: all of them in a pivot without column fields.
+			measuresAt: (at) => (columnFields.length ? measuresUnder(measures, at, columns.length) : measures),
 			// sameDays is the pivot again over last year's same days as the
 			// latest, partial period, when a value asks for them. Without a
 			// matrix the pivot does not go back to those days.
@@ -668,6 +705,8 @@
 			rows,
 			parentTotals,
 			parentCells,
+			// subtotalCovers says what the subtotals at a level cover (see above).
+			subtotalCovers: covers,
 			columns,
 			cells,
 			rowTotals,
@@ -697,5 +736,5 @@
 		return matrix;
 	}
 
-	return { aggregateKey, previousRows, ruleLeavesOut, buildPivotMatrix, buildTimeSeries, labelFor, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
+	return { aggregateKey, measuresUnder, previousRows, ruleLeavesOut, subtotalCovers, buildPivotMatrix, buildTimeSeries, labelFor, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
 });

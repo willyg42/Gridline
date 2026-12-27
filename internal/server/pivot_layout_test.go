@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
@@ -761,7 +762,9 @@ func TestAFileSortsByAValueAsItIsShown(t *testing.T) {
 	}
 }
 
-func TestAChangeFromThePreviousMonthIsWorkedOutAcrossTheColumns(t *testing.T) {
+// monthOverMonth lays out Region by month (Aug, Sep) of sales and their change
+// from the month before, as `with` changes the ticket.
+func monthOverMonth(with func(ticket *model.ExportTicket)) *model.SliceExportStream {
 	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Month", Type: "date"}, {Header: "Sum of Net sales", Type: "currency"}, {Header: "Change", Type: "number", Format: "0.0%"}, {Header: "Change F/U", Type: "text"}}
 	// Each line holds the value itself where the change goes, as the value
 	// columns write it, and no mark yet.
@@ -774,7 +777,10 @@ func TestAChangeFromThePreviousMonthIsWorkedOutAcrossTheColumns(t *testing.T) {
 	grand := &pivotLines{columns: columns[2:], lines: [][]any{{590.0, 590.0, ""}}}
 	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region"}, Columns: []string{"business_date@month"}}, FlagFields: []string{"region", "business_date@month"}}
 	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0}, {Measure: 0, Kind: "percentDiffFromPreviousColumn", CompareTo: 0, Flag: &model.PivotExportFlag{Direction: "higher"}}}
-	laid := buildLayout(ticket, leaf, func(depth int, columns bool) *pivotLines {
+	if with != nil {
+		with(&ticket)
+	}
+	return buildLayout(ticket, leaf, func(depth int, columns bool) *pivotLines {
 		switch {
 		case depth == 1 && columns:
 			return leaf
@@ -785,7 +791,11 @@ func TestAChangeFromThePreviousMonthIsWorkedOutAcrossTheColumns(t *testing.T) {
 		}
 		return grand
 	}, 3)
-	// Region | Aug: sales, change, mark | Sep: sales, change, mark | Total: sales, change, mark
+}
+
+func TestAChangeFromThePreviousMonthIsWorkedOutAcrossTheColumns(t *testing.T) {
+	laid := monthOverMonth(nil)
+	// Region | Aug: sales | Sep: sales, change, mark | Total: sales
 	byRegion := map[any][]any{}
 	for _, row := range laid.Rows {
 		label := row[0]
@@ -802,23 +812,101 @@ func TestAChangeFromThePreviousMonthIsWorkedOutAcrossTheColumns(t *testing.T) {
 		return ok && math.Abs(number-want) < 1e-9
 	}
 	east, west, all := byRegion["East"], byRegion["West"], byRegion["Grand total"]
-	if east[2] != nil || east[3] != "" {
-		t.Errorf("the first month has nothing before it: %v", east)
+	var headings []string
+	for _, column := range laid.Header {
+		headings = append(headings, column.Header)
 	}
-	if !near(east[5], 0.10) || east[6] != "F" || !near(west[5], -0.10) || west[6] != "U" {
+	if got := strings.Join(headings, " | "); got != "Region | Aug 2026 · Sum of Net sales | Sep 2026 · Sum of Net sales | Sep 2026 · Change | Sep 2026 · Change F/U | Total · Sum of Net sales" || len(east) != len(headings) {
+		t.Fatalf("no change where there is no column before: %s, %v", got, east)
+	}
+	if !near(east[3], 0.10) || east[4] != "F" || !near(west[3], -0.10) || west[4] != "U" {
 		t.Errorf("September against August, marked: East %v, West %v", east, west)
 	}
-	if !near(east[1], 100) || !near(east[4], 110) {
+	if !near(east[1], 100) || !near(east[2], 110) || !near(east[5], 210) {
 		t.Errorf("the sales themselves stay: %v", east)
 	}
-	if total, ok := east[8].(totalCell); ok && total.value != nil || east[8] != nil && !ok {
-		t.Errorf("the total column has no previous column: %v", east[8])
-	}
-	if !near(all[5], -10.0/300) {
+	if !near(all[3], -10.0/300) {
 		t.Errorf("the grand total row too: %v", all)
 	}
 	if !strings.Contains(headlineText(laid, "", ""), "Sep 2026, the latest complete period") || !strings.Contains(headlineText(laid, "", ""), "-3.3%") {
 		t.Errorf("the email reads the change, not the sales again: %q", headlineText(laid, "", ""))
+	}
+}
+
+// A change's blank columns left out, what names a column by its place still
+// names the same one: rules, a message's rows, the chart and the file.
+func TestLeavingOutABlankChangeMovesWhatFollowsIt(t *testing.T) {
+	laid := monthOverMonth(func(ticket *model.ExportTicket) {
+		ticket.PivotOptions.Chart = &model.PivotExportChart{Type: "bar", Title: "Net sales by Region", TitlePeriods: true, Value: 0, Lines: []int{1}, Secondary: true, Sorted: true}
+	})
+	if got := fmt.Sprint(laid.ValueColumns); got != "[[1 2] [3]]" {
+		t.Errorf("each value's columns: %s", got)
+	}
+	for _, item := range laid.Kept[0].Items {
+		if want := laid.Header[item.At].Header; want != item.Under+" · "+item.Column.Header {
+			t.Errorf("a message's %s · %s is read from %s", item.Under, item.Column.Header, want)
+		}
+	}
+	chart := laid.Chart
+	if chart == nil || len(chart.Series) != 3 || chart.OrderBy == nil || *chart.OrderBy != 5 {
+		t.Fatalf("sales of each month, the one change, by the total: %+v", chart)
+	}
+	for at, want := range []struct{ column, place int }{{1, 0}, {2, 1}, {3, 2}} {
+		if series := chart.Series[at]; series.Column != want.column || series.Place != want.place || series.Name != laid.Header[want.column].Header {
+			t.Errorf("series %d is %+v", at, series)
+		}
+	}
+
+	if chart.Title != "Net sales by Region, Aug 2026 and Sep 2026" {
+		t.Errorf("the default title names the months: %s", chart.Title)
+	}
+
+	recorder := httptest.NewRecorder()
+	if _, _, err := writeExport(t.Context(), recorder, laid, exportFormats["xlsx"], func() {}); err != nil {
+		t.Fatal(err)
+	}
+	parts := sheetsOf(t, recorder.Body.Bytes())
+	sheet := parts["xl/worksheets/sheet1.xml"]
+	if first, _, _ := strings.Cut(sheet, "</row>"); strings.Count(first, "<c ") != 6 || strings.Count(sheet, ">Change<") != 1 || !strings.Contains(sheet, `<mergeCells count="1"><mergeCell ref="C1:E1"/>`) {
+		t.Errorf("six columns in the file, September's over its change alone: %s", sheet)
+	}
+	if drawn := parts["xl/charts/chart1.xml"]; strings.Contains(drawn, "Aug 2026 · Change") || !strings.Contains(drawn, "Sep 2026 · Change") {
+		t.Errorf("the chart has September's change alone: %s", drawn)
+	}
+}
+
+func TestABlankChangeStaysWhereItIsAllThereIs(t *testing.T) {
+	flag := &model.PivotExportFlag{Direction: "higher"}
+	sales, change := model.PivotExportValue{}, model.PivotExportValue{Kind: "percentDiffFromPreviousColumn", Flag: flag}
+	for _, item := range []struct {
+		what    string
+		values  []model.PivotExportValue
+		width   int
+		columns int
+		total   bool
+		want    string
+	}{
+		{"beside another value", []model.PivotExportValue{sales, change}, 3, 2, true, "map[2:true 3:true 8:true 9:true]"},
+		{"no total column", []model.PivotExportValue{sales, change}, 3, 2, false, "map[2:true 3:true]"},
+		{"the only value", []model.PivotExportValue{change}, 2, 2, true, "map[]"},
+		{"the only column", []model.PivotExportValue{sales, change}, 3, 1, true, "map[5:true 6:true]"},
+		{"no change", []model.PivotExportValue{sales, sales}, 2, 2, true, "map[]"},
+	} {
+		if got := fmt.Sprint(blankChanges(item.values, 1, item.width, item.columns, item.total)); got != item.want {
+			t.Errorf("%s: %s, want %s", item.what, got, item.want)
+		}
+	}
+	// The chart of the change alone: no total to sort by, nor a slice to draw.
+	of := func(kind string) *model.SliceExportStream {
+		return monthOverMonth(func(ticket *model.ExportTicket) {
+			ticket.PivotOptions.Chart = &model.PivotExportChart{Type: kind, Value: 1, Sorted: true}
+		})
+	}
+	if bars := of("bar").Chart; bars == nil || bars.Sorted || len(bars.Series) != 1 || bars.Series[0].Column != 3 {
+		t.Errorf("September's change, in the pivot's order as on screen: %+v", bars)
+	}
+	if pie := of("pie"); pie.Chart != nil {
+		t.Errorf("no pie of blank totals: %+v", pie.Chart)
 	}
 }
 
@@ -1477,5 +1565,30 @@ func TestAnEmailGivesTheLargestShareNotOneHundredPercent(t *testing.T) {
 	}
 	if strings.Contains(text, "100.0%") || !strings.Contains(text, "Share: largest App, 60.0%") || !strings.Contains(text, "Share: largest Shop, 55.0%") {
 		t.Errorf("the largest channel of September, and of all months: %q", text)
+	}
+}
+
+func TestADefaultChartTitleNamesThePeriodsItCovers(t *testing.T) {
+	months := [][]any{{"2026-08-01"}, {"2026-09-01"}, {"2026-09-01"}, {nil}}
+	for _, item := range []struct {
+		field  string
+		tuples [][]any
+		want   string
+	}{
+		{"business_date@month", months, "Aug 2026 and Sep 2026"},
+		{"business_date@month", append(months, []any{"2026-10-01"}), "Aug 2026 – Oct 2026"},
+		{"business_date@quarter", months, "Q3 2026"},
+		{"region", [][]any{{"West"}}, ""},
+	} {
+		if got := chartPeriods([]string{item.field}, item.tuples); got != item.want {
+			t.Errorf("%s: %q, want %q", item.field, got, item.want)
+		}
+	}
+	// A title of its own, sent without TitlePeriods, is written as typed.
+	laid := monthOverMonth(func(ticket *model.ExportTicket) {
+		ticket.PivotOptions.Chart = &model.PivotExportChart{Type: "bar", Title: "Mine", Value: 0}
+	})
+	if laid.Chart.Title != "Mine" {
+		t.Errorf("the title typed: %s", laid.Chart.Title)
 	}
 }

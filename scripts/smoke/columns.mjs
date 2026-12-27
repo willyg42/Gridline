@@ -1,6 +1,6 @@
 // Smoke test: search, hiding, pinning, reordering and resizing columns, and side panels.
 // Run on its own with: node scripts/smoke/columns.mjs
-import { assert, fresh, helpers, runFeature, step } from "./harness.mjs";
+import { assert, billReads, fresh, helpers, runFeature, step } from "./harness.mjs";
 
 export const name = "columns";
 
@@ -215,6 +215,7 @@ export async function run(page, baseUrl) {
 	await step("shows statistics for a whole column, computed over the current filters", async () => {
 		const pickColumn = (key, shift = false) => page.eval(`document.querySelector('#gridHead th[data-column-key="${key}"] .column-select-handle').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, shiftKey: ${shift} })); true`);
 		const summary = "Object.fromEntries([...document.querySelectorAll('#columnStatsSummary div')].map((row) => [row.querySelector('dt').textContent, row.querySelector('dd').textContent]))";
+		await billReads(page);
 		await page.eval("smokePick(0, 0); true");
 		await page.until("$('columnStatsButton').hidden", "no statistics button for a single cell");
 		await pickColumn("region");
@@ -223,7 +224,7 @@ export async function run(page, baseUrl) {
 		// keeps to the loaded rows and asks nothing of Snowflake.
 		await page.until("/^Loaded rows only \\([0-9,]+\\)  ·/.test($('selectionSummary').textContent)", "a summary of the loaded rows only");
 		await page.eval("$('columnStatsButton').click(); true");
-		// The demo table has over a billion rows, so the first read asks first.
+		// The table has over a billion rows, so on an account the first read asks first.
 		await page.until("$('scanDialog').open", "the question before reading a very large table");
 		await page.eval("$('scanDialogConfirm').click(); true");
 		await page.until("!$('columnStatsPanel').hidden && $('columnStatsTitle').textContent === 'Region' && document.querySelectorAll('#columnStatsBars .column-stats-bar').length === 6", "the six regions as most common values");

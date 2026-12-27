@@ -523,7 +523,7 @@ happen. Anything else is a finding.
   + Add calculated column comes after the last column and covers none; the
   command palette's Add calculated column… opens the same dialog. A pivot
   worksheet made from a pivot worksheet is titled "… pivot", not "… pivot
-  pivot". The pivot panel's Row ranking and filter heading is the size of
+  pivot". The pivot panel's Sort and filter rows heading is the size of
   Rows and Layout.
 - At 1400 pixels wide, note where the Pivot button sits, then search for
   `Central`: Matching rows appears in the line above and the toolbar does not
@@ -584,8 +584,8 @@ happen. Anything else is a finding.
   cells gives 0.3 and 50321491482.3701, not longer float digits.
 - Pivot Region by Sum of Net sales, compare with SALES_TARGETS (Target sales)
   and add Sum of Net sales as % difference from Target sales, with partial
-  periods left out. In Row ranking and filter choose that value, Less than,
-  and type -7.9 (the box reads Threshold (%)): only Southwest is left, with
+  periods left out. In Sort and filter rows choose that value, Less than,
+  and type -7.9 (the box reads This amount (%)): only Southwest is left, with
   its sales, target and Var % (none blank). Bottom 2 leaves Southeast and
   Southwest. Filter Sum of Net sales Greater than 6138000000000 instead:
   Central, Midwest and Northeast, and no row with a target but no sales.
@@ -610,7 +610,7 @@ happen. Anything else is a finding.
   and Sum of Net sales shown as % difference from the previous column.
   Schedule it as Excel: the form does not say the change is written as values.
   Run now: in the file Central's Dec 2025 change reads 3.7% F as on screen,
-  Oct 2025 (the first column) and Total are blank, and Nov 2025 has no mark
+  Oct 2025 (the first column) and Total have no change column, and Nov 2025 has no mark
   (against the partial Oct). As CSV the form says it is written as values.
 - Pivot Region by Sum of Net sales and schedule it (File › Scheduled
   exports…): the row has no note. Add Sum of Transactions and open Scheduled
@@ -1353,7 +1353,7 @@ the owner and should be run on every release.
 
 ## Pivot updates after the first
 
-1. On the demo table, build a pivot and choose **Update**: Gridline asks before reading the whole table. Choose Continue.
+1. On a table of over 100 million rows in your own account, build a pivot and choose **Update**: Gridline asks before reading the whole table. Choose Continue.
 2. Change a field and choose **Update** again. It is not asked again, but a note (read out by a screen reader) says it is updating the pivot over the whole table, as agreed for this tab.
 
 ## The cost of automatic refresh
@@ -1374,7 +1374,7 @@ the owner and should be run on every release.
 
 ## Filter values without repeated queries
 
-1. On a table, open **Filter** on Region (on the billion-row demo it asks **Read the whole table?** once for the tab; Cancel says the values are not listed, and a click in the box asks again) and wait for its values; Query history shows one *List of values*.
+1. On a table, open **Filter** on Region (on a table of over 100 million rows in your own account it asks **Read the whole table?** once for the tab; Cancel says the values are not listed, and a click in the box asks again) and wait for its values; Query history shows one *List of values*.
 2. Close and open it again, or sort the grid and open it: no new *List of values* runs.
 3. Type part of a value: the list narrows with no new query while the first list was complete (it does not say *most common values*).
 4. Choose **Refresh**, then open the filter: the values are read again, once.
@@ -1418,7 +1418,7 @@ the owner and should be run on every release.
 ## Pivot rows as one sorted list
 
 1. Pivot Region then Business date (Month) with Sum of Net sales, Row labels Tabular, Subtotals off. *Sort as one list* is available; with Compact, Subtotals on, or one row field it is not, and says why.
-2. Sort largest first by the value (Row ranking and filter, or the value header): rows are grouped by region.
+2. Sort largest first by the value (Sort and filter rows, or the value header): rows are grouped by region.
 3. Tick *Sort as one list*: the largest region-month comes first whatever its region, and every row names its region.
 4. Schedule the pivot as Excel and Run now: the file lists the rows in the same order.
 
@@ -1479,7 +1479,7 @@ the owner and should be run on every release.
 ## A cut-off pivot offers its largest rows
 
 1. Pivot Restaurant with Sum of Net sales on the large demo table: it stops at the cell limit (R10000, R10001…) and the banner shows **Show the 100 largest**.
-2. Choose it: the pivot keeps the 100 restaurants with the largest Net sales, largest first, with Total of all rows, and the button goes away. Row ranking shows Top/Bottom 100.
+2. Choose it: the pivot keeps the 100 restaurants with the largest Net sales, largest first, with Total of all rows, and the button goes away. Sort and filter rows shows Top/Bottom 100.
 3. With a column field, a ranking already set, or no value, the button is not shown.
 
 ## Don't send an email when the export has no rows
@@ -1555,8 +1555,8 @@ the owner and should be run on every release.
 ## Partial periods on charts, pivot cell count, ranking controls, Run now state
 
 1. Pivot by Business date (month) and add a line chart: the steps into Oct 2025 and Oct 2026 are dashed and their points hollow; the footnote explains the asterisks.
-2. With Sum and Average of Net sales by month (13 months), the status bar reads *26 pivot cells*.
-3. Open Row ranking and filter: *Show the rest as Other* is a small checkbox beside its words. A row field's chip reads *+ Top 10*; choosing it opens the ranking settings and announces what it kept.
+2. With Sum and Average of Net sales by month (13 months), the status bar reads *26 values shown · 13 cells with rows*.
+3. Open Sort and filter rows: *Show the rest as Other* is a small checkbox beside its words. A row field's chip reads *+ Top 10*; choosing it opens the ranking settings and announces what it kept.
 4. In Scheduled exports, press Run now: it reads *Running…* and is disabled until the run's outcome shows.
 
 ## Go to a column by part of its name
@@ -1621,14 +1621,14 @@ the owner and should be run on every release.
 
 ## Whole-column functions in calculated columns
 
-1. On the demo's West sheet add a calculated column `=WITHIN(RANK([Transactions]), [Region])`: Gridline asks *Read the whole table?*, saying it reads every row whatever the search and filters. Continue: the column shows each row's rank within its region over all 1.2 billion rows (about 207,545,698 on the first rows).
+1. On the demo's West sheet add a calculated column `=WITHIN(RANK([Transactions]), [Region])` (on an account's own very large table Gridline first asks *Read the whole table?*, saying it reads every row whatever the search and filters): the column shows each row's rank within its region over all 1.2 billion rows (about 207,545,698 on the first rows).
 2. Add `=[Net sales] / WITHIN(SUM([Net sales]), [Region])` and `=PERCENTRANK([Net sales])`: both default to Percent.
 3. Type `=RANK([Net sales] * 2)`: saving says RANK reads a column of the table. Type `=RANK([Order ID])` on the demo: it says the demo can't rank the order ID.
 4. With a Snowflake connection, sort and filter on a rank column: the rank stays the one among every row of the table.
 
 ## A short large-read question
 
-1. On the demo, open a column's statistics: *Read the whole table?* reads *Column statistics reads about 1.2 billion rows in Snowflake. It uses warehouse credits: 1 credit an hour on DEMO_WH (X-Small) while it runs.*
+1. On a table of over 100 million rows in your own account, open a column's statistics: *Read the whole table?* names the rows it reads, the warehouse and its credits an hour. On the demo it opens without asking.
 2. *Details* is closed; open it: it says the read can take a while, that a filter narrows it, and what Continue covers.
 
 ## How many items Other holds
@@ -1765,7 +1765,7 @@ the owner and should be run on every release.
 ## Refresh cost, pivot counts, heading menu, name box
 
 1. Choose *Every 5 min* on the demo (auto-suspend 5 min): the note says it keeps the warehouse from suspending, about 1.00 credits an hour. Set it back to Manual.
-2. Pivot Region by Status: the footer and Query history both say 18 pivot cells.
+2. Pivot Region by Status: the footer and Query history both say *18 values, not counting totals*.
 3. Right-click the Region heading: *Sort A to Z*, *Sort Z to A* and *Pivot settings…*. Z to A puts West first.
 4. Select column G: the name box reads G1:G250 in the interface font.
 ## NTILE, compa-ratio format, restricted in Views
@@ -1846,3 +1846,20 @@ the owner and should be run on every release.
 6. Select the cells around the typed value: the status bar says *Includes 1 typed value*. A formula over that range says so in its tooltip. On a blank sheet, the tooltip of `=SUM('Worksheet 1'!C:C)` says the typed value is not included.
 7. On RESTAURANT_PERFORMANCE sort by Net sales and go to row 1,000,000,000: Query history lists *Jump to row 1,000,000,000*.
 8. Save two views with different filters, build a pivot on one, and switch the worksheet to the other: the pivot says which view it was built from and which Update will use.
+
+## Reading the demo and an account's own tables
+
+The demo costs nothing, so **Read the whole table?** is asked only on a real
+connection. Wherever this guide says it is asked, use a table of over 100
+million rows in your own account; on the demo the same step goes straight on.
+
+1. On the demo, build and update a pivot, count matching rows and open a column's statistics: nothing is asked.
+2. On a very large table of your own account each asks first, names the warehouse and says it uses credits. **Cancel** reads nothing.
+
+## Comparing with the previous month
+
+1. Pivot Region by Business date (Month) in Columns with Sum of Net sales. Choose **+ Compare with the previous month** on the date, then **Update**: Aug 2026 and Sep 2026 with one % change column, under Sep 2026 only.
+2. Right-click the Sep 2026 heading and choose **Stop comparing with the previous month**: every month is back. Ctrl+Z puts the comparison back in one step.
+3. Choose **Chart**: the title offered ends *Aug 2026 and Sep 2026*. Under Show data labels a note says why the bars look the same height.
+4. Click the % change heading, then open **Sort and filter rows**: it says the rows are sorted by Sep 2026.
+5. Open File › Scheduled exports and emails… with no mail server set up: the first line of the form says what to ask IT for.

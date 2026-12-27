@@ -3,7 +3,7 @@ import { contrastHint, contrastOf, seriesColor } from "./chart-palettes.js";
 import assert from "node:assert/strict";
 import { builtPivotOf,
 	chartSummary,
-	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartTitleText, chartValueText, donutCentreTitle, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
+	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPeriods, chartTitleText, closeBarsNote, chartValueText, donutCentreTitle, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, pieSlices, pointTitle, resizedDockHeight, keyedDockHeight, dockHeightBounds, resizedWidth,
 	dataLabelsDrawn, dataLabelsNote, dataLabelWidth, legendLabelWidth, labelsSuggested, secondaryAxisSuits, wrappedLabel, scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, targetOutside, beyondBounds, truncationText, horizontalBarLayout, horizontalBarsHeight, grownDockHeight, barColor, targetColoured,
 	noteLines, trendLines, trendOf, trendsDrawn,
@@ -973,4 +973,34 @@ test("month names are shortened, not cut, when there is no room for them", () =>
 	const months = data({ categories: names.map((label) => ({ label, path: [label] })), series: [{ label: "Sales", path: [], values: names.map(() => 5) }] });
 	const small = { width: 520, height: 240 };
 	assert.deepEqual(categoryLabels(months, cartesianScale(small, months)).map((label) => label.text), names.map((name) => name.slice(0, 3)));
+});
+
+// firstrun (round 31): "Sum of Net sales by Region" did not say which months.
+test("a default title ends with the periods the chart covers", () => {
+	const month = (value) => ({ path: [{ dimension: "business_date@month", value }] });
+	const names = { "2026-08-01": "Aug 2026", "2026-09-01": "Sep 2026", "2026-10-01": "Oct 2026" };
+	const matrix = { columnFields: ["business_date@month"], columns: Object.keys(names).map(month), labelFor: ([step]) => names[step.value] };
+	const region = { path: [{ dimension: "region", value: "West" }] };
+	const drawn = (type, series, config = {}, categories = [region]) => ({ config: { type, ...config }, series, categories });
+	const [august, september] = matrix.columns;
+	assert.equal(chartPeriods(drawn("bar", [august, august, september]), matrix), "Aug 2026 and Sep 2026", "a line of the same month names it once");
+	assert.equal(chartPeriods(drawn("bar", matrix.columns), matrix), "Aug 2026 – Oct 2026");
+	assert.equal(chartPeriods(drawn("line", [region], { switched: true }, [september]), matrix), "Sep 2026", "switched, the months run along the axis");
+	assert.equal(chartPeriods(drawn("pie", [region]), matrix), "Aug 2026 – Oct 2026", "a pie draws the total of every column");
+	assert.equal(chartPeriods(drawn("bar", [region]), { ...matrix, columnFields: ["region"] }), "", "the legend names others");
+	assert.equal(chartPeriods(null, matrix), "");
+	assert.equal(chartTitleText({}, "Sum of Net sales", ["Region"], "Aug 2026 and Sep 2026"), "Sum of Net sales by Region, Aug 2026 and Sep 2026");
+	assert.equal(chartTitleText({ title: "Sales" }, "Sum of Net sales", ["Region"], "Sep 2026"), "Sales", "a title of your own is left as it is");
+});
+
+// firstrun (round 31): five bars from $0 within 2% of each other told nothing apart.
+test("bars that look the same height say why, and what tells them apart", () => {
+	const bars = (values, config) => data({ config: { type: "bar", ...config }, series: [{ label: "x", path: [], values }] });
+	assert.equal(closeBarsNote(bars([100, 99, 98])), "Bars start at zero, so values within 5% of each other look the same. Tick Show data labels to tell them apart, or type a Minimum under Vertical axis.");
+	assert.match(closeBarsNote(bars([100, 99], { showLabels: true })), /Their data labels tell them apart, or type a Minimum/);
+	assert.doesNotMatch(closeBarsNote(bars([100, 99], { type: "horizontal_bar" })), /Minimum/, "bars across have no such setting");
+	assert.equal(closeBarsNote(bars([100, 99], { axisMin: 90 })), "", "already cut to show them");
+	assert.equal(closeBarsNote(bars([100, 60])), "");
+	assert.equal(closeBarsNote(bars([100])), "", "one bar has none to be told from");
+	assert.equal(closeBarsNote(bars([100, 99], { type: "line" })), "");
 });

@@ -49,7 +49,11 @@ export function dismissToast(message) {
 // (no table chosen, or scrolled away) the message sits at the window's foot.
 export function placeToast() {
 	const bar = elements.toast.ownerDocument?.querySelector?.(".sheet-footer")?.getBoundingClientRect?.();
-	const above = bar?.height ? window.innerHeight - bar.top : 0;
+	// While a query runs, its status and Cancel button stay clear too.
+	const status = elements.loading;
+	const running = status?.classList?.contains && !["hidden", "quiet", "covering"].some((name) => status.classList.contains(name)) ? status.getBoundingClientRect?.() : null;
+	const top = running?.height ? Math.min(running.top, bar?.height ? bar.top : running.top) : bar?.top;
+	const above = running?.height || bar?.height ? window.innerHeight - top : 0;
 	elements.toast.style?.setProperty?.("--toast-clear", `${above > 0 && above < window.innerHeight / 2 ? Math.round(above) : 0}px`);
 }
 

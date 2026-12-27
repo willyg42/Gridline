@@ -16,7 +16,7 @@ export function otherShown(pivot) {
 // otherProblem is why the Other choice cannot be used with a draft, or "".
 export function otherProblem(draft) {
 	const rule = draft?.rowRule;
-	if (!rule) return "Choose a value to rank by first";
+	if (!rule) return "Choose a value to sort by first";
 	if (!(rule.limit > 0 || rule.operator)) return "Choose Top/Bottom rows or a value filter first";
 	if (rule.field && draft.rows.length > 1 && rule.field !== draft.rows[0]) return "Other adds up whole rows or the first row field's items";
 	return "";

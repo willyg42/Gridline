@@ -151,3 +151,19 @@ test("scheduled exports: editing how often a schedule runs renames it while its 
 	await every.change();
 	assert.equal(elements.scheduleName.value, "Mine", "typed over in the form");
 });
+
+// firstrun (round 31): what an email needs came to light only once the form was filled in.
+test("before an email is scheduled, the form says what to ask IT for until the mail server is set up", async () => {
+	const open = async (mail) => {
+		scheduleServer(true);
+		const answer = globalThis.fetch;
+		globalThis.fetch = async (path, options) => (/mail/.test(path) ? { ok: Boolean(mail), status: mail ? 200 : 404, json: async () => mail || {} } : answer(path, options));
+		const button = listen(elements.scheduledExportsButton);
+		await scheduled.registerScheduledExportEvents();
+		await button.click();
+		return elements.scheduleNeeds.hidden;
+	};
+	assert.equal(await open({ configured: false }), false);
+	assert.equal(await open({ configured: true }), true);
+	assert.equal(await open(null), true, "nor where email is not offered");
+});

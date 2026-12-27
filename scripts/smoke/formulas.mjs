@@ -1,6 +1,6 @@
 // Smoke test: formula suggestions and calculated columns.
 // Run on its own with: node scripts/smoke/formulas.mjs
-import { assert, fresh, runFeature, step } from "./harness.mjs";
+import { assert, billReads, fresh, runFeature, step } from "./harness.mjs";
 
 export const name = "formulas";
 
@@ -280,6 +280,7 @@ export async function run(page, baseUrl) {
 	});
 
 	await step("whole-column formulas such as =SUM(F:F), =COUNTIF(C:C, \"West\"), COUNTIFS and XLOOKUP cover every row of the table", async () => {
+		await billReads(page);
 		await typeFormula(2, 1, "=SUM(F:F)");
 		await page.eval("pressKey('Enter'); true");
 		// The demo has over a billion rows: the formula asks before reading them
@@ -287,8 +288,7 @@ export async function run(page, baseUrl) {
 		await page.until("$('scanDialog').open", "the question before reading the whole table");
 		assert(await page.eval("cellText(2, 1)") === "#BUSY!", "the cell waits behind the question");
 		const asked = await page.eval("({ text: $('scanDialogText').textContent + ' ' + $('scanDialogDetailsText').textContent, all: $('scanDialogAll').checked })");
-		// The demo charges nothing, and the question says so rather than naming a rate.
-		assert(/This is demo data: nothing is charged/.test(asked.text) && !/credit/.test(asked.text) && asked.all === false, `the question says the demo costs nothing, and asks only for this read: ${JSON.stringify(asked)}`);
+		assert(/uses warehouse credits/.test(asked.text) && asked.all === false, `the question says what the read costs, and asks only for this read: ${JSON.stringify(asked)}`);
 		await page.eval("$('scanDialog').querySelector('button[value=cancel]').click(); true");
 		await page.until("cellText(2, 1) === '#BLOCKED!'", "a declined read to say so in the cell");
 		assert(/press F2 then Enter/.test(await page.eval("cell(2, 1).title")), "the cell says how to be asked again");
@@ -301,7 +301,7 @@ export async function run(page, baseUrl) {
 		await page.until("cellText(2, 1).replace(/,/g, '') === '2521134042822'", "the sum over every row", 20000);
 		// COUNTIF and SUMIF over whole columns count and add up the matching rows
 		// of the whole table: regions take turns, so exactly a sixth are West.
-		assert(/Continue covers every read of this table until this tab is closed/.test(asked.text), `the question says what Continue covers: ${asked.text}`);
+		assert(/Continue covers whole-column formulas on this table until this tab is closed/.test(asked.text), `the question says what Continue covers: ${asked.text}`);
 		// Past the moment of agreeing, a later read is pointed out.
 		await page.eval("new Promise((resolve) => setTimeout(() => resolve(true), 2200))");
 		await page.eval("window.__toasts = []; new MutationObserver(() => window.__toasts.push($('toast').textContent)).observe($('toast'), { childList: true, characterData: true, subtree: true }); true");

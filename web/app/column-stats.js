@@ -16,7 +16,7 @@ import { closeOtherPanels, registerPanel } from "./panels.js";
 import { formatStatisticValue, statisticsBars, statisticsColumn, statisticsDefinition, statisticsSummary, statisticsTotals, wholeTableDefinition } from "./column-stats-model.js";
 import { expectWholeColumnTotals, wholeColumnTotalKnown } from "./column-totals.js";
 // A cycle (the summary shows this panel's button); used only once both have loaded.
-import { renderSelectionSummary } from "./grid-selection.js";
+import { renderSelectionSummary, selectionTotalQuestion } from "./grid-selection.js";
 import { controlComparison } from "./control-total.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
@@ -40,17 +40,24 @@ const keyFor = (column) => JSON.stringify(statisticsDefinition({ ...state, calcu
 export function renderColumnStatsButton() {
 	if (!elements.columnStatsButton) return;
 	const column = selectedColumn();
-	elements.columnStatsButton.hidden = !column;
+	// Some of the selected rows are not loaded: the button totals them all.
+	const rowsTotal = !column && Boolean(selectedRowsQuestion());
+	elements.columnStatsButton.hidden = !column && !rowsTotal;
 	const partial = Boolean(state.page?.nextCursor || state.page?.previousCursor);
 	// Once the summary shows the column's total over every row, the button
 	// offers the rest of its statistics rather than the total again.
 	const totalling = column && partial && ["number", "currency", "percent"].includes(column.type) && !wholeColumnTotalKnown([column.key]);
-	elements.columnStatsButton.textContent = totalling ? "Total all rows" : "Column statistics";
+	elements.columnStatsButton.textContent = rowsTotal ? "Total selected rows" : totalling ? "Total all rows" : "Column statistics";
 	renderColumnStatsPanel();
 }
 
+const selectedRowsQuestion = () => (elements.connectedTableFrame?.classList?.contains?.("summary-view") ? null : selectionTotalQuestion());
+
 export async function openColumnStats() {
 	const column = selectedColumn();
+	const rowsQuestion = column ? null : selectedRowsQuestion();
+	// Once agreed to, the summary totals the selection by itself.
+	if (rowsQuestion && await askLargeScan(rowsQuestion)) renderSelectionSummary();
 	if (!column) return;
 	const label = elements.columnStatsButton.textContent === "Total all rows" ? "Totalling a column" : "Column statistics";
 	const question = largeScanQuestion(label);

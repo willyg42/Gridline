@@ -1,6 +1,6 @@
 // Smoke test: pivots: building, rolling up, filtering, ranking and drilling through.
 // Run on its own with: node scripts/smoke/pivots.mjs
-import { agreeToPivots, assert, fresh, helpers, pivotUi, runFeature, step } from "./harness.mjs";
+import { agreeToPivots, assert, billReads, fresh, helpers, pivotUi, runFeature, step } from "./harness.mjs";
 
 export const name = "pivots";
 
@@ -11,7 +11,13 @@ export async function run(page, baseUrl) {
 		await page.eval("localStorage.setItem('gridline:pivot-live', 'off'); true");
 	});
 
-	await step("asks before the first pivot of a billion-row table, as other whole-table reads do", async () => {
+	await step("the demo, which costs nothing, asks nothing before a very large read", async () => {
+		await page.eval("(async () => { const { state } = await import('/app/state.js'); state.scanApproved?.clear(); sessionStorage.removeItem('gridline:scan-approved'); return true; })()");
+		await page.until("import('/app/scan-guard.js').then((guard) => ['Building a pivot', 'Column statistics'].every((what) => guard.largeScanQuestion(what) === null))", "no question");
+	});
+
+	await step("on an account, asks before the first pivot of a billion-row table, as other whole-table reads do", async () => {
+		await billReads(page);
 		try {
 			// The harness agreed to pivots for the other steps; take that back.
 			await page.eval("(async () => { const { state } = await import('/app/state.js'); state.scanApproved?.clear(); sessionStorage.removeItem('gridline:scan-approved'); return true; })()");
@@ -20,7 +26,7 @@ export async function run(page, baseUrl) {
 			await page.until("$('scanDialog').open", "the question before the pivot");
 			// The read and its cost lead; what agreeing covers is under Details.
 			const text = await page.eval("$('scanDialogText').textContent + ' ' + $('scanDialogDetailsText').textContent");
-			assert(/^Building a pivot reads about 1\.2 billion rows in Snowflake/.test(text) && /Continue covers every read of this table until this tab is closed/.test(text), `the question names the read and what agreeing covers: ${text}`);
+			assert(/^Building a pivot reads about 1\.2 billion rows in Snowflake/.test(text) && /Continue covers pivots, and changes to them, on this table/.test(text), `the question names the read and what agreeing covers: ${text}`);
 			await page.eval("[...$('scanDialog').querySelectorAll('button')].find((b) => b.value === 'cancel').click(); true");
 			await page.until("!$('scanDialog').open", "the question closed");
 			assert(await page.eval("!$('gridHead').textContent.includes('Region') && !$('pivotPanel').hidden"), "Cancel builds nothing and leaves the panel open");
@@ -39,12 +45,13 @@ export async function run(page, baseUrl) {
 			await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Status", "Column")}; await wait(50); $('applyPivotButton').click(); return true; })()`);
 			await page.until("$('gridHead').textContent.includes('Total') && !$('scanDialog').open", "the changed pivot, with no question");
 			assert(!(await page.eval("$('scanDialog').open")), "a pivot already agreed to does not ask");
-			assert(await page.eval("import('/app/scan-guard.js').then((guard) => guard.largeScanQuestion('Column statistics') === null)"), "on demo data one agreement covers the other reads too");
+			assert(await page.eval("import('/app/scan-guard.js').then((guard) => guard.largeScanQuestion('Column statistics') !== null)"), "agreeing to pivots covers no other kind of read");
 			await page.eval("$('exitPivotButton').click(); true");
 			await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 		} finally {
 			// Whatever happened, the steps after this one build pivots without the question.
 			await page.eval("$('scanDialog').open && $('scanDialog').close(); true");
+			await billReads(page, false);
 			await agreeToPivots(page);
 		}
 	});
@@ -686,6 +693,9 @@ export async function run(page, baseUrl) {
 			return true;
 		})()`);
 		await page.until(`/Top 10 .* in each Status/.test($('pivotBannerText').textContent) && ${labels} === 33`, "the ten largest months in each status");
+		const covers = await page.eval("({ groups: [...document.querySelectorAll('#gridBody tr.pivot-parent-row td.pivot-row-label')].map((cell) => cell.textContent), total: document.querySelector('#gridBody tr.pivot-total-row .pivot-row-label').textContent, banner: $('pivotBannerText').textContent, foot: $('visibleRows').textContent })");
+		assert(covers.groups.length === 3 && covers.groups.every((text) => /total of rows shown/.test(text)) && covers.total === "Total of all rows" && /subtotals only the rows shown/.test(covers.banner), `each total says which rows it covers: ${JSON.stringify(covers)}`);
+		assert(covers.foot === "33 values shown · 30 cells with rows", `the footer names both counts: ${covers.foot}`);
 		const buttons = await page.eval("[...$('pivotRows').querySelectorAll('.pivot-top')].map((b) => b.classList.contains('active'))");
 		assert(!buttons[0] && buttons[1], `only the ranked field's Top 10 is on: ${buttons}`);
 		assert(await page.eval("$('pivotRankField').value === $('pivotRows').children[1].dataset.key || $('pivotRankField').selectedOptions[0].textContent.includes('in each Status')"), "the ranking section names the ranked field");
@@ -693,6 +703,7 @@ export async function run(page, baseUrl) {
 		await page.until(`${labels} === 18`, "five months in each status");
 		await page.eval("$('pivotRows').querySelectorAll('.pivot-top')[0].click(); true");
 		await page.until(`/Top 5 Status ·/.test($('pivotBannerText').textContent) && ${labels} === 42`, "ranking the outer field keeps every month of the kept statuses");
+		assert(await page.eval("!document.querySelector('#gridBody .pivot-covers')"), "whole statuses need no such words");
 		await page.eval("$('pivotRows').querySelectorAll('.pivot-top')[0].click(); true");
 		await page.until(`!/Top/.test($('pivotBannerText').textContent) && ${labels} === 42`, "every row again");
 		await page.eval("$('exitPivotButton').click(); localStorage.setItem('gridline:pivot-live', 'off'); true");
@@ -948,7 +959,7 @@ export async function run(page, baseUrl) {
 		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Region')", "the pivot beside its panel");
 		// Resizing the grid redraws its scrollbar, but leaves the pivot's own footer.
 		await page.eval("(async () => { const frame = $('connectedTableFrame'); frame.style.marginRight = (parseFloat(getComputedStyle(frame).marginRight) + 80) + 'px'; await wait(150); return true; })()");
-		await page.until("(() => { const ok = /pivot cells?/.test($('visibleRows').textContent); $('connectedTableFrame').style.marginRight = ''; return ok; })()", `the pivot's footer after a resize, not ${await page.eval("$('visibleRows').textContent")}`);
+		await page.until("(() => { const ok = /values?\\b|cells read/.test($('visibleRows').textContent); $('connectedTableFrame').style.marginRight = ''; return ok; })()", `the pivot's footer after a resize, not ${await page.eval("$('visibleRows').textContent")}`);
 		// The grid settles beside the panel once its resize is redrawn.
 		const besidePanel = (id) => `(() => { const grid = $('connectedTableFrame').getBoundingClientRect(); const panel = $('${id}').getBoundingClientRect(); return grid.width > 300 && panel.width > 250 && panel.left >= grid.right && panel.right <= innerWidth && Math.abs(panel.top - grid.top) < 2; })()`;
 		await page.until(besidePanel("pivotPanel"), "the panel beside the pivot, not over it");
@@ -1373,6 +1384,35 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("compares the latest whole month with the one before in one step from the date's chip or its heading", async () => {
+		const compared = "(() => { const text = $('gridHead').textContent; return (text.match(/% change/g) || []).length === 1 && document.querySelectorAll('#gridHead .pivot-band-cell').length === 3; })()";
+		const chip = "document.querySelector('#pivotColumns .pivot-compare')";
+		await page.eval(`(async () => {
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
+			const { state } = await import('/app/state.js');
+			state.pivotDraft = { rows: ["region"], columns: ["business_date@month"], measures: [{ function: "sum", column: "net_sales" }] };
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until(`document.querySelectorAll('#gridHead th').length > 12 && ${chip}?.getAttribute('aria-pressed') === 'false'`, "every month, and the button to compare", 30000);
+		await page.eval(`${chip}.click(); true`);
+		assert(await page.eval(`${chip}.textContent === 'Compared with the previous month' && ${chip}.getAttribute('aria-pressed') === 'true' && document.activeElement === ${chip}`), "the button says it is on, and keeps the keyboard");
+		await page.eval("$('applyPivotButton').click(); true");
+		await page.until(compared, "two whole months and one change", 30000);
+		assert(/Aug and Sep 2026/.test(await page.eval("$('pivotBannerText').textContent")), "the latest whole months");
+		await page.eval("(() => { const head = [...document.querySelectorAll('#gridHead .pivot-band-cell')].find((each) => each.textContent.includes('Sep 2026')); head.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 })); return true; })()");
+		await page.until("[...document.querySelectorAll('[role=menuitem]')].some((item) => item.offsetParent && item.textContent === 'Stop comparing with the previous month')", "the heading's menu");
+		await page.eval("[...document.querySelectorAll('[role=menuitem]')].find((item) => item.offsetParent && item.textContent === 'Stop comparing with the previous month').click(); true");
+		await page.until("!$('gridHead').textContent.includes('% change') && document.querySelectorAll('#gridHead th').length > 12", "every month again", 30000);
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("z", { ctrl: true });
+		await page.until(compared, "one undo to bring the comparison back", 30000);
+		// A chart with no title of its own names the two months, and its settings say why its bars look alike.
+		await page.eval("$('chartButton').click(); true");
+		await page.until("$('chartDialog').open && /by Region, Aug 2026 and Sep 2026$/.test($('chartTitle').placeholder)", "the default title with its months");
+		assert(/^Bars start at zero/.test(await page.eval("$('chartLabelsHint').textContent")), "the note on bars that look the same height");
+		await page.eval("$('cancelChartButton').click(); true");
+	});
+
 	await step("sorts by one month through a reload at once, marks the partial total, folds the bar and keeps the latest two months from the menu", async () => {
 		const labels = "[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label span:last-of-type')].map((n) => n.textContent).join()";
 		await page.eval(`(async () => {
@@ -1382,8 +1422,11 @@ export async function run(page, baseUrl) {
 			$('applyPivotButton').click(); return true;
 		})()`);
 		await page.until("document.querySelector('#gridBody .pivot-total-row') && /worked out from a partial period/.test($('pivotBannerText').textContent)", "the pivot by month", 30000);
-		const change = await page.eval("(() => { const cell = document.querySelector('#gridBody .pivot-total-row').children[5]; return { text: cell.textContent, marks: cell.className }; })()");
+		const change = await page.eval("(() => { const cell = document.querySelector('#gridBody .pivot-total-row').children[4]; return { text: cell.textContent, marks: cell.className }; })()");
 		assert(/%$/.test(change.text) && /pivot-partial-drawn/.test(change.marks) && !/favourable/.test(change.marks), `the grand total's change from a partial month is marked as the rows' are: ${JSON.stringify(change)}`);
+		// The first month and the total have no month before them: no blank change is drawn there.
+		const laid = await page.eval("(() => { const heads = [...document.querySelectorAll('#gridHead tr:last-child th')]; const rows = [...document.querySelectorAll('#gridBody tr')]; return { changes: heads.filter((head) => head.dataset.measure === '1').map((head) => head.textContent), first: heads[2].textContent, last: heads.at(-1).textContent, even: rows.every((row) => row.children.length === heads.length), spans: [...document.querySelectorAll('#gridHead .pivot-band-cell')].map((cell) => cell.colSpan).join('') }; })()");
+		assert(!laid.changes.some((text) => text.startsWith(laid.first.split(" · ")[0]) || text.startsWith("Total")) && laid.changes.length > 5 && /^Total · Sum/.test(laid.last) && laid.even && /^12+1$/.test(laid.spans), `no blank change columns: ${JSON.stringify(laid)}`);
 		const bar = "({ shown: $('pivotBannerText').innerText, expanded: $('pivotBannerDetails').getAttribute('aria-expanded') })";
 		const folded = await page.eval(bar);
 		assert(folded.expanded === "false" && /Data ends/.test(folded.shown) && /partial period/.test(folded.shown) && !/totals cover/.test(folded.shown), `warnings stay in view and the rest is folded: ${JSON.stringify(folded)}`);
@@ -1410,8 +1453,6 @@ export async function run(page, baseUrl) {
 		assert((await headingMenu("Sep 2026", 0)).join() === "true,false", "September's order is in place, for its heading too");
 		await pick("Sort smallest to largest");
 		await page.until("/smallest Sep 2026/.test($('pivotBannerText').textContent)", "September's heading sorting by September");
-		assert((await headingMenu("Total", 1)).join() === "true,true", "a change has no total to sort by");
-		await page.press("Escape");
 		await headingMenu("Sep 2026", 1);
 		await pick("Sort largest to smallest");
 		await page.until("/largest Sep 2026 · % change/.test($('pivotBannerText').textContent)", "the sort by September's change");

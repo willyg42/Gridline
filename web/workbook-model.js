@@ -249,6 +249,7 @@
 			followsWorksheetId: "",
 			followPaused: false,
 			pivotSheet: false,
+			pivotCollapsed: [],
 			lastElapsedMS: null,
 			runtime: null,
 		};
@@ -263,6 +264,12 @@
 			objects: [table],
 			activeObjectId: table.id,
 		};
+	}
+
+	// normalizeCollapsed keeps the keys of the pivot groups that are closed, as
+	// many as a workbook needs.
+	function normalizeCollapsed(keys) {
+		return Array.isArray(keys) ? keys.filter((key) => typeof key === "string" && key.length <= 1000).slice(0, 1000) : [];
 	}
 
 	function createDetailWorksheet(options = {}, idFactory = defaultID) {
@@ -352,6 +359,7 @@
 			followsWorksheetId: typeof source.followsWorksheetId === "string" ? source.followsWorksheetId : "",
 			followPaused: source.followPaused === true,
 			pivotSheet: source.pivotSheet === true,
+			pivotCollapsed: normalizeCollapsed(source.pivotCollapsed),
 			lastElapsedMS: source.lastElapsedMS !== null && source.lastElapsedMS !== "" && Number.isFinite(Number(source.lastElapsedMS)) ? Number(source.lastElapsedMS) : null,
 			runtime: null,
 		};
@@ -521,6 +529,7 @@
 						followsWorksheetId: object.followsWorksheetId || "",
 						followPaused: object.followPaused === true,
 						pivotSheet: object.pivotSheet === true,
+						...(object.pivotCollapsed?.length ? { pivotCollapsed: normalizeCollapsed(object.pivotCollapsed) } : {}),
 						lastElapsedMS: object.lastElapsedMS !== null && object.lastElapsedMS !== "" && Number.isFinite(Number(object.lastElapsedMS)) ? Number(object.lastElapsedMS) : null,
 					} : object.type === "chart" ? {
 						id: object.id,

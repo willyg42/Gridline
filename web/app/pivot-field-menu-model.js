@@ -2,7 +2,7 @@
 // pivot panel has an entry here, so it can be done from the keyboard. Pure.
 import { aggregateKey } from "./globals.js";
 import { groupingWords, isCalendarBucket, splitDimension } from "./field-keys.js";
-import { fieldUsage, maximumPivotFilters, maximumPivotMeasures, measureName, normalizeMeasure, placeField, varianceChoice } from "./pivot-draft.js";
+import { activeColumnSort, fieldUsage, maximumPivotFilters, maximumPivotMeasures, measureName, normalizeMeasure, placeField, varianceChoice, withoutMeasure } from "./pivot-draft.js";
 
 const entry = (id, label, reason = "") => (reason ? { id, label, disabled: true, reason } : { id, label });
 
@@ -168,6 +168,7 @@ export function pivotFieldMenu(draft, place, key, index = 0, { dateField = false
 		return entry(`${id}@year`, `Add to ${name} by year`, placeField(draft, id, `${column}@year`)?.refused || "");
 	};
 	return [
+		compareEntry(draft, column, isDate, fieldLabel),
 		place === "list" ? null : latestEntry(draft, column, isDate),
 		axis("rows", "Rows"),
 		axis("columns", "Columns"),
@@ -207,6 +208,56 @@ function latestEntry(draft, column, isDate) {
 export function keepLatestPeriods(draft, id) {
 	const { wholePeriods, latestPeriods, ...rest } = draft;
 	return id === "everyPeriod" ? rest : { ...rest, wholePeriods: true, latestPeriods: 2 };
+}
+
+const plainValue = (measure) => (measure.showAs || "normal") === "normal";
+
+// periodComparison is a placed date's comparison of its latest whole period
+// with the one before, made in one step: the period it is grouped by, whether
+// it is on (only the latest two are shown, with a % change between them), and
+// why it cannot be made as the fields stand, if so. Null for a date not placed
+// by week, month, quarter or year.
+export function periodComparison(draft, column, isDate, fieldLabel = (key) => key) {
+	const period = draft && keptPeriodOf(draft, column);
+	if (!period) return null;
+	const along = changeAlong(draft, isDate);
+	const field = along?.showAs.endsWith("Column") ? draft.columns.at(-1) : draft.rows.at(-1);
+	const follows = along?.from === `the previous ${period}` && splitDimension(field).column === column;
+	const compared = draft.measures.some((measure) => measure.showAs === along?.showAs);
+	const reason = !follows ? `First move ${fieldLabel(column)} last in Columns or in Rows`
+		: compared ? "" : !draft.measures.some(plainValue) ? "First add a value to compare"
+			: draft.measures.length >= maximumPivotMeasures ? `A pivot takes at most ${maximumPivotMeasures} values` : "";
+	return { period, showAs: along?.showAs || "", on: Boolean(follows && compared && draft.wholePeriods && draft.latestPeriods === 2), reason };
+}
+
+export const comparisonLabel = ({ period, on }) => `${on ? "Stop comparing" : "Compare"} with the previous ${period}`;
+
+function compareEntry(draft, column, isDate, fieldLabel) {
+	const comparison = periodComparison(draft, column, isDate, fieldLabel);
+	return comparison && explained(entry("compare", comparisonLabel(comparison), comparison.on ? "" : comparison.reason));
+}
+
+// comparePeriods turns that comparison on (the latest two whole periods, and
+// after each value shown as itself its % change, while there is room) or off
+// again (every period, and no such changes). The rows stay sorted by the value
+// they were, unless it went.
+export function comparePeriods(draft, column, isDate) {
+	const comparison = periodComparison(draft, column, isDate);
+	if (!comparison || (comparison.reason && !comparison.on)) return draft;
+	const sort = activeColumnSort(draft);
+	let next = keepLatestPeriods(draft, comparison.on ? "everyPeriod" : "latest");
+	// From the last, so that the places before it stay as they were.
+	for (let index = draft.measures.length - 1; comparison.on && index >= 0; index -= 1) {
+		if (draft.measures[index].showAs === comparison.showAs) next = { ...next, ...withoutMeasure(next, index) };
+	}
+	for (let index = 0; !comparison.on && index < next.measures.length; index += 1) {
+		const measure = next.measures[index];
+		const there = next.measures.some((other) => other.showAs === comparison.showAs && aggregateKey(other) === aggregateKey(measure));
+		if (plainValue(measure) && !there) next = { ...next, ...addChange(next, index, isDate) };
+	}
+	if (!sort) return next;
+	const { columnSort, ...rest } = next;
+	return next.rowRule ? { ...rest, columnSort: { ...columnSort, measureIndex: next.rowRule.measureIndex } } : rest;
 }
 
 // moveMeasure swaps the value at index with the one offset places away, and

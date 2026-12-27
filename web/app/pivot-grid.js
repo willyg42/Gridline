@@ -441,11 +441,29 @@ export function setGroupCollapsed(group, shut) {
 	else state.pivotCollapsed.delete(group.key);
 	renderPivotGrid();
 	paintPivotCells();
+	actions.persistWorkbook();
 	announce(`${group.label} ${shut ? "collapsed" : "expanded"}`);
 }
 
 // labelCellFor draws one row label: its indent (compact), the button that
 // opens and closes a group, and the button that shows the rows behind it.
+// sayCovers adds to a subtotal's label which rows it covers, when a Top N or
+// value filter leaves rows out inside its group: "West total of rows shown".
+function sayCovers(cell, covers, kind) {
+	if (!cell || !covers) return;
+	const said = `${kind === "subtotal" ? "" : "total "}of ${covers === "all" ? "all rows" : "rows shown"}`;
+	const note = newElement("span");
+	note.className = "pivot-covers";
+	note.textContent = ` ${said}`;
+	cell.title = covers === "all"
+		? "This subtotal includes the rows the Top or value filter hides, not only those shown"
+		: "This subtotal adds up only the rows shown, without those the Top or value filter hides";
+	const text = cell.querySelector?.(".pivot-label > span:last-of-type");
+	if (text) text.append(note);
+	else cell.append(note);
+	cell.setAttribute("aria-label", `${cell.getAttribute("aria-label") || cell.textContent} ${said}`);
+}
+
 function labelCellFor(label, index, node, tabular, depth) {
 	const cell = newElement("td");
 	cell.className = index ? "pivot-field-label" : "pivot-row-label";
@@ -965,7 +983,7 @@ export function renderPivotGrid() {
 		cell.addEventListener("click", () => sort(measureIndex));
 	};
 	for (const [columnIndex, column] of valueColumns.entries()) {
-		for (const measure of matrix.measures) {
+		for (const measure of matrix.measuresAt(columnIndex)) {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("th");
 			const full = `${column.label} · ${heading(measure, key)}`;
@@ -981,7 +999,7 @@ export function renderPivotGrid() {
 		}
 	}
 	if (showTotalColumn) {
-		for (const measure of matrix.measures) {
+		for (const measure of matrix.measuresAt(-1)) {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("th");
 			cell.className = "pivot-total-cell";
@@ -1001,11 +1019,10 @@ export function renderPivotGrid() {
 			header.append(cell);
 		}
 	}
-	const span = matrix.measures.length;
 	const band = banded ? headingBand(labelHeadings.length, [
-		...valueColumns.map((column) => ({ label: column.label, span })),
-		...(showTotalColumn ? [{ label: "Total", span, total: true }] : []),
-		...(trend ? [{ label: "Trend", span }] : []),
+		...valueColumns.map((column, index) => ({ label: column.label, span: matrix.measuresAt(index).length })),
+		...(showTotalColumn ? [{ label: "Total", span: matrix.measuresAt(-1).length, total: true }] : []),
+		...(trend ? [{ label: "Trend", span: matrix.measures.length }] : []),
 	]) : null;
 	if (band) valueColumns.forEach((column, index) => markPartial(band.cells[index], partialColumns.get(column.key)));
 	elements.head.replaceChildren(...(band ? [band.row] : []), header);
@@ -1035,6 +1052,8 @@ export function renderPivotGrid() {
 		const numberCell = newElement("td");
 		numberCell.className = "row-number";
 		const labelCells = labels.map((label, index) => labelCellFor(label, index, node, tabular, matrix.rowFields.length));
+		// As the grand total says it covers all rows, a subtotal says which it does.
+		if (showValues && !node.leaf) sayCovers(labelCells[Math.min(node.level, labelCells.length - 1)], matrix.subtotalCovers?.(node.level), kind);
 		row.append(numberCell, ...labelCells);
 		row.pivotPath = node.path;
 		const partialRow = partialSteps(node.path, spans);
@@ -1051,7 +1070,7 @@ export function renderPivotGrid() {
 		for (const [columnIndex, column] of valueColumns.entries()) {
 			const source = sourceFor(column);
 			const previous = sourceFor(valueColumns[columnIndex - 1]);
-			for (const measure of matrix.measures) {
+			for (const measure of matrix.measuresAt(columnIndex)) {
 				const key = matrix.aggregateKey(measure);
 				const cell = newElement("td");
 				const partial = cellPartial(node, column);
@@ -1083,7 +1102,7 @@ export function renderPivotGrid() {
 			}
 		}
 		if (showTotalColumn) {
-			for (const measure of matrix.measures) {
+			for (const measure of matrix.measuresAt(-1)) {
 				const key = matrix.aggregateKey(measure);
 				const cell = newElement("td");
 				cell.className = `pivot-value pivot-total-cell${rowsOnly ? " pivot-only-value" : ""}`;
@@ -1149,10 +1168,10 @@ export function renderPivotGrid() {
 			cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
 			return cell;
 		};
-		for (const column of valueColumns) {
-			for (const measure of matrix.measures) otherRow.append(otherCell(measure, other.byColumn.get(column.key)?.[matrix.aggregateKey(measure)], { grand, row: other.total, column: matrix.columnTotals.get(column.key) }));
+		for (const [columnIndex, column] of valueColumns.entries()) {
+			for (const measure of matrix.measuresAt(columnIndex)) otherRow.append(otherCell(measure, other.byColumn.get(column.key)?.[matrix.aggregateKey(measure)], { grand, row: other.total, column: matrix.columnTotals.get(column.key) }));
 		}
-		if (showTotalColumn) for (const measure of matrix.measures) otherRow.append(otherCell(measure, other.total[matrix.aggregateKey(measure)], { grand, row: other.total, column: grand }, true));
+		if (showTotalColumn) for (const measure of matrix.measuresAt(-1)) otherRow.append(otherCell(measure, other.total[matrix.aggregateKey(measure)], { grand, row: other.total, column: grand }, true));
 		fragment.append(otherRow);
 	}
 	// Rows past the cell limit are said to be missing where they would be: the
@@ -1199,7 +1218,7 @@ export function renderPivotGrid() {
 	for (const [columnIndex, column] of valueColumns.entries()) {
 		const columnTotal = matrix.columnTotals.get(column.key);
 		const previousTotal = columnIndex ? matrix.columnTotals.get(valueColumns[columnIndex - 1].key) : null;
-		for (const measure of matrix.measures) {
+		for (const measure of matrix.measuresAt(columnIndex)) {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("td");
 			const columnPartial = partialColumns.get(column.key)?.length > 0;
@@ -1219,7 +1238,7 @@ export function renderPivotGrid() {
 		}
 	}
 	if (showTotalColumn) {
-		for (const measure of matrix.measures) {
+		for (const measure of matrix.measuresAt(-1)) {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("td");
 			cell.className = "pivot-value pivot-total-cell";

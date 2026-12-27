@@ -135,6 +135,7 @@ test("a definition reads the same whatever its key order or file name", () => {
 	const b = { pivot: { measures: [{ function: "sum", column: "net_sales" }], rows: ["region"] }, fileName: "Renamed tab", format: "csv" };
 	assert.equal(stableText(a), stableText(b));
 	assert.notEqual(stableText(a), stableText({ ...a, pivot: { ...a.pivot, rows: ["month"] } }));
+	assert.equal(stableText({ chart: { type: "bar" } }), stableText({ chart: { type: "bar", titlePeriods: true } }), "a schedule made before titles named their periods is not said to have changed");
 });
 
 test("a fingerprint is a short hash, and empty without hashing", async () => {

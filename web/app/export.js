@@ -141,6 +141,7 @@ export function exportChart(chart, positions) {
 		...(chart.secondaryAxis && lines.length ? { secondary: true } : {}),
 		// Without the Other line, as on screen.
 		...(chart.leaveOutOther ? { leaveOutOther: true } : {}),
+		...(chart.titlePeriods ? { titlePeriods: true } : {}),
 		// Its data labels, for the picture in a scheduled email.
 		...(chart.showLabels ? { labels: true } : {}),
 	};

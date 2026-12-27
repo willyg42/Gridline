@@ -9,7 +9,7 @@ import { effectiveChanges, pushAction, sameOverlay } from "./edit-history.js";
 import { valueOverlayFromText } from "./cell-input.js";
 import { calculatedFormulaForCell, createFormulaRecord, formulaCellKey, getCellValue, noteLocation, overlayForCell, traceLocator } from "./cell-values.js";
 import { applyQueryDefinition, restoreFollowing } from "./query-history.js";
-import { activeCell, renderSelection, revealFocusColumn, selectedCells } from "./grid-selection.js";
+import { activeCell, activeCellAway, renderSelection, revealFocusColumn, selectedCells } from "./grid-selection.js";
 import { announce } from "./announce.js";
 import { applyNoteChanges } from "./cell-notes-model.js";
 import { validateEntry } from "./validation.js";
@@ -17,6 +17,7 @@ import { forgetTrace } from "./trace.js";
 import { allowScanQuestion } from "./column-totals.js";
 import { allowSheetScanQuestion } from "./sheet-totals.js";
 import { editRefusal, refuseEdit } from "./protection.js";
+import { bringBack, loadSelectionFirst } from "./selection-rows.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { pageBlocked } from "./panels.js";
 import { cellChange, changeHooks, noteChange, viewWords } from "./change-log.js";
@@ -65,6 +66,12 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 	if (!state.page?.rows.length) return;
 	if (refuseEdit("content")) {
 		state.formulaEditing = false;
+		return;
+	}
+	// The cell was scrolled far out of view while its text was typed: the grid
+	// goes back to it, and the text goes in there.
+	if (activeCellAway()) {
+		finishAway(elements.formula.value, () => commitFormulaInput());
 		return;
 	}
 	const { row, column } = activeFormulaTarget();
@@ -118,11 +125,43 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 	return true;
 }
 
+// finishAway goes back to the active cell, puts the typed text in the bar
+// again and finishes the edit. Text that could not go in stays in the bar, or,
+// once another cell or sheet is chosen, is said not to have been entered.
+function finishAway(text, finish) {
+	const { selection, activeWorksheetId: sheet } = state;
+	const putBack = (message) => {
+		// Someone who went elsewhere meanwhile would enter it in another cell.
+		if (state.selection !== selection || state.activeWorksheetId !== sheet) {
+			actions.showToast("The typed text was not entered: its cell was left before it could be loaded again");
+			return;
+		}
+		elements.formula.value = text;
+		state.formulaEditing = true;
+		elements.formula.focus();
+		actions.showToast(message);
+	};
+	state.formulaEditing = false;
+	bringBack().then((arrived) => {
+		if (!arrived || activeCellAway()) {
+			putBack("The cell could not be loaded again, so the text is still in the formula bar. Press Enter to try again.");
+			return;
+		}
+		elements.formula.value = text;
+		finish();
+	}).catch((error) => putBack(error.message));
+}
+
 // commitFormulaToSelection (Ctrl+Enter) puts the formula bar into every
 // selected cell, a block or separate cells, as one undoable change. A
 // formula's relative references move with each cell, as when it is filled.
 export function commitFormulaToSelection() {
 	if (!state.page?.rows.length || refuseEdit("content")) return false;
+	const typedText = elements.formula.value;
+	if (loadSelectionFirst("Fill selection", () => {
+		elements.formula.value = typedText;
+		commitFormulaToSelection();
+	})) return false;
 	const cells = selectedCells();
 	if (cells.length > 10000) {
 		actions.showToast("Range edits are limited to 10,000 cells at a time");
@@ -431,6 +470,7 @@ export function redoEdit() {
 // so each shows Snowflake's value again; one undo puts the typing back.
 export function restoreSelectionValues() {
 	if (!state.page?.rows.length || refuseEdit("content")) return false;
+	if (loadSelectionFirst("Restore Snowflake values", restoreSelectionValues)) return false;
 	const cells = selectedCells();
 	if (cells.length > 10000) {
 		actions.showToast("Range edits are limited to 10,000 cells at a time");
@@ -449,6 +489,7 @@ export function restoreSelectionValues() {
 
 export function clearSelectionOverlays(label = "Clear range") {
 	if (!state.page?.rows.length || refuseEdit("content")) return;
+	if (loadSelectionFirst(label === "Cut range" ? "Cut" : "Delete", () => clearSelectionOverlays(label))) return;
 	const cells = selectedCells();
 	if (cells.length > 10000) {
 		actions.showToast("Range edits are limited to 10,000 cells at a time");

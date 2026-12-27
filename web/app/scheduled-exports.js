@@ -786,6 +786,8 @@ function syncEmail() {
 	for (const element of [elements.scheduleEmailTo?.parentElement, elements.scheduleOnlyWithRows?.parentElement, elements.scheduleIntro?.parentElement, elements.scheduleEmailHint, elements.mailSettingsButton]) {
 		if (element) element.hidden = !offered;
 	}
+	// Said before the form is filled in: whoever has no mail server set up must ask for it.
+	if (elements.scheduleNeeds) elements.scheduleNeeds.hidden = !offered || Boolean(server.configured);
 	if (!offered || !elements.scheduleEmailHint) return;
 	elements.scheduleEmailHint.classList.remove("schedule-problem");
 	elements.scheduleEmailHint.textContent = server.configured

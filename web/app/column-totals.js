@@ -7,7 +7,7 @@
 // formula asks that question itself, and shows #BLOCKED! if it is declined.
 import { state } from "./state.js";
 import { columnLookup, columnTotals } from "./page-loading.js";
-import { agreedLargeScan, askLargeScan, largeScanQuestion } from "./scan-guard.js";
+import { agreedLargeScan, agreedScanNoted, askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { showToast } from "./toast.js";
 import { scanStep } from "./column-totals-model.js";
 import { countReadsCalculated, currentMatchingKey, matchingFiltered, noteKnownMatching } from "./row-count.js";
@@ -115,7 +115,7 @@ function askWhole(currentKey, ask, rerender, summary, action = "Totalling whole 
 	if (pending.size >= maximumPending) return { status: "loading" };
 	// A formula agreed to earlier reads the whole table again when its data or
 	// definition changes; say so rather than spend credits without a word.
-	if (!summary && agreedLargeScan(action)) noteRerun(action);
+	if (!summary && agreedScanNoted(action)) noteRerun(action);
 	const controller = new AbortController();
 	const timer = setTimeout(() => {
 		// The view moved on while this waited: what would be asked now is

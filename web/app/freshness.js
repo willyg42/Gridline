@@ -84,19 +84,23 @@ export function warehouseStateText(info) {
 	return { label: "", note: "" };
 }
 
+// warehouseSizeNote explains the warehouse's size (X-Small), where it is shown
+// or in place of it.
+const warehouseSizeNote = (size) => (size ? `${size} is this warehouse's size: a larger one answers faster and costs more per hour. ` : "");
+
 // computeDisplay shows the warehouse, its size and state, and the estimated cost.
 export function computeDisplay({ warehouse, info, lastMs, spend, today = null, limit = null, workbook = null, shared = false, cap = null }) {
 	const size = info?.warehouseSize || "";
 	const rate = info?.creditsPerHour || 0;
 	const idle = warehouseStateText(info);
 	// In plain words: "X-Small · last query about 0.0010 credits · today about 1.50 credits".
-	const parts = [size || "Query warehouse"];
+	const parts = [size ? `${size} size` : "Query warehouse"];
 	if (idle.label) parts.unshift(idle.label);
 	let title = idle.note;
 	// The demo's figures are made up and nothing is charged: said so, with no estimate.
 	if (info?.sample) {
-		parts.push("demo data, no charge");
-		title += "This is demo data: nothing is charged. On your own Snowflake account this shows an estimate of the credits (Snowflake's unit of billing) your queries use, from their time and the warehouse's hourly rate.";
+		parts.splice(parts.length - 1, 1, "demo data, no charge");
+		title += warehouseSizeNote(size) + "This is demo data: nothing is charged. On your own Snowflake account this shows an estimate of the credits (Snowflake's unit of billing) your queries use, from their time and the warehouse's hourly rate.";
 		return { value: warehouse || info?.warehouse || "—", detail: parts.join(" · "), title };
 	}
 	if (rate > 0) {
@@ -107,7 +111,7 @@ export function computeDisplay({ warehouse, info, lastMs, spend, today = null, l
 		else if (session !== null && spend.queries > 0) parts.push(`this session about ${formatCredits(session)}`);
 		// The workbook's own running figure, once it says more than today's does.
 		if (workbook && workbook.queries > 0 && workbook.credits > (today?.credits || 0) + 0.00005) parts.push(`this workbook about ${formatCredits(workbook.credits)}`);
-		title += `Estimated from query time × the ${size} warehouse's ${number.format(rate)} credit(s) per hour${info.sample ? " (demo figures)" : ""}. ` +
+		title += `${warehouseSizeNote(size)}Estimated from query time × the ${size} warehouse's ${number.format(rate)} credit(s) per hour${info.sample ? " (demo figures)" : ""}. ` +
 			`${spend?.queries ? `${number.format(spend.queries)} warehouse queries so far in this session. ` : ""}` +
 			`${workbook?.queries ? `This workbook ${shared ? "for you" : "in this browser"}: about ${formatCredits(workbook.credits)} over ${number.format(workbook.queries)} queries since ${new Date(workbook.since).toLocaleDateString()}. ` : ""}` +
 			`${today?.queries ? `Today ${shared ? "for you" : "in this browser"}: about ${formatCredits(today.credits)} over ${number.format(today.queries)} queries${limit ? `, against your alert at ${formatCredits(limit)}` : ""}. ` : ""}` +

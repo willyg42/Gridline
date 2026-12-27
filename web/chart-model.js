@@ -274,8 +274,9 @@
 
 	// switchedMatrix is a pivot matrix with its rows and columns swapped, so a
 	// chart of Region by month can draw the months along its axis and a line
-	// per region. Each cell keeps the value the grid shows for it.
-	function switchedMatrix(matrix) {
+	// per region. Each cell keeps the value the grid shows for it. `plots` says
+	// which of the columns the chart has a value in.
+	function switchedMatrix(matrix, plots) {
 		const swap = (key) => {
 			const [row, column] = String(key).split("\u001f");
 			return `${column}\u001f${row}`;
@@ -285,7 +286,7 @@
 			...matrix,
 			rowFields: matrix.columnFields,
 			columnFields: matrix.rowFields,
-			rows: (matrix.columns || []).map((column) => ({ key: column.key, label: column.label, path: column.path || [] })),
+			rows: (matrix.columns || []).filter(plots).map((column) => ({ key: column.key, label: column.label, path: column.path || [] })),
 			columns: leafNodes(matrix.rows).map((node) => ({ key: node.key, label: (node.path?.length && matrix.labelFor ? matrix.labelFor(node.path) : "") || node.label, path: node.path || [] })),
 			cells: { get: (key) => matrix.cells?.get?.(swap(key)) },
 			rowTotals: matrix.columnTotals,
@@ -312,7 +313,11 @@
 		const config = normalizeChartConfig(resolveMeasures(normalizeChartConfig(chartConfig), pivotMatrix?.measures), pivotMatrix?.measures?.length || 0);
 		// Other is a row of its own at the top level, after the rows kept.
 		const kept = config.leaveOutOther && pivotMatrix?.rows ? { ...pivotMatrix, rows: pivotMatrix.rows.filter((node) => !node.other) } : pivotMatrix;
-		const matrix = config.switched && kept ? switchedMatrix(kept) : kept;
+		const plotted = [config.measureIndex, ...(multipleValueTypes.has(config.type) ? config.alsoMeasures || [] : [])];
+		// A change from the previous column has none in the first one: the chart
+		// leaves it out where the grid does.
+		const plots = (column, index) => !kept.measuresAt || kept.measuresAt(kept.columns.indexOf(column)).includes(kept.measures[index]);
+		const matrix = config.switched && kept ? switchedMatrix(kept, (column) => plotted.some((index) => plots(column, index))) : kept;
 		const measure = matrix?.measures?.[config.measureIndex];
 		if (!matrix || !measure) return null;
 		const measureKey = matrix.aggregateKey(measure);
@@ -355,15 +360,18 @@
 			label: (node.path?.length && matrix.labelFor ? matrix.labelFor(node.path) : "") || node.label,
 			path: (node.path || []).map((part) => ({ ...part })),
 		}));
-		const plotted = [config.measureIndex, ...(multipleValueTypes.has(config.type) ? config.alsoMeasures || [] : [])];
 		const measureLabel = (item) => (limits.measureLabel ? limits.measureLabel(item) : item.label || item.column || "Value");
 		// Without column fields the pivot has one column, so each value is a series named for it.
 		const onlyTotal = allSeries.length === 1 && !(allSeries[0].path || []).length;
-		const allPlotted = allSeries.flatMap((column) => plotted.map((index) => [column, index]));
+		const everyPlotted = allSeries.flatMap((column) => plotted.map((index) => [column, index]));
+		const allPlotted = config.switched ? everyPlotted : everyPlotted.filter(([column, index]) => plots(column, index));
 		const latestSeries = allPlotted.length > maxSeries && allSeries.length > 1 && inDateOrder(allSeries.map((column) => column.path || []));
 		// The latest columns whole: every value plotted for each.
 		const keptColumns = Math.max(1, Math.floor(maxSeries / plotted.length));
-		const shownPlotted = latestSeries ? allPlotted.slice(-keptColumns * plotted.length).slice(0, maxSeries) : allPlotted.slice(0, maxSeries);
+		const shownPlotted = latestSeries ? allPlotted.slice(-keptColumns * plotted.length).slice(0, maxSeries)
+			// With a value left out of the first column, whole columns too, as a file draws them.
+			: plotted.length > 1 && allPlotted.length > maxSeries && allPlotted.length < everyPlotted.length ? allPlotted.filter(([column]) => allSeries.indexOf(column) < keptColumns)
+				: allPlotted.slice(0, maxSeries);
 		let series = shownPlotted.map(([column, index]) => {
 			const item = matrix.measures[index];
 			const key = matrix.aggregateKey(item);

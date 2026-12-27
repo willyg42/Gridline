@@ -145,13 +145,25 @@ export function chartSummary(data) {
 	return `${parts.join(". ")}.${leftOut ? " Partial periods are left out." : ""}${more}`;
 }
 
-// chartTitleText is the chart's own title, or "<values> by <row fields>":
+// chartPeriods names the periods across the columns that a chart covers, for
+// its default title: "Aug 2026 and Sep 2026", or the ends of a longer run. A
+// chart of totals (a pie) covers every column. "" for other columns, which the
+// legend names. A file writes the same (chartPeriods in pivot_layout.go).
+export function chartPeriods(data, matrix) {
+	const [field] = matrix?.columnFields || [];
+	if (!data || matrix.columnFields?.length !== 1 || !/@(week|month|quarter|year)$/.test(field)) return "";
+	const drawn = !["bar", "horizontal_bar", "stacked_bar", "line", "scatter"].includes(data.config.type) ? matrix.columns : data.config.switched ? data.categories : data.series;
+	const names = [...new Set(drawn.map((item) => item.path?.at(-1)).filter((step) => step?.value).map((step) => matrix.labelFor([step])))];
+	return names.length > 2 ? `${names[0]} – ${names.at(-1)}` : names.join(" and ");
+}
+
+// chartTitleText is the chart's own title, or "<values> by <row fields>, <periods>":
 // `measureLabels` is the charted value's label, or the labels of every value
 // plotted (the first, then those it also plots).
-export function chartTitleText(chart, measureLabels, rowLabels) {
+export function chartTitleText(chart, measureLabels, rowLabels, periods = "") {
 	if (chart.title) return chart.title;
 	const values = [...new Set([measureLabels].flat().filter(Boolean))];
-	return `${listText(values)} by ${listText(rowLabels)}`;
+	return `${listText(values)} by ${listText(rowLabels)}${periods ? `, ${periods}` : ""}`;
 }
 
 const listText = (items) => (items.length > 2 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items.join(" and "));
@@ -663,13 +675,25 @@ export function axisTicks(scale) {
 // nearlyEqualShare of each other). The axis is never cut to tell them apart.
 export const suggestedLabelBars = 12;
 export const nearlyEqualShare = .05;
+const barValues = (data) => (!data || !["bar", "horizontal_bar"].includes(data.config?.type) ? [] : data.series.filter((series) => !series.line).flatMap((series) => series.values).filter((value) => Number.isFinite(value)));
 export function labelsSuggested(data) {
-	if (!data || !["bar", "horizontal_bar"].includes(data.config?.type)) return false;
-	const values = data.series.filter((series) => !series.line).flatMap((series) => series.values).filter((value) => Number.isFinite(value));
+	const values = barValues(data);
 	if (!values.length) return false;
-	if (values.length <= suggestedLabelBars) return true;
+	return values.length <= suggestedLabelBars || (values.length <= maximumChartCategories && nearlyEqual(values));
+}
+
+function nearlyEqual(values) {
 	const high = Math.max(...values.map(Math.abs));
-	return values.length <= maximumChartCategories && high > 0 && Math.max(...values) - Math.min(...values) <= high * nearlyEqualShare;
+	return values.length > 1 && high > 0 && Math.max(...values) - Math.min(...values) <= high * nearlyEqualShare;
+}
+
+// closeBarsNote says, in the chart's settings, why bars of nearly equal values
+// look the same and what tells them apart. "" for others, and once the axis has
+// a minimum of its own.
+export function closeBarsNote(data) {
+	if (!nearlyEqual(barValues(data)) || Number.isFinite(data.config.axisMin)) return "";
+	const read = data.config.showLabels ? "Their data labels tell them apart" : "Tick Show data labels to tell them apart";
+	return `Bars start at zero, so values within ${nearlyEqualShare * 100}% of each other look the same. ${read}${data.config.type === "bar" ? ", or type a Minimum under Vertical axis" : ""}.`;
 }
 
 // secondaryAxisSuits says a chart's values are percentages on one side and

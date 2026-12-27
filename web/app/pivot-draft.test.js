@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	asFlatList, exactDateToGroup, fieldsNote, flatProblem, flatRows, missingText, activeColumnSort, forgetShownShareDecimals, noteShownShareDecimals, keepsRows, decimalsFromInput, draftFromPivot, exportValueColumns, valueFileCode, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText, rowsLeftOut,
+	sortBasisText, asFlatList, exactDateToGroup, fieldsNote, flatProblem, flatRows, missingText, activeColumnSort, forgetShownShareDecimals, noteShownShareDecimals, keepsRows, decimalsFromInput, draftFromPivot, exportValueColumns, valueFileCode, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText, rowsLeftOut,
 	pivotFields, pivotHint, pivotRowHeading, placeField, rowRuleForControls, rowRuleFromControls, ruleDescription, withoutMeasure,
 } from "./pivot-draft.js";
 import { aggregateKey } from "./globals.js";
@@ -1019,4 +1019,46 @@ test("the field list says what it leaves out", () => {
 	assert.equal(fieldsNote(columns, ["sales"], "zzz", true), "No field matches “zzz”.");
 	assert.equal(fieldsNote(columns, [], "region", true), "");
 	assert.match(fieldsNote(columns, [], "", false), /^Double txn is a calculated column worked out in the browser/);
+});
+
+// firstrun (round 31): nothing in the pivot's ranking section said which of its lists sorts, nor by what.
+test("Sort and filter rows says whether the totals or one column sort the rows", () => {
+	const draft = { rows: ["region"], columns: ["date@month"], measures: [{ function: "sum", column: "sales" }], rowRule: { measureIndex: 0, direction: "desc", limit: 0 } };
+	assert.match(sortBasisText(draft), /^By each row's total\. To sort by one column/);
+	const sorted = { ...draft, columnSort: { key: "k", label: "Sep 2026", measureIndex: 0, direction: "desc" } };
+	assert.match(sortBasisText(sorted), /^Sorted by Sep 2026, whose heading was clicked/);
+	assert.match(sortBasisText({ ...sorted, rowRule: { ...draft.rowRule, limit: 10 } }), /^By each row's total/, "a Top 10 goes by the totals");
+	assert.equal(sortBasisText({ ...draft, columns: [] }), "By the value you choose");
+});
+
+test("the banner says the subtotals of a Top N inside each group cover only the rows shown", () => {
+	const banner = (pivot, result = {}) => pivotBannerText({ rowFields: ["region", "status"], columnFields: [], pivot: { measures: [{ function: "count", column: "" }], ...pivot }, result: { leaf: {}, ...result }, empty: false }, columns, format);
+	const rowRule = { measureIndex: 0, direction: "desc", limit: 10, field: "status" };
+	assert.match(banner({ rowRule }), /· grand totals cover the whole table, subtotals only the rows shown$/);
+	assert.match(banner({ rowRule: { ...rowRule, field: "region" } }), /· totals cover the whole table$/, "whole regions kept: their subtotals are whole");
+	assert.match(banner({ rowRule, layout: { subtotals: false } }), /· totals cover the whole table$/, "no subtotals shown");
+	assert.match(banner({ rowRule }, { rankedHere: true, levelTotals: [{ depth: 1 }] }), /· totals cover the whole table$/, "a rule on a shown value keeps the region's own subtotals");
+});
+
+test("a pivot's cells are counted one way, and both counts are named when they differ", async () => {
+	const { pivotCellCount } = await import("./pivot-draft.js");
+	const result = (count, leaf = {}) => ({ leaf: { rows: Array(count).fill({}), ...leaf } });
+	assert.deepEqual(pivotCellCount({}, result(4), 4), { rows: 4, cells: "4 values, not counting totals" });
+	assert.deepEqual(pivotCellCount({}, result(1), 1), { rows: 1, cells: "1 value, not counting totals" });
+	assert.deepEqual(pivotCellCount({}, result(13434), 20163), { rows: 20163, cells: "20,163 values shown · 13,434 cells with rows" });
+	const cut = result(500, { truncated: true, groups: 13434 });
+	assert.deepEqual(pivotCellCount({}, cut, 6500), { rows: 500, cells: "500 of 13,434 pivot cells read" }, "cut off, the number the banner gives, not the cells drawn");
+	assert.match(pivotBannerText({ rowFields: ["region"], columnFields: ["status"], pivot: { rows: ["region"], columns: ["status"], measures: [{}] }, result: cut, empty: false }, columns, (value) => value.toLocaleString("en-US")), /only the first 500 of 13,434 cells were read/);
+});
+
+// Found while building round 31's fixes: after a reload the panel said "Changes not applied yet" on an untouched pivot.
+test("a pivot opened with the workbook is applied as it stands, whatever defaults the panel fills in", async () => {
+	const { draftIsApplied, normalizeMeasure } = await import("./pivot-draft.js");
+	const pivot = { rows: ["region"], columns: [], measures: [{ function: "sum", column: "sales" }], rowRule: null };
+	const draft = structuredClone(pivot);
+	draft.measures.forEach(normalizeMeasure);
+	assert.equal(draftIsApplied(draft, pivot), true);
+	assert.deepEqual(pivot.measures[0], { function: "sum", column: "sales" }, "comparing changes neither");
+	draft.measures[0].decimals = 2;
+	assert.equal(draftIsApplied(draft, pivot), false, "a chosen setting is a change");
 });

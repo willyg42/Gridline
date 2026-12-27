@@ -409,6 +409,27 @@ async function agreeToPivots(page) {
 	})()`);
 }
 
+// billReads has the page take the demo's tables for a real account's, which
+// asks before a very large read (the demo costs nothing, so it does not), or
+// for the demo's own again. A reload also undoes it.
+async function billReads(page, billed = true) {
+	await page.eval(`(async () => {
+		const { state } = await import('/app/state.js');
+		const shown = state.sourceInfo;
+		delete state.sourceInfo;
+		state.sourceInfo = window.smokeSourceInfo ? window.smokeSourceInfo() : shown;
+		window.smokeSourceInfo = null;
+		if (!${billed}) return true;
+		let kept = state.sourceInfo;
+		window.smokeSourceInfo = () => kept;
+		Object.defineProperty(state, 'sourceInfo', {
+			configurable: true, enumerable: true, set: (value) => { kept = value; },
+			get: () => (kept?.info ? { ...kept, info: { ...kept.info, sample: false } } : kept),
+		});
+		return true;
+	})()`);
+}
+
 // ---------------------------------------------------------------------- runner
 
 const isMain = (url) => !!process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(url);
@@ -514,5 +535,5 @@ async function runSmoke(features) {
 }
 
 export {
-	Page, agreeToPivots, assert, buildBinary, clearSite, findBrowser, freePort, fresh, helpers, pivotUi, runFeature, runSmoke, sleep, step, waitForHttp,
+	Page, agreeToPivots, billReads, assert, buildBinary, clearSite, findBrowser, freePort, fresh, helpers, pivotUi, runFeature, runSmoke, sleep, step, waitForHttp,
 };

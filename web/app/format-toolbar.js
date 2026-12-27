@@ -14,6 +14,7 @@ import { overlayKeysOfColumn } from "./calculated-column-model.js";
 import { activeFormulaTarget, commitEditAction } from "./cell-edits.js";
 import { selectedCellCount, selectedCells, selectionBounds } from "./grid-selection.js";
 import { refuseEdit } from "./protection.js";
+import { loadSelectionFirst } from "./selection-rows.js";
 import { formatPivotValues } from "./pivot-value-format.js";
 import { setLiveText } from "./live-text.js";
 
@@ -154,6 +155,7 @@ export function applySelectionFormat(patch, label = "Format range") {
 		showToast(columnsToast(columnKeys, "formatted"));
 		return true;
 	}
+	if (loadSelectionFirst("Formatting", () => applySelectionFormat(patch, label))) return false;
 	const cells = selectedCellCount(bounds);
 	if (cells > 10000) {
 		showToast("Formatting is limited to 10,000 cells at a time");
@@ -188,6 +190,7 @@ export function clearSelectionFormatting() {
 		showToast(columnsToast(columnKeys, "restored to source defaults"));
 		return;
 	}
+	if (loadSelectionFirst("Clear formatting", clearSelectionFormatting)) return;
 	if (selectedCellCount(bounds) > 10000) {
 		showToast("Formatting is limited to 10,000 cells at a time");
 		return;
@@ -236,6 +239,7 @@ function decimalsShownInActiveCell() {
 
 export function adjustSelectionDecimals(delta) {
 	if (state.pivotResult) return formatPivotValues({ decimalsStep: delta }, "Decimal places");
+	if (loadSelectionFirst("Decimal places", () => adjustSelectionDecimals(delta))) return;
 	// A custom format changes its own code, so every selected cell must share one.
 	const bounds = selectionBounds();
 	if (selectedCellCount(bounds) <= 10000) {

@@ -7,6 +7,7 @@
 import { elements } from "./elements.js";
 import { nextClose } from "./dialog-close.js";
 import { state } from "./state.js";
+import { activeConnectedTable } from "./workbook-access.js";
 import { demoCostLine, demoCovers, scanApprovalKey, scanApprovedFor, scanConfirmation, scanReadRows, storedApprovals } from "./scan-rules.js";
 import { actions } from "./actions.js";
 import { currentMatching, currentMatchingKey } from "./row-count.js";
@@ -45,8 +46,10 @@ function readOf(what, { wholeTable = false, filters = state.filters } = {}) {
 	return { rows, what, narrowed, wholeTable, matching: matching?.status === "ready" ? matching.rows : null, scope: narrowed ? currentMatchingKey() : "" };
 }
 
-// An agreement to read the whole table covers any narrower read of it.
+// An agreement to read the whole table covers any narrower read of it. A read
+// that costs nothing needs none.
 function approvedRead(what, options) {
+	if (freeToRead(activeConnectedTable()?.connection)) return true;
 	const read = readOf(what, options);
 	return scanApprovedFor(approvals(), state.source, what, scanReadRows(read)) || scanApprovedFor(approvals(), state.source, what, Number(read.rows ?? Number.NaN));
 }
@@ -55,6 +58,24 @@ function approvedRead(what, options) {
 // the demo marks what it reports of its tables as sample figures.
 const onDemoData = () => state.sourceInfo?.info?.sample === true;
 
+// freeToRead says a read costs nothing, so it is not asked about: a table of
+// the demo, as the server itself says of the one on screen. Everything else is
+// asked about, and so is any doubt: a table of an added connection, one not
+// described yet, or a tab left open on the demo while another connected.
+function freeToRead(connection = "") {
+	let connected = "";
+	try {
+		connected = globalThis.localStorage?.getItem("gridline:connection-id") || "";
+	} catch {
+		// Storage may be off: the server's word stands.
+	}
+	return onDemoData() && state.sourceInfo.source === state.source && !connection && !activeConnectedTable()?.connection && ["", "demo"].includes(connected);
+}
+
+// agreedScanNoted says a very large table is read because of an earlier
+// agreement, which the caller then mentions; a free read goes unmentioned.
+export const agreedScanNoted = (what, options) => !freeToRead(activeConnectedTable()?.connection) && agreedLargeScan(what, options);
+
 function questionFor(what, approved, options = {}) {
 	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
 	const warehouse = (state.pivotResult?.leaf || state.page)?.warehouse || "";
@@ -62,10 +83,10 @@ function questionFor(what, approved, options = {}) {
 }
 
 // largeScanQuestionFor is the question before reading another worksheet's
-// whole table, from what is known of it ({ source, rows, warehouse, narrowed }),
+// whole table, from what is known of it ({ source, rows, warehouse, narrowed, connection }),
 // or null. Agreeing covers that table, as for the one on screen.
-export function largeScanQuestionFor({ source, rows, warehouse, narrowed }, what) {
-	if (!elements.scanDialog?.showModal) return null;
+export function largeScanQuestionFor({ source, rows, warehouse, narrowed, connection }, what) {
+	if (!elements.scanDialog?.showModal || freeToRead(connection)) return null;
 	const approved = scanApprovedFor(approvals(), source, what);
 	// Its size is known once it has been shown; until then it is asked about
 	// as a table that may be large, rather than read without a word.

@@ -185,7 +185,6 @@ test("going somewhere that does not exist says why", async () => {
 	state.exactCount = 10;
 	await assert.rejects(nav.goToReference("A11"), /This table has 10 rows/);
 	state.exactCount = null;
-	await assert.rejects(nav.goToReference("A1:A100"), /can span at most 20 rows/);
 	await assert.rejects(nav.goToReference("not a cell"));
 	state.page = null;
 	assert.equal(await nav.goToReference("A1"), false);
@@ -308,10 +307,12 @@ test("a range past the end of the result stops at the last row and says so", asy
 	assert.match(toasts.at(-1), /Row 14 is past the end of this result; showing row 12/);
 });
 
-test("a range that cannot be completed is an error", async () => {
+test("a range whose last page cannot be read keeps every row it was asked for", async () => {
 	setUp();
 	serve({ atRow: makePage(9, 4, { next: "c4", current: "c3" }), pages: { c4: new Error("late") } });
-	await assert.rejects(nav.goToReference("A10:A14"), /outside the available result/);
+	assert.equal(await nav.goToReference("A10:A14"), true);
+	assert.deepEqual(state.selection.span, { from: 10, to: 14, anchor: 10, focus: 14 });
+	assert.match(toasts.at(-1), /late/, "and says what went wrong");
 });
 
 test("the back and forward buttons walk the history", async () => {
@@ -393,12 +394,17 @@ test("the previous page button loads an earlier page that is no longer in the wi
 });
 
 // ---- Second pass ----
-test("the last row of an exactly counted table can be visited, and the range limit is exact", async () => {
+test("the last row of an exactly counted table can be visited, and a long range is selected from its start", async () => {
 	setUp();
 	state.exactCount = 4;
 	assert.equal(await nav.goToReference("A4"), true);
 	state.exactCount = null;
-	await assert.rejects(nav.goToReference("A1:A21"), /at most 20 rows/);
+	assert.equal(await nav.goToReference("B1:C1000000"), true);
+	assert.ok(state.page.rows.length <= 8, "the rows further down are not read");
+	assert.equal(elements.reference.value, "B1:C1000000");
+	assert.equal(elements.reference.title, "B1:C1000000", "the whole range is said on hover");
+	assert.equal(state.selection.anchorRow, 0);
+	assert.equal(elements.grid.scrollTop, 0, "the view stays on its first row");
 	serve({ atRow: makePage(1, 4, { next: "c2" }), pages: { c2: makePage(5, 4) } });
 	assert.equal(await nav.goToReference("A1:A6"), true, "six rows is within the limit");
 });
@@ -408,6 +414,20 @@ test("a range that starts on a loaded row but ends beyond it fetches the rest", 
 	serve({ atRow: makePage(1, 4, { next: "c2" }), pages: { c2: makePage(5, 4) } });
 	assert.equal(await nav.goToReference("A3:A6"), true);
 	assert.deepEqual({ a: state.selection.anchorRow, f: state.selection.focusRow }, { a: 2, f: 5 });
+});
+
+test("a range that starts on the last row of its page keeps that row", async () => {
+	setUp();
+	const pages = {};
+	for (let index = 3; index <= 8; index += 1) pages[`c${index}`] = makePage((index - 1) * 4 + 1, 4, { next: `c${index + 1}`, previous: `c${index - 1}` });
+	pages.c1 = makePage(1, 4, { next: "c2" });
+	serve({ atRow: makePage(5, 4, { next: "c3", previous: "c1", current: "c2" }), pages });
+	// The grid rests at its top edge after a jump, which asks for the page before.
+	const frames = [];
+	globalThis.requestAnimationFrame = (callback) => { frames.push(callback); queueMicrotask(() => frames.splice(0).forEach((run) => run())); return 1; };
+	assert.equal(await nav.goToReference("A8:A24"), true);
+	globalThis.requestAnimationFrame = () => 0;
+	assert.deepEqual([state.selection.anchorRow, state.selection.focusRow].map((row) => state.pageRowNumbers[row]), [8, 24]);
 });
 
 test("a jump is cancellable and shows the loading indicator while it waits", async () => {
@@ -484,13 +504,15 @@ test("a jump works without a connected table to update", async () => {
 	assert.equal(await nav.goToReference("A9"), true);
 });
 
-test("a jump stops loading at the window limit", async () => {
+test("a range of more pages than the grid holds is selected whole, from its first page alone", async () => {
 	setUp();
 	const pages = {};
 	for (let index = 2; index <= 7; index += 1) pages[`c${index}`] = makePage((index - 1) * 4 + 1, 4, { next: `c${index + 1}` });
 	serve({ atRow: makePage(1, 4, { next: "c2" }), pages });
-	await assert.rejects(nav.goToReference("A3:A22"), /outside the available result/);
-	assert.ok(requests.filter((request) => request.cursor).length <= 4, "no more than the window holds");
+	assert.equal(await nav.goToReference("A3:A22"), true);
+	assert.ok(requests.filter((request) => request.cursor).length <= 1, "at most the page beside it");
+	assert.deepEqual(state.selection.span, { from: 3, to: 22, anchor: 3, focus: 22 });
+	assert.equal(elements.reference.value, "A3:A22");
 });
 
 test("going to the top does not scroll below zero, and the grid is repainted and tracked", async () => {

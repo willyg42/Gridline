@@ -300,12 +300,13 @@ export function pivotFileNote({ wholePeriods = false, latestPeriods = 0, plain =
 // stableText writes a definition with its keys in order, so the same view
 // or pivot always reads the same. The file name is left out: a run names its
 // file for the schedule, so a renamed tab is no change to what it sends. So is
-// the conditional formatting for a file that holds values only.
+// the conditional formatting for a file that holds values only, and a chart
+// title ending with its periods, which schedules made before that lack.
 export function stableText(definition) {
 	const write = (value) => {
 		if (Array.isArray(value)) return `[${value.map(write).join(",")}]`;
 		if (value && typeof value === "object") {
-			return `{${Object.keys(value).filter((key) => value[key] !== undefined).sort().map((key) => `${JSON.stringify(key)}:${write(value[key])}`).join(",")}}`;
+			return `{${Object.keys(value).filter((key) => value[key] !== undefined && key !== "titlePeriods").sort().map((key) => `${JSON.stringify(key)}:${write(value[key])}`).join(",")}}`;
 		}
 		return JSON.stringify(value ?? null);
 	};

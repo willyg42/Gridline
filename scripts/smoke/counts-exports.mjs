@@ -1,11 +1,12 @@
 // Smoke test: row counts, matching counts, exports and the freshness stamp.
 // Run on its own with: node scripts/smoke/counts-exports.mjs
-import { agreeToPivots, assert, fresh, helpers, runFeature, step } from "./harness.mjs";
+import { agreeToPivots, assert, billReads, fresh, helpers, runFeature, step } from "./harness.mjs";
 
 export const name = "counts-exports";
 
 export async function run(page, baseUrl) {
 	await fresh(page, baseUrl);
+	await billReads(page);
 
 	await step("shows the exact row count and page status, and drops the total when filtered", async () => {
 		// Northeast is not counted by the features before this one, so no count of it
@@ -157,9 +158,11 @@ export async function run(page, baseUrl) {
 	});
 
 	await step("stamps how fresh the data is and what the warehouse time is estimated to cost", async () => {
+		await billReads(page, false);
+		await page.eval("import('/app/freshness.js').then((freshness) => (freshness.renderFreshness(), true))");
 		await page.until("/^Read /.test($('freshness').textContent)", "the freshness stamp");
 		// The demo charges nothing: the tile says so in place of an estimate, and its tooltip what a real account shows.
-		await page.until("/X-Small/.test($('warehouseDetail').textContent) && /demo data, no charge/.test($('warehouseDetail').textContent)", "the warehouse size, and that the demo costs nothing");
+		await page.until("$('warehouseDetail').textContent === 'demo data, no charge' && /X-Small is this warehouse's size/.test($('warehouseMetric').title)", "that the demo costs nothing, with the warehouse size explained in the tooltip");
 		assert(/estimate|Estimated/.test(await page.eval("$('warehouseMetric').title")), "the cost must be labelled as an estimate");
 	});
 

@@ -470,3 +470,30 @@ test("a renamed value keeps its colour, also after a column's name", () => {
 	assert.equal(renamedColors(saved, new Map([["Other", "X"]])), saved, "nothing to change");
 	assert.deepEqual(renamedColors([{ name: "Sales", place: 1 }, saved[0]], renames), [{ name: "Sales", color: "#7b2d8e", place: 0 }]);
 });
+
+// firstrun (round 31): the first month's change and the total's were columns of dashes.
+test("a change from the previous column is left out where there is no column before it", () => {
+	const sales = { function: "sum", column: "sales" };
+	const change = { ...sales, showAs: "percentDiffFromPreviousColumn" };
+	const key = aggregateKey(sales);
+	const months = ["2026-08-01", "2026-09-01"];
+	const pivot = (measures, kept = months) => buildPivotMatrix({
+		leaf: { rows: kept.flatMap((month, at) => [{ region: "East", "date@month": month, [key]: 100 + (at * 10) }, { region: "West", "date@month": month, [key]: 200 - (at * 20) }]) },
+		rowTotals: { rows: [{ region: "East", [key]: 210 }, { region: "West", [key]: 380 }] },
+		columnTotals: { rows: kept.map((month) => ({ "date@month": month, [key]: 300 })) },
+		grandTotal: { rows: [{ [key]: 590 }] },
+	}, { rows: ["region"], columns: ["date@month"], measures });
+	const both = pivot([sales, change]);
+	assert.deepEqual([both.measuresAt(0), both.measuresAt(1), both.measuresAt(-1)], [[sales], [sales, change], [sales]]);
+	const alone = pivot([change]);
+	assert.deepEqual([alone.measuresAt(0), alone.measuresAt(-1)], [[change], [change]], "it stays where it is all there is");
+	assert.deepEqual(pivot([sales, change], months.slice(1)).measuresAt(0), [sales, change], "and in the only column, or it would be nowhere");
+
+	const labels = (config) => buildChartData(both, { type: "bar", measureIndex: 0, ...config }).series.map((item) => item.label);
+	assert.deepEqual(labels({ measureIndex: 1 }), ["Sep 2026"], "a chart of the change has no blank first month");
+	assert.deepEqual(labels({ alsoMeasures: [1] }), ["Aug 2026 · sales", "Sep 2026 · sales", "Sep 2026 · sales"]);
+	assert.deepEqual(buildChartData(both, { type: "line", measureIndex: 1, switched: true }).categories.map((item) => item.label), ["Sep 2026"], "nor along its axis");
+	assert.deepEqual(buildChartData(both, { type: "line", measureIndex: 0, switched: true }).categories.map((item) => item.label), ["Aug 2026", "Sep 2026"]);
+	const rowsOnly = buildPivotMatrix({ leaf: { rows: [{ region: "East", [key]: 1 }] } }, { rows: ["region"], columns: [], measures: [sales, change] });
+	assert.deepEqual(rowsOnly.measuresAt(-1), [sales, change], "a pivot without columns says why instead");
+});
