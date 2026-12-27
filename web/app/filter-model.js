@@ -2,7 +2,7 @@
 // which need a value, how groups are numbered and described. Pure functions;
 // the panel and chips that use them live in filters-panel.js.
 
-import { formatNumericValue } from "./format.js";
+import { formatNumericValue, noNegativeZero } from "./format.js";
 
 // Each entry is [operator sent to the server, label shown to the user].
 export const filterOperators = {
@@ -166,9 +166,9 @@ function chipNumberText(value, columnType) {
 	const number = Number(value);
 	if (columnType === "currency") {
 		const cents = !Number.isInteger(number);
-		return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 4 : 0 }).format(number);
+		return new Intl.NumberFormat("en-US", { ...noNegativeZero, style: "currency", currency: "USD", minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 4 : 0 }).format(number);
 	}
-	return new Intl.NumberFormat("en-US", { maximumFractionDigits: 10 }).format(number);
+	return new Intl.NumberFormat("en-US", { ...noNegativeZero, maximumFractionDigits: 10 }).format(number);
 }
 
 export function valueLabelFor(operator) {

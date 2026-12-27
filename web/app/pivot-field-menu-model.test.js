@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addChange, changeAlong, chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
+import { addChange, addDifference, changeAlong, chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
 
 const draft = () => ({ rows: ["region", "status"], columns: ["date@month"], measures: [{ function: "count", column: "" }, { function: "sum", column: "sales" }] });
 const ids = (entries) => entries.map((entry) => entry.id).join();
@@ -10,7 +10,7 @@ test("every place a field can be offers the moves dragging can make", () => {
 	assert.equal(ids(pivotFieldMenu(draft(), "list", "sales")), "rows,columns,values,filters");
 	assert.equal(ids(pivotFieldMenu(draft(), "rows", "region", 0)), "columns,values,filters,up,down,remove");
 	assert.equal(ids(pivotFieldMenu(draft(), "columns", "date@month", 0)), "rows,values,filters,up,down,remove");
-	assert.equal(ids(pivotFieldMenu(draft(), "values", "", 0)), "change,up,down,settings,remove");
+	assert.equal(ids(pivotFieldMenu(draft(), "values", "", 0)), "change,percentDiffFromValue:1,diffFromValue:1,up,down,settings,remove");
 });
 
 test("a move that cannot be made says why", () => {
@@ -86,7 +86,7 @@ test("a value's menu adds its % change along the pivot's dates", () => {
 	assert.equal(changeAlong({ rows: ["region"], columns: ["status"] }, isDate).from, "the previous column");
 	assert.equal(changeAlong({ rows: ["region"], columns: [] }, isDate), null);
 	const alone = { rows: ["region"], columns: [], measures: across.measures };
-	assert.equal(ids(pivotFieldMenu(alone, "values", "", 0, { isDate })), "up,down,settings,remove", "nothing to compare along");
+	assert.equal(ids(pivotFieldMenu(alone, "values", "", 0, { isDate })), "percentDiffFromValue:1,diffFromValue:1,up,down,settings,remove", "nothing to compare along");
 	const [entry] = pivotFieldMenu(across, "values", "", 1, { isDate });
 	assert.equal(entry.label, "Add % change from the previous month");
 	const added = addChange({ ...across, rowRule: { measureIndex: 1 } }, 0, isDate);
@@ -96,4 +96,40 @@ test("a value's menu adds its % change along the pivot's dates", () => {
 	assert.equal(find(pivotFieldMenu(twice, "values", "", 0, { isDate }), "change").reason, "Already one of the values");
 	assert.equal(find(pivotFieldMenu(twice, "values", "", 1, { isDate }), "change"), undefined, "a change has none of its own");
 	assert.equal(addChange({ ...across, measures: [across.measures[1]] }, 0, isDate).measures[1].name, "% change");
+});
+
+const planned = () => ({ rows: ["region"], columns: [], measures: [{ function: "sum", column: "net_sales", format: "currency", decimals: 0 }, { function: "sum", column: "target_sales", from: "T", name: "Forecast" }] });
+
+// supply (round 29): a variance took six steps in the value's settings.
+test("a value offers its difference and % difference from each other value", () => {
+	const menu = pivotFieldMenu(planned(), "values", "net_sales", 0);
+	assert.deepEqual(menu.filter((entry) => entry.id.includes(":")).map((entry) => [entry.id, entry.label]), [["percentDiffFromValue:1", "Add % difference from Forecast"], ["diffFromValue:1", "Add difference from Forecast"]]);
+	assert.equal(find(pivotFieldMenu(planned(), "values", "target_sales", 1), "percentDiffFromValue:0").label, "Add % difference from net_sales", "and the other way round");
+	const one = { ...planned(), measures: planned().measures.slice(0, 1) };
+	assert.equal(ids(pivotFieldMenu(one, "values", "net_sales", 0)), "up,down,settings,remove", "nothing to compare with");
+	const copies = { ...planned(), measures: [planned().measures[0], { ...planned().measures[0] }] };
+	assert.equal(ids(pivotFieldMenu(copies, "values", "net_sales", 0)), "up,down,settings,remove", "not with a copy of itself");
+});
+
+test("a difference is added after both values, named and formatted as a variance is", () => {
+	const draft = { ...planned(), rowRule: { measureIndex: 1, direction: "asc" } };
+	const first = addDifference(draft, 0, "percentDiffFromValue:1");
+	assert.equal(first.at, 2);
+	const compareTo = first.measures[2].compareTo;
+	assert.deepEqual(first.measures[2], { function: "sum", column: "net_sales", showAs: "percentDiffFromValue", compareTo, name: "Var %", format: "percent", decimals: null });
+	assert.equal(first.rowRule.measureIndex, 1, "ranked by the same value");
+	assert.equal(find(pivotFieldMenu({ ...draft, ...first }, "values", "net_sales", 0), "percentDiffFromValue:1").reason, "Already one of the values");
+	assert.equal(ids(pivotFieldMenu({ ...draft, ...first }, "values", "net_sales", 2)).includes(":"), false, "a variance is not itself compared");
+
+	first.measures[2].tolerance = 1;
+	const second = addDifference({ ...draft, ...first }, 0, "diffFromValue:1");
+	assert.equal(second.at, 3, "beside what compares with the same value");
+	assert.deepEqual([second.measures[3].name, second.measures[3].format, second.measures[3].decimals, second.measures[3].tolerance], ["Var", "currency", 0, 1]);
+
+	const three = { ...draft, measures: [...first.measures, { function: "sum", column: "budget", name: "Budget" }], rowRule: { measureIndex: 3 } };
+	const third = addDifference(three, 0, "percentDiffFromValue:3", (measure) => measure.name);
+	assert.equal(third.measures[third.at].name, "Var % vs Budget", "a second one says against which");
+	const full = { ...planned(), measures: [...planned().measures, ...Array(6).fill({ function: "count", column: "" })] };
+	assert.equal(addDifference(full, 0, "percentDiffFromValue:1"), null);
+	assert.match(find(pivotFieldMenu(full, "values", "net_sales", 0), "percentDiffFromValue:1").reason, /at most 8/);
 });

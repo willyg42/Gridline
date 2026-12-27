@@ -245,8 +245,18 @@ export function formatWithCode(value, code) {
 		// A section with no digits, such as a dash for zero, shows its text for every value it covers.
 		return { text: section.tokens.filter((token) => token.kind === "literal").map((token) => token.text).join(""), color: colorOf(section) };
 	}
-	const digits = numberText(Math.abs(number), section);
+	let digits = numberText(Math.abs(number), section);
 	if (digits === null) return null;
+	// One that rounds to nothing is a zero: "0.0%", not "-0.0%" or "(0.0)",
+	// unless the code's section for positive numbers would show it as more.
+	if (negative && !/[1-9]/.test(digits)) {
+		const positive = section === sections[0] ? digits : sections[0].hasNumber ? numberText(Math.abs(number), sections[0]) : null;
+		if (positive !== null && !/[1-9]/.test(positive)) {
+			showMinus = false;
+			section = sections[0];
+			digits = positive;
+		}
+	}
 	let text = "";
 	let placed = false;
 	for (const token of section.tokens) {

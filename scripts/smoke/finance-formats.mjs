@@ -28,7 +28,8 @@ export async function run(page, baseUrl) {
 		await choose("thousands");
 		await page.until(`/^\\d{2}K${pad}$/.test(cellText(1, ${column})) && cellText(3, ${column}) === '(5K)'`, "thousands shown without the thousands, with a K");
 		await choose("millions");
-		await page.until(`/^0\\.\\dM${pad}$/.test(cellText(1, ${column})) && cellText(3, ${column}) === '(0.0M)'`, "millions with one decimal and an M");
+		// -5000 rounds to nothing in millions: a plain zero, not a bracketed one.
+		await page.until(`/^0\\.\\dM${pad}$/.test(cellText(1, ${column})) && /^0\\.0M${pad}$/.test(cellText(3, ${column}))`, "millions with one decimal and an M, and a zero without brackets");
 		// The stored values are untouched.
 		await page.eval(`smokePick(3, ${column}); true`);
 		assert(await page.eval("$('formulaValue').value") === "-5000", "the cell still holds -5000");

@@ -27,6 +27,13 @@ func codeNumber(value float64, code string) (text string, ok bool) {
 		// The negative section says how a negative looks, brackets or a sign.
 		section, negative = sections[1], false
 		value = -value
+		// One that rounds to nothing is a zero, not "(0.0)", when the other
+		// section shows it as one too.
+		if out, ok := codeSection(value, section); ok && strings.Contains(out, "0") && !strings.ContainsAny(out, "123456789") {
+			if plain, ok := codeSection(value, sections[0]); ok && !strings.ContainsAny(plain, "123456789") {
+				return plain, true
+			}
+		}
 	case value == 0 && len(sections) > 2:
 		section = sections[2]
 	}

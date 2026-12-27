@@ -272,7 +272,7 @@ func TestAMessagesNumbersAreATableInItsPage(t *testing.T) {
 		t.Errorf("no long lines, and the rest of the text: %s", page)
 	}
 	// East has no Net sales: its cell is empty, its Var % under its heading.
-	if head, rows := keptTable(laid.Kept); len(head) != 3 || rows[1][1] != "" || rows[1][2] != "-2.0%" {
+	if head, rows := keptTable(laid.Kept, nil); len(head) != 3 || rows[1][1] != "" || rows[1][2] != "-2.0%" {
 		t.Errorf("each value under its own heading: %v %v", head, rows)
 	}
 	long := mailTable{Rows: make([][]string, maximumMailTableRows+5)}
