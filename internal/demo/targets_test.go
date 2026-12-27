@@ -3,7 +3,9 @@ package demo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
+	"strconv"
 	"testing"
 
 	"github.com/willyg42/gridline/internal/model"
@@ -107,8 +109,73 @@ func TestReadsOnlyTheLargeTableHasSayNotAvailable(t *testing.T) {
 	if _, err := (Provider{}).Query(ctx, model.QuerySpec{Source: targetsSource.Identifier, Limit: 5, Unique: true}); !errors.Is(err, errSmallTable) {
 		t.Fatalf("unique rows: %v", err)
 	}
-	if _, err := (Provider{}).ColumnStatistics(ctx, model.ColumnStatisticsSpec{Source: targetsSource.Identifier, Column: "target_sales"}); err == nil {
-		t.Fatal("column statistics")
+	if _, err := (Provider{}).Rank(ctx, model.QuerySpec{Source: targetsSource.Identifier}, model.RankRequest{}); !errors.Is(err, errSmallTable) {
+		t.Fatalf("ranking: %v", err)
+	}
+}
+
+// hr (round 30): a calculated column of Sales targets was missing from its
+// pivot. The demo works it out with each row, so every read takes it.
+func TestACalculatedColumnOfTheTargetsTableIsAColumnLikeAnyOther(t *testing.T) {
+	ctx := context.Background()
+	const double, size = "__calculated__double", "__calculated__size"
+	specs := []model.CalculatedColumnSpec{
+		{Key: double, Name: "Double", Expression: "=[Target transactions]*2", Type: "number"},
+		{Key: size, Name: "Size", Expression: `=IF([Double]>=SUM([Double])/COUNT([Double]),"Large","Small")`, Type: "text"},
+	}
+	var total float64
+	for _, row := range targetRows() {
+		total += 2 * float64(row["target_transactions"].(int64))
+	}
+	number := func(value any) float64 {
+		amount, err := strconv.ParseFloat(fmt.Sprint(value), 64)
+		if err != nil {
+			t.Fatalf("not a number: %v", value)
+		}
+		return amount
+	}
+	spec := model.QuerySpec{
+		Source: targetsSource.Identifier, Limit: 100, CalculatedColumns: specs, Columns: []string{"region", double, size},
+		Filters: []model.Filter{{Column: size, Operator: "equals", Value: "Large"}}, Sort: double, Direction: "desc",
+	}
+	page, err := Provider{}.QueryAt(ctx, spec, 0)
+	if err != nil || !page.SupportsWarehouseFormulas || len(page.Rows) == 0 || len(page.Rows) == 78 {
+		t.Fatalf("filtered by a calculated column: %d rows %v", len(page.Rows), err)
+	}
+	for index, row := range page.Rows {
+		if row[size] != "Large" || index > 0 && number(page.Rows[index-1][double]) < number(row[double]) {
+			t.Fatalf("the large ones, largest first: %v", row)
+		}
+		if _, sent := row["target_transactions"]; sent {
+			t.Fatal("a column only the formula reads was sent")
+		}
+	}
+	pivot, err := Provider{}.Aggregate(ctx, model.AggregateSpec{Source: spec.Source, CalculatedColumns: specs, Dimensions: []string{size}, Measures: []model.AggregateMeasure{{Function: "sum", Column: double}}, Limit: 10})
+	if err != nil || len(pivot.Rows) != 2 {
+		t.Fatalf("a pivot by one and of the other: %v %v", pivot.Rows, err)
+	}
+	if sum := number(pivot.Rows[0]["__aggregate__sum__"+double]) + number(pivot.Rows[1]["__aggregate__sum__"+double]); sum != total {
+		t.Fatalf("pivot sum %v, want %v", sum, total)
+	}
+	statistics, err := Provider{}.ColumnStatistics(ctx, model.ColumnStatisticsSpec{Source: spec.Source, Column: double, CalculatedColumns: specs})
+	if err != nil || statistics.Rows != 78 || number(statistics.Sum) != total {
+		t.Fatalf("statistics: %+v %v, want a sum of %v", statistics, err, total)
+	}
+	totals, err := Provider{}.Totals(ctx, model.QuerySpec{Source: spec.Source, CalculatedColumns: specs}, model.TotalsRequest{Columns: []string{double}})
+	if err != nil || totals.Sum == nil || *totals.Sum != total {
+		t.Fatalf("totals: %+v %v, want %v", totals, err, total)
+	}
+	stream, err := (Provider{}).OpenExport(ctx, spec, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	if columns := stream.Columns(); len(columns) != 3 || columns[1].Header != "Double" || columns[2].Header != "Size" {
+		t.Fatalf("the export writes the chosen columns alone: %v", columns)
+	}
+	row, ok, err := stream.Next()
+	if err != nil || !ok || row[2] != "Large" || number(row[1]) != number(page.Rows[0][double]) {
+		t.Fatalf("the export is filtered and sorted by them: %v %v", row, err)
 	}
 }
 

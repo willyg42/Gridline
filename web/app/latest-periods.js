@@ -87,15 +87,19 @@ export const latestPeriodsNote = (latest) => (latest ? `Only the latest ${latest
 
 // registerLatestPeriods wires the panel's box: how many of the latest whole
 // periods to keep, blank for all. `draftOf` gives the panel's draft and
-// `changed` says it changed.
-export function registerLatestPeriods(input, draftOf, changed) {
+// `changed` says it changed. It needs partial periods left out, so choosing a
+// number turns that on, and `turnedOn` says so.
+export function registerLatestPeriods(input, draftOf, changed, turnedOn = () => {}) {
 	input?.addEventListener("change", () => {
 		const draft = draftOf();
 		if (!draft) return;
 		const latest = cleanLatestPeriods(input.value);
+		const turning = Boolean(latest) && draft.wholePeriods !== true;
+		if (turning) draft.wholePeriods = true;
 		if (latest) draft.latestPeriods = latest;
 		else delete draft.latestPeriods;
 		input.value = latest ? String(latest) : "";
 		changed();
+		if (turning) turnedOn();
 	});
 }

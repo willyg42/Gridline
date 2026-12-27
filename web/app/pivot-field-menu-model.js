@@ -1,10 +1,14 @@
 // What the menu on a pivot field offers. Everything dragging can do in the
 // pivot panel has an entry here, so it can be done from the keyboard. Pure.
 import { aggregateKey } from "./globals.js";
-import { isCalendarBucket, splitDimension } from "./field-keys.js";
+import { groupingWords, isCalendarBucket, splitDimension } from "./field-keys.js";
 import { fieldUsage, maximumPivotFilters, maximumPivotMeasures, measureName, normalizeMeasure, placeField, varianceChoice } from "./pivot-draft.js";
 
 const entry = (id, label, reason = "") => (reason ? { id, label, disabled: true, reason } : { id, label });
+
+// explained is an entry whose reason is written under it, not only in its
+// tooltip: one a person looks for and would otherwise think missing.
+const explained = (item) => (item.reason ? { ...item, explained: true } : item);
 
 const moveEntries = (index, count) => [
 	entry("up", "Move up", index > 0 ? "" : "Already first"),
@@ -31,11 +35,29 @@ export function changeAlong(draft, isDate = () => false) {
 	return draft.columns.length ? { showAs: "percentDiffFromPreviousColumn", from: "the previous column" } : null;
 }
 
-// changeEntry offers the % change of a value shown as itself, in one step.
-function changeEntry(draft, index, isDate) {
+// changeBlocked is the % change that cannot be worked out as the fields stand:
+// what it would be from, and why not. Down the rows it runs along the last
+// row field, so a month above Region has no month before it in its group.
+function changeBlocked(draft, isDate, fieldLabel) {
+	const outer = draft.rows.slice(0, -1).findLast((key) => {
+		const { column, bucket } = splitDimension(key);
+		return isDate(column) && !isCalendarBucket(bucket);
+	});
+	if (!outer) return { from: "the previous period", reason: "First add a date to Columns, or last in Rows" };
+	const { column, bucket } = splitDimension(outer);
+	return { from: `the previous ${bucket ? periodWords[bucket] || "period" : "date"}`, reason: `First move ${fieldLabel(column)} to Columns, or below ${fieldLabel(draft.rows.at(-1))} in Rows` };
+}
+
+// changeEntry offers the % change of a value shown as itself, in one step, or
+// says what the fields need for it. A table without dates has none to offer.
+function changeEntry(draft, index, isDate, { hasDates, fieldLabel }) {
 	const measure = draft.measures[index];
+	if (!measure || (measure.showAs || "normal") !== "normal") return null;
 	const along = changeAlong(draft, isDate);
-	if (!measure || !along || (measure.showAs || "normal") !== "normal") return null;
+	if (!along) {
+		const blocked = hasDates ? changeBlocked(draft, isDate, fieldLabel) : null;
+		return blocked && explained(entry("change", `Add % change from ${blocked.from}`, blocked.reason));
+	}
 	const there = draft.measures.some((other) => other.showAs === along.showAs && aggregateKey(other) === aggregateKey(measure));
 	const reason = there ? "Already one of the values" : draft.measures.length >= maximumPivotMeasures ? `A pivot takes at most ${maximumPivotMeasures} values` : "";
 	return entry("change", `Add % change from ${along.from}`, reason);
@@ -120,11 +142,14 @@ export function addDifference(draft, index, id, labelOf = (measure) => measure.n
 // pivotFieldMenu lists the moves for a field at place ("list", "rows",
 // "columns" or "values"). key is the field; index is its position there.
 // A date in the field list (`dateField`) not yet grouped also offers to go
-// in by month at once, the grouping a trend across the top most often wants.
-export function pivotFieldMenu(draft, place, key, index = 0, { dateField = false, isDate = () => false, labelOf = (measure) => measure.name || measure.column || "Rows" } = {}) {
-	if (place === "values") return [changeEntry(draft, index, isDate), ...compareEntries(draft, index, labelOf), ...moveEntries(index, draft.measures.length), entry("settings", "Value settings…"), entry("remove", "Remove")].filter(Boolean);
+// in by month at once, the grouping a trend across the top most often wants;
+// one grouped already says how it goes in. `hasDates` says the table has a date
+// to compare periods along, and fieldLabel names a column.
+export function pivotFieldMenu(draft, place, key, index = 0, { dateField = false, isDate = () => false, hasDates = false, fieldLabel = (column) => column, labelOf = (measure) => measure.name || measure.column || "Rows" } = {}) {
+	if (place === "values") return [changeEntry(draft, index, isDate, { hasDates, fieldLabel }), ...compareEntries(draft, index, labelOf), ...moveEntries(index, draft.measures.length), entry("settings", "Value settings…"), entry("remove", "Remove")].filter(Boolean);
 	const verb = place === "list" ? "Add" : "Move";
-	const axis = (id, name) => (place === id ? null : entry(id, `${verb} to ${name}`, place === "list" && fieldUsage(draft, splitDimension(key).column) === id ? `Already in ${name}` : placeField(draft, id, key)?.refused || ""));
+	const grouped = place === "list" && dateField ? groupingWords(splitDimension(key).bucket) : "";
+	const axis = (id, name) => (place === id ? null : entry(id, `${verb} to ${name}${grouped ? ` by ${grouped}` : ""}`, place === "list" && fieldUsage(draft, splitDimension(key).column) === id ? `Already in ${name}` : placeField(draft, id, key)?.refused || ""));
 	const { column, bucket } = splitDimension(key);
 	const byMonth = (id, name) => {
 		if (place !== "list" || !dateField || bucket) return null;
@@ -161,7 +186,7 @@ const keptPeriods = ["week", "month", "quarter", "year"];
 
 // keptPeriodOf is the period a date column's latest are counted by: the
 // shortest it is grouped by on either axis (year, then month: months), or "".
-function keptPeriodOf(draft, column) {
+export function keptPeriodOf(draft, column) {
 	const buckets = [...draft.rows, ...draft.columns].map(splitDimension).filter((field) => field.column === column).map((field) => field.bucket);
 	return keptPeriods.find((period) => buckets.includes(period)) || "";
 }
@@ -172,7 +197,7 @@ function latestEntry(draft, column, isDate) {
 	const period = keptPeriodOf(draft, column);
 	if (!period) {
 		const grouped = [...draft.rows, ...draft.columns].map(splitDimension).some((field) => field.column === column && isCalendarBucket(field.bucket));
-		return isDate(column) && !grouped ? entry("latest", "Latest 2 whole periods", "Group it by week, month, quarter or year first") : null;
+		return isDate(column) && !grouped ? explained(entry("latest", "Latest 2 whole periods", "Group it by week, month, quarter or year first")) : null;
 	}
 	return draft.wholePeriods && draft.latestPeriods === 2 ? entry("everyPeriod", `Show every ${period} again`) : entry("latest", `Latest 2 whole ${period}s`);
 }

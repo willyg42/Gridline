@@ -16,8 +16,8 @@ test("what a pivot covers is folded, and what changes how its numbers read is no
 	const spans = [{ column: "day", first: "2025-10-28", last: "2026-10-27" }];
 	const parts = pivotBannerParts({ rowFields: ["region"], columnFields: ["day@month"], pivot: { rows: ["region"], columns: ["day@month"], measures: [{ function: "count", column: "" }], filters: [{}] }, result: { leaf: { truncated: true }, grandTotal: { spans } }, today: "2026-12-26", dataSpans: spans }, columns, String);
 	const shown = parts.filter((part) => !part.detail).map((part) => part.text).join(" | ");
-	assert.match(shown, /^Pivot: Region by Day \(month\) \| Data ends Oct 27, 2026: .+ \| 1 filter \| cell limit reached/);
-	assert.deepEqual(parts.filter((part) => part.detail).map((part) => part.text), ["Day: Oct 28, 2025 – Oct 27, 2026", "latest whole month Sep 2026", "totals cover the whole table"]);
+	assert.match(shown, /^Pivot: Region by Day \(month\) \| latest whole month Sep 2026 \| Data ends Oct 27, 2026: .+ \| 1 filter \| cell limit reached/);
+	assert.deepEqual(parts.filter((part) => part.detail).map((part) => part.text), ["Day: Oct 28, 2025 – Oct 27, 2026", "totals cover the whole table"]);
 	const blend = (result) => pivotBannerParts({ rowFields: ["region"], columnFields: [], pivot: {}, result: { leaf: {}, ...result } }, columns, String).find((part) => /TARGETS/.test(part.text)).detail;
 	assert.equal(blend({ blendedWith: "D.P.TARGETS" }), true);
 	assert.equal(blend({ blendedWith: "D.P.TARGETS", blendProblem: "TARGETS has no Region field" }), false, "blank values are explained in view");
