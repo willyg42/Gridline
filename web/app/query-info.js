@@ -102,6 +102,8 @@ export function registerQueryInfoEvents() {
 		renderQueryDialog();
 		elements.sqlDialog.showModal();
 	});
+	// Query details under Query time opens the same dialog, with the query's ID.
+	elements.queryId?.addEventListener?.("click", () => elements.sqlButton.click());
 	elements.sqlClose.addEventListener("click", () => elements.sqlDialog.close());
 	elements.sqlCopy.addEventListener("click", async () => {
 		const info = queryInfo(activeResult());

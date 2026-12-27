@@ -61,12 +61,14 @@ function renderPivotSummary() {
 	renderFilterControls();
 }
 
-// showQueryId names the query under Query time as Snowflake's ID for it,
-// shortened, with the whole ID to give a Snowflake admin in its tooltip.
+// showQueryId offers, under Query time, the details of the query: what
+// Snowflake ran and its ID, to give a Snowflake admin, in the SQL dialog.
+// The ID itself is in the tooltip, not spelled out in the header.
 function showQueryId(id) {
 	const text = String(id || "");
-	elements.queryId.textContent = text ? `Query ID ${text.length > 12 ? `${text.slice(0, 8)}…` : text}` : "";
-	elements.queryId.title = text ? `Snowflake's ID for this query, which your Snowflake admin can look up: ${text}. Query history lists every query.` : "";
+	elements.queryId.textContent = text ? "Query details" : "Waiting to query";
+	elements.queryId.disabled = !text;
+	elements.queryId.title = text ? `See what Snowflake ran for this, with its query ID for your Snowflake admin (${text}). Query history lists every query.` : "";
 }
 
 export function renderRowCount() {

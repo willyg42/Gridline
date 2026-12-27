@@ -57,7 +57,7 @@
               <button class="menu-item" id="largeExportsButton" type="button" role="menuitem" hidden>Exports…</button>
               <button class="menu-item" id="scheduledExportsButton" type="button" role="menuitem" hidden>Scheduled exports…</button>
               <div class="menu-separator" role="separator"></div>
-              <button class="menu-item" id="freezeWorkbookButton" type="button" role="menuitem" title="Read every table in this workbook as it is right now, and keep reading it that way">Pin every table to now</button>
+              <button class="menu-item" id="freezeWorkbookButton" type="button" role="menuitem" title="Read every table in this workbook as it is at this moment, and keep reading it that way, so the numbers stop changing while you work. Read current data undoes it.">Freeze all tables at this moment</button>
               <div class="menu-separator" role="separator"></div>
               <button class="menu-item" id="dailyAlertButton" type="button" role="menuitem">Daily credit alert…</button>
               <button class="menu-item" id="openLogFolderButton" type="button" role="menuitem">Open log folder</button>
@@ -65,7 +65,8 @@
             </div>
           </details>
           <input type="file" id="openWorkbookInput" accept=".gridline,application/json" hidden>
-          <button class="button primary" id="connectionButton" type="button">Connect to Snowflake</button>
+          <span class="demo-badge" id="demoBadge" hidden title="These are sample tables made up for trying Gridline. Reading them costs nothing; your own Snowflake account is not used.">Demo data · no charge</span>
+          <button class="button" id="connectionButton" type="button">Connect to Snowflake</button>
         </div>
       </header>
       <div class="workbook-conflict" id="serverConflictBar" role="alert" hidden>
@@ -89,10 +90,10 @@
         <div class="metric">
           <span>Query time</span>
           <strong id="queryTime">—</strong>
-          <small id="queryId">Waiting to query</small>
+          <small><button class="metric-link" id="queryId" type="button" disabled>Waiting to query</button></small>
         </div>
         <div class="metric" id="warehouseMetric">
-          <span>Compute</span>
+          <span title="The Snowflake warehouse (computer) that runs your queries">Compute</span>
           <strong id="warehouse">—</strong>
           <small id="warehouseDetail">Query warehouse</small>
         </div>
@@ -121,6 +122,7 @@
           <span class="setup-step">WELCOME</span>
           <h2 id="welcomeTitle">Work with your Snowflake data like a spreadsheet</h2>
           <p>Connect with your own Snowflake sign-in. Queries run as you, so your roles and policies apply, and nothing is sent anywhere except to Snowflake.</p>
+          <p>Or explore the demo data first: sample tables to try everything on, at no charge.</p>
         </div>
         <div class="welcome-saved" id="welcomeSaved" hidden>
           <strong>Your saved connections</strong>
@@ -231,7 +233,7 @@
           <div class="toolbar-right">
             <button class="refresh-state-button" id="runHistoryButton" type="button" title="Query history: this session's views of this table, and a way back to each"><span class="visually-hidden">Query history: </span><span id="connectedTableRefreshState">Not queried yet</span></button>
             <button class="tool-button" id="asOfButton" type="button" title="Read this table as it was at an earlier time" hidden><span aria-hidden="true">◷</span> <span id="asOfButtonText">As of</span></button>
-            <button class="tool-button" id="sqlButton" type="button" title="Show the SQL Snowflake ran for this result"><span aria-hidden="true">⌘</span> SQL</button>
+            <button class="tool-button" id="sqlButton" type="button" title="See how Snowflake worked out what is on screen: the query it ran (in SQL, the language databases use) and its query ID, for whoever looks after your data"><span aria-hidden="true">⌘</span> SQL</button>
             <button class="icon-button" id="densityButton" type="button" title="Row density: Standard (click for Comfortable)" aria-label="Row density: Standard">⇕</button>
             <select class="auto-refresh" id="autoRefreshSelect" aria-label="Refresh automatically" title="Refresh automatically while this page is open. Each refresh runs a query on your warehouse." hidden>
               <option value="0">Manual refresh</option>

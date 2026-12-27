@@ -20,7 +20,8 @@ export function updateSearchScope() {
 	if (elements.searchScopeButton) elements.searchScopeButton.classList.toggle("active", state.searchColumns.length > 0);
 	if (elements.searchScopeNote) elements.searchScopeNote.textContent = searchScopeNote(state.searchColumns);
 	if (elements.searchScopeCost) {
-		const cost = searchCostNote(state.searchColumns, state.exactCount ?? state.page?.approximateRows);
+		// Demo data costs nothing to search, however wide.
+		const cost = state.sourceInfo?.info?.sample === true ? "" : searchCostNote(state.searchColumns, state.exactCount ?? state.page?.approximateRows);
 		elements.searchScopeCost.textContent = cost;
 		elements.searchScopeCost.hidden = !cost;
 	}

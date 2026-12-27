@@ -283,6 +283,16 @@ export function changedParts(schedule, showing) {
 	});
 }
 
+// holdsShowing says whether a schedule already sends the sheet showing, as
+// it is now: one of its parts came from this worksheet and has not changed
+// since. Adding it again would only write the same sheet twice.
+export function holdsShowing(schedule, showing) {
+	if (!showing?.origin) return false;
+	const parts = [{ origin: schedule.origin, fingerprint: schedule.fingerprint, format: schedule.request?.format, pivot: Boolean(schedule.request?.pivot) }];
+	for (const sheet of schedule.sheets || []) parts.push({ origin: sheet.origin, fingerprint: sheet.fingerprint, format: "xlsx", pivot: Boolean(sheet.request?.pivot) });
+	return parts.some((part) => part.origin === showing.origin && part.fingerprint && part.pivot === Boolean(showing.pivot) && part.fingerprint === showing.fingerprint(part.format));
+}
+
 // changedText says what a changed part means for the next run, naming what
 // differs when `differences` (from viewDifferences) can.
 export function changedText(part, schedule, pivot, differences = []) {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ blockHtml, blockOf, copiedCell, copiedColumns, copiedText, headingText, sheetSelection, blockText, cellGrid, cellText, formulaBarText, moved, pivotCellReference, sharedFormat, summaryFormat, summaryParts, typesIntoCell }] = await loadBrowserModules(["./pivot-selection.js"]);
+const [{ cellIdentity, placeOf, blockHtml, blockOf, copiedCell, copiedColumns, copiedText, headingText, sheetSelection, blockText, cellGrid, cellText, formulaBarText, moved, pivotCellReference, sharedFormat, summaryFormat, summaryParts, typesIntoCell }] = await loadBrowserModules(["./pivot-selection.js"]);
 
 const cell = (className, text, attributes = {}) => ({
 	classList: { contains: (name) => className.split(" ").includes(name) },
@@ -134,4 +134,28 @@ test("a copied pivot value pastes as its number in the format it is shown in", (
 	assert.deepEqual(copiedCell({ ...cell("pivot-row-label", "Grand total"), dataset: {} }), { value: "Grand total" }, "a label with no name of its own pastes as its words");
 	assert.deepEqual(copiedCell({ ...cell("pivot-row-label", "Central↗", { "aria-label": "Central" }), dataset: {} }), { value: "Central" }, "a label pastes as its name");
 	assert.deepEqual(copiedCell({ ...cell("pivot-value", "—"), dataset: { value: "" } }), { value: "" }, "a dash pastes as an empty cell");
+});
+
+// first-time (round 26): after a rebuild, the selection pointed at another cell.
+test("a picked cell is found again by its labels after the pivot is built again", () => {
+	const value = (region, month, measure = 0) => ({ ...cell("pivot-value", "1"), dataset: { measure: String(measure) }, pivotPath: [...(region ? [{ dimension: "region", value: region }] : []), ...(month ? [{ dimension: "date@month", value: month }] : [])] });
+	const label = (text) => ({ ...cell("pivot-row-label", text), dataset: {} });
+	const before = [
+		[label("Central"), value("Central", "2026-03-01"), value("Central", "2026-04-01"), value("Central", null)],
+		[label("Grand total"), value(null, "2026-03-01"), value(null, "2026-04-01"), value(null, null)],
+	];
+	const rows = ["region"];
+	const grandTotal = cellIdentity(before, { row: 1, column: 3 }, rows);
+	// A second value: each month now has two columns, and the totals moved right.
+	const after = [
+		[label("Central"), value("Central", "2026-03-01"), value("Central", "2026-03-01", 1), value("Central", "2026-04-01"), value("Central", "2026-04-01", 1), value("Central", null), value("Central", null, 1)],
+		[label("East"), value("East", "2026-03-01"), value("East", "2026-03-01", 1), value("East", "2026-04-01"), value("East", "2026-04-01", 1), value("East", null), value("East", null, 1)],
+		[label("Grand total"), value(null, "2026-03-01"), value(null, "2026-03-01", 1), value(null, "2026-04-01"), value(null, "2026-04-01", 1), value(null, null), value(null, null, 1)],
+	];
+	assert.deepEqual(placeOf(after, grandTotal, rows), { row: 2, column: 5 }, "the grand total of the first value, not what is now at its old place");
+	assert.deepEqual(placeOf(after, cellIdentity(before, { row: 0, column: 2 }, rows), rows), { row: 0, column: 3 }, "Central in April, first value");
+	assert.deepEqual(placeOf(after, cellIdentity(before, { row: 0, column: 0 }, rows), rows), { row: 0, column: 0 }, "a row label keeps its place");
+	const gone = cellIdentity([[label("West"), value("West", "2026-03-01")]], { row: 0, column: 1 }, rows);
+	assert.deepEqual(placeOf(after, gone, rows), { row: -1, column: 1 }, "a row that is gone: its column is still found");
+	assert.equal(placeOf(after, null, rows), null);
 });

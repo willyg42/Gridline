@@ -272,7 +272,7 @@ function addValueFromField(key) {
 
 // fieldMenuButton is the ⋯ button that offers every move dragging can make.
 // index is the field's position in rows, columns or values.
-function fieldMenuButton(place, keyOf, label, index = 0) {
+function fieldMenuButton(place, keyOf, label, index = 0, { dateField = false } = {}) {
 	const button = document.createElement("button");
 	button.type = "button";
 	button.className = "pivot-field-menu";
@@ -282,7 +282,7 @@ function fieldMenuButton(place, keyOf, label, index = 0) {
 	button.setAttribute("aria-haspopup", "menu");
 	button.dataset.place = place;
 	button.dataset.index = String(index);
-	button.addEventListener("click", () => openPivotFieldMenu(button, label, pivotFieldMenu(state.pivotDraft, place, keyOf(), index), (id) => runFieldMove(id, place, keyOf(), index)));
+	button.addEventListener("click", () => openPivotFieldMenu(button, label, pivotFieldMenu(state.pivotDraft, place, keyOf(), index, { dateField }), (id) => runFieldMove(id, place, keyOf(), index)));
 	return button;
 }
 
@@ -299,7 +299,15 @@ function runFieldMove(id, place, key, index) {
 	if (!draft) return;
 	// The field's new home, so the keyboard stays on it after the panel redraws.
 	let home = [place, index];
-	if (id === "rows" || id === "columns") {
+	// A date added by month in one step: the field list shows that grouping too.
+	if (id === "rows@month" || id === "columns@month") {
+		const axis = id.split("@")[0];
+		const { column } = splitDimension(key);
+		const monthly = keyWithBucket(column, "month");
+		fieldBuckets.set(column, "month");
+		addPivotField(axis, monthly);
+		home = [axis, draft[axis].indexOf(monthly)];
+	} else if (id === "rows" || id === "columns") {
 		addPivotField(id, key);
 		home = [id, draft[id].indexOf(key)];
 	} else if (id === "values") {
@@ -691,7 +699,7 @@ function renderPivotPanel() {
 			grouping.dataset.part = "bucket";
 			field.append(grouping);
 		}
-		const menuButton = fieldMenuButton("list", pickedKey, column.label);
+		const menuButton = fieldMenuButton("list", pickedKey, column.label, 0, { dateField: column.type === "date" });
 		menuButton.dataset.part = "menu";
 		openMenuOnRightClick(field, menuButton);
 		field.append(rowButton, columnButton, menuButton);

@@ -54,6 +54,7 @@ const durationText = (seconds) => (seconds >= 60 && seconds % 60 === 0 ? `${seco
 function costNow(minutes) {
 	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
 	const active = state.pivotResult?.leaf || state.page;
+	if (info?.sample === true) return !(minutes > 0) ? "" : `Refreshes every ${minutes} min while this page is open. This is demo data: nothing is charged.`;
 	return refreshCostNote(minutes, active?.elapsedMs, info?.creditsPerHour || 0, info?.autoSuspendSeconds || 0);
 }
 

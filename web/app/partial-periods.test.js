@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chartPartialNote, drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds, periodStartOf, wholePeriodFilters, wholePeriodRange, wholePeriodText } from "./partial-periods.js";
+import { dataEndsText, chartPartialNote, drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds, periodStartOf, wholePeriodFilters, wholePeriodRange, wholePeriodText } from "./partial-periods.js";
 
 test("a period's first and last day", () => {
 	assert.deepEqual(periodBounds("2026-10-26", "week"), { first: "2026-10-26", last: "2026-11-01" });
@@ -80,4 +80,23 @@ test("monthly figures, each dated the first, cover their last month whole", () =
 	assert.deepEqual(wholePeriodRange(monthly[0], "month"), { first: "2025-11-01", last: "2026-10-31" });
 	const daily = [{ column: "period", first: "2025-11-01", last: "2026-10-01" }];
 	assert.ok(partialPeriod("2026-10-01", "period@month", daily), "a daily table ending on the 1st has one day of October");
+});
+
+// first-time (round 26): a pivot by month of data that ended two months ago.
+test("the pivot says where the data ends once a whole period or more is missing", () => {
+	const spans = [{ column: "business_date", first: "2025-10-01", last: "2026-10-27" }];
+	assert.equal(dataEndsText(["business_date@month"], spans, "2026-12-26"), "Data ends Oct 27, 2026: there is no data for Nov or Dec");
+	assert.equal(dataEndsText(["region", "business_date@month"], spans, "2026-11-30"), "", "November is not over: no whole month is missing");
+	assert.equal(dataEndsText(["business_date@month"], spans, "2026-12-01"), "Data ends Oct 27, 2026: there is no data for Nov or Dec");
+	assert.equal(dataEndsText(["business_date@month"], spans, "2026-10-30"), "", "the data reaches this month");
+	assert.equal(dataEndsText(["business_date@month"], spans, "2027-01-15"), "Data ends Oct 27, 2026: there is no data for Nov 2026, Dec 2026 or Jan 2027", "across a year, months keep their years");
+	assert.equal(dataEndsText(["business_date@month"], spans, "2027-06-15"), "Data ends Oct 27, 2026: there is no data for the 8 months after it");
+	assert.equal(dataEndsText(["business_date@quarter"], spans, "2026-12-26"), "", "today is in the data's last quarter");
+	assert.equal(dataEndsText(["business_date@quarter"], spans, "2027-04-02"), "Data ends Oct 27, 2026: there is no data for Q1 2027 or Q2 2027");
+	assert.equal(dataEndsText(["business_date@week"], spans, "2026-11-03"), "", "the week after the data's last is not over");
+	assert.equal(dataEndsText(["business_date@week"], spans, "2026-11-10"), "Data ends Oct 27, 2026: there is no data for week of Nov 2, 2026 or week of Nov 9, 2026");
+	assert.equal(dataEndsText(["business_date@year"], spans, "2028-02-01"), "", "years are left to the latest-data note");
+	assert.equal(dataEndsText(["business_date"], spans, "2026-12-26"), "", "an exact date has no periods");
+	assert.equal(dataEndsText(["business_date@month"], spans, ""), "", "without today, nothing is said");
+	assert.equal(dataEndsText(["business_date@month"], [{ column: "business_date", first: "2025-01-01", last: "2026-09-01", monthStarts: true }], "2026-10-31"), "", "monthly figures cover their whole last month");
 });
