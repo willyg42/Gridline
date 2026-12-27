@@ -3,6 +3,8 @@
 // arrow keys move (Shift extends), Ctrl+A selects the whole pivot, and
 // Ctrl+C copies the block as it is shown, ready to paste into another sheet
 // or a message. The status bar sums the numbers picked.
+// Ctrl+C copies the numbers themselves, unformatted, as a sheet's cells copy;
+// Copy with headers adds the headings and row labels above and beside them.
 import { actions } from "./actions.js";
 import { elements } from "./elements.js";
 import { formatSummaryNumber, number } from "./format.js";
@@ -20,6 +22,7 @@ import { openNoteEditor } from "./cell-notes.js";
 import { renderPivotFormatting } from "./pivot-value-format.js";
 import { redoEdit, undoEdit } from "./cell-edits.js";
 import { gridRangeClipboardType, rememberCopy } from "./clipboard-actions.js";
+import { formatTSVValue } from "./clipboard.js";
 import { setLiveText } from "./live-text.js";
 
 // cellGrid lists the pivot's body cells row by row, without the row
@@ -164,6 +167,27 @@ const markClasses = ["range-selected", "range-top", "range-bottom", "range-left"
 
 let selection = null;
 let dragging = false;
+// The worksheet the selection is on, and each pivot worksheet's selection
+// while another is open: a new pivot sheet starts at its first cell, as a
+// new sheet does, rather than with the block picked on another sheet.
+let selectionSheet = "";
+const sheetSelections = new Map();
+let shownFocus = "";
+
+// sheetSelection is the selection a pivot worksheet opens with: its own,
+// kept from when it was last open, or its first cell the first time.
+export function sheetSelection(saved, seen) {
+	if (seen) return saved || null;
+	return { anchor: { row: 0, column: 0 }, focus: { row: 0, column: 0 } };
+}
+
+function followSheet() {
+	const id = activeWorksheet()?.id || "";
+	if (id === selectionSheet) return;
+	if (selectionSheet) sheetSelections.set(selectionSheet, selection);
+	selection = sheetSelection(sheetSelections.get(id), sheetSelections.has(id));
+	selectionSheet = id;
+}
 
 function pivotShown() {
 	return Boolean(state.pivotResult) && !elements.pivotBanner.hidden;
@@ -195,15 +219,14 @@ function clamp(position, size) {
 export function renderPivotSelection() {
 	for (const cell of elements.body.querySelectorAll("td.range-selected, td.active-cell")) cell.classList.remove(...markClasses);
 	renderProtection();
-	if (!pivotShown()) {
-		selection = null;
-		return;
-	}
+	followSheet();
+	// Kept while the pivot is not shown (building, or a sheet's rows), so the
+	// pivot comes back with it.
+	if (!pivotShown()) return;
 	const cells = currentGrid();
 	rememberDrawnPivot(cells);
 	const size = sizeOf(cells);
 	if (!selection || !size.rows || !size.columns) {
-		selection = null;
 		pointAtActiveCell(null);
 		elements.formula.value = "";
 		if (elements.reference) elements.reference.value = "";
@@ -232,7 +255,11 @@ export function renderPivotSelection() {
 	pointAtActiveCell(active || null);
 	elements.formula.value = formulaBarText(active);
 	if (elements.reference) elements.reference.value = blockReference(selection.anchor, selection.focus, elements.head?.querySelectorAll?.("tr").length || 1);
-	active?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+	// Brought into view when it moves, not on every redraw, so a refreshed
+	// pivot stays where it was scrolled to.
+	const focusKey = `${selectionSheet}:${selection.focus.row}:${selection.focus.column}`;
+	if (focusKey !== shownFocus) active?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+	shownFocus = focusKey;
 	setLiveText(elements.selectionSummary, summaryParts(values, undefined, shownLike(values, active?.dataset?.format)).join("  ·  "));
 	renderPivotFormatting();
 }
@@ -252,13 +279,12 @@ function blockReference(anchor, focus, headingRows) {
 	return `${first}:${pivotCellReference({ row: block.bottom, column: block.right }, headingRows)}`;
 }
 
-// formulaBarText is what the formula bar shows for a pivot cell: a value as
-// its number (to 15 significant digits, as other spreadsheets show it), a
-// label or heading as its text.
+// formulaBarText is what the formula bar shows for a pivot cell: what the
+// cell shows, a value as formatted ($4,439.3M) and a label as its words. A
+// pivot cell has no formula or typed value behind it to show instead.
 export function formulaBarText(cell) {
 	if (!cell) return "";
-	const number = cell.dataset.value === undefined || cell.dataset.value === "" ? Number.NaN : Number(cell.dataset.value);
-	return Number.isFinite(number) ? String(Number(number.toPrecision(15))) : cellText(cell);
+	return cellText(cell);
 }
 
 // rememberDrawnPivot keeps the pivot's values as drawn, for formulas on other
@@ -340,8 +366,10 @@ export function pickPivotCell(target) {
 	return cells[position.row][position.column];
 }
 
+// clearPivotSelection forgets the selection when the pivot is replaced or
+// removed: the next pivot drawn on the sheet starts at its first cell.
 export function clearPivotSelection() {
-	selection = null;
+	selection = sheetSelection(null, false);
 }
 
 // selectFirstCellIfFocused makes the pivot's top-left cell the active cell
@@ -461,34 +489,59 @@ function onCopy(event) {
 	writePivotSelection(event.clipboardData);
 }
 
-// writePivotSelection puts the selected cells, as shown, on a copy's
-// clipboard as text and as a table. False when nothing is selected.
-export function writePivotSelection(clipboardData) {
+// copiedText is a pivot cell as copied text: a value as its plain number
+// (503214900000, not $503,214.9M), as a sheet's cells copy, so a paste
+// elsewhere adds up; a label or heading as its words; a dash as nothing.
+export function copiedText(cell) {
+	const copied = copiedCell(cell);
+	return typeof copied.value === "number" ? formatTSVValue(copied.value) : String(copied.value ?? "");
+}
+
+// headingText is a pivot heading as copied: its words, less the sort mark.
+export const headingText = (cell) => String(cell?.textContent || "").trim().replace(/\s[↑↓]$/, "");
+
+// copiedColumns are the columns a copy takes: the block's, led for Copy with
+// headers by the row label columns left of it, so each copied row says what
+// it is for.
+export function copiedColumns(block, labelColumns = 0, headers = false) {
+	const columns = [];
+	if (headers) for (let column = 0; column < Math.min(labelColumns, block.left); column += 1) columns.push(column);
+	for (let column = block.left; column <= block.right; column += 1) columns.push(column);
+	return columns;
+}
+
+// writePivotSelection puts the selected cells on a copy's clipboard: plain
+// text and an HTML table of their numbers, and Gridline's own block (numbers
+// with their formats) for a paste here. With headers, the pivot's heading row
+// and its row labels come too. False when nothing is selected.
+export function writePivotSelection(clipboardData, { headers = false } = {}) {
 	if (!pivotShown() || !selection || !clipboardData) return false;
 	const cells = currentGrid();
 	const block = blockOf(selection.anchor, selection.focus);
+	const heading = [...(elements.head?.querySelector?.("tr")?.children || [])].filter((cell) => !cell.classList.contains("row-number"));
+	const labelColumns = heading.filter((cell) => cell.classList.contains("pivot-row-label") || cell.classList.contains("pivot-field-label")).length;
+	const columns = copiedColumns(block, labelColumns, headers);
 	const texts = [];
 	const matrix = [];
+	if (headers) {
+		const names = columns.map((column) => headingText(heading[column]));
+		texts.push(names);
+		matrix.push(names.map((value) => ({ value })));
+	}
 	for (let row = block.top; row <= block.bottom; row += 1) {
-		const line = [];
-		const copied = [];
-		for (let column = block.left; column <= block.right; column += 1) {
-			line.push(cellText(cells[row]?.[column]));
-			copied.push(copiedCell(cells[row]?.[column]));
-		}
-		texts.push(line);
-		matrix.push(copied);
+		texts.push(columns.map((column) => copiedText(cells[row]?.[column])));
+		matrix.push(columns.map((column) => copiedCell(cells[row]?.[column])));
 	}
 	const text = blockText(texts);
 	clipboardData.setData("text/plain", text);
 	// A table too, so a paste into a message or slides keeps its rows and columns.
 	clipboardData.setData("text/html", blockHtml(texts));
-	// And the numbers themselves, for a paste into a sheet here.
+	// And the numbers with their formats, for a paste into a sheet here.
 	const payload = JSON.stringify({ version: 1, startGlobalRow: 1, startColumn: 0, matrix });
 	clipboardData.setData(gridRangeClipboardType, payload);
 	rememberCopy(text, payload);
 	const count = (block.bottom - block.top + 1) * (block.right - block.left + 1);
-	showToast(`${number.format(count)} ${count === 1 ? "cell" : "cells"} copied from the pivot`);
+	showToast(`${number.format(count)} ${count === 1 ? "cell" : "cells"} copied from the pivot${headers ? " with headers" : ""}`);
 	return true;
 }
 

@@ -46,7 +46,11 @@ test("a new chart starts as the kind its pivot suggests", () => {
 	assert.deepEqual(suggestedChart(pivot(["region"]), columns), { type: "bar", sort: "value" });
 	assert.deepEqual(suggestedChart(pivot(["region"], { labelSort: "asc" }), columns), { type: "bar", sort: "pivot" }, "an order chosen in the pivot is kept");
 	assert.equal(suggestedChart(pivot(["region"], { measures }), columns).type, "bar", "two values start as bars, not a scatter");
-	assert.equal(suggestedChart(pivot(["region"], { measures, columns: ["day"] }), columns).type, "bar");
+	// marketing (round 26): dates along the axis with several series are lines, not 66 grouped bars.
+	assert.deepEqual(suggestedChart(pivot(["region"], { measures, columns: ["day"] }), columns), { type: "line", sort: "pivot", switched: true }, "a line per region and value over the days");
+	assert.deepEqual(suggestedChart(pivot(["region", "day@month"]), columns), { type: "line", sort: "pivot" }, "Region then Month: a line per region");
+	assert.equal(suggestedChart(pivot(["day@month", "region"]), columns).type, "bar", "Month then Region has no time axis of its own");
+	assert.equal(suggestedChart(pivot(["region", "day@month"], { columns: ["region"] }), columns).type, "bar", "with columns across, not a line per group");
 	assert.equal(suggestedChart(pivot([]), columns).type, "bar");
 	// Months across the columns go along the axis: a line per region over every month.
 	assert.deepEqual(suggestedChart(pivot(["region"], { columns: ["day@month"] }), columns), { type: "line", sort: "pivot", switched: true });

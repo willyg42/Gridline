@@ -845,18 +845,23 @@ starts it again.
 - **Selecting and copying.** Pivot cells are picked like a sheet's: click a
   cell, drag or Shift+click for a block, click a row number for the whole row,
   or press Ctrl+A for the whole pivot. Arrow keys move (Shift extends, Ctrl
-  goes to the edge). The formula bar shows the active cell's full value, and
+  goes to the edge). A new pivot sheet starts with its first cell selected, and
+  each pivot sheet keeps its own selection. The formula bar shows the active
+  cell as it is shown ($4,439.3M, or a row's label), and
   the name box names the cell as if the pivot started at A1 with its headings
   in row 1 (the first value under one heading row is B2). The status bar shows the Count, Sum, Average, Min and Max
-  of what is picked, in the value's format, and Ctrl+C copies it as shown (as
-  text and as a table), ready to paste into another sheet, a message or slides.
+  of what is picked, in the value's format, and Ctrl+C copies the numbers
+  themselves, unformatted, as a sheet's cells copy (as text and as a table),
+  ready to paste into another sheet, a message or slides. **Copy with
+  headers** in the right-click menu adds the pivot's heading row and, beside
+  the picked values, their row labels.
   Pasted into a worksheet here, the values arrive as numbers in the format they
   were shown in, so $503,214.9M is still 503,214,900,000 shown in millions and
   =SUM adds the pasted cells. Enter on a value, like a double-click, opens the rows behind it. The
   pivot itself stays read-only: typing into a cell says so, and points to the
   Pivot panel or copying the cells into a worksheet.
 - **Right-click a pivot cell** (or press the menu key, or Shift+F10) for
-  **Copy**; on a value, **Sort largest to smallest** and **Sort smallest to
+  **Copy** and **Copy with headers**; on a value, **Sort largest to smallest** and **Sort smallest to
   largest** by that value (a value shown as a difference, a percentage or a
   share is ranked by what it shows, within each group of rows). On a value
   under a column field, the rows are put in order of that column's values (a
@@ -1155,7 +1160,9 @@ across the top of the card; entries that do not fit are counted in a last
 and shown whole when you point at it. Use it for a percentage or a count
 beside dollars, such as attainment over net sales. Value labels are always in
 each value's own format, as its pivot cells show it (118.0%, $9,850.50); a
-series with values of 10,000 or more is labelled compactly with the same
+value shown in thousands, millions or billions is labelled in those units
+($4,439.3M), with a decimal more where neighbouring values would read alike;
+otherwise a series with values of 10,000 or more is labelled compactly with the same
 decimals throughout ($1.2M, $950.0K), with more decimals, up to four, when
 values are too close for one to tell apart ($6.1383T, $6.1382T). A new bar
 chart starts with **Show data labels** ticked when it has up to 12 bars, or
@@ -1620,8 +1627,14 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   between its bars, points or slices, each read with its value, and Enter or
   Space shows a mark's rows, as a click does.
 - **View as table.** The ▦ button on a chart switches between the chart and its
-  numbers. A new chart starts as a line for dates, or bars with the largest
-  first; *Order* in the chart's settings changes that.
+  numbers. A new chart starts as a line for dates along its axis (a line per
+  region for months by region, or for Region then Month down the rows), or
+  bars with the largest first; *Order* in the chart's settings changes that.
+- **Chart height.** The charts under a pivot keep a readable height however
+  long the pivot is (at least 240 px, or half the space in a short window).
+  Drag the line above them, or Tab to it and press the Up and Down arrows
+  (Home and End for the smallest and largest), to resize them;
+  double-click it for the default height.
 - **A chart as a picture.** The ⤓ button on a chart has **Copy as picture**,
   for pasting into a slide, document or email, and **Download PNG** and
   **Download SVG**. The picture has the chart's title, legend and plot on a

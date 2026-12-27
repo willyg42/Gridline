@@ -27,12 +27,15 @@ export function chartTable(data, { rowLabel = "", valueLabel = "Value", yLabel =
 	};
 }
 
-// suggestedChart is what a new chart starts as: a date down the rows is a line,
+// suggestedChart is what a new chart starts as: dates along the category axis
+// are a line, a line per series when there are several (months by region),
 // and anything else bars, largest first unless the pivot has an order of its
-// own. Two values start as bars too, as an inserted chart does; Scatter is a
-// choice, for two values that are compared with each other. Dates across the
-// columns (Region by Month) go along the axis, rows and columns switched, so
-// every month is drawn rather than the latest few as series.
+// own. Dates across the columns (Region by Month) go along the axis, rows and
+// columns switched, so every month is drawn rather than the latest few as
+// series, a line per region. Groups over dates down the rows (Region, then
+// Month) are a line per group too. Two values over dates alone start as bars,
+// as an inserted chart does; Scatter is a choice, for two values that are
+// compared with each other.
 export function suggestedChart(pivot, columns) {
 	const [field] = pivot.rows;
 	const isDate = (key) => {
@@ -40,9 +43,10 @@ export function suggestedChart(pivot, columns) {
 		return Boolean(bucket) || columns.find((candidate) => candidate.key === column)?.type === "date";
 	};
 	const single = pivot.rows.length === 1;
+	const columnFields = pivot.columns || [];
 	if (single && isDate(field)) return { type: "line", sort: "pivot" };
-	if (single && (pivot.columns || []).length === 1 && isDate(pivot.columns[0])) {
-		return { type: (pivot.measures || []).length > 1 ? "bar" : "line", sort: "pivot", switched: true };
-	}
+	if (single && columnFields.length === 1 && isDate(columnFields[0])) return { type: "line", sort: "pivot", switched: true };
+	// Region then Month, nothing across: the chart draws a line per region.
+	if (pivot.rows.length >= 2 && !columnFields.length && isDate(pivot.rows.at(-1)) && !pivot.rows.slice(0, -1).some(isDate)) return { type: "line", sort: "pivot" };
 	return { type: "bar", sort: single && !pivot.labelSort && !pivot.rowRule ? "value" : "pivot" };
 }
