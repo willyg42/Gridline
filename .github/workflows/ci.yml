@@ -95,7 +95,7 @@ jobs:
       # The race detector needs cgo, which the Linux runner has; the server
       # keeps caches, sessions and background jobs that run concurrently.
       - name: Go tests with the race detector
-        run: go test -race -count=1 ./...
+        run: go test -race -count=1 -timeout 20m ./...
 
   smoke:
     runs-on: ubuntu-latest

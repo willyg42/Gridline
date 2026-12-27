@@ -236,7 +236,10 @@ class Page {
 		await this.until("document.readyState === 'complete' && !!window.GridlineApi", "the page to load");
 	}
 
+	// The workbook is written in the background: a reload before that is done,
+	// likely on a slow machine, would come back without the last change.
 	async reload() {
+		await this.eval("import('/app/workbook-persistence.js').then((saved) => saved.workbookWritten()).then(() => true, () => false)");
 		await this.send("Page.reload");
 		await sleep(200);
 		await this.until("document.readyState === 'complete' && !!window.GridlineApi", "the page to reload");
