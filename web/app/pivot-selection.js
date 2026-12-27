@@ -3,7 +3,8 @@
 // arrow keys move (Shift extends), Ctrl+A selects the whole pivot, and
 // Ctrl+C copies the block as it is shown, ready to paste into another sheet
 // or a message. The status bar sums the numbers picked.
-// Ctrl+C copies the numbers themselves, unformatted, as a sheet's cells copy;
+// Ctrl+C copies the numbers themselves, as a sheet's cells copy, with their
+// formats beside them for a program that reads a table (clipboard-html.js);
 // Copy with headers adds the headings and row labels above and beside them.
 import { actions } from "./actions.js";
 import { elements } from "./elements.js";
@@ -23,6 +24,7 @@ import { renderPivotFormatting } from "./pivot-value-format.js";
 import { redoEdit, undoEdit } from "./cell-edits.js";
 import { gridRangeClipboardType, rememberCopy } from "./clipboard-actions.js";
 import { formatTSVValue } from "./clipboard.js";
+import { blockHtml } from "./clipboard-html.js";
 import { setLiveText } from "./live-text.js";
 
 // cellGrid lists the pivot's body cells row by row, without the row
@@ -57,9 +59,6 @@ export function blockText(texts) {
 	return texts.map((row) => row.map((text) => (text === "—" ? "" : String(text).replace(/[\t\r\n]+/g, " "))).join("\t")).join("\n");
 }
 
-const escapeHtml = (text) => String(text).replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character]);
-
-// blockHtml is a block as a plain HTML table, for pasting where a table is kept.
 // copiedCell is a pivot cell as a paste into a sheet takes it: a value's
 // number with the format it is shown in ($503,214.9M stays 503214900000 shown
 // as millions), so the pasted cells add up; a label or a dash as its text.
@@ -70,11 +69,6 @@ export function copiedCell(cell) {
 	if (!Number.isFinite(value)) return { value: text === "—" ? "" : text };
 	const format = cell.dataset.format ? shownCellFormat(cell.dataset.format) : null;
 	return format ? { value, format } : { value };
-}
-
-export function blockHtml(texts) {
-	const rows = texts.map((row) => `<tr>${row.map((text) => `<td>${escapeHtml(text === "—" ? "" : text)}</td>`).join("")}</tr>`).join("");
-	return `<table>${rows}</table>`;
 }
 
 // summaryParts describes the picked values for the status bar: how many
@@ -580,8 +574,9 @@ export function writePivotSelection(clipboardData, { headers = false } = {}) {
 	}
 	const text = blockText(texts);
 	clipboardData.setData("text/plain", text);
-	// A table too, so a paste into a message or slides keeps its rows and columns.
-	clipboardData.setData("text/html", blockHtml(texts));
+	// A table too, so a paste into a message or slides keeps its rows and
+	// columns, and one into a spreadsheet the formats the numbers are shown in.
+	clipboardData.setData("text/html", blockHtml(matrix));
 	// And the numbers with their formats, for a paste into a sheet here.
 	const payload = JSON.stringify({ version: 1, startGlobalRow: 1, startColumn: 0, matrix });
 	clipboardData.setData(gridRangeClipboardType, payload);

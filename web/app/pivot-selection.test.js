@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ cellIdentity, placeOf, blockHtml, blockOf, copiedCell, copiedColumns, copiedText, headingText, sheetSelection, blockText, cellGrid, cellText, formulaBarText, moved, pivotCellReference, sharedFormat, summaryFormat, summaryParts, typesIntoCell }] = await loadBrowserModules(["./pivot-selection.js"]);
+const [{ cellIdentity, placeOf, blockOf, copiedCell, copiedColumns, copiedText, headingText, sheetSelection, blockText, cellGrid, cellText, formulaBarText, moved, pivotCellReference, sharedFormat, summaryFormat, summaryParts, typesIntoCell }] = await loadBrowserModules(["./pivot-selection.js"]);
 
 const cell = (className, text, attributes = {}) => ({
 	classList: { contains: (name) => className.split(" ").includes(name) },
@@ -99,10 +99,6 @@ test("a selection's numbers share a format only when every one is shown alike", 
 	assert.equal(sharedFormat([{ number: 1, format: currency }, { number: 2, format: millions }]), null);
 	assert.equal(sharedFormat([{ number: 1, format: undefined }]), null);
 	assert.equal(sharedFormat([{ number: 1, format: "not json" }]), null);
-});
-
-test("a copied block is also an HTML table, with its text escaped", () => {
-	assert.equal(blockHtml([["Region", "Sum"], ["<West>", "—"]]), "<table><tr><td>Region</td><td>Sum</td></tr><tr><td>&lt;West&gt;</td><td></td></tr></table>");
 });
 
 test("a pivot cell is named as if the pivot sat at A1, its headings first", () => {
