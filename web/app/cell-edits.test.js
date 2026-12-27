@@ -397,3 +397,22 @@ test("Enter on a calculated cell's unchanged formula edits nothing; a value goes
 	edits.commitFormulaInput();
 	assert.equal(state.values[key("b", "__calculated__avg")], 7);
 });
+
+// a11y (round 30): "E1:E3 is 11" was said though only E1 was filled.
+test("a formula entered with a range selected says the one cell it filled", (t) => {
+	const { body, gridAnnouncer } = elements;
+	t.after(() => { Object.assign(elements, { body, gridAnnouncer }); });
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const enter = (bounds) => {
+		setUp({ bounds });
+		elements.gridAnnouncer = { textContent: "" };
+		elements.body = { querySelector: () => ({ textContent: "11", querySelector: () => null }), querySelectorAll: () => [] };
+		elements.formula.value = "=5+6";
+		edits.commitFormulaInput();
+		t.mock.timers.tick(100);
+		return elements.gridAnnouncer.textContent;
+	};
+	assert.equal(enter({ startRow: 0, startColumn: 0, endRow: 2, endColumn: 0 }), "A101 is 11. Only A101 was filled, not the rest of the selection");
+	assert.equal(Object.keys(state.formulas).length, 1);
+	assert.equal(enter({ startRow: 0, startColumn: 0, endRow: 0, endColumn: 0 }), "A101 is 11");
+});

@@ -278,3 +278,22 @@ test("a date ticked over a long span goes in by month, with its exact dates one 
 	assert.deepEqual(state.pivotDraft.rows, ["Day"]);
 	assert.equal(elements.pivotFields.children.find((each) => each.dataset.fieldKey === "Day").children[2].value, "", "and the list remembers it");
 });
+
+// a11y (round 30): the chip appeared and nothing was said.
+test("adding a pivot filter is said, and so is one already there", (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	setUp({ rows: ["Region"], columns: [], measures: [{ function: "count", column: "" }], filters: [] });
+	const add = () => {
+		elements.pivotFilterColumn.value = "Region";
+		elements.pivotFilterOperator.value = "equals";
+		elements.pivotFilterValue.value = "Central";
+		elements.gridAnnouncer.textContent = "";
+		elements.addPivotFilter.fire("click");
+		t.mock.timers.tick(100);
+		return elements.gridAnnouncer.textContent;
+	};
+	assert.equal(add(), "Filter Region Equals Central added");
+	assert.equal(state.pivotDraft.filters.length, 1);
+	assert.equal(add(), "Filter Region Equals Central is already there");
+	assert.equal(state.pivotDraft.filters.length, 1);
+});

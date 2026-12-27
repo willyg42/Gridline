@@ -32,3 +32,10 @@ test("F6 reaches the table picker in the grid's place, and an out-of-date pivot'
 	assert.equal(nextRegion("toolbar", stale), "update");
 	assert.equal(nextRegion("formula", stale, true), "update");
 });
+
+test("F6 from a control between two regions goes to the one below, Shift+F6 to the one above", () => {
+	const shown = ["header", "toolbar", "formula", "grid", "tabs"];
+	assert.equal(nextRegion("header", shown, false, true), "toolbar", "from Details in the figures line");
+	assert.equal(nextRegion("header", shown, true, true), "header");
+	assert.equal(nextRegion("tabs", shown, false, true), "header", "past the last one, round to the first");
+});

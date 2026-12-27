@@ -8,10 +8,13 @@ export const regionOrder = ["header", "toolbar", "update", "formula", "picker", 
 // nextRegion is the region F6 (or Shift+F6, `backwards`) moves to from
 // `current` (a name, or "" when focus is in none of them), skipping those
 // not on screen. With focus outside every region, F6 starts at the grid, or
-// the table picker shown in its place.
-export function nextRegion(current, shown, backwards = false) {
+// the table picker shown in its place. Focus on something between two regions
+// (Details in the figures line, a notice's button) is `between`: current is the
+// region above it, so F6 goes to the one below and Shift+F6 to that one.
+export function nextRegion(current, shown, backwards = false, between = false) {
 	const order = regionOrder.filter((name) => shown.includes(name));
 	if (!order.length) return "";
+	if (between && backwards && order.includes(current)) return current;
 	const at = order.indexOf(current);
 	if (at < 0) return ["picker", "grid"].find((name) => order.includes(name)) || order[0];
 	const step = backwards ? -1 : 1;

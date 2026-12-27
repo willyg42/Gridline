@@ -679,11 +679,11 @@ async function suggestFilterValues({ ask = false } = {}) {
 	} catch { /* suggestions are optional */ }
 }
 
-// takeTypedFilter adds the form's filter to the draft; false when it is not
-// complete, which is said under the form.
+// takeTypedFilter adds the form's filter to the draft and returns what to say
+// of it; "" when it is not complete, which is said under the form.
 function takeTypedFilter() {
 	const draft = state.pivotDraft;
-	if (!draft) return false;
+	if (!draft) return "";
 	const column = elements.pivotFilterColumn.value;
 	const typed = typedFilter({ column, operator: elements.pivotFilterOperator.value, value: elements.pivotFilterValue.value, valueTo: elements.pivotFilterValueTo.value }, filterColumns().find((item) => item.key === column)?.type);
 	const next = typed.problem ? null : hasSameFilter(draft.filters || [], typed.filter) ? { filters: draft.filters } : withPivotFilter(draft.filters, typed.filter);
@@ -692,15 +692,20 @@ function takeTypedFilter() {
 		const box = typed.field === "valueTo" ? elements.pivotFilterValueTo : elements.pivotFilterValue;
 		if (typed.problem) box.focus?.();
 		elements.pivotFilterNote.scrollIntoView?.({ block: "nearest" });
-		return false;
+		return "";
 	}
+	const already = next.filters === draft.filters;
 	draft.filters = next.filters;
 	clearFilterForm();
-	return true;
+	return `Filter ${describeFilter(typed.filter, filterColumns().find((item) => item.key === column))} ${already ? "is already there" : "added"}`;
 }
 
 function addPivotFilterFromForm() {
-	if (takeTypedFilter()) draftChanged();
+	const said = takeTypedFilter();
+	if (!said) return;
+	draftChanged();
+	// Said, as removing one is: its chip appears above the form.
+	announce(said);
 }
 
 // updateFromPanel is Update: a filter filled in but not added is part of what

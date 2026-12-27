@@ -430,7 +430,8 @@ export function restoreCalculatedColumns(snapshot, removed, bringBack) {
 	state.formulaValueCache?.clear();
 	refreshCalculatedColumnMetadata();
 	actions.persistWorkbook();
-	actions.resetPaging("Restoring calculated columns…", { recordHistory: false, sameRows: true });
+	// Said once the rows are read: "Undid the calculated column: Rows 1–23".
+	actions.resetPaging(`${bringBack ? "Undoing" : "Restoring"} the calculated column…`, { recordHistory: false, sameRows: true });
 }
 
 export function registerCalculatedColumnEvents() {

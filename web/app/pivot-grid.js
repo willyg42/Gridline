@@ -474,12 +474,14 @@ function labelCellFor(label, index, node, tabular, depth) {
 		toggle.dataset.group = group.key;
 		cell.setAttribute("aria-expanded", String(!shut));
 		toggle.pivotGroup = group;
-		toggle.addEventListener("click", (event) => {
+		// The grid is one Tab stop: Space on the label's cell, or
+		// Alt+Shift+Left and Right in the group, does the same.
+		toggle.tabIndex = -1;
+		cell.setAttribute("aria-keyshortcuts", "Space");
+		toggle.addEventListener("click", () => {
 			setGroupCollapsed(group, !shut);
-			// The redraw replaced the button. Pressed from the keyboard, focus
-			// stays on it; clicked, the grid keeps the keyboard.
-			const again = event.detail ? null : [...elements.body.querySelectorAll("button[data-group]")].find((button) => button.dataset.group === group.key);
-			(again || elements.grid)?.focus({ preventScroll: true });
+			// The redraw replaced the button: the grid keeps the keyboard.
+			elements.grid?.focus({ preventScroll: true });
 		});
 		content.append(toggle);
 	} else {

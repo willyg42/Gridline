@@ -604,8 +604,10 @@ test("the paste preview dialog can be cancelled or confirmed", () => {
 
 	setUp();
 	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+	events.onGridPaste(clipboardEvent("9\t8\n7\t6"));
+	assert.equal(state.pendingPaste, null, "nothing typed there: no question");
 	events.onGridPaste(clipboardEvent("1\t2\n3\t4"));
-	assert.ok(state.pendingPaste, "a multi-cell paste waits for confirmation");
+	assert.ok(state.pendingPaste, "a paste over typed cells waits for confirmation");
 	toasts.length = 0;
 	events.confirmPastePreview();
 	assert.equal(state.pendingPaste, null);

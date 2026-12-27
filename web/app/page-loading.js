@@ -579,10 +579,17 @@ export function resetPaging(message, options = {}) {
 	return loadPage("", { pageIndex: 1, history: newCursorHistory(), message, focusColumnKey: options.focusColumnKey, keepCell: options.focusColumnKey ? null : keptPlace(options), quietFailure: options.quietFailure });
 }
 
+// While a filter leaves no rows there is no active cell: the last one is kept
+// for its worksheet, so undoing the filter goes back to it, not to A1.
+let lastPlace = { sheet: "", place: null };
+
 // keptPlace is the active cell's place, marked when the change keeps the rows
 // in their order so the cell can go back to its own row.
 function keptPlace(options) {
-	const place = activeCellPlace();
+	const sheet = state.activeWorksheetId;
+	let place = activeCellPlace();
+	if (place) lastPlace = { sheet, place };
+	else if (state.page && !state.page.rows.length && lastPlace.sheet === sheet) place = lastPlace.place;
 	return place && options.sameRows ? { ...place, sameRows: true } : place;
 }
 

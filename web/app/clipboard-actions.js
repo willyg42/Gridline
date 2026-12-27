@@ -11,6 +11,7 @@ import { blockHtml } from "./clipboard-html.js";
 import { formatForCell, formulaCellKey, getCellValue, overlayForCell, ownFormatForCell } from "./cell-values.js";
 import { arrangePaste, pasteContent, pastesFormats, transposeMatrix, validPasteMode } from "./paste-special-model.js";
 import { activeFormulaTarget, commitEditAction, overlayFromInput } from "./cell-edits.js";
+import { sameOverlay } from "./edit-history.js";
 import { refuseSeparateCells, selectionBounds } from "./grid-selection.js";
 import { refuseEdit } from "./protection.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
@@ -139,6 +140,20 @@ export function preparePaste(text, encodedPayload = "", options = {}) {
 	return { target, dimensions, changes, formatChanges, preview, mode };
 }
 
+// replacedByPaste counts the cells whose typed value or formula a paste would
+// replace with something else. Snowflake's own values stay under what is
+// pasted, and notes are left alone, so nothing of theirs is lost.
+export function replacedByPaste(changes) {
+	const lost = changes.filter(({ previous, next }) => previous && !(previous.kind === "value" && previous.value === "") && !sameOverlay(previous, next));
+	return { cells: lost.length, formulas: lost.filter(({ previous }) => previous.kind === "formula").length };
+}
+
+// replacedText says it above the preview.
+export function replacedText({ cells, formulas }) {
+	const what = formulas === cells ? (cells === 1 ? "a formula" : `formulas in ${cellsText(cells)}`) : `what was typed in ${cellsText(cells)}${formulas ? `, ${number.format(formulas)} of them ${formulas === 1 ? "a formula" : "formulas"}` : ""}`;
+	return `This replaces ${what}. Ctrl+Z puts it back. The table in Snowflake does not change.`;
+}
+
 export function requestPaste(text, encodedPayload = "", options = {}) {
 	if (refuseSeparateCells("Paste")) return;
 	// Refused before the preview, so nobody confirms a paste that can't happen.
@@ -152,8 +167,10 @@ export function requestPaste(text, encodedPayload = "", options = {}) {
 	}
 	// Paste Special is already a choice made in a dialog, so it goes straight in.
 	// A blank sheet is all the person's own: there is no table under the paste
-	// to say anything about, and undo takes it back.
-	if (prepared.dimensions.cells === 1 || options.direct || isBlankSheetSource(state.source)) {
+	// to say anything about, and undo takes it back. Over a table it asks only
+	// when something typed there would be replaced.
+	const replaced = replacedByPaste(prepared.changes);
+	if (prepared.dimensions.cells === 1 || options.direct || isBlankSheetSource(state.source) || !replaced.cells) {
 		applyPreparedPaste(prepared);
 		return;
 	}
@@ -163,6 +180,7 @@ export function requestPaste(text, encodedPayload = "", options = {}) {
 	const endRow = start.row + prepared.dimensions.rows - 1;
 	const endColumn = start.column + prepared.dimensions.columns - 1;
 	elements.pastePreviewRange.textContent = `${columnIndexToLetters(start.column)}${actions.globalRowNumber(start.row)}:${columnIndexToLetters(endColumn)}${actions.globalRowNumber(endRow)}`;
+	elements.pastePreviewNote.textContent = replacedText(replaced);
 	elements.pastePreviewTable.replaceChildren();
 	for (const previewRow of prepared.preview.slice(0, 8)) {
 		const row = document.createElement("tr");

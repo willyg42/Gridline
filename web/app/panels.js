@@ -3,6 +3,8 @@
 // opening a panel asks for the others to close. Without this every panel's open
 // function had to know about, and call, every other panel's close function.
 
+import { elements } from "./elements.js";
+
 const closers = new Map();
 
 export function registerPanel(name, close) {
@@ -34,6 +36,14 @@ export function escapeClosesList(event) {
 // pageBlocked says whether a dialog covers the page (a question, Go to): its
 // keys are its own then, and the panels under it stay as they are.
 export const pageBlocked = () => (globalThis.document?.querySelectorAll?.("dialog:modal")?.length || 0) > 0;
+
+// keyboardOnGrid says whether the keyboard is on a cell as a panel opens: a
+// command run from there (the palette gives the keyboard back first) is not
+// the toolbar's button, so Escape goes back to the cell.
+export const keyboardOnGrid = () => {
+	const active = globalThis.document?.activeElement;
+	return Boolean(active && elements.grid?.contains?.(active));
+};
 
 // resetPanels is for tests.
 export function resetPanels() {

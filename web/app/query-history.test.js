@@ -116,3 +116,24 @@ test("undoing the filter that gave a pivot its own makes it follow its data shee
 	edits.undoEdit();
 	assert.equal(pivot.followPaused, true, "the data sheet moved on meanwhile, so the bar goes on offering to follow it");
 });
+
+// a11y (round 30): Unique rows refused by Snowflake left a step that undid nothing.
+test("a change that did not happen after all is taken off the undo stack", () => {
+	setUp();
+	history.rememberLoadedQuery(state);
+	const older = { label: "Cell edit", domain: "content", changes: [] };
+	const redo = [{ label: "Sort", domain: "query" }];
+	state.editUndo = [older];
+	state.unique = true;
+	history.recordQueryChange();
+	const refused = state.editUndo.at(-1);
+	assert.equal(refused.label, "Unique rows");
+	state.unique = false;
+	assert.equal(history.takeBackQueryChange(refused, redo), true);
+	assert.deepEqual(state.editUndo, [older]);
+	assert.equal(state.editRedo, redo, "what could be redone still can");
+	assert.equal(history.recordQueryChange(), false, "and the next change starts from the rows shown");
+	assert.equal(history.takeBackQueryChange(refused, []), false, "only while it is the last step");
+	assert.equal(history.takeBackQueryChange(null), false);
+	assert.deepEqual(state.editUndo, [older]);
+});

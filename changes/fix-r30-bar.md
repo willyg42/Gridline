@@ -6,7 +6,7 @@
 ### Changed
 
 - Selecting a calculated column's cell shows the column's formula in the formula bar, not its value. Changing it there opens the column's settings with the new formula.
-- Pasting several cells into a blank sheet pastes them at once; undo takes them back. Over a table the preview stays.
+- Pasting several cells into a blank sheet pastes them at once; undo takes them back.
 - The note in the sign-in dialog says what is kept for the way you sign in (password, key or access token), and that single sign-on never shows Gridline your password.
 - Messages appear above the status bar and beside a docked panel, so they no longer cover the row counts and page buttons.
 - In a window up to 1,100 pixels wide, the sheet tabs have a line of their own.

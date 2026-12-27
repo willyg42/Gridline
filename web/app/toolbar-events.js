@@ -13,7 +13,7 @@ import { actions } from "./actions.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { persistWorkbook } from "./workbook-persistence.js";
 import { editHistoryLimit, mergeLatest, pushAction } from "./edit-history.js";
-import { closeColumnsPanel } from "./columns-panel.js";
+import { closeColumnsPanel, columnsPanelOpener } from "./columns-panel.js";
 import { closeFilterPanel, filterPanelOpener } from "./filters-panel.js";
 import { closeColumnStats } from "./column-stats.js";
 import { closeConditionalFormatPanel } from "./conditional-format.js";
@@ -292,7 +292,7 @@ function closePanelsOnEscape(event) {
 	}
 	const panels = [
 		[elements.filterPanel, closeFilterPanel, filterPanelOpener()],
-		[elements.columnsPanel, closeColumnsPanel, elements.columnsButton],
+		[elements.columnsPanel, closeColumnsPanel, columnsPanelOpener()],
 		[elements.columnStatsPanel, closeColumnStats, elements.grid],
 		[elements.conditionalFormatPanel, closeConditionalFormatPanel, elements.grid],
 	];

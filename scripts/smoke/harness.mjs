@@ -374,8 +374,6 @@ async function makeEdits(page) {
 		const data = new DataTransfer(); data.setData('text/plain', 'A\\tB\\nC\\tD');
 		cell(4, 2).dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); return true;
 	})()`);
-	await page.until("$('pastePreviewDialog').open", "the paste preview");
-	await page.eval("$('confirmPastePreviewButton').click(); true");
 	await page.until("cellText(4, 2) === 'A' && cellText(5, 3) === 'D'", "the pasted values");
 }
 
