@@ -866,7 +866,8 @@ starts it again.
   the same days last year** in the value's settings compares, say, October 1 to
   27 with October 1 to 27 a year before, not with the whole month. It asks
   Snowflake one more question, over those days alone, and needs the pivot to
-  cover them; an exported file has the values themselves. The value's settings say under **Show
+  cover them (the line above the pivot says so when it does not); an exported
+  file has the values themselves. The value's settings say under **Show
   values as** which period a value is compared with. Until a date field grouped by day, week,
   month, quarter or year is last in Rows or Columns, they say
   so instead; a week

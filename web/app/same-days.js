@@ -30,8 +30,9 @@ const shortDay = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US
 
 // sameDaysRequest is the pivot's request again over last year's same days,
 // with the period it is for ({ field, period, text, request }), or null: no
-// value asks for it, the latest period is whole, or the data has not all of
-// those days last year, which are then compared as before and flagged.
+// value asks for it, or the latest period is whole. When the pivot does not go
+// back to those days there is no request, only the text saying so: the period
+// is then compared as before and flagged.
 export function sameDaysRequest(request, pivot, spans) {
 	const field = alongField(pivot);
 	if (!field || pivot.wholePeriods || !(pivot.measures || []).some((measure) => measure.sameDays && !measure.from && priorYearKinds.includes(measure.showAs))) return null;
@@ -43,7 +44,7 @@ export function sameDaysRequest(request, pivot, spans) {
 	const period = periodStartOf(last, bucket);
 	if (!period || periodBounds(period, bucket).last === last) return null;
 	const [from, to] = [yearBefore(period, bucket), yearBefore(last, bucket)];
-	if (first > from) return null;
+	if (first > from) return { field, period, request: null, text: `${periodName(period, bucket)} is not compared with the same days last year: this pivot's dates start ${shortDay(first)}` };
 	return {
 		field, period, from, to,
 		text: `${periodName(period, bucket)} is compared with the same days last year, ${shortDay(from)} – ${shortDay(to)}`,

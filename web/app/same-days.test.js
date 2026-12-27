@@ -25,7 +25,9 @@ test("nothing more is asked when no value wants it, the period is whole, or last
 	assert.equal(ask({ measures: [{ ...measure, sameDays: undefined }] }), null);
 	assert.equal(ask({ wholePeriods: true }), null);
 	assert.equal(ask({}, [{ column: "day", first: "2025-01-01", last: "2026-10-31" }]), null);
-	assert.equal(ask({}, [{ column: "day", first: "2025-10-28", last: "2026-10-27" }]), null);
+	const short = ask({}, [{ column: "day", first: "2025-10-28", last: "2026-10-27" }]);
+	assert.equal(short.request, null, "no question over days the pivot has not");
+	assert.equal(short.text, "Oct 2026 is not compared with the same days last year: this pivot's dates start Oct 28, 2025");
 	assert.equal(ask({}, [{ column: "day", first: "2025-01-01", last: "2026-10-01", monthStarts: true }]), null, "monthly figures cover their month");
 	assert.equal(ask({ rows: ["day@fq4"] }), null);
 	assert.equal(ask({ rows: ["day@monthofyear"] }), null);

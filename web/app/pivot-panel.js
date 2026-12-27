@@ -1279,7 +1279,7 @@ export async function loadPivot({ automatic = false } = {}) {
 		const own = await pivotLeavingOutPartials(asked, controller.signal);
 		// The same days last year as a partial latest period, when a value asks.
 		const sameDays = sameDaysRequest(own.request, state.pivot, own.result.grandTotal?.spans);
-		if (sameDays) own.result = { ...own.result, sameDays: { ...sameDays, request: undefined, result: await fetchPivot(sameDays.request, controller.signal) } };
+		if (sameDays) own.result = { ...own.result, sameDays: { ...sameDays, request: undefined, result: sameDays.request && await fetchPivot(sameDays.request, controller.signal) } };
 		// Values from a table the pivot is compared with join its cells by field
 		// values, over the same periods.
 		const blended = await blendPivot(own.result, own.request, controller.signal);
@@ -1305,7 +1305,7 @@ export async function loadPivot({ automatic = false } = {}) {
 		// The pivot's time is its queries that ran: cells, row, column and grand
 		// totals. Its size is the cells drawn, as the footer counts them.
 		recordRun("pivot", result.leaf, { rows: drawnPivotCells(elements.body) || result.leaf?.rows?.length, elapsedMs: pivotTiming(result).ms ?? undefined });
-		if (result.sameDays) recordQuestion({ question: "Same days last year", elapsedMs: pivotTiming(result.sameDays.result).ms ?? undefined, queryId: result.sameDays.result.leaf?.queryId || "", cached: Boolean(result.sameDays.result.leaf?.cached) });
+		if (result.sameDays?.result) recordQuestion({ question: "Same days last year", elapsedMs: pivotTiming(result.sameDays.result).ms ?? undefined, queryId: result.sameDays.result.leaf?.queryId || "", cached: Boolean(result.sameDays.result.leaf?.cached) });
 		if (result.comparedRead) recordQuestion({ question: `Compare with ${result.comparedRead.name}`, ...result.comparedRead });
 		announce(`Pivot ready: ${elements.visibleRows.textContent}`);
 	} catch (error) {
