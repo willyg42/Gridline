@@ -53,7 +53,7 @@ import { createQuerySnapshot, globalRowNumber, invalidateAsyncRequests, loadPage
 import { goToReference, updateLocationHistoryControls } from "./app/navigation.js";
 import { renderVirtualRows, setCellContent } from "./app/grid-render.js";
 import { drillThroughPath, insertPivotWorksheet, keepLastChange, persistWorkbook } from "./app/workbook-persistence.js";
-import { askToRestrict, registerRestrictColumnEvents } from "./app/restrict-column.js";
+import { askToRestrict, registerRestrictColumnEvents, restoreRestriction } from "./app/restrict-column.js";
 import { render } from "./app/page-render.js";
 import { registerGridEvents } from "./app/grid-events.js";
 import { registerPivotBannerEvents } from "./app/pivot-banner.js";
@@ -100,6 +100,7 @@ registerActions({
 	setCellContent,
 	drillThroughPath,
 	askToRestrict,
+	restoreRestriction,
 	insertPivotWorksheet,
 	globalRowNumber,
 	createQuerySnapshot,

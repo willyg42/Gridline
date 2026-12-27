@@ -102,7 +102,7 @@ Two things, which are different amounts of work:
 
 Ticking "Remember this connection" while adding saves it as a profile, the same
 way the main sign-in does: non-secret settings in `connections.json`, secrets in
-the operating-system credential store. The default name is `user@account` plus
+the operating-system password store. The default name is `user@account` plus
 the role, so one account added in two roles is two entries. It is not the
 last-used profile, so it is never reopened by itself at start-up. It shows in the
 saved-connections list; picking it and "Add as another connection" signs in with

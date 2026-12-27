@@ -34,6 +34,16 @@ export function derivedFromRestricted(calculatedColumns, layout) {
 	return (calculatedColumns || []).filter((column) => !restricted.has(column.key) && uses(column.key));
 }
 
+// restrictedSourceText says that a calculated column holds what restricted
+// columns give ("Built from Pay, restricted"), for its heading's tooltip and
+// for a screen reader, or "" when it does not.
+export function restrictedSourceText(column, calculatedColumns, layout, labelOf) {
+	if (!column?.calculated || !layout?.restricted?.length) return "";
+	const own = (calculatedColumns || []).find((each) => each.key === column.key);
+	const names = restrictedReached(own?.dependencies || [], calculatedColumns, layout).map(labelOf);
+	return names.length ? `Built from ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}, restricted` : "";
+}
+
 // restrictedReached are the restricted column keys a formula reads, given the
 // keys it names (`dependencies`): directly, or through a calculated column
 // worked out from one. A formula such as =[Pay]*1 would show pay again.
@@ -142,39 +152,90 @@ export function restrictAcross(worksheets, source, key, restrict, except = null)
 	}
 }
 
-// schedulesSending are the parts of saved schedules (a schedule's own
-// export, sheet null, or a sheet of its pack, by index) over `source` that
-// still write one of `keys`: a column restricted after they were scheduled.
-// A view lists it among its columns; a pivot has it as a field or in a
-// value, its own or one from this table compared with. (A filter or sort by
-// it sends no value of it; the schedule's card says so.)
-export function schedulesSending(schedules, source, keys) {
+const baseKey = (key) => String(key || "").split("@")[0];
+
+// requestUses says how a schedule's export uses any of `keys`, columns of
+// `source`: `shown` (a column of a view; a field of a pivot, or in a value, its
+// own or one from this table compared with), `matched` (it only matches a
+// compared table's rows to the pivot's), `filtered`, `sorted` or `searched`.
+export function requestUses(request, source, keys) {
 	const wanted = new Set(keys);
+	const any = (list) => (list || []).some((key) => wanted.has(baseKey(key)));
+	const inMeasures = (pivot) => any((pivot.measures || []).flatMap((measure) => [measure.column, measure.denominator]));
+	const filters = (query) => any([...(query.filters || []), ...(query.pivotFilters || []), ...(query.measures || []).map((measure) => measure.when).filter(Boolean)].map((filter) => filter.column));
+	const pivot = request?.pivot;
+	const compare = request?.pivotOptions?.compare;
+	const own = pivot ? pivot.source === source && pivot : request?.source === source && request;
+	const other = pivot && compare?.source === source && compare;
+	return {
+		shown: Boolean((pivot && own && (any(own.rows) || any(own.columns) || inMeasures(own))) || (!pivot && own && any(own.columns)) || (other && inMeasures(other))),
+		matched: Boolean(other && (any(other.rows) || any(other.columns))),
+		filtered: Boolean((own && filters(own)) || (other && filters(other))),
+		sorted: Boolean(!pivot && own && any([own.sort, ...(own.thenBy || []).map((each) => each.column)])),
+		searched: Boolean(own && own.search && any(own.searchColumns)),
+	};
+}
+
+// schedulesUsing are the parts of saved schedules (a schedule's own export,
+// sheet null, or a sheet of its pack, by index) that use one of `keys` in any
+// way, each with how (`uses`). schedulesSending are those that write it.
+export function schedulesUsing(schedules, source, keys) {
 	const parts = [];
 	for (const schedule of schedules || []) {
 		const all = [{ sheet: null, request: schedule.request }, ...(schedule.sheets || []).map((part, index) => ({ sheet: index, name: part.name, request: part.request }))];
 		for (const { sheet, name, request } of all) {
-			const pivot = request?.pivot;
-			const read = [pivot, request?.pivotOptions?.compare].filter((each) => each && each.source === source);
-			const used = pivot
-				? read.flatMap((each) => [...(each.rows || []), ...(each.columns || []), ...(each.measures || []).flatMap((measure) => [measure.column, measure.denominator])]).map((key) => String(key || "").split("@")[0])
-				: request?.source === source ? request.columns || [] : [];
-			if (used.some((key) => wanted.has(key))) parts.push({ schedule, sheet, name: name || schedule.name, pivot: Boolean(pivot), request });
+			const uses = requestUses(request, source, keys);
+			if (Object.values(uses).some(Boolean)) parts.push({ schedule, sheet, name: name || schedule.name, pivot: Boolean(request?.pivot), request, uses });
 		}
 	}
 	return parts;
 }
+export const schedulesSending = (schedules, source, keys) => schedulesUsing(schedules, source, keys).filter((part) => part.uses.shown).map(({ uses, ...part }) => (void uses, part));
+
+// partName names a part of a schedule: "Board pack (sheet Pay)".
+export const partName = (part) => (part.sheet === null ? part.schedule.name : `${part.schedule.name} (sheet ${part.name})`);
+
+// otherUsesText names the schedules that use the column, or one built from it,
+// in a way that taking it out does not change, and how; "" when none do.
+// `columns` are { key, label }, the restricted one first.
+export function otherUsesText(parts, source, columns) {
+	const said = [];
+	let matched = false;
+	for (const part of parts) {
+		const how = columns.flatMap(({ key, label }, index) => {
+			const uses = requestUses(part.request, source, [key]);
+			const name = index ? label : "it";
+			matched ||= uses.matched;
+			return [uses.filtered && `filters its rows by ${name}`, uses.sorted && !uses.shown && `sorts by ${name}`, uses.searched && `searches in ${name}`, uses.matched && `matches the two tables by ${name}`].filter(Boolean);
+		});
+		if (how.length) said.push(`${partName(part)} ${how.length > 1 ? `${how.slice(0, -1).join(", ")} and ${how.at(-1)}` : how[0]}`);
+	}
+	return said.length ? `${said.join("; ")}. That stays${matched ? " (the other table's figures need the match)" : ""}, and the files say so.` : "";
+}
 
 // withoutColumns is a view's export request with `keys` taken out of its
-// columns, and its sort by one of them dropped.
+// columns, and its sort by one of them dropped; `takenOut` names those besides
+// keys[0], the column restricted. Null when no column would be left: an empty
+// list means every column.
 export function withoutColumns(request, keys) {
 	const gone = new Set(keys);
 	const kept = { ...request, columns: (request.columns || []).filter((key) => !gone.has(key)) };
+	if (request.columns?.length && !kept.columns.length) return null;
+	const sorted = gone.has(kept.sort) || (kept.thenBy || []).some((key) => gone.has(key.column));
 	if (gone.has(kept.sort)) {
 		delete kept.sort;
 		delete kept.direction;
 	}
 	if (kept.thenBy) kept.thenBy = kept.thenBy.filter((key) => !gone.has(key.column));
+	// The next column sorted by takes its place: none follows no first one.
+	if (!kept.sort && kept.thenBy?.length) {
+		const [first, ...others] = kept.thenBy;
+		Object.assign(kept, { sort: first.column, direction: first.direction || "asc", thenBy: others });
+	}
+	const columns = (request.columns || []).filter((key) => gone.has(key) && key !== keys[0]);
+	if (!columns.length && !sorted) return kept;
+	const before = request.takenOut || {};
+	kept.takenOut = { ...before, columns: [...new Set([...(before.columns || []), ...columns])], order: sorted && !kept.sort ? "sort" : before.order || "" };
 	return kept;
 }
 

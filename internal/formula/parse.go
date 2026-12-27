@@ -49,6 +49,9 @@ func Parse(expression string) (*Node, error) {
 	}
 	parser := parserState{tokens: tokens}
 	node, err := parser.parseExpression()
+	if (err != nil || parser.position != len(parser.tokens)) && misplacedWithin(tokens) {
+		return nil, errors.New("WITHIN goes around the function, such as WITHIN(SUM([Pay]), [Department])")
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -57,6 +60,17 @@ func Parse(expression string) (*Node, error) {
 	}
 	budget := letNodeLimit
 	return expandLet(node, map[string]*Node{}, &budget)
+}
+
+// misplacedWithin is whether a formula has WITHIN between a value and a
+// column, as in SUM([Pay] WITHIN [Department]).
+func misplacedWithin(tokens []lexeme) bool {
+	for index, token := range tokens {
+		if token.Kind == "identifier" && strings.EqualFold(token.Value, "WITHIN") && index+1 < len(tokens) && tokens[index+1].Kind == "reference" {
+			return true
+		}
+	}
+	return false
 }
 
 // letNodeLimit bounds a formula once its LET names are written out, since

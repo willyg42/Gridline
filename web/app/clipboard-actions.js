@@ -47,10 +47,14 @@ export function rememberCopy(text, payload) {
 // clipboard: plain text, and a table for a message or slides. No block of
 // ours goes with them, so a paste here takes the texts too.
 export function writeShownTexts(clipboardData, texts) {
-	const text = texts.map((row) => row.map(formatTSVValue).join("\t")).join("\r\n");
+	const { text, html } = shownTexts(texts);
 	clipboardData.setData("text/plain", text);
-	clipboardData.setData("text/html", blockHtml(texts));
+	clipboardData.setData("text/html", html);
 	rememberCopy(text, "");
+}
+
+export function shownTexts(texts) {
+	return { text: texts.map((row) => row.map(formatTSVValue).join("\t")).join("\r\n"), html: blockHtml(texts), payload: "" };
 }
 
 export function lastCopied() {

@@ -56,3 +56,14 @@ test("a column profile is reported with the column, search and filters its reque
 	assert.deepEqual([seen[0].columns, seen[0].asked], [["net_sales"], { search: "", searchColumns: [], filters: [] }]);
 	questionHooks.onQuestion = null;
 });
+
+test("a total of a stretch of rows is reported with its rows, and one not given is not reported", async () => {
+	const seen = [];
+	questionHooks.onQuestion = (entry) => seen.push(entry);
+	const body = JSON.stringify({ columns: ["net_sales"], rows: { from: 5000, to: 6987 } });
+	await observedFetch(async () => response({ sum: 3 }), "/api/v1/query-sessions/s1/totals", { body });
+	await observedFetch(async () => response({ unavailable: true }), "/api/v1/query-sessions/s1/totals", { body });
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	questionHooks.onQuestion = null;
+	assert.deepEqual(seen.map((entry) => entry.range), [{ from: 5000, to: 6987 }]);
+});

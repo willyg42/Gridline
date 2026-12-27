@@ -99,6 +99,18 @@ export async function run(page, baseUrl) {
 		await page.until("/Sum of Target sales/.test($('gridHead').textContent) && /compared with SALES_TARGETS/.test($('pivotBannerText').textContent) && document.querySelectorAll('#gridBody tr').length >= 6", "Net sales beside Target sales, by region");
 		const cells = await page.eval("[...document.querySelectorAll('#gridBody tr')].filter((tr) => !tr.classList.contains('pivot-total-row')).map((tr) => [...tr.querySelectorAll('td.pivot-value')].map((td) => td.textContent))");
 		assert(cells.length === 6 && cells.every((row) => row.length === 2 && row.every((text) => /\$[\d,]+/.test(text))), `each region has its sales and its target: ${JSON.stringify(cells)}`);
+		// steward (round 32): a restricted column was offered here, and each field listed twice once drawn again.
+		const offered = await page.eval(`(async () => {
+			const { state } = await import('/app/state.js');
+			const { refreshPivotPanel } = await import('/app/pivot-panel.js');
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
+			state.worksheets.push({ id: 'smoke-restricted', name: 'Targets', objects: [{ type: 'connectedTable', source: 'DEMO.PUBLIC.SALES_TARGETS', columnLayout: { restricted: ['target_transactions'] } }] });
+			try {
+				refreshPivotPanel(); refreshPivotPanel(); await wait(200);
+				return [...$('pivotOtherFields').querySelectorAll('.pivot-field')].map((f) => f.textContent).join() + ' | ' + $('pivotOtherHint').textContent;
+			} finally { state.worksheets.pop(); refreshPivotPanel(); }
+		})()`);
+		assert(offered === "Target sales | Matched: Region with Region. Not offered, as restricted: Target transactions.", `only the unrestricted field, once: ${offered}`);
 		// By month, and as the % difference from the target.
 		await page.eval(`(async () => {
 			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
@@ -610,7 +622,7 @@ export async function run(page, baseUrl) {
 			return true;
 		})()`);
 		assert((await page.eval("$('pivotFilterList').textContent")).includes("Central"), "the filter shows as a chip");
-		await page.until("$('pivotBannerText').textContent.includes('1 filter') && [...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label span:last-of-type')].map((n) => n.textContent).join() === 'Central'", "only Central to remain in the pivot");
+		await page.until("$('pivotBannerText').textContent.includes('Only rows matching Region Equals Central') && [...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label span:last-of-type')].map((n) => n.textContent).join() === 'Central'", "only Central to remain in the pivot");
 		// Value suggestions cover the rows the pivot does: with Region = Central,
 		// Status offers only the statuses found in Central, while Region still
 		// offers every region, since a filter's own column does not narrow it.
@@ -620,7 +632,7 @@ export async function run(page, baseUrl) {
 		await page.eval("$('pivotFilterColumn').value = 'region'; fire($('pivotFilterColumn'), 'change'); true");
 		await page.until(`${suggested} === 'Central,Midwest,Northeast,Southeast,Southwest,West'`, "every region to be suggested for the Region filter");
 		await page.eval("document.querySelector('#pivotFilterList .pivot-filter-chip button').click(); true");
-		await page.until("!$('pivotBannerText').textContent.includes('1 filter') && document.querySelectorAll('#gridBody .pivot-row-label').length > 3", "all regions to return when the filter is removed");
+		await page.until("!$('pivotBannerText').textContent.includes('Only rows matching Region Equals Central') && document.querySelectorAll('#gridBody .pivot-row-label').length > 3", "all regions to return when the filter is removed");
 		await page.eval("$('exitPivotButton').click(); localStorage.setItem('gridline:pivot-live', 'off'); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
@@ -975,41 +987,79 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && $('pivotPanel').hidden && !document.body.classList.contains('panel-docked') && dataRows().length > 6", "the detail grid to return");
 	});
 
-	await step("a pivot worksheet follows its data worksheet's search until it gets its own", async () => {
+	await step("a pivot worksheet follows its data worksheet's filters, and keeps the search it was made with", async () => {
 		// A pivot worksheet with no fields shows a prompt, not rows, so on it the
-		// search is read from the query it would build.
+		// search and filters are read from the query it would build.
 		const prompt = "/Choose fields/.test(document.querySelector('#gridBody .pivot-pending')?.textContent || '') && dataRows().length === 0";
-		const onPivotSheet = (text, more = "true") => `(async () => (await import('/app/state.js')).state.search === '${text}' && $('searchInput').value === '${text}' && ${prompt} && ${more})()`;
-		const search = async (text, onPivot = false) => {
+		const onPivotSheet = (search, region, more = "true") => `(async () => { const { state } = await import('/app/state.js'); return state.search === '${search}' && $('searchInput').value === '${search}' && (state.filters[0]?.value || '') === '${region}' && ${prompt} && ${more}; })()`;
+		const search = async (text) => {
 			await page.eval(`$('searchInput').value = '${text}'; fire($('searchInput'), 'input'); true`);
-			if (onPivot) await page.until(onPivotSheet(text), `the ${text} search, under the prompt`);
-			else await page.until(`$('searchInput').value === '${text}' && dataRows().length > 3 && dataRows().every((tr) => tr.textContent.includes('${text}'))`, `the ${text} search`);
+			await page.until(`$('searchInput').value === '${text}' && dataRows().length > 3 && dataRows().every((tr) => tr.textContent.includes('${text}'))`, `the ${text} search`);
 		};
+		const filter = (region) => page.eval(`(async () => { const { state } = await import('/app/state.js'); const { actions } = await import('/app/actions.js'); state.filters = [{ column: 'region', operator: 'equals', value: '${region}' }]; await actions.resetPaging('Filtering…'); return true; })()`);
 		await page.eval("[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes('Worksheet 1')).click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 3", "the data worksheet");
 		await search("Midwest");
 		const tabsBefore = await page.eval("$('sheetTabs').children.length");
 		await page.eval("$('pivotPanel').hidden && $('pivotButton').click(); true");
-		await page.until(onPivotSheet("Midwest", `$('sheetTabs').children.length === ${tabsBefore + 1}`), "the new pivot worksheet with the data worksheet's search");
+		await page.until(onPivotSheet("Midwest", "", `$('sheetTabs').children.length === ${tabsBefore + 1}`), "the new pivot worksheet with the data worksheet's search");
 		const pivotName = await page.eval("$('sheetTabs').lastElementChild.textContent.trim()");
 		const open = (label) => page.eval(`[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(label)})).click(); true`);
 		await open("Worksheet 1");
 		await page.until("$('pivotBanner').hidden && $('searchInput').value === 'Midwest'", "the data worksheet again");
 		await search("Central");
+		await filter("Central");
 		await open(pivotName);
-		await page.until(onPivotSheet("Central"), "the pivot worksheet to take the new search");
-		// Its own search ends the link.
-		await search("Northeast", true);
-		await open("Worksheet 1");
-		await page.until("$('searchInput').value === 'Central'", "the data worksheet keeps its own search");
-		await search("Southeast");
-		await open(pivotName);
-		await page.until(onPivotSheet("Northeast"), "the pivot worksheet to keep its own search");
-		// The bar above the grid offers to follow the data worksheet again.
+		await page.until(onPivotSheet("Midwest", "Central"), "the pivot worksheet to keep its search and take the new filter");
+		// Its own filter ends the link.
+		await filter("Midwest");
 		await page.until("!$('followBar').hidden && $('pivotRelink').textContent === 'Follow Worksheet 1 again'", "the bar to offer following Worksheet 1 again");
 		await page.eval("$('pivotRelink').click(); true");
-		await page.until(onPivotSheet("Southeast", "$('followBar').hidden"), "the pivot worksheet to follow Worksheet 1's search again");
-		await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
+		await page.until(onPivotSheet("Midwest", "Central", "$('followBar').hidden"), "the pivot worksheet to follow Worksheet 1's filters again");
+		await page.eval("(async () => { const { state } = await import('/app/state.js'); const { actions } = await import('/app/actions.js'); [...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes('Worksheet 1')).click(); await wait(100); state.filters = []; state.search = ''; $('searchInput').value = ''; await actions.resetPaging('Clearing…'); return true; })()");
+	});
+
+	// firstrun and scale (round 32): the reload rebuilt the pivot, over a search typed on the data sheet or without waiting for Update.
+	await step("a search on the data sheet leaves a finished pivot alone through a reload, and one out of date waits for Update", async () => {
+		const open = (label) => page.eval(`[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(label)})).click(); true`);
+		const banner = "$('pivotBannerText').textContent";
+		const total = "document.querySelector('#gridBody .pivot-total-row')?.textContent";
+		await open("Worksheet 1");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 3", "the data worksheet");
+		await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; $('applyPivotButton').click(); return true; })()`);
+		await page.until(`!$('pivotBanner').hidden && ${total}?.includes('1,248,395,172')`, "the pivot of every region", 30000);
+		await page.eval("$('pivotPanel').hidden || $('closePivotButton').click(); true");
+		const pivotName = await page.eval("$('sheetTabs').querySelector('[aria-selected=true], .active').textContent.trim()");
+		const search = (text) => page.eval(`$('searchInput').value = '${text}'; fire($('searchInput'), 'input'); true`);
+		const reload = async () => {
+			await page.eval("wait(600)");
+			await page.reload();
+			await page.eval(helpers);
+		};
+		await open("Worksheet 1");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 3", "the data worksheet again");
+		await search("18500");
+		await page.until("document.querySelector('#gridBody mark.search-match')", "the rows found, each with its match marked");
+		await reload();
+		await page.until("dataRows().length > 0", "the data worksheet after the reload", 30000);
+		await open(pivotName);
+		await page.until(`!$('pivotBanner').hidden && ${total}?.includes('1,248,395,172')`, "the pivot still of every region", 30000);
+		assert(!/Out of date|Only rows/.test(await page.eval(banner)) && await page.eval("$('pivotClearSearchButton').hidden"), `the bar says nothing narrows it: ${await page.eval(banner)}`);
+		// Its own search, on a very large table, waits for Update: so does a reload.
+		await search("Central");
+		await page.until(`/^Out of date/.test(${banner})`, "the pivot out of date");
+		await reload();
+		await page.until(`/^Out of date/.test(${banner}) && !$('pivotStaleButton').hidden && ${total}?.includes('1,248,395,172')`, "the same pivot, still out of date, after the reload", 30000);
+		await page.eval("$('pivotStaleButton').click(); true");
+		await page.until(`/Only rows matching the search “Central”/.test(${banner}) && !$('pivotClearSearchButton').hidden && !/Out of date/.test(${banner})`, "Update to take the search, and the bar to name it", 30000);
+		await page.eval("$('pivotClearSearchButton').click(); true");
+		await page.until(`/^Out of date/.test(${banner}) && $('pivotClearSearchButton').hidden && $('searchInput').value === ''`, "Clear search to take it away");
+		await page.eval("$('pivotStaleButton').click(); true");
+		await page.until(`!/Out of date|Only rows/.test(${banner}) && ${total}?.includes('1,248,395,172')`, "the pivot of every region again", 30000);
+		await open("Worksheet 1");
+		await page.until("$('pivotBanner').hidden", "the data worksheet");
+		await search("");
+		await page.until("(async () => (await import('/app/state.js')).state.search === '' && dataRows().length > 6 && !document.querySelector('#gridBody mark'))()", "every row again");
 	});
 
 	await step("a summary sheet reads a pivot's cells by their address, =Pivot!B2", async () => {
@@ -1083,16 +1133,22 @@ export async function run(page, baseUrl) {
 		await page.eval("fileMenu('#scheduledExportsButton'); true");
 		await page.until("$('scheduledExportsDialog').open && /No scheduled exports yet/.test($('scheduledExportsStatus').textContent)", "the empty list");
 		// A pivot starts as Excel, laid out as shown; CSV has every cell.
-		assert(await page.eval("$('scheduleHeading').textContent === 'Schedule this pivot' && $('scheduleFormat').value === 'xlsx' && /^This pivot laid out as it is shown/.test($('scheduleWhat').textContent)"), "the form schedules the pivot, as Excel to start with");
+		assert(await page.eval("$('scheduleHeading').textContent === 'Schedule this pivot' && $('scheduleFormat').value === 'xlsx' && /^No chart: this pivot has none\\.This pivot laid out as it is shown/.test($('scheduleWhat').textContent) && !$('scheduleMore').hidden && !$('scheduleMore').open"), "the form schedules the pivot, as Excel to start with");
 		await page.eval("$('scheduleFormat').value = 'csv'; fire($('scheduleFormat'), 'change'); true");
-		assert(await page.eval("/^Every cell of this pivot/.test($('scheduleWhat').textContent)"), "as CSV, every cell of the pivot");
+		assert(await page.eval("/^No chart: only an Excel file has one\\.Every cell of this pivot/.test($('scheduleWhat').textContent)"), "as CSV, every cell of the pivot");
 		await page.eval("$('scheduleName').value = 'Region pack'; $('scheduleEvery').value = 'week'; fire($('scheduleEvery'), 'change'); $('scheduleWeekday').value = '1'; $('scheduleAt').value = '06:30'; $('scheduleAdd').click(); true");
 		await page.until("$('scheduledExportsList').children.length === 1", "the new schedule in the list");
 		const line = await page.eval("$('scheduledExportsList').textContent");
 		assert(/Region pack — Pivot of RESTAURANT_PERFORMANCE, on demo data/.test(line) && /Every Monday at 6:30/.test(line) && /not run yet/.test(line), `the schedule says what, when and that it has not run: ${line}`);
+		// firstrun (round 32): Schedule was out of view, and one list scrolled inside another.
+		const fits = await page.eval("(() => { const add = $('scheduleAdd').getBoundingClientRect(); const scrolls = [...$('scheduledExportsDialog').querySelectorAll('*'), $('scheduledExportsDialog')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && !e.matches('input, select')); return { shown: add.height > 0 && add.bottom <= innerHeight, scrolls: scrolls.map((e) => e.id).join() }; })()");
+		assert(fits.shown && fits.scrolls === "scheduledExportsBody", `Schedule is in view and one part scrolls: ${JSON.stringify(fits)}`);
+		// With the form out of sight below the list, Schedule goes to the form and saves nothing.
+		const reached = await page.eval("(async () => { const body = $('scheduledExportsBody'); const first = $('scheduledExportsList').firstElementChild; first.style.minHeight = '1500px'; body.scrollTop = 0; $('scheduleName').value = 'Unseen'; $('scheduleAdd').click(); await wait(300); const seen = { count: $('scheduledExportsList').children.length, focus: document.activeElement.id, scrolled: body.scrollTop > 0 }; first.style.minHeight = ''; $('scheduleName').value = ''; return seen; })()");
+		assert(reached.count === 1 && reached.focus === "scheduleName" && reached.scrolled, `Schedule first shows the form: ${JSON.stringify(reached)}`);
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Run now').click(); true");
-		await page.until("/^Region pack: Written — Region-pack .*\\.csv$/.test($('scheduledExportsStatus').textContent)", "the run written to the folder");
-		assert(/last run .*: Written, \d+ rows/.test(await page.eval("$('scheduledExportsList').textContent")), "the list says how the last run went");
+		await page.until("/^Region pack: File saved — Region-pack .*\\.csv$/.test($('scheduledExportsStatus').textContent)", "the run written to the folder");
+		assert(/last run .*: File saved, \d+ rows/.test(await page.eval("$('scheduledExportsList').textContent")), "the list says how the last run went");
 		assert(await page.eval("![...$('scheduledExportsList').querySelectorAll('button')].some((b) => /^Add this/.test(b.textContent))"), "a CSV schedule takes no more sheets");
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete').click(); true");
 		assert(await page.eval("$('scheduledExportsList').children.length === 1 && document.activeElement.textContent === 'Keep' && /Delete this schedule\\?/.test($('scheduledExportsList').textContent)"), "Delete asks first, in the row, with Keep focused");
@@ -1410,7 +1466,7 @@ export async function run(page, baseUrl) {
 		await page.eval("$('chartButton').click(); true");
 		await page.until("$('chartDialog').open && /by Region, Aug 2026 and Sep 2026$/.test($('chartTitle').placeholder)", "the default title with its months");
 		assert(/^Bars start at zero/.test(await page.eval("$('chartLabelsHint').textContent")), "the note on bars that look the same height");
-		await page.eval("$('cancelChartButton').click(); true");
+		await page.eval("$('deleteChartButton').click(); true");
 	});
 
 	await step("sorts by one month through a reload at once, marks the partial total, folds the bar and keeps the latest two months from the menu", async () => {
@@ -1469,7 +1525,7 @@ export async function run(page, baseUrl) {
 		await page.eval("$('chartButton').click(); true");
 		await page.until("$('chartDialog').open", "the chart settings");
 		assert(await page.eval("$('chartType').value === 'bar' && !$('chartSwitch').checked"), "two months of six regions start as bars by region");
-		await page.eval("$('chartDialog').close(); $('exitPivotButton').click(); true");
+		await page.eval("$('deleteChartButton').click(); $('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 }

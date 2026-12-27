@@ -8,7 +8,7 @@ import { splitAloneProblem, textFormatProblem } from "./formula-assistant-model.
 const explanations = {
 	"#REF!": {
 		summary: "points at a cell that is not loaded.",
-		detail: "Row numbers count across the whole result, not the page you see, and a formula reads the rows of its own sheet held in the grid. Cells of another worksheet, such as 'Orders'!E5, are read from any sheet.",
+		detail: "Row numbers count across the whole result, not the page you see, and a formula reads the rows of its own sheet held in the grid. Cells of another worksheet, such as 'Orders'!E5, are read from any sheet. A long range is totalled in Snowflake, once the table is sorted, searched or filtered so that its rows have a fixed order.",
 		action: "Use Go to (Ctrl+G) to load the rows it refers to.",
 	},
 	"#NAME?": {

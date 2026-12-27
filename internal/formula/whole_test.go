@@ -1,6 +1,9 @@
 package formula
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestCriteriaMatchAsASpreadsheetsDo(t *testing.T) {
 	read := func(text string) Criteria {
@@ -39,5 +42,16 @@ func TestCriteriaMatchAsASpreadsheetsDo(t *testing.T) {
 	number, err := readCriteria("Pay", &Node{Kind: "number", Value: "100"})
 	if err != nil || !number.Numeric || !number.Match(100.0) || number.Match(99.0) {
 		t.Fatalf("a number criterion is equality: %+v %v", number, err)
+	}
+}
+
+func TestAMisplacedWithinSaysTheFormThatWorks(t *testing.T) {
+	for _, expression := range []string{"=[Pay]/SUM([Pay] WITHIN [Department])", "=SUM([Pay]) within [Department]"} {
+		if _, err := Parse(expression); err == nil || !strings.Contains(err.Error(), "WITHIN(SUM([Pay]), [Department])") {
+			t.Errorf("%s: %v", expression, err)
+		}
+	}
+	if _, err := Parse("=[Pay] / WITHIN(SUM([Pay]), [Department])"); err != nil {
+		t.Error(err)
 	}
 }

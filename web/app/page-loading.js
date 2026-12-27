@@ -276,6 +276,16 @@ async function getPageData(cursor, key, signal, context) {
 	return page;
 }
 
+// readPageForCopy is a page a copy needs: the cached one, or read from
+// Snowflake and not cached, so a long copy leaves the pages near the view.
+export async function readPageForCopy(cursor, key, signal, context) {
+	const known = getCachedPage(context.cache, key);
+	if (known) return known;
+	const page = await querySessionClient.page(context.query, cursor, signal, context.epoch);
+	recordSpend(page.elapsedMs);
+	return page;
+}
+
 // findDataEdge asks Snowflake where Ctrl with Up or Down lands in one column,
 // beyond the loaded rows; null when this view cannot say.
 export function findDataEdge(edge, signal) {
@@ -523,6 +533,13 @@ export function setLoading(active, message = "Querying warehouse…", cancel = n
 		elements.connectedTableRefreshState.title = message;
 		elements.connectedTableRefreshState.className = "querying";
 	} else renderConnectedTableHeader();
+}
+
+// updateLoading changes the status's words while the same work goes on.
+export function updateLoading(message) {
+	if (!loading.active) return;
+	loading.message = message;
+	renderLoadingStatus();
 }
 
 // cancelLoading stops the work the status shows, if it can be stopped. It

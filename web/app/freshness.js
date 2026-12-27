@@ -291,7 +291,31 @@ export function pivotCostNote(lastPivot, source, creditsPerHour) {
 	};
 }
 
+// What the server said of each table shown this visit, by connection and
+// table. Switching sheets goes back to the table's own answer at once: without
+// it the table counted as not described yet until the next look, a minute
+// later, and the demo asked about credits it does not use.
+const describedSources = new Map();
+const describedKey = (source) => JSON.stringify([activeConnectedTable()?.connection || "", source]);
+let describing = "";
+// describes says state.sourceInfo is of this table on its own connection: two
+// connections can have a table of the same name.
+const describes = (source, key) => state.sourceInfo?.source === source && (state.sourceInfo.key ?? key) === key;
+
+// recallSourceInfo makes state.sourceInfo that of the table on screen, asking
+// for it when this visit has not had it.
+export function recallSourceInfo() {
+	const { source } = state;
+	if (!source || isBlankSheetSource(source)) return;
+	const key = describedKey(source);
+	if (describes(source, key)) return;
+	const known = describedSources.get(key);
+	if (known) state.sourceInfo = known;
+	if (describing !== key) loadSourceInfo();
+}
+
 export function renderFreshness() {
+	recallSourceInfo();
 	const table = activeConnectedTable();
 	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
 	const read = shownRead(table);
@@ -317,23 +341,31 @@ export function renderFreshness() {
 // the rest of the visit; a refresh asks again so a newer change time shows.
 export async function loadSourceInfo(force = false) {
 	const source = state.source;
-	const recent = state.sourceInfo?.source === source && state.sourceInfo.info && Date.now() - state.sourceInfo.fetchedAt < 120_000;
+	const key = describedKey(source);
+	const recent = describes(source, key) && state.sourceInfo.info && Date.now() - state.sourceInfo.fetchedAt < 120_000;
 	// A blank sheet has no table to ask about.
 	if (!source || isBlankSheetSource(source) || (!force && recent)) return;
 	state.sourceInfoController?.abort();
 	const controller = new AbortController();
 	state.sourceInfoController = controller;
+	describing = key;
 	try {
 		const info = await api(`/api/v1/source-info?${new URLSearchParams({ source })}`, { signal: controller.signal, fallbackMessage: "Source information unavailable" });
-		if (controller.signal.aborted || source !== state.source) return;
-		state.sourceInfo = { source, info, fetchedAt: Date.now() };
+		if (controller.signal.aborted) return;
+		// Kept under its own table, whichever is on screen by now.
+		const described = { source, key, info, fetchedAt: Date.now() };
+		describedSources.set(key, described);
+		if (key === describedKey(state.source)) state.sourceInfo = described;
 	} catch {
 		if (controller.signal.aborted) return;
 		// The stamps are a courtesy: without them the grid works as before. A
 		// failed look-again keeps what was known rather than blanking it.
-		if (state.sourceInfo?.source !== source || !state.sourceInfo.info) state.sourceInfo = { source, info: null };
+		if (key === describedKey(state.source) && (!describes(source, key) || !state.sourceInfo.info)) state.sourceInfo = { source, key, info: null };
 	} finally {
-		if (state.sourceInfoController === controller) state.sourceInfoController = null;
+		if (state.sourceInfoController === controller) {
+			state.sourceInfoController = null;
+			describing = "";
+		}
 		renderFreshness();
 	}
 }

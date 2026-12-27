@@ -19,6 +19,7 @@ export const {
 	createWorksheet,
 	defaultWorksheetView,
 	emptyColumnLayout,
+	normalizePivot,
 	normalizeWorkbook,
 	serializeWorkbook,
 	workbookFromFileText,

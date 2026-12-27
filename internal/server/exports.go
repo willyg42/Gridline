@@ -79,6 +79,9 @@ type exportRequest struct {
 	// RestrictedCompared are the restricted columns of the table a pivot is
 	// compared with, by that table's keys.
 	RestrictedCompared []string `json:"restrictedCompared,omitempty"`
+	// TakenOut is what a restriction took out besides those columns: checked
+	// against the export before any of it is told (restricted_taken_out.go).
+	TakenOut *model.RestrictedTakenOut `json:"takenOut,omitempty"`
 	// Sheet is the worksheet tab's name, for an Excel file's data sheet.
 	Sheet string `json:"sheet,omitempty"`
 	// ConditionalFormats are the sheet's conditional formatting rules.
@@ -492,7 +495,7 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 	}
 	ticket := model.ExportTicket{
 		Owner: principalFrom(r.Context()).ID, Connection: connectionFrom(r.Context()), AsOf: asOfText(r.Context()), Spec: spec,
-		Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Edits: request.Edits, NotesLeftOut: leftOutCount(request.NotesLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), RestrictedCompared: restrictedKeys(request.RestrictedCompared), TypedLeftOut: leftOutCount(request.TypedLeftOut), FileName: fileName,
+		Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Edits: request.Edits, NotesLeftOut: leftOutCount(request.NotesLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), RestrictedCompared: restrictedKeys(request.RestrictedCompared), TakenOut: request.TakenOut, TypedLeftOut: leftOutCount(request.TypedLeftOut), FileName: fileName,
 		Sheet: truncateRunes(strings.TrimSpace(request.Sheet), maximumScheduleNameSize), Rules: request.ConditionalFormats,
 	}
 	id, expires, err := app.exports.create(r.Context(), ticket, format)

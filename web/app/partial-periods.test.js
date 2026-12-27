@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { knownTableSpans, noteTableSpan, spanOfStatistics, coveredSpan, earlierPeriodOffer, latestPeriodOffers, nothingToCompareText, tableSpans, dataEndsText, chartPartialNote, drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds, periodStartOf, wholePeriodFilters, wholePeriodRange, wholePeriodText } from "./partial-periods.js";
+import { noBaseText, knownTableSpans, noteTableSpan, spanOfStatistics, coveredSpan, earlierPeriodOffer, latestPeriodOffers, nothingToCompareText, tableSpans, dataEndsText, chartPartialNote, drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds, periodStartOf, wholePeriodFilters, wholePeriodRange, wholePeriodText } from "./partial-periods.js";
 
 test("a period's first and last day", () => {
 	assert.deepEqual(periodBounds("2026-10-26", "week"), { first: "2026-10-26", last: "2026-11-01" });
@@ -169,6 +169,13 @@ test("a comparison that is all dashes says why and what to do", () => {
 	const one = { columnFields: ["day@month"], columnLabels: ["Oct 2026"], step: { dimension: "day@month", value: "2026-10-01" } };
 	assert.equal(nothingToCompareText(change, one), "The change from the previous column is blank: Oct 2026 is the only column. Widen the date filter to include the month before it");
 	assert.equal(nothingToCompareText(change, { ...one, offered: true }), "The change from the previous column is blank: Oct 2026 is the only column");
+	// firstrun (round 32): a search narrowed the rows, and the advice was to widen the filters.
+	assert.match(nothingToCompareText(change, { ...one, narrowedBy: { search: true, filters: false } }), /only column\. Clear the search to show another$/);
+	assert.match(nothingToCompareText(change, { ...one, narrowedBy: { search: true, filters: true } }), /Clear the search, or widen the date filter to include the month before it$/);
+	assert.match(nothingToCompareText(change, { ...one, narrowedBy: { search: false, filters: false } }), /only column$/);
+	assert.match(noBaseText({ fromRow: true, grandRow: true }), /^The grand total adds up every row/);
+	assert.match(noBaseText({ totalColumn: true }), /^The total adds up every column/);
+	assert.match(noBaseText({ fromRow: true, ruled: true }), /no previous row in this group .+ left it out$/);
 	assert.match(nothingToCompareText(change, {}), /this pivot has no column field\. Add a date to Columns$/);
 	assert.equal(nothingToCompareText(change, { ...one, columnLabels: ["Sep 2026", "Oct 2026"] }), "");
 	assert.equal(nothingToCompareText([{ showAs: "normal" }], one), "");

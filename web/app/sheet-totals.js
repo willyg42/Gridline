@@ -135,7 +135,10 @@ export function otherSheetConditional({ sheet, conditions, sum, through = sum, r
 	const known = remembered.get(key);
 	if (known?.status === "ready") return known.totals;
 	if (known?.status === "failed") throw new Error("#VALUE!");
-	if (known?.status === "unsupported") throw new Error("#VALUE!");
+	if (known?.status === "unsupported") {
+		// A range is refused as it is on its own sheet: the rows cannot be told.
+		throw sheetError(rows ? "#REF!" : "#VALUE!", { summary: `gets no total from ${worksheet.name}${known.reason ? `: ${known.reason}` : ", as that view cannot be totalled"}.`, detail: rows ? "Sorting, searching or filtering that worksheet settles which rows the range covers." : "" });
+	}
 	if (declined.has(table.source)) throw new Error("#BLOCKED!");
 	// Rows of a table in no order are read down to the last of them, no further.
 	const inOrder = query.sort || query.thenBy.length || query.search || query.filters.length || query.unique;
@@ -169,7 +172,7 @@ function ask(key, sheetId, query, sums, when, rows) {
 	const controller = new AbortController();
 	const timer = setTimeout(() => {
 		sheetClient(sheetId).totals(query, sums, controller.signal, 0, when, rows)
-			.then((totals) => remember(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported" }))
+			.then((totals) => remember(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported", reason: totals?.reason || "" }))
 			.catch((error) => { if (error.name !== "AbortError") remember(key, { status: "failed", error: error.message }); })
 			.finally(() => {
 				if (!pending.has(key)) return;

@@ -58,6 +58,65 @@
 		}
 	}
 
+	// The whole-column functions with the fewest and most arguments each takes,
+	// as the warehouse takes them (internal/formula/whole.go).
+	const wholeArguments = { RANK: [1, 3], PERCENTRANK: [1, 2], MEDIAN: [1, 1], PERCENTILE: [2, 2], QUARTILE: [2, 2], SUM: [1, 1], AVERAGE: [1, 1], COUNT: [1, 1], NTILE: [2, 2], SUMIF: [2, 3], COUNTIF: [2, 2], AVERAGEIF: [2, 3] };
+	const groupList = String.raw`(\[[^\]]+\](?:\s*,\s*\[[^\]]+\])*)`;
+	// SUM([Pay] WITHIN [Region]) and SUM([Pay]) WITHIN [Region].
+	const withinInside = new RegExp(String.raw`\b([A-Z]+(?:\.[A-Z]+)?)\s*\(((?:[^()\[\]]|\[[^\]]+\])+?)\s*,?\s*WITHIN\s*${groupList}\s*\)`, "i");
+	const withinAfter = new RegExp(String.raw`\b([A-Z]+(?:\.[A-Z]+)?)\s*\(((?:[^()\[\]]|\[[^\]]+\])*)\)\s*WITHIN\s*${groupList}`, "i");
+
+	// callsIn lists the calls in a formula, each with its name and the text of
+	// its arguments. Brackets, commas and names in text or in a column's name
+	// are not read.
+	function callsIn(text) {
+		const calls = [];
+		const open = [];
+		for (const token of text.matchAll(/"(?:[^"]|"")*"|\[[^\]]*\]|([A-Za-z_][\w.]*)\s*\(|[(),]/g)) {
+			if (token[1]) {
+				const call = { name: token[1].toUpperCase().replace(/\.(EQ|INC)$/, ""), arguments: [], from: token.index + token[0].length, inside: open.map((outer) => outer.name) };
+				open.push(call);
+				calls.push(call);
+			} else if (token[0] === "(") open.push({ name: "", arguments: [], from: token.index + 1 });
+			else if (token[0] === "," || token[0] === ")") {
+				const call = open.at(-1);
+				if (!call) continue;
+				call.arguments.push(text.slice(call.from, token.index).trim());
+				call.from = token.index + 1;
+				if (token[0] === ")") open.pop().closed = true;
+			}
+		}
+		// One left open is for the formula's own check to say.
+		return calls.filter((call) => call.closed);
+	}
+
+	// checkWholeColumns refuses what the warehouse would when the column is
+	// saved, with the form that works, so a formula is not called valid here
+	// and then fails there.
+	function checkWholeColumns(source, transformed) {
+		const plain = source.replace(/"(?:[^"]|"")*"/g, '""');
+		const misplaced = withinInside.exec(plain) || withinAfter.exec(plain);
+		if (misplaced) throw new Error(`WITHIN goes around the function: write WITHIN(${misplaced[1].toUpperCase()}(${misplaced[2].trim()}), ${misplaced[3]})`);
+		const isColumn = (text) => /^\[[^\]]*\]$/.test(text || "");
+		for (const call of callsIn(source)) {
+			if (call.name === "WITHIN") {
+				if (call.inside.includes("WITHIN")) throw new Error("WITHIN cannot be inside another WITHIN; name every column in one, such as WITHIN(RANK([Pay]), [Department], [Level])");
+				if (call.arguments.length < 2 || call.arguments.length > 5) throw new Error("WITHIN takes a formula and up to 4 columns, such as WITHIN(RANK([Pay]), [Department])");
+				if (!call.arguments.slice(1).every(isColumn)) throw new Error("WITHIN groups by columns, such as WITHIN(RANK([Pay]), [Department])");
+				if (!usesWholeColumns(call.arguments[0])) throw new Error("WITHIN works out a whole-column function by group, such as WITHIN(SUM([Pay]), [Department])");
+			}
+			const limits = Object.hasOwn(wholeArguments, call.name) ? wholeArguments[call.name] : null;
+			if (!limits) continue;
+			const example = { PERCENTILE: "PERCENTILE([Pay], 0.9)", QUARTILE: "QUARTILE([Pay], 1)", NTILE: "NTILE([Pay], 4)", SUMIF: 'SUMIF([Status], "Active", [Pay])', AVERAGEIF: 'AVERAGEIF([Status], "Active", [Pay])', COUNTIF: 'COUNTIF([Status], "Active")' }[call.name] || `${call.name}([Pay])`;
+			const count = call.arguments.filter(Boolean).length;
+			if (count < limits[0] || call.arguments.length > limits[1]) throw new Error(`${call.name} in a calculated column takes ${limits[0] === limits[1] ? limits[0] : `${limits[0]} to ${limits[1]}`} ${limits[1] === 1 ? "column" : "arguments"}, such as ${example}`);
+			if (!isColumn(call.arguments[0]) && !(call.name === "NTILE" && isColumn(call.arguments[1]))) throw new Error(`${call.name} in a calculated column reads a column of the table, such as ${example}`);
+		}
+		// The rest of the formula is read with each of these calls as a value.
+		const sample = transformed.replace(/"(?:[^"]|"")*"|\b([A-Za-z]+(?:\.[A-Za-z]+)?)\s*\(/g, (text, name) => (name && (name.toUpperCase() === "WITHIN" || Object.hasOwn(wholeArguments, name.toUpperCase().replace(/\.(EQ|INC)$/, ""))) ? "COALESCE(" : text));
+		return sample;
+	}
+
 	function compileCalculatedExpression(expression, columns) {
 		const source = String(expression || "").trim();
 		if (!source.startsWith("=")) throw new Error("Calculated-column formulas must start with =");
@@ -99,19 +158,19 @@
 			transformed += reference;
 			index = end + 1;
 		}
-		if (usesWholeColumns(transformed)) return { expression: source, transformed, references, whole: true };
+		const whole = usesWholeColumns(transformed);
 		const sample = {};
 		for (const [reference, binding] of Object.entries(references)) {
 			sample[reference] = binding.type === "date" ? "2026-01-01" : ["text", "status"].includes(binding.type) ? "sample" : 1;
 		}
-		const validation = formulaEngine.evaluateFormulaExpression(transformed, {
+		const validation = formulaEngine.evaluateFormulaExpression(whole ? checkWholeColumns(source, transformed) : transformed, {
 			reference: (reference) => sample[reference],
 			range: () => [],
 			// A blank sheet's range, read only inside XLOOKUP.
 			sheetRange: () => [""],
 		});
 		if (["#FORMULA!", "#NAME?", "#REF!"].includes(validation)) throw new Error(`Invalid calculated-column formula (${validation})`);
-		return { expression: source, transformed, references };
+		return { expression: source, transformed, references, ...(whole ? { whole: true } : {}) };
 	}
 
 	// resolveSheetRange, when given, reads a blank sheet's range (sheet, start, end).

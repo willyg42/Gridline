@@ -441,6 +441,7 @@
 		<div class="pivot-banner" id="pivotBanner" hidden>
 		  <span id="pivotBannerText"></span>
 		  <button type="button" id="pivotBannerDetails" aria-expanded="false" aria-controls="pivotBannerText" title="The dates the data covers and what the totals cover" hidden>Details</button>
+		  <button type="button" id="pivotClearSearchButton" hidden title="Clear this pivot's own search, so it covers every row its filters keep">Clear search</button>
 		  <button type="button" id="pivotStaleButton" hidden aria-keyshortcuts="Alt+F5" title="Build the pivot again over the rows as they are now (Alt+F5)">Update</button>
 		  <button type="button" id="pivotWiderButton" hidden></button>
 		  <button type="button" id="pivotLargestButton" hidden>Show the 100 largest</button>
@@ -658,7 +659,7 @@
 	  <form id="chartForm">
 		<div class="chart-dialog-heading">
 		  <span class="chart-dialog-icon">▥</span>
-		  <div><h2 id="chartDialogTitle">Create chart</h2><p>Visualize the current bounded pivot result.</p></div>
+		  <div><h2 id="chartDialogTitle">New chart</h2><p>Kept with this pivot. Changes here show, and are kept, as you make them.</p></div>
 		</div>
 		<label>Title<input id="chartTitle" maxlength="120" placeholder="Chart title"></label>
 		<div class="chart-dialog-grid">
@@ -707,12 +708,11 @@
 		  <label>Palette <select id="chartPalette"></select></label>
 		  <div class="chart-series-colors" id="chartSeriesColors"></div>
 		</fieldset>
-		<p class="chart-dialog-note">Charts stay linked to this pivot and refresh with its filters, ranking rules, and source data. A line draws up to 400 points, a bar or stacked bar 100 categories, and other charts 30, with up to 8 series. The chart below the pivot shows your changes as you make them.</p>
+		<p class="chart-dialog-note">Charts stay linked to this pivot and refresh with its filters, ranking rules, and source data. A line draws up to 400 points, a bar or stacked bar 100 categories, and other charts 30, with up to 8 series.</p>
 		<div class="chart-dialog-actions">
-		  <button class="button danger" id="deleteChartButton" type="button" hidden>Delete chart</button>
+		  <button class="button danger" id="deleteChartButton" type="button">Delete chart</button>
 		  <span></span>
-		  <button class="button ghost" id="cancelChartButton" type="button">Cancel</button>
-		  <button class="button primary" type="submit">Save chart</button>
+		  <button class="button primary" type="submit">Done</button>
 		</div>
 	  </form>
 	</dialog>
@@ -761,6 +761,7 @@
 		</div>
 		<p class="connect-hint" id="conn_accountHint" role="status" hidden></p>
 		<p class="connect-hint">Not sure what to enter? Ask your Snowflake admin for your account, warehouse and role, or see <button class="metric-link" id="conn_help" type="button">Help › Words used here</button>.</p>
+		<p class="connect-hint" id="conn_creditsNote"><b>Queries on your own account use Snowflake credits.</b> Gridline asks before a pivot, a total or a count of matching rows over 100 million rows or more, and estimates the credits used under Details when it can see the warehouse's size. File › Daily credit alert can warn you, or stop queries for the day, at a number you set.</p>
 		<label>Sign in with
 		  <select id="conn_authMethod">
 			<option value="external_browser">Single sign-on (opens your browser)</option>
@@ -785,7 +786,7 @@
 		<label class="connect-remember" id="conn_addRow" hidden><input type="checkbox" id="conn_add"> Add as another connection (keeps the current one signed in)</label>
 		<!-- Settings most people leave as they are, at the end of the form. -->
 		<details class="connect-advanced" id="conn_more"><summary>More options</summary>
-		  <label>Counting all rows<select id="conn_countMode"><option value="exact">When you ask, exactly (read-only)</option><option value="off">Never (no count queries)</option><option value="async">Ahead of time, saved in a table you own (needs write access there; your data stays read-only)</option></select></label>
+		  <label>Show how many rows a table has<select id="conn_countMode" aria-describedby="conn_countModeHelp"><option value="exact">Yes: count them each time a table opens</option><option value="off">No: skip the count</option><option value="async">Yes: count in the background and keep the answer in a table you own</option></select><span class="connect-field-hint" id="conn_countModeHelp">The total is shown as Rows available. Counting is one query and never changes your data; keeping the answer needs permission to write to the table you name.</span></label>
 		  <label id="conn_cacheRow" hidden>Cache table you own<input id="conn_countCacheTable" placeholder="DB.SCHEMA.GRIDLINE_COUNTS"></label>
 		</details>
 		<div class="connect-extras" id="conn_extras" hidden></div>
@@ -816,17 +817,31 @@
 	  <button class="button danger" id="confirmClearHistoryButton" type="button">Clear history</button>
 	</div>
   </dialog>
-  <dialog class="delete-sheet-dialog" id="restrictColumnDialog" aria-labelledby="restrictColumnTitle" aria-describedby="restrictColumnText">
+  <dialog class="delete-sheet-dialog" id="restrictColumnDialog" aria-labelledby="restrictColumnTitle" aria-describedby="restrictColumnText restrictPivots restrictPivotsNote">
 	<h2 id="restrictColumnTitle">Restrict column?</h2>
 	<p id="restrictColumnText"></p>
+	<ul class="restrict-pivots" id="restrictPivots" hidden></ul>
+	<p id="restrictPivotsNote" hidden></p>
 	<div class="restrict-schedules" id="restrictSchedules" hidden>
 	  <p id="restrictSchedulesText"></p>
+	  <ul class="restrict-pivots" id="restrictSchedulesEffect" hidden></ul>
 	  <label class="check-row" id="restrictSchedulesTakeOut"><input type="checkbox" id="restrictSchedulesCheck" checked> <span id="restrictSchedulesLabel"></span></label>
 	</div>
 	<p class="restrict-column-note">Anyone who can open this workbook can lift the restriction. To protect data, use the table's policies in Snowflake.</p>
 	<div class="delete-sheet-actions">
 	  <button class="button ghost" id="cancelRestrictColumnButton" type="button">Cancel</button>
 	  <button class="button primary" id="confirmRestrictColumnButton" type="button">Restrict column</button>
+	</div>
+  </dialog>
+  <dialog class="delete-sheet-dialog" id="keepOutDialog" aria-labelledby="keepOutTitle" aria-describedby="keepOutText keepOutList keepOutEffect">
+	<h2 id="keepOutTitle">Leave restricted columns out?</h2>
+	<p id="keepOutText"></p>
+	<ul class="restrict-pivots" id="keepOutList"></ul>
+	<p id="keepOutEffect" hidden></p>
+	<div class="delete-sheet-actions">
+	  <button class="button ghost" id="keepOutCancelButton" type="button">Cancel</button>
+	  <button class="button ghost" id="keepOutSendButton" type="button">Send them too</button>
+	  <button class="button primary" id="keepOutConfirmButton" type="button">Leave them out</button>
 	</div>
   </dialog>
   <dialog class="delete-sheet-dialog server-workbook-dialog" id="serverOpenDialog" aria-labelledby="serverOpenTitle">
@@ -896,11 +911,13 @@
   <dialog class="delete-sheet-dialog server-workbook-dialog scheduled-exports-dialog" id="scheduledExportsDialog" aria-labelledby="scheduledExportsTitle">
 	<h2 id="scheduledExportsTitle">Scheduled exports</h2>
 	<p class="server-workbook-status" id="scheduledExportsStatus" role="status"></p>
+	<div class="schedule-body" id="scheduledExportsBody">
 	<ul class="server-workbook-list" id="scheduledExportsList" aria-label="Scheduled exports"></ul>
 	<form class="schedule-form" id="scheduleForm">
 	  <h3 id="scheduleHeading">Schedule this view</h3>
 	  <p class="schedule-what" id="scheduleNeeds" hidden>Sending it by email needs Gridline open at that time and your mail server: ask IT for its name, port, security type and sign-in.</p>
-	  <p class="schedule-what" id="scheduleWhat"></p>
+	  <ul class="schedule-what schedule-facts" id="scheduleWhat" aria-labelledby="scheduleHeading"></ul>
+	  <details class="schedule-what schedule-more" id="scheduleMore" hidden><summary>More about this file</summary><ul class="schedule-facts" id="scheduleMoreList"></ul></details>
 	  <p class="schedule-what schedule-restricted" id="scheduleRestricted" hidden></p>
 	  <p class="schedule-what schedule-warning" id="scheduleFixedDates" hidden></p>
 	  <label>Name<input id="scheduleName" type="text" maxlength="80" autocomplete="off" required autofocus></label>
@@ -916,14 +933,16 @@
 	  <label class="check-field" id="scheduleOnlyWithRowsField"><input id="scheduleOnlyWithRows" type="checkbox"> Don't send an email when the export has no rows, unless its dates have no data at all</label>
 	  <label id="scheduleIntroField">Message (optional)<input id="scheduleIntro" type="text" maxlength="300" autocomplete="off" placeholder="Weekly sales by region: please send questions by Wednesday"></label>
 	  <p class="schedule-what" id="scheduleEmailHint"></p>
-	  <div class="delete-sheet-actions">
+	</form>
+	</div>
+	<!-- Outside the part that scrolls, so Schedule is always in view. -->
+	<div class="delete-sheet-actions" id="scheduleActions">
 		<button class="button ghost" id="mailSettingsButton" type="button">Email settings…</button>
 		<button class="button ghost" id="scheduledExportsFolder" type="button">Open folder</button>
 		<button class="button ghost" id="scheduledExportsClose" type="button">Close</button>
 		<button class="button ghost" id="scheduleCancelEdit" type="button" hidden>Cancel</button>
-		<button class="button primary" id="scheduleAdd" type="submit">Schedule</button>
-	  </div>
-	</form>
+		<button class="button primary" id="scheduleAdd" type="submit" form="scheduleForm">Schedule</button>
+	</div>
   </dialog>
   <dialog class="delete-sheet-dialog server-workbook-dialog mail-settings-dialog" id="mailSettingsDialog" aria-labelledby="mailSettingsTitle">
 	<h2 id="mailSettingsTitle">Email settings</h2>
@@ -937,19 +956,22 @@
 	  <p class="schedule-what" id="mailSecurityHint">Not sure? Most company and hosted mail servers take STARTTLS on port 587; leave Port empty to use the usual one. <b>Send test email</b> says whether it works before any schedule uses it.</p>
 	  <label>Send from<input id="mailFrom" type="email" autocomplete="off" spellcheck="false" placeholder="reports@company.com" required></label>
 	  <div class="schedule-when">
-		<label>User name<input id="mailUsername" type="text" autocomplete="off" spellcheck="false" placeholder="Often the same address"></label>
-		<label>Password<input id="mailPassword" type="password" autocomplete="new-password"></label>
+		<label>User name (optional)<input id="mailUsername" type="text" autocomplete="off" spellcheck="false" placeholder="Often the same address" aria-describedby="mailSignInHint"></label>
+		<label>Password (optional)<input id="mailPassword" type="password" autocomplete="new-password" aria-describedby="mailSignInHint mailPasswordNote"></label>
 	  </div>
+	  <p class="schedule-what" id="mailSignInHint">Needed only if the mail server asks for a sign-in: most do, but a mail relay inside a company often does not, and then both stay empty. If the account also asks for a code or an approval when you sign in, its usual password will not work here: create an app password in the account's security settings, or ask your IT team for a mail relay this computer may use.</p>
 	  <p class="schedule-what" id="mailPasswordNote"></p>
 	  <div class="schedule-when">
 		<label>Send a test to<input id="mailTestTo" type="email" autocomplete="off" spellcheck="false" placeholder="you@company.com"></label>
 	  </div>
+	  <div class="mail-settings-foot">
 	  <p class="server-workbook-status" id="mailSettingsStatus" role="status"></p>
 	  <div class="delete-sheet-actions">
 		<button class="button ghost" id="mailRemove" type="button">Remove</button>
 		<button class="button ghost" id="mailTest" type="button">Send test email</button>
 		<button class="button ghost" id="mailClose" type="button">Close</button>
 		<button class="button primary" id="mailSave" type="submit">Save</button>
+	  </div>
 	  </div>
 	</form>
   </dialog>

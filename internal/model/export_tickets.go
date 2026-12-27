@@ -38,6 +38,8 @@ type ExportTicket struct {
 	// RestrictedCompared are the restricted columns of the table a pivot is
 	// compared with, by that table's keys.
 	RestrictedCompared []string `json:"restrictedCompared,omitempty"`
+	// TakenOut is what a restriction took out besides those columns.
+	TakenOut *RestrictedTakenOut `json:"takenOut,omitempty"`
 	// Rules are the sheet's conditional formatting rules, which an Excel file
 	// carries where it can; its record names the others.
 	Rules []ExportRule `json:"rules,omitempty"`

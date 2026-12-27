@@ -223,11 +223,11 @@ func (store *ProfileStore) Save(request connectionRequest) error {
 			continue
 		}
 		if store.secrets == nil {
-			secretErr = errors.New("no operating-system credential store is available, so secrets were not saved")
+			secretErr = errors.New("this computer has no password store Gridline can use, so passwords and keys were not saved")
 			break
 		}
 		if err := store.secrets.Set(secretKey(name, field), value); err != nil {
-			secretErr = fmt.Errorf("could not store %s in the credential store: %w", field, err)
+			secretErr = fmt.Errorf("could not keep %s in this computer's password store: %w", field, err)
 		}
 	}
 	replaced := false

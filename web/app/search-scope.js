@@ -25,9 +25,24 @@ export function searchPlaceholder(columns) {
 	return count === 1 ? "Search 1 column" : `Search ${count} columns`;
 }
 
-export function searchScopeNote(columns) {
+// defaultSearch is what a search that names no column reads, as the page of
+// rows says (`keys`): { every: true }, { labels } naming the columns, or null
+// when it does not say.
+export function defaultSearch(keys, available) {
+	if (!keys?.length) return null;
+	const read = new Set(keys);
+	const own = (available || []).filter((column) => !column.calculated);
+	if (own.length && own.every((column) => read.has(column.key))) return { every: true };
+	const labels = own.filter((column) => read.has(column.key)).map((column) => column.label || column.key);
+	return labels.length ? { labels } : null;
+}
+
+export function searchScopeNote(columns, defaults = null) {
 	const count = Array.isArray(columns) ? columns.length : 0;
-	if (!count) return "Searching the table's default columns (its first text columns). Tick columns to search only those.";
+	if (!count) {
+		const what = defaults?.every ? "every column, numbers and dates included" : `the table's default columns${defaults?.labels ? `: ${defaults.labels.join(", ")}` : ""}`;
+		return `Searching ${what}. Tick columns to search only those.`;
+	}
 	return `Searching ${count === 1 ? "1 column" : `${count} columns`}. Each column adds work for Snowflake on a large table.`;
 }
 

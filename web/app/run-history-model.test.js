@@ -98,7 +98,7 @@ test("scheduled exports of a table are listed with their runs, newest first", as
 	assert.equal(runs[2].queryId, "q2, q3");
 	const facts = runFacts(runs[2], (ms, words) => `${words} 0.01 credits`);
 	assert.ok(/^Dec 21 /.test(facts[0]), `a scheduled run gives its date: ${facts[0]}`);
-	assert.deepEqual(facts.slice(1), ["2,400 ms", "at most 0.01 credits", "Written, 2 sheets", "92 rows", "Emailed to rvp@example.com"], "its time includes writing the file: the estimate is an upper bound; whom it was emailed to");
+	assert.deepEqual(facts.slice(1), ["2,400 ms", "at most 0.01 credits", "File saved, 2 sheets", "92 rows", "Emailed to rvp@example.com"], "its time includes writing the file: the estimate is an upper bound; whom it was emailed to");
 	assert.equal(runs[0].failed, "sheet Orders could not start; see the run log");
 	assert.equal(runs[0].rows, undefined, "a failed run gives no row count");
 	assert.deepEqual(scheduledRuns(undefined, ["sales"]), []);
@@ -244,4 +244,13 @@ test("a cleared history is listed on every table, and a tiny cost reads in words
 	const tiny = () => "less than 0.0001 credits";
 	assert.ok(runFacts({ kind: "scheduled", at: "2026-12-27T10:00:00Z", elapsedMs: 5 }, tiny).includes("less than 0.0001 credits"));
 	assert.ok(runFacts({ kind: "rows", at: "2026-12-27T10:00:00Z", elapsedMs: 5 }, tiny).includes("less than 0.0001 credits"));
+});
+
+// scale (round 32): 1,988 rows were listed as a whole-column total.
+test("a total of a range names the range and its rows", () => {
+	const run = (range) => ({ kind: "question", question: "Whole-column total", columns: ["transactions"], range, definition: { sort: "net", direction: "desc", filters: [] } });
+	const label = (key) => ({ transactions: "Transactions", net: "Net sales" })[key];
+	assert.match(describeRun(run({ from: 5000, to: 6987, reference: "F5000:F6987" }), label), /^Total of Transactions, F5000:F6987 \(1,988 rows\) · sorted by Net sales/);
+	assert.match(describeRun(run({ from: 5000, to: 6987 }), label), /^Total of Transactions, rows 5,000–6,987 \(1,988 rows\)/);
+	assert.notEqual(runKey(run({ from: 1, to: 9 })), runKey(run({ from: 1, to: 10 })));
 });

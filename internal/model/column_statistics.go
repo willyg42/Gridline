@@ -45,11 +45,15 @@ type ColumnStatistics struct {
 	DistinctApproximate bool `json:"distinctApproximate"`
 	Minimum             any  `json:"minimum"`
 	Maximum             any  `json:"maximum"`
-	// Sum, Average and Median are filled for number columns only.
+	// Sum, Average, Median and the quartiles are filled for number columns only.
 	Sum     any `json:"sum,omitempty"`
 	Average any `json:"average,omitempty"`
 	Median  any `json:"median,omitempty"`
-	// MedianApproximate is true when the provider estimated the median.
+	// LowerQuartile and UpperQuartile are the 25th and 75th percentiles.
+	LowerQuartile any `json:"lowerQuartile,omitempty"`
+	UpperQuartile any `json:"upperQuartile,omitempty"`
+	// MedianApproximate is true when the provider estimated the median and
+	// the quartiles.
 	MedianApproximate bool              `json:"medianApproximate,omitempty"`
 	Histogram         []HistogramBucket `json:"histogram,omitempty"`
 	TopValues         []DistinctValue   `json:"topValues,omitempty"`

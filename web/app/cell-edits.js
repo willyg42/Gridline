@@ -351,10 +351,11 @@ function takeStep(action, property, done) {
 }
 
 // Steps put back whole by the feature they belong to: the colour rules, a
-// chart deleted and the table's name.
+// chart deleted, a column restricted and the table's name.
 const steps = {
 	rules: (rules) => actions.restoreConditionalRules(rules),
 	chart: (step) => actions.restoreChartStep(step),
+	restriction: (step) => actions.restoreRestriction(step),
 	tableName: (name) => actions.restoreTableName(name),
 };
 

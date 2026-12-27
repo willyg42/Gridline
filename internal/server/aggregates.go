@@ -150,6 +150,23 @@ func readingAgain(ctx context.Context, since time.Time) context.Context {
 	return context.WithValue(ctx, readSinceKey{}, since)
 }
 
+type heldOnlyKey struct{}
+
+// errNotHeld answers a request that takes only what is held (heldOnly) when
+// something it needs is not.
+var errNotHeld = errors.New("no recent answer is held")
+
+// heldOnly marks a request that may run nothing: a pivot waiting for the
+// person's Update comes back from what is held, or not at all.
+func heldOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, heldOnlyKey{}, true)
+}
+
+func takesHeldOnly(ctx context.Context) bool {
+	held, _ := ctx.Value(heldOnlyKey{}).(bool)
+	return held
+}
+
 // recentAggregate is the held answer to key, unless the request asked for a
 // newer read than it.
 func (app application) recentAggregate(ctx context.Context, key [32]byte, now time.Time) (model.AggregateResult, bool) {
@@ -186,6 +203,9 @@ func (app application) aggregateWith(ctx context.Context, spec model.AggregateSp
 	if result, found := app.recentAggregate(ctx, key, now); found && useCache {
 		return result, nil
 	}
+	if takesHeldOnly(ctx) {
+		return model.AggregateResult{}, errNotHeld
+	}
 	result, err := aggregator.Aggregate(ctx, spec)
 	if err != nil {
 		return model.AggregateResult{}, err
@@ -195,10 +215,12 @@ func (app application) aggregateWith(ctx context.Context, spec model.AggregateSp
 }
 
 func (app application) handlePivot(w http.ResponseWriter, r *http.Request) {
-	// fresh asks Snowflake again even when a recent answer is held.
+	// fresh asks Snowflake again even when a recent answer is held; heldOnly
+	// takes a recent answer and never asks Snowflake.
 	var request struct {
 		model.PivotSpec
-		Fresh bool `json:"fresh"`
+		Fresh    bool `json:"fresh"`
+		HeldOnly bool `json:"heldOnly"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024))
 	if err := decoder.Decode(&request); err != nil {
@@ -211,15 +233,20 @@ func (app application) handlePivot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	asked := time.Now()
-	if request.Fresh {
+	if request.HeldOnly {
+		ctx = heldOnly(ctx)
+	} else if request.Fresh {
 		ctx = readingAgain(ctx, asked)
 	}
 	result, err := app.pivot(ctx, spec)
-	if err != nil {
-		app.writeProviderError(w, "build pivot table", err)
+	var levels []model.PivotLevelTotals
+	if err == nil {
+		levels, err = app.pivotLevelTotals(ctx, spec)
+	}
+	if errors.Is(err, errNotHeld) {
+		writeJSON(w, http.StatusOK, map[string]bool{"notHeld": true})
 		return
 	}
-	levels, err := app.pivotLevelTotals(ctx, spec)
 	if err != nil {
 		app.writeProviderError(w, "build pivot table", err)
 		return
@@ -256,6 +283,9 @@ func (app application) pivot(ctx context.Context, spec model.PivotSpec) (model.P
 		if result, found := app.cachedPivot(ctx, requests, spec); found {
 			return result, nil
 		}
+	}
+	if takesHeldOnly(ctx) {
+		return model.PivotResult{}, errNotHeld
 	}
 	provider, err := app.providerFor(ctx)
 	if err != nil {

@@ -9,6 +9,7 @@ import { elements } from "./elements.js";
 import { showsNullMarker } from "./loading-model.js";
 import { state, virtualRowHeight, virtualHeaderHeight, virtualOverscan, virtualColumnOverscan, gridReservedWidth } from "./state.js";
 import { actions } from "./actions.js";
+import { columnDecimals } from "./column-decimals.js";
 import { booleanText, formatDateValue, formatNumericValue, hasLeadingZero, number } from "./format.js";
 import { formatWithCode, withDecimals } from "./number-format-code.js";
 import { showToast } from "./toast.js";
@@ -18,7 +19,7 @@ import { errorHint } from "./error-hints.js";
 import { applyReferenceColour } from "./formula-highlight.js";
 import { highlightCell, searchesColumn } from "./search-highlight.js";
 import { applyColumnLayoutToPage, applyPinnedCellStyle, openColumnsPanel, showColumns, showOutlineLevel, startColumnResize, toggleColumnGroup } from "./columns-panel.js";
-import { restrictedKeys } from "./restricted-columns.js";
+import { restrictedKeys, restrictedSourceText } from "./restricted-columns.js";
 import { outlineDepth, outlineMarks } from "./column-groups.js";
 import { applyOutlineDepth, outlineRowHeight } from "./row-density.js";
 import { fitNewColumns } from "./column-fit.js";
@@ -390,7 +391,9 @@ function buildHeader(window) {
 		label.append(mark);
 	}
 	if (letterOnly) cell.classList.add("letter-only-heading");
-	label.title = column.calculated ? column.expression : column.label;
+	// A column built from a restricted one says so: its values tell of that one.
+	const source = restrictedSourceText(column, state.calculatedColumns, state.columnLayout, (key) => state.availableColumns.find((each) => each.key === key)?.label || key);
+	label.title = column.calculated ? `${column.expression}${source ? `\n${source}` : ""}` : column.label;
 	// Pressing a heading selects its column, as in other spreadsheets; Shift
 	// extends, and dragging across headings selects each one passed. Sorting is
 	// in the column's ⌁ panel and its right-click menu.
@@ -408,9 +411,10 @@ function buildHeader(window) {
 	filterButton.className = "column-filter-button";
 	if (column.calculated) {
 		filterButton.classList.add("calculated-edit-button");
-		filterButton.textContent = "fx";
-		filterButton.title = `Edit ${column.label}`;
-		filterButton.setAttribute("aria-label", `Edit calculated column ${column.label}`);
+		filterButton.textContent = source ? "fx·R" : "fx";
+		filterButton.classList.toggle("built-from-restricted", Boolean(source));
+		filterButton.title = `Edit ${column.label}${source ? `. ${source}` : ""}`;
+		filterButton.setAttribute("aria-label", `Edit calculated column ${column.label}${source ? `. ${source}` : ""}`);
 		filterButton.dataset.calculatedColumnKey = column.key;
 		filterButton.addEventListener("click", (event) => {
 			event.stopPropagation();
@@ -512,7 +516,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.classList.add("showing-formula");
 		cell.textContent = formula.expression;
 	} else {
-		setCellContent(cell, value, column.type, column.format, cellFormat, Boolean(column.calculated));
+		setCellContent(cell, value, column.type, column.format, cellFormat, Boolean(column.calculated), columnDecimals(column));
 		// In a general column a number lines up on the right, as a typed text stays on the left.
 		if (column.type === "general" && typeof value === "number") cell.classList.add("general-number");
 	}
@@ -522,7 +526,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.textContent = "null";
 		if (!cell.title) cell.title = "No value (NULL) in Snowflake";
 	}
-	if (state.search && searchesColumn(state.searchColumns, column.key)) highlightCell(cell, state.search, () => document.createElement("mark"));
+	if (state.search && searchesColumn(state.searchColumns, column.key, state.page?.defaultSearchColumns)) highlightCell(cell, state.search, () => document.createElement("mark"), formula || overlay.found || column.calculated ? null : value);
 	const invalid = invalidMark(column, value, overlay.found && !formula);
 	if (invalid) {
 		cell.classList.add("invalid-value");
@@ -551,7 +555,7 @@ export function cellShownText(rowIndex, columnIndex) {
 	const formula = formulaForCell(rowIndex, columnIndex);
 	if (state.showFormulas && formula) return formula.expression;
 	const cell = document.createElement("td");
-	setCellContent(cell, getCellValue(rowIndex, columnIndex), column.type, column.format, shownCellFormat(rowIndex, columnIndex, columns), Boolean(column.calculated));
+	setCellContent(cell, getCellValue(rowIndex, columnIndex), column.type, column.format, shownCellFormat(rowIndex, columnIndex, columns), Boolean(column.calculated), columnDecimals(column));
 	return cell.textContent;
 }
 
@@ -573,7 +577,8 @@ function setCustomContent(cell, value, code) {
 	if (shown?.color) cell.classList.add(`format-color-${shown.color}`);
 }
 
-export function setCellContent(cell, value, type, format = "", cellFormat = null, calculated = false) {
+// `least` is the fewest decimals a number on Automatic shows (column-decimals.js).
+export function setCellContent(cell, value, type, format = "", cellFormat = null, calculated = false, least = 0) {
 	if (cellFormat?.alignment) cell.classList.add(`cell-align-${cellFormat.alignment}`);
 	const numberFormat = cellFormat?.numberFormat || (format === "plain" ? "text" : type);
 	if (value === null || value === undefined || value === "") cell.textContent = "";
@@ -591,7 +596,7 @@ export function setCellContent(cell, value, type, format = "", cellFormat = null
 	}
 	else if (cellFormat?.numberFormat === "date") cell.textContent = formatDateValue(value) || String(value);
 	else if (cellFormat?.numberFormat === "custom") setCustomContent(cell, value, cellFormat.code);
-	else if (["currency", "number", "percent"].includes(numberFormat) && !hasLeadingZero(value) && Number.isFinite(Number(value))) cell.textContent = formatNumericValue(typeof value === "string" && plainDecimal.test(value) ? value : Number(value), numberFormat, numberDecimals(numberFormat, cellFormat), calculated);
+	else if (["currency", "number", "percent"].includes(numberFormat) && !hasLeadingZero(value) && Number.isFinite(Number(value))) cell.textContent = formatNumericValue(typeof value === "string" && plainDecimal.test(value) ? value : Number(value), numberFormat, numberDecimals(numberFormat, cellFormat), calculated, cellFormat?.numberFormat ? 0 : least);
   else if (!cellFormat?.numberFormat && type === "status") {
     const badge = document.createElement("span");
     badge.className = `status-value ${String(value).toLowerCase().replace(" ", "-")}`;

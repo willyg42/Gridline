@@ -271,3 +271,18 @@ test("a cell formula shows the other worksheet's value, waits through IFERROR, a
 	assert.deepEqual(show("=SUM(Orders!E:E)"), ["#REF!", "reads column E of Orders, which has no column E: its last column is B (Net sales)."]);
 	assert.deepEqual(show("=Nowhere!A1"), ["#REF!", "reads a worksheet named Nowhere, which is not in this workbook."]);
 });
+
+test("a long range of rows in no fixed order says why it has no total", async (t) => {
+	serve(t, { total: 900, keyed: false });
+	const answered = globalThis.fetch;
+	globalThis.fetch = async (url, init = {}) => (String(url).endsWith("/totals")
+		? { ok: true, status: 200, json: async () => ({ unavailable: true, reason: "the rows have no fixed order until you sort, search or filter" }) }
+		: answered(url, init));
+	state.worksheets = [blankSheet("Report"), tableSheet("Orders", { view: { sort: "" } })];
+	const total = () => reader().rows("Orders", "B1", "B400");
+	assert.match(reasonOf(total), /^#BUSY!/);
+	await wait(200);
+	assert.match(reasonOf(total), /^#BUSY!/, "the first page is here, the total is on its way");
+	await wait(200);
+	assert.equal(reasonOf(total), "#REF! gets no total from Orders: the rows have no fixed order until you sort, search or filter.");
+});

@@ -50,9 +50,17 @@ type Totals struct {
 	QueryID string   `json:"queryId,omitempty"`
 	// Unavailable is true when this view cannot be totalled beyond the loaded
 	// rows. The browser asks on every column selection, so this is an answer,
-	// not an error.
-	Unavailable bool `json:"unavailable,omitempty"`
+	// not an error. Reason says why in words for the person, and what would
+	// make it possible, where that is known.
+	Unavailable bool   `json:"unavailable,omitempty"`
+	Reason      string `json:"reason,omitempty"`
 }
+
+// Reasons read on from "No exact total: ", so they start in lower case.
+
+// UnfixedOrderReason is why a stretch of an unsorted table with no known key
+// is not totalled: the rows Snowflake would add up need not be those shown.
+const UnfixedOrderReason = "the rows have no fixed order until you sort, search or filter"
 
 const maximumTotalsColumns = 50
 
