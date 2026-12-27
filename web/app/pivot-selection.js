@@ -156,10 +156,10 @@ export function cellText(cell) {
 	if (cell.classList.contains("pivot-row-label") || cell.classList.contains("pivot-field-label")) {
 		const named = cell.getAttribute("aria-label");
 		if (named) return named;
-		const buttons = [...(cell.querySelectorAll?.("button") || [])];
-		return buttons.reduce((text, button) => text.replace(button.textContent, ""), cell.textContent || "").trim();
 	}
-	return cell.textContent.trim();
+	// The words of a button in the cell (a toggle, an empty pivot's offers) are not its text.
+	const buttons = [...(cell.querySelectorAll?.("button") || [])];
+	return buttons.reduce((text, button) => text.replace(button.textContent, ""), cell.textContent || "").trim();
 }
 
 export const readOnlyMessage = "A pivot is worked out from its table, so its cells can't be typed in. Change its fields in the Pivot panel, or copy the cells (Ctrl+C) into a worksheet.";

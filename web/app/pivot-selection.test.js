@@ -17,6 +17,8 @@ test("the formula bar shows a pivot cell as it is shown", () => {
 	const label = { ...cell("pivot-row-label", "Central↗"), dataset: {} };
 	assert.equal(formulaBarText({ ...label, getAttribute: () => "Central" }), "Central");
 	assert.equal(formulaBarText({ ...cell("pivot-value", "—"), dataset: { value: "" } }), "—", "a cell with no number shows what it shows");
+	const offer = { textContent: "Use Sep 2026" };
+	assert.equal(formulaBarText({ classList: { contains: () => false }, textContent: "The data ends Oct 27, 2026.Use Sep 2026", querySelectorAll: () => [offer] }), "The data ends Oct 27, 2026.", "an offer beside an empty pivot's message is not its text");
 	assert.equal(formulaBarText(null), "");
 });
 
