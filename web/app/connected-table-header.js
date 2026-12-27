@@ -43,6 +43,15 @@ function renderStatusStrip(table) {
 	if (elements.metricsEmpty) elements.metricsEmpty.textContent = strip.message;
 }
 
+// readLabel is when what is on screen was read (shownRead), short enough for
+// the toolbar; its tooltip says that figures were reused, and whether all were.
+export function readLabel({ at, before }, queryId = "", every = 0) {
+	const read = new Date(at);
+	const text = `${before ? "Cached" : "Refreshed"} ${read.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${autoRefreshText(every)}`;
+	const reused = before ? [`${before === "some" ? "Some figures" : "The figures"} were read earlier and reused; Refresh reads them again`] : [];
+	return { text, title: [text, ...reused, queryId ? `Snowflake query ${queryId}` : read.toLocaleString()].join("\n") };
+}
+
 export function renderConnectedTableHeader() {
 	const table = activeConnectedTable();
 	renderStatusStrip(table);
@@ -92,14 +101,12 @@ export function renderConnectedTableHeader() {
 		elements.connectedTableRefreshState.title = "";
 		return;
 	}
-	const refreshed = new Date(read.at);
 	// Refreshing by itself, it says how often in queries, so the cost stays in view.
 	const every = table.asOf ? 0 : Number(table.autoRefreshMinutes) || 0;
-	const time = refreshed.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-	const text = `${read.before ? `Read ${time} (${read.before === "some" ? "partly " : ""}cached)` : `Refreshed ${time}`}${autoRefreshText(every)}`;
+	const { text, title } = readLabel(read, table.lastQueryId, every);
 	elements.connectedTableRefreshState.textContent = text;
 	// The line may be cut short in the toolbar; its tooltip has all of it.
-	elements.connectedTableRefreshState.title = table.lastQueryId ? `${text}\nSnowflake query ${table.lastQueryId}` : `${text}\n${refreshed.toLocaleString()}`;
+	elements.connectedTableRefreshState.title = title;
 }
 
 // autoRefreshText is what the refresh time adds while the table refreshes

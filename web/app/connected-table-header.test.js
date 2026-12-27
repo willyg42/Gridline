@@ -37,3 +37,13 @@ test("a refresh failure shows its reason, shortened when long", async () => {
 	const long = refreshFailureLabel("x".repeat(200));
 	assert.ok(long.length <= "Refresh failed: ".length + 70 && long.endsWith("…"));
 });
+
+test("the toolbar says when a pivot's figures were read, and that they were reused", () => {
+	const at = "2026-12-27T13:44:00";
+	assert.match(header.readLabel({ at, before: "" }).text, /^Refreshed /);
+	const cached = header.readLabel({ at, before: "all" }, "q1");
+	assert.match(cached.text, /^Cached /);
+	assert.ok(cached.text.length <= "Refreshed 12:44 PM".length, "it fits where Refreshed does");
+	assert.match(cached.title, /The figures were read earlier and reused; Refresh reads them again\nSnowflake query q1$/);
+	assert.match(header.readLabel({ at, before: "some" }).title, /Some figures were read earlier/);
+});

@@ -250,6 +250,8 @@ test("a large table's warning is left to the question Update asks, until it is a
 
 // firstrun (round 30): ticking a date over a year of data listed every day.
 test("a date ticked over a long span goes in by month, with its exact dates one step away", (t) => {
+	// A tick starts the short wait before a live update, which is not for this test.
+	t.mock.timers.enable({ apis: ["setTimeout"] });
 	const before = { page: state.page, filters: state.filters, source: state.source };
 	t.after(() => Object.assign(state, before));
 	const day = { key: "Day", label: "Day", type: "date" };
@@ -277,6 +279,8 @@ test("a date ticked over a long span goes in by month, with its exact dates one 
 	toast[2].run();
 	assert.deepEqual(state.pivotDraft.rows, ["Day"]);
 	assert.equal(elements.pivotFields.children.find((each) => each.dataset.fieldKey === "Day").children[2].value, "", "and the list remembers it");
+	// What was to be read out is, so the next test's words are not held back.
+	t.mock.timers.tick(100);
 });
 
 // a11y (round 30): the chip appeared and nothing was said.
