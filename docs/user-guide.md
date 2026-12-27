@@ -1504,7 +1504,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   complete period*); with months nested in another row field (Region then
   Month), its grand total alone. The grand total names the run it covers and
   any period it holds only part of (*Grand total, Nov 2025 – Oct 2026 (only
-  part of Oct 2026)*), and a rise in a difference reads with its "+". With one
+  part of Oct 2026)*; by weeks or days, its first and last day: *Nov 3, 2025 – Oct
+  25, 2026*), and a rise in a difference reads with its "+". With one
   row field, the latest period also names its highest and lowest rows by
   attainment (or the value the rows are ranked by): *Highest Region: West,
   Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A list
@@ -1522,7 +1523,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   characters (set when scheduling or under **Email…**), opens each email above
   the summary: *DCs below forecast last week: please comment by Wednesday*.
   The message also says what the file was filtered by (*Filtered: Region equals
-  West*), and that an Excel file has a chart sheet when it has one. A pack
+  West*), and that an Excel file has a chart sheet when it has one. When the
+  Excel file draws a bar, horizontal bar, stacked bar or line chart beside a
+  pivot, the email shows that chart as a picture under its opening lines (up to
+  four in a pack), drawn from the same rows; a reader whose mail shows only
+  plain text gets the text alone, and a pie or donut stays in the file. A pack
   gives each pivot sheet's, named for its sheet. Addresses typed with a name
   (*Jo Smith <jo@example.com>*) keep the name on the message's To line. The file is attached (a file over 20 MB is named instead, as it stays in the
   folder). The list and Query history say whom the last run went to; a file

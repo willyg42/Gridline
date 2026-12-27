@@ -216,13 +216,16 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 	if err != nil {
 		return nil, nil, err
 	}
+	// The cells as read, which count the rows a Top N left out: the streams
+	// that rename values or add a compared table's do not pass that on.
+	cells := stream
 	stream = withMeasureHeaders(stream, ticket.MeasureNames, len(spec.Measures))
 	if compared != nil {
 		if stream, err = withComparedCells(stream, compared, len(spec.Measures)); err != nil {
 			return nil, nil, err
 		}
 	}
-	return otherCounting{withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(spec), flagsOf(ticket, append(append([]string(nil), spec.Rows...), spec.Columns...))), stream}, notes, nil
+	return otherCounting{withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(spec), flagsOf(ticket, append(append([]string(nil), spec.Rows...), spec.Columns...))), cells}, notes, nil
 }
 
 // otherCounting keeps, through the streams that rename and add value

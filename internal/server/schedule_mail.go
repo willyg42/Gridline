@@ -104,8 +104,12 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 	// The schedule's own line first, as a person's note above a report.
 	if intro, err := cleanIntro(schedule.Intro); err == nil && intro != "" {
 		text.WriteString(intro + "\n\n")
+		message.ChartsAfter++
 	}
 	fmt.Fprintf(&text, "%s, written by Gridline at %s.\n\n", mailLine(schedule.Name), at.Format("15:04 on Monday 2 January 2006"))
+	// The charts come next, above the numbers, as a reader opens it for them.
+	message.ChartsAfter++
+	message.Charts = app.mailCharts(schedule, run)
 	text.WriteString(runSummary(run, scheduleSource(schedule), schedule.Connection))
 	text.WriteString(leftOutText(run))
 	for _, headline := range run.Headlines {
@@ -141,6 +145,40 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		return "Not emailed: " + problem
 	}
 	return emailedText(schedule.EmailTo)
+}
+
+// mailCharts are the pictures of the charts a run's Excel file draws, for the
+// message's body: at most maximumMailCharts, each as the file draws it. A
+// chart that cannot be drawn here is left to the file.
+func (app application) mailCharts(schedule exportSchedule, run scheduleRun) []mailChartImage {
+	if !strings.HasSuffix(strings.ToLower(run.File), ".xlsx") {
+		return nil
+	}
+	var charts []mailChartImage
+	for _, headline := range run.Headlines {
+		if len(charts) == maximumMailCharts {
+			break
+		}
+		plan := mailChartOf(headline.laid)
+		if plan == nil {
+			continue
+		}
+		title := plan.title
+		if title == "" {
+			title = headline.sheet
+		}
+		if title == "" {
+			title = schedule.Name
+		}
+		plan.title = mailLine(title)
+		picture, err := mailChartPNG(plan)
+		if err != nil || len(picture) > maximumMailChartBytes {
+			app.logger.Warn("a chart was left out of the scheduled email", "schedule", schedule.ID, "error", err, "bytes", len(picture))
+			continue
+		}
+		charts = append(charts, mailChartImage{Title: plan.title, PNG: picture})
+	}
+	return charts
 }
 
 // sheetHeadline is what a run wrote, for the message: its sheet's name in a
