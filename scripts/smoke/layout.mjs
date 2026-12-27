@@ -95,6 +95,21 @@ export async function run(page, baseUrl) {
 		await page.until(`${sizes} === "28 36 12px"`, "standard rows again");
 	});
 
+	await step("in a short window the page scrolls and the grid keeps its rows, and on a phone nothing is cut off", async () => {
+		try {
+			await page.send("Emulation.setDeviceMetricsOverride", { width: 700, height: 450, deviceScaleFactor: 2, mobile: false });
+			await page.until("$('gridWrap').clientHeight >= 160", "a usable grid at 700 by 450");
+			await page.eval("document.querySelector('.workspace').scrollTop = 0; smokePick(0, 0); $('gridWrap').focus(); true");
+			await page.press("ArrowDown");
+			await page.until("$('gridWrap').getBoundingClientRect().bottom <= innerHeight + 1", "the grid in view once the keyboard is on it");
+			await page.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 450, deviceScaleFactor: 2, mobile: false });
+			await page.until("[...document.querySelectorAll('.toolbar button, .toolbar input, .toolbar select, .toolbar summary, .topbar button, .formula-bar input')].filter((e) => e.checkVisibility()).every((e) => { const box = e.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth; })", "every control inside 320 pixels");
+		} finally {
+			await page.send("Emulation.clearDeviceMetricsOverride");
+			await page.eval("document.querySelector('.workspace').scrollTop = 0; true");
+		}
+	});
+
 	await step("zoomed to 200%, the page does not scroll sideways and its controls stay in view", async () => {
 		// A 1280-pixel window at 200% is 640 CSS pixels wide.
 		await page.send("Emulation.setDeviceMetricsOverride", { width: 640, height: 450, deviceScaleFactor: 2, mobile: false });

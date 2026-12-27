@@ -30,6 +30,8 @@ import { pivotMatrix } from "./pivot-matrix.js";
 // The chart being set up in the settings panel, drawn as it will look. Nothing
 // is saved until Save; closing the panel drops it.
 let preview = null;
+// Set while the settings are being opened: the preview is drawn just before.
+let openingSettings = false;
 
 // A field's name as people read it, with its date grouping: "Business date (week)".
 const columnLabel = (key) => dimensionLabel(state.availableColumns, key);
@@ -238,6 +240,8 @@ export function renderCharts() {
 		if (ready || state.pivotStatus !== "building" || !pivotActive()) state.chartAfterPivot = false;
 		if (ready && !elements.chartDialog.open) queueMicrotask(() => openChartDialog());
 	}
+	// A preview belongs to its open settings: however they closed, it goes with them.
+	if (preview && !openingSettings && !elements.chartDialog.open) preview = null;
 	const allCharts = activeCharts();
 	const matrix = chartMatrix();
 	// The preview stands in for the chart being edited, or adds a new one.
@@ -345,9 +349,13 @@ export function renderCharts() {
 	const focused = elements.chartCards.contains?.(document.activeElement) ? document.activeElement : null;
 	const focusedChart = focused?.closest?.("[data-chart-id]")?.dataset.chartId;
 	const focusedControl = focused?.classList?.[0];
+	// Edit and Delete have no class of their own: their place in the heading finds them.
+	const headerPlace = focused?.parentElement?.className === "chart-card-header" ? [...focused.parentElement.children].indexOf(focused) : -1;
 	elements.chartCards.replaceChildren(fragment);
 	if (focusedChart && focusedControl) {
 		elements.chartCards.querySelector(`[data-chart-id="${CSS.escape(focusedChart)}"] .${CSS.escape(focusedControl)}`)?.focus({ preventScroll: true });
+	} else if (focusedChart && headerPlace >= 0) {
+		elements.chartCards.querySelector(`[data-chart-id="${CSS.escape(focusedChart)}"] .chart-card-header`)?.children[headerPlace]?.focus({ preventScroll: true });
 	}
 	refreshEnlargedChart(charts, matrix, (chart) => {
 		const data = buildChartData(matrix, chart.config, { measureLabel: pivotMeasureLabel });
@@ -414,7 +422,9 @@ function openChartDialog(chart = null) {
 	updateChartDialogOptions();
 	showAxisFields();
 	chartDock().collapsed = false;
+	openingSettings = true;
 	previewChart();
+	openingSettings = false;
 	openDocked(elements.chartDialog, "chart", { returnTo: () => elements.chartCards.querySelector(`[data-chart-id="${CSS.escape(state.selectedChartId || "none")}"] button`) || elements.chartButton });
 	elements.chartCards.querySelector(".chart-card.preview")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 	elements.chartTitle.focus();
@@ -574,11 +584,17 @@ function noteLabelsFit(config, size, matrix) {
 }
 
 function previewChart(event) {
+	// A box can report its change as the panel closes: there is nothing to draw then.
+	if (event && !elements.chartDialog.open) return;
 	if (event?.target === elements.chartShowLabels) chosenByHand.add("labels");
 	if (event?.target === elements.chartSecondaryAxis) chosenByHand.add("secondary");
 	suggestOptions();
 	const existing = editedChart();
-	preview = chartFromForm(existing, existing?.id || preview?.id || crypto.randomUUID());
+	const next = chartFromForm(existing, existing?.id || preview?.id || crypto.randomUUID());
+	// Leaving a box typed in reports a change already drawn. Drawing it again
+	// would replace the card the keyboard is on its way to.
+	if (event?.type === "change" && preview && JSON.stringify(next) === JSON.stringify(preview)) return;
+	preview = next;
 	renderCharts();
 }
 

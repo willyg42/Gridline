@@ -29,5 +29,8 @@ test("a label sorts by label, and a total says why it has no rows of its own", (
 	const total = pivotCellMenu({ kind: "value", measure: 0, drill: false });
 	assert.equal(total.find((entry) => entry.id === "drill").disabled, true);
 	assert.match(total.find((entry) => entry.id === "drill").reason, /double-click a cell/);
+	const grouped = pivotCellMenu({ kind: "label", drill: true, collapse: "West", expand: "" });
+	assert.equal(grouped.find((entry) => entry.id === "collapse").label, "Collapse West");
+	assert.ok(!ids(grouped).includes("expand"), "an open group is not opened");
 	assert.deepEqual(ids(pivotCellMenu({ kind: "other" })), ["copy", "copy-headers", "settings"]);
 });

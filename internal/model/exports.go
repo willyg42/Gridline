@@ -102,6 +102,9 @@ type SliceExportStream struct {
 	// KeptMore counts those past MaximumKeptRows.
 	Kept     []ExportKeptRow
 	KeptMore int
+	// DataEnd is where the pivot's data ends, for a message to say how old it
+	// is; nil when it is not known.
+	DataEnd *DataEnd
 	// DataRows is how many innermost lines were written: the data, without
 	// the subtotal, Other and total lines.
 	DataRows int64

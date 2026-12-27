@@ -42,7 +42,7 @@ test("a pivot sheet opens at its first cell, then with its own selection", () =>
 	assert.deepEqual(sheetSelection(undefined, false), { anchor: { row: 0, column: 0 }, focus: { row: 0, column: 0 } });
 	const own = { anchor: { row: 2, column: 1 }, focus: { row: 4, column: 3 } };
 	assert.equal(sheetSelection(own, true), own);
-	assert.equal(sheetSelection(null, true), null, "cleared with Escape, it stays cleared");
+	assert.equal(sheetSelection(null, true), null, "with nothing picked it stays so");
 });
 
 test("a block is the rectangle between the two picked cells, whichever way it was dragged", () => {
@@ -198,4 +198,10 @@ test("numbers in different units are counted, not summed", () => {
 	assert.equal(mixedUnits([share, of(0.1, "number", { numberFormat: "custom", code: "0.0%" })]), false);
 	assert.equal(mixedUnits([share, { text: "West", number: Number.NaN }]), false, "labels have no unit");
 	assert.equal(summaryParts([share, share], format, format).length, 5);
+});
+
+test("the formula bar keeps the cents a very large amount leaves out", () => {
+	const value = { ...cell("pivot-value", "$503,214,914,824"), dataset: { value: "503214914823.55", exact: "$503,214,914,823.55" } };
+	assert.equal(formulaBarText(value), "$503,214,914,823.55");
+	assert.equal(copiedText(value), "503214914823.55");
 });

@@ -603,3 +603,53 @@ func TestATestEmailUsesTheTypedSettingsWithoutSavingThem(t *testing.T) {
 		t.Errorf("the file is unchanged: %s", data)
 	}
 }
+
+// firstrun (round 28): the message called September the latest complete period
+// and never said the data had stopped at Oct 27, two months before.
+func TestTheMessageSaysWhereOldDataEnds(t *testing.T) {
+	server := startFakeMailServer(t)
+	dir := t.TempDir()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	runtime := NewRuntime(demo.Provider{}, "demo", false, nil, logger, WithExportSchedules(filepath.Join(dir, "schedules.json"), filepath.Join(dir, "Scheduled exports")), WithMailServer(filepath.Join(dir, "mail.json"), nil))
+	defer runtime.Close()
+	send := func(method, path, body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		runtime.Handler.ServeHTTP(recorder, request)
+		return recorder
+	}
+	send(http.MethodPut, "/api/v1/mail-server", `{"host":"127.0.0.1","port":`+strconv.Itoa(server.port())+`,"security":"none","from":"reports@example.com"}`)
+	created := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"Months","every":"day","at":"07:00","emailTo":["ana@example.com"],"export":{"format":"xlsx","fileName":"P","pivot":{"source":"`+demoSource+`","rows":["region"],"columns":["business_date@month"],"measures":[{"function":"sum","column":"net_sales"}],"limit":500}}}`)
+	var schedule exportSchedule
+	if err := json.NewDecoder(created.Body).Decode(&schedule); err != nil || created.Code != http.StatusCreated {
+		t.Fatalf("created: %d %v %s", created.Code, err, created.Body.String())
+	}
+	send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/run", "")
+	var messages []string
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline) && len(messages) == 0; time.Sleep(50 * time.Millisecond) {
+		_, _, _, messages = server.received()
+	}
+	if len(messages) != 1 {
+		t.Fatalf("one message: %d", len(messages))
+	}
+	parsed, err := mail.ReadMessage(strings.NewReader(messages[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, params, _ := mime.ParseMediaType(parsed.Header.Get("Content-Type"))
+	body, err := multipart.NewReader(parsed.Body, params["boundary"]).NextPart()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(body)
+	text := string(raw)
+	t.Log(text)
+	note, headline := strings.Index(text, "NOTE: the data ends Oct 27, 2026, "), strings.Index(text, "the latest complete period (the data ends Oct 27, 2026)")
+	if note < 0 || headline < 0 || note > headline {
+		t.Errorf("the message says where the data ends, above its numbers: %q", text)
+	}
+	if strings.Contains(text, "Warehouse query ID") {
+		t.Errorf("the query ID is named as Snowflake's: %q", text)
+	}
+}

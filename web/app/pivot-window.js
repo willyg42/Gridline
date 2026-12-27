@@ -224,12 +224,18 @@ export const drawnPivotCell = (row, column) => {
 	return drawn ? withoutNumber(drawn)[column] || null : null;
 };
 
+// groupsInPlan are the groups of rows a large pivot can close or open, drawn or
+// not: { group, shut, row } each, where row is the one its button is on.
+export function groupsInPlan(plan, collapsed) {
+	return plan.flatMap((entry, row) => entry.labels.filter((label) => label.toggle).map(({ toggle }) => ({ group: toggle, shut: collapsed.has(toggle.key), row })));
+}
+
 // pivotRowsForPrint is every row of the pivot, for a printed page: those
 // drawn, or a large pivot's drawn for it.
 export function pivotRowsForPrint() {
 	const pivot = windowedPivot();
 	if (!pivot) return [...elements.body.children].map((row) => row.cloneNode(true));
-	return Array.from({ length: pivot.count }, (_, index) => (index < pivot.plan.length ? buildRow(pivot, index) : pivot.tail[index - pivot.plan.length].cloneNode(true)));
+	return Array.from({ length: pivot.count }, (_, index) => buildRow(pivot, index).cloneNode(true));
 }
 
 // pivotCellsWith counts the cells of the pivot shown with any of the classes.

@@ -14,13 +14,13 @@ import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { persistWorkbook } from "./workbook-persistence.js";
 import { editHistoryLimit, mergeLatest, pushAction } from "./edit-history.js";
 import { closeColumnsPanel } from "./columns-panel.js";
-import { closeFilterPanel } from "./filters-panel.js";
+import { closeFilterPanel, filterPanelOpener } from "./filters-panel.js";
 import { closeColumnStats } from "./column-stats.js";
 import { closeConditionalFormatPanel } from "./conditional-format.js";
 import { closeOtherPanels, escapeClosesList } from "./panels.js";
 import { commitFormulaInput, commitFormulaToSelection } from "./cell-edits.js";
 import { moveSelection } from "./grid-events.js";
-import { handleFormulaAssistantKey, renderFormulaAssistant } from "./formula-assistant.js";
+import { closeFormulaAssistant, handleFormulaAssistantKey, renderFormulaAssistant } from "./formula-assistant.js";
 import { pointStep } from "./point-mode.js";
 import { announce } from "./announce.js";
 import { activeCell, currentSelectionReference, renderSelection } from "./grid-selection.js";
@@ -41,6 +41,7 @@ import { goToPivotReference, pivotReference, pivotShown } from "./pivot-selectio
 import { registerPasteSpecial } from "./paste-special.js";
 import { registerValidation } from "./validation.js";
 import { registerGoToSpecial } from "./go-to-special.js";
+import { nameGrid } from "./grid-a11y.js";
 import { sheetStep } from "./sheet-tab-keys.js";
 
 let searchTimer;
@@ -122,6 +123,7 @@ export function restoreTableName(name) {
 	table.name = name;
 	elements.connectedTableName.value = name;
 	elements.connectedTableName.closest?.("h1")?.setAttribute("aria-label", name);
+	nameGrid(name);
 	persistWorkbook();
 }
 
@@ -251,7 +253,7 @@ export function onFormulaKeydown(event) {
 }
 
 export function onFormulaBlur() {
-	elements.cellFormulaAssistant.hidden = true;
+	closeFormulaAssistant(elements.formula, elements.cellFormulaAssistant);
 	if (state.formulaEditing) commitFormulaInput();
 }
 
@@ -267,7 +269,7 @@ function closePanelsOnEscape(event) {
 		return;
 	}
 	const panels = [
-		[elements.filterPanel, closeFilterPanel, elements.filterButton],
+		[elements.filterPanel, closeFilterPanel, filterPanelOpener()],
 		[elements.columnsPanel, closeColumnsPanel, elements.columnsButton],
 		[elements.columnStatsPanel, closeColumnStats, elements.grid],
 		[elements.conditionalFormatPanel, closeConditionalFormatPanel, elements.grid],
@@ -333,9 +335,11 @@ export function onDocumentKeydown(event) {
 		showNameManager();
 	}
 	// Ctrl+Page Down and Up open the next and the previous worksheet; typing
-	// in a field or a dialog keeps the keys for itself.
+	// in a field or a dialog keeps the keys for itself. The toolbar's and the
+	// status bar's dropdowns have no use for them.
 	const sheetMove = sheetStep(event);
-	if (sheetMove && !event.target?.closest?.("input, textarea, select, dialog")) {
+	const dropdown = event.target?.closest?.("select");
+	if (sheetMove && !event.target?.closest?.("input, textarea, dialog") && (!dropdown || dropdown.closest(".toolbar, .sheet-footer"))) {
 		event.preventDefault();
 		actions.openAdjacentSheet(sheetMove);
 	}

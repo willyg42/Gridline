@@ -20,7 +20,8 @@ import { removeTrace, showTrace } from "./trace.js";
 import { showGoToSpecial } from "./go-to-special.js";
 import { showFindBar } from "./find-bar.js";
 import { showHelp, showShortcutSheet } from "./shortcuts.js";
-import { sortColumn } from "./filters-panel.js";
+import { openColumnFilter, sortColumn } from "./filters-panel.js";
+import { pivotShown, togglePivotGroup } from "./pivot-selection.js";
 import { openCalculatedColumnDialog } from "./calculated-columns.js";
 import { state } from "./state.js";
 import { setZoom, zoomIn, zoomOut } from "./zoom.js";
@@ -68,6 +69,13 @@ const runners = {
 	clearOutline: () => { if (!clearColumnGroups()) showToast("No columns are grouped"); },
 	collapseGroup: () => collapseActiveGroup(),
 	expandGroup: () => expandActiveGroup(),
+	collapsePivotGroup: () => pivotGroupCommand(true),
+	expandPivotGroup: () => pivotGroupCommand(false),
+	filterColumn: () => {
+		const column = state.page && !state.pivotResult ? state.page.columns[state.selection?.focusColumn] : null;
+		if (column) openColumnFilter(column);
+		else showToast("Select a cell in the column to filter.");
+	},
 	clearCircles: () => toggleInvalidCircles(false),
 	tracePrecedents: () => showTrace("precedents"),
 	traceDependents: () => showTrace("dependents"),
@@ -82,6 +90,11 @@ const runners = {
 	sortAscending: () => sortActiveColumn("asc"),
 	sortDescending: () => sortActiveColumn("desc"),
 };
+
+function pivotGroupCommand(shut) {
+	if (!pivotShown()) showToast("Open a pivot with more than one row field to collapse its groups");
+	else togglePivotGroup(shut);
+}
 
 // The column of the active cell, as the sort commands mean it.
 function sortActiveColumn(direction) {

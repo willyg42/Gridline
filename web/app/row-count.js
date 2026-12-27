@@ -10,6 +10,7 @@ import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
 import { actions } from "./actions.js";
+import { announce } from "./announce.js";
 import { number } from "./format.js";
 import { interpretAsyncCount, matchingDisplay, pageStatus, rowRangeText } from "./count.js";
 import { rowNumberFor } from "./paging.js";
@@ -140,6 +141,14 @@ export function currentMatching() {
 	const remembered = state.matchingCount;
 	if (remembered && remembered.key === matchingKey()) return remembered;
 	return countedMatches.get(matchingKey()) || { status: "idle", rows: null };
+}
+
+// matchingText is how many rows match, in words, or "" while that is not known.
+export function matchingText() {
+	const { status, rows } = currentMatching();
+	if (!matchingFiltered() || status !== "ready" || !Number.isFinite(rows)) return "";
+	const what = state.unique ? "unique" : "matching";
+	return `${number.format(rows)} ${what} ${rows === 1 ? "row" : "rows"}`;
 }
 
 // noteKnownMatching keeps an exact count of the rows that match definition
@@ -275,6 +284,7 @@ export async function loadMatchingCount({ fresh = false } = {}) {
 		state.matchingCount = { key, status: "ready", rows: result.rows, cached: Boolean(result.cached), elapsedMs: result.elapsedMs };
 		keepCount(state.matchingCount);
 		renderPagination();
+		announce(matchingText());
 	} catch (error) {
 		if (error.name === "AbortError" || key !== matchingKey()) return;
 		state.matchingCount = { key, status: "failed", rows: null, error: error.message };

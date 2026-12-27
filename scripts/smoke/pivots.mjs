@@ -1095,7 +1095,56 @@ export async function run(page, baseUrl) {
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete').click(); true");
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete schedule').click(); true");
 		await page.until("$('scheduledExportsList').children.length === 0", "the pack deleted");
+		// firstrun (round 28): with none left it still said "Schedule another pivot", with no name.
+		assert(await page.eval("$('scheduleHeading').textContent === 'Schedule this pivot' && $('scheduleName').value !== ''"), "with no schedules left the form is a first schedule's again, with a name");
 		await page.eval("$('scheduledExportsClose').click(); $('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	await step("a pivot of thousands of rows draws only those in view, and still covers them all", async () => {
+		await page.eval(`(async () => {
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
+			${pivotUi.field("Region", "Row")}; await wait(50);
+			${pivotUi.field("Restaurant", "Row")}; await wait(50);
+			const date = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
+			const bucket = date.querySelector('select'); bucket.value = 'month'; fire(bucket, 'change'); await wait(50);
+			[...date.querySelectorAll('button')].find((b) => b.textContent === 'Column').click(); await wait(50);
+			$('pivotLeafLimit').value = '5000'; fire($('pivotLeafLimit'), 'change'); await wait(50);
+			$('applyPivotButton').click(); return true;
+		})()`);
+		const all = "Number($('gridWrap').getAttribute('aria-rowcount'))";
+		await page.until(`!$('pivotBanner').hidden && ${all} > 4000`, "the pivot of thousands of rows", 30000);
+		const cells = "document.querySelectorAll('#gridBody td').length";
+		const few = async (when) => {
+			const drawn = await page.eval(cells);
+			assert(drawn > 100 && drawn < 2500, `${when}, ${drawn} cells are drawn`);
+		};
+		await few("at the top");
+		// The view is never blank, wherever it is scrolled to.
+		const blank = "(() => { const grid = $('gridWrap').getBoundingClientRect(); const rows = [...document.querySelectorAll('#gridBody tr:not(.virtual-spacer)')].map((row) => row.getBoundingClientRect()); return Math.max(0, rows[0].top - grid.top - 60) + Math.max(0, grid.bottom - rows.at(-1).bottom - 30); })()";
+		await page.eval("$('gridWrap').scrollTop = 40000; true");
+		await page.until(`${blank} === 0`, "rows drawn in the middle");
+		await few("in the middle");
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("End", { ctrl: true });
+		await page.until("/Grand total/.test(document.querySelector('#gridBody td.active-cell')?.parentElement.textContent || '')", "Ctrl+End on the grand total");
+		const last = await page.eval(`(() => { const row = document.querySelector('#gridBody td.active-cell').parentElement; return JSON.stringify([Number(row.getAttribute('aria-rowindex')), ${all}]); })()`);
+		assert(new Set(JSON.parse(last)).size === 1, `the grand total is the last row for a screen reader too: ${last}`);
+		await few("at the end");
+		// Closing the group above the total, from a row at the foot of the pivot.
+		const rowsBefore = await page.eval(all);
+		await page.press("ArrowUp");
+		await page.press("ArrowLeft", { alt: true, shift: true });
+		await page.until(`${all} < ${rowsBefore} - 50 && document.querySelector('#gridBody td.active-cell')?.parentElement.querySelector('button[data-group]')?.getAttribute('aria-expanded') === 'false'`, "the group closed, its own row the active one");
+		await page.press("ArrowRight", { alt: true, shift: true });
+		await page.until(`${all} === ${rowsBefore}`, "the group opened again");
+		// Everything is selected, summed and copied, not only what is drawn.
+		await page.press("a", { ctrl: true });
+		await page.until("/^Count [\\d,]{6,}/.test($('selectionSummary').textContent)", "the status bar counting the whole pivot");
+		const lines = await page.eval("import('/app/pivot-selection.js').then(({ writePivotSelection }) => { let text = ''; writePivotSelection({ setData: (kind, value) => { if (kind === 'text/plain') text = value; } }); return text.split('\\n').length; })");
+		assert(lines === rowsBefore - 1, `every row is copied: ${lines} of ${rowsBefore - 1}`);
+		await few("with everything selected");
+		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
@@ -1114,6 +1163,19 @@ export async function run(page, baseUrl) {
 		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Status", "Row")}; await wait(50); $('applyPivotButton').click(); return true; })()`);
 		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.includes('Status')", "the pivot by region and status");
 		await page.until("$('pivotPanelNote').textContent === 'Summarized in Snowflake' && $('discardPivotButton').hidden", "no changes waiting after Update");
+		// A group closes and opens from the keyboard, and stays closed after Update.
+		const groupRows = "document.querySelectorAll('#gridBody tr').length";
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("ArrowDown");
+		const before = await page.eval(groupRows);
+		await page.press("ArrowLeft", { alt: true, shift: true });
+		await page.until(`${groupRows} < ${before} && / collapsed$/.test($('gridAnnouncer').textContent)`, "a group collapsed and announced");
+		const after = await page.eval(groupRows);
+		await page.eval("$('applyPivotButton').click(); true");
+		await page.until(`!$('pivotBanner').hidden && ${groupRows} === ${after}`, "still collapsed after Update");
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("ArrowRight", { alt: true, shift: true });
+		await page.until(`${groupRows} === ${before}`, "expanded again");
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});

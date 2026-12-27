@@ -400,7 +400,7 @@ happen. Anything else is a finding.
   the hint says so and Add column does nothing. Clear it and Add column adds
   the calculated column, filled the same way for every row.
 - Add `=IF([Net sales] > 30000, "High", "Low")` and leave Type as Number: the
-  words sit on the left. The heading has fx and ⌁; ⌁ opens Filter on that
+  words sit on the left. The heading has fx and a funnel; the funnel opens Filter on that
   column. Type a formula in a new column's settings and press Escape from the
   name: the settings stay open and say a second Escape discards it; the second
   closes them. An untouched dialog closes on the first Escape.
@@ -412,7 +412,7 @@ happen. Anything else is a finding.
   matching-row count changes, and on a real table the SQL view shows
   `DATE_TRUNC` with `CURRENT_DATE()`, never a typed date.
 - Header click selects the column (Shift extends, dragging selects several)
-  and does not sort. The ⌁ panel's sort buttons are named for the type and
+  and does not sort. The filter panel's sort buttons are named for the type and
   show which is pressed; Shift+click adds a second sort, up to four.
   Right-click offers the same, plus Clear sort.
 - Ctrl+arrows stop at blanks. Past the loaded rows, Ctrl+Down and Ctrl+Up ask
@@ -792,7 +792,7 @@ happen. Anything else is a finding.
   message with the file attached, and the row says "Emailed to …". The
   message's text has "Grand total" with a line for each value, as the pivot's
   grand total row reads. A pivot of Region by Business date (month) gives
-  "Sep 2026, the latest complete period" first and "Grand total, Oct 2025 –
+  "Sep 2026, the latest complete period (the data ends …)" first and "Grand total, Oct 2025 –
   Oct 2026 (only part of …)"; a pack names each sheet's blocks
   ("Attainment · Grand total …"). Business date (month) as rows with Region
   across gives the same two blocks; Region then Month as rows names the run
@@ -1471,7 +1471,7 @@ the owner and should be run on every release.
 
 ## A column's filter opens under its heading
 
-1. Choose a column heading's filter button (⌁), or right-click the heading and choose Filter: the filter panel opens just under that heading.
+1. Choose a column heading's filter button (the funnel), or right-click the heading and choose Filter: the filter panel opens just under that heading.
 2. Do it for the rightmost visible column: the panel stays inside the grid area.
 3. Choose Filter on the toolbar: the panel opens under the toolbar button.
 
@@ -1745,9 +1745,9 @@ the owner and should be run on every release.
 
 ## Sort closes the menu, empty results, and screen-reader details
 
-1. Open a column's ⌁ menu and choose *Largest to smallest*: the menu closes and the grid has focus. Shift+click keeps it open.
+1. Open a column's filter menu and choose *Largest to smallest*: the menu closes and the grid has focus. Shift+click keeps it open.
 2. Search for text no row has: the name box and formula bar are empty.
-3. At a short window, open Region's ⌁ menu: its foot stays in view and the list scrolls.
+3. At a short window, open Region's filter menu: its foot stays in view and the list scrolls.
 4. With a screen reader, a cell coloured by a rule reads "Highlighted: …". Type `=FOO(1)` in the formula bar and press Enter: the bar is announced as invalid until you type again.
 ## Cell notes left out of files
 
@@ -1821,3 +1821,9 @@ the owner and should be run on every release.
 1. On the demo, schedule the view as CSV (File › Scheduled exports).
 2. Restrict Transactions: the toast says the schedule still sends it, with **Take it out**.
 3. Take it out: the toast says it was taken out (with the columns built from it), and Run now writes a file without it.
+
+## Latest periods, empty cells and old data
+
+1. On the demo, pivot Region by Business date (month) with Sum of Net sales, then ⋯ on the value › **Add % change from the previous month**. Add the filter Business date Last month: the info bar offers *Use Aug and Sep 2026, the latest two whole months* first. With Last 2 months it says why the change is blank and makes the same offer.
+2. On the demo table, click the ruled area right of the last column and type `=SUM(E:E)`, then Enter: no cell changes, and a message offers **Add calculated column** and **Blank sheet**. An arrow key, then typing, edits a cell as usual. Search for one order and do the same below the last row.
+3. Email a scheduled Excel pivot by month of the demo: the message opens with *NOTE: the data ends Oct 27, 2026, … days before this run*.

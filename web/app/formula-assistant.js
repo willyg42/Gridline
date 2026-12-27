@@ -5,7 +5,7 @@
 import { formulaDiagnostic, formulaFunctions, formulaSuggestions, helpForMode, insertFormulaSuggestion } from "./globals.js";
 import { state } from "./state.js";
 import { activeFunctionName, movedSuggestionIndex, selectedSuggestionIndex, shouldShowAssistant, suggestionsAnnouncement } from "./formula-assistant-model.js";
-import { announce } from "./announce.js";
+import { announce, cancelAnnouncement } from "./announce.js";
 import { offeredColumns } from "./restricted-columns.js";
 
 const formulaEditorState = new Map();
@@ -146,7 +146,29 @@ function describeAsCombobox(input, items, selectedIndex, prior) {
 	}
 	const said = suggestionsAnnouncement(prior?.shownCount || 0, items.length);
 	formulaEditorState.get(input).shownCount = items.length;
-	if (said) announce(said);
+	if (said) {
+		announce(said, { delay: suggestionsDelay });
+		suggestionsSaid = said;
+	} else if (!items.length) withdrawSuggestions();
+}
+
+// Typing at speed opens and closes the list between two keys: how many there
+// are is said once the list has stayed open for a moment, and never after it closed.
+const suggestionsDelay = 250;
+let suggestionsSaid = "";
+function withdrawSuggestions() {
+	cancelAnnouncement(suggestionsSaid);
+	suggestionsSaid = "";
+}
+
+// closeFormulaAssistant hides the assistant and tells a screen reader so.
+export function closeFormulaAssistant(input, panel) {
+	panel.hidden = true;
+	setOn(input, "aria-expanded", "false");
+	setOn(input, "aria-activedescendant", null);
+	const editor = formulaEditorState.get(input);
+	if (editor) editor.shownCount = 0;
+	withdrawSuggestions();
 }
 
 function acceptFormulaSuggestion(input, index) {
@@ -186,10 +208,7 @@ export function handleFormulaAssistantKey(event, input, { escapeLeavesHelp = fal
 	if (event.key === "Escape") {
 		const list = editor.items.length > 0 || !escapeLeavesHelp;
 		if (list) event.preventDefault();
-		editor.panel.hidden = true;
-		setOn(input, "aria-expanded", "false");
-		setOn(input, "aria-activedescendant", null);
-		editor.shownCount = 0;
+		closeFormulaAssistant(input, editor.panel);
 		return list;
 	}
 	return false;

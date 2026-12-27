@@ -66,3 +66,12 @@ test("a drawn value keeps the format it is shown with, for formulas that read it
 	assert.equal(data.cells[0].format, undefined, "the lookup's cells carry no formats of their own");
 	assert.equal(getPivotData(data, "Share", []), 0.5);
 });
+
+test("a large pivot's values are worked out when a formula first asks, and only once", () => {
+	let reads = 0;
+	rememberPivotValues("lazy", () => { reads += 1; return [["A"]]; });
+	assert.equal(reads, 0);
+	assert.deepEqual(pivotValuesOf("lazy"), [["A"]]);
+	assert.deepEqual(pivotValuesOf("lazy"), [["A"]]);
+	assert.equal(reads, 1);
+});

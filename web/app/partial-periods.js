@@ -211,6 +211,9 @@ export function tableSpans(result, key) {
 	if (!result) return [];
 	const read = (result.wholePeriods?.dataSpans || result.grandTotal?.spans || []).filter((span) => span?.column);
 	const known = tableEnds.get(key) || new Map();
+	// One that has no date field of its own (Region alone, under Last month)
+	// goes by what the others read.
+	if (result.filtered && !read.length) return [...known.values()];
 	if (result.filtered) return read.filter((span) => known.has(span.column)).map((span) => known.get(span.column));
 	for (const span of read) known.set(span.column, span);
 	tableEnds.delete(key);
@@ -260,31 +263,105 @@ export function dataEndsText(fields, spans, today) {
 // relativePeriods is the period each relative condition counts in.
 const relativePeriods = { this_week: "week", last_week: "week", last_n_weeks: "week", this_month: "month", last_month: "month", last_n_months: "month", this_quarter: "quarter", last_quarter: "quarter", this_year: "year", last_year: "year" };
 
+// pairName names two periods that follow each other: "Aug and Sep 2026", "Dec
+// 2025 and Jan 2026", "Q2 and Q3 2026", "the weeks of Oct 12 and Oct 19, 2026".
+function pairName(first, second, bucket) {
+	const sameYear = first.slice(0, 4) === second.slice(0, 4);
+	if (bucket === "week") return `the weeks of ${shortDate(first, !sameYear)} and ${shortDate(second, true)}`;
+	const name = periodName(first, bucket);
+	return `${sameYear ? name.replace(` ${first.slice(0, 4)}`, "") : name} and ${periodName(second, bucket)}`;
+}
+
 // latestPeriodOffers are the periods to offer instead of a relative condition
-// whose dates all come after the table's last day ("Last month" on data that
-// ended in October): the latest whole one, and the latest one, when the data
-// stops part way through it. Each is { text, first, last }. Empty when the
-// condition is not the cause, or it is not known where the table's data ends.
-export function latestPeriodOffers(filter, spans, today = new Date()) {
-	const bucket = relativePeriods[filter?.operator];
+// that reaches past the table's last day ("Last month" on data that ended in
+// October): the latest whole one, the latest two, for a pivot that compares
+// each with the one before, and the latest one, when the data stops part way
+// through it. Each is { text, first, last }. By default only a condition whose
+// dates all come after the data is replaced, as in an empty pivot; with
+// `partial`, one that still keeps some days but fewer whole periods than it
+// asks for ("Last 2 months" keeping Oct 1 – Oct 27). `grouped` says the pivot
+// is by this date, so two periods stand side by side, and `compares` that a
+// value is shown against the column or row before: the two then come first.
+// Empty when the condition is not the cause, or it is not known where the
+// table's data ends.
+export function latestPeriodOffers(filter, spans, today = new Date(), { partial = false, grouped = false, compares = false } = {}) {
+	const operator = filter?.operator;
+	const bucket = relativePeriods[operator];
 	const span = coveredSpan((spans || []).find((item) => item?.column === filter?.column));
 	const lastDay = String(span?.last || "").slice(0, 10);
-	const asked = relativeDateSpan(filter?.operator, today, Number(filter?.value));
-	if (!bucket || !asked || !/^\d{4}-\d{2}-\d{2}$/.test(lastDay) || iso(asked[0].getTime()) <= lastDay) return [];
-	const count = filterNeedsValue(filter.operator) ? Number(filter.value) : 1;
+	const asked = relativeDateSpan(operator, today, Number(filter?.value));
+	if (!bucket || !asked || !/^\d{4}-\d{2}-\d{2}$/.test(lastDay)) return [];
+	const [askedFrom, askedTo] = asked.map((day) => iso(day.getTime()));
+	const empty = askedFrom > lastDay;
+	// "This month" is part way through by nature: only past periods are short.
+	const short = !empty && askedTo > lastDay && operator.startsWith("last_");
+	if (partial ? !short : !empty) return [];
+	const count = filterNeedsValue(operator) ? Number(filter.value) : 1;
+	const periods = `${periodNames[bucket]}s`;
 	const offers = [];
 	const whole = wholePeriodRange(span, bucket);
+	const latest = whole ? periodStartOf(whole.last, bucket) : "";
+	const before = (start) => periodStartOf(iso(dateOf(start) - dayMs), bucket);
+	const pair = (first) => ({ first, last: whole.last, text: `Use ${pairName(first, latest, bucket)}, the latest two whole ${periods}` });
 	if (whole) {
-		let first = periodStartOf(whole.last, bucket);
-		let periods = 1;
-		for (; periods < count && first > whole.first; periods += 1) first = periodStartOf(iso(dateOf(first) - dayMs), bucket);
-		const latest = periodName(periodStartOf(whole.last, bucket), bucket);
-		offers.push({ first, last: whole.last, text: periods === 1 ? `Use ${latest}, the latest whole ${periodNames[bucket]}` : `Use the latest ${periods} whole ${periodNames[bucket]}s, ${periodName(first, bucket)} – ${latest}` });
+		let first = latest;
+		let kept = 1;
+		for (; kept < count && first > whole.first; kept += 1) first = before(first);
+		if (kept === 1) offers.push({ first, last: whole.last, text: `Use ${periodName(latest, bucket)}, the latest whole ${periodNames[bucket]}` });
+		else if (kept === 2) offers.push(pair(first));
+		else offers.push({ first, last: whole.last, text: `Use the latest ${kept} whole ${periods}, ${periodName(first, bucket)} – ${periodName(latest, bucket)}` });
+		if (count === 1 && grouped && latest > whole.first) offers[compares ? "unshift" : "push"](pair(before(latest)));
 	}
 	const start = periodStartOf(lastDay, bucket);
 	const end = periodBounds(start, bucket).last;
-	if (count === 1 && end !== lastDay) offers.push({ first: start, last: end, text: `Use ${periodName(start, bucket)}, which has data up to ${shortDate(lastDay)}` });
+	if (empty && count === 1 && end !== lastDay) offers.push({ first: start, last: end, text: `Use ${periodName(start, bucket)}, which has data up to ${shortDate(lastDay)}` });
 	return offers;
+}
+
+// earlierPeriodOffer is for a pivot whose filter keeps one period of a date
+// field (`step`, a column's or row's { dimension, value }) while a value
+// compares each period with the one before: the filter that also keeps the one
+// before it, as { filter, text, … }. "Last month" becomes "Last 2 months",
+// which still moves on by itself; fixed dates start a period earlier. null
+// when no filter is what keeps it to one, or the table starts after it.
+export function earlierPeriodOffer(filters, step, spans) {
+	const position = String(step?.dimension || "").lastIndexOf("@");
+	const column = String(step?.dimension || "").slice(0, position);
+	const bucket = String(step?.dimension || "").slice(position + 1).toLowerCase();
+	const bounds = position > 0 ? periodBounds(step.value, bucket) : null;
+	if (!bounds) return null;
+	const start = periodStartOf(iso(dateOf(bounds.first) - dayMs), bucket);
+	const span = (spans || []).find((item) => item?.column === column);
+	if (span?.first && String(span.first).slice(0, 10) > periodBounds(start, bucket).last) return null;
+	const own = (filters || []).filter((filter) => filter.column === column);
+	if (own.length !== 1) return null;
+	const [filter] = own;
+	const rolling = { week: "last_n_weeks", month: "last_n_months" }[bucket];
+	if (rolling && (filter.operator === `last_${bucket}` || (filter.operator === rolling && Number(filter.value) === 1))) {
+		return { filter, operator: rolling, value: "2", text: `Use Last 2 ${bucket}s` };
+	}
+	if (filter.operator === "between" && String(filter.value) > start && String(filter.valueTo) >= bounds.first) {
+		return { filter, operator: "between", value: start, valueTo: filter.valueTo, text: `Add ${bucket === "week" ? "the " : ""}${periodName(start, bucket)}` };
+	}
+	return null;
+}
+
+// nothingToCompareText says why every change from the previous column (or
+// row) of a pivot is a dash, and what to do about it; "" when some value has
+// one to compare with. `columnLabels` are the columns shown, `step` the only
+// one's innermost field and value, `rowsCompared` whether any row has one
+// before it.
+export function nothingToCompareText(measures, { columnFields = [], columnLabels = [], step = null, rowsCompared = true, offered = false } = {}) {
+	const compares = (kind) => (measures || []).some((measure) => String(measure?.showAs || "").endsWith(kind));
+	if (compares("PreviousColumn") && columnLabels.length < 2) {
+		if (!columnFields.length) return "The change from the previous column is blank: this pivot has no column field. Add a date to Columns";
+		if (!columnLabels.length) return "";
+		const bucket = String(step?.dimension || "").split("@")[1];
+		const way = offered ? "" : periodNames[bucket] ? `. Widen the date filter to include the ${periodNames[bucket]} before it` : ". Widen the filters to show another";
+		return `The change from the previous column is blank: ${columnLabels[0]} is the only column${way}`;
+	}
+	if (compares("PreviousRow") && !rowsCompared) return `The change from the previous row is blank: no row has one before it in its group${offered ? "" : ". Widen the filters to show another"}`;
+	return "";
 }
 
 export function wholePeriodText(kept) {
