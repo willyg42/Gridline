@@ -345,8 +345,15 @@ func (app application) checkExportRequest(r *http.Request, request *exportReques
 	if request.Pivot != nil {
 		// A pivot carries its own source, search and filters.
 		spec = model.QuerySpec{Source: request.Pivot.Source}
-	} else if err := model.ValidateQuerySpec(&spec); err != nil {
-		return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
+	} else {
+		left, err := withoutRestricted(spec, request.RestrictedColumns)
+		if err != nil {
+			return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
+		}
+		spec, request.Columns = left, left.Columns
+		if err := model.ValidateQuerySpec(&spec); err != nil {
+			return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
+		}
 	}
 	provider, err := app.providerFor(r.Context())
 	if err != nil {
@@ -392,6 +399,38 @@ func (app application) checkExportRequest(r *http.Request, request *exportReques
 		return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
 	}
 	return spec, format, nil
+}
+
+// errAllRestricted refuses a file with no column left to write. An empty list
+// of columns means every column, the restricted ones too, so it is never sent.
+var errAllRestricted = errors.New("nothing would be left to send, as every column of this view is restricted; choose a view with other columns, or delete the schedule")
+
+// withoutRestricted is a view's query without the columns its file says are
+// left out, whatever the request lists: the browser may name one that only a
+// calculated column reads. Those are still worked out; they need no column of
+// their own. Every file of rows (a download, a large export, a scheduled run)
+// goes through it.
+func withoutRestricted(spec model.QuerySpec, restricted []string) (model.QuerySpec, error) {
+	left := map[string]bool{}
+	for _, key := range restricted {
+		if key = strings.TrimSpace(key); key != "" {
+			left[key] = true
+		}
+	}
+	if len(left) == 0 {
+		return spec, nil
+	}
+	kept := make([]string, 0, len(spec.Columns))
+	for _, key := range spec.Columns {
+		if !left[strings.TrimSpace(key)] {
+			kept = append(kept, key)
+		}
+	}
+	if len(kept) == 0 {
+		return spec, errAllRestricted
+	}
+	spec.Columns = kept
+	return spec, nil
 }
 
 func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request) {

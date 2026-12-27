@@ -24,6 +24,7 @@ import { otherShown } from "./pivot-other.js";
 import { cellText as shownText, pivotLines } from "./pivot-selection.js";
 import { windowedPivot } from "./pivot-window.js";
 import { derivedFromRestricted, restrictedKeys } from "./restricted-columns.js";
+import { shownColumnKeys } from "./paging.js";
 
 // cellText is a grid cell's text without its buttons (expand, collapse and drill arrows).
 function cellText(cell) {
@@ -75,6 +76,14 @@ export function exportDefinition(snapshot, fileName, format = "csv") {
 	const { pageSize, ...definition } = snapshot;
 	void pageSize;
 	return { ...definition, fileName, format };
+}
+
+// shownRowsDefinition is the export of the rows on screen, with the columns on
+// screen. The grid's own query may read more: hidden and restricted columns a
+// calculated column needs, which must not reach a file.
+export function shownRowsDefinition(format) {
+	const { layoutReady, columnLayout, calculatedColumns } = state;
+	return exportDefinition({ ...actions.createQuerySnapshot(), columns: shownColumnKeys({ layoutReady, columnLayout, calculatedColumns }) }, exportLabel(), format);
 }
 
 // pivotExportDefinition asks for every cell of the pivot instead of the rows.
@@ -270,7 +279,7 @@ export async function currentExportDefinition(format = "csv") {
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
 	return withFormulasLeftOut(pivotShowing
 		? await shownPivotDefinition(format)
-		: exportDefinition(actions.createQuerySnapshot(), exportLabel(), format), formulasToLeaveOut());
+		: shownRowsDefinition(format), formulasToLeaveOut());
 }
 
 // formulasToLeaveOut are the calculated columns a file's record names
@@ -304,7 +313,7 @@ async function exportAll(format = "csv") {
 	try {
 		const definition = withFormulasLeftOut(pivotShowing
 			? await shownPivotDefinition(format)
-			: exportDefinition(actions.createQuerySnapshot(), exportLabel(), format), formulasToLeaveOut());
+			: shownRowsDefinition(format), formulasToLeaveOut());
 		// An Excel file lists the typed cells on a second sheet; other files cannot.
 		const typed = currentEdits();
 		const onSheet = format === "xlsx" && !pivotShowing && typed.length > 0 && typed.length <= maxSheetEdits;

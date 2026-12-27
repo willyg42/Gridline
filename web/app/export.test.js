@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ exportChart, exportDefinition, withFormulasLeftOut, withLeftOut, exportHeading, exportLayout, exportRecordFileName, exportRecordText, exportSavedText, exportStartedText, pivotExportDefinition }] = await loadBrowserModules(["./export.js"]);
+const [{ exportChart, exportDefinition, withFormulasLeftOut, withLeftOut, exportHeading, exportLayout, exportRecordFileName, exportRecordText, exportSavedText, exportStartedText, pivotExportDefinition, shownRowsDefinition }, { state }, { registerActions }] = await loadBrowserModules(["./export.js", "./state.js", "./actions.js"]);
 
 test("with a pivot showing, the export asks for every pivot cell and says so", () => {
 	const pivot = { source: "S", rows: ["region"], columns: [], measures: [{ function: "count" }], limit: 500 };
@@ -124,4 +124,17 @@ test("a file's record is told how many notes and typed cells stay in the workboo
 	// steward (round 25): the record and the email name them, by key.
 	assert.deepEqual(withLeftOut(definition, 0, 0, ["pay", "bonus"]), { format: "csv", source: "S", restrictedLeftOut: 2, restrictedColumns: ["pay", "bonus"] }, "restricted columns are named");
 	assert.equal(definition.notesLeftOut, undefined, "the definition itself is not changed");
+});
+
+// hr and steward (round 30): a file had the restricted column a calculated one reads.
+test("a file of rows is asked for with the columns on screen, not those a formula reads", () => {
+	registerActions({ createQuerySnapshot: () => ({ source: "S", pageSize: 100, columns: ["region", "__calculated__x", "pay", "bonus"], calculatedColumns: [{ key: "__calculated__x" }] }) });
+	Object.assign(state, {
+		layoutReady: true, page: { supportsWarehouseFormulas: false },
+		columnLayout: { order: ["region", "pay", "bonus", "__calculated__x"], hidden: ["pay", "bonus"], restricted: ["pay"] },
+		calculatedColumns: [{ key: "__calculated__x", dependencies: ["pay", "bonus"] }],
+	});
+	const definition = shownRowsDefinition("csv");
+	assert.deepEqual(definition.columns, ["region", "__calculated__x"]);
+	assert.equal(definition.calculatedColumns.length, 1, "the formula still goes with it");
 });
