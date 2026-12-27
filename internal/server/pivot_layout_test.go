@@ -1406,7 +1406,11 @@ func TestAnEmailGivesTheLargestShareNotOneHundredPercent(t *testing.T) {
 		}
 		return grand
 	}, 1)
-	text := headlineText(laid, "", "")
+	text, listed, _ := strings.Cut(headlineText(laid, "", ""), "The 2 rows the pivot shows")
+	// The rows are listed as the pivot shows them, its Total column too.
+	if !strings.Contains(listed, "Sep 2026: App 60.0% · Shop 40.0% · Total 100.0%") {
+		t.Errorf("the rows as the pivot shows them: %q", listed)
+	}
 	if strings.Contains(text, "100.0%") || !strings.Contains(text, "Share: largest App, 60.0%") || !strings.Contains(text, "Share: largest Shop, 55.0%") {
 		t.Errorf("the largest channel of September, and of all months: %q", text)
 	}
