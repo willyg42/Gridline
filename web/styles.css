@@ -786,7 +786,6 @@ dialog.docked-panel { z-index: 33; }
 /* Too short a panel to spare the room (docked-panels.js): its buttons scroll with the rest. */
 .footer-flows .pivot-panel-actions, .footer-flows .chart-dialog-actions, .footer-flows .calculated-column-actions, .footer-flows .value-dialog-actions { position: static; }
 dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40; margin: 0; }
-.chart-card.preview { border-style: dashed; border-color: var(--blue-68); }
 .pivot-panel-heading, .pivot-panel-actions, .pivot-panel-options { display: flex; align-items: center; gap: var(--space-2); }
 .pivot-panel-heading { justify-content: space-between; margin-bottom: var(--space-2); }
 .pivot-panel-heading div { display: flex; flex-direction: column; }
@@ -1162,6 +1161,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-card-header { flex: 0 0 38px; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) 0 var(--space-3); border-bottom: 1px solid var(--line); background: linear-gradient(90deg, var(--grey-98-5), var(--surface)); user-select: none; }
 .chart-card-header strong { min-width: 0; flex: 1; overflow: hidden; color: var(--blue-27); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .chart-card-header button { width: 25px; height: 25px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--text-muted); font-size: 12px; }
+.chart-card-header button.chart-delete-button { width: auto; padding: 0 var(--space-2); font-size: 11px; }
 .chart-card-header button:hover { background: var(--grey-95-2); color: var(--blue-text); }
 .chart-card-body { position: relative; min-height: 0; flex: 1; padding: var(--space-2) var(--space-3) var(--space-3); }
 /* A chart enlarged to the window, over the workbook. */
@@ -1194,6 +1194,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-mark-quiet { opacity: 0; }
 /* A partial period: paler, so its short bar does not read as a drop. */
 .chart-mark.chart-partial { fill-opacity: .4; stroke-dasharray: 3 2; stroke-width: 1px; }
+/* Its point on a line: a ring small enough that dashes would break it up. */
+.chart-mark.chart-mark-partial { fill-opacity: 1; stroke-dasharray: none; stroke-width: 1.75px; }
 .chart-mark-quiet:hover, .chart-mark-quiet:focus-visible { opacity: 1; }
 .chart-card-header button[aria-pressed="true"] { background: var(--blue-soft); color: var(--blue-text); }
 .chart-table { height: 100%; overflow: auto; }

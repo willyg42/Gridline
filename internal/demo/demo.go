@@ -164,7 +164,7 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 		QueryID: fmt.Sprintf("demo-%x", start+int64(spec.Limit)), ElapsedMS: 42,
 		Warehouse: "DEMO_WH", CountMode: "exact", SupportsWarehouseFormulas: true,
 		// Each order ID is its own row's.
-		UniqueKey: []string{"order_id"},
+		UniqueKey: []string{"order_id"}, DefaultSearchColumns: t.columnKeys(),
 	}
 	if hasNext {
 		page.NextCursor = encodeCursor(next)
@@ -467,6 +467,16 @@ func Row(index int64) map[string]any {
 		"labor_pct":     math.Round(labor*1000) / 1000,
 		"status":        statuses[cycle%int64(len(statuses))],
 	}
+}
+
+// columnKeys are the table's columns by key: a search that names none reads
+// them all, numbers and dates as well as text.
+func (t table) columnKeys() []string {
+	keys := make([]string, len(t.columns))
+	for index, column := range t.columns {
+		keys[index] = column.Key
+	}
+	return keys
 }
 
 // rowMatches reports whether a row contains the search text in any column, or
