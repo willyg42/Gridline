@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { countingRead, valuesRead, costLine, rowsInWords, scanApprovalKey, scanApprovedFor, scanConfirmation, scanScope, storedApprovals, warehouseNote } from "./scan-rules.js";
+import { quietScanNote, countingRead, valuesRead, costLine, rowsInWords, scanApprovalKey, scanApprovedFor, scanConfirmation, scanScope, storedApprovals, warehouseNote } from "./scan-rules.js";
 
 test("only a very large table, not yet agreed to, needs a question", () => {
 	assert.equal(scanConfirmation({ rows: 5_000_000, what: "Column statistics", approved: false }), null);
@@ -139,4 +139,19 @@ test("counting matches and listing values ask, each as a kind of its own", () =>
 	const approved = new Set([scanApprovalKey("T", countingRead)]);
 	assert.equal(scanApprovedFor(approved, "T", countingRead, 5_000_000_000), true);
 	assert.equal(scanApprovedFor(approved, "T", valuesRead), false);
+});
+
+// scale (round 28): Details said only "It can take a while".
+test("Details of a count and of a list of values say what they read and what follows", () => {
+	const details = (what) => scanConfirmation({ rows: 1_248_395_172, what, approved: false }).details;
+	assert.match(details(countingRead), /columns the search and filters use.*a new search or filter on this table is counted by itself/);
+	assert.match(details(valuesRead), /reads this one column.*list is kept/);
+});
+
+test("a sort or search of a very large table is noted, not asked, and not under a filter", () => {
+	assert.equal(quietScanNote("Sorting", { rows: 1_248_395_172 }), "Sorting can read about 1.2 billion rows, using warehouse credits.");
+	assert.equal(quietScanNote("Searching", { rows: 1_248_395_172, sample: true }), "Searching can read about 1.2 billion rows (free on demo data).");
+	assert.equal(quietScanNote("Sorting", { rows: 1_248_395_172, narrowed: true }), "");
+	assert.equal(quietScanNote("Sorting", { rows: 5_000_000 }), "");
+	assert.equal(quietScanNote("Sorting", {}), "", "a size not known says nothing");
 });

@@ -8,6 +8,9 @@ export async function run(page, baseUrl) {
 	await fresh(page, baseUrl);
 
 	await step("shows the exact row count and page status, and drops the total when filtered", async () => {
+		// Northeast is not counted by the features before this one, so no count of it
+		// is kept. The harness agreed to counts, which would then run by themselves; take that back.
+		await page.eval("(async () => { const { state } = await import('/app/state.js'); state.scanApproved?.clear(); sessionStorage.removeItem('gridline:scan-approved'); return true; })()");
 		const total = await page.until("/^Rows 1–\\d+ · Page 1 of [\\d,]+$/.test($('visibleRows').textContent) && $('visibleRows').textContent", "the page status with a total");
 		const pages = Number(total.match(/of ([\d,]+)$/)[1].replace(/,/g, ""));
 		const rows = Number((await page.eval("$('rowCount').textContent")).replace(/,/g, ""));
@@ -19,7 +22,7 @@ export async function run(page, baseUrl) {
 			$('filterButton').click(); await wait(200);
 			$('filterColumn').value = 'region'; fire($('filterColumn'), 'change'); await wait(200);
 			$('filterOperator').value = 'equals'; fire($('filterOperator'), 'change');
-			$('filterValue').value = 'Central'; fire($('filterValue'), 'input');
+			$('filterValue').value = 'Northeast'; fire($('filterValue'), 'input');
 			$('applyFilterButton').click(); return true;
 		})()`);
 		try {
@@ -39,12 +42,12 @@ export async function run(page, baseUrl) {
 			$('filterValue').value = ${JSON.stringify(value)}; fire($('filterValue'), 'input');
 			$('applyFilterButton').click(); return true;
 		})()`);
-		await applyRegion("Central");
+		await applyRegion("Northeast");
 		try {
 			await page.until("!$('matchingMetric').hidden && $('matchingCount').textContent === '—'", "the matching tile, not yet counted");
 			assert(await page.eval("$('matchingCountButton').textContent") === "Count matches", "the tile should offer a count");
 			// Counting reads the whole table, so it asks once; Cancel counts nothing.
-			await page.eval("(async () => { const { state } = await import('/app/state.js'); state.scanApproved?.clear(); sessionStorage.removeItem('gridline:scan-approved'); $('matchingCountButton').click(); return true; })()");
+			await page.eval("$('matchingCountButton').click(); true");
 			await page.until("$('scanDialog').open", "the question before counting");
 			assert((await page.eval("$('scanDialogText').textContent")).startsWith("Counting the matching rows reads about 1.2 billion rows"), "the question names the count");
 			await page.eval("$('scanDialog').querySelector('button[value=cancel]').click(); true");
@@ -73,13 +76,16 @@ export async function run(page, baseUrl) {
 			await page.until("$('calculatedColumnDialog').open && !$('deleteCalculatedColumnButton').hidden", "the edit dialog");
 			await page.eval("$('deleteCalculatedColumnButton').click(); true");
 			await page.until("!$('calculatedColumnDialog').open && !document.querySelector('#gridHead [data-calculated-column-key]')", "the calculated column deleted");
-			// Adding a search changes the definition, so the old count must not stay on screen.
+			// Adding a search changes the definition, so the old count must not stay
+			// on screen; counts being agreed to, the new one is counted by itself.
 			await page.eval("$('searchInput').value = 'Central'; fire($('searchInput'), 'input'); true");
-			await page.until("$('matchingCount').textContent === '—' && $('matchingCountButton').textContent === 'Count matches'", "the old count to be forgotten after the definition changed");
+			await page.eval("wait(600)");
+			await page.until("/^[\\d,]+$/.test($('matchingCount').textContent) && $('matchingCountButton').textContent === 'Recount' && !$('scanDialog').open", "the new definition counted without asking again", 45000);
 			await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
 			// Back on the counted definition, as after visiting another sheet, the count shows again.
 			await page.until(`$('matchingCount').textContent === ${JSON.stringify(text)}`, "the count shown again for the definition it counted", 20000);
 		} finally {
+			await agreeToPivots(page);
 			await page.eval("$('clearAllFiltersButton').click(); $('closeFilterButton').click(); true");
 		}
 		await page.until("$('matchingMetric').hidden", "the matching tile to disappear with the filter");

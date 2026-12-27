@@ -225,3 +225,35 @@ test("counting on a very large table asks first, and Cancel counts nothing", asy
 	await settled();
 	assert.deepEqual([questions.length, counts()], [2, 2], "agreed once for this tab");
 });
+
+// scale (round 28): after agreeing to counts for the tab, each new filter still said Not counted.
+test("once counts of a very large table are agreed to, the next filter is counted by itself", async (t) => {
+	const { scanApprovalKey, countingRead } = await import("./scan-rules.js");
+	const kept = { scanApproved: state.scanApproved, exactCount: state.exactCount };
+	const showModal = elements.scanDialog?.showModal;
+	t.after(() => {
+		Object.assign(state, kept);
+		if (elements.scanDialog) elements.scanDialog.showModal = showModal;
+	});
+	elements.scanDialog.showModal ||= () => {};
+	setUp({ filters: [{ ...filter, value: "Auto" }] });
+	state.exactCount = 1_248_395_172;
+	state.scanApproved = new Set([scanApprovalKey(state.source, countingRead)]);
+	const requests = fakeFetch((request) => answer(request.body.cachedOnly ? { found: false } : { rows: 17, exact: true, elapsedMs: 9 }));
+	const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+	rowCount.renderMatchingCount();
+	await settle();
+	assert.equal(elements.matchingCount.textContent, "17");
+	rowCount.renderMatchingCount();
+	await settle();
+	assert.equal(requests.filter((request) => !request.body.cachedOnly).length, 1, "counted once");
+	// Not agreed to: the tile waits to be asked.
+	state.scanApproved = new Set();
+	setUp({ filters: [{ ...filter, value: "Asked" }] });
+	state.exactCount = 1_248_395_172;
+	const waiting = fakeFetch(() => answer({ found: false }));
+	rowCount.renderMatchingCount();
+	await settle();
+	assert.equal(waiting.length, 1);
+	assert.equal(elements.matchingCount.textContent, "—");
+});

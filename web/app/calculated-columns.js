@@ -18,6 +18,7 @@ import { mergeCellFormat } from "./globals.js";
 import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, formulaPlaceholder, guessedCalculatedType, inheritedCalculatedType, overlayKeysOfColumn } from "./calculated-column-model.js";
 import { editRefusal, refuseEdit } from "./protection.js";
 import { cellsAsColumnNames } from "./formula-columns.js";
+import { bareColumnHint } from "./bare-columns.js";
 import { sheetRangeProblem } from "./calculated-specs.js";
 import { rangeNumberFormat, sheetReader } from "./sheet-references.js";
 import { restrictedFormulaNote, restrictedReached } from "./restricted-columns.js";
@@ -99,6 +100,17 @@ function validateCalculatedFormulaDraft() {
 	const diagnostic = renderFormulaAssistant(elements.calculatedColumnFormula, elements.calculatedFormulaAssistant, "calculated");
 	const cells = rowCells();
 	const hint = calculatedFormulaHint(diagnostic, () => compileWithSheets(cells.expression, authoringColumns()));
+	// =E*G names columns by letter alone: say how to write them, with the formula put right.
+	if (hint.error && /\(#NAME\?\)/.test(hint.message)) {
+		const compiles = (expression) => {
+			try {
+				return Boolean(compileWithSheets(expression, authoringColumns()));
+			} catch {
+				return false;
+			}
+		};
+		hint.message = bareColumnHint(elements.calculatedColumnFormula.value, state.pivotResult ? [] : state.page?.columns || [], authoringColumns(), compiles);
+	}
 	if (diagnostic.state === "ready" && hint.error) overrideDiagnostic(elements.calculatedFormulaAssistant, { state: "error", message: hint.message });
 	if (hint.valid && cells.changed.length) {
 		const named = [...new Map(cells.changed.map((cell) => [cell.reference, cell])).values()];

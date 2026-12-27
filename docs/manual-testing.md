@@ -1449,7 +1449,7 @@ the owner and should be run on every release.
 ## No value list for a comparison
 
 1. Open Query history, then open a number column's filter (its operator starts at Greater than) and type a number: no "List of values" run is added.
-2. Change the condition to Equals and click in the value box: one "List of values" run is added and suggestions appear. On the billion-row demo, before lists of values are agreed to, the panel says to press ↓ instead, and ↓ asks.
+2. Change the condition to Equals and click in the value box: one "List of values" run is added and suggestions appear. On the billion-row demo, before lists of values are agreed to, the panel says to press ↓ instead, and ↓ asks. With Is one of there, the menu opens with **List values…** and only that button (or ↓) asks.
 3. A date column with Before or Between adds none either.
 
 ## A sorted file without subtotals keeps the groups' order

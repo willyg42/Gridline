@@ -24,6 +24,7 @@ import { activeConnectedTable } from "./workbook-access.js";
 import { currentMatchingKey, noteKnownMatching } from "./row-count.js";
 import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { valuesRead } from "./scan-rules.js";
+import { noteListedValues } from "./unique-fields.js";
 import { registerReadNotes, renderSortNote } from "./read-notes.js";
 
 // A unique-rows view can also be filtered by its count of rows, which only its pages list.
@@ -520,6 +521,7 @@ async function loadDistinctFilterValues(requested = false) {
 				fallbackMessage: "Could not load values",
 			});
 			if (!controller.signal.aborted) valueListCache.remember(key, search, request.limit, result);
+			if (!filters.length && !state.search) noteListedValues(request.source, columnKey, result, { search, rows: state.exactCount ?? state.page?.approximateRows });
 		}
 		// Something was typed meanwhile: that is shown, just below.
 		if (controller.signal.aborted || wanted.again) return;

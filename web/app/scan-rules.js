@@ -137,7 +137,7 @@ const readDetails = {
 export function quietScanNote(what, { rows, narrowed = false, sample = false }) {
 	const count = Number(rows ?? Number.NaN);
 	if (!(count >= largeSourceRows) || narrowed) return "";
-	return `${what} can read about ${rowsInWords(count)} rows in Snowflake${sample ? "; this demo charges nothing" : " and uses warehouse credits"}.`;
+	return `${what} can read about ${rowsInWords(count)} rows${sample ? " (free on demo data)" : ", using warehouse credits"}.`;
 }
 
 export function scanConfirmation({ rows, what, approved, warehouse = "", info = null, narrowed = false, matching = null, wholeTable = false, scope: matchingScope = "", demo = false }) {
