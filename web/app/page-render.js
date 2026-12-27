@@ -28,20 +28,26 @@ import { renderPivotSelection } from "./pivot-selection.js";
 import { renderUniqueRowsButton } from "./unique-rows.js";
 import { pivotTimeText } from "./pivot-timing.js";
 import { setLiveText } from "./live-text.js";
+import { windowedPivot } from "./pivot-window.js";
 
 function disableFormattingForSummary() {
 	setFormattingControlsDisabled("Formatting is available in detail rows, not in a pivot");
 	setLiveText(elements.formattingStatus, "Formatting is available in detail rows", { quiet: true });
 }
 
+// renderPivotTime shows only the queries that ran now: a part reused from the
+// cache keeps no old time.
+export function renderPivotTime() {
+	const time = pivotTimeText(state.pivotResult, (value) => number.format(value));
+	elements.queryTime.textContent = time.text;
+	elements.queryTime.title = time.title;
+}
+
 function renderPivotSummary() {
 	renderPivotGrid();
 	paintPivotCells();
 	renderCharts();
-	// Only the queries that ran now: a part reused from the cache keeps no old time.
-	const time = pivotTimeText(state.pivotResult, (value) => number.format(value));
-	elements.queryTime.textContent = time.text;
-	elements.queryTime.title = time.title;
+	renderPivotTime();
 	showQueryId(state.pivotResult.leaf.queryId);
 	renderFreshness();
 	// The cells drawn: every value of every row shown (an Other row too), not
@@ -155,6 +161,12 @@ export function render() {
 // total left out, times the values in each, which are the column cells or,
 // with no column field, the row's own totals.
 export function drawnPivotCells(body) {
+	const whole = body === elements.body ? windowedPivot() : null;
+	if (whole) {
+		const rows = whole.lines.filter((line, index) => !whole.lookOf(index).includes("pivot-total-row") && line.some((cell) => cell.classList.contains("pivot-value")));
+		const valued = (rows[0] || []).filter((cell) => cell.classList.contains("pivot-value"));
+		return rows.length * (valued.filter((cell) => !cell.classList.contains("pivot-total-cell")).length || valued.length);
+	}
 	const rows = [...(body?.querySelectorAll?.("tr:not(.pivot-total-row)") || [])].filter((row) => row.querySelector("td.pivot-value"));
 	if (!rows.length) return 0;
 	const values = rows[0].querySelectorAll("td.pivot-value:not(.pivot-total-cell)").length || rows[0].querySelectorAll("td.pivot-value").length;

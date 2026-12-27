@@ -14,8 +14,29 @@ export function pivotTiming(result) {
 	};
 }
 
+// noteWait keeps, with a result, how long it took from asking until it was on
+// screen, so the header does not pass the queries' time off as the whole wait.
+const waits = new WeakMap();
+export function noteWait(result, ms) {
+	waits.set(result, ms);
+}
+
+// The rest of a wait (sending the cells, drawing them) is mentioned from here.
+const worthSaying = 1000;
+
 // pivotTimeText is the header's Query time for a pivot, and its tooltip.
 export function pivotTimeText(result, format = (value) => value.toLocaleString("en-US")) {
+	const { ms } = pivotTiming(result);
+	const wait = waits.get(result) || 0;
+	if (wait - (ms || 0) >= worthSaying) {
+		const inAll = `${(wait / 1000).toFixed(1)} s`;
+		const queries = queryTimeText(result, format);
+		return { text: `${queries.text} · ${inAll} in all`, title: `${queries.title} On screen ${inAll} after it was asked for: sending the cells and drawing them took the rest.`.trim() };
+	}
+	return queryTimeText(result, format);
+}
+
+function queryTimeText(result, format) {
 	const { ms, ran, reused } = pivotTiming(result);
 	if (ms === null) return { text: reused ? "Cached" : "—", title: reused ? "Every part of this pivot was reused from the cache, so no query ran." : "" };
 	const queries = `${ran} ${ran === 1 ? "query" : "queries"}`;

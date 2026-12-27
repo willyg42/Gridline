@@ -11,11 +11,15 @@ import { editHistoryLimit, pushAction } from "./edit-history.js";
 import { displayKeys, draftIsApplied, formattedMeasures, measureLabel, pivotMeasureFormats, sharedMeasureFormat } from "./pivot-draft.js";
 import { showToast } from "./toast.js";
 import { setLiveText } from "./live-text.js";
+import { selectedValueIndexes } from "./pivot-selection.js";
+import { windowedPivot } from "./pivot-window.js";
 
 export const pickValuesFirst = "Select a pivot's values to format them";
 
 // selectedPivotMeasures are the indexes of the values under the selection.
 export function selectedPivotMeasures(body = elements.body) {
+	// A large pivot's selection covers rows that are not in the page.
+	if (body === elements.body && windowedPivot()) return selectedValueIndexes().filter((index) => index < (state.pivot?.measures?.length || 0)).sort((left, right) => left - right);
 	const cells = body?.querySelectorAll?.("td.range-selected[data-measure], td.active-cell[data-measure]") || [];
 	const indexes = new Set([...cells].map((cell) => Number(cell.dataset.measure)));
 	return [...indexes].filter((index) => Number.isInteger(index) && index >= 0 && index < (state.pivot?.measures?.length || 0)).sort((left, right) => left - right);

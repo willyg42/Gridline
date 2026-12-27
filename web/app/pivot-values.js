@@ -7,10 +7,21 @@ export const maximumRememberedPivots = 24;
 
 const grids = new Map();
 
-// rememberPivotValues keeps `grid` (rows of cell values) for the worksheet,
-// dropping the pivot remembered longest ago past the limit.
+// recalled is what a map holds for a worksheet. What was remembered as a
+// function is worked out the first time a formula asks for it.
+function recalled(map, worksheetId) {
+	const held = map.get(worksheetId);
+	if (typeof held !== "function") return held || null;
+	const value = held();
+	map.set(worksheetId, value);
+	return value;
+}
+
+// rememberPivotValues keeps `grid` (rows of cell values, or a function that
+// gives them) for the worksheet, dropping the pivot remembered longest ago
+// past the limit.
 export function rememberPivotValues(worksheetId, grid) {
-	if (!worksheetId || !Array.isArray(grid)) return;
+	if (!worksheetId || !(Array.isArray(grid) || typeof grid === "function")) return;
 	grids.delete(worksheetId);
 	grids.set(worksheetId, grid);
 	while (grids.size > maximumRememberedPivots) grids.delete(grids.keys().next().value);
@@ -22,7 +33,7 @@ export function forgetPivotValues(worksheetId) {
 
 // pivotValuesOf is the worksheet's remembered grid, or null.
 export function pivotValuesOf(worksheetId) {
-	return grids.get(worksheetId) || null;
+	return recalled(grids, worksheetId);
 }
 
 // pivotGridValue is the value at a 1-based row and 0-based column: outside the
@@ -61,7 +72,7 @@ export function rememberPivotData(worksheetId, pivotData) {
 }
 
 export function pivotDataOf(worksheetId) {
-	return data.get(worksheetId) || null;
+	return recalled(data, worksheetId);
 }
 
 const folded = (text) => String(text ?? "").trim().toLowerCase();

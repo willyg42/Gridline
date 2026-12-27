@@ -21,6 +21,7 @@ import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { scanApprovalKey } from "./scan-rules.js";
 import { refuseEdit } from "./protection.js";
 import { pivotRuleColumns } from "./pivot-grid.js";
+import { decoratePivotRows, fitPivotWindow, windowedPivot } from "./pivot-window.js";
 import {
 	barColors, buildRuleContext, measurableTypes, rankRequests, withWholeTableRanks, cellStyle, conditionInputs, conditions, describeRule, formulaTruth, iconSets, maximumRules, normalizeRule, normalizeRules, ruleSwatch, scales, styles,
 } from "./conditional-format-model.js";
@@ -172,8 +173,10 @@ export function paintPivotCells(root = elements.body) {
 	const keys = new Set(columns.map((column) => column.key));
 	const rules = activeRules().filter((rule) => keys.has(rule.column));
 	if (!rules.length || !root?.querySelectorAll) return;
+	// A large pivot is ranked by all its cells, and coloured as they are drawn.
+	const whole = root === elements.body ? windowedPivot() : null;
 	const cellsByKey = new Map();
-	for (const cell of root.querySelectorAll("td[data-rule-column]")) {
+	for (const cell of whole ? whole.lines.flat().filter((each) => each.dataset.ruleColumn) : root.querySelectorAll("td[data-rule-column]")) {
 		const key = cell.dataset.ruleColumn;
 		if (!cellsByKey.has(key)) cellsByKey.set(key, []);
 		cellsByKey.get(key).push(cell);
@@ -181,10 +184,14 @@ export function paintPivotCells(root = elements.body) {
 	const valueOf = (cell) => (cell.dataset.value === undefined ? null : Number(cell.dataset.value));
 	const byKey = new Map(columns.map((column) => [column.key, column]));
 	const context = buildRuleContext(rules, (key) => (cellsByKey.get(key) || []).map(valueOf), (key) => byKey.get(key)?.type);
-	for (const [key, cells] of cellsByKey) {
-		const column = byKey.get(key);
-		for (const cell of cells) paintStyle(cell, cellStyle(rules, context, column, valueOf(cell)));
+	const paint = (cell) => paintStyle(cell, cellStyle(rules, context, byKey.get(cell.dataset.ruleColumn), valueOf(cell)));
+	if (whole) {
+		decoratePivotRows((cells) => cells.filter((cell) => cell.dataset.ruleColumn).forEach(paint));
+		// An icon takes room beside the value.
+		fitPivotWindow(true);
+		return;
 	}
+	for (const cells of cellsByKey.values()) cells.forEach(paint);
 }
 
 function paintStyle(cell, style) {

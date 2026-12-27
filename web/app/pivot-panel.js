@@ -10,7 +10,7 @@ import { elements } from "./elements.js";
 import { dockPanel, openDocked, undockPanel } from "./docked-panels.js";
 import { announce } from "./announce.js";
 import { recordFailure, recordQuestion, recordRun } from "./run-history.js";
-import { drawnPivotCells } from "./page-render.js";
+import { drawnPivotCells, renderPivotTime } from "./page-render.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { editHistoryLimit, pushAction } from "./edit-history.js";
@@ -18,7 +18,7 @@ import { rowsInWords, valuesRead } from "./scan-rules.js";
 import { blendPivot, comparedSource, otherTableColumns, otherTableName } from "./pivot-blend.js";
 import { matchFields, requestRowRule } from "./pivot-blend-model.js";
 import { agreedLargeScan, askLargeScan, largeScanQuestion } from "./scan-guard.js";
-import { pivotTiming } from "./pivot-timing.js";
+import { noteWait, pivotTiming } from "./pivot-timing.js";
 import { applyQueryDefinition, definitionOf, rememberLoadedQuery, stopFollowingIfChanged } from "./query-history.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { renderPivotCost } from "./freshness.js";
@@ -1280,6 +1280,7 @@ export async function loadPivot({ automatic = false } = {}) {
 		controller.abort();
 	});
 	try {
+		const askedAt = performance.now();
 		const asked = pivotRequest();
 		const own = await pivotLeavingOutPartials(asked, controller.signal);
 		// The same days last year as a partial latest period, when a value asks.
@@ -1307,6 +1308,10 @@ export async function loadPivot({ automatic = false } = {}) {
 			if (result.leaf?.queryId) table.lastQueryId = result.leaf.queryId;
 		}
 		actions.render();
+		// Read once laid out, so the time covers the drawing too.
+		void elements.grid?.offsetHeight;
+		noteWait(result, performance.now() - askedAt);
+		renderPivotTime();
 		// The pivot's time is its queries that ran: cells, row, column and grand
 		// totals. Its size is the cells drawn, as the footer counts them.
 		recordRun("pivot", result.leaf, { rows: drawnPivotCells(elements.body) || result.leaf?.rows?.length, elapsedMs: pivotTiming(result).ms ?? undefined });

@@ -19,6 +19,7 @@ import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
 import { fitScale, orientationFor, pageFitScale, pageRule, printScopeNote, printSubtitle, savedPrint, validPrint } from "./print-model.js";
 import { showToast } from "./toast.js";
+import { pivotRowsForPrint } from "./pivot-window.js";
 
 const rowNumberWidth = 48;
 
@@ -176,7 +177,7 @@ function pivotTable(settings) {
 	const head = document.createElement("thead");
 	head.append(...[...elements.head.children].map((row) => row.cloneNode(true)));
 	const body = document.createElement("tbody");
-	body.append(...[...elements.body.children].filter((row) => !row.classList.contains("virtual-spacer")).map((row) => row.cloneNode(true)));
+	body.append(...pivotRowsForPrint());
 	for (const cell of [...head.querySelectorAll("th"), ...body.querySelectorAll("td")]) {
 		for (const attribute of ["style", "tabindex", "id", "aria-selected"]) cell.removeAttribute(attribute);
 	}

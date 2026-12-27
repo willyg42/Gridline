@@ -20,6 +20,7 @@ import {
 import { refuseEdit } from "./protection.js";
 import { connectedTableForWorksheet } from "./globals.js";
 import { pivotNoteKeyFor } from "./pivot-grid.js";
+import { windowedPivot } from "./pivot-window.js";
 import { pickPivotCell, pivotCellAbout, selectPivotCellElement } from "./pivot-selection.js";
 import { onClosed } from "./dialog-close.js";
 
@@ -326,9 +327,11 @@ async function goToNoteOnSheet(sheetId, key) {
 	else showToast(`Could not reach the note: ${location.reason.toLowerCase()}`);
 }
 
-// drawnPivotCell is the pivot value cell on screen that a note key is for.
+// drawnPivotCell is the pivot value cell that a note key is for.
 function drawnPivotCell(key) {
-	return [...elements.body.querySelectorAll("td.pivot-value")].find((cell) => pivotNoteKeyFor(cell) === key) || null;
+	// A large pivot has it among all its rows, drawn or not.
+	const cells = windowedPivot() ? windowedPivot().lines.flat().filter((cell) => cell.classList.contains("pivot-value")) : [...elements.body.querySelectorAll("td.pivot-value")];
+	return cells.find((cell) => pivotNoteKeyFor(cell) === key) || null;
 }
 
 // goToPivotNote selects the pivot value a note is on, if the pivot draws it.
