@@ -4,7 +4,7 @@
 // the SVG and the cards that use them live in chart-render.js and charts.js.
 // (The shaping of pivot data into series is in web/chart-model.js.)
 
-import { formatWithCode, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
+import { decimalsOf, formatWithCode, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { formatNumericValue } from "./format.js";
 
 // The series colours are tokens in styles.css, in an order chosen so that
@@ -63,6 +63,8 @@ export function chartValueText(value, measure, compact = false) {
 	return new Intl.NumberFormat("en-US", options).format(Number(value));
 }
 
+const scaledPresets = new Set(["thousands", "millions", "billions"]);
+
 // chartLabelText is a data label: in the value's own format, as its pivot cell
 // shows it ("118.0%", "$9,850.00"), when every value of its series is short
 // enough; otherwise compact, with the same decimals on every label of the
@@ -70,6 +72,20 @@ export function chartValueText(value, measure, compact = false) {
 // too close for one decimal to tell apart ($6.1383T, $6.1382T) take more, up
 // to four, so the labels say what bars of the same height cannot.
 export function chartLabelText(value, measure, seriesValues = []) {
+	// A value shown in thousands, millions or billions is labelled in the same
+	// units as its cells ($4,439.3M, not $4.4393B), with more decimals only
+	// where its series' values would otherwise read alike.
+	if (scaledPresets.has(measure?.format)) {
+		if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
+		const preset = measure.money ? inDollars(presetCodes[measure.format]) : presetCodes[measure.format];
+		const chosen = measure.decimals === null || measure.decimals === undefined || measure.decimals === "" ? NaN : Number(measure.decimals);
+		const base = Number.isInteger(chosen) && chosen >= 0 ? chosen : decimalsOf(preset);
+		const text = (item, decimals) => formatWithCode(Number(item), withDecimals(preset, decimals))?.text.replace(/\u2008/g, "") ?? "";
+		const distinct = [...new Set(seriesValues.filter((item) => item !== null && Number.isFinite(Number(item))).map(Number))];
+		let decimals = base;
+		while (decimals < base + 3 && new Set(distinct.map((item) => text(item, decimals))).size < distinct.length) decimals += 1;
+		return text(value, decimals) || chartValueText(value, measure);
+	}
 	const largest = Math.max(0, ...seriesValues.filter((item) => item !== null && Number.isFinite(Number(item))).map((item) => Math.abs(Number(item))), Math.abs(Number(value)) || 0);
 	if (largest < 10_000) {
 		// A percentage with no decimals of its own reads as its cell does: 118.0%.
@@ -967,8 +983,24 @@ export const minimumDockHeight = 200;
 // resizedDockHeight is the dock's height after dragging its top edge up by
 // `deltaUp` pixels, between a usable minimum and most of the window.
 export function resizedDockHeight(startHeight, deltaUp, available) {
-	const ceiling = Math.max(minimumDockHeight, Math.floor(available * 0.7));
-	return Math.round(Math.max(minimumDockHeight, Math.min(ceiling, startHeight + deltaUp)));
+	const { min, max } = dockHeightBounds(available);
+	return Math.round(Math.max(min, Math.min(max, startHeight + deltaUp)));
+}
+
+// dockHeightBounds is the range the dock can be resized in: from a usable
+// minimum to most of the space it shares with the grid.
+export function dockHeightBounds(available) {
+	return { min: minimumDockHeight, max: Math.max(minimumDockHeight, Math.floor(available * 0.7)) };
+}
+
+// keyedDockHeight is the dock's height after a key on its resize handle, as
+// a window splitter: ArrowUp taller and ArrowDown shorter by a step, Home
+// its smallest and End its largest.
+export function keyedDockHeight(key, current, available, step = 24) {
+	const { min, max } = dockHeightBounds(available);
+	if (key === "Home") return min;
+	if (key === "End") return max;
+	return resizedDockHeight(current, key === "ArrowUp" ? step : key === "ArrowDown" ? -step : 0, available);
 }
 
 // resizedWidth is a card's width after dragging its right edge, within the allowed range.
