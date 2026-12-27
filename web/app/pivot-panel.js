@@ -9,6 +9,7 @@ import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { dockPanel, footerChanged, openDocked, undockPanel } from "./docked-panels.js";
 import { announce } from "./announce.js";
+import { dismissToast } from "./toast.js";
 import { recordFailure, recordQuestion, recordRun } from "./run-history.js";
 import { drawnPivotCells, renderPivotTime } from "./page-render.js";
 import { state } from "./state.js";
@@ -34,7 +35,7 @@ import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, groupingWord
 // so a pivot can group by and summarize them.
 const warehouseFormulas = () => state.page?.supportsWarehouseFormulas === true;
 import {
-	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, addValueChoices, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
+	pivotCellCount, decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, addValueChoices, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
 	appliedShape, draftIsApplied, restyledPivot, rankedField, toggleTopRows, topRowsActive, leafCap, largestLeafLimit, widerLimit, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, shownAsPercentage, thresholdText, tickField, untickField, withoutMeasure,
 	addedKey, fieldGrouping, regroupField, regroupPlace, summaryForNewField, summaryType,
 	ratioFields, timeShowAsNote, asFlatList, exactDateToGroup, fieldsNote, flatProblem, flatRows,
@@ -1603,7 +1604,7 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		return cancelled;
 	}
 	if (readRows.has(sheet) && readRows.get(sheet) !== rowsKey && agreedLargeScan("Building a pivot")) {
-		actions.showToast(`The rows changed (search or filters): updating the pivot over ${rowsReadInWords()} in Snowflake, as agreed for this tab`);
+		sayBuilding(`The rows changed (search or filters): updating the pivot over ${rowsReadInWords()} in Snowflake, as agreed for this tab`);
 	}
 	readRows.set(sheet, rowsKey);
 	// A pivot kept from before a change of the rows is no longer what Cancel goes back to.
@@ -1666,7 +1667,7 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		// The pivot's time is its queries that ran: cells, row, column and grand
 		// totals. Its size is the cells drawn, as the footer counts them.
 		// One reused whole from the cache ran no query: it has no time or credits.
-		recordRun("pivot", result.leaf, { cached: pivotTiming(result).ms === null, rows: drawnPivotCells(elements.body) || result.leaf?.rows?.length, elapsedMs: pivotTiming(result).ms ?? undefined });
+		recordRun("pivot", result.leaf, { cached: pivotTiming(result).ms === null, ...pivotCellCount(state.pivot, result, drawnPivotCells(elements.body)), elapsedMs: pivotTiming(result).ms ?? undefined });
 		notePivotGroups(state.source, state.pivot, result);
 		if (result.sameDays?.result) recordQuestion({ question: "Same days last year", elapsedMs: pivotTiming(result.sameDays.result).ms ?? undefined, queryId: result.sameDays.result.leaf?.queryId || "", cached: Boolean(result.sameDays.result.leaf?.cached) });
 		if (result.comparedRead) recordQuestion({ question: `Compare with ${result.comparedRead.name}`, ...result.comparedRead });
@@ -1694,10 +1695,19 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		if (state.pivotController === controller) {
 			state.pivotController = null;
 			actions.setLoading(false);
+			// What it said it was doing is done.
+			dismissToast(buildingMessage);
 			if ((!state.pivotResult || state.pivotStale) && state.page && epoch === state.requestEpoch) actions.render();
 		}
 	}
 	return cancelled;
+}
+
+// sayBuilding shows what a build reads; the message goes when the build ends.
+let buildingMessage = "";
+function sayBuilding(message) {
+	buildingMessage = message;
+	actions.showToast(message);
 }
 
 async function applyPivot({ keepOpen = false } = {}) {
@@ -1716,7 +1726,7 @@ async function applyPivot({ keepOpen = false } = {}) {
 	if (question && !(await askLargeScan(question))) return;
 	// Once agreed, the question is not asked again on this tab; saying so keeps
 	// every Update telling the person (and a screen reader) what it does.
-	if (!question && agreedLargeScan("Building a pivot")) actions.showToast(`Updating the pivot over ${rowsReadInWords(draft)} in Snowflake, as agreed for this tab`);
+	if (!question && agreedLargeScan("Building a pivot")) sayBuilding(`Updating the pivot over ${rowsReadInWords(draft)} in Snowflake, as agreed for this tab`);
 	// The question is modal, so the draft is still the one agreed to, even if
 	// the panel was opened again (a fresh copy) meanwhile. Only a change of
 	// worksheet drops it.

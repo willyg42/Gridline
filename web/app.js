@@ -1,4 +1,5 @@
 // Entry point: wires the feature modules together and starts the app.
+import { updateFollowBar } from "./app/follow-bar.js";
 import { elements } from "./app/elements.js";
 import { state } from "./app/state.js";
 import { registerActions } from "./app/actions.js";
@@ -160,6 +161,7 @@ registerConnectionEvents();
 registerShortcutSheet();
 
 renderWorksheetName();
+updateFollowBar();
 elements.search.value = state.search;
 updateSearchScope();
 elements.pageSize.value = String(state.pageSize);

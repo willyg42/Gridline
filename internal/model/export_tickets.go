@@ -69,6 +69,9 @@ type ExportTicket struct {
 	// file then has the pivot's F and U beside the values that ask for them.
 	// The server fills it.
 	FlagFields []string `json:"-"`
+	// AddUpRows, for a level of subtotals over the rows a Top N keeps, is how
+	// many row fields its lines are added up by. The server fills it.
+	AddUpRows int `json:"-"`
 	// Identity is who the warehouse ran the export as, for its record, when
 	// the provider can say. The server fills it; a request never sets it.
 	Identity *WarehouseIdentity `json:"-"`

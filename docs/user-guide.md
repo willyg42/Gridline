@@ -441,7 +441,16 @@ selection.
   once Snowflake has worked it out, usually in a moment. A table of more than
   100 million rows asks once before the first whole-table read; until then, and
   for a cell range or a calculated column worked out in the browser, the bar
-  covers the loaded rows and says **Loaded rows only**.
+  covers the loaded rows and says **Loaded rows only**, with how many of the
+  selected rows those are.
+  A selection keeps its first cell however far you scroll: click F5000, scroll
+  to row 6,987 and Shift+click there to select F5000:F6987, or type a long range
+  such as `E40000000:E40001000` in the name box. The grid still holds only the
+  rows near the view, so **Total selected rows** beside the figures has Snowflake
+  work out the exact ones over every selected row. Copy, fill, formats and
+  Delete load a selection first when it is short enough to hold (1,250 rows at
+  250 a page); past that Copy takes the loaded rows and says which, and the
+  others say they changed nothing.
 
 A value typed into a Snowflake column must suit it: a number column takes a
 number, a percent column a percentage, and a date column a date, typed as
@@ -1183,7 +1192,15 @@ starts it again.
   covers every row, as with any Top N or value filter. So it is headed
   **Total of all rows** in the grid and in an Excel file, and an emailed
   file's message heads it "Total of all rows, including those the filter
-  leaves out".
+  leaves out". When rows are left out inside each group (the Top 10 restaurants
+  in each region), the group's subtotal adds up only the rows kept and is
+  headed **total of rows shown**, in the grid and in an Excel file; an average,
+  distinct count or ratio cannot be added up, so it is blank there. *Show the
+  rest as Other* is not offered for such a ranking.
+- The footer and Query history give a pivot's size in the same words: the cells
+  shown, and how many of them have rows when that differs (subtotals, empty
+  cells and each further value are cells too). The cell limit counts those with
+  rows, and a pivot it cuts short says how many were read, as the banner does.
 - Date fields can be grouped by day, week, month, quarter or year, and read as
   periods: *Week of Oct 27, 2025*, *Oct 2025*, *Q4 2025*, *2025*. Sorting by
   label still runs in date order. **Day of week** (Monday first) and **Month of

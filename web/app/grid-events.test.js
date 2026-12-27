@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state, querySessionClient }, { elements }, events, { gridRangeClipboardType }, shortcuts] = await loadBrowserModules(["./state.js", "./elements.js", "./grid-events.js", "./clipboard-actions.js", "./shortcuts.js"]);
+const [{ state, querySessionClient }, { elements }, events, { gridRangeClipboardType }, shortcuts, { globalRowNumber, loadRollingPage }, { goToReference }, { registerActions }, { placeSelection, selectionEnds }] = await loadBrowserModules(["./state.js", "./elements.js", "./grid-events.js", "./clipboard-actions.js", "./shortcuts.js", "./page-loading.js", "./navigation.js", "./actions.js", "./selection.js"]);
 
 const toasts = [];
 function node() {
@@ -237,13 +237,91 @@ test("moving up past the first loaded row loads the previous page and lands on i
 	assert.deepEqual(focus(), { row: 3, column: 2 });
 });
 
-test("Shift+Down at the loaded edge extends instead of paging", async () => {
+test("Shift+Down and Shift+Page Down go on past the loaded rows, every press counted", async () => {
 	setUp();
-	querySessionClient.page = async (query, cursor) => { requests.push(cursor); return makePage(5, 4); };
-	state.selection = { mode: "cells", anchorRow: 3, anchorColumn: 0, focusRow: 3, focusColumn: 0 };
-	events.onGridKeydown(key("ArrowDown", { shiftKey: true }));
+	querySessionClient.page = async (query, cursor) => {
+		requests.push(cursor);
+		const index = Number(cursor.slice(1));
+		return makePage((index - 1) * 4 + 1, 4, { next: `c${index + 1}`, previous: index > 1 ? `c${index - 1}` : undefined });
+	};
+	state.selection = { mode: "cells", anchorRow: 2, anchorColumn: 0, focusRow: 3, focusColumn: 0 };
+	for (let press = 0; press < 3; press += 1) events.onGridKeydown(key("ArrowDown", { shiftKey: true }));
 	await settle();
-	assert.deepEqual(requests, []);
+	assert.deepEqual(requests, ["c2"], "one read for the three presses");
+	assert.deepEqual(ends(), [3, 7]);
+	const before = ends()[1];
+	state.exactCount = 1000;
+	events.onGridKeydown(key("PageDown", { shiftKey: true }));
+	await settle();
+	assert.ok(ends()[1] > before + 1, "a screen further");
+	for (let press = 0; press < 30; press += 1) events.onGridKeydown(key("ArrowDown", { shiftKey: true }));
+	await settle();
+	assert.equal(ends()[0], 3, "the start is kept once its rows have gone");
+	assert.ok(state.selection.span && state.page.rows.length <= 20, "with no more rows loaded than the grid holds");
+});
+
+const ends = () => { const { anchor, focus } = selectionEnds(state.selection, state.pageRowNumbers); return [anchor, focus]; };
+
+// servePages answers any page of a table of a thousand rows, by cursor or row.
+function servePages() {
+	const page = (index) => makePage((index - 1) * 4 + 1, 4, { next: index < 250 ? `c${index + 1}` : "", previous: index > 1 ? `c${index - 1}` : undefined, current: `c${index}` });
+	querySessionClient.page = async (query, cursor) => page(Number(cursor.slice(1)) || 1);
+	querySessionClient.pageAtRow = async (query, row) => page(Math.floor((row - 1) / 4) + 1);
+	registerActions({ goToReference, globalRowNumber });
+}
+
+test("Shift+click after a long scroll selects from the cell first clicked", async () => {
+	setUp();
+	servePages();
+	events.onBodyMouseDown(mouse(cellTarget({ row: 1, column: 0 })));
+	for (let page = 0; page < 6; page += 1) await loadRollingPage("next");
+	assert.equal(state.pageRowNumbers.includes(2), false, "its row has gone from the browser");
+	assert.deepEqual(ends(), [2, 2], "the scroll left the active cell alone");
+	assert.equal(elements.reference.value, "A2");
+	events.onBodyMouseDown(mouse(cellTarget({ row: 3, column: 0 }), { shiftKey: true }));
+	assert.deepEqual(ends(), [2, state.pageRowNumbers[3]]);
+	assert.match(elements.selectionSummary.textContent, /^(Rows 2–|Loaded rows only: 4 of the )/, "the figures say what they cover");
+});
+
+test("a key pressed after a long scroll acts from the active cell, not the rows on screen", async () => {
+	setUp();
+	servePages();
+	events.onBodyMouseDown(mouse(cellTarget({ row: 1, column: 0 })));
+	for (let page = 0; page < 6; page += 1) await loadRollingPage("next");
+	events.onGridKeydown(key("ArrowDown"));
+	events.onGridKeydown(key("ArrowDown"));
+	await settle();
+	await settle();
+	assert.deepEqual(ends(), [4, 4], "both presses, from A2");
+	for (let page = 0; page < 6; page += 1) await loadRollingPage("next");
+	events.onGridKeydown(key("7"));
+	events.onGridKeydown(key("5"));
+	await settle();
+	await settle();
+	assert.deepEqual(ends(), [4, 4]);
+	assert.equal(elements.formula.value, "75", "typing goes into the active cell");
+});
+
+test("nothing acts on the loaded part of a selection alone", async () => {
+	setUp();
+	servePages();
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 3, focusColumn: 0 };
+	for (let page = 0; page < 5; page += 1) await loadRollingPage("next");
+	const event = clipboardEvent();
+	events.onGridCopy(event);
+	assert.equal(event.stored["text/plain"] ?? "", "", "nothing half copied");
+	await settle();
+	await settle();
+	assert.match(toasts.at(-1), /All 4 selected rows are loaded now\. Press Ctrl\+C once more/);
+	events.onGridCopy(event);
+	assert.match(toasts.at(-1), /^4 cells copied$/);
+	// Too long to hold: the loaded rows are copied, and it says which.
+	state.selection = placeSelection({ mode: "cells", anchorColumn: 0, focusColumn: 0 }, { anchor: 1, focus: 1000 }, state.pageRowNumbers);
+	events.onGridCopy(clipboardEvent());
+	assert.match(toasts.at(-1), /cells copied: rows 1–\d+ only, of the 1,000 selected$/);
+	events.onGridKeydown(key("Delete"));
+	assert.match(toasts.at(-1), /^Delete changed nothing: 1,000 rows are selected/);
+	assert.deepEqual(state.values, {});
 });
 
 test("Ctrl+A selects every cell, while a plain A is typed into the cell", () => {

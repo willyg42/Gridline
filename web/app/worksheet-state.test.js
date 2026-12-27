@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultSelection, freshRuntime, isPivotActive, snapshotRuntime } from "./worksheet-state.js";
+import { defaultSelection, savedCollapsed, freshRuntime, isPivotActive, snapshotRuntime } from "./worksheet-state.js";
 
 const view = {
 	sort: "region", direction: "desc", thenBy: [], search: "west", searchColumns: ["a"], filters: [{ column: "a", operator: "equals", value: "1" }], pageSize: 100,
@@ -119,4 +119,13 @@ test("a pivot is active only when fully configured", () => {
 	assert.equal(isPivotActive({ rows: [], columns: [], measures: [{ function: "count" }] }), false);
 	assert.equal(isPivotActive({ rows: ["a"], columns: [], measures: [] }), false);
 	assert.equal(isPivotActive(null), false);
+});
+
+test("a pivot's closed groups come back with its worksheet, but none of a restricted column", () => {
+	const pivot = { rows: ["region", "status"], columns: [], measures: [{}] };
+	const pivotCollapsed = new Set(["[\"West\"]"]);
+	assert.deepEqual(savedCollapsed({ pivot, pivotCollapsed, columnLayout: { restricted: [] } }), ["[\"West\"]"]);
+	assert.deepEqual(savedCollapsed({ pivot, pivotCollapsed, columnLayout: { restricted: ["region"] } }), []);
+	assert.deepEqual(savedCollapsed({ pivot: { rows: [], columns: [], measures: [] }, pivotCollapsed, columnLayout: {} }), []);
+	assert.deepEqual([...freshRuntime({ view: {}, columnLayout: { order: [] }, pivotCollapsed: ["[\"West\"]"] }).pivotCollapsed], ["[\"West\"]"]);
 });

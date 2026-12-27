@@ -110,7 +110,7 @@ export function recordFailure(kind, message, { cancelled = false } = {}) {
 }
 
 // recordRun adds what just came back. result is a page or a pivot's leaf result.
-export function recordRun(kind, result, { cached = false, rows, elapsedMs } = {}) {
+export function recordRun(kind, result, { cached = false, rows, cells, elapsedMs } = {}) {
 	const id = tableId();
 	if (!id || !result) return;
 	const time = Number.isFinite(elapsedMs) ? elapsedMs : result.elapsedMs;
@@ -121,6 +121,7 @@ export function recordRun(kind, result, { cached = false, rows, elapsedMs } = {}
 		queryId: cached ? "" : result.queryId || "",
 		cached,
 		rows,
+		...(cells ? { cells } : {}),
 	};
 	addRun(id, run);
 }

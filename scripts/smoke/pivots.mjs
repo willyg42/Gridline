@@ -686,6 +686,9 @@ export async function run(page, baseUrl) {
 			return true;
 		})()`);
 		await page.until(`/Top 10 .* in each Status/.test($('pivotBannerText').textContent) && ${labels} === 33`, "the ten largest months in each status");
+		const covers = await page.eval("({ groups: [...document.querySelectorAll('#gridBody tr.pivot-parent-row td.pivot-row-label')].map((cell) => cell.textContent), total: document.querySelector('#gridBody tr.pivot-total-row .pivot-row-label').textContent, banner: $('pivotBannerText').textContent, foot: $('visibleRows').textContent })");
+		assert(covers.groups.length === 3 && covers.groups.every((text) => /total of rows shown/.test(text)) && covers.total === "Total of all rows" && /subtotals only the rows shown/.test(covers.banner), `each total says which rows it covers: ${JSON.stringify(covers)}`);
+		assert(covers.foot === "33 pivot cells · 30 with rows", `the footer names both counts: ${covers.foot}`);
 		const buttons = await page.eval("[...$('pivotRows').querySelectorAll('.pivot-top')].map((b) => b.classList.contains('active'))");
 		assert(!buttons[0] && buttons[1], `only the ranked field's Top 10 is on: ${buttons}`);
 		assert(await page.eval("$('pivotRankField').value === $('pivotRows').children[1].dataset.key || $('pivotRankField').selectedOptions[0].textContent.includes('in each Status')"), "the ranking section names the ranked field");
@@ -693,6 +696,7 @@ export async function run(page, baseUrl) {
 		await page.until(`${labels} === 18`, "five months in each status");
 		await page.eval("$('pivotRows').querySelectorAll('.pivot-top')[0].click(); true");
 		await page.until(`/Top 5 Status ·/.test($('pivotBannerText').textContent) && ${labels} === 42`, "ranking the outer field keeps every month of the kept statuses");
+		assert(await page.eval("!document.querySelector('#gridBody .pivot-covers')"), "whole statuses need no such words");
 		await page.eval("$('pivotRows').querySelectorAll('.pivot-top')[0].click(); true");
 		await page.until(`!/Top/.test($('pivotBannerText').textContent) && ${labels} === 42`, "every row again");
 		await page.eval("$('exitPivotButton').click(); localStorage.setItem('gridline:pivot-live', 'off'); true");

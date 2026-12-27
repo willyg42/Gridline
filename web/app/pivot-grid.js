@@ -440,11 +440,29 @@ export function setGroupCollapsed(group, shut) {
 	else state.pivotCollapsed.delete(group.key);
 	renderPivotGrid();
 	paintPivotCells();
+	actions.persistWorkbook();
 	announce(`${group.label} ${shut ? "collapsed" : "expanded"}`);
 }
 
 // labelCellFor draws one row label: its indent (compact), the button that
 // opens and closes a group, and the button that shows the rows behind it.
+// sayCovers adds to a subtotal's label which rows it covers, when a Top N or
+// value filter leaves rows out inside its group: "West total of rows shown".
+function sayCovers(cell, covers, kind) {
+	if (!cell || !covers) return;
+	const said = `${kind === "subtotal" ? "" : "total "}of ${covers === "all" ? "all rows" : "rows shown"}`;
+	const note = newElement("span");
+	note.className = "pivot-covers";
+	note.textContent = ` ${said}`;
+	cell.title = covers === "all"
+		? "This subtotal includes the rows the Top or value filter hides, not only those shown"
+		: "This subtotal adds up only the rows shown, without those the Top or value filter hides";
+	const text = cell.querySelector?.(".pivot-label > span:last-of-type");
+	if (text) text.append(note);
+	else cell.append(note);
+	cell.setAttribute("aria-label", `${cell.getAttribute("aria-label") || cell.textContent} ${said}`);
+}
+
 function labelCellFor(label, index, node, tabular, depth) {
 	const cell = newElement("td");
 	cell.className = index ? "pivot-field-label" : "pivot-row-label";
@@ -1033,6 +1051,8 @@ export function renderPivotGrid() {
 		const numberCell = newElement("td");
 		numberCell.className = "row-number";
 		const labelCells = labels.map((label, index) => labelCellFor(label, index, node, tabular, matrix.rowFields.length));
+		// As the grand total says it covers all rows, a subtotal says which it does.
+		if (showValues && !node.leaf) sayCovers(labelCells[Math.min(node.level, labelCells.length - 1)], matrix.subtotalCovers?.(node.level), kind);
 		row.append(numberCell, ...labelCells);
 		row.pivotPath = node.path;
 		const partialRow = partialSteps(node.path, spans);

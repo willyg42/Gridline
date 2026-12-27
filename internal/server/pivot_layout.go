@@ -509,6 +509,12 @@ func withFlagColumns(order *model.PivotExportOrder, values []model.PivotExportVa
 // when `columns`, all its column fields: the same on a compared table, whose
 // fields are the pivot's, in the same order.
 func levelTicket(ticket model.ExportTicket, rows int, columns bool) model.ExportTicket {
+	// A subtotal of groups a Top N leaves rows out of adds up the rows it
+	// keeps, as on screen: those rows are read, then added up.
+	addUp := 0
+	if rows > 0 && rows <= rowsShownDepth(*ticket.Pivot) {
+		addUp, rows = rows, len(ticket.Pivot.Rows)
+	}
 	trim := func(spec model.PivotSpec) model.PivotSpec {
 		spec.Rows = append([]string(nil), spec.Rows[:min(rows, len(spec.Rows))]...)
 		if !columns {
@@ -521,6 +527,7 @@ func levelTicket(ticket model.ExportTicket, rows int, columns bool) model.Export
 		return spec
 	}
 	level := ticket
+	level.AddUpRows = addUp
 	spec := trim(*ticket.Pivot)
 	level.Pivot = &spec
 	if ticket.PivotOptions.Compare != nil {
@@ -618,7 +625,8 @@ func (app application) layOutPivot(ctx context.Context, provider any, ticket mod
 	var queryID string
 	var totals *spreadTotals
 	read := func(rows int, columns bool) (bool, error) {
-		lines, more, id, ok, err := app.readLevel(ctx, provider, levelTicket(ticket, rows, columns), ticket, totals.forLevel(rows, columns))
+		ticketOf := levelTicket(ticket, rows, columns)
+		lines, more, id, ok, err := app.readLevel(ctx, provider, ticketOf, ticket, totals.forLevel(len(ticketOf.Pivot.Rows), columns))
 		if err != nil || !ok {
 			return ok, err
 		}
@@ -1803,6 +1811,19 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		shareCells(ticket.PivotOptions.Values, byColumns, byRow, rowCount, hasColumns)
 	}
 
+	// A subtotal says which rows it covers when a filter leaves some of its
+	// group out, as the grid's does: the warehouse's rule adds up those kept, a
+	// rule on a value as written leaves the group's own total.
+	subtotalLabel := func(depth int) string {
+		switch {
+		case rule != nil && depth <= rowsShownDepth(*ticket.Pivot):
+			return rowsShownLabel
+		case orderBy.Keeps() && depth <= ruledDepth(rowFields, orderBy.Field):
+			return allRowsTotalLabel
+		}
+		return "Total"
+	}
+
 	var rows [][]any
 	// Where the Other line is written, for a chart that leaves it out.
 	otherAt := -1
@@ -1829,7 +1850,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		case depth == 0 && rowCount > 0:
 			row[0] = totalCell{"Grand total"}
 		case total && depth < rowCount:
-			row[depth] = totalCell{"Total"}
+			row[depth] = totalCell{subtotalLabel(depth)}
 		}
 		at := rowCount
 		key := labelKey(labels[:depth])

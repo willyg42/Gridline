@@ -9,6 +9,7 @@ import { contextMenuItems } from "./context-menu-model.js";
 import { addTypeAhead } from "./menu-type-ahead.js";
 import { sortPhrase, sortWith, sortWithout } from "./sort-model.js";
 import { nextFilterGroup, groupLogic, normalizedFilter } from "./filter-model.js";
+import { loadSelectionFirst } from "./selection-rows.js";
 import { activeCell, revealFocusColumn, selectCell, selectColumn, selectRow, selectionBounds } from "./grid-selection.js";
 import { clearSelectionOverlays, restoreSelectionValues } from "./cell-edits.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
@@ -63,6 +64,7 @@ function targetOf(event) {
 	}
 	// The keyboard's menu key targets the grid itself: use the active cell.
 	const fromKeyboard = event.target === elements.grid;
+	if (fromKeyboard && loadSelectionFirst("The menu", () => {}, { active: true })) return null;
 	const row = fromKeyboard ? activeCell().row : Number(cell?.dataset.row);
 	const column = fromKeyboard ? activeCell().column : Number(cell?.dataset.column);
 	if (!Number.isInteger(row) || !Number.isInteger(column)) return null;

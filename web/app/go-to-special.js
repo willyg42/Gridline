@@ -8,6 +8,7 @@ import { state } from "./state.js";
 import { showToast } from "./toast.js";
 import { number } from "./format.js";
 import { getCellValue, noteForCell, overlayForCell } from "./cell-values.js";
+import { loadSelectionFirst } from "./selection-rows.js";
 import { selectedCellCount, selectionBounds, selectSeparateCells } from "./grid-selection.js";
 import { findSpecialCells, specialKinds, specialSummary } from "./go-to-special-model.js";
 
@@ -27,6 +28,7 @@ export function showGoToSpecial() {
 		return;
 	}
 	if (elements.goToDialog.open) elements.goToDialog.close();
+	if (loadSelectionFirst("Go To Special", showGoToSpecial)) return;
 	const { within } = searchArea();
 	elements.goToSpecialIntro.textContent = within
 		? "Selects the matching cells within the selection."

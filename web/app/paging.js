@@ -95,6 +95,12 @@ export function rowNumberFor({ pageRowNumbers, pageIndex, pageSize }, row) {
 	return pageRowNumbers[row] || ((pageIndex - 1) * pageSize) + row + 1;
 }
 
+// rowsFitWindow says whether the pages that hold the rows from and to (counted
+// from 1) can all be loaded at once.
+export function rowsFitWindow(from, to, pageSize, pageLimit) {
+	return Math.floor((to - 1) / pageSize) - Math.floor((from - 1) / pageSize) < pageLimit;
+}
+
 // composeRollingPage joins the loaded page segments into one page for the grid.
 // It returns the page and the 1-based result row number of every loaded row.
 export function composeRollingPage({ segments, pageSize, latestPage, columns, availableColumns, cursorForPage }) {

@@ -616,3 +616,26 @@ test("a week is compared with the week before in any order, and other rows with 
 	assert.equal(ruleLeavesOut({ limit: 5, field: "region" }, ["region", "day@week"]), false, "whole regions are kept or left out");
 	assert.equal(ruleLeavesOut({ direction: "desc", limit: 0, operator: "" }, ["day@week"]), false, "a sort leaves nothing out");
 });
+
+test("subtotals under a Top N say which rows they cover, and a compared value covers the same", () => {
+	const measures = [{ function: "sum", column: "sales" }, { function: "sum", column: "target" }];
+	const [sales, target] = measures.map(aggregateKey);
+	const rows = ["region", "store"];
+	const result = {
+		leaf: { rows: [], truncated: false }, columnTotals: { rows: [] }, grandTotal: { rows: [] },
+		rowTotals: { rows: [{ region: "East", store: "A", [sales]: 30, [target]: 20 }, { region: "East", store: "B", [sales]: 10, [target]: 15 }] },
+		// What the compared table says of the whole region.
+		levelTotals: [{ depth: 1, rows: { rows: [{ region: "East", [target]: 900, manager: "Ana" }] } }],
+	};
+	const build = (rowRule, more = {}) => buildPivotMatrix({ ...result, ...more }, { rows, columns: [], measures, rowRule });
+	const top = build({ limit: 2, field: "store" });
+	assert.equal(top.subtotalCovers(0), "shown");
+	assert.equal(top.subtotalCovers(1), "", "the ranked rows themselves are whole");
+	assert.deepEqual(top.parentTotals.get(top.rows[0].key), { [sales]: 40, [target]: 35, manager: "Ana" }, "a value only the group has is kept");
+	assert.equal(build({ operator: "greater_than", value: 1 }).subtotalCovers(0), "shown", "a value filter of whole rows too");
+	assert.equal(build({ limit: 2, field: "region" }).subtotalCovers(0), "", "whole regions are kept");
+	assert.equal(build({ direction: "desc" }).subtotalCovers(0), "", "a sort leaves nothing out");
+	const here = build({ limit: 2, field: "store" }, { rankedHere: true });
+	assert.equal(here.subtotalCovers(0), "all", "ranked in the browser, the group's own subtotal came with it");
+	assert.equal(here.parentTotals.get(here.rows[0].key)[target], 900);
+});

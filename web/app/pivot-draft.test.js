@@ -1020,3 +1020,23 @@ test("the field list says what it leaves out", () => {
 	assert.equal(fieldsNote(columns, [], "region", true), "");
 	assert.match(fieldsNote(columns, [], "", false), /^Double txn is a calculated column worked out in the browser/);
 });
+
+test("the banner says the subtotals of a Top N inside each group cover only the rows shown", () => {
+	const banner = (pivot, result = {}) => pivotBannerText({ rowFields: ["region", "status"], columnFields: [], pivot: { measures: [{ function: "count", column: "" }], ...pivot }, result: { leaf: {}, ...result }, empty: false }, columns, format);
+	const rowRule = { measureIndex: 0, direction: "desc", limit: 10, field: "status" };
+	assert.match(banner({ rowRule }), /· grand totals cover the whole table, subtotals only the rows shown$/);
+	assert.match(banner({ rowRule: { ...rowRule, field: "region" } }), /· totals cover the whole table$/, "whole regions kept: their subtotals are whole");
+	assert.match(banner({ rowRule, layout: { subtotals: false } }), /· totals cover the whole table$/, "no subtotals shown");
+	assert.match(banner({ rowRule }, { rankedHere: true, levelTotals: [{ depth: 1 }] }), /· totals cover the whole table$/, "a rule on a shown value keeps the region's own subtotals");
+});
+
+test("a pivot's cells are counted one way, and both counts are named when they differ", async () => {
+	const { pivotCellCount } = await import("./pivot-draft.js");
+	const result = (count, leaf = {}) => ({ leaf: { rows: Array(count).fill({}), ...leaf } });
+	assert.deepEqual(pivotCellCount({}, result(4), 4), { rows: 4, cells: "4 pivot cells" });
+	assert.deepEqual(pivotCellCount({}, result(1), 1), { rows: 1, cells: "1 pivot cell" });
+	assert.deepEqual(pivotCellCount({}, result(13434), 20163), { rows: 20163, cells: "20,163 pivot cells · 13,434 with rows" });
+	const cut = result(500, { truncated: true, groups: 13434 });
+	assert.deepEqual(pivotCellCount({}, cut, 6500), { rows: 500, cells: "500 of 13,434 pivot cells read" }, "cut off, the number the banner gives, not the cells drawn");
+	assert.match(pivotBannerText({ rowFields: ["region"], columnFields: ["status"], pivot: { rows: ["region"], columns: ["status"], measures: [{}] }, result: cut, empty: false }, columns, (value) => value.toLocaleString("en-US")), /only the first 500 of 13,434 cells were read/);
+});

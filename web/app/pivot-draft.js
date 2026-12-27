@@ -7,7 +7,7 @@ import { bannerPart } from "./pivot-banner.js";
 import { dimensionLabel, isCalendarBucket, pivotFieldUsable, splitDimension, timeRuleNames } from "./field-keys.js";
 import { decimalsOf, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput, rollingProblem } from "./filter-model.js";
-import { aggregateKey as measureKeyOf, timeKinds, varianceKinds } from "./globals.js";
+import { aggregateKey as measureKeyOf, subtotalCovers, timeKinds, varianceKinds } from "./globals.js";
 import { keptPeriodsText } from "./latest-periods.js";
 import { dataEndsText, dataRangeText, latestWholeText } from "./partial-periods.js";
 
@@ -950,6 +950,24 @@ export function cellsInAll(pivot, result) {
 	return { count, upTo: Boolean(pivot?.rows?.length && pivot?.columns?.length) };
 }
 
+// pivotCellCount says how big a pivot is, for the footer and Query history
+// alike. The cell limit counts the combinations of the row and column fields
+// that have rows; a whole pivot draws more (empty cells, subtotals, a cell for
+// each value), so both numbers are given and named when they differ. Cut off,
+// it is the cells read, of how many when that is known, as the banner says.
+// `rows` is the number alone.
+export function pivotCellCount(pivot, result, drawn = 0) {
+	const format = (value) => value.toLocaleString("en-US");
+	const withRows = result?.leaf?.rows?.length || 0;
+	const cap = leafCap(pivot);
+	if (result?.leaf?.truncated) {
+		const of = cellsInAll(pivot, result);
+		return { rows: withRows, cells: of ? `${format(Math.min(cap, of.count))} of ${of.upTo ? "up to " : ""}${format(of.count)} pivot cells read` : `First ${format(cap)} pivot cells read` };
+	}
+	const rows = drawn || withRows;
+	return { rows, cells: `${format(rows)} ${rows === 1 ? "pivot cell" : "pivot cells"}${withRows && rows !== withRows ? ` · ${format(withRows)} with rows` : ""}` };
+}
+
 // ordinal is 1st, 2nd, 3rd, 4th ... 11th, 12th, 13th, 21st.
 function ordinal(value) {
 	const tens = value % 100;
@@ -986,6 +1004,9 @@ export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty
 	const latest = result.wholePeriods ? "" : latestWholeText([...rowFields, ...columnFields], result.grandTotal?.spans);
 	const ends = dataEndsText([...rowFields, ...columnFields], dataSpans, today);
 	const covers = `totals cover ${filtered ? "every row the search and filters keep" : kept.size ? "every row" : "the whole table"}${kept.size ? " in those periods" : ""}`;
+	// Subtotals of groups the rule leaves rows out of do not cover those.
+	const inside = rowFields.length > 1 && pivot?.layout?.subtotals !== false ? subtotalCovers(pivot?.rowRule, rowFields, 0, Boolean(result.rankedHere && result.levelTotals?.length)) : "";
+	const totalsCover = inside === "shown" ? `grand ${covers}, subtotals only the rows shown` : covers;
 	return [
 		bannerPart(`Pivot: ${fields}`),
 		bannerPart(range, true),
@@ -1000,7 +1021,7 @@ export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty
 		bannerPart(result.sameDays?.text),
 		// Which table it is compared with; that some values are blank is not folded.
 		bannerPart(compareText(result), !result.blendProblem && !result.blendMissing),
-		bannerPart(covers, true),
+		bannerPart(totalsCover, true),
 	].flat();
 }
 

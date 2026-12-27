@@ -3,13 +3,12 @@
 // (Ctrl+F3) lists the worksheet's names to add, change, rename or delete.
 import { columnIndexToLetters } from "./globals.js";
 import { elements } from "./elements.js";
-import { state, rollingPageLimit } from "./state.js";
+import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { showToast } from "./toast.js";
 import { announce } from "./announce.js";
 import { absoluteReference, defineName, findName, parseNamedReference, removeName, renameInFormula } from "./defined-names.js";
 import { currentSelectionReference, renderSelection, selectColumn } from "./grid-selection.js";
-import { spanSelection } from "./selection.js";
 import { goToReference } from "./navigation.js";
 import { goToPivotReference, pivotShown } from "./pivot-selection.js";
 
@@ -58,8 +57,7 @@ export function nameSelection(name) {
 	announce(message);
 }
 
-// goToName selects the cells a name stands for. A range longer than the rows
-// the grid can hold is selected from its first row, as Ctrl+Shift+Down would.
+// goToName selects the cells a name stands for.
 export async function goToName(entry) {
 	if (entry.missing) throw new Error(`“${entry.name}” refers to a column that is not shown`);
 	const parsed = parseNamedReference(entry.reference);
@@ -70,13 +68,7 @@ export async function goToName(entry) {
 		if (parsed.endColumn !== parsed.startColumn) selectColumn(parsed.endColumn, true);
 		return true;
 	}
-	const plain = entry.reference.replaceAll("$", "");
-	if (parsed.endRow - parsed.startRow + 1 <= rollingPageLimit * state.pageSize) return goToReference(plain);
-	const arrived = await goToReference(`${columnIndexToLetters(parsed.startColumn)}${parsed.startRow}`);
-	if (!arrived) return arrived;
-	state.selection = spanSelection(state.selection, parsed.startRow, parsed.endRow, parsed.endColumn, state.pageRowNumbers);
-	renderSelection(true);
-	return arrived;
+	return goToReference(entry.reference.replaceAll("$", ""));
 }
 
 // nameBoxEntry handles Enter in the name box: a known name goes to its cells,
@@ -93,9 +85,6 @@ export async function nameBoxEntry(text) {
 		elements.grid.focus({ preventScroll: true });
 		return true;
 	}
-	// A range longer than the grid holds is selected as a long selection.
-	const parsed = parseNamedReference(value);
-	if (parsed?.kind === "cells" && parsed.endRow - parsed.startRow + 1 > rollingPageLimit * state.pageSize) return goToName({ name: value, reference: value });
 	return goToReference(value);
 }
 

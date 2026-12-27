@@ -23,7 +23,7 @@ import { moveSelection } from "./grid-events.js";
 import { closeFormulaAssistant, handleFormulaAssistantKey, overrideDiagnostic, renderFormulaAssistant } from "./formula-assistant.js";
 import { pointStep } from "./point-mode.js";
 import { announce } from "./announce.js";
-import { activeCell, currentSelectionReference, renderSelection } from "./grid-selection.js";
+import { activeCell, activeCellAway, currentSelectionReference, renderSelection } from "./grid-selection.js";
 import { adjustSelectionDecimals, applyFormatCode, chooseNumberFormat, clearSelectionFormatting, applySelectionFormat } from "./format-toolbar.js";
 import { resetPaging } from "./page-loading.js";
 import { countOrStop } from "./row-count.js";
@@ -178,7 +178,7 @@ let pointing = null;
 // typed, as a spreadsheet's point mode does (see point-mode.js). Reports
 // whether it did; elsewhere in the text the arrows move the caret.
 function pointWithArrow(event) {
-	if (event.ctrlKey || event.metaKey || event.altKey || state.pivotResult || !state.page?.rows.length || !state.selection) return false;
+	if (event.ctrlKey || event.metaKey || event.altKey || state.pivotResult || !state.page?.rows.length || !state.selection || activeCellAway()) return false;
 	const field = elements.formula;
 	const step = pointStep({
 		text: field.value,
