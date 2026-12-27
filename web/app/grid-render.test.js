@@ -484,7 +484,7 @@ test("clicking a column's filter button opens the filter panel for it", () => {
 	setUp();
 	for (const name of ["filterPanel", "filterButton"]) elements[name] = Object.assign(node(), { hidden: true });
 	const button = find(headerOf(headerCells(), "net"), "column-filter-button");
-	assert.equal(button.title, "Filter Net");
+	assert.equal(button.title, "Filter Net (Alt+Down from its cells)");
 	assert.equal(button.attributes["aria-label"], "Filter Net");
 	assert.equal(button.textContent, "⌁");
 	let stopped = 0;

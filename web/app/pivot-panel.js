@@ -44,6 +44,7 @@ import { comparesSameDays, sameDaysRequest } from "./same-days.js";
 import { fieldListMove, samePart } from "./pivot-field-keys.js";
 import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
+import { keptCollapsed } from "./pivot-rows.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { wholePeriodFilters } from "./partial-periods.js";
 import { onSettledChange } from "./typed-select.js";
@@ -659,6 +660,18 @@ function fieldListFocus() {
 	return { key: field.dataset.fieldKey, part: control.dataset.part || "tick" };
 }
 
+// wellsFocus is the control the keyboard is on among the fields placed in
+// Rows, Columns and Values: a redraw (Update, from a value's settings button)
+// puts it back on the same one at once, rather than leaving it on the page.
+function wellsFocus() {
+	const control = document.activeElement;
+	const zone = [elements.pivotRows, elements.pivotColumns, elements.pivotMeasures].find((each) => each?.contains?.(control) && each !== control);
+	const item = zone && [...zone.children].findIndex((each) => each.contains(control));
+	if (!zone || item < 0) return null;
+	const at = [...zone.children[item].querySelectorAll("button, select")].indexOf(control);
+	return { focus: () => zone.children[item]?.querySelectorAll("button, select")[at]?.focus({ preventScroll: true }) };
+}
+
 // fieldControls are one field's controls, in order: tick, grouping, Row, Column, menu.
 const fieldControls = (field) => [...field.querySelectorAll("[data-part]")];
 
@@ -696,6 +709,7 @@ function renderPivotPanel() {
 	closePivotFieldMenu();
 	const draft = state.pivotDraft || { rows: [], columns: [], measures: [] };
 	const focused = fieldListFocus();
+	const placed = wellsFocus();
 	elements.pivotFields.replaceChildren();
 	for (const column of pivotFields(offered(), elements.pivotFieldSearch.value, warehouseFormulas())) {
 		const field = document.createElement("div");
@@ -820,6 +834,7 @@ function renderPivotPanel() {
 	renderOtherTable(draft);
 	elements.pivotMeasures.replaceChildren();
 	draft.measures.forEach((measure, index) => elements.pivotMeasures.append(buildPivotMeasureControl(measure, index)));
+	placed?.focus();
 	renderPivotRowRule(draft);
 	renderPivotFilters(draft);
 	const layout = pivotLayout(draft);
@@ -1141,6 +1156,8 @@ function updatePivotRowRule() {
 // follow its values, so a chart of a value that was renamed keeps working.
 export function adoptPivot(next) {
 	const before = state.pivot.measures || [];
+	// Groups collapsed stay so while the fields they are of do.
+	state.pivotCollapsed = keptCollapsed(state.pivotCollapsed || [], state.pivot.rows || [], next.rows || []);
 	state.pivot = structuredClone(next);
 	for (const object of activeWorksheet()?.objects || []) {
 		if (object.type !== "chart") continue;
@@ -1298,7 +1315,6 @@ export async function loadPivot({ automatic = false } = {}) {
 		result.filtered = Boolean(asked.search || asked.filters?.length || asked.pivotFilters?.length);
 		state.pivotResult = result;
 		state.pivotStale = false;
-		state.pivotCollapsed = new Set();
 		// A pivot that queried Snowflake is a read of the table: the refresh
 		// time, data freshness and query ID say so, not "Not queried yet".
 		const table = activeConnectedTable();

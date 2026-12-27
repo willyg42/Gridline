@@ -424,6 +424,14 @@ export function drillThroughPivot(path) {
 	actions.drillThroughPath(named, { truncated: state.pivotResult?.leaf?.truncated });
 }
 
+// setGroupCollapsed closes or opens one group of the pivot's rows, and says so.
+export function setGroupCollapsed(group, shut) {
+	if (shut) state.pivotCollapsed.add(group.key);
+	else state.pivotCollapsed.delete(group.key);
+	renderPivotGrid();
+	announce(`${group.label} ${shut ? "collapsed" : "expanded"}`);
+}
+
 // labelCellFor draws one row label: its indent (compact), the button that
 // opens and closes a group, and the button that shows the rows behind it.
 function labelCellFor(label, index, node, tabular, depth) {
@@ -445,11 +453,9 @@ function labelCellFor(label, index, node, tabular, depth) {
 		toggle.setAttribute("aria-label", `${shut ? "Expand" : "Collapse"} ${group.label}`);
 		toggle.dataset.group = group.key;
 		cell.setAttribute("aria-expanded", String(!shut));
+		toggle.pivotGroup = group;
 		toggle.addEventListener("click", (event) => {
-			if (shut) state.pivotCollapsed.delete(group.key);
-			else state.pivotCollapsed.add(group.key);
-			renderPivotGrid();
-			announce(`${group.label} ${shut ? "expanded" : "collapsed"}`);
+			setGroupCollapsed(group, !shut);
 			// The redraw replaced the button. Pressed from the keyboard, focus
 			// stays on it; clicked, the grid keeps the keyboard.
 			const again = event.detail ? null : [...elements.body.querySelectorAll("button[data-group]")].find((button) => button.dataset.group === group.key);
@@ -899,6 +905,7 @@ export function renderPivotGrid() {
 		numberCell.textContent = number.format(++visibleIndex);
 		const labelCells = labels.map((label, index) => labelCellFor(label, index, node, tabular, matrix.rowFields.length));
 		row.append(numberCell, ...labelCells);
+		row.pivotPath = node.path;
 		const partialRow = partialSteps(node.path, spans);
 		const rowPartial = partialWithin(node);
 		if (partialRow.length) {

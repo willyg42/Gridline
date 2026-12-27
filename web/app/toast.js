@@ -45,9 +45,11 @@ export function dismissToast(message) {
 }
 
 // A toast may carry one action, { label, run }, shown as a button; such a
-// toast stays longer so the button can be reached.
-export function showToast(message, action = null) {
+// toast stays longer so the button can be reached. quiet shows it without its
+// being read out, when what it says is about to be announced with its result.
+export function showToast(message, action = null, { quiet = false } = {}) {
 	clearTimeout(clearTimer);
+	elements.toast.setAttribute?.("aria-live", quiet ? "off" : "polite");
 	elements.toast.textContent = message;
 	elements.toast.classList.remove("has-action");
 	if (action) {

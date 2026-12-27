@@ -23,6 +23,7 @@ import { openFillByExample } from "./fill-by-example.js";
 import { openNoteEditor } from "./cell-notes.js";
 import { openPasteSpecial } from "./paste-special.js";
 import { openListPicker } from "./validation.js";
+import { openColumnFilter } from "./filters-panel.js";
 import { removeTrace, selectTrace } from "./trace.js";
 import { applySelectionFormat } from "./format-toolbar.js";
 import { dataEdge, navigationTarget, screenRowCount } from "./grid-navigation.js";
@@ -140,9 +141,11 @@ export function onGridKeydown(event) {
 	if (event.target?.closest?.("button") && ["Enter", " ", "Spacebar"].includes(event.key)) return;
 	const shortcutKey = event.key.toLowerCase();
 	const modifier = event.ctrlKey || event.metaKey;
-	// Alt+Down opens the list of allowed values in a column that has one.
-	if (event.altKey && !modifier && !event.shiftKey && event.key === "ArrowDown" && openListPicker()) {
+	// Alt+Down opens the cell's list of allowed values, or in a column with
+	// none the column's filter, as a spreadsheet's filter button does.
+	if (event.altKey && !modifier && !event.shiftKey && event.key === "ArrowDown") {
 		event.preventDefault();
+		if (!openListPicker()) openColumnFilter(state.page?.columns[activeCell().column]);
 		return;
 	}
 	// Ctrl+[ selects the cells the formula reads, Ctrl+] the formulas that read the cell.

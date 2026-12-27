@@ -17,6 +17,7 @@ import { forgetTrace } from "./trace.js";
 import { allowScanQuestion } from "./column-totals.js";
 import { allowSheetScanQuestion } from "./sheet-totals.js";
 import { editRefusal, refuseEdit } from "./protection.js";
+import { isPivotActive } from "./worksheet-state.js";
 
 // protectedKind is what a recorded action changes, as sheet protection asks;
 // sorting, filtering and column layout are not protected.
@@ -213,6 +214,11 @@ export function onUndoKeydown(event) {
 	else undoEdit();
 }
 
+// saidWithRows is true for a sort, filter or search taken back on a sheet of
+// rows: "Undid the filter: Rows 1-21" is announced once they are read, so the
+// message on screen is not read out as well. A pivot announces only itself.
+const saidWithRows = (action) => action.domain === "query" && !isPivotActive(state.pivot);
+
 export function undoEdit() {
 	const action = state.editUndo.at(-1);
 	if (!action) {
@@ -222,7 +228,7 @@ export function undoEdit() {
 	if (refusesAction(action)) return;
 	state.editUndo.pop();
 	state.editRedo.push(action);
-	actions.showToast(`${action.label} undone`);
+	actions.showToast(`${action.label} undone`, null, { quiet: saidWithRows(action) });
 	if (action.domain === "query") {
 		applyQueryDefinition(action.previous, `Undoing the ${action.label.toLowerCase()}…`);
 		return;
@@ -265,7 +271,7 @@ export function redoEdit() {
 	if (refusesAction(action)) return;
 	state.editRedo.pop();
 	state.editUndo.push(action);
-	actions.showToast(`${action.label} ${steps[action.domain] ? "redone" : "restored"}`);
+	actions.showToast(`${action.label} ${steps[action.domain] ? "redone" : "restored"}`, null, { quiet: saidWithRows(action) });
 	if (action.domain === "query") {
 		applyQueryDefinition(action.next, `Restoring the ${action.label.toLowerCase()}…`);
 		return;
