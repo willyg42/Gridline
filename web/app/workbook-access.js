@@ -9,3 +9,10 @@ export function activeWorksheet() {
 export function activeConnectedTable() {
 	return connectedTableForWorksheet(activeWorksheet());
 }
+
+// tableReadKey names the data a pivot result was read from: its table, as of
+// the time the table is pinned to, if any.
+export function tableReadKey(result) {
+	const table = activeConnectedTable();
+	return JSON.stringify([result?.source || table?.source || "", table?.asOf || ""]);
+}

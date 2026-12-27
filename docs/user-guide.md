@@ -1108,7 +1108,9 @@ starts it again.
   changing values or the layout asks once. Fiscal periods are not covered yet.
 - A pivot by week, month or quarter whose data stops a whole period or more
   before today says so in its banner, such as *Data ends Oct 27, 2026: there is
-  no data for Nov or Dec*, so "last month" is read against the data.
+  no data for Nov or Dec*, so "last month" is read against the data. The date is
+  the table's own: a pivot with filters says it only once a pivot without them
+  has read it.
 - Double-click any value or total to open the rows behind it in a new worksheet.
 
 ## Charts

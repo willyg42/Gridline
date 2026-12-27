@@ -845,8 +845,9 @@ export function tieText(pivot, result, formatNumber = String) {
 
 // `filtered` says whether a search or filter narrows the rows the pivot reads,
 // so the banner says what its totals cover: those rows, or the whole table.
-// `today` is the local date (YYYY-MM-DD), for saying the data stops well before it.
-export function pivotBannerText({ rowFields, columnFields, pivot, result, empty, filtered = false, today = "", missing = [] }, columns, formatNumber) {
+// `today` is the local date (YYYY-MM-DD) and `dataSpans` the dates the table
+// itself covers (tableSpans), for saying the data stops well before today.
+export function pivotBannerText({ rowFields, columnFields, pivot, result, empty, filtered = false, today = "", dataSpans = [], missing = [] }, columns, formatNumber) {
 	const rows = rowFields.map((key) => labelOf(columns, key)).join(" → ");
 	const columnsText = columnFields.map((key) => labelOf(columns, key)).join(" → ");
 	const rule = ruleDescription(pivot, columns, formatNumber);
@@ -857,7 +858,7 @@ export function pivotBannerText({ rowFields, columnFields, pivot, result, empty,
 	const kept = new Set((result.wholePeriods?.kept || []).map((range) => range.column));
 	const range = dataRangeText((result.grandTotal?.spans || []).filter((span) => !kept.has(span?.column)), (key) => labelOf(columns, key));
 	const latest = result.wholePeriods ? "" : latestWholeText([...rowFields, ...columnFields], result.grandTotal?.spans);
-	const ends = dataEndsText([...rowFields, ...columnFields], result.grandTotal?.spans, today);
+	const ends = dataEndsText([...rowFields, ...columnFields], dataSpans, today);
 	return `Pivot: ${fields}${range ? ` · ${range}` : ""}${latest ? ` · ${latest}` : ""}${ends ? ` · ${ends}` : ""}${rule ? ` · ${rule}` : ""}${tieText(pivot, result, formatNumber)}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${cutText(pivot, result, formatNumber, missing)}${empty ? " · no rows matched" : ""}${wholeText(result.wholePeriods)}${compareText(result)} · totals cover ${filtered ? "every row the search and filters keep" : "the whole table"}`;
 }
 
