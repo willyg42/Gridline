@@ -1144,6 +1144,16 @@ export async function run(page, baseUrl) {
 		const lines = await page.eval("import('/app/pivot-selection.js').then(({ writePivotSelection }) => { let text = ''; writePivotSelection({ setData: (kind, value) => { if (kind === 'text/plain') text = value; } }); return text.split('\\n').length; })");
 		assert(lines === rowsBefore - 1, `every row is copied: ${lines} of ${rowsBefore - 1}`);
 		await few("with everything selected");
+		// Ctrl+F finds a row of the pivot that is not drawn, and goes to it.
+		await page.press("f", { ctrl: true });
+		await page.until("!$('findBar').hidden", "the find bar over the pivot");
+		await page.eval("$('findInput').value = 'Grand total'; fire($('findInput'), 'input'); $('gridWrap').scrollTop = 0; true");
+		await page.until("/^1 of 1$/.test($('findStatus').textContent)", "the one match in the pivot");
+		await page.eval("$('findNext').click(); true");
+		await page.until("/Grand total/.test(document.querySelector('#gridBody td.active-cell')?.parentElement.textContent || '')", "Find on the grand total's row");
+		await page.eval("$('findInput').value = 'no such row'; fire($('findInput'), 'input'); true");
+		await page.until("$('findStatus').textContent === 'No matches in this pivot'", "Find saying the pivot has none");
+		await page.eval("$('findInput').value = ''; $('findClose').click(); true");
 		// With two values the headings take two lines; a row reached from below
 		// is still wholly under them, and each row keeps its number.
 		await page.eval("(async () => { const { state } = await import('/app/state.js'); const { actions } = await import('/app/actions.js'); state.pivot = { ...state.pivot, measures: [...state.pivot.measures, { function: 'count', column: '' }] }; state.pivotResult = null; await actions.loadPivot(); return true; })()");

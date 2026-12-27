@@ -634,6 +634,16 @@ export function pickPivotCell(target) {
 	return elementAt(cells, position);
 }
 
+// pivotFinder is what the find bar needs of the pivot on screen: its size, the
+// text each cell shows, the active cell's place, and a way to go to another.
+// null when no pivot is shown.
+export function pivotFinder() {
+	if (!pivotShown()) return null;
+	const cells = currentGrid();
+	const { rows, columns } = sizeOf(cells);
+	return { rowCount: rows, columnCount: columns, textAt: (row, column) => cellText(cells[row]?.[column]), focus: selection?.focus || { row: 0, column: -1 }, go: (place) => select(place) };
+}
+
 // clearPivotSelection forgets the selection when the pivot is replaced or
 // removed: the next pivot drawn on the sheet starts at its first cell.
 export function clearPivotSelection() {

@@ -32,3 +32,5 @@
   time or credits.
 - The status bar's Max, "Query details" and "Refresh failed" are no longer cut
   off.
+- Ctrl+F on a pivot finds text in the pivot's own cells, instead of the rows of
+  the table behind it.

@@ -163,7 +163,8 @@ the source table.
   sort and filters, and goes there, starting again from the top (or bottom)
   once. One press reads up to 100,000 rows; if none of them match it says so,
   and Enter keeps looking. It matches the columns on screen, ignoring case. To
-  show only the matching rows, use the search box (Ctrl+K) instead.
+  show only the matching rows, use the search box (Ctrl+K) instead. On a pivot
+  it goes through the pivot's own cells: a label, or an amount as it is shown.
 - **Restrict column…** (right-click a column heading) keeps a sensitive column,
   such as pay, from being shown or summed by accident. The column is hidden and
   left out of the pivot field and value lists, the filter column list, the
