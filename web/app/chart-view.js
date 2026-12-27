@@ -474,6 +474,15 @@ export function axisTitlePlaces(config, width, height, plot, plotWidth, plotHeig
 	return places;
 }
 
+// ticksBetween are an axis's ticks, a step apart. They are counted, not summed:
+// adding a step to a number of a much greater size leaves it as it was, and a
+// sum would never reach the end.
+function ticksBetween(first, last, step) {
+	const ticks = [];
+	for (let at = 0; at <= 20 && first + at * step <= last; at += 1) ticks.push(Number((first + at * step).toPrecision(12)));
+	return ticks;
+}
+
 // boundedAxis is an automatic axis with the minimum or maximum set by hand put
 // in its place. Ticks keep a round step and start from the minimum, as a
 // spreadsheet chart's do.
@@ -490,9 +499,7 @@ export function boundedAxis(axis, axisMin, axisMax) {
 	const rough = (high - low) / 4;
 	const power = 10 ** Math.floor(Math.log10(rough));
 	const step = [1, 2, 5, 10].map((factor) => factor * power).find((candidate) => candidate >= rough);
-	const ticks = [];
-	for (let value = low; value <= high + step / 1000; value += step) ticks.push(Number(value.toPrecision(12)));
-	return { low, high, span: high - low, ticks };
+	return { low, high, span: high - low, ticks: ticksBetween(low, high + step / 1000, step) };
 }
 
 // secondaryScale is the right-hand axis: round ticks for the values plotted on
@@ -887,9 +894,7 @@ export function niceAxis(values) {
 	const step = [1, 2, 5, 10].map((factor) => factor * power).find((candidate) => candidate >= rough);
 	const first = Math.floor(low / step) * step;
 	const last = Math.ceil(high / step) * step;
-	const ticks = [];
-	for (let value = first; value <= last + step / 2; value += step) ticks.push(Number(value.toPrecision(12)));
-	return { low: first, high: last, span: last - first || 1, ticks };
+	return { low: first, high: last, span: last - first || 1, ticks: ticksBetween(first, last + step / 2, step) };
 }
 
 // denseMarkers says whether a line's points sit closer than 8 pixels apart, too

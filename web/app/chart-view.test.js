@@ -912,3 +912,8 @@ test("a Top 10 beside a far taller Other keeps its data labels", () => {
 	});
 	assert.equal(dataLabelsDrawn({ width: 640, height: 300 }, top).labels, 11);
 });
+
+test("an axis whose bounds are too close for their size still ends", () => {
+	const { ticks } = boundedAxis({ low: 0, high: 1 }, 1e17, 1e17 + 16);
+	assert.ok(ticks.length > 0 && ticks.length <= 21);
+});

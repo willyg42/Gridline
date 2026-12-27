@@ -18,7 +18,7 @@ export async function run(page, baseUrl) {
 		assert(await page.eval("$('sourceDatabase').value === 'DEMO' && $('sourceSchema').value === 'PUBLIC'"), "the demo database and schema should be selected");
 		assert(await page.eval("$('sourceTableSelect').selectedOptions[0].textContent === 'RESTAURANT_PERFORMANCE · TABLE'"), "the table option should name the table and its type");
 		assert(await page.eval("$('sourceColumnsSummary').textContent === '8 of 8 selected' && $('toggleSourceColumns').textContent === 'Clear all'"), "every column starts selected");
-		assert(await page.eval("$('sourceSetupStatus').textContent === 'Ready to query Snowflake'"), "the status should say it is ready");
+		assert(await page.eval("$('sourceSetupStatus').textContent === 'Ready to open the demo data'"), "the status should say it is ready");
 
 		// Clear all / Select all, and the Open button's dependence on a selection.
 		await page.eval("$('toggleSourceColumns').click(); true");

@@ -470,7 +470,7 @@ func (table mailTable) page() string {
 	if len(table.Head) > 0 {
 		out.WriteString("<tr>")
 		for column, name := range table.Head {
-			fmt.Fprintf(&out, "<th style=\"%s;color:#5b6780;font-weight:600\">%s</th>", align(column), html.EscapeString(name))
+			fmt.Fprintf(&out, "<th scope=\"col\" style=\"%s;color:#5b6780;font-weight:600\">%s</th>", align(column), html.EscapeString(name))
 		}
 		out.WriteString("</tr>\n")
 	}
@@ -481,6 +481,11 @@ func (table mailTable) page() string {
 	for _, row := range rows {
 		out.WriteString("<tr>")
 		for column, value := range row {
+			// The first cell names its row, and is read out with each value of it.
+			if column == 0 {
+				fmt.Fprintf(&out, "<th scope=\"row\" style=\"%s;font-weight:400\">%s</th>", align(column), html.EscapeString(value))
+				continue
+			}
 			fmt.Fprintf(&out, "<td style=\"%s\">%s</td>", align(column), html.EscapeString(value))
 		}
 		out.WriteString("</tr>\n")
@@ -521,7 +526,7 @@ func writeBase64(out *bytes.Buffer, data []byte) {
 // loads nothing from elsewhere.
 func chartPage(text string, after int, charts []mailChartImage, ids []string, tables []mailTable) string {
 	var page strings.Builder
-	page.WriteString("<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head>\n<body style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:#1f2a44\">\n")
+	page.WriteString("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"></head>\n<body style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:#1f2a44\">\n")
 	pictures := func() {
 		for index, chart := range charts {
 			fmt.Fprintf(&page, "<p style=\"margin:0 0 14px\"><img src=\"cid:%s\" alt=\"%s\" width=\"640\" style=\"display:block;width:100%%;max-width:640px;height:auto;border:1px solid #e3e7ee\"></p>\n", html.EscapeString(ids[index]), html.EscapeString("Chart: "+chart.Title))

@@ -621,7 +621,12 @@ func (axis valueScale) bounded(least, most *float64) valueScale {
 	}
 	axis.step = niceStep((axis.high - axis.low) / 4)
 	axis.ticks = nil
-	for tick := axis.low; tick <= axis.high+axis.step/1e3; tick += axis.step {
+	// Counted, not summed: bounds too close for their size would never be reached.
+	for at := 0; at <= 20; at++ {
+		tick := axis.low + float64(at)*axis.step
+		if tick > axis.high+axis.step/1e3 {
+			break
+		}
 		axis.ticks = append(axis.ticks, tick)
 	}
 	return axis

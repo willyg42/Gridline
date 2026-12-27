@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
+import { addChange, changeAlong, chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
 
 const draft = () => ({ rows: ["region", "status"], columns: ["date@month"], measures: [{ function: "count", column: "" }, { function: "sum", column: "sales" }] });
 const ids = (entries) => entries.map((entry) => entry.id).join();
@@ -10,7 +10,7 @@ test("every place a field can be offers the moves dragging can make", () => {
 	assert.equal(ids(pivotFieldMenu(draft(), "list", "sales")), "rows,columns,values,filters");
 	assert.equal(ids(pivotFieldMenu(draft(), "rows", "region", 0)), "columns,values,filters,up,down,remove");
 	assert.equal(ids(pivotFieldMenu(draft(), "columns", "date@month", 0)), "rows,values,filters,up,down,remove");
-	assert.equal(ids(pivotFieldMenu(draft(), "values", "", 0)), "up,down,settings,remove");
+	assert.equal(ids(pivotFieldMenu(draft(), "values", "", 0)), "change,up,down,settings,remove");
 });
 
 test("a move that cannot be made says why", () => {
@@ -76,4 +76,24 @@ test("months of the year offer the years beside them, from the same date", () =>
 	assert.ok(!offered.disabled);
 	assert.equal(find(pivotFieldMenu({ ...monthly, columns: ["date@year"] }, "list", "date", 0, { dateField: true }), "columns@year"), undefined, "already there");
 	assert.equal(find(pivotFieldMenu({ ...monthly, rows: ["date@month"] }, "list", "date", 0, { dateField: true }), "columns@year"), undefined);
+});
+
+test("a value's menu adds its % change along the pivot's dates", () => {
+	const isDate = (column) => column === "date";
+	const across = draft();
+	assert.deepEqual(changeAlong(across, isDate), { showAs: "percentDiffFromPreviousColumn", from: "the previous month" });
+	assert.deepEqual(changeAlong({ rows: ["region", "date@week"], columns: [] }, isDate), { showAs: "percentDiffFromPreviousRow", from: "the previous week" });
+	assert.equal(changeAlong({ rows: ["region"], columns: ["status"] }, isDate).from, "the previous column");
+	assert.equal(changeAlong({ rows: ["region"], columns: [] }, isDate), null);
+	const alone = { rows: ["region"], columns: [], measures: across.measures };
+	assert.equal(ids(pivotFieldMenu(alone, "values", "", 0, { isDate })), "up,down,settings,remove", "nothing to compare along");
+	const [entry] = pivotFieldMenu(across, "values", "", 1, { isDate });
+	assert.equal(entry.label, "Add % change from the previous month");
+	const added = addChange({ ...across, rowRule: { measureIndex: 1 } }, 0, isDate);
+	assert.deepEqual(added.measures.map((measure) => [measure.function, measure.showAs || "normal"]), [["count", "normal"], ["count", "percentDiffFromPreviousColumn"], ["sum", "normal"]]);
+	assert.equal(added.rowRule.measureIndex, 2, "the ranking stays on the value it ranked");
+	const twice = { ...across, measures: added.measures };
+	assert.equal(find(pivotFieldMenu(twice, "values", "", 0, { isDate }), "change").reason, "Already one of the values");
+	assert.equal(find(pivotFieldMenu(twice, "values", "", 1, { isDate }), "change"), undefined, "a change has none of its own");
+	assert.equal(addChange({ ...across, measures: [across.measures[1]] }, 0, isDate).measures[1].name, "% change");
 });

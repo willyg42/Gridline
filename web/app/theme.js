@@ -2,6 +2,7 @@
 // themselves are in styles.css; this only sets data-theme on the page. With
 // "auto" the attribute is absent and the system's setting applies, with no
 // flash on load.
+import { announce } from "./announce.js";
 import { elements } from "./elements.js";
 
 export const themeKey = "gridline:theme";
@@ -35,6 +36,7 @@ export function registerThemeEvents(storage = localStorage) {
 	elements.themeButton?.addEventListener("click", () => {
 		theme = nextTheme(theme);
 		applyTheme(theme);
+		announce(labels[theme]);
 		try { storage.setItem(themeKey, theme); } catch { /* the choice just will not persist */ }
 	});
 }

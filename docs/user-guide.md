@@ -47,7 +47,8 @@ the source table.
   edge to resize it; double-click the edge to fit the column to its heading and
   the values on screen, for a number cut short with "…", or right-click the
   heading › **Fit column width**. Ctrl+Z undoes either.
-- A column's filter button lists its values with their row counts. Tick the
+- A column's filter button, or Alt+Down on one of its cells, lists its values
+  with their row counts. Tick the
   ones to keep and apply. The list shows the 100 most common; search to find
   others, and your ticks stay while you search. With nothing ticked, pressing
   Enter after a search keeps the values it lists (type `Southeast`, press
@@ -92,7 +93,7 @@ the source table.
 - Click a column heading to select the column; Shift+click or drag across
   headings to select several. Ctrl+Space selects the active cell's column and
   Shift+Space its row.
-- To sort, open the column's ⌁ panel and choose a direction (A to Z, Smallest
+- To sort, open the column's filter (funnel) panel and choose a direction (A to Z, Smallest
   to largest, Oldest to newest, or the reverse), or right-click the heading.
   Shift+click a direction to add the column to the sort, up to four columns:
   later columns settle ties in the earlier ones, and the headings are numbered
@@ -533,7 +534,7 @@ sets what may be typed into that column:
   Closed, one per line (so a value may contain a comma) or separated by
   commas on one line. Case does not matter, and the entry takes the list's
   own spelling. The active cell shows a ▾ that opens the list; Alt+Down opens
-  it from the keyboard. The arrow keys, Home, End, Page Up and Page Down move,
+  it from the keyboard (in other columns it opens the column's filter). The arrow keys, Home, End, Page Up and Page Down move,
   typing a letter jumps to a value, Enter chooses, and Escape or Alt+Up
   closes it.
 - **Whole number** or **Decimal number**, optionally from a lowest to a
@@ -646,7 +647,7 @@ format takes it off again, and Ctrl+Z undoes the change with the column. A new
 column's width fits its heading as well as its values.
 Calculated columns can be renamed, formatted, hidden, reordered, resized,
 frozen, sorted, filtered and exported: the heading's fx edits the column and,
-where Snowflake works it out, ⌁ beside it filters by it. Escape closes the
+where Snowflake works it out, the funnel beside it filters by it. Escape closes the
 settings, but when a name or formula has been typed the first Escape says so
 and a second discards it.
 
@@ -896,6 +897,10 @@ starts it again.
   =SUM adds the pasted cells. Enter on a value, like a double-click, opens the rows behind it. The
   pivot itself stays read-only: typing into a cell says so, and points to the
   Pivot panel or copying the cells into a worksheet.
+- **Collapse a group of rows** with the ▼ beside its label, or from any cell in
+  it with Alt+Shift+Left; Alt+Shift+Right opens it again. Both are in the
+  cell's right-click menu and the command palette too. Groups stay collapsed
+  after Update while the row fields they belong to are unchanged.
 - **Right-click a pivot cell** (or press the menu key, or Shift+F10) for
   **Copy**, **Copy with headers** and **Copy as shown** (the text the cells
   show, $704.9M, for a message or slides); on a value, **Sort largest to smallest** and **Sort smallest to
@@ -980,7 +985,8 @@ starts it again.
   when the compared value is zero. These are worked out in the browser from the
   pivot's exact totals, so they never query again, and a value that is blank in
   a subtotal row stays blank.
-- **Comparing with another table.** Under the fields, **Compare with** lists
+- **Comparing with another table.** Under the fields, open **Compare with
+  another table**: **Compare with** lists
   the other tables in the same database, such as a table of targets or a
   budget. Choose one and its number fields are listed; tick one to add its sum
   as a value beside this table's values, named for it (Sum of Target sales).
@@ -1124,6 +1130,17 @@ starts it again.
   On a chart of the pivot, a partial period's name gets an asterisk, its bar
   or point is drawn pale with a dashed outline, and the note under the chart
   says which days it covers.
+- **This period against the one before.** Open **⋯** on a value in the Pivot
+  panel and choose **Add % change from the previous month** (or week, quarter
+  or year, as the pivot is grouped); it sits beside the value. When a date
+  filter keeps only one period, or fewer than it asked for because the data
+  ends early, the info bar offers ones that have data: *Use Aug and Sep 2026,
+  the latest two whole months*. A comparison with nothing before it to compare
+  with says why it is blank there too.
+- **Very large amounts.** When every amount of a money value is a million or
+  more and its format is Automatic, the pivot leaves the cents off. The formula
+  bar, copied cells and exported files keep them; a format or decimals you
+  choose are kept as chosen.
 - **Leave out partial periods** (in Layout) keeps only the weeks, months,
   quarters or years the data covers in full. The pivot first reads which dates
   its search and filters leave, then, if a period at either end is partial,
@@ -1528,7 +1545,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   Provenance sheet lists the filters, the value columns and the whole periods
   kept.
 - **Number formats and dates in Excel.** An Excel file shows numbers as the
-  grid does: money as dollars and cents, percentages as percentages (to one
+  grid does: money as dollars and cents (cents too where a pivot on screen
+  leaves them off very large amounts), percentages as percentages (to one
   decimal), and a pivot's values in the format chosen for them (Currency,
   Percentage, Number, Accounting, Thousands, Millions, with their decimals); a
   % of another value, such as attainment, is a percentage. Dates are real dates
@@ -1571,7 +1589,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   elsewhere, or not yet, waits and says so, then runs once you are. Schedule
   from the workbook's main connection; tables on its other connections cannot be
   scheduled yet. The same row limit as **Export all rows** applies. When a date filter names fixed dates (*Between
-  Sep 1 and Sep 30*), the form says every run covers the same dates; change it
+  Sep 1 and Sep 30*), the form warns that every run covers the same dates; change it
   to one such as Last month or Last N days for dates that move on.
 - **Emailed schedules.** A schedule can email each file it writes: type the
   addresses in **Email to** (separated by commas or semicolons, at most 20;
@@ -1591,7 +1609,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   (*Sum of Net sales: $36,827,864,511,351.40*), so the headline reads without
   opening the file. A pivot with months (or other periods) across, or as its
   outer row field, first gives the latest complete one (*Sep 2026, the latest
-  complete period*); with months nested in another row field (Region then
+  complete period*), and where the data ends when the run's own read of the
+  dates tells: *(the data ends Oct 27, 2026)*. When the data stops so long
+  before the run that a whole period is missing, the email opens by saying so:
+  *NOTE: the data ends Oct 27, 2026, 61 days before this run*. With months nested in another row field (Region then
   Month), its grand total alone. The grand total names the run it covers and
   any period it holds only part of (*Grand total, Nov 2025 – Oct 2026 (only
   part of Oct 2026)*; by weeks or days, its first and last day: *Nov 3, 2025 – Oct
@@ -1616,7 +1637,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   run without rows counts the rows its date filters keep, and nothing else; an
   export without a date filter is not checked. A **Message** of your own, up to 300
   characters (set when scheduling or under **Email…**), opens each email above
-  the summary: *DCs below forecast last week: please comment by Wednesday*.
+  the summary: *Weekly sales by region: please send questions by Wednesday*.
   The numbers are laid out as small tables; a reader whose mail shows only plain
   text gets the same numbers as lines. The message also says what the file was filtered by (*Filtered: Region equals
   West*), and that an Excel file has a chart sheet when it has one. When the

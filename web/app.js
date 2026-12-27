@@ -19,6 +19,7 @@ import { registerAutoRefreshEvents } from "./app/auto-refresh.js";
 import { registerLargeExportEvents } from "./app/large-exports.js";
 import { registerScheduledExportEvents } from "./app/scheduled-exports.js";
 import { registerFocusKeeper } from "./app/focus-keeper.js";
+import { registerGridReveal } from "./app/grid-a11y.js";
 import { registerWorkbookFileEvents } from "./app/workbook-files.js";
 import { registerServerWorkbookEvents } from "./app/server-workbooks.js";
 import { registerFreshnessEvents } from "./app/freshness.js";
@@ -29,8 +30,8 @@ import { registerThemeEvents } from "./app/theme.js";
 import { registerFindBarEvents } from "./app/find-bar.js";
 import { registerQueryInfoEvents } from "./app/query-info.js";
 import { registerRunHistoryEvents } from "./app/run-history.js";
-import { openAdjacentSheet, registerWorksheetEvents, renameActiveWorksheet, renderWorksheetName, switchWorksheet } from "./app/worksheets.js";
-import { registerSourceSetupEvents, showSourceSetup } from "./app/source-setup.js";
+import { addWorksheet, openAdjacentSheet, registerWorksheetEvents, renameActiveWorksheet, renderWorksheetName, switchWorksheet } from "./app/worksheets.js";
+import { openBlankSheet, registerSourceSetupEvents, showSourceSetup } from "./app/source-setup.js";
 import { loadConnections, registerConnectionEvents } from "./app/connections.js";
 import { activeConnectedTable } from "./app/workbook-access.js";
 import { closeColumnsPanel, registerColumnsPanelEvents, restoreColumnLayout } from "./app/columns-panel.js";
@@ -42,7 +43,7 @@ import { loadPivot, refreshPivotPanel, registerPivotEvents, restorePivot, restor
 import { restorePivotStyle } from "./app/pivot-value-format.js";
 import { registerChartEvents, restoreChartStep } from "./app/charts.js";
 import { registerSavedViews } from "./app/saved-views.js";
-import { registerCalculatedColumnEvents, restoreCalculatedColumns } from "./app/calculated-columns.js";
+import { openCalculatedColumnDialog, registerCalculatedColumnEvents, restoreCalculatedColumns } from "./app/calculated-columns.js";
 import { getCellValue } from "./app/cell-values.js";
 import { renderFormattingToolbar } from "./app/format-toolbar.js";
 import { registerNoRowsEvents } from "./app/no-rows.js";
@@ -89,6 +90,8 @@ registerActions({
 	renameActiveWorksheet,
 	switchWorksheet,
 	openAdjacentSheet,
+	addCalculatedColumn: () => openCalculatedColumnDialog(),
+	addBlankSheet: () => { addWorksheet(); return openBlankSheet(); },
 	setLoading,
 	setCellContent,
 	drillThroughPath,
@@ -101,6 +104,7 @@ registerActions({
 
 registerToolbarEvents();
 registerFocusKeeper();
+registerGridReveal();
 registerLoadingEvents();
 registerAvailabilityEvents(showToast);
 registerCommandPalette();

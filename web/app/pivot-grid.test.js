@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { markerLegend, cutShortSortNote, flatRowOrder, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { markerLegend, cutShortSortNote, flatRowOrder, largeMoney, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -210,4 +210,14 @@ test("a sorted pivot says its order in words", () => {
 	assert.equal(sortedText(pivot, columns), "Rows sorted by Sum of Net sales, largest to smallest");
 	assert.equal(sortedText({ ...pivot, rowRule: null, labelSort: "asc" }, columns), "Rows sorted by Region, A to Z");
 	assert.equal(sortedText({ ...pivot, rowRule: null }, columns), "Rows back in their own order");
+});
+
+test("money in the millions drops its cents only when left on Automatic", () => {
+	const sum = { function: "sum", column: "net_sales", format: "automatic" };
+	assert.equal(largeMoney(sum, "currency", [1250000.5, -3000000.25, 0, null]), true);
+	assert.equal(largeMoney(sum, "currency", [1250000.5, 999.5]), false, "a small amount keeps every cent beside it");
+	assert.equal(largeMoney(sum, "currency", []), false);
+	assert.equal(largeMoney(sum, "number", [1250000.5]), false);
+	assert.equal(largeMoney({ ...sum, format: "currency" }, "currency", [1250000.5]), false, "a format someone chose stays");
+	assert.equal(largeMoney({ ...sum, decimals: 2 }, "currency", [1250000.5]), false, "so do decimals someone chose");
 });

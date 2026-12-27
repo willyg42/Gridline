@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { latestPeriodOffers, tableSpans, dataEndsText, chartPartialNote, drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds, periodStartOf, wholePeriodFilters, wholePeriodRange, wholePeriodText } from "./partial-periods.js";
+import { earlierPeriodOffer, latestPeriodOffers, nothingToCompareText, tableSpans, dataEndsText, chartPartialNote, drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds, periodStartOf, wholePeriodFilters, wholePeriodRange, wholePeriodText } from "./partial-periods.js";
 
 test("a period's first and last day", () => {
 	assert.deepEqual(periodBounds("2026-10-26", "week"), { first: "2026-10-26", last: "2026-11-01" });
@@ -133,4 +133,44 @@ test("a relative condition past the data's end offers the latest periods that ha
 	assert.deepEqual(offers("last_quarter"), [], "the last quarter has data");
 	assert.deepEqual(offers("between"), []);
 	assert.deepEqual(latestPeriodOffers({ column: "business_date", operator: "last_month" }, [], today), [], "not known where the data ends");
+});
+
+test("a pivot by month is offered the latest two whole months, first when it compares them", () => {
+	const spans = [{ column: "business_date", first: "2025-10-29", last: "2026-10-27" }];
+	const today = new Date(2026, 11, 27);
+	const offers = (operator, value, options) => latestPeriodOffers({ column: "business_date", operator, value }, spans, today, options).map((offer) => offer.text);
+	const pair = "Use Aug and Sep 2026, the latest two whole months";
+	assert.deepEqual(offers("last_month", "", { grouped: true }).slice(0, 2), ["Use Sep 2026, the latest whole month", pair]);
+	assert.deepEqual(offers("last_month", "", { grouped: true, compares: true }).slice(0, 2), [pair, "Use Sep 2026, the latest whole month"]);
+	assert.equal(offers("last_month", "", { compares: true }).includes(pair), false, "not when the pivot does not show months");
+	// Fewer periods than asked for: the same offers, beside the pivot.
+	assert.deepEqual(offers("last_n_months", "2", { partial: true }), [pair]);
+	assert.deepEqual(offers("last_n_months", "4", { partial: true }), ["Use the latest 4 whole months, Jun 2026 – Sep 2026"]);
+	assert.deepEqual(offers("this_quarter", "", { partial: true }), [], "a period under way is short by nature");
+	assert.deepEqual(offers("last_month", "", { partial: true }), [], "an empty pivot has its own message");
+	assert.deepEqual(latestPeriodOffers({ column: "business_date", operator: "last_month" }, [{ column: "business_date", first: "2026-09-01", last: "2026-10-27" }], today, { grouped: true }).length, 2, "no pair when the data has one whole month");
+});
+
+test("a filter that keeps one period can keep the one before it too", () => {
+	const step = { dimension: "day@month", value: "2026-09-01" };
+	const spans = [{ column: "day", first: "2025-10-29", last: "2026-10-27" }];
+	const offer = (filter, known = spans) => earlierPeriodOffer([filter], step, known);
+	const moved = offer({ column: "day", operator: "last_month", value: "" });
+	assert.deepEqual([moved.operator, moved.value, moved.text], ["last_n_months", "2", "Use Last 2 months"]);
+	const fixed = offer({ column: "day", operator: "between", value: "2026-09-01", valueTo: "2026-09-30" });
+	assert.deepEqual([fixed.value, fixed.valueTo, fixed.text], ["2026-08-01", "2026-09-30", "Add Aug 2026"]);
+	assert.equal(offer({ column: "day", operator: "last_month", value: "" }, [{ column: "day", first: "2026-09-01", last: "2026-10-27" }]), null, "the table starts there");
+	assert.equal(offer({ column: "region", operator: "equals", value: "West" }), null, "no filter on the date");
+	assert.equal(earlierPeriodOffer([], { dimension: "region", value: "West" }, spans), null);
+});
+
+test("a comparison that is all dashes says why and what to do", () => {
+	const change = [{ showAs: "normal" }, { showAs: "percentDiffFromPreviousColumn" }];
+	const one = { columnFields: ["day@month"], columnLabels: ["Oct 2026"], step: { dimension: "day@month", value: "2026-10-01" } };
+	assert.equal(nothingToCompareText(change, one), "The change from the previous column is blank: Oct 2026 is the only column. Widen the date filter to include the month before it");
+	assert.equal(nothingToCompareText(change, { ...one, offered: true }), "The change from the previous column is blank: Oct 2026 is the only column");
+	assert.match(nothingToCompareText(change, {}), /this pivot has no column field\. Add a date to Columns$/);
+	assert.equal(nothingToCompareText(change, { ...one, columnLabels: ["Sep 2026", "Oct 2026"] }), "");
+	assert.equal(nothingToCompareText([{ showAs: "normal" }], one), "");
+	assert.match(nothingToCompareText([{ showAs: "percentDiffFromPreviousRow" }], { rowsCompared: false }), /^The change from the previous row is blank/);
 });

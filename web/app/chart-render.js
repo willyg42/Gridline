@@ -68,8 +68,9 @@ function appendMark(svg, mark, data, categoryIndex, seriesIndex, value, title) {
 	const caption = svgElement("title");
 	caption.textContent = title;
 	mark.append(caption);
-	mark.setAttribute("role", "img");
-	mark.setAttribute("aria-label", title);
+	// It opens the rows behind it, on a click or Enter: a button, named so.
+	mark.setAttribute("role", "button");
+	mark.setAttribute("aria-label", `${title}, show the rows`);
 	mark.addEventListener("click", () => drillThroughPivot(chartDrillPath(data, categoryIndex, seriesIndex)));
 	svg.append(mark);
 }

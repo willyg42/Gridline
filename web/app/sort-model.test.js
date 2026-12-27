@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { describeSort, sortArrow, sortKeys, sortRank, sortWith, sortWithout } from "./sort-model.js";
+import { describeSort, sortArrow, sortKeys, sortPhrase, sortRank, sortWith, sortWithout } from "./sort-model.js";
 
 const view = (sort, direction, thenBy) => ({ sort, direction, thenBy });
 
@@ -52,4 +52,9 @@ test("the sort buttons are named for the column's type, and say which way it lea
 	assert.equal(sortedAs(view, "net"), "desc");
 	assert.equal(sortedAs(view, "region"), "", "only the leading key shows as pressed");
 	assert.equal(sortedAs({ sort: "", direction: "asc", thenBy: [] }, "net"), "");
+});
+
+test("a direction inside a sentence keeps its letters' capitals", () => {
+	assert.equal(sortPhrase("number", "desc"), "largest to smallest");
+	assert.equal(sortPhrase("text", "asc"), "A to Z");
 });

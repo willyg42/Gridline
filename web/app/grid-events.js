@@ -23,6 +23,7 @@ import { openFillByExample } from "./fill-by-example.js";
 import { openNoteEditor } from "./cell-notes.js";
 import { openPasteSpecial } from "./paste-special.js";
 import { openListPicker } from "./validation.js";
+import { openColumnFilter } from "./filters-panel.js";
 import { removeTrace, selectTrace } from "./trace.js";
 import { applySelectionFormat } from "./format-toolbar.js";
 import { dataEdge, navigationTarget, screenRowCount } from "./grid-navigation.js";
@@ -31,6 +32,7 @@ import { goToReference } from "./navigation.js";
 import { autosumSelection } from "./autosum.js";
 import { insertToday, toggleShowFormulas } from "./cell-shortcuts.js";
 import { editRefusal } from "./protection.js";
+import { landsOutside, leaveOutside, noteOutsidePress, outsideCells, refuseOutside, sayNoCells } from "./outside-cells.js";
 
 const arrowMoves = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
@@ -135,14 +137,17 @@ function startsComposing(event) {
 
 export function onGridKeydown(event) {
 	if (summaryViewActive()) return;
+	if (refuseOutside(event)) return;
 	// A focused button in the grid (an outline −, + or level, a hidden-columns
 	// marker, a heading's filter) takes Enter and Space itself.
 	if (event.target?.closest?.("button") && ["Enter", " ", "Spacebar"].includes(event.key)) return;
 	const shortcutKey = event.key.toLowerCase();
 	const modifier = event.ctrlKey || event.metaKey;
-	// Alt+Down opens the list of allowed values in a column that has one.
-	if (event.altKey && !modifier && !event.shiftKey && event.key === "ArrowDown" && openListPicker()) {
+	// Alt+Down opens the cell's list of allowed values, or in a column with
+	// none the column's filter, as a spreadsheet's filter button does.
+	if (event.altKey && !modifier && !event.shiftKey && event.key === "ArrowDown") {
 		event.preventDefault();
+		if (!openListPicker()) openColumnFilter(state.page?.columns[activeCell().column]);
 		return;
 	}
 	// Ctrl+[ selects the cells the formula reads, Ctrl+] the formulas that read the cell.
@@ -545,6 +550,7 @@ export function onGridCopyAsShown(event) {
 export function onGridCut(event) {
 	if (!clipboardEventUsable(event)) return;
 	event.preventDefault();
+	if (outsideCells()) return sayNoCells();
 	if (refuseSeparateCells("Cut")) return;
 	const cells = writeSelectionToClipboard(event);
 	// A protected sheet still copies, but keeps its cells.
@@ -560,7 +566,19 @@ export function onGridCut(event) {
 export function onGridPaste(event) {
 	if (!clipboardEventUsable(event)) return;
 	event.preventDefault();
+	if (outsideCells()) return sayNoCells();
 	requestPaste(event.clipboardData.getData("text/plain"), event.clipboardData.getData(gridRangeClipboardType));
+}
+
+// onGridMouseDown notes a press on the ruled area that holds no cells, and
+// forgets the last one when a cell or heading is pressed.
+export function onGridMouseDown(event) {
+	if (event.button !== 0 || summaryViewActive() || !state.page?.rows.length) return;
+	leaveOutside();
+	if (!landsOutside(event)) return;
+	noteOutsidePress();
+	event.preventDefault();
+	elements.grid.focus({ preventScroll: true });
 }
 
 export function onBodyMouseDown(event) {
@@ -655,6 +673,7 @@ export function registerGridEvents() {
 	elements.grid.addEventListener("copy", onGridCopy);
 	elements.grid.addEventListener("cut", onGridCut);
 	elements.grid.addEventListener("paste", onGridPaste);
+	elements.grid.addEventListener("mousedown", onGridMouseDown);
 	elements.body.addEventListener("mousedown", onBodyMouseDown);
 	elements.body.addEventListener("mouseover", onBodyMouseOver);
 	elements.body.addEventListener("dblclick", onBodyDoubleClick);

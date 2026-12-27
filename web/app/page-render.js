@@ -8,7 +8,7 @@ import { setUnavailable } from "./availability.js";
 import { state } from "./state.js";
 import { compactNumber, number } from "./format.js";
 import { currentResultSize, renderMatchingCount, renderPagination } from "./row-count.js";
-import { describeGrid } from "./grid-a11y.js";
+import { describeGrid, nameGrid } from "./grid-a11y.js";
 import { renderColumnPanel } from "./columns-panel.js";
 import { renderFilterControls } from "./filters-panel.js";
 import { renderPivotGrid, renderPivotPending } from "./pivot-grid.js";
@@ -103,7 +103,7 @@ export function render() {
 	renderConnectedTableHeader();
 	renderBlankSheetControls();
 	renderViewsMenu();
-	elements.grid.setAttribute?.("aria-label", elements.connectedTableName?.value || "Data grid");
+	nameGrid(elements.connectedTableName?.value);
 	renderMatchingCount();
 	// Every worksheet shows its own table's count, a pivot's included; left
 	// alone it would keep the last worksheet's (a blank sheet's 1,000).

@@ -140,3 +140,13 @@ func TestAComboChartsSeriesKeepTheirPlacesOnScreen(t *testing.T) {
 		t.Errorf("bars %+v, lines %+v", bars, lines)
 	}
 }
+
+// Bounds a few units apart at a great size are closer than a step can be
+// added to: the ticks still end.
+func TestAnAxisWithBoundsTooCloseForItsSizeEnds(t *testing.T) {
+	low, high := 1e17, 1e17+16
+	axis := newValueScale(0, 1, true, axisKind{}).bounded(&low, &high)
+	if len(axis.ticks) == 0 || len(axis.ticks) > 21 {
+		t.Fatalf("ticks = %d", len(axis.ticks))
+	}
+}

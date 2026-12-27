@@ -522,6 +522,8 @@ type WholePeriod struct {
 	// DataFirst and DataLast are the first and last days of the data.
 	DataFirst string
 	DataLast  string
+	// Monthly says every date is the first of a month: monthly figures.
+	Monthly bool
 }
 
 // HasPartial says whether `field`'s date has partial periods: data before
@@ -573,7 +575,7 @@ func WholePeriodsOf(fields []string, spans []DateSpan) WholePeriods {
 			}
 		}
 		if !merged {
-			kept = append(kept, WholePeriod{Column: column, Period: bucket, First: first, Last: last, DataFirst: span.First[:min(10, len(span.First))], DataLast: span.Last[:min(10, len(span.Last))]})
+			kept = append(kept, WholePeriod{Column: column, Period: bucket, First: first, Last: last, DataFirst: span.First[:min(10, len(span.First))], DataLast: span.Last[:min(10, len(span.Last))], Monthly: span.MonthStarts})
 		}
 	}
 	for _, period := range kept {

@@ -4,6 +4,30 @@
 // Subtotals sit on the group's own row at the top, or on a row after it.
 // Pure functions; pivot-grid.js draws the result.
 
+// groupToToggle is the group a key pressed on a row closes (shut) or opens,
+// from the groups drawn, each { group, shut }: the one whose button is in the
+// cell itself (`own`), else the innermost one the row is in. A group already
+// closed passes the key on to the one around it, so pressing it again closes
+// outwards. null when there is none.
+export function groupToToggle(groups, path, shut, own = null) {
+	const able = groups.filter((entry) => entry.shut !== shut);
+	const mine = own && able.find((entry) => entry.group.key === own);
+	if (mine) return mine.group;
+	const holds = ({ group }) => group.path.length <= path.length && group.path.every((step, index) => step.value === path[index].value);
+	return able.filter(holds).sort((left, right) => right.group.path.length - left.group.path.length)[0]?.group || null;
+}
+
+// keptCollapsed are the closed groups that stay closed when a pivot's row
+// fields change from `before` to `after`: all those whose own fields are still
+// the first ones, in the same order. keyParts gives a group key's values.
+export function keptCollapsed(collapsed, before, after, keyParts = (key) => JSON.parse(key)) {
+	let same = 0;
+	while (same < before.length && before[same] === after[same]) same += 1;
+	if (same === before.length && same === after.length) return new Set(collapsed);
+	// A group needs a field below it to be a group.
+	return new Set([...collapsed].filter((key) => keyParts(key).length <= Math.min(same, after.length - 1)));
+}
+
 // pivotRowPlan returns the rows in order. Each has the pivot node it is for, its
 // kind ("leaf", "group" or "subtotal"), whether it shows values, and one label
 // per label column: { text, level, toggle, drill }, where toggle is the group

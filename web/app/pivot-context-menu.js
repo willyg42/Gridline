@@ -7,7 +7,7 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { showToast } from "./toast.js";
 import { openPivotFieldMenu } from "./pivot-field-menu.js";
-import { pickPivotCell, writePivotSelection, writePivotShown } from "./pivot-selection.js";
+import { pickPivotCell, pivotGroupAt, togglePivotGroup, writePivotSelection, writePivotShown } from "./pivot-selection.js";
 import { sortPivotLabelsTo, sortPivotRowsBy } from "./pivot-grid.js";
 import { openPivotSettings, openPivotValueSettings } from "./pivot-panel.js";
 import { openConditionalFormatPanel } from "./conditional-format.js";
@@ -16,8 +16,9 @@ import { activeColumnSort, shownOrder } from "./pivot-draft.js";
 
 // pivotCellMenu is what the menu offers for a cell: kind is "value", "label"
 // or "other"; measure is the value's index (or -1), drill whether the cell
-// has rows behind it, and sorted the rows' current order.
-export function pivotCellMenu({ kind, measure = -1, drill = false, sorted = {}, hasNote = false }) {
+// has rows behind it, sorted the rows' current order, and collapse and expand
+// the names of the groups of rows that can be closed or opened from there.
+export function pivotCellMenu({ kind, measure = -1, drill = false, sorted = {}, hasNote = false, collapse = "", expand = "" }) {
 	const entries = [{ id: "copy", label: "Copy" }, { id: "copy-headers", label: "Copy with headers" }, { id: "copy-shown", label: "Copy as shown" }];
 	if (kind === "value" && measure >= 0) {
 		entries.push(
@@ -38,6 +39,8 @@ export function pivotCellMenu({ kind, measure = -1, drill = false, sorted = {}, 
 		entries.push({ id: "value-settings", label: "Value field settings…" });
 		entries.push({ id: "note", label: hasNote ? "Edit note…" : "New note…" });
 	}
+	if (collapse) entries.push({ id: "collapse", label: `Collapse ${collapse}`, keys: "Alt+Shift+ArrowLeft" });
+	if (expand) entries.push({ id: "expand", label: `Expand ${expand}`, keys: "Alt+Shift+ArrowRight" });
 	entries.push({ id: "settings", label: "Pivot settings…" });
 	return entries;
 }
@@ -82,6 +85,7 @@ function run(id, cell, measure) {
 	if (id === "copy" || id === "copy-headers" || id === "copy-shown") {
 		copyPivotCells(id);
 	} else if (sorts(id, measure, cell.pivotColumn || null)) return;
+	else if (id === "collapse" || id === "expand") togglePivotGroup(id === "collapse");
 	else if (id === "drill") {
 		const button = cell.querySelector(".pivot-drill, button[aria-label^='Show underlying rows']");
 		if (button) button.click();
@@ -143,7 +147,7 @@ function onContextMenu(event) {
 	const y = event.clientY || rect.bottom;
 	// The menu opens at the pointer; Escape puts the focus back on the grid.
 	const anchor = { getBoundingClientRect: () => ({ left: x, bottom: y - 2 }), focus: () => elements.grid.focus({ preventScroll: true }) };
-	openPivotFieldMenu(anchor, "", pivotCellMenu({ ...about, sorted }), (id) => run(id, cell, about.measure), "Pivot cell actions");
+	openPivotFieldMenu(anchor, "", pivotCellMenu({ ...about, sorted, collapse: pivotGroupAt(cell, true)?.label, expand: pivotGroupAt(cell, false)?.label }), (id) => run(id, cell, about.measure), "Pivot cell actions");
 }
 
 export function registerPivotContextMenu() {
