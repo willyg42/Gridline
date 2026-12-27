@@ -76,7 +76,7 @@ test("changing only the search columns is a search change that undo reverses", (
 
 // scale (round 27): the search a new pivot sheet took from its worksheet was
 // cleared before anything was built, and the sheet still said it followed.
-test("clearing the followed search on a pivot sheet that has read nothing gives it its own", (t) => {
+test("clearing the search a pivot sheet was made with can be undone, and it follows the filters still", (t) => {
 	const calls = setUp();
 	const before = { worksheets: state.worksheets, activeWorksheetId: state.activeWorksheetId, followBar: elements.followBar };
 	t.after(() => { Object.assign(state, before); elements.followBar = before.followBar; });
@@ -84,8 +84,12 @@ test("clearing the followed search on a pivot sheet that has read nothing gives 
 	const table = { type: "connectedTable", id: "t2", source: "DB.S.T", followsWorksheetId: "w1", followPaused: false, view: { search: "R2029", filters: [] } };
 	Object.assign(state, { worksheets: [{ id: "w2", objects: [table], activeObjectId: "t2" }], activeWorksheetId: "w2", search: "" });
 	assert.equal(history.recordQueryChange(), true);
-	assert.equal(table.followPaused, true);
+	assert.equal(table.followPaused, false);
 	assert.equal(state.editUndo.at(-1).previous.search, "R2029", "and Ctrl+Z puts the search back");
+	assert.ok(!calls.some((call) => call[0] === "toast"));
+	state.filters = [{ column: "region", operator: "equals", value: "West" }];
+	history.recordQueryChange();
+	assert.equal(table.followPaused, true, "a filter of its own ends that");
 	assert.ok(calls.some((call) => call[0] === "toast"));
 });
 
@@ -112,7 +116,7 @@ test("undoing the filter that gave a pivot its own makes it follow its data shee
 	assert.equal(pivot.followPaused, true, "its own again");
 	edits.undoEdit();
 	filterIt();
-	data.view = { search: "R1", filters: [] };
+	data.view = { search: "", filters: [{ column: "region", operator: "equals", value: "East" }] };
 	edits.undoEdit();
 	assert.equal(pivot.followPaused, true, "the data sheet moved on meanwhile, so the bar goes on offering to follow it");
 });

@@ -23,7 +23,9 @@ func ValidateQuerySpec(spec *QuerySpec) error {
 	if spec.Limit < 25 || spec.Limit > 500 {
 		return errors.New("limit must be between 25 and 500")
 	}
-	if spec.Direction == "" {
+	// A direction without a column would reverse the rows for some readers of
+	// the query and not for others.
+	if spec.Direction == "" || (spec.Sort == "" && spec.Direction == "desc") {
 		spec.Direction = "asc"
 	}
 	if spec.Direction != "asc" && spec.Direction != "desc" {

@@ -157,7 +157,7 @@ to demo data when configuration or authentication fails. Containers set
 
 In local mode, **Remember this connection** saves the non-secret settings to
 `connections.json` in the user config folder and puts passwords, tokens and
-keys in the operating system's credential store (Windows Credential Manager,
+keys in the operating system's password store (Windows Credential Manager,
 macOS Keychain, or the Secret Service or KWallet on Linux). Where none exists,
 settings are saved but secrets are not.
 

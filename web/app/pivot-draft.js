@@ -8,6 +8,7 @@ import { dimensionLabel, isCalendarBucket, pivotFieldUsable, splitDimension, tim
 import { decimalsOf, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput, rollingProblem } from "./filter-model.js";
 import { aggregateKey as measureKeyOf, subtotalCovers, timeKinds, varianceKinds } from "./globals.js";
+import { narrowedText } from "./pivot-scope.js";
 import { keptPeriodsText } from "./latest-periods.js";
 import { dataEndsText, dataRangeText, latestWholeText } from "./partial-periods.js";
 
@@ -995,15 +996,15 @@ export function tieText(pivot, result, formatNumber = String) {
 // pivotBannerParts describes the applied pivot above the grid.
 // `filtered` says whether a search or filter narrows the rows the pivot reads,
 // so the banner says what its totals cover: those rows, or the whole table.
+// `scope` is that search and those filters, which it names with the pivot's own.
 // `today` is the local date (YYYY-MM-DD) and `dataSpans` the dates the table
 // itself covers (tableSpans), for saying the data stops well before today.
 // It is a list of statements, those marked `detail` folded away (pivot-banner.js).
-export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty, filtered = false, today = "", dataSpans = [], missing = [] }, columns, formatNumber) {
+export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty, filtered = false, today = "", dataSpans = [], missing = [], scope = {} }, columns, formatNumber) {
 	const rows = rowFields.map((key) => labelOf(columns, key)).join(" → ");
 	const columnsText = columnFields.map((key) => labelOf(columns, key)).join(" → ");
 	const rule = ruleDescription(pivot, columns, formatNumber);
 	const fields = rows && columnsText ? `${rows} by ${columnsText}` : rows || `by ${columnsText}`;
-	const filterCount = pivot?.filters?.length || 0;
 	// With partial periods left out, the whole-period text gives the range, so
 	// the same days are not said twice; otherwise the latest whole period is named.
 	const kept = new Set((result.wholePeriods?.kept || []).map((range) => range.column));
@@ -1017,12 +1018,14 @@ export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty
 	const totalsCover = inside === "shown" ? `grand ${covers}, subtotals only the rows shown` : covers;
 	return [
 		bannerPart(`Pivot: ${fields}`),
+		// Which rows, before any of their figures: a search left on can turn
+		// trillions into thousands.
+		bannerPart(narrowedText({ ...scope, pivotFilters: pivot?.filters }, columns)),
 		bannerPart(range, true),
 		bannerPart(latest),
 		bannerPart(ends),
 		bannerPart(rule),
 		bannerPart(tieText(pivot, result, formatNumber)),
-		bannerPart(filterCount ? `${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""),
 		bannerPart(cutText(pivot, result, formatNumber, missing)),
 		bannerPart(empty ? "no rows matched" : ""),
 		bannerPart(wholeText(result.wholePeriods)),

@@ -45,12 +45,30 @@ function whenText(value, locale) {
 	return moment.toLocaleString(locale, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
+// outcomeText is how a run went in plain words: the server's "Written, 2
+// sheets" is "File saved, 2 sheets"; a run that failed already says why.
+export const outcomeText = (outcome) => String(outcome || "Not known how it went").replace(/^Written/, "File saved");
+
+// chartsText says whether a schedule's file has a chart, for its row: "with a
+// chart" or "no chart", and for a pack how many.
+export function chartsText(schedule) {
+	const requests = [schedule.request, ...(schedule.sheets || []).map((sheet) => ({ ...sheet.request, format: "xlsx" }))];
+	const charts = requests.filter((request) => request?.format === "xlsx" && request.pivotOptions?.chart).length;
+	if (!charts) return "no chart";
+	if (requests.length === 1) return "with a chart";
+	return charts === 1 ? "1 chart" : `${charts} charts`;
+}
+
+// queryIdText names the query a run read, for whoever looks it up in
+// Snowflake; "" when there was none.
+export const queryIdText = (queryId) => (queryId ? `Snowflake query ID: ${queryId}` : "");
+
 // scheduleDetail is the line under a schedule's name: when it runs, when it
 // runs next, and how the last run went, or that it is running now.
 export function scheduleDetail(schedule, formatNumber, locale, { running = false } = {}) {
 	const sheets = packSheets(schedule).length;
 	const format = String(schedule.request?.format || "csv").toUpperCase();
-	const parts = [cadenceText(schedule, locale), sheets > 1 ? `${format}, ${sheets} sheets` : format];
+	const parts = [cadenceText(schedule, locale), sheets > 1 ? `${format}, ${sheets} sheets, ${chartsText(schedule)}` : `${format}, ${chartsText(schedule)}`];
 	const next = whenText(schedule.next, locale);
 	if (next) parts.push(`next ${next}`);
 	if (running) {
@@ -59,10 +77,11 @@ export function scheduleDetail(schedule, formatNumber, locale, { running = false
 	}
 	if (schedule.waiting) parts.push(schedule.waiting);
 	if (schedule.lastRun) {
-		const rows = schedule.lastFile ? `, ${formatNumber(schedule.lastRows || 0)} ${schedule.lastRows === 1 ? "row" : "rows"}` : "";
-		parts.push(`last run ${whenText(schedule.lastRun, locale)}: ${schedule.lastOutcome || "unknown"}${rows}`);
-		// The warehouse query it read, to look it up in the warehouse's history.
-		if (schedule.lastQueryId) parts.push(`query ${schedule.lastQueryId}`);
+		const rows = `${formatNumber(schedule.lastRows || 0)} ${schedule.lastRows === 1 ? "row" : "rows"}`;
+		// "cut short at the row limit (5,000 rows)" says it already.
+		const counted = schedule.lastFile && !String(schedule.lastOutcome || "").includes(rows) ? `, ${rows}` : "";
+		// (The query it read is on the line's tooltip and in its Runs.)
+		parts.push(`last run ${whenText(schedule.lastRun, locale)}: ${outcomeText(schedule.lastOutcome)}${counted}`);
 		// A file not emailed has its own line (emailProblem), to be noticed.
 		// Sent to the people the row names already: "emailed", not them again.
 		if (schedule.lastEmailed && !emailProblem(schedule)) parts.push(schedule.lastEmailed === `Emailed to ${(schedule.emailTo || []).join(", ")}` ? "emailed" : schedule.lastEmailed);
@@ -83,15 +102,17 @@ export function ownerText(schedule, locale) {
 }
 
 // runLines are a schedule's kept runs, newest first, one line each: when,
-// how it went, its rows, whether it was a Run now, and whom it emailed.
+// how it went, its rows, whether it was a Run now, whom it emailed and the
+// query it read.
 export function runLines(schedule, formatNumber, locale) {
 	return (schedule?.runs || []).map((run) => {
-		const parts = [`${whenText(run.at, locale)}: ${run.outcome || "unknown"}`];
+		const parts = [`${whenText(run.at, locale)}: ${outcomeText(run.outcome)}`];
 		const rows = `${formatNumber(run.rows || 0)} ${run.rows === 1 ? "row" : "rows"}`;
 		// "cut short at the row limit (5,000 rows)" says it already.
 		if (run.file && !String(run.outcome || "").includes(rows)) parts.push(rows);
 		if (run.runNow) parts.push("Run now");
 		if (run.emailed) parts.push(run.emailed);
+		if (run.queryId) parts.push(queryIdText(run.queryId));
 		// The fields that run sent, so a column restricted since shows when it left.
 		// A pack says it sheet by sheet, each with the columns it was filtered by.
 		const filtered = (names) => (names?.length ? `filtered by ${names.join(", ")}` : "");
@@ -238,7 +259,7 @@ export function pivotSubject(valueLabels, rowLabels, columnLabels) {
 // that is what was waited for, then the file.
 export function ranText(schedule) {
 	const sent = /^Emailed to (.+)$/.exec(String(schedule.lastEmailed || ""))?.[1];
-	return `${schedule.name}: ${sent ? `Sent to ${sent}. ` : ""}${schedule.lastOutcome}${schedule.lastFile ? ` — ${schedule.lastFile}` : ""}`;
+	return `${schedule.name}: ${sent ? `Sent to ${sent}. ` : ""}${outcomeText(schedule.lastOutcome)}${schedule.lastFile ? ` — ${schedule.lastFile}` : ""}`;
 }
 
 // packSheetName names the sheet of what is showing as its worksheet tab is
@@ -285,16 +306,30 @@ export function timingBody(form) {
 	return timing;
 }
 
-// pivotFileNote says where a pivot's file differs from the pivot, or what it
-// works out on each run: partial periods left out, and ways of showing a value
-// that are written as plain values. "" when the file matches the pivot.
-export function pivotFileNote({ wholePeriods = false, latestPeriods = 0, plain = [], leftOut = "" } = {}) {
-	const notes = [];
-	if (leftOut) notes.push(leftOut);
-	if (wholePeriods) notes.push("Partial periods are left out, worked out again on each run.");
-	if (wholePeriods && latestPeriods) notes.push(latestPeriodsNote(latestPeriods));
-	if (plain.length) notes.push(`${plain.join(" and ")} ${plain.length === 1 ? "is" : "are"} written as plain values; the headings say so.`);
-	return notes.join(" ");
+// scheduleFacts is what the form says a schedule sends: `facts`, a few short
+// lines starting with whether there is a chart, and `more`, for whoever opens
+// "More about this file". What a file lacks that the sheet shows is a fact,
+// never folded away. `plain` names the values written as plain values.
+export function scheduleFacts({ pivot = false, format = "csv", chart = null, chartWritten = false, wholePeriods = false, latestPeriods = 0, leftOut = "", everyRow = "", plain = [], columns = "", size = "", typed = "", colours = "", notes = "" }) {
+	const excel = format === "xlsx";
+	const what = !pivot
+		? "Every row of this view, with its filters, search, sort and columns."
+		: excel ? "This pivot laid out as it is shown, with its filters, totals and order." : "Every cell of this pivot, with its filters, one line per row and column.";
+	const periods = !pivot || !wholePeriods ? "Each run reads the table as it is then."
+		: latestPeriods ? latestPeriodsNote(latestPeriods) : "Partial periods are left out, worked out again on each run.";
+	// The file switches rows and columns as the screen does, except for a
+	// chart with values drawn as lines too, which keeps its rows along the axis.
+	const switched = pivot && excel && chartWritten && chart?.switched && chart.lineMeasures?.length ? "The chart in the file puts the pivot's rows along the axis: rows and columns are switched only on screen." : "";
+	return {
+		facts: [pivot ? chartFact({ format, chart, written: chartWritten }) : "No chart: a chart goes with a pivot.", what, periods, columns, leftOut, everyRow, size, typed].filter(Boolean),
+		more: [
+			switched,
+			plain.length ? `${plain.join(" and ")} ${plain.length === 1 ? "is" : "are"} written as plain values; the headings say so.` : "",
+			colours,
+			notes.trim(),
+			"For several sheets in one file, schedule it as Excel, then show each other view or pivot and choose Add this view on the schedule.",
+		].filter(Boolean),
+	};
 }
 
 // stableText writes a definition with its keys in order, so the same view
@@ -361,46 +396,116 @@ export function changedText(part, schedule, pivot, differences = []) {
 	return `The ${what} on this sheet has changed since ${schedule.name}${where} was scheduled${named}; runs still send it as it was then.`;
 }
 
-// viewDifferences names how the view showing (`current`, its export's
-// definition) differs from the one a schedule sends (`scheduled`, as the
-// server keeps it): "now shows Net sales", "sort". The server drops empty
-// lists and blank settings, and a restricted calculated column only marks
-// its formula as left out, so those are no difference. Null for a pivot,
-// whose settings are too many to name.
+const listOf = (value) => (Array.isArray(value) ? value : []);
+
+// compact is a setting as the server keeps it: without its empty parts, and
+// with `zeros` left out too, which the server drops from some of them.
+function compact(value, zeros = false) {
+	if (Array.isArray(value)) return value.map((part) => compact(part, zeros));
+	if (!value || typeof value !== "object") return value;
+	return Object.fromEntries(Object.entries(value).map(([key, part]) => [key, compact(part, zeros)]).filter(([, part]) => part !== "" && part !== false && part !== null && part !== undefined && !(zeros && part === 0) && !(Array.isArray(part) && !part.length) && !(typeof part === "object" && !Array.isArray(part) && !Object.keys(part).length)));
+}
+// Parts are compared as one object, so a part the server dropped and an empty
+// one are the same whether it is asked for alone or among others.
+const parts = (value) => (Array.isArray(value) ? { ...value } : { value });
+const same = (a, b, zeros = false) => stableText(compact(parts(a), zeros)) === stableText(compact(parts(b), zeros));
+const formulasOf = (request) => listOf(request.calculatedColumns).map(({ formulaLeftOut, ...column }) => (void formulaLeftOut, column));
+
+// viewDifferences names how the view or pivot showing (`current`, its
+// export's definition) differs from the one a schedule sends (`scheduled`, as
+// the server keeps it): "now shows Net sales", "sort", "its chart was
+// removed". The server drops empty lists and blank settings, and a restricted
+// calculated column only marks its formula as left out, so those are no
+// difference. Null when they differ in a way that has no name here.
 export function viewDifferences(scheduled, current, labelOf = (key) => key) {
-	const list = (value) => (Array.isArray(value) ? value : []);
-	// As the server keeps a setting: without its empty parts.
-	const compact = (value) => {
-		if (Array.isArray(value)) return value.map(compact);
-		if (!value || typeof value !== "object") return value;
-		return Object.fromEntries(Object.entries(value).map(([key, part]) => [key, compact(part)]).filter(([, part]) => part !== "" && part !== false && part !== null && part !== undefined && !(Array.isArray(part) && !part.length) && !(typeof part === "object" && !Array.isArray(part) && !Object.keys(part).length)));
-	};
-	const same = (a, b) => stableText({ value: compact(a) }) === stableText({ value: compact(b) });
 	if (!scheduled || !current) return null;
-	if (scheduled.pivot || current.pivot) {
-		// Only what a run sends counts, not which columns are restricted.
-		const sent = ({ notesLeftOut, typedLeftOut, restrictedLeftOut, restrictedColumns, restrictedKept, restrictedCompared, takenOut, fileName, sheet, ...request }) => (void [notesLeftOut, typedLeftOut, restrictedLeftOut, restrictedColumns, restrictedKept, restrictedCompared, takenOut, fileName, sheet], request);
-		return same(sent(scheduled), sent(current)) ? [] : null;
-	}
+	if (scheduled.pivot || current.pivot) return pivotDifferences(scheduled, current);
 	const differences = [];
-	const before = list(scheduled.columns);
-	const after = list(current.columns);
+	const before = listOf(scheduled.columns);
+	const after = listOf(current.columns);
 	const added = after.filter((key) => !before.includes(key));
 	const removed = before.filter((key) => !after.includes(key));
 	const names = (keys) => keys.map(labelOf).join(", ");
 	if (added.length) differences.push(`now shows ${names(added)}`);
 	if (removed.length) differences.push(`no longer shows ${names(removed)}`);
 	if (!added.length && !removed.length && !same(before, after)) differences.push("column order");
-	const sortOf = (request) => ({ sort: request.sort || "", direction: request.sort ? request.direction || "asc" : "", thenBy: list(request.thenBy) });
+	const sortOf = (request) => ({ sort: request.sort || "", direction: request.sort ? request.direction || "asc" : "", thenBy: listOf(request.thenBy) });
 	if (!same(sortOf(scheduled), sortOf(current))) differences.push("sort");
-	if (!same(list(scheduled.filters), list(current.filters))) differences.push("filters");
+	if (!same(listOf(scheduled.filters), listOf(current.filters))) differences.push("filters");
 	if ((scheduled.search || "") !== (current.search || "")) differences.push("search");
-	const formulas = (request) => list(request.calculatedColumns).map(({ formulaLeftOut, ...column }) => (void formulaLeftOut, column));
-	if (!same(formulas(scheduled), formulas(current))) differences.push("calculated columns");
+	if (!same(formulasOf(scheduled), formulasOf(current))) differences.push("calculated columns");
 	// Which columns a search reads is kept only when it is not the automatic choice.
-	if ((scheduled.search || current.search) && Array.isArray(scheduled.searchColumns) && !same(list(scheduled.searchColumns), list(current.searchColumns))) differences.push("columns searched");
-	if (scheduled.format === "xlsx" && !same(list(scheduled.conditionalFormats), list(current.conditionalFormats))) differences.push("conditional formatting");
+	if ((scheduled.search || current.search) && Array.isArray(scheduled.searchColumns) && !same(listOf(scheduled.searchColumns), listOf(current.searchColumns))) differences.push("columns searched");
+	if (scheduled.format === "xlsx" && !same(listOf(scheduled.conditionalFormats), listOf(current.conditionalFormats))) differences.push("conditional formatting");
 	return differences;
+}
+
+// measureSent is a value as the server keeps it. How it is shown (% of row
+// total, its name) is in the pivot options instead; no decimals is not 0.
+const measureSent = ({ column, function: summary, format, decimals, when, denominator, timeRule, timeColumn }) => ({ column, function: summary, format, decimals: Number.isFinite(decimals) ? String(decimals) : "", when, denominator, timeRule, timeColumn });
+const specSent = (spec) => ({ ...spec, measures: listOf(spec.measures).map(measureSent), calculatedColumns: formulasOf(spec) });
+
+// sentPivot is the part of a pivot's definition that its runs send: not the
+// view fields the server fills in beside it, nor which columns are restricted.
+function sentPivot({ format, measureNames, conditionalFormats, pivot, pivotOptions }) {
+	const compare = pivotOptions?.compare;
+	return { format, measureNames, conditionalFormats, pivot: pivot && specSent(pivot), pivotOptions: { ...pivotOptions, compare: compare && specSent(compare) } };
+}
+
+// pivotDifferences is viewDifferences for a pivot. Settings that follow from
+// others (a chart's automatic title from the fields, a sort's place among the
+// values) are named only when those others are the same, so one change is not
+// told as three.
+function pivotDifferences(scheduled, current) {
+	if (!scheduled.pivot || !current.pivot) return null;
+	const [before, after] = [sentPivot(scheduled), sentPivot(current)];
+	if (same(before, after)) return [];
+	const differ = (pick) => !same(pick(before), pick(after), true);
+	const options = (request) => request.pivotOptions || {};
+	const layout = (request) => options(request).layout || {};
+	const differences = [];
+	const rows = differ(({ pivot }) => pivot.rows);
+	const columns = differ(({ pivot }) => pivot.columns);
+	if (rows) differences.push("its row fields");
+	if (columns) differences.push("its column fields");
+	const values = differ((request) => [request.pivot.measures, request.measureNames, rows || columns ? null : options(request).values]);
+	if (values) differences.push("its values");
+	const filters = differ(({ pivot }) => [listOf(pivot.filters), listOf(pivot.pivotFilters)]);
+	if (filters) differences.push("its filters");
+	const search = differ(({ pivot }) => [pivot.search || "", before.pivot.search || after.pivot.search ? listOf(pivot.searchColumns) : []]);
+	if (search) differences.push("its search");
+	const formulas = differ(({ pivot }) => pivot.calculatedColumns);
+	if (formulas) differences.push("its calculated columns");
+	if (differ((request) => [options(request).wholePeriods, options(request).latestPeriods])) differences.push("which periods it keeps");
+	const kept = (request) => {
+		const { limit, operator, threshold, field } = layout(request).order || {};
+		return [request.pivot.rowRule, limit, operator, threshold, field, layout(request).other];
+	};
+	const fieldsSame = !rows && !columns && !values;
+	if (fieldsSame && differ(kept)) differences.push("its Top N or value filter");
+	else if (fieldsSame && differ((request) => [layout(request).order, layout(request).labelOrder])) differences.push("its sort");
+	const look = (request) => {
+		const { order, labelOrder, other, ...rest } = layout(request);
+		void [order, labelOrder, other];
+		return rest;
+	};
+	if (differ(look)) differences.push("its layout or totals");
+	const [compared, compares] = [options(before).compare, options(after).compare];
+	if (Boolean(compared) !== Boolean(compares)) differences.push(compares ? "a compared table was added" : "its compared table was removed");
+	else if (compared?.source !== compares?.source || (fieldsSame && !filters && !search && !formulas && !same(compared, compares, true))) differences.push("its compared table");
+	const [charted, charts] = [options(before).chart, options(after).chart];
+	if (Boolean(charted) !== Boolean(charts)) differences.push(charts ? "a chart was added" : "its chart was removed");
+	else if (fieldsSame && !same(charted, charts, true)) differences.push("its chart was changed");
+	if (after.format === "xlsx" && !values && differ((request) => listOf(request.conditionalFormats))) differences.push("its conditional formatting");
+	// Anything else is not named: said as a change without a name, never as none.
+	const rest = ({ pivot, pivotOptions, measureNames, conditionalFormats, ...request }) => {
+		const { rows: r, columns: c, measures, filters: f, pivotFilters, search: s, searchColumns, calculatedColumns, rowRule, ...other } = pivot;
+		const { values: v, wholePeriods, latestPeriods, layout: l, compare, chart, ...more } = pivotOptions || {};
+		void [measureNames, conditionalFormats, r, c, measures, f, pivotFilters, s, searchColumns, calculatedColumns, rowRule, v, wholePeriods, latestPeriods, l, compare, chart];
+		return { ...request, other, more };
+	};
+	if (!same(rest(before), rest(after), true)) return differences.length ? [...differences, "other settings"] : null;
+	return differences.length ? differences : null;
 }
 
 // runProblem says that a schedule's last run wrote no file, to be noticed in
@@ -439,19 +544,16 @@ export function savedText(saved, folderName, locale) {
 
 const chartKinds = { bar: "bar chart", horizontal_bar: "horizontal bar chart", stacked_bar: "stacked bar chart", line: "line chart", pie: "pie chart", donut: "donut chart", scatter: "scatter chart", kpi: "KPI card", waterfall: "waterfall chart" };
 
-// chartFileNote is what the schedule form says about the pivot's chart: an
-// Excel file draws it beside the pivot (and says so when it arrives); a
-// chart kind the file cannot draw, or another file type, has no chart.
-export function chartFileNote({ format, chart, drawn }) {
-	if (!chart) return "";
+// chartFact says whether a scheduled pivot's file has its chart, and why not
+// when it has none: only an Excel file draws one, and not of every kind.
+// `written` says the file draws this one.
+export function chartFact({ format, chart, written }) {
+	if (format !== "xlsx") return "No chart: only an Excel file has one.";
+	if (!chart) return "No chart: this pivot has none.";
 	const kind = chartKinds[chart.type] || "chart";
-	const named = chart.title ? `Its ${kind}, ${chart.title},` : `Its ${kind}`;
-	if (format !== "xlsx") return drawn ? `Its ${kind} is drawn only in an Excel file.` : "";
-	if (!drawn) return `Its ${kind} is not drawn in the file; bar, line, pie and donut charts are.`;
-	// The file switches rows and columns as the screen does, except for a
-	// chart with values drawn as lines too, which keeps its rows along the axis.
-	const switched = chart.switched && chart.lineMeasures?.length ? " It puts the pivot's rows along the axis: rows and columns are switched only on screen." : "";
-	return `${named} is drawn beside the pivot in the file.${switched}`;
+	if (written) return `With its chart: ${kind}${chart.title ? `, ${chart.title}` : ""}.`;
+	if (chart.type === "scatter" || chart.type === "kpi" || chart.type === "waterfall") return `No chart: a ${kind} stays on screen. Bar, line, pie and donut charts are sent.`;
+	return `No chart: the file does not have the value its ${kind} plots.`;
 }
 
 // columnsNote names the columns a scheduled view writes and the hidden ones

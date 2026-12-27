@@ -145,27 +145,7 @@ func (t table) fixedQuery(spec model.QuerySpec) (model.QueryPage, error) {
 	if err != nil {
 		return model.QueryPage{}, err
 	}
-	type numbered struct {
-		index int64
-		row   map[string]any
-	}
-	matching := []numbered{}
-	for index := int64(0); index < t.rowCount(); index++ {
-		row := t.row(index)
-		if (spec.Search == "" || rowMatches(row, spec.Search, spec.SearchColumns)) && RowMatchesFilters(row, spec.Filters) {
-			matching = append(matching, numbered{index, row})
-		}
-	}
-	if len(keys) > 0 {
-		sort.SliceStable(matching, func(i, j int) bool {
-			for _, key := range keys {
-				if order := compareValues(matching[i].row[key.Column], matching[j].row[key.Column]); order != 0 {
-					return (order < 0) == (key.Direction != "desc")
-				}
-			}
-			return false
-		})
-	}
+	matching := t.fixedMatching(spec)
 	total := int64(len(matching))
 	limit := int64(max(1, spec.Limit))
 	if start >= total {
@@ -175,8 +155,8 @@ func (t table) fixedQuery(spec model.QuerySpec) (model.QueryPage, error) {
 	page := model.QueryPage{
 		Columns: selected, AvailableColumns: t.columns, ApproximateRows: t.rowCount(), Source: t.source,
 		QueryID: fmt.Sprintf("demo-targets-%x", start), ElapsedMS: 12, Warehouse: "DEMO_WH", CountMode: "exact", SupportsWarehouseFormulas: true,
-		StartRow: start + 1,
-		Rows:     make([]map[string]any, 0, end-start), RowIDs: make([]string, 0, end-start),
+		StartRow: start + 1, DefaultSearchColumns: t.columnKeys(),
+		Rows: make([]map[string]any, 0, end-start), RowIDs: make([]string, 0, end-start),
 	}
 	for _, entry := range matching[start:end] {
 		projected := make(map[string]any, len(selected))
@@ -193,6 +173,40 @@ func (t table) fixedQuery(spec model.QuerySpec) (model.QueryPage, error) {
 		page.PreviousCursor = encodeCursor(max(0, start-limit))
 	}
 	return page, nil
+}
+
+// numberedRow is a small table's row and its place in the table, from 0.
+type numberedRow struct {
+	index int64
+	row   map[string]any
+}
+
+// fixedMatching is a small table's rows that the view's search and filters
+// keep, in its order.
+func (t table) fixedMatching(spec model.QuerySpec) []numberedRow {
+	keys := []model.SortKey{}
+	if spec.Sort != "" {
+		keys = append(keys, model.SortKey{Column: spec.Sort, Direction: spec.Direction})
+	}
+	keys = append(keys, spec.ThenBy...)
+	matching := []numberedRow{}
+	for index := int64(0); index < t.rowCount(); index++ {
+		row := t.row(index)
+		if (spec.Search == "" || rowMatches(row, spec.Search, spec.SearchColumns)) && RowMatchesFilters(row, spec.Filters) {
+			matching = append(matching, numberedRow{index, row})
+		}
+	}
+	if len(keys) > 0 {
+		sort.SliceStable(matching, func(i, j int) bool {
+			for _, key := range keys {
+				if order := compareValues(matching[i].row[key.Column], matching[j].row[key.Column]); order != 0 {
+					return (order < 0) == (key.Direction != "desc")
+				}
+			}
+			return false
+		})
+	}
+	return matching
 }
 
 // isSmallTable says whether a demo source is one of the small tables, which

@@ -11,7 +11,7 @@ import { actions } from "./actions.js";
 import { announce } from "./announce.js";
 import { normalizeColumnLayout } from "./columns-panel.js";
 import { authoringColumns, handleFormulaAssistantKey, onSuggestionAccepted, overrideDiagnostic, renderFormulaAssistant } from "./formula-assistant.js";
-import { calculatedFormulaHint, splitAloneProblem, textFormatProblem } from "./formula-assistant-model.js";
+import { calculatedFormulaHint, splitAloneProblem, textFormatProblem, wholeTableNote } from "./formula-assistant-model.js";
 import { calculatedState, collectOverlays, recordCalculatedChange } from "./calculated-history.js";
 import { columnFormatFor, columnFormatKey } from "./cell-values.js";
 import { presetCodes, presetFor } from "./number-format-code.js";
@@ -145,6 +145,7 @@ function validateCalculatedFormulaDraft() {
 			hint.message = note;
 			hint.warning = true;
 		}
+		if (readsWholeColumns(cells.expression)) hint.message = [hint.message, wholeTableNote(cells.expression, state)].filter(Boolean).join(" ");
 	}
 	setHint(hint);
 	refreshFormulaHighlight();

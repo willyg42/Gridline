@@ -271,6 +271,7 @@ export function renderColumnStatsPanel() {
 	if (!chart.bars.length) return;
 	const heading = document.createElement("strong");
 	heading.textContent = chart.title;
+	elements.columnStatsBars.className = `column-stats-bars${result.kind === "text" ? "" : " bands"}`;
 	elements.columnStatsBars.append(heading, ...chart.bars.map(bar));
 }
 

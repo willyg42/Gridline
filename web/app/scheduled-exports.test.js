@@ -47,11 +47,13 @@ test("scheduled exports: the form schedules the view that is showing", async (t)
 	const form = listen(elements.scheduleForm);
 	elements.scheduledExportsDialog.showModal = () => { elements.scheduledExportsDialog.open = true; };
 	Object.assign(state, { page: { rows: [] }, source: "DB.S.ORDERS", worksheetName: "Orders", search: "", filters: [{ column: "region" }], pivotResult: null });
+	let listed = [];
+	elements.scheduleWhat.replaceChildren = (...items) => { listed = items.map((item) => item.textContent); };
 	await scheduled.registerScheduledExportEvents();
 	await button.click();
 	assert.equal(elements.scheduledExportsDialog.open, true);
 	assert.equal(elements.scheduleAdd.disabled, false);
-	assert.match(elements.scheduleWhat.textContent, /^Every row of this view, with its filters/);
+	assert.match(listed[1], /^Every row of this view, with its filters/);
 	assert.equal(elements.scheduleHeading.textContent, "Schedule this view");
 	Object.assign(elements.scheduleName, { value: "West orders" });
 	Object.assign(elements.scheduleEvery, { value: "week" });

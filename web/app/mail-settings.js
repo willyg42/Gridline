@@ -1,6 +1,6 @@
 // File › Scheduled exports › Email settings: the mail server scheduled files
 // are emailed through. The server keeps the settings; the password goes to
-// this computer's credential store and is never sent back, so the field is
+// this computer's password store and is never sent back, so the field is
 // left empty to keep the one saved.
 import { scopedFetch } from "./connection-scope.js";
 import { elements } from "./elements.js";
@@ -45,8 +45,8 @@ function fill() {
 	elements.mailPassword.value = "";
 	elements.mailPassword.placeholder = current.passwordSaved ? "Saved; type to change it" : "";
 	elements.mailPasswordNote.textContent = current.sessionOnly
-		? "This computer has no credential store, so the password is kept only until Gridline closes."
-		: "The password is kept in this computer's credential store, not in a file.";
+		? "This computer has no password store Gridline can use, so the password is kept only until Gridline closes."
+		: "The password is kept in this computer's password store, not in a file.";
 	elements.mailRemove.hidden = !current.configured;
 	if (!elements.mailTestTo.value) elements.mailTestTo.value = current.from || "";
 	syncPort();
@@ -74,12 +74,16 @@ function formBody() {
 let failedTest = null;
 const serverOf = (body) => JSON.stringify([body.host, body.port || 0, body.security, body.from, body.username]);
 
+// firstSentence is what went wrong, without what to check. A server's name has
+// dots too, but no space after them.
+const firstSentence = (text) => String(text).split(/\.(?:\s|$)/)[0];
+
 async function store() {
 	try {
 		const body = formBody();
 		current = await request(path, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 		fill();
-		const warning = failedTest && failedTest.server === serverOf(body) ? ` The last test send failed (${failedTest.message.replace(/\.$/, "")}), so scheduled emails may not arrive.` : "";
+		const warning = failedTest && failedTest.server === serverOf(body) ? ` The last test send failed (${firstSentence(failedTest.message)}), so scheduled emails may not arrive.` : "";
 		// The dialog closes on a save, so the scheduled exports behind it say
 		// so, once: writing it here too would be read from two places.
 		changed(`Email settings saved. Scheduled exports with people to email send through ${current.host}.${warning}`);

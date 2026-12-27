@@ -249,6 +249,7 @@
 			followsWorksheetId: "",
 			followPaused: false,
 			pivotSheet: false,
+			pivotBuiltOver: null,
 			pivotCollapsed: [],
 			lastElapsedMS: null,
 			runtime: null,
@@ -342,6 +343,21 @@
 		return columns.length ? { pivotWaits: { lifted: source.lifted === true, columns } } : {};
 	}
 
+	// normalizeScope keeps the search and filters a pivot was built over, or null.
+	function normalizeScope(source) {
+		if (!source || typeof source !== "object" || Array.isArray(source)) return null;
+		const { search, searchColumns, filters } = normalizeView(source);
+		return { search: typeof search === "string" ? search : "", searchColumns, filters };
+	}
+
+	// builtOverOther says a table's pivot was built over other rows than its view
+	// now keeps, so it is out of date. Only then is that saved: a pivot built over
+	// its view's own rows is what a workbook without it says.
+	function builtOverOther(object) {
+		const built = normalizeScope(object.pivotBuiltOver);
+		return Boolean(built) && JSON.stringify(built) !== JSON.stringify(normalizeScope(object.view || {}));
+	}
+
 	function normalizeConnectedTable(object, index, idFactory) {
 		const source = object && typeof object === "object" ? object : {};
 		const sourceIdentifier = typeof source.source === "string" ? source.source : "";
@@ -379,6 +395,7 @@
 			followsWorksheetId: typeof source.followsWorksheetId === "string" ? source.followsWorksheetId : "",
 			followPaused: source.followPaused === true,
 			pivotSheet: source.pivotSheet === true,
+			pivotBuiltOver: normalizeScope(source.pivotBuiltOver),
 			pivotCollapsed: normalizeCollapsed(source.pivotCollapsed),
 			...normalizeLeftOut(source.pivotLeftOut),
 			...normalizeWaits(source.pivotWaits),
@@ -553,6 +570,7 @@
 						pivotSheet: object.pivotSheet === true,
 						...normalizeLeftOut(object.pivotLeftOut),
 						...normalizeWaits(object.pivotWaits),
+						...(builtOverOther(object) ? { pivotBuiltOver: normalizeScope(object.pivotBuiltOver) } : {}),
 						...(object.pivotCollapsed?.length ? { pivotCollapsed: normalizeCollapsed(object.pivotCollapsed) } : {}),
 						lastElapsedMS: object.lastElapsedMS !== null && object.lastElapsedMS !== "" && Number.isFinite(Number(object.lastElapsedMS)) ? Number(object.lastElapsedMS) : null,
 					} : object.type === "chart" ? {

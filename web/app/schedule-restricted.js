@@ -52,8 +52,8 @@ export function leftOutOf(definition, keys, scheduled = null) {
 }
 
 // withoutZeros drops what the server does not keep of a saved request, or fills
-// in: a 0 that means none. A chart's target and bounds may well be 0.
-const zeroMeans = new Set(["target", "axisMin", "axisMax", "rightMin", "rightMax"]);
+// in: a 0 that means none. Decimals, a chart's target and its bounds may well be 0.
+const zeroMeans = new Set(["decimals", "target", "axisMin", "axisMax", "rightMin", "rightMax"]);
 const withoutZeros = (value) => (Array.isArray(value) ? value.map(withoutZeros) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).filter(([key, part]) => part !== 0 || zeroMeans.has(key)).map(([key, part]) => [key, withoutZeros(part)])) : value);
 
 // comparable is a definition with what a restriction changes by itself left

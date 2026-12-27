@@ -11,6 +11,7 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { setCellContent } from "./grid-render.js";
+import { columnDecimals } from "./column-decimals.js";
 import { formatForCell, formulaForCell, getCellValue, valueForCell } from "./cell-values.js";
 import { conditionalPainter } from "./conditional-format.js";
 import { selectionBounds } from "./grid-selection.js";
@@ -151,7 +152,7 @@ function detailTable(settings, useSelection) {
 			const value = getCellValue(rowIndex, index);
 			const showingFormula = state.showFormulas && Boolean(formula);
 			if (showingFormula) cell.textContent = formula.expression;
-			else setCellContent(cell, value, column.type, column.format, formatForCell(rowIndex, index), Boolean(column.calculated));
+			else setCellContent(cell, value, column.type, column.format, formatForCell(rowIndex, index), Boolean(column.calculated), columnDecimals(column));
 			if (showsNullMarker(value, { formula: Boolean(formula), overlay: valueForCell(rowIndex, index).found, calculated: Boolean(column.calculated), showingFormula })) {
 				cell.classList.add("null-value");
 				cell.textContent = "null";

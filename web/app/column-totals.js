@@ -10,7 +10,7 @@ import { columnLookup, columnTotals } from "./page-loading.js";
 import { agreedLargeScan, agreedScanNoted, askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { showToast } from "./toast.js";
 import { scanStep } from "./column-totals-model.js";
-import { countReadsCalculated, currentMatchingKey, matchingFiltered, noteKnownMatching } from "./row-count.js";
+import { countReadsCalculated, currentMatchingKey, currentResultSize, matchingFiltered, noteKnownMatching } from "./row-count.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { activeConnectedTable } from "./workbook-access.js";
 
@@ -51,6 +51,8 @@ function keyFor(columns, when, { ordered = false, reads = columns } = {}) {
 // cells ask side by side.
 export function wholeColumnTotals(columns, rerender, { summary = true, when = null, rows = null } = {}) {
 	if (!columns) return null;
+	rows = stretchOf(rows);
+	if (rows && state.page?.unfixedOrder) return null;
 	// A total over every matching row counts them too: the Matching rows tile
 	// shows that count rather than Not counted, at no further cost.
 	const matching = !when && !rows && matchingFiltered() ? currentMatchingKey() : "";
@@ -58,9 +60,31 @@ export function wholeColumnTotals(columns, rerender, { summary = true, when = nu
 		if (matching && totals && !totals.unavailable && Number.isFinite(Number(totals.rows))) noteKnownMatching(matching, Number(totals.rows), "from a whole-column total");
 		return totals;
 	});
-	const key = () => (rows ? JSON.stringify([keyFor(columns, when, { ordered: true }), rows]) : keyFor(columns, when));
-	return askWhole(key, ask, rerender, summary);
+	return askWhole(() => totalsKey(columns, when, rows), ask, rerender, summary);
 }
+
+// stretchOf is the rows a total covers, or null when they are every row of the
+// result: then their order does not matter.
+function stretchOf(rows) {
+	const size = rows?.from === 1 ? currentResultSize() : null;
+	return size?.exact && rows.to >= size.rows ? null : rows;
+}
+
+// unfixedOrderReason is said where nothing settles which row is at which
+// position (the server's page.unfixedOrder), so a total of "rows 500 to 900"
+// could be of other rows than the grid shows there.
+export const unfixedOrderReason = "the rows have no fixed order until you sort, search or filter";
+
+// whyNoTotal says why wholeColumnTotals has nothing for a stretch of rows, in
+// words that follow "No exact total: ", or "" while it waits to be agreed to.
+export function whyNoTotal(columns, rows) {
+	const stretch = stretchOf(rows);
+	if (stretch && state.page?.unfixedOrder) return unfixedOrderReason;
+	const known = knownAnswer(totalsKey(columns, null, stretch));
+	return known?.status === "unsupported" ? known.reason || "Snowflake cannot total the rows of this view" : "";
+}
+
+const totalsKey = (columns, when, rows) => (rows ? JSON.stringify([keyFor(columns, when, { ordered: true }), rows]) : keyFor(columns, when));
 
 // expectWholeColumnTotals lets another whole-column read (the column
 // statistics behind Total all rows) answer the selection summary, so the
@@ -128,7 +152,7 @@ function askWhole(currentKey, ask, rerender, summary, action = "Totalling whole 
 		ask(controller.signal)
 			.then((totals) => {
 				if (totals === undefined || controller.signal.aborted) return;
-				remember(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported" });
+				remember(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported", reason: totals?.reason || "" });
 			})
 			.catch((error) => {
 				if (error.name === "AbortError") return;

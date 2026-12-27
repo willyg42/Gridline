@@ -10,6 +10,7 @@ import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { buildCsv, csvFileName, exportFileLabel, exportQualifier } from "./csv.js";
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
+import { shownScope } from "./pivot-scope.js";
 import { exportOrder, exportValueColumns, numberedMeasureName, pivotLayout } from "./pivot-draft.js";
 import { comparedPivot } from "./pivot-blend.js";
 import { exportedChart } from "./charts.js";
@@ -247,7 +248,8 @@ export function exportLabel() {
 // shownPivotDefinition is the export of the pivot as it is shown, with the
 // values of a table it is compared with, when its fields match there.
 async function shownPivotDefinition(format) {
-	const request = pivotRequest();
+	// Of the figures shown: a pivot out of date is not built again for its file.
+	const request = pivotRequest(shownScope(state));
 	const compared = await comparedPivot(request, undefined, state.pivotResult);
 	// The file joins a compared table on every field; one that matches only the
 	// outer row fields is left out of it (the schedule form says so).

@@ -6,6 +6,7 @@ import { workbookStorageKey, state } from "./state.js";
 import { showToast } from "./toast.js";
 import { pivotFiltersForRequest } from "./pivot-draft.js";
 import { activeConnectedTable } from "./workbook-access.js";
+import { shownScope } from "./pivot-scope.js";
 import { uniqueRowsChange } from "./unique-rows-model.js";
 import { drillDetailFilters, withoutRepeats, drillDetailName, nextWorksheetNumber, uniqueWorksheetName } from "./worksheet-names.js";
 import { saveWorksheetTable, switchWorksheet } from "./worksheets.js";
@@ -60,6 +61,8 @@ export function workbookReplaced() {
 export function drillThroughPath(path, options = {}) {
 	const detailFilters = drillDetailFilters(path);
 	const name = uniqueWorksheetName(drillDetailName(path), state.worksheets.map((worksheet) => worksheet.name));
+	// The rows behind the figure that was chosen, though the pivot is out of date.
+	const { search, searchColumns, filters } = shownScope(state);
 	const sheet = createDetailWorksheet({
 		index: nextWorksheetNumber(state.worksheets),
 		name,
@@ -74,9 +77,9 @@ export function drillThroughPath(path, options = {}) {
 			sort: state.sort,
 			direction: state.direction,
 			thenBy: structuredClone(state.thenBy),
-			search: state.search,
-			searchColumns: [...state.searchColumns],
-			filters: withoutRepeats([...structuredClone(state.filters), ...pivotFiltersForRequest(state.pivot?.filters), ...detailFilters]),
+			search,
+			searchColumns,
+			filters: withoutRepeats([...filters, ...pivotFiltersForRequest(state.pivot?.filters), ...detailFilters]),
 			pageSize: state.pageSize,
 		},
 		calculatedColumns: state.calculatedColumns,
@@ -98,8 +101,8 @@ export function pivotTableName(name) {
 
 // insertPivotWorksheet adds a worksheet beside the current one with the same
 // source, filters and calculated columns, and no pivot yet, and shows it. The
-// new worksheet follows the current one's search and filters until its own are
-// edited (see pivot-follow.js). The current worksheet is left as it was.
+// new worksheet takes the current search as its own, and follows the current
+// one's filters until its own are edited (see pivot-follow.js). The current worksheet is left as it was.
 export function insertPivotWorksheet() {
 	const names = state.worksheets.map((worksheet) => worksheet.name);
 	// A pivot reads every row, so a unique-rows sheet's filter on its row

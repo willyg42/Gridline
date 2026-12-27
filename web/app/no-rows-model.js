@@ -40,16 +40,17 @@ export function readNoData(result) {
 	return !row || (keys.length > 0 && keys.every((key, index) => row[key] === null || row[key] === undefined || (["count", "distinct"].includes(measures[index]?.function) && Number(row[key]) === 0)));
 }
 
-// emptyPivotText says why a pivot has no rows: the filters it lists keep none
+// emptyPivotText says why a pivot has no rows: the search and filters it lists keep none
 // of the data, and, when known, where the data ends ("Last week" after the
 // data stops is a common cause). A value filter is the cause only when there
 // was data for it to check (noData false): late data is not a clean week.
-export function emptyPivotText({ filters = [], columns = [], latest = "", valueFilter = "", noData = false } = {}) {
+export function emptyPivotText({ search = "", filters = [], columns = [], latest = "", valueFilter = "", noData = false } = {}) {
 	const columnOf = (filter) => columns.find((column) => column.key === filter.column);
 	const named = filters.map((filter) => describeFilter(filter, columnOf(filter)));
+	const listed = [search ? `the search “${search}”` : "", named.length ? `the ${named.length === 1 ? "filter" : "filters"}: ${named.join("; ")}` : ""].filter(Boolean).join(" and ");
 	// A value filter keeps no row: it is the cause, not where the data ends.
-	if (valueFilter && !noData) return `No rows have ${valueFilter}, the pivot's value filter${named.length ? `, under ${named.length === 1 ? "the filter" : "the filters"}: ${named.join("; ")}` : ""}. Change it in Pivot settings to see rows.`;
-	const dates = filters.length > 0 && filters.every((filter) => columnOf(filter)?.type === "date");
-	const why = dates ? `There is no data at all for ${named.join("; ")}` : named.length ? `No rows match the ${named.length === 1 ? "filter" : "filters"}: ${named.join("; ")}` : "No rows to summarize";
+	if (valueFilter && !noData) return `No rows have ${valueFilter}, the pivot's value filter${listed ? `, under ${listed}` : ""}. Change it in Pivot settings to see rows.`;
+	const dates = !search && filters.length > 0 && filters.every((filter) => columnOf(filter)?.type === "date");
+	const why = dates ? `There is no data at all for ${named.join("; ")}` : listed ? `No rows match ${listed}` : "No rows to summarize";
 	return `${why}.${dataEndsOn(latest)}${valueFilter ? ` The value filter (${valueFilter}) had nothing to check.` : ""}`;
 }

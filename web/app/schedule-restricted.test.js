@@ -41,7 +41,9 @@ test("a pivot's request as the server keeps it is compared without what it fills
 	const now = { fileName: "P", format: "xlsx", pivot, pivotOptions: { values: [{ measure: 0, name: "Count of Rows" }], chart: { type: "bar", value: 0, title: "Count of Rows by Region", titlePeriods: true } } };
 	const kept = { source: "S", limit: 0, sort: "", direction: "", columns: null, fileName: "P", format: "xlsx", pivot: { source: "S", filters: null, rows: ["region"], columns: null, measures: [{ function: "count" }], limit: 500 }, pivotOptions: { values: [{ measure: 0, name: "Count of Rows" }], chart: { type: "bar", value: 0, title: "Count by Region", titlePeriods: true } }, takenOut: { instead: true, values: [{ function: "sum", column: "pay" }] } };
 	assert.deepEqual(restricted.differencesSince(kept, now), []);
-	assert.equal(restricted.differencesSince(kept, { ...now, pivot: { ...pivot, rows: ["sales"] } }), null);
+	assert.deepEqual(restricted.differencesSince(kept, { ...now, pivot: { ...pivot, rows: ["sales"] } }), ["its row fields"]);
+	const whole = { ...now, pivot: { ...pivot, measures: [{ function: "count", column: "", decimals: 0 }] } };
+	assert.deepEqual(restricted.differencesSince(kept, whole), ["its values"], "no decimals is a choice, not a part left empty");
 });
 
 async function answer(value, definition, scheduled) {

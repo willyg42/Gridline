@@ -16,8 +16,8 @@ import { largeScanQuestion } from "./scan-guard.js";
 import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, hiddenColumnReason, overlayForCell } from "./cell-values.js";
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
-import { wholeColumnTotals } from "./column-totals.js";
-import { totalsColumns, totalsParts, typedCountText } from "./column-totals-model.js";
+import { whyNoTotal, wholeColumnTotals } from "./column-totals.js";
+import { maximumTotalsColumns, totalsColumns, totalsParts, typedCountText } from "./column-totals-model.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
 import { pointAtActiveCell } from "./grid-a11y.js";
 import { nameForSelection } from "./name-manager.js";
@@ -512,7 +512,10 @@ export function renderSelectionSummary(bounds) {
 		parts.push(`Min ${formatValue(Math.min(...numericValues))}`);
 		parts.push(`Max ${formatValue(Math.max(...numericValues))}`);
 	}
-	if (span) parts.unshift(`Loaded rows only: ${number.format(Math.max(0, bounds.endRow - bounds.startRow + 1))} of the ${number.format(span.to - span.from + 1)} selected`);
+	if (span) {
+		const why = whyNoSpanTotal(bounds);
+		parts.unshift(`Loaded rows only: ${number.format(Math.max(0, bounds.endRow - bounds.startRow + 1))} of the ${number.format(span.to - span.from + 1)} selected`, ...(why ? [`No exact total: ${why}`] : []));
+	}
 	else if (partial) parts.unshift(`Loaded rows only (${number.format(state.page.rows.length)})${whole?.status === "loading" ? ", totalling all rows…" : ""}`);
 	if (whole?.status === "failed") parts.push(whole.error);
 	const text = parts.join("  ·  ");
@@ -526,7 +529,7 @@ let completeSummary = { about: "", text: "" };
 
 // summarySubject names what a summary covers: the selected cells of the whole
 // result, by row number, in the view and with the typing they are read with.
-function summarySubject() {
+export function summarySubject() {
 	const { mode, anchorColumn, focusColumn } = state.selection;
 	const { anchor, focus } = selectionEnds(state.selection, state.pageRowNumbers);
 	return JSON.stringify([
@@ -548,8 +551,18 @@ function selectedRowsTotal(bounds) {
 export function selectionTotalQuestion() {
 	if (!state.page?.rows.length || state.pivotResult || state.connectedTableError || pickedCells()) return null;
 	const span = rowSpan(state.selection);
-	if (!span || span.from === span.to || completeSummary.about === summarySubject() || !selectedRowsTotal(selectionBounds())) return null;
+	if (!span || span.from === span.to || completeSummary.about === summarySubject() || whyNoSpanTotal(selectionBounds())) return null;
 	return largeScanQuestion("Totalling the selection");
+}
+
+// whyNoSpanTotal says why the selected rows cannot be totalled by Snowflake,
+// or "" when they can be, or could be once the read is agreed to.
+function whyNoSpanTotal(bounds) {
+	const { span } = state.selection;
+	const columns = selectedRowsTotal(bounds);
+	if (columns) return whyNoTotal(columns, { from: span.from, to: span.to });
+	if (bounds.endColumn - bounds.startColumn + 1 > maximumTotalsColumns) return `at most ${maximumTotalsColumns} columns are totalled at once; select fewer`;
+	return "it includes a calculated column worked out in the browser; select the others";
 }
 
 // typedIn counts the values and formulas typed over cells of these columns
@@ -596,6 +609,8 @@ export function selectedCellCount(bounds = selectionBounds()) {
 export function currentSelectionReference() {
 	if (!state.page?.rows.length || !state.page.columns.length) return "A1";
 	const bounds = selectionBounds();
+	// Whole columns are F:F, however many of their rows are loaded.
+	if (state.selection.mode === "columns") return `${columnIndexToLetters(bounds.startColumn)}:${columnIndexToLetters(bounds.endColumn)}`;
 	const span = rowSpan(state.selection);
 	if (span) return rangeReference({ ...bounds, startRow: span.from, endRow: span.to }, columnIndexToLetters, (row) => row);
 	return rangeReference(bounds, columnIndexToLetters, actions.globalRowNumber);

@@ -38,7 +38,7 @@ export function farEndAway() {
 }
 
 // selectedRowsMissing says some of the selected rows are not loaded.
-export const selectedRowsMissing = () => Boolean(state.page?.rows.length && rowSpan(state.selection));
+const selectedRowsMissing = () => Boolean(state.page?.rows.length && rowSpan(state.selection));
 
 // loadSelectionFirst returns true when `command` cannot run yet because the
 // cells it acts on are not loaded: it reads them and runs it then, or says

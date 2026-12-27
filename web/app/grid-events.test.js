@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state, querySessionClient }, { elements }, events, { gridRangeClipboardType }, shortcuts, { globalRowNumber, loadRollingPage }, { goToReference }, { registerActions }, { placeSelection, selectionEnds }] = await loadBrowserModules(["./state.js", "./elements.js", "./grid-events.js", "./clipboard-actions.js", "./shortcuts.js", "./page-loading.js", "./navigation.js", "./actions.js", "./selection.js"]);
+const [{ state, querySessionClient }, { elements }, events, { gridRangeClipboardType }, shortcuts, { cancelLoading, globalRowNumber, loadRollingPage }, { goToReference }, { registerActions }, { placeSelection, selectionEnds }] = await loadBrowserModules(["./state.js", "./elements.js", "./grid-events.js", "./clipboard-actions.js", "./shortcuts.js", "./page-loading.js", "./navigation.js", "./actions.js", "./selection.js"]);
 
 const toasts = [];
 function node() {
@@ -312,16 +312,77 @@ test("nothing acts on the loaded part of a selection alone", async () => {
 	assert.equal(event.stored["text/plain"] ?? "", "", "nothing half copied");
 	await settle();
 	await settle();
-	assert.match(toasts.at(-1), /All 4 selected rows are loaded now\. Press Ctrl\+C once more/);
+	assert.match(toasts.at(-1), /^All 4 rows are read\. Press Ctrl\+C once more to copy them$/, "this browser takes only what is ready at the key press");
 	events.onGridCopy(event);
 	assert.match(toasts.at(-1), /^4 cells copied$/);
-	// Too long to hold: the loaded rows are copied, and it says which.
-	state.selection = placeSelection({ mode: "cells", anchorColumn: 0, focusColumn: 0 }, { anchor: 1, focus: 1000 }, state.pageRowNumbers);
+	assert.equal(event.stored["text/plain"], "1\r\n2\r\n3\r\n4");
+	// Too much for one copy: the loaded rows are copied, and it says which and what to do.
+	state.selection = placeSelection({ mode: "cells", anchorColumn: 0, focusColumn: 0 }, { anchor: 1, focus: 10_001 }, state.pageRowNumbers);
 	events.onGridCopy(clipboardEvent());
-	assert.match(toasts.at(-1), /cells copied: rows 1–\d+ only, of the 1,000 selected$/);
+	assert.match(toasts.at(-1), /cells copied: rows 5–24 only, of the 10,001 selected\. Copy takes up to 10,000 rows .* use File › Export all rows$/);
+	state.selection = placeSelection({ mode: "cells", anchorColumn: 0, focusColumn: 0 }, { anchor: 1, focus: 1000 }, state.pageRowNumbers);
 	events.onGridKeydown(key("Delete"));
+	await settle();
+	await settle();
 	assert.match(toasts.at(-1), /^Delete changed nothing: 1,000 rows are selected/);
 	assert.deepEqual(state.values, {});
+});
+
+// takeCopies stands in for a browser that takes a copy once it is ready.
+function takeCopies(t) {
+	const { navigator, ClipboardItem } = globalThis;
+	const written = [];
+	Object.defineProperty(globalThis, "navigator", { configurable: true, value: { clipboard: { write: async ([item]) => { written.push(await (await item.parts["text/plain"]).text()); } } } });
+	globalThis.ClipboardItem = class { constructor(parts) { this.parts = parts; } };
+	t.after(() => {
+		Object.defineProperty(globalThis, "navigator", { configurable: true, value: navigator });
+		globalThis.ClipboardItem = ClipboardItem;
+	});
+	return written;
+}
+const until = async (done) => { for (let turn = 0; turn < 3000 && !done(); turn += 1) await settle(); };
+
+// scale (round 32): Ctrl+C on E1:E5000 copied 250 rows.
+test("a copy reads the selected rows that are not loaded, and leaves the grid where it is", async (t) => {
+	setUp();
+	servePages();
+	const written = takeCopies(t);
+	state.selection = placeSelection({ mode: "cells", anchorColumn: 0, focusColumn: 1 }, { anchor: 1, focus: 500 }, state.pageRowNumbers);
+	state.values["id300\u001fa"] = "typed";
+	const shown = [...state.pageRowNumbers];
+	const before = structuredClone(state.selection);
+	events.onGridCopy(clipboardEvent());
+	assert.match(elements.loadingLabel.textContent, /500 rows to copy|Reading rows to copy/);
+	await until(() => written.length && /copied/.test(toasts.at(-1)));
+	const lines = written[0].split("\r\n");
+	assert.deepEqual([lines.length, lines[0], lines[299], lines.at(-1)], [500, "1\t0", "typed\t0", "500\t0"], "every row, with what was typed over them");
+	assert.equal(toasts.at(-1), "1,000 cells copied");
+	assert.deepEqual(state.pageRowNumbers, shown);
+	assert.deepEqual(state.selection, before);
+	assert.equal(state.pageCache.size, 0, "a copy keeps none of the pages it read");
+});
+
+test("a whole column short enough is copied whole", async (t) => {
+	setUp();
+	servePages();
+	const written = takeCopies(t);
+	state.exactCount = 1000;
+	state.selection = { mode: "columns", anchorRow: 3, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+	events.onGridCopy(clipboardEvent());
+	await until(() => written.length);
+	assert.equal(written[0].split("\r\n").at(-1), "1000");
+});
+
+test("a long copy can be cancelled, and leaves the clipboard alone", async (t) => {
+	setUp();
+	servePages();
+	const written = takeCopies(t);
+	state.selection = placeSelection({ mode: "cells", anchorColumn: 0, focusColumn: 0 }, { anchor: 1, focus: 900 }, state.pageRowNumbers);
+	events.onGridCopy(clipboardEvent());
+	assert.equal(cancelLoading(), true);
+	await until(() => /clipboard/.test(toasts.at(-1)));
+	assert.equal(toasts.at(-1), "Copy cancelled. The clipboard is as it was");
+	assert.deepEqual(written, []);
 });
 
 test("Ctrl+A selects every cell, while a plain A is typed into the cell", () => {

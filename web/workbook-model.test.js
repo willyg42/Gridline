@@ -585,3 +585,20 @@ test("closed pivot groups are saved with the workbook", () => {
 	connectedTableForWorksheet(sheet).pivotCollapsed = [];
 	assert.equal("pivotCollapsed" in serializeWorkbook(workbook).worksheets[0].objects[0], false);
 });
+
+test("what an out-of-date pivot was built over is saved, and nothing when it is its view's own rows", () => {
+	const sheet = createWorksheet(1, sequentialIDs());
+	const workbook = { version: WORKBOOK_VERSION, activeWorksheetId: sheet.id, worksheets: [sheet] };
+	const table = connectedTableForWorksheet(sheet);
+	const west = [{ column: "region", operator: "equals", value: "West" }];
+	const saved = () => serializeWorkbook(workbook).worksheets[0].objects[0];
+	table.pivotBuiltOver = { search: "", searchColumns: [], filters: [] };
+	assert.equal("pivotBuiltOver" in saved(), false, "opening a workbook and building its pivot changes nothing in its file");
+	table.view.filters = west;
+	assert.deepEqual(saved().pivotBuiltOver, { search: "", searchColumns: [], filters: [] });
+	const reopened = normalizeWorkbook(serializeWorkbook(workbook));
+	assert.deepEqual(connectedTableForWorksheet(reopened.worksheets[0]).pivotBuiltOver, { search: "", searchColumns: [], filters: [] });
+	const old = serializeWorkbook(workbook);
+	delete old.worksheets[0].objects[0].pivotBuiltOver;
+	assert.equal(connectedTableForWorksheet(normalizeWorkbook(old).worksheets[0]).pivotBuiltOver, null, "an older workbook still opens");
+});

@@ -103,7 +103,7 @@ func (app application) emailFailedRun(schedule exportSchedule, run scheduleRun, 
 	}
 	if err := app.mail.deliver(context.Background(), schedule.EmailTo, message); err != nil {
 		app.logger.Warn("failed scheduled export not emailed", "schedule", schedule.ID, "error", err)
-		return "Not emailed: " + mailProblem(err)
+		return notEmailed(err)
 	}
 	return emailedText(schedule.EmailTo) + " that it was not written"
 }
