@@ -338,7 +338,7 @@ test("a paste larger than a blank sheet grows it first, and says when it cannot"
 		state.page.rowIds = state.page.rows.map((_, index) => `sheet:${index + 1}`);
 	};
 	t.after(() => { delete actions.growBlankSheet; });
-	clip.requestPaste(Array.from({ length: 10_000 }, (_, index) => `${index}\tx\ty`).join("\n"));
+	clip.requestPaste(Array.from({ length: 10_000 }, (_, index) => `${index}\tx\t1`).join("\n"));
 	assert.equal(calls.find(([name]) => name === "grow")[1][0], "sheet:10001\u001fC", "to the last pasted cell");
 	assert.equal(Object.keys(state.values).length, 30_000);
 	assert.equal(state.values["sheet:10001\u001fnet"], 9999);
