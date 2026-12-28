@@ -327,6 +327,17 @@ func compileNode(node *formula.Node, resolve func(string) (evaluator, error)) (e
 	return nil, errors.New("invalid calculated-column formula")
 }
 
+// stepsOf is how many whole steps a value is, rounded with `round`. The steps
+// are read to 9 decimals first, so 0.3 is 3 steps of 0.1, as the warehouse's
+// SQL does.
+func stepsOf(value, step float64, round func(float64) float64) float64 {
+	steps := value / step
+	if nearest := math.Round(steps); math.Abs(steps-nearest) < 5e-10 {
+		return nearest
+	}
+	return round(steps)
+}
+
 func constant(value any) evaluator {
 	return func(map[string]any) any { return value }
 }
@@ -636,10 +647,27 @@ func compileFunction(name string, nodes []*formula.Node, resolve func(string) (e
 			}
 			return 0
 		}), nil
-	case "FLOOR", "INT":
+	case "INT":
 		return numeric(math.Floor), nil
-	case "CEILING":
-		return numeric(math.Ceil), nil
+	case "FLOOR", "CEILING":
+		if err := formula.CheckStep(name, nodes); err != nil {
+			return nil, err
+		}
+		round := math.Floor
+		if name == "CEILING" {
+			round = math.Ceil
+		}
+		if len(nodes) == 1 {
+			return numeric(round), nil
+		}
+		return func(row map[string]any) any {
+			value, okValue := number(row, 0)
+			step, okStep := number(row, 1)
+			if !okValue || !okStep || step <= 0 {
+				return nil
+			}
+			return stepsOf(value, step, round) * step
+		}, nil
 	case "POWER":
 		return binary("^", arguments[0], arguments[1]), nil
 	case "MOD":

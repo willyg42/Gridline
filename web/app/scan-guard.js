@@ -56,7 +56,7 @@ function approvedRead(what, options) {
 
 // onDemoData says the app is showing the demo's tables, which cost nothing:
 // the demo marks what it reports of its tables as sample figures.
-const onDemoData = () => state.sourceInfo?.info?.sample === true;
+export const onDemoData = () => state.sourceInfo?.info?.sample === true;
 
 // freeToRead says a read costs nothing, so it is not asked about: a table of
 // the demo, as the server itself says of the one on screen. Everything else is

@@ -102,6 +102,8 @@ func TestCompileCalculatedFormulaFinanceFunctions(t *testing.T) {
 		{`=IFS([A] < 0, "Loss", TRUE, "Gain")`, `CASE WHEN ("A" < ?) THEN ? WHEN TRUE THEN ? END`, []any{float64(0), "Loss", "Gain"}},
 		{`=ISBLANK([A])`, `(COALESCE(TO_VARCHAR("A"), '') = '')`, nil},
 		{`=MOD([A], 7)`, `("A" - NULLIF(?, 0) * FLOOR("A" / NULLIF(?, 0)))`, []any{float64(7), float64(7)}},
+		{`=FLOOR([A], 5000)`, `(FLOOR(ROUND("A" / ?, 9)) * ?)`, []any{float64(5000), float64(5000)}},
+		{`=CEILING([A], [B])`, `(CEIL(ROUND("A" / IFF("B" > 0, "B", NULL), 9)) * IFF("B" > 0, "B", NULL))`, nil},
 		{`=FLOOR([A]) + CEILING([A]) + SIGN([A])`, `((FLOOR("A") + CEIL("A")) + SIGN("A"))`, nil},
 		{`=POWER(1 + [A], 2)`, `POW((? + "A"), ?)`, []any{float64(1), float64(2)}},
 		{`=QUARTER([D])`, `DATE_PART('QUARTER', TRY_TO_DATE(TO_VARCHAR("D")))`, nil},

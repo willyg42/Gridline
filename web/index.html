@@ -723,7 +723,8 @@
         <span class="calculated-column-icon">fx</span>
         <div><h2 id="calculatedColumnDialogTitle">Add calculated column</h2><p>Apply one structured formula to every row in this connected table.</p></div>
       </div>
-      <label>Column name<input id="calculatedColumnName" maxlength="80" required placeholder="e.g. Average ticket"></label>
+      <label>Column name<input id="calculatedColumnName" maxlength="80" required aria-describedby="calculatedColumnNameError" placeholder="e.g. Average ticket"></label>
+      <p id="calculatedColumnNameError" class="calculated-column-hint error" hidden></p>
 	  <div class="calculated-formula-field">
 		<label>Formula<textarea id="calculatedColumnFormula" rows="3" required aria-describedby="calculatedColumnHint" autocomplete="off" spellcheck="false" placeholder="e.g. =[Amount] / [Quantity]"></textarea></label>
 		<div class="formula-assistant calculated-formula-assistant" id="calculatedFormulaAssistant" hidden></div>
@@ -1296,6 +1297,7 @@
   <script src="/workbook-model.js" defer></script>
   <script src="/text-pattern.js" defer></script>
   <script src="/formula-engine.js" defer></script>
+  <script src="/column-formula-checks.js" defer></script>
   <script src="/calculated-column-engine.js" defer></script>
 	<script src="/formula-authoring.js" defer></script>
   <script src="/grid-virtualization.js" defer></script>

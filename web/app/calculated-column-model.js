@@ -14,7 +14,7 @@ export function buildCalculatedColumn(draft, { sourceColumns, calculatedColumns 
 	const candidate = engine.createCalculatedColumn(draft);
 	const others = calculatedColumns.filter((column) => column.id !== draft.id);
 	if (others.some((column) => column.name.toLocaleLowerCase() === candidate.name.toLocaleLowerCase())) {
-		throw new Error(`A calculated column named “${candidate.name}” already exists`);
+		throw Object.assign(new Error(`A calculated column named “${candidate.name}” already exists`), { field: "name" });
 	}
 	const formulaColumns = [...sourceColumns, ...others.map(engine.calculatedColumnMetadata), engine.calculatedColumnMetadata(candidate)];
 	const compiled = engine.compileCalculatedExpression(candidate.expression, formulaColumns);
@@ -51,7 +51,8 @@ export function calculatedColumnTexts(editing) {
 
 // The functions whose answer is a count or a position, a plain number whatever
 // the columns they read.
-const countingFormula = /^\s*=?\s*(?:WITHIN\s*\(\s*)?(COUNT|COUNTA|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COLUMNS|LEN|ROW|COLUMN|RANK(?:\.EQ)?|NTILE|MATCH|DAYS|NETWORKDAYS|YEAR|MONTH|DAY|WEEKDAY|WEEKNUM|ISOWEEKNUM|DATEDIF)\s*\(/i;
+const countingNames = String.raw`(?:COUNT|COUNTA|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COLUMNS|LEN|ROW|COLUMN|RANK(?:\.EQ)?|NTILE|MATCH|FIND|SIGN|DAYS|NETWORKDAYS|YEAR|QUARTER|MONTH|DAY|WEEKDAY|WEEKNUM|ISOWEEKNUM|DATEDIF)`;
+const countingFormula = new RegExp(String.raw`^\s*=?\s*(?:WITHIN\s*\(\s*)?${countingNames}\s*\(`, "i");
 
 // inheritedCalculatedType is "currency" or "percent" when a formula's first
 // [column] is one and the formula does not count, as a spreadsheet formula
@@ -105,8 +106,27 @@ function lookupResultType(source, columns, rangeType) {
 	return "";
 }
 
+// withoutCounts is a formula with each call that gives a count or a position,
+// wherever it is, as the plain number it is: NTILE([Pay], 4) + 1 is no money
+// though it reads a column of it.
+const countingCall = new RegExp(`(?<![A-Z0-9_.])(?:${countingNames}|PERCENTRANK(?:\\.INC)?)\\s*\\(`, "gi");
+function withoutCounts(source) {
+	let text = source;
+	for (let match = countingCall.exec(text); match; match = countingCall.exec(text)) {
+		let depth = 1;
+		let end = countingCall.lastIndex;
+		for (; end < text.length && depth; end += 1) depth += { "(": 1, ")": -1 }[text[end]] || 0;
+		text = `${text.slice(0, match.index)}0${text.slice(end)}`;
+		countingCall.lastIndex = match.index + 1;
+	}
+	// The test of an IF is not its answer: IF([Pay] > 1, RANK([Pay]), 0) is a rank.
+	const chosen = /^\s*=?\s*IF\s*\(/i.exec(text);
+	if (!chosen || text === source) return text;
+	return `=${topLevelArguments(text, chosen[0].length).slice(1).join(" + ")}`;
+}
+
 export function inheritedCalculatedType(expression, columns, rangeType = null) {
-	const source = String(expression || "").replace(/"[^"]*"/g, (text) => " ".repeat(text.length));
+	let source = String(expression || "").replace(/"[^"]*"/g, (text) => " ".repeat(text.length));
 	if (percentRankFormula.test(source)) return "percent";
 	const looked = lookupResultType(source, columns, rangeType);
 	if (looked !== null) return looked;
@@ -114,6 +134,7 @@ export function inheritedCalculatedType(expression, columns, rangeType = null) {
 	const [part, whole] = share ? [share[1] || share[2], share[3] || share[4]] : [];
 	if (share && part.trim().toLowerCase() === whole.trim().toLowerCase()) return "percent";
 	if (countingFormula.test(source)) return "";
+	source = withoutCounts(source);
 	const match = /\[([^\]]+)\]/.exec(source);
 	if (!match) return "";
 	const typeOf = (name) => {

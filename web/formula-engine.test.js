@@ -64,6 +64,7 @@ test("evaluates the finance number, date and text functions", () => {
 	assert.equal(run("=SIGN(-4) + SIGN(0) + SIGN(9)"), 0);
 	assert.equal(run("=FLOOR(-1.5)"), -2);
 	assert.equal(run("=CEILING(1.2)"), 2);
+	for (const [formula, answer] of [["=FLOOR(17800, 5000)", 15000], ["=CEILING(17800, 5000)", 20000], ["=FLOOR(20000, 5000)", 20000], ["=FLOOR(0.3, 0.1)", 0.3], ["=CEILING(0.3, 0.1)", 0.3], ["=FLOOR(-7, 5)", -10], ["=CEILING(-7, 5)", -5], ["=FLOOR(-7, -5)", -5], ["=CEILING(-7, -5)", -10], ["=FLOOR(7, 0)", "#DIV/0!"], ["=CEILING(7, 0)", 0], ["=FLOOR(7, -5)", "#NUM!"], ["=FLOOR(7, 5, 1)", "#FORMULA!"]]) assert.equal(run(formula), answer, formula);
 	assert.equal(run("=POWER(2, 10)"), 1024);
 	assert.equal(run('=VALUE(" 12.5 ")'), 12.5);
 	assert.equal(run('=VALUE("abc")'), "#VALUE!");

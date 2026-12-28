@@ -259,7 +259,7 @@ func readWholeColumn(node *Node, groups []string) (WholeColumn, error) {
 	limits := wholeColumnArguments[name]
 	example := wholeColumnExample(name)
 	if len(node.Children) < limits[0] || len(node.Children) > limits[1] {
-		return WholeColumn{}, fmt.Errorf("%s expects %d to %d arguments, such as %s", name, limits[0], limits[1], example)
+		return WholeColumn{}, fmt.Errorf("%s expects %s, such as %s", name, argumentRange(limits), example)
 	}
 	first, rest := node.Children[0], node.Children[1:]
 	// NTILE(4, [Pay]), the number of groups first as SQL writes it, is the

@@ -687,6 +687,7 @@ export const elements = {
 	saveCalculatedColumn: document.querySelector("#saveCalculatedColumnButton"),
 	saveAnywayCalculatedColumn: document.querySelector("#saveAnywayCalculatedColumnButton"),
 	calculatedColumnForm: document.querySelector("#calculatedColumnForm"),
+	calculatedColumnNameError: document.querySelector("#calculatedColumnNameError"),
 	calculatedColumnName: document.querySelector("#calculatedColumnName"),
 	calculatedColumnFormula: document.querySelector("#calculatedColumnFormula"),
 	calculatedFormulaAssistant: document.querySelector("#calculatedFormulaAssistant"),

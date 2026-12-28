@@ -1,9 +1,10 @@
 (function initializeCalculatedColumnEngine(root, factory) {
 	const formulaEngine = typeof module === "object" && module.exports ? require("./formula-engine.js") : root.GridlineFormula;
-	const api = factory(formulaEngine);
+	const checks = typeof module === "object" && module.exports ? require("./column-formula-checks.js") : root.GridlineColumnChecks;
+	const api = factory(formulaEngine, checks);
 	if (typeof module === "object" && module.exports) module.exports = api;
 	else root.GridlineCalculatedColumns = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function calculatedColumnFactory(formulaEngine) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function calculatedColumnFactory(formulaEngine, checks) {
 	"use strict";
 
 	const calculatedTypes = new Set(["number", "currency", "percent", "text", "date"]);
@@ -61,6 +62,7 @@
 	// The whole-column functions with the fewest and most arguments each takes,
 	// as the warehouse takes them (internal/formula/whole.go).
 	const wholeArguments = { RANK: [1, 3], PERCENTRANK: [1, 2], MEDIAN: [1, 1], PERCENTILE: [2, 2], QUARTILE: [2, 2], SUM: [1, 1], AVERAGE: [1, 1], COUNT: [1, 1], NTILE: [2, 2], SUMIF: [2, 3], COUNTIF: [2, 2], AVERAGEIF: [2, 3] };
+	const checkedElsewhere = new Set([...Object.keys(wholeArguments), "WITHIN", "LET", "LOOKUP"]);
 	const groupList = String.raw`(\[[^\]]+\](?:\s*,\s*\[[^\]]+\])*)`;
 	// SUM([Pay] WITHIN [Region]) and SUM([Pay]) WITHIN [Region].
 	const withinInside = new RegExp(String.raw`\b([A-Z]+(?:\.[A-Z]+)?)\s*\(((?:[^()\[\]]|\[[^\]]+\])+?)\s*,?\s*WITHIN\s*${groupList}\s*\)`, "i");
@@ -74,7 +76,8 @@
 		const open = [];
 		for (const token of text.matchAll(/"(?:[^"]|"")*"|\[[^\]]*\]|([A-Za-z_][\w.]*)\s*\(|[(),]/g)) {
 			if (token[1]) {
-				const call = { name: token[1].toUpperCase().replace(/\.(EQ|INC)$/, ""), arguments: [], from: token.index + token[0].length, inside: open.map((outer) => outer.name) };
+				const typed = token[1].toUpperCase();
+				const call = { name: formulaEngine.functionAliases[typed] || typed, arguments: [], from: token.index + token[0].length, inside: open.map((outer) => outer.name) };
 				open.push(call);
 				calls.push(call);
 			} else if (token[0] === "(") open.push({ name: "", arguments: [], from: token.index + 1 });
@@ -170,6 +173,8 @@
 			sheetRange: () => [""],
 		});
 		if (["#FORMULA!", "#NAME?", "#REF!"].includes(validation)) throw new Error(`Invalid calculated-column formula (${validation})`);
+		const problem = checks.columnFormulaProblem(source, callsIn(source), checkedElsewhere);
+		if (problem) throw new Error(problem);
 		return { expression: source, transformed, references, ...(whole ? { whole: true } : {}) };
 	}
 

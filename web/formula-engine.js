@@ -526,6 +526,22 @@ function formatISODate(year, month, day) {
 		return result;
 	}
 
+	// toStep is FLOOR or CEILING to a multiple of a step, as a spreadsheet works
+	// them out: a step of 0 has no multiples, and one below 0 is for numbers
+	// below 0, turned round. How many steps there are is read to 9 decimals, so
+	// that 0.3 is 3 steps of 0.1, as in the warehouse.
+	function toStep(name, number, size) {
+		if (size === 0) {
+			if (name === "FLOOR" && number !== 0) throw new Error("#DIV/0!");
+			return 0;
+		}
+		if (size < 0 && number > 0) throw new Error("#NUM!");
+		const steps = number / size;
+		const nearest = Math.round(steps);
+		const whole = Math.abs(steps - nearest) < 5e-10 ? nearest : name === "FLOOR" ? Math.floor(steps) : Math.ceil(steps);
+		return Number((whole * size).toPrecision(15)) + 0;
+	}
+
 	// weekdaysBefore counts the Mondays to Fridays from Monday 1970-01-05 up to a day (not counting it).
 	function weekdaysBefore(stamp) {
 		const days = Math.round((stamp - Date.UTC(1970, 0, 5)) / 86400000);
@@ -797,8 +813,10 @@ function formatISODate(year, month, day) {
 			return dividend - divisor * Math.floor(dividend / divisor);
 		}
 		if (name === "SIGN") return Math.sign(toNumber(args[0]));
-		if (name === "FLOOR") return Math.floor(toNumber(args[0]));
-		if (name === "CEILING") return Math.ceil(toNumber(args[0]));
+		if (name === "FLOOR" || name === "CEILING") {
+			if (args.length < 1 || args.length > 2) throw new Error("#FORMULA!");
+			return toStep(name, toNumber(args[0]), args.length === 2 ? toNumber(args[1]) : 1);
+		}
 		if (name === "POWER") return toNumber(args[0]) ** toNumber(args[1]);
 		if (name === "VALUE") {
 			const text = String(args[0] ?? "").trim();
