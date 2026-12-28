@@ -118,7 +118,7 @@ function placeForPaste(matrix, target) {
 	const size = blank ? { rows: maximumBlankSheetRows, columns: maximumBlankSheetColumns } : { rows: state.page.rows.length, columns: state.page.columns.length };
 	try {
 		const dimensions = validateMatrix(matrix, target.row, target.column, size.rows, size.columns);
-		if (blank) actions.growBlankSheet?.([`sheet:${target.row + dimensions.rows}\u001f${columnLetter(target.column + dimensions.columns - 1)}`]);
+		if (blank) actions.growBlankSheet([`sheet:${target.row + dimensions.rows}\u001f${columnLetter(target.column + dimensions.columns - 1)}`]);
 		return dimensions;
 	} catch (error) {
 		throw error.doesNotFit ? new Error(doesNotFitText(error.doesNotFit, target, size, blank)) : error;

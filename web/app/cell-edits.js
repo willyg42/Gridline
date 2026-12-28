@@ -236,7 +236,7 @@ function applyOverlay(key, overlay) {
 // growForCells makes a blank sheet large enough for the cells changed: a
 // paste redone after the sheet was opened again may reach past its rows.
 function growForCells(changes) {
-	if (isBlankSheetSource(state.source)) actions.growBlankSheet?.(changes.map((change) => change.key));
+	if (isBlankSheetSource(state.source)) actions.growBlankSheet(changes.map((change) => change.key));
 }
 
 // A content action may also carry format changes (a paste that brings formats),
