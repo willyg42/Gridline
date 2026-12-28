@@ -793,6 +793,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-panel-heading span.pending { color: var(--text); font-weight: 600; }
 .pivot-wells section > strong + span { margin-left: var(--space-1); }
 .pivot-panel-heading button { border: 0; background: transparent; color: var(--muted); font-size: 18px; }
+.pivot-chart-note { margin: 0 0 var(--space-2); color: var(--text-muted); font-size: 11px; line-height: 1.45; }
 .pivot-search { display: flex; align-items: center; gap: var(--space-1); height: 32px; margin-bottom: var(--space-2); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 7px; color: var(--muted); }
 .pivot-search input { width: 100%; border: 0; outline: 0; background: transparent; font-size: 11px; }
 .pivot-builder { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }

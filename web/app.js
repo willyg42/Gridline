@@ -43,7 +43,7 @@ import { registerColumnStatsEvents } from "./app/column-stats.js";
 import { registerConditionalFormatEvents, restoreConditionalRules } from "./app/conditional-format.js";
 import { buildOverFilters, loadPivot, refreshPivotPanel, registerPivotEvents, restorePivot, restorePivotView } from "./app/pivot-panel.js";
 import { restorePivotStyle } from "./app/pivot-value-format.js";
-import { registerChartEvents, restoreChartStep } from "./app/charts.js";
+import { redrawCellCharts, registerChartEvents, restoreChartStep } from "./app/charts.js";
 import { registerSavedViews } from "./app/saved-views.js";
 import { openCalculatedColumnDialog, registerCalculatedColumnEvents, restoreCalculatedColumns } from "./app/calculated-columns.js";
 import { getCellValue } from "./app/cell-values.js";
@@ -74,7 +74,11 @@ registerActions({
 	showToast,
 	getCellValue,
 	invalidateAsyncRequests,
-	renderVirtualRows,
+	// Charts of a blank sheet's cells follow what was typed, pasted or worked out.
+	renderVirtualRows: (force) => {
+		renderVirtualRows(force);
+		if (force) redrawCellCharts();
+	},
 	loadPivot,
 	showSourceSetup,
 	updateLocationHistoryControls,

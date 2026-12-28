@@ -57,6 +57,9 @@ function shownCellFormat(rowIndex, columnIndex, columns, depth = 0) {
 	return withOwnDecimals(formulaFormat(formula, ownFormat, rowIndex, columnIndex, columns, depth), ownFormat);
 }
 
+// shownFormatAt is that format for a loaded cell, for a chart of cells.
+export const shownFormatAt = (rowIndex, columnIndex) => shownCellFormat(rowIndex, columnIndex, state.page.columns);
+
 // withOwnDecimals keeps the decimals chosen for a formula's cell over those
 // that come with the format it takes from the cells it reads.
 function withOwnDecimals(format, ownFormat) {
@@ -561,11 +564,12 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 
 // cellShownText is the text a cell of the loaded rows shows ($704.9M), for a
 // copy into a message or slides. An empty cell or a NULL is empty.
-export function cellShownText(rowIndex, columnIndex) {
+// `formulas` false gives a formula's answer even while formulas are shown.
+export function cellShownText(rowIndex, columnIndex, formulas = state.showFormulas) {
 	const { columns } = state.page;
 	const column = columns[columnIndex];
 	const formula = formulaForCell(rowIndex, columnIndex);
-	if (state.showFormulas && formula) return formula.expression;
+	if (formulas && formula) return formula.expression;
 	const cell = document.createElement("td");
 	setCellContent(cell, getCellValue(rowIndex, columnIndex), column.type, column.format, shownCellFormat(rowIndex, columnIndex, columns), Boolean(column.calculated), columnDecimals(column));
 	return cell.textContent;

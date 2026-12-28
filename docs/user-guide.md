@@ -1404,6 +1404,26 @@ still shows its value. Axis labels take the decimals they need to differ
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
 still being built, **Chart** opens its settings as soon as the pivot is ready.
 
+On a table's worksheet with no pivot yet, **Chart** opens the Pivot panel and
+the chart is added by itself once the pivot has figures; the panel says so until
+then, with **No chart** to give it up. Closing the panel with nothing chosen,
+cancelling the pivot or going to another sheet gives it up too. If a pivot made
+from that worksheet already has a chart, **Chart** goes to it instead of adding
+another. A table's selected cells are not charted by themselves: the rows loaded
+are only part of the table, so such a chart would mislead.
+
+On a **blank sheet**, **Chart** draws the cells selected, or the filled block
+around the selected cell. A first row of text names the series, leading columns
+of text or dates are the categories, and each column of numbers is a series.
+Formulas are drawn as the value they show, those that read other sheets and
+pivots included, and the chart is drawn again when a cell changes. **Cells** in
+its settings (A1:C10, or A:C to take in rows typed later) points it at others.
+It has the same settings as a pivot's chart, except what only a pivot has, and
+clicking a bar goes to its cell. Cells with an error or text among the numbers
+are left out, and the chart says how many. A sheet's charts are kept with the
+workbook; they are not in a CSV file or a printout (⤓ on the card copies or saves
+the chart as a picture).
+
 **Enlarge** (⤢ on a chart's card) shows the chart as large as the window, to
 read its labels or show it in a meeting. Clicking a value there opens its rows
 as from the card; Escape or **Close** returns to the workbook.
@@ -1546,8 +1566,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   laid out by hand. A1 is selected and ready for typing. The heading above the
   grid is the sheet's name, as its tab reads; renaming either renames both. Type text, numbers (1,250, $1,250, (40) and 30% are read as
   numbers) and formulas such as `=SUM(B2:B10)`. What you type is kept with the
-  workbook and its files, not in Snowflake, so filters, pivots, charts, search
-  and refresh are unavailable there.
+  workbook and its files, not in Snowflake, so filters, pivots, search
+  and refresh are unavailable there. **Chart** draws its cells (see Charts).
 - On a blank sheet, $1,200 or 10% typed or pasted into a cell stays shown as an
   amount or a percentage, unless the cell or its column has a number format.
 - A formula on any worksheet can read a blank sheet's cells by the sheet's

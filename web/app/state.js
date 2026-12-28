@@ -122,9 +122,9 @@ export const state = {
 	// The pivot on screen was built over rows that have since changed: it stays
 	// in view, marked out of date, until the new one arrives (or Update).
 	pivotStale: false,
-	// Chart was clicked while the pivot was being built: the chart settings
-	// open once it is ready.
-	chartAfterPivot: false,
+	// Chart was chosen before its pivot had figures: { sheet, building }, for
+	// the chart to be added once it does (charts.js).
+	chartAfterPivot: null,
 	pivotDraft: null,
 	// Pivot panel changes closed without Update: { sheetId, draft, pivot }, kept
 	// for that worksheet until applied, discarded or the pivot changes.

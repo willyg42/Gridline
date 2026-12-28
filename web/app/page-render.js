@@ -17,7 +17,7 @@ import { paintPivotCells } from "./conditional-format.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { pivotCellCount } from "./pivot-draft.js";
 import { activeConnectedTable } from "./workbook-access.js";
-import { renderCharts } from "./charts.js";
+import { checkChartRequest, renderCharts } from "./charts.js";
 import { renderSelection } from "./grid-selection.js";
 import { setFormattingControlsDisabled } from "./format-toolbar.js";
 import { renderPivotFormatting } from "./pivot-value-format.js";
@@ -146,6 +146,7 @@ export function render() {
 	// on a worksheet of rows after leaving a pivot worksheet.
 	elements.pivotButton?.classList.toggle("active", !elements.pivotBanner.hidden || !elements.pivotPanel?.hidden);
 	renderNoRows();
+	if (pivotPending || pivotUnbuilt) checkChartRequest();
 	// The rows behind a pivot are not what a pivot worksheet shows, so until the
 	// pivot arrives the grid says it is building rather than showing them.
 	if (updating) {

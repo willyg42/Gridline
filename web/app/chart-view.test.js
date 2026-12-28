@@ -755,7 +755,7 @@ test("values cut off by an axis set by hand are counted and named in the note", 
 test("the chart dialog's note gives the limits the charts use", async () => {
 	const { readFile } = await import("node:fs/promises");
 	const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-	const note = html.match(/<p class="chart-dialog-note">([^<]*)<\/p>/)[1];
+	const note = html.match(/<p class="chart-dialog-note"[^>]*>([^<]*)<\/p>/)[1];
 	assert.ok(note.includes(`up to ${categoryLimitFor("line")} points`), note);
 	assert.ok(note.includes(`stacked bar ${categoryLimitFor("stacked_bar")} categories`), note);
 	assert.ok(note.includes(`other charts ${categoryLimitFor("pie")}`) && categoryLimitFor("horizontal_bar") === categoryLimitFor("pie"), note);
