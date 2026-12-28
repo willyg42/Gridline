@@ -235,13 +235,13 @@ test("clearing cells that are already blank says so and records nothing", () => 
 	assert.equal(named(calls, "persistWorkbook").length, 0);
 });
 
-test("a range of more than 10,000 cells is refused", () => {
-	const calls = setUp({ bounds: { startRow: 0, endRow: 99, startColumn: 0, endColumn: 100 } });
-	state.page.columns = Array.from({ length: 101 }, (_, index) => ({ key: `c${index}`, label: `C${index}`, type: "text" }));
-	state.page.rows = Array.from({ length: 100 }, () => ({}));
+test("clearing takes as many cells as a copy holds, and no more", () => {
+	const calls = setUp({ bounds: { startRow: 0, endRow: 1000, startColumn: 0, endColumn: 99 } });
+	state.page.columns = Array.from({ length: 100 }, (_, index) => ({ key: `c${index}`, label: `C${index}`, type: "text" }));
+	state.page.rows = Array.from({ length: 1001 }, () => ({}));
 	state.page.rowIds = state.page.rows.map((_, index) => `r${index}`);
 	assert.equal(edits.clearSelectionOverlays(), false);
-	assert.deepEqual(toasts(calls), ["Range edits are limited to 10,000 cells at a time"]);
+	assert.deepEqual(toasts(calls), ["Clearing is limited to 100,000 cells at a time"]);
 	assert.equal(state.editUndo.length, 0);
 });
 

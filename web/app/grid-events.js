@@ -30,6 +30,7 @@ import { removeTrace, selectTrace } from "./trace.js";
 import { applySelectionFormat } from "./format-toolbar.js";
 import { dataEdge, navigationTarget, screenRowCount } from "./grid-navigation.js";
 import { getCellValue } from "./cell-values.js";
+import { isBlankSheetSource, lastUsedCell } from "./blank-sheet-model.js";
 import { goToReference } from "./navigation.js";
 import { autosumSelection } from "./autosum.js";
 import { insertToday, toggleShowFormulas } from "./cell-shortcuts.js";
@@ -343,8 +344,13 @@ function jumpSelection(event, modifier) {
 	const at = event.shiftKey ? { row: state.selection.focusRow, column: state.selection.focusColumn } : activeCell();
 	const size = { rows: state.page.rows.length, columns: state.page.columns.length };
 	const screen = screenRowCount(elements.grid.clientHeight, virtualHeaderHeight, virtualRowHeight);
-	const target = navigationTarget(event.key, modifier, at, size, screen);
+	let target = navigationTarget(event.key, modifier, at, size, screen);
 	if (!target) return false;
+	if (modifier && event.key === "End" && isBlankSheetSource(state.source)) {
+		// A blank sheet ends where its typing does, not at its last empty row.
+		const used = lastUsedCell(state);
+		target = { row: Math.min(size.rows, Math.max(1, used.row)) - 1, column: Math.min(size.columns - 1, Math.max(0, used.column)) };
+	}
 	event.preventDefault();
 	// Shift with Page Down or Page Up goes on past the loaded rows.
 	if (event.shiftKey && !modifier && (event.key === "PageDown" || event.key === "PageUp")) {

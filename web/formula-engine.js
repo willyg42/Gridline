@@ -901,7 +901,8 @@ function formatISODate(year, month, day) {
 		if (!count) throw new Error(name === "AVERAGE" ? "#DIV/0!" : "#VALUE!");
 		if (name === "AVERAGE") return sum / count;
 		const extremes = [...numbers, ...totalled.filter((part) => part.numbers).map((part) => (name === "MIN" ? part.minimum : part.maximum))];
-		return name === "MIN" ? Math.min(...extremes) : Math.max(...extremes);
+		// One at a time: a long range is more values than a call takes at once.
+		return extremes.reduce((found, value) => (name === "MIN" ? Math.min(found, value) : Math.max(found, value)));
 	}
 
 	// expandNames puts each defined name's reference in place of the name, so a

@@ -1,6 +1,6 @@
 // Changing cells: committing the formula bar, clearing a range, the shared edit
 // path that records history, undo and redo, and focusing the formula bar.
-import { applyFormatChanges, applyOverlayChanges, closedFormula, columnIndexToLetters, evaluateFormulaExpression, formulaDiagnostic, tokenizeFormula, translateFormula } from "./globals.js";
+import { applyFormatChanges, applyOverlayChanges, closedFormula, columnIndexToLetters, evaluateFormulaExpression, formulaDiagnostic, maximumRangeEditCells, tokenizeFormula, translateFormula } from "./globals.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -233,6 +233,12 @@ function applyOverlay(key, overlay) {
 	if (overlay?.kind === "value") state.values[key] = overlay.value;
 }
 
+// growForCells makes a blank sheet large enough for the cells changed: a
+// paste redone after the sheet was opened again may reach past its rows.
+function growForCells(changes) {
+	if (isBlankSheetSource(state.source)) actions.growBlankSheet?.(changes.map((change) => change.key));
+}
+
 // A content action may also carry format changes (a paste that brings formats),
 // so one undo takes back both.
 export function commitEditAction(label, changes, domain = "content", formatChanges = []) {
@@ -242,6 +248,7 @@ export function commitEditAction(label, changes, domain = "content", formatChang
 	const effective = effectiveChanges(changes);
 	const formats = domain === "content" ? effectiveChanges(formatChanges) : [];
 	if (!effective.length && !formats.length) return false;
+	growForCells([...effective, ...formats]);
 	if (domain === "format") applyFormatChanges(state.formats, effective, "next");
 	else if (domain === "note") applyNoteChanges(state.notes, effective, "next");
 	else for (const change of effective) applyOverlay(change.key, change.next);
@@ -341,6 +348,7 @@ function showChangedPlace(place) {
 // takeStep applies a cell edit's undo ("previous") or redo ("next"), and says
 // which cells it changed.
 function takeStep(action, property, done) {
+	growForCells([...(action.changes || []), ...(action.formatChanges || [])]);
 	const place = changedPlace(action);
 	actions.showToast(`${action.label} ${done}${place ? ` in ${place.name}` : ""}`, null);
 	applyEditAction(action, property);
@@ -498,12 +506,15 @@ export function restoreSelectionValues() {
 export function clearSelectionOverlays(label = "Clear range") {
 	if (!state.page?.rows.length || refuseEdit("content")) return;
 	if (loadSelectionFirst(label === "Cut range" ? "Cut" : "Delete", () => clearSelectionOverlays(label))) return;
-	const cells = selectedCells();
-	if (cells.length > 10000) {
-		actions.showToast("Range edits are limited to 10,000 cells at a time");
+	const blank = isBlankSheetSource(state.source);
+	const all = selectedCells();
+	// Of a blank sheet only the cells with something in them change.
+	const cells = blank ? all.filter(({ row, column }) => overlayForCell(row, column)) : all;
+	if (cells.length > maximumRangeEditCells) {
+		actions.showToast(`${label === "Cut range" ? "Cutting" : "Clearing"} is limited to ${number.format(maximumRangeEditCells)} cells at a time`);
 		return false;
 	}
-	const changes = cells.map(({ row, column }) => ({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next: { kind: "value", value: "" } }));
+	const changes = cells.map(({ row, column }) => ({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next: blank ? null : { kind: "value", value: "" } }));
 	if (!commitEditAction(label, changes)) {
 		actions.showToast("The selected cells are already blank");
 		return false;

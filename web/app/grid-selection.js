@@ -1,7 +1,7 @@
 // Selecting cells, rows and columns: moving the selection, painting it onto the
 // rendered grid, and the count/sum/average summary under the grid.
 import { elements } from "./elements.js";
-import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { isBlankSheetSource, lastUsedCell } from "./blank-sheet-model.js";
 import { keepListPickerAt, renderListButton } from "./validation.js";
 import { errorExplanation } from "./error-hints.js";
 import { refreshFormulaHighlight } from "./formula-highlight.js";
@@ -484,7 +484,9 @@ export function renderSelectionSummary(bounds) {
 	// Typed values in a sum of loaded cells are in it, and it says so.
 	const anyTyped = !isBlankSheetSource(state.source) && [state.values, state.formulas].some((store) => Object.keys(store || {}).length);
 	let typed = 0;
-	for (const { row, column } of selectedCells(bounds)) {
+	// Nothing is below the last cell used on a blank sheet, however long it is.
+	const within = !picked && isBlankSheetSource(state.source) ? { ...bounds, endRow: Math.min(bounds.endRow, lastUsedCell(state).row - 1) } : bounds;
+	for (const { row, column } of within.endRow < within.startRow ? [] : selectedCells(within)) {
 		const value = getCellValue(row, column);
 		if (anyTyped && overlayForCell(row, column)) typed += 1;
 		if (value !== null && value !== undefined && value !== "") count += 1;
@@ -509,8 +511,8 @@ export function renderSelectionSummary(bounds) {
 		const sum = numericValues.reduce((total, value) => total + value, 0);
 		parts.push(`Sum ${formatValue(sum)}`);
 		parts.push(`Average ${formatValue(sum / numericValues.length)}`);
-		parts.push(`Min ${formatValue(Math.min(...numericValues))}`);
-		parts.push(`Max ${formatValue(Math.max(...numericValues))}`);
+		parts.push(`Min ${formatValue(numericValues.reduce((least, value) => Math.min(least, value), Infinity))}`);
+		parts.push(`Max ${formatValue(numericValues.reduce((most, value) => Math.max(most, value), -Infinity))}`);
 	}
 	if (span) {
 		const why = whyNoSpanTotal(bounds);

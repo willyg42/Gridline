@@ -6,7 +6,7 @@
 // sheet that shows a table is read through `tables` (sheet-cells.js), where the
 // caller passes it, and is #REF! otherwise. Pure functions over plain workbook data.
 import { connectedTableForWorksheet, evaluateFormulaExpression, parseCellReference } from "./globals.js";
-import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { columnLetter, isBlankSheetSource, maximumBlankSheetColumns, placeOf } from "./blank-sheet-model.js";
 import { getPivotData, pivotGridValue } from "./pivot-values.js";
 import { withReasons } from "./sheet-errors.js";
 import { findName } from "./defined-names.js";
@@ -26,7 +26,6 @@ function pivotRange(grid, start, end) {
 }
 
 const cellKey = (row, letter) => `sheet:${row}\u001f${letter}`;
-const columnLetter = (index) => String.fromCharCode(65 + index);
 
 // findWorksheet is the worksheet with this name, matched as a spreadsheet
 // matches sheet names: ignoring case.
@@ -48,12 +47,10 @@ const columnNumber = (letters) => [...String(letters).replaceAll("$", "").toUppe
 export function lastUsedRow(table, first, last) {
 	let row = 1;
 	for (const key of [...Object.keys(table?.values || {}), ...Object.keys(table?.formulas || {})]) {
-		const match = key.match(/^sheet:(\d+)\u001f([A-Z])$/);
-		if (!match) continue;
-		const column = match[2].charCodeAt(0) - 65;
-		if (column < Math.min(first, last) || column > Math.max(first, last)) continue;
+		const place = placeOf(key);
+		if (!place || place.row <= row || place.column < Math.min(first, last) || place.column > Math.max(first, last)) continue;
 		if (table.values?.[key] === "" && !table.formulas?.[key]) continue;
-		row = Math.max(row, Number(match[1]));
+		row = place.row;
 	}
 	return row;
 }
@@ -98,7 +95,7 @@ export function rangeNumberFormat(worksheets, sheetName, start, end) {
 	const formats = table.formats || {};
 	const shown = new Set();
 	for (let row = Math.min(from.globalRow, to.globalRow); row <= Math.max(from.globalRow, to.globalRow); row += 1) {
-		for (let column = Math.min(from.column, to.column); column <= Math.min(25, Math.max(from.column, to.column)); column += 1) {
+		for (let column = Math.min(from.column, to.column); column <= Math.min(maximumBlankSheetColumns - 1, Math.max(from.column, to.column)); column += 1) {
 			const letter = columnLetter(column);
 			const key = cellKey(row, letter);
 			if (typeof table.values?.[key] !== "number" && !table.formulas?.[key]) continue;
@@ -128,7 +125,7 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 				return column < 0 || globalRow < 1 ? "#REF!" : pivotCellValue(pivot.grid, globalRow, column);
 			}
 			const { column, globalRow } = parseCellReference(reference);
-			if (column < 0 || column > 25 || globalRow < 1) return "#REF!";
+			if (column < 0 || column >= maximumBlankSheetColumns || globalRow < 1) return "#REF!";
 			return reader.cell(sheetName, table, globalRow, columnLetter(column), stack);
 		},
 		range(sheetName, start, end, stack = new Set()) {
@@ -148,7 +145,7 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 			const values = [];
 			for (let row = Math.min(from.globalRow, to.globalRow); row <= Math.max(from.globalRow, to.globalRow); row += 1) {
 				for (let column = Math.min(from.column, to.column); column <= Math.max(from.column, to.column); column += 1) {
-					if (column > 25) throw new Error("#REF!");
+					if (column >= maximumBlankSheetColumns) throw new Error("#REF!");
 					const value = reader.cell(sheetName, table, row, columnLetter(column), stack);
 					// A loop is the whole range's error, not a cell to leave out.
 					if (value === "#CYCLE!" && tables) throw new Error(value);

@@ -29,7 +29,7 @@ import { hideLoadFailure, showLoadFailure } from "./load-error.js";
 import { doneText, loadingView } from "./loading-model.js";
 import { announce } from "./announce.js";
 import { recordFailure, recordRun } from "./run-history.js";
-import { blankSheetPage, isBlankSheetSource } from "./blank-sheet-model.js";
+import { blankSheetPage, blankSheetSize, isBlankSheetSource, sizeOfSheet } from "./blank-sheet-model.js";
 import { calculatedColumnSpecs, sheetRangesSignature } from "./calculated-specs.js";
 import { forgetSheetCells, releaseSheetCells } from "./sheet-cells.js";
 import { forgetSheetTotals } from "./sheet-totals.js";
@@ -206,23 +206,41 @@ function goBackToKept(place, column) {
 	return Promise.resolve(actions.goToReference(`${start}${columnIndexToLetters(column)}${place.row}`, { recordHistory: false })).catch(() => {});
 }
 
-// showBlankSheet draws a blank sheet from the page made in the browser: no
-// query, count, prefetch or run is made, as there is no table behind it.
-function showBlankSheet() {
-	if (state.requestController) state.requestController.abort();
-	state.connectedTableError = "";
-	hideLoadFailure();
-	const page = blankSheetPage();
+// useBlankSheetPage makes the page of a blank sheet of this size the grid's.
+function useBlankSheetPage(size) {
+	const page = blankSheetPage(size);
 	state.page = page;
 	state.availableColumns = page.columns;
 	normalizeColumnLayout();
 	applyColumnLayoutToPage();
 	state.pageSegments = [{ cursor: "", pageIndex: 1, page: state.page }];
 	state.pageRowNumbers = state.page.rows.map((_, rowIndex) => rowIndex + 1);
+	state.exactCount = page.rows.length;
+	return page;
+}
+
+// growBlankSheet makes the blank sheet on screen large enough for these cells
+// (keys), as a paste, or redoing one, needs; it never makes it smaller. The
+// grid still draws only the rows and columns in view.
+export function growBlankSheet(keys) {
+	if (!isBlankSheetSource(state.source) || !state.page) return;
+	const size = blankSheetSize(keys);
+	const now = { rows: state.page.rows.length, columns: state.availableColumns.length };
+	if (size.rows <= now.rows && size.columns <= now.columns) return;
+	useBlankSheetPage({ rows: Math.max(size.rows, now.rows), columns: Math.max(size.columns, now.columns) });
+}
+
+// showBlankSheet draws a blank sheet from the page made in the browser: no
+// query, count, prefetch or run is made, as there is no table behind it.
+function showBlankSheet() {
+	if (state.requestController) state.requestController.abort();
+	state.connectedTableError = "";
+	hideLoadFailure();
+	// As large as what was typed or pasted in it needs.
+	const page = useBlankSheetPage(sizeOfSheet(state));
 	state.cursor = "";
 	state.pageIndex = 1;
 	state.cursorHistory = newCursorHistory();
-	state.exactCount = page.rows.length;
 	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
 	state.pivotResult = null;
 	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };

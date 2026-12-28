@@ -33,6 +33,6 @@ export const { createQuerySessionClient } = window.GridlineQuerySessions;
 export const workbookStore = window.GridlineWorkbookStore;
 export const apiHooks = { onResult: null };
 export const api = window.GridlineApi.createApi((url, init) => observedFetch(scopedFetch, url, init), { onResult: (url, payload) => apiHooks.onResult?.(url, payload) });
-export const { applyOverlayChanges, calculateFillTarget, cycleReference, inferSeries, parseTabularText, projectSeries, translateFormula, validateMatrix } = window.GridlineRangeEditing;
+export const { applyOverlayChanges, calculateFillTarget, cycleReference, inferSeries, maximumRangeEditCells, parseTabularText, projectSeries, translateFormula, validateMatrix } = window.GridlineRangeEditing;
 export const { applyFormatChanges, commonFormatValue, maximumCellDecimals, mergeCellFormat, normalizeCellFormat } = window.GridlineCellFormatting;
 export const { closedFormula, formulaDiagnostic, formulaFunctions, formulaSuggestions, helpForMode, insertFormulaSuggestion } = window.GridlineFormulaAuthoring;

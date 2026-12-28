@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
+import { actions } from "./actions.js";
 import { blankSheetSource } from "./blank-sheet-model.js";
 
 const [{ state }, { elements }, clip] = await loadBrowserModules(["./state.js", "./elements.js", "./clipboard-actions.js"]);
@@ -238,7 +239,7 @@ test("the preview text shows values and formulas as they will be stored", () => 
 test("a block that does not fit gives the reason", () => {
 	setUp({ anchorRow: 2, anchorColumn: 0, focusRow: 2, focusColumn: 0 });
 	clip.requestPaste("1\n2");
-	assert.deepEqual(toast(), ["The pasted range must fit inside the currently loaded worksheet window"]);
+	assert.deepEqual(toast(), ["Nothing pasted: the copied cells are 2 rows by 1 column, and only 1 row of this table is loaded from row 103 on. A sheet that shows a Snowflake table cannot grow; paste into a blank sheet, or paste fewer cells."]);
 	assert.equal(Object.keys(state.values).length, 0);
 });
 
@@ -323,6 +324,27 @@ test("a block pasted into a blank sheet goes straight in, as one step to undo", 
 	assert.equal(state.values[key("b", "qty")], 6);
 	assert.equal(state.editUndo.length, 1);
 	assert.deepEqual(toast(), ["4 cells pasted"]);
+});
+
+// scale (round 33): what can be copied in one go pastes in one go.
+test("a paste larger than a blank sheet grows it first, and says when it cannot", (t) => {
+	const { source } = state;
+	t.after(() => { state.source = source; });
+	const calls = setUp({ anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 0 });
+	state.source = blankSheetSource;
+	actions.growBlankSheet = (keys) => {
+		calls.push(["grow", keys]);
+		state.page.rows = Array.from({ length: 10_100 }, () => ({}));
+		state.page.rowIds = state.page.rows.map((_, index) => `sheet:${index + 1}`);
+	};
+	t.after(() => { delete actions.growBlankSheet; });
+	clip.requestPaste(Array.from({ length: 10_000 }, (_, index) => `${index}\tx\ty`).join("\n"));
+	assert.equal(calls.find(([name]) => name === "grow")[1][0], "sheet:10001\u001fC", "to the last pasted cell");
+	assert.equal(Object.keys(state.values).length, 30_000);
+	assert.equal(state.values["sheet:10001\u001fnet"], 9999);
+	assert.equal(state.editUndo.length, 1, "one step to undo");
+	assert.match(clip.doesNotFitText({ rows: 10, columns: 800 }, { row: 0, column: 0 }, { rows: 200_000, columns: 702 }, true), /a blank sheet holds up to 200,000 rows and 702 columns/);
+	assert.match(clip.doesNotFitText({ rows: 1, columns: 3 }, { row: 0, column: 1 }, { rows: 5, columns: 3 }, false), /this table has only 2 columns from B on/);
 });
 
 // a11y (round 30): every paste of several cells asked, even over untouched cells.
