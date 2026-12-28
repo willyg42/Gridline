@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { derivedFromRestricted, derivedNote, offeredColumns, restrictAcross, restrictedFormulaNote, takeOutLabel, restrictedKeys, restrictedReached, schedulesNote, schedulesSending, withoutColumns, withRestrictedNamed, searchScopeWithout, sharedRestrictions, withSharedRestrictions } from "./restricted-columns.js";
+import { filesHolding, filesHoldingText, derivedFromRestricted, derivedNote, offeredColumns, restrictAcross, restrictedFormulaNote, takeOutLabel, restrictedKeys, restrictedReached, schedulesNote, schedulesSending, withoutColumns, withRestrictedNamed, searchScopeWithout, sharedRestrictions, withSharedRestrictions } from "./restricted-columns.js";
 
 const columns = [
 	{ key: "name", label: "Name", type: "text" },
@@ -121,4 +121,26 @@ test("a schedule sending a column as a divisor or from a compared table is found
 	const ratio = { pivot: { source: "PAY", rows: ["region"], measures: [{ function: "ratio", column: "sales", denominator: "pay" }] } };
 	const filtered = { pivot: { source: "PAY", rows: ["region"], measures: [{ function: "count" }], filters: [{ column: "pay" }] } };
 	assert.deepEqual(schedulesSending([compared, ratio, filtered].map((request, index) => ({ name: `S${index}`, request })), "PAY", ["pay"]).map((part) => part.name), ["S0", "S1"]);
+});
+
+// steward (round 33): an unsorted view was said to have lost its sort.
+test("a view with no sort has none to lose, and a pivot's count of rows stays", async () => {
+	const taken = withoutColumns({ columns: ["name", "copy"], sort: "", thenBy: [] }, ["", "copy"]);
+	assert.deepEqual(taken.takenOut, { columns: ["copy"], order: "" });
+	assert.equal(withoutColumns({ columns: ["name", "copy"], sort: "copy" }, ["", "copy"]).takenOut.order, "sort");
+	const { withoutPivotFields } = await import("./pivot-restricted.js");
+	const pivot = withoutPivotFields({ pivot: { source: "T", rows: ["name"], columns: [], measures: [{ function: "count", column: "" }, { function: "sum", column: "copy" }] } }, "T", ["", "copy"]);
+	assert.deepEqual(pivot.pivot.measures, [{ function: "count", column: "" }]);
+});
+
+test("the files a schedule already wrote with a column are counted from its runs", () => {
+	const run = (columns, file = "a.csv") => ({ file, columns });
+	const daily = { name: "Daily", request: { source: "T" }, runs: [run(["Name", "Pay"]), run(["Name", "Sum of Pay"]), run(["Name", "Pay band"]), run(["Pay"], "")] };
+	const pack = { name: "Pack", request: { source: "U" }, sheets: [{ request: { pivot: { source: "T", measures: [{ function: "sum", column: "pay" }] }, pivotOptions: { values: [{ name: "Cost", measure: 0 }] } } }], runs: [{ file: "p.xlsx", sheets: [{ columns: ["Name", "Cost"] }] }] };
+	const other = { name: "Other", request: { source: "U" }, runs: [run(["Pay"])] };
+	const found = filesHolding([daily, pack, other], "T", ["pay"], ["Pay"]);
+	assert.deepEqual(found, [{ name: "Daily", files: 2 }, { name: "Pack", files: 1 }]);
+	assert.equal(filesHoldingText(found.slice(0, 1)), "2 earlier files of the schedule Daily still have it: restricting changes no file already written.");
+	assert.equal(filesHoldingText(found.slice(1)), "1 earlier file of the schedule Pack still has it: restricting changes no file already written.");
+	assert.equal(filesHoldingText([]), "");
 });

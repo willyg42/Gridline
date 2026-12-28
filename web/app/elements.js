@@ -339,6 +339,8 @@ export const elements = {
 	restrictColumnTitle: document.querySelector("#restrictColumnTitle"),
 	restrictColumnText: document.querySelector("#restrictColumnText"),
 	restrictPivots: document.querySelector("#restrictPivots"),
+	restrictFormulas: document.querySelector("#restrictFormulas"),
+	restrictFiles: document.querySelector("#restrictFiles"),
 	restrictPivotsNote: document.querySelector("#restrictPivotsNote"),
 	restrictSchedulesEffect: document.querySelector("#restrictSchedulesEffect"),
 	keepOutDialog: document.querySelector("#keepOutDialog"),

@@ -1154,6 +1154,23 @@ export async function run(page, baseUrl) {
 		assert(await page.eval("$('scheduledExportsList').children.length === 1 && document.activeElement.textContent === 'Keep' && /Delete this schedule\\?/.test($('scheduledExportsList').textContent)"), "Delete asks first, in the row, with Keep focused");
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete schedule').click(); true");
 		await page.until("$('scheduledExportsList').children.length === 0 && /Deleted the schedule Region pack/.test($('scheduledExportsStatus').textContent)", "the schedule deleted");
+		// steward (round 33): a Top N pivot's record and runs said nothing of its rule.
+		const top = await page.eval(`(async () => {
+			const json = { method: 'POST', headers: { 'Content-Type': 'application/json' } };
+			const definition = { format: 'csv', pivot: { source: 'DEMO.PUBLIC.RESTAURANT_PERFORMANCE', rows: ['region'], columns: [], measures: [{ function: 'sum', column: 'net_sales' }], rowRule: { measureIndex: 0, direction: 'desc', limit: 2 } } };
+			const { record } = await (await fetch('/api/v1/exports', { ...json, body: JSON.stringify({ ...definition, fileName: 'top' }) })).json();
+			const saved = await (await fetch('/api/v1/export-schedules', { ...json, body: JSON.stringify({ name: 'Smoke top', every: 'day', at: '03:00', export: definition }) })).json();
+			await fetch('/api/v1/export-schedules/' + saved.id + '/run', { method: 'POST' });
+			let run = null;
+			for (let tries = 0; tries < 60 && !run; tries += 1) {
+				await wait(100);
+				run = (await (await fetch('/api/v1/export-schedules')).json()).schedules.find((each) => each.id === saved.id)?.runs?.[0];
+			}
+			await fetch('/api/v1/export-schedules/' + saved.id, { method: 'DELETE' });
+			return { record: JSON.stringify(record), run };
+		})()`);
+		assert(/Rows kept/.test(top.record) && /Top 2 Region by Sum of Net sales/.test(top.record), `a Top N pivot's record says its rule: ${top.record}`);
+		assert(top.run?.rows === 2 && /^Top 2 Region by Sum of Net sales; 2 kept of 6; the others are not in the file/.test(top.run.kept), `and so does its run: ${JSON.stringify(top.run)}`);
 		// An Excel schedule takes more sheets: the same pivot again is named once.
 		await page.eval("$('scheduleName').value = 'Monday pack'; $('scheduleFormat').value = 'xlsx'; $('scheduleAdd').click(); true");
 		await page.until("$('scheduledExportsList').children.length === 1 && [...$('scheduledExportsList').querySelectorAll('button')].some((b) => b.textContent === 'Add this pivot')", "an Excel schedule offers Add this pivot");

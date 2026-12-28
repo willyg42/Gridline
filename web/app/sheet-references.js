@@ -162,6 +162,10 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 		columns(sheetName, start, end, stack = new Set()) {
 			const worksheet = findWorksheet(worksheets, sheetName);
 			if (!showsTable(worksheet)) return reader.range(sheetName, start, end, stack);
+			// Few enough rows, all to hand, are read as the cells they are, with
+			// what is typed over them, as a range with row numbers is.
+			const cells = tables.columns?.(worksheet, start, end, stack, reader);
+			if (cells) return cells;
 			return { wholeColumns: { start: start.replaceAll("$", "").toUpperCase(), end: end.replaceAll("$", "").toUpperCase() }, sheet: worksheet.id };
 		},
 		// rows is a range in an aggregate, which a table may total in Snowflake.

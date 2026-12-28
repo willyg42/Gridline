@@ -7,7 +7,7 @@
 // formula asks that question itself, and shows #BLOCKED! if it is declined.
 import { state } from "./state.js";
 import { columnLookup, columnTotals } from "./page-loading.js";
-import { agreedLargeScan, agreedScanNoted, askLargeScan, largeScanQuestion } from "./scan-guard.js";
+import { agreedLargeScan, agreedScanNoted, askWhenIdle, largeScanQuestion } from "./scan-guard.js";
 import { showToast } from "./toast.js";
 import { scanStep } from "./column-totals-model.js";
 import { countReadsCalculated, currentMatchingKey, currentResultSize, matchingFiltered, noteKnownMatching } from "./row-count.js";
@@ -178,7 +178,7 @@ function scanAnswer(question, rerender, summary) {
 		asking = true;
 		const source = state.source;
 		// Asked after this render, so the cell shows #BUSY! behind the question.
-		queueMicrotask(() => askLargeScan(question)
+		queueMicrotask(() => askWhenIdle(question)
 			.then((agreed) => {
 				if (!agreed) state.scanDeclined.add(source);
 				// The reads that follow are the ones just agreed to: nothing to point out.

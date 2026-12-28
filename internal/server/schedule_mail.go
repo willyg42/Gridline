@@ -119,7 +119,7 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 	// The charts come next, above the numbers, as a reader opens it for them.
 	message.ChartsAfter++
 	message.Charts = app.mailCharts(schedule, run)
-	text.WriteString(runSummary(run, scheduleSource(schedule), schedule.Connection))
+	text.WriteString(runSummary(run, sourcesText(schedule.Request), schedule.Connection))
 	details := ""
 	for _, headline := range run.Headlines {
 		block, tables := headlineParts(headline.laid, headline.sheet, headline.filtered, headline.look)
@@ -497,11 +497,15 @@ func headlineParts(laid *model.SliceExportStream, sheet, filtered string, look *
 		table.Rows = append(table.Rows, cells)
 	}
 	end := func() { tables[len(tables)-1].Text = strings.TrimSuffix(text.String()[from:], "\n") }
-	if filtered != "" {
-		if sheet != "" {
-			filtered = mailLine(sheet) + " · " + filtered
+	// A line each for the filters, the pivot's own rule and the periods left out.
+	for line := range strings.SplitSeq(filtered, "\n") {
+		if line == "" {
+			continue
 		}
-		text.WriteString(model.PlainName(filtered) + "\n")
+		if sheet != "" {
+			line = mailLine(sheet) + " · " + line
+		}
+		text.WriteString(model.PlainName(line) + "\n")
 	}
 	if laid == nil || (len(laid.Headline) == 0 && laid.Period == "" && len(laid.Kept) == 0 && laid.Highest == nil) {
 		return text.String(), nil

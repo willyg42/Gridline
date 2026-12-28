@@ -818,11 +818,13 @@
 	  <button class="button danger" id="confirmClearHistoryButton" type="button">Clear history</button>
 	</div>
   </dialog>
-  <dialog class="delete-sheet-dialog" id="restrictColumnDialog" aria-labelledby="restrictColumnTitle" aria-describedby="restrictColumnText restrictPivots restrictPivotsNote">
+  <dialog class="delete-sheet-dialog" id="restrictColumnDialog" aria-labelledby="restrictColumnTitle" aria-describedby="restrictColumnText restrictPivots restrictPivotsNote restrictFormulas restrictFiles">
 	<h2 id="restrictColumnTitle">Restrict column?</h2>
 	<p id="restrictColumnText"></p>
 	<ul class="restrict-pivots" id="restrictPivots" hidden></ul>
 	<p id="restrictPivotsNote" hidden></p>
+	<ul class="restrict-pivots" id="restrictFormulas" hidden></ul>
+	<p id="restrictFiles" hidden></p>
 	<div class="restrict-schedules" id="restrictSchedules" hidden>
 	  <p id="restrictSchedulesText"></p>
 	  <ul class="restrict-pivots" id="restrictSchedulesEffect" hidden></ul>

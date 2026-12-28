@@ -158,7 +158,7 @@ export async function askedAboutRestricted(definition, name, scheduled = null) {
 
 // outText and keptText say it afterwards, in the dialog's status and the history.
 export const outText = ({ out }) => (out.length ? ` ${list(out)} ${out.length === 1 ? "is" : "are"} left out of it, as restricted or built from a restricted column.` : "");
-export const keptText = ({ kept }) => (kept.length ? `, with ${list(kept)} (restricted, or built from a restricted column)` : "");
+export const keptText = ({ kept, out = [] }) => [[", with", kept], [", leaving out", out]].map(([how, names]) => (names.length ? `${how} ${list(names)} (restricted, or built from a restricted column)` : "")).join("");
 
 // withTakenOut adds to an export what a restriction took out of the pivot it
 // is of, so its record and email say so.

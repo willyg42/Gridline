@@ -26,7 +26,7 @@ import { fitNewColumns } from "./column-fit.js";
 import { showCutColumn } from "./cut-column.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
-import { formatForCell, formulaForCell, getCellValue, errorReason, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell } from "./cell-values.js";
+import { formatForCell, formulaForCell, getCellValue, coveredNote, errorReason, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell } from "./cell-values.js";
 import { noteMeta, noteOverdue, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
@@ -488,7 +488,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.classList.add("formula-cell");
 		// Worked out first: its total then knows which typed values are in it.
 		getCellValue(rowIndex, columnIndex);
-		cell.title = [formula.expression, typedTotalNote(formula), sheetCellNotes(formula)].filter(Boolean).join("\n");
+		cell.title = [formula.expression, coveredNote(formula), typedTotalNote(formula), sheetCellNotes(formula)].filter(Boolean).join("\n");
 	} else if (overlay.found) {
 		cell.classList.add("overlay-cell");
 		// A blank sheet's cells are its own: only a value typed over a table's needs saying.

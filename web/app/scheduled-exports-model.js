@@ -117,11 +117,12 @@ export function runLines(schedule, formatNumber, locale) {
 		// A pack says it sheet by sheet, each with the columns it was filtered by.
 		const filtered = (names) => (names?.length ? `filtered by ${names.join(", ")}` : "");
 		if (run.sheets?.length) {
-			for (const sheet of run.sheets) parts.push(`${sheet.name}: ${[(sheet.columns || []).join(", "), filtered(sheet.filteredBy)].filter(Boolean).join("; ")}`);
+			for (const sheet of run.sheets) parts.push(`${sheet.name}: ${[(sheet.columns || []).join(", "), filtered(sheet.filteredBy), sheet.kept ? `rows kept: ${sheet.kept}` : ""].filter(Boolean).join("; ")}`);
 			return parts.join(" · ");
 		}
 		if (run.columns?.length) parts.push(`Columns: ${run.columns.join(", ")}`);
 		if (run.filteredBy?.length) parts.push(`Filtered by: ${run.filteredBy.join(", ")}`);
+		if (run.kept) parts.push(`Rows kept: ${run.kept}`);
 		return parts.join(" · ");
 	});
 }
@@ -253,6 +254,15 @@ export function pivotSubject(valueLabels, rowLabels, columnLabels) {
 	if (!values.length) return pivotSheetName(rowLabels, columnLabels);
 	const what = values.length > 2 ? `${values.length} values` : values.join(" and ");
 	return by ? `${what} by ${by}` : what;
+}
+
+// cutAtWord is a name of at most `most` characters, ended at a whole word and
+// not at one that joins ("by", "and"): "Net sales by Region".
+export function cutAtWord(text, most) {
+	if (text.length <= most) return text;
+	const cut = text.slice(0, most + 1);
+	const words = (cut.includes(" ") ? cut.slice(0, cut.lastIndexOf(" ")) : text.slice(0, most)).replace(/ \([^)]*$/, "");
+	return words.replace(/(?:,| by| and|\s)+$/, "");
 }
 
 // ranText is what Run now came to: whom the file was sent to first, since

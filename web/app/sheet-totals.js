@@ -13,7 +13,7 @@ import { observedFetch } from "./warehouse-questions.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
-import { askLargeScan, largeScanQuestionFor } from "./scan-guard.js";
+import { askWhenIdle, largeScanQuestionFor } from "./scan-guard.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { sheetColumnsShown } from "./sheet-cells.js";
 import { missingColumn, sheetError } from "./sheet-errors.js";
@@ -146,7 +146,7 @@ export function otherSheetConditional({ sheet, conditions, sum, through = sum, r
 	if (question) {
 		if (!asking) {
 			asking = true;
-			queueMicrotask(() => askLargeScan(question)
+			queueMicrotask(() => askWhenIdle(question)
 				.then((agreed) => { if (!agreed) declined.add(table.source); })
 				.finally(() => { asking = false; rerender(); }));
 		}

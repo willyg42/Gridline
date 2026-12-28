@@ -210,7 +210,10 @@ the source table.
   the column, with **Take it out of … too** ticked, which names the calculated
   columns built from it that go as well: it removes them all from the views and
   pivots those schedules send, from their next run. Columns built from another
-  restricted column stay. The dialog also says what goes with it, such as a
+  restricted column stay. The dialog also lists the formulas on
+  any sheet that read the column and become #REF! until it is back, and says how
+  many files a schedule already wrote with it (no file is changed). It says what
+  goes with the column, such as a
   Top N, and names the schedules that only filter, sort, search or match two
   tables by the column: that stays, and their files say so. Left unticked, the
   schedule goes on sending it, its card, file and email say so (*Uses
@@ -333,7 +336,10 @@ selection.
 - A whole-column reference such as `=SUM(F:F)` covers every row of the table,
   in your filters and search: SUM, AVERAGE, MIN, MAX and COUNT take `F:F` or
   `F:H`, and Snowflake adds them up (the cell shows `#BUSY!` for a moment).
-  Values you typed over in the grid are not included. (The status bar's summary
+  Values you typed over in the grid are not included, and the line beside the
+  formula bar and the cell's tooltip say so. When a filter or a search leaves
+  rows out, they also say which rows the total covers: *42 of 78 rows:
+  filtered on this sheet*. (The status bar's summary
   of loaded cells does include them, and says how many: *Includes 1 typed
   value*; so does the tooltip of a formula that totals a range.) On a table of more than
   100 million rows the formula asks before the first whole-table read
@@ -1563,6 +1569,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   shows at that address, in its own sort, filters, search and shown columns,
   with anything typed over the cell there, whether or not the worksheet is
   open. Only the pages needed are read, and the cell shows #BUSY! meanwhile. It
+  A whole column of a worksheet whose rows all fit in what is loaded is read
+  the same way, typed values included; Snowflake's total of a longer one leaves
+  them out, and the cell's tooltip and the line beside the formula bar say so,
+  with the rows covered (*42 of 78 rows: filtered on Worksheet 2*). It
   follows the other worksheet: sort or filter it and the value changes. Sort
   that worksheet if an address should keep its row: with no sort, on a table
   without a row key, the row at an address can change, and the cell's tooltip
@@ -1691,7 +1701,13 @@ desktop app, after **File › Save**, it autosaves to that file.
   else went: *Shows Count of Rows instead of Sum of Pay*. A filter on a
   restricted column, or on one built from it, is named without its value (*Pay
   filter (value not kept)*). Calculated columns that the file does not have or
-  read are not listed. A pivot's
+  read are not listed. **Rows kept** gives a pivot's Top N or value filter in
+  words, how many it kept of how many, where the rest went and any tie at the
+  edge (*Top 10 Restaurant by Sum of Transactions; 10 kept of 9,300; the others
+  are not in the file; 1 other ties with the 10th, left out by label order*). *All
+  matching rows included* is then not a yes: it says that every matching row was
+  read but the rule left some of the pivot's rows out. A scheduled file's email
+  and its line in the list of runs say it too. A pivot's
   *Source columns* include the ones its filters read. Fields are named as the
   grid names them ("Business date (month)", "Labor %"), not by their column keys;
   a **Source columns** line maps each field read from the table to its column
