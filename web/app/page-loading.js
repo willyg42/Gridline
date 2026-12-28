@@ -278,11 +278,13 @@ async function getPageData(cursor, key, signal, context) {
 
 // readPageForCopy is a page a copy needs: the cached one, or read from
 // Snowflake and not cached, so a long copy leaves the pages near the view.
-export async function readPageForCopy(cursor, key, signal, context) {
+// `reads` collects the pages Snowflake was asked for.
+export async function readPageForCopy(cursor, key, signal, context, reads = []) {
 	const known = getCachedPage(context.cache, key);
 	if (known) return known;
 	const page = await querySessionClient.page(context.query, cursor, signal, context.epoch);
 	recordSpend(page.elapsedMs);
+	reads.push(page);
 	return page;
 }
 
@@ -515,7 +517,8 @@ function renderLoadingStatus() {
 
 // setLoading shows the warehouse status. cancel, when given, is what Cancel and
 // Escape call to stop the work; the loaded page stays as it was.
-export function setLoading(active, message = "Querying warehouse…", cancel = null) {
+// `brief` is the message where the toolbar has room for a word or two.
+export function setLoading(active, message = "Querying warehouse…", cancel = null, brief = message) {
 	clearInterval(loading.timer);
 	loading.active = active;
 	loading.message = message;
@@ -529,7 +532,7 @@ export function setLoading(active, message = "Querying warehouse…", cancel = n
 	elements.grid.setAttribute("aria-busy", String(active));
 	if (active) {
 		renderConnectedTableHeader();
-		elements.connectedTableRefreshState.textContent = message;
+		elements.connectedTableRefreshState.textContent = brief;
 		elements.connectedTableRefreshState.title = message;
 		elements.connectedTableRefreshState.className = "querying";
 	} else renderConnectedTableHeader();

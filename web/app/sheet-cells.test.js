@@ -288,7 +288,7 @@ test("a long range of rows in no fixed order says why it has no total", async (t
 });
 
 test("the median of a long range is asked for as a share of one column", async (t) => {
-	serve(t, { total: 9000 });
+	serve(t, { total: 900 });
 	const answered = globalThis.fetch;
 	const asked = [];
 	globalThis.fetch = async (url, init = {}) => {
@@ -296,13 +296,13 @@ test("the median of a long range is asked for as a share of one column", async (
 		asked.push(JSON.parse(init.body));
 		return { ok: true, status: 200, json: async () => ({ rows: 8000, numbers: 8000, percentiles: [12.5], percentilesApproximate: true }) };
 	};
-	state.worksheets = [blankSheet("Report"), tableSheet("Orders")];
-	const median = () => reader().rows("Orders", "B1", "B8000", new Set(), 0.5);
+	state.worksheets = [blankSheet("Report"), tableSheet("Orders", { view: { sort: "" } })];
+	const median = () => reader().rows("Orders", "B1", "B400", new Set(), 0.5);
 	reasonOf(median);
 	await wait(200);
 	reasonOf(median);
 	await wait(200);
 	assert.deepEqual(median().totals.percentiles, [12.5]);
-	assert.deepEqual(asked, [{ columns: ["net_sales"], rows: { from: 1, to: 8000 }, percentiles: [0.5] }]);
-	assert.match(reasonOf(() => reader().rows("Orders", "A1", "B8000", new Set(), 0.5)), /^#VALUE! takes the median or percentile of one column at a time/);
+	assert.deepEqual(asked, [{ columns: ["net"], rows: { from: 1, to: 400 }, percentiles: [0.5] }]);
+	assert.match(reasonOf(() => reader().rows("Orders", "A1", "B400", new Set(), 0.5)), /^#VALUE! takes the median or percentile of one column at a time/);
 });

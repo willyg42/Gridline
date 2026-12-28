@@ -20,7 +20,8 @@ import { sharedRestrictions } from "./restricted-columns.js";
 import { askLargeScan, largeScanQuestionFor } from "./scan-guard.js";
 import { missingColumn, sheetError, withReasons } from "./sheet-errors.js";
 import { findWorksheet, isPivotWorksheet } from "./sheet-references.js";
-import { labelIn, liveTable, otherSheetConditional, scanFacts, sheetClient, sheetQuery, visibleColumnKeys } from "./sheet-totals.js";
+import { questionHooks } from "./warehouse-questions.js";
+import { labelIn, liveTable, otherSheetConditional, readFrom, scanFacts, sheetClient, sheetQuery, visibleColumnKeys } from "./sheet-totals.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 
@@ -227,6 +228,8 @@ async function read(entry) {
 		const client = sheetClient(view.id);
 		const { signal } = entry.controller;
 		const page = await (index === 1 ? client.page(view.query, "", signal, 0) : client.pageAtRow(view.query, first, signal, 0));
+		// One entry in Query history, however many pages the formulas read.
+		questionHooks.onQuestion?.({ question: "Rows read by formulas", elapsedMs: page.elapsedMs, queryId: page.queryId || "", gathered: true, pages: 1, of: readFrom(view.id) });
 		// Asked for a row past the end, the last page may come back instead.
 		const past = index > 1 && (!page.rows.length || (page.startRow && page.startRow !== first));
 		entry.page = past ? noRows : { rows: page.rows, rowIds: page.rowIds, columns: page.columns, nextCursor: page.nextCursor || "", approximateRows: page.approximateRows };

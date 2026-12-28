@@ -67,3 +67,14 @@ test("a total of a stretch of rows is reported with its rows, and one not given 
 	questionHooks.onQuestion = null;
 	assert.deepEqual(seen.map((entry) => entry.range), [{ from: 5000, to: 6987 }]);
 });
+
+test("a total is reported with its conditions, and with the table another sheet's formula read", async () => {
+	const seen = [];
+	questionHooks.onQuestion = (entry) => seen.push(entry);
+	const ask = (body, readFrom) => observedFetch(async () => response({ sum: 3 }), "/api/v1/query-sessions/s1/totals", { body: JSON.stringify(body) }, readFrom);
+	await ask({ columns: ["net_sales"], when: [{ column: "region", criterion: "West" }] }, () => ({ sheet: "Orders", source: "T" }));
+	await ask({ columns: ["net_sales"], percentiles: [0.5] });
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	questionHooks.onQuestion = null;
+	assert.deepEqual([seen[0].when, seen[0].of.sheet, seen[1].share, seen[1].when, seen[1].of], [[{ column: "region", criterion: "West" }], "Orders", 0.5, undefined, undefined]);
+});

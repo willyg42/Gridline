@@ -469,7 +469,7 @@ function jumpBeyondLoadedRows(at, step, extend = false) {
 	edgeController?.abort();
 	const controller = new AbortController();
 	edgeController = controller;
-	setLoading(true, step > 0 ? "Finding the end of the data in Snowflake…" : "Finding the start of the data in Snowflake…", () => controller.abort());
+	setLoading(true, step > 0 ? "Finding the end of the data in Snowflake…" : "Finding the start of the data in Snowflake…", () => controller.abort(), "Searching…");
 	findDataEdge({ column: column.key, row: globalRowNumber(at.row), direction: step > 0 ? "down" : "up" }, controller.signal)
 		.then((result) => {
 			if (result === undefined || controller.signal.aborted) return null;
@@ -695,7 +695,7 @@ async function copyUnloadedRows(event, kind, rows) {
 	const controller = new AbortController();
 	const selection = structuredClone(state.selection);
 	const all = number.format(rows.to - rows.from + 1);
-	setLoading(true, `Reading ${all} rows to copy…`, () => controller.abort());
+	setLoading(true, `Reading ${all} rows to copy…`, () => controller.abort(), "Copying…");
 	const work = readRowsToCopy(rows, controller.signal, (read) => updateLoading(`Reading rows to copy: ${number.format(read)} of ${all}`))
 		.then((loaded) => withRows(loaded, selection, copies[kind].build));
 	const written = writeWhenReady(work);

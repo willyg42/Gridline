@@ -43,13 +43,27 @@ export function sheetClient(sheetId) {
 	if (!clients.has(sheetId)) {
 		clients.set(sheetId, createQuerySessionClient({
 			// On that worksheet's own connection, as of its own time.
-			fetchImpl: (url, init) => observedFetch(scopedFetchFor(tableWorksheet(state.worksheets, sheetId)?.table || {}), url, init),
+			fetchImpl: (url, init) => observedFetch(scopedFetchFor(tableWorksheet(state.worksheets, sheetId)?.table || {}), url, init, () => readFrom(sheetId)),
 			getSession: () => sessions.get(sheetId) || null,
 			setSession: (session) => (session ? sessions.set(sheetId, session) : sessions.delete(sheetId)),
 			isCurrent: () => true,
 		}));
 	}
 	return clients.get(sheetId);
+}
+
+// readFrom is what Query history needs to tell of a read of this worksheet's
+// table: its names and view, not those of the sheet whose formula asked.
+export function readFrom(sheetId) {
+	const found = tableWorksheet(state.worksheets, sheetId);
+	if (!found) return undefined;
+	const { worksheet, table } = found;
+	const known = [...(table.runtime?.availableColumns || []), ...(table.runtime?.page?.columns || []), ...(sheetColumnsShown(worksheet.name) || [])];
+	const label = labelIn(table, known);
+	const calculated = table.calculatedColumns || [];
+	const columns = [...new Map([...known, ...calculated].map((column) => [column.key, { key: column.key, label: label(column.key), type: column.type }])).values()];
+	const { sort, direction, thenBy, search, searchColumns, filters, unique } = sheetQuery(table, state.worksheets);
+	return { sheet: worksheet.name, source: table.source, connection: table.connection || "", columns, calculated: calculated.map(({ key, dependencies }) => ({ key, dependencies })), layout: { hidden: table.columnLayout?.hidden, restricted: table.columnLayout?.restricted }, view: { sort, direction, thenBy, search, searchColumns, filters, unique } };
 }
 
 // visibleColumnKeys are the columns a worksheet shows, A first: as last drawn

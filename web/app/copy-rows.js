@@ -7,6 +7,7 @@ import { number } from "./format.js";
 import { pageCacheKey, composeRollingPage } from "./paging.js";
 import { createRequestContext, getPageAtRow, readPageForCopy } from "./page-loading.js";
 import { currentResultSize } from "./row-count.js";
+import { recordCopy } from "./run-history.js";
 import { rowSpan } from "./selection.js";
 import { selectionBounds } from "./grid-selection.js";
 
@@ -40,8 +41,24 @@ export function copyFits({ from, to }) {
 // readRowsToCopy reads the pages that hold the rows from and to and returns
 // them as one page with each row's number. A page already loaded or visited is
 // read the way it was then, so its rows keep their identities, which typed
-// values are held under. `progress` hears how many rows are read.
-export async function readRowsToCopy({ from, to }, signal, progress = () => {}) {
+// values are held under. `progress` hears how many rows are read. The pages
+// Snowflake read are one entry in Query history, also of a copy that stopped.
+export async function readRowsToCopy(rows, signal, progress = () => {}) {
+	const reads = [];
+	const sheet = state.activeWorksheetId;
+	// Another sheet's history is not the place for it.
+	const record = (outcome) => { if (state.activeWorksheetId === sheet) recordCopy(rows.to - rows.from + 1, reads, outcome); };
+	try {
+		const read = await readPagesToCopy(rows, signal, progress, reads);
+		record();
+		return read;
+	} catch (error) {
+		record(signal.aborted ? { cancelled: true } : { failed: error.message });
+		throw error;
+	}
+}
+
+async function readPagesToCopy({ from, to }, signal, progress, reads) {
 	const context = createRequestContext();
 	const { pageSize, page: shown } = state;
 	const loaded = new Map(state.pageSegments.map((segment) => [segment.pageIndex, segment.page]));
@@ -56,7 +73,8 @@ export async function readRowsToCopy({ from, to }, signal, progress = () => {}) 
 			if (previous && !previous.nextCursor) break;
 			const cursor = cursors.get(pageIndex) ?? previous?.nextCursor;
 			const first = (pageIndex - 1) * pageSize + 1;
-			page = cursor === undefined ? await getPageAtRow(first, signal, context) : await readPageForCopy(cursor, pageCacheKey(cursor, context.query), signal, context);
+			page = cursor === undefined ? await getPageAtRow(first, signal, context) : await readPageForCopy(cursor, pageCacheKey(cursor, context.query), signal, context, reads);
+			if (cursor === undefined) reads.push(page);
 			if (signal.aborted) throw new DOMException("Aborted", "AbortError");
 			if (context.epoch !== state.requestEpoch) throw new Error("the sheet changed while its rows were read");
 			if (cursor === undefined && page.startRow && page.startRow !== first) break;
