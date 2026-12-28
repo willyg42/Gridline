@@ -53,7 +53,9 @@ function totalRows() {
 function describeScope(useSelection) {
 	const { first, last } = loadedRange();
 	const charts = state.pivotResult && elements.printCharts.checked ? chartCards().length : 0;
-	return printScopeNote({ pivot: Boolean(state.pivotResult), charts, loadedRows: state.page?.rows?.length || 0, first, last, total: totalRows(), selection: useSelection ? selectionScope() : null });
+	const note = printScopeNote({ pivot: Boolean(state.pivotResult), charts, loadedRows: state.page?.rows?.length || 0, first, last, total: totalRows(), selection: useSelection ? selectionScope() : null });
+	// Only a pivot's charts print; those of a blank sheet's cells do not.
+	return !state.pivotResult && chartCards().length ? `${note} Charts on this sheet are not printed: ⤓ on a chart copies or saves it as a picture.` : note;
 }
 
 function settingsFromForm() {

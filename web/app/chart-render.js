@@ -1,7 +1,8 @@
 // Draws the inside of a chart card: bars or lines as SVG, the legend, the
 // number tile, or a message when there is nothing to draw. The geometry and the
 // decisions are in chart-view.js.
-import { buildChartData } from "./globals.js";
+import { chartDataOf } from "./cell-chart-model.js";
+import { goToMark } from "./chart-cells.js";
 import { drillThroughPivot } from "./pivot-grid.js";
 import { pivotMeasureLabel } from "./pivot-panel.js";
 import { chartTable } from "./chart-table.js";
@@ -61,6 +62,11 @@ function appendChartTruncation(body, data, size) {
 	body.append(notice);
 }
 
+// A pivot's mark opens the rows behind it; one drawn from cells goes to its cell.
+const openMark = (data, categoryIndex, seriesIndex) => (data.fromCells ? goToMark(data, categoryIndex, seriesIndex) : drillThroughPivot(chartDrillPath(data, categoryIndex, seriesIndex)));
+const markOpens = (data) => (data?.fromCells ? "go to its cell" : "show the rows");
+const measureName = (measure) => (measure?.fromCells ? measure.name : pivotMeasureLabel(measure));
+
 function appendMark(svg, mark, data, categoryIndex, seriesIndex, value, title) {
 	const partial = partialAt(data, categoryIndex, seriesIndex) || data.series[seriesIndex]?.partial;
 	if (partial) {
@@ -74,8 +80,8 @@ function appendMark(svg, mark, data, categoryIndex, seriesIndex, value, title) {
 	mark.append(caption);
 	// It opens the rows behind it, on a click or Enter: a button, named so.
 	mark.setAttribute("role", "button");
-	mark.setAttribute("aria-label", `${title}, show the rows`);
-	mark.addEventListener("click", () => drillThroughPivot(chartDrillPath(data, categoryIndex, seriesIndex)));
+	mark.setAttribute("aria-label", `${title}, ${markOpens(data)}`);
+	mark.addEventListener("click", () => openMark(data, categoryIndex, seriesIndex));
 	svg.append(mark);
 }
 
@@ -91,7 +97,7 @@ function navigableChart(svg, title, data) {
 	svg.setAttribute("aria-label", title);
 	// What the chart shows first (highest, lowest, the change over time), then how to move in it.
 	const summary = data ? chartSummary(data) : "";
-	svg.setAttribute("aria-description", `${summary ? `${summary} ` : ""}${marks.length} ${marks.length === 1 ? "mark" : "marks"}; arrow keys move between them, Enter shows the rows`);
+	svg.setAttribute("aria-description", `${summary ? `${summary} ` : ""}${marks.length} ${marks.length === 1 ? "mark" : "marks"}; arrow keys move between them, Enter ${data?.fromCells ? "goes to its cell" : "shows the rows"}`);
 	let current = 0;
 	marks.forEach((mark, index) => mark.setAttribute("tabindex", index === 0 ? "0" : "-1"));
 	const moveTo = (index) => {
@@ -235,7 +241,10 @@ function renderWaterfallChart(body, chart, data, title) {
 		mark.append(caption);
 		// A row's bar opens the rows behind it; the Total, the rows behind them all.
 		const path = bar.kind === "total" ? [] : waterfall.categories[bar.categoryIndex].path || [];
-		mark.addEventListener("click", () => drillThroughPivot(path));
+		mark.addEventListener("click", () => {
+			if (!data.fromCells) drillThroughPivot(path);
+			else if (bar.kind !== "total") goToMark(data, bar.categoryIndex, 0);
+		});
 		svg.append(mark);
 		if (bar.label) {
 			const text = svgElement("text", { x: bar.label.x, y: bar.label.y, "text-anchor": "middle", class: "chart-data-label" });
@@ -327,8 +336,8 @@ function renderPieChart(body, chart, data, title) {
 
 function renderScatterChart(body, chart, data, title) {
 	const layout = scatterLayout(data, chart.size);
-	const xLabel = pivotMeasureLabel(data.measure);
-	const yLabel = pivotMeasureLabel(data.yMeasure);
+	const xLabel = measureName(data.measure);
+	const yLabel = measureName(data.yMeasure);
 	const svg = svgElement("svg", { viewBox: `0 0 ${layout.width} ${layout.height}`, role: "img", "aria-label": title });
 	for (const tick of layout.yTicks) {
 		svg.append(svgElement("line", { x1: layout.plot.left, y1: tick.y, x2: layout.width - layout.plot.right, y2: tick.y, class: "chart-grid-line" }));
@@ -359,9 +368,9 @@ function renderScatterChart(body, chart, data, title) {
 // keyboard can scroll.
 function renderChartTable(body, data, title) {
 	const content = chartTable(data, {
-		rowLabel: pivotRowHeading(state.pivot.rows, state.availableColumns) || "Pivot",
-		valueLabel: pivotMeasureLabel(data.measure),
-		yLabel: data.yMeasure ? pivotMeasureLabel(data.yMeasure) : "",
+		rowLabel: data.fromCells ? data.categoryName || "" : pivotRowHeading(state.pivot.rows, state.availableColumns) || "Pivot",
+		valueLabel: measureName(data.measure),
+		yLabel: data.yMeasure ? measureName(data.yMeasure) : "",
 	});
 	const scroller = document.createElement("div");
 	scroller.className = "chart-table";
@@ -402,8 +411,8 @@ export function renderChartBody(body, chart, matrix, title) {
 	// Months of the year beside their years are judged a month at a time.
 	const partialPoint = (path) => (monthsWithYears(path) === path ? null : partialOf(path));
 	const partialOf = (path) => chartPartialNote(path, spans, (steps) => matrix?.labelFor?.(steps) || String(steps[0]?.value ?? ""));
-	const data = matrix ? buildChartData(matrix, chart.config, { partialOf, partialPoint, maxCategories: categoryLimitFor(chart.config?.type), maxSeries: maximumChartSeries, measureLabel: pivotMeasureLabel }) : null;
-	if (data) {
+	const data = matrix ? chartDataOf(matrix, chart.config, { partialOf, partialPoint, maxCategories: categoryLimitFor(chart.config?.type), maxSeries: maximumChartSeries, measureLabel: pivotMeasureLabel }) : null;
+	if (data && !data.fromCells) {
 		const plotted = [...new Set(data.series.map((series) => series.measureIndex))].map((index) => matrix.measures[index]);
 		data.coverage = calendarCoverageText({ fields: [...matrix.rowFields, ...matrix.columnFields], measures: plotted, filters: state.pivotResult?.conditions, spans });
 	}
@@ -426,7 +435,7 @@ export function renderChartBody(body, chart, matrix, title) {
 		const value = document.createElement("strong");
 		value.textContent = chartValueText(data.total, data.measure);
 		const label = document.createElement("span");
-		label.textContent = pivotMeasureLabel(data.measure);
+		label.textContent = measureName(data.measure);
 		kpi.append(value, label);
 		kpi.addEventListener("click", () => drillThroughPivot([]));
 		body.append(kpi);

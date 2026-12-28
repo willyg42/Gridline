@@ -44,11 +44,12 @@ export function openEnlargedChart(chart, matrix, title) {
 // refreshEnlargedChart draws the enlarged chart again as the pivot is drawn,
 // so it never shows numbers the pivot no longer has; it closes when the chart
 // is gone (deleted, or another worksheet).
-export function refreshEnlargedChart(charts, matrix, titleOf) {
+export function refreshEnlargedChart(charts, matrixOf, titleOf) {
 	const parts = dialogParts();
 	if (!shown || !parts?.dialog.open) return;
 	const chart = charts.find((item) => item.id === shown.id);
-	if (!chart || !matrix) {
+	const matrix = chart && matrixOf(chart);
+	if (!matrix) {
 		parts.dialog.close();
 		return;
 	}
