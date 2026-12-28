@@ -1,5 +1,6 @@
 ### Changed
 
+- On a blank sheet, typing or pasting an amount such as $1,200 or a percentage such as 10% keeps it shown that way. A cell or column with a number format of its own keeps that format.
 - A finished pivot keeps the filters it was built with. Filtering its data sheet no longer changes it or marks it out of date, and Update and a reload keep its figures. A line above it says when the data sheet is filtered differently, and **Use Worksheet 1's filters** takes those filters in one step that Ctrl+Z takes back. A new pivot still starts with the data sheet's filters. Pivots in workbooks you already have keep their figures.
 - The date filters Last week, Last month, Last quarter and Last year are now called **Last calendar week**, month, quarter and year, so they are not taken for a pivot's latest whole month. What they mean is unchanged.
 - After you save a schedule its form folds away, and **Schedule another view…** or **Schedule another pivot…** opens it again.

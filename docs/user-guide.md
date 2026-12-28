@@ -1548,6 +1548,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   numbers) and formulas such as `=SUM(B2:B10)`. What you type is kept with the
   workbook and its files, not in Snowflake, so filters, pivots, charts, search
   and refresh are unavailable there.
+- On a blank sheet, $1,200 or 10% typed or pasted into a cell stays shown as an
+  amount or a percentage, unless the cell or its column has a number format.
 - A formula on any worksheet can read a blank sheet's cells by the sheet's
   name: `=Quotas!B4`, `=SUM(Quotas!B2:B20)` or
   `=XLOOKUP(A2, Quotas!A2:A20, Quotas!B2:B20)`. Whole columns work too,
