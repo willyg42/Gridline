@@ -115,21 +115,6 @@ test("the dialog names schedules that filter, sort or match by the column, and l
 	assert.ok(calls.some(([name, text]) => name === "showToast" && /Keeps still sends it/.test(text)));
 });
 
-test("undoing leaves schedules without the column until they are put back, and never puts back another restricted one", async (t) => {
-	open(t, ["pay"]);
-	const was = { source: "S", columns: ["region", "sales"], format: "csv" };
-	const holds = { source: "S", columns: ["region", "sales", "pay"], format: "csv" };
-	const parts = [was, holds, was].map((request, index) => ({ part: { schedule: { id: `s${index}`, name: `N${index}`, fingerprint: "old" }, sheet: null, name: `N${index}`, request }, fingerprint: `f${index}` }));
-	const sent = [];
-	globalThis.fetch = async (path, options = {}) => {
-		if (options.method === "PUT") sent.push([path, JSON.parse(options.body)]);
-		return { ok: true, status: 200, json: async () => ({ schedules: [{ id: "s0", fingerprint: "f0" }, { id: "s1", fingerprint: "f1" }, { id: "s2", fingerprint: "changed" }] }) };
-	};
-	state.worksheets = [{ id: "w", objects: [{ type: "connectedTable", source: "S", columnLayout: { restricted: ["pay"] }, calculatedColumns: [] }] }];
-	assert.deepEqual(await restricted.putBackInSchedules(parts), { back: ["N0"], left: ["N1", "N2"] });
-	assert.deepEqual(sent, [["/api/v1/export-schedules/s0/request", { export: was, fingerprint: "old" }]]);
-});
-
 test("a heading says what restricted column its formula reads", (t) => {
 	open(t);
 	const label = (key) => (key === "pay" ? "Pay" : key);

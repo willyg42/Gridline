@@ -52,8 +52,14 @@ func restrictedParts(schedule exportSchedule) []scheduleRestricted {
 			out = append(out, part)
 		}
 	}
-	add("", schedule.Request)
+	// One held back sends nothing.
+	if !schedule.LeftOut.held() {
+		add("", schedule.Request)
+	}
 	for _, sheet := range schedule.Sheets {
+		if sheet.LeftOut.held() {
+			continue
+		}
 		add(sheet.Name, sheet.Request)
 	}
 	return out
@@ -129,11 +135,15 @@ func (store *scheduleStore) restrict(connection, source string, restrict, lift [
 		}
 		request, changed := schedule.Request.withRestriction(source, restrict, lift)
 		schedule.Request = request
+		leftOut, leftChanged := schedule.LeftOut.withRestriction(source, restrict, lift)
+		schedule.LeftOut, changed = leftOut, changed || leftChanged
 		schedule.Sheets = slices.Clone(schedule.Sheets)
 		for at := range schedule.Sheets {
 			sheet, sheetChanged := schedule.Sheets[at].Request.withRestriction(source, restrict, lift)
 			schedule.Sheets[at].Request = sheet
-			changed = changed || sheetChanged
+			leftOut, leftChanged := schedule.Sheets[at].LeftOut.withRestriction(source, restrict, lift)
+			schedule.Sheets[at].LeftOut = leftOut
+			changed = changed || sheetChanged || leftChanged
 		}
 		any = any || changed
 	}

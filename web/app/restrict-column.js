@@ -4,10 +4,11 @@
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
-import { otherUsesText, partName, schedulesNote, takeOutLabel } from "./restricted-columns.js";
+import { otherUsesText, partName, takeOutLabel } from "./restricted-columns.js";
 import { pivotPlans } from "./pivot-put-back.js";
 import { keptPivots, liftStep, restrictionHooks, restrictStep } from "./restriction-steps.js";
-import { builtFromAcross, consequences, putBackInSchedules, stillWithout } from "./schedule-restricted.js";
+import { builtFromAcross, consequences } from "./schedule-restricted.js";
+import { emptied, backText as sentAgainText, holdLabel, partsWithout, putBack, sendingText, sentAcross, stillOutText } from "./schedule-left-out.js";
 import { noteSchedule } from "./change-log.js";
 import { noteLeftIn, openScheduledExports, restrictInSchedules, schedulesUsingColumns, takeOutOfSchedules, takenOut, tellRestrictions } from "./scheduled-exports.js";
 
@@ -53,16 +54,13 @@ export function askToRestrict(key) {
 // how schedules use it besides sending it.
 let pendingSchedules = null;
 
-// stillSending says which schedules send the column, as a sentence of its own.
-function stillSending(label, parts) {
-	const note = schedulesNote(label, parts).replace(`Restricted ${label}, but `, "");
-	return `${note.charAt(0).toUpperCase()}${note.slice(1)}`;
-}
-
-// builtNames are the calculated columns worked out from one column, on any
-// sheet; keysRestricting are the column and those. Columns built from another
-// restricted column were decided on when that was restricted.
-const builtNames = (source, key) => builtFromAcross(source, key).map((column) => column.label || column.name || column.key);
+// keysRestricting are a column and the calculated columns worked out from it on
+// any sheet, and namesFor names them. Columns built from another restricted
+// column were decided on when that was restricted.
+const namesFor = (source, key, label) => {
+	const names = new Map([...builtFromAcross(source, key).map((column) => [column.key, column.label || column.name || column.key]), [key, label]]);
+	return (each) => names.get(each) || each;
+};
 const keysRestricting = (source, key) => [key, ...builtFromAcross(source, key).map((column) => column.key)];
 
 async function schedulesFor(source, key, label) {
@@ -85,27 +83,34 @@ async function findSchedules(key, label) {
 	const keys = keysRestricting(source, key);
 	const sortKey = parts.flatMap(({ request }) => [request.sort, ...(request.thenBy || []).map((each) => each.column)]).find((each) => keys.includes(each));
 	const sortedBy = sortKey ? labelOf(sortKey) : "";
-	const sends = parts.length ? `${stillSending(label, parts)}: a saved schedule keeps the columns it was made with.${sortedBy ? ` Its sort by ${sortedBy} goes with it.` : ""}` : "";
+	const nameOf = namesFor(source, key, label);
+	const sends = parts.length ? `${sendingText(parts, source, keys, nameOf)}: a saved schedule keeps the columns it was made with.${sortedBy ? ` Its sort by ${sortedBy} goes with it.` : ""}` : "";
 	elements.restrictSchedulesText.textContent = [sends, others].filter(Boolean).join(" ");
-	const effects = consequences(parts.map((part) => ({ part, request: takenOut(part, source, keys) })), { future: true }).map((text) => `${text}.`);
+	// A part little is left of is offered to be held back whole, in a line of its own.
+	const empties = emptied(parts, (part) => takenOut(part, source, keys));
+	const effects = consequences(parts.filter((part) => !empties.some((each) => each.part === part)).map((part) => ({ part, request: takenOut(part, source, keys) })), { future: true }).map((text) => `${text}.`);
 	showList(elements.restrictSchedulesEffect, effects);
 	elements.restrictSchedulesTakeOut.hidden = !parts.length;
 	elements.restrictSchedulesCheck.checked = true;
+	elements.restrictSchedulesHoldCheck.disabled = false;
 	const names = [...new Set(parts.map((part) => part.schedule.name))];
-	if (parts.length) elements.restrictSchedulesLabel.textContent = takeOutLabel(names, builtNames(source, key));
+	const held = sentAcross(parts, source, keys);
+	if (parts.length) elements.restrictSchedulesLabel.textContent = takeOutLabel(names, held.filter((each) => each !== key).map(nameOf), held.includes(key) ? "" : label);
+	elements.restrictSchedulesHoldLabel.textContent = holdLabel(empties);
+	elements.restrictSchedulesHold.hidden = !empties.length;
+	elements.restrictSchedulesHoldCheck.checked = true;
 	elements.restrictSchedules.hidden = false;
 }
 
 const tell = (source, change) => tellRestrictions(source, change).catch(() => {});
 
-// takeOut takes a restricted column out of the schedules, remembers what they
-// sent for an undo to offer, and tells the server once that is done: a part it
-// left does not count as keeping it.
-function takeOut(restriction, parts, say) {
+// takeOut takes a restricted column out of the schedules, and tells the server
+// once that is done: a part it left does not count as keeping it. `hold` holds
+// back the parts nothing useful is left of; a redo does as was done before.
+function takeOut(restriction, parts, say, hold = restriction.hold ?? true) {
 	const { source, key, label } = restriction;
-	const taking = takeOutOfSchedules(parts, source, keysRestricting(source, key), label, say, builtNames(source, key));
-	restriction.schedules = taking;
-	return taking.then(() => tell(source, { restrict: [key] }));
+	Object.assign(restriction, { schedules: true, hold });
+	return takeOutOfSchedules(parts, source, keysRestricting(source, key), namesFor(source, key, label), say, { hold }).then(() => tell(source, { restrict: [key] }));
 }
 
 function confirmRestriction() {
@@ -114,14 +119,15 @@ function confirmRestriction() {
 	const lifting = dialog.dataset.lifting === "true";
 	const schedules = pendingSchedules;
 	const chosen = elements.restrictSchedulesCheck.checked && !elements.restrictSchedulesTakeOut.hidden;
+	const hold = elements.restrictSchedulesHoldCheck.checked;
 	dialog.close();
 	const label = labelOf(key);
 	if (lifting) {
 		const { restriction, pivots } = liftStep(key, label);
-		tell(state.source, { lift: [key] });
+		const told = tell(state.source, { lift: [key] });
 		const said = `${label} is no longer restricted; it stays hidden until you show it.${backText(pivots)}${keptPivots(pivots)}`;
 		actions.showToast(said.endsWith("show it.") ? said.slice(0, -1) : said);
-		sayStillWithout(restriction, said);
+		told.then(() => sayStillWithout(restriction, said));
 		return;
 	}
 	const done = restrictStep(key, label);
@@ -129,7 +135,7 @@ function confirmRestriction() {
 		actions.showToast("At least one column must remain visible");
 		return;
 	}
-	afterRestricting(done, schedules, chosen);
+	afterRestricting(done, schedules, chosen, hold);
 }
 
 // changedText says what the pivots became, but for what said tells already of
@@ -140,40 +146,43 @@ function backText(pivots) {
 	return names.length ? ` The pivot on ${and(names)} is as it was before.` : "";
 }
 
-function afterRestricting({ restriction, pivots }, schedules, chosen) {
+function afterRestricting({ restriction, pivots }, schedules, chosen, hold) {
 	const { source, key, label } = restriction;
 	const say = (text, action) => actions.showToast(`${text}${changedText(pivots, text)}${schedules?.others ? ` ${schedules.others}` : ""}`, action);
 	const sending = schedules?.sending || [];
+	const nameOf = namesFor(source, key, label);
 	if (sending.length && chosen) {
-		takeOut(restriction, sending, say);
+		takeOut(restriction, sending, say, hold);
 		return;
 	}
 	tell(source, { restrict: [key] });
 	if (sending.length) {
 		noteLeftIn(sending, label, source);
-		say(`Restricted ${label}. ${stillSending(label, sending)}.`, { label: "Scheduled exports", run: () => openScheduledExports() });
+		say(`Restricted ${label}. ${sendingText(sending, source, keysRestricting(source, key), nameOf)}.`, { label: "Scheduled exports", run: () => openScheduledExports() });
 		return;
 	}
 	const more = changedText(pivots) || schedules?.others;
 	say(`Restricted ${label}${more ? "." : ""}`);
-	if (!schedules) restrictInSchedules(source, keysRestricting(source, key), label, say, builtNames(source, key), (parts) => takeOut(restriction, parts, say));
+	if (!schedules) restrictInSchedules(source, keysRestricting(source, key), nameOf, say, (parts) => takeOut(restriction, parts, say));
 }
 
 // sayStillWithout says, once the restriction is gone, which schedules still
-// leave the column out, and offers to put it back: no schedule begins to send
-// it by itself.
+// leave the column out, however long ago it was taken out of them, and offers
+// to put it back: no schedule begins to send it by itself.
 async function sayStillWithout(restriction, said) {
-	const { source, label } = restriction;
-	const taken = await restriction.schedules?.catch?.(() => []);
-	const left = await stillWithout(taken);
-	if (!left.length) return;
-	const names = [...new Set(left.map(({ part }) => partName(part)))];
-	actions.showToast(`${said} ${and(names)} still ${names.length === 1 ? "leaves" : "leave"} ${label} out.`, {
+	const { source, key, label } = restriction;
+	const keys = keysRestricting(source, key);
+	const nameOf = namesFor(source, key, label);
+	const parts = await partsWithout(source, key).catch(() => []);
+	if (!parts.length) return;
+	actions.showToast(`${said} ${stillOutText(parts, source, keys, nameOf)}`, {
 		label: "Put it back",
 		run: async () => {
-			const { back, left: kept } = await putBackInSchedules(left);
-			if (back.length) noteSchedule(`Put ${label} back in the schedule${back.length === 1 ? "" : "s"} ${back.join(", ")}`, null, source);
-			actions.showToast([back.length ? `${and(back)} ${back.length === 1 ? "sends" : "send"} ${label} again, from the next run.` : "", kept.length ? `${and(kept)} could not be put back: changed since, or it would send a restricted column.` : ""].filter(Boolean).join(" "));
+			// Read again: one changed since, or put back from its card, is left as it is.
+			const { back, left } = await putBack(await partsWithout(source, key), source, key, builtFromAcross, labelOf);
+			const done = sentAgainText(back, source, keys, nameOf);
+			if (back.length) noteSchedule(`Put back in the schedule${back.length === 1 ? "" : "s"}: ${done.replace(" again, from the next run.", "")}`, null, source);
+			actions.showToast([done, left.length ? `${and(left.map(partName))} could not be put back: it would send a column that is still restricted.` : "", back.length || left.length ? "" : "Nothing was left to put back."].filter(Boolean).join(" "));
 		},
 	});
 }
@@ -184,9 +193,10 @@ async function afterStep({ restriction, on, redone, label: step, pivots }) {
 	const { source, key, label } = restriction;
 	const done = `${step} ${redone ? "redone" : "undone"}.`;
 	if (!on) {
-		tell(source, { lift: [key] });
+		const told = tell(source, { lift: [key] });
 		const said = `${done}${keptPivots(pivots)}`;
 		if (said !== done) actions.showToast(said);
+		await told;
 		await sayStillWithout(restriction, said);
 		return;
 	}
@@ -201,13 +211,15 @@ async function afterStep({ restriction, on, redone, label: step, pivots }) {
 	await tell(source, { restrict: [key] });
 	if (!sending.length) return;
 	noteLeftIn(sending, label, source);
-	say(`${done} ${stillSending(label, sending)}.`, { label: "Take it out", run: () => takeOut(restriction, sending, say) });
+	say(`${done} ${sendingText(sending, source, keysRestricting(source, key), namesFor(source, key, label))}.`, { label: "Take it out", run: () => takeOut(restriction, sending, say) });
 }
 
 export function registerRestrictColumnEvents() {
 	restrictionHooks.after = afterStep;
 	elements.cancelRestrictColumn.addEventListener("click", () => elements.restrictColumnDialog.close());
 	elements.confirmRestrictColumn.addEventListener("click", confirmRestriction);
+	// Holding a sheet back goes with taking the column out.
+	elements.restrictSchedulesCheck.addEventListener("change", () => { elements.restrictSchedulesHoldCheck.disabled = !elements.restrictSchedulesCheck.checked; });
 	for (const [button, answer] of [[elements.keepOutCancel, ""], [elements.keepOutSend, "send"], [elements.keepOutConfirm, "out"]]) {
 		button?.addEventListener("click", () => {
 			elements.keepOutDialog.returnValue = answer;

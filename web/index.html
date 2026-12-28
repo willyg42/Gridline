@@ -827,6 +827,7 @@
 	  <p id="restrictSchedulesText"></p>
 	  <ul class="restrict-pivots" id="restrictSchedulesEffect" hidden></ul>
 	  <label class="check-row" id="restrictSchedulesTakeOut"><input type="checkbox" id="restrictSchedulesCheck" checked> <span id="restrictSchedulesLabel"></span></label>
+	  <label class="check-row" id="restrictSchedulesHold" hidden><input type="checkbox" id="restrictSchedulesHoldCheck" checked> <span id="restrictSchedulesHoldLabel"></span></label>
 	</div>
 	<p class="restrict-column-note">Anyone who can open this workbook can lift the restriction. To protect data, use the table's policies in Snowflake.</p>
 	<div class="delete-sheet-actions">
@@ -843,6 +844,15 @@
 	  <button class="button ghost" id="keepOutCancelButton" type="button">Cancel</button>
 	  <button class="button ghost" id="keepOutSendButton" type="button">Send them too</button>
 	  <button class="button primary" id="keepOutConfirmButton" type="button">Leave them out</button>
+	</div>
+  </dialog>
+  <dialog class="delete-sheet-dialog" id="replaceScheduledDialog" aria-labelledby="replaceScheduledTitle" aria-describedby="replaceScheduledList replaceScheduledNote">
+	<h2 id="replaceScheduledTitle">Change what it sends?</h2>
+	<ul class="restrict-pivots" id="replaceScheduledList"></ul>
+	<p id="replaceScheduledNote">From its next run. Its name, times and recipients stay as they are.</p>
+	<div class="delete-sheet-actions">
+	  <button class="button ghost" id="replaceScheduledCancelButton" type="button">Keep it as it is</button>
+	  <button class="button primary" id="replaceScheduledConfirmButton" type="button">Change it</button>
 	</div>
   </dialog>
   <dialog class="delete-sheet-dialog server-workbook-dialog" id="serverOpenDialog" aria-labelledby="serverOpenTitle">

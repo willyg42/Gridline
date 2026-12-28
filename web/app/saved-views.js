@@ -37,6 +37,10 @@ function chosenView(views, table) {
 // shownViewName is the name of the saved view on screen, or "".
 export const shownViewName = (table = activeConnectedTable()) => currentView(tableViews(table), onScreen(), chosen.get(table?.id), state.columnLayout?.restricted)?.name || "";
 
+// shownView is that view itself, or null, and viewsOf a table's views.
+export const shownView = (table = activeConnectedTable()) => currentView(tableViews(table), onScreen(), chosen.get(table?.id), state.columnLayout?.restricted);
+export const viewsOf = (table) => tableViews(table);
+
 function storeViews(table, views, message) {
 	table.savedViews = views;
 	actions.persistWorkbook();

@@ -71,6 +71,7 @@ export function scheduleDetail(schedule, formatNumber, locale, { running = false
 	const parts = [cadenceText(schedule, locale), sheets > 1 ? `${format}, ${sheets} sheets, ${chartsText(schedule)}` : `${format}, ${chartsText(schedule)}`];
 	const next = whenText(schedule.next, locale);
 	if (next) parts.push(`next ${next}`);
+	else if (schedule.leftOut?.whole) parts.push("paused");
 	if (running) {
 		parts.push("running now: reading the table in Snowflake and writing the file");
 		return parts.join(" · ");
@@ -369,8 +370,11 @@ export async function definitionFingerprint(definition, subtle = globalThis.cryp
 export function changedParts(schedule, showing) {
 	if (!showing?.origin) return [];
 	const kind = (request) => Boolean(request?.pivot);
-	const parts = [{ sheet: null, name: schedule.sheet || schedule.name, origin: schedule.origin, fingerprint: schedule.fingerprint, format: schedule.request?.format, pivot: kind(schedule.request) }];
-	(schedule.sheets || []).forEach((sheet, index) => parts.push({ sheet: index, name: sheet.name, origin: sheet.origin, fingerprint: sheet.fingerprint, format: "xlsx", pivot: kind(sheet.request) }));
+	// A part made from a saved view is compared with that view (schedule-views.js),
+	// and one held back sends nothing.
+	const settled = (part) => Boolean(part.view || part.leftOut?.whole);
+	const parts = settled(schedule) ? [] : [{ sheet: null, name: schedule.sheet || schedule.name, origin: schedule.origin, fingerprint: schedule.fingerprint, format: schedule.request?.format, pivot: kind(schedule.request) }];
+	(schedule.sheets || []).forEach((sheet, index) => settled(sheet) || parts.push({ sheet: index, name: sheet.name, origin: sheet.origin, fingerprint: sheet.fingerprint, format: "xlsx", pivot: kind(sheet.request) }));
 	return parts.filter((part) => {
 		if (part.origin !== showing.origin || !part.fingerprint || part.pivot !== Boolean(showing.pivot)) return false;
 		const now = showing.fingerprint(part.format);
@@ -383,8 +387,8 @@ export function changedParts(schedule, showing) {
 // since. Adding it again would only write the same sheet twice.
 export function holdsShowing(schedule, showing) {
 	if (!showing?.origin) return false;
-	const parts = [{ origin: schedule.origin, fingerprint: schedule.fingerprint, format: schedule.request?.format, pivot: Boolean(schedule.request?.pivot) }];
-	for (const sheet of schedule.sheets || []) parts.push({ origin: sheet.origin, fingerprint: sheet.fingerprint, format: "xlsx", pivot: Boolean(sheet.request?.pivot) });
+	const parts = [{ origin: schedule.leftOut?.whole ? "" : schedule.origin, fingerprint: schedule.fingerprint, format: schedule.request?.format, pivot: Boolean(schedule.request?.pivot) }];
+	for (const sheet of schedule.sheets || []) if (!sheet.leftOut?.whole) parts.push({ origin: sheet.origin, fingerprint: sheet.fingerprint, format: "xlsx", pivot: Boolean(sheet.request?.pivot) });
 	return parts.some((part) => part.origin === showing.origin && part.fingerprint && part.pivot === Boolean(showing.pivot) && part.fingerprint === showing.fingerprint(part.format));
 }
 
@@ -434,6 +438,7 @@ export function viewDifferences(scheduled, current, labelOf = (key) => key) {
 	if (!same(sortOf(scheduled), sortOf(current))) differences.push("sort");
 	if (!same(listOf(scheduled.filters), listOf(current.filters))) differences.push("filters");
 	if ((scheduled.search || "") !== (current.search || "")) differences.push("search");
+	if (Boolean(scheduled.unique) !== Boolean(current.unique)) differences.push("unique rows");
 	if (!same(formulasOf(scheduled), formulasOf(current))) differences.push("calculated columns");
 	// Which columns a search reads is kept only when it is not the automatic choice.
 	if ((scheduled.search || current.search) && Array.isArray(scheduled.searchColumns) && !same(listOf(scheduled.searchColumns), listOf(current.searchColumns))) differences.push("columns searched");
@@ -444,13 +449,17 @@ export function viewDifferences(scheduled, current, labelOf = (key) => key) {
 // measureSent is a value as the server keeps it. How it is shown (% of row
 // total, its name) is in the pivot options instead; no decimals is not 0.
 const measureSent = ({ column, function: summary, format, decimals, when, denominator, timeRule, timeColumn }) => ({ column, function: summary, format, decimals: Number.isFinite(decimals) ? String(decimals) : "", when, denominator, timeRule, timeColumn });
-const specSent = (spec) => ({ ...spec, measures: listOf(spec.measures).map(measureSent), calculatedColumns: formulasOf(spec) });
+// Which columns a search reads says nothing without a search: a restriction
+// lifted leaves them named one by one.
+const specSent = ({ searchColumns, ...spec }) => ({ ...spec, ...(spec.search ? { searchColumns } : {}), measures: listOf(spec.measures).map(measureSent), calculatedColumns: formulasOf(spec) });
 
 // sentPivot is the part of a pivot's definition that its runs send: not the
 // view fields the server fills in beside it, nor which columns are restricted.
 function sentPivot({ format, measureNames, conditionalFormats, pivot, pivotOptions }) {
 	const compare = pivotOptions?.compare;
-	return { format, measureNames, conditionalFormats, pivot: pivot && specSent(pivot), pivotOptions: { ...pivotOptions, compare: compare && specSent(compare) } };
+	// A value compared with the first one (a % of a total) is kept without its 0.
+	const values = listOf(pivotOptions?.values).map(({ compareTo, ...value }) => (compareTo ? { ...value, compareTo } : value));
+	return { format, measureNames, conditionalFormats, pivot: pivot && specSent(pivot), pivotOptions: { ...pivotOptions, values, compare: compare && specSent(compare) } };
 }
 
 // pivotDifferences is viewDifferences for a pivot. Settings that follow from

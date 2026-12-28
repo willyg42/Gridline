@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { derivedFromRestricted, derivedNote, offeredColumns, restrictAcross, restrictedFormulaNote, takeOutLabel, restrictedKeys, restrictedReached, schedulesNote, schedulesSending, withoutColumns, withRestrictedNamed, searchScopeWithout, sharedRestrictions, withSharedRestrictions } from "./restricted-columns.js";
+import { derivedFromRestricted, derivedNote, offeredColumns, restrictAcross, restrictedFormulaNote, takeOutLabel, restrictedKeys, restrictedReached, schedulesSending, withoutColumns, withRestrictedNamed, searchScopeWithout, sharedRestrictions, withSharedRestrictions } from "./restricted-columns.js";
 
 const columns = [
 	{ key: "name", label: "Name", type: "text" },
@@ -95,9 +95,6 @@ test("schedules that still send a column restricted later are found, views and p
 	assert.deepEqual(taken.columns, ["name", "dept"]);
 	assert.equal(taken.sort, undefined, "a sort by it goes too");
 	assert.deepEqual(view.request.columns, ["name", "pay", "dept"], "the schedule's own request is left as it was");
-	assert.equal(schedulesNote("Pay", parts), "Restricted Pay, but the scheduled exports Leaders and Pack still send it");
-	assert.equal(schedulesNote("Pay", parts.slice(0, 1)), "Restricted Pay, but the scheduled export Leaders still sends it");
-	assert.equal(schedulesNote("Pay", []), "");
 });
 
 // steward (round 25): a column taken out of a schedule is named among the restricted columns its file leaves out.
@@ -112,6 +109,7 @@ test("the Restrict dialog's tick box names the columns built from it that go too
 	assert.equal(takeOutLabel(["Daily"]), "Take it out of Daily too, from the next run");
 	assert.equal(takeOutLabel(["Daily"], ["Share"]), "Take it, and Share, which is built from it, out of Daily too, from the next run");
 	assert.equal(takeOutLabel(["Daily", "Weekly"], ["Share", "Band"]), "Take it, and Share and Band, which are built from it, out of 2 scheduled exports too, from the next run");
+	assert.equal(takeOutLabel(["Pack"], ["Band"], "Pay"), "Take Band, built from Pay, out of Pack too, from the next run", "one that never had Pay itself");
 	assert.equal(takeOutLabel(["Daily"], ["A", "B", "C", "D"]), "Take it, and the 4 columns built from it, out of Daily too, from the next run");
 });
 
