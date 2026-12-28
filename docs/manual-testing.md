@@ -407,7 +407,7 @@ happen. Anything else is a finding.
 
 ### 4.5 Sort, filter, search, find, go to
 
-- Filter › Business date › Last month (and Yesterday, Last week, This
+- Filter › Business date › Last calendar month (and Yesterday, Last calendar week, This
   quarter, Year to date) keeps only those days, counted from today; the
   matching-row count changes, and on a real table the SQL view shows
   `DATE_TRUNC` with `CURRENT_DATE()`, never a typed date.
@@ -552,7 +552,7 @@ happen. Anything else is a finding.
   before grouping. Turning Unique off drops sorts and filters on Rows and shows
   every row with the same columns.
 - Filter Labor % Less than `22` (no sign): the chip reads Less than 22% and
-  the rows match `22%`. Filter Business date Last quarter: the chip names the
+  the rows match `22%`. Filter Business date Last calendar quarter: the chip names the
   quarter's first and last day.
 
 ### 4.6 Pivots and charts
@@ -905,8 +905,10 @@ happen. Anything else is a finding.
   the old pivot to *Building the pivot table in Snowflake…* to the new one,
   never the table's rows. Escape during the build leaves *The pivot table was
   not built* with **Build it**, which builds it.
-- Pivot creates a worksheet, runs in Snowflake, and refreshes when its data
-  worksheet's filters change (or says it is no longer following).
+- Pivot creates a worksheet and runs in Snowflake. Filter its data worksheet and
+  go back: the pivot is as it was, not out of date, and a line above it offers
+  **Use Worksheet 1's filters**. Update and a reload keep its figures. Choose
+  the button: it is built over that sheet's filters; one Ctrl+Z goes back.
 - A value of Count distinct of Restaurant by Region gives each region's number
   of different restaurants (the grand total is the whole table's, not the sum
   of the regions); Median of Transactions sits between its Minimum and Maximum.
@@ -1499,7 +1501,7 @@ the owner and should be run on every release.
 
 ## Late data is not a clean run
 
-1. On the demo table, whose data ends Oct 27, pivot Region then Business date (week) with a value filter, and filter Business date to **Last week**. The empty pivot says there is no data at all for those dates and where the data ends, not that the value filter kept nothing.
+1. On the demo table, whose data ends Oct 27, pivot Region then Business date (week) with a value filter, and filter Business date to **Last calendar week**. The empty pivot says there is no data at all for those dates and where the data ends, not that the value filter kept nothing.
 2. Schedule it to a test address with the *no rows* option ticked and Run now: the email comes with *Check the data* in its subject and a warning first, and the run log says *with a warning: no data at all for Business date last week …*.
 3. Filter to dates with data, with a value filter nothing passes: Run now says *Not emailed: no rows this time, as asked*.
 
@@ -1720,7 +1722,7 @@ the owner and should be run on every release.
 
 1. Build a pivot by Region, then change it to Business date by day and Restaurant and Update; press Esc while it builds.
 2. The Region pivot is back, with its values, and the toast says the rows you had stay.
-3. On a pivot sheet that follows its data sheet's filters, change a filter on the data sheet and go back: a toast says the rows changed and the pivot is being updated, as agreed for this tab.
+3. Change a filter on the data sheet and go back: the pivot is as it was. **Use Worksheet 1's filters** above it builds it over them; press Esc while it builds, and the pivot from before stays.
 
 ## A pivot out of date through a reload
 
@@ -1852,7 +1854,7 @@ the owner and should be run on every release.
 
 ## Latest periods, empty cells and old data
 
-1. On the demo, pivot Region by Business date (month) with Sum of Net sales, then ⋯ on the value › **Add % change from the previous month**. Add the filter Business date Last month: the info bar offers *Use Aug and Sep 2026, the latest two whole months* first. With Last 2 months it says why the change is blank and makes the same offer.
+1. On the demo, pivot Region by Business date (month) with Sum of Net sales, then ⋯ on the value › **Add % change from the previous month**. Add the filter Business date Last calendar month: the info bar offers *Use Aug and Sep 2026, the latest two whole months* first. With Last 2 months it says why the change is blank and makes the same offer.
 2. On the demo table, click the ruled area right of the last column and type `=SUM(E:E)`, then Enter: no cell changes, and a message offers **Add calculated column** and **Blank sheet**. An arrow key, then typing, edits a cell as usual. Search for one order and do the same below the last row.
 3. Email a scheduled Excel pivot by month of the demo: the message opens with *NOTE: the data ends Oct 27, 2026, … days before this run*.
 
@@ -1892,3 +1894,17 @@ million rows in your own account; on the demo the same step goes straight on.
 4. Click the letter F: the name box reads `F:F`. Open **Column statistics**: both ends of every band can be read, and the median stands between the 25th and 75th percentiles.
 5. Add a second worksheet, go back to the first and select a column: nothing asks about warehouse credits.
 6. Filter the table and add a calculated column `=[Net sales]/SUM([Net sales] WITHIN [Region])`: the panel shows the right form. Typed that way, it says that WITHIN covers the whole table.
+
+## Numbers that do not fit
+
+1. Drag Net sales as narrow as it goes on numbers in the billions, or scroll sideways until the right edge cuts a number column: the cells show `#####`, the tooltip and the formula bar give the whole value, and Ctrl+C copies it.
+2. On a blank sheet type `505418666789.25` in a cell: the column widens. Drag a column narrow and type the same there: it keeps its width and shows `#####`.
+3. Build a pivot with hundreds of columns and scroll it sideways: it stays smooth, and no number at the right edge is cut.
+
+## Undo from another sheet
+
+1. Build a pivot, sort the data sheet, go back to the pivot sheet and press Ctrl+Z until nothing is left there: the message names the sheet of the last change, and **Undo it** goes there and undoes it.
+
+## Scheduling one export, then another
+
+1. Schedule a pivot: the form folds away, and only the saved schedule and **Schedule another pivot…** are left. That button opens the form; **Delete** the only schedule and the form is back for a first one.

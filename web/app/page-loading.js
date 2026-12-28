@@ -104,14 +104,7 @@ export async function loadPage(cursor = "", options = {}) {
 	actions.render();
 	// The rows read here are behind a pivot: one on screen stays where it is.
 	const behindPivot = Boolean(state.pivotResult) && pivotActive();
-	if (behindPivot) {
-		if (state.pivotReturn) Object.assign(elements.grid, { scrollTop: state.pivotReturn.top || 0, scrollLeft: state.pivotReturn.left || 0 });
-		state.pivotReturn = null;
-	} else if (options.scrollPosition === "end") {
-		elements.grid.scrollTop = Math.max(0, elements.grid.scrollHeight - elements.grid.clientHeight - 2);
-	} else {
-		elements.grid.scrollTop = 1;
-	}
+	if (!behindPivot) elements.grid.scrollTop = options.scrollPosition === "end" ? Math.max(0, elements.grid.scrollHeight - elements.grid.clientHeight - 2) : 1;
 	// Otherwise the selection went back to A1, so column A is brought into view
 	// with it, unless the caller lands on a column of its own (below).
 	if (!behindPivot && !Number.isInteger(options.focusColumn)) elements.grid.scrollLeft = keptScrollLeft;

@@ -101,8 +101,8 @@ export function pivotTableName(name) {
 
 // insertPivotWorksheet adds a worksheet beside the current one with the same
 // source, filters and calculated columns, and no pivot yet, and shows it. The
-// new worksheet takes the current search as its own, and follows the current
-// one's filters until its own are edited (see pivot-follow.js). The current worksheet is left as it was.
+// new worksheet takes the current search as its own, and the current one's
+// filters until its pivot is built (see pivot-follow.js). The current worksheet is left as it was.
 export function insertPivotWorksheet() {
 	const names = state.worksheets.map((worksheet) => worksheet.name);
 	// A pivot reads every row, so a unique-rows sheet's filter on its row

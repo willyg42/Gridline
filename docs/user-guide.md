@@ -49,8 +49,12 @@ the source table.
   first matching column on the sheet, on the row you are on, and Shift+Enter
   to the next one; the panel stays open. Drag a column heading's right
   edge to resize it; double-click the edge to fit the column to its heading and
-  the values on screen, for a number cut short with "…", or right-click the
-  heading › **Fit column width**. Ctrl+Z undoes either.
+  the values on screen, or right-click the
+  heading › **Fit column width**. Ctrl+Z undoes either. A number or date that
+  does not fit its column shows as `#####`, never cut short; hover the cell or
+  look at the formula bar for its value. Text that does not fit ends in "…". A
+  blank sheet's column widens by itself for a number typed or worked out in it,
+  unless you have set its width.
 - A column's filter button, or Alt+Down on one of its cells, lists its values
   with their row counts. Tick the
   ones to keep and apply. The list shows the 100 most common; search to find
@@ -63,16 +67,18 @@ the source table.
   with a box for the amount instead; pick **Is one of** to tick values.
 - **Filter** also builds conditions by column type: text, ranges, blanks and
   relative dates, grouped with All or Any. Dates are filtered by condition, not
-  by ticking. Relative dates are Today, Yesterday, This or Last week (weeks
-  start on Monday), month, quarter or year, Year to date, and Last N days,
+  by ticking. Relative dates are Today, Yesterday, This week or Last calendar week (weeks
+  start on Monday), and the same for month, quarter and year, Year to date, and Last N days,
   weeks or months, counted from the warehouse's current date, so a saved
-  filter moves on with the calendar. Last N weeks and Last N months are whole
+  filter moves on with the calendar. *Last calendar month* is the month before
+  today's, even where the data ends earlier; the last month the data covers in
+  full is what a pivot calls the *latest whole month*. Last N weeks and Last N months are whole
   ones before this one (in December, *Last 2 months* is October and November);
   Last N days ends today, counting today. The same conditions are in a pivot's
   filters, and a schedule works them out again at each run.
   **Day of week is** and **Month of year is** keep every Monday or every
   January, whatever the year. A relative date's chip says which dates it covers today
-  (*Business date Last quarter (Jul 1 – Sep 30, 2026)*). Click a filter chip to
+  (*Business date Last calendar quarter (Jul 1 – Sep 30, 2026)*). Click a filter chip to
   edit it. Amounts can be typed as you would in a cell: `30%`, `1,250`,
   `$1,250.50` or `(40)`; in a percent column every number is a percentage, so
   `22` means 22%. A chip shows an amount as its column does (*Net sales Greater
@@ -456,7 +462,9 @@ selection.
   two numbers or dates in a row extend as a series. Ctrl/Cmd+D fills down and
   Ctrl/Cmd+R fills right.
 - Ctrl/Cmd+Z undoes and Ctrl/Cmd+Y redoes, from any part of the page but a box
-  you are typing in. A message names the cells changed (Cell edit undone in
+  you are typing in. Each worksheet has its own steps: with none left on this
+  one, a message says which sheet the last change was on, and **Undo it** goes
+  there and undoes it. A message names the cells changed (Cell edit undone in
   E3), and they become the selection. One action can change up to 10,000
   cells within the loaded rows. Adding, changing, moving, deleting or clearing
   conditional formatting rules, deleting a chart and renaming the connected
@@ -1181,9 +1189,12 @@ starts it again.
   you open the panel, and the panel's heading says they are not applied yet.
   Opening the panel on that worksheet shows them still waiting. **Discard
   changes** beside Update goes back to the pivot as it is shown.
-  A pivot sheet's filters follow its data sheet. Its search does not: a pivot
-  made while the data sheet is searched keeps that search as its own, and
-  searching the data sheet later leaves the pivot alone. The bar above a pivot
+  A new pivot starts with the search and filters its data sheet has. Once
+  built it keeps them: filtering or searching the data sheet later leaves the
+  pivot alone, through Update and a reload too. A line above it then says that
+  the data sheet is filtered differently, and **Use Worksheet 1's filters**
+  there takes that sheet's filters now; one Ctrl+Z goes back. Scheduled
+  exports and formulas that read the pivot go by its own filters. The bar above a pivot
   names the search and filters that narrow it, and **Clear search** there takes
   its search away. With automatic
   updates off, a change there does not rebuild the pivot by itself: the pivot
@@ -1356,7 +1367,7 @@ starts it again.
   and turns this on when it is off.
 - A pivot by week, month or quarter whose data stops a whole period or more
   before today says so in its banner, such as *Data ends Oct 27, 2026: there is
-  no data for Nov or Dec*, so "last month" is read against the data. The date is
+  no data for Nov or Dec*, so the latest months are read against the data. The date is
   the table's own: a pivot with filters says it only once a pivot without them
   has read it.
 - Double-click any value or total to open the rows behind it in a new worksheet.
@@ -1398,6 +1409,26 @@ still shows its value. Axis labels take the decimals they need to differ
 (*Sum of Net sales and Sum of Transactions by …*), and the title box shows it.
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
 still being built, **Chart** opens its settings as soon as the pivot is ready.
+
+On a table's worksheet with no pivot yet, **Chart** opens the Pivot panel and
+the chart is added by itself once the pivot has figures; the panel says so until
+then, with **No chart** to give it up. Closing the panel with nothing chosen,
+cancelling the pivot or going to another sheet gives it up too. If a pivot made
+from that worksheet already has a chart, **Chart** goes to it instead of adding
+another. A table's selected cells are not charted by themselves: the rows loaded
+are only part of the table, so such a chart would mislead.
+
+On a **blank sheet**, **Chart** draws the cells selected, or the filled block
+around the selected cell. A first row of text names the series, leading columns
+of text or dates are the categories, and each column of numbers is a series.
+Formulas are drawn as the value they show, those that read other sheets and
+pivots included, and the chart is drawn again when a cell changes. **Cells** in
+its settings (A1:C10, or A:C to take in rows typed later) points it at others.
+It has the same settings as a pivot's chart, except what only a pivot has, and
+clicking a bar goes to its cell. Cells with an error or text among the numbers
+are left out, and the chart says how many. A sheet's charts are kept with the
+workbook; they are not in a CSV file or a printout (⤓ on the card copies or saves
+the chart as a picture).
 
 **Enlarge** (⤢ on a chart's card) shows the chart as large as the window, to
 read its labels or show it in a meeting. Clicking a value there opens its rows
@@ -1541,8 +1572,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   laid out by hand. A1 is selected and ready for typing. The heading above the
   grid is the sheet's name, as its tab reads; renaming either renames both. Type text, numbers (1,250, $1,250, (40) and 30% are read as
   numbers) and formulas such as `=SUM(B2:B10)`. What you type is kept with the
-  workbook and its files, not in Snowflake, so filters, pivots, charts, search
-  and refresh are unavailable there.
+  workbook and its files, not in Snowflake, so filters, pivots, search
+  and refresh are unavailable there. **Chart** draws its cells (see Charts).
+- On a blank sheet, $1,200 or 10% typed or pasted into a cell stays shown as an
+  amount or a percentage, unless the cell or its column has a number format.
 - A formula on any worksheet can read a blank sheet's cells by the sheet's
   name: `=Quotas!B4`, `=SUM(Quotas!B2:B20)` or
   `=XLOOKUP(A2, Quotas!A2:A20, Quotas!B2:B20)`. Whole columns work too,
@@ -1843,7 +1876,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   as *Region-pack 2026-12-28 0630.csv*, to the *Scheduled exports* folder
   beside your saved connections. **Open folder** shows it. Once saved, the
   schedule is marked in the list and the dialog says *Scheduled: Worksheet 1 -
-  Daily, next run …*; the form below is ready for another. The form lists what
+  Daily, next run …*. That is all; **Schedule another view…** (or **pivot…**)
+  opens the form again for one more. The form lists what
   is sent, starting with whether the file has a chart, and **More about this
   file** has the rest. **Schedule** stays in view however many schedules are
   listed; when the form is out of sight below them, it first goes to the form.
@@ -1860,7 +1894,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   from the workbook's main connection; tables on its other connections cannot be
   scheduled yet. The same row limit as **Export all rows** applies. When a date filter names fixed dates (*Between
   Sep 1 and Sep 30*), the form warns that every run covers the same dates; change it
-  to one such as Last month or Last N days for dates that move on.
+  to one such as Last calendar month or Last N days for dates that move on.
 - **Emailed schedules.** A schedule can email each file it writes: type the
   addresses in **Email to** (separated by commas or semicolons, at most 20;
   a space does not separate them, so `dm south@example.com` is named as one
@@ -1920,7 +1954,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   set it under **Email…**) and a run with no data rows, only its
   totals, is not sent: the run log says *Not emailed: no rows this time, as
   asked*, and the file is still written. Late data is not a clean run: when the
-  table has no rows at all for the export's dates (*Last week*, but the data
+  table has no rows at all for the export's dates (*Last calendar week*, but the data
   ends in October), the email is sent with a warning in its subject and first
   line, and the run log says which dates had no data. To tell the two apart, a
   run without rows counts the rows its date filters keep, and nothing else; an

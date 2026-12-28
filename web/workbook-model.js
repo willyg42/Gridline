@@ -358,6 +358,17 @@
 		return Boolean(built) && JSON.stringify(built) !== JSON.stringify(normalizeScope(object.view || {}));
 	}
 
+	// keptFilters puts back the filters a pivot was built with. Earlier versions
+	// gave a pivot its data sheet's filters whenever those changed, and marked it
+	// out of date; it keeps its own now, so its figures stay as they were. One
+	// whose own filters were changed (followPaused) waits for Update as before.
+	function keptFilters(view, source) {
+		const built = normalizeScope(source.pivotBuiltOver);
+		const pivot = view.pivot || {};
+		if (!built || !source.followsWorksheetId || source.followPaused === true || !pivot.measures?.length || !(pivot.rows?.length || pivot.columns?.length)) return view;
+		return { ...view, filters: built.filters };
+	}
+
 	function normalizeConnectedTable(object, index, idFactory) {
 		const source = object && typeof object === "object" ? object : {};
 		const sourceIdentifier = typeof source.source === "string" ? source.source : "";
@@ -374,7 +385,7 @@
 			asOf: validAsOf(source.asOf),
 			autoRefreshMinutes: validAutoRefresh(source.autoRefreshMinutes),
 			columnLayout: normalizeColumnLayout(source.columnLayout),
-			view: normalizeView(source.view),
+			view: keptFilters(normalizeView(source.view), source),
 			formulas: source.formulas && typeof source.formulas === "object" && !Array.isArray(source.formulas) ? { ...source.formulas } : {},
 			values: source.values && typeof source.values === "object" && !Array.isArray(source.values) ? { ...source.values } : {},
 			formats: source.formats && typeof source.formats === "object" && !Array.isArray(source.formats) ? { ...source.formats } : {},

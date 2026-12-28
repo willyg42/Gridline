@@ -4,14 +4,16 @@
 
 import { formatNumericValue, noNegativeZero } from "./format.js";
 
-// Each entry is [operator sent to the server, label shown to the user].
+// Each entry is [operator sent to the server, label shown to the user]. "Last
+// calendar month" is the one before today's; the last month the data covers in
+// full is a pivot's "latest whole month" (latest-periods.js).
 export const filterOperators = {
 	text: [["equals", "Equals"], ["not_equals", "Does not equal"], ["contains", "Contains"], ["not_contains", "Does not contain"], ["starts_with", "Starts with"], ["ends_with", "Ends with"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
 	status: [["equals", "Equals"], ["not_equals", "Does not equal"], ["contains", "Contains"], ["not_contains", "Does not contain"], ["starts_with", "Starts with"], ["ends_with", "Ends with"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
 	number: [["equals", "Equals"], ["not_equals", "Does not equal"], ["greater_than", "Greater than"], ["greater_than_or_equal", "Greater than or equal"], ["less_than", "Less than"], ["less_than_or_equal", "Less than or equal"], ["between", "Between"], ["not_between", "Not between"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
 	currency: [["equals", "Equals"], ["not_equals", "Does not equal"], ["greater_than", "Greater than"], ["greater_than_or_equal", "Greater than or equal"], ["less_than", "Less than"], ["less_than_or_equal", "Less than or equal"], ["between", "Between"], ["not_between", "Not between"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
 	percent: [["equals", "Equals"], ["not_equals", "Does not equal"], ["greater_than", "Greater than"], ["greater_than_or_equal", "Greater than or equal"], ["less_than", "Less than"], ["less_than_or_equal", "Less than or equal"], ["between", "Between"], ["not_between", "Not between"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
-	date: [["equals", "On"], ["not_equals", "Not on"], ["after", "After"], ["on_or_after", "On or after"], ["before", "Before"], ["on_or_before", "On or before"], ["between", "Between"], ["not_between", "Not between"], ["today", "Today"], ["yesterday", "Yesterday"], ["this_week", "This week"], ["last_week", "Last week"], ["this_month", "This month"], ["last_month", "Last month"], ["this_quarter", "This quarter"], ["last_quarter", "Last quarter"], ["this_year", "This year"], ["last_year", "Last year"], ["year_to_date", "Year to date"], ["last_n_days", "Last N days"], ["last_n_weeks", "Last N weeks"], ["last_n_months", "Last N months"], ["on_weekday", "Day of week is"], ["in_month", "Month of year is"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
+	date: [["equals", "On"], ["not_equals", "Not on"], ["after", "After"], ["on_or_after", "On or after"], ["before", "Before"], ["on_or_before", "On or before"], ["between", "Between"], ["not_between", "Not between"], ["today", "Today"], ["yesterday", "Yesterday"], ["this_week", "This week"], ["last_week", "Last calendar week"], ["this_month", "This month"], ["last_month", "Last calendar month"], ["this_quarter", "This quarter"], ["last_quarter", "Last calendar quarter"], ["this_year", "This year"], ["last_year", "Last calendar year"], ["year_to_date", "Year to date"], ["last_n_days", "Last N days"], ["last_n_weeks", "Last N weeks"], ["last_n_months", "Last N months"], ["on_weekday", "Day of week is"], ["in_month", "Month of year is"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
 };
 
 const numericTypes = ["number", "currency", "percent"];
@@ -190,13 +192,13 @@ export function filterHint(columnType, operator) {
 	if (operator === "on_weekday") return "Type a day, such as Monday or Mon.";
 	if (operator === "in_month") return "Type a month, such as January or Jan.";
 	if (operator === "last_n_days") return "Days up to today, counting today. Worked out again each time it runs.";
-	if (isRollingDate(operator)) return `Whole ${rollingDateUnits[operator].unit}s before this one, as Last ${rollingDateUnits[operator].unit} is; this ${rollingDateUnits[operator].unit} is not counted. Worked out again each time it runs.`;
+	if (isRollingDate(operator)) return `Whole ${rollingDateUnits[operator].unit}s before this one, as Last calendar ${rollingDateUnits[operator].unit} is; this ${rollingDateUnits[operator].unit} is not counted. Worked out again each time it runs.`;
 	return operator === "in_list" ? "Separate up to 50 values with commas." : "Filters run against the full dataset in Snowflake.";
 }
 
 // relativeDateSpan is the first and last day a relative date condition
 // covers, counted from `today` as the warehouse does (weeks start on Monday),
-// so a chip can say which dates "Last quarter" means. `count` is a rolling
+// so a chip can say which dates "Last calendar quarter" means. `count` is a rolling
 // condition's N: whole weeks or months before this one, or days ending today.
 // Dates are UTC midnights.
 export function relativeDateSpan(operator, today = new Date(), count = 0) {
@@ -237,7 +239,7 @@ function spanText([start, end]) {
 
 // describeFilter is the text of a condition's chip, such as "Region Equals Central".
 // The column is optional: a column that no longer exists is shown by its key.
-// A relative date says which dates it covers today: "Last quarter (Jul 1 – Sep 30, 2026)".
+// A relative date says which dates it covers today: "Last calendar quarter (Jul 1 – Sep 30, 2026)".
 export function describeFilter(filter, column, today = new Date()) {
 	const shown = (entry) => (numericTypes.includes(column?.type) ? chipNumberText(entry, column.type) : entry);
 	let value = filterUsesRangeInput(filter.operator) ? `${shown(filter.value)} and ${shown(filter.valueTo)}` : filterNeedsValue(filter.operator) ? shown(filter.value) : "";

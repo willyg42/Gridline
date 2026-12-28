@@ -793,6 +793,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-panel-heading span.pending { color: var(--text); font-weight: 600; }
 .pivot-wells section > strong + span { margin-left: var(--space-1); }
 .pivot-panel-heading button { border: 0; background: transparent; color: var(--muted); font-size: 18px; }
+.pivot-chart-note { margin: 0 0 var(--space-2); color: var(--text-muted); font-size: 11px; line-height: 1.45; }
 .pivot-search { display: flex; align-items: center; gap: var(--space-1); height: 32px; margin-bottom: var(--space-2); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 7px; color: var(--muted); }
 .pivot-search input { width: 100%; border: 0; outline: 0; background: transparent; font-size: 11px; }
 .pivot-builder { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
@@ -1406,6 +1407,12 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .column-resizer:hover { background: var(--blue-46-a33); }
 .resizing-column, .resizing-column * { cursor: col-resize !important; user-select: none !important; }
 .data-grid td { height: var(--row-height); padding: 0 var(--space-2); border-right: 1px solid var(--grey-95); border-bottom: 1px solid var(--grey-95); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--surface); font-family: "JetBrains Mono", monospace; color: var(--blue-32); }
+/* A number or date its column has no room for shows ##### (number-fit.js), never
+   cut short. Its own text stays in the cell, out of sight, for a screen reader. */
+.data-grid tbody td.does-not-fit { text-align: left; text-indent: -9999px; }
+.data-grid tbody td.does-not-fit:not(.pinned-column, .pivot-row-label) { position: relative; }
+.data-grid tbody td.does-not-fit::before { content: attr(data-hashes) / ""; position: absolute; top: 50%; right: calc(var(--space-2) + var(--beyond, 0px)); bottom: auto; left: auto; width: auto; height: auto; border: 0; transform: translateY(-50%); text-indent: 0; pointer-events: none; }
+.data-grid tbody td.does-not-fit.pivot-value::before { right: calc(var(--beyond, 0px) + 1px); }
 .data-grid tbody tr:hover td { background: var(--grey-98-5); }
 .data-grid .virtual-spacer:hover td { background: transparent; }
 .data-grid .virtual-spacer td { height: 0; padding: 0; border: 0; background: transparent; }
@@ -1616,16 +1623,20 @@ td.format-color-yellow { color: var(--format-yellow); }
 .page-size-label select { height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--blue-41); padding: 0 var(--space-5) 0 var(--space-2); font-size: 11px; }
 .pagination button { width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--blue-41); font-size: 17px; }
 .pagination button:is(:disabled, [aria-disabled="true"]) { color: var(--grey-81); cursor: default; }
+/* Inside the grid's frame, clear of its scrollbar: the workspace's padding,
+   the frame's margin and the scrollbar's width. */
+:root { --toast-right: 60px; }
 /* Above the status bar and the grid's own scrollbar (--toast-clear, set as it
    shows), and beside a docked panel, whose buttons are at its foot. */
-.toast { position: fixed; right: 26px; bottom: max(24px, calc(var(--toast-clear, 0px) + 24px)); max-width: calc(100vw - 52px); z-index: 10; transform: translateY(20px); opacity: 0; padding: var(--space-2) var(--space-3); border-radius: 9px; background: var(--toast-fill); color: var(--on-accent); font-size: 11px; box-shadow: 0 10px 30px var(--shadow-strong); transition: .2s ease; pointer-events: none; }
-body.panel-docked .toast { right: calc(var(--dock-width) + 56px); max-width: calc(100vw - var(--dock-width) - 82px); }
+.toast { position: fixed; right: var(--toast-right); bottom: max(24px, calc(var(--toast-clear, 0px) + 24px)); max-width: calc(100vw - 2 * var(--toast-right)); z-index: 10; transform: translateY(20px); opacity: 0; padding: var(--space-2) var(--space-3); border-radius: 9px; background: var(--toast-fill); color: var(--on-accent); font-size: 11px; box-shadow: 0 10px 30px var(--shadow-strong); transition: .2s ease; pointer-events: none; }
+body.panel-docked .toast { right: calc(var(--dock-width) + var(--space-5) + var(--toast-right)); max-width: calc(100vw - var(--dock-width) - var(--space-5) - 2 * var(--toast-right)); }
 .toast.show { transform: translateY(0); opacity: 1; }
 .toast.has-action { pointer-events: auto; }
 .toast button { margin-left: var(--space-3); padding: var(--space-half) var(--space-2); border: 1px solid var(--on-accent-line); border-radius: 6px; background: transparent; color: var(--on-accent); font: inherit; font-weight: 700; cursor: pointer; }
 .toast button:focus-visible { outline: 2px solid var(--on-accent); outline-offset: 2px; }
 
 @media (max-width: 1100px) {
+  :root { --toast-right: 48px; }
   .workspace { padding: var(--space-5) var(--space-5) var(--space-7); }
   .metrics { grid-template-columns: repeat(2, 1fr); }
   /* The sheet tabs get a line of their own above the figures and the paging. */
@@ -1662,7 +1673,7 @@ body.panel-docked .toast { right: calc(var(--dock-width) + 56px); max-width: cal
    is no room beside it, and the top bar's buttons wrap (WCAG 1.4.10). */
 @media (max-width: 560px) {
   :root { --dock-width: min(340px, calc(100vw - 40px)); }
-  body.panel-docked .toast { right: 26px; max-width: calc(100vw - 52px); }
+  body.panel-docked .toast { right: var(--toast-right); max-width: calc(100vw - 2 * var(--toast-right)); }
   body.panel-docked .connected-table-frame { margin-right: 0; }
   dialog.docked-panel, .pivot-panel { left: auto; right: 20px; }
   .filter-panel, .columns-panel { left: var(--space-2); }
@@ -1838,6 +1849,8 @@ body.blank-sheet .views-menu { display: none; }
 #scheduledExportsList > li > .large-export-info + .row-action { margin-left: var(--space-3); }
 #scheduledExportsList > li > .large-export-info { flex: 1 1 100%; }
 .schedule-form { display: grid; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--grey-95); }
+.schedule-form[hidden] { display: none; }
+.schedule-another { margin-top: var(--space-3); }
 .schedule-form h3 { margin: 0; font-size: 14px; }
 .schedule-form .schedule-what { margin: 0; color: var(--blue-47); font-size: 12px; }
 .schedule-form .schedule-facts { display: grid; gap: var(--space-half); margin: 0; padding-left: var(--space-4); line-height: 1.45; }
@@ -2068,7 +2081,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visib
 /* A blank sheet: no table behind it, so no query status, paging, add-column
    header, column filter buttons or edited-cell marks. */
 body.blank-sheet #datasetMetrics, body.blank-sheet #connectedTableRefreshState, body.blank-sheet .pagination > :not(#visibleRows), body.blank-sheet .calculated-add-header, body.blank-sheet .column-filter-button { display: none; }
-body.blank-sheet .data-grid td.overlay-cell::before { content: none; }
+body.blank-sheet .data-grid td.overlay-cell:not(.does-not-fit)::before { content: none; }
 .source-blank { margin: var(--space-2) 0 0; }
 
 /* A button at work keeps its focus; it shows it is busy instead of being disabled. */

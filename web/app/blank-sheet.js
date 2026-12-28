@@ -1,8 +1,8 @@
 // What a blank sheet shows and refuses. A blank sheet has no warehouse table
-// behind it, so the controls that read one (filters, pivots, charts, the
+// behind it, so the controls that read one (filters, pivots, the
 // column list, search, SQL and refresh) say why they are unavailable, and the
 // query status, paging and edited-cell marks are hidden: every cell there is
-// typed, so marking typed cells says nothing.
+// typed, so marking typed cells says nothing. Chart stays: it plots the cells.
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { setUnavailable } from "./availability.js";
@@ -11,7 +11,7 @@ import { isBlankSheetSource } from "./blank-sheet-model.js";
 export const blankSheetReason = "A blank sheet has no Snowflake table to read. Open a table on another worksheet for this.";
 
 const warehouseControls = () => [
-	elements.columnsButton, elements.filterButton, elements.pivotButton, elements.chartButton,
+	elements.columnsButton, elements.filterButton, elements.pivotButton,
 	elements.search, elements.sqlButton, elements.refresh, elements.autoRefreshSelect,
 	elements.asOfButton, elements.runHistoryButton, elements.uniqueRowsToggle, elements.columnStatsButton,
 ];

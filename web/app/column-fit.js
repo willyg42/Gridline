@@ -86,9 +86,9 @@ export function widthToFit(grid, key) {
 }
 
 // fitNewColumns fits the drawn columns of the table on screen that have not been
-// measured yet, then calls relayout to redraw if any width changed.
+// measured yet, then calls relayout to redraw if any width changed, and says so.
 export function fitNewColumns(grid, relayout) {
-	if (!state.page || state.pivotResult || typeof grid?.querySelectorAll !== "function") return;
+	if (!state.page || state.pivotResult || typeof grid?.querySelectorAll !== "function") return false;
 	const key = fitKey();
 	if (state.columnFit?.key !== key) state.columnFit = { key, widths: {}, measured: new Set() };
 	const fit = state.columnFit;
@@ -98,7 +98,7 @@ export function fitNewColumns(grid, relayout) {
 	// buttons, and at the default width the name was cut to nothing but its letter.
 	const handSet = state.columnLayout?.widths || {};
 	const columns = state.page.columns.filter((column) => !handSet[column.key] && drawn.has(column.key) && !fit.measured.has(column.key));
-	if (!columns.length) return;
+	if (!columns.length) return false;
 	const widths = fittedWidths({ columns, handSet, measured: measureGrid(grid, new Set(columns.map((column) => column.key))) });
 	for (const column of columns) fit.measured.add(column.key);
 	// Back on a sheet, its rows are drawn as they were, already at their fitted
@@ -107,5 +107,20 @@ export function fitNewColumns(grid, relayout) {
 	const defaults = new Map((state.availableColumns || []).map((column) => [column.key, column.width]));
 	for (const column of columns) if (!widths[column.key] && column.width > (defaults.get(column.key) ?? column.width)) fit.widths[column.key] = column.width;
 	Object.assign(fit.widths, widths);
-	if (Object.keys(widths).length) relayout();
+	if (!Object.keys(widths).length) return false;
+	relayout();
+	return true;
+}
+
+// growColumns widens columns of default width for the numbers just drawn in
+// them (`needs`: the width each column needs, by key), up to the usual limit,
+// and calls relayout if any changed. A width set by hand stays.
+export function growColumns(needs, relayout) {
+	const widths = fittedWidths({ columns: state.page.columns, handSet: state.columnLayout?.widths || {}, measured: needs });
+	if (!Object.keys(widths).length) return false;
+	const key = fitKey();
+	if (state.columnFit?.key !== key) state.columnFit = { key, widths: {}, measured: new Set() };
+	Object.assign(state.columnFit.widths, widths);
+	relayout();
+	return true;
 }

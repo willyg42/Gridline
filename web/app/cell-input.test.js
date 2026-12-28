@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { typedDate, valueOverlayFromText } from "./cell-input.js";
+import { typedDate, typedFormat, valueOverlayFromText } from "./cell-input.js";
 
 const number = { type: "number", label: "Transactions" };
 const currency = { type: "currency", label: "Net sales" };
@@ -39,6 +39,16 @@ test("blank input is an empty value, or no change when blanks should be skipped"
 	assert.deepEqual(valueOverlayFromText("", text, true), { kind: "value", value: "" });
 	assert.equal(valueOverlayFromText("", text, false), null);
 	assert.deepEqual(valueOverlayFromText("x", text, false), { kind: "value", value: "x" });
+});
+
+test("a typed $ or % brings its format to a blank sheet's cell, as in a spreadsheet", () => {
+	const general = { type: "general" };
+	const read = (text, column = general) => typedFormat(text, column);
+	assert.deepEqual(["$1,200", "$1,200.5", "($40)", "10%", "10.5%"].map((text) => read(text)), [
+		{ numberFormat: "currency", decimals: 0 }, { numberFormat: "currency", decimals: 2 }, { numberFormat: "currency", decimals: 0 }, { numberFormat: "percent", decimals: 0 }, { numberFormat: "percent", decimals: 2 },
+	]);
+	assert.deepEqual(["1,200", "West", "100% sure", "$ per head", "", "=A1*10%"].map((text) => read(text)), [null, null, null, null, null, null]);
+	assert.equal(read("$5", { type: "currency" }), null, "a table's column has its own");
 });
 
 test("a blank sheet's general column keeps numbers as numbers and text as text", () => {

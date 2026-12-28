@@ -7,7 +7,7 @@ const [{ state }, { elements }, history, edits] = await loadBrowserModules(["./s
 function setUp() {
 	const calls = [];
 	fakeActions({ resetPaging: (message, options) => calls.push([message, options]), persistWorkbook: () => {}, render: () => {}, showToast: (message) => calls.push(["toast", message]) });
-	Object.assign(state, { sort: "", direction: "asc", thenBy: [], search: "", filters: [], editUndo: [], editRedo: [], queryBaseline: null, formulaValueCache: new Map() });
+	Object.assign(state, { sort: "", direction: "asc", thenBy: [], search: "", filters: [], editUndo: [], editRedo: [], queryBaseline: null, formulaValueCache: new Map(), pivot: { rows: [], columns: [], measures: [] } });
 	elements.search = { value: "" };
 	return calls;
 }
@@ -119,6 +119,15 @@ test("undoing the filter that gave a pivot its own makes it follow its data shee
 	data.view = { search: "", filters: [{ column: "region", operator: "equals", value: "East" }] };
 	edits.undoEdit();
 	assert.equal(pivot.followPaused, true, "the data sheet moved on meanwhile, so the bar goes on offering to follow it");
+	// Once its pivot is built it has its own filters, and undo says nothing of following.
+	const before = state.pivot;
+	t.after(() => { state.pivot = before; });
+	state.pivot = { rows: ["region"], columns: [], measures: [{ function: "count", column: "" }] };
+	pivot.followPaused = false;
+	filterIt();
+	assert.equal(state.editUndo.at(-1).unlinked, undefined);
+	edits.undoEdit();
+	assert.equal(pivot.followPaused, true, "filters changed on it are its own from then on");
 });
 
 // a11y (round 30): Unique rows refused by Snowflake left a step that undid nothing.
@@ -142,7 +151,8 @@ test("a change that did not happen after all is taken off the undo stack", () =>
 	assert.deepEqual(state.editUndo, [older]);
 });
 
-test("restricting a column is no search to undo, and no step brings it back into the search", () => {
+test("restricting a column is no search to undo, and no step brings it back into the search", (t) => {
+	t.after(() => { state.searchColumns = []; });
 	const calls = setUp();
 	state.searchColumns = [];
 	history.rememberLoadedQuery(state);

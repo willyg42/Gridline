@@ -22,8 +22,9 @@ import { applyColumnLayoutToPage, applyPinnedCellStyle, openColumnsPanel, showCo
 import { restrictedKeys, restrictedSourceText } from "./restricted-columns.js";
 import { outlineDepth, outlineMarks } from "./column-groups.js";
 import { applyOutlineDepth, outlineRowHeight } from "./row-density.js";
-import { fitNewColumns } from "./column-fit.js";
+import { fitNewColumns, growColumns } from "./column-fit.js";
 import { showCutColumn } from "./cut-column.js";
+import { fitFigures, forgetFigures, isFigure, noteFigure, refitCutColumn } from "./number-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
 import { formatForCell, formulaForCell, getCellValue, coveredNote, errorReason, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell } from "./cell-values.js";
@@ -55,6 +56,9 @@ function shownCellFormat(rowIndex, columnIndex, columns, depth = 0) {
 	if (!formula || ownFormat?.numberFormat) return ownFormat;
 	return withOwnDecimals(formulaFormat(formula, ownFormat, rowIndex, columnIndex, columns, depth), ownFormat);
 }
+
+// shownFormatAt is that format for a loaded cell, for a chart of cells.
+export const shownFormatAt = (rowIndex, columnIndex) => shownCellFormat(rowIndex, columnIndex, state.page.columns);
 
 // withOwnDecimals keeps the decimals chosen for a formula's cell over those
 // that come with the format it takes from the cells it reads.
@@ -135,10 +139,14 @@ export function renderVirtualRows(force = false) {
 		overscanPixels: virtualColumnOverscan,
 	});
 	// Every scroll moves the right edge across the column it cuts.
-	showCutColumn(state.page.columns, { scrollLeft: elements.grid.scrollLeft, viewportWidth: elements.grid.clientWidth, gutter: gutterWidth() });
+	const geometry = { scrollLeft: elements.grid.scrollLeft, viewportWidth: elements.grid.clientWidth, gutter: gutterWidth() };
+	showCutColumn(state.page.columns, geometry);
 	const rowsChanged = nextRowWindow.start !== state.virtualWindow.start || nextRowWindow.end !== state.virtualWindow.end;
 	const columnsChanged = nextColumnWindow.signature !== state.virtualColumnWindow.signature;
-	if (!force && !rowsChanged && !columnsChanged) return;
+	if (!force && !rowsChanged && !columnsChanged) {
+		refitCutColumn(state.page.columns, geometry);
+		return;
+	}
 	state.virtualWindow = nextRowWindow;
 	state.virtualColumnWindow = nextColumnWindow;
 	if (force || columnsChanged) {
@@ -148,6 +156,7 @@ export function renderVirtualRows(force = false) {
 	if (force || columnsChanged) renderColumnStatus();
 	const fragment = document.createDocumentFragment();
 	const paint = conditionalPainter();
+	forgetFigures();
 	if (nextRowWindow.topSpacer > 0) fragment.append(buildVirtualSpacer(nextRowWindow.topSpacer));
 	for (let rowIndex = nextRowWindow.start; rowIndex < nextRowWindow.end; rowIndex += 1) {
 		fragment.append(buildRow(state.page.rows[rowIndex], rowIndex, nextColumnWindow, paint));
@@ -156,11 +165,16 @@ export function renderVirtualRows(force = false) {
 	elements.body.replaceChildren(fragment);
 	labelGridRoles();
 	renderSelection(false, { updateInspector: false });
-	// Columns drawn for the first time are widened if their name or values are cut off.
-	if (force || columnsChanged) fitNewColumns(elements.grid, () => {
+	const relayout = () => {
 		applyColumnLayoutToPage();
 		actions.render();
-	});
+	};
+	// Columns drawn for the first time are widened if their name or values are cut off.
+	if ((force || columnsChanged) && fitNewColumns(elements.grid, relayout)) return;
+	// A number too wide for its column is never cut: it shows as #####, or on a
+	// blank sheet its column widens, as a spreadsheet's does.
+	const needs = fitFigures(state.page.columns, geometry);
+	if (needs.size && isBlankSheetSource(activeConnectedTable()?.source)) growColumns(needs, relayout);
 }
 
 export function renderColumnStatus() {
@@ -519,6 +533,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		setCellContent(cell, value, column.type, column.format, cellFormat, Boolean(column.calculated), columnDecimals(column));
 		// In a general column a number lines up on the right, as a typed text stays on the left.
 		if (column.type === "general" && typeof value === "number") cell.classList.add("general-number");
+		if (isFigure(value, cell.textContent, column.type, cellFormat)) noteFigure(columnIndex, cell);
 	}
 	// A NULL in Snowflake reads "null", so it is never mistaken for an empty text.
 	if (showsNullMarker(value, { formula: Boolean(formula), overlay: overlay.found, calculated: Boolean(column.calculated), showingFormula: state.showFormulas && Boolean(formula) })) {
@@ -549,11 +564,12 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 
 // cellShownText is the text a cell of the loaded rows shows ($704.9M), for a
 // copy into a message or slides. An empty cell or a NULL is empty.
-export function cellShownText(rowIndex, columnIndex) {
+// `formulas` false gives a formula's answer even while formulas are shown.
+export function cellShownText(rowIndex, columnIndex, formulas = state.showFormulas) {
 	const { columns } = state.page;
 	const column = columns[columnIndex];
 	const formula = formulaForCell(rowIndex, columnIndex);
-	if (state.showFormulas && formula) return formula.expression;
+	if (formulas && formula) return formula.expression;
 	const cell = document.createElement("td");
 	setCellContent(cell, getCellValue(rowIndex, columnIndex), column.type, column.format, shownCellFormat(rowIndex, columnIndex, columns), Boolean(column.calculated), columnDecimals(column));
 	return cell.textContent;
