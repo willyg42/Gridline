@@ -53,6 +53,12 @@ type scheduleOwner struct {
 	visited   time.Time
 	checked   time.Time
 	checking  bool
+	// again asks a look that is under way for another: something changed
+	// after it began.
+	again bool
+	// changes counts what keep and forget did to schedules, so that a list
+	// read before one of them never replaces it.
+	changes int
 }
 
 func (owner *scheduleOwner) active() bool {
@@ -81,14 +87,27 @@ func (hosted *hostedSchedules) visited(person string) {
 	owner := hosted.ownerLocked(person)
 	now := hosted.now()
 	owner.visited = now
-	if hosted.closed || owner.checking || now.Sub(owner.checked) < ownerCheckEvery {
+	if hosted.closed || now.Sub(owner.checked) < ownerCheckEvery {
+		return
+	}
+	if owner.checking {
+		owner.again = true
 		return
 	}
 	owner.checking, owner.checked = true, now
 	hosted.work.Add(1)
 	go func() {
 		defer hosted.work.Done()
-		hosted.keepAccess(person)
+		for again := true; again; {
+			hosted.keepAccess(person)
+			hosted.mu.Lock()
+			again = owner.again && !hosted.closed
+			owner.again, owner.checking = false, again
+			if again {
+				owner.checked = hosted.now()
+			}
+			hosted.mu.Unlock()
+		}
 	}()
 }
 
@@ -107,11 +126,6 @@ func (hosted *hostedSchedules) keepAccess(person string) {
 	owner := hosted.ownerLocked(person)
 	stale := hosted.now().Sub(owner.loaded) >= accessRenewEvery
 	hosted.mu.Unlock()
-	defer func() {
-		hosted.mu.Lock()
-		owner.checking = false
-		hosted.mu.Unlock()
-	}()
 	if stale {
 		if err := hosted.load(ctx, person); err != nil {
 			hosted.logger.Error("read a person's schedules", "error", err)
