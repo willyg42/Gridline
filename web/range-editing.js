@@ -31,7 +31,7 @@
 		if (quoted) throw new Error("The pasted text contains an unterminated quoted value");
 		rows.at(-1).push(value);
 		if (rows.length > 1 && rows.at(-1).length === 1 && rows.at(-1)[0] === "") rows.pop();
-		const width = Math.max(0, ...rows.map((row) => row.length));
+		const width = rows.reduce((widest, row) => Math.max(widest, row.length), 0);
 		return rows.map((row) => [...row, ...Array(width - row.length).fill("")]);
 	}
 
@@ -108,14 +108,17 @@
 		return result;
 	}
 
-	function validateMatrix(matrix, startRow, startColumn, rowCount, columnCount, maximumCells = 10000) {
+	// The most cells one paste, or clearing a range, changes: what one copy holds.
+	const maximumRangeEditCells = 100000;
+
+	function validateMatrix(matrix, startRow, startColumn, rowCount, columnCount, maximumCells = maximumRangeEditCells) {
 		if (!Array.isArray(matrix) || !matrix.length || !matrix[0]?.length) throw new Error("There is no tabular data to paste");
 		const width = matrix[0].length;
 		if (matrix.some((row) => !Array.isArray(row) || row.length !== width)) throw new Error("The pasted range must be rectangular");
 		const cells = matrix.length * width;
-		if (cells > maximumCells) throw new Error(`Paste is limited to ${maximumCells.toLocaleString()} cells at a time`);
+		if (cells > maximumCells) throw new Error(`Paste is limited to ${maximumCells.toLocaleString("en-US")} cells at a time, and this is ${cells.toLocaleString("en-US")}. Paste it in parts`);
 		if (startRow < 0 || startColumn < 0 || startRow + matrix.length > rowCount || startColumn + width > columnCount) {
-			throw new Error("The pasted range must fit inside the currently loaded worksheet window");
+			throw Object.assign(new Error("The pasted cells do not fit on this sheet"), { doesNotFit: { rows: matrix.length, columns: width } });
 		}
 		return { rows: matrix.length, columns: width, cells };
 	}
@@ -209,5 +212,5 @@
 		return projectSeries(inferSeries(values), targetIndex);
 	}
 
-	return { applyOverlayChanges, calculateFillTarget, cycleReference, inferSeries, parseTabularText, projectSeries, seriesValue, translateFormula, translateReference, validateMatrix };
+	return { applyOverlayChanges, calculateFillTarget, cycleReference, inferSeries, maximumRangeEditCells, parseTabularText, projectSeries, seriesValue, translateFormula, translateReference, validateMatrix };
 });

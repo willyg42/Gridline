@@ -52,6 +52,13 @@ export function keepLastChange() {
 	if (unwritten !== null && !replaced) workbookStore.keepUnfinished(workbookStorageKey, unwritten);
 }
 
+// Local storage holds about five million characters, the last change with it.
+const unfinishedLimit = 4_000_000;
+
+// changeWouldBeLost says a change is still being stored and is too large for
+// keepLastChange, so leaving the page now would lose it.
+export const changeWouldBeLost = () => unwritten !== null && !replaced && unwritten.length > unfinishedLimit;
+
 // workbookReplaced says the stored workbook is now another one, so nothing more
 // of this one is to be kept as the page reloads.
 export function workbookReplaced() {

@@ -258,6 +258,15 @@ export function partialText(data) {
 	return notes.length ? `* ${notes.join("; ")}` : "";
 }
 
+// otherLeftOutText says that the pivot's Other row is not in the chart, and how
+// much that is; "" when it is, or the chart was set so before it said this.
+export function otherLeftOutText(data) {
+	const { label, share } = data.otherLeftOut || {};
+	if (!label) return "";
+	const percent = share > .995 && share < 1 ? "over 99" : share < .01 ? "under 1" : Math.round(share * 100);
+	return `${label} left out, ${percent}% of the total`;
+}
+
 const coverageSentence = (data) => data.coverage.replace(/^./, (letter) => letter.toUpperCase());
 
 export function truncationText(data) {
@@ -278,7 +287,7 @@ export function leftOutText({ errors = 0, words = 0, busy = 0 } = {}) {
 function chartNotes(data) {
 	if (isPie(data.config.type)) {
 		const skipped = data.totals.filter((value) => value === null || value <= 0).length;
-		const parts = [];
+		const parts = [otherLeftOutText(data)].filter(Boolean);
 		const partial = partialText(data);
 		if (partial) parts.push(partial);
 		if (data.coverage) parts.push(coverageSentence(data));
@@ -286,7 +295,7 @@ function chartNotes(data) {
 		if (skipped) parts.push(`${skipped} ${skipped === 1 ? "category" : "categories"} without a positive value left out`);
 		return parts.join(" · ");
 	}
-	const parts = [];
+	const parts = [otherLeftOutText(data)].filter(Boolean);
 	if (data.truncatedCategories || data.truncatedSeries) parts.push(shownText(data));
 	const partial = partialText(data);
 	if (partial) parts.push(partial);

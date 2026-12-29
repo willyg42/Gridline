@@ -23,6 +23,9 @@ test("an approximate count is marked with a tilde, and the exact one wins", () =
 
 test("no total is shown once a search or filter applies", () => {
 	assert.equal(pageStatus({ ...base, exactCount: 1000, unfiltered: false }), "Page 1");
+	assert.equal(pageStatus({ ...base, unfiltered: false, matchingRows: 0, lastRow: 30 }), "Page 1", "a count the rows on screen have passed is no total");
+	assert.equal(pageStatus({ ...base, pageIndex: 2, unfiltered: false, matchingRows: 200 }), "Page 2");
+	assert.equal(pageStatus({ ...base, pageIndex: 2, exactCount: 100, lastRow: 300 }), "Page 2");
 	assert.equal(pageStatus({ ...base, approximateRows: 1000, unfiltered: false }), "Page 1");
 });
 

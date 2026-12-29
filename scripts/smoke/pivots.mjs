@@ -1408,8 +1408,9 @@ export async function run(page, baseUrl) {
 		await page.press("ArrowLeft", { alt: true, shift: true });
 		await page.until(`${groupRows} < ${before} && / collapsed$/.test($('gridAnnouncer').textContent)`, "a group collapsed and announced");
 		const after = await page.eval(groupRows);
-		await page.eval("$('applyPivotButton').click(); true");
-		await page.until(`!$('pivotBanner').hidden && ${groupRows} === ${after}`, "still collapsed after Update");
+		// The rows look the same before and after: wait for the update to start and end.
+		await page.eval("(async () => { const grid = $('gridWrap'); window.smokeUpdates = 0; new MutationObserver((_, observer) => { if (grid.getAttribute('aria-busy') === 'false') { window.smokeUpdates += 1; observer.disconnect(); } }).observe(grid, { attributes: true, attributeFilter: ['aria-busy'] }); $('applyPivotButton').click(); return true; })()");
+		await page.until(`window.smokeUpdates > 0 && !$('pivotBanner').hidden && ${groupRows} === ${after}`, "still collapsed after Update");
 		await page.eval("$('gridWrap').focus(); true");
 		await page.press("ArrowRight", { alt: true, shift: true });
 		await page.until(`${groupRows} === ${before}`, "expanded again");
@@ -1624,6 +1625,11 @@ export async function run(page, baseUrl) {
 		await page.eval("$('chartType').value = 'bar'; fire($('chartType'), 'change'); $('chartTitle').value = 'Group Other'; $('chartForm').requestSubmit(); true");
 		const bars = "[...[...document.querySelectorAll('#chartDock .chart-card')].find((card) => card.textContent.includes('Group Other'))?.querySelectorAll('rect.chart-mark') || []]";
 		const others = `${bars}.filter((bar) => /Other \\(/.test(bar.querySelector('title').textContent))`;
+		// scale (round 33): they dwarf the five shown, so a new chart starts without them and says so.
+		await page.until(`${bars}.length > 0 && ${others}.length === 0 && !$('chartIncludeOther').checked && /Other in each group left out, .*% of the total/.test(document.querySelector('#chartDock').textContent)`, "the chart without the Others, saying so");
+		if (!await page.eval("$('chartDialog').open")) await page.eval("[...document.querySelectorAll('#chartDock .chart-card')].find((card) => card.textContent.includes('Group Other')).querySelector('.chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open", "its settings");
+		await page.eval("$('chartIncludeOther').checked = true; fire($('chartIncludeOther'), 'change'); $('chartForm').requestSubmit(); true");
 		await page.until(`${others}.length >= 4`, "a bar for each region's Other");
 		const sheets = await page.eval("import('/app/state.js').then(({ state }) => state.worksheets.length)");
 		await page.eval(`${others}[0].dispatchEvent(new MouseEvent('click', { bubbles: true })); true`);

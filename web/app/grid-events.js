@@ -30,6 +30,7 @@ import { removeTrace, selectTrace } from "./trace.js";
 import { applySelectionFormat } from "./format-toolbar.js";
 import { dataEdge, navigationTarget, screenRowCount } from "./grid-navigation.js";
 import { getCellValue } from "./cell-values.js";
+import { isBlankSheetSource, lastUsedCell } from "./blank-sheet-model.js";
 import { goToReference } from "./navigation.js";
 import { autosumSelection } from "./autosum.js";
 import { insertToday, toggleShowFormulas } from "./cell-shortcuts.js";
@@ -343,8 +344,13 @@ function jumpSelection(event, modifier) {
 	const at = event.shiftKey ? { row: state.selection.focusRow, column: state.selection.focusColumn } : activeCell();
 	const size = { rows: state.page.rows.length, columns: state.page.columns.length };
 	const screen = screenRowCount(elements.grid.clientHeight, virtualHeaderHeight, virtualRowHeight);
-	const target = navigationTarget(event.key, modifier, at, size, screen);
+	let target = navigationTarget(event.key, modifier, at, size, screen);
 	if (!target) return false;
+	if (modifier && event.key === "End" && isBlankSheetSource(state.source)) {
+		// A blank sheet ends where its typing does, not at its last empty row.
+		const used = lastUsedCell(state);
+		target = { row: Math.min(size.rows, Math.max(1, used.row)) - 1, column: Math.min(size.columns - 1, Math.max(0, used.column)) };
+	}
 	event.preventDefault();
 	// Shift with Page Down or Page Up goes on past the loaded rows.
 	if (event.shiftKey && !modifier && (event.key === "PageDown" || event.key === "PageUp")) {
@@ -469,7 +475,7 @@ function jumpBeyondLoadedRows(at, step, extend = false) {
 	edgeController?.abort();
 	const controller = new AbortController();
 	edgeController = controller;
-	setLoading(true, step > 0 ? "Finding the end of the data in Snowflake…" : "Finding the start of the data in Snowflake…", () => controller.abort());
+	setLoading(true, step > 0 ? "Finding the end of the data in Snowflake…" : "Finding the start of the data in Snowflake…", () => controller.abort(), "Searching…");
 	findDataEdge({ column: column.key, row: globalRowNumber(at.row), direction: step > 0 ? "down" : "up" }, controller.signal)
 		.then((result) => {
 			if (result === undefined || controller.signal.aborted) return null;
@@ -695,7 +701,7 @@ async function copyUnloadedRows(event, kind, rows) {
 	const controller = new AbortController();
 	const selection = structuredClone(state.selection);
 	const all = number.format(rows.to - rows.from + 1);
-	setLoading(true, `Reading ${all} rows to copy…`, () => controller.abort());
+	setLoading(true, `Reading ${all} rows to copy…`, () => controller.abort(), "Copying…");
 	const work = readRowsToCopy(rows, controller.signal, (read) => updateLoading(`Reading rows to copy: ${number.format(read)} of ${all}`))
 		.then((loaded) => withRows(loaded, selection, copies[kind].build));
 	const written = writeWhenReady(work);

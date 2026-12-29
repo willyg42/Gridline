@@ -124,8 +124,10 @@
 			rank(query, rules, signal, epoch) {
 				return askSession(query, "rank", { rules }, signal, epoch, "Could not rank the whole column");
 			},
-			totals(query, columns, signal, epoch, when = null, rows = null) {
-				return askSession(query, "totals", { columns, ...(when ? { when } : {}), ...(rows ? { rows } : {}) }, signal, epoch, "Could not total the whole column");
+			totals(query, columns, signal, epoch, when = null, rows = null, share = null) {
+				// share asks too for the value that part of the column's numbers
+				// are at or below: 0.5 is the median.
+				return askSession(query, "totals", { columns, ...(when ? { when } : {}), ...(rows ? { rows } : {}), ...(share === null ? {} : { percentiles: [share] }) }, signal, epoch, "Could not total the whole column");
 			},
 			// lookup finds the first row whose column equals a value, for XLOOKUP
 			// and VLOOKUP over whole columns.

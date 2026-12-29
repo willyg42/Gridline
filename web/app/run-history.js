@@ -14,7 +14,7 @@ import { openDocked } from "./docked-panels.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { definitionOf } from "./query-history.js";
 import { queryHistoryLink } from "./query-info.js";
-import { byTime, describeRun, runFacts, runKey, scheduledRuns, keptRun, keptRuns, onlyChanges, withRows, withRun, workbookRuns } from "./run-history-model.js";
+import { joinedQueryIds, byTime, describeRun, runFacts, runKey, scheduledRuns, keptRun, keptRuns, onlyChanges, withRows, withRun, workbookRuns } from "./run-history-model.js";
 import { columnIndexToLetters, connectedTableForWorksheet } from "./globals.js";
 import { updateSearchScope } from "./search-scope-view.js";
 import { openPivotSettings, returnToPivotView } from "./pivot-panel.js";
@@ -25,7 +25,9 @@ import { dimensionLabel } from "./field-keys.js";
 import { clearHistory, keepEntry, loadHistory, sendHistory, startKeepingHistory } from "./history-store.js";
 import { changeHooks } from "./change-log.js";
 import { scopeFor } from "./connection-scope.js";
+import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { isCalculatedColumnKey } from "./paging.js";
 
 let account = null;
 // The scheduled exports, with their latest runs, read once per opening.
@@ -37,17 +39,25 @@ let person = "";
 
 const tableId = () => activeConnectedTable()?.id || "";
 const listFor = (id = tableId()) => state.runHistory.get(id) || [];
+// withCalculated is a table's columns with the calculated ones, by the names
+// people gave them.
+const withCalculated = (columns, calculated) => [...columns, ...(calculated || []).filter((column) => !columns.some((each) => each.key === column.key)).map((column) => ({ ...column, label: column.label || column.name || "a calculated column" }))];
+const columnsHere = () => withCalculated(state.availableColumns, state.calculatedColumns);
 // A date field by month reads "Business date (month)", as on the pivot's chips.
-const labelFor = (key) => dimensionLabel(state.availableColumns, key);
-const columnFor = (key) => state.availableColumns.find((column) => column.key === key) || null;
+// A calculated column removed since has no name left.
+const labelIn = (columns) => (key) => {
+	const label = dimensionLabel(columns, key);
+	return isCalculatedColumnKey(label) ? "a calculated column since removed" : label;
+};
+const columnIn = (columns) => (key) => columns.find((column) => column.key === key) || null;
 
 // readsOf is a column with the columns it is worked out from, all the way down.
-function readsOf(key) {
+function readsOf(key, calculated = state.calculatedColumns) {
 	const reads = new Set();
 	const visit = (each) => {
 		if (reads.has(each)) return;
 		reads.add(each);
-		for (const dependency of state.calculatedColumns.find((column) => column.key === each)?.dependencies || []) visit(dependency);
+		for (const dependency of (calculated || []).find((column) => column.key === each)?.dependencies || []) visit(dependency);
 	};
 	// A pivot's date field is its column with a grouping: business_date@month.
 	visit(String(key).split("@")[0]);
@@ -56,13 +66,18 @@ function readsOf(key) {
 
 // keep has the server keep a run of the table on screen, as it now stands.
 function keep(run) {
-	if (!run?.id || isBlankSheetSource(run.source || state.source)) return;
+	// A formula's read of another worksheet's table is kept under that table.
+	const { of } = run || {};
+	const source = of?.source || run?.source || state.source;
+	if (!run?.id || isBlankSheetSource(source)) return;
 	let connection = "";
 	try {
-		connection = scopeFor();
+		connection = of ? scopeFor(of.connection) : scopeFor();
 	} catch { /* its connection was closed: the server names nobody */ }
-	const withheld = new Set([...(state.columnLayout.hidden || []), ...(state.columnLayout.restricted || [])]);
-	keepEntry(keptRun(run, { source: run.source || state.source, sheet: run.sheet ?? state.worksheetName, connection, labelFor, columnFor, withheld, readsOf }));
+	const layout = of ? of.layout : state.columnLayout;
+	const withheld = new Set([...(layout?.hidden || []), ...(layout?.restricted || [])]);
+	const columns = of ? of.columns : columnsHere();
+	keepEntry(keptRun(run, { source, sheet: run.sheet ?? state.worksheetName, connection, labelFor: labelIn(columns), columnFor: columnIn(columns), withheld, readsOf: (key) => readsOf(key, of ? of.calculated : state.calculatedColumns) }));
 }
 
 // addRun lists a run of the table on screen and has it kept.
@@ -71,6 +86,8 @@ function addRun(id, run) {
 	state.runHistory.set(id, next);
 	keep(next[0]);
 	if (elements.runHistoryDialog?.open) renderRunHistory();
+	// A blank sheet's header gives the time of its latest read.
+	if (id === tableId() && isBlankSheetSource(state.source)) renderConnectedTableHeader();
 }
 
 // recordChange lists a change a data steward asks about. One made to another
@@ -85,16 +102,24 @@ function recordChange({ action, text, columns, source, sheet }) {
 // columnsOfRun are the columns of the table a run read: another sheet's runs
 // are named by its own fields (Target sales, not target_sales).
 function columnsOfRun(run) {
-	if (!run.tableId || run.tableId === tableId()) return state.availableColumns;
+	if (run.of) return run.of.columns;
+	if (!run.tableId || run.tableId === tableId()) return columnsHere();
 	const table = state.worksheets.map((sheet) => connectedTableForWorksheet(sheet)).find((candidate) => candidate?.id === run.tableId);
 	const columns = table?.runtime?.availableColumns;
-	return columns?.length ? columns : state.availableColumns;
+	return columns?.length ? withCalculated(columns, table.calculatedColumns) : columnsHere();
+}
+
+// builtOver is the view a pivot's numbers were read with, which is not the
+// one on screen while the pivot is out of date.
+function builtOver(result) {
+	const { search, searchColumns, filters } = result?.builtOver || {};
+	return definitionOf({ ...state, ...(result?.builtOver ? { search, searchColumns, filters } : {}) });
 }
 
 // currentRun is the view on screen, as a run without its results.
 function currentRun() {
 	const pivot = state.pivotResult && state.pivot?.measures?.length ? state.pivot : null;
-	return pivot ? { kind: "pivot", definition: definitionOf(state), pivot: structuredClone(pivot) } : { kind: "rows", definition: definitionOf(state) };
+	return pivot ? { kind: "pivot", definition: builtOver(state.pivotResult), pivot: structuredClone(pivot) } : { kind: "rows", definition: definitionOf(state) };
 }
 
 // recordFailure lists a read of the view on screen that Snowflake refused or
@@ -139,15 +164,15 @@ export function recordExport(text, file) {
 // screen, with the search and filters it was asked under.
 // A question that failed carries its message in `failed`; `asked` is the
 // search and filters its own request named, when it named them.
-export function recordQuestion({ question, elapsedMs, queryId, cached, failed, basis, countedAt, columns, range, asked }) {
+export function recordQuestion({ question, elapsedMs, queryId, cached, failed, basis, countedAt, columns, range, asked, when, share, of, pages, gathered, cancelled }) {
 	const id = tableId();
 	if (!id || !question) return;
 	// A question with a search and filters of its own (a whole-table total asked
 	// for beside the search's) is listed under those, not the view's.
-	const view = definitionOf(state);
+	const view = of ? definitionOf(of.view) : definitionOf(state);
 	const definition = asked ? { ...view, ...asked } : view;
 	const wholeTable = Boolean(asked) && !asked.search && !asked.filters.length && Boolean(view.search || view.filters.length);
-	const run = { kind: "question", question, definition, ...(wholeTable ? { wholeTable } : {}), at: new Date().toISOString(), elapsedMs, queryId: cached ? "" : queryId, cached, ...(basis ? { basis } : {}), ...(countedAt ? { countedAt } : {}), ...(failed ? { failed: String(failed).slice(0, 300) } : {}), ...(columns?.length ? { columns: [...columns] } : {}), ...(range ? { range: rangeAsked(range, columns) } : {}) };
+	const run = { kind: "question", question, definition, ...(wholeTable ? { wholeTable } : {}), at: new Date().toISOString(), elapsedMs, queryId: cached ? "" : queryId, cached, ...(basis ? { basis } : {}), ...(countedAt ? { countedAt } : {}), ...(failed ? { failed: String(failed).slice(0, 300) } : {}), ...(columns?.length ? { columns: [...columns] } : {}), ...(range ? { range: of ? range : rangeAsked(range, columns) } : {}), ...(when ? { when } : {}), ...(share === undefined ? {} : { share }), ...(of ? { of } : {}), ...(pages ? { pages } : {}), ...(gathered ? { gathered } : {}), ...(cancelled ? { cancelled } : {}) };
 	addRun(id, run);
 }
 
@@ -158,6 +183,18 @@ function rangeAsked({ from, to }, columns = []) {
 	// A request of five columns or more names only its first five.
 	const together = at.length > 0 && at.length < 5 && at.every((index, place) => index >= 0 && index === at[0] + place);
 	return { from, to, ...(together ? { reference: `${columnIndexToLetters(at[0])}${from}:${columnIndexToLetters(at.at(-1))}${to}` } : {}) };
+}
+
+// recordCopy lists a copy that read rows from Snowflake: one entry, however
+// many pages it took, with the time and the queries of all of them.
+export function recordCopy(rows, reads, { failed, cancelled } = {}) {
+	if (!reads.length) return;
+	const timed = reads.map((read) => read.elapsedMs).filter(Number.isFinite);
+	const text = `${rows.toLocaleString("en-US")} ${rows === 1 ? "row" : "rows"}`;
+	recordQuestion({
+		question: failed || cancelled ? `Copy of ${text}` : `Copied ${text}`, pages: reads.length, queryId: joinedQueryIds(reads.map((read) => read.queryId)), failed, cancelled,
+		elapsedMs: timed.length ? timed.reduce((sum, ms) => sum + ms, 0) : undefined,
+	});
 }
 
 // recordJump lists the page read for a jump to a row that was not loaded: in
@@ -225,13 +262,11 @@ function entryFor(run, current) {
 	}
 	const name = document.createElement("strong");
 	const columns = columnsOfRun(run);
-	name.textContent = columns === state.availableColumns
-		? describeRun(run, labelFor, columnFor)
-		: describeRun(run, (key) => dimensionLabel(columns, key), (key) => columns.find((column) => column.key === key) || null);
+	name.textContent = describeRun(run, labelIn(columns), columnIn(columns));
 	name.title = name.textContent;
 	const facts = document.createElement("span");
 	facts.className = "run-history-facts";
-	const listed = runFacts(run.kind === "change" ? { ...run, who: run.who || person } : run, creditsText);
+	const listed = runFacts(run.kind === "change" ? { ...run, who: run.who || person } : run, run.of && run.of.source !== state.source ? undefined : creditsText);
 	// A file not emailed reads in red, as on its schedule.
 	const notEmailed = run.kind === "scheduled" && String(run.emailed || "").startsWith("Not emailed") && listed.at(-1) === run.emailed;
 	facts.textContent = (notEmailed ? listed.slice(0, -1) : listed).join(" · ");
@@ -318,9 +353,11 @@ export function renderRunHistory() {
 	// The newest view is the one on screen, if it is still what is shown;
 	// questions asked since then do not change that.
 	const newestView = own.find(isView);
-	const kept = keptRuns(earlier, [state.source], state.runHistory, state.worksheetName);
+	// Formulas here may read other worksheets' tables: those are listed too.
+	const sources = [state.source, ...state.worksheets.map((sheet) => connectedTableForWorksheet(sheet)?.source)];
+	const kept = keptRuns(earlier, sources, state.runHistory, state.worksheetName).filter((run) => !run.source || run.source === state.source || run.sheet === state.worksheetName);
 	// Scheduled exports of this table are listed with the session's own reads.
-	listRuns([...own, ...kept, ...scheduledRuns(schedules, [state.source])], "Nothing has run on this table yet.", (run) => run === newestView && runKey(run) === currentKey);
+	listRuns([...own, ...kept, ...scheduledRuns(schedules, [state.source])], isBlankSheetSource(state.source) ? "Nothing has been read from Snowflake for this sheet yet. Formulas that read a table are listed here." : "Nothing has run on this table yet.", (run) => run === newestView && runKey(run) === currentKey);
 }
 
 // The account names Snowflake's history page; it is read once per opening.

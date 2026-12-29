@@ -287,6 +287,26 @@ test("a long range of rows in no fixed order says why it has no total", async (t
 	assert.equal(reasonOf(total), "#REF! gets no total from Orders: the rows have no fixed order until you sort, search or filter.");
 });
 
+test("the median of a long range is asked for as a share of one column", async (t) => {
+	serve(t, { total: 900 });
+	const answered = globalThis.fetch;
+	const asked = [];
+	globalThis.fetch = async (url, init = {}) => {
+		if (!String(url).endsWith("/totals")) return answered(url, init);
+		asked.push(JSON.parse(init.body));
+		return { ok: true, status: 200, json: async () => ({ rows: 8000, numbers: 8000, percentiles: [12.5], percentilesApproximate: true }) };
+	};
+	state.worksheets = [blankSheet("Report"), tableSheet("Orders", { view: { sort: "" } })];
+	const median = () => reader().rows("Orders", "B1", "B400", new Set(), 0.5);
+	reasonOf(median);
+	await wait(200);
+	reasonOf(median);
+	await wait(200);
+	assert.deepEqual(median().totals.percentiles, [12.5]);
+	assert.deepEqual(asked, [{ columns: ["net"], rows: { from: 1, to: 400 }, percentiles: [0.5] }]);
+	assert.match(reasonOf(() => reader().rows("Orders", "A1", "B400", new Set(), 0.5)), /^#VALUE! takes the median or percentile of one column at a time/);
+});
+
 // steward (round 33): SUM('Worksheet 2'!C:C) covered that sheet's filtered
 // rows without saying so, and left out a value typed over a cell, which
 // SUM('Worksheet 2'!C1:C5) had.

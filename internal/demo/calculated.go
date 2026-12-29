@@ -74,8 +74,8 @@ func (t table) rowCount() int64 {
 // generated columns, by label or key, and other calculated columns, by name or
 // key. Every generated column but the order ID repeats every demoPeriod rows,
 // which is what lets the demo add up all of its rows exactly; a calculation
-// that reads the order ID is, like the order ID, summarized over the first
-// cycle only (see dependsOnOrderID).
+// that reads the order ID is only summarized where few enough rows match to
+// read each one (see visitView).
 func tableFor(specs []model.CalculatedColumnSpec) (table, error) {
 	return tableFrom(plainTable, specs)
 }

@@ -95,6 +95,13 @@ export function renderConnectedTableHeader() {
 		elements.connectedTableRefreshState.title = refreshFailureLabel(state.connectedTableError, Infinity);
 		return;
 	}
+	if (isBlankSheetSource(table?.source)) {
+		// A blank sheet has no table to query: its formulas may read others.
+		const { text, title } = blankSheetReads(state.runHistory.get(table.id));
+		elements.connectedTableRefreshState.textContent = text;
+		elements.connectedTableRefreshState.title = title;
+		return;
+	}
 	const read = shownRead(table);
 	if (!read.at) {
 		elements.connectedTableRefreshState.textContent = "Not queried yet";
@@ -107,6 +114,16 @@ export function renderConnectedTableHeader() {
 	elements.connectedTableRefreshState.textContent = text;
 	// The line may be cut short in the toolbar; its tooltip has all of it.
 	elements.connectedTableRefreshState.title = title;
+}
+
+// blankSheetReads says how long the latest reads of a blank sheet's formulas
+// took, from the sheet's Query history.
+export function blankSheetReads(runs = []) {
+	const timed = (runs || []).filter((run) => run.kind === "question" && Number.isFinite(run.elapsedMs));
+	if (!timed.length) return { text: "Query history", title: "This sheet has read nothing from Snowflake yet" };
+	const [{ elapsedMs, pages }] = timed;
+	const time = `${elapsedMs.toLocaleString("en-US")} ms`;
+	return { text: `Query ${time}`, title: `The latest read by this sheet's formulas took ${time}${pages > 1 ? ` in ${pages} reads` : ""}. Query history lists every one.` };
 }
 
 // autoRefreshText is what the refresh time adds while the table refreshes

@@ -496,8 +496,6 @@ selection.
   Snowflake numbers 500 to 900 may not be those on screen: the bar keeps to the
   loaded rows and says **No exact total: the rows have no fixed order until you
   sort, search or filter**. A selection of every row is totalled all the same.
-  The demo cannot total part of a view that Order ID sorts, searches or filters,
-  and says so.
 - Copy reads the selected rows that are not loaded first, up to 10,000 rows and
   100,000 cells at once, saying how far it is; Escape or **Cancel** stops it and
   leaves the clipboard as it was. A browser that does not let a page copy a
@@ -860,8 +858,12 @@ from and toward zero; `INT(number)`, rounding down; `ISNUMBER(value)`;
 dates included, and less any holidays given as a range of dates in a cell (a
 calculated column takes no holidays); and `TEXTJOIN(delimiter, ignore_empty,
 text, …)`, where a calculated column needs `TRUE` or `FALSE` written out.
-`SUMPRODUCT(range1, range2, …)` and `MEDIAN(number, …)` work in cells over
-loaded cells and ranges; a whole column such as `E:E` is `#VALUE!` in them.
+`MEDIAN(range)`, `QUARTILE` and `PERCENTILE` take a whole column (`E:E`) or a
+range past the loaded rows, here or on another worksheet, one column at a time:
+Snowflake works them out over every row, as Column statistics does. It gives an
+estimate, so the cell reads *≈ $29,500.20* and its tooltip says so; the demo's
+are exact. `SUMPRODUCT(range1, range2, …)` works over loaded cells and ranges;
+a whole column is `#VALUE!` in it.
 So do the ranking functions: `RANK(number, range, [order])` (1 is the
 largest, or the smallest with order 1; ties share a rank), `LARGE(range, k)`
 and `SMALL(range, k)`, `PERCENTILE(range, k)` for k from 0 to 1,
@@ -883,7 +885,7 @@ pivot** takes the worksheet back to its rows. A calculated column
 is a pivot field like any other: group rows or columns by it, summarize it as a
 value, filter the pivot by it, and drill into it. (In the demo data, summaries
 of a calculated column that reads the order ID, which is different on every
-row, cover the first 141,600 rows, as summaries filtered by the order ID do.)
+row, cover the first 141,600 rows.)
 The field list leaves out restricted columns; search for one by name and the
 list says that it is restricted.
 
@@ -1239,8 +1241,10 @@ starts it again.
   Top N or value filter leaves out as one **Other** row above the grand total,
   so the rows shown and Other make up the total: the top 5 restaurants and the
   rest. It says how many items it holds, *Other (8,412 items)*, counted in the
-  same warehouse query. A chart of the pivot draws Other as its last bar or slice;
-  clear **Include Other** in the chart's settings to chart the rows kept alone
+  same warehouse query. A chart of the pivot draws Other as its last bar or slice.
+  A new chart leaves it out, and says so under the plot, when Other is more than
+  five times the largest row shown, which it would leave too small to read. Tick
+  or clear **Include Other** in the chart's settings to change that
   (the Excel file's chart leaves it out too). An Excel file has the Other line,
   named as it is here. When the rule leaves nothing out, no Other row is drawn. Sums and counts are worked out to the cent,
   as the total less the rows shown, and so are shares of the grand total. An
@@ -1566,10 +1570,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   goes back to the one you were on.
 - **Blank sheet**, at the top of that page, makes the new worksheet a sheet of
   empty cells, columns A to Z (each headed by its letter) and 1,000 rows, for
-  quotas, a budget or a summary
-  laid out by hand. A1 is selected and ready for typing. Type text, numbers (1,250, $1,250, (40) and 30% are read as
-  empty cells, columns A to Z and 1,000 rows, for quotas, a budget or a summary
-  laid out by hand. A1 is selected and ready for typing. The heading above the
+  quotas, a budget or a summary laid out by hand. A paste makes it longer and
+  wider as needed (up to 200,000 rows and columns A to ZZ, 100,000 cells a
+  paste), as one step to undo; Ctrl+End goes to its last cell in use. If a paste
+  makes the workbook too large to save as a file (20 MB) or on the server (8 MB),
+  the message says so. A1 is selected and ready for typing. The heading above the
   grid is the sheet's name, as its tab reads; renaming either renames both. Type text, numbers (1,250, $1,250, (40) and 30% are read as
   numbers) and formulas such as `=SUM(B2:B10)`. What you type is kept with the
   workbook and its files, not in Snowflake, so filters, pivots, search
@@ -1610,7 +1615,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   that worksheet if an address should keep its row: with no sort, on a table
   without a row key, the row at an address can change, and the cell's tooltip
   says so. SUM, AVERAGE, MIN, MAX and COUNT of a longer range are worked out in
-  Snowflake; other functions read up to 5,000 rows. A row very far down a very
+  Snowflake, and so are MEDIAN, QUARTILE and PERCENTILE of one column; other
+  functions read up to 5,000 rows. A row very far down a very
   large table asks before it is read. A cell past the last row is empty.
   A cell formula names columns by letter: `Targets![Sales]` is refused, with the
   letter to write instead. Rename a worksheet and the formulas that read it
@@ -2183,7 +2189,12 @@ closes open settings.
   query in Snowflake. It also lists the other questions asked of Snowflake
   about the table: counts, column statistics, lists of values, whole-column
   totals such as `=SUM(E:E)`, lookups and finds, each with the search and
-  filters it was asked under. A pivot compared with another table lists that
+  filters it was asked under. A total with conditions states them (*Total of Net
+  sales where Region is West*), and a copy that read its rows is one entry with
+  all its reads and their time (*Copied 10,000 rows · 37 reads*). A sheet whose
+  formulas read another worksheet's table lists those reads as *from* that
+  worksheet; a blank sheet has its own Query history for them, opened from the
+  query time in the same place. A pivot compared with another table lists that
   table's read too (*Compare with SALES_TARGETS*), and a read or question that
   failed is listed with the message it failed with. Every entry shows its estimated credits (query
   time × the warehouse size's rate, not a bill), and a pivot's time covers all

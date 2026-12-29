@@ -72,6 +72,8 @@
 			showLabels: source.showLabels === true,
 			// The rows kept without the pivot's Other row ("the top 5", not "and the rest").
 			...(source.leaveOutOther === true ? { leaveOutOther: true } : {}),
+			// The chart says so. Charts made before it could keep as they were.
+			...(source.leaveOutOther === true && source.otherNoted === true ? { otherNoted: true } : {}),
 			// "value" orders bars and slices largest first; otherwise the pivot's order.
 			...(source.sort === "value" ? { sort: "value" } : {}),
 			...(source.showTable === true ? { showTable: true } : {}),
@@ -332,6 +334,29 @@
 		return nodes.filter((node) => !node.other).map((node) => (node.children?.some((child) => child.other || child.children?.length) ? { ...node, children: withoutOther(node.children) } : node));
 	}
 
+	// How many times the largest row kept Other may be before it leaves the
+	// others too small to read on one scale.
+	const dwarfs = 5;
+
+	// otherBeside is the pivot's Other row, or rows of its groups, beside the rows
+	// kept: its label, its share of the total of a value, and whether it dwarfs
+	// them (`dwarfs`). Null when there is none, or it has no such value.
+	function otherBeside(matrix, measureIndex = 0) {
+		const measure = matrix?.measures?.[measureIndex];
+		if (!measure) return null;
+		const key = matrix.aggregateKey(measure);
+		const sizeOf = (node) => Math.abs(Number(matrix.rowTotals?.get(node.key)?.[key] ?? 0) || 0);
+		const leaves = leafNodes(matrix.rows);
+		const others = leaves.filter((node) => node.other);
+		const kept = leaves.filter((node) => !node.other);
+		if (!others.length || !kept.length) return null;
+		const largest = (nodes) => nodes.reduce((most, node) => Math.max(most, sizeOf(node)), 0);
+		const sum = (nodes) => nodes.reduce((total, node) => total + sizeOf(node), 0);
+		const left = sum(others);
+		if (!left) return null;
+		return { label: others.length === 1 ? String(others[0].label) : "Other in each group", share: left / (left + sum(kept)), dwarfs: largest(others) > dwarfs * largest(kept) };
+	}
+
 	function buildChartData(pivotMatrix, chartConfig, limits = {}) {
 		const config = normalizeChartConfig(resolveMeasures(normalizeChartConfig(chartConfig), pivotMatrix?.measures), pivotMatrix?.measures?.length || 0);
 		// Other is a row of its own at the top level, after the rows kept, or one
@@ -527,8 +552,9 @@
 			truncatedSeries,
 			...(truncatedCategories && latestCategories ? { latestCategories: true } : {}),
 			...(truncatedSeries && latestSeries ? { latestSeries: true } : {}),
+			...(config.leaveOutOther && config.otherNoted ? { otherLeftOut: otherBeside(pivotMatrix, config.measureIndex) } : {}),
 		};
 	}
 
-	return { buildChartData, chartColor, chartPaletteNames, chartSeriesColors, maximumAlsoMeasures, measureIdentity, measureKeysFor, normalizeChartConfig, normalizeChartObject, renamedColors, rememberColors, resolveMeasures };
+	return { buildChartData, chartColor, chartPaletteNames, chartSeriesColors, maximumAlsoMeasures, measureIdentity, measureKeysFor, normalizeChartConfig, normalizeChartObject, otherBeside, renamedColors, rememberColors, resolveMeasures };
 });

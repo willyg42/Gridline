@@ -9,6 +9,9 @@ import { outcomeText } from "./scheduled-exports-model.js";
 
 export const runHistoryLimit = 50;
 
+// How long after its last read a job of many reads may go on as one entry.
+const gatherMs = 60_000;
+
 // usualCellLimit is a pivot's cell limit unless another is chosen (maximumLeafCells).
 export const usualCellLimit = 500;
 
@@ -18,7 +21,7 @@ export const usualCellLimit = 500;
 export function runKey(run) {
 	// Each file made in the browser is its own entry, never folded into the last.
 	if (run.kind === "change") return run.id;
-	return JSON.stringify([run.kind, run.definition, run.pivot || null, run.kind === "question" ? [run.question, ...(run.columns || []), ...(Number.isFinite(run.row) ? [run.row] : []), ...(run.range ? [`${run.range.from}-${run.range.to}`] : [])].join("|") : null, Boolean(run.failed), Boolean(run.cancelled), ...(run.kind === "export" ? [run.at] : [])]);
+	return JSON.stringify([run.kind, run.definition, run.pivot || null, run.kind === "question" ? [run.question, ...(run.columns || []), ...(Number.isFinite(run.row) ? [run.row] : []), ...(run.range ? [`${run.range.from}-${run.range.to}`] : []), ...(run.when ? [JSON.stringify(run.when)] : []), ...(run.share === undefined ? [] : [`share ${run.share}`]), ...(run.of ? [`${run.of.source} ${run.of.sheet}`] : [])].join("|") : null, Boolean(run.failed), Boolean(run.cancelled), ...(run.kind === "export" ? [run.at] : [])]);
 }
 
 // warehouseQuestions name the questions, other than reading rows or building
@@ -44,14 +47,30 @@ export function questionFor(url) {
 }
 
 // withRun puts a run at the top. Running the same view again (a refresh)
-// updates the top entry instead of adding one, and counts the repeat.
+// updates the top entry instead of adding one, and counts the repeat. A job of
+// many reads that reports each (`gathered`: pages a formula reads, a search
+// that goes on) is one entry while it goes on, with all its reads and time.
 export function withRun(list, run, limit = runHistoryLimit) {
 	const [latest, ...rest] = list;
 	if (latest && runKey(latest) === runKey(run)) {
+		if (run.gathered) {
+			if (Date.parse(run.at) - Date.parse(latest.at) > gatherMs) return [{ ...run, repeats: 1 }, ...list].slice(0, limit);
+			const added = [latest.elapsedMs, run.elapsedMs].filter(Number.isFinite);
+			return [{
+				...latest, ...run, ...(latest.id ? { id: latest.id } : {}), repeats: 1,
+				elapsedMs: added.length ? added.reduce((sum, value) => sum + value, 0) : undefined,
+				pages: (latest.pages || 1) + (run.pages || 1),
+				queryId: joinedQueryIds([latest.queryId, run.queryId]),
+			}, ...rest];
+		}
 		return [{ ...latest, ...run, ...(latest.id ? { id: latest.id } : {}), rows: run.rows ?? latest.rows, repeats: (latest.repeats || 1) + 1 }, ...rest];
 	}
 	return [{ ...run, repeats: 1 }, ...list].slice(0, limit);
 }
+
+// joinedQueryIds lists the queries of one job of several, the first of them
+// when there are very many.
+export const joinedQueryIds = (ids) => ids.flatMap((id) => String(id || "").split(", ")).filter(Boolean).slice(0, 100).join(", ");
 
 // withRows notes the row count of the latest run once it is known (the exact
 // count arrives after the rows), when the latest run is still the view shown.
@@ -78,19 +97,46 @@ function pivotVariant(pivot, labelOf) {
 	return parts;
 }
 
+// aggregateText names what a total asked for: with a share of the numbers, the
+// value they are at or below.
+function aggregateText(share, usual) {
+	if (share === undefined) return usual;
+	const named = { 0: "Smallest", 0.25: "First quartile", 0.5: "Median", 0.75: "Third quartile", 1: "Largest" };
+	return named[share] || `Percentile ${share}`;
+}
+
+const comparisons = { ">": "is more than", ">=": "is at least", "<": "is less than", "<=": "is at most", "=": "is", "<>": "is not" };
+
+// criterionText words a condition written as SUMIFS takes it: "Region is West",
+// "Net sales is more than 1000", "Status is blank".
+export function criterionText(label, criterion) {
+	const [, operator, value] = /^(>=|<=|<>|[><=])?([\s\S]*)$/.exec(String(criterion ?? ""));
+	return `${label} ${comparisons[operator || "="]} ${value === "" ? "blank" : value}`;
+}
+
+// conditionalTotalText words a total with conditions, as SUMIFS and COUNTIFS
+// ask it: "Total of Net sales where Region is West and Year is 2024". Counting
+// rows names no column of its own, so it comes with the first condition's,
+// which is not one to add up.
+function conditionalTotalText({ columns = [], when, share }, labelFor, columnFor, conditionText) {
+	const counts = share === undefined && columns.length === 1 && columns[0] === when[0].column && !["number", "currency", "percent", "integer"].includes(columnFor(columns[0])?.type);
+	const what = counts ? "Count of rows" : `${aggregateText(share, "Total")} of ${columns.map(labelFor).join(", ")}`;
+	return `${what} where ${when.map((condition) => conditionText(condition, labelFor(condition.column))).join(" and ")}`;
+}
+
 // rangeTotalText words a total of a stretch of rows: "Total of Transactions,
 // F5000:F6987 (1,988 rows)".
-function rangeTotalText({ range, columns }, labelFor) {
+function rangeTotalText({ range, columns, share }, labelFor) {
 	const count = (value) => value.toLocaleString("en-US");
 	const rows = range.to - range.from + 1;
 	const of = columns?.length ? ` of ${columns.map(labelFor).join(", ")}` : "";
-	return `Total${of}, ${range.reference ? `${range.reference} ` : `rows ${count(range.from)}–${count(range.to)} `}(${count(rows)} ${rows === 1 ? "row" : "rows"})`;
+	return `${aggregateText(share, "Total")}${of}, ${range.reference ? `${range.reference} ` : `rows ${count(range.from)}–${count(range.to)} `}(${count(rows)} ${rows === 1 ? "row" : "rows"})`;
 }
 
 // describeRun names a run the way the chips above the grid do. An entry kept
 // from an earlier session, or a change, comes with its words. `filterText` and
 // `searchText` word its conditions otherwise, as keptRun does.
-export function describeRun(run, labelFor, columnFor = () => null, { filterText = describeFilter, searchText = (search) => `Search "${search}"` } = {}) {
+export function describeRun(run, labelFor, columnFor = () => null, { filterText = describeFilter, searchText = (search) => `Search "${search}"`, conditionText = ({ criterion }, label) => criterionText(label, criterion) } = {}) {
 	if (run.kept || run.kind === "change") return run.text;
 	if (run.kind === "scheduled") return `${run.runNow ? "Run now" : "Scheduled export"} "${run.name}"${run.runBy ? ` by ${run.runBy}` : ""}`;
 	// A file made in the browser, with no warehouse query: what it held.
@@ -104,7 +150,11 @@ export function describeRun(run, labelFor, columnFor = () => null, { filterText 
 	if (Number.isFinite(run.row)) parts.push(`${run.question} ${run.row.toLocaleString("en-US")}`);
 	// Of part of a column, it names the range and its rows.
 	else if (run.range) parts.push(rangeTotalText(run, labelFor));
+	else if (run.when?.length) parts.push(conditionalTotalText(run, labelFor, columnFor, conditionText));
+	else if (run.share !== undefined) parts.push(`${aggregateText(run.share)} of ${(run.columns || []).map(labelFor).join(", ")}`);
 	else if (run.kind === "question") parts.push(run.columns?.length ? `${run.question} of ${run.columns.map(labelFor).join(", ")}` : run.question);
+	// Read from another worksheet's table, by a formula.
+	if (run.of?.sheet) parts.push(`from ${run.of.sheet}`);
 	// Asked of the whole table while a search or filter narrowed the view.
 	if (run.wholeTable) parts.push("whole table");
 	// Unique rows sort by their count as "Rows", never the internal column.
@@ -201,6 +251,7 @@ export function runFacts(run, credits = () => "") {
 		const estimate = credits(run.elapsedMs, run.kind === "scheduled" ? "at most" : "about");
 		if (estimate) facts.push(estimate);
 	}
+	if (run.pages > 1) facts.push(`${run.pages.toLocaleString("en-US")} reads`);
 	if (run.kind === "scheduled" && !run.failed && run.outcome) facts.push(outcomeText(run.outcome));
 	// The file it wrote, as named in the exports folder.
 	if ((run.kind === "scheduled" || run.kind === "export") && !run.failed && run.file) facts.push(run.file);
@@ -226,11 +277,14 @@ export function keptRun(run, { source, sheet, connection = "", labelFor, columnF
 	const filters = [...(run.definition?.filters || []), ...(kind === "pivot" ? run.pivot?.filters || [] : [])];
 	const plainFilter = (filter, column) => `${column?.label || labelFor(filter.column)} filter (value not kept)`;
 	const hidden = (filter) => readsOf(filter.column).some((key) => withheld.has(key));
-	const words = (filterText) => describeRun(run, labelFor, columnFor, { filterText, searchText: () => "Search (text not kept)" });
+	const plainCondition = (condition, label) => `${label} meets a condition (value not kept)`;
+	const conditions = [...filters, ...(run.when || [])];
+	const pages = run.pages > 1 ? ` · ${run.pages.toLocaleString("en-US")} reads` : "";
+	const words = (filterText, conditionText) => describeRun(run, labelFor, columnFor, { filterText, conditionText, searchText: () => "Search (text not kept)" }) + pages;
 	return {
 		...entry,
-		text: words((filter, column) => (hidden(filter) ? plainFilter : describeFilter)(filter, column)),
-		...(filters.length ? { plain: words(plainFilter), reads: [...new Set(filters.flatMap((filter) => readsOf(filter.column)))] } : {}),
+		text: words((filter, column) => (hidden(filter) ? plainFilter : describeFilter)(filter, column), (condition, label) => (hidden(condition) ? plainCondition(condition, label) : criterionText(label, condition.criterion))),
+		...(conditions.length ? { plain: words(plainFilter, plainCondition), reads: [...new Set(conditions.flatMap((filter) => readsOf(filter.column)))] } : {}),
 		...(Number.isFinite(run.elapsedMs) ? { elapsedMs: Math.round(run.elapsedMs) } : {}),
 		...(Number.isFinite(run.rows) ? { rows: run.rows } : {}),
 		...Object.fromEntries(["queryId", "basis", "countedAt", "file"].filter((name) => run[name]).map((name) => [name, String(run[name])])),

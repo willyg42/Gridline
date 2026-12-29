@@ -38,6 +38,32 @@ func TestTotalsSumWholeColumnsInOneUnorderedScan(t *testing.T) {
 	}
 }
 
+func TestAMedianIsEstimatedInTheSameScanAsTheTotals(t *testing.T) {
+	db, fake := fakesql.New(t, fakesql.Response{
+		Match:   "APPROX_PERCENTILE",
+		Columns: []string{"ROWS", "SALES_COUNT", "SALES_NUMBERS", "SUM", "MIN", "MAX", "P50", "P25"},
+		Rows:    [][]driver.Value{{int64(5_000_000), int64(5_000_000), int64(5_000_000), float64(100), float64(2), float64(5000), float64(29500.5), nil}},
+	})
+	provider := pivotTestProvider(db)
+	request := model.TotalsRequest{Columns: []string{"net_sales"}, Percentiles: []float64{0.5, 0.25}}
+	totals, err := provider.Totals(context.Background(), model.QuerySpec{Limit: 250}, request)
+	if err != nil || !totals.PercentilesApproximate || len(totals.Percentiles) != 2 || *totals.Percentiles[0] != 29500.5 || totals.Percentiles[1] != nil {
+		t.Fatalf("totals = %+v, %v", totals, err)
+	}
+	if query := fake.LastCall().Query; !strings.Contains(query, "MAX(TRY_TO_DOUBLE(TO_VARCHAR(C0))), APPROX_PERCENTILE(TRY_TO_DOUBLE(TO_VARCHAR(C0)), 0.5), APPROX_PERCENTILE(TRY_TO_DOUBLE(TO_VARCHAR(C0)), 0.25)") || strings.Contains(query, "ORDER BY") {
+		t.Fatalf("query:\n%s", query)
+	}
+	// A stretch of rows is numbered first, as its total is.
+	query, _, _, err := provider.totalsQuery(model.QuerySpec{Limit: 250, Sort: "net_sales"}, model.TotalsRequest{Columns: []string{"net_sales"}, Percentiles: []float64{0.5}, Rows: &model.RowRange{From: 2, To: 100_001}})
+	if err != nil || !strings.Contains(query, "APPROX_PERCENTILE") || !strings.Contains(query, "LIMIT ? OFFSET ?") {
+		t.Fatalf("%v\n%s", err, query)
+	}
+	// Text has no median.
+	if query, _, _, err = provider.totalsQuery(model.QuerySpec{Limit: 250}, model.TotalsRequest{Columns: []string{"region"}, Percentiles: []float64{0.5}}); err != nil || strings.Contains(query, "APPROX_PERCENTILE") {
+		t.Fatalf("%v\n%s", err, query)
+	}
+}
+
 func TestTotalsKeepOnlyTheRowsThatMeetACriterion(t *testing.T) {
 	db, fake := fakesql.New(t, fakesql.Response{
 		Match:   "GRIDLINE_KEEP",
@@ -143,7 +169,7 @@ func TestAStretchIsReadInTheOrderOfThePages(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, pageOrder, _ := strings.Cut(provider.stablePageSQL(page.SQL, spec), "ORDER BY ")
-		query, _, _, err := provider.totalsQuery(spec, []string{"net_sales"}, nil, &model.RowRange{From: 10, To: 100})
+		query, _, _, err := provider.totalsQuery(spec, model.TotalsRequest{Columns: []string{"net_sales"}, Rows: &model.RowRange{From: 10, To: 100}})
 		if err != nil {
 			t.Fatal(err)
 		}

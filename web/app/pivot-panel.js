@@ -1826,7 +1826,7 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 	actions.setLoading(true, "Building pivot table in Snowflake…", () => {
 		stoppedByPerson = true;
 		controller.abort();
-	});
+	}, "Building pivot…");
 	try {
 		const askedAt = performance.now();
 		const updateAsked = Date.now();
@@ -1872,8 +1872,10 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		// One reused whole from the cache ran no query: it has no time or credits.
 		recordRun("pivot", result.leaf, { cached: pivotTiming(result).ms === null, ...pivotCellCount(state.pivot, result, drawnPivotCells(elements.body)), elapsedMs: pivotTiming(result).ms ?? undefined });
 		notePivotGroups(state.source, state.pivot, result);
-		if (result.sameDays?.result) recordQuestion({ question: "Same days last year", elapsedMs: pivotTiming(result.sameDays.result).ms ?? undefined, queryId: result.sameDays.result.leaf?.queryId || "", cached: Boolean(result.sameDays.result.leaf?.cached) });
-		if (result.comparedRead) recordQuestion({ question: `Compare with ${result.comparedRead.name}`, ...result.comparedRead });
+		// What was read with it was read over the same rows.
+		const readOver = { search: asked.search || "", searchColumns: asked.searchColumns || [], filters: asked.filters || [] };
+		if (result.sameDays?.result) recordQuestion({ asked: readOver, question: "Same days last year", elapsedMs: pivotTiming(result.sameDays.result).ms ?? undefined, queryId: result.sameDays.result.leaf?.queryId || "", cached: Boolean(result.sameDays.result.leaf?.cached) });
+		if (result.comparedRead) recordQuestion({ asked: readOver, question: `Compare with ${result.comparedRead.name}`, ...result.comparedRead });
 		announce(before ? pivotPendingText("outdated").text : `Pivot ready: ${elements.visibleRows.textContent}`);
 	} catch (error) {
 		if (error.notHeld) {

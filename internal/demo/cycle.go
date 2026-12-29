@@ -26,11 +26,9 @@ func cycleWeight(index int64) int64 {
 	return weight
 }
 
-// visitCycle calls visit with each row of one cycle and the rows it stands for.
-// When the rows looked at depend on the order ID, which differs on every row,
-// a cycle stands only for itself, so each row counts once; summaries of such
-// views cover the first cycle of the table rather than all of it.
-func (t table) visitCycle(byOrderID bool, visit func(index int64, row map[string]any, weight int64) error) error {
+// visitCycle calls visit with each row of one cycle and the rows it stands
+// for, which covers the whole table.
+func (t table) visitCycle(visit func(index int64, row map[string]any, weight int64) error) error {
 	// A small table is visited whole, each row once.
 	if t.fixed != nil {
 		for index := range t.fixed {
@@ -41,32 +39,84 @@ func (t table) visitCycle(byOrderID bool, visit func(index int64, row map[string
 		return nil
 	}
 	for index := int64(0); index < demoPeriod; index++ {
-		weight := int64(1)
-		if !byOrderID {
-			weight = cycleWeight(index)
-		}
-		if err := visit(index, t.row(index), weight); err != nil {
+		if err := visit(index, t.row(index), cycleWeight(index)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// dependsOnOrderID reports whether a view's matching rows or its result
-// depend on the order ID: a filter on it or on a calculated column that reads
-// it, a search that could match one, or such a column among those summarized.
-func (t table) dependsOnOrderID(search string, searchColumns []string, filters []model.Filter, columns ...string) bool {
+// errNotCounted is the answer to a question about more rows than the demo
+// can read one by one, when only reading them would answer it.
+var errNotCounted = model.ShownError{Message: "The demo can't count this: a column worked out from Order ID differs on every row. Use another column, or filter to fewer rows"}
+
+// visitView calls visit with the rows of a view: each cycle row with the
+// matching rows it stands for. byRow reads the matching rows themselves, each
+// once, for a question about the order ID or a column worked out from it; past
+// one cycle's length it answers with only the first ones when `first` is
+// set, and otherwise with errNotCounted.
+func (t table) visitView(search string, searchColumns []string, filters []model.Filter, byRow, first bool, visit func(index int64, row map[string]any, weight int64) error) (rows int64, err error) {
+	if t.fixed != nil {
+		err := t.visitCycle(func(index int64, row map[string]any, weight int64) error {
+			if (search != "" && !rowMatches(row, search, searchColumns)) || !RowMatchesFilters(row, filters) {
+				return nil
+			}
+			rows++
+			return visit(index, row, weight)
+		})
+		return rows, err
+	}
+	matches, ok := t.matchingRows(search, searchColumns, filters)
+	if !ok {
+		return 0, errNotCounted
+	}
+	if !byRow {
+		for _, index := range matches.indexes {
+			if err := visit(index, t.row(index), matches.weight(index)); err != nil {
+				return 0, err
+			}
+		}
+		return matches.rows, nil
+	}
+	if matches.rows > demoPeriod && !first {
+		return 0, errNotCounted
+	}
+	matches.walk(0, min(matches.rows, demoPeriod), func(position int64) bool {
+		err = visit(position, t.row(position), 1)
+		return err == nil
+	})
+	return matches.rows, err
+}
+
+// readsAnyOrderID is whether any of the columns is the order ID or a
+// calculated column that reads it.
+func (t table) readsAnyOrderID(columns ...string) bool {
 	for _, column := range columns {
 		if t.readsOrderID(column) {
 			return true
 		}
 	}
+	return false
+}
+
+// pickedByFormula reports whether a calculated column that reads the order ID
+// decides a view's rows: a filter on one, or a search that could match one.
+// Only reading every row would find them, so such a view is not counted.
+func (t table) pickedByFormula(search string, searchColumns []string, filters []model.Filter) bool {
 	for _, filter := range filters {
-		if t.readsOrderID(filter.Column) {
+		if t.orderID[filter.Column] {
 			return true
 		}
 	}
-	return searchCouldMatchOrderID(search, searchColumns)
+	if !partOfOrderID(strings.ToLower(strings.TrimSpace(search))) || strings.TrimSpace(search) == "" {
+		return false
+	}
+	for column := range t.orderID {
+		if len(searchColumns) == 0 || contains(searchColumns, column) {
+			return true
+		}
+	}
+	return false
 }
 
 // searchCouldMatchOrderID is whether a row search reads the order ID and the
@@ -114,28 +164,69 @@ func partOfOrderID(text string) bool {
 type cycleMatches struct {
 	indexes []int64 // positions in the cycle of the rows that match, in order
 	rows    int64   // how many rows of the whole table match
+	// byID, when the order ID picks rows, is which copies of them match.
+	byID *idMatches
+}
+
+type cachedMatches struct {
+	matches cycleMatches
+	placed  bool
 }
 
 var (
 	matchesMutex sync.Mutex
-	matchesCache = map[string]cycleMatches{}
+	matchesCache = map[string]cachedMatches{}
 	matchesOrder []string
 )
 
 const matchesCacheSize = 8
 
-// matchingRowsInCycle finds the matching rows of a view that does not depend
-// on the order ID. Row k of the filtered table (from 0) is then the cycle row
-// indexes[k%len] in cycle k/len.
-func (t table) matchingRowsInCycle(search string, searchColumns []string, filters []model.Filter) cycleMatches {
+// matchingRows finds the matching rows of a view, exactly. `also` are more
+// conditions on the order ID. It is false for a view the demo cannot place
+// without reading every row (see pickedByFormula).
+func (t table) matchingRows(search string, searchColumns []string, filters []model.Filter, also ...idTest) (cycleMatches, bool) {
 	key := fmt.Sprintf("%q|%q|%#v|%s", search, searchColumns, filters, t.signature)
+	for _, test := range also {
+		key += "|" + test.name
+	}
 	matchesMutex.Lock()
 	cached, found := matchesCache[key]
 	matchesMutex.Unlock()
 	if found {
-		return cached
+		return cached.matches, cached.placed
+	}
+	result, placed := t.findMatchingRows(search, searchColumns, filters, also)
+	matchesMutex.Lock()
+	defer matchesMutex.Unlock()
+	if _, found := matchesCache[key]; !found {
+		matchesCache[key] = cachedMatches{result, placed}
+		matchesOrder = append(matchesOrder, key)
+		if len(matchesOrder) > matchesCacheSize {
+			delete(matchesCache, matchesOrder[0])
+			matchesOrder = matchesOrder[1:]
+		}
+	}
+	return result, placed
+}
+
+func (t table) findMatchingRows(search string, searchColumns []string, filters []model.Filter, also []idTest) (cycleMatches, bool) {
+	view, ok := t.viewConditionsOf(search, searchColumns, filters, also)
+	if !ok {
+		return cycleMatches{}, false
 	}
 	var result cycleMatches
+	if len(view.ids) > 0 {
+		if result.byID, ok = t.matchByID(view); !ok {
+			return cycleMatches{}, false
+		}
+		for index, weight := range result.byID.weights {
+			if weight > 0 {
+				result.indexes = append(result.indexes, int64(index))
+				result.rows += weight
+			}
+		}
+		return result, true
+	}
 	for index := int64(0); index < demoPeriod; index++ {
 		row := t.row(index)
 		if (search == "" || rowMatches(row, search, searchColumns)) && RowMatchesFilters(row, filters) {
@@ -143,17 +234,15 @@ func (t table) matchingRowsInCycle(search string, searchColumns []string, filter
 			result.rows += cycleWeight(index)
 		}
 	}
-	matchesMutex.Lock()
-	defer matchesMutex.Unlock()
-	if _, found := matchesCache[key]; !found {
-		matchesCache[key] = result
-		matchesOrder = append(matchesOrder, key)
-		if len(matchesOrder) > matchesCacheSize {
-			delete(matchesCache, matchesOrder[0])
-			matchesOrder = matchesOrder[1:]
-		}
+	return result, true
+}
+
+// weight is how many of the view's rows are copies of the cycle row at index.
+func (matches cycleMatches) weight(index int64) int64 {
+	if matches.byID != nil {
+		return matches.byID.weights[index]
 	}
-	return result
+	return cycleWeight(index)
 }
 
 // firstAtOrAfter is the row (from 0) of the filtered view that is the first
@@ -164,14 +253,59 @@ func (matches cycleMatches) firstAtOrAfter(position int64) int64 {
 	if per == 0 {
 		return matches.rows
 	}
+	if matches.byID != nil {
+		return matches.byID.rowsBefore(position)
+	}
 	within := position % demoPeriod
 	k := (position/demoPeriod)*per + int64(sort.Search(len(matches.indexes), func(i int) bool { return matches.indexes[i] >= within }))
 	return min(k, matches.rows)
 }
 
 // tablePosition is the row of the whole table that is row k (from 0) of the
-// filtered view.
+// filtered view: without the order ID, the cycle row indexes[k%len] in cycle
+// k/len.
 func (matches cycleMatches) tablePosition(k int64) int64 {
+	if matches.byID != nil {
+		found := int64(0)
+		matches.byID.walk(k, k+1, func(position int64) bool { found = position; return false })
+		return found
+	}
 	per := int64(len(matches.indexes))
 	return (k/per)*demoPeriod + matches.indexes[k%per]
+}
+
+// walk calls visit with the table row of rows `from` to `to`-1 of the view, in
+// table order, until it returns false.
+func (matches cycleMatches) walk(from, to int64, visit func(position int64) bool) {
+	if matches.byID != nil {
+		matches.byID.walk(from, to, visit)
+		return
+	}
+	for k := from; k < min(to, matches.rows); k++ {
+		if !visit(matches.tablePosition(k)) {
+			return
+		}
+	}
+}
+
+// copies are the table rows of the view that are copies of a cycle row, from
+// its copy number `from` to `to`-1.
+func (matches cycleMatches) copies(index, from, to int64) []int64 {
+	positions := make([]int64, 0, to-from)
+	if matches.byID == nil {
+		for copyAt := from; copyAt < to; copyAt++ {
+			positions = append(positions, index+copyAt*demoPeriod)
+		}
+		return positions
+	}
+	seen := int64(0)
+	for position := index; position < RowCount && seen < to; position += demoPeriod {
+		if matches.byID.has(position) {
+			if seen >= from {
+				positions = append(positions, position)
+			}
+			seen++
+		}
+	}
+	return positions
 }
