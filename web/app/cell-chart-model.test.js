@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ cellAt, cellLayout, cellMatrix, cellTitle, chartDataOf, filledBlock, parseCells, suggestedCellChart }, { normalizeChartObject }, { truncationText, chartBodyState, chartValueText }, { checkChartRequest, exportedChart }, { state }, { blankSheetSource }] = await loadBrowserModules(["./cell-chart-model.js", "./globals.js", "./chart-view.js", "./charts.js", "./state.js", "./blank-sheet-model.js"]);
+const [{ cellAt, cellLayout, cellMatrix, cellTitle, chartDataOf, filledBlock, parseCells, suggestedCellChart, tableLayout }, { normalizeChartObject }, { truncationText, chartBodyState, chartValueText }, { checkChartRequest, exportedChart }, { state }, { blankSheetSource }] = await loadBrowserModules(["./cell-chart-model.js", "./globals.js", "./chart-view.js", "./charts.js", "./state.js", "./blank-sheet-model.js"]);
 
 // sheetOf reads rows of plain values as a sheet from A1.
 const sheetOf = (rows, formats = {}) => (row, key) => {
@@ -117,4 +117,56 @@ test("a chart waiting for its pivot is dropped when the build is cancelled or it
 	assert.equal(state.chartAfterPivot, null);
 	state.source = blankSheetSource;
 	assert.equal(exportedChart(), null, "no file is given a chart of cells");
+});
+
+// firstrun (round 34): cells selected on a table made an empty pivot, though every row was loaded.
+test("a block of a table's rows is named by its columns, not by its first row", () => {
+	const rows = [["Central", "2025-10-01", 502], ["Central", "2025-11-01", 513], ["West", "2025-12-01", 511]];
+	const names = { A: "Region", B: "Month", C: "Target sales" };
+	const read = (row, key) => ({ ...sheetOf(rows)(row, key), formula: key === "C" });
+	const { cells } = tableLayout({ first: 2, last: 3, keys: ["B", "C"], reference: "B2:C3" }, read, (key) => names[key]);
+	assert.deepEqual(cells, { first: 2, last: 3, header: false, named: true, categories: ["B"], values: ["C"] });
+	const matrix = cellMatrix(cells, read, { shown: new Set(["A", "B", "C"]), letterOf: (key) => key, nameOf: (key) => names[key] });
+	const data = chartDataOf(matrix, { type: "bar", measureIndex: 0, cells }, { maxCategories: 100, maxSeries: 8 });
+	assert.deepEqual(data.categories.map((item) => item.label), ["2025-11-01", "2025-12-01"], "the first selected row is a value, not a heading");
+	assert.deepEqual(data.series.map((item) => [item.label, item.values]), [["Target sales", [513, 511]]]);
+	assert.match(tableLayout({ first: 1, last: 3, keys: ["A"], reference: "A1:A3" }, read, (key) => names[key]).problem, /no numbers/);
+});
+
+test("a saved chart of a table's cells keeps its names, and a long column key", () => {
+	const key = `C${"x".repeat(200)}`;
+	const { config } = normalizeChartObject({ id: "c1", type: "chart", config: { type: "bar", cells: { first: 1, last: 9, header: false, named: true, categories: ["B"], values: [key] } } });
+	assert.deepEqual(config.cells, { first: 1, last: 9, header: false, named: true, categories: ["B"], values: [key] });
+});
+
+test("Chart draws a table's selected cells when every row is loaded, and otherwise says why not", async (t) => {
+	const [{ matrixOfCells, tableSelection }, { actions }] = await loadBrowserModules(["./chart-cells.js", "./actions.js"]);
+	const keep = ["source", "page", "pageRowNumbers", "pageSegments", "selection", "columnLayout"];
+	const kept = Object.fromEntries(keep.map((name) => [name, state[name]]));
+	const numbered = actions.globalRowNumber;
+	actions.globalRowNumber = (row) => row + 1;
+	const snapshot = actions.createQuerySnapshot;
+	actions.createQuerySnapshot = () => ({});
+	t.after(() => { Object.assign(state, kept); actions.globalRowNumber = numbered; actions.createQuerySnapshot = snapshot; });
+	const page = {
+		columns: [{ key: "region", label: "Region", type: "text" }, { key: "month", label: "Month", type: "date" }, { key: "sales", label: "Sales", type: "currency" }],
+		rows: [{ region: "West", month: "2026-01-01", sales: "10.50" }, { region: "East", month: "2026-02-01", sales: "20.25" }, { region: "East", month: "2026-03-01", sales: "30" }],
+	};
+	Object.assign(state, { source: "DEMO.PUBLIC.T", page, pageRowNumbers: [1, 2, 3], pageSegments: [{ page: {} }] });
+	const select = (mode, anchorRow, anchorColumn, focusRow, focusColumn) => { state.selection = { mode, anchorRow, anchorColumn, focusRow, focusColumn }; };
+	select("cells", 0, 1, 1, 2);
+	const { cells } = tableSelection();
+	assert.deepEqual([cells.first, cells.last, cells.categories, cells.values], [1, 2, ["month"], ["sales"]]);
+	assert.equal(matrixOfCells(cells).measures[0].name, "Sales");
+	select("cells", 0, 0, 0, 0);
+	assert.equal(tableSelection(), null, "one cell names nothing to chart");
+	select("cells", 0, 0, 2, 0);
+	assert.deepEqual(tableSelection(), { reason: "words", keys: ["region"] });
+	state.pageSegments = [{ page: { nextCursor: "more" } }];
+	select("cells", 0, 1, 1, 2);
+	assert.deepEqual(tableSelection(), { reason: "partial", keys: ["month", "sales"] });
+	assert.equal(matrixOfCells(cells).notLoaded, true, "a chart made before says its rows are not all here");
+	assert.match(chartBodyState(matrixOfCells(cells), { type: "bar", cells }).message, /needs all of its rows loaded/);
+	select("rows", 1, 2, 1, 0);
+	assert.equal(tableSelection(), null, "a whole row of a large table names no columns");
 });

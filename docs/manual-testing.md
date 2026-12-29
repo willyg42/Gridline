@@ -292,7 +292,7 @@ happen. Anything else is a finding.
 - `=` starts a formula with a function list that explains each function.
   Cell formulas read loaded rows only and say so, except whole-column
   references: `=SUM(F:F)` and `=COUNT(F:F)` match Column statistics for the
-  column, change with a filter, and show `#BUSY!` only briefly. On a table of
+  column, change with a filter, and show *Loading…* only briefly. On a table of
   over 100 million rows, before whole-column formulas are agreed to, the
   formula asks **Read the whole table?**, naming the warehouse and its
   credits an hour (with a search on, and before agreeing, Column statistics
@@ -300,7 +300,7 @@ happen. Anything else is a finding.
   rows, such as 208 million of 1.2 billion; a Pivot on the demo table says
   Update reads about 1.2 billion rows); Cancel shows `#BLOCKED!`, and typing it in again asks
   again. On a `#BLOCKED!` cell the note beside the formula bar has **Ask again**:
-  Continue fills the cell and the note goes, with no #BUSY! left behind. In a fresh tab, Insert › Pivot, Region in Rows, Apply: it asks
+  Continue fills the cell and the note goes, with no *Loading…* left behind. In a fresh tab, Insert › Pivot, Region in Rows, Apply: it asks
   **Read the whole table?** ("Building a pivot reads about 1.2 billion rows",
   "Continue covers pivots, and changes to them, on this table"). Cancel builds
   nothing and the panel stays open; Apply again and Continue builds it, and
@@ -1002,7 +1002,7 @@ happen. Anything else is a finding.
   rounds to zero reads `0.0%` with no F or U, and its tooltip says No change.
 - Click **+**, then **Blank sheet**: columns A to Z, no query status or paging.
 - On a blank sheet beside two table worksheets type `='Worksheet 2'!C3`,
-  `=SUM('Worksheet 2'!C2:C20)` and `='Worksheet 1'!D50000`: #BUSY!, then what
+  `=SUM('Worksheet 2'!C2:C20)` and `='Worksheet 1'!D50000`: *Loading…*, then what
   those worksheets show. Sort Worksheet 2 the other way: the values follow, also
   after a reload. `=SUM('Worksheet 2'!E:E)` on a four-column table names the
   last column, and `=SUM('Worksheet 2'![Target sales])` is refused with the
@@ -1565,7 +1565,7 @@ the owner and should be run on every release.
 ## Partial periods on charts, pivot cell count, ranking controls, Run now state
 
 1. Pivot by Business date (month) and add a line chart: the steps into Oct 2025 and Oct 2026 are dashed and their points hollow; the footnote explains the asterisks.
-2. With Sum and Average of Net sales by month (13 months), the status bar reads *26 values shown · 13 cells with rows*.
+2. With Sum and Average of Net sales by month (13 months), the status bar reads *26 values*, and its tooltip says 13 combinations have rows.
 3. Open Sort and filter rows: *Show the rest as Other* is a small checkbox beside its words. A row field's chip reads *+ Top 10*; choosing it opens the ranking settings and announces what it kept.
 4. In Scheduled exports, press Run now: it reads *Running…* and is disabled until the run's outcome shows.
 
@@ -1787,7 +1787,7 @@ the owner and should be run on every release.
 ## Refresh cost, pivot counts, heading menu, name box
 
 1. Choose *Every 5 min* on the demo (auto-suspend 5 min): the note says it keeps the warehouse from suspending, about 1.00 credits an hour. Set it back to Manual.
-2. Pivot Region by Status: the footer and Query history both say *18 values, not counting totals*.
+2. Pivot Region by Status: the footer and Query history both say *18 values*.
 3. Right-click the Region heading: *Sort A to Z*, *Sort Z to A* and *Pivot settings…*. Z to A puts West first.
 4. Select column G: the name box reads G1:G250 in the interface font.
 ## NTILE, compa-ratio format, restricted in Views
@@ -1904,9 +1904,9 @@ million rows in your own account; on the demo the same step goes straight on.
 
 ## Numbers that do not fit
 
-1. Drag Net sales as narrow as it goes on numbers in the billions, or scroll sideways until the right edge cuts a number column: the cells show `#####`, the tooltip and the formula bar give the whole value, and Ctrl+C copies it.
+1. Drag Net sales as narrow as it goes on numbers in the billions: the cells show `#####`, the tooltip and the formula bar give the whole value, and Ctrl+C copies it.
 2. On a blank sheet type `505418666789.25` in a cell: the column widens. Drag a column narrow and type the same there: it keeps its width and shows `#####`.
-3. Build a pivot with hundreds of columns and scroll it sideways: it stays smooth, and no number at the right edge is cut.
+3. Build a pivot with hundreds of columns and scroll it sideways: it stays smooth, and the column the right edge cuts shows no `#####`: its numbers move into view together, or run off the edge.
 
 ## Undo from another sheet
 
@@ -1915,3 +1915,10 @@ million rows in your own account; on the demo the same step goes straight on.
 ## Scheduling one export, then another
 
 1. Schedule a pivot: the form folds away, and only the saved schedule and **Schedule another pivot…** are left. That button opens the form; **Delete** the only schedule and the form is back for a first one.
+
+## Charts of a table's cells, and email beside a pivot
+
+1. Open SALES_TARGETS (78 rows), select B1:C4 and choose **Chart**: a bar for each month, named *Target sales*. Select columns B and C: the chart takes every row. Select column A alone: a new pivot counts rows by Region, with a chart, and the message says the cells have no numbers.
+2. On RESTAURANT_PERFORMANCE select Business date to Net sales on a few rows and choose **Chart**: a new pivot has Business date (month), Region and Restaurant in Rows and Net sales in Values, the message says only some rows are loaded, and **Update** builds it and adds the chart.
+3. With a pivot built, choose **Email…** in the bar above it: the schedule form opens for that pivot. ⤓ on its chart lists *Email this chart and its pivot…*.
+4. Open **Connect to Snowflake** in a window 450 px tall: Close and Connect stay in view while the fields scroll. Choose Connect with nothing typed: the message is at the foot of the form, and Account has the keyboard.

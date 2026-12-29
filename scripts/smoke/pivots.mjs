@@ -536,7 +536,7 @@ export async function run(page, baseUrl) {
 		})()`);
 		const choose = (label) => page.eval(`[...document.querySelectorAll('[role=menu][aria-label="Pivot cell actions"] .menu-item')].find((item) => item.textContent === ${JSON.stringify(label)}).click(); true`);
 		const valueMenu = await menuOn("#gridBody tr:nth-child(3) td.pivot-value");
-		assert(JSON.stringify(valueMenu) === JSON.stringify(["Copy", "Copy with headers", "Copy as shown", "Copy as shown with headers", "Sort largest to smallest", "Sort smallest to largest", "Show the rows behind this", "Number format…", "Conditional formatting…", "Value field settings…", "New note…", "Update pivot", "Pivot settings…"]), `a value cell's menu: ${JSON.stringify(valueMenu)}`);
+		assert(JSON.stringify(valueMenu) === JSON.stringify(["Copy", "Copy with headers", "Copy as shown", "Copy as shown with headers", "Sort largest to smallest", "Sort smallest to largest", "Show the rows behind this", "Number format…", "Conditional formatting…", "Value field settings…", "New note…", "Update pivot", "Email this pivot…", "Pivot settings…"]), `a value cell's menu: ${JSON.stringify(valueMenu)}`);
 		assert(await page.eval("document.querySelector('#gridBody tr:nth-child(3) td.pivot-value').classList.contains('active-cell')"), "the right-clicked cell is selected");
 		await choose("Copy");
 		// A scripted click carries no user gesture, so the browser may refuse the copy
@@ -707,7 +707,7 @@ export async function run(page, baseUrl) {
 		await page.until(`/Top 10 .* in each Status/.test($('pivotBannerText').textContent) && ${labels} === 33`, "the ten largest months in each status");
 		const covers = await page.eval("({ groups: [...document.querySelectorAll('#gridBody tr.pivot-parent-row td.pivot-row-label')].map((cell) => cell.textContent), total: document.querySelector('#gridBody tr.pivot-total-row .pivot-row-label').textContent, banner: $('pivotBannerText').textContent, foot: $('visibleRows').textContent })");
 		assert(covers.groups.length === 3 && covers.groups.every((text) => /total of rows shown/.test(text)) && covers.total === "Total of all rows" && /subtotals only the rows shown/.test(covers.banner), `each total says which rows it covers: ${JSON.stringify(covers)}`);
-		assert(covers.foot === "33 values shown · 30 cells with rows", `the footer names both counts: ${covers.foot}`);
+		assert(covers.foot === "33 values", `the footer counts the values: ${covers.foot}`);
 		const buttons = await page.eval("[...$('pivotRows').querySelectorAll('.pivot-top')].map((b) => b.classList.contains('active'))");
 		assert(!buttons[0] && buttons[1], `only the ranked field's Top 10 is on: ${buttons}`);
 		assert(await page.eval("$('pivotRankField').value === $('pivotRows').children[1].dataset.key || $('pivotRankField').selectedOptions[0].textContent.includes('in each Status')"), "the ranking section names the ranked field");
@@ -1354,12 +1354,13 @@ export async function run(page, baseUrl) {
 			await page.eval(`(async () => { const { state } = await import('/app/state.js'); const { actions } = await import('/app/actions.js'); state.pivot = { ...state.pivot, ...(${change}) }; await actions.loadPivot(); return true; })()`);
 			await page.until(settled, "the pivot built again", 30000);
 		};
-		// The value cut by the right edge is drawn in the part that shows.
-		const cut = "(() => { const grid = $('gridWrap'); const edge = grid.getBoundingClientRect().left + grid.clientWidth; const cell = [...document.querySelector('#gridBody td.active-cell').parentElement.querySelectorAll('td.pivot-value')].find((each) => { const box = each.getBoundingClientRect(); return box.left < edge - 1 && box.right > edge + 1; }); return JSON.stringify(cell ? [Math.round(cell.getBoundingClientRect().right - edge), Math.round(parseFloat(getComputedStyle(cell).paddingRight))] : null); })()";
+		// Values the right edge cuts are drawn in the part that shows when they
+		// all fit there, and run off the edge otherwise; never as #####.
+		const cut = "(() => { const grid = $('gridWrap'); const edge = grid.getBoundingClientRect().left + grid.clientWidth; const cell = [...document.querySelector('#gridBody td.active-cell').parentElement.querySelectorAll('td.pivot-value')].find((each) => { const box = each.getBoundingClientRect(); return box.left < edge - 1 && box.right > edge + 1; }); return JSON.stringify(cell ? [Math.round(cell.getBoundingClientRect().right - edge), Math.round(parseFloat(getComputedStyle(cell).paddingRight)), cell.classList.contains('runs-past-edge'), document.querySelectorAll('#gridBody .does-not-fit').length] : null); })()";
 		await page.eval(`(async () => { const grid = $('gridWrap'); grid.scrollLeft = 200; await wait(200); const edge = grid.getBoundingClientRect().left + grid.clientWidth; const cell = [...document.querySelectorAll('#gridBody tr:nth-child(3) td.pivot-value')].find((each) => each.getBoundingClientRect().right > edge + 1); grid.scrollLeft += Math.round(cell.getBoundingClientRect().right - edge) - 30; await wait(200); return true; })()`);
 		for (const when of ["scrolled there", "built again"]) {
-			const [hidden, padding] = JSON.parse(await page.eval(cut)) || [];
-			assert(hidden > 0 && padding >= hidden, `${when}, the half-seen value is drawn clear of the edge: ${hidden} px hidden, ${padding} px of room`);
+			const [hidden, padding, runs, marked] = JSON.parse(await page.eval(cut)) || [];
+			assert(hidden > 0 && (runs || padding >= hidden) && marked === 0, `${when}, the half-seen value is drawn clear of the edge or runs past it: ${hidden} px hidden, ${padding} px of room, ${marked} marked`);
 			if (when === "scrolled there") await rebuild("{}");
 		}
 		// The active cell is followed while the order stays, and a new order opens on its first row.

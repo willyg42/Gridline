@@ -386,7 +386,8 @@ export function renderFormulaError(value, reason = "", note = "") {
 	const explanation = errorExplanation(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, reason);
 	const said = explanation ? "" : note;
 	target.hidden = !explanation && !said;
-	target.classList?.toggle("formula-note", Boolean(said));
+	const waiting = explanation?.code === "#BUSY!";
+	target.classList?.toggle("formula-note", Boolean(said) || waiting);
 	target.replaceChildren();
 	if (!explanation) {
 		if (said) {
@@ -407,7 +408,7 @@ export function renderFormulaError(value, reason = "", note = "") {
 		target.append(ask);
 	}
 	const text = document.createElement("span");
-	text.textContent = `${explanation.code} ${explanation.summary}`;
+	text.textContent = waiting ? `This cell ${explanation.summary}` : `${explanation.code} ${explanation.summary}`;
 	target.append(text);
 	target.title = explanation?.full || "";
 }

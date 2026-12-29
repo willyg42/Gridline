@@ -426,7 +426,7 @@ function deferValueList() {
 	if (picking()) renderValueList([], chosenColumn()?.type, "");
 	offerValueList(false);
 	const listed = filterNeedsValue(elements.filterOperator.value) && suggestsValues(elements.filterOperator.value);
-	setStatus(!listed ? "" : !picking() && valuesQuestion() ? askForValues : "Type in the box, click it or press ↓ to see values");
+	setStatus(!listed ? "" : !picking() && valuesQuestion() ? askForValues : elements.filterValue.type === "date" ? "Type a date, or pick one from the calendar" : "Type in the box, click it or press ↓ to see values");
 }
 
 // Listing a column's values reads every row the other filters leave, however

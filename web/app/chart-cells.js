@@ -1,16 +1,35 @@
-// Reads the open blank sheet for the charts drawn from its cells: the block a
-// new chart takes (the selection, or the filled cells around one cell), and
-// each chart's values as its cells show them now.
+// Reads the open sheet for the charts drawn from its cells: the block a new
+// chart takes (the selection, or the filled cells around one cell), and each
+// chart's values as its cells show them now. A sheet of a table's rows is read
+// the same way while every row it has is loaded; with only some of them a
+// chart would pass for one of the whole, so it draws a pivot instead.
 import { columnIndexToLetters } from "./globals.js";
 import { state } from "./state.js";
 import { blankSheetActive } from "./blank-sheet.js";
 import { formulaForCell, getCellValue, overlayForCell } from "./cell-values.js";
 import { cellShownText, shownFormatAt } from "./grid-render.js";
 import { activeCell, pickedCells, selectCell, selectedCellCount, selectionBounds } from "./grid-selection.js";
-import { cellAt, cellLayout, cellMatrix, filledBlock, parseCells, trimmedBlock } from "./cell-chart-model.js";
+import { cellAt, cellLayout, cellMatrix, filledBlock, maximumChartRows, parseCells, tableLayout, trimmedBlock } from "./cell-chart-model.js";
 
 const columnAt = (key) => state.page.columns.findIndex((column) => column.key === key);
 const letterOf = (key) => columnIndexToLetters(columnAt(key));
+const nameOf = (key) => state.page.columns[columnAt(key)]?.label || "";
+
+// everyRowLoaded says whether the rows on screen are all the sheet has: the
+// whole table, or all its search and filters keep.
+export const everyRowLoaded = () => Boolean(state.page?.rows.length) && state.pageRowNumbers[0] === 1 && !state.page.nextCursor && !state.pageSegments?.at(-1)?.page.nextCursor;
+
+const numberTypes = new Set(["currency", "number", "percent"]);
+
+// tableCell is a cell of a table's rows: its column says what it is, and a
+// decimal Snowflake sent as text is the number its cell shows.
+function tableCell(row, column) {
+	const { type } = state.page.columns[column];
+	const own = shownFormatAt(row, column) || {};
+	const format = own.numberFormat || !["currency", "percent", "date"].includes(type) ? own : { ...own, numberFormat: type };
+	const value = getCellValue(row, column);
+	return { value: value ?? "", formula: numberTypes.has(type) || Boolean(formulaForCell(row, column)), format, text: cellShownText(row, column, false) };
+}
 
 // cellReader reads each cell once: its value, the text it shows and its format.
 function cellReader() {
@@ -21,8 +40,9 @@ function cellReader() {
 		const place = `${number}\u001f${key}`;
 		if (known.has(place)) return known.get(place);
 		const [row, column] = [rows.get(number), columns.get(key)];
-		const filled = row !== undefined && column !== undefined && overlayForCell(row, column);
-		const cell = filled
+		const there = row !== undefined && column !== undefined;
+		const filled = there && blankSheetActive() && overlayForCell(row, column);
+		const cell = there && !blankSheetActive() ? tableCell(row, column) : filled
 			? { value: getCellValue(row, column), formula: Boolean(formulaForCell(row, column)), format: shownFormatAt(row, column) || {}, text: cellShownText(row, column, false) }
 			: { value: "", formula: false, format: {}, text: "" };
 		known.set(place, cell);
@@ -47,12 +67,43 @@ function blockName({ startRow, endRow, startColumn, endColumn }) {
 // later join the chart.
 function layoutOf(block) {
 	const reference = blockName(block);
+	if (!blankSheetActive()) return tableBlockLayout(block, reference);
 	const inUse = trimmedBlock(block, isFilled);
 	if (!inUse) return cellLayout({ first: 1, last: 1, keys: [state.page.columns[0].key], reference }, () => ({ value: "", format: {}, text: "" }));
 	const keys = state.page.columns.slice(inUse.startColumn, inUse.endColumn + 1).map((column) => column.key);
 	const found = cellLayout({ first: inUse.startRow + 1, last: inUse.endRow + 1, keys, reference }, cellReader());
 	if (found.cells && block.endRow === state.page.rows.length - 1) found.cells.last = block.endRow + 1;
 	return found;
+}
+
+function tableBlockLayout({ startRow, endRow, startColumn, endColumn }, reference) {
+	const keys = state.page.columns.slice(startColumn, endColumn + 1).map((column) => column.key);
+	const found = tableLayout({ first: state.pageRowNumbers[startRow], last: state.pageRowNumbers[endRow], keys, reference }, cellReader(), nameOf);
+	// Whole columns stay whole when a refresh brings more rows.
+	if (found.cells && startRow === 0 && endRow === state.page.rows.length - 1) found.cells.last = Math.max(found.cells.last, maximumChartRows);
+	return found;
+}
+
+// tableSelection says how Chart answers cells selected on a table's sheet:
+// { cells } to draw them as they are, or { reason, keys }, why a pivot is drawn
+// instead and the columns to put in it. null when what is selected names no
+// columns: one cell, whole rows of a table not all loaded, or the whole sheet.
+export function tableSelection() {
+	const { mode } = state.selection;
+	if (selectedCellCount() < 2 || mode === "all") return null;
+	const { startColumn, endColumn } = selectionBounds();
+	const picked = pickedCells();
+	const columns = picked ? [...new Set(picked.map((cell) => cell.column))].sort((a, b) => a - b) : Array.from({ length: endColumn - startColumn + 1 }, (_, index) => startColumn + index);
+	const keys = columns.map((index) => state.page.columns[index].key);
+	// Every column across says nothing of which to chart.
+	const across = mode === "rows" && keys.length > 1;
+	if (!everyRowLoaded()) return across ? null : { reason: "partial", keys };
+	if (picked) return { reason: "separate", keys };
+	const bounds = selectionBounds();
+	if (bounds.endRow - bounds.startRow + 1 > maximumChartRows) return across ? null : { reason: "long", keys };
+	const { cells } = layoutOf(bounds);
+	if (cells) return { cells };
+	return across ? null : { reason: "words", keys };
 }
 
 // selectedCellsLayout is { cells } for a new chart of what is selected, or
@@ -74,14 +125,17 @@ export function typedCellsLayout(text) {
 export function cellsReference(cells) {
 	const places = [...cells.categories, ...cells.values].map(columnAt).filter((index) => index >= 0);
 	if (!places.length) return "";
-	return blockName({ startRow: cells.first - 1, endRow: cells.last - 1, startColumn: Math.min(...places), endColumn: Math.max(...places) });
+	return blockName({ startRow: cells.first - 1, endRow: Math.min(cells.last, state.page.rows.length) - 1, startColumn: Math.min(...places), endColumn: Math.max(...places) });
 }
 
 // matrixOfCells is what a chart of cells draws from, read now; null off a
-// blank sheet, or before its page is there.
+// sheet of its kind, or before its page is there. A table's rows no longer all
+// loaded, or too many (a filter was cleared), are said to be so, not drawn in part.
 export function matrixOfCells(cells) {
-	if (!cells || !blankSheetActive() || !state.page?.columns?.length) return null;
-	return cellMatrix(cells, cellReader(), { shown: new Set(state.page.columns.map((column) => column.key)), letterOf });
+	if (!cells || !state.page?.columns?.length || blankSheetActive() === Boolean(cells.named)) return null;
+	const tooMany = state.page.rows.length > maximumChartRows && cells.last >= maximumChartRows;
+	if (cells.named && (!everyRowLoaded() || tooMany)) return { fromCells: true, notLoaded: true, rows: [], columns: [], measures: [], rowTotals: new Map() };
+	return cellMatrix(cells, cellReader(), { shown: new Set(state.page.columns.map((column) => column.key)), letterOf, nameOf });
 }
 
 // goToMark selects the cell a mark is drawn from.

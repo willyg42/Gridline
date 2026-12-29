@@ -487,6 +487,8 @@ export function renderPivotSelection({ moved: change = "" } = {}) {
 	// The formula bar is the pivot's from here on: an error explained for a
 	// cell of the sheet shown before goes.
 	renderFormulaError(null);
+	// Nothing in a pivot is a typed formula, so its text is plain.
+	elements.formula.classList?.remove?.("has-formula");
 	const cells = currentGrid();
 	rememberDrawnPivot(cells);
 	const size = sizeOf(cells);

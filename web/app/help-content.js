@@ -47,7 +47,7 @@ export const startHere = [
 		question: "How do I make a chart?",
 		steps: [
 			"On a blank sheet, select headings and the numbers under them, then choose Chart.",
-			"On a table's worksheet, choose Chart, then rows and values in the Pivot panel: the chart draws the pivot, and is added once it has figures.",
+			"On a table's worksheet, select the columns and choose Chart. When all rows are loaded it draws those cells; otherwise it makes a pivot of those columns and draws that.",
 			"The chart is added below the grid. Pick its kind (bar, line, pie and more) and settings in the panel; each change shows at once.",
 			"Click a bar, or press Enter on it, to see the rows or the cell behind it.",
 		],
@@ -55,7 +55,7 @@ export const startHere = [
 	{
 		question: "How do I send a report every week?",
 		steps: [
-			"With the view or pivot showing, open File › Scheduled exports and emails…",
+			"With the view or pivot showing, open File › Scheduled exports and emails…, or choose Email… above a pivot.",
 			"Choose Email settings… once to enter your mail server. Your IT team can tell you its name, port and sign-in; Send test email says what to check if it does not work.",
 			"Give the schedule a name, a file type and a time, type the addresses in Email to, and choose Schedule. Run now sends one straight away.",
 		],
@@ -82,7 +82,7 @@ export const glossary = [
 	{ term: "Account", meaning: "Your organization's Snowflake. Its name is the start of the web address you sign in at: myorg-myaccount in myorg-myaccount.snowflakecomputing.com. At app.snowflake.com/myorg/myaccount it is the two parts after the first slash, joined by a hyphen." },
 	{ term: "Calculated column", meaning: "A column you add with a formula. Snowflake works it out for every row; the table itself is not changed." },
 	{ term: "Credits", meaning: "What Snowflake charges for the time a warehouse runs. The Compute tile estimates what your queries cost; File › Daily credit alert… shows a message once today's estimate passes a figure you set. The demo data costs nothing." },
-	{ term: "F / U", meaning: "Favourable or unfavourable: beside a difference, whether it moved the way you want; the bar above the pivot says so too. A value's settings choose whether higher or lower is favourable, and can leave the letters out." },
+	{ term: "F / U", meaning: "F is better (favourable) and U is worse (unfavourable): beside a difference, whether it moved the way you want; the bar above the pivot says so too. A value's settings choose whether higher or lower is favourable, and can leave the letters out." },
 	{ term: "Freeze all tables at this moment", meaning: "File › Freeze all tables at this moment reads every table in the workbook as it is now and keeps reading it that way, so numbers stop moving while you work." },
 	{ term: "Key pair", meaning: "A way to sign in to Snowflake without a password: a private key file you keep, and a public key your Snowflake admin adds to your user. The key may have a passphrase of its own." },
 	{ term: "Keyless", meaning: "A table with no column that tells its rows apart. It still browses, sorts and filters; jumping deep into it can take longer." },

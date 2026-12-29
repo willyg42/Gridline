@@ -14,18 +14,18 @@ import { onUndoKeydown, undoAction } from "./cell-edits.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
-import { pivotActive, pivotMeasureLabel } from "./pivot-panel.js";
+import { isPivotSheet, openPivotWith, pivotActive, pivotMeasureLabel } from "./pivot-panel.js";
 import { renderChartBody } from "./chart-render.js";
 import { openEnlargedChart, refreshEnlargedChart, registerChartEnlargeEvents } from "./chart-enlarge.js";
 import { shownValueOrder } from "./pivot-grid.js";
 import { suggestedChart } from "./chart-table.js";
+import { emailOffered } from "./email-offer.js";
 import { blankSheetActive } from "./blank-sheet.js";
 import { cellTitle, chartDataOf, suggestedCellChart } from "./cell-chart-model.js";
-import { cellsReference, matrixOfCells, selectedCellsLayout, typedCellsLayout } from "./chart-cells.js";
-import { selectedCellCount } from "./grid-selection.js";
-import { dimensionLabel } from "./field-keys.js";
+import { cellsReference, matrixOfCells, selectedCellsLayout, tableSelection, typedCellsLayout } from "./chart-cells.js";
+import { dimensionLabel, splitDimension } from "./field-keys.js";
 import {
-	axisFields, builtPivotOf, categoryLimitFor, chartPeriods, chartTitleText, closeBarsNote, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, needsPivotForCellsMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
+	axisFields, builtPivotOf, categoryLimitFor, chartPeriods, chartTitleText, closeBarsNote, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, pivotForCellsMessage, rowsNotLoadedMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
 } from "./chart-view.js";
 import { contrastHint, paletteLabels, seriesColor, seriesColorLabels } from "./chart-palettes.js";
 import { parseFilterNumber } from "./filter-model.js";
@@ -38,7 +38,7 @@ import { isPivotActive } from "./worksheet-state.js";
 // made, whose data labels and secondary axis follow what it plots until they
 // are chosen; `colors` are those it remembered as the panel opened; `step` is
 // what Ctrl+Z takes back, which the panel's changes go into. `cells` is where a
-// chart on a blank sheet reads; without it the chart draws the pivot.
+// chart of cells reads; without it the chart draws the pivot.
 let editing = null;
 
 // The values the chart in the settings can plot: its cells' columns of numbers,
@@ -107,10 +107,14 @@ function describeDockHandle() {
 }
 
 // activeCharts are the charts on the open worksheet that belong to its table:
-// those of its cells on a blank sheet, and of its pivot on any other.
+// those of its cells, or of its pivot on a pivot's sheet.
+// chartsCells says whether the open sheet's charts are of its cells: a blank
+// sheet's, and those of a table's own rows. A pivot's sheet charts the pivot.
+const chartsCells = () => blankSheetActive() || (!pivotActive() && !isPivotSheet());
+
 function activeCharts() {
 	const table = activeConnectedTable();
-	return (activeWorksheet()?.objects || []).filter((object) => object.type === "chart" && object.sourceObjectId === table?.id && Boolean(object.config?.cells) === blankSheetActive());
+	return (activeWorksheet()?.objects || []).filter((object) => object.type === "chart" && object.sourceObjectId === table?.id && Boolean(object.config?.cells) === chartsCells());
 }
 
 // exportedChart is the chart an Excel file of this worksheet's pivot draws
@@ -140,7 +144,7 @@ function showAxisFields() {
 
 export function exportedChart() {
 	// A chart of cells is only on its sheet: no file has it.
-	if (blankSheetActive()) return null;
+	if (chartsCells()) return null;
 	const charts = activeCharts();
 	const chart = charts.find((item) => item.id === state.selectedChartId) || charts[0];
 	if (!chart) return null;
@@ -203,7 +207,15 @@ function openPictureMenu(button, card) {
 		{ id: "png", label: "Download PNG" },
 		{ id: "svg", label: "Download SVG" },
 	];
-	openPivotFieldMenu(button, "", entries, (choice) => savePicture(choice, card).catch((error) => actions.showToast(error.message || "The chart could not be copied")), "Chart picture");
+	if (emailOffered()) entries.push({ id: "email", label: "Email this chart and its pivot…" });
+	openPivotFieldMenu(button, "", entries, (choice) => (choice === "email" ? emailChart(card) : savePicture(choice, card)).catch((error) => actions.showToast(error.message || "The chart could not be copied")), "Chart picture");
+}
+
+// emailChart opens the schedule form with this chart as the one that goes with
+// the pivot.
+async function emailChart(card) {
+	state.selectedChartId = card.dataset.chartId;
+	await actions.emailPivot();
 }
 
 async function savePicture(choice, card) {
@@ -266,7 +278,7 @@ export function renderCharts() {
 	checkChartRequest();
 	const allCharts = activeCharts();
 	// Each chart of cells has a block of its own; the others share the pivot.
-	const onCells = blankSheetActive() && Boolean(state.page);
+	const onCells = chartsCells() && Boolean(state.page);
 	const matrix = onCells ? null : chartMatrix();
 	const read = new Map(onCells ? allCharts.map((chart) => [chart.id, matrixOfCells(chart.config.cells)]) : []);
 	const matrixOf = (chart) => (onCells ? read.get(chart.id) : matrix);
@@ -341,7 +353,7 @@ export function renderCharts() {
 		picture.type = "button";
 		picture.className = "chart-image-button";
 		picture.textContent = "⤓";
-		picture.setAttribute("aria-label", `Copy or download ${title.textContent} as a picture`);
+		picture.setAttribute("aria-label", emailOffered() ? `Copy, download or email ${title.textContent}` : `Copy or download ${title.textContent} as a picture`);
 		picture.setAttribute("aria-haspopup", "menu");
 		const enlarge = document.createElement("button");
 		enlarge.type = "button";
@@ -359,7 +371,7 @@ export function renderCharts() {
 		// A KPI and the table view have no plot to make a picture of.
 		const drawable = Boolean(body.querySelector("svg"));
 		setUnavailable(picture, drawable ? "" : showing ? "Switch back to the chart to copy it as a picture" : "A KPI card has no picture to copy");
-		if (drawable) picture.title = "Copy or download as a picture";
+		if (drawable) picture.title = emailOffered() ? "Copy or download as a picture, or email" : "Copy or download as a picture";
 		picture.addEventListener("click", () => openPictureMenu(picture, card));
 		const resize = document.createElement("div");
 		resize.className = "chart-resize-handle";
@@ -399,10 +411,10 @@ const cellsSignature = (charts, matrixOf) => JSON.stringify([state.activeWorkshe
 	return matrix && [chart.id, matrix.categoryName, matrix.measures, matrix.rows.map((row) => [row.key, row.label]), [...matrix.rowTotals.values()], matrix.left];
 })]);
 
-// redrawCellCharts draws the charts of a blank sheet's cells again once those
+// redrawCellCharts draws the charts of a sheet's cells again once those
 // cells changed: typed in, undone, formatted, or worked out by a formula.
 export function redrawCellCharts() {
-	if (!state.page || !blankSheetActive()) return;
+	if (!state.page || !chartsCells()) return;
 	const charts = activeCharts();
 	if (!charts.length || cellsSignature(charts, (chart) => matrixOfCells(chart.config.cells)) === drawnCells) return;
 	renderCharts();
@@ -598,8 +610,20 @@ async function chartExistingPivot(sheet) {
 	else if (state.pivotStatus === "building") requestChart();
 }
 
+// pivotHolds says whether a pivot already has every one of these columns.
+const pivotHolds = (pivot, keys) => keys.every((key) => [...(pivot.rows || []), ...(pivot.columns || [])].some((field) => splitDimension(field).column === key) || (pivot.measures || []).some((measure) => measure.column === key));
+
+// chartColumns makes a pivot of the columns selected on a table and charts it:
+// a small table at once, a large one when Update agrees to the read.
+async function chartColumns({ keys, reason }) {
+	const opening = openPivotWith(keys, { everyRow: reason !== "partial" });
+	requestChart();
+	const placed = await opening;
+	if (placed) actions.showToast(pivotForCellsMessage(reason, placed, placed.waits));
+}
+
 function openChartDialog(chart = null) {
-	if (blankSheetActive() && state.page) {
+	if (state.page && (blankSheetActive() || chart?.config?.cells)) {
 		openCellChart(chart);
 		return;
 	}
@@ -613,18 +637,27 @@ function openChartDialog(chart = null) {
 	if (!chart && (!state.pivotResult || !pivotActive())) {
 		// A chart summarises a pivot, which Snowflake aggregates over the whole table, so
 		// take the user there instead of stopping at a message.
+		// Cells of a table whose rows are all loaded are charted as they are.
+		const selection = state.page && chartsCells() ? tableSelection() : null;
+		if (selection?.cells) {
+			showSettings(null, selection.cells);
+			return;
+		}
 		const existing = state.page && !activeConnectedTable()?.pivotSheet ? builtPivotOf(state.worksheets, state.activeWorksheetId, (sheet) => {
 			const table = connectedTableForWorksheet(sheet);
 			return { follows: table?.followsWorksheetId, built: isPivotActive(table?.view?.pivot) };
 		}) : null;
-		if (existing) {
+		if (existing && (!selection || pivotHolds(connectedTableForWorksheet(existing).view.pivot, selection.keys))) {
 			chartExistingPivot(existing);
 			return;
 		}
-		const cells = state.page && !activeConnectedTable()?.pivotSheet && !isPivotActive(state.pivot) && selectedCellCount() > 1;
+		if (selection) {
+			chartColumns(selection);
+			return;
+		}
 		if (state.page && elements.pivotPanel.hidden) elements.pivotButton.click();
 		if (state.page) requestChart();
-		actions.showToast(cells ? needsPivotForCellsMessage : needsPivotMessage);
+		actions.showToast(needsPivotMessage);
 		return;
 	}
 	// Chart pressed again on a new chart just as it was made: it is that one,
@@ -642,7 +675,8 @@ function openChartDialog(chart = null) {
 // one of the cells selected, saying why when they have nothing to plot.
 function openCellChart(chart) {
 	if (chart) {
-		showSettings(chart, chart.config.cells);
+		if (matrixOfCells(chart.config.cells)?.notLoaded) actions.showToast(rowsNotLoadedMessage);
+		else showSettings(chart, chart.config.cells);
 		return;
 	}
 	if (elements.chartDialog.open && editing?.fresh && !editing.touched && editedChart()) {

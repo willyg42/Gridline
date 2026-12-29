@@ -36,6 +36,10 @@ function setStatus(text, error = false) {
 	elements.mailSettingsStatus.dataset.error = String(error);
 }
 
+// firstAddress is the first address in a list typed in Email to, or "".
+export const firstAddress = (text) => String(text || "").split(/[\s,;]+/).find((part) => /^[^@]+@[^@]+$/.test(part)) || "";
+let offeredTestTo = "";
+
 function fill() {
 	elements.mailHost.value = current.host || "";
 	elements.mailSecurity.value = current.security || "starttls";
@@ -48,7 +52,11 @@ function fill() {
 		? "This computer has no password store Gridline can use, so the password is kept only until Gridline closes."
 		: "The password is kept in this computer's password store, not in a file.";
 	elements.mailRemove.hidden = !current.configured;
-	if (!elements.mailTestTo.value) elements.mailTestTo.value = current.from || "";
+	// The test starts with whom the schedule being made is for, until an address is typed.
+	if (!elements.mailTestTo.value || elements.mailTestTo.value === offeredTestTo) {
+		offeredTestTo = firstAddress(elements.scheduleEmailTo?.value) || current.from || "";
+		elements.mailTestTo.value = offeredTestTo;
+	}
 	syncPort();
 }
 

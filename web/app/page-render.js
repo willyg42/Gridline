@@ -65,7 +65,7 @@ function renderPivotSummary() {
 	renderFreshness();
 	// The cells drawn: every value of every row shown (an Other row too), not
 	// the groups read, so a second value doubles it. The totals are not counted.
-	// Beside them is how many have rows, which is what the cell limit and the
+	// The tooltip says how many have rows, which is what the cell limit and the
 	// banner count.
 	const truncated = Boolean(state.pivotResult.leaf.truncated);
 	const count = pivotCellCount(state.pivot, state.pivotResult, drawnPivotCells(elements.body));
@@ -75,7 +75,7 @@ function renderPivotSummary() {
 	elements.visibleRows.textContent = truncated ? `${count.cells} · cell limit reached` : count.cells;
 	elements.visibleRows.title = truncated
 		? "Cells counted here are the combinations of the row and column fields that have rows, whatever the values shown for each"
-		: / with rows$/.test(count.cells) ? "The first number is every value shown, with empty ones and subtotals but not grand totals. The second is the combinations of the row and column fields that have rows, which the cell limit counts" : "Every value in the pivot's rows and columns; totals are not counted";
+		: count.withRows ? `Every value shown, with empty ones and subtotals but not grand totals. ${number.format(count.withRows)} ${count.withRows === 1 ? "combination" : "combinations"} of the row and column fields ${count.withRows === 1 ? "has" : "have"} rows, which is what the cell limit counts` : "Every value in the pivot's rows and columns; totals are not counted";
 	renderPivotSelection();
 	renderPivotFormatting();
 	renderColumnStatsButton();
