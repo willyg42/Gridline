@@ -74,13 +74,13 @@ func newCallerIdentity(source CallerSource, logger *slog.Logger) *callerIdentity
 
 // hasSeen says whether a person of that name has signed in here since the
 // server started.
-func (callers *callerIdentity) hasSeen(person string) bool {
-	if callers == nil {
+func (identity *callerIdentity) hasSeen(person string) bool {
+	if identity == nil {
 		return false
 	}
-	callers.mu.Lock()
-	defer callers.mu.Unlock()
-	for name := range callers.latest {
+	identity.mu.Lock()
+	defer identity.mu.Unlock()
+	for name := range identity.latest {
 		if strings.EqualFold(name, person) {
 			return true
 		}
