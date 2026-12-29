@@ -598,6 +598,10 @@ func comparedFiltersText(ticket model.ExportTicket) string {
 	if compare == nil {
 		return ""
 	}
+	if ticket.Pivot != nil {
+		asked := withoutKeptRows(*ticket.Pivot, *compare)
+		compare = &asked
+	}
 	var parts []string
 	for _, line := range searchAndFilterLines(ticket.CompareLabels, comparedRestrictionsOf(ticket), "", nil, append(append([]model.Filter{}, compare.Filters...), compare.PivotFilters...)) {
 		if strings.HasPrefix(line[0], "Filter ") {

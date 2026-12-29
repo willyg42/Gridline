@@ -99,6 +99,25 @@ export async function run(page, baseUrl) {
 		await page.until("/Sum of Target sales/.test($('gridHead').textContent) && /compared with SALES_TARGETS/.test($('pivotBannerText').textContent) && document.querySelectorAll('#gridBody tr').length >= 6", "Net sales beside Target sales, by region");
 		const cells = await page.eval("[...document.querySelectorAll('#gridBody tr')].filter((tr) => !tr.classList.contains('pivot-total-row')).map((tr) => [...tr.querySelectorAll('td.pivot-value')].map((td) => td.textContent))");
 		assert(cells.length === 6 && cells.every((row) => row.length === 2 && row.every((text) => /\$[\d,]+/.test(text))), `each region has its sales and its target: ${JSON.stringify(cells)}`);
+		// steward (round 34): a Top 3 left the target total with three regions' targets.
+		const topped = await page.eval(`(async () => {
+			const { state } = await import('/app/state.js');
+			const { updatePivotNow } = await import('/app/pivot-panel.js');
+			const total = () => state.pivotResult.grandTotal.rows[0]['__from____aggregate__sum__target_sales'];
+			const built = async (rowRule) => {
+				const before = state.pivotResult;
+				if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
+				state.pivotDraft.rowRule = rowRule;
+				updatePivotNow();
+				for (let i = 0; i < 200 && state.pivotResult === before; i++) await new Promise((done) => setTimeout(done, 50));
+				return { total: total(), rows: state.pivotResult.rowTotals.rows.length };
+			};
+			const whole = total();
+			const top = await built({ measureIndex: 0, direction: 'desc', limit: 3 });
+			const again = await built(undefined);
+			return { whole, top, again };
+		})()`);
+		assert(topped.top.rows === 3 && topped.top.total === topped.whole && topped.again.rows === 6, `a Top 3 keeps the target total of every region: ${JSON.stringify(topped)}`);
 		// steward (round 32): a restricted column was offered here, and each field listed twice once drawn again.
 		const offered = await page.eval(`(async () => {
 			const { state } = await import('/app/state.js');

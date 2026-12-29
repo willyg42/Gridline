@@ -5,7 +5,7 @@ import { state } from "./state.js";
 import { aggregateKey, api } from "./globals.js";
 import { heldAnswer } from "./pivot-scope.js";
 import { oldestRead, stampReads } from "./pivot-timing.js";
-import { blendResults, keptToOwnRows, matchFields, narrowedOnlyHere, otherRequest } from "./pivot-blend-model.js";
+import { blendResults, keepsSomeRows, keptToOwnRows, matchFields, narrowedOnlyHere, otherRequest, totalsRequest, wholeGroupsDepth, withTotalsOf, withWholeTotals } from "./pivot-blend-model.js";
 
 const columnCache = new Map();
 
@@ -32,8 +32,10 @@ export const comparedSource = (pivot) => (pivot?.measures || []).find((measure) 
 // when a field has no match there. depth is how many of the leading row
 // fields it matches, and missing names the first row field it has not.
 // `own`, the pivot's own result, keeps the other table to its rows when the
-// pivot's table is narrowed by more than the other can be (ownRowsOnly).
-export async function comparedPivot(request, signal, own = null) {
+// pivot's table is narrowed by more than the other can be (ownRowsOnly). Under
+// a Top N those are the rows the pivot has without it, which `readAll` reads,
+// as its totals cover them too; a result shown already knows them (ownRows).
+export async function comparedPivot(request, signal, own = null, readAll = null) {
 	const source = comparedSource(state.pivot);
 	if (!source) return null;
 	const name = otherTableName(source);
@@ -51,8 +53,12 @@ export async function comparedPivot(request, signal, own = null) {
 	const measures = state.pivot.measures.filter((measure) => measure.from === source && !seen.has(aggregateKey(measure)) && seen.add(aggregateKey(measure)));
 	const asked = otherRequest(request, { source, measures }, filterMatches);
 	const ownRowsOnly = Boolean(own) && narrowedOnlyHere(request, filterMatches);
-	if (ownRowsOnly) asked.filters = [...asked.filters, ...keptToOwnRows(own, request, matches)];
-	return { source, name, columns, matches, depth, missing, missingLabel, ownRowsOnly, request: asked };
+	let ownRows = [];
+	if (ownRowsOnly) {
+		ownRows = own.ownRows ?? keptToOwnRows(keepsSomeRows(request) && readAll ? await readAll() : own, request, matches);
+		asked.filters = [...asked.filters, ...ownRows];
+	}
+	return { source, name, columns, matches, depth, missing, missingLabel, ownRowsOnly, ownRows, request: asked };
 }
 
 // blendPivot adds the compared table's values to a pivot's result. When a
@@ -60,21 +66,45 @@ export async function comparedPivot(request, signal, own = null) {
 // blendProblem saying why, and its values show as blank.
 // `fresh` reads that table again too.
 export async function blendPivot(result, request, signal, fresh = false) {
-	const compared = await comparedPivot(request, signal, result);
-	if (!compared) return result;
-	if (compared.problem) return { ...result, blendProblem: compared.problem };
-	const other = stampReads(heldAnswer(await api("/api/v1/pivot", {
+	const read = async (body, fallbackMessage) => stampReads(heldAnswer(await api("/api/v1/pivot", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ ...compared.request, ...(fresh ? { fresh } : {}), ...(request.heldOnly ? { heldOnly: true } : {}) }),
+		body: JSON.stringify({ ...body, ...(fresh ? { fresh } : {}), ...(request.heldOnly ? { heldOnly: true } : {}) }),
 		signal,
-		fallbackMessage: `Could not read ${compared.name}`,
+		fallbackMessage,
 	})));
+	// The pivot without its Top N, read once and only where it is needed.
+	let all = null;
+	const readAll = () => (all ??= read({ ...request, rowRule: undefined }, "Could not read the pivot's totals"));
+	const compared = await comparedPivot(request, signal, result, readAll);
+	if (!compared) return result;
+	if (compared.problem) return { ...result, blendProblem: compared.problem };
+	const readOther = (body) => read(body, `Could not read ${compared.name}`);
+	const { ownRowsOnly, depth, matches } = compared;
+	const reads = [];
+	let blended;
+	if (!keepsSomeRows(request)) {
+		reads.push(await readOther(compared.request));
+		blended = blendResults(result, reads[0], matches, depth, { ownRowsOnly });
+	} else {
+		// A Top N keeps some rows, and its totals and Other cover them all: the
+		// other table is read for the rows kept, and again for the totals.
+		const groups = wholeGroupsDepth(request);
+		const spread = matches.some((match) => match.spread);
+		const kept = { ...compared.request, filters: [...compared.request.filters, ...keptToOwnRows(result, request, matches)] };
+		reads.push(...await Promise.all([readOther(kept), readOther(spread ? compared.request : totalsRequest(compared.request, groups))]));
+		const options = { ownRowsOnly, keptRowsOnly: true };
+		blended = spread
+			? withTotalsOf(blendResults(result, reads[0], matches, depth, options), blendResults(await readAll(), reads[1], matches, depth, { ownRowsOnly }), groups)
+			: blendResults(result, withWholeTotals(reads[0], reads[1], groups, depth), matches, depth, options);
+	}
+	const [other] = reads;
 	// The read of the other table is a query of its own, for the Query history.
-	const parts = [other?.leaf, other?.rowTotals, other?.columnTotals, other?.grandTotal].filter((part) => part && !part.cached && Number.isFinite(part.elapsedMs));
+	const parts = reads.flatMap((answer) => [answer?.leaf, answer?.rowTotals, answer?.columnTotals, answer?.grandTotal]).filter((part) => part && !part.cached && Number.isFinite(part.elapsedMs));
 	return {
-		...blendResults(result, other, compared.matches, compared.depth, { ownRowsOnly: compared.ownRowsOnly }),
-		comparedRead: { name: compared.name, elapsedMs: parts.length ? parts.reduce((total, part) => total + part.elapsedMs, 0) : undefined, queryId: other?.leaf?.queryId || "", cached: !parts.length && Boolean(other?.leaf?.cached), readAt: oldestRead(other) },
+		...blended,
+		...(ownRowsOnly ? { ownRows: compared.ownRows } : {}),
+		comparedRead: { name: compared.name, elapsedMs: parts.length ? parts.reduce((total, part) => total + part.elapsedMs, 0) : undefined, queryId: other?.leaf?.queryId || "", cached: !parts.length && Boolean(other?.leaf?.cached), readAt: Math.min(...reads.map((answer) => oldestRead(answer) ?? Infinity)) },
 		blendedWith: compared.source,
 		...(compared.missing ? { blendMissing: { problem: compared.missing, label: compared.missingLabel } } : {}),
 		...(compared.matches.some((match) => match.spread) ? { blendSpread: compared.matches.find((match) => match.spread).spread } : {}),
