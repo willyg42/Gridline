@@ -83,7 +83,8 @@ export function lookedAtSchedules(schedules) {
 // checkScheduleFailures reads how the schedules' last runs went.
 export async function checkScheduleFailures() {
 	try {
-		const response = await scopedFetch(path);
+		// notice: a hosted server may answer from memory, asked this often.
+		const response = await scopedFetch(`${path}?notice=1`);
 		if (!response.ok) return;
 		failures = failedRuns((await response.json()).schedules);
 		render();

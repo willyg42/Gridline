@@ -47,7 +47,8 @@ function whenText(value, locale) {
 
 // outcomeText is how a run went in plain words: the server's "Written, 2
 // sheets" is "File saved, 2 sheets"; a run that failed already says why.
-export const outcomeText = (outcome) => String(outcome || "Not known how it went").replace(/^Written/, "File saved");
+// A server's (`hosted`) is emailed, not saved.
+export const outcomeText = (outcome, hosted = false) => String(outcome || "Not known how it went").replace(/^Written/, hosted ? "File written" : "File saved");
 
 // chartsText says whether a schedule's file has a chart, for its row: "with a
 // chart" or "no chart", and for a pack how many.
@@ -68,9 +69,10 @@ export const queryIdText = (queryId) => (queryId ? `Snowflake query ID: ${queryI
 export function scheduleDetail(schedule, formatNumber, locale, { running = false } = {}) {
 	const sheets = packSheets(schedule).length;
 	const format = String(schedule.request?.format || "csv").toUpperCase();
-	const parts = [cadenceText(schedule, locale), sheets > 1 ? `${format}, ${sheets} sheets, ${chartsText(schedule)}` : `${format}, ${chartsText(schedule)}`];
+	const parts = [`${cadenceText(schedule, locale)}${schedule.zone ? ` (${schedule.zone})` : ""}`, sheets > 1 ? `${format}, ${sheets} sheets, ${chartsText(schedule)}` : `${format}, ${chartsText(schedule)}`];
 	const next = whenText(schedule.next, locale);
-	if (next) parts.push(`next ${next}`);
+	if (schedule.paused) parts.push("paused: it does not run until it is resumed");
+	else if (next) parts.push(`next ${next}`);
 	else if (schedule.leftOut?.whole) parts.push("paused");
 	if (running) {
 		parts.push("running now: reading the table in Snowflake and writing the file");
@@ -82,7 +84,7 @@ export function scheduleDetail(schedule, formatNumber, locale, { running = false
 		// "cut short at the row limit (5,000 rows)" says it already.
 		const counted = schedule.lastFile && !String(schedule.lastOutcome || "").includes(rows) ? `, ${rows}` : "";
 		// (The query it read is on the line's tooltip and in its Runs.)
-		parts.push(`last run ${whenText(schedule.lastRun, locale)}: ${outcomeText(schedule.lastOutcome)}${counted}`);
+		parts.push(`last run ${whenText(schedule.lastRun, locale)}: ${outcomeText(schedule.lastOutcome, Boolean(schedule.zone))}${counted}`);
 		// A file not emailed has its own line (emailProblem), to be noticed.
 		// Sent to the people the row names already: "emailed", not them again.
 		if (schedule.lastEmailed && !emailProblem(schedule)) parts.push(schedule.lastEmailed === `Emailed to ${(schedule.emailTo || []).join(", ")}` ? "emailed" : schedule.lastEmailed);
@@ -107,7 +109,7 @@ export function ownerText(schedule, locale) {
 // query it read.
 export function runLines(schedule, formatNumber, locale) {
 	return (schedule?.runs || []).map((run) => {
-		const parts = [`${whenText(run.at, locale)}: ${outcomeText(run.outcome)}`];
+		const parts = [`${whenText(run.at, locale)}: ${outcomeText(run.outcome, Boolean(schedule.zone))}`];
 		const rows = `${formatNumber(run.rows || 0)} ${run.rows === 1 ? "row" : "rows"}`;
 		// "cut short at the row limit (5,000 rows)" says it already.
 		if (run.file && !String(run.outcome || "").includes(rows)) parts.push(rows);
@@ -270,7 +272,7 @@ export function cutAtWord(text, most) {
 // that is what was waited for, then the file.
 export function ranText(schedule) {
 	const sent = /^Emailed to (.+)$/.exec(String(schedule.lastEmailed || ""))?.[1];
-	return `${schedule.name}: ${sent ? `Sent to ${sent}. ` : ""}${outcomeText(schedule.lastOutcome)}${schedule.lastFile ? ` — ${schedule.lastFile}` : ""}`;
+	return `${schedule.name}: ${sent ? `Sent to ${sent}. ` : ""}${outcomeText(schedule.lastOutcome, Boolean(schedule.zone))}${schedule.lastFile ? ` — ${schedule.lastFile}` : ""}`;
 }
 
 // packSheetName names the sheet of what is showing as its worksheet tab is
@@ -559,6 +561,7 @@ export function automaticBase(name, every) {
 export function savedText(saved, folderName, locale) {
 	const next = whenText(saved.next, locale);
 	const emailed = saved.emailTo?.length ? ` Each one is emailed to ${saved.emailTo.join(", ")}${saved.onlyWithRows ? ", except when it has no rows (unless its dates have no data at all)" : ""}.` : "";
+	if (saved.zone) return `Scheduled: ${saved.name}${next ? `, next run ${next}` : ""}. The server runs it as you, with your computer off.${emailed}`;
 	return `Scheduled: ${saved.name}${next ? `, next run ${next}` : ""}. Files are written to the ${folderName} folder while Gridline is running.${emailed}`;
 }
 

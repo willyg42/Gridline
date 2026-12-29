@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/willyg42/gridline/internal/demo"
 )
@@ -123,7 +125,7 @@ func TestAPartHeldBackIsNotSent(t *testing.T) {
 	_, schedule := send(http.MethodPost, "", `{"name":"Pay","sheet":"Pay bands","every":"day","at":"07:00","export":`+viewOf(`"net_sales"`, "")+`}`)
 	hold := `"whole":true,"leftOut":{"source":"` + demoSource + `","column":"net_sales"},"export":{}`
 	response, saved := send(http.MethodPut, "/"+schedule.ID+"/request", `{`+hold+`}`)
-	if response.Code != http.StatusOK || !saved.paused() || !saved.Next.IsZero() || len(saved.Request.Columns) != 1 {
+	if response.Code != http.StatusOK || !saved.heldBack() || !saved.Next.IsZero() || len(saved.Request.Columns) != 1 {
 		t.Fatalf("with nothing else the schedule is paused, its export kept: %d %+v", response.Code, saved)
 	}
 	if now := listed(t, send, schedule.ID); !now.Next.IsZero() || len(now.Restricted) != 0 {
@@ -136,11 +138,35 @@ func TestAPartHeldBackIsNotSent(t *testing.T) {
 		t.Fatalf("a second sheet: %d %s", response.Code, response.Body)
 	}
 	now := listed(t, send, schedule.ID)
-	if sent := now.sending(); now.paused() || now.Next.IsZero() || sent.Sheet != "Regions" || len(sent.Sheets) != 0 || sent.Request.Columns[0] != "region" {
+	if sent := now.sending(); now.heldBack() || now.Next.IsZero() || sent.Sheet != "Regions" || len(sent.Sheets) != 0 || sent.Request.Columns[0] != "region" {
 		t.Fatalf("with another sheet it runs, and sends that one: %+v", sent)
 	}
 	_, saved = send(http.MethodPut, "/"+schedule.ID+"/request", `{"putBack":{"source":"`+demoSource+`","column":"net_sales"},"export":`+viewOf(`"net_sales"`, "")+`}`)
 	if saved.LeftOut != nil || len(saved.sending().Sheets) != 1 {
 		t.Fatalf("put back, both are sent: %+v", saved.LeftOut)
+	}
+}
+
+// A schedule held back by a restriction is not due, on a hosted deployment as
+// on one computer, and the audit log says when that begins and ends.
+func TestAScheduleHeldBackIsNeverDueAndTheAuditLogSaysSo(t *testing.T) {
+	made := time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC)
+	free := exportSchedule{ID: "a", Name: "Pay", Every: "day", At: "07:00", Created: made}
+	held := free
+	held.LeftOut = &scheduleLeftOut{Whole: true, Columns: []leftOutColumn{{Source: "DB.HR", Column: "pay"}}}
+	later := made.Add(48 * time.Hour)
+	if _, due := dueSince(free, later); !due {
+		t.Fatal("a schedule with nothing held back is due")
+	}
+	if _, due := dueSince(held, later); due || !nextRun(held, made).IsZero() {
+		t.Fatal("a schedule held back is due")
+	}
+	event, first := scheduleChangeEvent(free, held, true)
+	if !first || !strings.Contains(event.Detail, "held back while a column is restricted") {
+		t.Fatalf("holding back: %+v", event)
+	}
+	event, first = scheduleChangeEvent(held, free, true)
+	if !first || !strings.Contains(event.Detail, "no longer held back by a restriction") {
+		t.Fatalf("sending again: %+v", event)
 	}
 }

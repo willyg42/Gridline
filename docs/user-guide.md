@@ -1888,7 +1888,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   download them. The question appears only when the number of matching rows is
   known: with a search or filters, count them first. Excel files and pivots are
   always downloaded directly.
-- **Scheduled exports** (when Gridline runs on your own computer). **File ›
+- **Scheduled exports.** Described here as on your own computer; on a server,
+  see *Schedules on a server* below. **File ›
   Scheduled exports and emails…** schedules the view or pivot that is showing: give it a
   name (it starts as the sheet's name and how often it runs, such as
   *Worksheet 1 - Daily*, and follows the **Every** choice until you type
@@ -1911,7 +1912,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   next and how its last run went (*File saved, 6 rows*). Its **Runs** list
   each run with the ID of the query it read, to find it in Snowflake's query
   history; the last run's is also in the line's tooltip. **Run now** writes one
-  at once and **Delete** asks in the row first (**Delete schedule** or
+  at once, **Pause** stops it until **Resume** (a time that passes meanwhile is
+  not made up for), and **Delete** asks in the row first (**Delete schedule** or
   **Keep**), then removes the schedule but keeps the files it wrote. Runs
   happen only while Gridline is running, and only on the connection the
   schedule was made on (the list names it): a run missed while Gridline was
@@ -1921,6 +1923,13 @@ desktop app, after **File › Save**, it autosaves to that file.
   scheduled yet. The same row limit as **Export all rows** applies. When a date filter names fixed dates (*Between
   Sep 1 and Sep 30*), the form warns that every run covers the same dates; change it
   to one such as Last calendar month or Last N days for dates that move on.
+- **Schedules on a server.** Where Gridline is hosted and its operator turned
+  schedules on, the server runs them with your computer off, as you and with the
+  access you have at that time. Files are emailed, not kept, so each needs
+  someone in **Email to**, at a domain the operator allows; there are no email
+  settings to fill in. Only you see your schedules. After the server restarts,
+  or when you have not come for 35 days, they say *Waiting for* you *to open
+  Gridline*: open it once and they go on.
 - **Emailed schedules.** A schedule can email each file it writes: type the
   addresses in **Email to** (separated by commas or semicolons, at most 20;
   a space does not separate them, so `dm south@example.com` is named as one

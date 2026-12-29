@@ -121,8 +121,9 @@ func (schedule exportSchedule) sending() exportSchedule {
 	return schedule
 }
 
-// paused says that every part is held back: the schedule does not run.
-func (schedule exportSchedule) paused() bool {
+// heldBack says that a restriction holds back every part: the schedule does not
+// run until it is lifted. (Paused is a person's own choice.)
+func (schedule exportSchedule) heldBack() bool {
 	return schedule.LeftOut.held() && !slices.ContainsFunc(schedule.Sheets, func(sheet scheduleSheet) bool { return !sheet.LeftOut.held() })
 }
 

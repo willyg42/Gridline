@@ -26,6 +26,19 @@ func (app application) mailUnavailable(w http.ResponseWriter) bool {
 	return false
 }
 
+// mailIsOperators refuses a change of the mail server where whoever runs the
+// server set it.
+func (app application) mailIsOperators(w http.ResponseWriter) bool {
+	if app.mailUnavailable(w) {
+		return true
+	}
+	if app.mail.operator != nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "the mail server is set by whoever runs Gridline here"})
+		return true
+	}
+	return false
+}
+
 func (app application) handleGetMailServer(w http.ResponseWriter, _ *http.Request) {
 	if app.mailUnavailable(w) {
 		return
@@ -34,7 +47,7 @@ func (app application) handleGetMailServer(w http.ResponseWriter, _ *http.Reques
 }
 
 func (app application) handleSaveMailServer(w http.ResponseWriter, r *http.Request) {
-	if app.mailUnavailable(w) {
+	if app.mailIsOperators(w) {
 		return
 	}
 	var request mailServerRequest
@@ -54,7 +67,7 @@ func (app application) handleSaveMailServer(w http.ResponseWriter, r *http.Reque
 }
 
 func (app application) handleRemoveMailServer(w http.ResponseWriter, _ *http.Request) {
-	if app.mailUnavailable(w) {
+	if app.mailIsOperators(w) {
 		return
 	}
 	if err := app.mail.remove(); err != nil {
@@ -68,7 +81,7 @@ func (app application) handleRemoveMailServer(w http.ResponseWriter, _ *http.Req
 // handleTestMailServer sends a short message to one address, to check the
 // settings before a schedule relies on them.
 func (app application) handleTestMailServer(w http.ResponseWriter, r *http.Request) {
-	if app.mailUnavailable(w) {
+	if app.mailIsOperators(w) {
 		return
 	}
 	// With settings, the test uses them as typed in the form, without

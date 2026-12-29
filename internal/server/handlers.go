@@ -38,6 +38,9 @@ type application struct {
 	// workbooks, when set, keeps workbooks on the server (hosted deployments
 	// with caller identity only).
 	workbooks *workbookStore
+	// audit, when set, is the log shared by everyone who uses a hosted
+	// deployment (caller identity only).
+	audit *auditLog
 	// spend, when set, keeps each person's estimated warehouse use.
 	spend *spendLedger
 	// history, when set, keeps each person's query history and the changes a
@@ -48,6 +51,15 @@ type application struct {
 	schedules *scheduleStore
 	// mail, when set, emails scheduled files to the people a schedule names.
 	mail *mailStore
+	// hosted, when set, keeps and runs everybody's schedules on a hosted
+	// deployment (caller identity only). schedules is then set for one
+	// person's request, or one run, and runAs says whom it reads as.
+	hosted *hostedSchedules
+	runAs  string
+	// runCtx is what a hosted run works under (runContext).
+	runCtx context.Context
+	// demoPeople are the people to choose from in the hosted demo.
+	demoPeople []DemoPerson
 	// support, when set, serves the support bundle (local runs only).
 	support        *supportInfo
 	supportMode    string
@@ -113,6 +125,13 @@ func (app application) routes() http.Handler {
 			})
 		}
 	}
+	if app.audit != nil {
+		app.audit.logger = app.logger
+		app.audit.startRetrying(auditRetryEvery)
+		if app.staged != nil {
+			app.staged.onFinish = app.auditStagedExport
+		}
+	}
 	if app.workbooks != nil {
 		app.workbooks.logger = app.logger
 		app.workbooks.startSweeper(sessionSweepEach)
@@ -159,21 +178,25 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/matching-count", app.handleMatchingCount)
 	mux.HandleFunc("POST /api/v1/exports", app.handleCreateExport)
 	mux.HandleFunc("GET /api/v1/exports/{id}/download", app.handleExportDownload)
-	mux.HandleFunc("GET /api/v1/export-schedules", app.handleListSchedules)
-	mux.HandleFunc("POST /api/v1/export-schedules", app.handleCreateSchedule)
-	mux.HandleFunc("DELETE /api/v1/export-schedules/{id}", app.handleDeleteSchedule)
-	mux.HandleFunc("POST /api/v1/export-schedules/{id}/run", app.handleRunSchedule)
-	mux.HandleFunc("POST /api/v1/export-schedules/{id}/sheets", app.handleAddScheduleSheet)
-	mux.HandleFunc("DELETE /api/v1/export-schedules/{id}/sheets/{sheet}", app.handleRemoveScheduleSheet)
-	mux.HandleFunc("POST /api/v1/export-schedules/open-folder", app.handleOpenScheduleFolder)
-	mux.HandleFunc("PUT /api/v1/export-schedules/restrictions", app.handleScheduleRestrictions)
-	mux.HandleFunc("PUT /api/v1/export-schedules/{id}/email", app.handleScheduleEmail)
-	mux.HandleFunc("PUT /api/v1/export-schedules/{id}/request", app.handleUpdateSchedule)
-	mux.HandleFunc("PUT /api/v1/export-schedules/{id}/timing", app.handleRetimeSchedule)
+	mux.HandleFunc("GET /api/v1/export-schedules", app.scheduleRoute(application.handleListSchedules))
+	mux.HandleFunc("POST /api/v1/export-schedules", app.scheduleRoute(application.handleCreateSchedule))
+	mux.HandleFunc("DELETE /api/v1/export-schedules/{id}", app.scheduleRoute(application.handleDeleteSchedule))
+	mux.HandleFunc("POST /api/v1/export-schedules/{id}/run", app.scheduleRoute(application.handleRunSchedule))
+	mux.HandleFunc("POST /api/v1/export-schedules/{id}/sheets", app.scheduleRoute(application.handleAddScheduleSheet))
+	mux.HandleFunc("DELETE /api/v1/export-schedules/{id}/sheets/{sheet}", app.scheduleRoute(application.handleRemoveScheduleSheet))
+	mux.HandleFunc("POST /api/v1/export-schedules/open-folder", app.scheduleRoute(application.handleOpenScheduleFolder))
+	mux.HandleFunc("PUT /api/v1/export-schedules/restrictions", app.scheduleRoute(application.handleScheduleRestrictions))
+	mux.HandleFunc("PUT /api/v1/export-schedules/{id}/email", app.scheduleRoute(application.handleScheduleEmail))
+	mux.HandleFunc("PUT /api/v1/export-schedules/{id}/request", app.scheduleRoute(application.handleUpdateSchedule))
+	mux.HandleFunc("PUT /api/v1/export-schedules/{id}/timing", app.scheduleRoute(application.handleRetimeSchedule))
+	mux.HandleFunc("PUT /api/v1/export-schedules/{id}/paused", app.scheduleRoute(application.handlePauseSchedule))
 	mux.HandleFunc("GET /api/v1/mail-server", app.handleGetMailServer)
 	mux.HandleFunc("PUT /api/v1/mail-server", app.handleSaveMailServer)
 	mux.HandleFunc("DELETE /api/v1/mail-server", app.handleRemoveMailServer)
 	mux.HandleFunc("POST /api/v1/mail-server/test", app.handleTestMailServer)
+	mux.HandleFunc("POST /api/v1/demo-person", app.handleDemoPerson)
+	mux.HandleFunc("GET /api/v1/audit", app.handleAudit)
+	mux.HandleFunc("POST /api/v1/audit/restrictions", app.handleAuditRestriction)
 	mux.HandleFunc("GET /api/v1/export-jobs", app.handleListStagedExports)
 	mux.HandleFunc("GET /api/v1/export-jobs/{id}", app.handleGetStagedExport)
 	mux.HandleFunc("DELETE /api/v1/export-jobs/{id}", app.handleDeleteStagedExport)
@@ -412,6 +435,9 @@ func (app application) withMiddleware(next http.Handler) http.Handler {
 		}
 		if app.people != nil {
 			app.people.Touch(principal.ID)
+		}
+		if app.hosted != nil {
+			app.hosted.visited(principal.ID)
 		}
 		ctx := withPrincipal(r.Context(), principal)
 		if id := r.Header.Get(connectionHeader); id != "" {

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -81,10 +80,14 @@ func partlyOutcome(partly []string) string {
 // internal details or credentials: those stay in the log.
 func failedRunText(schedule exportSchedule, run scheduleRun, at time.Time) string {
 	why := model.PlainName(strings.TrimPrefix(strings.TrimPrefix(run.Outcome, "Failed: "), "Skipped: "))
+	again := "To try again, open Gridline on the computer that runs this schedule and choose Run now in File › Scheduled exports."
+	if schedule.Zone != "" {
+		again = "To try again, whoever made this schedule can choose Run now in Gridline, in File › Scheduled exports."
+	}
 	return fmt.Sprintf("WARNING: %s was not written, so there is no file this time. This does not mean there was nothing to report.\n\n", mailLine(schedule.Name)) +
 		fmt.Sprintf("Why: %s.\n\n", strings.TrimSuffix(why, ".")) +
 		fmt.Sprintf("Gridline tried at %s, reading %s on %s.\n\n", at.Format("15:04 on Monday 2 January 2006"), scheduleSource(schedule), schedule.Connection) +
-		"To try again, open Gridline on the computer that runs this schedule and choose Run now in File › Scheduled exports. Otherwise it runs again at its next time.\n"
+		again + " Otherwise it runs again at its next time.\n"
 }
 
 // emailFailedRun tells a schedule's people that a run wrote no file, and says
@@ -101,7 +104,7 @@ func (app application) emailFailedRun(schedule exportSchedule, run scheduleRun, 
 		Subject: fmt.Sprintf("Not written: %s · %s", mailLine(schedule.Name), at.Format("Mon 2 Jan 2006")),
 		Text:    failedRunText(schedule, run, at),
 	}
-	if err := app.mail.deliver(context.Background(), schedule.EmailTo, message); err != nil {
+	if err := app.mail.deliver(app.runContext(), schedule.EmailTo, message); err != nil {
 		app.logger.Warn("failed scheduled export not emailed", "schedule", schedule.ID, "error", err)
 		return notEmailed(err)
 	}

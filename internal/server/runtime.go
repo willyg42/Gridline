@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"os"
@@ -18,6 +19,7 @@ type Runtime struct {
 	Mode    string
 	Managed bool
 	close   []func()
+	app     application
 }
 
 // A RuntimeOption changes how the application is built.
@@ -47,6 +49,26 @@ func WithSharedExports(repository model.ExportTicketRepository) RuntimeOption {
 func WithWorkbooks(repository model.WorkbookRepository) RuntimeOption {
 	return func(app *application) {
 		app.workbooks = newWorkbookStore(repository)
+	}
+}
+
+// WithAuditLog keeps the audit log everyone shares in repository, which
+// reviewers may read in full and anyone else for their own events. Like
+// WithWorkbooks it applies only where each caller is verified. The runtime
+// closes the repository.
+func WithAuditLog(repository model.AuditRepository, reviewers []string) RuntimeOption {
+	return func(app *application) {
+		app.audit = newAuditLog(repository, reviewers)
+	}
+}
+
+// WithHostedSchedules keeps everybody's scheduled exports in repository, and
+// runs them on the server as the person each belongs to. It needs a
+// CallerSource that can keep a person's access (HoldProvider). The runtime
+// closes the repository.
+func WithHostedSchedules(repository model.ScheduleRepository) RuntimeOption {
+	return func(app *application) {
+		app.hosted = newHostedSchedules(repository, "Snowflake")
 	}
 }
 
@@ -199,12 +221,45 @@ func finishRuntime(app application, mode string, managed bool, options []Runtime
 		closeIfCloser(app.workbooks.repository)
 		app.workbooks = nil
 	}
+	if app.audit != nil && app.callers == nil {
+		app.logger.Error("the shared audit log needs caller identity; it is turned off")
+		closeIfCloser(app.audit.repository)
+		app.audit = nil
+	}
+	if hosted := app.hosted; hosted != nil {
+		var holder scheduleHolder
+		if app.callers != nil {
+			holder, _ = app.callers.source.(scheduleHolder)
+		}
+		if holder == nil {
+			app.logger.Error("scheduled exports need caller identity; they are turned off")
+			closeIfCloser(hosted.repository)
+			app.hosted = nil
+		} else {
+			callers := app.callers
+			hosted.open = func(ctx context.Context, person string) (model.TableProvider, error) {
+				return holder.HoldProvider(ctx, person, callers.latestToken(person))
+			}
+			if mode == "demo" {
+				hosted.place = "demo data"
+			}
+			hosted.attach(app)
+		}
+	}
 	sessions, exports := app.sessions, app.exports
-	runtime := Runtime{Handler: app.routes(), Manager: app.connections, Logger: app.logger, Mode: mode, Managed: managed}
+	runtime := Runtime{Handler: app.routes(), Manager: app.connections, Logger: app.logger, Mode: mode, Managed: managed, app: app}
 	runtime.close = append(runtime.close, sessions.Close, func() { closeIfCloser(sessions.repository) },
 		exports.Close, func() { closeIfCloser(exports.repository) })
 	if staged := app.staged; staged != nil {
 		runtime.close = append(runtime.close, staged.Close, func() { closeIfCloser(staged.repository) })
+	}
+	if hosted := app.hosted; hosted != nil {
+		// Before the audit log, which its last runs write to.
+		hosted.start()
+		runtime.close = append(runtime.close, hosted.Close, func() { closeIfCloser(hosted.repository) })
+	}
+	if audit := app.audit; audit != nil {
+		runtime.close = append(runtime.close, audit.Close, func() { closeIfCloser(audit.repository) })
 	}
 	if workbooks := app.workbooks; workbooks != nil {
 		runtime.close = append(runtime.close, workbooks.Close, func() { closeIfCloser(workbooks.repository) })

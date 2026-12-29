@@ -132,6 +132,69 @@ that opened it expires; the probe should confirm this for counts longer than
 two minutes. Each person may have two counts queued or running, and four run
 at once across everyone.
 
+### A shared audit log
+
+With caller identity on, set `GRIDLINE_AUDIT_TABLE` (for example
+`GRIDLINE_APP.APP.AUDIT_LOG`, created by `bootstrap.sql`) to keep one audit log
+of everybody's exports, restrictions, shares and deletions, and
+`GRIDLINE_AUDIT_REVIEWERS` to the Snowflake user names of the people who may
+read all of it (`ANA, BEN, "Carla Diaz"`). Anyone else sees their own events.
+The service role needs `SELECT` and `INSERT` on the table and nothing more; do
+not give it `UPDATE` or `DELETE`. When the table cannot be written, the service
+does not start, and exports and other actions that let data out are refused
+until it can. What is recorded and how failures are handled is in
+`hosted-schedules-and-audit.md`. It has been tested only against a fake
+Snowflake.
+
+### Schedules and email
+
+With caller identity on, the service can run scheduled exports itself and email
+the files. A schedule runs as the person who made it and, after a restart, waits
+until they open Gridline once: read `hosted-schedules-and-audit.md` before
+promising anyone a daily email. It has been tested only against a fake
+Snowflake.
+
+| Variable | Meaning |
+| --- | --- |
+| `GRIDLINE_SCHEDULE_TABLE` | The table schedules are kept in, for example `GRIDLINE_APP.APP.SCHEDULES` (created by `bootstrap.sql`). The service role needs `SELECT`, `INSERT`, `UPDATE` and `DELETE` on it. |
+| `GRIDLINE_MAIL_HOST` | The mail server. Required with the table. |
+| `GRIDLINE_MAIL_FROM` | The address files are sent from. Required. |
+| `GRIDLINE_MAIL_SECURITY` | `starttls` (default) or `tls`. `none` only for a mail server on the same host. |
+| `GRIDLINE_MAIL_PORT` | Default 587, or 465 with `tls`. See the port limit below. |
+| `GRIDLINE_MAIL_USER` | The sign-in, if the server asks for one. |
+| `GRIDLINE_MAIL_PASSWORD_FILE` | A file with its password, read at each sending, so a changed secret is used at once. |
+| `GRIDLINE_MAIL_PASSWORD` | The password itself, where a file cannot be mounted. Not both. |
+| `GRIDLINE_MAIL_ALLOWED_DOMAINS` | Domains files may be sent to, with commas between them. Anyone may be emailed when it is empty, so set it. |
+
+A container reaches nothing outside Snowflake until an administrator allows it.
+Snowflake accepts only network rules for ports 22, 80, 443 and 1024 and above
+for these services, so **the usual mail ports 25, 465 and 587 are refused**. Use
+a mail server that also listens on a high port with STARTTLS or TLS (2525 is
+common), or ask Snowflake to allow the port.
+
+```sql
+CREATE NETWORK RULE GRIDLINE_APP.APP.MAIL_EGRESS
+  MODE = EGRESS TYPE = HOST_PORT VALUE_LIST = ('smtp.example.com:2525');
+CREATE EXTERNAL ACCESS INTEGRATION GRIDLINE_MAIL
+  ALLOWED_NETWORK_RULES = (GRIDLINE_APP.APP.MAIL_EGRESS) ENABLED = TRUE;
+GRANT USAGE ON INTEGRATION GRIDLINE_MAIL TO ROLE GRIDLINE_APP_ROLE;
+-- Make the secret GRIDLINE_APP.APP.MAIL_LOGIN (TYPE = PASSWORD) by hand, not in a file.
+GRANT READ ON SECRET GRIDLINE_APP.APP.MAIL_LOGIN TO ROLE GRIDLINE_APP_ROLE;
+ALTER SERVICE GRIDLINE_APP.APP.GRIDLINE SET EXTERNAL_ACCESS_INTEGRATIONS = (GRIDLINE_MAIL);
+```
+
+In the service specification, mount the secret as files beside `env`, and set
+`GRIDLINE_MAIL_PASSWORD_FILE: /usr/local/mail/password`:
+
+```yaml
+      secrets:
+        - snowflakeSecret: GRIDLINE_APP.APP.MAIL_LOGIN
+          directoryPath: /usr/local/mail
+```
+
+Files are written to the container's temporary folder while they are sent.
+Suspending the service or its compute pool stops the schedules.
+
 ## Remove pilot compute
 
 Suspending the compute pool stops service compute while retaining the objects and image:

@@ -201,8 +201,25 @@ export function keptPivots(pivots) {
 
 // restoreRestriction is a step undone or redone (cell-edits.js). `after` tells
 // the schedules and says what they do (restrict-column.js).
-export const restrictionHooks = { after: null };
-export function restoreRestriction({ restriction, on }) {
+export const restrictionHooks = { after: null, mayLift: null };
+export function restoreRestriction(side) {
+	const { restriction, on } = side;
+	const step = [...state.editUndo, ...state.editRedo].find((each) => each.domain === "restriction" && each.next.restriction === restriction);
+	const asked = on ? null : restrictionHooks.mayLift?.(restriction.source, restriction.key, step?.next.on === on ? "redo" : "undo");
+	if (!asked) return restoreNow(side);
+	return asked.then((may) => (may ? restoreNow(side) : putStepBack(step)));
+}
+
+// putStepBack returns a step that was not taken to the pile it came from.
+function putStepBack(step) {
+	const from = state.editRedo.includes(step) ? "editRedo" : state.editUndo.includes(step) ? "editUndo" : "";
+	if (!from) return;
+	state[from] = state[from].filter((each) => each !== step);
+	pushAction(from === "editRedo" ? state.editUndo : state.editRedo, step, editHistoryLimit);
+	actions.render();
+}
+
+function restoreNow({ restriction, on }) {
 	const step = [...state.editUndo, ...state.editRedo].find((each) => each.domain === "restriction" && each.next.restriction === restriction);
 	const redone = step?.next.on === on;
 	const how = redone ? ", by redo" : ", by undo";

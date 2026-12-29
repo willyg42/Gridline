@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -76,6 +75,10 @@ func (app application) handleScheduleEmail(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	if err := app.checkRecipients(to); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	var intro *string
 	if request.Intro != nil {
 		cleaned, err := cleanIntro(*request.Intro)
@@ -143,7 +146,11 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		app.logger.Error("scheduled file to email not found", "schedule", schedule.ID, "error", err)
 		return "Not emailed: the file could not be read"
 	case info.Size() > maximumMailAttachment:
-		fmt.Fprintf(&text, "\nThe file, %s, is %s MB, too large to attach; it is in the scheduled exports folder on the computer that wrote it.\n", run.File, groupDigits(info.Size()>>20))
+		where := "it is in the scheduled exports folder on the computer that wrote it"
+		if app.hosted != nil {
+			where = "it was not kept, so ask for a schedule of fewer rows or columns"
+		}
+		fmt.Fprintf(&text, "\nThe file, %s, is %s MB, too large to attach; %s.\n", run.File, groupDigits(info.Size()>>20), where)
 	default:
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -163,7 +170,7 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		fmt.Fprintf(&text, "Snowflake query ID: %s\n", run.QueryID)
 	}
 	message.Text = text.String()
-	if err := app.mail.deliver(context.Background(), schedule.EmailTo, message); err != nil {
+	if err := app.mail.deliver(app.runContext(), schedule.EmailTo, message); err != nil {
 		app.logger.Warn("scheduled file not emailed", "schedule", schedule.ID, "error", err)
 		return notEmailed(err)
 	}

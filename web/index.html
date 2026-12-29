@@ -59,12 +59,14 @@
               <div class="menu-separator" role="separator"></div>
               <button class="menu-item" id="freezeWorkbookButton" type="button" role="menuitem" title="Read every table in this workbook as it is at this moment, and keep reading it that way, so the numbers stop changing while you work. Read current data undoes it.">Freeze all tables at this moment</button>
               <div class="menu-separator" role="separator"></div>
+              <button class="menu-item" id="auditLogButton" type="button" role="menuitem" hidden>Audit log…</button>
               <button class="menu-item" id="dailyAlertButton" type="button" role="menuitem">Daily credit alert…</button>
               <button class="menu-item" id="openLogFolderButton" type="button" role="menuitem">Open log folder</button>
               <button class="menu-item" id="supportBundleButton" type="button" role="menuitem">Download support bundle</button>
             </div>
           </details>
           <input type="file" id="openWorkbookInput" accept=".gridline,application/json" hidden>
+          <span class="hosted-person" id="hostedPerson" hidden></span>
           <span class="demo-badge" id="demoBadge" hidden title="These are sample tables made up for trying Gridline. Reading them costs nothing; your own Snowflake account is not used.">Demo data · no charge</span>
           <button class="button" id="connectionButton" type="button">Connect to Snowflake</button>
         </div>
@@ -945,8 +947,8 @@
 		<label id="scheduleMonthDayField" hidden>On the<select id="scheduleMonthDay"><option value="1">1st</option><option value="2">2nd</option><option value="3">3rd</option><option value="4">4th</option><option value="5">5th</option><option value="6">6th</option><option value="7">7th</option><option value="8">8th</option><option value="9">9th</option><option value="10">10th</option><option value="11">11th</option><option value="12">12th</option><option value="13">13th</option><option value="14">14th</option><option value="15">15th</option><option value="16">16th</option><option value="17">17th</option><option value="18">18th</option><option value="19">19th</option><option value="20">20th</option><option value="21">21st</option><option value="22">22nd</option><option value="23">23rd</option><option value="24">24th</option><option value="25">25th</option><option value="26">26th</option><option value="27">27th</option><option value="28">28th</option><option value="29">29th</option><option value="30">30th</option><option value="31">31st</option><option value="-1">Last day</option></select></label>
 		<label><span>At <span id="scheduleAtZone"></span></span><input id="scheduleAt" type="time" value="07:00" required></label>
 	  </div>
-	  <p class="schedule-what schedule-caveat"><strong>Runs only while Gridline is running.</strong> On a laptop, keep Gridline open and the computer awake at that time; a run missed while it was closed happens once when Gridline next starts.</p>
-	  <label>Email to (optional)<input id="scheduleEmailTo" type="text" autocomplete="off" spellcheck="false" placeholder="name@company.com, another@company.com" aria-describedby="scheduleEmailHint"></label>
+	  <p class="schedule-what schedule-caveat" id="scheduleCaveat"><strong>Runs only while Gridline is running.</strong> On a laptop, keep Gridline open and the computer awake at that time; a run missed while it was closed happens once when Gridline next starts.</p>
+	  <label><span id="scheduleEmailLabel">Email to (optional)</span><input id="scheduleEmailTo" type="text" autocomplete="off" spellcheck="false" placeholder="name@company.com, another@company.com" aria-describedby="scheduleEmailHint"></label>
 	  <label class="check-field" id="scheduleOnlyWithRowsField"><input id="scheduleOnlyWithRows" type="checkbox"> Don't send an email when the export has no rows, unless its dates have no data at all</label>
 	  <label id="scheduleIntroField">Message (optional)<input id="scheduleIntro" type="text" maxlength="300" autocomplete="off" placeholder="Weekly sales by region: please send questions by Wednesday"></label>
 	  <p class="schedule-what" id="scheduleEmailHint"></p>
@@ -961,6 +963,24 @@
 		<button class="button ghost" id="scheduleCancelEdit" type="button" hidden>Cancel</button>
 		<button class="button primary" id="scheduleAdd" type="submit" form="scheduleForm">Schedule</button>
 	</div>
+  </dialog>
+  <dialog class="delete-sheet-dialog server-workbook-dialog scheduled-exports-dialog" id="auditDialog" aria-labelledby="auditTitle">
+	<h2 id="auditTitle">Audit log</h2>
+	<p class="schedule-what" id="auditAbout"></p>
+	<form class="schedule-form audit-form" id="auditForm">
+	  <label hidden>Person<input id="auditPerson" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="Part of a name"></label>
+	  <label>What<select id="auditAction"><option value="">Everything</option></select></label>
+	  <label>Table<input id="auditSource" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="Part of a name"></label>
+	  <label>From<input id="auditFrom" type="date"></label>
+	  <label>To<input id="auditTo" type="date"></label>
+	  <button class="button ghost" id="auditShow" type="submit">Show</button>
+	</form>
+	<p class="server-workbook-status" id="auditStatus" role="status"></p>
+	<div class="schedule-body audit-body" tabindex="0" role="region" aria-label="Events">
+	  <ol class="audit-list" id="auditList"></ol>
+	  <button class="button ghost" id="auditMore" type="button" hidden>Show more</button>
+	</div>
+	<div class="delete-sheet-actions"><button class="button ghost" id="auditClose" type="button">Close</button></div>
   </dialog>
   <dialog class="delete-sheet-dialog server-workbook-dialog mail-settings-dialog" id="mailSettingsDialog" aria-labelledby="mailSettingsTitle">
 	<h2 id="mailSettingsTitle">Email settings</h2>

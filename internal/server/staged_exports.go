@@ -53,6 +53,8 @@ type stagedExportStore struct {
 	rowLimit   int64
 	timeout    time.Duration
 	downloads  chan struct{}
+	// onFinish, when set, is told of each job that ends, once.
+	onFinish func(model.StagedExport)
 
 	stop    chan struct{}
 	started sync.Once
@@ -276,6 +278,9 @@ func (store *stagedExportStore) write(ctx context.Context, exporter model.Staged
 func (store *stagedExportStore) claim(ctx context.Context, next *model.StagedExport, from string) (bool, error) {
 	stored, err := store.repository.Advance(ctx, *next, from)
 	if err != nil || stored {
+		if stored && store.onFinish != nil && !model.StagedRunning(next.Phase) {
+			store.onFinish(*next)
+		}
 		return stored, err
 	}
 	current, found, err := store.repository.Get(ctx, next.ID, next.Owner)
@@ -430,7 +435,14 @@ func (app application) startStagedExport(w http.ResponseWriter, r *http.Request,
 	if !ok {
 		return
 	}
+	asked := exportEvent(model.AuditExportAsk, model.ExportTicket{Spec: spec, FileName: fileName, Format: format.Name, AsOf: asOfText(r.Context()), RestrictedColumns: restrictedKeys(request.RestrictedColumns), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut)})
+	if !app.auditFirst(w, r, asked) {
+		return
+	}
 	job, err := app.staged.start(r.Context(), exporter, principalFrom(r.Context()).ID, connectionFrom(r.Context()), asOfText(r.Context()), spec, restrictedKeys(request.RestrictedColumns), fileName, format.Name)
+	if err != nil {
+		app.auditNotDone(r, asked)
+	}
 	if errors.Is(err, model.ErrStagedExportCapacity) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": err.Error()})
 		return
@@ -544,6 +556,24 @@ func (app application) handleDeleteStagedExport(w http.ResponseWriter, r *http.R
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func stagedEvent(job model.StagedExport, outcome string) model.AuditEvent {
+	event := exportEvent(model.AuditExportFinish, model.ExportTicket{Spec: job.Spec, FileName: job.FileName, Format: job.Format, AsOf: job.AsOf, RestrictedColumns: job.RestrictedColumns})
+	event.Person, event.SubjectID, event.Outcome, event.QueryID = job.Owner, job.ID, outcome, job.QueryID
+	if job.Phase == model.StagedReady {
+		rows := job.Rows
+		event.Rows = &rows
+	}
+	return event
+}
+
+// auditStagedExport records that a file Snowflake prepared is ready, or that
+// it failed. Each download of it is recorded too.
+func (app application) auditStagedExport(job model.StagedExport) {
+	event := stagedEvent(job, viewStagedExport(job).Status)
+	event.Detail = "Prepared in Snowflake; " + event.Detail
+	app.audit.later(event)
+}
+
 // handleDownloadStagedExport passes one finished file to the browser, read
 // from the stage as the identity that wrote it. The file stays in the stage
 // until the job expires or is removed, so a failed download can be retried.
@@ -598,6 +628,9 @@ func (app application) handleDownloadStagedExport(w http.ResponseWriter, r *http
 	}
 	app.logger.Info("staged export download", "person", job.Owner, "source", job.Spec.Source, "format", job.Format, "bytes", written,
 		"outcome", outcome, "duration", time.Since(started))
+	downloaded := stagedEvent(job, outcome)
+	downloaded.Detail = "Downloaded a file prepared in Snowflake"
+	app.audit.later(downloaded)
 	if copyErr != nil {
 		app.logger.Error("staged export download stopped", "person", job.Owner, "error", copyErr)
 		panic(http.ErrAbortHandler)

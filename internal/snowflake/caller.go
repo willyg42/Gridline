@@ -38,6 +38,8 @@ type CallerAccess struct {
 	// connectorFor returns a connector that logs in with the given token. Tests
 	// replace it with a fake database.
 	connectorFor func(login string) driver.Connector
+	// keptConnectorFor is the same for connections kept for schedules.
+	keptConnectorFor func(login string) driver.Connector
 	// counts and serviceDB exist only with SNOWFLAKE_COUNT_MODE=async.
 	counts    *exactCountCoordinator
 	serviceDB *sql.DB
@@ -67,6 +69,7 @@ func newCallerAccess(settings Settings, config gosnowflake.Config, service drive
 	access := &CallerAccess{settings: settings, base: config, tokenFile: config.TokenFilePath}
 	access.base.TokenFilePath = ""
 	access.connectorFor = access.driverConnector
+	access.keptConnectorFor = access.keptConnector
 	if settings.CountMode == "async" {
 		if err := access.startCounts(service, logger); err != nil {
 			return nil, err
