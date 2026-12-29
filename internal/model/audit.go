@@ -19,9 +19,13 @@ type AuditEvent struct {
 	// Subject names what it was done to: a schedule, a workbook or a file.
 	Subject   string `json:"subject,omitempty"`
 	SubjectID string `json:"subjectId,omitempty"`
-	// Source is the table read, and Columns its columns by key.
+	// Source is the table read, and Columns its columns: by key, or by name
+	// for a calculated one.
 	Source  string   `json:"source,omitempty"`
 	Columns []string `json:"columns,omitempty"`
+	// Restricted says of each restricted column whose values were sent, or can
+	// be worked out from what was, how: "pay: Pay copy is built from it".
+	Restricted []string `json:"restricted,omitempty"`
 	// People are the email addresses a file was sent to, or the people a
 	// workbook is shared with.
 	People []string `json:"people,omitempty"`
@@ -48,6 +52,8 @@ const (
 	AuditWorkbookShare  = "workbook.share"
 	AuditWorkbookDelete = "workbook.delete"
 	AuditWorkbookBack   = "workbook.restore"
+	AuditSendRefuse     = "send.refuse"
+	AuditLogFile        = "audit.export"
 	AuditSettings       = "settings.change"
 	AuditNotDone        = "not.done"
 )
@@ -55,21 +61,23 @@ const (
 // AuditActions are all of them, for checking a filter.
 var AuditActions = []string{
 	AuditRestrict, AuditLift, AuditScheduleCreate, AuditScheduleChange, AuditSchedulePause, AuditScheduleResume, AuditScheduleDelete,
-	AuditScheduleRun, AuditScheduleSend, AuditExportAsk, AuditExportFinish, AuditWorkbookShare, AuditWorkbookDelete, AuditWorkbookBack, AuditSettings, AuditNotDone,
+	AuditScheduleRun, AuditScheduleSend, AuditSendRefuse, AuditExportAsk, AuditExportFinish, AuditWorkbookShare, AuditWorkbookDelete, AuditWorkbookBack, AuditLogFile, AuditSettings, AuditNotDone,
 }
 
 // An AuditFilter chooses events, newest first. Person and Source match part
 // of the name without regard to case; Only, when set, is the one person whose
 // events may be returned at all. Before continues after an event already read.
 type AuditFilter struct {
-	Only     string
-	Person   string
-	Action   string
-	Source   string
-	From, To time.Time
-	BeforeAt time.Time
-	BeforeID string
-	Limit    int
+	Only   string
+	Person string
+	Action string
+	Source string
+	// Restricted asks for the events that say a restricted column was used.
+	Restricted bool
+	From, To   time.Time
+	BeforeAt   time.Time
+	BeforeID   string
+	Limit      int
 }
 
 // Matches says whether an event passes the filter, for adapters that keep
@@ -82,6 +90,7 @@ func (filter AuditFilter) Matches(event AuditEvent) bool {
 	case filter.Only != "" && event.Person != filter.Only,
 		!holds(event.Person, filter.Person), !holds(event.Source, filter.Source),
 		filter.Action != "" && event.Action != filter.Action,
+		filter.Restricted && len(event.Restricted) == 0,
 		!filter.From.IsZero() && event.At.Before(filter.From),
 		!filter.To.IsZero() && !event.At.Before(filter.To):
 		return false

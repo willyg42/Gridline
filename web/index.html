@@ -973,6 +973,7 @@
 	  <label>Table<input id="auditSource" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="Part of a name"></label>
 	  <label>From<input id="auditFrom" type="date"></label>
 	  <label>To<input id="auditTo" type="date"></label>
+	  <label class="audit-check"><input id="auditRestricted" type="checkbox">Uses restricted columns</label>
 	  <button class="button ghost" id="auditShow" type="submit">Show</button>
 	</form>
 	<p class="server-workbook-status" id="auditStatus" role="status"></p>
@@ -980,7 +981,7 @@
 	  <ol class="audit-list" id="auditList"></ol>
 	  <button class="button ghost" id="auditMore" type="button" hidden>Show more</button>
 	</div>
-	<div class="delete-sheet-actions"><button class="button ghost" id="auditClose" type="button">Close</button></div>
+	<div class="delete-sheet-actions"><button class="button ghost" id="auditFile" type="button" title="Save the events that match as a CSV file. The log records it.">Save as CSV</button><button class="button ghost" id="auditClose" type="button">Close</button></div>
   </dialog>
   <dialog class="delete-sheet-dialog server-workbook-dialog mail-settings-dialog" id="mailSettingsDialog" aria-labelledby="mailSettingsTitle">
 	<h2 id="mailSettingsTitle">Email settings</h2>

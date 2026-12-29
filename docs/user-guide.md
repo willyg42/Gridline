@@ -217,7 +217,9 @@ the source table.
   columns built from it that go as well: it removes them all from the views and
   pivots those schedules send, from their next run. Columns built from another
   restricted column stay. The dialog also lists the formulas on
-  any sheet that read the column and become #REF! until it is back, and says how
+  any sheet that read the column and become #REF! until it is back, and those that
+  read a column built from it and keep their figures (their tooltip and the line
+  beside the formula bar say so), and says how
   many files a schedule already wrote with it (no file is changed). It says what
   goes with the column, such as a
   Top N, and names the schedules that only filter, sort, search or match two
@@ -1630,7 +1632,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   A whole column of a worksheet whose rows all fit in what is loaded is read
   the same way, typed values included; Snowflake's total of a longer one leaves
   them out, and the cell's tooltip and the line beside the formula bar say so,
-  with the rows covered (*42 of 78 rows: filtered on Worksheet 2*). It
+  with the rows covered (*42 of 78 rows: filtered on Worksheet 2*) and how many
+  typed values were read. It
   follows the other worksheet: sort or filter it and the value changes. Sort
   that worksheet if an address should keep its row: with no sort, on a table
   without a row key, the row at an address can change, and the cell's tooltip
@@ -1812,7 +1815,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   written one line per cell instead, and the Provenance sheet says so. A CSV
   file is always one line per cell; a value shown as a share of a total (% of
   grand total, of its row or of its column) is divided by that total there
-  too, so each line has its share. The pivot's filters and ranking apply. The file matches the
+  too, so each line has its share. It has no Other row; only an Excel file does. The pivot's filters and ranking apply. The file matches the
   pivot as shown: with **Leave out partial periods** on, the same partial weeks
   or months are left out (worked out again each time the file is written, so a
   scheduled file follows new data). With it off, the partial periods kept are
@@ -1927,7 +1930,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   schedules on, the server runs them with your computer off, as you and with the
   access you have at that time. Files are emailed, not kept, so each needs
   someone in **Email to**, at a domain the operator allows; there are no email
-  settings to fill in. Only you see your schedules. After the server restarts,
+  settings to fill in. Only you see your schedules. Someone who reviews the
+  audit log can pause one: its line says who did, and you can resume it. After the server restarts,
   or when you have not come for 35 days, they say *Waiting for* you *to open
   Gridline*: open it once and they go on.
 - **Emailed schedules.** A schedule can email each file it writes: type the
@@ -1968,6 +1972,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   Restaurant: R1186, Sum of Net sales $3.1M · Share of revenue 2.4%*. Rows that
   tie are named together (*Lowest Region: East and North (tied)*), and when every
   row is the same one line says so: *Highest and lowest Region: all 6 are equal*.
+  When a Top N, a value filter or the row limit leaves rows out, both say so:
+  *Lowest Region of the 7 shown: East*.
   A pivot without column fields cut by a Top N or value filter (the regions
   under target, or the stores under target in each region) lists the rows it
   shows with their values, up to 25, each named by all its row fields (*West ·

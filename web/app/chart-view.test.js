@@ -820,6 +820,9 @@ test("a chart's summary names the highest, the lowest and the change over time",
 	assert.doesNotMatch(text, /from West/, "regions are not a time line");
 	assert.match(text, /^S1: highest East 2(\.00)?, lowest West 1(\.00)?\. S2:/);
 	assert.match(text, /1 more series is in the legend\.$/);
+	const top = { categories: [{ label: "West" }, { label: "East" }, { label: "Other (4 items)", other: true }], series: [{ label: "Sales", values: [30, 20, 2] }] };
+	assert.match(chartSummary(top), /^Sales: of the 2 shown, highest West 30(\.00)?, lowest East 20/, "Other is not the lowest, nor East the lowest of all");
+	assert.match(chartSummary({ ...regions, rowsLeftOut: true }), /^S1: of the 2 shown, highest East/);
 	assert.equal(chartSummary({ categories: [], series: [] }), "");
 });
 

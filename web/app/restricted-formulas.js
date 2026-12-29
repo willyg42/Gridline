@@ -1,5 +1,6 @@
 // The cell formulas, on any sheet, that read a column about to be restricted:
-// they become #REF! until the restriction is lifted and the column shown.
+// they become #REF! until the restriction is lifted and the column shown. Those
+// that read a calculated column built from it go on showing its figures.
 import { state } from "./state.js";
 import { connectedTableForWorksheet } from "./globals.js";
 import { columnKeysFor, indexToLetters, sheetColumnKeysFor } from "./formula-columns.js";
@@ -53,12 +54,16 @@ export function formulasReading(source, key) {
 }
 
 // formulasReadingText says it a line for each sheet, naming up to five cells.
-export function formulasReadingText(found) {
+// `built` names the calculated column they read, when it is one built from the
+// column rather than the column itself.
+export function formulasReadingText(found, built = "") {
 	return found.map(({ sheet, cells, other }) => {
 		const shown = cells.slice(0, 5);
 		const more = cells.length - shown.length + other;
 		const count = cells.length + other;
 		const names = shown.length ? `${shown.join(", ")}${more ? ` and ${more.toLocaleString("en-US")} more` : ""}` : "";
-		return `${count.toLocaleString("en-US")} ${count === 1 ? "formula" : "formulas"} on ${sheet}${names ? ` (${names})` : ""} ${count === 1 ? "reads it and becomes" : "read it and become"} #REF! until the restriction is lifted and the column shown again.`;
+		const who = `${count.toLocaleString("en-US")} ${count === 1 ? "formula" : "formulas"} on ${sheet}${names ? ` (${names})` : ""}`;
+		if (built) return `${who} ${count === 1 ? "reads" : "read"} ${built}, built from it, and ${count === 1 ? "keeps" : "keep"} showing what ${count === 1 ? "it does" : "they do"} now.`;
+		return `${who} ${count === 1 ? "reads it and becomes" : "read it and become"} #REF! until the restriction is lifted and the column shown again.`;
 	});
 }

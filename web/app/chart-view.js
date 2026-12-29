@@ -121,15 +121,18 @@ export function chartLabelText(value, measure, seriesValues = []) {
 // reader: for each of its first three series the highest and the lowest value
 // and, across dates, the change from the first to the last. Partial periods
 // are left out when at least two whole ones are there, as a half month would
-// read as a fall; otherwise one is named so ("Oct 2026 (partial)").
+// read as a fall; otherwise one is named so ("Oct 2026 (partial)"). Where a
+// filter or the chart's size leaves rows out, the lowest is of those shown, and
+// Other, which adds up the rest, is neither.
 export function chartSummary(data) {
 	const categories = data?.categories || [];
 	const name = (index) => String(categories[index]?.label ?? "").replace(/\*$/, " (partial)");
 	const overTime = categories.length > 1 && categories.every((category) => isPeriodField(category.path?.at?.(-1)?.dimension));
 	const all = data?.series || [];
+	const part = data?.rowsLeftOut || data?.truncatedCategories || categories.some((category) => category.other);
 	let leftOut = false;
 	const parts = all.slice(0, 3).map((series, seriesIndex) => {
-		const shown = (series.values || []).map((value, index) => [value, index]).filter(([value]) => value !== null && Number.isFinite(Number(value)));
+		const shown = (series.values || []).map((value, index) => [value, index]).filter(([value, index]) => value !== null && Number.isFinite(Number(value)) && !categories[index]?.other);
 		const whole = shown.filter(([, index]) => !partialAt(data, index, seriesIndex));
 		const points = whole.length >= 2 ? whole : shown;
 		if (points.length < shown.length) leftOut = true;
@@ -137,7 +140,7 @@ export function chartSummary(data) {
 		const text = (value) => chartLabelText(value, series.measure || data.measure, series.values || []);
 		const high = points.reduce((best, point) => (point[0] > best[0] ? point : best));
 		const low = points.reduce((best, point) => (point[0] < best[0] ? point : best));
-		let sentence = points.length === 1 ? `${series.label}: ${name(high[1])} ${text(high[0])}` : `${series.label}: highest ${name(high[1])} ${text(high[0])}, lowest ${name(low[1])} ${text(low[0])}`;
+		let sentence = points.length === 1 ? `${series.label}: ${name(high[1])} ${text(high[0])}` : `${series.label}: ${part ? `of the ${points.length} shown, ` : ""}highest ${name(high[1])} ${text(high[0])}, lowest ${name(low[1])} ${text(low[0])}`;
 		if (overTime && points.length > 1) {
 			const [first, firstAt] = points[0];
 			const [last, lastAt] = points.at(-1);

@@ -25,7 +25,11 @@ const RowCount int64 = 1_248_395_172
 // very little would generate the whole table.
 const maximumFilterScan = 1_000_000
 
-type Provider struct{}
+type Provider struct {
+	// User is whose the data is read as, in the hosted demo; empty is the
+	// demo's own made-up user.
+	User string
+}
 
 var Columns = []model.Column{
 	{Key: "order_id", Label: "Order ID", Type: "text", Width: 144, Sortable: true, SourceType: "VARCHAR(16)"},

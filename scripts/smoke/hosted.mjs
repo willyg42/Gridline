@@ -91,6 +91,9 @@ async function hostedSteps(page, startServer, mail) {
 		await press("Pause");
 		await page.until("/paused/.test($('scheduledExportsList').textContent) && [...$('scheduledExportsList').querySelectorAll('button')].some((b) => b.textContent === 'Resume')", "the schedule paused");
 		await page.eval("$('scheduledExportsClose').click(); true");
+		// Made again with no pause, for the reviewer to hold back.
+		const response = await page.eval("fetch('/api/v1/export-schedules').then((r) => r.json()).then(({ schedules }) => fetch(`/api/v1/export-schedules/${schedules[0].id}/paused`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{\"paused\":false}' })).then((r) => r.ok)");
+		assert(response, 'the schedule resumed');
 	});
 
 	await step("a reviewer sees everybody's events and the server's start", async () => {
@@ -99,10 +102,23 @@ async function hostedSteps(page, startServer, mail) {
 		await openLog();
 		const all = await page.eval(events);
 		assert(all.some((text) => /ANA_RUIZ/.test(text)) && all.some((text) => /Server started/.test(text)) && all.some((text) => /jo@example.com/.test(text)), `Carla sees all: ${JSON.stringify(all)}`);
+		assert(all.some((text) => /Email refused/.test(text) && /jo@elsewhere.test/.test(text)) && all.some((text) => /Run now\./.test(text)), `a refused address and what started the run: ${JSON.stringify(all)}`);
+	});
+
+	await step("a reviewer pauses a schedule from the log, and its owner sees who did", async () => {
+		const press = (label) => page.eval(`[...$('auditList').querySelectorAll('button')].find((b) => b.textContent === '${label}').click(); true`);
+		await press("Pause schedule…");
+		await press("Pause");
+		await page.until("/^Paused Regions of ANA_RUIZ/.test($('auditStatus').textContent)", "the schedule paused");
+		assert(await page.eval("![...$('auditList').querySelectorAll('button')].some((b) => /Pause/.test(b.textContent))"), "it is not offered again");
+		await become("ANA_RUIZ");
+		await page.eval("$('scheduledExportsButton').click(); true");
+		await page.until("/paused by CARLA_DIAZ/.test($('scheduledExportsList').textContent)", "who paused it");
 	});
 
 	// What a hosted deployment leaves to its operator answers "not here".
-	page.problems = page.problems.filter((text) => !/\/api\/v1\/(spend|connections|query-history)/.test(text));
+	// The address outside the domains is refused by the server, and recorded.
+	page.problems = page.problems.filter((text) => !/\/api\/v1\/(spend|connections|query-history)|400.*\/api\/v1\/export-schedules$/.test(text));
 }
 
 runFeature(import.meta.url, { name, run });

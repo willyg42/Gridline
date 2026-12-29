@@ -297,6 +297,8 @@ export const elements = {
 	auditFrom: document.querySelector("#auditFrom"),
 	auditTo: document.querySelector("#auditTo"),
 	auditShow: document.querySelector("#auditShow"),
+	auditRestricted: document.querySelector("#auditRestricted"),
+	auditFile: document.querySelector("#auditFile"),
 	auditStatus: document.querySelector("#auditStatus"),
 	auditList: document.querySelector("#auditList"),
 	auditMore: document.querySelector("#auditMore"),

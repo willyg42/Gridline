@@ -71,7 +71,7 @@ export function scheduleDetail(schedule, formatNumber, locale, { running = false
 	const format = String(schedule.request?.format || "csv").toUpperCase();
 	const parts = [`${cadenceText(schedule, locale)}${schedule.zone ? ` (${schedule.zone})` : ""}`, sheets > 1 ? `${format}, ${sheets} sheets, ${chartsText(schedule)}` : `${format}, ${chartsText(schedule)}`];
 	const next = whenText(schedule.next, locale);
-	if (schedule.paused) parts.push("paused: it does not run until it is resumed");
+	if (schedule.paused) parts.push(schedule.pausedBy ? `paused by ${schedule.pausedBy}, who reviews the audit log: it does not run until you resume it` : "paused: it does not run until it is resumed");
 	else if (next) parts.push(`next ${next}`);
 	else if (schedule.leftOut?.whole) parts.push("paused");
 	if (running) {
@@ -268,6 +268,19 @@ export function cutAtWord(text, most) {
 	return words.replace(/(?:,| by| and|\s)+$/, "");
 }
 
+// shortPivotSubject is a pivot's subject of at most `most` characters. Fields
+// that do not fit are left out whole: half of one names another field.
+export function shortPivotSubject(valueLabels, rowLabels, columnLabels, most) {
+	const whole = pivotSubject(valueLabels, rowLabels, columnLabels);
+	if (whole.length <= most) return whole;
+	const fields = [...rowLabels, ...columnLabels].filter(Boolean);
+	for (let count = fields.length - 1; count > 0; count -= 1) {
+		const text = pivotSubject(valueLabels, fields.slice(0, count), []);
+		if (text.length <= most) return text;
+	}
+	return cutAtWord(pivotSubject(valueLabels, [], []), most);
+}
+
 // ranText is what Run now came to: whom the file was sent to first, since
 // that is what was waited for, then the file.
 export function ranText(schedule) {
@@ -323,11 +336,12 @@ export function timingBody(form) {
 // lines starting with whether there is a chart, and `more`, for whoever opens
 // "More about this file". What a file lacks that the sheet shows is a fact,
 // never folded away. `plain` names the values written as plain values.
-export function scheduleFacts({ pivot = false, format = "csv", chart = null, chartWritten = false, wholePeriods = false, latestPeriods = 0, leftOut = "", everyRow = "", plain = [], columns = "", size = "", typed = "", colours = "", notes = "" }) {
+export function scheduleFacts({ pivot = false, format = "csv", chart = null, chartWritten = false, wholePeriods = false, latestPeriods = 0, other = false, leftOut = "", everyRow = "", plain = [], columns = "", size = "", typed = "", colours = "", notes = "" }) {
 	const excel = format === "xlsx";
 	const what = !pivot
 		? "Every row of this view, with its filters, search, sort and columns."
-		: excel ? "This pivot laid out as it is shown, with its filters, totals and order." : "Every cell of this pivot, with its filters, one line per row and column.";
+		: excel ? "This pivot laid out as it is shown, with its filters, totals and order."
+			: `Every cell of this pivot, with its filters, one line per row and column${other ? ", but not its Other row: only an Excel file has that" : ""}.`;
 	const periods = !pivot || !wholePeriods ? "Each run reads the table as it is then."
 		: latestPeriods ? latestPeriodsNote(latestPeriods) : "Partial periods are left out, worked out again on each run.";
 	// The file switches rows and columns as the screen does, except for a

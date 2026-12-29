@@ -35,6 +35,8 @@ const (
 	auditPageSize   = 50
 	auditMaxPage    = 200
 	auditMaxText    = 500
+	// auditMaxDetail has room for what changed, column by column.
+	auditMaxDetail  = 4000
 	auditUnwritable = "The shared audit log cannot be written right now, so this was not done. Try again shortly, or tell whoever runs Gridline here."
 	auditNotKept    = "this server keeps no shared audit log"
 )
@@ -112,10 +114,15 @@ func (log *auditLog) clean(event model.AuditEvent) (model.AuditEvent, error) {
 	event.ID, event.At = id, log.stamp()
 	event.Subject = cleanHistoryText(event.Subject, 200)
 	event.Source = cleanHistoryText(event.Source, auditMaxText)
-	event.Detail = cleanHistoryText(event.Detail, auditMaxText)
+	event.Detail = cleanHistoryText(event.Detail, auditMaxDetail)
 	event.Outcome = cleanHistoryText(event.Outcome, auditMaxText)
 	event.QueryID = cleanHistoryText(event.QueryID, auditMaxText)
 	event.Columns = cleanHistoryKeys(event.Columns)
+	restricted := make([]string, 0, len(event.Restricted))
+	for _, text := range event.Restricted[:min(len(event.Restricted), maximumRestrictedNamed)] {
+		restricted = append(restricted, cleanHistoryText(text, auditMaxDetail))
+	}
+	event.Restricted = restricted
 	event.People = slices.Clone(event.People[:min(len(event.People), max(maximumMailRecipients, model.MaxWorkbookShares))])
 	return event, nil
 }
@@ -272,44 +279,12 @@ func (app application) auditNotDone(r *http.Request, event model.AuditEvent) {
 // exportEvent describes an export: its table, the columns the file has, and,
 // by name only, those it is filtered by and the restricted ones it uses.
 func exportEvent(action string, ticket model.ExportTicket) model.AuditEvent {
-	source, columns, what := ticket.Spec.Source, ticket.Spec.Columns, "rows"
-	filters := ticket.Spec.Filters
-	if pivot := ticket.Pivot; pivot != nil {
-		source, what = pivot.Source, "a pivot"
-		columns = slices.Concat(pivot.Rows, pivot.Columns)
-		for _, measure := range pivot.Measures {
-			columns = append(columns, measure.Column)
-		}
-		filters = slices.Concat(pivot.Filters, pivot.PivotFilters)
-	}
-	format := ticket.Format
-	if format != "" {
-		format = " as " + format
-	}
-	detail := []string{"File of " + what + format}
-	switch {
-	case len(columns) == 0:
-		detail = append(detail, "every column")
-	case len(columns) > maximumRunColumns:
-		detail = append(detail, fmt.Sprintf("%d columns, the first %d listed", len(columns), maximumRunColumns))
-	}
-	var filtered, restricted []string
-	for _, filter := range filters {
-		filtered = appendNew(filtered, []string{filter.Column})
-	}
-	if len(filtered) > 0 {
-		detail = append(detail, "filtered by "+strings.Join(filtered, ", "))
-	}
-	for _, use := range restrictedUseOf(withoutRestrictedValues(ticket)).Uses {
-		restricted = appendNew(restricted, []string{use.Column})
-	}
-	if len(restricted) > 0 {
-		detail = append(detail, "uses restricted "+strings.Join(restricted, ", "))
-	}
+	source := sourcesText(exportRequest{QuerySpec: ticket.Spec, Pivot: ticket.Pivot, PivotOptions: ticket.PivotOptions})
+	detail := "File of " + auditExportText(ticket)
 	if ticket.AsOf != "" {
-		detail = append(detail, "as of "+ticket.AsOf)
+		detail += "; as of " + ticket.AsOf
 	}
-	return model.AuditEvent{Action: action, Subject: ticket.FileName, Source: source, Columns: appendNew(nil, columns), Detail: strings.Join(detail, "; ")}
+	return model.AuditEvent{Action: action, Subject: ticket.FileName, Source: source, Columns: appendNew(nil, auditColumns(ticket)), Restricted: auditRestricted(ticket, nil, nil), Detail: detail}
 }
 
 // ---- HTTP ---------------------------------------------------------------------
@@ -323,6 +298,8 @@ type auditPage struct {
 	Who      string   `json:"who"`
 	Actions  []string `json:"actions"`
 	Trouble  string   `json:"trouble,omitempty"`
+	// Schedules says the server runs schedules, which a reviewer may pause.
+	Schedules bool `json:"schedules,omitempty"`
 }
 
 // handleAudit lists the audit log, newest first: a reviewer everybody's
@@ -333,14 +310,10 @@ func (app application) handleAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	person := principalFrom(r.Context()).ID
-	filter, err := auditFilterFrom(r)
+	filter, reviewer, err := app.auditFilterFor(r)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
-	}
-	reviewer := app.audit.reviews(person)
-	if !reviewer {
-		filter.Only = person
 	}
 	limit := filter.Limit
 	filter.Limit++
@@ -350,7 +323,7 @@ func (app application) handleAudit(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "the audit log cannot be read right now; try again shortly"})
 		return
 	}
-	page := auditPage{Events: events, Reviewer: reviewer, Who: person, Actions: model.AuditActions}
+	page := auditPage{Events: events, Reviewer: reviewer, Who: person, Actions: model.AuditActions, Schedules: app.hosted != nil}
 	if len(events) > limit {
 		page.Events = events[:limit]
 		last := page.Events[limit-1]
@@ -365,9 +338,20 @@ func (app application) handleAudit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, page)
 }
 
+// auditFilterFor is the filter asked for, held to the person's own events when
+// they do not review everybody's.
+func (app application) auditFilterFor(r *http.Request) (filter model.AuditFilter, reviewer bool, err error) {
+	person := principalFrom(r.Context()).ID
+	filter, err = auditFilterFrom(r)
+	if reviewer = app.audit.reviews(person); !reviewer {
+		filter.Only = person
+	}
+	return filter, reviewer, err
+}
+
 func auditFilterFrom(r *http.Request) (model.AuditFilter, error) {
 	query := r.URL.Query()
-	filter := model.AuditFilter{Person: strings.TrimSpace(query.Get("person")), Source: strings.TrimSpace(query.Get("source")), Action: query.Get("action"), Limit: auditPageSize}
+	filter := model.AuditFilter{Person: strings.TrimSpace(query.Get("person")), Source: strings.TrimSpace(query.Get("source")), Action: query.Get("action"), Restricted: query.Get("restricted") == "1", Limit: auditPageSize}
 	if len(filter.Person) > auditMaxText || len(filter.Source) > auditMaxText {
 		return filter, errors.New("the filter is too long")
 	}

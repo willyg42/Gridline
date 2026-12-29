@@ -14,7 +14,7 @@ test("on a server the form says whose access it reads with, and needs someone to
 	assert.equal(elements.scheduledExportsFolder.hidden, true);
 	assert.match(hosting.whereText("x"), /as you, ANA/);
 	assert.match(hosting.hostedRecipientsProblem([], server), /at least one person/);
-	assert.match(hosting.hostedRecipientsProblem(["Jo <jo@Example.com>", "li@other.test"], server), /^li@other.test cannot/);
+	assert.equal(hosting.hostedRecipientsProblem(["Jo <jo@Example.com>", "li@other.test"], server), "", "the server refuses it, and the audit log has that");
 	assert.equal(hosting.hostedRecipientsProblem(["Jo <jo@Example.com>"], server), "");
 	assert.match(hosting.hostedRecipientsProblem(["jo@example.com"], { unavailable: true }), /not set up here/);
 	assert.match(hosting.managedMailText(server), /from reports@example.com\. Only to addresses at example.com/);

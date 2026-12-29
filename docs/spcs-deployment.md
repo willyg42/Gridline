@@ -138,7 +138,8 @@ With caller identity on, set `GRIDLINE_AUDIT_TABLE` (for example
 `GRIDLINE_APP.APP.AUDIT_LOG`, created by `bootstrap.sql`) to keep one audit log
 of everybody's exports, restrictions, shares and deletions, and
 `GRIDLINE_AUDIT_REVIEWERS` to the Snowflake user names of the people who may
-read all of it (`ANA, BEN, "Carla Diaz"`). Anyone else sees their own events.
+read all of it, take it as a file and pause a schedule they find there (`ANA,
+BEN, "Carla Diaz"`). Anyone else sees their own events.
 The service role needs `SELECT` and `INSERT` on the table and nothing more; do
 not give it `UPDATE` or `DELETE`. When the table cannot be written, the service
 does not start, and exports and other actions that let data out are refused

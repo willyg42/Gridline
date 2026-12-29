@@ -176,7 +176,7 @@ func newDemoHostedRuntime(logger *slog.Logger) (server.Runtime, error) {
 	if mail != nil {
 		options = append(options, server.WithOperatorMail(mail))
 	}
-	return server.NewDemoHostedRuntime(logger, options...), nil
+	return server.NewDemoHostedRuntime(logger, append(options, server.WithVersion(version))...), nil
 }
 
 // stagedExportsFromEnv reads GRIDLINE_EXPORT_STAGED: on lets Snowflake write

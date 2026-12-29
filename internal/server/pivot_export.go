@@ -146,6 +146,11 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 	var notes [][2]string
 	// The filters the dates are read under, before any of its own are added.
 	asked := spec.Filters
+	if len(model.PivotSpans(spec)) == 0 {
+		// No date field is grouped into periods (it was taken out since): the
+		// setting means nothing, and the record does not mention it.
+		ticket.PivotOptions.WholePeriods, ticket.PivotOptions.LatestPeriods = false, 0
+	}
 	if ticket.PivotOptions.WholePeriods {
 		periods, err := wholePeriodsOf(ctx, provider, spec, ticket.PivotOptions.LatestPeriods)
 		if err != nil {

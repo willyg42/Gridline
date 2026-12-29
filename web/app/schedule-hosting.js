@@ -29,14 +29,14 @@ export function browserZone() {
 	}
 }
 
-// hostedRecipientsProblem is what is missing where files are only emailed.
+// hostedRecipientsProblem is what is missing where files are only emailed. An
+// address outside the domains allowed is for the server to refuse, which
+// records that it was asked for.
 export function hostedRecipientsProblem(list, server) {
 	if (!current.hosted) return "";
 	if (!server.configured) return "Email is not set up here, and scheduled exports are only emailed. Tell whoever runs Gridline here.";
 	if (!list.length) return "Give at least one person to email: the server keeps no files.";
-	const allowed = server.allowedDomains || [];
-	const refused = allowed.length ? list.find((entry) => !allowed.includes(entry.replace(/>\s*$/, "").split("@").at(-1).toLowerCase())) : "";
-	return refused ? `${refused} cannot be emailed from here; the domains allowed are ${allowed.join(", ")}.` : "";
+	return "";
 }
 
 // whereText is the list's line on where the files go.
