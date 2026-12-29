@@ -3,6 +3,8 @@
 // download. Styles come from the stylesheet, so they are written onto each
 // shape; the picture then looks the same pasted into a slide or an email.
 
+import { pictureNote } from "./chart-view.js";
+
 // The style properties a chart's shapes and text use.
 export const inlinedProperties = [
 	"fill", "fill-opacity", "stroke", "stroke-width", "stroke-opacity", "stroke-dasharray", "stroke-linecap", "stroke-linejoin",
@@ -38,9 +40,21 @@ export function legendRows(items, width, { fontSize = 11, swatch = 10, gap = 16 
 	return rows;
 }
 
-// chartImageSvg puts the title, the legend and the plot (an SVG's markup, with
-// its own width and height) on one page with a margin, on a solid background.
-export function chartImageSvg({ title = "", legend = [], plot = "", plotWidth, plotHeight, background = "#ffffff", ink = "#1f2a44", muted = "#52607a", font = "DM Sans, system-ui, sans-serif" }) {
+// wrappedText breaks a note into lines of at most `width`, between words, by
+// the same estimate of a letter's width as the legend.
+export function wrappedText(text, width, fontSize = 11) {
+	const most = Math.max(10, Math.floor(width / (fontSize * 0.58)));
+	const lines = [];
+	for (const word of String(text || "").split(" ").filter(Boolean)) {
+		if (lines.length && lines.at(-1).length + 1 + word.length <= most) lines[lines.length - 1] += ` ${word}`;
+		else lines.push(word);
+	}
+	return lines;
+}
+
+// chartImageSvg puts the title, the legend, the plot (an SVG's markup, with
+// its own width and height) and its footnote on one page with a margin, on a solid background.
+export function chartImageSvg({ title = "", legend = [], plot = "", plotWidth, plotHeight, note = "", noteRoom = 0, background = "#ffffff", ink = "#1f2a44", muted = "#52607a", font = "DM Sans, system-ui, sans-serif" }) {
 	const margin = 16;
 	const width = Math.ceil(plotWidth + margin * 2);
 	let y = margin;
@@ -59,7 +73,11 @@ export function chartImageSvg({ title = "", legend = [], plot = "", plotWidth, p
 	}
 	if (legend.length) y += 4;
 	parts.push(`<svg x="${margin}" y="${y}" width="${plotWidth}" height="${plotHeight}" viewBox="0 0 ${plotWidth} ${plotHeight}">${plot}</svg>`);
-	const height = Math.ceil(y + plotHeight + margin);
+	// The footnote (what a * means) starts in the room the plot leaves for it.
+	const lines = wrappedText(note, plotWidth);
+	const noteTop = y + plotHeight - Math.min(noteRoom, plotHeight);
+	lines.forEach((line, index) => parts.push(`<text x="${margin}" y="${noteTop + 11 + index * 15}" fill="${escapeXml(muted)}" font-family="${escapeXml(font)}" font-size="11">${escapeXml(line)}</text>`));
+	const height = Math.ceil(Math.max(y + plotHeight, noteTop + lines.length * 15) + margin);
 	return {
 		width,
 		height,
@@ -100,6 +118,7 @@ export function cardImage(card, { computed = (element) => getComputedStyle(eleme
 	const plot = card.querySelector(".chart-card-body svg");
 	if (!plot) return null;
 	const box = plot.getBoundingClientRect();
+	const notice = card.querySelector(".chart-truncation");
 	const copy = plot.cloneNode(true);
 	inlineStyles(plot, copy, computed);
 	// Hover tooltips belong to the screen, not the picture.
@@ -112,6 +131,8 @@ export function cardImage(card, { computed = (element) => getComputedStyle(eleme
 		legend,
 		// XML, not HTML, so text such as a non-breaking space stays valid in the file.
 		plot: [...copy.childNodes].map((node) => new XMLSerializer().serializeToString(node)).join(""),
+		note: pictureNote(notice?.textContent),
+		noteRoom: notice?.getBoundingClientRect().height || 0,
 		plotWidth: Math.round(box.width || Number(plot.getAttribute("width")) || 600),
 		plotHeight: Math.round(box.height || Number(plot.getAttribute("height")) || 300),
 		background: colour("--surface", "#ffffff"),

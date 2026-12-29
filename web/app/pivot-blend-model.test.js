@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blendResults, matchField, matchFields, otherKey, otherRequest, requestRowRule } from "./pivot-blend-model.js";
+import { blendResults, keepsSomeRows, matchField, matchFields, otherKey, otherRequest, requestRowRule, totalsRequest, wholeGroupsDepth, withWholeTotals } from "./pivot-blend-model.js";
 import { buildPivotMatrix } from "./globals.js";
 
 const columns = [
@@ -138,7 +138,7 @@ test("a pivot filtered by a field the other table lacks keeps that table to its 
 	assert.equal(narrowedOnlyHere({ filters: [], search: "pizza" }, matches), true);
 	assert.equal(narrowedOnlyHere({ filters: [], search: " " }, matches), false);
 	const own = { leaf: { rows: [{ region: "Midwest", "business_date@month": "2026-01-01" }, { region: "Southwest", "business_date@month": "2026-01-01" }, { region: "Midwest", "business_date@month": "2026-02-01" }, { region: null, "business_date@month": "2026-02-01" }] } };
-	assert.deepEqual(keptToOwnRows(own, { rows: ["region"], columns: ["business_date@month"] }, matches), [{ column: "region", operator: "in_list", value: "", values: ["Midwest", "Southwest", ""] }], "plain fields only; a blank row keeps the blank");
+	assert.deepEqual(keptToOwnRows(own, { rows: ["region"], columns: ["business_date@month"] }, matches), [{ column: "region", operator: "in_list", value: "", values: ["Midwest", "Southwest", ""], group: "own-rows:0", groupLogic: "and" }], "plain fields only; a blank row keeps the blank");
 	const many = { leaf: { rows: Array.from({ length: 501 }, (_, index) => ({ region: `R${index}` })) } };
 	assert.deepEqual(keptToOwnRows(many, { rows: ["region"], columns: [] }, matches), [], "too many values to list");
 });
@@ -210,4 +210,44 @@ test("Other is asked for only inside a field, where each group has its own", () 
 	assert.deepEqual(requestRowRule({ ...pivot, rowRule: { ...rule, field: "restaurant" } }, [sales], keyOf), { ...plain, field: "restaurant", other: true });
 	assert.deepEqual(requestRowRule({ ...pivot, rowRule: { ...rule, field: "region" } }, [sales], keyOf), { ...plain, field: "region" });
 	assert.deepEqual(requestRowRule({ ...pivot, rowRule: rule }, [sales], keyOf), plain);
+});
+
+test("under a Top N the other table's totals cover every row, and its cells the rows kept", () => {
+	const value = (key, rows) => ({ columns: [{ key }], rows });
+	const sum = "__aggregate__sum__net_sales";
+	const target = "__aggregate__sum__target";
+	const matches = [{ field: "region", other: "region" }, { field: "day@month", other: "month@month" }];
+	const result = {
+		rows: ["region"], columns: ["day@month"],
+		leaf: value(sum, [{ region: "West", "day@month": "2026-09-01", [sum]: 10 }]),
+		rowTotals: value(sum, [{ region: "West", [sum]: 10 }]),
+		columnTotals: value(sum, [{ "day@month": "2026-09-01", [sum]: 17 }]),
+		grandTotal: value(sum, [{ [sum]: 17 }]),
+	};
+	const kept = {
+		leaf: value(target, [{ region: "West", "month@month": "2026-09-01", [target]: 12 }, { region: "West", "month@month": "2026-10-01", [target]: 4 }, { region: "East", "month@month": "2026-09-01", [target]: 9 }]),
+		rowTotals: value(target, [{ region: "West", [target]: 16 }, { region: "East", [target]: 9 }]),
+		columnTotals: value(target, [{ "month@month": "2026-09-01", [target]: 12 }]),
+		grandTotal: value(target, [{ [target]: 16 }]),
+	};
+	const all = { leaf: value(target, []), rowTotals: value(target, []), columnTotals: value(target, [{ "month@month": "2026-09-01", [target]: 21 }, { "month@month": "2026-10-01", [target]: 4 }]), grandTotal: value(target, [{ [target]: 25 }]) };
+	const blended = blendResults(result, withWholeTotals(kept, all), matches, 1, { keptRowsOnly: true });
+	assert.equal(blended.grandTotal.rows[0][otherKey(target)], 25);
+	assert.deepEqual(blended.columnTotals.rows.map((row) => row[otherKey(target)]), [21, 4]);
+	assert.deepEqual(blended.rowTotals.rows.map((row) => row.region), ["West"], "a row the Top N left out does not come back");
+	assert.deepEqual(blended.leaf.rows.map((row) => [row.region, row["day@month"], row[otherKey(target)]]), [["West", "2026-09-01", 12], ["West", "2026-10-01", 4]], "a kept row keeps its months that only have a target");
+});
+
+test("the read for totals leaves out the row fields, or keeps those of whole groups", () => {
+	const asked = { source: "T", rows: ["region", "restaurant"], columns: ["month@month"], measures: [], limit: 500 };
+	assert.deepEqual(totalsRequest(asked), { ...asked, rows: [] });
+	assert.deepEqual(totalsRequest(asked, 1), { ...asked, rows: ["region"] });
+	assert.deepEqual(totalsRequest({ ...asked, columns: [] }), { ...asked, columns: [], rows: ["region"], limit: 1 }, "a pivot needs a field");
+	const rule = { limit: 3, field: "restaurant" };
+	assert.equal(wholeGroupsDepth({ rows: asked.rows, rowRule: rule }), 0);
+	assert.equal(wholeGroupsDepth({ rows: asked.rows, rowRule: { ...rule, other: true } }), 1, "an Other row in each region needs the region's own total");
+	assert.equal(keepsSomeRows({ rowRule: { direction: "desc" } }), false, "a sort keeps every row");
+	const all = { leaf: "cells by region", rowTotals: "regions", columnTotals: "months", grandTotal: "all", levelTotals: [] };
+	const answer = withWholeTotals({ leaf: "kept", rowTotals: "kept rows", columnTotals: "x", grandTotal: "x", levelTotals: [{ depth: 1, rows: "x" }] }, all, 1);
+	assert.deepEqual(answer, { leaf: "kept", rowTotals: "kept rows", columnTotals: "months", grandTotal: "all", levelTotals: [{ depth: 1, rows: "regions", cells: "cells by region" }] });
 });

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -148,6 +149,12 @@ type spreadTotals struct {
 	leaf   [][]any
 	rows   int
 	fields int
+	// all is, under a Top N, the same for the pivot without it, for the levels
+	// that cover every row: those of up to `whole` row fields. Without it (too
+	// large to read) they keep the compared table's own totals.
+	all   *spreadTotals
+	whole int
+	ruled bool
 }
 
 // forLevel is how a level's compared cells are made to add up its weeks, or
@@ -155,6 +162,9 @@ type spreadTotals struct {
 func (totals *spreadTotals) forLevel(rows int, columns bool) func(*comparedCells) *comparedCells {
 	if totals == nil {
 		return nil
+	}
+	if totals.ruled && rows <= totals.whole {
+		return totals.all.forLevel(rows, columns)
 	}
 	var kept []int
 	for index := 0; index < totals.fields; index++ {
@@ -262,7 +272,22 @@ func (app application) spreadTotalsOf(ctx context.Context, provider any, ticket 
 	if !spreads {
 		return nil, nil
 	}
-	full, err := app.readComparedCells(ctx, provider, *compare)
+	asked, spec := *compare, *ticket.Pivot
+	ruled := keepsSomeRows(spec)
+	var all *spreadTotals
+	if ruled {
+		// The kept rows' weeks add up to their own totals only; the grand total
+		// adds up every row's, as without the rule.
+		_, kept, err := keptRowsFilters(ctx, &model.SliceExportStream{Header: leaf.columns, Rows: leaf.lines}, spec, asked)
+		if err != nil {
+			return nil, err
+		}
+		asked.Filters = append(slices.Clone(asked.Filters), kept...)
+		if all, err = app.spreadTotalsOfAll(ctx, provider, ticket); err != nil {
+			return nil, err
+		}
+	}
+	full, err := app.readComparedCells(ctx, provider, asked)
 	if err != nil {
 		return nil, err
 	}
@@ -270,5 +295,22 @@ func (app application) spreadTotalsOf(ctx context.Context, provider any, ticket 
 	if full.spread == nil {
 		return nil, nil
 	}
-	return &spreadTotals{full: full, leaf: leaf.lines, rows: len(ticket.Pivot.Rows), fields: fields}, nil
+	return &spreadTotals{full: full, leaf: leaf.lines, rows: len(ticket.Pivot.Rows), fields: fields, all: all, whole: spec.OtherLevel(), ruled: ruled}, nil
+}
+
+// spreadTotalsOfAll is spreadTotalsOf for a ruled pivot without its rule, or
+// nil when that pivot is too large to add up.
+func (app application) spreadTotalsOfAll(ctx context.Context, provider any, ticket model.ExportTicket) (*spreadTotals, error) {
+	spec := *ticket.Pivot
+	spec.RowRule = nil
+	ticket.Pivot = &spec
+	lines, _, _, ok, err := app.readLevel(ctx, provider, levelTicket(ticket, len(spec.Rows), len(spec.Columns) > 0), ticket, nil)
+	if err != nil || !ok {
+		return nil, err
+	}
+	all, err := app.spreadTotalsOf(ctx, provider, ticket, lines)
+	if err != nil || all == nil || all.full.truncated {
+		return nil, err
+	}
+	return all, nil
 }

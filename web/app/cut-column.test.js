@@ -8,7 +8,7 @@ test("the column cut by the right edge is padded by what is out of view, by inde
 	assert.equal(cutColumnRule(null), "");
 	assert.equal(
 		cutColumnRule({ index: 9, key: "__calculated__a1", hidden: 72.4 }),
-		'#dataGrid tbody td[data-column="9"][data-column-key="__calculated__a1"] { padding-right: calc(var(--space-2) + 72px); }',
+		'#dataGrid tbody td[data-column="9"][data-column-key="__calculated__a1"]:not(.runs-past-edge) { padding-right: calc(var(--space-2) + 72px); }',
 	);
 	assert.match(cutColumnRule({ index: 1, key: 'odd"key\\', hidden: 5 }), /data-column-key="odd\\"key\\\\"/, "a key is quoted safely");
 	assert.match(cutColumnRule({ index: 1, key: "two\nlines", hidden: 5 }), /data-column-key="two\\a lines"/);

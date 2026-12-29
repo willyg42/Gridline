@@ -160,3 +160,9 @@ test("a pivot's rules go with the file by the value's place in it", (t) => {
 	state.conditionalFormats = [];
 	assert.equal(withShownRules(definition), definition, "no rules, no change to what a schedule sent");
 });
+
+test("a CSV file is headed as the grid is, and columns shown alike by their own names", async () => {
+	const { shownHeaders } = await import("./export.js");
+	assert.deepEqual(shownHeaders([{ key: "target_sales", label: "Target sales" }, { key: "calc:1", label: "Share", calculated: true }]), ["Target sales", "Share"]);
+	assert.deepEqual(shownHeaders([{ key: "REGION", label: "Region" }, { key: "Region ", label: "region" }]), ["REGION", "Region "]);
+});

@@ -205,14 +205,19 @@ func (provider *Provider) WriteStagedExport(ctx context.Context, write model.Sta
 // are read by position, so it does not depend on how the query named them.
 func stagedCopy(plan offsetQueryPlan, write model.StagedWrite) (string, error) {
 	var columns []string
+	var returned []model.ExportColumn
+	for _, projection := range plan.Projections {
+		if projection.returned {
+			returned = append(returned, exportColumn(projection.column))
+		}
+	}
+	shown, at := model.ShownHeaders(returned), 0
 	for index, projection := range plan.Projections {
 		if !projection.returned {
 			continue
 		}
-		header := projection.column.Key
-		if projection.column.Calculated {
-			header = projection.column.Label
-		}
+		header, heading := returned[at].Header, shown[at]
+		at++
 		value := fmt.Sprintf("$%d", index+1)
 		switch write.Format {
 		case "csv", "tsv":
@@ -221,7 +226,7 @@ func stagedCopy(plan offsetQueryPlan, write model.StagedWrite) (string, error) {
 				// would treat as a formula gets a leading apostrophe.
 				value = fmt.Sprintf("IFF(LEFT(%[1]s, 1) IN ('=', '+', '-', '@', CHR(9), CHR(13)), '''' || %[1]s, %[1]s)", value)
 			}
-			columns = append(columns, value+" AS "+quoteSnowflakeIdentifier(header))
+			columns = append(columns, value+" AS "+quoteSnowflakeIdentifier(heading))
 		case "parquet":
 			columns = append(columns, value+" AS "+quoteSnowflakeIdentifier(header))
 		case "jsonl":

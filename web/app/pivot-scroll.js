@@ -41,7 +41,8 @@ export function pivotCutRule({ gutter, columns }, { scrollLeft, viewportWidth, p
 	const nth = placeOf(cut.index);
 	const width = `${columns[cut.index].width.toFixed(2)}px`;
 	return `.summary-view #dataGrid thead tr:not(.pivot-band) th:nth-child(${nth}) { width: ${width}; min-width: ${width}; max-width: ${width}; }
-.summary-view #dataGrid tbody td:nth-child(${nth}):is(.pivot-value, .pivot-field-label) { max-width: ${width}; padding: 0 ${Math.round(cut.hidden) + 1}px 0 1px; }`;
+.summary-view #dataGrid tbody td:nth-child(${nth}):is(.pivot-value, .pivot-field-label) { max-width: ${width}; }
+.summary-view #dataGrid tbody td:nth-child(${nth}):is(.pivot-value, .pivot-field-label):not(.runs-past-edge) { padding: 0 ${Math.round(cut.hidden) + 1}px 0 1px; }`;
 }
 
 const grid = () => elements.grid;
@@ -59,17 +60,16 @@ function showCut(drawn = drawnColumns()) {
 	fitCutFigures();
 }
 
-// pivotCutFigures is where the values of that column are, how much of it is in
-// view for them and how much is not, by the padding the rule gives.
+// pivotCutFigures is where the values of that column are and how much of it is
+// in view for them, by the padding the rule gives.
 export function pivotCutFigures({ gutter, columns }, { scrollLeft, viewportWidth, placeOf = (index) => index + 2 }) {
 	const cut = cutColumnAtRight(columns, { scrollLeft, viewportWidth, gutter });
 	if (!cut || cut.hidden < 1.5) return {};
-	const beyond = Math.round(cut.hidden) + 1;
-	return { place: placeOf(cut.index) - 1, room: columns[cut.index].width - beyond - 2, beyond };
+	return { place: placeOf(cut.index) - 1, room: columns[cut.index].width - Math.round(cut.hidden) - 3 };
 }
 
-// fitCutFigures shows ##### for the values with no room there, for the rows
-// drawn now: again once a scroll has drawn others.
+// fitCutFigures lets the values run off the edge when they have no room there,
+// for the rows drawn now: again once a scroll has drawn others.
 let cutFigures = {};
 export const fitCutFigures = () => fitPivotFigures(elements.body?.children || [], cutFigures);
 

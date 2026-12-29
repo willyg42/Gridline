@@ -35,6 +35,7 @@ var auditActionNames = map[string]string{
 	model.AuditExportAsk:      "Export asked for",
 	model.AuditExportFinish:   "Export finished",
 	model.AuditWorkbookShare:  "Workbook sharing changed",
+	model.AuditWorkbookOpen:   "Shared workbook opened",
 	model.AuditWorkbookDelete: "Workbook deleted",
 	model.AuditWorkbookBack:   "Workbook restored",
 	model.AuditLogFile:        "Audit log taken as a file",

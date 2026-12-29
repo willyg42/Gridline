@@ -52,7 +52,8 @@ the source table.
   the values on screen, or right-click the
   heading › **Fit column width**. Ctrl+Z undoes either. A number or date that
   does not fit its column shows as `#####`, never cut short; hover the cell or
-  look at the formula bar for its value. Text that does not fit ends in "…". A
+  look at the formula bar for its value. A column the window's edge cuts is not
+  marked: scroll to read it. Text that does not fit ends in "…". A
   blank sheet's column widens by itself for a number typed or worked out in it,
   unless you have set its width.
 - A column's filter button, or Alt+Down on one of its cells, lists its values
@@ -96,7 +97,10 @@ the source table.
   screen into the view, and **Rename** and **Delete** (with Undo) manage it;
   **Show all rows** clears the sort, filters and search. A table keeps up to 20
   views, saved with the workbook and copied when its worksheet is duplicated.
-  The column layout and pivot are not part of a view.
+  The column layout and pivot are not part of a view. A calculated column made
+  later is left out of the views saved before it, also when one of them is
+  scheduled; a message says so, the menu says *without Share of dept, made
+  since*, and **Update** adds it.
 - Right-click a cell, row number or column header for a menu: cut, copy, paste
   and clear; filter by that cell's value; sort, hide or freeze the column; its
   totals; and calculated columns. A header's **Filter this column…** opens the
@@ -348,7 +352,7 @@ selection.
   conditionals, logical, text and basic date functions.
 - A whole-column reference such as `=SUM(F:F)` covers every row of the table,
   in your filters and search: SUM, AVERAGE, MIN, MAX and COUNT take `F:F` or
-  `F:H`, and Snowflake adds them up (the cell shows `#BUSY!` for a moment).
+  `F:H`, and Snowflake adds them up (the cell shows *Loading…* for a moment).
   Values you typed over in the grid are not included, and the line beside the
   formula bar and the cell's tooltip say so. When a filter or a search leaves
   rows out, they also say which rows the total covers: *42 of 78 rows:
@@ -919,7 +923,8 @@ starts it again.
   a sum of rates means nothing. A new pivot
   shows a Count of rows until you choose a value: the first value you add, by
   ticking, dragging to Values or **+ Add value**, takes its place. A count you
-  have changed (its name, format or Show as) stays.
+  have changed (its name, format or Show as) stays, and so does one the pivot
+  on screen already shows: a value added then sits beside it.
   Count distinct counts the different values of any field, such as how many
   restaurants sold in a region; Median is the middle value of a number field,
   and a percentile the value that share of rows is at or below (the 90th
@@ -1110,10 +1115,11 @@ starts it again.
   difference from the previous column. Its headings name the period it is from
   (*% change from Aug 2026*) unless you gave the value a name. The first column and the total have
   nothing before them, so the change has no column there, in the grid, in
-  charts and in Excel files. Say whether a higher or a lower
+  charts and in Excel files; where it is the only value, the grid keeps the
+  column, headed *Sum of Net sales, % change*, with dashes. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**
-  and coloured; the bar above the pivot then says what the letters mean, *F
-  favourable · U unfavourable*. Untick
+  and coloured; the bar above the pivot then says what the letters mean, *F =
+  better, U = worse*. Untick
   **Mark changes F (favourable) or U (unfavourable)** to leave the letters out:
   the sign stays (or a ▲ or ▼ beside a percentage of another value), so the
   color never carries the meaning alone, and copies, files and emails leave
@@ -1282,7 +1288,8 @@ starts it again.
   scheduled Excel file keeps the same rows; a value the file writes as plain
   values (a share of the grand total) cannot be ranked there, and the
   Scheduled exports form says the file has every row. The grand total still
-  covers every row, as with any Top N or value filter. So it is headed
+  covers every row, as with any Top N or value filter, and so do **Other** and
+  the total of a table the pivot is compared with. So it is headed
   **Total of all rows** in the grid and in an Excel file, and an emailed
   file's message heads it "Total of all rows, including those the filter
   leaves out". When rows are left out inside each group (the Top 10 restaurants
@@ -1436,13 +1443,29 @@ still shows its value. Axis labels take the decimals they need to differ
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
 still being built, **Chart** opens its settings as soon as the pivot is ready.
 
-On a table's worksheet with no pivot yet, **Chart** opens the Pivot panel and
+Select cells on a **table's worksheet** and **Chart** draws them as they are,
+when every row of the table, or every row your search and filters keep, is
+loaded: the column headings name the series, columns of text or dates are the
+categories, and each column of numbers is a series. A whole row selected is
+one category. It draws up to 1,000 rows, and follows the sheet's sort. If the
+sheet later shows more rows than are loaded, the chart says so instead of
+drawing some of them.
+
+When only some rows are loaded, a chart of them would pass for one of the whole
+table, so **Chart** makes a pivot beside the sheet from the columns selected:
+text and dates in Rows (dates by month on a long table), numbers added up in
+Values, or a count of rows when there are none. The message says why and what
+went where. The chart is added once the pivot is built; on a very large table
+that waits for **Update**. More than 1,000 rows, separate cells picked with
+Ctrl, and cells with no numbers are charted this way too.
+
+With one cell selected, or a whole row of a table not all loaded, there is
+nothing to say which columns to chart: **Chart** opens the Pivot panel and
 the chart is added by itself once the pivot has figures; the panel says so until
 then, with **No chart** to give it up. Closing the panel with nothing chosen,
 cancelling the pivot or going to another sheet gives it up too. If a pivot made
 from that worksheet already has a chart, **Chart** goes to it instead of adding
-another. A table's selected cells are not charted by themselves: the rows loaded
-are only part of the table, so such a chart would mislead.
+another.
 
 On a **blank sheet**, **Chart** draws the cells selected, or the filled block
 around the selected cell. A first row of text names the series, leading columns
@@ -1589,7 +1612,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   open worksheet (and the saved workbook).
 - **+** beside the worksheet tabs adds a worksheet and asks which table to
   show on it. **Cancel**, or Escape, takes the new worksheet away again and
-  goes back to the one you were on.
+  goes back to the one you were on. With more tabs than fit, the open sheet's
+  is scrolled into view.
 - **Blank sheet**, at the top of that page, makes the new worksheet a sheet of
   empty cells, columns A to Z (each headed by its letter) and 1,000 rows, for
   quotas, a budget or a summary laid out by hand. A paste makes it longer and
@@ -1619,16 +1643,16 @@ desktop app, after **File › Save**, it autosaves to that file.
   MAX and COUNT of one whole column (`=SUM(Targets!C:C)`). Snowflake works it out over
   the whole table, in that worksheet's own filters and search, without opening
   it; its columns are read by their letters as that worksheet shows them. The
-  cell shows #BUSY! while it is worked out, and, as on the table itself, a very
+  cell shows *Loading…* while it is worked out, and, as on the table itself, a very
   large table is read only once you agree to it (until then the cell shows
-  #BUSY!, and #BLOCKED! if you decline; typing a formula in again asks once
+  *Loading…*, and #BLOCKED! if you decline; typing a formula in again asks once
   more).
 - A formula can also read **single cells and short ranges of a table
   worksheet**: `='Worksheet 1'!B2`, `=SUM(Targets!C2:C20)` or
   `=XLOOKUP(A2, Targets!A:A, Targets!C:C)`. The value is the one that worksheet
   shows at that address, in its own sort, filters, search and shown columns,
   with anything typed over the cell there, whether or not the worksheet is
-  open. Only the pages needed are read, and the cell shows #BUSY! meanwhile. It
+  open. Only the pages needed are read, and the cell shows *Loading…* meanwhile. It
   A whole column of a worksheet whose rows all fit in what is loaded is read
   the same way, typed values included; Snowflake's total of a longer one leaves
   them out, and the cell's tooltip and the line beside the formula bar say so,
@@ -1705,7 +1729,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   it view only: they can sort, filter and pivot, but nothing they change is saved;
   **Save as a copy…** gives them a copy of their own. Their queries run as them,
   so they see only the data they are allowed to see. Values you typed or pasted
-  into cells are shown to them as you saved them.
+  into cells are shown to them as you saved them. A restricted column opens
+  hidden for them, but anyone who opens the workbook can lift the restriction in
+  their own view and then see what their Snowflake access allows; the dialog says
+  so and names the columns restricted. A name the server has no record of may be
+  misspelt, so the dialog asks before sharing with it (**Share anyway**). Where
+  there is an audit log, it records who opened a workbook shared with them.
 - **Version history:** **File › Version history…** lists the saved versions of a
   server workbook, newest first, with who saved each. Pick one and choose
   **Restore this version** (owner only) to make it the current workbook; what
@@ -1745,7 +1774,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   while another dialog is open or a cell is being edited.
 - **Export view as CSV** saves what is on screen. **Export all rows** streams
   the whole filtered result from Snowflake as CSV, TSV, JSON Lines, Parquet or
-  Excel, up to 1,000,000 rows by default.
+  Excel, up to 1,000,000 rows by default. CSV, TSV and Excel columns are headed as in
+  the grid (*Target sales*); columns shown under the same name keep the table's
+  own names. JSON Lines and Parquet, which programs read, use the table's column
+  names (*target_sales*).
 - **Where an export came from.** An Excel file ends with a **Provenance** sheet
   and a Parquet file carries the same items as file metadata: who exported it,
   when, the warehouse user and role the data was read as (as Snowflake reports
@@ -1893,7 +1925,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   always downloaded directly.
 - **Scheduled exports.** Described here as on your own computer; on a server,
   see *Schedules on a server* below. **File ›
-  Scheduled exports and emails…** schedules the view or pivot that is showing: give it a
+  Scheduled exports and emails…** schedules the view or pivot that is showing.
+  **Email…** in the bar above a pivot, *Email this pivot…* in its right-click
+  menu and *Email this chart and its pivot…* under ⤓ on a chart open the same
+  form. Give it a
   name (it starts as the sheet's name and how often it runs, such as
   *Worksheet 1 - Daily*, and follows the **Every** choice until you type
   your own), a file type (Excel to start with for a pivot, laid out with its
@@ -2033,7 +2068,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   unchanged, remembers it: its card says *Made from the view Leaders*. It is
   compared with that view, not with the screen, so looking at another view of
   the sheet is no change; the card says so only when the view itself was edited
-  and saved, or deleted. Renaming the view is no change either.
+  and saved, or deleted. Renaming the view is no change either. A calculated
+  column made since is not in the view, so runs do not send it: the card says so,
+  and **Add it to the view and send it** puts it in both, after asking.
 - **Changed since scheduled.** A schedule sends the view or pivot as it was
   when it was scheduled. When the sheet it came from now shows it changed (a
   value added, a filter, other fields), Scheduled exports… says so on the
@@ -2054,7 +2091,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   into one file, a sheet each, such as a Monday pack of the region pivot and
   the targets behind it. Schedule the first as Excel (.xlsx), then show each
   other view or pivot and choose **Add this view** (or **Add this pivot**) on
-  the schedule. A pivot shown with a chart is drawn with it: the file has a
+  the schedule. When that would send more than the schedule does now (every row
+  where its sheets are filtered, other columns, another table), it first says
+  what would be added and to whom it goes, and asks. A pivot shown with a chart is drawn with it: the file has a
   real chart beside the pivot's cells (bar, horizontal bar, stacked bar, line,
   pie or donut; a scatter, KPI or waterfall stays on screen), so each run's
   chart shows that run's numbers. The chart plots a pivot with one row field:
@@ -2129,7 +2168,8 @@ closes open settings.
   double-click it for the default height.
 - **A chart as a picture.** The ⤓ button on a chart has **Copy as picture**,
   for pasting into a slide, document or email, and **Download PNG** and
-  **Download SVG**. The picture has the chart's title, legend and plot on a
+  **Download SVG**. The picture has the chart's title, legend, plot and
+  footnote (what the * after a part month means) on a
   white background, drawn at twice screen size so it stays sharp. A message
   says when it is copying and when it has copied; if the browser has not
   finished after a few seconds, it says so, and Download PNG still works. A KPI

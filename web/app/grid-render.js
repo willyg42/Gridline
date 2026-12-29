@@ -531,6 +531,11 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.textContent = formula.expression;
 	} else {
 		setCellContent(cell, value, column.type, column.format, cellFormat, Boolean(column.calculated), columnDecimals(column));
+		// Waiting for Snowflake is not an error, so it does not look like one.
+		if (value === "#BUSY!") {
+			cell.textContent = "Loading…";
+			cell.classList.add("waiting-value");
+		}
 		// A median Snowflake estimated says so, as column statistics does.
 		if (formula && typeof value === "number" && isEstimate(formula)) cell.prepend("≈ ");
 		// In a general column a number lines up on the right, as a typed text stays on the left.
@@ -552,7 +557,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 	const hint = errorHint(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, errorReason(value, formula));
 	if (hint) {
 		cell.title = formula ? `${hint}\n${formula.expression}` : hint;
-		cell.classList.add("error-value");
+		if (value !== "#BUSY!") cell.classList.add("error-value");
 	}
 	paint?.(cell, column, value);
 	return cell;

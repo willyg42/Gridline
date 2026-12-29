@@ -13,6 +13,7 @@ export const auditActionNames = {
 	"export.ask": "Export asked for",
 	"export.finish": "Export finished",
 	"workbook.share": "Workbook sharing changed",
+	"workbook.open": "Shared workbook opened",
 	"workbook.delete": "Workbook deleted",
 	"workbook.restore": "Workbook restored",
 	"audit.export": "Audit log taken as a file",

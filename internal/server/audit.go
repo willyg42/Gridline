@@ -401,6 +401,9 @@ func (app application) handleAuditRestriction(w http.ResponseWriter, r *http.Req
 		Columns []string `json:"columns"`
 		// How is "undo" or "redo" when it is a step taken back or done again.
 		How string `json:"how"`
+		// Workbook is the ID of the workbook it is done in, when that is one
+		// saved on the server: its name is read there, not taken from the browser.
+		Workbook string `json:"workbook"`
 	}
 	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, mailRequestMaxBytes)).Decode(&request)
 	columns := cleanHistoryKeys(request.Columns)
@@ -408,9 +411,10 @@ func (app application) handleAuditRestriction(w http.ResponseWriter, r *http.Req
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name the table and the columns"})
 		return
 	}
-	event := model.AuditEvent{Action: model.AuditRestrict, Source: request.Source, Columns: columns}
+	event := app.restrictionEvent(r, request.Workbook)
+	event.Action, event.Source, event.Columns = model.AuditRestrict, request.Source, columns
 	if request.How == "undo" || request.How == "redo" {
-		event.Detail = "By " + request.How
+		event.Detail = strings.TrimPrefix(event.Detail+". By "+request.How, ". ")
 	}
 	if request.Lift {
 		event.Action = model.AuditLift

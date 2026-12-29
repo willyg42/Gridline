@@ -50,6 +50,7 @@ const (
 	AuditExportAsk      = "export.ask"
 	AuditExportFinish   = "export.finish"
 	AuditWorkbookShare  = "workbook.share"
+	AuditWorkbookOpen   = "workbook.open"
 	AuditWorkbookDelete = "workbook.delete"
 	AuditWorkbookBack   = "workbook.restore"
 	AuditSendRefuse     = "send.refuse"
@@ -61,7 +62,7 @@ const (
 // AuditActions are all of them, for checking a filter.
 var AuditActions = []string{
 	AuditRestrict, AuditLift, AuditScheduleCreate, AuditScheduleChange, AuditSchedulePause, AuditScheduleResume, AuditScheduleDelete,
-	AuditScheduleRun, AuditScheduleSend, AuditSendRefuse, AuditExportAsk, AuditExportFinish, AuditWorkbookShare, AuditWorkbookDelete, AuditWorkbookBack, AuditLogFile, AuditSettings, AuditNotDone,
+	AuditScheduleRun, AuditScheduleSend, AuditSendRefuse, AuditExportAsk, AuditExportFinish, AuditWorkbookShare, AuditWorkbookOpen, AuditWorkbookDelete, AuditWorkbookBack, AuditLogFile, AuditSettings, AuditNotDone,
 }
 
 // An AuditFilter chooses events, newest first. Person and Source match part

@@ -1000,6 +1000,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid th.ref-highlight { box-shadow: inset 0 3px var(--ref); color: var(--ref); }
 .data-grid td.ref-highlight { box-shadow: inset 0 0 0 2px var(--ref); }
 /* An error cell has a small corner mark; the formula bar explains it when the cell is selected. */
+.data-grid td.waiting-value { color: var(--text-muted); font-style: italic; }
 .data-grid td.error-value { background-image: linear-gradient(135deg, var(--negative) 0 5px, transparent 5px); background-repeat: no-repeat; }
 .formula-error { display: flex; align-items: center; gap: var(--space-2); max-width: min(480px, 44vw); margin: 0 var(--space-2); padding: var(--space-half) var(--space-2); overflow: hidden; border-radius: 10px; background: color-mix(in srgb, var(--negative) 12%, transparent); color: var(--negative); font-size: 11px; white-space: nowrap; }
 .formula-error[hidden] { display: none; }
@@ -1411,8 +1412,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
    cut short. Its own text stays in the cell, out of sight, for a screen reader. */
 .data-grid tbody td.does-not-fit { text-align: left; text-indent: -9999px; }
 .data-grid tbody td.does-not-fit:not(.pinned-column, .pivot-row-label) { position: relative; }
-.data-grid tbody td.does-not-fit::before { content: attr(data-hashes) / ""; position: absolute; top: 50%; right: calc(var(--space-2) + var(--beyond, 0px)); bottom: auto; left: auto; width: auto; height: auto; border: 0; transform: translateY(-50%); text-indent: 0; pointer-events: none; }
-.data-grid tbody td.does-not-fit.pivot-value::before { right: calc(var(--beyond, 0px) + 1px); }
+.data-grid tbody td.does-not-fit::before { content: attr(data-hashes) / ""; position: absolute; top: 50%; right: var(--space-2); bottom: auto; left: auto; width: auto; height: auto; border: 0; transform: translateY(-50%); text-indent: 0; pointer-events: none; }
+.data-grid tbody td.runs-past-edge { text-overflow: clip; }
 .data-grid tbody tr:hover td { background: var(--grey-98-5); }
 .data-grid .virtual-spacer:hover td { background: transparent; }
 .data-grid .virtual-spacer td { height: 0; padding: 0; border: 0; background: transparent; }
@@ -1427,6 +1428,11 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid td.range-bottom { border-bottom: 2px solid var(--blue); }
 .data-grid td.range-left { border-left: 2px solid var(--blue); }
 .data-grid td.range-right { border-right: 2px solid var(--blue); }
+/* The wider edges take their room from the padding, so a value that fits its
+   column still does once its cell is selected. */
+.data-grid td.range-left:not(.cf-icon-cell, .pivot-row-label, .pivot-field-label) { --taken: 2px; padding-left: calc(var(--space-2) - var(--taken)); }
+.data-grid td.range-left.cf-icon-cell { --taken: 2px; padding-left: calc(var(--space-5) - var(--taken)); }
+.data-grid td.range-right:not(.has-list-button, .invalid-value, .pivot-row-label, .pivot-field-label) { --added: 1px; padding-right: calc(var(--space-2) - var(--added)); }
 .data-grid td.active-cell { position: relative; background: var(--blue-92) !important; box-shadow: inset 0 0 0 2px var(--selection-edge); }
 /* A sticky cell (a pivot's row label, a pinned column) stays sticky when marked: relative would turn its left offset into a shift. Sticky also anchors the marks drawn inside it. */
 .data-grid td:is(.active-cell, .range-fill-corner, .formula-cell, .has-note):is(.pivot-row-label, .pinned-column) { position: sticky; }
@@ -1689,7 +1695,20 @@ body.panel-docked .toast { right: calc(var(--dock-width) + var(--space-5) + var(
   .metrics { display: none; }
 }
 
-.connect-dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
+/* Close and Connect, and what happened, stay in view under the fields, which scroll. */
+.chart-dialog.connect-dialog { width: min(560px, calc(100vw - 32px)); max-height: min(88vh, calc(100vh - 32px)); overflow: hidden; }
+.connect-dialog[open] { display: flex; flex-direction: column; }
+.connect-dialog form { display: flex; flex: 1 1 auto; flex-direction: column; gap: 0; min-height: 0; padding: 0; }
+.connect-body { display: grid; flex: 1 1 auto; gap: var(--space-3); min-height: 0; overflow: auto; padding: var(--space-5) var(--space-5) var(--space-3); }
+.connect-foot { flex: none; padding: var(--space-3) var(--space-5) var(--space-4); border-top: 1px solid var(--grey-95); }
+.connect-foot .connect-status { max-height: 30vh; overflow: auto; }
+.connect-foot .connect-status:empty { min-height: 0; }
+.connect-dialog input[aria-invalid="true"] { border-color: var(--red-46); }
+/* Very short windows (a phone on its side, high zoom) have no room to keep them there. */
+@media (max-height: 340px) {
+  .chart-dialog.connect-dialog { overflow: auto; }
+  .connect-dialog[open], .connect-dialog form { display: block; }
+}
 .connect-hint { margin: calc(-1 * var(--space-1)) 0 var(--space-2); color: var(--muted); font-size: 11px; }
 /* A longer hint under one box must not move the box beside it. */
 .connect-dialog .chart-dialog-grid > label { align-content: start; }

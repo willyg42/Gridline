@@ -47,6 +47,7 @@ export function renderNoRows() {
 		return chip;
 	}));
 	elements.noRowsClear.hidden = !view.canClear;
+	elements.noRowsClear.textContent = view.clearLabel || "Clear all";
 }
 
 // renderDataEnd offers, under a date filter, the latest periods with data, as

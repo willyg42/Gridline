@@ -150,8 +150,8 @@ func newDelimitedSink(w io.Writer, columns []model.ExportColumn, comma rune) (ro
 	sink.writer.Comma = comma
 	sink.writer.UseCRLF = true
 	header := make([]string, len(columns))
-	for index, column := range columns {
-		header[index] = neutralizeCSV(column.Header, "text")
+	for index, name := range model.ShownHeaders(columns) {
+		header[index] = neutralizeCSV(name, "text")
 	}
 	return sink, sink.writer.Write(header)
 }

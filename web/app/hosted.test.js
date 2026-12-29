@@ -38,3 +38,22 @@ test("an undo that could not be logged leaves the restriction, and can be tried 
 	assert.deepEqual(asked, [["T", "pay", "undo"]]);
 	assert.deepEqual([state.editUndo, state.editRedo, state.columnLayout.restricted], [[step], [], ["pay"]]);
 });
+
+test("a restriction is reported with the workbook it is in", async (t) => {
+	const before = globalThis.fetch;
+	t.after(async () => {
+		globalThis.fetch = answer(200, {});
+		await hosted.loadHosted();
+		globalThis.fetch = before;
+		hosted.noteWorkbook("");
+	});
+	globalThis.fetch = answer(200, { person: "ANA", audit: true });
+	await hosted.loadHosted();
+	const sent = [];
+	globalThis.fetch = async (url, options) => { sent.push(JSON.parse(options.body)); return { ok: true, status: 204, json: async () => ({}) }; };
+	hosted.noteWorkbook("w1");
+	await hosted.mayLift("T", "pay");
+	hosted.noteWorkbook(undefined);
+	await hosted.mayLift("T", "pay");
+	assert.deepEqual(sent.map((body) => body.workbook), ["w1", ""]);
+});

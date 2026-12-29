@@ -49,6 +49,10 @@ func SplitFilterList(value string) []string {
 	return result
 }
 
+// OwnRowsGroup starts the group of a filter that keeps a compared table to the
+// rows of a pivot narrowed by what that table has no column for (a search).
+const OwnRowsGroup = "own-rows"
+
 // MaximumListValues bounds an "in_list" filter.
 const MaximumListValues = 500
 

@@ -44,7 +44,7 @@ import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, groupingWord
 const warehouseFormulas = () => state.page?.supportsWarehouseFormulas === true;
 import {
 	pivotCellCount, decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, addValueChoices, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
-	appliedShape, draftIsApplied, restyledPivot, keepsRows, rankedField, toggleTopRows, topRowsActive, leafCap, largestLeafLimit, widerLimit, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, shownAsPercentage, thresholdText, tickField, untickField, withoutMeasure,
+	appliedShape, draftIsApplied, restyledPivot, keepsRows, rankedField, toggleTopRows, topRowsActive, leafCap, largestLeafLimit, widerLimit, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, shownAsPercentage, thresholdText, tickField, draftOfColumns, untickField, withoutMeasure,
 	addedKey, fieldGrouping, regroupField, regroupPlace, summaryForNewField, summaryType,
 	ratioFields, timeShowAsNote, asFlatList, exactDateToGroup, fieldsNote, flatProblem, flatRows, sortBasisText,
 } from "./pivot-draft.js";
@@ -185,7 +185,7 @@ function showPicked() {
 // A worksheet made for a pivot, or with charts, is already a pivot worksheet
 // (its pivot may not be built yet, or removed); the panel edits it in place
 // instead of inserting another.
-const isPivotSheet = () => Boolean(activeConnectedTable()?.pivotSheet) || (activeWorksheet()?.objects || []).some((object) => object.type === "chart" && !object.config?.cells);
+export const isPivotSheet = () => Boolean(activeConnectedTable()?.pivotSheet) || (activeWorksheet()?.objects || []).some((object) => object.type === "chart" && !object.config?.cells);
 
 async function insertPivotSheet() {
 	closeOtherPanels("pivot");
@@ -193,6 +193,29 @@ async function insertPivotSheet() {
 	const sheetId = state.activeWorksheetId;
 	for (let waited = 0; !state.page && waited < 15000; waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
 	if (state.page && state.activeWorksheetId === sheetId) openPivotPanel();
+}
+
+// openPivotWith puts a new pivot of these columns of the table beside it, for a
+// chart of them: numbers added up in Values, and text and dates in Rows. It
+// builds as any change to the panel does, so a very large table waits for
+// Update. The answer is the names placed and whether it waits, or null when
+// the panel did not open. `everyRow` says the rows on screen are all there are.
+export async function openPivotWith(keys, { everyRow = false } = {}) {
+	await insertPivotSheet();
+	const draft = state.pivotDraft;
+	if (elements.pivotPanel.hidden || !draft || pivotActive()) return null;
+	const { draft: next, placed } = draftOfColumns(draft, keys.map((key) => offered().find((column) => column.key === key)).filter((column) => column && pivotFieldUsable(column, warehouseFormulas())), {
+		isNumber: (column) => numericColumns([column], warehouseFormulas()).length > 0,
+		// Rows of one day at the top of a large table say nothing of its span.
+		bucketOf: (column) => listBucket(column) || (everyRow || column.type !== "date" || knownSpans().some((span) => span?.column === column.key) || (state.filters || []).some((filter) => filter.column === column.key) ? "" : "month"),
+	});
+	Object.assign(draft, next);
+	if (placed.length) draftChanged();
+	return {
+		rows: draft.rows.map((key) => dimensionLabel(state.availableColumns, key)),
+		values: placed.some((column) => numericColumns([column], warehouseFormulas()).length) || draft.rows.length ? draft.measures.map((measure) => pivotMeasureLabel(measure)) : [],
+		waits: !liveUpdateEnabled(),
+	};
 }
 
 // openPivotSettings opens the Pivot panel on the pivot shown, as the Pivot
@@ -353,6 +376,9 @@ function addPivotField(axis, key, targetIndex = null) {
 	}
 }
 
+// builtMeasures are the values of the pivot on screen, if there is one.
+const builtMeasures = () => (state.pivotResult ? state.pivot?.measures || [] : []);
+
 // addValueFromField is a field dropped on Values: the sum of a number field or
 // a count of anything else. A field dragged out of Rows or Columns moves.
 function addValueFromField(key) {
@@ -372,7 +398,7 @@ function addValueFromField(key) {
 	const measure = measureForField(columnKey, numericColumns([column], warehouseFormulas()).length > 0, summaryType(column));
 	draft.rows = draft.rows.filter((item) => item !== key);
 	draft.columns = draft.columns.filter((item) => item !== key);
-	draft.measures = withAddedMeasure(draft.measures, measure);
+	draft.measures = withAddedMeasure(draft.measures, measure, builtMeasures());
 	draftChanged();
 	announce(`${column.label} added to values`);
 }
@@ -572,7 +598,7 @@ function setFlatRows(on) {
 function toggleFieldUse(column, key, checked) {
 	const draft = state.pivotDraft;
 	if (!draft) return;
-	const next = checked ? tickField(draft, column.key, key, numericColumns([column], warehouseFormulas()).length > 0, summaryType(column)) : untickField(draft, column.key);
+	const next = checked ? tickField(draft, column.key, key, numericColumns([column], warehouseFormulas()).length > 0, summaryType(column), builtMeasures()) : untickField(draft, column.key);
 	if (next.refused) {
 		renderPivotPanel();
 		elements.pivotHint.textContent = next.refused;
@@ -2177,7 +2203,7 @@ export function registerPivotEvents() {
 			const choice = choices.find((entry) => entry.id === id);
 			if (!choice || !state.pivotDraft) return;
 			const before = state.pivotDraft.measures;
-			state.pivotDraft.measures = withAddedMeasure(state.pivotDraft.measures, choice.measure);
+			state.pivotDraft.measures = withAddedMeasure(state.pivotDraft.measures, choice.measure, builtMeasures());
 			draftChanged();
 			// Said, as removing one is: the new value appears below the button.
 			// The first one takes the place of the row count a new pivot starts with.
