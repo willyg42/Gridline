@@ -5,17 +5,16 @@
 // restricted-columns.js and pivot-restricted.js; this asks and sends.
 import { state } from "./state.js";
 import { elements } from "./elements.js";
-import { scopedFetch } from "./connection-scope.js";
 import { nextClose } from "./dialog-close.js";
 import { dimensionLabel, splitDimension } from "./field-keys.js";
-import { derivedFromRestricted, partName, requestUses, restrictedFormulaNote, restrictedKeys, restrictedReached, schedulesSending, sharedRestrictions, withoutColumns } from "./restricted-columns.js";
+import { derivedFromRestricted, partName, requestUses, restrictedFormulaNote, restrictedKeys, restrictedReached, sharedRestrictions, withoutColumns } from "./restricted-columns.js";
 import { mergedTakenOut, takenOutText, withoutPivotFields } from "./pivot-restricted.js";
 import { restrictedExposure } from "./formula-exposure.js";
+import { losesRows } from "./schedule-change-model.js";
 import { viewDifferences } from "./scheduled-exports-model.js";
 import { restrictionsFor, takenOutForFile } from "./pivot-put-back.js";
 import { activeConnectedTable } from "./workbook-access.js";
 
-const path = "/api/v1/export-schedules";
 const sourceOf = (request) => request?.pivot?.source || request?.source || "";
 const labelOf = (key) => dimensionLabel(state.availableColumns, key);
 const list = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
@@ -142,7 +141,9 @@ export async function askedAboutRestricted(definition, name, scheduled = null) {
 		return item;
 	}));
 	const becomes = without?.takenOut && definition.pivot ? takenOutText(without.takenOut, labelOf, { future: true }) : "";
-	elements.keepOutEffect.textContent = without ? (becomes ? `Left out, the file ${becomes}.` : "") : "Without it nothing would be left to send.";
+	// Its only row field gone, it is hardly worth sending: said before, not found in the file.
+	const alone = losesRows(definition, without) ? " It has no other row field: one row with no label would be left." : "";
+	elements.keepOutEffect.textContent = without ? (becomes ? `Left out, the file ${becomes}.${alone}` : "") : "Without it nothing would be left to send.";
 	elements.keepOutEffect.hidden = !elements.keepOutEffect.textContent;
 	elements.keepOutConfirm.hidden = !without;
 	elements.keepOutConfirm.textContent = `Leave ${it} out`;
@@ -192,48 +193,4 @@ export function consequences(changed, options) {
 		const text = takenOutText({ ...now, values: now.values.filter((value) => !before.has(JSON.stringify(value))) }, (key) => labelOf(key), options);
 		return text ? [`${options?.plain ? "it" : partName(part)} ${text}`] : [];
 	});
-}
-
-async function schedulesNow() {
-	const response = await scopedFetch(path);
-	if (!response.ok) throw new Error("the scheduled exports could not be read");
-	return (await response.json()).schedules || [];
-}
-
-// stillWithout are those of the parts changed by a restriction (`taken`, each
-// { part, request, fingerprint }) that are still as it left them. After an
-// undo they go on leaving the column out: the message says so.
-export async function stillWithout(taken) {
-	if (!taken?.length) return [];
-	const schedules = await schedulesNow().catch(() => []);
-	return taken.filter(({ part, fingerprint }) => {
-		const schedule = schedules.find((each) => each.id === part.schedule.id);
-		const now = part.sheet === null ? schedule : schedule?.sheets?.[part.sheet];
-		return now && fingerprint && now.fingerprint === fingerprint;
-	});
-}
-
-// putBackInSchedules sends them again as they were before the restriction,
-// once asked: never one changed since, nor one that would send a column
-// restricted now. It gives the names of those put back and of the others.
-export async function putBackInSchedules(taken) {
-	const back = [];
-	const left = [];
-	const still = await stillWithout(taken);
-	for (const each of taken) {
-		const { part } = each;
-		const source = sourceOf(part.request);
-		const restricted = [...sharedRestrictions(state.worksheets, source)];
-		const keys = [...restricted, ...restricted.flatMap((key) => builtFromAcross(source, key).map((column) => column.key))];
-		const compared = part.request.pivotOptions?.compare?.source;
-		const held = schedulesSending([{ request: part.request }], source, keys).length || (compared && schedulesSending([{ request: part.request }], compared, [...sharedRestrictions(state.worksheets, compared)]).length);
-		if (!still.includes(each) || held) {
-			left.push(partName(part));
-			continue;
-		}
-		const fingerprint = (part.sheet === null ? part.schedule : part.schedule.sheets?.[part.sheet])?.fingerprint || "";
-		const response = await scopedFetch(`${path}/${encodeURIComponent(part.schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ export: part.request, fingerprint, ...(part.sheet === null ? {} : { sheet: part.sheet }) }) }).catch(() => null);
-		(response?.ok ? back : left).push(partName(part));
-	}
-	return { back, left };
 }

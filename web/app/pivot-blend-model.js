@@ -4,6 +4,7 @@
 // limit and are matched by their field values in the browser; no join is run.
 // Pure functions, so the rules are tested on their own.
 
+import { bandOf } from "./field-keys.js";
 import { otherInGroups } from "./globals.js";
 
 // The groupings at which a monthly table lines up with a date field.
@@ -27,6 +28,8 @@ export function matchField(field, columns, otherColumns) {
 	const column = columns.find((candidate) => candidate.key === key);
 	const named = otherColumns.find((candidate) => sameName(candidate.key, key) || (column && sameName(candidate.label, column.label)));
 	if (!bucket) return named ? { field, other: named.key } : { field, problem: `has no ${column?.label || key} field` };
+	// Bands of a number are the same bands of the other table's number.
+	if (bandOf(bucket)) return ["number", "currency", "percent"].includes(named?.type) ? { field, other: `${named.key}@${bucket}` } : { field, problem: `has no number to match ${column?.label || key}` };
 	const dates = otherColumns.filter((candidate) => candidate.type === "date");
 	const date = named?.type === "date" ? named : dates.length === 1 ? dates[0] : null;
 	if (!date) return { field, problem: `has no date to match ${column?.label || key}` };

@@ -35,6 +35,8 @@ import { firstBadNumber, numberBoxProblem } from "./number-boxes.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { describeFilter, filterHint, filterNeedsValue, filterUsesRangeInput, hasSameFilter, inputTypeFor, isRollingDate, operatorsFor, relativeDatesNote, rollingMost, typedFilter, valueLabelFor } from "./filter-model.js";
 import { aggregateKey as measureKeyOf } from "./globals.js";
+import { openNumberBands, registerNumberBands } from "./number-bands.js";
+import { registerNumberLabels } from "./number-labels.js";
 import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, groupingWords, isFiscalBucket, months, withFiscalStart, dimensionLabel, numericColumns, pivotFieldUsable, reconcileMeasure, splitDimension, usesAnyField } from "./field-keys.js";
 
 // warehouseFormulas says whether Snowflake works out calculated columns here,
@@ -347,7 +349,7 @@ function addPivotField(axis, key, targetIndex = null) {
 	const { column: columnKey, bucket } = splitDimension(key);
 	const column = state.availableColumns.find((candidate) => candidate.key === columnKey);
 	if (axis === "rows" && !bucket && column && numericColumns([column], warehouseFormulas()).length && pivotFieldUsable(column, warehouseFormulas()) && draft.rows.includes(key)) {
-		actions.showToast(`${column.label} is a number field, added to Rows: each of its values is a row`, { label: "Use as a value instead", run: () => addValueFromField(key) });
+		actions.showToast(`${column.label} is a number field, added to Rows: each of its values is a row. Its ⋯ menu groups it into bands`, { label: "Use as a value instead", run: () => addValueFromField(key) });
 	}
 }
 
@@ -389,7 +391,7 @@ function fieldMenuButton(place, keyOf, label, index = 0, { dateField = false } =
 	button.setAttribute("aria-haspopup", "menu");
 	button.dataset.place = place;
 	button.dataset.index = String(index);
-	button.addEventListener("click", () => openPivotFieldMenu(button, label, pivotFieldMenu(state.pivotDraft, place, keyOf(), index, { dateField, isDate: isDateColumn, hasDates: offered().some((column) => column.type === "date"), fieldLabel: (column) => dimensionLabel(state.availableColumns, column), labelOf: (measure) => pivotMeasureLabel(measure) }), (id) => runFieldMove(id, place, keyOf(), index)));
+	button.addEventListener("click", () => openPivotFieldMenu(button, label, pivotFieldMenu(state.pivotDraft, place, keyOf(), index, { dateField, isDate: isDateColumn, isNumber: (column) => numericColumns(state.availableColumns.filter((item) => item.key === column), true).length > 0, hasDates: offered().some((column) => column.type === "date"), fieldLabel: (column) => dimensionLabel(state.availableColumns, column), labelOf: (measure) => pivotMeasureLabel(measure) }), (id) => runFieldMove(id, place, keyOf(), index)));
 	return button;
 }
 
@@ -431,6 +433,11 @@ function runFieldMove(id, place, key, index) {
 		return;
 	} else if (id === "compare") {
 		compareInDraft(key);
+	} else if (id === "bands") {
+		openNumberBands(key, (bucket) => groupNumber(place, index, bucket));
+		return;
+	} else if (id === "unband") {
+		groupNumber(place, index, "");
 	} else if (id === "latest" || id === "everyPeriod") {
 		state.pivotDraft = keepLatestPeriods(draft, id);
 		draftChanged();
@@ -463,6 +470,15 @@ function runFieldMove(id, place, key, index) {
 		home = [place, Math.max(0, index - 1)];
 	}
 	(elements.pivotPanel.querySelector(`.pivot-field-menu[data-place="${home[0]}"][data-index="${home[1]}"]`) || elements.pivotFieldSearch).focus();
+}
+
+// groupNumber groups the number at one place into bands, or ungroups it ("").
+function groupNumber(axis, index, bucket) {
+	const draft = state.pivotDraft;
+	if (!draft || !regroupPlace(draft, axis, index, bucket)) return;
+	draftChanged();
+	announce(`${axis === "rows" ? "Rows" : "Columns"} now by ${dimensionLabel(state.availableColumns, draft[axis][index])}`);
+	elements.pivotPanel.querySelector(`.pivot-field-menu[data-place="${axis}"][data-index="${index}"]`)?.focus();
 }
 
 function removeAxisField(axis, index) {
@@ -2115,6 +2131,8 @@ function removePivot({ keepSheet = false } = {}) {
 }
 
 export function registerPivotEvents() {
+	registerNumberLabels();
+	registerNumberBands();
 	elements.pivotOtherSource.addEventListener("change", () => {
 		const draft = state.pivotDraft;
 		const chosen = elements.pivotOtherSource.value;

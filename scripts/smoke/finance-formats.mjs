@@ -143,7 +143,7 @@ export async function run(page, baseUrl) {
 		await setUp(0, "diffFromPreviousColumn", "$('pivotValueDirection').value = 'lower'; fire($('pivotValueDirection'), 'change'); $('pivotValueFlag').value = '1'; fire($('pivotValueFlag'), 'change'); await wait(30);");
 		assert(await page.eval("!$('pivotValueCompareLabel').hidden === false"), "no value to pick for a previous-column comparison");
 		await page.eval("$('applyPivotButton').click(); true");
-		await page.until("!$('pivotBanner').hidden && document.querySelector('#gridHead').textContent.includes('Difference from the previous column')", "the heading to name the comparison");
+		await page.until("!$('pivotBanner').hidden && document.querySelector('#gridHead').textContent.includes('Sum of Net sales, change from Q')", "the heading to name the comparison");
 		const cells = () => page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')].map((row) => [...row.querySelectorAll('td.pivot-value')].map((td) => ({ text: td.textContent, className: td.className, title: td.title })))");
 		let rows = await cells();
 		const valueColumns = rows[0].length;

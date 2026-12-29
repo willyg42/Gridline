@@ -2,6 +2,7 @@ package snowflake
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/willyg42/gridline/internal/model"
 )
@@ -18,8 +19,11 @@ func (provider *Provider) resolveDimension(key string, scope columnScope) (model
 	if bucket == "" {
 		return column.ui, identifier, nil
 	}
-	if column.ui.Type != "date" {
-		return model.Column{}, "", fmt.Errorf("column %q is not a date and cannot be grouped by %s", base, bucket)
+	if err := model.GroupingRefusal(base, column.ui.Type, bucket); err != nil {
+		return model.Column{}, "", err
+	}
+	if band, ok := model.ReadNumberBand(bucket); ok {
+		return model.BucketedColumn(column.ui, key, bucket), numberBandSQL(band, exactNumber(identifier, column.databaseType)), nil
 	}
 	if kind, start, ok := model.FiscalBucket(bucket); ok {
 		return model.BucketedColumn(column.ui, key, bucket), fiscalBucketSQL(kind, start, fmt.Sprintf("TO_DATE(%s)", identifier)), nil
@@ -32,6 +36,42 @@ func (provider *Provider) resolveDimension(key string, scope columnScope) (model
 		return model.BucketedColumn(column.ui, key, bucket), fmt.Sprintf("LPAD(TO_VARCHAR(MONTH(TO_DATE(%s))), 2, '0')", identifier), nil
 	}
 	return model.BucketedColumn(column.ui, key, bucket), fmt.Sprintf("DATE_TRUNC('%s', TO_DATE(%s))", model.DateBuckets[bucket], identifier), nil
+}
+
+// exactNumber is a column's number without the last-digit noise of a FLOAT,
+// where 0.3 is a little under 0.3: read through its shortest text it is a
+// decimal again. A stored NUMBER is one already. What fits no decimal of 29
+// whole digits has no band.
+func exactNumber(identifier, databaseType string) string {
+	switch strings.ToUpper(strings.TrimSpace(strings.SplitN(databaseType, "(", 2)[0])) {
+	case "NUMBER", "DECIMAL", "NUMERIC", "FIXED", "INTEGER", "INT", "BIGINT", "SMALLINT", "TINYINT", "BYTEINT":
+		return identifier
+	}
+	return "TRY_TO_DECIMAL(TO_VARCHAR(" + identifier + "), 38, 9)"
+}
+
+// numberBandSQL is the value of the band a number is in, as model.NumberBand.Of
+// gives it. The band's numbers were read as plain decimals, so they are
+// written into the query, where they are exact. MOD keeps the sign of what it
+// divides, so a number below the start of the steps goes one step down.
+func numberBandSQL(band model.NumberBand, number string) string {
+	above := number
+	if band.HasFrom {
+		above = fmt.Sprintf("(%s - (%s))", number, band.FromText)
+	}
+	rest := fmt.Sprintf("MOD(%s, %s)", above, band.StepText)
+	start := fmt.Sprintf("%s - %s - IFF(%s < 0, %s, 0)", number, rest, rest, band.StepText)
+	var ends string
+	if band.HasFrom {
+		ends += fmt.Sprintf(" WHEN %s < %s THEN %s - %s", number, band.FromText, band.FromText, band.StepText)
+	}
+	if band.HasTo {
+		ends += fmt.Sprintf(" WHEN %s >= %s THEN %s", number, band.ToText, band.ToText)
+	}
+	if ends != "" {
+		start = "CASE" + ends + " ELSE " + start + " END"
+	}
+	return fmt.Sprintf("CAST(%s AS NUMBER(38, %d))", start, band.Decimals)
 }
 
 // fiscalBucketSQL is the text label of the fiscal year, quarter or period of a

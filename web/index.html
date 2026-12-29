@@ -726,7 +726,8 @@
         <span class="calculated-column-icon">fx</span>
         <div><h2 id="calculatedColumnDialogTitle">Add calculated column</h2><p>Apply one structured formula to every row in this connected table.</p></div>
       </div>
-      <label>Column name<input id="calculatedColumnName" maxlength="80" required placeholder="e.g. Average ticket"></label>
+      <label>Column name<input id="calculatedColumnName" maxlength="80" required aria-describedby="calculatedColumnNameError" placeholder="e.g. Average ticket"></label>
+      <p id="calculatedColumnNameError" class="calculated-column-hint error" hidden></p>
 	  <div class="calculated-formula-field">
 		<label>Formula<textarea id="calculatedColumnFormula" rows="3" required aria-describedby="calculatedColumnHint" autocomplete="off" spellcheck="false" placeholder="e.g. =[Amount] / [Quantity]"></textarea></label>
 		<div class="formula-assistant calculated-formula-assistant" id="calculatedFormulaAssistant" hidden></div>
@@ -832,6 +833,7 @@
 	  <p id="restrictSchedulesText"></p>
 	  <ul class="restrict-pivots" id="restrictSchedulesEffect" hidden></ul>
 	  <label class="check-row" id="restrictSchedulesTakeOut"><input type="checkbox" id="restrictSchedulesCheck" checked> <span id="restrictSchedulesLabel"></span></label>
+	  <label class="check-row" id="restrictSchedulesHold" hidden><input type="checkbox" id="restrictSchedulesHoldCheck" checked> <span id="restrictSchedulesHoldLabel"></span></label>
 	</div>
 	<p class="restrict-column-note">Anyone who can open this workbook can lift the restriction. To protect data, use the table's policies in Snowflake.</p>
 	<div class="delete-sheet-actions">
@@ -848,6 +850,15 @@
 	  <button class="button ghost" id="keepOutCancelButton" type="button">Cancel</button>
 	  <button class="button ghost" id="keepOutSendButton" type="button">Send them too</button>
 	  <button class="button primary" id="keepOutConfirmButton" type="button">Leave them out</button>
+	</div>
+  </dialog>
+  <dialog class="delete-sheet-dialog" id="replaceScheduledDialog" aria-labelledby="replaceScheduledTitle" aria-describedby="replaceScheduledList replaceScheduledNote">
+	<h2 id="replaceScheduledTitle">Change what it sends?</h2>
+	<ul class="restrict-pivots" id="replaceScheduledList"></ul>
+	<p id="replaceScheduledNote">From its next run. Its name, times and recipients stay as they are.</p>
+	<div class="delete-sheet-actions">
+	  <button class="button ghost" id="replaceScheduledCancelButton" type="button">Keep it as it is</button>
+	  <button class="button primary" id="replaceScheduledConfirmButton" type="button">Change it</button>
 	</div>
   </dialog>
   <dialog class="delete-sheet-dialog server-workbook-dialog" id="serverOpenDialog" aria-labelledby="serverOpenTitle">
@@ -1036,6 +1047,28 @@
 		<div class="go-to-actions">
 		  <button class="button ghost" id="cancelSavedViewButton" type="button">Cancel</button>
 		  <button class="button primary" id="submitSavedViewButton" type="submit">Save</button>
+		</div>
+	  </form>
+	</dialog>
+	<dialog class="go-to-dialog" id="numberBandsDialog" aria-labelledby="numberBandsTitle" aria-describedby="numberBandsRange">
+	  <form id="numberBandsForm" novalidate>
+		<h2 id="numberBandsTitle">Group into bands</h2>
+		<p id="numberBandsRange" aria-live="polite"></p>
+		<label>By
+		  <input id="numberBandsBy" autocomplete="off" inputmode="decimal" aria-describedby="numberBandsHint">
+		</label>
+		<label>Start (optional)
+		  <input id="numberBandsStart" autocomplete="off" inputmode="decimal" placeholder="Counts from 0" aria-describedby="numberBandsHint">
+		</label>
+		<label>End (optional)
+		  <input id="numberBandsEnd" autocomplete="off" inputmode="decimal" placeholder="No end" aria-describedby="numberBandsHint">
+		</label>
+		<p>Below the start and from the end on there is one band each. A number on an edge is in the band that starts there.</p>
+		<div class="go-to-hint" id="numberBandsHint" role="alert"></div>
+		<div class="go-to-actions">
+		  <button class="button ghost" id="numberBandsUngroup" type="button">Ungroup</button>
+		  <button class="button ghost" id="numberBandsCancel" type="button">Cancel</button>
+		  <button class="button primary" type="submit">Group</button>
 		</div>
 	  </form>
 	</dialog>
@@ -1292,6 +1325,7 @@
   <script src="/workbook-model.js" defer></script>
   <script src="/text-pattern.js" defer></script>
   <script src="/formula-engine.js" defer></script>
+  <script src="/column-formula-checks.js" defer></script>
   <script src="/calculated-column-engine.js" defer></script>
 	<script src="/formula-authoring.js" defer></script>
   <script src="/grid-virtualization.js" defer></script>

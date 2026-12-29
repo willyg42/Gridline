@@ -775,6 +775,22 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("groups a number into bands from its menu, refuses too many, and lists them in order", async () => {
+		await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Net sales", "Row")}; await wait(50); $('pivotPanel').querySelector('.pivot-field-menu[data-place="rows"]').click(); await wait(50); [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((item) => item.textContent.startsWith('Group into bands')).click(); return true; })()`);
+		await page.until("$('numberBandsDialog').open && Number($('numberBandsBy').value) > 0 && /runs from \\$[\\d,]+/.test($('numberBandsRange').textContent) && !/loaded rows/.test($('numberBandsRange').textContent)", "a step suggested from the column's range");
+		const group = (by, start, end) => page.eval(`(() => { for (const [id, value] of [['numberBandsBy', '${by}'], ['numberBandsStart', '${start}'], ['numberBandsEnd', '${end}']]) { $(id).value = value; fire($(id), 'input'); } $('numberBandsForm').requestSubmit(); return true; })()`);
+		await group("1", "", "");
+		assert(await page.eval("$('numberBandsDialog').open && /more than the 1,000/.test($('numberBandsHint').textContent)"), "too many bands are refused");
+		await group("$5,000", "20000", "38000");
+		await page.until("!$('numberBandsDialog').open && $('pivotRows').textContent.includes('Net sales (by $5,000 from $20,000 to $38,000)')", "the grouping on the field");
+		await page.eval("$('applyPivotButton').click(); true");
+		await page.until("!$('pivotBanner').hidden && document.querySelector('#gridBody .pivot-row-label')?.textContent.startsWith('Under $20,000')", "the bands");
+		const bands = await page.eval("[...document.querySelectorAll('#gridBody .pivot-row-label')].map((cell) => cell.textContent.replace('↗', '').trim())");
+		assert(JSON.stringify(bands.slice(0, 6)) === JSON.stringify(["Under $20,000", "$20,000 to under $25,000", "$25,000 to under $30,000", "$30,000 to under $35,000", "$35,000 to under $38,000", "$38,000 or more"]), `the bands in order: ${JSON.stringify(bands)}`);
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("pivots with a date column bucketed by quarter", async () => {
 		await page.eval(`(async () => {
 			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();

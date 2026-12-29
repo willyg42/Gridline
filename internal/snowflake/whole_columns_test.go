@@ -130,7 +130,7 @@ func TestSumifCriteriaSayWhatTheyTake(t *testing.T) {
 		`=SUMIF([REGION], [REGION], [NET_SALES])`: "use WITHIN(SUM([...]), [REGION])",
 		`=SUMIF([REGION], "W*", [NET_SALES])`:     "not wildcards",
 		`=SUMIF([REGION], "West", 3)`:             "adds up a column of the table",
-		`=COUNTIF([REGION])`:                      "expects 2 to 2 arguments",
+		`=COUNTIF([REGION])`:                      "expects 2 arguments",
 	} {
 		_, err := provider.withWholeColumns([]model.CalculatedColumnSpec{{Key: "x", Name: "X", Expression: expression, Type: "number"}})
 		if err == nil || !strings.Contains(err.Error(), want) {

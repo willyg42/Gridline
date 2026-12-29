@@ -14,7 +14,7 @@ var argumentCounts = map[string][2]int{
 	"LOWER": {1, 1}, "LEN": {1, 1}, "CONCAT": {1, 20}, "TRIM": {1, 1},
 	"LEFT": {1, 2}, "RIGHT": {1, 2}, "AND": {1, 20}, "OR": {1, 20}, "NOT": {1, 1},
 	"IFERROR": {2, 2}, "IFS": {2, 40}, "ISBLANK": {1, 1}, "MOD": {2, 2}, "SIGN": {1, 1},
-	"FLOOR": {1, 1}, "CEILING": {1, 1}, "POWER": {2, 2}, "VALUE": {1, 1}, "QUARTER": {1, 1},
+	"FLOOR": {1, 2}, "CEILING": {1, 2}, "POWER": {2, 2}, "VALUE": {1, 1}, "QUARTER": {1, 1},
 	"EOMONTH": {2, 2}, "EDATE": {2, 2}, "CONTAINS": {2, 2}, "SUBSTITUTE": {3, 3},
 	"SWITCH": {3, 41}, "MIN": {1, 20}, "MAX": {1, 20}, "DATE": {3, 3}, "WEEKDAY": {1, 2}, "WEEKNUM": {1, 2}, "ISOWEEKNUM": {1, 1},
 	"DAYS": {2, 2}, "DATEDIF": {3, 3}, "FIND": {2, 3}, "TEXT": {2, 2},
@@ -158,7 +158,32 @@ func CheckArguments(name string, count int) error {
 		return fmt.Errorf("function %s is not supported in warehouse calculated columns", name)
 	}
 	if count < limits[0] || count > limits[1] {
-		return fmt.Errorf("function %s expects %d to %d arguments", name, limits[0], limits[1])
+		return fmt.Errorf("function %s expects %s", name, argumentRange(limits))
+	}
+	return nil
+}
+
+// argumentRange is how many arguments a function takes, in words.
+func argumentRange(limits [2]int) string {
+	switch {
+	case limits[0] != limits[1]:
+		return fmt.Sprintf("%d to %d arguments", limits[0], limits[1])
+	case limits[0] == 0:
+		return "no arguments"
+	case limits[0] == 1:
+		return "1 argument"
+	}
+	return fmt.Sprintf("%d arguments", limits[0])
+}
+
+// CheckStep refuses a step of FLOOR or CEILING written as 0 or less, which has
+// no multiples to round to. One worked out for a row as 0 or less is blank.
+func CheckStep(name string, nodes []*Node) error {
+	if len(nodes) < 2 {
+		return nil
+	}
+	if step, err := literalNumber(nodes[1]); err == nil && step <= 0 {
+		return fmt.Errorf("%s's step is a number above 0, such as %s([Pay], 5000)", name, name)
 	}
 	return nil
 }

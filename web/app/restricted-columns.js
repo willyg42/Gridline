@@ -80,9 +80,10 @@ export function restrictedFormulaNote(labels, exposure = "result") {
 
 // takeOutLabel is the Restrict dialog's tick box: which schedules the column
 // is taken out of, and that the columns built from it (`built`, their names)
-// go too.
-export function takeOutLabel(schedules, built = []) {
+// go too; `only` names the restricted column when just those are sent.
+export function takeOutLabel(schedules, built = [], only = "") {
 	const from = schedules.length === 1 ? schedules[0] : `${schedules.length} scheduled exports`;
+	if (only && built.length) return `Take ${built.length > 1 ? `${built.slice(0, -1).join(", ")} and ${built.at(-1)}` : built[0]}, built from ${only}, out of ${from} too, from the next run`;
 	const what = !built.length ? "it" : built.length > 3 ? `it, and the ${built.length} columns built from it,` : `it, and ${built.length === 1 ? `${built[0]}, which is` : `${built.slice(0, -1).join(", ")} and ${built.at(-1)}, which are`} built from it,`;
 	return `Take ${what} out of ${from} too, from the next run`;
 }
@@ -182,7 +183,8 @@ export function requestUses(request, source, keys) {
 export function schedulesUsing(schedules, source, keys) {
 	const parts = [];
 	for (const schedule of schedules || []) {
-		const all = [{ sheet: null, request: schedule.request }, ...(schedule.sheets || []).map((part, index) => ({ sheet: index, name: part.name, request: part.request }))];
+		// One held back by an earlier restriction sends nothing.
+		const all = [{ sheet: null, request: schedule.request, held: schedule.leftOut?.whole }, ...(schedule.sheets || []).map((part, index) => ({ sheet: index, name: part.name, request: part.request, held: part.leftOut?.whole }))].filter((part) => !part.held);
 		for (const { sheet, name, request } of all) {
 			const uses = requestUses(request, source, keys);
 			if (Object.values(uses).some(Boolean)) parts.push({ schedule, sheet, name: name || schedule.name, pivot: Boolean(request?.pivot), request, uses });
@@ -281,14 +283,4 @@ export function filesHoldingText(found) {
 	if (more) parts.push(`${more} of other schedules`);
 	const one = found.length === 1 && found[0].files === 1;
 	return `${parts.length < 2 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`} still ${one ? "has" : "have"} it: restricting changes no file already written.`;
-}
-
-// schedulesNote is the toast after restricting `label` when saved schedules
-// still send it, or "" when none do.
-export function schedulesNote(label, parts) {
-	const names = [...new Set(parts.map((part) => part.schedule.name))];
-	if (!names.length) return "";
-	const shown = names.length > 6 ? [...names.slice(0, 5), `${names.length - 5} more`] : names;
-	const which = names.length === 1 ? `the scheduled export ${names[0]} still sends it` : `the scheduled exports ${shown.slice(0, -1).join(", ")} and ${shown.at(-1)} still send it`;
-	return `Restricted ${label}, but ${which}`;
 }

@@ -137,6 +137,9 @@ test("a percent rank or a column over its own total is shown as a percentage", (
 	assert.equal(inheritedCalculatedType("=RANK([Pay])", columns), "", "a rank is a count, not money");
 	assert.equal(inheritedCalculatedType("=WITHIN(RANK.EQ([Pay]), [Department])", columns), "");
 	assert.equal(inheritedCalculatedType("=MEDIAN([Pay])", columns), "currency", "a median of money is money");
+	// hr (round 33): quartiles read $1.00.
+	for (const counted of ["=WITHIN(NTILE(4,[PAY]),[Department])", "=5-NTILE([Pay], 4)", "=LET(q, NTILE([Pay], 4), q)", "=INT(RANK([Pay]) / 10)", "=ROUND(PERCENTRANK([Pay]) * 100, 0)", "=IF([Pay] > 1, RANK([Pay]), 0)", '=FIND("1", [Pay])', "=SIGN([Pay])"]) assert.equal(inheritedCalculatedType(counted, columns), "", counted);
+	for (const money of ["=[Pay] / COUNT([Pay])", "=IF(RANK([Pay]) < 5, [Pay], 0)", "=FLOOR([Pay], 5000)"]) assert.equal(inheritedCalculatedType(money, columns), "currency", money);
 });
 
 test("a compa-ratio is a plain number, and a percent rank within a group a percentage", async () => {

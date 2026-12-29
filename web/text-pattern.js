@@ -319,7 +319,12 @@
 		return result + between(last, codes.length);
 	}
 
-	const api = { extract, limits, matches, replace };
+	// check throws when a pattern, or what replaces its matches, cannot be used.
+	function check(pattern, replacement = "") {
+		replacementParts(replacement, program(String(pattern)).groups);
+	}
+
+	const api = { check, extract, limits, matches, replace };
 	if (typeof module !== "undefined" && module.exports) module.exports = api;
 	else root.GridlineTextPattern = api;
 })(globalThis);

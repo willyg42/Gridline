@@ -103,7 +103,7 @@ export async function run(page, baseUrl) {
 		await page.until("$('calculatedColumnDialog').open", "the dialog to reopen");
 		await fill("average TICKET", "=[Transactions] * 2");
 		await page.eval("$('calculatedColumnForm').requestSubmit(); true");
-		await page.until("/already exists/.test($('calculatedColumnHint').textContent)", "the duplicate name to be refused");
+		await page.until("!$('calculatedColumnNameError').hidden && /already exists/.test($('calculatedColumnNameError').textContent)", "the duplicate name to be refused, beside the name");
 		// Escape does not throw a typed formula away on its own: the first one
 		// says so, a second closes.
 		await page.eval("$('calculatedColumnName').focus(); pressKey('Escape'); true");

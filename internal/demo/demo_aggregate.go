@@ -28,8 +28,8 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 			return model.AggregateResult{}, fmt.Errorf("unknown group column %q", key)
 		}
 		if bucket != "" {
-			if column.Type != "date" {
-				return model.AggregateResult{}, fmt.Errorf("column %q is not a date and cannot be grouped by %s", baseKey, bucket)
+			if err := model.GroupingRefusal(baseKey, column.Type, bucket); err != nil {
+				return model.AggregateResult{}, err
 			}
 			column = model.BucketedColumn(column, key, bucket)
 		}
@@ -152,7 +152,13 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 		for index, dimension := range dimensions {
 			baseKey, bucket := model.SplitDimension(dimension.Key)
 			value := row[baseKey]
-			if bucket != "" {
+			if band, ok := model.ReadNumberBand(bucket); ok {
+				if number, isNumber := asNumber(value); isNumber {
+					value = band.Of(number)
+				} else {
+					value = nil
+				}
+			} else if bucket != "" {
 				if truncated, ok := model.BucketDateText(fmt.Sprint(value), bucket); ok {
 					value = truncated
 				}
@@ -248,7 +254,7 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 	for key := range groups {
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	sortGroupKeys(keys, groups, dimensions, func(group *accumulator, key string) any { return group.values[key] })
 	truncated := len(keys) > spec.Limit
 	var total *int64
 	if truncated {
@@ -329,6 +335,31 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 		spans[index].MonthStarts = spans[index].First != "" && !notMonthly[index]
 	}
 	return model.AggregateResult{Columns: resultColumns, Rows: rows, Source: t.source, QueryID: "demo-group", ElapsedMS: 42, Warehouse: "DEMO_WH", Truncated: truncated, Groups: total, Dimensions: spec.Dimensions, Measures: spec.Measures, Spans: nonEmptySpans(spans)}, nil
+}
+
+// sortGroupKeys orders groups by their labels, numbers as numbers (5,000
+// before 15,000) and with blanks last, as the warehouse does.
+func sortGroupKeys[G any](keys []string, groups map[string]G, dimensions []model.Column, label func(G, string) any) {
+	sort.Slice(keys, func(i, j int) bool {
+		for _, dimension := range dimensions {
+			left, right := label(groups[keys[i]], dimension.Key), label(groups[keys[j]], dimension.Key)
+			if (left == nil) != (right == nil) {
+				return right == nil
+			}
+			a, okA := left.(float64)
+			b, okB := right.(float64)
+			if okA && okB {
+				if a != b {
+					return a < b
+				}
+				continue
+			}
+			if a, b := fmt.Sprint(left), fmt.Sprint(right); a != b {
+				return a < b
+			}
+		}
+		return false
+	})
 }
 
 // weightedMedian is the middle value of numbers that each stand for several
