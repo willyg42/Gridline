@@ -1424,8 +1424,9 @@ export async function run(page, baseUrl) {
 		await page.press("ArrowLeft", { alt: true, shift: true });
 		await page.until(`${groupRows} < ${before} && / collapsed$/.test($('gridAnnouncer').textContent)`, "a group collapsed and announced");
 		const after = await page.eval(groupRows);
-		await page.eval("$('applyPivotButton').click(); true");
-		await page.until(`!$('pivotBanner').hidden && ${groupRows} === ${after}`, "still collapsed after Update");
+		// The rows look the same before and after: wait for the update to start and end.
+		await page.eval("(async () => { const grid = $('gridWrap'); window.smokeUpdates = 0; new MutationObserver((_, observer) => { if (grid.getAttribute('aria-busy') === 'false') { window.smokeUpdates += 1; observer.disconnect(); } }).observe(grid, { attributes: true, attributeFilter: ['aria-busy'] }); $('applyPivotButton').click(); return true; })()");
+		await page.until(`window.smokeUpdates > 0 && !$('pivotBanner').hidden && ${groupRows} === ${after}`, "still collapsed after Update");
 		await page.eval("$('gridWrap').focus(); true");
 		await page.press("ArrowRight", { alt: true, shift: true });
 		await page.until(`${groupRows} === ${before}`, "expanded again");
