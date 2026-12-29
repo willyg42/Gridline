@@ -26,7 +26,7 @@ func TestAMonthlyComparedTableIsSharedOutOverWeeksByDays(t *testing.T) {
 		Header: []model.ExportColumn{{Header: "Region"}, {Header: "Week"}, {Header: "Sales", Type: "number"}},
 		Rows:   [][]any{{"West", "2026-09-28", 10.0}, {"West", "2026-10-05", 12.0}, {"East", "2026-10-05", 9.0}},
 	}
-	stream, err := withComparedCells(main, cells, 1, false)
+	stream, err := withComparedCells(main, cells, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
