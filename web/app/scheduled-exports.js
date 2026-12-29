@@ -14,7 +14,7 @@ import { notesNote } from "./edits-export.js";
 import { derivedFromRestricted, partName, restrictedKeys, schedulesUsing, withRestrictedNamed, filesHolding } from "./restricted-columns.js";
 import { askedAboutRestricted, builtFromAcross, consequences, differencesSince, keptText, outText, takenOutLines } from "./schedule-restricted.js";
 import { plainColumnName } from "./pivot-restricted.js";
-import { shownViewName } from "./saved-views.js";
+import { keepView, shownViewName } from "./saved-views.js";
 import { exportedChart } from "./charts.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { pivotActive, pivotMeasureLabel, pivotRequest } from "./pivot-panel.js";
@@ -22,12 +22,12 @@ import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.j
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
 import { fileRulesNote } from "./conditional-format-model.js";
-import { automaticBase, cadenceText, cutAtWord, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts } from "./scheduled-exports-model.js";
+import { addedSheetName, automaticBase, cadenceText, cutAtWord, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { noteSchedule } from "./change-log.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
-import { askedAboutReplacing, originView, registerScheduleViewEvents, scheduleViews, viewLine, viewShowing } from "./schedule-views.js";
+import { askedAboutAdding, askedAboutReplacing, originView, registerScheduleViewEvents, scheduleViews, viewLine, viewShowing, withUnsaved } from "./schedule-views.js";
 import { backText, emptied, heldText, isPaused, knownTakenOut, leftOutLines, namedIn, putBack, sendingText, sentKeys, tookText, withoutKeys } from "./schedule-left-out.js";
 import { exportRows } from "./large-export-client.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
@@ -128,6 +128,7 @@ function changedNotes(schedule) {
 	const views = (viewsNow.get(schedule.id) || []).map((part) => {
 		const { text, use, changed } = viewLine(part, schedule, pivot);
 		const button = use === "saved" ? rowAction("Use the view as saved", `Send the view ${part.view.name} as it is saved now, from the next run of ${schedule.name}`, () => updatePart(schedule, part, part), schedule.name)
+			: use === "columns" ? rowAction(part.unsaved.length === 1 ? "Add it to the view and send it" : "Add them to the view and send them", `Save the view ${part.view.name} with ${part.unsaved.map(labelOf).join(", ")}, and send it so from the next run of ${schedule.name}`, () => updatePart(schedule, part, withUnsaved(part)), schedule.name)
 			: use && rowAction("Use this view", `Send the view on screen instead, from the next run of ${schedule.name}`, () => updatePart(schedule, part), schedule.name);
 		return noted(text, button, changed);
 	});
@@ -144,7 +145,8 @@ function changedNotes(schedule) {
 
 // updatePart sends what is on screen instead of what a part of a schedule
 // sends, or `saved` ({ definition, view }): the saved view it was made from, as
-// it is now. What changes is asked about first.
+// it is now, or with `columnsAdded`, which the view then keeps too. What
+// changes is asked about first.
 async function updatePart(schedule, part, saved = null) {
 	const format = part.sheet === null ? schedule.request?.format : "xlsx";
 	const scheduled = part.sheet === null ? schedule.request : schedule.sheets?.[part.sheet]?.request;
@@ -159,6 +161,7 @@ async function updatePart(schedule, part, saved = null) {
 	try {
 		const body = { export: knownTakenOut(withSheetLeftOut(definition, currentEdits().length), scheduled), fingerprint, view: await originView(view), ...(part.sheet === null ? {} : { sheet: part.sheet }) };
 		const changedNow = await request(`${path}/${encodeURIComponent(schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+		if (saved?.columnsAdded) keepView(view.id, view.definition);
 		const what = saved ? `the view ${view.name} as saved then` : `the ${showing?.pivot ? "pivot" : "view"} on ${state.worksheetName} as it was then`;
 		noteSchedule(`Changed ${part.sheet === null ? "" : `the sheet ${part.name} of `}the schedule ${changedNow.name} to send ${what}${keptText(asked)}${changed ? `: ${changed}` : ""}`, changedNow, state.source);
 		await refresh();
@@ -301,9 +304,10 @@ function scheduleItem(schedule) {
 		runButton.setAttribute("aria-label", `Running now: ${schedule.name}`);
 	}
 	const actions = [runButton];
-	if (schedule.request?.format === "xlsx") actions.push(addSheetAction(schedule));
 	if (!mailServer().unavailable) actions.push(rowAction("Email…", `Choose whom ${schedule.name} emails its file to`, () => editEmail(schedule, item, line, actions), schedule.name));
 	actions.push(rowAction("Edit…", `Change the name, day and time of ${schedule.name}`, () => startEdit(schedule), schedule.name));
+	// Away from Run now: a slip of the hand sends nothing and adds nothing.
+	if (schedule.request?.format === "xlsx") actions.push(addSheetAction(schedule));
 	actions.push(rowAction(schedule.paused ? "Resume" : "Pause", schedule.paused ? `Run ${schedule.name} at its times again` : `Stop ${schedule.name} until you resume it; nothing else about it changes`, () => pause(schedule), schedule.name));
 	actions.push(deleteButton);
 	item.append(info, ...actions);
@@ -373,8 +377,10 @@ async function addSheet(schedule) {
 	const asked = await askedAboutRestricted(await currentExportDefinition("xlsx"), schedule.name);
 	if (!asked) return;
 	const { definition } = asked;
-	const wanted = sheetLabel();
+	const wanted = addedSheetName(sheetLabel(), viewShowing(Boolean(definition.pivot))?.name || "", schedule);
 	const sheet = uniqueSheetName(wanted, schedule);
+	const rows = definition.pivot || definition.unique ? null : exportRows({ filtered: matchingFiltered(), matching: currentMatching(), tableRows: state.exactCount });
+	if (!(await askedAboutAdding(schedule, sheet, definition, rows))) return;
 	const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/sheets`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sheet, export: knownTakenOut(withSheetLeftOut(definition, currentEdits().length)), ...(await originOf(sendable(definition, "xlsx"))) }) });
 	noteSchedule(`Added the ${showing?.pivot ? "pivot" : "view"} on ${state.worksheetName} to the schedule ${saved.name}, as its sheet ${sheet}${keptText(asked)}`, saved, state.source);
 	await refresh();

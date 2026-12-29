@@ -28,6 +28,7 @@ import { windowedPivot } from "./pivot-window.js";
 import { derivedFromRestricted, restrictedKeys, sharedRestrictions } from "./restricted-columns.js";
 import { withTakenOut } from "./schedule-restricted.js";
 import { shownColumnKeys } from "./paging.js";
+import { hiddenBy } from "./saved-views-model.js";
 import { activeRules } from "./conditional-format.js";
 import { fileRules } from "./conditional-format-model.js";
 import { pivotRuleColumns } from "./pivot-grid.js";
@@ -37,6 +38,14 @@ function cellText(cell) {
 	const copy = cell.cloneNode(true);
 	copy.querySelectorAll("button").forEach((button) => button.remove());
 	return copy.textContent ?? "";
+}
+
+// shownHeaders heads a file as the grid is, as the server's CSV files are:
+// columns shown alike keep their own names.
+export function shownHeaders(columns) {
+	const named = (column) => String(column.label || column.key);
+	const alike = (column) => columns.filter((other) => named(other).toLowerCase() === named(column).toLowerCase()).length > 1;
+	return columns.map((column) => (alike(column) && !column.calculated ? column.key : named(column)));
 }
 
 // collectView returns the headers and rows of whatever the grid is showing.
@@ -51,7 +60,7 @@ function collectView() {
 	}
 	const { columns, rows } = state.page;
 	return {
-		headers: columns.map((column) => (column.calculated ? column.label : column.key)),
+		headers: shownHeaders(columns),
 		rows: rows.map((_, rowIndex) => columns.map((__, columnIndex) => actions.getCellValue(rowIndex, columnIndex) ?? "")),
 	};
 }
@@ -100,7 +109,9 @@ export function savedViewDefinition(view, format) {
 	const restricted = columnLayout.restricted || [];
 	const { pageSize, sort, direction, thenBy, search, searchColumns, filters, unique, ...rest } = actions.createQuerySnapshot();
 	void [pageSize, sort, direction, thenBy, search, searchColumns, filters, unique];
-	const { hidden, unique: once, ...query } = structuredClone(view);
+	const { unique: once, ...query } = structuredClone(view);
+	const hidden = hiddenBy(view);
+	for (const part of ["hidden", "newer", "added"]) delete query[part];
 	const layout = hidden ? { ...columnLayout, hidden: [...new Set([...hidden, ...restricted])] } : columnLayout;
 	const definition = exportDefinition({ ...rest, ...query, searchColumns: query.searchColumns.filter((key) => !restricted.includes(key)), ...(once ? { unique: true } : {}), columns: shownColumnKeys({ layoutReady, columnLayout: layout, calculatedColumns }) }, exportLabel(), format);
 	return withShownRules(withFormulasLeftOut(definition, formulasToLeaveOut()));

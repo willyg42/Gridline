@@ -467,3 +467,19 @@ test("a run says which rows its pivot's rule kept", () => {
 	assert.match(lines[0], / · Rows kept: Top 10 Restaurant by Sales$/);
 	assert.match(lines[1], / · Best: Restaurant; rows kept: Top 10 Restaurant by Sales$/);
 });
+
+test("a column only one side has is not also called a changed formula", () => {
+	const share = { key: "calc:share", label: "Share", formula: "=1" };
+	const request = { source: "T", columns: ["a"], calculatedColumns: [] };
+	assert.deepEqual(viewDifferences(request, { ...request, columns: ["a", "calc:share"], calculatedColumns: [share] }), ["now shows calc:share"]);
+	assert.deepEqual(viewDifferences({ ...request, calculatedColumns: [share] }, { ...request, calculatedColumns: [{ ...share, formula: "=2" }] }), ["calculated columns"]);
+});
+
+test("a sheet added to a pack is named by its view when its tab says nothing", async () => {
+	const { addedSheetName } = await import("./scheduled-exports-model.js");
+	const pack = { name: "Pack", sheet: "Leaders tab", sheets: [] };
+	assert.equal(addedSheetName("Worksheet 2", "West", pack), "West");
+	assert.equal(addedSheetName("Leaders tab", "West", pack), "West", "a name already taken");
+	assert.equal(addedSheetName("Regions", "West", pack), "Regions");
+	assert.equal(addedSheetName("Worksheet 2", "", pack), "Worksheet 2");
+});

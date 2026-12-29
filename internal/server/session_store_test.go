@@ -83,7 +83,7 @@ func TestAnExportStartedOnOneInstanceDownloadsFromAnother(t *testing.T) {
 		t.Fatalf("another person on the second instance: %d", got)
 	}
 	got := do(b, "ana", http.MethodGet, download, "")
-	if got.Code != http.StatusOK || !strings.HasPrefix(strings.TrimPrefix(got.Body.String(), "\ufeff"), "order_id") {
+	if got.Code != http.StatusOK || !strings.HasPrefix(strings.TrimPrefix(got.Body.String(), "\ufeff"), "Order ID") {
 		t.Fatalf("download on the second instance: %d %.80s", got.Code, got.Body.String())
 	}
 	if again := do(a, "ana", http.MethodGet, download, "").Code; again != http.StatusGone {

@@ -96,7 +96,10 @@ the source table.
   screen into the view, and **Rename** and **Delete** (with Undo) manage it;
   **Show all rows** clears the sort, filters and search. A table keeps up to 20
   views, saved with the workbook and copied when its worksheet is duplicated.
-  The column layout and pivot are not part of a view.
+  The column layout and pivot are not part of a view. A calculated column made
+  later is left out of the views saved before it, also when one of them is
+  scheduled; a message says so, the menu says *without Share of dept, made
+  since*, and **Update** adds it.
 - Right-click a cell, row number or column header for a menu: cut, copy, paste
   and clear; filter by that cell's value; sort, hide or freeze the column; its
   totals; and calculated columns. A header's **Filter this column…** opens the
@@ -917,7 +920,8 @@ starts it again.
   a sum of rates means nothing. A new pivot
   shows a Count of rows until you choose a value: the first value you add, by
   ticking, dragging to Values or **+ Add value**, takes its place. A count you
-  have changed (its name, format or Show as) stays.
+  have changed (its name, format or Show as) stays, and so does one the pivot
+  on screen already shows: a value added then sits beside it.
   Count distinct counts the different values of any field, such as how many
   restaurants sold in a region; Median is the middle value of a number field,
   and a percentile the value that share of rows is at or below (the 90th
@@ -1108,7 +1112,8 @@ starts it again.
   difference from the previous column. Its headings name the period it is from
   (*% change from Aug 2026*) unless you gave the value a name. The first column and the total have
   nothing before them, so the change has no column there, in the grid, in
-  charts and in Excel files. Say whether a higher or a lower
+  charts and in Excel files; where it is the only value, the grid keeps the
+  column, headed *Sum of Net sales, % change*, with dashes. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**
   and coloured; the bar above the pivot then says what the letters mean, *F
   favourable · U unfavourable*. Untick
@@ -1587,7 +1592,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   open worksheet (and the saved workbook).
 - **+** beside the worksheet tabs adds a worksheet and asks which table to
   show on it. **Cancel**, or Escape, takes the new worksheet away again and
-  goes back to the one you were on.
+  goes back to the one you were on. With more tabs than fit, the open sheet's
+  is scrolled into view.
 - **Blank sheet**, at the top of that page, makes the new worksheet a sheet of
   empty cells, columns A to Z (each headed by its letter) and 1,000 rows, for
   quotas, a budget or a summary laid out by hand. A paste makes it longer and
@@ -1702,7 +1708,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   it view only: they can sort, filter and pivot, but nothing they change is saved;
   **Save as a copy…** gives them a copy of their own. Their queries run as them,
   so they see only the data they are allowed to see. Values you typed or pasted
-  into cells are shown to them as you saved them.
+  into cells are shown to them as you saved them. A restricted column opens
+  hidden for them, but anyone who opens the workbook can lift the restriction in
+  their own view and then see what their Snowflake access allows; the dialog says
+  so and names the columns restricted. A name the server has no record of may be
+  misspelt, so the dialog asks before sharing with it (**Share anyway**). Where
+  there is an audit log, it records who opened a workbook shared with them.
 - **Version history:** **File › Version history…** lists the saved versions of a
   server workbook, newest first, with who saved each. Pick one and choose
   **Restore this version** (owner only) to make it the current workbook; what
@@ -1742,7 +1753,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   while another dialog is open or a cell is being edited.
 - **Export view as CSV** saves what is on screen. **Export all rows** streams
   the whole filtered result from Snowflake as CSV, TSV, JSON Lines, Parquet or
-  Excel, up to 1,000,000 rows by default.
+  Excel, up to 1,000,000 rows by default. CSV, TSV and Excel columns are headed as in
+  the grid (*Target sales*); columns shown under the same name keep the table's
+  own names. JSON Lines and Parquet, which programs read, use the table's column
+  names (*target_sales*).
 - **Where an export came from.** An Excel file ends with a **Provenance** sheet
   and a Parquet file carries the same items as file metadata: who exported it,
   when, the warehouse user and role the data was read as (as Snowflake reports
@@ -2027,7 +2041,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   unchanged, remembers it: its card says *Made from the view Leaders*. It is
   compared with that view, not with the screen, so looking at another view of
   the sheet is no change; the card says so only when the view itself was edited
-  and saved, or deleted. Renaming the view is no change either.
+  and saved, or deleted. Renaming the view is no change either. A calculated
+  column made since is not in the view, so runs do not send it: the card says so,
+  and **Add it to the view and send it** puts it in both, after asking.
 - **Changed since scheduled.** A schedule sends the view or pivot as it was
   when it was scheduled. When the sheet it came from now shows it changed (a
   value added, a filter, other fields), Scheduled exports… says so on the
@@ -2048,7 +2064,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   into one file, a sheet each, such as a Monday pack of the region pivot and
   the targets behind it. Schedule the first as Excel (.xlsx), then show each
   other view or pivot and choose **Add this view** (or **Add this pivot**) on
-  the schedule. A pivot shown with a chart is drawn with it: the file has a
+  the schedule. When that would send more than the schedule does now (every row
+  where its sheets are filtered, other columns, another table), it first says
+  what would be added and to whom it goes, and asks. A pivot shown with a chart is drawn with it: the file has a
   real chart beside the pivot's cells (bar, horizontal bar, stacked bar, line,
   pie or donut; a scatter, KPI or waterfall stays on screen), so each run's
   chart shows that run's numbers. The chart plots a pivot with one row field:

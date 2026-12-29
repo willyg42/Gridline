@@ -353,6 +353,9 @@ function addPivotField(axis, key, targetIndex = null) {
 	}
 }
 
+// builtMeasures are the values of the pivot on screen, if there is one.
+const builtMeasures = () => (state.pivotResult ? state.pivot?.measures || [] : []);
+
 // addValueFromField is a field dropped on Values: the sum of a number field or
 // a count of anything else. A field dragged out of Rows or Columns moves.
 function addValueFromField(key) {
@@ -372,7 +375,7 @@ function addValueFromField(key) {
 	const measure = measureForField(columnKey, numericColumns([column], warehouseFormulas()).length > 0, summaryType(column));
 	draft.rows = draft.rows.filter((item) => item !== key);
 	draft.columns = draft.columns.filter((item) => item !== key);
-	draft.measures = withAddedMeasure(draft.measures, measure);
+	draft.measures = withAddedMeasure(draft.measures, measure, builtMeasures());
 	draftChanged();
 	announce(`${column.label} added to values`);
 }
@@ -572,7 +575,7 @@ function setFlatRows(on) {
 function toggleFieldUse(column, key, checked) {
 	const draft = state.pivotDraft;
 	if (!draft) return;
-	const next = checked ? tickField(draft, column.key, key, numericColumns([column], warehouseFormulas()).length > 0, summaryType(column)) : untickField(draft, column.key);
+	const next = checked ? tickField(draft, column.key, key, numericColumns([column], warehouseFormulas()).length > 0, summaryType(column), builtMeasures()) : untickField(draft, column.key);
 	if (next.refused) {
 		renderPivotPanel();
 		elements.pivotHint.textContent = next.refused;
@@ -2177,7 +2180,7 @@ export function registerPivotEvents() {
 			const choice = choices.find((entry) => entry.id === id);
 			if (!choice || !state.pivotDraft) return;
 			const before = state.pivotDraft.measures;
-			state.pivotDraft.measures = withAddedMeasure(state.pivotDraft.measures, choice.measure);
+			state.pivotDraft.measures = withAddedMeasure(state.pivotDraft.measures, choice.measure, builtMeasures());
 			draftChanged();
 			// Said, as removing one is: the new value appears below the button.
 			// The first one takes the place of the row count a new pivot starts with.

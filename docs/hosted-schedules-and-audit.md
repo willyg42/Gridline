@@ -17,7 +17,7 @@ Snowflake query ID and how it ended.
 
 Recorded: a column restricted or its restriction lifted; an export asked for,
 finished, and each download of a large export; a workbook shared or no longer
-shared, deleted and restored; a schedule made, changed, paused, resumed and
+shared, opened by somebody it is shared with, deleted and restored; a schedule made, changed, paused, resumed and
 deleted, each run, to whom it was sent, and a run that waits for its owner; and
 the server starting with its settings, which
 change only by starting it again.
@@ -26,7 +26,13 @@ Never recorded: cell values, the values filters or searches compare with (a
 filtered column is named, its value is not), typed text, message bodies,
 credentials.
 
-Restrictions are made in the workbook, so the browser reports them. They are a
+Opening a shared workbook is recorded once for each person in five minutes, as
+the page reads it more than once. The owner opening their own is not recorded.
+
+Restrictions are made in the workbook, so the browser reports them, with the
+workbook they are in; the server looks up its name. One not saved on the server
+is said to be so, and one lifted by somebody it is shared with is said to be
+lifted only in their own view. They are a
 help against sharing a column by mistake, not access control: Snowflake's
 masking and row access policies are what decides who can read what.
 
@@ -53,7 +59,8 @@ a second event says that it did not happen. A server that cannot write its
 start does not start.
 
 What only holds data back is **never refused** for the log's sake: restricting
-a column, ending a share and pausing a schedule. Neither is how something ended (an export that
+a column, ending a share and pausing a schedule. Neither is opening a workbook
+somebody shares with you, nor how something ended (an export that
 finished). When such an event cannot be written, the server logs an error with
 the whole event, keeps up to 1,000 of them in memory and tries again every 30
 seconds; each has an ID, so a second try never makes two. Reviewers see in the

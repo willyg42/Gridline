@@ -184,7 +184,7 @@ export function schedulesUsing(schedules, source, keys) {
 	const parts = [];
 	for (const schedule of schedules || []) {
 		// One held back by an earlier restriction sends nothing.
-		const all = [{ sheet: null, request: schedule.request, held: schedule.leftOut?.whole }, ...(schedule.sheets || []).map((part, index) => ({ sheet: index, name: part.name, request: part.request, held: part.leftOut?.whole }))].filter((part) => !part.held);
+		const all = [{ sheet: null, name: schedule.sheet, request: schedule.request, held: schedule.leftOut?.whole }, ...(schedule.sheets || []).map((part, index) => ({ sheet: index, name: part.name, request: part.request, held: part.leftOut?.whole }))].filter((part) => !part.held);
 		for (const { sheet, name, request } of all) {
 			const uses = requestUses(request, source, keys);
 			if (Object.values(uses).some(Boolean)) parts.push({ schedule, sheet, name: name || schedule.name, pivot: Boolean(request?.pivot), request, uses });

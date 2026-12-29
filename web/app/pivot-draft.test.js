@@ -1078,3 +1078,23 @@ test("a change from the previous column is headed by the period it is from", asy
 	assert.equal(heading({ ...change, name: "MoM %" }, [sales]), "", "a name of its own stays");
 	assert.equal(heading(change, [sales, change], null), "", "the first column has none before it");
 });
+
+test("a count of rows the pivot already shows stays when a value is added", async () => {
+	// hr (round 34): + Add value took away the headcount that was built.
+	const { withAddedMeasure, tickField } = await import("./pivot-draft.js");
+	const count = { function: "count", column: "" };
+	const sum = { function: "sum", column: "net" };
+	assert.deepEqual(withAddedMeasure([count], sum, [count]), [count, sum]);
+	assert.deepEqual(withAddedMeasure([count], sum, [sum]), [sum], "one that is not on screen is a new pivot's");
+	const ticked = tickField({ rows: [], columns: [], measures: [count] }, { key: "net", label: "Net" }, "net", true, "", [count]);
+	assert.equal(ticked.measures.length, 2);
+});
+
+test("a change with nothing before it is headed shortly, naming its value", async () => {
+	const { changeHeading } = await import("./pivot-draft.js");
+	const change = { function: "sum", column: "net", showAs: "percentDiffFromPreviousColumn" };
+	assert.equal(changeHeading(change, [change], "Sum of Net"), "Sum of Net, % change");
+	assert.equal(changeHeading({ ...change, showAs: "diffFromPreviousColumn" }, [change], "Sum of Net"), "Sum of Net, change");
+	assert.equal(changeHeading({ ...change, name: "MoM" }, [change], "Sum of Net"), "", "a name of its own stays");
+	assert.equal(changeHeading({ ...change, showAs: "normal" }, [change], "Sum of Net"), "");
+});

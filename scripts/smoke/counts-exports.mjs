@@ -114,7 +114,7 @@ export async function run(page, baseUrl) {
 			const lines = text.replace(/^\uFEFF/, "").split("\r\n").filter(Boolean);
 			assert(lines.length > 1, "the export should hold the header and some rows");
 			const header = lines[0].split(",");
-			const region = header.indexOf("region");
+			const region = header.indexOf("Region");
 			assert(region >= 0, "the export should include the region column");
 			assert(lines.slice(1).every((line) => line.split(",")[region] === "Central"), "every exported row should match the filter");
 			// Each file type in the menu changes what the server writes.
@@ -247,7 +247,7 @@ export async function run(page, baseUrl) {
 		const detail = await page.eval(`${capture}(async () => fileMenu('#exportButton'))`);
 		assert(detail.name === "RESTAURANT_PERFORMANCE.csv", `file name should come from the table name, got ${detail.name}`);
 		const lines = detail.csv.split("\n");
-		assert(lines[0] === '"order_id","business_date","region","restaurant","net_sales","transactions","labor_pct","status"', `unexpected header: ${lines[0]}`);
+		assert(lines[0] === '"Order ID","Business date","Region","Restaurant","Net sales","Transactions","Labor %","Status"', `unexpected header: ${lines[0]}`);
 		assert(lines.length > 100, `every loaded row should be exported, got ${lines.length - 1}`);
 		const first = await page.eval("[cellText(0, 0), cellText(0, 2)]");
 		assert(lines[1].startsWith(`"${first[0]}","`) && lines[1].split(",")[2] === `"${first[1]}"`, `first data row does not match the grid: ${lines[1]}`);

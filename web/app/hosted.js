@@ -47,10 +47,17 @@ export async function loadHosted() {
 	return current;
 }
 
+// noteWorkbook says which of the server's workbooks is open (its ID), "" for
+// none: the audit log names it beside a restriction.
+let workbook = "";
+export function noteWorkbook(id) {
+	workbook = id || "";
+}
+
 // noteRestricted puts a restriction in the shared audit log. It stands whether
 // or not the log answers: the server keeps the entry for another try.
 export function noteRestricted(source, key, how = "") {
-	if (current.audit) post("/api/v1/audit/restrictions", { source, columns: [key], how }).catch(() => {});
+	if (current.audit) post("/api/v1/audit/restrictions", { source, columns: [key], how, workbook }).catch(() => {});
 }
 
 // mayLift asks the server to log a restriction about to be lifted: null where
@@ -58,7 +65,7 @@ export function noteRestricted(source, key, how = "") {
 // be logged the restriction stays, and the message says why.
 export function mayLift(source, key, how = "") {
 	if (!current.audit) return null;
-	return post("/api/v1/audit/restrictions", { lift: true, source, columns: [key], how }).then(async (response) => {
+	return post("/api/v1/audit/restrictions", { lift: true, source, columns: [key], how, workbook }).then(async (response) => {
 		if (response.ok) return true;
 		const body = await response.json().catch(() => ({}));
 		showToast(body.error || "The restriction stays: lifting it could not be logged.");

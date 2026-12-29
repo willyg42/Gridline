@@ -24,7 +24,7 @@ import { changePivot, heldPivot } from "./pivot-steps.js";
 import { addsUp, flatGroupOthers, groupOthers, groupOtherShown, otherDrawn, otherLabel as otherRowLabel, otherShown, otherValues, withGroupOthers } from "./pivot-other.js";
 import { shownScope } from "./pivot-scope.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
-import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, previousPeriodHeading, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice, rowOrderOf, rowsLeftOut, widerLimit, pivotBannerParts } from "./pivot-draft.js";
+import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, previousPeriodHeading, changeHeading, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice, rowOrderOf, rowsLeftOut, widerLimit, pivotBannerParts } from "./pivot-draft.js";
 import { renderFormulaError } from "./grid-selection.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { noteActiveCellInView, numberPivotRows, renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
@@ -932,6 +932,8 @@ export function renderPivotGrid() {
 	// The same value added twice is numbered, as the Pivot panel lists it.
 	const names = numberedNames(matrix.measures, (measure) => plainHeading(measure, matrix.aggregateKey(measure)));
 	const heading = (measure, key) => names.get(measure) ?? plainHeading(measure, key);
+	// Above cells a change has nothing before, in the first column and the total.
+	const alone = (measure, key) => changeHeading(measure, matrix.measures, valueLabel(measure, key)) || heading(measure, key);
 	setPivotRuleColumns(matrix.measures.map((measure) => {
 		const key = matrix.aggregateKey(measure);
 		return { key: pivotRuleKey(key, measure), label: heading(measure, key), type: ruleType(measure, typeOf(key)) };
@@ -999,7 +1001,7 @@ export function renderPivotGrid() {
 		for (const measure of matrix.measuresAt(columnIndex)) {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("th");
-			const name = previousPeriodHeading(measure, matrix.measures, valueColumns[columnIndex - 1], column, valueLabel(measure, key)) || heading(measure, key);
+			const name = previousPeriodHeading(measure, matrix.measures, valueColumns[columnIndex - 1], column, valueLabel(measure, key)) || (columnIndex ? heading(measure, key) : alone(measure, key));
 			const full = `${column.label} · ${heading(measure, key)}`;
 			const mark = sortedColumn ? markFor(measure, column.key) : "";
 			setHeading(cell, banded ? column.label : "", `${oneValue ? column.label : name}${mark}`);
@@ -1017,7 +1019,7 @@ export function renderPivotGrid() {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("th");
 			cell.className = "pivot-total-cell";
-			setHeading(cell, banded ? "Total" : "", `${rowsOnly || banded ? "" : "Total · "}${heading(measure, key)}${markFor(measure, "")}`);
+			setHeading(cell, banded ? "Total" : "", `${rowsOnly || banded ? "" : "Total · "}${alone(measure, key)}${markFor(measure, "")}`);
 			sayOrder(cell, markFor(measure, ""));
 			sortsBy(cell, measure, -1, "", "Sort rows by this total", sortPivotRows);
 			header.append(cell);
