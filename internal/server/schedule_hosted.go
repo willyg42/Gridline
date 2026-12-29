@@ -32,6 +32,7 @@ const (
 	// be: reading the table each time would keep its warehouse running.
 	scheduleListKept   = 15 * time.Minute
 	scheduleSaveTries  = 4
+	scheduleLoadTries  = 10
 	endedSchedulesKept = 90 * 24 * time.Hour
 
 	schedulesUnreadable = "the scheduled exports cannot be read right now; try again shortly"
@@ -89,11 +90,24 @@ func readSchedule(stored model.StoredSchedule) (hostedSchedule, error) {
 	return out, err
 }
 
-// load reads a person's schedules from the table.
+// load reads a person's schedules from the table. A list read while one of
+// them was made or changed may be without it, so it is read again.
 func (hosted *hostedSchedules) load(ctx context.Context, person string) error {
+	for range scheduleLoadTries {
+		if done, err := hosted.loadOnce(ctx, person); done || err != nil {
+			return err
+		}
+	}
+	return errors.New("a person's schedules kept changing while they were read")
+}
+
+func (hosted *hostedSchedules) loadOnce(ctx context.Context, person string) (done bool, err error) {
+	hosted.mu.Lock()
+	changes := hosted.ownerLocked(person).changes
+	hosted.mu.Unlock()
 	found, err := hosted.repository.ListOwned(ctx, person)
 	if err != nil {
-		return err
+		return false, err
 	}
 	schedules := map[string]hostedSchedule{}
 	var ended []endedSchedule
@@ -116,8 +130,11 @@ func (hosted *hostedSchedules) load(ctx context.Context, person string) error {
 	hosted.mu.Lock()
 	defer hosted.mu.Unlock()
 	owner := hosted.ownerLocked(person)
+	if owner.changes != changes {
+		return false, nil
+	}
 	owner.schedules, owner.ended, owner.loaded = schedules, ended[:min(len(ended), maximumEndedSchedules)], hosted.now()
-	return nil
+	return true, nil
 }
 
 // keep puts a schedule just read or written in memory; gone takes it out.
@@ -125,6 +142,7 @@ func (hosted *hostedSchedules) keep(each hostedSchedule, gone bool) {
 	hosted.mu.Lock()
 	defer hosted.mu.Unlock()
 	owner := hosted.ownerLocked(each.stored.Owner)
+	owner.changes++
 	if gone {
 		delete(owner.schedules, each.stored.ID)
 		return
