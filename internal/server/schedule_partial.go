@@ -104,7 +104,7 @@ func (app application) emailFailedRun(schedule exportSchedule, run scheduleRun, 
 		Subject: fmt.Sprintf("Not written: %s · %s", mailLine(schedule.Name), at.Format("Mon 2 Jan 2006")),
 		Text:    failedRunText(schedule, run, at),
 	}
-	if err := app.mail.deliver(app.runContext(), schedule.EmailTo, message); err != nil {
+	if err := app.mail.deliver(tellingOfFailure(app.runContext()), schedule.EmailTo, message); err != nil {
 		app.logger.Warn("failed scheduled export not emailed", "schedule", schedule.ID, "error", err)
 		return notEmailed(err)
 	}

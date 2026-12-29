@@ -44,7 +44,10 @@ export function askToRestrict(key) {
 	showList(elements.restrictPivots, plans);
 	elements.restrictPivotsNote.hidden = lifting || !plans.length;
 	elements.restrictPivotsNote.textContent = "Undo, or lifting the restriction, puts a pivot back unless it was changed since.";
-	showList(elements.restrictFormulas, lifting ? [] : formulasReadingText(formulasReading(state.source, key)));
+	showList(elements.restrictFormulas, lifting ? [] : [
+		...formulasReadingText(formulasReading(state.source, key)),
+		...builtFromAcross(state.source, key).flatMap((column) => formulasReadingText(formulasReading(state.source, column.key), column.label || column.name || column.key)),
+	]);
 	elements.restrictFiles.hidden = true;
 	elements.confirmRestrictColumn.textContent = lifting ? "Lift restriction" : "Restrict column";
 	elements.restrictSchedules.hidden = true;

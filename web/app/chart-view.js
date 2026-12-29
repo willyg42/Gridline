@@ -45,9 +45,24 @@ export const builtPivotOf = (worksheets, id, pivotOf) => (worksheets || []).find
 
 export const needsPivotMessage = "A chart summarises a pivot. Choose rows and values here, and the chart is added once the pivot has figures.";
 
-// The same with several cells of a table selected: a chart of the rows loaded
-// would pass for one of the whole table.
-export const needsPivotForCellsMessage = "The rows here are only part of the table, so a chart draws a pivot of all of it. Choose rows and values here, and the chart is added. To chart just these cells, paste them into a blank sheet.";
+// pivotForCellsMessage says why Chart made a pivot of the columns selected on a
+// table, what it put where (`placed`, the names in Rows and in Values), and
+// what is left to do: nothing, or Update where a large read waits for it.
+const cellsReasons = {
+	partial: "Only some of the table's rows are loaded, so the chart draws a pivot of all of them",
+	long: "A chart draws up to 1,000 rows of cells, and this selection has more, so it draws a pivot",
+	separate: "A chart of cells reads one block, and these are separate, so it draws a pivot of their columns",
+	words: "The cells selected have no numbers to plot, so the chart draws a pivot that counts their rows",
+};
+export function pivotForCellsMessage(reason, { rows = [], values = [] } = {}, waits = false) {
+	const placed = [rows.length ? `${listText(rows)} in Rows` : "", values.length ? `${listText(values)} in Values` : ""].filter(Boolean).join(", ");
+	if (!rows.length) return `${cellsReasons[reason]}${placed ? `: ${placed}` : ""}. Choose a field for Rows, and the chart is added.`;
+	return `${cellsReasons[reason]}: ${placed}. ${waits ? "Choose Update to build it, and the chart is added." : "The chart is added once it is built."}`;
+}
+
+// rowsNotLoadedMessage stands for a chart of a table's cells once the sheet
+// shows more rows than can be charted one by one.
+export const rowsNotLoadedMessage = "This chart draws rows of this sheet one by one, which needs all of its rows loaded, 1,000 at most. Filter the sheet to fewer rows, or choose Pivot to summarize them.";
 
 // chartValueText formats a value the way the pivot value it charts is formatted.
 // The compact form is for axis and data labels.
@@ -121,15 +136,18 @@ export function chartLabelText(value, measure, seriesValues = []) {
 // reader: for each of its first three series the highest and the lowest value
 // and, across dates, the change from the first to the last. Partial periods
 // are left out when at least two whole ones are there, as a half month would
-// read as a fall; otherwise one is named so ("Oct 2026 (partial)").
+// read as a fall; otherwise one is named so ("Oct 2026 (partial)"). Where a
+// filter or the chart's size leaves rows out, the lowest is of those shown, and
+// Other, which adds up the rest, is neither.
 export function chartSummary(data) {
 	const categories = data?.categories || [];
 	const name = (index) => String(categories[index]?.label ?? "").replace(/\*$/, " (partial)");
 	const overTime = categories.length > 1 && categories.every((category) => isPeriodField(category.path?.at?.(-1)?.dimension));
 	const all = data?.series || [];
+	const part = data?.rowsLeftOut || data?.truncatedCategories || categories.some((category) => category.other);
 	let leftOut = false;
 	const parts = all.slice(0, 3).map((series, seriesIndex) => {
-		const shown = (series.values || []).map((value, index) => [value, index]).filter(([value]) => value !== null && Number.isFinite(Number(value)));
+		const shown = (series.values || []).map((value, index) => [value, index]).filter(([value, index]) => value !== null && Number.isFinite(Number(value)) && !categories[index]?.other);
 		const whole = shown.filter(([, index]) => !partialAt(data, index, seriesIndex));
 		const points = whole.length >= 2 ? whole : shown;
 		if (points.length < shown.length) leftOut = true;
@@ -137,7 +155,7 @@ export function chartSummary(data) {
 		const text = (value) => chartLabelText(value, series.measure || data.measure, series.values || []);
 		const high = points.reduce((best, point) => (point[0] > best[0] ? point : best));
 		const low = points.reduce((best, point) => (point[0] < best[0] ? point : best));
-		let sentence = points.length === 1 ? `${series.label}: ${name(high[1])} ${text(high[0])}` : `${series.label}: highest ${name(high[1])} ${text(high[0])}, lowest ${name(low[1])} ${text(low[0])}`;
+		let sentence = points.length === 1 ? `${series.label}: ${name(high[1])} ${text(high[0])}` : `${series.label}: ${part ? `of the ${points.length} shown, ` : ""}highest ${name(high[1])} ${text(high[0])}, lowest ${name(low[1])} ${text(low[0])}`;
 		if (overTime && points.length > 1) {
 			const [first, firstAt] = points[0];
 			const [last, lastAt] = points.at(-1);
@@ -295,10 +313,9 @@ function chartNotes(data) {
 		if (skipped) parts.push(`${skipped} ${skipped === 1 ? "category" : "categories"} without a positive value left out`);
 		return parts.join(" · ");
 	}
-	const parts = [otherLeftOutText(data)].filter(Boolean);
+	// What a * on the chart means comes first: a short card may cut the rest.
+	const parts = [partialText(data), otherLeftOutText(data)].filter(Boolean);
 	if (data.truncatedCategories || data.truncatedSeries) parts.push(shownText(data));
-	const partial = partialText(data);
-	if (partial) parts.push(partial);
 	const trend = trendNote(data);
 	if (trend) parts.push(trend);
 	if (data.coverage) parts.push(coverageSentence(data));
@@ -361,6 +378,7 @@ const shownTarget = (data) => (Number.isFinite(data.config.target) && !targetOut
 
 // chartBodyState decides what a chart card shows: a message, the number tile, or the plot.
 export function chartBodyState(matrix, data) {
+	if (matrix?.notLoaded) return { kind: "empty", message: rowsNotLoadedMessage };
 	if (matrix?.fromCells) {
 		if (!data) return { kind: "empty", message: "The columns this chart plots are not on the sheet. Edit it to choose other cells." };
 		if (!matrix.measures.some((measure) => matrix.rows.some((row) => matrix.rowTotals.get(row.key)?.[measure.column] !== null))) return { kind: "empty", message: ["The cells of this chart have no numbers.", leftOutText(data.left)].filter(Boolean).join(" ") };
@@ -539,13 +557,17 @@ export function cartesianScale(size, data) {
 // a line of 11px text (about 6px a letter) for each line it wraps to.
 export const noteRoom = (data, width, cardHeight) => 15 * noteLines(data, width, cardHeight);
 
-// noteLines is how many lines the footnote is given: up to three, two on a
-// short card and one on the shortest, where the plot needs them more. The
-// whole of it is read on hover.
+// pictureNote is that footnote in a picture of the chart, without the advice
+// on what to change, which is for the person with the chart open.
+export const pictureNote = (text) => String(text || "").split(" · ").filter((part) => !/^(Switch rows\/columns|narrow the pivot|choose fewer cells|clear Minimum)/.test(part)).join(" · ");
+
+// noteLines is how many lines the footnote is given: up to three, or two on a
+// short card, where the plot needs the room more. The whole of it is read on
+// hover.
 export function noteLines(data, width, cardHeight = Infinity) {
 	const text = truncationText(data);
 	if (!text) return 0;
-	const most = cardHeight < 220 ? 1 : cardHeight < 270 ? 2 : 3;
+	const most = cardHeight < 270 ? 2 : 3;
 	return Math.min(most, Math.ceil((text.length * 6) / Math.max(1, width - 24)));
 }
 

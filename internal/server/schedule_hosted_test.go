@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -191,6 +192,10 @@ func (instance *hostedInstance) create(t *testing.T, person string) exportSchedu
 const untilDue = 91 * time.Minute
 
 func TestAHostedScheduleRunsAsItsOwnerInItsZone(t *testing.T) {
+	// A temp folder of its own: other test runs leave theirs in the shared one.
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, t.TempDir())
+	}
 	world := newHostedWorld()
 	one := world.instance(t)
 	schedule := one.create(t, "ana")
@@ -435,6 +440,45 @@ func TestNothingIsSentOrChangedWithoutTheAuditLog(t *testing.T) {
 	// Pausing holds data back: it is never held up.
 	if response := do(one.handler, "ana", http.MethodPut, path+"/paused", `{"paused":true}`); response.Code != http.StatusOK {
 		t.Fatalf("pause: %d %s", response.Code, response.Body.String())
+	}
+}
+
+// slowList holds back the first list read until it is let go, as a slow
+// table does.
+type slowList struct {
+	model.ScheduleRepository
+	begun        atomic.Bool
+	reading, let chan struct{}
+}
+
+func (slow *slowList) ListOwned(ctx context.Context, person string) ([]model.StoredSchedule, error) {
+	found, err := slow.ScheduleRepository.ListOwned(ctx, person)
+	if slow.begun.CompareAndSwap(false, true) {
+		close(slow.reading)
+		<-slow.let
+	}
+	return found, err
+}
+
+func TestAScheduleMadeWhileTheListIsReadIsKeptAndRuns(t *testing.T) {
+	world := newHostedWorld()
+	one := world.instance(t)
+	slow := &slowList{ScheduleRepository: world.schedules, reading: make(chan struct{}), let: make(chan struct{})}
+	one.hosted.repository = slow
+	// The first request's look reads the list; the schedule is made before it
+	// is done, and nobody comes again.
+	one.hosted.visited("ana")
+	<-slow.reading
+	if response := do(one.handler, "ana", http.MethodPost, "/api/v1/export-schedules", hostedBody("")); response.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", response.Code, response.Body.String())
+	}
+	close(slow.let)
+	one.settle()
+	world.clock.add(untilDue)
+	one.hosted.tick()
+	one.settle()
+	if len(world.messages()) != 1 {
+		t.Fatalf("sent %d: a schedule made while the list was read did not run", len(world.messages()))
 	}
 }
 

@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"strings"
 )
 
 // MaxExportRowLimit is the most rows any export may be configured to return.
@@ -17,8 +18,9 @@ const MaxStagedExportRowLimit = 1_000_000_000
 type ExportColumn struct {
 	Header string
 	// Label is the column's name as the grid shows it (Target transactions
-	// for target_transactions). An Excel sheet, which people read, heads the
-	// column with it; files read by other tools keep Header. Empty means Header.
+	// for target_transactions). An Excel sheet and a CSV or TSV file, which
+	// people read, head the column with it; JSON Lines and Parquet files,
+	// whose names programs read, keep Header. Empty means Header.
 	Label string
 	Type  string
 	// Format is how a spreadsheet shows the column's numbers, as a number
@@ -37,6 +39,23 @@ func (column ExportColumn) Shown() string {
 		return column.Label
 	}
 	return column.Header
+}
+
+// ShownHeaders are the headings of a file people read: what each column is
+// shown as, but for those shown alike, which keep their own names.
+func ShownHeaders(columns []ExportColumn) []string {
+	shown := map[string]int{}
+	for _, column := range columns {
+		shown[strings.ToLower(column.Shown())]++
+	}
+	headers := make([]string, len(columns))
+	for index, column := range columns {
+		headers[index] = column.Shown()
+		if shown[strings.ToLower(headers[index])] > 1 {
+			headers[index] = column.Header
+		}
+	}
+	return headers
 }
 
 // ExportStream yields the rows of one export, one at a time.
@@ -215,6 +234,8 @@ type ExportLowest struct {
 	// that every row has it.
 	Tied []string
 	All  bool
+	// Of is how many rows were compared.
+	Of int
 	// Mark is its F or U against plan, when the value is flagged.
 	Mark string
 	// Also are the row's other values (its share of the total), for a pivot

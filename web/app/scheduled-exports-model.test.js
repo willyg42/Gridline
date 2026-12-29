@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cutAtWord, recordNote, addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, restrictedLines, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote, chartFact, chartsText, scheduleFacts } from "./scheduled-exports-model.js";
+import { shortPivotSubject, cutAtWord, recordNote, addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, restrictedLines, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote, chartFact, chartsText, scheduleFacts } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -14,6 +14,12 @@ test("a schedule says when it runs in the reader's own clock", () => {
 	assert.equal(cadenceText({ every: "month", monthDay: 22, at: "08:00" }, "en-US"), "On the 22nd of every month at 8:00 AM");
 	assert.equal(cadenceText({ every: "month", monthDay: 31, at: "08:00" }, "en-US"), "On the 31st of every month (or the month's last day) at 8:00 AM");
 	assert.equal(cadenceText({ every: "month", monthDay: -1, at: "18:00" }, "en-US"), "On the last day of every month at 6:00 PM");
+});
+
+test("a suggested name leaves out a field that does not fit, never half of one", () => {
+	assert.equal(shortPivotSubject(["Net sales"], ["Region", "Business date"], [], 60), pivotSubject(["Net sales"], ["Region", "Business date"], []));
+	assert.equal(shortPivotSubject(["Net sales"], ["Region", "Business date"], [], 30), "Net sales by Region");
+	assert.equal(shortPivotSubject(["Net sales"], ["Region"], [], 12), "Net sales");
 });
 
 test("a monthly schedule sends its day", () => {
@@ -59,6 +65,7 @@ test("the schedule form lists what is sent in a few lines, the chart first, and 
 	assert.match(pivot.more.at(-1), /^For several sheets in one file/);
 	const csv = scheduleFacts({ pivot: true, format: "csv", wholePeriods: true, leftOut: "Values from T are not in the file: T has no Status field.", typed: typedNote(1) });
 	assert.deepEqual(csv.facts, ["No chart: only an Excel file has one.", "Every cell of this pivot, with its filters, one line per row and column.", "Partial periods are left out, worked out again on each run.", "Values from T are not in the file: T has no Status field.", typedNote(1)], "what the file lacks is never folded away");
+	assert.match(scheduleFacts({ pivot: true, format: "csv", other: true }).facts[1], /but not its Other row: only an Excel file has that\.$/);
 	const view = scheduleFacts({ format: "csv", columns: "Column: Region.", size: "This view has 2,000,000 rows." });
 	assert.deepEqual(view.facts, ["No chart: a chart goes with a pivot.", "Every row of this view, with its filters, search, sort and columns.", "Each run reads the table as it is then.", "Column: Region.", "This view has 2,000,000 rows."]);
 	assert.deepEqual(view.more.map((line) => line.slice(0, 19)), ["A small text file b", "For several sheets "]);
@@ -466,4 +473,20 @@ test("a run says which rows its pivot's rule kept", () => {
 	const lines = runLines({ runs: [{ at, outcome: "Written", file: "a.csv", rows: 10, kept: "Top 10 Restaurant by Sales" }, { at, outcome: "Written", file: "a.xlsx", rows: 10, sheets: [{ name: "Best", columns: ["Restaurant"], kept: "Top 10 Restaurant by Sales" }] }] }, String, "en-US");
 	assert.match(lines[0], / · Rows kept: Top 10 Restaurant by Sales$/);
 	assert.match(lines[1], / · Best: Restaurant; rows kept: Top 10 Restaurant by Sales$/);
+});
+
+test("a column only one side has is not also called a changed formula", () => {
+	const share = { key: "calc:share", label: "Share", formula: "=1" };
+	const request = { source: "T", columns: ["a"], calculatedColumns: [] };
+	assert.deepEqual(viewDifferences(request, { ...request, columns: ["a", "calc:share"], calculatedColumns: [share] }), ["now shows calc:share"]);
+	assert.deepEqual(viewDifferences({ ...request, calculatedColumns: [share] }, { ...request, calculatedColumns: [{ ...share, formula: "=2" }] }), ["calculated columns"]);
+});
+
+test("a sheet added to a pack is named by its view when its tab says nothing", async () => {
+	const { addedSheetName } = await import("./scheduled-exports-model.js");
+	const pack = { name: "Pack", sheet: "Leaders tab", sheets: [] };
+	assert.equal(addedSheetName("Worksheet 2", "West", pack), "West");
+	assert.equal(addedSheetName("Leaders tab", "West", pack), "West", "a name already taken");
+	assert.equal(addedSheetName("Regions", "West", pack), "Regions");
+	assert.equal(addedSheetName("Worksheet 2", "", pack), "Worksheet 2");
 });

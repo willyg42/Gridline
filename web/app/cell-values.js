@@ -7,7 +7,7 @@ import {
 } from "./globals.js";
 import { findName, relabelName } from "./defined-names.js";
 import { blankSheetTable, findWorksheet, isPivotWorksheet, sheetReader } from "./sheet-references.js";
-import { isPlace, oneColumnAtATime, otherSheetConditional, otherSheetLookup, typedOnSheet, liveTable } from "./sheet-totals.js";
+import { isPlace, oneColumnAtATime, otherSheetConditional, otherSheetLookup, typedOnSheet, liveTable, labelIn } from "./sheet-totals.js";
 import { isErrorValue, noting, sheetColumnKeys, tableCells } from "./sheet-cells.js";
 import { lookedUp, missingSheet, notSearched, sheetError, withReasons } from "./sheet-errors.js";
 import { formulaProblem } from "./error-hints.js";
@@ -15,7 +15,7 @@ import { describedSource } from "./freshness.js";
 import { pivotDataOf, pivotValuesOf } from "./pivot-values.js";
 import { columnKeysFor, indexToLetters, relabelFormula, relabelSheetColumns, sheetColumnKeysFor } from "./formula-columns.js";
 import { noteText } from "./cell-notes-model.js";
-import { sharedRestrictions } from "./restricted-columns.js";
+import { restrictedReached, sharedRestrictions } from "./restricted-columns.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
 import { coverageText, typedCountText } from "./column-totals-model.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
@@ -546,14 +546,17 @@ export function typedTotalNote(formula) {
 // rows that came to (null when not known).
 const coveredSheets = new WeakMap();
 
-function noteCovered(formula, sheet, rows, loadedOnly = false) {
-	coveredSheets.get(formula)?.set(sheet, { rows: Number.isFinite(rows) ? rows : null, loadedOnly });
+function noteCovered(formula, sheet, rows, loadedOnly = false, typed = 0) {
+	coveredSheets.get(formula)?.set(sheet, { rows: Number.isFinite(rows) ? rows : null, loadedOnly, typed: Math.max(typed, coveredSheets.get(formula).get(sheet)?.typed || 0) });
 }
 
 // coveredNote says which rows a formula's whole columns cover, a line for each
 // sheet whose view leaves some out: "42 of 78 rows: filtered on Worksheet 2".
 export function coveredNote(formula) {
-	return [...(coveredSheets.get(formula) || [])].map(([sheet, covered]) => coveredSheetNote(sheet, covered)).filter(Boolean).join("\n");
+	return [...(coveredSheets.get(formula) || [])].map(([sheet, covered]) => [
+		coveredSheetNote(sheet, covered),
+		covered.typed ? `Reads ${typedCountText(covered.typed)} on ${(sheet && state.worksheets.find((each) => each.id === sheet)?.name) || "this sheet"}` : "",
+	].filter(Boolean).join("\n")).filter(Boolean).join("\n");
 }
 
 function coveredSheetNote(sheet, { rows, loadedOnly }) {
@@ -573,10 +576,36 @@ function coveredSheetNote(sheet, { rows, loadedOnly }) {
 export const coveredElsewhere = (formula) => [...(coveredSheets.get(formula) || [])].some(([sheet, covered]) => sheet && coveredSheetNote(sheet, covered));
 
 // formulaBarNote is what is said beside the formula bar of a formula that has
-// a value: the rows it covers, and typed values that are not in it.
+// a value: the rows it covers, typed values that are not in it or, in a total
+// of whole columns, that are, and a restricted column it still tells of.
 export function formulaBarNote(formula) {
 	if (!formula) return "";
-	return [coveredNote(formula), typedTotalNote(formula).split("\n").filter((line) => line.endsWith("not included")).join("\n")].filter(Boolean).join("\n");
+	const whole = (totalledRanges.get(formula) || []).some((range) => !/\d/.test(range.start));
+	return [coveredNote(formula), typedTotalNote(formula).split("\n").filter((line) => whole || line.endsWith("not included")).join("\n"), restrictedUseNote(formula)].filter(Boolean).join("\n");
+}
+
+// restrictedUseNote says that a formula reads a calculated column built from a
+// restricted one, as its figure goes on telling of that one: "Reads Pay copy,
+// built from Pay, restricted".
+export function restrictedUseNote(formula) {
+	const lines = [];
+	const add = (table, keys) => {
+		const own = table.source === state.source ? state.columnLayout?.restricted || [] : [];
+		const layout = { restricted: [...new Set([...sharedRestrictions(state.worksheets, table.source), ...own])] };
+		if (!layout.restricted.length) return;
+		const label = labelIn(table, table.source === state.source ? state.availableColumns || [] : []);
+		for (const key of new Set(keys)) {
+			const reached = layout.restricted.includes(key) ? [] : restrictedReached([key], table.calculatedColumns, layout);
+			if (reached.length) lines.push(`Reads ${label(key)}, built from ${reached.map(label).join(", ")}, restricted`);
+		}
+	};
+	const here = Object.values(formula?.columns || {});
+	if (here.length) add({ source: state.source, calculatedColumns: state.calculatedColumns, runtime: state }, here);
+	for (const [sheet, letters] of Object.entries(formula?.sheetColumns || {})) {
+		const table = liveTable(findWorksheet(state.worksheets, sheet));
+		if (table) add(table, Object.values(letters));
+	}
+	return [...new Set(lines)].join("\n");
 }
 
 function typedElsewhereNotes(ranges) {
@@ -673,7 +702,7 @@ function workedOut(formula, stack = new Set()) {
 			const worksheet = findWorksheet(state.worksheets, sheet);
 			if (Array.isArray(answer) && tableCells.shows(worksheet)) {
 				const width = Math.abs(columnLettersToIndex(normalizeReference(end)) - columnLettersToIndex(normalizeReference(start))) + 1;
-				noteCovered(formula, worksheet.id, answer.length / width);
+				noteCovered(formula, worksheet.id, answer.length / width, false, tableCells.typedIn(worksheet, start, end));
 			}
 			return answer;
 		},

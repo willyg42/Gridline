@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -47,10 +48,37 @@ type workbookStore struct {
 	started    sync.Once
 	closed     sync.Once
 	stop       chan struct{}
+
+	mu sync.Mutex
+	// opened is when each person last read each workbook shared with them.
+	opened map[string]time.Time
+}
+
+// sharedOpenAgain is how long reading a shared workbook again is still the
+// same opening: the page reads it twice as it opens, and once as it reloads.
+const sharedOpenAgain = 5 * time.Minute
+
+// opensShared says whether somebody reading what is named by `what` (a
+// workbook, or a version of it) opens it, and is not still reading it.
+func (store *workbookStore) opensShared(person, what string) bool {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	now := store.now()
+	for key, at := range store.opened {
+		if now.Sub(at) >= sharedOpenAgain {
+			delete(store.opened, key)
+		}
+	}
+	key := person + "\n" + what
+	if _, reading := store.opened[key]; reading {
+		return false
+	}
+	store.opened[key] = now
+	return true
 }
 
 func newWorkbookStore(repository model.WorkbookRepository) *workbookStore {
-	return &workbookStore{repository: repository, logger: slog.Default(), now: time.Now, stop: make(chan struct{})}
+	return &workbookStore{repository: repository, logger: slog.Default(), now: time.Now, stop: make(chan struct{}), opened: map[string]time.Time{}}
 }
 
 // startSweeper deletes workbooks that have been in the trash longer than
@@ -269,6 +297,62 @@ func sharePeople(people []string, owner string) ([]string, error) {
 	return tidy, nil
 }
 
+// unknownPeopleAsked is how many added names are looked for at once.
+const unknownPeopleAsked = 20
+
+// unknownPeople are those of `people` a workbook is not shared with yet whom
+// nobody here has been: they have saved no workbook, are in no event of the
+// audit log, and have not signed in since this server started. It answers for
+// names the owner typed only; whom the server knows is not listed to anyone.
+func (app application) unknownPeople(ctx context.Context, id string, people []string) ([]string, error) {
+	before, err := app.workbooks.repository.Shares(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	var unknown []string
+	asked := 0
+	for _, person := range people {
+		if slices.ContainsFunc(before, func(each string) bool { return strings.EqualFold(each, person) }) {
+			continue
+		}
+		if asked++; asked > unknownPeopleAsked {
+			break
+		}
+		known, err := app.hasUsed(ctx, person)
+		if err != nil {
+			return nil, err
+		}
+		if !known {
+			unknown = append(unknown, person)
+		}
+	}
+	return unknown, nil
+}
+
+// hasUsed says whether somebody of that name has used Gridline here.
+func (app application) hasUsed(ctx context.Context, person string) (bool, error) {
+	if slices.ContainsFunc(app.demoPeople, func(each DemoPerson) bool { return strings.EqualFold(each.Name, person) }) || app.callers.hasSeen(person) {
+		return true, nil
+	}
+	names := []string{person}
+	if upper := strings.ToUpper(person); upper != person {
+		// A user name without quotes is in capitals.
+		names = append(names, upper)
+	}
+	for _, name := range names {
+		if owned, err := app.workbooks.repository.ListOwned(ctx, name); err != nil || len(owned) > 0 {
+			return err == nil, err
+		}
+		if app.audit == nil {
+			continue
+		}
+		if events, err := app.audit.repository.List(ctx, model.AuditFilter{Only: name, Limit: 1}); err != nil || len(events) > 0 {
+			return err == nil, err
+		}
+	}
+	return false, nil
+}
+
 func (app application) handleWorkbookShares(w http.ResponseWriter, r *http.Request) {
 	store := app.workbooksFor(w)
 	if store == nil {
@@ -292,6 +376,9 @@ func (app application) handleWorkbookShares(w http.ResponseWriter, r *http.Reque
 	if r.Method == http.MethodPut {
 		var request struct {
 			People []string `json:"people"`
+			// Ask answers with the names nobody here has used, instead of
+			// sharing, when there are any among those added.
+			Ask bool `json:"ask"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
 		if err := decoder.Decode(&request); err != nil {
@@ -302,6 +389,17 @@ func (app application) handleWorkbookShares(w http.ResponseWriter, r *http.Reque
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
+		}
+		if request.Ask {
+			unknown, err := app.unknownPeople(r.Context(), id, people)
+			if err != nil {
+				app.workbookFailed(w, "look for the people shared with", err)
+				return
+			}
+			if len(unknown) > 0 {
+				writeJSON(w, http.StatusOK, map[string]any{"unknown": unknown})
+				return
+			}
 		}
 		event, widens, err := app.shareEvent(r.Context(), workbook, people)
 		if err != nil {
@@ -416,6 +514,10 @@ func (app application) handleGetWorkbook(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusOK, workbookResponse{workbookSummaryResponse: summaryOf(workbook, role), Content: json.RawMessage(workbook.Content)})
+	// Reading is recorded, never refused for the log's sake.
+	if person := principalFrom(r.Context()).ID; role == workbookViewer && store.opensShared(person, workbook.ID) {
+		app.audit.later(sharedOpenEvent(person, workbook, ""))
+	}
 }
 
 func (app application) handleSaveWorkbook(w http.ResponseWriter, r *http.Request) {
@@ -712,7 +814,7 @@ func (app application) handleGetWorkbookVersion(w http.ResponseWriter, r *http.R
 	if store == nil {
 		return
 	}
-	workbook, _, ok := app.openForHistory(w, r, store)
+	workbook, role, ok := app.openForHistory(w, r, store)
 	if !ok {
 		return
 	}
@@ -724,6 +826,9 @@ func (app application) handleGetWorkbookVersion(w http.ResponseWriter, r *http.R
 		workbookVersionResponse
 		Content json.RawMessage `json:"content"`
 	}{versionOf(version), json.RawMessage(version.Content)})
+	if person := principalFrom(r.Context()).ID; role == workbookViewer && store.opensShared(person, version.ID) {
+		app.audit.later(sharedOpenEvent(person, workbook, ". An earlier version"))
+	}
 }
 
 // handleRestoreWorkbookVersion saves an earlier version as the current

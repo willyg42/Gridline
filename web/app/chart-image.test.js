@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chartImageFileName, chartImageSvg, inlineStyles, legendRows, svgDataUrl } from "./chart-image.js";
+import { chartImageFileName, chartImageSvg, inlineStyles, legendRows, svgDataUrl, wrappedText } from "./chart-image.js";
 
 test("a chart's picture is named after its title", () => {
 	assert.equal(chartImageFileName("Sum of Net sales by Region", "png"), "Sum-of-Net-sales-by-Region.png");
@@ -50,4 +50,14 @@ test("each shape takes its drawn style, and loses classes and page variables", (
 	const copy = node({ class: "chart-mark", fill: "var(--series-1)", width: "10" });
 	inlineStyles(original, copy, () => ({ getPropertyValue: (property) => ({ fill: "rgb(1, 2, 3)", "font-weight": "normal" })[property] || "" }));
 	assert.deepEqual(Object.fromEntries(copy.values), { width: "10", style: "fill:rgb(1, 2, 3)" });
+});
+
+test("a chart's footnote is wrapped under its plot, in the room left for it", () => {
+	assert.deepEqual(wrappedText("", 200), []);
+	const lines = wrappedText("* Oct 2026 is a partial month: the data covers Oct 1 – Oct 27, 2026 only", 200);
+	assert.ok(lines.length > 1 && lines.every((line) => line.length <= 32), JSON.stringify(lines));
+	const plain = chartImageSvg({ plot: "", plotWidth: 200, plotHeight: 100 });
+	const noted = chartImageSvg({ plot: "", plotWidth: 200, plotHeight: 100, note: lines.join(" "), noteRoom: 15 });
+	assert.equal(noted.text.match(/<text /g).length, lines.length, "every line of it is drawn");
+	assert.equal(noted.height, plain.height - 15 + lines.length * 15, "taller by what the plot left no room for");
 });

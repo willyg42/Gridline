@@ -618,6 +618,24 @@ export const tableCells = {
 		if (wrong) throw new Error(wrong);
 		return read;
 	},
+	// typedIn is how many cells of whole columns read here have something typed
+	// over them, on the rows that worksheet shows.
+	typedIn(worksheet, start, end) {
+		const view = viewOf(worksheet);
+		const { runtime, values: typedValues, formulas } = view.table;
+		const stores = [runtime?.values || typedValues, runtime?.formulas || formulas].filter((store) => Object.keys(store || {}).length);
+		if (!stores.length || !allHeld(view)) return 0;
+		const [first, last] = [start, end].map((letters) => addressOf(view, `${letters.replaceAll("$", "")}1`).column).sort((left, right) => left - right);
+		const keys = view.keys.slice(first, last + 1);
+		let count = 0;
+		for (let row = 1; row <= view.end; row += 1) {
+			const page = pageFor(view, Math.floor((row - 1) / view.size) + 1);
+			if (!page) return 0;
+			const identities = identitiesOf(view, page, (row - 1) % view.size, row);
+			count += keys.filter((key) => stores.some((store) => typedAt(store, identities, key))).length;
+		}
+		return count;
+	},
 	// columns are whole columns' cells when all of them are here, else null:
 	// Snowflake totals them, without what is typed over them.
 	columns(worksheet, start, end, stack, reader) {

@@ -44,6 +44,7 @@ const known = [
 	"openAdjacentSheet",
 	"addCalculatedColumn",
 	"addBlankSheet",
+	"emailPivot",
 ];
 
 function call(name, args) {

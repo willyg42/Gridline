@@ -10,7 +10,8 @@ test("with a pivot showing, the export asks for every pivot cell and says so", (
 	const named = { ...pivot, measures: [{ function: "count" }, { function: "sum", column: "sales", name: " Revenue " }] };
 	assert.deepEqual(pivotExportDefinition(named, "S").measureNames, ["", "Revenue"], "custom value names become the export's headers");
 	const shown = { wholePeriods: true, measures: [{ function: "count" }, { function: "count", showAs: "runningTotal" }] };
-	assert.deepEqual(pivotExportDefinition(pivot, "S", "csv", shown, []).pivotOptions, {
+	assert.equal(pivotExportDefinition(pivot, "S", "csv", { ...shown, latestPeriods: 2 }, []).pivotOptions.wholePeriods, undefined, "a setting of a date field taken out does not travel");
+	assert.deepEqual(pivotExportDefinition({ ...pivot, rows: ["day@month"] }, "S", "csv", shown, []).pivotOptions, {
 		wholePeriods: true,
 		values: [{ measure: 0, name: "Count of Rows" }, { measure: 0, name: "Count of Rows (values, not running total)" }],
 	}, "the file leaves out partial periods and has the pivot's value columns");
@@ -158,4 +159,10 @@ test("a pivot's rules go with the file by the value's place in it", (t) => {
 	], "a value written as plain values is not what its rule colours, and the table's own rules stay out");
 	state.conditionalFormats = [];
 	assert.equal(withShownRules(definition), definition, "no rules, no change to what a schedule sent");
+});
+
+test("a CSV file is headed as the grid is, and columns shown alike by their own names", async () => {
+	const { shownHeaders } = await import("./export.js");
+	assert.deepEqual(shownHeaders([{ key: "target_sales", label: "Target sales" }, { key: "calc:1", label: "Share", calculated: true }]), ["Target sales", "Share"]);
+	assert.deepEqual(shownHeaders([{ key: "REGION", label: "Region" }, { key: "Region ", label: "region" }]), ["REGION", "Region "]);
 });

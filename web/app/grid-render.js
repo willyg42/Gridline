@@ -27,7 +27,7 @@ import { showCutColumn } from "./cut-column.js";
 import { fitFigures, forgetFigures, isFigure, noteFigure, refitCutColumn } from "./number-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
-import { formatForCell, formulaForCell, getCellValue, errorReason, isEstimate, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell, coveredElsewhere, coveredNote, holdingRows } from "./cell-values.js";
+import { formatForCell, formulaForCell, getCellValue, errorReason, isEstimate, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell, coveredElsewhere, coveredNote, holdingRows, restrictedUseNote } from "./cell-values.js";
 import { noteMeta, noteOverdue, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
@@ -504,7 +504,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.classList.add("formula-cell");
 		// Worked out first: its total then knows which typed values are in it.
 		getCellValue(rowIndex, columnIndex);
-		cell.title = [formula.expression, coveredNote(formula), typedTotalNote(formula), sheetCellNotes(formula)].filter(Boolean).join("\n");
+		cell.title = [formula.expression, coveredNote(formula), typedTotalNote(formula), restrictedUseNote(formula), sheetCellNotes(formula)].filter(Boolean).join("\n");
 	} else if (overlay.found) {
 		cell.classList.add("overlay-cell");
 		// A blank sheet's cells are its own: only a value typed over a table's needs saying.
@@ -533,6 +533,11 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.textContent = formula.expression;
 	} else {
 		setCellContent(cell, value, column.type, column.format, cellFormat, Boolean(column.calculated), columnDecimals(column));
+		// Waiting for Snowflake is not an error, so it does not look like one.
+		if (value === "#BUSY!") {
+			cell.textContent = "Loading…";
+			cell.classList.add("waiting-value");
+		}
 		// A median Snowflake estimated says so, as column statistics does.
 		if (formula && typeof value === "number" && isEstimate(formula)) cell.prepend("≈ ");
 		// One of another worksheet's rows, narrowed there, has a funnel: nothing
@@ -558,7 +563,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 	if (hint) {
 		// Not found among some of another sheet's rows may be found in the rest.
 		cell.title = [hint, formula && value === "#N/A" && coveredNote(formula), formula?.expression].filter(Boolean).join("\n");
-		cell.classList.add("error-value");
+		if (value !== "#BUSY!") cell.classList.add("error-value");
 	}
 	paint?.(cell, column, value);
 	return cell;

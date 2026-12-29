@@ -77,7 +77,7 @@ func TestAnExportIsInTheAuditLogWithoutItsValues(t *testing.T) {
 		t.Fatalf("events = %v", got)
 	}
 	finished := page.Events[0]
-	if finished.Person != "ana" || finished.Source != demoSource || finished.Rows == nil || finished.Outcome == "" || !strings.Contains(finished.Detail, "filtered by region") || !strings.Contains(finished.Detail, "restricted region") {
+	if finished.Person != "ana" || finished.Source != demoSource || finished.Rows == nil || finished.Outcome == "" || !strings.Contains(finished.Detail, "filtered by region") || len(finished.Restricted) != 1 || !strings.HasPrefix(finished.Restricted[0], "region: ") {
 		t.Fatalf("finished = %+v", finished)
 	}
 	if whole, _ := json.Marshal(page); strings.Contains(string(whole), "Midwest") {

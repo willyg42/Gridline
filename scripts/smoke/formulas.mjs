@@ -286,7 +286,7 @@ export async function run(page, baseUrl) {
 		// The demo has over a billion rows: the formula asks before reading them
 		// all, and never quietly adds up only the loaded rows.
 		await page.until("$('scanDialog').open", "the question before reading the whole table");
-		assert(await page.eval("cellText(2, 1)") === "#BUSY!", "the cell waits behind the question");
+		assert(await page.eval("cellText(2, 1)") === "Loading…", "the cell waits behind the question");
 		const asked = await page.eval("({ text: $('scanDialogText').textContent + ' ' + $('scanDialogDetailsText').textContent, all: $('scanDialogAll').checked })");
 		assert(/uses warehouse credits/.test(asked.text) && asked.all === false, `the question says what the read costs, and asks only for this read: ${JSON.stringify(asked)}`);
 		await page.eval("$('scanDialog').querySelector('button[value=cancel]').click(); true");

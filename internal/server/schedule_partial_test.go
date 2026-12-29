@@ -159,6 +159,13 @@ func TestAnExportKeepsTheLatestWholePeriods(t *testing.T) {
 	if len(notes) != 1 || notes[0][1] != "left out: the latest 2 whole months only, 2026-08-01 to 2026-09-30" {
 		t.Errorf("the record: %v", notes)
 	}
+	// The date field taken out since: the setting means nothing and is not told.
+	bare := model.ExportTicket{Pivot: &model.PivotSpec{Source: demoSource, Rows: []string{"region"}, Measures: spec.Measures, Limit: 500}, RowLimit: 1000, PivotOptions: ticket.PivotOptions}
+	if stream, notes, err = app.openTicketStream(context.Background(), demo.Provider{}, bare); err != nil || len(notes) != 0 {
+		t.Errorf("without a date field: %v %v", notes, err)
+	} else {
+		drain(t, stream)
+	}
 	app.identify = nil
 	handler := app.routes()
 	for _, latest := range []string{"-1", "121", `"2"`} {

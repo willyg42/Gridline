@@ -47,8 +47,9 @@ func newRuntime(logger *slog.Logger) (server.Runtime, error) {
 		if err != nil {
 			return server.Runtime{}, err
 		}
-		return server.NewCallerRuntime(access, logger, options...), nil
+		return server.NewCallerRuntime(access, logger, append(options, server.WithVersion(version))...), nil
 	}
+	options = append(options, server.WithVersion(version))
 	provider, mode, err := providerFromEnvironment()
 	if err != nil {
 		return server.Runtime{}, err

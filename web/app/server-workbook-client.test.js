@@ -155,8 +155,26 @@ test("share names are read one per line or separated by commas, and summarized",
 		return { calls, fetchImpl: async (path, options = {}) => { calls.push({ path, ...options }); return { ok: true, status: 200, json: async () => ({ people: ["BEN"] }) }; } };
 	})();
 	const client = createWorkbookClient(fetchImpl);
-	assert.deepEqual(await client.setShares("w1", ["BEN"]), ["BEN"]);
+	assert.deepEqual(await client.setShares("w1", ["BEN"]), { people: ["BEN"] });
 	assert.equal(calls[0].path, "/api/v1/workbooks/w1/shares");
 	assert.equal(calls[0].method, "PUT");
 	assert.deepEqual(JSON.parse(calls[0].body), { people: ["BEN"] });
+});
+
+test("sharing asks about names the server has no record of, and changes nothing yet", async () => {
+	const { describeUnknown } = await import("./server-workbook-client.js");
+	let sent;
+	const client = createWorkbookClient(async (path, options) => { sent = JSON.parse(options.body); return { ok: true, status: 200, json: async () => ({ unknown: ["BEN_COL"] }) }; });
+	assert.deepEqual(await client.setShares("w1", ["BEN_COL"], { ask: true }), { unknown: ["BEN_COL"] });
+	assert.deepEqual(sent, { people: ["BEN_COL"], ask: true });
+	assert.match(describeUnknown(["BEN_COL"]), /no record of BEN_COL here, so check the spelling/);
+	assert.match(describeUnknown(["A", "B", "C"]), /no record of A, B or C here/);
+});
+
+test("the share dialog says what a restriction does, and does not", async () => {
+	const { describeRestrictions } = await import("./server-workbook-client.js");
+	assert.match(describeRestrictions(["Pay", "Bonus"], { logged: true }), /^Pay and Bonus are restricted in this workbook\. .*can lift the restriction.*audit log\.$/);
+	const none = describeRestrictions([]);
+	assert.match(none, /^A restricted column opens hidden for them/);
+	assert.doesNotMatch(none, /audit log/);
 });

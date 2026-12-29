@@ -1044,9 +1044,9 @@ test("the banner says the subtotals of a Top N inside each group cover only the 
 test("a pivot's cells are counted one way, and both counts are named when they differ", async () => {
 	const { pivotCellCount } = await import("./pivot-draft.js");
 	const result = (count, leaf = {}) => ({ leaf: { rows: Array(count).fill({}), ...leaf } });
-	assert.deepEqual(pivotCellCount({}, result(4), 4), { rows: 4, cells: "4 values, not counting totals" });
-	assert.deepEqual(pivotCellCount({}, result(1), 1), { rows: 1, cells: "1 value, not counting totals" });
-	assert.deepEqual(pivotCellCount({}, result(13434), 20163), { rows: 20163, cells: "20,163 values shown · 13,434 cells with rows" });
+	assert.deepEqual(pivotCellCount({}, result(4), 4), { rows: 4, cells: "4 values" });
+	assert.deepEqual(pivotCellCount({}, result(1), 1), { rows: 1, cells: "1 value" });
+	assert.deepEqual(pivotCellCount({}, result(13434), 20163), { rows: 20163, cells: "20,163 values", withRows: 13434 });
 	const cut = result(500, { truncated: true, groups: 13434 });
 	assert.deepEqual(pivotCellCount({}, cut, 6500), { rows: 500, cells: "500 of 13,434 pivot cells read" }, "cut off, the number the banner gives, not the cells drawn");
 	assert.match(pivotBannerText({ rowFields: ["region"], columnFields: ["status"], pivot: { rows: ["region"], columns: ["status"], measures: [{}] }, result: cut, empty: false }, columns, (value) => value.toLocaleString("en-US")), /only the first 500 of 13,434 cells were read/);
@@ -1077,4 +1077,36 @@ test("a change from the previous column is headed by the period it is from", asy
 	assert.equal(heading(change, [sales, change], at("East", "Dec"), at("West", "Jan")), "% change from East · Dec");
 	assert.equal(heading({ ...change, name: "MoM %" }, [sales]), "", "a name of its own stays");
 	assert.equal(heading(change, [sales, change], null), "", "the first column has none before it");
+});
+
+test("a count of rows the pivot already shows stays when a value is added", async () => {
+	// hr (round 34): + Add value took away the headcount that was built.
+	const { withAddedMeasure, tickField } = await import("./pivot-draft.js");
+	const count = { function: "count", column: "" };
+	const sum = { function: "sum", column: "net" };
+	assert.deepEqual(withAddedMeasure([count], sum, [count]), [count, sum]);
+	assert.deepEqual(withAddedMeasure([count], sum, [sum]), [sum], "one that is not on screen is a new pivot's");
+	const ticked = tickField({ rows: [], columns: [], measures: [count] }, { key: "net", label: "Net" }, "net", true, "", [count]);
+	assert.equal(ticked.measures.length, 2);
+});
+
+test("a change with nothing before it is headed shortly, naming its value", async () => {
+	const { changeHeading } = await import("./pivot-draft.js");
+	const change = { function: "sum", column: "net", showAs: "percentDiffFromPreviousColumn" };
+	assert.equal(changeHeading(change, [change], "Sum of Net"), "Sum of Net, % change");
+	assert.equal(changeHeading({ ...change, showAs: "diffFromPreviousColumn" }, [change], "Sum of Net"), "Sum of Net, change");
+	assert.equal(changeHeading({ ...change, name: "MoM" }, [change], "Sum of Net"), "", "a name of its own stays");
+	assert.equal(changeHeading({ ...change, showAs: "normal" }, [change], "Sum of Net"), "");
+});
+
+test("columns picked for a chart go where ticking them would, dates grouped, and no more than fit", async () => {
+	const { draftOfColumns } = await import("./pivot-draft.js");
+	const columns = [{ key: "day", type: "date" }, { key: "region", type: "text" }, { key: "sales", type: "currency" }];
+	const options = { isNumber: (column) => column.type === "currency", bucketOf: (column) => (column.type === "date" ? "month" : "") };
+	const { draft, placed } = draftOfColumns({ rows: [], columns: [], measures: [] }, columns, options);
+	assert.deepEqual([draft.rows, draft.columns, draft.measures.map((measure) => [measure.function, measure.column])], [["day@month", "region"], [], [["sum", "sales"]]]);
+	assert.equal(placed.length, 3);
+	const many = Array.from({ length: 12 }, (_, index) => ({ key: `t${index}`, type: "text" }));
+	const full = draftOfColumns({ rows: [], columns: [], measures: [] }, many, options);
+	assert.ok(full.placed.length < 12 && full.draft.rows.length + full.draft.columns.length === full.placed.length);
 });

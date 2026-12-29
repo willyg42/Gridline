@@ -43,10 +43,14 @@ func newAuditRepository(db *sql.DB, table string) (*AuditRepository, error) {
 	return &AuditRepository{db: db, table: table}, nil
 }
 
-const auditColumns = `EVENT_ID, HAPPENED_AT, PERSON, ACTION, SUBJECT, SUBJECT_ID, SOURCE, SOURCE_COLUMNS, PEOPLE, DETAIL, OUTCOME, ROW_COUNT, QUERY_ID`
+const auditColumns = `EVENT_ID, HAPPENED_AT, PERSON, ACTION, SUBJECT, SUBJECT_ID, SOURCE, SOURCE_COLUMNS, RESTRICTED_COLUMNS, PEOPLE, DETAIL, OUTCOME, ROW_COUNT, QUERY_ID`
 
 func (repository *AuditRepository) Append(ctx context.Context, event model.AuditEvent) error {
 	columns, err := json.Marshal(append([]string{}, event.Columns...))
+	if err != nil {
+		return fmt.Errorf("encode audit event: %w", err)
+	}
+	restricted, err := json.Marshal(append([]string{}, event.Restricted...))
 	if err != nil {
 		return fmt.Errorf("encode audit event: %w", err)
 	}
@@ -60,9 +64,9 @@ func (repository *AuditRepository) Append(ctx context.Context, event model.Audit
 	}
 	// The insert is skipped when the event is there already: one kept for
 	// another try may have been written though its answer was lost.
-	query := fmt.Sprintf(`INSERT INTO %[1]s (%[2]s) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM %[1]s WHERE EVENT_ID = ?)`, repository.table, auditColumns)
+	query := fmt.Sprintf(`INSERT INTO %[1]s (%[2]s) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM %[1]s WHERE EVENT_ID = ?)`, repository.table, auditColumns)
 	if _, err := repository.db.ExecContext(ctx, query, event.ID, event.At.UTC(), event.Person, event.Action, event.Subject, event.SubjectID, event.Source,
-		string(columns), string(people), event.Detail, event.Outcome, rows, event.QueryID, event.ID); err != nil {
+		string(columns), string(restricted), string(people), event.Detail, event.Outcome, rows, event.QueryID, event.ID); err != nil {
 		return fmt.Errorf("append audit event: %w", err)
 	}
 	return nil
@@ -87,6 +91,9 @@ func (repository *AuditRepository) List(ctx context.Context, filter model.AuditF
 	if filter.Action != "" {
 		add("ACTION = ?", filter.Action)
 	}
+	if filter.Restricted {
+		add("RESTRICTED_COLUMNS <> ?", "[]")
+	}
 	if !filter.From.IsZero() {
 		add("HAPPENED_AT >= ?", filter.From.UTC())
 	}
@@ -110,20 +117,21 @@ func (repository *AuditRepository) List(ctx context.Context, filter model.AuditF
 	for rows.Next() {
 		var event model.AuditEvent
 		var at time.Time
-		var subject, subjectID, source, columns, people, detail, outcome, queryID sql.NullString
+		var subject, subjectID, source, columns, restricted, people, detail, outcome, queryID sql.NullString
 		var count sql.NullInt64
-		if err := rows.Scan(&event.ID, &at, &event.Person, &event.Action, &subject, &subjectID, &source, &columns, &people, &detail, &outcome, &count, &queryID); err != nil {
+		if err := rows.Scan(&event.ID, &at, &event.Person, &event.Action, &subject, &subjectID, &source, &columns, &restricted, &people, &detail, &outcome, &count, &queryID); err != nil {
 			return nil, fmt.Errorf("read audit log: %w", err)
 		}
 		event.At = utcWall(at)
 		event.Subject, event.SubjectID, event.Source, event.Detail, event.Outcome, event.QueryID = subject.String, subjectID.String, source.String, detail.String, outcome.String, queryID.String
-		if columns.String != "" {
-			if err := json.Unmarshal([]byte(columns.String), &event.Columns); err != nil {
-				return nil, fmt.Errorf("read audit log: %w", err)
+		for _, list := range []struct {
+			text string
+			into *[]string
+		}{{columns.String, &event.Columns}, {restricted.String, &event.Restricted}, {people.String, &event.People}} {
+			if list.text == "" {
+				continue
 			}
-		}
-		if people.String != "" {
-			if err := json.Unmarshal([]byte(people.String), &event.People); err != nil {
+			if err := json.Unmarshal([]byte(list.text), list.into); err != nil {
 				return nil, fmt.Errorf("read audit log: %w", err)
 			}
 		}

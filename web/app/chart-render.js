@@ -414,6 +414,9 @@ export function renderChartBody(body, chart, matrix, title) {
 	const data = matrix ? chartDataOf(matrix, chart.config, { partialOf, partialPoint, maxCategories: categoryLimitFor(chart.config?.type), maxSeries: maximumChartSeries, measureLabel: pivotMeasureLabel }) : null;
 	if (data && !data.fromCells) {
 		const plotted = [...new Set(data.series.map((series) => series.measureIndex))].map((index) => matrix.measures[index]);
+		// A Top N or value filter keeps some of the rows, which are the categories.
+		const rule = state.pivot?.rowRule;
+		data.rowsLeftOut = Boolean(rule && (rule.limit > 0 || rule.operator)) && !data.config.switched && state.pivotResult?.otherGroups !== 0;
 		data.coverage = calendarCoverageText({ fields: [...matrix.rowFields, ...matrix.columnFields], measures: plotted, filters: state.pivotResult?.conditions, spans });
 	}
 	const view = chartBodyState(matrix, data);

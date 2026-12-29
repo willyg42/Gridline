@@ -1,4 +1,5 @@
-// A chart of cells typed on a blank sheet: which cells it plots, read as a
+// A chart of cells, typed on a blank sheet or of a table whose rows are all
+// loaded: which cells it plots, read as a
 // spreadsheet reads a selection (a first row of names, leading columns of
 // categories, a series for each column of numbers), and their values laid out as
 // the pivot matrix every chart is drawn from. Pure functions; `read(row, key)`
@@ -6,7 +7,8 @@
 // chart-cells.js supplies it from the open sheet.
 //
 // A chart keeps only where its cells are: config.cells is { first, last,
-// header, categories, values }, row numbers and column keys. Nothing a cell
+// header, categories, values }, row numbers and column keys, and `named` for a
+// table's, whose names are its columns' own, not a first row. Nothing a cell
 // shows is saved with the chart (its colours go by place too), so a column
 // restricted later leaves no copy of its values in the workbook.
 import { buildChartData } from "./globals.js";
@@ -15,7 +17,7 @@ import { hasLeadingZero } from "./format.js";
 import { maximumChartSeries } from "./chart-view.js";
 
 // How many rows one chart reads; how many of them it draws is up to its type
-// (categoryLimitFor). A blank sheet has no more rows than this.
+// (categoryLimitFor).
 export const maximumChartRows = 1000;
 
 const plainNumber = /^-?\d+(\.\d+)?(e[-+]?\d+)?$/i;
@@ -117,6 +119,16 @@ export function cellLayout({ first, last, keys, reference }, read) {
 	return { cells: { first, last, header, categories, values } };
 }
 
+// tableLayout is the same for a block of a table's rows: the columns' names
+// stand as the first row over them. A table is not typed into, so a block with
+// nothing to plot is the caller's to answer.
+export function tableLayout({ first, last, keys, reference }, read, nameOf) {
+	const named = (row, key) => (row === 0 ? { value: nameOf(key), text: nameOf(key), format: {} } : read(first + row - 1, key));
+	const { cells, problem } = cellLayout({ first: 0, last: last - first + 1, keys, reference }, named);
+	if (problem || !cells.values.length) return { problem: problem || `${reference} has no numbers to chart.` };
+	return { cells: { first, last, header: false, named: true, categories: cells.categories, values: cells.values } };
+}
+
 // measureFormat is the number format a chart writes a column in: that of its
 // first number's cell.
 function measureFormat(cells) {
@@ -133,8 +145,8 @@ function measureFormat(cells) {
 
 // cellMatrix lays a chart's cells out as a pivot matrix: a row for each row of
 // cells and a value for each column of numbers. `shown` is the columns on
-// screen, and `letterOf` names one that has no heading.
-export function cellMatrix(cells, read, { shown, letterOf }) {
+// screen, `nameOf` names a table's, and `letterOf` one that has no heading.
+export function cellMatrix(cells, read, { shown, letterOf, nameOf = () => "" }) {
 	const onScreen = (key) => shown.has(key);
 	const from = cells.header ? cells.first + 1 : cells.first;
 	const last = Math.min(cells.last, cells.first + maximumChartRows - 1);
@@ -145,7 +157,7 @@ export function cellMatrix(cells, read, { shown, letterOf }) {
 	for (let row = from; row <= last; row += 1) numbers.push(row);
 	// The empty rows under the last one in use are not points of the chart.
 	while (numbers.length && used.every((key) => isEmpty(read(numbers.at(-1), key)))) numbers.pop();
-	const heading = (key) => (cells.header ? read(cells.first, key).text : "");
+	const heading = (key) => (cells.named ? nameOf(key) : cells.header ? read(cells.first, key).text : "");
 	const columns = new Map(valueKeys.map((key) => [key, numbers.map((row) => read(row, key))]));
 	const measures = valueKeys.map((key) => ({ fromCells: true, column: key, name: heading(key) || `Column ${letterOf(key)}`, ...measureFormat(columns.get(key)) }));
 	const rows = numbers.map((row, index) => ({

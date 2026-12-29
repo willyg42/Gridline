@@ -133,7 +133,7 @@ test("a pivot result totals the elapsed time across its queries", () => {
 	assert.match(elements.queryId.title, /p-1/);
 	assert.equal(elements.warehouse.textContent, "PW");
 	assert.equal(elements.activeColumnCount.textContent, "2 values in the pivot");
-	assert.equal(elements.visibleRows.textContent, "2 values, not counting totals");
+	assert.equal(elements.visibleRows.textContent, "2 values");
 	assert.equal(elements.selectionSummary.textContent, "Pivot table · select cells to copy them; double-click a value, or press Enter on it, for detail rows");
 	assert.equal(elements.previous.disabled, true);
 	assert.equal(elements.next.disabled, true);

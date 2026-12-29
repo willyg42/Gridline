@@ -332,10 +332,11 @@ test("whole columns of a sheet whose rows are all here are read with what is typ
 	await wait();
 	// 1.5 + 100 + 3.5 + 4.5 + 5.5 + 6.5 + 7.5, the typed 100 in place of 2.5.
 	assert.deepEqual(show("=SUM(Orders!B1:B7)"), [129, ""]);
-	assert.deepEqual(show("=SUM(Orders!B:B)"), [129, "7 rows: filtered on Orders"]);
-	assert.deepEqual(show('=SUMIFS(Orders!B:B,Orders!A:A,"R2")'), [100, "7 rows: filtered on Orders"]);
+	assert.deepEqual(show("=SUM(Orders!B:B)"), [129, "7 rows: filtered on Orders\nReads 1 typed value on Orders"]);
+	assert.deepEqual(show("=COUNT(Orders!A:A)"), [0, "7 rows: filtered on Orders"], "none is typed in that column");
+	assert.deepEqual(show('=SUMIFS(Orders!B:B,Orders!A:A,"R2")'), [100, "7 rows: filtered on Orders\nReads 1 typed value on Orders"]);
 	assert.equal(seen.pages.length, 1, "from the one page");
 	orders.objects[0].runtime = { ...orders.objects[0].view, page: { columns: columns.slice(0, 2), approximateRows: 80 }, exactCount: 78, pageSegments: [], values: orders.objects[0].values, formulas: {} };
-	assert.deepEqual(show("=SUM(Orders!B:B)"), [129, "7 of 78 rows: filtered on Orders"]);
-	assert.equal(values.formulaBarNote(values.formulaForCell(0, 0)), "7 of 78 rows: filtered on Orders");
+	assert.deepEqual(show("=SUM(Orders!B:B)"), [129, "7 of 78 rows: filtered on Orders\nReads 1 typed value on Orders"]);
+	assert.equal(values.formulaBarNote(values.formulaForCell(0, 0)), "7 of 78 rows: filtered on Orders\nReads 1 typed value on Orders");
 });

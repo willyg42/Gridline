@@ -1367,7 +1367,7 @@ func (app application) readGrandLine(ctx context.Context, ticket model.ExportTic
 		if respread != nil {
 			cells = respread(cells)
 		}
-		if stream, err = withComparedCells(stream, cells, len(ticket.Pivot.Measures), false); err != nil {
+		if stream, err = withComparedCells(stream, cells, len(ticket.Pivot.Measures), 0); err != nil {
 			return nil, err
 		}
 	}

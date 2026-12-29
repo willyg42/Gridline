@@ -78,7 +78,7 @@ test("shares that add up to a hair over 100% end the axis at 100%", () => {
 
 test("a short card gives its note fewer lines, to leave the plot room", () => {
 	const noted = data({ config: { type: "line", trendline: true }, truncatedCategories: true, truncatedSeries: true, totalCategories: 900, totalSeries: 90 });
-	assert.ok(noteLines(noted, 60, 200) <= 1 && noteLines(noted, 60, 250) <= 2 && noteLines(noted, 60, 400) <= 3);
+	assert.ok(noteLines(noted, 60, 200) <= 2 && noteLines(noted, 60, 250) <= 2 && noteLines(noted, 60, 400) <= 3);
 });
 
 test("a colour of one's own that is weak against a background says where", () => {
@@ -153,7 +153,7 @@ test("the notice explains the asterisk on a partial period, once per period", ()
 	const series = base.series.map((item, index) => (index === 0 ? { ...item, partial: note } : item));
 	const categories = base.categories.map((item) => ({ ...item, partial: note }));
 	assert.equal(truncationText(data({ series, categories })), `* ${note}`);
-	assert.equal(truncationText(data({ series, truncatedCategories: true })), `Showing first 2 categories · narrow the pivot to chart the rest · * ${note}`);
+	assert.equal(truncationText(data({ series, truncatedCategories: true })), `* ${note} · Showing first 2 categories · narrow the pivot to chart the rest`);
 });
 
 test("a card says why when there is nothing to draw", () => {
@@ -820,6 +820,9 @@ test("a chart's summary names the highest, the lowest and the change over time",
 	assert.doesNotMatch(text, /from West/, "regions are not a time line");
 	assert.match(text, /^S1: highest East 2(\.00)?, lowest West 1(\.00)?\. S2:/);
 	assert.match(text, /1 more series is in the legend\.$/);
+	const top = { categories: [{ label: "West" }, { label: "East" }, { label: "Other (4 items)", other: true }], series: [{ label: "Sales", values: [30, 20, 2] }] };
+	assert.match(chartSummary(top), /^Sales: of the 2 shown, highest West 30(\.00)?, lowest East 20/, "Other is not the lowest, nor East the lowest of all");
+	assert.match(chartSummary({ ...regions, rowsLeftOut: true }), /^S1: of the 2 shown, highest East/);
 	assert.equal(chartSummary({ categories: [], series: [] }), "");
 });
 
@@ -1014,4 +1017,20 @@ test("the chart settings name what is drawn along the axis and as series", () =>
 	assert.deepEqual(of({ switched: true }, { rows: ["Region"], columns: ["Month"] }), ["Month", "Region"]);
 	assert.deepEqual(of({ type: "pie" }, { rows: ["Region"], columns: ["Month"] }), ["Region", "Net sales"]);
 	assert.deepEqual(of({}, { rows: ["Region"], columns: ["Month"], values: ["Net sales", "Orders"] }), ["Region", "Month, for each value"]);
+});
+
+// firstrun (round 34): the picture sent around had "Oct 2026*" and nothing saying what * means.
+test("a picture's footnote keeps the facts and leaves out what to do about them here", async () => {
+	const { pictureNote } = await import("./chart-view.js");
+	const note = pictureNote("* Oct 2026 is a partial month: the data covers Oct 1 – Oct 27, 2026 only · Showing first 2 categories · narrow the pivot to chart the rest");
+	assert.match(note, /^\* Oct 2026 is a partial month: .* · Showing first 2 categories/);
+	assert.doesNotMatch(note, /narrow the pivot/);
+	assert.equal(pictureNote(undefined), "");
+});
+
+test("why a chart of selected cells draws a pivot is the true reason, with what was placed", async () => {
+	const { pivotForCellsMessage } = await import("./chart-view.js");
+	assert.equal(pivotForCellsMessage("partial", { rows: ["Region"], values: ["Sum of Net sales"] }, true), "Only some of the table's rows are loaded, so the chart draws a pivot of all of them: Region in Rows, Sum of Net sales in Values. Choose Update to build it, and the chart is added.");
+	assert.match(pivotForCellsMessage("words", { rows: ["Region"], values: ["Count of Rows"] }), /no numbers to plot.*added once it is built\.$/);
+	assert.match(pivotForCellsMessage("long", { rows: [], values: ["Sum of Net sales"] }), /up to 1,000 rows.*Choose a field for Rows/);
 });

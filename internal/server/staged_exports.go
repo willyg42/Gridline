@@ -629,7 +629,7 @@ func (app application) handleDownloadStagedExport(w http.ResponseWriter, r *http
 	app.logger.Info("staged export download", "person", job.Owner, "source", job.Spec.Source, "format", job.Format, "bytes", written,
 		"outcome", outcome, "duration", time.Since(started))
 	downloaded := stagedEvent(job, outcome)
-	downloaded.Detail = "Downloaded a file prepared in Snowflake"
+	downloaded.Detail = "Downloaded a file prepared in Snowflake; " + downloaded.Detail
 	app.audit.later(downloaded)
 	if copyErr != nil {
 		app.logger.Error("staged export download stopped", "person", job.Owner, "error", copyErr)

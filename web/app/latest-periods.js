@@ -24,6 +24,11 @@ const parts = (field) => {
 	return position > 0 ? { column: field.slice(0, position), bucket: field.slice(position + 1).toLowerCase() } : { column: field, bucket: "" };
 };
 
+// leavesOutPartials says whether a pivot leaves partial periods out: it is set
+// to, and a date is grouped by week, month, quarter or year. The setting is
+// kept while there is none, for when the date comes back.
+export const leavesOutPartials = (pivot) => pivot?.wholePeriods === true && [...(pivot.rows || []), ...(pivot.columns || [])].some((field) => lengths[parts(field).bucket]);
+
 // dayBefore is the day before a date (YYYY-MM-DD).
 const dayBefore = (day) => new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 

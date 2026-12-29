@@ -25,6 +25,7 @@ import { rangeNumberFormat, sheetReader } from "./sheet-references.js";
 import { restrictedFormulaNote, restrictedReached } from "./restricted-columns.js";
 import { restrictedExposure } from "./formula-exposure.js";
 import { noteChange } from "./change-log.js";
+import { leaveOutOfViews } from "./saved-views.js";
 import { withRestriction } from "./column-layout.js";
 import { askLargeScan, largeScanQuestion, onDemoData } from "./scan-guard.js";
 
@@ -378,6 +379,7 @@ async function saveCalculatedColumn(event, { anyway = false } = {}) {
 		recordCalculatedChange(before);
 		if (!restrict) noteShownAnyway(column, before.columns?.find((candidate) => candidate.id === column.id)?.expression);
 		if (restrict) noteChange({ action: "restrict", text: `Restricted ${column.name}, a calculated column, as it was saved`, columns: [column.key] });
+		const views = index < 0 ? leaveOutOfViews([column.key], [column.name]) : "";
 		actions.persistWorkbook();
 		const typed = { name: elements.calculatedColumnName.value, formula: elements.calculatedColumnFormula.value, type: elements.calculatedColumnType.value };
 		elements.calculatedColumnDialog.close();
@@ -386,6 +388,7 @@ async function saveCalculatedColumn(event, { anyway = false } = {}) {
 		// A new column lands at the far right: scroll to it and select it so it is seen.
 		const loading = actions.resetPaging(index >= 0 ? `Updating ${column.name}…` : `Adding ${column.name}…`, { ...(index >= 0 ? { sameRows: true } : restrict ? {} : { focusColumnKey: column.key }), quietFailure: true });
 		if (restrict) actions.showToast(`${column.name} was saved and restricted: lift it in the Columns panel to show it`);
+		else if (views) actions.showToast?.(views);
 		Promise.resolve(loading).then(() => putBackIfItFailed(before, column, typed, index >= 0));
 	} catch (error) {
 		if (error.field === "name") return refuseName(error.message);
@@ -438,6 +441,8 @@ export function addCalculatedColumns(drafts) {
 	for (const column of added) noteShownAnyway(column);
 	refreshCalculatedColumnMetadata();
 	recordCalculatedChange(before);
+	const views = leaveOutOfViews(added.map((column) => column.key), added.map((column) => column.name));
+	if (views) actions.showToast?.(views);
 	actions.persistWorkbook();
 	actions.resetPaging(`Adding ${added.map((column) => column.name).join(", ")}…`, { focusColumnKey: added[0].key });
 	return added;

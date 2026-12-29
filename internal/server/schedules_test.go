@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -646,11 +647,16 @@ func TestAPackNamesEachTabAfterItsOwnSheet(t *testing.T) {
 
 func TestAScheduledRunAndARunNowAreNamedApart(t *testing.T) {
 	schedule := exportSchedule{Name: "West sales"}
-	if got := scheduleRunner(schedule, false); got != "scheduled export: West sales" {
+	local := application{}
+	if got := local.scheduleRunner(schedule, false); got != "scheduled export: West sales" {
 		t.Errorf("at its time: %q", got)
 	}
-	if got := scheduleRunner(schedule, true); got != "Run now of scheduled export: West sales" {
+	if got := local.scheduleRunner(schedule, true); got != "Run now of scheduled export: West sales" {
 		t.Errorf("Run now: %q", got)
+	}
+	hosted := application{hosted: newHostedSchedules(nil, "demo data"), runCtx: withPrincipal(context.Background(), Principal{ID: "BEN"})}
+	if got := hosted.scheduleRunner(schedule, true); got != "BEN (Run now of scheduled export: West sales)" {
+		t.Errorf("on a server the person is named: %q", got)
 	}
 }
 

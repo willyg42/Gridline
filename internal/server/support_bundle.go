@@ -84,6 +84,19 @@ type supportInfo struct {
 	openFolder func(string) error
 }
 
+// WithVersion names the server's version in the files it writes, where there
+// is no support bundle to say it.
+func WithVersion(version string) RuntimeOption {
+	return func(app *application) { app.version = version }
+}
+
+func (app application) versionText() string {
+	if app.version == "" && app.support != nil {
+		return app.support.version
+	}
+	return app.version
+}
+
 // WithSupportBundle (logDir may be empty) turns on GET /api/v1/support-bundle: a zip with the version,
 // the platform and the recent log lines with secrets removed. Use it for local
 // runs only; a hosted deployment should not hand its logs to every caller.

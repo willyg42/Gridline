@@ -104,12 +104,15 @@ export function createWorkbookClient(fetchImpl = (...args) => fetch(...args)) {
 			return Array.isArray(payload.people) ? payload.people : [];
 		},
 		// setShares replaces the people the workbook is shared with and returns
-		// the list as the server keeps it.
-		async setShares(id, people) {
-			const { response, payload } = await call(`${path(id)}/shares`, { method: "PUT", headers: json, body: JSON.stringify({ people }) });
+		// { people }, the list as the server keeps it. With `ask` nothing is
+		// changed when nobody of an added name has used Gridline here: it
+		// returns { unknown }, those names.
+		async setShares(id, people, { ask = false } = {}) {
+			const { response, payload } = await call(`${path(id)}/shares`, { method: "PUT", headers: json, body: JSON.stringify({ people, ...(ask ? { ask } : {}) }) });
 			if (response.status === 404) throw new WorkbookGone(payload.error || "workbook not found");
 			if (!response.ok) throw failure(payload, "The workbook could not be shared");
-			return Array.isArray(payload.people) ? payload.people : [];
+			if (Array.isArray(payload.unknown) && payload.unknown.length) return { unknown: payload.unknown };
+			return { people: Array.isArray(payload.people) ? payload.people : [] };
 		},
 		// remove moves the owner's workbook to the trash.
 		async remove(id) {
@@ -181,6 +184,22 @@ export function describeShares(people) {
 	if (!people.length) return "Only you can open this workbook.";
 	if (people.length === 1) return `Shared with ${people[0]}.`;
 	return `Shared with ${people.length} people.`;
+}
+
+const named = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+// describeUnknown asks about names the server knows nobody by, before sharing.
+export function describeUnknown(names) {
+	const [one, it] = names.length === 1 ? ["that name", "it is"] : ["one of those names", "they are"];
+	return `Gridline has no record of ${names.length === 1 ? names[0] : names.length === 2 ? names.join(" or ") : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`} here, so check the spelling: whoever has ${one} in Snowflake could open this workbook. Share anyway if ${it} right.`;
+}
+
+// describeRestrictions says what a restricted column means to the people a
+// workbook is shared with. `labels` are the columns restricted in it.
+export function describeRestrictions(labels, { logged = false } = {}) {
+	const what = labels.length > 6 ? `${labels.slice(0, 6).join(", ")} and ${labels.length - 6} more are` : labels.length ? `${named(labels)} ${labels.length === 1 ? "is" : "are"}` : "";
+	const log = logged ? " Lifting one is recorded in the audit log." : "";
+	return `${what ? `${what} restricted in this workbook. ` : ""}A restricted column opens hidden for them, but anyone who opens the workbook can lift the restriction in their own view and then see the values their Snowflake access allows. Your copy keeps it. Only Snowflake's own access rules keep values from someone.${log}`;
 }
 
 // startupAction decides what a page bound to a server workbook does when it

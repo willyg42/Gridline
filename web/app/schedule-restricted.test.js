@@ -63,7 +63,9 @@ test("a schedule gets a column built from a restricted one only when asked for",
 	assert.ok(kept.shown);
 	assert.match(elements.keepOutList.children[0].textContent, /^Twice: Uses Pay, a restricted column/);
 	assert.deepEqual([kept.result.definition.columns, kept.result.out], [["region", "sales"], ["Twice"]]);
-	assert.deepEqual((await answer("send", view)).result, { definition: view, out: [], kept: ["Twice"] });
+	assert.deepEqual((await answer("send", view)).result, { definition: view, out: [], kept: ["Twice"], chosen: ["twice"] });
+	assert.deepEqual(kept.result.chosen || [], []);
+	assert.deepEqual(restricted.withChosen(view, { chosen: ["twice"] }).restrictedChosen, ["twice"], "the audit log is told that it was chosen");
 	assert.equal((await answer("", view)).result, null, "cancelled");
 	assert.equal((await answer("", view, { ...view })).shown, false, "one it sends already is not asked about again");
 	const only = await answer("out", { ...view, columns: ["twice"] });

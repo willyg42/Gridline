@@ -78,6 +78,18 @@ export function renderWorksheetName() {
 		elements.sheetTabs.append(button);
 	});
 	renderProtection();
+	revealActiveTab();
+}
+
+// revealActiveTab scrolls the strip, when it holds more tabs than it shows, so
+// the open sheet's tab is in view.
+function revealActiveTab() {
+	const strip = elements.sheetTabs;
+	const tab = strip.querySelector?.('[aria-selected="true"]');
+	const [box, at] = [strip.getBoundingClientRect?.(), tab?.getBoundingClientRect?.()];
+	if (!box?.width || !at?.width) return;
+	if (at.left < box.left || at.width > box.width) strip.scrollLeft += at.left - box.left;
+	else if (at.right > box.right) strip.scrollLeft += at.right - box.right;
 }
 
 function beginWorksheetRename() {
@@ -435,6 +447,8 @@ export function openAdjacentSheet(step) {
 
 export function registerWorksheetEvents() {
 	elements.sheetTabs.addEventListener("keydown", onSheetTabKeydown);
+	// The strip gives way to what is beside it, which is drawn later.
+	if (globalThis.ResizeObserver) new ResizeObserver(revealActiveTab).observe(elements.sheetTabs);
 	elements.renameSheet.addEventListener("click", beginWorksheetRename);
 	elements.deleteSheet.addEventListener("click", requestDeleteActiveWorksheet);
 	elements.cancelDeleteWorksheet.addEventListener("click", () => elements.deleteWorksheetDialog.close());

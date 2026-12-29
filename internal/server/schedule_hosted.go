@@ -32,6 +32,7 @@ const (
 	// be: reading the table each time would keep its warehouse running.
 	scheduleListKept   = 15 * time.Minute
 	scheduleSaveTries  = 4
+	scheduleLoadTries  = 10
 	endedSchedulesKept = 90 * 24 * time.Hour
 
 	schedulesUnreadable = "the scheduled exports cannot be read right now; try again shortly"
@@ -89,11 +90,24 @@ func readSchedule(stored model.StoredSchedule) (hostedSchedule, error) {
 	return out, err
 }
 
-// load reads a person's schedules from the table.
+// load reads a person's schedules from the table. A list read while one of
+// them was made or changed may be without it, so it is read again.
 func (hosted *hostedSchedules) load(ctx context.Context, person string) error {
+	for range scheduleLoadTries {
+		if done, err := hosted.loadOnce(ctx, person); done || err != nil {
+			return err
+		}
+	}
+	return errors.New("a person's schedules kept changing while they were read")
+}
+
+func (hosted *hostedSchedules) loadOnce(ctx context.Context, person string) (done bool, err error) {
+	hosted.mu.Lock()
+	changes := hosted.ownerLocked(person).changes
+	hosted.mu.Unlock()
 	found, err := hosted.repository.ListOwned(ctx, person)
 	if err != nil {
-		return err
+		return false, err
 	}
 	schedules := map[string]hostedSchedule{}
 	var ended []endedSchedule
@@ -116,8 +130,11 @@ func (hosted *hostedSchedules) load(ctx context.Context, person string) error {
 	hosted.mu.Lock()
 	defer hosted.mu.Unlock()
 	owner := hosted.ownerLocked(person)
+	if owner.changes != changes {
+		return false, nil
+	}
 	owner.schedules, owner.ended, owner.loaded = schedules, ended[:min(len(ended), maximumEndedSchedules)], hosted.now()
-	return nil
+	return true, nil
 }
 
 // keep puts a schedule just read or written in memory; gone takes it out.
@@ -125,6 +142,7 @@ func (hosted *hostedSchedules) keep(each hostedSchedule, gone bool) {
 	hosted.mu.Lock()
 	defer hosted.mu.Unlock()
 	owner := hosted.ownerLocked(each.stored.Owner)
+	owner.changes++
 	if gone {
 		delete(owner.schedules, each.stored.ID)
 		return
@@ -210,7 +228,9 @@ func (change *hostedChange) persist(schedules []exportSchedule) error {
 		stored := before.stored
 		at := now.UTC()
 		stored.Definition, stored.UpdatedAt, stored.DeletedAt = definition, at, &at
-		if err := change.write(scheduleEvent(model.AuditScheduleDelete, before.schedule), true, stored, before.schedule, true); err != nil {
+		event := scheduleEvent(model.AuditScheduleDelete, before.schedule)
+		event.Restricted = nil
+		if err := change.write(event, true, stored, before.schedule, true); err != nil {
 			return err
 		}
 	}
@@ -360,18 +380,46 @@ func (reply *heldReply) send(w http.ResponseWriter) {
 
 // ---- What events say of a schedule ------------------------------------------
 
+// scheduleEvent describes a schedule: its tables and columns, whom it emails
+// and what it sends of restricted columns. A part held back sends nothing.
 func scheduleEvent(action string, schedule exportSchedule) model.AuditEvent {
-	columns := func(request exportRequest) []string {
-		return exportEvent("", model.ExportTicket{Spec: request.QuerySpec, Pivot: request.Pivot}).Columns
+	event := model.AuditEvent{Action: action, Subject: schedule.Name, SubjectID: schedule.ID, People: bareAddresses(schedule.EmailTo)}
+	if schedule.heldBack() {
+		event.Source = sourcesText(schedule.Request)
+		return event
 	}
-	event := model.AuditEvent{Action: action, Subject: schedule.Name, SubjectID: schedule.ID, Source: sourcesText(schedule.Request), Columns: columns(schedule.Request), People: bareAddresses(schedule.EmailTo)}
-	for _, sheet := range schedule.Sheets {
-		event.Columns = appendNew(event.Columns, columns(sheet.Request))
-		if source := sourcesText(sheet.Request); !strings.Contains(event.Source, source) {
-			event.Source += ", " + source
+	schedule = schedule.sending()
+	var sources []string
+	parts := scheduleParts(schedule)
+	for _, part := range parts {
+		ticket := auditTicket(part.request)
+		event.Columns = appendNew(event.Columns, auditColumns(ticket))
+		sources = appendNew(sources, []string{sourcesText(part.request)})
+		for _, text := range auditRestricted(ticket, part.request.RestrictedChosen, part.request.RestrictedKept) {
+			if len(parts) > 1 && part.name != "" {
+				text = "in sheet " + part.name + ", " + text
+			}
+			event.Restricted = append(event.Restricted, text)
 		}
 	}
+	event.Source = strings.Join(sources, ", ")
 	return event
+}
+
+// scheduleExportText says what a schedule's file is, sheet by sheet.
+func scheduleExportText(schedule exportSchedule) string {
+	if schedule.heldBack() {
+		return "Nothing is sent while a column is restricted"
+	}
+	parts := scheduleParts(schedule.sending())
+	if len(parts) == 1 {
+		return "File of " + auditExportText(auditTicket(parts[0].request))
+	}
+	texts := make([]string, len(parts))
+	for index, part := range parts {
+		texts[index] = firstNonEmpty(part.name, fmt.Sprintf("sheet %d", index+1)) + ": " + auditExportText(auditTicket(part.request))
+	}
+	return fmt.Sprintf("File of %d sheets. ", len(parts)) + strings.Join(texts, ". ")
 }
 
 // scheduleTiming is when a schedule runs, in words.
@@ -393,38 +441,51 @@ func scheduleTiming(schedule exportSchedule) string {
 func scheduleChangeEvent(before, after exportSchedule, known bool) (model.AuditEvent, bool) {
 	if !known {
 		event := scheduleEvent(model.AuditScheduleCreate, after)
-		event.Detail = "Runs " + scheduleTiming(after)
+		event.Detail = "Runs " + scheduleTiming(after) + ". " + scheduleExportText(after)
 		return event, true
 	}
 	event := scheduleEvent(model.AuditScheduleChange, after)
-	same := func(a, b any) bool {
-		one, _ := json.Marshal(a)
-		other, _ := json.Marshal(b)
-		return bytes.Equal(one, other)
-	}
 	var changed []string
-	note := func(what string, unchanged bool) {
-		if !unchanged {
-			changed = append(changed, what)
-		}
+	if before.Name != after.Name {
+		changed = append(changed, fromTo("name", before.Name, after.Name))
 	}
-	note("name", before.Name == after.Name)
-	note("time, now "+scheduleTiming(after), scheduleTiming(before) == scheduleTiming(after))
-	note("recipients", slices.Equal(before.EmailTo, after.EmailTo))
-	note("message", before.Intro == after.Intro && before.OnlyWithRows == after.OnlyWithRows)
-	note("what it exports", same(before.Request, after.Request) && len(before.Sheets) == len(after.Sheets) && same(before.Sheets, after.Sheets))
-	note("what a restriction leaves out", same(before.LeftOut, after.LeftOut))
-	note("held back while a column is restricted", before.heldBack() || !after.heldBack())
-	note("no longer held back by a restriction", !before.heldBack() || after.heldBack())
+	if was, now := scheduleTiming(before), scheduleTiming(after); was != now {
+		changed = append(changed, fromTo("time", was, now))
+	}
+	was, now := bareAddresses(before.EmailTo), bareAddresses(after.EmailTo)
+	if added := notIn(now, was); len(added) > 0 {
+		changed = append(changed, "recipients added: "+strings.Join(added, ", "))
+	}
+	if removed := notIn(was, now); len(removed) > 0 {
+		changed = append(changed, "recipients removed: "+strings.Join(removed, ", "))
+	}
+	if before.Intro != after.Intro {
+		changed = append(changed, "the message (its text is not recorded)")
+	}
+	if before.OnlyWithRows != after.OnlyWithRows {
+		how := "now emailed with or without rows"
+		if after.OnlyWithRows {
+			how = "now emailed only when it has rows"
+		}
+		changed = append(changed, how)
+	}
+	changed = append(changed, scheduleExportChanges(before, after)...)
 	if before.Paused != after.Paused {
+		// Neither sends anything by itself.
+		event.Restricted = nil
 		event.Action = model.AuditScheduleResume
 		if after.Paused {
 			event.Action = model.AuditSchedulePause
 			return event, len(changed) > 0
 		}
+		if before.PausedBy != "" {
+			event.Detail = "It had been paused by " + before.PausedBy + ", who reviews the audit log"
+		}
+		return event, true
 	}
-	if len(changed) > 0 {
-		event.Detail = "Changed: " + strings.Join(changed, "; ")
+	event.Detail = "Changed: " + strings.Join(changed, "; ")
+	if len(changed) == 0 {
+		event.Detail = "Saved again; nothing it sends changed"
 	}
 	return event, true
 }

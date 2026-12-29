@@ -56,7 +56,7 @@
 		const alsoMeasures = [...new Set((Array.isArray(source.alsoMeasures) ? source.alsoMeasures : [])
 			.map(Number).filter((index) => Number.isInteger(index) && index >= 0 && index <= lastMeasure && index !== measureIndex))].slice(0, mostAlso);
 		return {
-			// The cells it plots, on a blank sheet; without them it draws the pivot.
+			// The cells of its sheet it plots; without them it draws the pivot.
 			...(cells ? { cells } : {}),
 			type: chartTypes.has(source.type) ? source.type : "bar",
 			// A line chart may fill the space under its lines (an area chart).
@@ -105,14 +105,15 @@
 
 	// chartCells is where a chart of cells reads: row numbers and the keys of the
 	// columns that name its categories and hold its values (see
-	// web/app/cell-chart-model.js); null for anything else.
+	// web/app/cell-chart-model.js), named when its series are called what the
+	// table's columns are; null for anything else.
 	function chartCells(cells) {
 		if (!cells || typeof cells !== "object") return null;
-		const keys = (list) => [...new Set((Array.isArray(list) ? list : []).filter((key) => typeof key === "string" && key && key.length <= 40))].slice(0, 100);
+		const keys = (list) => [...new Set((Array.isArray(list) ? list : []).filter((key) => typeof key === "string" && key && key.length <= 300))].slice(0, 100);
 		const [first, last] = [cells.first, cells.last].map(Number);
 		const values = keys(cells.values);
 		if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last < first || last > 1000000 || !values.length) return null;
-		return { first, last, header: cells.header === true, categories: keys(cells.categories).filter((key) => !values.includes(key)), values };
+		return { first, last, header: cells.header === true, ...(cells.named === true ? { named: true } : {}), categories: keys(cells.categories).filter((key) => !values.includes(key)), values };
 	}
 
 	// chartColor is one saved colour: a name of the list, or a colour of its own
@@ -409,6 +410,7 @@
 			label: (node.path?.length && matrix.labelFor ? matrix.labelFor(node.path) : "") || node.label,
 			path: (node.path || []).map((part) => ({ ...part })),
 			...(node.colorKey ? { colorKey: node.colorKey } : {}),
+			...(node.other ? { other: true } : {}),
 		}));
 		const measureLabel = (item) => (limits.measureLabel ? limits.measureLabel(item) : item.label || item.column || "Value");
 		// Without column fields the pivot has one column, so each value is a series named for it.

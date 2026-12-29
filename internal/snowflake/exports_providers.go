@@ -76,14 +76,20 @@ func (provider *Provider) OpenExport(parent context.Context, spec model.QuerySpe
 	columns := make([]model.ExportColumn, 0, len(plan.Projections))
 	for _, projection := range plan.Projections {
 		if projection.returned {
-			header := projection.column.Key
-			if projection.column.Calculated {
-				header = projection.column.Label
-			}
-			columns = append(columns, model.ExportColumn{Header: header, Label: projection.column.Label, Type: projection.column.Type})
+			columns = append(columns, exportColumn(projection.column))
 		}
 	}
 	return &snowflakeExport{rows: rows, cancel: cancel, plan: plan, columns: columns, limit: limit, queryIDs: queryIDs}, nil
+}
+
+// exportColumn is a column as an export's file has it: a calculated column's
+// key says nothing, so it goes by its name everywhere.
+func exportColumn(column model.Column) model.ExportColumn {
+	header := column.Key
+	if column.Calculated {
+		header = column.Label
+	}
+	return model.ExportColumn{Header: header, Label: column.Label, Type: column.Type}
 }
 
 func (export *snowflakeExport) Columns() []model.ExportColumn { return export.columns }

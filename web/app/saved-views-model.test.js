@@ -93,3 +93,20 @@ test("a view saved before a column was restricted is still the view on screen", 
 	assert.equal(currentView(views, now), null);
 	assert.equal(currentView(views, now, "", ["pay"])?.name, "Full view");
 });
+
+test("a calculated column made since is left out of the views saved before it, until put in", async () => {
+	// hr (round 34): it showed in every saved view, and no schedule noticed.
+	const { hiddenBy, printedView, withColumnsAdded, withNewColumns } = await import("./saved-views-model.js");
+	const [old, kept] = withNewColumns([{ id: "o", name: "Old", definition: viewDefinition({}) }, { id: "v", name: "Leaders", definition: viewDefinition({ hidden: ["a"] }) }], ["calc:share"]);
+	assert.equal(old.definition.newer, undefined, "a view that keeps no columns has none to leave out");
+	assert.deepEqual(hiddenBy(kept.definition), ["a", "calc:share"]);
+	assert.ok(!sameDefinition(kept.definition, { hidden: ["a"] }), "a sheet showing it differs, so Update is offered");
+	assert.ok(sameDefinition(kept.definition, { hidden: ["a", "calc:share"] }));
+	assert.deepEqual(printedView(kept.definition), viewDefinition({ hidden: ["a"] }), "to a schedule the view itself is unchanged");
+	assert.match(viewSummary(kept.definition, () => "Share of dept"), /without Share of dept, made since/);
+	const added = withColumnsAdded(kept.definition, ["calc:share"]);
+	assert.deepEqual([added.newer, added.added, hiddenBy(added)], [undefined, ["calc:share"], ["a"]]);
+	const [updated] = updatedView([kept], "v", { hidden: ["a"] });
+	assert.deepEqual(updated.definition, added, "Update puts it in too");
+	assert.notDeepEqual(printedView(added), printedView(kept.definition), "which is a change of the view");
+});

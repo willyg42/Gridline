@@ -2,6 +2,9 @@
 // "$505,418,666…" for $505,418,666,789 reads as millions. As in a spreadsheet
 // the cell shows ##### instead, with the whole value in its tooltip; its own
 // text stays in the cell, for screen readers and copies. Text may be cut.
+// Only the column's own width counts. A column the grid's right edge cuts is
+// wide enough all the same: its figures move into the part that shows when
+// they all fit there (cut-column.js), and otherwise run off the edge.
 //
 // The grid is redrawn as it scrolls, so a text's width is worked out from the
 // font, not by laying the cell out, and only the column the grid's right edge
@@ -50,9 +53,8 @@ function textWidth(cell, text, font) {
 }
 
 // showFit marks a cell that has `room` for its text, or lifts the mark.
-// `beyond` is how much of the cell lies past the grid's right edge.
 const titles = new WeakMap();
-export function showFit(cell, fits, text, { room = 0, character = 8, beyond = 0 } = {}) {
+export function showFit(cell, fits, text, { room = 0, character = 8 } = {}) {
 	const marked = titles.has(cell);
 	if (fits) {
 		if (!marked) return;
@@ -67,7 +69,13 @@ export function showFit(cell, fits, text, { room = 0, character = 8, beyond = 0 
 		cell.title = cell.title ? `${text}\n${cell.title}` : text;
 	}
 	cell.dataset.hashes = hashesFor(room, character);
-	cell.style.setProperty("--beyond", `${Math.round(beyond)}px`);
+}
+
+// leaveAtEdge keeps a cut column's figures where they are, running off the
+// grid's edge, when the part in view has no room for them: all of them or none,
+// so they stay in line.
+function leaveAtEdge(cells, leave) {
+	for (const cell of cells) cell.classList.toggle("runs-past-edge", leave);
 }
 
 const padding = 8;
@@ -100,14 +108,15 @@ export function fitFigures(columns, geometry, only = null) {
 	for (const [index, cells] of drawn) {
 		const column = columns[index];
 		if (!column || (only && !only.has(index))) continue;
+		const room = (cell) => column.width - padding - 1 - (cell.classList.contains("cf-icon-cell") ? iconPadding : padding);
 		const beyond = cut?.index === index ? cut.hidden : 0;
+		leaveAtEdge(cells.map(({ cell }) => cell), beyond > 0 && cells.some(({ cell, text }) => textWidth(cell, text, font.font) > room(cell) - beyond + 0.5));
 		for (const { cell, text } of cells) {
-			const aside = (cell.classList.contains("cf-icon-cell") ? iconPadding : padding) + padding + 1;
 			const width = textWidth(cell, text, font.font);
-			const room = column.width - aside - beyond;
 			// A rounding of the browser's own is no cut.
-			showFit(cell, width <= room + 0.5, text, { room, character: font.character, beyond });
-			if (width > column.width - aside + 0.5) needs.set(column.key, Math.max(needs.get(column.key) || 0, Math.ceil(width + aside)));
+			const fits = width <= room(cell) + 0.5;
+			showFit(cell, fits, text, { room: room(cell), character: font.character });
+			if (!fits) needs.set(column.key, Math.max(needs.get(column.key) || 0, Math.ceil(width + column.width - room(cell))));
 		}
 	}
 	return needs;
@@ -121,24 +130,17 @@ export function refitCutColumn(columns, geometry) {
 	fitFigures(columns, geometry, new Set([next?.index, cut?.index]));
 }
 
-// fitPivotFigures does the same for the values of a pivot. Its columns are as
-// wide as their values, so only the one at the right edge can be too narrow:
-// `place` is its cells' place in their rows and `room` what shows of it.
-let marked = new Set();
-export function fitPivotFigures(rows, { place = -1, room = 0, beyond = 0 } = {}) {
-	const now = new Set();
+// fitPivotFigures does the same for the values of a pivot, whose columns are
+// as wide as their values: `place` is the cut column's cells' place in their
+// rows and `room` what shows of it.
+let past = [];
+export function fitPivotFigures(rows, { place = -1, room = 0 } = {}) {
 	const cells = place < 0 ? [] : [...rows].map((row) => row.children[place]).filter((cell) => cell?.dataset?.value !== undefined && cell.classList.contains("pivot-value"));
 	const font = cells.length ? measureIn(cells[0]) : null;
-	if (font) {
-		for (const cell of cells) {
-			const text = cell.textContent;
-			// A change from a part period has a * after it (styles.css).
-			const starred = ["pivot-partial-drawn", "pivot-partial-change"].some((name) => cell.classList.contains(name)) ? "*" : "";
-			const fits = textWidth(cell, `${text}${starred}`, font.font) <= room + 0.5;
-			showFit(cell, fits, text, { room, character: font.character, beyond });
-			if (!fits) now.add(cell);
-		}
-	}
-	for (const cell of marked) if (!now.has(cell)) showFit(cell, true);
-	marked = now;
+	leaveAtEdge(past, false);
+	past = cells;
+	if (!font) return;
+	// A change from a part period has a * after it (styles.css).
+	const starred = (cell) => (["pivot-partial-drawn", "pivot-partial-change"].some((name) => cell.classList.contains(name)) ? "*" : "");
+	leaveAtEdge(cells, cells.some((cell) => textWidth(cell, `${cell.textContent}${starred(cell)}`, font.font) > room + 0.5));
 }

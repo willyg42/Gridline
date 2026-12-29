@@ -45,7 +45,7 @@ func (store *scheduleStore) pause(id string, paused bool) (exportSchedule, error
 		return *schedule, nil
 	}
 	before := *schedule
-	schedule.Paused, schedule.Waiting = paused, ""
+	schedule.Paused, schedule.PausedBy, schedule.Waiting = paused, "", ""
 	if !paused {
 		schedule.Retimed = store.now()
 	}

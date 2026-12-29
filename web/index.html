@@ -150,7 +150,7 @@
 			<div class="source-setup-intro">
 			  <span class="setup-step">NEW WORKSHEET</span>
 			  <h2>Choose data for this worksheet</h2>
-			  <p>Select an accessible Snowflake table or view, then choose the columns to load. You can change visibility and ordering later.</p>
+			  <p>Select an accessible Snowflake table or view, then choose the columns to load. A schema is a folder of tables inside a database. You can change visibility and ordering later.</p>
 			  <p class="source-blank">Or start a <button class="button" id="blankSheetButton" type="button">Blank sheet</button> to type into, such as quotas or a budget. It is kept with this workbook, not in Snowflake.</p>
 			</div>
 			<div class="source-search">
@@ -451,6 +451,7 @@
 		  <button type="button" id="pivotLargestButton" hidden>Show the 100 largest</button>
 		  <div id="pivotPeriodOffers" hidden></div>
 		  <button type="button" id="pivotWholeOfferButton" hidden title="Show only the weeks, months, quarters or years the data covers in full, so no change is worked out from a partial one">Leave out partial periods</button>
+		  <button type="button" id="pivotEmailButton" aria-haspopup="dialog" title="Send this pivot, with its chart, by email every day, week or month" hidden>Email…</button>
 		  <button type="button" id="exitPivotButton" title="Turn this worksheet back into a plain data view">Remove pivot</button>
 		</div>
 
@@ -756,7 +757,8 @@
     </form>
   </dialog>
 	<dialog class="chart-dialog connect-dialog" id="connectionDialog" aria-labelledby="connectionDialogTitle">
-	  <form id="connectionForm" method="dialog" autocomplete="off">
+	  <form id="connectionForm" method="dialog" autocomplete="off" novalidate>
+		<div class="connect-body">
 		<div class="chart-dialog-heading">
 		  <span class="chart-dialog-icon">❄</span>
 		  <div><h2 id="connectionDialogTitle">Connect to Snowflake</h2><p>Credentials stay on this computer and go only to Snowflake. Gridline runs read-only queries as you.</p></div>
@@ -785,7 +787,7 @@
 		  <label>Warehouse (optional)<input id="conn_warehouse" list="conn_warehouseChoices" placeholder="Your default" aria-describedby="conn_warehouseHelp"><datalist id="conn_warehouseChoices"></datalist><span class="connect-field-hint" id="conn_warehouseHelp">The compute that runs your queries, for example COMPUTE_WH. Empty uses your default.</span></label>
 		  <label>Role (optional)<input id="conn_role" list="conn_roleChoices" placeholder="Your default" aria-describedby="conn_roleHelp"><datalist id="conn_roleChoices"></datalist><span class="connect-field-hint" id="conn_roleHelp">Decides which tables you can see. Empty uses your default role.</span></label>
 		  <label>Database (optional)<input id="conn_database" placeholder="Pick after connecting"></label>
-		  <label>Schema (optional)<input id="conn_schema"></label>
+		  <label>Schema (optional)<input id="conn_schema" aria-describedby="conn_schemaHelp"><span class="connect-field-hint" id="conn_schemaHelp">A folder of tables inside the database</span></label>
 		</div>
 		<label class="connect-remember"><input type="checkbox" id="conn_remember"> Remember this connection</label>
 		<p class="connect-hint" id="conn_secretNote"></p>
@@ -797,12 +799,15 @@
 		  <label id="conn_cacheRow" hidden>Cache table you own<input id="conn_countCacheTable" placeholder="DB.SCHEMA.GRIDLINE_COUNTS"></label>
 		</details>
 		<div class="connect-extras" id="conn_extras" hidden></div>
+		</div>
+		<div class="connect-foot">
 		<p class="connect-status" id="connectionStatus" role="status"></p>
 		<div class="chart-dialog-actions">
 		  <button class="button ghost" id="connectionDisconnect" type="button" hidden>Use demo data</button>
 		  <span style="flex:1"></span>
 		  <button class="button ghost" id="connectionCancel" type="button">Close</button>
 		  <button class="button primary" id="connectionConnect" type="submit">Connect</button>
+		</div>
 		</div>
 	  </form>
 	</dialog>
@@ -900,6 +905,7 @@
 	<form id="serverShareForm">
 	  <h2 id="serverShareTitle">Share</h2>
 	  <p>People you add can open this workbook but not change it. Their queries run as them, so they see only the rows and values they are allowed to see. Values you typed or pasted into cells are shown to them as you saved them.</p>
+	  <p id="serverShareRestricted"></p>
 	  <label class="server-workbook-name">Snowflake user names, one per line
 		<textarea id="serverShareNames" rows="5" spellcheck="false" autocomplete="off"></textarea>
 	  </label>
@@ -973,6 +979,7 @@
 	  <label>Table<input id="auditSource" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="Part of a name"></label>
 	  <label>From<input id="auditFrom" type="date"></label>
 	  <label>To<input id="auditTo" type="date"></label>
+	  <label class="audit-check"><input id="auditRestricted" type="checkbox">Uses restricted columns</label>
 	  <button class="button ghost" id="auditShow" type="submit">Show</button>
 	</form>
 	<p class="server-workbook-status" id="auditStatus" role="status"></p>
@@ -980,7 +987,7 @@
 	  <ol class="audit-list" id="auditList"></ol>
 	  <button class="button ghost" id="auditMore" type="button" hidden>Show more</button>
 	</div>
-	<div class="delete-sheet-actions"><button class="button ghost" id="auditClose" type="button">Close</button></div>
+	<div class="delete-sheet-actions"><button class="button ghost" id="auditFile" type="button" title="Save the events that match as a CSV file. The log records it.">Save as CSV</button><button class="button ghost" id="auditClose" type="button">Close</button></div>
   </dialog>
   <dialog class="delete-sheet-dialog server-workbook-dialog mail-settings-dialog" id="mailSettingsDialog" aria-labelledby="mailSettingsTitle">
 	<h2 id="mailSettingsTitle">Email settings</h2>

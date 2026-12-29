@@ -80,8 +80,11 @@ type exportSchedule struct {
 	// local run, where it is the computer's.
 	Zone string `json:"zone,omitempty"`
 	// Paused stops its runs until it is resumed.
-	Paused  bool      `json:"paused,omitempty"`
-	Created time.Time `json:"created"`
+	Paused bool `json:"paused,omitempty"`
+	// PausedBy is the reviewer of the audit log who paused it, on a hosted
+	// deployment; empty when its owner did.
+	PausedBy string    `json:"pausedBy,omitempty"`
+	Created  time.Time `json:"created"`
 	// Retimed is when its day or time was last changed: it is next due at the
 	// new time after that, not at one already past.
 	Retimed time.Time `json:"retimed,omitzero"`
@@ -906,11 +909,16 @@ func sourcesText(request exportRequest) string {
 // looking complete. It returns a short outcome for the list.
 // scheduleRunner names who wrote a schedule's file, for its record: the
 // schedule at its time, or someone pressing Run now.
-func scheduleRunner(schedule exportSchedule, runNow bool) string {
+func (app application) scheduleRunner(schedule exportSchedule, runNow bool) string {
+	how := "scheduled export: " + schedule.Name
 	if runNow {
-		return "Run now of scheduled export: " + schedule.Name
+		how = "Run now of scheduled export: " + schedule.Name
 	}
-	return "scheduled export: " + schedule.Name
+	// A hosted one runs as the person who made it, whoever's server it is.
+	if person := principalFrom(app.runContext()).ID; app.hosted != nil && person != "" {
+		return person + " (" + how + ")"
+	}
+	return how
 }
 
 func (app application) writeScheduledExport(schedule exportSchedule, started time.Time, runNow bool) scheduleRun {
@@ -966,12 +974,9 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 			_ = os.Remove(temp.Name())
 		}
 	}()
-	version := ""
-	if app.support != nil {
-		version = app.support.version
-	}
+	version := app.versionText()
 	look := sheetLookOf(ticket, stream)
-	recordLines := append(append(exportRecordLines(ticket, scheduleRunner(schedule, runNow), version, format, started), notes...), look.lines(format.Name)...)
+	recordLines := append(append(exportRecordLines(ticket, app.scheduleRunner(schedule, runNow), version, format, started), notes...), look.lines(format.Name)...)
 	open := format.Open
 	if format.Name == "xlsx" {
 		open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
@@ -1084,15 +1089,12 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 		app.logger.Error("scheduled pack file", "error", err)
 		return scheduleRun{Outcome: "Failed: the file could not be written"}
 	}
-	version := ""
-	if app.support != nil {
-		version = app.support.version
-	}
+	version := app.versionText()
 	requests := []exportRequest{schedule.Request}
 	for _, sheet := range schedule.Sheets {
 		requests = append(requests, sheet.Request)
 	}
-	record := exportHeaderLines(scheduleRunner(schedule, runNow), version, format, started)
+	record := exportHeaderLines(app.scheduleRunner(schedule, runNow), version, format, started)
 	var total int64
 	var queries, short, columns, partly []string
 	var restricted []sheetRestricted
@@ -1272,6 +1274,7 @@ func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if err := app.checkRecipients(recipients); err != nil {
+		app.auditRefusal(r, schedule, recipients)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -1320,6 +1323,7 @@ func (app application) scheduledExport(w http.ResponseWriter, r *http.Request, e
 	}
 	export.QuerySpec = spec
 	export.Format = format.Name
+	export.RestrictedChosen = stillChosen(export)
 	return export, true
 }
 
@@ -1490,6 +1494,10 @@ func (app application) handleRunSchedule(w http.ResponseWriter, r *http.Request)
 	}
 	if schedule.heldBack() {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "this scheduled export is paused: a restriction left nothing to send"})
+		return
+	}
+	if schedule.PausedBy != "" {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "this scheduled export was paused by " + schedule.PausedBy + ", who reviews the audit log; talk to them, then resume it to run it"})
 		return
 	}
 	if app.hosted != nil {

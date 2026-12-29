@@ -56,12 +56,12 @@ func (demoCallers) CurrentUser(context.Context, string) (string, error) {
 	return "", errors.New("the demo has no sign-in")
 }
 
-func (demoCallers) OpenProvider(context.Context, string, func() string) (model.TableProvider, error) {
-	return demo.Provider{}, nil
+func (demoCallers) OpenProvider(_ context.Context, person string, _ func() string) (model.TableProvider, error) {
+	return demo.Provider{User: person}, nil
 }
 
-func (demoCallers) HoldProvider(context.Context, string, string) (model.TableProvider, error) {
-	return demo.Provider{}, nil
+func (demoCallers) HoldProvider(_ context.Context, person, _ string) (model.TableProvider, error) {
+	return demo.Provider{User: person}, nil
 }
 
 // DemoHostedOptions keeps the demo's workbooks, schedules and audit log in

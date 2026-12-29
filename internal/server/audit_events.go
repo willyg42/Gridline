@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -12,6 +13,34 @@ import (
 
 func workbookEvent(action string, workbook model.Workbook, detail string) model.AuditEvent {
 	return model.AuditEvent{Action: action, Subject: workbook.Name, SubjectID: workbook.ID, Detail: detail}
+}
+
+// sharedOpenEvent describes somebody opening a workbook another person shares
+// with them.
+func sharedOpenEvent(person string, workbook model.Workbook, detail string) model.AuditEvent {
+	event := workbookEvent(model.AuditWorkbookOpen, workbook, "Shared by "+workbook.Owner+detail)
+	event.Person = person
+	return event
+}
+
+// restrictionEvent begins the event of a restriction with the workbook it is
+// made or lifted in. A viewer's change is never saved, so it is said to be in
+// their own view.
+func (app application) restrictionEvent(r *http.Request, id string) model.AuditEvent {
+	if app.workbooks == nil {
+		return model.AuditEvent{}
+	}
+	workbook, role, found, err := app.workbooks.open(r.Context(), id, principalFrom(r.Context()).ID)
+	switch {
+	case err != nil:
+		app.logger.Error("name the workbook of a restriction", "error", err)
+		return model.AuditEvent{Detail: "The workbook's name could not be read"}
+	case !found:
+		return model.AuditEvent{Detail: "In a workbook not saved on the server"}
+	case role == workbookViewer:
+		return workbookEvent("", workbook, "Only in their own view of "+workbook.Owner+"'s workbook")
+	}
+	return workbookEvent("", workbook, "")
 }
 
 // shareEvent describes a change of whom a workbook is shared with, and

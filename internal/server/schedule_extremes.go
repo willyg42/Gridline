@@ -36,7 +36,7 @@ func tiedExtremes(compared []*model.ExportLowest) (lowest, highest *model.Export
 			// The other values are one row's; the rows that tie have their own.
 			first.Also = nil
 		}
-		first.All = rows == len(compared)
+		first.All, first.Of = rows == len(compared), len(compared)
 		return &first
 	}
 	return at(low), at(high)
@@ -48,10 +48,22 @@ func equalFigures(a, b float64) bool {
 	return a == b || math.Abs(a-b) <= 1e-12*max(math.Abs(a), math.Abs(b))
 }
 
+// rowsLeftOut says that a pivot shows only some of its rows: its Top N or value
+// filter, or the most rows a file has, leaves the others out, whether or not
+// they are added up as Other.
+func rowsLeftOut(laid *model.SliceExportStream) bool {
+	return laid.Cut || laid.AllRowsTotal || laid.OtherLines > 0 || laid.Rule != nil && (laid.Rule.Left == nil || *laid.Rule.Left > 0)
+}
+
 // extremeLine names the row or rows with the highest or lowest value: "Highest
 // Region: Central and East (tied)" and "Net sales $13.00", or that every row is
-// equal.
-func extremeLine(name string, row *model.ExportLowest) (label, value string) {
+// equal. With `some` of the rows left out of the pivot it is the highest or
+// lowest of those shown, not of all.
+func extremeLine(name string, row *model.ExportLowest, some bool) (label, value string) {
+	field := mailLine(row.Field)
+	if some {
+		field += fmt.Sprintf(" of the %s shown", groupDigits(int64(row.Of)))
+	}
 	value = mailLine(headlineName(row.Item.Column)) + " " + headlineValue(row.Item)
 	if mark := mailLine(row.Mark); mark != "" {
 		value += " " + mark
@@ -60,7 +72,7 @@ func extremeLine(name string, row *model.ExportLowest) (label, value string) {
 		value += " · " + mailLine(headlineName(also.Column)) + " " + headlineValue(also)
 	}
 	if row.All {
-		return fmt.Sprintf("Highest and lowest %s: all %d are equal", mailLine(row.Field), len(row.Tied)+1), value
+		return fmt.Sprintf("Highest and lowest %s: all %d are equal", field, len(row.Tied)+1), value
 	}
 	labels := mailLine(row.Label)
 	if len(row.Tied) > 0 {
@@ -78,5 +90,5 @@ func extremeLine(name string, row *model.ExportLowest) (label, value string) {
 		}
 		labels = strings.Join(named, ", ") + " and " + last + " (tied)"
 	}
-	return fmt.Sprintf("%s %s: %s", name, mailLine(row.Field), labels), value
+	return fmt.Sprintf("%s %s: %s", name, field, labels), value
 }
