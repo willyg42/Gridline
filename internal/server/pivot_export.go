@@ -127,7 +127,7 @@ func (app application) openTicketStream(ctx context.Context, provider any, ticke
 	if err != nil {
 		return nil, nil, err
 	}
-	stream, more, err := app.openPivotLines(ctx, provider, ticket)
+	stream, more, err := app.openPivotLines(ctx, provider, ticket, nil)
 	return stream, append(notes, more...), err
 }
 
@@ -210,9 +210,9 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 // openPivotLines streams a pivot's cells, one line per combination of its
 // row and column fields, with its value columns as shown and any compared
 // table's values beside them.
-// `respread`, for a total level of a laid-out pivot shared out over weeks
-// or days, makes its compared values add up its weeks (spreadTotals).
-func (app application) openPivotLines(ctx context.Context, provider any, ticket model.ExportTicket, respread ...func(*comparedCells) *comparedCells) (model.ExportStream, [][2]string, error) {
+// `totals`, for a total level, makes its compared values add up the pivot's
+// lines (comparedTotals); nil when they are right as they are read.
+func (app application) openPivotLines(ctx context.Context, provider any, ticket model.ExportTicket, totals *levelTotals) (model.ExportStream, [][2]string, error) {
 	spec := *ticket.Pivot
 	var notes [][2]string
 	var compared *comparedCells
@@ -222,20 +222,25 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 			return nil
 		}
 		asked := *compare
+		if totals != nil && totals.filters != nil {
+			kept = totals.filters
+		}
 		asked.Filters = append(slices.Clone(asked.Filters), kept...)
 		if compared, err = app.readComparedCells(ctx, provider, asked); err != nil {
 			return err
 		}
 		spreadComparedCells(compared, spec, *compare)
-		if len(respread) > 0 && respread[0] != nil {
-			compared = respread[0](compared)
+		if totals != nil {
+			compared = totals.addUp(compared)
 		}
 		notes = append(notes, comparedNote(*compare, compared, ticket.CompareLabels))
 		return nil
 	}
 	// Read before the pivot's own cells, so that one connection is held at a
-	// time; after them under a Top N, whose rows it is read for.
-	ruled := ticket.PivotOptions.Compare != nil && keepsSomeRows(spec)
+	// time; after them where it is read for their rows: under a Top N, or a
+	// search or filter the other table lacks.
+	ownRows := ticket.PivotOptions.Compare != nil && comparedOwnRows(spec, *ticket.PivotOptions.Compare)
+	ruled := ownRows || (ticket.PivotOptions.Compare != nil && keepsSomeRows(spec))
 	if !ruled {
 		if err := readCompared(nil); err != nil {
 			return nil, nil, err
@@ -267,7 +272,7 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 		if keepsSomeRows(spec) {
 			keptBy = len(spec.Rows)
 		}
-		if stream, err = withComparedCells(stream, compared, len(spec.Measures), keptBy); err != nil {
+		if stream, err = withComparedCells(stream, compared, len(spec.Measures), keptBy, ownRows); err != nil {
 			source.Close()
 			return nil, nil, err
 		}
@@ -724,15 +729,17 @@ type comparedExport struct {
 	// and no sales yet, and no row the rule left out.
 	keptBy int
 	kept   map[string]bool
+	// ownRows writes the pivot's own lines only (comparedOwnRows).
+	ownRows bool
 }
 
-func withComparedCells(stream model.ExportStream, cells *comparedCells, measures int, keptBy int) (model.ExportStream, error) {
+func withComparedCells(stream model.ExportStream, cells *comparedCells, measures int, keptBy int, ownRows bool) (model.ExportStream, error) {
 	columns := stream.Columns()
 	fields := len(columns) - measures
 	if fields != cells.fields {
 		return nil, errors.New("the compared table's pivot does not match the pivot's fields")
 	}
-	return &comparedExport{ExportStream: stream, cells: cells, columns: append(append([]model.ExportColumn(nil), columns...), cells.columns...), fields: fields, measures: measures, keptBy: keptBy, kept: map[string]bool{}}, nil
+	return &comparedExport{ExportStream: stream, cells: cells, columns: append(append([]model.ExportColumn(nil), columns...), cells.columns...), fields: fields, measures: measures, keptBy: keptBy, kept: map[string]bool{}, ownRows: ownRows}, nil
 }
 
 func (export *comparedExport) Columns() []model.ExportColumn { return export.columns }
@@ -770,7 +777,7 @@ func (export *comparedExport) Next() ([]any, bool, error) {
 		export.done = true
 	}
 	// Shared out over weeks, a month with no week in the pivot has none to be shown in.
-	for export.cells.spread == nil && export.next < len(export.cells.lines) {
+	for !export.ownRows && export.cells.spread == nil && export.next < len(export.cells.lines) {
 		index := export.next
 		export.next++
 		if export.cells.used[index] {

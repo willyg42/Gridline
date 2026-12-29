@@ -1172,7 +1172,12 @@ starts it again.
   sales, gets a row of its own, unless this table is filtered or searched by
   something the other table cannot be (Status = Watch over a targets table
   without a status): then the other table is kept to the rows this pivot has,
-  so its totals, and a grand total's attainment, cover the same regions. When a row field has no match (Status in a
+  on screen and in every file. Its subtotals and totals add up exactly those
+  rows, so a grand total's attainment covers the same regions and months, and a
+  month with a target and no sales that match is left out of both. Where some
+  rows are left out, a total of an average, a distinct count or a ratio of the
+  other table is blank, as it cannot be added up; so are its totals while the
+  pivot is cut short by the cell limit. When a row field has no match (Status in a
   targets table) but the row fields above it do (Region, Month), the other
   table's values show on the subtotal rows of those fields and are blank on
   the Status rows, and the banner and panel say so; such a pivot's exports

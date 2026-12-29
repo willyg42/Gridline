@@ -121,7 +121,7 @@ func TestOtherHasTheComparedTablesRest(t *testing.T) {
 
 // A schedule made before kept the regions of that day's Top 3 in its request:
 // they are not used, so neither the totals nor a region new to the top 3
-// lose their targets. A filter the pivot has too, and a marked list, stay.
+// lose their targets. A filter the pivot has too stays.
 func TestAnOldListOfKeptRowsIsNotUsed(t *testing.T) {
 	fields := `"rows":["region"],"columns":[]`
 	fresh, _ := comparedFile(t, fields, fields, topThree, "", false)
@@ -131,8 +131,8 @@ func TestAnOldListOfKeptRowsIsNotUsed(t *testing.T) {
 	}
 	pivot := model.PivotSpec{Rows: []string{"region"}, RowRule: &model.PivotRowRule{Limit: 3}}
 	compare := model.PivotSpec{Rows: []string{"region"}, Filters: []model.Filter{{Column: "region", Operator: "in_list", Values: []string{"West"}, Group: model.OwnRowsGroup + ":0"}}}
-	if left := withoutKeptRows(pivot, compare); len(left.Filters) != 1 {
-		t.Error("the pivot's own rows under a search are still kept to")
+	if left := withoutKeptRows(pivot, compare); len(left.Filters) != 0 {
+		t.Error("the pivot's own rows of the day a schedule was made are found again, not kept to")
 	}
 	compare.Filters[0].Group = ""
 	if left := withoutKeptRows(pivot, compare); len(left.Filters) != 0 || len(compare.Filters) != 1 {
