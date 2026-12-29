@@ -175,3 +175,32 @@ func TestDirectoriesAndMissingFilesGetNoValidator(t *testing.T) {
 		}
 	}
 }
+
+// The browser keeps what it remembers apart by the person named in the page.
+func TestThePageNamesThePersonItIsFor(t *testing.T) {
+	page := func(person string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodGet, "/", nil)
+		if person != "" {
+			request = request.WithContext(withPrincipal(request.Context(), Principal{ID: person}))
+		}
+		recorder := httptest.NewRecorder()
+		webHandler().ServeHTTP(recorder, request)
+		return recorder
+	}
+	hosted := page(`ANA"><script>`)
+	if body := hosted.Body.String(); !strings.Contains(body, `<head><meta name="gridline-person" content="ANA&#34;&gt;&lt;script&gt;">`) {
+		t.Fatalf("the person is missing or not escaped: %.200s", body)
+	}
+	if got := hosted.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("one person's page may be kept for the next: %q", got)
+	}
+	local := page("")
+	if strings.Contains(local.Body.String(), "gridline-person") || local.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatal("a local run names nobody")
+	}
+	// It runs before every script that reads storage.
+	body := local.Body.String()
+	if first := strings.Index(body, "<script"); !strings.HasPrefix(body[first:], `<script src="/browser-scope.js`) {
+		t.Fatalf("browser-scope.js is not the first script: %.80s", body[first:])
+	}
+}
