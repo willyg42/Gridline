@@ -133,6 +133,33 @@ type SliceExportStream struct {
 	// GroupOthers is the same for each group, when the rule asks for an Other
 	// row in each.
 	GroupOthers []PivotGroupOther
+	// Tied is how many of those left out by a Top N have the value of the last
+	// one kept, when that was counted.
+	Tied *int64
+	// Rule is what a Top N or value filter did, in a pivot laid out as shown.
+	Rule *RuleCount
+}
+
+// RuleCount is what a pivot's Top N or value filter did: how many rows (or
+// members of the field it ranks) it kept, how many it left out and how many of
+// those only tied with the last one kept. Kept is -1, and the others nil, when
+// not counted.
+type RuleCount struct {
+	Kept int64
+	Left *int64
+	Tied *int64
+}
+
+// RuleCounter is an export stream that knows it, once read to its end.
+type RuleCounter interface {
+	RuleCount() (RuleCount, bool)
+}
+
+// TieCounter is an export stream of a pivot's cells that knows how many rows
+// a Top N left out though they tie with the last one kept. Valid once Next has
+// returned ok=false.
+type TieCounter interface {
+	TiedPastLimit() (count int64, ok bool)
 }
 
 // OtherCounter is an export stream of a pivot's cells that knows how many
@@ -303,6 +330,18 @@ func (stream *SliceExportStream) OtherGroups() (int64, bool) {
 		return 0, false
 	}
 	return *stream.Others, true
+}
+func (stream *SliceExportStream) TiedPastLimit() (int64, bool) {
+	if stream.Tied == nil {
+		return 0, false
+	}
+	return *stream.Tied, true
+}
+func (stream *SliceExportStream) RuleCount() (RuleCount, bool) {
+	if stream.Rule == nil {
+		return RuleCount{}, false
+	}
+	return *stream.Rule, true
 }
 func (stream *SliceExportStream) OthersByGroup() []PivotGroupOther { return stream.GroupOthers }
 func (stream *SliceExportStream) QueryID() string                  { return stream.QueryText }

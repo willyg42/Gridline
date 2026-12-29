@@ -600,6 +600,8 @@ type scheduleRun struct {
 	// Sheets says what each sheet of a pack held.
 	FilteredBy []string
 	Sheets     []scheduleRunSheet
+	// Kept says which rows a pivot's Top N or value filter kept.
+	Kept string
 	// Headlines are the laid-out pivots written, whose grand totals and
 	// latest period go in the message's text; not kept in the run log.
 	Headlines []sheetHeadline
@@ -617,6 +619,7 @@ type scheduleRunSheet struct {
 	Name       string   `json:"name"`
 	Columns    []string `json:"columns,omitempty"`
 	FilteredBy []string `json:"filteredBy,omitempty"`
+	Kept       string   `json:"kept,omitempty"`
 }
 
 // scheduleRunRecord is one run in a schedule's run log.
@@ -631,6 +634,8 @@ type scheduleRunRecord struct {
 	RunNow     bool      `json:"runNow,omitempty"`
 	Columns    []string  `json:"columns,omitempty"`
 	FilteredBy []string  `json:"filteredBy,omitempty"`
+	// Kept says which rows a pivot's Top N or value filter kept.
+	Kept string `json:"kept,omitempty"`
 	// Sheets are a pack's, whose Columns above are those of them all.
 	Sheets []scheduleRunSheet `json:"sheets,omitempty"`
 }
@@ -641,7 +646,7 @@ func (store *scheduleStore) finish(id string, at time.Time, duration time.Durati
 		// them: a pivot's total lines are not rows of data.
 		rows := dataRowsOf(run)
 		schedule.LastRun, schedule.LastOutcome, schedule.LastFile, schedule.LastRows, schedule.LastQueryID, schedule.LastEmailed = at, run.Outcome, run.File, rows, run.QueryID, run.Emailed
-		record := scheduleRunRecord{At: at, DurationMs: max(duration.Milliseconds(), 0), Outcome: run.Outcome, File: run.File, Rows: rows, QueryID: run.QueryID, Emailed: run.Emailed, RunNow: run.RunNow, Columns: run.Columns, FilteredBy: run.FilteredBy, Sheets: run.Sheets}
+		record := scheduleRunRecord{At: at, DurationMs: max(duration.Milliseconds(), 0), Outcome: run.Outcome, File: run.File, Rows: rows, QueryID: run.QueryID, Emailed: run.Emailed, RunNow: run.RunNow, Columns: run.Columns, FilteredBy: run.FilteredBy, Kept: run.Kept, Sheets: run.Sheets}
 		schedule.Runs = append([]scheduleRunRecord{record}, schedule.Runs[:min(len(schedule.Runs), maximumScheduleRuns-1)]...)
 		schedule.Waiting, schedule.Checked = "", at
 	})
@@ -863,6 +868,16 @@ func requestSource(request exportRequest) string {
 	return request.Source
 }
 
+// sourcesText names every table an export reads, for its message: a pivot's
+// own, and the one it is compared with.
+func sourcesText(request exportRequest) string {
+	source := requestSource(request)
+	if request.Pivot != nil && request.PivotOptions.Compare != nil {
+		return source + " compared with " + request.PivotOptions.Compare.Source
+	}
+	return source
+}
+
 // writeScheduledExport runs the export into a temporary file in the folder and
 // gives it its name once it is whole, so a half-written file is never left
 // looking complete. It returns a short outcome for the list.
@@ -945,7 +960,9 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		sink, err := open(w, columns)
 		if recorded, ok := sink.(recordedSink); ok && err == nil {
 			holdsRecord = true
-			recorded.setRecord(func(rows int64) [][2]string { return finishRecord(recordLines, stream, rows, ticket.Compute, started) })
+			recorded.setRecord(func(rows int64) [][2]string {
+				return finishRecord(ticket, recordLines, stream, rows, ticket.Compute, started)
+			})
 		}
 		return sink, err
 	}
@@ -965,9 +982,9 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	keep = true
 	recordFile := ""
 	if !holdsRecord {
-		recordFile = app.writeRunRecord(name, finishRecord(recordLines, stream, rows, ticket.Compute, started))
+		recordFile = app.writeRunRecord(name, finishRecord(ticket, recordLines, stream, rows, ticket.Compute, started))
 	}
-	headlines := []sheetHeadline{{filtered: filteredText(ticket), look: look}}
+	headlines := []sheetHeadline{{filtered: narrowedLines(ticket, notes, stream), look: look}}
 	if laid, ok := stream.(*model.SliceExportStream); ok {
 		headlines[0].laid = laid
 		look.colourKept(laid)
@@ -977,9 +994,9 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	if truncated {
 		// The rows written, not the configured limit: a provider may stop
 		// sooner (the demo writes at most a few thousand).
-		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)) + partlyOutcome(partly), File: name, RecordFile: recordFile, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Restricted: restricted}
+		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)) + partlyOutcome(partly), File: name, RecordFile: recordFile, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Headlines: headlines, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Kept: rowsKeptText(ticket, stream), Restricted: restricted}
 	}
-	return scheduleRun{Outcome: "Written" + partlyOutcome(partly), File: name, RecordFile: recordFile, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Headlines: headlines, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Restricted: restricted}
+	return scheduleRun{Outcome: "Written" + partlyOutcome(partly), File: name, RecordFile: recordFile, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Headlines: headlines, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Kept: rowsKeptText(ticket, stream), Restricted: restricted}
 }
 
 // writeRunRecord writes a run's record as a text file beside its file, and
@@ -1087,12 +1104,12 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 		laid, _ := stream.(*model.SliceExportStream)
 		look.colourKept(laid)
 		columns = appendNew(columns, sentColumns(ticket))
-		sheets = append(sheets, scheduleRunSheet{Name: names[index], Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket)})
+		sheets = append(sheets, scheduleRunSheet{Name: names[index], Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Kept: rowsKeptText(ticket, stream)})
 		restricted = append(restricted, sheetRestrictedOf(ticket, names[index]))
 		partly = appendNew(partly, partlyLoaded(ticket))
-		headlines = append(headlines, sheetHeadline{sheet: names[index], laid: laid, filtered: filteredText(ticket), rows: rows, source: requestSource(request), look: look})
+		headlines = append(headlines, sheetHeadline{sheet: names[index], laid: laid, filtered: narrowedLines(ticket, notes, stream), rows: rows, source: sourcesText(request), look: look})
 		record = append(record, [2]string{"Sheet", names[index]})
-		record = append(record, finishRecord(append(append(exportSourceLines(ticket), notes...), look.lines("xlsx")...), stream, rows, ticket.Compute, sheetStarted)...)
+		record = append(record, finishRecord(ticket, append(append(exportSourceLines(ticket), notes...), look.lines("xlsx")...), stream, rows, ticket.Compute, sheetStarted)...)
 		stream.Close()
 		if err != nil {
 			app.logger.Error("scheduled pack stopped", "schedule", schedule.ID, "sheet", index+1, "error", err)

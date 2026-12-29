@@ -9,7 +9,7 @@ import { state } from "./state.js";
 import { number } from "./format.js";
 import { currentEdits, currentExportDefinition, exportChart, exportLabel, sheetNoteCount, withSheetLeftOut, withShownRules } from "./export.js";
 import { notesNote } from "./edits-export.js";
-import { derivedFromRestricted, partName, restrictedKeys, schedulesNote, schedulesUsing, withoutColumns, withRestrictedNamed } from "./restricted-columns.js";
+import { derivedFromRestricted, partName, restrictedKeys, schedulesNote, filesHolding, schedulesUsing, withoutColumns, withRestrictedNamed } from "./restricted-columns.js";
 import { askedAboutRestricted, consequences, differencesSince, keptText, outText, takenOutLines } from "./schedule-restricted.js";
 import { plainColumnName, withoutPivotFields } from "./pivot-restricted.js";
 import { shownViewName } from "./saved-views.js";
@@ -20,7 +20,7 @@ import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.j
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
 import { fileRulesNote } from "./conditional-format-model.js";
-import { automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts } from "./scheduled-exports-model.js";
+import { automaticBase, cadenceText, cutAtWord, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { noteSchedule } from "./change-log.js";
@@ -592,7 +592,8 @@ function pivotFacts() {
 	const { plain, positions, values } = exportValueColumns(state.pivot.measures, pivotRequest().measures, state.availableColumns, compared, { previousColumns, previousRows });
 	const source = comparedSource(state.pivot);
 	// A Top N or value filter on a value the file writes as its values cannot keep its rows there.
-	const everyRow = rankedInBrowser(state.pivot) && !keptInFile(state.pivot, positions, values) ? "The file has every row: its Top N or value filter ranks a value the file writes as values." : "";
+	const everyRow = rankedInBrowser(state.pivot) && !keptInFile(state.pivot, positions, values) ? "The file has every row: its Top N or value filter ranks a value the file writes as values."
+		: rankedInBrowser(state.pivot) && elements.scheduleFormat?.value !== "xlsx" ? "The file has every row: its Top N or value filter ranks a value as it is shown, which only an Excel file applies." : "";
 	const chart = exportedChart();
 	return {
 		pivot: true, chart, chartWritten: Boolean(exportChart(chart, positions)), plain, everyRow,
@@ -898,7 +899,7 @@ function suggestedName() {
 		const measures = state.pivot.measures || [];
 		const plain = measures.filter((measure) => (measure.showAs || "normal") === "normal");
 		const values = (plain.length ? plain : measures).map((measure) => (measure.function === "sum" && !measure.name && state.availableColumns.find((column) => column.key === measure.column)?.label) || pivotMeasureLabel(measure));
-		base = pivotSubject(values, label(state.pivot.rows), label(state.pivot.columns)).slice(0, 60);
+		base = cutAtWord(pivotSubject(values, label(state.pivot.rows), label(state.pivot.columns)), 60);
 	}
 	else if (generic) base = shownViewName() || base;
 	return suggestedScheduleName(base, elements.scheduleEvery?.value);
@@ -980,6 +981,17 @@ function showListFirst() {
 export async function schedulesUsingColumns(source, keys) {
 	try {
 		return schedulesUsing((await request(path)).schedules || [], source, keys);
+	} catch {
+		return [];
+	}
+}
+
+// earlierFiles counts the files each schedule already wrote with a column of
+// `source` in them, from its kept runs: [{ name, files }]. `keys` are the
+// column's and those of columns built from it, and `labels` their names.
+export async function earlierFiles(source, keys, labels) {
+	try {
+		return filesHolding((await request(path)).schedules || [], source, keys, labels);
 	} catch {
 		return [];
 	}

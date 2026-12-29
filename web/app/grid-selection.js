@@ -13,7 +13,7 @@ import { booleanText, formatNumericValue, formatSummaryNumber, number } from "./
 import { formatWithCode } from "./number-format-code.js";
 import { activeCellOf, activeRowLoaded, activeRowNumber, cellCount, clampIndex, placeSelection, rangeReference, rowSpan, selectionBoundsFor, selectionEnds } from "./selection.js";
 import { largeScanQuestion } from "./scan-guard.js";
-import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, errorReason, overlayForCell } from "./cell-values.js";
+import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, errorReason, formulaBarNote, overlayForCell } from "./cell-values.js";
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
 import { whyNoTotal, wholeColumnTotals } from "./column-totals.js";
@@ -310,7 +310,8 @@ export function renderSelection(scroll = false, options = {}) {
 		// the cell, so a #BUSY! answered from Snowflake does not linger there.
 		if (!away && !(state.pivotResult && !elements.pivotBanner.hidden)) {
 			const value = getCellValue(activeRow, activeColumn);
-			renderFormulaError(value, errorReason(value, formulaForCell(activeRow, activeColumn)));
+			const shown = formulaForCell(activeRow, activeColumn);
+			renderFormulaError(value, errorReason(value, shown), formulaBarNote(shown));
 		}
 		return;
 	}
@@ -334,7 +335,7 @@ export function renderSelection(scroll = false, options = {}) {
 	if (barShown.size > 10) barShown.delete(barShown.keys().next().value);
 	elements.formula.value = shownInBar.text;
 	elements.formula.classList.toggle("has-formula", shownInBar.formula);
-	renderFormulaError(value, errorReason(value, formula));
+	renderFormulaError(value, errorReason(value, formula), formulaBarNote(formula));
 	state.formulaEditing = false;
 	refreshFormulaHighlight();
 	// The first summary of a sheet that loads or comes back is written
@@ -377,14 +378,24 @@ function renderPickedCells(cells) {
 }
 
 // renderFormulaError explains an error in the active cell at the end of the
-// formula bar, so the reason is on screen without hovering.
-export function renderFormulaError(value, reason = "") {
+// formula bar, so the reason is on screen without hovering. A formula with a
+// value has there what is to be known of it (`note`): the rows it covers.
+export function renderFormulaError(value, reason = "", note = "") {
 	const target = elements.formulaError;
 	if (!target) return;
 	const explanation = errorExplanation(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, reason);
-	target.hidden = !explanation;
+	const said = explanation ? "" : note;
+	target.hidden = !explanation && !said;
+	target.classList?.toggle("formula-note", Boolean(said));
 	target.replaceChildren();
-	if (!explanation) return void (target.title = "");
+	if (!explanation) {
+		if (said) {
+			const text = document.createElement("span");
+			text.textContent = said.replaceAll("\n", " · ");
+			target.append(text);
+		}
+		return void (target.title = said);
+	}
 	// A declined whole-table read can be asked again here: what F2 then Enter does.
 	if (explanation.code === "#BLOCKED!") {
 		const ask = document.createElement("button");

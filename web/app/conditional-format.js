@@ -17,7 +17,7 @@ import { onUndoKeydown, undoAction } from "./cell-edits.js";
 import { getCellValue } from "./cell-values.js";
 import { compileCalculatedExpression, evaluateCalculatedExpression } from "./globals.js";
 import { rankColumns } from "./page-loading.js";
-import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
+import { askWhenIdle, largeScanQuestion } from "./scan-guard.js";
 import { scanApprovalKey } from "./scan-rules.js";
 import { refuseEdit } from "./protection.js";
 import { pivotRuleColumns } from "./pivot-grid.js";
@@ -58,7 +58,7 @@ function askRankingScan(question) {
 	const declined = scanApprovalKey(state.source, rankingRead);
 	if (askingRanking || state.scanDeclined.has(declined)) return;
 	askingRanking = true;
-	queueMicrotask(() => askLargeScan(question)
+	queueMicrotask(() => askWhenIdle(question)
 		.then((agreed) => { if (!agreed) state.scanDeclined.add(declined); })
 		.finally(() => { askingRanking = false; actions.renderVirtualRows(true); }));
 }

@@ -76,10 +76,7 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		// that name each column by its heading already.
 		plain := make([]string, 0, len(pivot.Measures))
 		for index, measure := range pivot.Measures {
-			text := measure.Function
-			if measure.Column != "" {
-				text += " of " + fieldName(ticket.Labels, measure.Column)
-			}
+			text := measureText(measure, ticket.Labels, restricted)
 			plain = append(plain, text)
 			if index < len(ticket.MeasureNames) && ticket.MeasureNames[index] != "" {
 				// Its heading in the pivot; how it is shown (week over week)
@@ -91,10 +88,7 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		if compare := ticket.PivotOptions.Compare; compare != nil {
 			table := compare.Source[strings.LastIndex(compare.Source, ".")+1:]
 			for _, measure := range compare.Measures {
-				text := measure.Function
-				if measure.Column != "" {
-					text += " of " + fieldName(ticket.CompareLabels, measure.Column)
-				}
+				text := measureText(measure, ticket.CompareLabels, comparedRestrictionsOf(ticket))
 				measures = append(measures, text+" from "+table)
 				plain = append(plain, text+" from "+table)
 			}
@@ -120,13 +114,27 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		if columns := valueColumnsText(ticket.PivotOptions.Values, plain); columns != "" {
 			lines = append(lines, [2]string{"Value columns", columns})
 		}
-		lines = append(lines, [2]string{"Sorted by", sortedByText(ticket.PivotOptions, named, ticket.Labels, pivot.Rows, pivot.Columns)})
+		sorted := sortedByText(ticket.PivotOptions, named, ticket.Labels, pivot.Rows, pivot.Columns)
+		if rule := pivot.RowRule; rule != nil && ticket.PivotOptions.Layout.Order == nil && ticket.PivotOptions.Layout.LabelOrder == "" {
+			// Asked for no order of its own, it keeps the warehouse's ranking.
+			sorted = model.PlainName(valueHeading(ticket, rule.MeasureIndex)) + map[bool]string{true: ", smallest first", false: ", largest first"}[rule.Direction == "asc"]
+		}
+		lines = append(lines, [2]string{"Sorted by", sorted})
 		if ticket.Format == "xlsx" {
 			if flags := flagsText(ticket.PivotOptions.Values, plain); flags != "" {
 				lines = append(lines, [2]string{"Flags", flags})
 			}
 		}
 		lines = append(lines, searchAndFilterLines(ticket.Labels, restricted, pivot.Search, pivot.SearchColumns, append(append([]model.Filter{}, pivot.Filters...), pivot.PivotFilters...))...)
+		if text := comparedFiltersText(ticket); text != "" {
+			lines = append(lines, [2]string{"Compared table's filters", text})
+		}
+		if text := rowsKeptText(ticket, nil); text != "" {
+			lines = append(lines, [2]string{rowsKeptItem, text})
+		}
+		if text := totalsLeftOutText(ticket); text != "" && ticket.Format == "xlsx" {
+			lines = append(lines, [2]string{"Totals not shown", text})
+		}
 		lines = append(lines, calculatedColumnLines(pivotCalculatedColumns(*pivot), restricted)...)
 	} else {
 		spec := ticket.Spec
@@ -155,8 +163,14 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 
 // finishRecord adds what is only known when the file is done: its rows, the
 // query, and the warehouse with an estimate of the credits since `started`.
-func finishRecord(lines [][2]string, stream model.ExportStream, rows int64, compute *model.ExportCompute, started time.Time) [][2]string {
+func finishRecord(ticket model.ExportTicket, lines [][2]string, stream model.ExportStream, rows int64, compute *model.ExportCompute, started time.Time) [][2]string {
 	out := append([][2]string{}, lines...)
+	for index := range out {
+		if out[index][0] == rowsKeptItem {
+			// How many it kept is known now.
+			out[index][1] = rowsKeptText(ticket, stream)
+		}
+	}
 	written := fmt.Sprintf("%d", rows)
 	if laid, ok := stream.(*model.SliceExportStream); ok && laid.DataRows > 0 && rows > laid.DataRows {
 		// A pivot's total lines are counted apart, as the app and the email do.
@@ -164,11 +178,7 @@ func finishRecord(lines [][2]string, stream model.ExportStream, rows int64, comp
 	}
 	out = append(out, [2]string{"Rows written", written})
 	if stream != nil {
-		complete := "yes"
-		if stream.Truncated() {
-			complete = "no: stopped at the row limit"
-		}
-		out = append(out, [2]string{"All matching rows included", complete})
+		out = append(out, [2]string{allIncludedItem, allIncludedText(ticket, out, stream)})
 		if id := stream.QueryID(); id != "" {
 			out = append(out, [2]string{"Warehouse query ID", id})
 		}
@@ -551,27 +561,50 @@ func searchAndFilterLines(labels map[string]string, restricted restrictions, sea
 		return append(lines, [2]string{"Filters", "none"})
 	}
 	for index, filter := range filters {
-		text := fieldName(labels, filter.Column) + " " + operatorWords(filter.Operator)
-		withheld := restricted.withheld(filter.Column)
-		switch {
-		case withheld:
-			text = valueNotKept(fieldName(labels, filter.Column))
-		case model.IsRollingDateOperator(filter.Operator):
-			text = fieldName(labels, filter.Column) + " is " + model.RollingDateText(filter.Operator, filter.Value)
-		case len(filter.Values) > 0:
-			text += " " + strings.Join(filter.Values, " | ")
-		case filter.Value != "":
-			text += " " + filter.Value
-		}
-		if filter.ValueTo != "" && !withheld {
-			text += " and " + filter.ValueTo
-		}
+		text := filterText(labels, restricted, filter)
 		if filter.Group != "" && strings.EqualFold(filter.GroupLogic, "or") {
 			text += " (one of a group of filters joined by OR)"
 		}
 		lines = append(lines, [2]string{fmt.Sprintf("Filter %d", index+1), text})
 	}
 	return lines
+}
+
+// filterText is one filter in words, without its value when it reads a
+// restricted column.
+func filterText(labels map[string]string, restricted restrictions, filter model.Filter) string {
+	name := fieldName(labels, filter.Column)
+	if restricted.withheld(filter.Column) {
+		return valueNotKept(name)
+	}
+	text := name + " " + operatorWords(filter.Operator)
+	switch {
+	case model.IsRollingDateOperator(filter.Operator):
+		text = name + " is " + model.RollingDateText(filter.Operator, filter.Value)
+	case len(filter.Values) > 0:
+		text += " " + strings.Join(filter.Values, " | ")
+	case filter.Value != "":
+		text += " " + filter.Value
+	}
+	if filter.ValueTo != "" {
+		text += " and " + filter.ValueTo
+	}
+	return text
+}
+
+// comparedFiltersText names the filters a compared table is read under, or "".
+func comparedFiltersText(ticket model.ExportTicket) string {
+	compare := ticket.PivotOptions.Compare
+	if compare == nil {
+		return ""
+	}
+	var parts []string
+	for _, line := range searchAndFilterLines(ticket.CompareLabels, comparedRestrictionsOf(ticket), "", nil, append(append([]model.Filter{}, compare.Filters...), compare.PivotFilters...)) {
+		if strings.HasPrefix(line[0], "Filter ") {
+			parts = append(parts, line[1])
+		}
+	}
+	return strings.Join(parts, "; ")
 }
 
 // calculatedColumnLines give each calculated column's formula, unless it is

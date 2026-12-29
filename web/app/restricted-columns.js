@@ -219,6 +219,9 @@ export function otherUsesText(parts, source, columns) {
 // list means every column.
 export function withoutColumns(request, keys) {
 	const gone = new Set(keys);
+	// "" stands for no column restricted just now; it is also the sort of an
+	// unsorted view, which loses none.
+	gone.delete("");
 	const kept = { ...request, columns: (request.columns || []).filter((key) => !gone.has(key)) };
 	if (request.columns?.length && !kept.columns.length) return null;
 	const sorted = gone.has(kept.sort) || (kept.thenBy || []).some((key) => gone.has(key.column));
@@ -246,6 +249,38 @@ export function withRestrictedNamed(request, key) {
 	const named = request.restrictedColumns || [];
 	if (!key || named.includes(key)) return request;
 	return { ...request, restrictedColumns: [...named, key], restrictedLeftOut: (request.restrictedLeftOut || 0) + 1 };
+}
+
+// filesHolding counts, by schedule, the files its kept runs wrote with a
+// column in them. A run names its columns as the file heads them: the column's
+// own label, a grouping or a summary of it ("Hired (month)", "Sum of Pay"),
+// or the name the schedule's pivot gives a value that reads it.
+export function filesHolding(schedules, source, keys, labels) {
+	const wanted = new Set(keys);
+	return (schedules || []).flatMap((schedule) => {
+		const requests = [schedule.request, ...(schedule.sheets || []).map((sheet) => sheet.request)].filter(Boolean);
+		const reads = requests.filter((request) => [request.pivot?.source || request.source, request.pivotOptions?.compare?.source].includes(source));
+		if (!reads.length) return [];
+		const named = new Set(reads.flatMap((request) => {
+			const own = request.pivot?.measures || [];
+			const measures = [...own.map((measure) => [request.pivot.source, measure]), ...(request.pivotOptions?.compare?.measures || []).map((measure) => [request.pivotOptions.compare.source, measure])];
+			const uses = (index) => measures[index]?.[0] === source && [measures[index][1].column, measures[index][1].denominator].some((key) => wanted.has(key));
+			return (request.pivotOptions?.values || []).filter((value) => value.name && (uses(value.measure || 0) || (value.kind && uses(value.compareTo || 0)))).map((value) => value.name);
+		}));
+		const holds = (heading) => named.has(heading) || labels.some((label) => heading === label || heading.startsWith(`${label} (`) || heading.endsWith(` of ${label}`));
+		const files = (schedule.runs || []).filter((run) => run.file && [...(run.columns || []), ...(run.sheets || []).flatMap((sheet) => sheet.columns || [])].some(holds)).length;
+		return files ? [{ name: schedule.name, files }] : [];
+	});
+}
+
+// filesHoldingText is that as a sentence, or "".
+export function filesHoldingText(found) {
+	if (!found.length) return "";
+	const parts = found.slice(0, 3).map(({ name, files }) => `${files} earlier ${files === 1 ? "file" : "files"} of the schedule ${name}`);
+	const more = found.slice(3).reduce((total, { files }) => total + files, 0);
+	if (more) parts.push(`${more} of other schedules`);
+	const one = found.length === 1 && found[0].files === 1;
+	return `${parts.length < 2 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`} still ${one ? "has" : "have"} it: restricting changes no file already written.`;
 }
 
 // schedulesNote is the toast after restricting `label` when saved schedules
