@@ -332,7 +332,10 @@ func (hosted *hostedSchedules) forget(id string) {
 	hosted.mu.Lock()
 	defer hosted.mu.Unlock()
 	for _, owner := range hosted.owners {
-		delete(owner.schedules, id)
+		if _, known := owner.schedules[id]; known {
+			owner.changes++
+			delete(owner.schedules, id)
+		}
 	}
 }
 

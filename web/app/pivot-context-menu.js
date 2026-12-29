@@ -5,6 +5,8 @@
 // panel. It calls what the headings, the double-click and the panels already do.
 import { elements } from "./elements.js";
 import { state } from "./state.js";
+import { actions } from "./actions.js";
+import { emailOffered } from "./email-offer.js";
 import { showToast } from "./toast.js";
 import { openPivotFieldMenu } from "./pivot-field-menu.js";
 import { pickPivotCell, pivotGroupAt, togglePivotGroup, writePivotSelection, writePivotShown } from "./pivot-selection.js";
@@ -18,7 +20,7 @@ import { activeColumnSort, shownOrder } from "./pivot-draft.js";
 // or "other"; measure is the value's index (or -1), drill whether the cell
 // has rows behind it, sorted the rows' current order, and collapse and expand
 // the names of the groups of rows that can be closed or opened from there.
-export function pivotCellMenu({ kind, measure = -1, drill = false, sorted = {}, hasNote = false, collapse = "", expand = "" }) {
+export function pivotCellMenu({ kind, measure = -1, drill = false, sorted = {}, hasNote = false, collapse = "", expand = "", email = false }) {
 	const entries = [{ id: "copy", label: "Copy" }, { id: "copy-headers", label: "Copy with headers" }, { id: "copy-shown", label: "Copy as shown" }, { id: "copy-shown-headers", label: "Copy as shown with headers" }];
 	if (kind === "value" && measure >= 0) {
 		entries.push(
@@ -41,6 +43,7 @@ export function pivotCellMenu({ kind, measure = -1, drill = false, sorted = {}, 
 	if (collapse) entries.push({ id: "collapse", label: `Collapse ${collapse}`, keys: "Alt+Shift+ArrowLeft" });
 	if (expand) entries.push({ id: "expand", label: `Expand ${expand}`, keys: "Alt+Shift+ArrowRight" });
 	entries.push({ id: "update", label: "Update pivot", keys: "Alt+F5" });
+	if (email) entries.push({ id: "email", label: "Email this pivot…" });
 	entries.push({ id: "settings", label: "Pivot settings…" });
 	return entries;
 }
@@ -102,6 +105,10 @@ function run(id, cell, measure) {
 	else if (id === "update") {
 		elements.grid.focus({ preventScroll: true });
 		updatePivotNow();
+	}
+	else if (id === "email") {
+		elements.grid.focus({ preventScroll: true });
+		actions.emailPivot();
 	}
 	else if (id === "settings") openPivotSettings();
 }
@@ -172,7 +179,7 @@ function onContextMenu(event) {
 	const y = event.clientY || rect.bottom;
 	// The menu opens at the pointer; Escape puts the focus back on the grid.
 	const anchor = { getBoundingClientRect: () => ({ left: x, bottom: y - 2 }), focus: () => elements.grid.focus({ preventScroll: true }) };
-	openPivotFieldMenu(anchor, "", pivotCellMenu({ ...about, sorted, collapse: pivotGroupAt(cell, true)?.label, expand: pivotGroupAt(cell, false)?.label }), (id) => run(id, cell, about.measure), "Pivot cell actions");
+	openPivotFieldMenu(anchor, "", pivotCellMenu({ ...about, sorted, collapse: pivotGroupAt(cell, true)?.label, expand: pivotGroupAt(cell, false)?.label, email: emailOffered() }), (id) => run(id, cell, about.measure), "Pivot cell actions");
 }
 
 export function registerPivotContextMenu() {

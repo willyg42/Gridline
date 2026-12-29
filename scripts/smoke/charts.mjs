@@ -131,7 +131,7 @@ export async function run(page, baseUrl) {
 		const pictureButtons = await page.eval("[...document.querySelectorAll('#chartDock .chart-card')].map((card) => ({ kpi: Boolean(card.querySelector('.chart-kpi')), off: isOff(card.querySelector('.chart-image-button')) }))");
 		assert(pictureButtons.length === 2 && pictureButtons.every((card) => card.off === card.kpi), `only the plotted chart offers a picture: ${JSON.stringify(pictureButtons)}`);
 		await page.eval("[...document.querySelectorAll('#chartDock .chart-card')].find((card) => !card.querySelector('.chart-kpi')).querySelector('.chart-image-button').click(); true");
-		await page.until("[...document.querySelectorAll('[role=menu][aria-label=\"Chart picture\"] .menu-item')].map((item) => item.textContent).join('|') === 'Copy as picture|Download PNG|Download SVG'", "the picture menu");
+		await page.until("[...document.querySelectorAll('[role=menu][aria-label=\"Chart picture\"] .menu-item')].map((item) => item.textContent).join('|') === 'Copy as picture|Download PNG|Download SVG|Email this chart and its pivot…'", "the picture menu");
 		await page.eval("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true");
 		// Copy as picture says it is copying, then that it copied; a browser that
 		// never answers gets a message instead of silence. The clipboard is stubbed.

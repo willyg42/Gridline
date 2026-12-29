@@ -100,10 +100,57 @@ export function otherRequest(request, compare, matches) {
 // only some regions, and the other table's must be kept to the same ones.
 export function narrowedOnlyHere(request, matches) {
 	if (String(request?.search || "").trim()) return true;
-	// A Top N or value filter keeps some of this table's rows.
-	if (request?.rowRule && (request.rowRule.limit > 0 || request.rowRule.operator)) return true;
 	const carried = new Set(matches.map((match) => splitField(match.field).key));
 	return [...(request?.filters || []), ...(request?.pivotFilters || [])].some((filter) => !carried.has(filter.column));
+}
+
+// keepsSomeRows says whether the pivot's query keeps only some of its rows: a
+// Top N or a value filter. Its totals still cover every row, so the other
+// table's must too, while its cells are wanted for the rows kept alone.
+export const keepsSomeRows = (request) => Boolean(request?.rowRule && (request.rowRule.limit > 0 || request.rowRule.operator));
+
+// wholeGroupsDepth is how many leading row fields have groups whose totals are
+// whole under a Top N: those with an Other row in each group, else none.
+export function wholeGroupsDepth(request) {
+	return keepsSomeRows(request) && request.rowRule.other ? Math.max(0, (request.rows || []).indexOf(request.rowRule.field)) : 0;
+}
+
+// totalsRequest is what reads the other table's totals over every row beside a
+// Top N: its request without the row fields, or with those of whole groups.
+// A pivot needs a field, so with none left the first is read for one row,
+// which leaves the grand total as it is.
+export function totalsRequest(asked, groups = 0) {
+	const rows = asked.rows.slice(0, groups);
+	return rows.length || asked.columns.length ? { ...asked, rows } : { ...asked, rows: asked.rows.slice(0, 1), limit: 1 };
+}
+
+// withWholeTotals is the other table's answer for the rows a Top N keeps, with
+// its totals, and those of whole groups, from the answer over every row.
+export function withWholeTotals(kept, all, groups = 0, depth = Infinity) {
+	const levels = (kept.levelTotals || []).filter((level) => level.depth > groups);
+	const whole = (all.levelTotals || []).filter((level) => level.depth < groups);
+	if (groups > 0 && groups < depth) whole.push({ depth: groups, rows: all.rowTotals, cells: all.leaf });
+	return {
+		...kept,
+		// Matching no field below those groups, its cells are the groups' own.
+		...(groups > 0 && depth <= groups ? { leaf: all.leaf, rowTotals: all.rowTotals } : {}),
+		columnTotals: all.columnTotals,
+		grandTotal: all.grandTotal,
+		levelTotals: [...whole, ...levels],
+	};
+}
+
+// withTotalsOf is a blended Top N with the totals of the same pivot without
+// it: for months shared out over weeks, whose totals add up the weeks shown.
+export function withTotalsOf(result, all, groups = 0) {
+	const rowsOf = (part, other) => (part && other ? { ...part, rows: other.rows } : part);
+	const levels = new Map((all.levelTotals || []).map((level) => [level.depth, level]));
+	return {
+		...result,
+		columnTotals: rowsOf(result.columnTotals, all.columnTotals),
+		grandTotal: rowsOf(result.grandTotal, all.grandTotal),
+		...(result.levelTotals ? { levelTotals: result.levelTotals.map((level) => (level.depth <= groups && levels.has(level.depth) ? { ...level, rows: rowsOf(level.rows, levels.get(level.depth).rows), cells: rowsOf(level.cells, levels.get(level.depth).cells) } : level)) } : {}),
+	};
 }
 
 // keptToOwnRows are filters that keep the other table to the values its
@@ -119,10 +166,14 @@ export function keptToOwnRows(result, request, matches) {
 		if (!other || field.includes("@") || other.includes("@")) continue;
 		const values = [...new Set(rows.map((row) => (row[field] === null || row[field] === undefined ? "" : String(row[field]))))];
 		if (!values.length || values.length > maximumListValues) continue;
-		filters.push({ column: other, operator: "in_list", value: "", values });
+		filters.push({ column: other, operator: "in_list", value: "", values, group: `${ownRowsGroup}:${filters.length}`, groupLogic: "and" });
 	}
 	return filters;
 }
+
+// ownRowsGroup marks those filters, so that a scheduled file can tell them
+// from the rows a Top N kept on the day (model.OwnRowsGroup).
+export const ownRowsGroup = "own-rows";
 
 // maximumListValues matches the server's bound on an "in_list" filter.
 const maximumListValues = 500;
@@ -144,13 +195,23 @@ const textOf = (value) => (value === null || value === undefined ? "\u0000" : St
 // When only the first depth row fields match, the other table's values are
 // joined to the subtotals of those fields (the pivot's levelTotals, added
 // where the pivot has none) and the rows below them have none of its values.
-export function blendResults(result, other, matches, depth = (result.rows || []).length, { ownRowsOnly = false } = {}) {
+//
+// keptRowsOnly, under a Top N, adds combinations only the other table has to
+// the rows it keeps (a month with a target and no sales yet), but no rows.
+export function blendResults(result, other, matches, depth = (result.rows || []).length, { ownRowsOnly = false, keptRowsOnly = false } = {}) {
 	const mapped = new Map(matches.map((match) => [match.field, match.other]));
 	const spreadOf = new Map(matches.filter((match) => match.spread).map((match) => [match.field, match.spread]));
+	const tuple = (row, names) => names.map((name) => textOf(row[name])).join("\u001f");
+	const keptRows = new Map();
+	const isKept = (row, fields) => {
+		if (!keptRowsOnly) return true;
+		const names = fields.filter((field) => (result.rows || []).includes(field));
+		if (!keptRows.has(names.length)) keptRows.set(names.length, new Set((result.leaf?.rows || []).map((own) => tuple(own, names))));
+		return keptRows.get(names.length).has(tuple(row, names));
+	};
 	const blendPart = (part, otherPart, fields) => {
 		if (!part) return part;
 		const keys = valueKeys(otherPart);
-		const tuple = (row, names) => names.map((name) => textOf(row[name])).join("\u001f");
 		const otherFields = fields.map((field) => mapped.get(field));
 		const spreadAt = fields.findIndex((field) => spreadOf.has(field));
 		if (spreadAt >= 0) return { ...part, rows: spreadRows(part.rows || [], otherPart?.rows || [], keys, fields, otherFields, spreadAt, spreadOf.get(fields[spreadAt])), columns: withTheirColumns(part, otherPart) };
@@ -170,6 +231,7 @@ export function blendResults(result, other, matches, depth = (result.rows || [])
 			if (seen.has(id) || ownRowsOnly) continue;
 			const added = {};
 			fields.forEach((field, index) => { added[field] = row[otherFields[index]]; });
+			if (!isKept(added, fields)) continue;
 			for (const key of keys) added[otherKey(key)] = row[key];
 			rows.push(added);
 		}

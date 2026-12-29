@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blendResults, narrowedOnlyHere, requestRowRule } from "./pivot-blend-model.js";
+import { blendResults, keepsSomeRows, narrowedOnlyHere, requestRowRule } from "./pivot-blend-model.js";
 import { aggregateKey } from "./globals.js";
 import { keepShownRows, rankedHere } from "./pivot-shown-rule.js";
 import { rowRuleFromControls, thresholdText } from "./pivot-draft.js";
@@ -33,8 +33,8 @@ test("a rule Snowflake ranks keeps the other table to the same rows", () => {
 	const sent = requestRowRule(pivot, [sales], aggregateKey);
 	assert.deepEqual(sent, pivot.rowRule);
 	assert.equal(rankedHere(pivot, sent), false);
-	assert.equal(narrowedOnlyHere({ rowRule: sent, filters: [] }, matches), true, "a target for a region the rule left out does not come back as a row of its own");
-	assert.equal(narrowedOnlyHere({ rowRule: { measureIndex: 0, direction: "desc" }, filters: [] }, matches), false, "a sort keeps every row");
+	assert.equal(keepsSomeRows({ rowRule: sent, filters: [] }), true, "its cells are read for the rows kept");
+	assert.equal(narrowedOnlyHere({ rowRule: sent, filters: [] }, matches), false, "but its totals cover every row, as the pivot's own do");
 });
 
 test("a percentage threshold is typed in percent", () => {

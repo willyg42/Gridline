@@ -1,7 +1,8 @@
 // The column cut by the grid's right edge draws its values in the part that
 // shows: its cells are padded on the right by as much as lies out of view, so
 // a number (set against the right) and a fill's text stay readable rather
-// than leaving a blank or colour-only strip. One style rule, rewritten as the
+// than leaving a blank or colour-only strip. Figures too wide for that part are
+// left where they are, running off the edge (number-fit.js). One style rule, rewritten as the
 // grid scrolls, so no cell is touched.
 import { cutColumnAtRight } from "./column-layout.js";
 
@@ -21,7 +22,7 @@ export function cutColumnRule(cut) {
 	if (!cut) return "";
 	// By key, so a summary drawn in the same grid is never padded.
 	const key = String(cut.key).replace(/["\\]/g, "\\$&").replace(/[\r\n\f]/g, (character) => `\\${character.charCodeAt(0).toString(16)} `);
-	return `#dataGrid tbody td[data-column="${cut.index}"][data-column-key="${key}"] { padding-right: calc(var(--space-2) + ${Math.round(cut.hidden)}px); }`;
+	return `#dataGrid tbody td[data-column="${cut.index}"][data-column-key="${key}"]:not(.runs-past-edge) { padding-right: calc(var(--space-2) + ${Math.round(cut.hidden)}px); }`;
 }
 
 // showCutColumn pads the column cut by the right edge, for the columns drawn

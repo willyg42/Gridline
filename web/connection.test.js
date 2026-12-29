@@ -216,3 +216,11 @@ test("the note under the sign-in says what is kept for the method chosen", () =>
 	assert.match(secretNote("password", false), /your password is held/);
 	assert.match(secretNote("key_pair", true), /passphrase, and a key you paste, go/);
 });
+
+// firstrun (round 34): the browser's own bubble covered the help on finding an account.
+test("a box left empty is named in the form's own words, account first", () => {
+	const { missingField } = Connection;
+	assert.equal(missingField({ account: " ", user: "" }).field, "account");
+	assert.deepEqual(missingField({ account: "myorg-myacct", user: "" }), { field: "user", message: "Type the name you sign in to Snowflake with." });
+	assert.equal(missingField({ account: "myorg-myacct", user: "ANA" }), null);
+});

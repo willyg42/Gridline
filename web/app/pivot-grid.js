@@ -612,6 +612,7 @@ export function renderPivotPending(status = state.pivotStatus) {
 	// No cell is selected on a sheet with nothing to show, so nothing from the
 	// sheet shown before stays in the formula bar or the name box.
 	elements.formula.value = "";
+	elements.formula.classList?.remove?.("has-formula");
 	renderFormulaError(null);
 	if (elements.reference) elements.reference.value = "";
 	const building = status !== "unbuilt" && (status === "building" || !status);
@@ -1470,7 +1471,7 @@ function localDay(now = new Date()) {
 }
 
 // markerLegend explains the F and U marks beside differences, when any show.
-export const markerLegend = (marked) => (marked > 0 ? " · F favourable · U unfavourable" : "");
+export const markerLegend = (marked) => (marked > 0 ? " · F = better, U = worse" : "");
 
 // viewNote names the saved views of the sheet this pivot was made from, or its own.
 function viewNote() {

@@ -571,6 +571,7 @@ export const elements = {
 	pivotBannerDetails: document.querySelector("#pivotBannerDetails"),
 	pivotBannerText: document.querySelector("#pivotBannerText"),
 	exitPivot: document.querySelector("#exitPivotButton"),
+	pivotEmail: document.querySelector("#pivotEmailButton"),
 	pivotWider: document.querySelector("#pivotWiderButton"),
 	pivotLargest: document.querySelector("#pivotLargestButton"),
 	pivotWholeOffer: document.querySelector("#pivotWholeOfferButton"),

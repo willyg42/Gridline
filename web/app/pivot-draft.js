@@ -988,7 +988,8 @@ export function cellsInAll(pivot, result) {
 // pivotCellCount says how big a pivot is, for the footer and Query history
 // alike. The cell limit counts the combinations of the row and column fields
 // that have rows; a whole pivot draws more (empty cells, subtotals, a cell for
-// each value), so both numbers are given and named when they differ. Cut off,
+// each value): the values are counted, and `withRows` is the other number when
+// it differs, for the tooltip. Cut off,
 // it is the cells read, of how many when that is known, as the banner says.
 // `rows` is the number alone.
 export function pivotCellCount(pivot, result, drawn = 0) {
@@ -1000,7 +1001,7 @@ export function pivotCellCount(pivot, result, drawn = 0) {
 		return { rows: withRows, cells: of ? `${format(Math.min(cap, of.count))} of ${of.upTo ? "up to " : ""}${format(of.count)} pivot cells read` : `First ${format(cap)} pivot cells read` };
 	}
 	const rows = drawn || withRows;
-	return { rows, cells: `${format(rows)} ${rows === 1 ? "value" : "values"}${withRows && rows !== withRows ? ` shown · ${format(withRows)} ${withRows === 1 ? "cell" : "cells"} with rows` : ", not counting totals"}` };
+	return { rows, cells: `${format(rows)} ${rows === 1 ? "value" : "values"}`, ...(withRows && rows !== withRows ? { withRows } : {}) };
 }
 
 // ordinal is 1st, 2nd, 3rd, 4th ... 11th, 12th, 13th, 21st.
@@ -1091,6 +1092,22 @@ export function tickField(draft, column, key, isNumber, type = "", built = []) {
 	const placed = placeField(draft, "rows", key);
 	if (placed?.refused) return placed;
 	return { rows: placed.rows, columns: placed.columns, measures: draft.measures };
+}
+
+// draftOfColumns ticks each of `columns` in turn, as the field list would, with
+// a date grouped by bucketOf. One there is no room for is left out. The answer
+// is the fields to put in the draft and the columns placed.
+export function draftOfColumns(draft, columns, { isNumber, bucketOf }) {
+	let next = { rows: draft.rows, columns: draft.columns, measures: draft.measures };
+	const placed = [];
+	for (const column of columns) {
+		const bucket = bucketOf(column);
+		const ticked = tickField(next, column.key, bucket ? `${column.key}@${bucket}` : column.key, isNumber(column), summaryType(column));
+		if (ticked.refused) continue;
+		next = ticked;
+		placed.push(column);
+	}
+	return { draft: next, placed };
 }
 
 // untickField removes a column from the rows, the columns and every value that
