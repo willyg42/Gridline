@@ -1970,7 +1970,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   at once, **Pause** stops it until **Resume** (a time that passes meanwhile is
   not made up for), and **Delete** asks in the row first (**Delete schedule** or
   **Keep**), then removes the schedule but keeps the files it wrote. Runs
-  happen only while Gridline is running, and only on the connection the
+  happen only while Gridline is running (it can start when you sign in to the
+  computer, see below), and only on the connection the
   schedule was made on (the list names it): a run missed while Gridline was
   closed happens once when it next starts, and one due while you are signed in
   elsewhere, or not yet, waits and says so, then runs once you are. Schedule
@@ -1978,6 +1979,35 @@ desktop app, after **File › Save**, it autosaves to that file.
   scheduled yet. The same row limit as **Export all rows** applies. When a date filter names fixed dates (*Between
   Sep 1 and Sep 30*), the form warns that every run covers the same dates; change it
   to one such as Last calendar month or Last N days for dates that move on.
+- **Start Gridline when I sign in to this computer.** Schedules on your own
+  computer run only while Gridline does. This switch, under the schedules in
+  **File › Scheduled exports and emails…**, has the computer start it for you
+  each time you sign in. It is off until you tick it, needs no administrator,
+  and is offered in words once, with your first schedule. Untick it to stop.
+  - It is still needed that the computer is on and awake at that time, and that
+    you are signed in to it. A run missed otherwise happens once when Gridline
+    next starts.
+  - No browser window opens. Start Gridline as usual to see it: the one that
+    runs already opens in your browser. The desktop app opens minimized; closing
+    its window quits it, and its schedules then wait. **Quit Gridline**, under
+    the switch, stops one that started by itself and has no window.
+  - It goes back to the saved connection used last (**Remember this
+    connection**). With a key pair, or an access token or password kept in this
+    computer's password store, it signs in to Snowflake by itself. It cannot
+    when you sign in on a page in your browser, when your account asks for a
+    code or an approval, or when you disconnected before closing Gridline. The
+    line under the switch says which it is beforehand. A schedule that is due
+    then waits, and its line says why, until you open Gridline and connect. It
+    never opens a sign-in page by itself, and a sign-in that is refused is not
+    tried again; when Snowflake cannot be reached yet, it tries again a few
+    times over about two hours.
+  - The computer starts the program from where it is now. If you move Gridline,
+    the switch says so and is off: tick it again. In a temporary folder, such as
+    inside an opened zip file, it cannot be turned on. If you turn Gridline off
+    in the computer's own list of startup apps, turn it on again there.
+  - It is not offered where Gridline is hosted, nor on Linux without a desktop.
+- **One Gridline at a time.** Starting Gridline while it already runs shows the
+  one that runs, rather than a second that would run every schedule twice.
 - **Schedules on a server.** Where Gridline is hosted and its operator turned
   schedules on, the server runs them with your computer off, as you and with the
   access you have at that time. Files are emailed, not kept, so each needs

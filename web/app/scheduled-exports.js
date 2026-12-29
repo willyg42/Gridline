@@ -32,6 +32,7 @@ import { noteSchedule } from "./change-log.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
 import { askedAboutAdding, askedAboutReplacing, originView, registerScheduleViewEvents, scheduleViews, viewLine, viewShowing, withUnsaved } from "./schedule-views.js";
 import { backText, emptied, heldText, isPaused, knownTakenOut, leftOutLines, namedIn, putBack, sendingText, sentKeys, tookText, withoutKeys } from "./schedule-left-out.js";
+import { loadSignInStart, registerSignInStart, showSignInStart, startOffer } from "./sign-in-start.js";
 import { exportRows } from "./large-export-client.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
 
@@ -72,6 +73,7 @@ async function refresh() {
 	if (elements.scheduledExportsFolder && folder) elements.scheduledExportsFolder.title = folder;
 	// The list says what failed and why, so the notice above the sheet goes.
 	if (elements.scheduledExportsDialog.open) lookedAtSchedules(schedules);
+	showSignInStart(schedules);
 	showing = await showingNow(schedules);
 	viewsNow = new Map(await Promise.all(schedules.map(async (schedule) => [schedule.id, await scheduleViews(schedule).catch(() => [])])));
 	render();
@@ -611,6 +613,7 @@ async function remove(schedule) {
 	await request(`${path}/${encodeURIComponent(schedule.id)}`, { method: "DELETE" });
 	noteSchedule(`Deleted the schedule ${schedule.name}`, schedule);
 	schedules = schedules.filter((existing) => existing.id !== schedule.id);
+	showSignInStart(schedules);
 	// With none left the form is a first schedule's again, with its name.
 	if (!schedules.length) {
 		savedOne = false;
@@ -830,7 +833,7 @@ async function add(event) {
 		justSaved = saved.id;
 		noteSchedule(`Created the schedule ${saved.name}: ${cadenceText(saved)}${keptText(asked)}`, saved);
 		await refresh();
-		setStatus(`${savedText(saved, folderName(folder))}${outText(asked)}`);
+		setStatus(`${savedText(saved, folderName(folder))}${outText(asked)}${startOffer(schedules)}`);
 		// The saved schedule is shown where the list is; the status is always in view.
 		const row = [...elements.scheduledExportsList.children].find((item) => item.dataset.scheduleId === saved.id);
 		row?.scrollIntoView?.({ block: "nearest" });
@@ -1007,6 +1010,7 @@ async function open({ atForm = false } = {}) {
 	elements.scheduledExportsDialog.showModal();
 	const suggested = elements.scheduleName.value;
 	try {
+		if (!hosting().hosted) await loadSignInStart();
 		await noteRestrictions();
 		await refresh();
 		// Unless it was already changed, the name is one no schedule has.
@@ -1226,6 +1230,7 @@ export async function registerScheduledExportEvents() {
 	registerScheduleViewEvents();
 	elements.scheduledExportsFolder.addEventListener("click", openFolder);
 	elements.mailSettingsButton?.addEventListener("click", openMailSettings);
+	registerSignInStart(setStatus);
 	registerMailSettingsEvents((message) => {
 		syncEmail();
 		// The list is drawn again first, so the message is not drawn over.

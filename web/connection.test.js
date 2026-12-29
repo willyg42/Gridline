@@ -224,3 +224,9 @@ test("a box left empty is named in the form's own words, account first", () => {
 	assert.deepEqual(missingField({ account: "myorg-myacct", user: "" }), { field: "user", message: "Type the name you sign in to Snowflake with." });
 	assert.equal(missingField({ account: "myorg-myacct", user: "ANA" }), null);
 });
+
+test("a page opened while Gridline reconnects by itself says so", () => {
+	const { reconnectingText } = require("./connection.js");
+	assert.equal(reconnectingText({ profile: "Batch", trying: true }), "Reconnecting to Batch…");
+	assert.match(reconnectingText({ profile: "Batch", trying: false }), /cannot be reached yet\. Gridline tries Batch again by itself/);
+});

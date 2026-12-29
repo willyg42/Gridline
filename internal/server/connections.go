@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -70,7 +71,12 @@ var errConnectionManaged = errors.New("this deployment is configured by its envi
 
 var errConnectionBusy = errors.New("another connection attempt is already in progress")
 
-type connectionError struct{ message string }
+type connectionError struct {
+	message string
+	// unreached says Snowflake was not reached at all, as before the network
+	// is up, so no sign-in was tried.
+	unreached bool
+}
 
 func (err connectionError) Error() string { return err.message }
 
@@ -164,7 +170,7 @@ func (manager *connectionManager) Connect(request connectionRequest) (connection
 
 	if request.Remember && manager.profiles != nil {
 		if err := manager.profiles.Save(request); err != nil {
-			return info, connectionError{"connected, but the connection could not be saved: " + err.Error()}
+			return info, connectionError{message: "connected, but the connection could not be saved: " + err.Error()}
 		}
 		request.Profile = profileNameFor(request)
 	}
@@ -180,11 +186,11 @@ func (manager *connectionManager) Connect(request connectionRequest) (connection
 func (manager *connectionManager) openRequest(request connectionRequest) (connectionRequest, model.TableProvider, connectionInfo, error) {
 	if request.Profile != "" {
 		if manager.profiles == nil {
-			return request, nil, connectionInfo{}, connectionError{"saved connections are not available"}
+			return request, nil, connectionInfo{}, connectionError{message: "saved connections are not available"}
 		}
 		loaded, err := manager.profiles.Load(request.Profile)
 		if err != nil {
-			return request, nil, connectionInfo{}, connectionError{err.Error()}
+			return request, nil, connectionInfo{}, connectionError{message: err.Error()}
 		}
 		request = mergeProfileRequest(loaded, request)
 		request.Profile = loaded.Name
@@ -304,26 +310,35 @@ var connectionProblems = []struct {
 		"Could not reach Snowflake. Check your network connection, proxy and VPN, then try again."},
 }
 
+// neverReached says whether a sign-in failed before it reached Snowflake. An
+// answer that did not come in time is not among them: a sign-in may be waiting
+// for somebody to approve it.
+func neverReached(lowered string) bool {
+	return slices.ContainsFunc([]string{"no such host", "dial tcp", "connection refused", "network is unreachable"}, func(marker string) bool {
+		return strings.Contains(lowered, marker)
+	})
+}
+
 func friendlyConnectionError(err error) error {
 	message := err.Error()
 	lowered := strings.ToLower(message)
 	for _, problem := range connectionProblems {
 		for _, marker := range problem.markers {
 			if strings.Contains(lowered, strings.ToLower(marker)) {
-				return connectionError{problem.message}
+				return connectionError{message: problem.message, unreached: neverReached(lowered)}
 			}
 		}
 	}
-	return connectionError{connectionFieldNames.Replace(message)}
+	return connectionError{message: connectionFieldNames.Replace(message), unreached: neverReached(lowered)}
 }
 
 func settingsFromConnectionRequest(request connectionRequest) (snowflake.Settings, error) {
 	mode, ok := connectionAuthModes[strings.TrimSpace(request.AuthMethod)]
 	if !ok {
-		return snowflake.Settings{}, connectionError{"Choose how to sign in: single sign-on, password, key pair, or access token."}
+		return snowflake.Settings{}, connectionError{message: "Choose how to sign in: single sign-on, password, key pair, or access token."}
 	}
 	if !connectionCountModes[request.CountMode] {
-		return snowflake.Settings{}, connectionError{"Count mode must be off, exact, or async."}
+		return snowflake.Settings{}, connectionError{message: "Count mode must be off, exact, or async."}
 	}
 	settings := snowflake.Settings{
 		AuthMode: mode, Account: normalizeAccountIdentifier(request.Account), User: strings.TrimSpace(request.User),
@@ -373,6 +388,9 @@ func (app application) handleConnection(w http.ResponseWriter, r *http.Request) 
 			if last := app.connections.profiles.Last(); last != "" {
 				response["lastProfile"] = last
 			}
+		}
+		if again := app.unattended.reconnecting(); again != nil {
+			response["reconnecting"] = again
 		}
 		writeJSON(w, http.StatusOK, response)
 	case http.MethodPost:

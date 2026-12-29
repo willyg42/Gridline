@@ -186,6 +186,12 @@
 		return profile && silentMethods.includes(profile.authMethod) ? profile.name : null;
 	}
 
+	// reconnectingText says what a Gridline that started by itself is doing
+	// about its connection, which the page then leaves to it.
+	function reconnectingText({ profile, trying }) {
+		return trying ? `Reconnecting to ${profile}…` : `Snowflake cannot be reached yet. Gridline tries ${profile} again by itself; choose it to try now.`;
+	}
+
 	function mount(document, fetchImpl, storage, reload, workbooks = storage) {
 		const $ = (id) => document.getElementById(id);
 		const button = $("connectionButton");
@@ -198,6 +204,9 @@
 		let profiles = [];
 		let lastProfile = "";
 		let current = { state: "demo" };
+		// reconnecting is set while the server, started without a person there,
+		// signs in by itself: { profile, trying }.
+		let serverReconnecting = null;
 
 		const valuesFromForm = () => ({
 			...Object.fromEntries(Object.entries(fields).map(([name, element]) => [name, element.value])),
@@ -374,8 +383,10 @@
 				current = payload.connection || payload;
 				profiles = payload.profiles || [];
 				lastProfile = payload.lastProfile || "";
+				serverReconnecting = current.state === "demo" && payload.reconnecting || null;
 			} catch {
 				current = { state: "demo" };
+				serverReconnecting = null;
 			}
 			renderButton();
 			renderProfiles();
@@ -547,6 +558,7 @@
 			$("welcomeConnect").addEventListener("click", () => button.click());
 			$("welcomeDemo").addEventListener("click", () => {
 				try { sessionStore?.setItem(dismissedKey, "1"); } catch { /* dismissed for now only */ }
+				if (serverReconnecting) stopReconnecting();
 				renderWelcome();
 				// The picker shows next: the keyboard starts in its search box, as
 				// it does each time the picker opens.
@@ -570,7 +582,31 @@
 
 		syncVisibility();
 		const reconnectKey = "gridline:reconnect-attempted";
-		refresh().then(() => {
+		// stopReconnecting keeps the demo data a person chose from being swapped
+		// under them.
+		function stopReconnecting() {
+			serverReconnecting = null;
+			fetchImpl("/api/v1/connection/stop-reconnecting", { method: "POST" }).catch(() => {});
+		}
+		// followReconnecting waits for the server's own sign-in, then opens that
+		// connection's workbook; one that failed leaves the page to its own try.
+		async function followReconnecting() {
+			while (serverReconnecting) {
+				if (!welcome?.querySelector(".welcome-card[disabled]")) setWelcomeStatus(reconnectingText(serverReconnecting), false);
+				await new Promise((resolve) => setTimeout(resolve, serverReconnecting.trying ? 1000 : 5000));
+				if (!serverReconnecting) return;
+				const payload = await fetchImpl("/api/v1/connection").then((response) => response.json()).catch(() => null);
+				if (!payload || !serverReconnecting) continue;
+				if (payload.connection?.state === "connected") {
+					serverReconnecting = null;
+					await finish(payload);
+					return;
+				}
+				serverReconnecting = payload.reconnecting || null;
+			}
+			setWelcomeStatus("", false);
+		}
+		refresh().then(followReconnecting).then(() => {
 			const attempted = (() => { try { return sessionStore?.getItem(reconnectKey) === "1"; } catch { return true; } })();
 			const name = reconnectPlan({ current, profiles, lastProfile, dismissed: dismissed(), attempted });
 			if (!name) return;
@@ -579,5 +615,5 @@
 		});
 	}
 
-	return { accountFromInput, accountHint, missingField, addRequestBody, extraLabel, parseLabel, savedProfileFor, connectionId, switchWorkbook, requestBody, mount, workbookKey, activeKey, welcomeModel, methodLabels, reconnectPlan, secretNote, silentMethods, sentence };
+	return { accountFromInput, accountHint, missingField, addRequestBody, extraLabel, parseLabel, savedProfileFor, connectionId, switchWorkbook, requestBody, mount, workbookKey, activeKey, welcomeModel, methodLabels, reconnectPlan, reconnectingText, secretNote, silentMethods, sentence };
 });

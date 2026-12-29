@@ -67,6 +67,10 @@ database. The account can be its name (`myorg-myaccount`) or the full
 Tick **Remember this connection** to reconnect next time. Passwords, tokens and
 keys go into your computer's own password store, never into a file.
 
+Scheduled exports and emails run only while Gridline does. On your own computer,
+**Start Gridline when I sign in to this computer** (in **File › Scheduled
+exports and emails…**) starts it for you; it is off until you tick it.
+
 Gridline only accepts connections from your own computer, so nobody else on the
 network can use your sign-in.
 
