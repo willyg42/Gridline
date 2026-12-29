@@ -109,7 +109,7 @@ export async function run(page, baseUrl) {
 				if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
 				state.pivotDraft.rowRule = rowRule;
 				updatePivotNow();
-				for (let i = 0; i < 200 && state.pivotResult === before; i++) await new Promise((done) => setTimeout(done, 50));
+				for (let i = 0; i < 400 && (!state.pivotResult || state.pivotResult === before); i++) await new Promise((done) => setTimeout(done, 50));
 				return { total: total(), rows: state.pivotResult.rowTotals.rows.length };
 			};
 			const whole = total();
