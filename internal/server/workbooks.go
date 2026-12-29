@@ -276,7 +276,7 @@ func (app application) handleWorkbookShares(w http.ResponseWriter, r *http.Reque
 	}
 	person := principalFrom(r.Context()).ID
 	id := r.PathValue("id")
-	_, role, found, err := store.open(r.Context(), id, person)
+	workbook, role, found, err := store.open(r.Context(), id, person)
 	if err != nil {
 		app.workbookFailed(w, "open", err)
 		return
@@ -303,7 +303,20 @@ func (app application) handleWorkbookShares(w http.ResponseWriter, r *http.Reque
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
+		event, widens, err := app.shareEvent(r.Context(), workbook, people)
+		if err != nil {
+			app.workbookFailed(w, "read shares", err)
+			return
+		}
+		if widens && !app.auditFirst(w, r, event) {
+			return
+		}
 		changed, err := store.repository.SetShares(r.Context(), id, person, people, store.now().UTC())
+		if err == nil && changed && !widens && event.Action != "" {
+			app.audit.later(event)
+		} else if widens && (err != nil || !changed) {
+			app.auditNotDone(r, event)
+		}
 		if err != nil {
 			app.workbookFailed(w, "share", err)
 			return
@@ -504,7 +517,7 @@ func (app application) handleDeleteWorkbook(w http.ResponseWriter, r *http.Reque
 	}
 	person := principalFrom(r.Context()).ID
 	id := r.PathValue("id")
-	_, role, found, err := store.open(r.Context(), id, person)
+	workbook, role, found, err := store.open(r.Context(), id, person)
 	if err != nil {
 		app.workbookFailed(w, "open", err)
 		return
@@ -517,7 +530,14 @@ func (app application) handleDeleteWorkbook(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only the owner can delete this workbook"})
 		return
 	}
+	event := workbookEvent(model.AuditWorkbookDelete, workbook, "Moved to the trash")
+	if !app.auditFirst(w, r, event) {
+		return
+	}
 	trashed, err := store.repository.Trash(r.Context(), id, person, store.now().UTC())
+	if err != nil || !trashed {
+		app.auditNotDone(r, event)
+	}
 	if err != nil {
 		app.workbookFailed(w, "delete", err)
 		return
@@ -574,7 +594,32 @@ func (app application) handleUntrashWorkbook(w http.ResponseWriter, r *http.Requ
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": workbookNotFound})
 		return
 	}
+	// Taken out of the trash it is shared again with whomever it was, so this
+	// is logged first; only the owner's own trash is looked in.
+	event := model.AuditEvent{Action: model.AuditWorkbookBack, SubjectID: id, Detail: "Out of the trash"}
+	if app.audit != nil {
+		workbook, found, err := store.repository.Get(r.Context(), id)
+		if err != nil {
+			app.workbookFailed(w, "restore", err)
+			return
+		}
+		if !found || workbook.Owner != person || workbook.DeletedAt == nil {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": workbookNotFound})
+			return
+		}
+		event.Subject = workbook.Name
+		if event.People, err = store.repository.Shares(r.Context(), id); err != nil {
+			app.workbookFailed(w, "restore", err)
+			return
+		}
+		if !app.auditFirst(w, r, event) {
+			return
+		}
+	}
 	restored, err := store.repository.Untrash(r.Context(), id, person)
+	if err != nil || !restored {
+		app.auditNotDone(r, event)
+	}
 	if err != nil {
 		app.workbookFailed(w, "restore", err)
 		return

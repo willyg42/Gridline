@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 
@@ -53,11 +54,19 @@ func sharedStateOptionsFromEnv(caller bool) ([]server.RuntimeOption, error) {
 	sessionTable := strings.TrimSpace(os.Getenv("GRIDLINE_SESSION_TABLE"))
 	exportTable := strings.TrimSpace(os.Getenv("GRIDLINE_EXPORT_TABLE"))
 	workbookTable := strings.TrimSpace(os.Getenv("GRIDLINE_WORKBOOK_TABLE"))
+	auditTable := strings.TrimSpace(os.Getenv("GRIDLINE_AUDIT_TABLE"))
+	reviewers, err := server.ParseReviewers(os.Getenv("GRIDLINE_AUDIT_REVIEWERS"))
+	if err != nil {
+		return nil, err
+	}
+	if len(reviewers) > 0 && auditTable == "" && !demoHosted() {
+		return nil, errors.New("GRIDLINE_AUDIT_REVIEWERS needs GRIDLINE_AUDIT_TABLE, the log they review")
+	}
 	staged, err := stagedExportsFromEnv()
 	if err != nil {
 		return nil, err
 	}
-	if sessionTable == "" && exportTable == "" && workbookTable == "" {
+	if sessionTable == "" && exportTable == "" && workbookTable == "" && auditTable == "" {
 		if staged {
 			// Jobs kept in this process: one instance.
 			return []server.RuntimeOption{server.WithStagedExports(nil)}, nil
@@ -67,8 +76,11 @@ func sharedStateOptionsFromEnv(caller bool) ([]server.RuntimeOption, error) {
 	if workbookTable != "" && !caller {
 		return nil, errors.New("GRIDLINE_WORKBOOK_TABLE needs GRIDLINE_IDENTITY=caller, so that every workbook has a verified owner")
 	}
+	if auditTable != "" && !caller {
+		return nil, errors.New("GRIDLINE_AUDIT_TABLE needs GRIDLINE_IDENTITY=caller, so that every event names a verified person")
+	}
 	if mode := strings.ToLower(strings.TrimSpace(envOr("APP_DATA_MODE", "demo"))); mode != "snowflake" {
-		return nil, errors.New("GRIDLINE_SESSION_TABLE, GRIDLINE_EXPORT_TABLE and GRIDLINE_WORKBOOK_TABLE need APP_DATA_MODE=snowflake")
+		return nil, errors.New("GRIDLINE_SESSION_TABLE, GRIDLINE_EXPORT_TABLE, GRIDLINE_WORKBOOK_TABLE and GRIDLINE_AUDIT_TABLE need APP_DATA_MODE=snowflake")
 	}
 	settings, err := snowflakeSettingsFromEnv()
 	if err != nil {
@@ -107,7 +119,36 @@ func sharedStateOptionsFromEnv(caller bool) ([]server.RuntimeOption, error) {
 		}
 		options = append(options, server.WithWorkbooks(repository))
 	}
+	if auditTable != "" {
+		repository, err := snowflake.OpenAuditRepository(settings, auditTable)
+		if err != nil {
+			return nil, err
+		}
+		options = append(options, server.WithAuditLog(repository, reviewers))
+	}
 	return options, nil
+}
+
+// demoHosted says whether to show the hosted experience on demo data.
+func demoHosted() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("GRIDLINE_DEMO_HOSTED")), "on")
+}
+
+// newDemoHostedRuntime shows a hosted deployment on demo data, with several
+// people to choose from. It is refused with real data.
+func newDemoHostedRuntime(logger *slog.Logger) (server.Runtime, error) {
+	if mode := strings.ToLower(strings.TrimSpace(envOr("APP_DATA_MODE", "demo"))); mode != "demo" {
+		return server.Runtime{}, errors.New("GRIDLINE_DEMO_HOSTED lets anyone choose who to be, so it runs only with APP_DATA_MODE=demo")
+	}
+	dir, err := server.DefaultDemoHostedDir()
+	if err != nil {
+		return server.Runtime{}, err
+	}
+	options, err := server.DemoHostedOptions(dir)
+	if err != nil {
+		return server.Runtime{}, err
+	}
+	return server.NewDemoHostedRuntime(logger, options...), nil
 }
 
 // stagedExportsFromEnv reads GRIDLINE_EXPORT_STAGED: on lets Snowflake write

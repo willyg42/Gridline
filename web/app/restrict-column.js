@@ -9,6 +9,7 @@ import { pivotPlans } from "./pivot-put-back.js";
 import { keptPivots, liftStep, restrictionHooks, restrictStep } from "./restriction-steps.js";
 import { builtFromAcross, consequences, putBackInSchedules, stillWithout } from "./schedule-restricted.js";
 import { noteSchedule } from "./change-log.js";
+import { mayLift, noteRestricted } from "./hosted.js";
 import { formulasReading, formulasReadingText } from "./restricted-formulas.js";
 import { earlierFiles, noteLeftIn, openScheduledExports, restrictInSchedules, schedulesUsingColumns, takeOutOfSchedules, takenOut, tellRestrictions } from "./scheduled-exports.js";
 
@@ -124,7 +125,7 @@ function takeOut(restriction, parts, say) {
 	return taking.then(() => tell(source, { restrict: [key] }));
 }
 
-function confirmRestriction() {
+async function confirmRestriction() {
 	const dialog = elements.restrictColumnDialog;
 	const key = dialog.dataset.columnKey;
 	const lifting = dialog.dataset.lifting === "true";
@@ -133,6 +134,10 @@ function confirmRestriction() {
 	dialog.close();
 	const label = labelOf(key);
 	if (lifting) {
+		const source = state.source;
+		const asked = mayLift(source, key);
+		// On another table by the time it is logged, the restriction stays.
+		if (asked && (!(await asked) || state.source !== source)) return;
 		const { restriction, pivots } = liftStep(key, label);
 		tell(state.source, { lift: [key] });
 		const said = `${label} is no longer restricted; it stays hidden until you show it.${backText(pivots)}${keptPivots(pivots)}`;
@@ -158,6 +163,7 @@ function backText(pivots) {
 
 function afterRestricting({ restriction, pivots }, schedules, chosen) {
 	const { source, key, label } = restriction;
+	noteRestricted(source, key);
 	const say = (text, action) => actions.showToast(`${text}${changedText(pivots, text)}${schedules?.others ? ` ${schedules.others}` : ""}`, action);
 	const sending = schedules?.sending || [];
 	if (sending.length && chosen) {
@@ -206,6 +212,7 @@ async function afterStep({ restriction, on, redone, label: step, pivots }) {
 		await sayStillWithout(restriction, said);
 		return;
 	}
+	noteRestricted(source, key, redone ? "redo" : "undo");
 	const say = (text, action) => actions.showToast(`${text}${changedText(pivots)}`, action);
 	if (changedText(pivots)) say(done);
 	const { sending } = await schedulesFor(source, key, label);
@@ -222,6 +229,7 @@ async function afterStep({ restriction, on, redone, label: step, pivots }) {
 
 export function registerRestrictColumnEvents() {
 	restrictionHooks.after = afterStep;
+	restrictionHooks.mayLift = mayLift;
 	elements.cancelRestrictColumn.addEventListener("click", () => elements.restrictColumnDialog.close());
 	elements.confirmRestrictColumn.addEventListener("click", confirmRestriction);
 	for (const [button, answer] of [[elements.keepOutCancel, ""], [elements.keepOutSend, "send"], [elements.keepOutConfirm, "out"]]) {

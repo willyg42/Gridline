@@ -132,6 +132,20 @@ that opened it expires; the probe should confirm this for counts longer than
 two minutes. Each person may have two counts queued or running, and four run
 at once across everyone.
 
+### A shared audit log
+
+With caller identity on, set `GRIDLINE_AUDIT_TABLE` (for example
+`GRIDLINE_APP.APP.AUDIT_LOG`, created by `bootstrap.sql`) to keep one audit log
+of everybody's exports, restrictions, shares and deletions, and
+`GRIDLINE_AUDIT_REVIEWERS` to the Snowflake user names of the people who may
+read all of it (`ANA, BEN, "Carla Diaz"`). Anyone else sees their own events.
+The service role needs `SELECT` and `INSERT` on the table and nothing more; do
+not give it `UPDATE` or `DELETE`. When the table cannot be written, the service
+does not start, and exports and other actions that let data out are refused
+until it can. What is recorded and how failures are handled is in
+`hosted-schedules-and-audit.md`. It has been tested only against a fake
+Snowflake.
+
 ## Remove pilot compute
 
 Suspending the compute pool stops service compute while retaining the objects and image:

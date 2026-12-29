@@ -355,7 +355,13 @@ func (app application) handleConnection(w http.ResponseWriter, r *http.Request) 
 	}
 	switch r.Method {
 	case http.MethodGet:
-		response := map[string]any{"connection": app.connections.Info(), "workbooks": app.workbooks != nil, "largeExports": app.staged != nil}
+		response := map[string]any{"connection": app.connections.Info(), "workbooks": app.workbooks != nil, "largeExports": app.staged != nil, "audit": app.audit != nil}
+		if app.callers != nil {
+			response["person"] = principalFrom(r.Context()).ID
+			if len(app.demoPeople) > 0 {
+				response["demoPeople"] = app.demoPeople
+			}
+		}
 		if app.staged != nil && app.exports != nil {
 			// The browser offers a large export when more rows match than a
 			// direct download holds.

@@ -46,6 +46,9 @@ func newRuntime(logger *slog.Logger) (server.Runtime, error) {
 		}
 		return server.NewCallerRuntime(access, logger, options...), nil
 	}
+	if demoHosted() {
+		return newDemoHostedRuntime(logger)
+	}
 	provider, mode, err := providerFromEnvironment()
 	if err != nil {
 		return server.Runtime{}, err
@@ -105,6 +108,10 @@ func main() {
 		logger.Error("data provider configuration failed", "error", err)
 		os.Exit(1)
 	}
+	if err := runtime.RecordStart(version); err != nil {
+		logger.Error("startup stopped", "error", err)
+		os.Exit(1)
+	}
 	if desktopRunner != nil {
 		if err := desktopRunner(runtime); err != nil {
 			logger.Error("desktop window failed", "error", err)
@@ -113,9 +120,15 @@ func main() {
 		runtime.Close()
 		return
 	}
-	mode, managed := runtime.Mode, runtime.Managed
+	// The hosted demo is for this computer only, so it listens and asks for its
+	// token as a local run does.
+	mode, managed := runtime.Mode, runtime.Managed && !demoHosted()
 
 	address := listenAddress(managed)
+	if demoHosted() && !server.IsLoopbackListen(address) {
+		logger.Error("GRIDLINE_DEMO_HOSTED lets anyone choose who to be, so it runs only on this computer: listen on 127.0.0.1", "address", address)
+		os.Exit(1)
+	}
 	handler := runtime.Handler
 	// A local server acts as the person who signed in, so it asks for their
 	// access token. Deployments with a fixed connection keep their own access

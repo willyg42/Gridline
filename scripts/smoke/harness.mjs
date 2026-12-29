@@ -466,27 +466,34 @@ async function runSmoke(features) {
 
 	try {
 		const binary = option("--bin") || buildBinary(temp);
-		const appPort = await freePort();
 		const debugPort = await freePort();
-		const server = spawn(binary, [], {
-			env: {
-				...process.env,
-				GRIDLINE_LISTEN_ADDR: `127.0.0.1:${appPort}`,
-				GRIDLINE_OPEN_BROWSER: "false",
-				APP_DATA_MODE: "demo",
-				// Exports of the billion-row demo table stop after this many rows, so
-				// every file type can be downloaded and checked in a moment.
-				GRIDLINE_EXPORT_MAX_ROWS: "2000",
-				// Quoted so the secret scanner does not take the variable for a literal.
-				"GRIDLINE_ACCESS_TOKEN": accessToken,
-				// Keep saved connections out of the developer's real profile.
-				APPDATA: temp, XDG_CONFIG_HOME: temp, HOME: temp,
-			},
-			stdio: "ignore",
-		});
-		children.push(server);
-		const baseUrl = `http://127.0.0.1:${appPort}`;
-		await waitForHttp(baseUrl + "/api/v1/health");
+		// startServer runs the app on a port of its own, with `more` environment, and
+		// answers its address. A feature may start another beside the shared one.
+		const startServer = async (more = {}) => {
+			const appPort = await freePort();
+			const server = spawn(binary, [], {
+				env: {
+					...process.env,
+					GRIDLINE_LISTEN_ADDR: `127.0.0.1:${appPort}`,
+					GRIDLINE_OPEN_BROWSER: "false",
+					APP_DATA_MODE: "demo",
+					// Exports of the billion-row demo table stop after this many rows, so
+					// every file type can be downloaded and checked in a moment.
+					GRIDLINE_EXPORT_MAX_ROWS: "2000",
+					// Quoted so the secret scanner does not take the variable for a literal.
+					"GRIDLINE_ACCESS_TOKEN": accessToken,
+					// Keep saved connections out of the developer's real profile.
+					APPDATA: temp, XDG_CONFIG_HOME: temp, HOME: temp,
+					...more,
+				},
+				stdio: "ignore",
+			});
+			children.push(server);
+			const address = `http://127.0.0.1:${appPort}`;
+			await waitForHttp(address + "/api/v1/health");
+			return address;
+		};
+		const baseUrl = await startServer();
 
 		const browserArgs = [
 			`--remote-debugging-port=${debugPort}`, `--user-data-dir=${path.join(temp, "profile")}`,
@@ -511,7 +518,7 @@ async function runSmoke(features) {
 			console.log(`\n${feature.name}`);
 			page.problems = [];
 			try {
-				await feature.run(page, baseUrl);
+				await feature.run(page, baseUrl, startServer);
 			} catch (error) {
 				// A failure in fresh() is reported as a step, so later features still run.
 				results.push({ name: `${feature.name}: start from a known state`, ok: false, error });

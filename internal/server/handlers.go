@@ -38,6 +38,9 @@ type application struct {
 	// workbooks, when set, keeps workbooks on the server (hosted deployments
 	// with caller identity only).
 	workbooks *workbookStore
+	// audit, when set, is the log shared by everyone who uses a hosted
+	// deployment (caller identity only).
+	audit *auditLog
 	// spend, when set, keeps each person's estimated warehouse use.
 	spend *spendLedger
 	// history, when set, keeps each person's query history and the changes a
@@ -48,6 +51,8 @@ type application struct {
 	schedules *scheduleStore
 	// mail, when set, emails scheduled files to the people a schedule names.
 	mail *mailStore
+	// demoPeople are the people to choose from in the hosted demo.
+	demoPeople []DemoPerson
 	// support, when set, serves the support bundle (local runs only).
 	support        *supportInfo
 	supportMode    string
@@ -113,6 +118,13 @@ func (app application) routes() http.Handler {
 			})
 		}
 	}
+	if app.audit != nil {
+		app.audit.logger = app.logger
+		app.audit.startRetrying(auditRetryEvery)
+		if app.staged != nil {
+			app.staged.onFinish = app.auditStagedExport
+		}
+	}
 	if app.workbooks != nil {
 		app.workbooks.logger = app.logger
 		app.workbooks.startSweeper(sessionSweepEach)
@@ -174,6 +186,9 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("PUT /api/v1/mail-server", app.handleSaveMailServer)
 	mux.HandleFunc("DELETE /api/v1/mail-server", app.handleRemoveMailServer)
 	mux.HandleFunc("POST /api/v1/mail-server/test", app.handleTestMailServer)
+	mux.HandleFunc("POST /api/v1/demo-person", app.handleDemoPerson)
+	mux.HandleFunc("GET /api/v1/audit", app.handleAudit)
+	mux.HandleFunc("POST /api/v1/audit/restrictions", app.handleAuditRestriction)
 	mux.HandleFunc("GET /api/v1/export-jobs", app.handleListStagedExports)
 	mux.HandleFunc("GET /api/v1/export-jobs/{id}", app.handleGetStagedExport)
 	mux.HandleFunc("DELETE /api/v1/export-jobs/{id}", app.handleDeleteStagedExport)

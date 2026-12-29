@@ -18,6 +18,7 @@ type Runtime struct {
 	Mode    string
 	Managed bool
 	close   []func()
+	app     application
 }
 
 // A RuntimeOption changes how the application is built.
@@ -47,6 +48,16 @@ func WithSharedExports(repository model.ExportTicketRepository) RuntimeOption {
 func WithWorkbooks(repository model.WorkbookRepository) RuntimeOption {
 	return func(app *application) {
 		app.workbooks = newWorkbookStore(repository)
+	}
+}
+
+// WithAuditLog keeps the audit log everyone shares in repository, which
+// reviewers may read in full and anyone else for their own events. Like
+// WithWorkbooks it applies only where each caller is verified. The runtime
+// closes the repository.
+func WithAuditLog(repository model.AuditRepository, reviewers []string) RuntimeOption {
+	return func(app *application) {
+		app.audit = newAuditLog(repository, reviewers)
 	}
 }
 
@@ -199,12 +210,20 @@ func finishRuntime(app application, mode string, managed bool, options []Runtime
 		closeIfCloser(app.workbooks.repository)
 		app.workbooks = nil
 	}
+	if app.audit != nil && app.callers == nil {
+		app.logger.Error("the shared audit log needs caller identity; it is turned off")
+		closeIfCloser(app.audit.repository)
+		app.audit = nil
+	}
 	sessions, exports := app.sessions, app.exports
-	runtime := Runtime{Handler: app.routes(), Manager: app.connections, Logger: app.logger, Mode: mode, Managed: managed}
+	runtime := Runtime{Handler: app.routes(), Manager: app.connections, Logger: app.logger, Mode: mode, Managed: managed, app: app}
 	runtime.close = append(runtime.close, sessions.Close, func() { closeIfCloser(sessions.repository) },
 		exports.Close, func() { closeIfCloser(exports.repository) })
 	if staged := app.staged; staged != nil {
 		runtime.close = append(runtime.close, staged.Close, func() { closeIfCloser(staged.repository) })
+	}
+	if audit := app.audit; audit != nil {
+		runtime.close = append(runtime.close, audit.Close, func() { closeIfCloser(audit.repository) })
 	}
 	if workbooks := app.workbooks; workbooks != nil {
 		runtime.close = append(runtime.close, workbooks.Close, func() { closeIfCloser(workbooks.repository) })

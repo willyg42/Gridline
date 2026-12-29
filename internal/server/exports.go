@@ -498,8 +498,14 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 		Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Edits: request.Edits, NotesLeftOut: leftOutCount(request.NotesLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), RestrictedCompared: restrictedKeys(request.RestrictedCompared), TakenOut: request.TakenOut, TypedLeftOut: leftOutCount(request.TypedLeftOut), FileName: fileName,
 		Sheet: truncateRunes(strings.TrimSpace(request.Sheet), maximumScheduleNameSize), Rules: request.ConditionalFormats,
 	}
+	ticket.Format = format.Name
+	asked := exportEvent(model.AuditExportAsk, ticket)
+	if !app.auditFirst(w, r, asked) {
+		return
+	}
 	id, expires, err := app.exports.create(r.Context(), ticket, format)
 	if err != nil {
+		app.auditNotDone(r, asked)
 		message := err.Error()
 		if !errors.Is(err, errExportCapacity) {
 			app.logger.Error("store export ticket", "error", err)
@@ -638,6 +644,9 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	}
 	app.logger.Info("export", "person", who.ID, "source", ticket.Spec.Source, "connection", ticket.Connection, "pivot", ticket.Pivot != nil, "format", format.Name, "rows", rows, "bytes", out.bytes,
 		"outcome", outcome, "queryId", stream.QueryID(), "duration", time.Since(started))
+	finished := exportEvent(model.AuditExportFinish, ticket)
+	finished.Person, finished.Outcome, finished.Rows, finished.QueryID = who.ID, outcome, &rows, stream.QueryID()
+	app.audit.later(finished)
 	if streamErr != nil {
 		app.logger.Error("export stopped", "person", who.ID, "error", streamErr)
 		// Headers are already sent, so end the connection abnormally: the browser
