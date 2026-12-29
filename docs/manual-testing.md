@@ -1436,7 +1436,7 @@ the owner and should be run on every release.
 
 1. Open **File › Scheduled exports…** with the keyboard and press Escape: focus is back on **File**.
 2. Make two schedules, delete the first (Delete, then Delete schedule): focus is on the remaining schedule's first button. Delete it: focus is on the schedule Name field.
-3. In Email settings, choose Remove: focus is on the Mail server field.
+3. In Email settings, choose Remove…, which names the schedules that email through them, then Remove settings: focus is on the Mail server field.
 
 ## Search leaves out a restricted column
 
