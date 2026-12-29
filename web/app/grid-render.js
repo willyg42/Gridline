@@ -624,6 +624,8 @@ export function setCellContent(cell, value, type, format = "", cellFormat = null
 		// an IF that answers "High" or "Low" reads as words, not figures.
 		if (typeof value === "string" && ["currency", "number", "percent"].includes(numberFormat)) cell.classList.add("text-value");
 	}
+	// One with a format of its own ($1,200) lines up the same, in print too.
+	if (type === "general" && typeof value === "number" && Number.isFinite(value) && cellFormat?.numberFormat && numberFormat !== "text") cell.classList.add("number");
 }
 
 // funnelIcon is the sign of a filter, as on the toolbar's Filter button.
