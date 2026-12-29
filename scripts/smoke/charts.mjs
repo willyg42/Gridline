@@ -1,6 +1,6 @@
 // Smoke test: pivot charts.
 // Run on its own with: node scripts/smoke/charts.mjs
-import { assert, fresh, pivotUi, runFeature, step } from "./harness.mjs";
+import { assert, fresh, helpers, pivotUi, runFeature, step } from "./harness.mjs";
 
 export const name = "charts";
 
@@ -633,6 +633,57 @@ export async function run(page, baseUrl) {
 		assert(/Trendlines leave partial periods out/.test(shown.note) && shown.titles.every((title) => /Partial periods are left out/.test(title)), `the note says what the lines leave out: ${JSON.stringify(shown)}`);
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	// firstrun (round 33): Chart on a data sheet forgot that a chart was asked for.
+	await step("a chart asked for before its pivot appears once the pivot has figures, and is gone to after", async () => {
+		await fresh(page, baseUrl);
+		await page.eval("$('chartButton').click(); true");
+		await page.until("!$('pivotPanel').hidden && !$('pivotChartNote').hidden && document.querySelectorAll('.pivot-field').length > 3", "the Pivot panel saying a chart will be added");
+		await page.eval(`(async () => { ${pivotUi.field("Region", "Row")}; await wait(100); return true; })()`);
+		assert(await page.eval("!$('pivotChartNote').hidden && $('chartDock').hidden"), "the panel still says so before Update");
+		await page.eval("$('applyPivotButton').click(); true");
+		await page.until("document.querySelectorAll('#chartDock .chart-card').length === 1 && document.querySelectorAll('#chartDock rect.chart-mark').length === 6 && $('pivotChartNote').hidden", "the chart to appear by itself");
+		await page.eval("if ($('chartDialog').open) $('chartForm').requestSubmit(); document.querySelector('#sheetTabs .sheet-tab').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the data sheet");
+		await page.eval("$('chartButton').click(); true");
+		await page.until("!$('pivotBanner').hidden && document.querySelector('#chartDock .chart-card.selected')?.contains(document.activeElement)", "the chart the pivot already has");
+		assert(await page.eval("document.querySelectorAll('#chartDock .chart-card').length === 1 && !$('chartDialog').open"), "no second chart like it");
+	});
+
+	// firstrun (round 33): Chart did nothing on a blank sheet.
+	await step("charts the cells typed on a blank sheet, follows them, and comes back after a reload", async () => {
+		await page.eval("$('addSheetButton').click(); true");
+		await page.until("!$('sourceSetup').hidden && !$('blankSheetButton').hidden", "the picker with Blank sheet");
+		await page.eval("$('blankSheetButton').click(); true");
+		await page.until("$('sourceSetup').hidden && $('cellReference').value === 'A1'", "a blank sheet");
+		const enter = (row, column, input) => page.eval(`(async () => {
+			smokePick(${row}, ${column}); await wait(80);
+			const bar = $('formulaValue'); bar.focus(); bar.value = ${JSON.stringify(input)};
+			bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await wait(80); return true;
+		})()`);
+		await enter(0, 0, "Region");
+		await page.eval("$('chartButton').click(); true");
+		await page.until("/no numbers to chart/.test($('toast').textContent)", "why text alone has no chart");
+		await enter(0, 1, "Sales");
+		await enter(1, 0, "West");
+		await enter(1, 1, "1200");
+		await enter(2, 0, "East");
+		await enter(2, 1, "=B2/2");
+		await page.eval("$('chartButton').click(); true");
+		const titles = "[...document.querySelectorAll('#chartDock rect.chart-mark title')].map((title) => title.textContent).join()";
+		await page.until(`$('chartDialog').open && $('chartCells').value === 'A1:B3' && ${titles} === 'West · Sales: 1,200,East · Sales: 600'`, "a bar for each row, the formula's value included");
+		await page.eval("$('chartForm').requestSubmit(); true");
+		await enter(1, 1, "3000");
+		await page.until(`${titles} === 'West · Sales: 3,000,East · Sales: 1,500'`, "the chart to follow its cells");
+		await page.eval("document.querySelector('#chartDock .chart-delete-button').click(); true");
+		await page.until("$('chartDock').hidden && $('toast').querySelector('button')", "the chart deleted, with Undo");
+		await page.eval("$('toast').querySelector('button').click(); true");
+		await page.until("document.querySelectorAll('#chartDock .chart-card').length === 1", "the chart back");
+		await page.eval("(async () => { await (await import('/app/workbook-persistence.js')).workbookWritten(); return true; })()");
+		await page.reload();
+		await page.eval(helpers);
+		await page.until(`${titles} === 'West · Sales: 3,000,East · Sales: 1,500' && document.querySelector('#chartDock strong').textContent === 'Sales by Region'`, "the chart after a reload");
 	});
 
 }

@@ -41,18 +41,18 @@ import { closeFilterPanel, registerFilterEvents } from "./app/filters-panel.js";
 import { bindUniqueRows } from "./app/unique-rows.js";
 import { registerColumnStatsEvents } from "./app/column-stats.js";
 import { registerConditionalFormatEvents, restoreConditionalRules } from "./app/conditional-format.js";
-import { loadPivot, refreshPivotPanel, registerPivotEvents, restorePivot, restorePivotView } from "./app/pivot-panel.js";
+import { buildOverFilters, loadPivot, refreshPivotPanel, registerPivotEvents, restorePivot, restorePivotView } from "./app/pivot-panel.js";
 import { restorePivotStyle } from "./app/pivot-value-format.js";
-import { registerChartEvents, restoreChartStep } from "./app/charts.js";
+import { redrawCellCharts, registerChartEvents, restoreChartStep } from "./app/charts.js";
 import { registerSavedViews } from "./app/saved-views.js";
 import { openCalculatedColumnDialog, registerCalculatedColumnEvents, restoreCalculatedColumns } from "./app/calculated-columns.js";
 import { getCellValue } from "./app/cell-values.js";
 import { renderFormattingToolbar } from "./app/format-toolbar.js";
 import { registerNoRowsEvents } from "./app/no-rows.js";
-import { createQuerySnapshot, globalRowNumber, invalidateAsyncRequests, loadPage, registerLoadingEvents, resetPaging, setLoading } from "./app/page-loading.js";
+import { createQuerySnapshot, globalRowNumber, growBlankSheet, invalidateAsyncRequests, loadPage, registerLoadingEvents, resetPaging, setLoading } from "./app/page-loading.js";
 import { goToReference, updateLocationHistoryControls } from "./app/navigation.js";
 import { renderVirtualRows, setCellContent } from "./app/grid-render.js";
-import { drillThroughPath, insertPivotWorksheet, keepLastChange, persistWorkbook } from "./app/workbook-persistence.js";
+import { changeWouldBeLost, drillThroughPath, insertPivotWorksheet, keepLastChange, persistWorkbook } from "./app/workbook-persistence.js";
 import { askToRestrict, registerRestrictColumnEvents, restoreRestriction } from "./app/restrict-column.js";
 import { render } from "./app/page-render.js";
 import { registerGridEvents } from "./app/grid-events.js";
@@ -74,7 +74,11 @@ registerActions({
 	showToast,
 	getCellValue,
 	invalidateAsyncRequests,
-	renderVirtualRows,
+	// Charts of a blank sheet's cells follow what was typed, pasted or worked out.
+	renderVirtualRows: (force) => {
+		renderVirtualRows(force);
+		if (force) redrawCellCharts();
+	},
 	loadPivot,
 	showSourceSetup,
 	updateLocationHistoryControls,
@@ -86,6 +90,7 @@ registerActions({
 	goToReference,
 	restorePivot,
 	restorePivotView,
+	buildOverFilters,
 	restorePivotStyle,
 	restoreConditionalRules,
 	restoreChartStep,
@@ -102,6 +107,7 @@ registerActions({
 	askToRestrict,
 	restoreRestriction,
 	insertPivotWorksheet,
+	growBlankSheet,
 	globalRowNumber,
 	createQuerySnapshot,
 	renderFormattingToolbar,
@@ -145,6 +151,8 @@ registerScheduledExportEvents();
 registerWorkbookFileEvents();
 registerPivotBannerEvents();
 window.addEventListener("pagehide", keepLastChange);
+// A change too large to keep that way is still being stored: leaving asks first.
+window.addEventListener("beforeunload", (event) => { if (changeWouldBeLost()) event.preventDefault(); });
 registerServerWorkbookEvents();
 registerFreshnessEvents();
 registerStatusDensityEvents();

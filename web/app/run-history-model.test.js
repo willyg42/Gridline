@@ -254,3 +254,42 @@ test("a total of a range names the range and its rows", () => {
 	assert.match(describeRun(run({ from: 5000, to: 6987 }), label), /^Total of Transactions, rows 5,000–6,987 \(1,988 rows\)/);
 	assert.notEqual(runKey(run({ from: 1, to: 9 })), runKey(run({ from: 1, to: 10 })));
 });
+
+// scale (round 33): SUMIFS and COUNTIFS were listed as whole-column totals.
+test("a total with conditions states them, and a median says so", () => {
+	const typed = (key) => ({ ...column(key), type: key === "net_sales" ? "currency" : "text" });
+	const asked = (over) => run({ kind: "question", question: "Whole-column total", columns: ["net_sales"], ...over });
+	const sumifs = asked({ when: [{ column: "region", criterion: "West" }, { column: "net_sales", criterion: ">=1000" }, { column: "status", criterion: "<>" }] });
+	assert.equal(describeRun(sumifs, label, typed), "Total of Net sales where Region is West and Net sales is at least 1000 and Status is not blank");
+	const countifs = asked({ columns: ["region"], when: [{ column: "region", criterion: "West" }] });
+	assert.equal(describeRun(countifs, label, typed), "Count of rows where Region is West");
+	assert.equal(describeRun(asked({ share: 0.5 }), label, typed), "Median of Net sales");
+	assert.equal(describeRun(asked({ share: 0.9, of: { sheet: "Orders", source: "T" } }), label, typed), "Percentile 0.9 of Net sales · from Orders");
+	assert.match(describeRun(asked({ share: 0.25, range: { from: 2, to: 90001 } }), label, typed), /^First quartile of Net sales, rows 2–90,001 \(90,000 rows\)$/);
+	const keys = [asked(), sumifs, countifs, asked({ share: 0.5 }), asked({ of: { sheet: "Orders", source: "T" } })].map(runKey);
+	assert.equal(new Set(keys).size, keys.length, "each is its own entry");
+});
+
+test("a condition's value is not kept where its column is hidden or restricted", () => {
+	const asked = run({ id: "a", kind: "question", question: "Whole-column total", columns: ["net_sales"], when: [{ column: "region", criterion: "West" }] });
+	const options = { source: "T", sheet: "Sheet 1", labelFor: label, columnFor: column };
+	const open = keptRun(asked, options);
+	assert.equal(open.text, "Total of Net sales where Region is West");
+	assert.doesNotMatch(open.plain, /West/);
+	assert.deepEqual(open.reads, ["region"], "restricted later, its plain words are given");
+	assert.doesNotMatch(JSON.stringify(keptRun(asked, { ...options, withheld: new Set(["region"]) })), /West/);
+});
+
+test("a job of many reads is one entry with all its reads and their time", () => {
+	const read = (id, at, elapsedMs) => run({ kind: "question", question: "Find", gathered: true, at, elapsedMs, queryId: id });
+	let list = withRun([], read("q1", "2026-12-27T10:00:00Z", 100));
+	list = withRun(list, read("q2", "2026-12-27T10:00:05Z", 50));
+	assert.equal(list.length, 1);
+	assert.deepEqual([list[0].elapsedMs, list[0].pages, list[0].queryId, list[0].repeats], [150, 2, "q1, q2", 1]);
+	assert.deepEqual(runFacts(list[0]).slice(1), ["150 ms", "2 reads"]);
+	assert.equal(withRun(list, read("q3", "2026-12-27T11:00:00Z", 10)).length, 2, "an hour later it is another");
+	const copied = run({ id: "c", kind: "question", question: "Copied 10,000 rows", pages: 37, elapsedMs: 3700 });
+	assert.equal(describeRun(copied, label), "Copied 10,000 rows");
+	assert.deepEqual(runFacts(copied, () => "about 0.001 credits").slice(1), ["3,700 ms", "about 0.001 credits", "37 reads"]);
+	assert.equal(keptRun(copied, { source: "T", sheet: "S", labelFor: label }).text, "Copied 10,000 rows · 37 reads");
+});

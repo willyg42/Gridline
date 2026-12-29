@@ -9,7 +9,7 @@ import { state } from "./state.js";
 import { number } from "./format.js";
 import { currentEdits, currentExportDefinition, exportChart, exportLabel, sheetNoteCount, withSheetLeftOut, withShownRules } from "./export.js";
 import { notesNote } from "./edits-export.js";
-import { derivedFromRestricted, partName, restrictedKeys, schedulesUsing, withRestrictedNamed } from "./restricted-columns.js";
+import { derivedFromRestricted, partName, restrictedKeys, schedulesUsing, withRestrictedNamed, filesHolding } from "./restricted-columns.js";
 import { askedAboutRestricted, builtFromAcross, consequences, differencesSince, keptText, outText, takenOutLines } from "./schedule-restricted.js";
 import { plainColumnName } from "./pivot-restricted.js";
 import { shownViewName } from "./saved-views.js";
@@ -20,7 +20,7 @@ import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.j
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
 import { fileRulesNote } from "./conditional-format-model.js";
-import { automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts } from "./scheduled-exports-model.js";
+import { automaticBase, cadenceText, cutAtWord, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { noteSchedule } from "./change-log.js";
@@ -621,7 +621,8 @@ function pivotFacts() {
 	const { plain, positions, values } = exportValueColumns(state.pivot.measures, pivotRequest().measures, state.availableColumns, compared, { previousColumns, previousRows });
 	const source = comparedSource(state.pivot);
 	// A Top N or value filter on a value the file writes as its values cannot keep its rows there.
-	const everyRow = rankedInBrowser(state.pivot) && !keptInFile(state.pivot, positions, values) ? "The file has every row: its Top N or value filter ranks a value the file writes as values." : "";
+	const everyRow = rankedInBrowser(state.pivot) && !keptInFile(state.pivot, positions, values) ? "The file has every row: its Top N or value filter ranks a value the file writes as values."
+		: rankedInBrowser(state.pivot) && elements.scheduleFormat?.value !== "xlsx" ? "The file has every row: its Top N or value filter ranks a value as it is shown, which only an Excel file applies." : "";
 	const chart = exportedChart();
 	return {
 		pivot: true, chart, chartWritten: Boolean(exportChart(chart, positions)), plain, everyRow,
@@ -719,6 +720,14 @@ async function saveEdit(form) {
 }
 
 function syncForm() {
+	// Saved, there is nothing left to do: another schedule is a step of its own.
+	const folded = savedOne && !another && !editing;
+	elements.scheduleForm.hidden = folded;
+	elements.scheduleAdd.hidden = folded;
+	if (elements.scheduleAnother) {
+		elements.scheduleAnother.hidden = !folded;
+		elements.scheduleAnother.textContent = `Schedule another ${state.pivotResult && pivotActive() ? "pivot" : "view"}…`;
+	}
 	elements.scheduleWeekdayField.hidden = elements.scheduleEvery.value !== "week";
 	elements.scheduleMonthDayField.hidden = elements.scheduleEvery.value !== "month";
 	const format = elements.scheduleFormat.parentElement;
@@ -811,7 +820,10 @@ async function add(event) {
 		elements.scheduleName.placeholder = "Name another schedule";
 		lastSuggested = "";
 		savedOne = true;
+		another = false;
 		syncForm();
+		// The form and its button fold away: the keyboard goes to the row saved.
+		focusRowAction(saved.id, "Edit");
 	} catch (error) {
 		setStatus(error.message, true);
 	}
@@ -860,6 +872,16 @@ function syncEmail() {
 // offers to schedule another, from a blank name.
 let savedOne = false;
 
+// another says the person asked for the form again after that.
+let another = false;
+
+function scheduleAnother() {
+	another = true;
+	syncForm();
+	elements.scheduleForm.scrollIntoView?.({ block: "nearest" });
+	elements.scheduleName.focus?.();
+}
+
 // resetForm puts the form's choices back to how a new schedule starts.
 function resetForm() {
 	elements.scheduleForm.reset?.();
@@ -906,7 +928,7 @@ function suggestedName() {
 		const measures = state.pivot.measures || [];
 		const plain = measures.filter((measure) => (measure.showAs || "normal") === "normal");
 		const values = (plain.length ? plain : measures).map((measure) => (measure.function === "sum" && !measure.name && state.availableColumns.find((column) => column.key === measure.column)?.label) || pivotMeasureLabel(measure));
-		base = pivotSubject(values, label(state.pivot.rows), label(state.pivot.columns)).slice(0, 60);
+		base = cutAtWord(pivotSubject(values, label(state.pivot.rows), label(state.pivot.columns)), 60);
 	}
 	else if (generic) base = shownViewName() || base;
 	return suggestedScheduleName(base, elements.scheduleEvery?.value);
@@ -938,6 +960,7 @@ async function open() {
 	editing = null;
 	resetForm();
 	savedOne = false;
+	another = false;
 	elements.scheduleName.placeholder = "";
 	elements.scheduleName.value = suggestedName();
 	lastSuggested = elements.scheduleName.value;
@@ -987,6 +1010,17 @@ function showListFirst() {
 export async function schedulesUsingColumns(source, keys) {
 	try {
 		return schedulesUsing((await request(path)).schedules || [], source, keys);
+	} catch {
+		return [];
+	}
+}
+
+// earlierFiles counts the files each schedule already wrote with a column of
+// `source` in them, from its kept runs: [{ name, files }]. `keys` are the
+// column's and those of columns built from it, and `labels` their names.
+export async function earlierFiles(source, keys, labels) {
+	try {
+		return filesHolding((await request(path)).schedules || [], source, keys, labels);
 	} catch {
 		return [];
 	}
@@ -1129,6 +1163,7 @@ export async function registerScheduledExportEvents() {
 		opener = null;
 	});
 	elements.scheduledExportsDialog.addEventListener("close", () => clearTimeout(poll));
+	elements.scheduleAnother?.addEventListener("click", scheduleAnother);
 	elements.scheduleEvery.addEventListener("change", syncForm);
 	elements.scheduleEvery.addEventListener("change", renameForCadence);
 	elements.scheduleFormat.addEventListener("change", syncForm);

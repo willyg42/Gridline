@@ -28,6 +28,21 @@ export function totalsColumns({ mode, startColumn, endColumn, columns, supportsW
 // typedCountText is "1 typed value" or "3 typed values".
 export const typedCountText = (count, formatCount = (value) => value.toLocaleString("en-US")) => `${formatCount(count)} typed ${count === 1 ? "value" : "values"}`;
 
+// coverageText says which rows a formula's whole column covers when they are
+// not every row of the table: "42 of 78 rows: filtered on Worksheet 2". Only
+// counts already known are told: `rows` (null when not known), the table's
+// `total`, or its `approximate` size. `loadedOnly` says the rows held in the
+// browser were read, where Snowflake could not total them.
+export function coverageText({ rows = null, total = null, approximate = null, filtered = false, searched = false, unique = false, loadedOnly = false, sheet }, formatCount = (value) => value.toLocaleString("en-US")) {
+	if (loadedOnly) return `Only the ${formatCount(rows)} rows loaded on ${sheet}, not every row`;
+	const narrowed = [filtered ? "filtered" : "", searched ? "searched" : ""].filter(Boolean).join(" and ");
+	if (!narrowed && !unique) return "";
+	const how = [narrowed && `${narrowed} on ${sheet}`, unique && (narrowed ? "unique rows only" : `unique rows only on ${sheet}`)].filter(Boolean).join(", ");
+	if (!Number.isFinite(rows)) return `Not every row: ${how}`;
+	const known = Number.isFinite(total) && total >= rows ? formatCount(total) : Number.isFinite(approximate) && approximate >= rows ? `about ${formatCount(approximate)}` : "";
+	return `${formatCount(rows)}${known ? ` of ${known}` : ""} rows: ${how}`;
+}
+
 // totalsParts is the summary's pieces for totals over every row: the same
 // figures as for loaded rows, led by how many rows they cover. Snowflake
 // totals the table's values, so values typed over cells of these columns

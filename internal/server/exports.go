@@ -517,13 +517,14 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 	if provider, err := app.providerFor(r.Context()); err == nil {
 		ticket = app.withRecordContext(r.Context(), provider, ticket)
 	}
+	ticket.Format = format.Name
 	var record []exportRecordLine
 	lines := exportRecordLines(ticket, principalFrom(r.Context()).ID, version, format, time.Now())
 	if ticket.Pivot != nil && ticket.PivotOptions.WholePeriods {
 		// The file says which; they are worked out as it is written.
 		lines = append(lines, [2]string{"Partial periods", "left out: the whole periods are worked out when the file is written"})
 	}
-	if ticket.Format = format.Name; ticket.Format != "xlsx" {
+	if ticket.Format != "xlsx" {
 		lines = append(lines, sheetLookOf(ticket, nil).lines(ticket.Format)...)
 	}
 	for _, line := range lines {
@@ -602,7 +603,9 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	}
 	look := sheetLookOf(ticket, stream)
 	recordLines := append(append(exportRecordLines(ticket, who.ID, version, format, started), notes...), look.lines(format.Name)...)
-	record := func(rows int64) [][2]string { return finishRecord(recordLines, stream, rows, ticket.Compute, started) }
+	record := func(rows int64) [][2]string {
+		return finishRecord(ticket, recordLines, stream, rows, ticket.Compute, started)
+	}
 	open := format.Open
 	if format.Name == "xlsx" {
 		edits, sheet := ticket.Edits, ticket.Sheet

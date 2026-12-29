@@ -116,6 +116,21 @@ export function agreedLargeScan(what, options = {}) {
 	return Boolean(questionFor(what, false, options)) && approvedRead(what, options);
 }
 
+// When a key was last pressed: a question that opens by itself waits for a pause.
+let lastKey = Number.NEGATIVE_INFINITY;
+const pauseMs = 700;
+document.addEventListener?.("keydown", () => { lastKey = Date.now(); }, true);
+
+const typing = () => (state.formulaEditing && document.activeElement === elements.formula) || Date.now() - lastKey < pauseMs;
+
+// askWhenIdle is askLargeScan for a question nobody pressed a button for, as a
+// formula's: what is being typed goes to the cell, and the question comes once
+// the edit is finished.
+export async function askWhenIdle(question) {
+	while (typing()) await new Promise((resolve) => { setTimeout(resolve, 100); });
+	return askLargeScan(question);
+}
+
 // askLargeScan shows the question and resolves true when the action may go ahead.
 export async function askLargeScan(question) {
 	const dialog = elements.scanDialog;

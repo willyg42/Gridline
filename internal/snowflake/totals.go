@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/snowflakedb/gosnowflake/v2"
@@ -31,7 +32,7 @@ func (provider *Provider) Totals(parent context.Context, spec model.QuerySpec, r
 			return model.Totals{Unavailable: true, Reason: model.UnfixedOrderReason}, nil
 		}
 	}
-	query, args, numeric, err := scoped.totalsQuery(spec, request.Columns, request.When, request.Rows)
+	query, args, numeric, err := scoped.totalsQuery(spec, request)
 	if err != nil {
 		return model.Totals{}, err
 	}
@@ -42,11 +43,15 @@ func (provider *Provider) Totals(parent context.Context, spec model.QuerySpec, r
 	columns := make([]model.ColumnTotals, len(request.Columns))
 	type numbers struct{ sum, minimum, maximum sql.NullFloat64 }
 	figures := make([]numbers, len(request.Columns))
+	percentiles := make([]sql.NullFloat64, len(request.Percentiles))
 	destinations := []any{&rows}
 	for index := range request.Columns {
 		destinations = append(destinations, &columns[index].Count)
 		if numeric[index] {
 			destinations = append(destinations, &columns[index].Numbers, &figures[index].sum, &figures[index].minimum, &figures[index].maximum)
+			for at := range percentiles {
+				destinations = append(destinations, &percentiles[at])
+			}
 		}
 	}
 	if err := scoped.db.QueryRowContext(gosnowflake.WithQueryIDChan(ctx, queryIDs), query, args...).Scan(destinations...); err != nil {
@@ -58,6 +63,10 @@ func (provider *Provider) Totals(parent context.Context, spec model.QuerySpec, r
 		columns[index].Maximum = nullableFloat(figures[index].maximum)
 	}
 	totals := model.CombineTotals(rows, columns)
+	for _, percentile := range percentiles {
+		totals.Percentiles = append(totals.Percentiles, nullableFloat(percentile))
+	}
+	totals.PercentilesApproximate = len(percentiles) > 0
 	totals.QueryID = receivedQueryID(queryIDs)
 	return totals, nil
 }
@@ -70,8 +79,11 @@ func nullableFloat(value sql.NullFloat64) *float64 {
 	return &number
 }
 
-// totalsQuery builds the scan; numeric says which columns are summed.
-func (provider *Provider) totalsQuery(spec model.QuerySpec, columns []string, when []model.TotalsCondition, rows *model.RowRange) (string, []any, []bool, error) {
+// totalsQuery builds the scan; numeric says which columns are summed. A
+// median or percentile is Snowflake's estimate, as column statistics give it:
+// an exact one would sort the whole column.
+func (provider *Provider) totalsQuery(spec model.QuerySpec, request model.TotalsRequest) (string, []any, []bool, error) {
+	columns, when, rows := request.Columns, request.When, request.Rows
 	plan, err := provider.buildOffsetQueryPlan(spec)
 	if err != nil {
 		return "", nil, nil, err
@@ -98,6 +110,10 @@ func (provider *Provider) totalsQuery(spec model.QuerySpec, columns []string, wh
 			numeric[index] = true
 			value := fmt.Sprintf("TRY_TO_DOUBLE(TO_VARCHAR(%s))", name)
 			outer = append(outer, "COUNT("+value+")", "SUM("+value+")", "MIN("+value+")", "MAX("+value+")")
+			for _, share := range request.Percentiles {
+				// Snowflake takes the share as a constant; it is a number already checked.
+				outer = append(outer, fmt.Sprintf("APPROX_PERCENTILE(%s, %s)", value, strconv.FormatFloat(share, 'f', -1, 64)))
+			}
 		}
 	}
 	// Every condition must hold, as COUNTIFS requires.

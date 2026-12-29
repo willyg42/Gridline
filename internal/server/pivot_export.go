@@ -106,7 +106,7 @@ func (app application) openPivotExport(ctx context.Context, provider any, spec m
 		}
 		rows = append(rows, row)
 	}
-	return &model.SliceExportStream{Header: header, Rows: rows, Cut: leaf.Truncated, QueryText: leaf.QueryID, Others: result.OtherGroups, GroupOthers: result.GroupOthers}, nil
+	return &model.SliceExportStream{Header: header, Rows: rows, Cut: leaf.Truncated, QueryText: leaf.QueryID, Others: result.OtherGroups, Tied: result.TiedPastLimit, GroupOthers: result.GroupOthers}, nil
 }
 
 var errExportUnsupported = errors.New("export is not enabled for this data provider")
@@ -231,7 +231,11 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 	cells := stream
 	stream = withMeasureHeaders(stream, ticket.MeasureNames, len(spec.Measures))
 	if compared != nil {
-		if stream, err = withComparedCells(stream, compared, len(spec.Measures)); err != nil {
+		// Under a Top N or value filter only the pivot's own rows are written, as
+		// on screen: the other table's targets for the rest are left out.
+		rule := spec.RowRule
+		ownOnly := rule != nil && (rule.Limit > 0 || rule.Operator != "")
+		if stream, err = withComparedCells(stream, compared, len(spec.Measures), ownOnly); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -246,7 +250,7 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 		}
 		rowFields = spec.Rows[:depth]
 	}
-	return otherCounting{withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(spec), flagsOf(ticket, append(append([]string(nil), rowFields...), spec.Columns...))), cells}, notes, nil
+	return &otherCounting{ExportStream: withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(spec), flagsOf(ticket, append(append([]string(nil), rowFields...), spec.Columns...))), cells: cells, kept: ruledItems(ticket)}, notes, nil
 }
 
 // otherCounting keeps, through the streams that rename and add value
@@ -254,20 +258,87 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 type otherCounting struct {
 	model.ExportStream
 	cells model.ExportStream
+	// kept counts the rows a Top N or value filter keeps, as they are read.
+	kept *keptItems
 }
 
-func (stream otherCounting) OtherGroups() (int64, bool) {
+func (stream *otherCounting) Next() ([]any, bool, error) {
+	row, ok, err := stream.ExportStream.Next()
+	if ok && err == nil {
+		stream.kept.add(row)
+	}
+	return row, ok, err
+}
+
+// RuleCount is what the rule did, once every line is read.
+func (stream *otherCounting) RuleCount() (model.RuleCount, bool) {
+	if stream.kept == nil {
+		return model.RuleCount{}, false
+	}
+	count := model.RuleCount{Kept: stream.kept.count()}
+	if left, ok := stream.OtherGroups(); ok {
+		count.Left = &left
+	}
+	if tied, ok := stream.TiedPastLimit(); ok {
+		count.Tied = &tied
+	}
+	return count, true
+}
+
+func (stream *otherCounting) TiedPastLimit() (int64, bool) {
+	if counter, ok := stream.cells.(model.TieCounter); ok {
+		return counter.TiedPastLimit()
+	}
+	return 0, false
+}
+
+func (stream *otherCounting) OtherGroups() (int64, bool) {
 	if counter, ok := stream.cells.(model.OtherCounter); ok {
 		return counter.OtherGroups()
 	}
 	return 0, false
 }
 
-func (stream otherCounting) OthersByGroup() []model.PivotGroupOther {
+func (stream *otherCounting) OthersByGroup() []model.PivotGroupOther {
 	if counter, ok := stream.cells.(model.GroupOtherCounter); ok {
 		return counter.OthersByGroup()
 	}
 	return nil
+}
+
+// maximumKeptCounted bounds the rows a value filter keeps that are counted
+// by their names; past it the record says no number.
+const maximumKeptCounted = 100_000
+
+// keptItems counts the rows a rule keeps in lines of one cell each, by the
+// labels that name a row.
+type keptItems struct {
+	depth int
+	seen  map[string]bool
+}
+
+// ruledItems counts what a pivot's rule in the warehouse keeps, or is nil
+// when it has none.
+func ruledItems(ticket model.ExportTicket) *keptItems {
+	rule, ok := pivotRuleOf(ticket)
+	if !ok || rule.laidOnly {
+		return nil
+	}
+	return &keptItems{depth: rule.depth, seen: map[string]bool{}}
+}
+
+func (kept *keptItems) add(row []any) {
+	if kept == nil || len(kept.seen) > maximumKeptCounted || len(row) < kept.depth {
+		return
+	}
+	kept.seen[labelKey(row[:kept.depth])] = true
+}
+
+func (kept *keptItems) count() int64 {
+	if len(kept.seen) > maximumKeptCounted {
+		return -1
+	}
+	return int64(len(kept.seen))
 }
 
 // dataSpan is the days the data covers, field by field: its first to its
@@ -615,15 +686,17 @@ type comparedExport struct {
 	measures int
 	done     bool
 	next     int
+	// ownOnly leaves out the combinations only the compared table has.
+	ownOnly bool
 }
 
-func withComparedCells(stream model.ExportStream, cells *comparedCells, measures int) (model.ExportStream, error) {
+func withComparedCells(stream model.ExportStream, cells *comparedCells, measures int, ownOnly bool) (model.ExportStream, error) {
 	columns := stream.Columns()
 	fields := len(columns) - measures
 	if fields != cells.fields {
 		return nil, errors.New("the compared table's pivot does not match the pivot's fields")
 	}
-	return &comparedExport{ExportStream: stream, cells: cells, columns: append(append([]model.ExportColumn(nil), columns...), cells.columns...), fields: fields, measures: measures}, nil
+	return &comparedExport{ExportStream: stream, cells: cells, columns: append(append([]model.ExportColumn(nil), columns...), cells.columns...), fields: fields, measures: measures, ownOnly: ownOnly}, nil
 }
 
 func (export *comparedExport) Columns() []model.ExportColumn { return export.columns }
@@ -658,7 +731,7 @@ func (export *comparedExport) Next() ([]any, bool, error) {
 		export.done = true
 	}
 	// Shared out over weeks, a month with no week in the pivot has none to be shown in.
-	for export.cells.spread == nil && export.next < len(export.cells.lines) {
+	for !export.ownOnly && export.cells.spread == nil && export.next < len(export.cells.lines) {
 		index := export.next
 		export.next++
 		if export.cells.used[index] {

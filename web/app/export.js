@@ -363,7 +363,7 @@ async function exportAll(format = "csv") {
 	if (!state.page || elements.exportAllItems.some((item) => isUnavailable(item))) return;
 	// A blank sheet has no table to read every row of; Export view as CSV has all of it.
 	if (isBlankSheetSource(state.source)) {
-		actions.showToast("A blank sheet has no Snowflake table to export. Use Export view as CSV, which has every cell.");
+		actions.showToast("A blank sheet has no Snowflake table to export. Use Export view as CSV, which has every cell and no charts.");
 		return;
 	}
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());

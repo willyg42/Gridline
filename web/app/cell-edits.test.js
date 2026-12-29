@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
+import { pushAction } from "./edit-history.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
 const [{ state }, { elements }, edits, cellValues] = await loadBrowserModules(["./state.js", "./elements.js", "./cell-edits.js", "./cell-values.js"]);
@@ -203,6 +204,28 @@ test("undo and redo of a format change touch formats, not values", () => {
 	assert.equal(state.values[key("a", "net")], 3);
 });
 
+// firstrun (round 33): Ctrl+Z on the pivot sheet said only "Nothing to undo" after a filter on the data sheet.
+test("undo with nothing to undo here says where the last change was, and offers to undo it there", (t) => {
+	const calls = setUp();
+	const kept = { worksheets: state.worksheets, activeWorksheetId: state.activeWorksheetId, searchColumns: state.searchColumns, queryBaseline: state.queryBaseline };
+	t.after(() => Object.assign(state, kept));
+	const sheet = (id, name, editUndo) => ({ id, name, activeObjectId: `${id}-t`, objects: [{ id: `${id}-t`, type: "connectedTable", source: "S", runtime: editUndo ? { editUndo } : null }] });
+	const older = [];
+	const newer = [];
+	pushAction(newer, { label: "Sort" });
+	pushAction(older, { label: "Format" });
+	pushAction(newer, { label: "Filter", domain: "query", previous: {}, next: {} });
+	Object.assign(state, { worksheets: [sheet("a", "Plan", older), sheet("b", "Sales", newer), sheet("c", "Pivot")], activeWorksheetId: "c", editUndo: [], editRedo: [] });
+	edits.undoEdit();
+	const [, message, action] = named(calls, "showToast").at(-1);
+	assert.equal(message, "Nothing to undo on this sheet. The last change was on Sales: Filter");
+	assert.equal(action.label, "Undo it");
+	const opened = [];
+	registerActions({ switchWorksheet: (id) => { opened.push(id); state.editUndo = newer; } });
+	action.run();
+	assert.deepEqual([opened, newer.map((step) => step.label)], [["b"], ["Sort"]]);
+});
+
 test("undo and redo with nothing to do say so and change nothing", () => {
 	const calls = setUp();
 	edits.undoEdit();
@@ -235,13 +258,13 @@ test("clearing cells that are already blank says so and records nothing", () => 
 	assert.equal(named(calls, "persistWorkbook").length, 0);
 });
 
-test("a range of more than 10,000 cells is refused", () => {
-	const calls = setUp({ bounds: { startRow: 0, endRow: 99, startColumn: 0, endColumn: 100 } });
-	state.page.columns = Array.from({ length: 101 }, (_, index) => ({ key: `c${index}`, label: `C${index}`, type: "text" }));
-	state.page.rows = Array.from({ length: 100 }, () => ({}));
+test("clearing takes as many cells as a copy holds, and no more", () => {
+	const calls = setUp({ bounds: { startRow: 0, endRow: 1000, startColumn: 0, endColumn: 99 } });
+	state.page.columns = Array.from({ length: 100 }, (_, index) => ({ key: `c${index}`, label: `C${index}`, type: "text" }));
+	state.page.rows = Array.from({ length: 1001 }, () => ({}));
 	state.page.rowIds = state.page.rows.map((_, index) => `r${index}`);
 	assert.equal(edits.clearSelectionOverlays(), false);
-	assert.deepEqual(toasts(calls), ["Range edits are limited to 10,000 cells at a time"]);
+	assert.deepEqual(toasts(calls), ["Clearing is limited to 100,000 cells at a time"]);
 	assert.equal(state.editUndo.length, 0);
 });
 

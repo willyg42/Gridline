@@ -488,11 +488,11 @@ func TestTotalsCoverEveryDemoRowFromOneCycle(t *testing.T) {
 		t.Fatalf("cycle sum %v, direct %v", got, direct)
 	}
 	searched, err := (Provider{}).Totals(context.Background(), model.QuerySpec{Search: "west"}, model.TotalsRequest{Columns: []string{"region", "transactions"}})
-	if want := plainTable.matchingRowsInCycle("west", nil, nil).rows; err != nil || searched.Unavailable || searched.Rows != want || searched.Count != 2*want || searched.Numbers != want {
+	if want := matchingIn(plainTable, "west", nil).rows; err != nil || searched.Unavailable || searched.Rows != want || searched.Count != 2*want || searched.Numbers != want {
 		t.Fatalf("a searched view covers its matching rows (%d): %+v %v", want, searched, err)
 	}
-	if byID, err := (Provider{}).Totals(context.Background(), model.QuerySpec{Search: "ORD-0001"}, model.TotalsRequest{Columns: []string{"region"}}); err != nil || !byID.Unavailable {
-		t.Fatalf("a view picked by order ID needs every row read: %+v %v", byID, err)
+	if byID, err := (Provider{}).Totals(context.Background(), model.QuerySpec{Search: "ORD-0001"}, model.TotalsRequest{Columns: []string{"region"}}); err != nil || byID.Rows != 1_000_000 {
+		t.Fatalf("a view picked by order ID covers its matching rows: %+v %v", byID, err)
 	}
 }
 
@@ -560,8 +560,8 @@ func TestConditionalTotalsCountEveryDemoRow(t *testing.T) {
 	if busy.Rows != rows*repeats+restRows || *busy.Sum != float64(direct*repeats+restSum) {
 		t.Fatalf("busy %+v, want rows %d sum %d", busy, rows*repeats+restRows, direct*repeats+restSum)
 	}
-	if order := ask([]string{"net_sales"}, "order_id", "ORD-1"); !order.Unavailable {
-		t.Fatal("order IDs never repeat, so this is not worked out")
+	if order := ask([]string{"net_sales"}, "order_id", "ORD-1"); order.Unavailable || order.Rows != 0 {
+		t.Fatalf("no whole order ID is ORD-1: %+v", order)
 	}
 }
 
@@ -830,7 +830,7 @@ func TestADistinctCountAndAMedianAgreeWithTheRows(t *testing.T) {
 	}
 	// Transactions over one cycle, each standing for its rows, sorted: the middle one.
 	var numbers []weightedNumber
-	plainTable.visitCycle(false, func(_ int64, cycleRow map[string]any, weight int64) error {
+	plainTable.visitCycle(func(_ int64, cycleRow map[string]any, weight int64) error {
 		numbers = append(numbers, weightedNumber{value: float64(cycleRow["transactions"].(int64)), rows: weight})
 		return nil
 	})
@@ -851,7 +851,7 @@ func TestAFilteredViewPagesThroughEveryMatchingRow(t *testing.T) {
 	if err != nil || last.StartRow != west-25+1 || len(last.Rows) != 25 {
 		t.Fatalf("the last page of West starts at %d with %d rows (%v), want %d", last.StartRow, len(last.Rows), err, west-25+1)
 	}
-	if got := last.Rows[24]["order_id"]; got != Row(plainTable.matchingRowsInCycle("", nil, filters).tablePosition(west - 1))["order_id"] {
+	if got := last.Rows[24]["order_id"]; got != Row(matchingIn(plainTable, "", filters).tablePosition(west - 1))["order_id"] {
 		t.Fatalf("the last West row is %v", got)
 	}
 	for _, row := range last.Rows {
@@ -893,7 +893,7 @@ func TestDemoTotalsCarryAQueryIDOnlyWhenAnswered(t *testing.T) {
 	if err != nil || totals.QueryID == "" {
 		t.Fatalf("a whole-column total should carry a query ID: %+v, %v", totals, err)
 	}
-	unavailable, err := Provider{}.Totals(context.Background(), model.QuerySpec{Sort: "order_id", Direction: "desc"}, model.TotalsRequest{Columns: []string{"transactions"}, Rows: &model.RowRange{From: 1, To: 10}})
+	unavailable, err := Provider{}.Totals(context.Background(), model.QuerySpec{Sort: "__calculated__digits", CalculatedColumns: []model.CalculatedColumnSpec{{Key: "__calculated__digits", Name: "Digits", Expression: "=RIGHT([Order ID], 3)", Type: "text"}}}, model.TotalsRequest{Columns: []string{"transactions"}, Rows: &model.RowRange{From: 1, To: 10}})
 	if err != nil || !unavailable.Unavailable || unavailable.QueryID != "" {
 		t.Fatalf("an unavailable total asks nothing and has no query ID: %+v, %v", unavailable, err)
 	}

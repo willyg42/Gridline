@@ -164,7 +164,7 @@ export async function run(page, baseUrl) {
 		await enter(1, 1, "$120,000");
 		await enter(2, 1, "95000");
 		await enter(3, 1, "=SUM(B2:B3)");
-		await page.until("cellText(0, 0) === 'Rep' && cellText(1, 1) === '120,000' && cellText(3, 1) === '215,000'", "typed text, typed numbers and their SUM");
+		await page.until("cellText(0, 0) === 'Rep' && cellText(1, 1) === '$120,000' && cellText(2, 1) === '95,000' && cellText(3, 1) === '$215,000'", "typed text, an amount as it was typed, a number and their SUM");
 		const shown = JSON.parse(await page.eval("JSON.stringify({ right: cell(1, 1).classList.contains('number'), left: !cell(1, 0).classList.contains('number'), pivot: isOff($('pivotButton')), filter: isOff($('filterButton')), strip: getComputedStyle($('datasetMetrics')).display, rows: $('visibleRows').textContent })"));
 		assert(shown.right && shown.left, `numbers right-aligned and text left: ${JSON.stringify(shown)}`);
 		assert(shown.pivot && shown.filter && shown.strip === "none" && /of 1,000$/.test(shown.rows), `the warehouse controls are unavailable and the rows are not paged: ${JSON.stringify(shown)}`);
@@ -185,7 +185,7 @@ export async function run(page, baseUrl) {
 		await page.eval("(async () => { await (await import('/app/workbook-persistence.js')).workbookWritten(); return true; })()");
 		await page.reload();
 		await page.eval(helpers);
-		await page.until("/^Worksheet \\d+$/.test($('connectedTableName').value) && cellText(3, 1) === '215,000' && cellText(1, 0) === 'Avery'", "the blank sheet and its cells after a reload");
+		await page.until("/^Worksheet \\d+$/.test($('connectedTableName').value) && cellText(1, 1) === '$120,000' && cellText(3, 1) === '$215,000' && cellText(1, 0) === 'Avery'", "the blank sheet and its cells after a reload");
 		// Another worksheet reads the blank sheet's cells by its name.
 		await page.eval("$('renameSheetButton').click(); true");
 		await page.eval("$('sheetNameInput').value = 'Quotas'; $('sheetNameInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); true");
@@ -225,6 +225,19 @@ export async function run(page, baseUrl) {
 		await page.until("!document.querySelector('#gridHead [data-calculated-column-key]')", "the Quota column undone");
 		await page.eval("[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes('Quotas')).click(); true");
 		await page.until("$('connectedTableName').value === 'Quotas'", "the Quotas sheet again");
+		// scale (round 33): what can be copied in one go, 10,000 rows, did not fit a blank sheet.
+		await page.eval(`(async () => {
+			smokePick(1, 3); await wait(80); const data = new DataTransfer();
+			data.setData('text/plain', Array.from({ length: 10000 }, (_, index) => (index + 1) + '\\tx').join('\\n'));
+			$('gridWrap').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); return true;
+		})()`);
+		await page.until("/of 10,101$/.test($('visibleRows').textContent) && /Sum 50,005,000/.test($('selectionSummary').textContent)", "the sheet grown to hold 10,000 rows, and their sum");
+		await page.press("End", { ctrl: true });
+		await page.until("$('cellReference').value === 'H10001' && document.querySelectorAll('#gridBody tr').length < 200", "Ctrl+End on the last row pasted and the last column used (H6), with only the rows in view drawn");
+		await page.press("z", { ctrl: true });
+		await page.until("import('/app/state.js').then(({ state }) => !Object.keys(state.values).some((key) => /^sheet:\\d{4,}/.test(key)) && Object.keys(state.values).length > 0)", "one undo takes the paste back, and nothing else");
+		await page.press("Home", { ctrl: true });
+		await page.until("$('cellReference').value === 'A1'", "the top again");
 		// Renaming the heading of a blank sheet renames its tab too.
 		await page.eval("{ const box = $('connectedTableName'); box.focus(); box.value = 'Targets'; box.dispatchEvent(new Event('change', { bubbles: true })); box.blur(); } true");
 		await page.until("document.querySelector('#sheetTabs .sheet-tab.active')?.textContent === 'Targets'", "the tab renamed from the heading");

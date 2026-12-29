@@ -7,6 +7,7 @@ import { splitDimension } from "./field-keys.js";
 import { latestPeriodOffers } from "./partial-periods.js";
 import { state } from "./state.js";
 import { changePivot } from "./pivot-steps.js";
+import { isPivotActive } from "./worksheet-state.js";
 
 // periodOffers are the latest periods to offer in place of the first relative
 // date of the filters (a pivot's own, then the sheet's) that reaches past the
@@ -46,6 +47,11 @@ function useOfferedPeriod(filter, offer) {
 	});
 	elements.grid.focus({ preventScroll: true });
 	if (!state.pivot?.filters?.includes(filter)) {
+		// A pivot is built over the dates chosen at once, as for its own filters.
+		if (isPivotActive(state.pivot)) {
+			actions.buildOverFilters(replaced(state.filters), "Filter", "Building the pivot over the new dates…");
+			return;
+		}
 		state.filters = replaced(state.filters);
 		actions.resetPaging("Updating filters…");
 		return;

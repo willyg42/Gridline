@@ -10,12 +10,13 @@ import { formatTSVValue, selectionToTSV } from "./clipboard.js";
 import { blockHtml } from "./clipboard-html.js";
 import { formatForCell, formulaCellKey, getCellValue, overlayForCell, ownFormatForCell } from "./cell-values.js";
 import { arrangePaste, pasteContent, pastesFormats, transposeMatrix, validPasteMode } from "./paste-special-model.js";
-import { activeFormulaTarget, commitEditAction, overlayFromInput } from "./cell-edits.js";
+import { activeFormulaTarget, commitEditAction, overlayFromInput, typedFormatChange } from "./cell-edits.js";
 import { sameOverlay } from "./edit-history.js";
 import { refuseSeparateCells, selectionBounds } from "./grid-selection.js";
+import { workbookRoom } from "./workbook-autosave.js";
 import { refuseEdit } from "./protection.js";
 import { loadSelectionFirst } from "./selection-rows.js";
-import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { columnLetter, isBlankSheetSource, maximumBlankSheetColumns, maximumBlankSheetRows } from "./blank-sheet-model.js";
 
 export const gridRangeClipboardType = "application/x-gridline-range+json";
 
@@ -109,6 +110,32 @@ export function readPayload(encodedPayload) {
 	}
 }
 
+// placeForPaste checks that a pasted block has cells to go in. A blank sheet
+// grows to hold it; a table's rows and columns are its own, so there it says
+// why it does not fit.
+function placeForPaste(matrix, target) {
+	const blank = isBlankSheetSource(state.source);
+	const size = blank ? { rows: maximumBlankSheetRows, columns: maximumBlankSheetColumns } : { rows: state.page.rows.length, columns: state.page.columns.length };
+	try {
+		const dimensions = validateMatrix(matrix, target.row, target.column, size.rows, size.columns);
+		if (blank) actions.growBlankSheet([`sheet:${target.row + dimensions.rows}\u001f${columnLetter(target.column + dimensions.columns - 1)}`]);
+		return dimensions;
+	} catch (error) {
+		throw error.doesNotFit ? new Error(doesNotFitText(error.doesNotFit, target, size, blank)) : error;
+	}
+}
+
+// doesNotFitText says why pasted cells have no place, and what to do.
+export function doesNotFitText({ rows, columns }, target, size, blank) {
+	const count = (value, name) => `${number.format(value)} ${name}${value === 1 ? "" : "s"}`;
+	const block = `Nothing pasted: the copied cells are ${count(rows, "row")} by ${count(columns, "column")}`;
+	if (blank) return `${block}, and a blank sheet holds up to ${count(size.rows, "row")} and ${count(size.columns, "column")}. Paste it in parts, or nearer A1.`;
+	const room = target.column + columns > size.columns
+		? `this table has only ${count(size.columns - target.column, "column")} from ${columnIndexToLetters(target.column)} on`
+		: `only ${count(size.rows - target.row, "row")} of this table ${size.rows - target.row === 1 ? "is" : "are"} loaded from row ${number.format(actions.globalRowNumber(target.row))} on`;
+	return `${block}, and ${room}. A sheet that shows a Snowflake table cannot grow; paste into a blank sheet, or paste fewer cells.`;
+}
+
 // preparePaste works out every change a paste makes. Options choose the
 // parts pasted (see paste-special-model.js) and whether rows become columns.
 export function preparePaste(text, encodedPayload = "", options = {}) {
@@ -118,7 +145,7 @@ export function preparePaste(text, encodedPayload = "", options = {}) {
 	if (mode === "formats" && !payload) throw new Error("Formats can only be pasted from cells copied in Gridline");
 	const matrix = payload?.matrix || parseTabularText(text).map((row) => row.map((value) => ({ value })));
 	const shaped = options.transpose ? transposeMatrix(matrix) : matrix;
-	const dimensions = validateMatrix(shaped, target.row, target.column, state.page.rows.length, state.page.columns.length);
+	const dimensions = placeForPaste(shaped, target);
 	const { placed } = arrangePaste(matrix, options);
 	const changes = [];
 	const formatChanges = [];
@@ -140,6 +167,8 @@ export function preparePaste(text, encodedPayload = "", options = {}) {
 			changes.push({ key, previous: overlayForCell(row, column), next });
 			preview[rowOffset][columnOffset] = next.kind === "formula" ? next.value.expression : String(next.value ?? "");
 		} else preview[rowOffset][columnOffset] = String(getCellValue(row, column) ?? "");
+		// Text copied elsewhere brings a $ or a % as typing it does.
+		if (!payload && mode === "all" && content) formatChanges.push(...typedFormatChange(content.value, row, column));
 		if (payload && pastesFormats(mode)) formatChanges.push({ key, previous: ownFormatForCell(row, column), next: cell.format || null });
 	}
 	return { target, dimensions, changes, formatChanges, preview, mode };
@@ -201,6 +230,19 @@ export function requestPaste(text, encodedPayload = "", options = {}) {
 	elements.confirmPastePreview.focus();
 }
 
+// Small pastes are not measured: a workbook gets this large by large ones.
+const measuredCells = 10_000;
+
+// tooLargeToSave warns after a large paste when the workbook has outgrown
+// where it is saved, so nobody finds out by losing it; "" when it fits.
+function tooLargeToSave(cells) {
+	if (cells < measuredCells) return "";
+	const { bytes, limit, server } = workbookRoom();
+	if (bytes <= limit) return "";
+	const size = (value) => `${number.format(Math.round(value / 1024 / 1024))} MB`;
+	return `, but not saved: the workbook is now ${size(bytes)}, and ${server ? "one kept on the server" : "a workbook file"} holds up to ${size(limit)}. Undo with Ctrl+Z, or paste fewer cells`;
+}
+
 export function applyPreparedPaste(prepared) {
 	const formatsOnly = prepared?.mode === "formats";
 	const label = formatsOnly ? "Paste formats" : "Paste";
@@ -216,5 +258,5 @@ export function applyPreparedPaste(prepared) {
 	state.selection = { mode: "cells", anchorRow: prepared.target.row, anchorColumn: prepared.target.column, focusRow: endRow, focusColumn: endColumn };
 	actions.persistWorkbook();
 	actions.render();
-	showToast(`${cellsText(prepared.dimensions.cells)} pasted`);
+	showToast(`${cellsText(prepared.dimensions.cells)} pasted${tooLargeToSave(prepared.dimensions.cells)}`);
 }

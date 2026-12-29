@@ -154,7 +154,7 @@ func wholeGroupKey(groups []evaluator, row map[string]any) string {
 func collectWhole(partial table, value evaluator, groups []evaluator) (*wholeFigures, error) {
 	weights := map[string]map[float64]int64{}
 	figures := &wholeFigures{groups: map[string]*wholeGroup{}}
-	err := partial.visitCycle(false, func(_ int64, row map[string]any, weight int64) error {
+	err := partial.visitCycle(func(_ int64, row map[string]any, weight int64) error {
 		key := wholeGroupKey(groups, row)
 		group := figures.groups[key]
 		if group == nil {

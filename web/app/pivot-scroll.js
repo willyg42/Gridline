@@ -6,6 +6,7 @@
 // draws its values in the part that shows.
 import { cutColumnAtRight, revealingScrollLeft, snappedScrollLeft } from "./column-layout.js";
 import { showCutRule } from "./cut-column.js";
+import { fitPivotFigures } from "./number-fit.js";
 import { elements } from "./elements.js";
 import { columnPlace, headingCells, setWideWidths, widePivot } from "./pivot-columns.js";
 import { frozenRules, showFrozenRules, tailWidths, withFrozenLabels } from "./pivot-frozen.js";
@@ -52,8 +53,25 @@ let cutAt = null;
 
 function showCut(drawn = drawnColumns()) {
 	cutAt = grid().scrollLeft;
-	showCutRule(pivotCutRule(drawn, { scrollLeft: grid().scrollLeft, viewportWidth: grid().clientWidth, placeOf: columnPlace }));
+	const view = { scrollLeft: grid().scrollLeft, viewportWidth: grid().clientWidth };
+	showCutRule(pivotCutRule(drawn, { ...view, placeOf: columnPlace }));
+	cutFigures = pivotCutFigures(drawn, { ...view, placeOf: columnPlace });
+	fitCutFigures();
 }
+
+// pivotCutFigures is where the values of that column are, how much of it is in
+// view for them and how much is not, by the padding the rule gives.
+export function pivotCutFigures({ gutter, columns }, { scrollLeft, viewportWidth, placeOf = (index) => index + 2 }) {
+	const cut = cutColumnAtRight(columns, { scrollLeft, viewportWidth, gutter });
+	if (!cut || cut.hidden < 1.5) return {};
+	const beyond = Math.round(cut.hidden) + 1;
+	return { place: placeOf(cut.index) - 1, room: columns[cut.index].width - beyond - 2, beyond };
+}
+
+// fitCutFigures shows ##### for the values with no room there, for the rows
+// drawn now: again once a scroll has drawn others.
+let cutFigures = {};
+export const fitCutFigures = () => fitPivotFigures(elements.body?.children || [], cutFigures);
 
 // recutPivot works it out for a wide pivot whose columns drawn have changed.
 export const recutPivot = () => showCut();

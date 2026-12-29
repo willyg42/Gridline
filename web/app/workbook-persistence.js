@@ -52,6 +52,13 @@ export function keepLastChange() {
 	if (unwritten !== null && !replaced) workbookStore.keepUnfinished(workbookStorageKey, unwritten);
 }
 
+// Local storage holds about five million characters, the last change with it.
+const unfinishedLimit = 4_000_000;
+
+// changeWouldBeLost says a change is still being stored and is too large for
+// keepLastChange, so leaving the page now would lose it.
+export const changeWouldBeLost = () => unwritten !== null && !replaced && unwritten.length > unfinishedLimit;
+
 // workbookReplaced says the stored workbook is now another one, so nothing more
 // of this one is to be kept as the page reloads.
 export function workbookReplaced() {
@@ -101,8 +108,8 @@ export function pivotTableName(name) {
 
 // insertPivotWorksheet adds a worksheet beside the current one with the same
 // source, filters and calculated columns, and no pivot yet, and shows it. The
-// new worksheet takes the current search as its own, and follows the current
-// one's filters until its own are edited (see pivot-follow.js). The current worksheet is left as it was.
+// new worksheet takes the current search as its own, and the current one's
+// filters until its pivot is built (see pivot-follow.js). The current worksheet is left as it was.
 export function insertPivotWorksheet() {
 	const names = state.worksheets.map((worksheet) => worksheet.name);
 	// A pivot reads every row, so a unique-rows sheet's filter on its row

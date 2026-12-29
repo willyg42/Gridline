@@ -71,7 +71,7 @@ test("typing a toolbar button's name finds that button's command first", () => {
 // firstrun (round 30): "last month" found nothing, though Help answers it.
 test("words that name no command find the answer in Help", () => {
 	const find = (query) => helpTopics(query, { questions: startHere, terms: glossary, deep: !rankCommands(query).length }).map((topic) => topic.name);
-	assert.deepEqual(find("last month"), ["How do I compare this month with last month?"]);
+	assert.deepEqual(find("last month"), ["How do I compare this month with last month?", "Last calendar month"]);
 	assert.deepEqual(find("credits"), ["Credits"]);
 	assert.deepEqual(find("mail server"), ["How do I send a report every week?"], "in an answer's own words, when no command matches");
 	assert.deepEqual(find("xyzzy"), []);

@@ -53,7 +53,7 @@ func targetRows() []map[string]any {
 		days                map[string]bool
 	}
 	actuals := make(map[monthKey]*actual)
-	_ = plainTable.visitCycle(false, func(_ int64, row map[string]any, weight int64) error {
+	_ = plainTable.visitCycle(func(_ int64, row map[string]any, weight int64) error {
 		date := fmt.Sprint(row["business_date"])
 		key := monthKey{fmt.Sprint(row["region"]), date[:7] + "-01"}
 		entry := actuals[key]

@@ -1,7 +1,7 @@
 // Selecting cells, rows and columns: moving the selection, painting it onto the
 // rendered grid, and the count/sum/average summary under the grid.
 import { elements } from "./elements.js";
-import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { isBlankSheetSource, lastUsedCell } from "./blank-sheet-model.js";
 import { keepListPickerAt, renderListButton } from "./validation.js";
 import { errorExplanation } from "./error-hints.js";
 import { refreshFormulaHighlight } from "./formula-highlight.js";
@@ -13,7 +13,7 @@ import { booleanText, formatNumericValue, formatSummaryNumber, number } from "./
 import { formatWithCode } from "./number-format-code.js";
 import { activeCellOf, activeRowLoaded, activeRowNumber, cellCount, clampIndex, placeSelection, rangeReference, rowSpan, selectionBoundsFor, selectionEnds } from "./selection.js";
 import { largeScanQuestion } from "./scan-guard.js";
-import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, errorReason, overlayForCell } from "./cell-values.js";
+import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, errorReason, formulaBarNote, overlayForCell } from "./cell-values.js";
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
 import { whyNoTotal, wholeColumnTotals } from "./column-totals.js";
@@ -310,7 +310,8 @@ export function renderSelection(scroll = false, options = {}) {
 		// the cell, so a #BUSY! answered from Snowflake does not linger there.
 		if (!away && !(state.pivotResult && !elements.pivotBanner.hidden)) {
 			const value = getCellValue(activeRow, activeColumn);
-			renderFormulaError(value, errorReason(value, formulaForCell(activeRow, activeColumn)));
+			const shown = formulaForCell(activeRow, activeColumn);
+			renderFormulaError(value, errorReason(value, shown), formulaBarNote(shown));
 		}
 		return;
 	}
@@ -334,7 +335,7 @@ export function renderSelection(scroll = false, options = {}) {
 	if (barShown.size > 10) barShown.delete(barShown.keys().next().value);
 	elements.formula.value = shownInBar.text;
 	elements.formula.classList.toggle("has-formula", shownInBar.formula);
-	renderFormulaError(value, errorReason(value, formula));
+	renderFormulaError(value, errorReason(value, formula), formulaBarNote(formula));
 	state.formulaEditing = false;
 	refreshFormulaHighlight();
 	// The first summary of a sheet that loads or comes back is written
@@ -377,14 +378,24 @@ function renderPickedCells(cells) {
 }
 
 // renderFormulaError explains an error in the active cell at the end of the
-// formula bar, so the reason is on screen without hovering.
-export function renderFormulaError(value, reason = "") {
+// formula bar, so the reason is on screen without hovering. A formula with a
+// value has there what is to be known of it (`note`): the rows it covers.
+export function renderFormulaError(value, reason = "", note = "") {
 	const target = elements.formulaError;
 	if (!target) return;
 	const explanation = errorExplanation(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, reason);
-	target.hidden = !explanation;
+	const said = explanation ? "" : note;
+	target.hidden = !explanation && !said;
+	target.classList?.toggle("formula-note", Boolean(said));
 	target.replaceChildren();
-	if (!explanation) return void (target.title = "");
+	if (!explanation) {
+		if (said) {
+			const text = document.createElement("span");
+			text.textContent = said.replaceAll("\n", " · ");
+			target.append(text);
+		}
+		return void (target.title = said);
+	}
 	// A declined whole-table read can be asked again here: what F2 then Enter does.
 	if (explanation.code === "#BLOCKED!") {
 		const ask = document.createElement("button");
@@ -484,7 +495,9 @@ export function renderSelectionSummary(bounds) {
 	// Typed values in a sum of loaded cells are in it, and it says so.
 	const anyTyped = !isBlankSheetSource(state.source) && [state.values, state.formulas].some((store) => Object.keys(store || {}).length);
 	let typed = 0;
-	for (const { row, column } of selectedCells(bounds)) {
+	// Nothing is below the last cell used on a blank sheet, however long it is.
+	const within = !picked && isBlankSheetSource(state.source) ? { ...bounds, endRow: Math.min(bounds.endRow, lastUsedCell(state).row - 1) } : bounds;
+	for (const { row, column } of within.endRow < within.startRow ? [] : selectedCells(within)) {
 		const value = getCellValue(row, column);
 		if (anyTyped && overlayForCell(row, column)) typed += 1;
 		if (value !== null && value !== undefined && value !== "") count += 1;
@@ -509,8 +522,8 @@ export function renderSelectionSummary(bounds) {
 		const sum = numericValues.reduce((total, value) => total + value, 0);
 		parts.push(`Sum ${formatValue(sum)}`);
 		parts.push(`Average ${formatValue(sum / numericValues.length)}`);
-		parts.push(`Min ${formatValue(Math.min(...numericValues))}`);
-		parts.push(`Max ${formatValue(Math.max(...numericValues))}`);
+		parts.push(`Min ${formatValue(numericValues.reduce((least, value) => Math.min(least, value), Infinity))}`);
+		parts.push(`Max ${formatValue(numericValues.reduce((most, value) => Math.max(most, value), -Infinity))}`);
 	}
 	if (span) {
 		const why = whyNoSpanTotal(bounds);

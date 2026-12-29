@@ -22,7 +22,6 @@ import { evenDecimals } from "./column-decimals.js";
 import { pivotRowPlan } from "./pivot-rows.js";
 import { changePivot, heldPivot } from "./pivot-steps.js";
 import { addsUp, flatGroupOthers, groupOthers, groupOtherShown, otherDrawn, otherLabel as otherRowLabel, otherShown, otherValues, withGroupOthers } from "./pivot-other.js";
-import { followNote } from "./pivot-follow.js";
 import { shownScope } from "./pivot-scope.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
 import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, previousPeriodHeading, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice, rowOrderOf, rowsLeftOut, widerLimit, pivotBannerParts } from "./pivot-draft.js";
@@ -1333,19 +1332,10 @@ export function renderPivotGrid() {
 	finishPivotGrid(fragment, header.children.length, visibleIndex + 1, matrix, comparison, inWindow);
 }
 
-// followedWorksheetName is the worksheet whose filters the pivot
-// follows, or "": none while it has its own (the bar above offers to follow
-// again), so the banner and that bar never say both.
 // pendingChangesNote tells the banner that Pivot panel changes on this
 // worksheet are waiting for Update, once the message about them has gone.
 function pendingChangesNote() {
 	return state.pivotPendingDraft?.sheetId === state.activeWorksheetId ? " · Changes waiting: open Pivot and choose Update" : "";
-}
-
-function followedWorksheetName() {
-	const table = activeConnectedTable();
-	const id = table?.followPaused ? "" : table?.followsWorksheetId;
-	return id ? state.worksheets.find((sheet) => sheet.id === id)?.name || "" : "";
 }
 
 // pivotNoteKeyFor is the key of the note a pivot value cell can hold, or "".
@@ -1426,8 +1416,6 @@ function finishPivotGrid(fragment, columnCount, bodyRows, matrix, comparison, in
 		if (wider) Object.assign(elements.pivotWider, { textContent: `Read up to ${number.format(wider)} cells`, title: `Build the pivot again with a cell limit of ${number.format(wider)}` });
 	}
 	const parts = pivotBannerParts({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length, missing: matrix.missingGroups, scope: shownScope(state), filtered: state.pivotResult.filtered ?? Boolean(state.search || state.filters?.length || state.pivot.filters?.length), today: localDay(), dataSpans: tableSpans(state.pivotResult, tableReadKey(state.pivotResult)) }, state.availableColumns, (value) => number.format(value));
-	const followed = followedWorksheetName();
-	if (followed) parts.push(...bannerPart(followNote(followed), true));
 	showPivotBanner(parts, matrix, comparison);
 	// The marks it explains are counted again once a large pivot's rows have all
 	// been worked out.
@@ -1464,7 +1452,8 @@ function showPivotBanner(about, matrix, comparison) {
 		elements.pivotPeriodOffers.hidden = !offers.length;
 		elements.pivotPeriodOffers.replaceChildren(...offers.map(({ filter, offer }) => offerButton(filter, offer)));
 	}
-	parts.unshift(...bannerPart(uncompared.text));
+	// Out of date, it is of the dates from before: advice taken already goes.
+	if (!state.pivotStale || uncompared.offers.length) parts.unshift(...bannerPart(uncompared.text));
 	const { names: leftOut, instead } = state.pivotResult.restrictedOut || {};
 	parts.push(...bannerPart(restrictedBrief(leftOut, instead)));
 	if (leftOut?.length > 2 || instead) parts.push(...bannerPart(restrictedNote(leftOut, instead), true));
@@ -1481,10 +1470,10 @@ function localDay(now = new Date()) {
 // markerLegend explains the F and U marks beside differences, when any show.
 export const markerLegend = (marked) => (marked > 0 ? " · F favourable · U unfavourable" : "");
 
-// viewNote names the saved views of the sheet this pivot follows, or its own.
+// viewNote names the saved views of the sheet this pivot was made from, or its own.
 function viewNote() {
 	const table = activeConnectedTable();
-	const origin = table?.followsWorksheetId && !table.followPaused ? state.worksheets.find((sheet) => sheet.id === table.followsWorksheetId) : null;
+	const origin = table?.followsWorksheetId ? state.worksheets.find((sheet) => sheet.id === table.followsWorksheetId) : null;
 	return pivotViewNote(normalizeSavedViews((origin ? connectedTableForWorksheet(origin) : table)?.savedViews), state.pivotResult?.builtOver, state);
 }
 

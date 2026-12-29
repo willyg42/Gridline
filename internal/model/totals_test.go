@@ -1,6 +1,9 @@
 package model
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestCombineTotalsAddsColumnsTogether(t *testing.T) {
 	number := func(value float64) *float64 { return &value }
@@ -31,6 +34,22 @@ func TestTotalsRequestValidation(t *testing.T) {
 	}
 	if (&TotalsRequest{Columns: many}).Validate() == nil {
 		t.Fatal("too many columns should be refused")
+	}
+}
+
+func TestTotalsPercentileValidation(t *testing.T) {
+	if err := (&TotalsRequest{Columns: []string{"sales"}, Percentiles: []float64{0, 0.5, 1}}).Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for name, request := range map[string]TotalsRequest{
+		"two columns":  {Columns: []string{"sales", "cost"}, Percentiles: []float64{0.5}},
+		"past the top": {Columns: []string{"sales"}, Percentiles: []float64{1.5}},
+		"not a number": {Columns: []string{"sales"}, Percentiles: []float64{math.NaN()}},
+		"too many":     {Columns: []string{"sales"}, Percentiles: make([]float64, maximumTotalsPercentiles+1)},
+	} {
+		if request.Validate() == nil {
+			t.Errorf("%s should be refused", name)
+		}
 	}
 }
 

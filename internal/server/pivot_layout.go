@@ -44,6 +44,8 @@ type pivotLines struct {
 	// others is how many rows the warehouse's Top N or value filter left
 	// out, when it counted them; nil otherwise.
 	others *int64
+	// tied is how many of those a Top N left out only by label order.
+	tied *int64
 	// groupOthers is the same for each group, when the pivot has an Other row
 	// in each.
 	groupOthers []model.PivotGroupOther
@@ -189,6 +191,9 @@ func (app application) openShareLines(ctx context.Context, provider any, ticket 
 	return lines, notes, true, nil
 }
 
+// RuleCount passes on what a Top N or value filter did.
+func (lines *shareLines) RuleCount() (model.RuleCount, bool) { return ruleCountOf(lines.ExportStream) }
+
 func (lines *shareLines) Next() ([]any, bool, error) {
 	row, ok, err := lines.ExportStream.Next()
 	if !ok || err != nil {
@@ -280,8 +285,10 @@ func otherName(items int) string {
 // keepRows leaves out the rows a Top N or value filter does not keep, by
 // each row's total as written: whole rows across the pivot, or with a field
 // that field's items within each item above it. A group left with no rows
-// goes too.
-func keepRows(root *rowGroup, keep model.PivotExportOrder, rowFields []string, value func(*rowGroup) (float64, bool)) {
+// goes too. It gives how many rows are left out only by label order, their
+// value being that of the last one kept.
+func keepRows(root *rowGroup, keep model.PivotExportOrder, rowFields []string, value func(*rowGroup) (float64, bool)) int64 {
+	tied := int64(0)
 	depth := len(rowFields)
 	if at := slices.Index(rowFields, keep.Field); keep.Field != "" && at >= 0 {
 		depth = at + 1
@@ -304,6 +311,11 @@ func keepRows(root *rowGroup, keep model.PivotExportOrder, rowFields []string, v
 			return passing[i].value > passing[j].value
 		})
 		if keep.Limit > 0 && len(passing) > keep.Limit {
+			for _, past := range passing[keep.Limit:] {
+				if past.value == passing[keep.Limit-1].value {
+					tied++
+				}
+			}
 			passing = passing[:keep.Limit]
 		}
 		out := map[*rowGroup]bool{}
@@ -350,6 +362,7 @@ func keepRows(root *rowGroup, keep model.PivotExportOrder, rowFields []string, v
 		return len(children) > 0
 	}
 	prune(root)
+	return tied
 }
 
 // cellsKey finds a laid-out pivot's cells by their row and column labels.
@@ -575,6 +588,11 @@ func (app application) readLevel(ctx context.Context, provider any, ticket model
 	if counter, ok := stream.(model.OtherCounter); ok {
 		if count, counted := counter.OtherGroups(); counted && count >= 0 {
 			read.others = &count
+		}
+	}
+	if counter, ok := stream.(model.TieCounter); ok {
+		if count, counted := counter.TiedPastLimit(); counted {
+			read.tied = &count
 		}
 	}
 	if counter, ok := stream.(model.GroupOtherCounter); ok {
@@ -1349,7 +1367,7 @@ func (app application) readGrandLine(ctx context.Context, ticket model.ExportTic
 		if respread != nil {
 			cells = respread(cells)
 		}
-		if stream, err = withComparedCells(stream, cells, len(ticket.Pivot.Measures)); err != nil {
+		if stream, err = withComparedCells(stream, cells, len(ticket.Pivot.Measures), false); err != nil {
 			return nil, err
 		}
 	}
@@ -1895,24 +1913,43 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	if leaf.others != nil && rule != nil {
 		otherItems = int(*leaf.others)
 	}
+	// What the rule did, for the file's record.
+	var ruled *model.RuleCount
+	ruledAt := 0
+	if orderBy.Keeps() {
+		ruledAt = ruledDepth(rowFields, orderBy.Field) + 1
+	} else if rowCount > 0 && rule != nil && (rule.Limit > 0 || strings.TrimSpace(rule.Operator) != "") {
+		ruledAt = ruledDepth(rowFields, rule.Field) + 1
+		ruled = &model.RuleCount{Left: leaf.others, Tied: leaf.tied}
+		if len(leaf.groupOthers) > 0 {
+			left := int64(0)
+			for _, other := range leaf.groupOthers {
+				left += other.Count
+			}
+			ruled.Left = &left
+		}
+	}
 	// Every row, before a Top N or value filter on a value as written hides some.
 	siblings := siblingRows(root, rowCount)
 	if orderBy.Keeps() && rowCount > 0 {
 		before := leafCount(root, rowCount)
+		items := leafCount(root, ruledAt)
 		// A Top N or value filter on a value as written keeps only some rows,
 		// and the cells of the rows it leaves out go too.
-		keepRows(root, *orderBy, rowFields, func(group *rowGroup) (float64, bool) {
+		tied := keepRows(root, *orderBy, rowFields, func(group *rowGroup) (float64, bool) {
 			saved := sortColumn
 			sortColumn = nil
 			defer func() { sortColumn = saved }()
 			return orderValue(group)
 		})
 		otherItems = before - leafCount(root, rowCount)
-		kept := map[string]bool{}
+		left := int64(items - leafCount(root, ruledAt))
+		ruled = &model.RuleCount{Left: &left, Tied: &tied}
+		stay := map[string]bool{}
 		var walk func(group *rowGroup)
 		walk = func(group *rowGroup) {
 			if len(group.labels) == rowCount {
-				kept[labelKey(group.labels)] = true
+				stay[labelKey(group.labels)] = true
 			}
 			for _, child := range group.children {
 				walk(child)
@@ -1921,11 +1958,15 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		walk(root)
 		lines := make([][]any, 0, len(leaf.lines))
 		for _, line := range leaf.lines {
-			if kept[labelKey(line[:rowCount])] {
+			if stay[labelKey(line[:rowCount])] {
 				lines = append(lines, line)
 			}
 		}
 		leaf = &pivotLines{columns: leaf.columns, lines: lines}
+	}
+
+	if ruled != nil {
+		ruled.Kept = int64(leafCount(root, ruledAt))
 	}
 
 	// As one list ("Sort as one list"), every innermost row under its own
@@ -2426,7 +2467,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		}
 	}
 	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: totalItems, AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore, KeptColumns: ofColumns, DataRows: int64(len(leaves)), DataEnd: ticket.DataEnd,
-		OtherLines: len(otherLines), Labels: rowCount, Leaves: leaves, ValueColumns: valueColumnsOf}
+		OtherLines: len(otherLines), Rule: ruled, Labels: rowCount, Leaves: leaves, ValueColumns: valueColumnsOf}
 	if otherAt >= 0 {
 		laid.OtherLines++
 	}

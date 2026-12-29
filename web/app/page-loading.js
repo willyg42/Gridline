@@ -29,7 +29,7 @@ import { hideLoadFailure, showLoadFailure } from "./load-error.js";
 import { doneText, loadingView } from "./loading-model.js";
 import { announce } from "./announce.js";
 import { recordFailure, recordRun } from "./run-history.js";
-import { blankSheetPage, isBlankSheetSource } from "./blank-sheet-model.js";
+import { blankSheetPage, blankSheetSize, isBlankSheetSource, sizeOfSheet } from "./blank-sheet-model.js";
 import { calculatedColumnSpecs, sheetRangesSignature } from "./calculated-specs.js";
 import { forgetSheetCells, releaseSheetCells } from "./sheet-cells.js";
 import { forgetSheetTotals } from "./sheet-totals.js";
@@ -104,14 +104,7 @@ export async function loadPage(cursor = "", options = {}) {
 	actions.render();
 	// The rows read here are behind a pivot: one on screen stays where it is.
 	const behindPivot = Boolean(state.pivotResult) && pivotActive();
-	if (behindPivot) {
-		if (state.pivotReturn) Object.assign(elements.grid, { scrollTop: state.pivotReturn.top || 0, scrollLeft: state.pivotReturn.left || 0 });
-		state.pivotReturn = null;
-	} else if (options.scrollPosition === "end") {
-		elements.grid.scrollTop = Math.max(0, elements.grid.scrollHeight - elements.grid.clientHeight - 2);
-	} else {
-		elements.grid.scrollTop = 1;
-	}
+	if (!behindPivot) elements.grid.scrollTop = options.scrollPosition === "end" ? Math.max(0, elements.grid.scrollHeight - elements.grid.clientHeight - 2) : 1;
 	// Otherwise the selection went back to A1, so column A is brought into view
 	// with it, unless the caller lands on a column of its own (below).
 	if (!behindPivot && !Number.isInteger(options.focusColumn)) elements.grid.scrollLeft = keptScrollLeft;
@@ -206,23 +199,41 @@ function goBackToKept(place, column) {
 	return Promise.resolve(actions.goToReference(`${start}${columnIndexToLetters(column)}${place.row}`, { recordHistory: false })).catch(() => {});
 }
 
-// showBlankSheet draws a blank sheet from the page made in the browser: no
-// query, count, prefetch or run is made, as there is no table behind it.
-function showBlankSheet() {
-	if (state.requestController) state.requestController.abort();
-	state.connectedTableError = "";
-	hideLoadFailure();
-	const page = blankSheetPage();
+// useBlankSheetPage makes the page of a blank sheet of this size the grid's.
+function useBlankSheetPage(size) {
+	const page = blankSheetPage(size);
 	state.page = page;
 	state.availableColumns = page.columns;
 	normalizeColumnLayout();
 	applyColumnLayoutToPage();
 	state.pageSegments = [{ cursor: "", pageIndex: 1, page: state.page }];
 	state.pageRowNumbers = state.page.rows.map((_, rowIndex) => rowIndex + 1);
+	state.exactCount = page.rows.length;
+	return page;
+}
+
+// growBlankSheet makes the blank sheet on screen large enough for these cells
+// (keys), as a paste, or redoing one, needs; it never makes it smaller. The
+// grid still draws only the rows and columns in view.
+export function growBlankSheet(keys) {
+	if (!isBlankSheetSource(state.source) || !state.page) return;
+	const size = blankSheetSize(keys);
+	const now = { rows: state.page.rows.length, columns: state.availableColumns.length };
+	if (size.rows <= now.rows && size.columns <= now.columns) return;
+	useBlankSheetPage({ rows: Math.max(size.rows, now.rows), columns: Math.max(size.columns, now.columns) });
+}
+
+// showBlankSheet draws a blank sheet from the page made in the browser: no
+// query, count, prefetch or run is made, as there is no table behind it.
+function showBlankSheet() {
+	if (state.requestController) state.requestController.abort();
+	state.connectedTableError = "";
+	hideLoadFailure();
+	// As large as what was typed or pasted in it needs.
+	const page = useBlankSheetPage(sizeOfSheet(state));
 	state.cursor = "";
 	state.pageIndex = 1;
 	state.cursorHistory = newCursorHistory();
-	state.exactCount = page.rows.length;
 	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
 	state.pivotResult = null;
 	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
@@ -278,11 +289,13 @@ async function getPageData(cursor, key, signal, context) {
 
 // readPageForCopy is a page a copy needs: the cached one, or read from
 // Snowflake and not cached, so a long copy leaves the pages near the view.
-export async function readPageForCopy(cursor, key, signal, context) {
+// `reads` collects the pages Snowflake was asked for.
+export async function readPageForCopy(cursor, key, signal, context, reads = []) {
 	const known = getCachedPage(context.cache, key);
 	if (known) return known;
 	const page = await querySessionClient.page(context.query, cursor, signal, context.epoch);
 	recordSpend(page.elapsedMs);
+	reads.push(page);
 	return page;
 }
 
@@ -303,9 +316,9 @@ export function findNextRow(find, signal) {
 // columnTotals asks for the summary of whole columns over every row; null when
 // this view cannot say. The answer belongs to the view asked about, which the
 // caller keeps it under: a sort made meanwhile leaves it as good.
-export function columnTotals(columns, signal, when = null, rows = null) {
+export function columnTotals(columns, signal, when = null, rows = null, share = null) {
 	const context = createRequestContext();
-	return querySessionClient.totals(context.query, columns, signal, context.epoch, when, rows);
+	return querySessionClient.totals(context.query, columns, signal, context.epoch, when, rows, share);
 }
 
 // columnLookup asks for the first row whose column equals a value.
@@ -515,7 +528,8 @@ function renderLoadingStatus() {
 
 // setLoading shows the warehouse status. cancel, when given, is what Cancel and
 // Escape call to stop the work; the loaded page stays as it was.
-export function setLoading(active, message = "Querying warehouse…", cancel = null) {
+// `brief` is the message where the toolbar has room for a word or two.
+export function setLoading(active, message = "Querying warehouse…", cancel = null, brief = message) {
 	clearInterval(loading.timer);
 	loading.active = active;
 	loading.message = message;
@@ -529,7 +543,7 @@ export function setLoading(active, message = "Querying warehouse…", cancel = n
 	elements.grid.setAttribute("aria-busy", String(active));
 	if (active) {
 		renderConnectedTableHeader();
-		elements.connectedTableRefreshState.textContent = message;
+		elements.connectedTableRefreshState.textContent = brief;
 		elements.connectedTableRefreshState.title = message;
 		elements.connectedTableRefreshState.className = "querying";
 	} else renderConnectedTableHeader();

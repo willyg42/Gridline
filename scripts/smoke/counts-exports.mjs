@@ -85,6 +85,10 @@ export async function run(page, baseUrl) {
 			await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
 			// Back on the counted definition, as after visiting another sheet, the count shows again.
 			await page.until(`$('matchingCount').textContent === ${JSON.stringify(text)}`, "the count shown again for the definition it counted", 20000);
+			// scale (round 33): part of an order ID counted 0 rows beside a page of them.
+			await page.eval("$('clearAllFiltersButton').click(); $('searchInput').value = 'ORD-00004'; fire($('searchInput'), 'input'); true");
+			await page.until("$('matchingCount').textContent === '100,000' && /Page 1 of 400$/.test($('visibleRows').textContent) && document.querySelector('#gridBody').textContent.includes('ORD-0000400000')", "every order starting ORD-00004 counted, on as many pages", 45000);
+			await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
 		} finally {
 			await agreeToPivots(page);
 			await page.eval("$('clearAllFiltersButton').click(); $('closeFilterButton').click(); true");

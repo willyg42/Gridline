@@ -93,16 +93,21 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 	var next int64
 	hasNext := false
 	previous := int64(-1)
-	if filtered := spec.Search != "" || len(spec.Filters) > 0; filtered && !t.dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters) {
-		// The matching rows are found in the table's cycle, as its count
-		// is, so a rare match (one row in ten thousand) pages through the
-		// whole table rather than ending where a scan would give up.
-		matches := t.matchingRowsInCycle(spec.Search, spec.SearchColumns, spec.Filters)
+	filtered := spec.Search != "" || len(spec.Filters) > 0
+	matches, placed := cycleMatches{}, false
+	if filtered {
+		matches, placed = t.matchingRows(spec.Search, spec.SearchColumns, spec.Filters)
+	}
+	if placed {
+		// The matching rows are found as their count is, so a rare match (one
+		// row in ten thousand) pages through the whole table rather than
+		// ending where a scan would give up.
 		first := matches.firstAtOrAfter(start)
-		k := first
-		for ; k < matches.rows && len(rows) < spec.Limit; k++ {
-			rows = append(rows, t.row(matches.tablePosition(k)))
-		}
+		matches.walk(first, first+int64(spec.Limit), func(position int64) bool {
+			rows = append(rows, t.row(position))
+			return true
+		})
+		k := first + int64(len(rows))
 		next = RowCount
 		if k < matches.rows {
 			next, hasNext = matches.tablePosition(k), true
@@ -129,7 +134,7 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 				rows = append(rows, row)
 			}
 		}
-		// A scan of an order ID filter stops after a bounded window.
+		// A scan of a filter worked out from the order ID stops after a bounded window.
 		next, hasNext = scan, scan < end || (scan < RowCount && len(rows) == spec.Limit)
 	}
 
@@ -199,19 +204,21 @@ func (provider Provider) QueryAt(ctx context.Context, spec model.QuerySpec, offs
 	}
 	if t.sortsAsAWhole(spec) {
 		// Row N of a view sorted as a whole is position N of its order.
-		if rows := t.sortedCycle(spec).rows; offset >= rows {
-			offset = max(int64(0), rows-int64(spec.Limit))
-		}
-		position = offset
-	} else if filtered := spec.Search != "" || len(spec.Filters) > 0; filtered && !t.dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters) {
-		// Row N of a filtered view is the Nth matching row of the table.
-		matches := t.matchingRowsInCycle(spec.Search, spec.SearchColumns, spec.Filters)
+		matches, _ := t.matchingRows(spec.Search, spec.SearchColumns, spec.Filters)
 		if offset >= matches.rows {
 			offset = max(int64(0), matches.rows-int64(spec.Limit))
 		}
-		position = 0
-		if matches.rows > 0 {
-			position = matches.tablePosition(offset)
+		position = offset
+	} else if spec.Search != "" || len(spec.Filters) > 0 {
+		// Row N of a filtered view is the Nth matching row of the table.
+		if matches, placed := t.matchingRows(spec.Search, spec.SearchColumns, spec.Filters); placed {
+			if offset >= matches.rows {
+				offset = max(int64(0), matches.rows-int64(spec.Limit))
+			}
+			position = 0
+			if matches.rows > 0 {
+				position = matches.tablePosition(offset)
+			}
 		}
 	} else if offset >= RowCount {
 		offset = max(int64(0), RowCount-int64(spec.Limit))

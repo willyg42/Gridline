@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, values, { forgetSheetTotals }] = await loadBrowserModules(["./state.js", "./cell-values.js", "./sheet-totals.js"]);
+const [{ state }, values, { forgetSheetTotals, sheetQuery }, { pageReadAs }] = await loadBrowserModules(["./state.js", "./cell-values.js", "./sheet-totals.js", "./paging.js"]);
 const { createCalculatedColumn } = globalThis.GridlineCalculatedColumns;
 const sep = "\u001f";
 
@@ -337,6 +337,9 @@ test("a formula totalling another sheet's column says which typed values are not
 		Object.assign(state, before);
 	});
 	Object.assign(state, { activeWorksheetId: "s1", worksheets: [{ id: "s1", name: "Report", objects: [] }, { id: "s2", name: "Worksheet 1", activeObjectId: "t2", objects: [table] }] });
+	// Its first page, held, says that more rows follow.
+	table.runtime = { page: { columns: [{ key: "region" }, { key: "net" }] }, values: table.values, formulas: table.formulas };
+	table.runtime.pageSegments = [{ pageIndex: 1, page: { columns: [], rows: [{}], rowIds: ["x"], nextCursor: "more", readAs: pageReadAs(sheetQuery(table, state.worksheets), table) } }];
 	const noteOf = (expression) => {
 		const formula = values.createFormulaRecord(expression);
 		state.formulas = { [`a${sep}other`]: formula };
@@ -346,7 +349,7 @@ test("a formula totalling another sheet's column says which typed values are not
 	};
 	assert.equal(noteOf("=SUM('Worksheet 1'!B:B)"), "Snowflake values: 3 typed values on Worksheet 1 not included");
 	assert.equal(noteOf("=SUMIFS('Worksheet 1'!B:B,'Worksheet 1'!A:A,\"West\")"), "Snowflake values: 4 typed values on Worksheet 1 not included", "in the columns its conditions read too");
-	table.values = {};
-	table.formulas = {};
+	table.runtime.values = {};
+	table.runtime.formulas = {};
 	assert.equal(noteOf("=SUM('Worksheet 1'!B:B)"), "");
 });

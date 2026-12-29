@@ -41,8 +41,8 @@ change log records what shipped). Add anything new you notice while working.
 
 ## Pivots and charts
 
-- A pivot worksheet follows its data worksheet's filters only until its own are
-  edited, and never its search; "Follow <worksheet> again", on a line above the grid, takes them back. The sort is not followed.
+- A pivot worksheet follows its data worksheet's filters only until its pivot is
+  built or its own filters are edited, and never its search; "Use <worksheet>'s filters" (or "Follow <worksheet> again" before it is built), on a line above the grid, takes them. The sort is not followed.
 - Pivot filter suggestions follow the worksheet's filters and search and the
   pivot's filters on other columns (checked on the 5,000,000-row table on
   2026-12-22: the counts agreed with the pivot's). The

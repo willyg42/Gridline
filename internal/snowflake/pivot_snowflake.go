@@ -281,9 +281,9 @@ ORDER BY %s`, strings.Join(innerProjection, ", "), fromSQL, whereSearch, whereFi
 		if otherGroups {
 			prefixedProjection = append(prefixedProjection, fmt.Sprintf("(SELECT COUNT(*) FROM pivot_groups WHERE %s = %d) - (SELECT COUNT(*) FROM eligible_rows) AS %s", groupingAlias, rankMask, quoteSnowflakeIdentifier("__other_groups")))
 		}
-		// A Top N on screen also counts the items it leaves out that tie with
-		// the last one kept, from the same groups: the tie is broken by label.
-		tiedPastLimit = otherGroups && rule.Limit > 0 && !leafOnly
+		// A Top N also counts the items it leaves out that tie with the last
+		// one kept, from the same groups: the tie is broken by label.
+		tiedPastLimit = otherGroups && rule.Limit > 0
 		if tiedPastLimit {
 			last := fmt.Sprintf("(SELECT MAX_BY(%s, %s) FROM eligible_rows)", measureAlias, rankAlias)
 			prefixedProjection = append(prefixedProjection, fmt.Sprintf("(SELECT COUNT(*) FROM pivot_groups WHERE %s = %d AND %s = %s) - (SELECT COUNT(*) FROM eligible_rows WHERE %s = %s) AS %s", groupingAlias, rankMask, measureAlias, last, measureAlias, last, quoteSnowflakeIdentifier("__tied_past_limit")))

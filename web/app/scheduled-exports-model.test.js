@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { recordNote, addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, restrictedLines, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote, chartFact, chartsText, scheduleFacts } from "./scheduled-exports-model.js";
+import { cutAtWord, recordNote, addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, restrictedLines, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote, chartFact, chartsText, scheduleFacts } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -452,4 +452,18 @@ test("what the server drops of a pivot, and what a search would read, is no chan
 	const kept = { format: "xlsx", pivot: { ...pivot, searchColumns: undefined }, pivotOptions: { values: [value] } };
 	assert.deepEqual(viewDifferences(kept, { format: "xlsx", pivot, pivotOptions: { values: [{ ...value, compareTo: 0 }] } }), []);
 	assert.deepEqual(viewDifferences(kept, { format: "xlsx", pivot, pivotOptions: { values: [{ ...value, compareTo: 1 }] } }), ["its values"]);
+});
+
+test("a long suggested name ends at a whole word", () => {
+	assert.equal(cutAtWord("Net sales and Transactions by Region and Business date (month)", 60), "Net sales and Transactions by Region and Business date");
+	assert.equal(cutAtWord("Net sales and Transactions by Region and Business", 41), "Net sales and Transactions by Region");
+	assert.equal(cutAtWord("Net sales by Region", 60), "Net sales by Region");
+	assert.equal(cutAtWord("x".repeat(70), 60), "x".repeat(60));
+});
+
+test("a run says which rows its pivot's rule kept", () => {
+	const at = "2026-12-01T14:00:00Z";
+	const lines = runLines({ runs: [{ at, outcome: "Written", file: "a.csv", rows: 10, kept: "Top 10 Restaurant by Sales" }, { at, outcome: "Written", file: "a.xlsx", rows: 10, sheets: [{ name: "Best", columns: ["Restaurant"], kept: "Top 10 Restaurant by Sales" }] }] }, String, "en-US");
+	assert.match(lines[0], / · Rows kept: Top 10 Restaurant by Sales$/);
+	assert.match(lines[1], / · Best: Restaurant; rows kept: Top 10 Restaurant by Sales$/);
 });

@@ -12,11 +12,10 @@ import { state, workbookStorageKey } from "./state.js";
 import { actions } from "./actions.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { workbookFileName } from "./file-names.js";
-import { autosaveProblem, flushAutosave, hasUnsavedWork, noteBoundFile, noteWrittenToFile, registerAutosave, saveToServerNow, serverBound, serverReadOnly, workbookFileText, workbookFingerprint } from "./workbook-autosave.js";
+import { autosaveProblem, flushAutosave, hasUnsavedWork, maximumFileBytes, noteBoundFile, noteWrittenToFile, registerAutosave, saveToServerNow, serverBound, serverReadOnly, workbookFileText, workbookFingerprint } from "./workbook-autosave.js";
 import { serverBindingKey, writeServerBinding } from "./server-workbook-client.js";
 import { askToSaveChanges } from "./save-changes.js";
 
-const maximumFileBytes = 20 * 1024 * 1024;
 
 const nativeFiles = () => window.go?.desktop?.DesktopFiles || null;
 

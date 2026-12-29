@@ -29,7 +29,7 @@ func stagedRecordLines(job model.StagedExport, person, version string) [][2]stri
 	if job.Truncated {
 		complete = "no: stopped at the row limit"
 	}
-	lines = append(lines, [2]string{"All matching rows included", complete})
+	lines = append(lines, [2]string{allIncludedItem, complete})
 	// A finished job has no running statement; ResultID is the query that produced the rows.
 	if job.ResultID != "" {
 		lines = append(lines, [2]string{"Warehouse query ID", job.ResultID})

@@ -91,8 +91,8 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 		weighted map[string][]weightedNumber
 	}
 	groups := make(map[string]*accumulator)
-	// One cycle of the demo table, each row counted as the rows it stands for,
-	// covers all of it (see cycle.go).
+	// One cycle of the demo table, each row counted as the matching rows it
+	// stands for, covers all of them (see cycle.go).
 	involved := append([]string(nil), spec.Dimensions...)
 	for _, measure := range spec.Measures {
 		column := measure.Column
@@ -114,18 +114,23 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 	for index, key := range spec.Spans {
 		spans[index].Column = key
 	}
-	byOrderID := t.dependsOnOrderID(spec.Search, spec.SearchColumns, conditions, involved...)
+	// A measure that counts only rows with some order IDs has weights of its own.
+	pickedBy := make(map[string]cycleMatches)
+	byRow := t.readsAnyOrderID(involved...)
+	for _, measure := range spec.Measures {
+		if measure.When == nil || t.fixed != nil || !t.readsOrderID(measure.When.Column) {
+			continue
+		}
+		test, ok := filterIDTest(*measure.When)
+		if ok = ok && measure.When.Column == "order_id"; ok {
+			pickedBy[model.AggregateColumnKey(measure)], ok = t.matchingRows(spec.Search, spec.SearchColumns, spec.Filters, test)
+		}
+		byRow = byRow || !ok
+	}
 	// Grouped by the order ID itself, each matching row of the whole table is a
-	// group of its own, though only one cycle of them is read.
-	var orderGroups int64
-	perOrder := t.fixed == nil && slices.Contains(spec.Dimensions, "order_id") && !t.dependsOnOrderID(spec.Search, spec.SearchColumns, conditions)
-	err = t.visitCycle(byOrderID, func(position int64, row map[string]any, weight int64) error {
-		if (spec.Search != "" && !rowMatches(row, spec.Search, spec.SearchColumns)) || !RowMatchesFilters(row, spec.Filters) {
-			return nil
-		}
-		if perOrder {
-			orderGroups += cycleWeight(position)
-		}
+	// group of its own, though only the first ones are read.
+	perOrder := t.fixed == nil && slices.Contains(spec.Dimensions, "order_id")
+	matching, err := t.visitView(spec.Search, spec.SearchColumns, spec.Filters, byRow, perOrder, func(position int64, row map[string]any, matchingWeight int64) error {
 		for index := range spans {
 			date := fmt.Sprint(row[spans[index].Column])
 			if row[spans[index].Column] == nil || len(date) < 10 {
@@ -170,10 +175,14 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 			groups[key] = group
 		}
 		for _, measure := range spec.Measures {
-			if measure.When != nil && !RowMatchesFilters(row, []model.Filter{*measure.When}) {
+			measureKey, weight := model.AggregateColumnKey(measure), matchingWeight
+			if picked, found := pickedBy[measureKey]; found && !byRow {
+				if weight = picked.weight(position); weight == 0 {
+					continue
+				}
+			} else if measure.When != nil && !RowMatchesFilters(row, []model.Filter{*measure.When}) {
 				continue
 			}
-			measureKey := model.AggregateColumnKey(measure)
 			first := group.count[measureKey] == 0
 			group.count[measureKey] += weight
 			switch strings.ToLower(measure.Function) {
@@ -249,7 +258,10 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 	truncated := len(keys) > spec.Limit
 	var total *int64
 	if truncated {
-		count := max(int64(len(keys)), orderGroups)
+		count := int64(len(keys))
+		if perOrder {
+			count = max(count, matching)
+		}
 		total = &count
 		keys = keys[:spec.Limit]
 	}

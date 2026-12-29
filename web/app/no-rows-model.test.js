@@ -27,7 +27,7 @@ test("an empty pivot says which filters keep no rows and where the data ends", (
 	assert.match(text, /^There is no data at all for Business date .+\. The data ends Oct 27, 2026\.$/);
 	assert.equal(emptyPivotText({}), "No rows to summarize.");
 	assert.equal(emptyPivotText({ search: "zz" }), "No rows match the search “zz”.");
-	assert.match(emptyPivotText({ search: "zz", filters: [{ column: "business_date", operator: "last_week" }], columns }), /^No rows match the search “zz” and the filter: Business date Last week/);
+	assert.match(emptyPivotText({ search: "zz", filters: [{ column: "business_date", operator: "last_week" }], columns }), /^No rows match the search “zz” and the filter: Business date Last calendar week/);
 });
 
 // supply (round 25): a value filter that kept no row was blamed on the data's end.
@@ -41,7 +41,7 @@ test("a value filter is not blamed when its period has no data", () => {
 	const columns = [{ key: "business_date", label: "Business date", type: "date" }, { key: "region", label: "Region", type: "text" }];
 	const lastWeek = { column: "business_date", operator: "last_week" };
 	const rule = { columns, latest: "2026-10-27", valueFilter: "Var % less than -2%", noData: true };
-	assert.match(emptyPivotText({ ...rule, filters: [lastWeek] }), /^There is no data at all for Business date Last week \(.+\)\. The data ends Oct 27, 2026\. The value filter \(Var % less than -2%\) had nothing to check\.$/);
+	assert.match(emptyPivotText({ ...rule, filters: [lastWeek] }), /^There is no data at all for Business date Last calendar week \(.+\)\. The data ends Oct 27, 2026\. The value filter \(Var % less than -2%\) had nothing to check\.$/);
 	assert.match(emptyPivotText({ ...rule, filters: [lastWeek, { column: "region", operator: "equals", value: "West" }] }), /^No rows match the filters: /);
 	assert.match(emptyPivotText({ ...rule, filters: [lastWeek], noData: false }), /^No rows have Var % less than -2%/);
 });

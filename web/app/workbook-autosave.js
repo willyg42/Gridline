@@ -16,6 +16,19 @@ export function workbookFileText() {
 	return workbookToFileText({ version: WORKBOOK_VERSION, activeWorksheetId: state.activeWorksheetId, worksheets: state.worksheets });
 }
 
+// The largest workbook a file (opened again later) and the server take.
+export const maximumFileBytes = 20 * 1024 * 1024;
+const maximumServerBytes = 8 * 1024 * 1024;
+
+// workbookRoom is how large the workbook is where it is saved, and how large
+// it may be there.
+export function workbookRoom() {
+	const text = workbookFileText();
+	// The server keeps it without the file's line breaks and indents.
+	const kept = serverTarget ? JSON.stringify(JSON.parse(text)) : text;
+	return { bytes: new Blob([kept]).size, limit: serverTarget ? maximumServerBytes : maximumFileBytes, server: Boolean(serverTarget) };
+}
+
 let timer = null;
 let failedMessage = "";
 let boundName = "";

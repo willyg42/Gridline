@@ -17,10 +17,11 @@ import { indexToLetters, relabelFormula, relabelSheetColumns } from "./formula-c
 import { normalizeReference } from "./formula-refs.js";
 import { editScopeHash, isPlaceId, pageReadAs, queryScopeHash } from "./paging.js";
 import { sharedRestrictions } from "./restricted-columns.js";
-import { askLargeScan, largeScanQuestionFor } from "./scan-guard.js";
+import { askWhenIdle, largeScanQuestionFor } from "./scan-guard.js";
 import { missingColumn, sheetError, withReasons } from "./sheet-errors.js";
 import { findWorksheet, isPivotWorksheet } from "./sheet-references.js";
-import { labelIn, liveTable, otherSheetConditional, scanFacts, sheetClient, sheetQuery, visibleColumnKeys } from "./sheet-totals.js";
+import { questionHooks } from "./warehouse-questions.js";
+import { labelIn, liveTable, otherSheetConditional, readFrom, scanFacts, sheetClient, sheetQuery, visibleColumnKeys } from "./sheet-totals.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 
@@ -175,7 +176,7 @@ function mayRead(view, offset) {
 	if (!question) return true;
 	if (!asking) {
 		asking = true;
-		queueMicrotask(() => askLargeScan(question)
+		queueMicrotask(() => askWhenIdle(question)
 			.then((agreed) => { if (!agreed) declined.add(view.table.source); })
 			.finally(() => { asking = false; rerender(); }));
 	}
@@ -227,6 +228,8 @@ async function read(entry) {
 		const client = sheetClient(view.id);
 		const { signal } = entry.controller;
 		const page = await (index === 1 ? client.page(view.query, "", signal, 0) : client.pageAtRow(view.query, first, signal, 0));
+		// One entry in Query history, however many pages the formulas read.
+		questionHooks.onQuestion?.({ question: "Rows read by formulas", elapsedMs: page.elapsedMs, queryId: page.queryId || "", gathered: true, pages: 1, of: readFrom(view.id) });
 		// Asked for a row past the end, the last page may come back instead.
 		const past = index > 1 && (!page.rows.length || (page.startRow && page.startRow !== first));
 		entry.page = past ? noRows : { rows: page.rows, rowIds: page.rowIds, columns: page.columns, nextCursor: page.nextCursor || "", approximateRows: page.approximateRows };
@@ -404,7 +407,7 @@ const isWhole = (start, end) => !/\d/.test(start) && !/\d/.test(end);
 function tooMany(view, rows) {
 	return sheetError("#REF!", {
 		summary: `reads ${rows ? `${countText(rows)} rows` : `more than ${countText(maximumRangeRows)} rows`} of ${view.name}; at most ${countText(maximumRangeRows)} (${countText(maximumRangeCells)} cells) are read cell by cell.`,
-		detail: `SUM, AVERAGE, MIN, MAX and COUNT take a longer range, and SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS and MINIFS whole columns such as '${view.name.replaceAll("'", "''")}'!A:A: Snowflake works those out.`,
+		detail: `SUM, AVERAGE, MIN, MAX, COUNT, MEDIAN, QUARTILE and PERCENTILE take a longer range, and SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS and MINIFS whole columns such as '${view.name.replaceAll("'", "''")}'!A:A: Snowflake works those out.`,
 	});
 }
 
@@ -451,11 +454,32 @@ function wholeCells(view, start, end, stack, reader) {
 // them all.
 const complete = (view) => view.end !== null && view.end <= maximumRangeRows;
 
+// allHeld says whether every row of a worksheet is here to be read as cells.
+// Values typed over it are in a total only then, so its first page, which may
+// be all there is, is asked for when it has any.
+function allHeld(view) {
+	const { runtime, values: typedValues, formulas } = view.table;
+	const typed = [runtime?.values || typedValues, runtime?.formulas || formulas].some((store) => Object.keys(store || {}).length > 0);
+	if (typed && view.end === null) {
+		try {
+			if (!pageFor(view, 1)) throw busy(view.name);
+		} catch (error) {
+			if (error.message === "#BUSY!") throw error;
+			return false;
+		}
+	}
+	if (!complete(view)) return false;
+	if (typed) return true;
+	for (let index = 1; (index - 1) * view.size < view.end; index += 1) if (!view.held.has(index) && entries.get(`${view.key}\u001f${index}`)?.status !== "ready") return false;
+	return true;
+}
+
 const sortedLetters = (view, start, end) => [start, end].map((reference) => addressOf(view, /\d/.test(reference) ? reference : `${reference}1`).column).sort((left, right) => left - right).map(indexToLetters);
 
-// rowsTotal answers a range in SUM, AVERAGE, MIN, MAX or COUNT: its cells, or
-// for a long one Snowflake's total of those rows.
-function rowsTotal(view, start, end, stack, reader) {
+// rowsTotal answers a range in SUM, AVERAGE, MIN, MAX or COUNT, or with
+// `share` in MEDIAN and its kin: its cells, or for a long one Snowflake's
+// answer over those rows.
+function rowsTotal(view, start, end, stack, reader, share = null) {
 	const rows = [addressOf(view, start).row, addressOf(view, end).row].sort((left, right) => left - right);
 	const [first, last] = sortedLetters(view, start, end);
 	const short = (from, to) => to - from < totalledPages * view.size && to - from < maximumRangeRows;
@@ -464,7 +488,7 @@ function rowsTotal(view, start, end, stack, reader) {
 		if (view.end !== null) rows[1] = Math.max(rows[0], Math.min(rows[1], view.end));
 	}
 	if (short(...rows)) return rangeCells(view, `${first}${rows[0]}`, `${last}${rows[1]}`, stack, reader);
-	return { totals: otherSheetConditional({ sheet: view.id, conditions: [], sum: first, through: last, rows: { from: rows[0], to: rows[1] } }) };
+	return { totals: otherSheetConditional({ sheet: view.id, conditions: [], sum: first, through: last, rows: { from: rows[0], to: rows[1] }, share }) };
 }
 
 // formulaValue works out a formula typed on another worksheet's table there.
@@ -473,7 +497,7 @@ function formulaValue(view, stored, cell, stack, reader) {
 	if (values.has(stackKey)) return values.get(stackKey);
 	if (stack.has(stackKey)) throw new Error("#CYCLE!");
 	const formula = relabelSheetColumns(relabelFormula(typeof stored === "string" ? { expression: stored } : stored, view.keys), sheetColumnKeys);
-	if (formula.missing || formula.sheetMissing) throw sheetError("#REF!", { summary: `reads a formula on ${view.name} that points at a hidden column.`, detail: "Show the column again and the formula comes back as it was." });
+	if (formula.missing || formula.sheetMissing) throw sheetError("#REF!", { summary: `reads a formula on ${view.name} that points at a column not shown there now.`, detail: "Show the column again, once any restriction on it is lifted, and the formula comes back as it was." });
 	const bound = (reference) => {
 		const binding = formula.bindings?.[normalizeReference(reference)];
 		if (binding) return boundCell(view, binding, reference, stack, reader);
@@ -490,11 +514,11 @@ function formulaValue(view, stored, cell, stack, reader) {
 		reference: bound,
 		isNumber: (reference) => { try { return typeof bound(reference) === "number"; } catch (error) { if (error.message === "#BUSY!") throw error; return false; } },
 		range,
-		rows: (start, end) => (formula.ranges?.[`${normalizeReference(start)}:${normalizeReference(end)}`] ? range(start, end) : rowsTotal(view, start, end, stack, reader)),
-		columns: (start, end) => {
+		rows: (start, end, share) => (formula.ranges?.[`${normalizeReference(start)}:${normalizeReference(end)}`] ? range(start, end) : rowsTotal(view, start, end, stack, reader, share)),
+		columns: (start, end, share = null) => {
 			if (complete(view)) return wholeCells(view, start, end, stack, reader);
 			const [first, last] = sortedLetters(view, start, end);
-			return { totals: otherSheetConditional({ sheet: view.id, conditions: [], sum: first, through: last }) };
+			return { totals: otherSheetConditional({ sheet: view.id, conditions: [], sum: first, through: last, share }) };
 		},
 		conditional: (question) => {
 			if (question.sheet || !complete(view)) return otherSheetConditional({ ...question, sheet: question.sheet || view.id });
@@ -505,7 +529,7 @@ function formulaValue(view, stored, cell, stack, reader) {
 		sheetReference: (sheet, reference) => reader.reference(sheet, reference, stack),
 		sheetRange: (sheet, start, end) => reader.range(sheet, start, end, stack),
 		sheetColumns: (sheet, start, end) => reader.columns(sheet, start, end, stack),
-		sheetRows: (sheet, start, end) => reader.rows(sheet, start, end, stack),
+		sheetRows: (sheet, start, end, share) => reader.rows(sheet, start, end, stack, share),
 		pivotData: (sheet, valueName, pairs) => reader.pivotData(sheet, valueName, pairs),
 	});
 	stack.add(stackKey);
@@ -548,7 +572,16 @@ export const tableCells = {
 		return read;
 	},
 	conditional: otherSheetConditional,
-	rows: (worksheet, start, end, stack, reader) => rowsTotal(viewOf(worksheet), start, end, stack, reader),
+	// columns are whole columns' cells when all of them are here, else null:
+	// Snowflake totals them, without what is typed over them.
+	columns(worksheet, start, end, stack, reader) {
+		if (worksheet.id === state.activeWorksheetId || !visibleColumnKeys(tableOf(worksheet)).length) return null;
+		const view = viewOf(worksheet);
+		if (!allHeld(view)) return null;
+		const [first, last] = [start, end].map((letters) => addressOf(view, `${letters.replaceAll("$", "")}1`).column);
+		return (Math.abs(last - first) + 1) * view.end > maximumRangeCells ? null : tableCells.range(worksheet, start, end, stack, reader);
+	},
+	rows: (worksheet, start, end, stack, reader, share) => rowsTotal(viewOf(worksheet), start, end, stack, reader, share),
 };
 
 // sheetColumnKeys is another table worksheet's column keys, A first: as last

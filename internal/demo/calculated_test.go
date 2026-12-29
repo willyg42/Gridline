@@ -157,7 +157,7 @@ func TestDemoCalculatedColumnsFilterSumAndGroupTheWholeTable(t *testing.T) {
 	}
 	var big int64
 	var ticketSum float64
-	_ = table.visitCycle(false, func(_ int64, row map[string]any, weight int64) error {
+	_ = table.visitCycle(func(_ int64, row map[string]any, weight int64) error {
 		if row["__calculated__band"] == "Big" {
 			big += weight
 		}

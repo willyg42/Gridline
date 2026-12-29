@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { buildChartData, measureIdentity, measureKeysFor, normalizeChartObject, renamedColors, resolveMeasures } = require("./chart-model.js");
+const { buildChartData, measureIdentity, measureKeysFor, normalizeChartObject, otherBeside, renamedColors, resolveMeasures } = require("./chart-model.js");
 const { aggregateKey, buildPivotMatrix } = require("./pivot-model.js");
 
 function sampleMatrix() {
@@ -496,4 +496,22 @@ test("a change from the previous column is left out where there is no column bef
 	assert.deepEqual(buildChartData(both, { type: "line", measureIndex: 0, switched: true }).categories.map((item) => item.label), ["Aug 2026", "Sep 2026"]);
 	const rowsOnly = buildPivotMatrix({ leaf: { rows: [{ region: "East", [key]: 1 }] } }, { rows: ["region"], columns: [], measures: [sales, change] });
 	assert.deepEqual(rowsOnly.measuresAt(-1), [sales, change], "a pivot without columns says why instead");
+});
+
+// scale (round 33): Other was 300 times the ten rows shown, which drew as flat lines.
+test("Other is said to dwarf the rows kept, and a chart without it says so", () => {
+	const matrix = sampleMatrix();
+	const [first] = matrix.measures;
+	const key = matrix.aggregateKey(first);
+	const kept = matrix.rows.reduce((sum, node) => sum + Number(matrix.rowTotals.get(node.key)[key]), 0);
+	const other = { key: "__other__", level: 0, label: "Other (3 items)", path: [], children: [], leaf: true, other: true };
+	const beside = (value) => ({ ...matrix, rows: [...matrix.rows, other], rowTotals: new Map([...matrix.rowTotals, ["__other__", { [key]: value }]]) });
+	assert.equal(otherBeside(matrix), null, "no Other");
+	assert.equal(otherBeside(beside(kept)).dwarfs, false);
+	const large = otherBeside(beside(kept * 99));
+	assert.deepEqual([large.dwarfs, large.label, Math.round(large.share * 100)], [true, "Other (3 items)", 99]);
+	const chart = (config) => buildChartData(beside(kept * 99), { type: "bar", measureIndex: 0, ...config }).otherLeftOut;
+	assert.equal(chart({ leaveOutOther: true, otherNoted: true }).label, "Other (3 items)");
+	assert.equal(chart({ leaveOutOther: true }), undefined, "a chart set before is as it was");
+	assert.equal(chart({ otherNoted: true }), undefined, "nor one that shows it");
 });

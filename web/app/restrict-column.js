@@ -4,13 +4,14 @@
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
-import { otherUsesText, partName, takeOutLabel } from "./restricted-columns.js";
+import { otherUsesText, partName, takeOutLabel, filesHoldingText } from "./restricted-columns.js";
 import { pivotPlans } from "./pivot-put-back.js";
 import { keptPivots, liftStep, restrictionHooks, restrictStep } from "./restriction-steps.js";
 import { builtFromAcross, consequences } from "./schedule-restricted.js";
 import { emptied, backText as sentAgainText, holdLabel, partsWithout, putBack, sendingText, sentAcross, stillOutText } from "./schedule-left-out.js";
 import { noteSchedule } from "./change-log.js";
-import { noteLeftIn, openScheduledExports, restrictInSchedules, schedulesUsingColumns, takeOutOfSchedules, takenOut, tellRestrictions } from "./scheduled-exports.js";
+import { formulasReading, formulasReadingText } from "./restricted-formulas.js";
+import { earlierFiles, noteLeftIn, openScheduledExports, restrictInSchedules, schedulesUsingColumns, takeOutOfSchedules, takenOut, tellRestrictions } from "./scheduled-exports.js";
 
 export { restoreRestriction } from "./restriction-steps.js";
 
@@ -42,11 +43,26 @@ export function askToRestrict(key) {
 	showList(elements.restrictPivots, plans);
 	elements.restrictPivotsNote.hidden = lifting || !plans.length;
 	elements.restrictPivotsNote.textContent = "Undo, or lifting the restriction, puts a pivot back unless it was changed since.";
+	showList(elements.restrictFormulas, lifting ? [] : formulasReadingText(formulasReading(state.source, key)));
+	elements.restrictFiles.hidden = true;
 	elements.confirmRestrictColumn.textContent = lifting ? "Lift restriction" : "Restrict column";
 	elements.restrictSchedules.hidden = true;
 	pendingSchedules = null;
 	dialog.showModal();
-	if (!lifting) findSchedules(key, label);
+	if (lifting) return;
+	findSchedules(key, label);
+	findFiles(key, label);
+}
+
+// findFiles says in the dialog which files schedules already wrote hold the
+// column: a restriction does not reach them.
+async function findFiles(key, label) {
+	const source = state.source;
+	const text = filesHoldingText(await earlierFiles(source, keysRestricting(source, key), keysRestricting(source, key).map(namesFor(source, key, label))));
+	const dialog = elements.restrictColumnDialog;
+	if (!text || !dialog.open || dialog.dataset.columnKey !== key || dialog.dataset.lifting === "true" || state.source !== source) return;
+	elements.restrictFiles.textContent = text;
+	elements.restrictFiles.hidden = false;
 }
 
 // The saved schedules that would still use the column, read when the dialog

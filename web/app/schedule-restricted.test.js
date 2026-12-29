@@ -122,3 +122,8 @@ test("a heading says what restricted column its formula reads", (t) => {
 	assert.equal(columnsOf.restrictedSourceText({ key: "twice", calculated: true }, state.calculatedColumns, {}, label), "");
 	assert.equal(columnsOf.restrictedSourceText({ key: "region" }, state.calculatedColumns, state.columnLayout, label), "");
 });
+
+test("the history says what was left out of a schedule by choice", () => {
+	assert.equal(restricted.keptText({ kept: [], out: ["Pay copy"] }), ", leaving out Pay copy (restricted, or built from a restricted column)");
+	assert.equal(restricted.keptText({ kept: ["Pay copy"], out: [] }), ", with Pay copy (restricted, or built from a restricted column)");
+});

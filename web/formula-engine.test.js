@@ -537,3 +537,32 @@ test("a value still on its way is waited for, and a long stretch of another shee
 	assert.equal(evaluateFormulaExpression("=SUM(Orders!B2:B9000)", resolvers), 42);
 	assert.equal(evaluateFormulaExpression('=TEXTJOIN("-", TRUE, Orders!B2:B9000)', resolvers), "1-2");
 });
+
+test("a median, quartile or percentile of a long range or a whole column is worked out where the data lives", () => {
+	const asked = [];
+	const estimates = [];
+	const answer = (question) => { asked.push(question); return { totals: { numbers: 9, percentiles: [question.at(-1) * 100], percentilesApproximate: true } }; };
+	const resolvers = {
+		reference: () => 0.9, range: () => [1, 2, 9], sheetRange: () => [1],
+		columns: (...question) => answer(question), rows: (...question) => answer(question), sheetRows: (...question) => answer(question),
+		sheetColumns: (sheet, start, end) => ({ wholeColumns: { start, end }, sheet: "s1" }),
+		conditional: (question) => { asked.push(question); return { percentiles: [question.share * 100] }; },
+		approximate: () => estimates.push(true),
+	};
+	const run = (expression) => evaluateFormulaExpression(expression, resolvers);
+	assert.equal(run("=MEDIAN(E:E)"), 50);
+	assert.deepEqual(asked.at(-1), ["E", "E", 0.5]);
+	assert.equal(run("=QUARTILE(E1:E90000, 3)"), 75);
+	assert.equal(run("=PERCENTILE(E1:E90000, A1) + 1"), 91, "the share may come from a cell");
+	assert.equal(run("=MEDIAN(Orders!E2:E90000)"), 50);
+	assert.equal(estimates.length, 4, "an estimate says so");
+	assert.equal(run("=MEDIAN(Orders!E:E)"), 50);
+	assert.deepEqual(asked.at(-1), { conditions: [], sum: "E", share: 0.5, sheet: "s1" });
+	assert.equal(estimates.length, 4, "an exact answer does not");
+	const count = asked.length;
+	assert.equal(run("=PERCENTILE(E:E, 2)"), "#NUM!");
+	assert.equal(asked.length, count, "nothing is asked for a share out of range");
+	assert.equal(run("=MEDIAN(E1:E3, A1)"), 1.5, "several arguments are read from their cells");
+	assert.equal(evaluateFormulaExpression("=MEDIAN(E:E)", { ...resolvers, columns: () => ({ totals: { percentiles: [null] } }) }), "#NUM!");
+	assert.equal(evaluateFormulaExpression("=MEDIAN(E:E)", { ...resolvers, columns: () => [4, 5, 6] }), 5, "loaded cells are worked out here");
+});

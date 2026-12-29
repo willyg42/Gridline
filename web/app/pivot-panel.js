@@ -185,7 +185,7 @@ function showPicked() {
 // A worksheet made for a pivot, or with charts, is already a pivot worksheet
 // (its pivot may not be built yet, or removed); the panel edits it in place
 // instead of inserting another.
-const isPivotSheet = () => Boolean(activeConnectedTable()?.pivotSheet) || (activeWorksheet()?.objects || []).some((object) => object.type === "chart");
+const isPivotSheet = () => Boolean(activeConnectedTable()?.pivotSheet) || (activeWorksheet()?.objects || []).some((object) => object.type === "chart" && !object.config?.cells);
 
 async function insertPivotSheet() {
 	closeOtherPanels("pivot");
@@ -1790,9 +1790,9 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 	const checked = leaveOutRestricted(automatic);
 	const leftOut = checked instanceof Promise ? await checked : checked;
 	if (!leftOut) return cancelled;
-	// A pivot sheet follows its data sheet's filters: once they change, the
-	// pivot is built again over the rows it now reads. On a large table that
-	// was agreed to for this tab, but it is said, as an Update says it.
+	// Once this sheet's search or filters change, the pivot is built again over
+	// the rows it now reads. On a large table that was agreed to for this tab,
+	// but it is said, as an Update says it.
 	const sheet = state.activeWorksheetId;
 	const table = activeConnectedTable();
 	const rowsNow = rowsKeyOf(pivotRequest());
@@ -1827,8 +1827,7 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 	if (!heldPivot()) state.pivotHeld = null;
 	// The search and filters the pivot is built over are where the next change
 	// to them starts from: a pivot sheet that never read rows has no other, and
-	// without one, clearing its filters would not give it its own (it would
-	// still say it follows its data sheet, which puts them back).
+	// without one, clearing its filters would be no step to undo.
 	if (!state.queryBaseline) rememberLoadedQuery(state);
 	for (const kept of [readRows, waitingRows]) while (kept.size > 100) kept.delete(kept.keys().next().value);
 	state.pivotController?.abort();
@@ -1843,7 +1842,7 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 	actions.setLoading(true, "Building pivot table in Snowflake…", () => {
 		stoppedByPerson = true;
 		controller.abort();
-	});
+	}, "Building pivot…");
 	try {
 		const askedAt = performance.now();
 		const updateAsked = Date.now();
@@ -1889,8 +1888,10 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		// One reused whole from the cache ran no query: it has no time or credits.
 		recordRun("pivot", result.leaf, { cached: pivotTiming(result).ms === null, ...pivotCellCount(state.pivot, result, drawnPivotCells(elements.body)), elapsedMs: pivotTiming(result).ms ?? undefined });
 		notePivotGroups(state.source, state.pivot, result);
-		if (result.sameDays?.result) recordQuestion({ question: "Same days last year", elapsedMs: pivotTiming(result.sameDays.result).ms ?? undefined, queryId: result.sameDays.result.leaf?.queryId || "", cached: Boolean(result.sameDays.result.leaf?.cached) });
-		if (result.comparedRead) recordQuestion({ question: `Compare with ${result.comparedRead.name}`, ...result.comparedRead });
+		// What was read with it was read over the same rows.
+		const readOver = { search: asked.search || "", searchColumns: asked.searchColumns || [], filters: asked.filters || [] };
+		if (result.sameDays?.result) recordQuestion({ asked: readOver, question: "Same days last year", elapsedMs: pivotTiming(result.sameDays.result).ms ?? undefined, queryId: result.sameDays.result.leaf?.queryId || "", cached: Boolean(result.sameDays.result.leaf?.cached) });
+		if (result.comparedRead) recordQuestion({ asked: readOver, question: `Compare with ${result.comparedRead.name}`, ...result.comparedRead });
 		announce(before ? pivotPendingText("outdated").text : `Pivot ready: ${elements.visibleRows.textContent}`);
 	} catch (error) {
 		if (error.notHeld) {
@@ -2061,14 +2062,29 @@ export function returnToPivotView(pivot, definition) {
 	return restorePivotView(next, "Returning to an earlier view…");
 }
 
+// buildOverFilters builds the pivot showing over other filters at once (its
+// data sheet's, or the dates an offer adds), as one step.
+export async function buildOverFilters(filters, label, message) {
+	const sheet = state.activeWorksheetId;
+	const question = largeScanQuestion("Building a pivot");
+	if (question && !(await askLargeScan(question))) return;
+	if (state.activeWorksheetId !== sheet || !pivotActive()) return;
+	const previous = viewSnapshot();
+	const next = { ...previous, definition: { ...previous.definition, filters: structuredClone(filters) } };
+	stopFollowingIfChanged(previous.definition, next.definition);
+	pushAction(state.editUndo, { label, domain: "pivotView", previous, next }, editHistoryLimit);
+	state.editRedo = [];
+	await restorePivotView(next, message);
+}
+
 // restorePivotView shows a remembered pivot view: returning to it, and undo
-// and redo of that.
+// and redo of that. The same pivot stays in view until it is read again.
 export function restorePivotView(snapshot, message) {
 	if (!pivotHasFields(snapshot.pivot)) removePivot();
 	else {
 		clearTimeout(liveTimer);
 		state.pivotController?.abort();
-		adoptPivot(snapshot.pivot);
+		if (JSON.stringify(snapshot.pivot) !== JSON.stringify(state.pivot)) adoptPivot(snapshot.pivot);
 		state.pivotDraft = elements.pivotPanel?.hidden === false ? draftFromPivot(state.pivot, pivotActive()) : null;
 		const table = activeConnectedTable();
 		if (table) table.pivotSheet = snapshot.pivotSheet;

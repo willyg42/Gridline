@@ -7,7 +7,7 @@
 // formula asks that question itself, and shows #BLOCKED! if it is declined.
 import { state } from "./state.js";
 import { columnLookup, columnTotals } from "./page-loading.js";
-import { agreedLargeScan, agreedScanNoted, askLargeScan, largeScanQuestion } from "./scan-guard.js";
+import { agreedLargeScan, agreedScanNoted, askWhenIdle, largeScanQuestion } from "./scan-guard.js";
 import { showToast } from "./toast.js";
 import { scanStep } from "./column-totals-model.js";
 import { countReadsCalculated, currentMatchingKey, currentResultSize, matchingFiltered, noteKnownMatching } from "./row-count.js";
@@ -48,19 +48,21 @@ function keyFor(columns, when, { ordered = false, reads = columns } = {}) {
 // "loading" } while Snowflake works, or null when the loaded rows are all
 // there is to show. `rerender` is called when an answer arrives. The
 // selection summary (`summary`) replaces its own earlier question; formula
-// cells ask side by side.
-export function wholeColumnTotals(columns, rerender, { summary = true, when = null, rows = null } = {}) {
+// cells ask side by side. `share` asks for the value that part of one column's
+// numbers are at or below too (0.5 is its median).
+export function wholeColumnTotals(columns, rerender, { summary = true, when = null, rows = null, share = null } = {}) {
 	if (!columns) return null;
 	rows = stretchOf(rows);
 	if (rows && state.page?.unfixedOrder) return null;
 	// A total over every matching row counts them too: the Matching rows tile
 	// shows that count rather than Not counted, at no further cost.
 	const matching = !when && !rows && matchingFiltered() ? currentMatchingKey() : "";
-	const ask = (signal) => columnTotals(columns, signal, when, rows).then((totals) => {
+	const ask = (signal) => columnTotals(columns, signal, when, rows, share).then((totals) => {
 		if (matching && totals && !totals.unavailable && Number.isFinite(Number(totals.rows))) noteKnownMatching(matching, Number(totals.rows), "from a whole-column total");
 		return totals;
 	});
-	return askWhole(() => totalsKey(columns, when, rows), ask, rerender, summary);
+	const key = () => (share === null ? totalsKey(columns, when, rows) : JSON.stringify(["share", share, totalsKey(columns, when, rows)]));
+	return askWhole(key, ask, rerender, summary);
 }
 
 // stretchOf is the rows a total covers, or null when they are every row of the
@@ -178,7 +180,7 @@ function scanAnswer(question, rerender, summary) {
 		asking = true;
 		const source = state.source;
 		// Asked after this render, so the cell shows #BUSY! behind the question.
-		queueMicrotask(() => askLargeScan(question)
+		queueMicrotask(() => askWhenIdle(question)
 			.then((agreed) => {
 				if (!agreed) state.scanDeclined.add(source);
 				// The reads that follow are the ones just agreed to: nothing to point out.

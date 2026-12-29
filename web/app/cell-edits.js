@@ -1,13 +1,13 @@
 // Changing cells: committing the formula bar, clearing a range, the shared edit
 // path that records history, undo and redo, and focusing the formula bar.
-import { applyFormatChanges, applyOverlayChanges, closedFormula, columnIndexToLetters, evaluateFormulaExpression, formulaDiagnostic, tokenizeFormula, translateFormula } from "./globals.js";
+import { applyFormatChanges, applyOverlayChanges, closedFormula, columnIndexToLetters, evaluateFormulaExpression, formulaDiagnostic, maximumRangeEditCells, tokenizeFormula, translateFormula, connectedTableForWorksheet } from "./globals.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { cellsText, number } from "./format.js";
-import { effectiveChanges, pushAction, sameOverlay } from "./edit-history.js";
-import { valueOverlayFromText } from "./cell-input.js";
-import { calculatedFormulaForCell, createFormulaRecord, formulaCellKey, getCellValue, noteLocation, overlayForCell, traceLocator } from "./cell-values.js";
+import { effectiveChanges, lastStepOf, pushAction, sameOverlay } from "./edit-history.js";
+import { typedFormat, valueOverlayFromText } from "./cell-input.js";
+import { calculatedFormulaForCell, createFormulaRecord, formatForCell, formulaCellKey, getCellValue, noteLocation, overlayForCell, ownFormatForCell, traceLocator } from "./cell-values.js";
 import { applyQueryDefinition, restoreFollowing } from "./query-history.js";
 import { activeCell, activeCellAway, renderSelection, revealFocusColumn, selectedCells } from "./grid-selection.js";
 import { announce } from "./announce.js";
@@ -111,8 +111,9 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 		renderSelection(false);
 		return false;
 	}
-	if (sameOverlay(previous, nextOverlay)) return true;
-	commitEditAction("Cell edit", [{ key, previous, next: nextOverlay }]);
+	const formats = typedFormatChange(next, row, column);
+	if (sameOverlay(previous, nextOverlay) && !formats.length) return true;
+	commitEditAction("Cell edit", [{ key, previous, next: nextOverlay }], "content", formats);
 	actions.persistWorkbook();
 	actions.render();
 	if (warning) actions.showToast(warning);
@@ -174,6 +175,7 @@ export function commitFormulaToSelection() {
 	// A calculated column already has its formula in every row.
 	if (columnFormulaTyped(text, activeRow, activeColumn)) return commitFormulaInput();
 	const changes = [];
+	const formats = [];
 	const warnings = new Set();
 	try {
 		for (const { row, column } of cells) {
@@ -185,13 +187,14 @@ export function commitFormulaToSelection() {
 			const { overlay: next, warning } = validateEntry(state.page.columns[column], overlayFromInput(input, state.page.columns[column], true));
 			if (warning) warnings.add(warning);
 			changes.push({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next });
+			formats.push(...typedFormatChange(input, row, column));
 		}
 	} catch (error) {
 		actions.showToast(error.message);
 		return false;
 	}
 	state.formulaEditing = false;
-	if (commitEditAction(cells.length > 1 ? "Fill selection" : "Cell edit", changes)) {
+	if (commitEditAction(cells.length > 1 ? "Fill selection" : "Cell edit", changes, "content", formats)) {
 		actions.persistWorkbook();
 		actions.render();
 	}
@@ -199,6 +202,16 @@ export function commitFormulaToSelection() {
 	if (cells.length > 1) actions.showToast(`${cellsText(cells.length)} filled${warned ? `. ${warned}` : ""}`);
 	else if (warned) actions.showToast(warned);
 	return true;
+}
+
+// typedFormatChange is the change of format that typed text brings to a cell
+// ($1,200 or 10%), as a list for the same undo step: empty when the text brings
+// none, or the cell or its column has a number format already.
+export function typedFormatChange(text, row, column) {
+	const format = typedFormat(text, state.page.columns[column]);
+	if (!format || formatForCell(row, column)?.numberFormat) return [];
+	const previous = ownFormatForCell(row, column);
+	return [{ key: formulaCellKey(row, column), previous, next: { ...previous, ...format } }];
 }
 
 export function overlayFromInput(input, column, blankAsValue = true) {
@@ -233,6 +246,12 @@ function applyOverlay(key, overlay) {
 	if (overlay?.kind === "value") state.values[key] = overlay.value;
 }
 
+// growForCells makes a blank sheet large enough for the cells changed: a
+// paste redone after the sheet was opened again may reach past its rows.
+function growForCells(changes) {
+	if (isBlankSheetSource(state.source)) actions.growBlankSheet(changes.map((change) => change.key));
+}
+
 // A content action may also carry format changes (a paste that brings formats),
 // so one undo takes back both.
 export function commitEditAction(label, changes, domain = "content", formatChanges = []) {
@@ -242,6 +261,7 @@ export function commitEditAction(label, changes, domain = "content", formatChang
 	const effective = effectiveChanges(changes);
 	const formats = domain === "content" ? effectiveChanges(formatChanges) : [];
 	if (!effective.length && !formats.length) return false;
+	growForCells([...effective, ...formats]);
 	if (domain === "format") applyFormatChanges(state.formats, effective, "next");
 	else if (domain === "note") applyNoteChanges(state.notes, effective, "next");
 	else for (const change of effective) applyOverlay(change.key, change.next);
@@ -341,6 +361,7 @@ function showChangedPlace(place) {
 // takeStep applies a cell edit's undo ("previous") or redo ("next"), and says
 // which cells it changed.
 function takeStep(action, property, done) {
+	growForCells([...(action.changes || []), ...(action.formatChanges || [])]);
 	const place = changedPlace(action);
 	actions.showToast(`${action.label} ${done}${place ? ` in ${place.name}` : ""}`, null);
 	applyEditAction(action, property);
@@ -390,10 +411,27 @@ const saidWithRows = (action) => ["query", "calculated"].includes(action.domain)
 // Steps that change cells: what is in them, their formats or their notes.
 const cellDomains = new Set(["content", "format", "note"]);
 
+// nothingToUndo says so, and where the last step was when another worksheet
+// has one: each keeps its own steps, and the message's button takes that one back.
+function nothingToUndo() {
+	const others = (state.worksheets || []).filter((sheet) => sheet.id !== state.activeWorksheetId);
+	const last = lastStepOf(others.map((sheet) => [sheet, connectedTableForWorksheet(sheet)?.runtime?.editUndo]));
+	if (!last) {
+		actions.showToast("Nothing to undo");
+		return;
+	}
+	const { sheet, action } = last;
+	actions.showToast(`Nothing to undo on this sheet. The last change was on ${sheet.name}: ${action.label}`, { label: "Undo it", run: () => {
+		if (!state.worksheets.includes(sheet)) return;
+		actions.switchWorksheet(sheet.id);
+		undoAction(action);
+	} });
+}
+
 export function undoEdit() {
 	const action = state.editUndo.at(-1);
 	if (!action) {
-		actions.showToast("Nothing to undo");
+		nothingToUndo();
 		return;
 	}
 	if (refusesAction(action)) return;
@@ -498,12 +536,15 @@ export function restoreSelectionValues() {
 export function clearSelectionOverlays(label = "Clear range") {
 	if (!state.page?.rows.length || refuseEdit("content")) return;
 	if (loadSelectionFirst(label === "Cut range" ? "Cut" : "Delete", () => clearSelectionOverlays(label))) return;
-	const cells = selectedCells();
-	if (cells.length > 10000) {
-		actions.showToast("Range edits are limited to 10,000 cells at a time");
+	const blank = isBlankSheetSource(state.source);
+	const all = selectedCells();
+	// Of a blank sheet only the cells with something in them change.
+	const cells = blank ? all.filter(({ row, column }) => overlayForCell(row, column)) : all;
+	if (cells.length > maximumRangeEditCells) {
+		actions.showToast(`${label === "Cut range" ? "Cutting" : "Clearing"} is limited to ${number.format(maximumRangeEditCells)} cells at a time`);
 		return false;
 	}
-	const changes = cells.map(({ row, column }) => ({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next: { kind: "value", value: "" } }));
+	const changes = cells.map(({ row, column }) => ({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next: blank ? null : { kind: "value", value: "" } }));
 	if (!commitEditAction(label, changes)) {
 		actions.showToast("The selected cells are already blank");
 		return false;

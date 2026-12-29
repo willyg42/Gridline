@@ -49,8 +49,12 @@ the source table.
   first matching column on the sheet, on the row you are on, and Shift+Enter
   to the next one; the panel stays open. Drag a column heading's right
   edge to resize it; double-click the edge to fit the column to its heading and
-  the values on screen, for a number cut short with "…", or right-click the
-  heading › **Fit column width**. Ctrl+Z undoes either.
+  the values on screen, or right-click the
+  heading › **Fit column width**. Ctrl+Z undoes either. A number or date that
+  does not fit its column shows as `#####`, never cut short; hover the cell or
+  look at the formula bar for its value. Text that does not fit ends in "…". A
+  blank sheet's column widens by itself for a number typed or worked out in it,
+  unless you have set its width.
 - A column's filter button, or Alt+Down on one of its cells, lists its values
   with their row counts. Tick the
   ones to keep and apply. The list shows the 100 most common; search to find
@@ -63,16 +67,18 @@ the source table.
   with a box for the amount instead; pick **Is one of** to tick values.
 - **Filter** also builds conditions by column type: text, ranges, blanks and
   relative dates, grouped with All or Any. Dates are filtered by condition, not
-  by ticking. Relative dates are Today, Yesterday, This or Last week (weeks
-  start on Monday), month, quarter or year, Year to date, and Last N days,
+  by ticking. Relative dates are Today, Yesterday, This week or Last calendar week (weeks
+  start on Monday), and the same for month, quarter and year, Year to date, and Last N days,
   weeks or months, counted from the warehouse's current date, so a saved
-  filter moves on with the calendar. Last N weeks and Last N months are whole
+  filter moves on with the calendar. *Last calendar month* is the month before
+  today's, even where the data ends earlier; the last month the data covers in
+  full is what a pivot calls the *latest whole month*. Last N weeks and Last N months are whole
   ones before this one (in December, *Last 2 months* is October and November);
   Last N days ends today, counting today. The same conditions are in a pivot's
   filters, and a schedule works them out again at each run.
   **Day of week is** and **Month of year is** keep every Monday or every
   January, whatever the year. A relative date's chip says which dates it covers today
-  (*Business date Last quarter (Jul 1 – Sep 30, 2026)*). Click a filter chip to
+  (*Business date Last calendar quarter (Jul 1 – Sep 30, 2026)*). Click a filter chip to
   edit it. Amounts can be typed as you would in a cell: `30%`, `1,250`,
   `$1,250.50` or `(40)`; in a percent column every number is a percentage, so
   `22` means 22%. A chip shows an amount as its column does (*Net sales Greater
@@ -210,7 +216,10 @@ the source table.
   the column, with **Take it out of … too** ticked, which names the calculated
   columns built from it that go as well: it removes them all from the views and
   pivots those schedules send, from their next run. Columns built from another
-  restricted column stay. The dialog also says what goes with it, such as a
+  restricted column stay. The dialog also lists the formulas on
+  any sheet that read the column and become #REF! until it is back, and says how
+  many files a schedule already wrote with it (no file is changed). It says what
+  goes with the column, such as a
   Top N, and names the schedules that only filter, sort, search or match two
   tables by the column: that stays, and their files say so. Left unticked, the
   schedule goes on sending it, its card, file and email say so (*Uses
@@ -338,7 +347,10 @@ selection.
 - A whole-column reference such as `=SUM(F:F)` covers every row of the table,
   in your filters and search: SUM, AVERAGE, MIN, MAX and COUNT take `F:F` or
   `F:H`, and Snowflake adds them up (the cell shows `#BUSY!` for a moment).
-  Values you typed over in the grid are not included. (The status bar's summary
+  Values you typed over in the grid are not included, and the line beside the
+  formula bar and the cell's tooltip say so. When a filter or a search leaves
+  rows out, they also say which rows the total covers: *42 of 78 rows:
+  filtered on this sheet*. (The status bar's summary
   of loaded cells does include them, and says how many: *Includes 1 typed
   value*; so does the tooltip of a formula that totals a range.) On a table of more than
   100 million rows the formula asks before the first whole-table read
@@ -455,7 +467,9 @@ selection.
   two numbers or dates in a row extend as a series. Ctrl/Cmd+D fills down and
   Ctrl/Cmd+R fills right.
 - Ctrl/Cmd+Z undoes and Ctrl/Cmd+Y redoes, from any part of the page but a box
-  you are typing in. A message names the cells changed (Cell edit undone in
+  you are typing in. Each worksheet has its own steps: with none left on this
+  one, a message says which sheet the last change was on, and **Undo it** goes
+  there and undoes it. A message names the cells changed (Cell edit undone in
   E3), and they become the selection. One action can change up to 10,000
   cells within the loaded rows. Adding, changing, moving, deleting or clearing
   conditional formatting rules, deleting a chart and renaming the connected
@@ -487,8 +501,6 @@ selection.
   Snowflake numbers 500 to 900 may not be those on screen: the bar keeps to the
   loaded rows and says **No exact total: the rows have no fixed order until you
   sort, search or filter**. A selection of every row is totalled all the same.
-  The demo cannot total part of a view that Order ID sorts, searches or filters,
-  and says so.
 - Copy reads the selected rows that are not loaded first, up to 10,000 rows and
   100,000 cells at once, saying how far it is; Escape or **Cancel** stops it and
   leaves the clipboard as it was. A browser that does not let a page copy a
@@ -853,8 +865,12 @@ from and toward zero; `INT(number)`, rounding down; `ISNUMBER(value)`;
 dates included, and less any holidays given as a range of dates in a cell (a
 calculated column takes no holidays); and `TEXTJOIN(delimiter, ignore_empty,
 text, …)`, where a calculated column needs `TRUE` or `FALSE` written out.
-`SUMPRODUCT(range1, range2, …)` and `MEDIAN(number, …)` work in cells over
-loaded cells and ranges; a whole column such as `E:E` is `#VALUE!` in them.
+`MEDIAN(range)`, `QUARTILE` and `PERCENTILE` take a whole column (`E:E`) or a
+range past the loaded rows, here or on another worksheet, one column at a time:
+Snowflake works them out over every row, as Column statistics does. It gives an
+estimate, so the cell reads *≈ $29,500.20* and its tooltip says so; the demo's
+are exact. `SUMPRODUCT(range1, range2, …)` works over loaded cells and ranges;
+a whole column is `#VALUE!` in it.
 So do the ranking functions: `RANK(number, range, [order])` (1 is the
 largest, or the smallest with order 1; ties share a rank), `LARGE(range, k)`
 and `SMALL(range, k)`, `PERCENTILE(range, k)` for k from 0 to 1,
@@ -876,7 +892,7 @@ pivot** takes the worksheet back to its rows. A calculated column
 is a pivot field like any other: group rows or columns by it, summarize it as a
 value, filter the pivot by it, and drill into it. (In the demo data, summaries
 of a calculated column that reads the order ID, which is different on every
-row, cover the first 141,600 rows, as summaries filtered by the order ID do.)
+row, cover the first 141,600 rows.)
 The field list leaves out restricted columns; search for one by name and the
 list says that it is restricted.
 
@@ -1183,9 +1199,12 @@ starts it again.
   you open the panel, and the panel's heading says they are not applied yet.
   Opening the panel on that worksheet shows them still waiting. **Discard
   changes** beside Update goes back to the pivot as it is shown.
-  A pivot sheet's filters follow its data sheet. Its search does not: a pivot
-  made while the data sheet is searched keeps that search as its own, and
-  searching the data sheet later leaves the pivot alone. The bar above a pivot
+  A new pivot starts with the search and filters its data sheet has. Once
+  built it keeps them: filtering or searching the data sheet later leaves the
+  pivot alone, through Update and a reload too. A line above it then says that
+  the data sheet is filtered differently, and **Use Worksheet 1's filters**
+  there takes that sheet's filters now; one Ctrl+Z goes back. Scheduled
+  exports and formulas that read the pivot go by its own filters. The bar above a pivot
   names the search and filters that narrow it, and **Clear search** there takes
   its search away. With automatic
   updates off, a change there does not rebuild the pivot by itself: the pivot
@@ -1230,8 +1249,10 @@ starts it again.
   Top N or value filter leaves out as one **Other** row above the grand total,
   so the rows shown and Other make up the total: the top 5 restaurants and the
   rest. It says how many items it holds, *Other (8,412 items)*, counted in the
-  same warehouse query. A chart of the pivot draws Other as its last bar or slice;
-  clear **Include Other** in the chart's settings to chart the rows kept alone
+  same warehouse query. A chart of the pivot draws Other as its last bar or slice.
+  A new chart leaves it out, and says so under the plot, when Other is more than
+  five times the largest row shown, which it would leave too small to read. Tick
+  or clear **Include Other** in the chart's settings to change that
   (the Excel file's chart leaves it out too). An Excel file has the Other line,
   named as it is here. When the rule leaves nothing out, no Other row is drawn. Sums and counts are worked out to the cent,
   as the total less the rows shown, and so are shares of the grand total. An
@@ -1370,7 +1391,7 @@ starts it again.
   and turns this on when it is off.
 - A pivot by week, month or quarter whose data stops a whole period or more
   before today says so in its banner, such as *Data ends Oct 27, 2026: there is
-  no data for Nov or Dec*, so "last month" is read against the data. The date is
+  no data for Nov or Dec*, so the latest months are read against the data. The date is
   the table's own: a pivot with filters says it only once a pivot without them
   has read it.
 - Double-click any value or total to open the rows behind it in a new worksheet.
@@ -1412,6 +1433,26 @@ still shows its value. Axis labels take the decimals they need to differ
 (*Sum of Net sales and Sum of Transactions by …*), and the title box shows it.
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
 still being built, **Chart** opens its settings as soon as the pivot is ready.
+
+On a table's worksheet with no pivot yet, **Chart** opens the Pivot panel and
+the chart is added by itself once the pivot has figures; the panel says so until
+then, with **No chart** to give it up. Closing the panel with nothing chosen,
+cancelling the pivot or going to another sheet gives it up too. If a pivot made
+from that worksheet already has a chart, **Chart** goes to it instead of adding
+another. A table's selected cells are not charted by themselves: the rows loaded
+are only part of the table, so such a chart would mislead.
+
+On a **blank sheet**, **Chart** draws the cells selected, or the filled block
+around the selected cell. A first row of text names the series, leading columns
+of text or dates are the categories, and each column of numbers is a series.
+Formulas are drawn as the value they show, those that read other sheets and
+pivots included, and the chart is drawn again when a cell changes. **Cells** in
+its settings (A1:C10, or A:C to take in rows typed later) points it at others.
+It has the same settings as a pivot's chart, except what only a pivot has, and
+clicking a bar goes to its cell. Cells with an error or text among the numbers
+are left out, and the chart says how many. A sheet's charts are kept with the
+workbook; they are not in a CSV file or a printout (⤓ on the card copies or saves
+the chart as a picture).
 
 **Enlarge** (⤢ on a chart's card) shows the chart as large as the window, to
 read its labels or show it in a meeting. Clicking a value there opens its rows
@@ -1549,14 +1590,17 @@ desktop app, after **File › Save**, it autosaves to that file.
   goes back to the one you were on.
 - **Blank sheet**, at the top of that page, makes the new worksheet a sheet of
   empty cells, columns A to Z (each headed by its letter) and 1,000 rows, for
-  quotas, a budget or a summary
-  laid out by hand. A1 is selected and ready for typing. Type text, numbers (1,250, $1,250, (40) and 30% are read as
-  empty cells, columns A to Z and 1,000 rows, for quotas, a budget or a summary
-  laid out by hand. A1 is selected and ready for typing. The heading above the
+  quotas, a budget or a summary laid out by hand. A paste makes it longer and
+  wider as needed (up to 200,000 rows and columns A to ZZ, 100,000 cells a
+  paste), as one step to undo; Ctrl+End goes to its last cell in use. If a paste
+  makes the workbook too large to save as a file (20 MB) or on the server (8 MB),
+  the message says so. A1 is selected and ready for typing. The heading above the
   grid is the sheet's name, as its tab reads; renaming either renames both. Type text, numbers (1,250, $1,250, (40) and 30% are read as
   numbers) and formulas such as `=SUM(B2:B10)`. What you type is kept with the
-  workbook and its files, not in Snowflake, so filters, pivots, charts, search
-  and refresh are unavailable there.
+  workbook and its files, not in Snowflake, so filters, pivots, search
+  and refresh are unavailable there. **Chart** draws its cells (see Charts).
+- On a blank sheet, $1,200 or 10% typed or pasted into a cell stays shown as an
+  amount or a percentage, unless the cell or its column has a number format.
 - A formula on any worksheet can read a blank sheet's cells by the sheet's
   name: `=Quotas!B4`, `=SUM(Quotas!B2:B20)` or
   `=XLOOKUP(A2, Quotas!A2:A20, Quotas!B2:B20)`. Whole columns work too,
@@ -1583,11 +1627,16 @@ desktop app, after **File › Save**, it autosaves to that file.
   shows at that address, in its own sort, filters, search and shown columns,
   with anything typed over the cell there, whether or not the worksheet is
   open. Only the pages needed are read, and the cell shows #BUSY! meanwhile. It
+  A whole column of a worksheet whose rows all fit in what is loaded is read
+  the same way, typed values included; Snowflake's total of a longer one leaves
+  them out, and the cell's tooltip and the line beside the formula bar say so,
+  with the rows covered (*42 of 78 rows: filtered on Worksheet 2*). It
   follows the other worksheet: sort or filter it and the value changes. Sort
   that worksheet if an address should keep its row: with no sort, on a table
   without a row key, the row at an address can change, and the cell's tooltip
   says so. SUM, AVERAGE, MIN, MAX and COUNT of a longer range are worked out in
-  Snowflake; other functions read up to 5,000 rows. A row very far down a very
+  Snowflake, and so are MEDIAN, QUARTILE and PERCENTILE of one column; other
+  functions read up to 5,000 rows. A row very far down a very
   large table asks before it is read. A cell past the last row is empty.
   A cell formula names columns by letter: `Targets![Sales]` is refused, with the
   letter to write instead. Rename a worksheet and the formulas that read it
@@ -1711,7 +1760,13 @@ desktop app, after **File › Save**, it autosaves to that file.
   else went: *Shows Count of Rows instead of Sum of Pay*. A filter on a
   restricted column, or on one built from it, is named without its value (*Pay
   filter (value not kept)*). Calculated columns that the file does not have or
-  read are not listed. A pivot's
+  read are not listed. **Rows kept** gives a pivot's Top N or value filter in
+  words, how many it kept of how many, where the rest went and any tie at the
+  edge (*Top 10 Restaurant by Sum of Transactions; 10 kept of 9,300; the others
+  are not in the file; 1 other ties with the 10th, left out by label order*). *All
+  matching rows included* is then not a yes: it says that every matching row was
+  read but the rule left some of the pivot's rows out. A scheduled file's email
+  and its line in the list of runs say it too. A pivot's
   *Source columns* include the ones its filters read. Fields are named as the
   grid names them ("Business date (month)", "Labor %"), not by their column keys;
   a **Source columns** line maps each field read from the table to its column
@@ -1847,7 +1902,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   as *Region-pack 2026-12-28 0630.csv*, to the *Scheduled exports* folder
   beside your saved connections. **Open folder** shows it. Once saved, the
   schedule is marked in the list and the dialog says *Scheduled: Worksheet 1 -
-  Daily, next run …*; the form below is ready for another. The form lists what
+  Daily, next run …*. That is all; **Schedule another view…** (or **pivot…**)
+  opens the form again for one more. The form lists what
   is sent, starting with whether the file has a chart, and **More about this
   file** has the rest. **Schedule** stays in view however many schedules are
   listed; when the form is out of sight below them, it first goes to the form.
@@ -1864,7 +1920,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   from the workbook's main connection; tables on its other connections cannot be
   scheduled yet. The same row limit as **Export all rows** applies. When a date filter names fixed dates (*Between
   Sep 1 and Sep 30*), the form warns that every run covers the same dates; change it
-  to one such as Last month or Last N days for dates that move on.
+  to one such as Last calendar month or Last N days for dates that move on.
 - **Emailed schedules.** A schedule can email each file it writes: type the
   addresses in **Email to** (separated by commas or semicolons, at most 20;
   a space does not separate them, so `dm south@example.com` is named as one
@@ -1924,7 +1980,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   set it under **Email…**) and a run with no data rows, only its
   totals, is not sent: the run log says *Not emailed: no rows this time, as
   asked*, and the file is still written. Late data is not a clean run: when the
-  table has no rows at all for the export's dates (*Last week*, but the data
+  table has no rows at all for the export's dates (*Last calendar week*, but the data
   ends in October), the email is sent with a warning in its subject and first
   line, and the run log says which dates had no data. To tell the two apart, a
   run without rows counts the rows its date filters keep, and nothing else; an
@@ -2160,7 +2216,12 @@ closes open settings.
   query in Snowflake. It also lists the other questions asked of Snowflake
   about the table: counts, column statistics, lists of values, whole-column
   totals such as `=SUM(E:E)`, lookups and finds, each with the search and
-  filters it was asked under. A pivot compared with another table lists that
+  filters it was asked under. A total with conditions states them (*Total of Net
+  sales where Region is West*), and a copy that read its rows is one entry with
+  all its reads and their time (*Copied 10,000 rows · 37 reads*). A sheet whose
+  formulas read another worksheet's table lists those reads as *from* that
+  worksheet; a blank sheet has its own Query history for them, opened from the
+  query time in the same place. A pivot compared with another table lists that
   table's read too (*Compare with SALES_TARGETS*), and a read or question that
   failed is listed with the message it failed with. Every entry shows its estimated credits (query
   time × the warehouse size's rate, not a bill), and a pivot's time covers all

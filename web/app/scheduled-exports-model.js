@@ -118,11 +118,12 @@ export function runLines(schedule, formatNumber, locale) {
 		// A pack says it sheet by sheet, each with the columns it was filtered by.
 		const filtered = (names) => (names?.length ? `filtered by ${names.join(", ")}` : "");
 		if (run.sheets?.length) {
-			for (const sheet of run.sheets) parts.push(`${sheet.name}: ${[(sheet.columns || []).join(", "), filtered(sheet.filteredBy)].filter(Boolean).join("; ")}`);
+			for (const sheet of run.sheets) parts.push(`${sheet.name}: ${[(sheet.columns || []).join(", "), filtered(sheet.filteredBy), sheet.kept ? `rows kept: ${sheet.kept}` : ""].filter(Boolean).join("; ")}`);
 			return parts.join(" · ");
 		}
 		if (run.columns?.length) parts.push(`Columns: ${run.columns.join(", ")}`);
 		if (run.filteredBy?.length) parts.push(`Filtered by: ${run.filteredBy.join(", ")}`);
+		if (run.kept) parts.push(`Rows kept: ${run.kept}`);
 		return parts.join(" · ");
 	});
 }
@@ -254,6 +255,15 @@ export function pivotSubject(valueLabels, rowLabels, columnLabels) {
 	if (!values.length) return pivotSheetName(rowLabels, columnLabels);
 	const what = values.length > 2 ? `${values.length} values` : values.join(" and ");
 	return by ? `${what} by ${by}` : what;
+}
+
+// cutAtWord is a name of at most `most` characters, ended at a whole word and
+// not at one that joins ("by", "and"): "Net sales by Region".
+export function cutAtWord(text, most) {
+	if (text.length <= most) return text;
+	const cut = text.slice(0, most + 1);
+	const words = (cut.includes(" ") ? cut.slice(0, cut.lastIndexOf(" ")) : text.slice(0, most)).replace(/ \([^)]*$/, "");
+	return words.replace(/(?:,| by| and|\s)+$/, "");
 }
 
 // ranText is what Run now came to: whom the file was sent to first, since
@@ -663,7 +673,7 @@ export function fixedDatesNote(filters, columns, periods = false) {
 	const columnOf = (filter) => (columns || []).find((column) => column.key === filter.column);
 	const fixed = (filters || []).filter((filter) => hasFixedDates(filter, columnOf(filter)?.type));
 	if (!fixed.length) return "";
-	return `Every run covers the same dates: ${fixed.map((filter) => describeFilter(filter, columnOf(filter))).join("; ")}. For dates that move on with each run, change the filter to Last N days, weeks or months, or to one such as Last month, before you schedule it.${periods ? " For data that arrives late, take the date filter off and use Leave out partial periods with Keep only the latest 1 whole period in the Pivot panel's Layout: it follows where the data ends." : ""}`;
+	return `Every run covers the same dates: ${fixed.map((filter) => describeFilter(filter, columnOf(filter))).join("; ")}. For dates that move on with each run, change the filter to Last N days, weeks or months, or to one such as Last calendar month, before you schedule it.${periods ? " For data that arrives late, take the date filter off and use Leave out partial periods with Keep only the latest 1 whole period in the Pivot panel's Layout: it follows where the data ends." : ""}`;
 }
 
 // typedNote says that a scheduled run, which reads Snowflake, leaves out the
