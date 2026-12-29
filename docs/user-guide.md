@@ -1233,8 +1233,8 @@ starts it again.
 - **Clear pivot** in the panel, or Remove pivot in the bar above it, takes the
   pivot away at once; Ctrl+Z puts it back as it was, fields, settings and
   collapsed groups included, and Ctrl+Shift+Z takes it away again.
-- Sort rows by a value, keep the Top or Bottom 5, 10 or 25, or Top 10 with one
-  click, and filter rows by a threshold. Clicking a total's heading, or a
+- Sort rows by a value, keep the Top or Bottom of any number of rows up to
+  100 (**Rows to keep**, empty for all), or Top 10 with one click, and filter rows by a threshold. Clicking a total's heading, or a
   column's (*Sep 2026*, to sort by that month), sorts largest first, then
   smallest first, then not at all; **Default row order**
   under Sort and filter rows turns a sort off too. A sort belongs to the row fields it was

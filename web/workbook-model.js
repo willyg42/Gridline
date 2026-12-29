@@ -96,7 +96,7 @@
 		const rowRule = Number.isInteger(measureIndex) && measureIndex >= 0 && measureIndex < measures.length ? {
 			measureIndex,
 			direction: rawRule.direction === "asc" ? "asc" : "desc",
-			limit: [0, 5, 10, 25, 100].includes(Number(rawRule.limit)) ? Number(rawRule.limit) : 0,
+			limit: Number.isInteger(Number(rawRule.limit)) && Number(rawRule.limit) >= 1 && Number(rawRule.limit) <= 100 ? Number(rawRule.limit) : 0,
 			operator: ["", "greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal"].includes(rawRule.operator) ? rawRule.operator : "",
 			value: Number.isFinite(Number(rawRule.value)) ? Number(rawRule.value) : 0,
 			// The row field ranked within its parents; none ranks whole rows.

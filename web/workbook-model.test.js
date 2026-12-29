@@ -568,6 +568,8 @@ test("a pivot sorted by one column, and its other choices, are kept", () => {
 	assert.equal(load({ rowRule, columnSort: { ...columnSort, direction: "asc" } }).columnSort, undefined, "the rule was changed since");
 	assert.equal(load({ rowRule, columnSort: { label: "Sep 2026" } }).columnSort, undefined);
 	assert.equal(load({ rowRule: { ...rowRule, limit: 100, shownDirection: "asc" } }).rowRule.limit, 100);
+	assert.equal(load({ rowRule: { ...rowRule, limit: 3 } }).rowRule.limit, 3, "any number of rows is kept");
+	for (const limit of [-1, 2.5, 101, "x"]) assert.equal(load({ rowRule: { ...rowRule, limit } }).rowRule.limit, 0, String(limit));
 	assert.equal(load({ rowRule: { ...rowRule, limit: 5, shownDirection: "asc" } }).rowRule.shownDirection, "asc");
 	assert.equal(load({ flat: true }).flat, true);
 	assert.equal(load({ measures: [{ function: "sum", column: "x", showAs: "rankLargest" }] }).measures[0].showAs, "rankLargest");
