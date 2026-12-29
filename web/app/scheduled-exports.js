@@ -690,6 +690,14 @@ async function saveEdit(form) {
 }
 
 function syncForm() {
+	// Saved, there is nothing left to do: another schedule is a step of its own.
+	const folded = savedOne && !another && !editing;
+	elements.scheduleForm.hidden = folded;
+	elements.scheduleAdd.hidden = folded;
+	if (elements.scheduleAnother) {
+		elements.scheduleAnother.hidden = !folded;
+		elements.scheduleAnother.textContent = `Schedule another ${state.pivotResult && pivotActive() ? "pivot" : "view"}…`;
+	}
 	elements.scheduleWeekdayField.hidden = elements.scheduleEvery.value !== "week";
 	elements.scheduleMonthDayField.hidden = elements.scheduleEvery.value !== "month";
 	const format = elements.scheduleFormat.parentElement;
@@ -782,7 +790,10 @@ async function add(event) {
 		elements.scheduleName.placeholder = "Name another schedule";
 		lastSuggested = "";
 		savedOne = true;
+		another = false;
 		syncForm();
+		// The form and its button fold away: the keyboard goes to the row saved.
+		focusRowAction(saved.id, "Edit");
 	} catch (error) {
 		setStatus(error.message, true);
 	}
@@ -830,6 +841,16 @@ function syncEmail() {
 // savedOne says the form saved a schedule since the dialog opened: it then
 // offers to schedule another, from a blank name.
 let savedOne = false;
+
+// another says the person asked for the form again after that.
+let another = false;
+
+function scheduleAnother() {
+	another = true;
+	syncForm();
+	elements.scheduleForm.scrollIntoView?.({ block: "nearest" });
+	elements.scheduleName.focus?.();
+}
 
 // resetForm puts the form's choices back to how a new schedule starts.
 function resetForm() {
@@ -909,6 +930,7 @@ async function open() {
 	editing = null;
 	resetForm();
 	savedOne = false;
+	another = false;
 	elements.scheduleName.placeholder = "";
 	elements.scheduleName.value = suggestedName();
 	lastSuggested = elements.scheduleName.value;
@@ -1064,6 +1086,7 @@ export async function registerScheduledExportEvents() {
 		opener = null;
 	});
 	elements.scheduledExportsDialog.addEventListener("close", () => clearTimeout(poll));
+	elements.scheduleAnother?.addEventListener("click", scheduleAnother);
 	elements.scheduleEvery.addEventListener("change", syncForm);
 	elements.scheduleEvery.addEventListener("change", renameForCadence);
 	elements.scheduleFormat.addEventListener("change", syncForm);

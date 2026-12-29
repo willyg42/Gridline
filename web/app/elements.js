@@ -289,6 +289,7 @@ export const elements = {
 	scheduledExportsFolder: document.querySelector("#scheduledExportsFolder"),
 	scheduledExportsClose: document.querySelector("#scheduledExportsClose"),
 	scheduleForm: document.querySelector("#scheduleForm"),
+	scheduleAnother: document.querySelector("#scheduleAnother"),
 	scheduledExportsBody: document.querySelector("#scheduledExportsBody"),
 	scheduleActions: document.querySelector("#scheduleActions"),
 	scheduleHeading: document.querySelector("#scheduleHeading"),
