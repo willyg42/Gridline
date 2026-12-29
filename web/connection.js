@@ -145,6 +145,14 @@
 		return account.replace(/\.snowflakecomputing\.com.*$/i, "").replace(/^[/ ]+|[/ ]+$/g, "");
 	}
 
+	// missingField is the first box that must be filled and is not, with what to
+	// say of it, or null.
+	function missingField({ account, user }) {
+		if (!String(account || "").trim()) return { field: "account", message: "Type your account, or paste the address you sign in to Snowflake at." };
+		if (!String(user || "").trim()) return { field: "user", message: "Type the name you sign in to Snowflake with." };
+		return null;
+	}
+
 	// accountHint says which account a pasted value resolves to; empty when the
 	// text already is an identifier, so only a conversion is announced.
 	function accountHint(raw) {
@@ -425,7 +433,12 @@
 				? `Connected to ${current.account} as ${current.user}.`
 				: "Showing built-in demo data. Connecting opens a separate workbook. Your demo sheets are kept: Use demo data, here once you are connected, brings them back.", false);
 			submit.disabled = false;
+			for (const field of ["account", "user"]) fields[field].removeAttribute?.("aria-invalid");
 			dialog.showModal();
+			// The fields scroll, and a browser puts the keyboard on what scrolls:
+			// it belongs in the first box.
+			const scrolled = document.activeElement;
+			if (scrolled?.classList?.contains("connect-body")) [...scrolled.querySelectorAll("input, select, button")].find((control) => control.offsetParent && !control.disabled)?.focus();
 		}
 		button.addEventListener("click", openDialog);
 		dialog.addEventListener("close", () => { reconnecting = ""; });
@@ -473,6 +486,13 @@
 			event.preventDefault();
 			const profile = $("conn_profile").value;
 			const values = valuesFromForm();
+			const missing = missingField(values);
+			for (const field of ["account", "user"]) fields[field].setAttribute?.("aria-invalid", String(missing?.field === field));
+			if (missing) {
+				setStatus(missing.message, true);
+				fields[missing.field].focus();
+				return;
+			}
 			// A saved profile connects with the secrets held in the password store
 			// unless the user typed fresh ones.
 			const reusesSavedSecrets = profile && !values.password && !values.token && !values.privateKey.includes("BEGIN");
@@ -559,5 +579,5 @@
 		});
 	}
 
-	return { accountFromInput, accountHint, addRequestBody, extraLabel, parseLabel, savedProfileFor, connectionId, switchWorkbook, requestBody, mount, workbookKey, activeKey, welcomeModel, methodLabels, reconnectPlan, secretNote, silentMethods, sentence };
+	return { accountFromInput, accountHint, missingField, addRequestBody, extraLabel, parseLabel, savedProfileFor, connectionId, switchWorkbook, requestBody, mount, workbookKey, activeKey, welcomeModel, methodLabels, reconnectPlan, secretNote, silentMethods, sentence };
 });

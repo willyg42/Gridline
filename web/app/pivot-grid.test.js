@@ -207,7 +207,7 @@ test("a pivot kept after its rows changed says whether it is updating or waits f
 
 // first-time (round 26): "-3.2% U" read as a typo, with nothing saying what U means.
 test("the banner explains F and U once they are shown", () => {
-	assert.equal(markerLegend(3), " · F favourable · U unfavourable");
+	assert.equal(markerLegend(3), " · F = better, U = worse");
 	assert.equal(markerLegend(0), "");
 });
 

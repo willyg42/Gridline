@@ -24,6 +24,7 @@ import { dimensionLabel } from "./field-keys.js";
 import { fileRulesNote } from "./conditional-format-model.js";
 import { automaticBase, cadenceText, cutAtWord, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, pivotSubject, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
+import { showEmailOffer } from "./email-offer.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { noteSchedule } from "./change-log.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
@@ -960,12 +961,15 @@ function renameForCadence() {
 	lastSuggested = elements.scheduleName.value;
 }
 
-// openScheduledExports opens the dialog (from a toast elsewhere).
+// openScheduledExports opens the dialog (from a toast elsewhere). emailPivot
+// opens it at its form, for the pivot shown (Email… beside a pivot or chart).
 export function openScheduledExports() {
 	return open();
 }
 
-async function open() {
+export const emailPivot = () => open({ atForm: true });
+
+async function open({ atForm = false } = {}) {
 	const active = document.activeElement;
 	// From the File menu, which closes as it opens this, back to File itself.
 	opener = active?.closest?.("details")?.querySelector("summary") || (active !== document.body ? active : null);
@@ -1002,10 +1006,18 @@ async function open() {
 			elements.scheduleName.value = freeName(suggested, schedules.map((schedule) => schedule.name));
 			lastSuggested = elements.scheduleName.value;
 		}
-		showListFirst();
+		if (atForm) showForm();
+		else showListFirst();
 	} catch (error) {
 		setStatus(error.message, true);
 	}
+}
+
+// showForm brings the form into view under the schedules there are, with the
+// keyboard in it: what was asked for is a new one.
+function showForm() {
+	elements.scheduleHeading.scrollIntoView?.({ block: "start" });
+	elements.scheduleName.focus({ preventScroll: formReached() });
 }
 
 // showListFirst opens the dialog at its top, the schedules there are. When
@@ -1216,6 +1228,7 @@ export async function registerScheduledExportEvents() {
 		const body = await request(path);
 		noteHosting(body);
 		elements.scheduledExportsButton.hidden = false;
+		showEmailOffer();
 		registerScheduleNotice(open, body.schedules);
 		noteRestrictions();
 	} catch {

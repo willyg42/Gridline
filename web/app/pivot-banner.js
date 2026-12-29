@@ -2,6 +2,7 @@
 // how its numbers are to be read. The rest (the dates the data covers, what the
 // totals cover) is folded behind Details.
 import { elements } from "./elements.js";
+import { showEmailOffer } from "./email-offer.js";
 
 // Whether the details are open; kept from one pivot to the next, until reload.
 let detailsOpen = false;
@@ -32,6 +33,7 @@ export function showBanner(parts) {
 	}));
 	if (elements.pivotBannerDetails) elements.pivotBannerDetails.hidden = !parts.some((part) => part.detail);
 	showDetails();
+	showEmailOffer();
 }
 
 export function registerPivotBannerEvents() {

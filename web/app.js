@@ -20,7 +20,7 @@ import { registerChangeNoticeEvents } from "./app/change-notice.js";
 import { registerRowDiffEvents } from "./app/row-diff.js";
 import { registerAutoRefreshEvents } from "./app/auto-refresh.js";
 import { registerLargeExportEvents } from "./app/large-exports.js";
-import { registerScheduledExportEvents } from "./app/scheduled-exports.js";
+import { emailPivot, registerScheduledExportEvents } from "./app/scheduled-exports.js";
 import { registerFocusKeeper } from "./app/focus-keeper.js";
 import { registerGridReveal } from "./app/grid-a11y.js";
 import { registerWorkbookFileEvents } from "./app/workbook-files.js";
@@ -59,6 +59,7 @@ import { askToRestrict, registerRestrictColumnEvents, restoreRestriction } from 
 import { render } from "./app/page-render.js";
 import { registerGridEvents } from "./app/grid-events.js";
 import { registerPivotBannerEvents } from "./app/pivot-banner.js";
+import { registerEmailOffer } from "./app/email-offer.js";
 import { registerPivotScroll } from "./app/pivot-scroll.js";
 import { registerPivotSelection } from "./app/pivot-selection.js";
 import { registerScrollRailEvents } from "./app/scroll-rail.js";
@@ -103,6 +104,7 @@ registerActions({
 	openAdjacentSheet,
 	addCalculatedColumn: (formula) => openCalculatedColumnDialog(null, { formula }),
 	addBlankSheet: () => { addWorksheet(); return openBlankSheet(); },
+	emailPivot,
 	setLoading,
 	setCellContent,
 	drillThroughPath,
@@ -153,6 +155,7 @@ registerLargeExportEvents();
 registerScheduledExportEvents();
 registerWorkbookFileEvents();
 registerPivotBannerEvents();
+registerEmailOffer();
 window.addEventListener("pagehide", keepLastChange);
 // A change too large to keep that way is still being stored: leaving asks first.
 window.addEventListener("beforeunload", (event) => { if (changeWouldBeLost()) event.preventDefault(); });
