@@ -177,6 +177,8 @@ function chartWithout(chart, place, values, axis, axisChanged) {
 // restricted. `labelOf` names a field for a chart's title.
 export function withoutPivotFields(request, source, keys, labelOf = plainColumnName) {
 	const gone = new Set(keys);
+	// "" stands for no column, as a count of rows has none: it stays.
+	gone.delete("");
 	const { pivot, pivotOptions = {} } = request;
 	const own = pivot.source === source ? gone : new Set();
 	const other = pivotOptions.compare?.source === source ? gone : new Set();

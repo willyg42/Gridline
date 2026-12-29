@@ -5,7 +5,7 @@
 import { announce } from "./announce.js";
 import { cardImage, chartImageFileName, pngBlob } from "./chart-image.js";
 import { openPivotFieldMenu } from "./pivot-field-menu.js";
-import { buildChartData, chartColor, otherBeside, maximumAlsoMeasures, measureKeysFor, measureIdentity, normalizeChartObject, renamedColors, rememberColors, resolveMeasures, sortRowNodes, connectedTableForWorksheet } from "./globals.js";
+import { chartColor, otherBeside, maximumAlsoMeasures, measureKeysFor, measureIdentity, normalizeChartObject, renamedColors, rememberColors, resolveMeasures, sortRowNodes, connectedTableForWorksheet } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { openDocked } from "./docked-panels.js";
@@ -19,9 +19,13 @@ import { renderChartBody } from "./chart-render.js";
 import { openEnlargedChart, refreshEnlargedChart, registerChartEnlargeEvents } from "./chart-enlarge.js";
 import { shownValueOrder } from "./pivot-grid.js";
 import { suggestedChart } from "./chart-table.js";
+import { blankSheetActive } from "./blank-sheet.js";
+import { cellTitle, chartDataOf, suggestedCellChart } from "./cell-chart-model.js";
+import { cellsReference, matrixOfCells, selectedCellsLayout, typedCellsLayout } from "./chart-cells.js";
+import { selectedCellCount } from "./grid-selection.js";
 import { dimensionLabel } from "./field-keys.js";
 import {
-	axisFields, builtPivotOf, categoryLimitFor, chartPeriods, chartTitleText, closeBarsNote, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
+	axisFields, builtPivotOf, categoryLimitFor, chartPeriods, chartTitleText, closeBarsNote, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, needsPivotForCellsMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
 } from "./chart-view.js";
 import { contrastHint, paletteLabels, seriesColor, seriesColorLabels } from "./chart-palettes.js";
 import { parseFilterNumber } from "./filter-model.js";
@@ -33,8 +37,15 @@ import { isPivotActive } from "./worksheet-state.js";
 // Its settings apply to it as they are made. `fresh` is a chart this panel
 // made, whose data labels and secondary axis follow what it plots until they
 // are chosen; `colors` are those it remembered as the panel opened; `step` is
-// what Ctrl+Z takes back, which the panel's changes go into.
+// what Ctrl+Z takes back, which the panel's changes go into. `cells` is where a
+// chart on a blank sheet reads; without it the chart draws the pivot.
 let editing = null;
+
+// The values the chart in the settings can plot: its cells' columns of numbers,
+// or the pivot's values.
+const formMatrix = () => (editing?.cells ? matrixOfCells(editing.cells) : chartMatrix());
+const formMeasures = () => (editing?.cells ? formMatrix()?.measures || [] : state.pivot.measures);
+const valueLabel = (measure) => (measure?.fromCells ? measure.name : pivotMeasureLabel(measure));
 
 // A field's name as people read it, with its date grouping: "Business date (week)".
 const columnLabel = (key) => dimensionLabel(state.availableColumns, key);
@@ -95,10 +106,11 @@ function describeDockHandle() {
 	handle.setAttribute("aria-valuetext", `Charts ${height} pixels tall`);
 }
 
-// activeCharts are the charts on the open worksheet that belong to its table.
+// activeCharts are the charts on the open worksheet that belong to its table:
+// those of its cells on a blank sheet, and of its pivot on any other.
 function activeCharts() {
 	const table = activeConnectedTable();
-	return (activeWorksheet()?.objects || []).filter((object) => object.type === "chart" && object.sourceObjectId === table?.id);
+	return (activeWorksheet()?.objects || []).filter((object) => object.type === "chart" && object.sourceObjectId === table?.id && Boolean(object.config?.cells) === blankSheetActive());
 }
 
 // exportedChart is the chart an Excel file of this worksheet's pivot draws
@@ -111,6 +123,12 @@ const axisFieldLabels = (config) => ((config?.switched ? state.pivot?.columns : 
 // showAxisFields names the fields along the axis and what is drawn as series.
 function showAxisFields() {
 	const { config } = chartFromForm(editedChart(), "fields");
+	if (editing?.cells) {
+		const matrix = formMatrix();
+		const plotted = [matrix?.categoryName || "Rows, in order", plottedLabels(matrix?.measures[config.measureIndex], config).join(", ")];
+		[elements.chartCategories.textContent, elements.chartSeries.textContent] = config.switched ? plotted.reverse() : plotted;
+		return;
+	}
 	const { categories, series } = axisFields(config, {
 		rows: state.pivot.rows.map(columnLabel),
 		columns: state.pivot.columns.map(columnLabel),
@@ -121,6 +139,8 @@ function showAxisFields() {
 }
 
 export function exportedChart() {
+	// A chart of cells is only on its sheet: no file has it.
+	if (blankSheetActive()) return null;
 	const charts = activeCharts();
 	const chart = charts.find((item) => item.id === state.selectedChartId) || charts[0];
 	if (!chart) return null;
@@ -243,17 +263,16 @@ let chartsSheet = "";
 
 // kept in the workbook and come back when the pivot does.
 export function renderCharts() {
-	if (state.chartAfterPivot) {
-		// The pivot is ready: open the chart asked for. A failed, cancelled or
-		// closed pivot drops the request.
-		const ready = Boolean(state.pivotResult) && pivotActive();
-		if (ready || state.pivotStatus !== "building" || !pivotActive()) state.chartAfterPivot = false;
-		if (ready && !elements.chartDialog.open) queueMicrotask(() => openChartDialog());
-	}
+	checkChartRequest();
 	const allCharts = activeCharts();
-	const matrix = chartMatrix();
+	// Each chart of cells has a block of its own; the others share the pivot.
+	const onCells = blankSheetActive() && Boolean(state.page);
+	const matrix = onCells ? null : chartMatrix();
+	const read = new Map(onCells ? allCharts.map((chart) => [chart.id, matrixOfCells(chart.config.cells)]) : []);
+	const matrixOf = (chart) => (onCells ? read.get(chart.id) : matrix);
+	drawnCells = onCells ? cellsSignature(allCharts, matrixOf) : "";
 	if (pivotActive()) followRenamedValues(allCharts);
-	const charts = matrix ? allCharts : [];
+	const charts = matrix || onCells ? allCharts : [];
 	const dock = chartDock();
 	// Opening a sheet without charts takes away the dock the keyboard was on.
 	const leaving = chartsSheet !== state.activeWorksheetId && charts.length === 0 && elements.chartDock.contains?.(document.activeElement);
@@ -269,7 +288,7 @@ export function renderCharts() {
 	elements.chartDockToggle.setAttribute("aria-label", `Charts (${charts.length})`);
 	elements.chartDockToggle.setAttribute("aria-expanded", String(!dock.collapsed));
 	elements.chartDockToggle.title = dock.collapsed ? "Show charts" : "Hide charts";
-	if (matrix && !dock.collapsed && !dock.height) growDock(charts, matrix);
+	if (charts.length && !dock.collapsed && !dock.height) growDock(charts, matrixOf);
 	describeDockHandle();
 	const fragment = document.createDocumentFragment();
 	// The card area is measured once it is visible, so the cards fit it. A
@@ -277,8 +296,9 @@ export function renderCharts() {
 	const area = { width: elements.chartCards.clientWidth, height: elements.chartCards.clientHeight };
 	// Not while it is being set up: the series of a layout tried and left would
 	// keep the first colors of the palette.
-	if (matrix) for (const chart of allCharts) if (chart.id !== editing?.id) rememberSeriesColors(chart, matrix);
+	for (const chart of charts) if (chart.id !== editing?.id) rememberSeriesColors(chart, matrixOf(chart));
 	for (const chart of dock.collapsed ? [] : charts) {
+		const matrix = matrixOf(chart);
 		const size = dockCardSize(chart, area);
 		const card = document.createElement("article");
 		card.className = `chart-card${state.selectedChartId === chart.id ? " selected" : ""}`;
@@ -364,13 +384,29 @@ export function renderCharts() {
 	} else if (focusedChart && headerPlace >= 0) {
 		elements.chartCards.querySelector(`[data-chart-id="${CSS.escape(focusedChart)}"] .chart-card-header`)?.children[headerPlace]?.focus({ preventScroll: true });
 	}
-	refreshEnlargedChart(charts, matrix, (chart) => {
-		return shownTitle(chart, matrix);
-	});
+	refreshEnlargedChart(charts, matrixOf, (chart) => shownTitle(chart, matrixOf(chart)));
 	elements.chartButton.classList.toggle("active", allCharts.length > 0);
 	// Its highlight says the sheet has charts; its name says so too.
 	elements.chartButton.setAttribute("aria-label", allCharts.length ? `Chart: ${allCharts.length} on this sheet` : "Chart");
-	elements.chartButton.title = allCharts.length && !matrix ? "Charts are shown while the pivot is open" : "";
+	elements.chartButton.title = allCharts.length && !matrix && !onCells ? "Charts are shown while the pivot is open" : "";
+}
+
+// What the charts of cells were last drawn from, so typing elsewhere on the
+// sheet does not draw them again.
+let drawnCells = "";
+const cellsSignature = (charts, matrixOf) => JSON.stringify([state.activeWorksheetId, charts.map((chart) => {
+	const matrix = matrixOf(chart);
+	return matrix && [chart.id, matrix.categoryName, matrix.measures, matrix.rows.map((row) => [row.key, row.label]), [...matrix.rowTotals.values()], matrix.left];
+})]);
+
+// redrawCellCharts draws the charts of a blank sheet's cells again once those
+// cells changed: typed in, undone, formatted, or worked out by a formula.
+export function redrawCellCharts() {
+	if (!state.page || !blankSheetActive()) return;
+	const charts = activeCharts();
+	if (!charts.length || cellsSignature(charts, (chart) => matrixOfCells(chart.config.cells)) === drawnCells) return;
+	renderCharts();
+	if (editing?.cells) refreshCellSettings();
 }
 
 // The names a sheet's pivot values had when its charts were last drawn.
@@ -398,10 +434,10 @@ function followRenamedValues(charts) {
 
 // growDock makes room for the bars of a chart across, when nobody has sized
 // the dock: a Top 10 is read with all its names and labels as it opens.
-function growDock(charts, matrix) {
+function growDock(charts, matrixOf) {
 	if (!elements.chartDock.getBoundingClientRect) return;
 	const cards = elements.chartCards.clientHeight;
-	const wanted = Math.max(0, ...charts.map((chart) => (chart.config?.type === "horizontal_bar" ? horizontalBarsHeight(dockCardSize(chart, { width: elements.chartCards.clientWidth, height: cards }).width, drawnData(matrix, chart.config)) : 0)));
+	const wanted = Math.max(0, ...charts.map((chart) => (chart.config?.type === "horizontal_bar" ? horizontalBarsHeight(dockCardSize(chart, { width: elements.chartCards.clientWidth, height: cards }).width, drawnData(matrixOf(chart), chart.config)) : 0)));
 	if (!wanted || !cards) return;
 	const available = elements.chartDock.parentElement?.getBoundingClientRect().height || window.innerHeight;
 	const height = grownDockHeight(elements.chartDock.getBoundingClientRect().height, cards, wanted + dockPadding, available);
@@ -421,13 +457,127 @@ function rememberSeriesColors(chart, matrix) {
 	chart.config = { ...rest, ...(seriesColors?.length ? { seriesColors } : {}) };
 }
 
+// A chart asked for before there is a pivot to draw waits for it, as
+// state.chartAfterPivot = { sheet, building, settings }: the worksheet the pivot is made
+// on, and whether its build has begun. The Pivot panel says so meanwhile.
+function requestChart() {
+	const building = state.pivotStatus === "building";
+	// Asked for while a pivot is being built, its settings open with it.
+	state.chartAfterPivot = { sheet: state.activeWorksheetId, building, settings: building };
+	showChartRequest();
+}
+
+function showChartRequest() {
+	if (elements.pivotChartNote) elements.pivotChartNote.hidden = state.chartAfterPivot?.sheet !== state.activeWorksheetId;
+}
+
+// dropChartRequest forgets it: the person chose not to have the chart, or
+// left the pivot it was for.
+export function dropChartRequest() {
+	if (!state.chartAfterPivot) return;
+	state.chartAfterPivot = null;
+	showChartRequest();
+}
+
+// The chart added while the Pivot panel is still open: its kind follows the
+// fields as they are chosen, until the panel closes or the chart is changed.
+let settling = null;
+
+// checkChartRequest adds the chart asked for once the pivot has figures, and
+// drops the request when its build was cancelled or another sheet is shown.
+export function checkChartRequest() {
+	const request = state.chartAfterPivot;
+	if (settling && settling.sheet !== state.activeWorksheetId) settling = null;
+	if (!request) {
+		if (settling && state.pivotResult && settling.result !== state.pivotResult) settleChart();
+		return;
+	}
+	if (state.pivotStatus === "building") request.building = true;
+	if (request.sheet !== state.activeWorksheetId || (request.building && state.pivotStatus === "cancelled")) {
+		dropChartRequest();
+		return;
+	}
+	if (!state.pivotResult || state.pivotStale || !pivotActive()) return;
+	dropChartRequest();
+	// The sheet's own chart is back with its pivot: that is the one asked for.
+	if (activeCharts().length) return;
+	if (!chartMatrix()?.rows.length || !hasFigures(chartMatrix())) {
+		actions.showToast("No chart was added: this pivot has no numbers to draw. Choose a value to add up, then choose Chart.");
+		return;
+	}
+	// Asked for before any field was chosen, the chart is added beside the open
+	// Pivot panel, so choosing fields goes on; otherwise its settings open, as
+	// they do from the button.
+	const { sheet, settings } = request;
+	queueMicrotask(() => {
+		if (state.activeWorksheetId !== sheet || !state.pivotResult || elements.chartDialog.open || activeCharts().length) return;
+		if (settings || elements.pivotPanel.hidden) openChartDialog();
+		else addChartBesidePanel();
+	});
+}
+
+const hasFigures = (matrix) => matrix.measures.some((_, measureIndex) => {
+	const data = drawnData(matrix, { type: "bar", measureIndex });
+	return data?.series.some((series) => series.values.some((value) => value !== null));
+});
+
+function addChartBesidePanel() {
+	editing = { id: "", fresh: true, touched: false, step: null };
+	fillForm(null);
+	const chart = addChart();
+	const title = shownTitle(chart, chartMatrix());
+	settling = { id: chart.id, sheet: state.activeWorksheetId, choices: choicesOf(chart), result: state.pivotResult };
+	editing = null;
+	state.editingChartId = "";
+	chartDock().collapsed = false;
+	renderCharts();
+	announce(`Chart added: ${title}`);
+}
+
+// choicesOf is what a person may have set of a chart by hand. The values it
+// plots are left out, as they follow the pivot by themselves.
+function choicesOf(chart) {
+	const { seriesColors, measureKeys, measureIndex, yMeasureIndex, alsoMeasures, ...rest } = chart.config;
+	return JSON.stringify([chart.title, rest]);
+}
+
+// settleChart suggests the kind of that chart again for the pivot as it is now.
+function settleChart() {
+	const chart = activeCharts().find((item) => item.id === settling.id);
+	if (!chart || editing || settling.choices !== choicesOf(chart)) {
+		settling = null;
+		return;
+	}
+	editing = { id: chart.id, fresh: true, touched: false, step: null };
+	state.editingChartId = chart.id;
+	fillForm(null);
+	Object.assign(chart, lookOf(chartFromForm(chart, chart.id)));
+	editing = null;
+	state.editingChartId = "";
+	settling = elements.pivotPanel.hidden ? null : { ...settling, choices: choicesOf(chart), result: state.pivotResult };
+	actions.persistWorkbook();
+}
+
+// showSheetChart goes to the chart a pivot sheet already has.
+function showSheetChart() {
+	const chart = activeCharts().at(-1);
+	if (!chart) return;
+	state.selectedChartId = chart.id;
+	chartDock().collapsed = false;
+	renderCharts();
+	elements.chartCards.querySelector(".chart-card.selected")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+	focusChart(chart.id);
+}
+
 // chartExistingPivot goes to the pivot already made from this worksheet, and
-// opens a new chart there once it is read, rather than starting another pivot.
+// shows its chart, or opens a new one there once it is read, rather than
+// starting another pivot or adding a second chart like the first.
 async function chartExistingPivot(sheet) {
 	const from = state.activeWorksheetId;
+	const charted = (sheet.objects || []).some((object) => object.type === "chart");
 	actions.switchWorksheet(sheet.id);
 	const here = () => state.activeWorksheetId === sheet.id;
-	actions.showToast(`A chart draws a pivot: this is ${sheet.name}, the one made from that worksheet`, {
+	actions.showToast(charted ? `This is the chart of ${sheet.name}, the pivot made from that worksheet. Choose Chart here to add another.` : `A chart draws a pivot: this is ${sheet.name}, the one made from that worksheet`, {
 		label: "New pivot instead",
 		run: () => {
 			if (!here()) return;
@@ -441,15 +591,22 @@ async function chartExistingPivot(sheet) {
 	});
 	for (let waited = 0; here() && !state.pivotResult && state.pivotStatus !== "building" && waited < 15000; waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
 	if (!here()) return;
-	if (state.pivotResult) openChartDialog();
-	else if (state.pivotStatus === "building") state.chartAfterPivot = true;
+	if (charted) {
+		for (let waited = 0; here() && !state.pivotResult && state.pivotStatus === "building" && waited < 120000; waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
+		if (here() && state.pivotResult && !elements.chartDialog.open) showSheetChart();
+	} else if (state.pivotResult) openChartDialog();
+	else if (state.pivotStatus === "building") requestChart();
 }
 
 function openChartDialog(chart = null) {
+	if (blankSheetActive() && state.page) {
+		openCellChart(chart);
+		return;
+	}
 	// While the pivot is being built, the chart waits for it rather than
 	// sending the user back to the pivot settings.
 	if (!chart && pivotActive() && !state.pivotResult && state.pivotStatus === "building") {
-		state.chartAfterPivot = true;
+		requestChart();
 		actions.showToast("The chart settings open once the pivot is ready");
 		return;
 	}
@@ -464,8 +621,10 @@ function openChartDialog(chart = null) {
 			chartExistingPivot(existing);
 			return;
 		}
+		const cells = state.page && !activeConnectedTable()?.pivotSheet && !isPivotActive(state.pivot) && selectedCellCount() > 1;
 		if (state.page && elements.pivotPanel.hidden) elements.pivotButton.click();
-		actions.showToast(needsPivotMessage);
+		if (state.page) requestChart();
+		actions.showToast(cells ? needsPivotForCellsMessage : needsPivotMessage);
 		return;
 	}
 	// Chart pressed again on a new chart just as it was made: it is that one,
@@ -476,34 +635,84 @@ function openChartDialog(chart = null) {
 	}
 	// A new chart's data labels and secondary axis follow what it plots until
 	// they are chosen; one made before keeps its own.
-	editing = { id: chart?.id || "", fresh: !chart, touched: false, colors: chart?.config?.seriesColors, step: null };
-	chosenByHand.clear();
+	showSettings(chart, null);
+}
+
+// openCellChart opens the settings of a chart of this sheet's cells, or adds
+// one of the cells selected, saying why when they have nothing to plot.
+function openCellChart(chart) {
+	if (chart) {
+		showSettings(chart, chart.config.cells);
+		return;
+	}
+	if (elements.chartDialog.open && editing?.fresh && !editing.touched && editedChart()) {
+		elements.chartTitle.focus();
+		return;
+	}
+	const { cells, problem } = selectedCellsLayout();
+	if (problem) actions.showToast(problem);
+	else showSettings(null, cells);
+}
+
+// showSettings opens the settings beside the grid on a chart, or on a new one,
+// which it adds.
+function showSettings(chart, cells) {
+	settling = null;
+	editing = { id: chart?.id || "", fresh: !chart, touched: false, colors: chart?.config?.seriesColors, step: null, ...(cells ? { cells } : {}) };
 	state.editingChartId = chart?.id || "";
 	if (chart) state.selectedChartId = chart.id;
+	fillForm(chart);
+	chartDock().collapsed = false;
+	const like = chart ? null : addChart() && chartLike(editedChart());
+	showFormChoices();
+	renderCharts();
+	openDocked(elements.chartDialog, "chart", { returnTo: () => elements.chartCards.querySelector(`[data-chart-id="${CSS.escape(state.selectedChartId || "none")}"] button`) || elements.chartButton });
+	elements.chartCards.querySelector(".chart-card.selected")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+	elements.chartTitle.focus();
+	if (!chart) announce(`Chart added: ${shownTitle(editedChart(), formMatrix()) || "chart"}`);
+	if (like) actions.showToast("This sheet already had a chart like this one. Change the new one here, or choose Delete chart.");
+}
+
+// chartLike is another chart of the sheet that draws the same as this one.
+function chartLike(chart) {
+	const drawn = ({ config }) => {
+		const { seriesColors, showTable, ...rest } = config;
+		return JSON.stringify(rest);
+	};
+	return activeCharts().find((other) => other.id !== chart.id && drawn(other) === drawn(chart));
+}
+
+// fillForm puts a chart's settings in the panel, or those suggested for a new one.
+function fillForm(chart) {
+	chosenByHand.clear();
+	const cells = editing.cells;
 	elements.chartDialogTitle.textContent = chart ? "Edit chart" : "New chart";
 	elements.chartTitle.value = chart?.title || "";
-	const matrix = chart ? null : chartMatrix();
-	const suggested = suggestedChart(state.pivot, state.availableColumns, { rows: matrix?.rows.length, columns: matrix?.columns.length });
+	describeForm(cells);
+	const matrix = formMatrix();
+	const measures = formMeasures();
+	const suggested = cells ? suggestedCellChart(matrix) : suggestedChart(state.pivot, state.availableColumns, { rows: matrix?.rows.length, columns: matrix?.columns.length });
 	// An area chart is a line chart with the space under its lines filled.
 	elements.chartType.value = chart?.config?.type === "line" && chart.config.area ? "area" : chart?.config?.type || suggested.type;
 	elements.chartSort.value = (chart ? chart.config?.sort : suggested.sort) || "pivot";
 	elements.chartSwitch.checked = chart ? chart.config?.switched === true : suggested.switched === true;
 	elements.chartMeasure.replaceChildren();
-	state.pivot.measures.forEach((measure, index) => elements.chartMeasure.append(new Option(pivotMeasureLabel(measure), String(index))));
+	measures.forEach((measure, index) => elements.chartMeasure.append(new Option(valueLabel(measure), String(index))));
 	// The chart's values where they are in the pivot now.
-	const saved = chart ? resolveMeasures(chart.config, state.pivot.measures) : null;
-	elements.chartMeasure.value = String(clampedMeasureIndex(saved?.measureIndex, state.pivot.measures.length));
+	const saved = chart ? resolveMeasures(chart.config, measures) : null;
+	elements.chartMeasure.value = String(clampedMeasureIndex(saved?.measureIndex, measures.length));
 	elements.chartYMeasure.replaceChildren();
-	state.pivot.measures.forEach((measure, index) => elements.chartYMeasure.append(new Option(pivotMeasureLabel(measure), String(index))));
-	elements.chartYMeasure.value = String(clampedMeasureIndex(saved?.yMeasureIndex ?? 1, state.pivot.measures.length));
-	renderAlsoValues(saved?.alsoMeasures || []);
+	measures.forEach((measure, index) => elements.chartYMeasure.append(new Option(valueLabel(measure), String(index))));
+	elements.chartYMeasure.value = String(clampedMeasureIndex(saved?.yMeasureIndex ?? 1, measures.length));
+	// A new chart of cells draws every column of numbers.
+	renderAlsoValues(saved?.alsoMeasures || (cells && !chart ? measures.map((_, index) => index).slice(1) : []));
 	elements.chartAlsoAs.value = chart?.config?.alsoAs === "line" ? "line" : "same";
 	elements.chartSecondaryAxis.checked = chart?.config?.secondaryAxis === true;
 	if (elements.chartWaterfallStart) elements.chartWaterfallStart.checked = chart?.config?.waterfallStart === true;
 	if (elements.chartTargetColors) elements.chartTargetColors.checked = chart?.config?.targetColors === true;
 	elements.chartShowLegend.checked = chart?.config?.showLegend !== false;
 	// Offered while the pivot shows an Other row.
-	elements.chartIncludeOtherLabel.hidden = !(otherShown(state.pivot) || groupOtherShown(state.pivot)) || state.pivotResult?.otherGroups === 0;
+	elements.chartIncludeOtherLabel.hidden = Boolean(cells) || !(otherShown(state.pivot) || groupOtherShown(state.pivot)) || state.pivotResult?.otherGroups === 0;
 	elements.chartIncludeOther.checked = chart?.config?.leaveOutOther !== true;
 	elements.chartShowLabels.checked = chart?.config?.showLabels === true;
 	elements.chartTarget.value = Number.isFinite(chart?.config?.target) ? targetText(chart.config.target, saved.measureIndex) : "";
@@ -523,14 +732,53 @@ function openChartDialog(chart = null) {
 	elements.chartSeriesColors.replaceChildren();
 	updateChartDialogOptions();
 	suggestOptions();
-	chartDock().collapsed = false;
-	if (!chart) addChart();
+}
+
+// describeForm words the settings for a chart of cells or of a pivot, and
+// leaves out what only a pivot has.
+function describeForm(cells) {
+	elements.chartCellsLabel.hidden = !cells;
+	elements.chartCells.setCustomValidity?.("");
+	elements.chartCells.value = cells ? cellsReference(cells) : "";
+	elements.chartAbout.textContent = cells ? "Kept with this sheet. Changes here show, and are kept, as you make them." : "Kept with this pivot. Changes here show, and are kept, as you make them.";
+	elements.chartLimits.hidden = Boolean(cells);
+	elements.chartCellLimits.hidden = !cells;
+	for (const option of elements.chartSort.options || []) if (option.value === "pivot") option.textContent = cells ? "As in the cells" : "As in the pivot";
+	// A total of a pivot is a figure of its own; a total of cells is a formula's.
+	for (const option of elements.chartType.options || []) if (option.value === "kpi") option.hidden = option.disabled = Boolean(cells);
+}
+
+// applyCells points the chart at the cells typed in its settings, and plots
+// every column of numbers in them.
+function applyCells() {
+	if (!editing?.cells || !elements.chartDialog.open) return;
+	const { cells, problem } = typedCellsLayout(elements.chartCells.value);
+	elements.chartCells.setCustomValidity?.(problem || "");
+	if (problem) {
+		elements.chartCells.reportValidity?.();
+		return;
+	}
+	if (JSON.stringify(cells) === JSON.stringify(editing.cells)) return;
+	editing.cells = cells;
+	listCellValues(0, null);
+}
+
+// refreshCellSettings renames the values listed after their headings changed.
+function refreshCellSettings() {
+	const chosen = Number(elements.chartMeasure.value);
+	listCellValues(chosen, checkedAlsoValues());
 	showFormChoices();
-	renderCharts();
-	openDocked(elements.chartDialog, "chart", { returnTo: () => elements.chartCards.querySelector(`[data-chart-id="${CSS.escape(state.selectedChartId || "none")}"] button`) || elements.chartButton });
-	elements.chartCards.querySelector(".chart-card.selected")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-	elements.chartTitle.focus();
-	if (!chart) announce(`Chart added: ${shownTitle(editedChart(), chartMatrix()) || "chart"}`);
+}
+
+function listCellValues(chosen, also) {
+	const measures = formMeasures();
+	for (const list of [elements.chartMeasure, elements.chartYMeasure]) {
+		const was = Number(list.value);
+		list.replaceChildren(...measures.map((measure, index) => new Option(valueLabel(measure), String(index))));
+		list.value = String(clampedMeasureIndex(also ? was : list === elements.chartMeasure ? chosen : 1, measures.length));
+	}
+	renderAlsoValues(also || measures.map((_, index) => index).filter((index) => index !== chosen));
+	updateChartDialogOptions();
 }
 
 // addChart puts the chart the new settings describe on the worksheet: it
@@ -549,6 +797,7 @@ function addChart() {
 	state.editingChartId = chart.id;
 	state.selectedChartId = chart.id;
 	actions.persistWorkbook();
+	return chart;
 }
 
 // renderAlsoValues lists the pivot's other values as boxes to tick, keeping
@@ -556,14 +805,14 @@ function addChart() {
 function renderAlsoValues(ticked = checkedAlsoValues()) {
 	const chosen = Number(elements.chartMeasure.value);
 	const keep = new Set(ticked.map(Number));
-	elements.chartAlsoList.replaceChildren(...state.pivot.measures.flatMap((measure, index) => {
+	elements.chartAlsoList.replaceChildren(...formMeasures().flatMap((measure, index) => {
 		if (index === chosen) return [];
 		const label = document.createElement("label");
 		const box = document.createElement("input");
 		box.type = "checkbox";
 		box.value = String(index);
 		box.checked = keep.has(index);
-		label.append(box, ` ${pivotMeasureLabel(measure)}`);
+		label.append(box, ` ${valueLabel(measure)}`);
 		return [label];
 	}));
 	limitAlsoValues();
@@ -573,7 +822,7 @@ const checkedAlsoValues = () => [...elements.chartAlsoList.querySelectorAll("inp
 
 // limitAlsoValues leaves the unticked boxes unavailable once three are ticked.
 function limitAlsoValues() {
-	const full = checkedAlsoValues().length >= maximumAlsoMeasures;
+	const full = !editing?.cells && checkedAlsoValues().length >= maximumAlsoMeasures;
 	for (const box of elements.chartAlsoList.querySelectorAll("input")) box.disabled = full && !box.checked;
 }
 
@@ -584,7 +833,7 @@ const chosenChartType = () => (elements.chartType.value === "area" ? "line" : el
 function updateChartDialogOptions() {
 	const options = dialogOptions(chosenChartType());
 	// Bars and lines draw more than one value; a pie, scatter or KPI shows one.
-	const several = ["bar", "horizontal_bar", "stacked_bar", "line"].includes(chosenChartType()) && state.pivot.measures.length > 1;
+	const several = ["bar", "horizontal_bar", "stacked_bar", "line"].includes(chosenChartType()) && formMeasures().length > 1;
 	elements.chartAlso.hidden = !several;
 	elements.chartAlsoAsLabel.hidden = chosenChartType() !== "bar";
 	// A second scale suits bars and lines; stacked bars add up on one.
@@ -600,7 +849,7 @@ function updateChartDialogOptions() {
 	if (several) renderAlsoValues();
 	setUnavailable(elements.chartShowLegend, options.legendDisabled ? "This kind of chart has no legend" : "");
 	setUnavailable(elements.chartShowLabels, options.labelsDisabled ? "This kind of chart has no value labels" : "");
-	setUnavailable(elements.chartSort, options.sortDisabled ? "This kind of chart keeps the pivot's order" : "");
+	setUnavailable(elements.chartSort, options.sortDisabled ? editing?.cells ? "This kind of chart keeps the cells' order" : "This kind of chart keeps the pivot's order" : "");
 	elements.chartYMeasureLabel.hidden = !options.secondValue;
 	elements.chartTargetLabel.hidden = !["bar", "horizontal_bar", "stacked_bar", "line"].includes(chosenChartType());
 	elements.chartAxisBounds.hidden = !["bar", "stacked_bar", "line"].includes(chosenChartType());
@@ -611,27 +860,36 @@ function updateChartDialogOptions() {
 
 // showDefaultTitle puts the title the chart gets when it is left empty in the title box.
 function showDefaultTitle() {
-	const measure = state.pivot.measures[Number(elements.chartMeasure.value)] || state.pivot.measures[0];
-	const matrix = measure ? chartMatrix() : null;
+	const measure = formMeasures()[Number(elements.chartMeasure.value)] || formMeasures()[0];
+	const matrix = measure ? formMatrix() : null;
 	const { config } = chartFromForm(editedChart(), "title");
+	if (editing?.cells) {
+		elements.chartTitle.placeholder = measure ? cellTitle({}, plottedLabels(measure, config), matrix.categoryName) : "Chart title";
+		return;
+	}
 	elements.chartTitle.placeholder = measure ? chartTitleText({}, plottedLabels(measure, config), axisFieldLabels(config), matrix ? chartPeriods(drawnData(matrix, config), matrix) : "") : "Chart title";
 }
 
 // shownTitle is the title a chart's card shows: its own, or what it draws.
 function shownTitle(chart, matrix) {
 	const data = drawnData(matrix, chart.config);
+	if (chart.config.cells) {
+		const config = resolveMeasures(chart.config, matrix?.measures);
+		return data ? cellTitle(chart, [config.measureIndex, ...(config.alsoMeasures || [])].map((index) => matrix.measures[index]?.name).filter(Boolean), matrix.categoryName) : chart.title || chart.name;
+	}
 	return data ? chartTitleText(chart, plottedLabels(data.measure, chart.config), axisFieldLabels(chart.config), chartPeriods(data, matrix)) : chart.title || chart.name;
 }
 
 // plottedLabels names the charted value and the values it also plots.
 function plottedLabels(measure, config) {
-	const also = (config?.alsoMeasures || []).map((index) => state.pivot.measures[index]).filter(Boolean);
-	return [measure, ...also].map((item) => pivotMeasureLabel(item));
+	const from = measure?.fromCells ? formMeasures() : state.pivot.measures;
+	const also = (config?.alsoMeasures || []).map((index) => from[index]).filter(Boolean);
+	return [measure, ...also].filter(Boolean).map((item) => valueLabel(item));
 }
 
 // A target is typed as an amount is in a cell: $25,000, 1,250 or 30%. For a
 // value shown as a percent, a number is a percentage, as in a percent filter.
-const percentValue = (index) => state.pivot.measures[Number(index)]?.format === "percent";
+const percentValue = (index) => formMeasures()[Number(index)]?.format === "percent";
 function typedTarget(input = elements.chartTarget, measure = elements.chartMeasure.value) {
 	const text = input.value.trim();
 	if (!text) return null;
@@ -731,7 +989,7 @@ function renderSeriesColors(config, matrix) {
 }
 
 // drawnData is what a chart of these settings draws from the pivot.
-const drawnData = (matrix, config) => buildChartData(matrix, config, { maxCategories: categoryLimitFor(config.type), maxSeries: maximumChartSeries, measureLabel: pivotMeasureLabel });
+const drawnData = (matrix, config) => chartDataOf(matrix, config, { maxCategories: categoryLimitFor(config.type), maxSeries: maximumChartSeries, measureLabel: pivotMeasureLabel });
 
 // chartFromForm is the chart the settings describe.
 function chartFromForm(existing, id) {
@@ -743,16 +1001,17 @@ function chartFromForm(existing, id) {
 	return normalizeChartObject({
 		...(existing || {}),
 		id,
-		name: elements.chartTitle.value.trim() || "Pivot chart",
+		name: elements.chartTitle.value.trim() || (editing?.cells ? "Chart" : "Pivot chart"),
 		title: elements.chartTitle.value.trim(),
 		sourceObjectId: activeConnectedTable()?.id || "",
 		size: existing?.size || { ...defaultChartSize },
 		config: {
+			...(editing?.cells ? { cells: editing.cells } : {}),
 			type: chosenChartType(),
 			...(elements.chartType.value === "area" ? { area: true } : {}),
 			...choices,
 			// The values by what they are, so the chart keeps them as the pivot changes.
-			measureKeys: measureKeysFor(choices, state.pivot.measures),
+			measureKeys: measureKeysFor(choices, formMeasures()),
 			alsoAs: elements.chartAlsoAs.value,
 			secondaryAxis: !elements.chartSecondaryAxisLabel.hidden && elements.chartSecondaryAxis.checked,
 			waterfallStart: Boolean(elements.chartWaterfallStartLabel && !elements.chartWaterfallStartLabel.hidden && elements.chartWaterfallStart.checked),
@@ -790,7 +1049,7 @@ const chosenByHand = new Set();
 // percentages beside amounts on a scale of their own. Either way, a hint under
 // the secondary axis says why when percentages share the amounts' scale.
 function suggestOptions() {
-	const matrix = chartMatrix();
+	const matrix = formMatrix();
 	if (!matrix) return;
 	const config = chartFromForm(editedChart(), "suggestion").config;
 	// Other left out while it would dwarf the rows shown, until it is ticked.
@@ -823,7 +1082,7 @@ function showFormChoices() {
 	elements.chartRightAxis.hidden = !rightAxisShown();
 	showAxisFields();
 	const chart = editedChart();
-	if (chart) renderSeriesColors(chart.config, chartMatrix());
+	if (chart) renderSeriesColors(chart.config, formMatrix());
 }
 
 // lookOf is what the panel sets of a chart: its name, title and settings, not
@@ -868,6 +1127,13 @@ function applyForm(event) {
 // the panel, unless something typed could not be used.
 function finishChart(event) {
 	event.preventDefault();
+	if (editing?.cells) {
+		applyCells();
+		if (elements.chartCells.validity?.valid === false) {
+			elements.chartCells.focus();
+			return;
+		}
+	}
 	// A target that is not an amount is said so, rather than quietly dropped.
 	if (!elements.chartTargetLabel.hidden && elements.chartTarget.value.trim() && typedTarget() === null) {
 		elements.chartTarget.setCustomValidity?.("Type an amount such as 25,000, $25,000 or 30%, or leave it empty.");
@@ -988,6 +1254,13 @@ export function registerChartEvents() {
 	for (const place of [elements.chartButton, elements.chartDock, elements.chartDialog]) place.addEventListener("keydown", onUndoKeydown);
 	registerChartEnlargeEvents();
 	elements.chartForm.addEventListener("submit", finishChart);
+	elements.chartCells.addEventListener("input", () => elements.chartCells.setCustomValidity?.(""));
+	elements.chartCells.addEventListener("change", applyCells);
+	elements.pivotChartCancel?.addEventListener("click", () => {
+		dropChartRequest();
+		elements.pivotFieldSearch.focus();
+		announce("No chart will be added");
+	});
 	elements.chartType.addEventListener("change", updateChartDialogOptions);
 	elements.chartMeasure.addEventListener("change", updateChartDialogOptions);
 	// Switched, the title names what is along the axis.
@@ -1005,6 +1278,12 @@ export function registerChartEvents() {
 	if (typeof MutationObserver === "function" && elements.chartButton) {
 		new MutationObserver(() => elements.chartButton.setAttribute("aria-expanded", String(elements.chartDialog.open)))
 			.observe(elements.chartDialog, { attributes: true, attributeFilter: ["open"] });
+	}
+	// Closing the Pivot panel with nothing chosen gives up the chart it was for.
+	if (typeof MutationObserver === "function" && elements.pivotPanel) {
+		new MutationObserver(() => {
+			if (elements.pivotPanel.hidden && !pivotActive() && !state.pivotPendingDraft) dropChartRequest();
+		}).observe(elements.pivotPanel, { attributes: true, attributeFilter: ["hidden"] });
 	}
 	elements.chartDialog.addEventListener("close", () => {
 		// A late close must not let go of the chart a reopened panel is showing.

@@ -17,7 +17,7 @@ import { indexToLetters, relabelFormula, relabelSheetColumns } from "./formula-c
 import { normalizeReference } from "./formula-refs.js";
 import { editScopeHash, isPlaceId, pageReadAs, queryScopeHash } from "./paging.js";
 import { sharedRestrictions } from "./restricted-columns.js";
-import { askLargeScan, largeScanQuestionFor } from "./scan-guard.js";
+import { askWhenIdle, largeScanQuestionFor } from "./scan-guard.js";
 import { missingColumn, sheetError, withReasons } from "./sheet-errors.js";
 import { findWorksheet, isPivotWorksheet } from "./sheet-references.js";
 import { questionHooks } from "./warehouse-questions.js";
@@ -176,7 +176,7 @@ function mayRead(view, offset) {
 	if (!question) return true;
 	if (!asking) {
 		asking = true;
-		queueMicrotask(() => askLargeScan(question)
+		queueMicrotask(() => askWhenIdle(question)
 			.then((agreed) => { if (!agreed) declined.add(view.table.source); })
 			.finally(() => { asking = false; rerender(); }));
 	}
@@ -454,6 +454,26 @@ function wholeCells(view, start, end, stack, reader) {
 // them all.
 const complete = (view) => view.end !== null && view.end <= maximumRangeRows;
 
+// allHeld says whether every row of a worksheet is here to be read as cells.
+// Values typed over it are in a total only then, so its first page, which may
+// be all there is, is asked for when it has any.
+function allHeld(view) {
+	const { runtime, values: typedValues, formulas } = view.table;
+	const typed = [runtime?.values || typedValues, runtime?.formulas || formulas].some((store) => Object.keys(store || {}).length > 0);
+	if (typed && view.end === null) {
+		try {
+			if (!pageFor(view, 1)) throw busy(view.name);
+		} catch (error) {
+			if (error.message === "#BUSY!") throw error;
+			return false;
+		}
+	}
+	if (!complete(view)) return false;
+	if (typed) return true;
+	for (let index = 1; (index - 1) * view.size < view.end; index += 1) if (!view.held.has(index) && entries.get(`${view.key}\u001f${index}`)?.status !== "ready") return false;
+	return true;
+}
+
 const sortedLetters = (view, start, end) => [start, end].map((reference) => addressOf(view, /\d/.test(reference) ? reference : `${reference}1`).column).sort((left, right) => left - right).map(indexToLetters);
 
 // rowsTotal answers a range in SUM, AVERAGE, MIN, MAX or COUNT, or with
@@ -477,7 +497,7 @@ function formulaValue(view, stored, cell, stack, reader) {
 	if (values.has(stackKey)) return values.get(stackKey);
 	if (stack.has(stackKey)) throw new Error("#CYCLE!");
 	const formula = relabelSheetColumns(relabelFormula(typeof stored === "string" ? { expression: stored } : stored, view.keys), sheetColumnKeys);
-	if (formula.missing || formula.sheetMissing) throw sheetError("#REF!", { summary: `reads a formula on ${view.name} that points at a hidden column.`, detail: "Show the column again and the formula comes back as it was." });
+	if (formula.missing || formula.sheetMissing) throw sheetError("#REF!", { summary: `reads a formula on ${view.name} that points at a column not shown there now.`, detail: "Show the column again, once any restriction on it is lifted, and the formula comes back as it was." });
 	const bound = (reference) => {
 		const binding = formula.bindings?.[normalizeReference(reference)];
 		if (binding) return boundCell(view, binding, reference, stack, reader);
@@ -552,6 +572,15 @@ export const tableCells = {
 		return read;
 	},
 	conditional: otherSheetConditional,
+	// columns are whole columns' cells when all of them are here, else null:
+	// Snowflake totals them, without what is typed over them.
+	columns(worksheet, start, end, stack, reader) {
+		if (worksheet.id === state.activeWorksheetId || !visibleColumnKeys(tableOf(worksheet)).length) return null;
+		const view = viewOf(worksheet);
+		if (!allHeld(view)) return null;
+		const [first, last] = [start, end].map((letters) => addressOf(view, `${letters.replaceAll("$", "")}1`).column);
+		return (Math.abs(last - first) + 1) * view.end > maximumRangeCells ? null : tableCells.range(worksheet, start, end, stack, reader);
+	},
 	rows: (worksheet, start, end, stack, reader, share) => rowsTotal(viewOf(worksheet), start, end, stack, reader, share),
 };
 

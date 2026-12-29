@@ -11,6 +11,7 @@ import { updateSearchScope } from "./search-scope-view.js";
 import { changedOwnScope, pausedOrigin, scopeDiffers } from "./pivot-follow.js";
 import { connectedTableForWorksheet } from "./globals.js";
 import { activeConnectedTable } from "./workbook-access.js";
+import { isPivotActive } from "./worksheet-state.js";
 
 const copy = (value) => structuredClone(value);
 
@@ -79,13 +80,15 @@ export function takeBackQueryChange(action, redo = []) {
 }
 
 // stopFollowingIfChanged gives a pivot worksheet its own filters once they
-// are edited there. Kept as a pause, so the pivot bar can offer to
-// follow the worksheet again. Says whether this change ended the link.
+// are edited there. Kept as a pause, so the line above the grid can offer to
+// follow the worksheet again. Says whether this change ended the link: a built
+// pivot has filters of its own already.
 export function stopFollowingIfChanged(previous, next) {
 	const table = activeConnectedTable();
 	if (!table?.followsWorksheetId || table.followPaused || !changedOwnScope(previous, next)) return false;
 	table.followPaused = true;
-	actions.showToast("This pivot now has its own filters");
+	if (isPivotActive(state.pivot)) return false;
+	actions.showToast("This worksheet now has its own filters");
 	updateFollowBar();
 	return true;
 }
@@ -93,10 +96,10 @@ export function stopFollowingIfChanged(previous, next) {
 // restoreFollowing puts back what a change did to the link when it is undone
 // or redone (`undone` false): taking back the filter that gave a pivot its own
 // makes it follow its data worksheet again, if that one still has the filters
-// the pivot goes back to.
+// the pivot goes back to. A pivot built meanwhile keeps its own.
 export function restoreFollowing(action, undone) {
 	const table = activeConnectedTable();
-	if (!action.unlinked || !table?.followsWorksheetId) return;
+	if (!action.unlinked || !table?.followsWorksheetId || isPivotActive(state.pivot)) return;
 	if (undone) {
 		const origin = pausedOrigin(table, state.worksheets, connectedTableForWorksheet);
 		if (!origin || scopeDiffers(action.previous, connectedTableForWorksheet(origin).view)) return;

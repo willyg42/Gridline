@@ -423,7 +423,7 @@
 			syncVisibility();
 			setStatus(current.state === "connected"
 				? `Connected to ${current.account} as ${current.user}.`
-				: "Showing built-in demo data. Connect to browse your own tables.", false);
+				: "Showing built-in demo data. Connecting opens a separate workbook. Your demo sheets are kept: Use demo data, here once you are connected, brings them back.", false);
 			submit.disabled = false;
 			dialog.showModal();
 		}

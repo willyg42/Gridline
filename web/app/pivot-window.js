@@ -13,7 +13,7 @@ import { lightly } from "./light-cell.js";
 import { bandClass, headingRows } from "./pivot-band.js";
 import { showFrozenRules } from "./pivot-frozen.js";
 import { columnsDrawnWhole, drawAcross, drawHeadings, headingCells, holdWideColumns, pivotColumnWindow, setWideWidths, wholeHeadings, widePivot } from "./pivot-columns.js";
-import { drawnColumns, fitPivotEdges, pivotColumnsOf, recutPivot } from "./pivot-scroll.js";
+import { drawnColumns, fitCutFigures, fitPivotEdges, pivotColumnsOf, recutPivot } from "./pivot-scroll.js";
 import { asHeld, heldPivot } from "./pivot-steps.js";
 import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
 import { gridScale } from "./zoom.js";
@@ -541,6 +541,7 @@ export function drawPivotWindow({ scrollTop, scrollLeft } = {}) {
 	if (pivot.longer && kept.widths) growColumns(pivot);
 	// The rule for the column the right edge cuts goes by its place in the row.
 	else if (moved) recutPivot();
+	else fitCutFigures();
 	labelGridRoles();
 	onDrawn();
 }

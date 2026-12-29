@@ -308,10 +308,10 @@ func TestRowsAreCountedInTheSameWordsEverywhere(t *testing.T) {
 		}
 	}
 	laid := &model.SliceExportStream{DataRows: 6}
-	if written := recordLine(finishRecord(nil, laid, 7, nil, at("2026-12-27 07:00")), "Rows written"); written != "6 rows and a total line" {
+	if written := recordLine(finishRecord(model.ExportTicket{}, nil, laid, 7, nil, at("2026-12-27 07:00")), "Rows written"); written != "6 rows and a total line" {
 		t.Errorf("the file's record: %q", written)
 	}
-	if written := recordLine(finishRecord(nil, &model.SliceExportStream{}, 7, nil, at("2026-12-27 07:00")), "Rows written"); written != "7" {
+	if written := recordLine(finishRecord(model.ExportTicket{}, nil, &model.SliceExportStream{}, 7, nil, at("2026-12-27 07:00")), "Rows written"); written != "7" {
 		t.Errorf("a view's rows: %q", written)
 	}
 }

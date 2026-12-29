@@ -9,6 +9,9 @@
 	// Charts that draw more than one value as series of their own.
 	const multipleValueTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line"]);
 	const maximumAlsoMeasures = 3;
+	// A chart of cells may name every column of a sheet; it draws the first
+	// eight series, or all of them along the axis once switched.
+	const maximumAlsoColumns = 100;
 	// Charts whose extra values may be measured on a second axis at the right.
 	const secondaryAxisTypes = new Set(["bar", "line"]);
 	// Charts with a value axis, which a target line can cross.
@@ -42,6 +45,8 @@
 
 	function normalizeChartConfig(config, measureCount = Number.MAX_SAFE_INTEGER) {
 		const source = config && typeof config === "object" ? config : {};
+		const cells = chartCells(source.cells);
+		const mostAlso = cells ? maximumAlsoColumns : maximumAlsoMeasures;
 		const lastMeasure = Math.max(0, measureCount - 1);
 		const measureIndex = Math.floor(clamp(source.measureIndex, 0, lastMeasure, 0));
 		// A scatter chart plots a second value up the vertical axis.
@@ -49,8 +54,10 @@
 		// Up to three more values drawn beside the first (actual and its moving
 		// average), each its own series; on a bar chart they may be drawn as lines.
 		const alsoMeasures = [...new Set((Array.isArray(source.alsoMeasures) ? source.alsoMeasures : [])
-			.map(Number).filter((index) => Number.isInteger(index) && index >= 0 && index <= lastMeasure && index !== measureIndex))].slice(0, maximumAlsoMeasures);
+			.map(Number).filter((index) => Number.isInteger(index) && index >= 0 && index <= lastMeasure && index !== measureIndex))].slice(0, mostAlso);
 		return {
+			// The cells it plots, on a blank sheet; without them it draws the pivot.
+			...(cells ? { cells } : {}),
 			type: chartTypes.has(source.type) ? source.type : "bar",
 			// A line chart may fill the space under its lines (an area chart).
 			...(source.type === "line" && source.area === true ? { area: true } : {}),
@@ -74,7 +81,7 @@
 			...(source.measureKeys && typeof source.measureKeys === "object" && typeof source.measureKeys.value === "string" ? { measureKeys: {
 				value: source.measureKeys.value.slice(0, 2000),
 				y: typeof source.measureKeys.y === "string" ? source.measureKeys.y.slice(0, 2000) : "",
-				also: (Array.isArray(source.measureKeys.also) ? source.measureKeys.also : []).filter((key) => typeof key === "string").slice(0, maximumAlsoMeasures).map((key) => key.slice(0, 2000)),
+				also: (Array.isArray(source.measureKeys.also) ? source.measureKeys.also : []).filter((key) => typeof key === "string").slice(0, mostAlso).map((key) => key.slice(0, 2000)),
 			} } : {}),
 			// A target line across the plot at one amount, such as a quota.
 			...(targetTypes.has(source.type) && source.target !== null && source.target !== "" && Number.isFinite(Number(source.target)) ? { target: Number(source.target) } : {}),
@@ -94,6 +101,18 @@
 			// A waterfall whose first row is a starting balance, not a change.
 			...(source.type === "waterfall" && source.waterfallStart === true ? { waterfallStart: true } : {}),
 		};
+	}
+
+	// chartCells is where a chart of cells reads: row numbers and the keys of the
+	// columns that name its categories and hold its values (see
+	// web/app/cell-chart-model.js); null for anything else.
+	function chartCells(cells) {
+		if (!cells || typeof cells !== "object") return null;
+		const keys = (list) => [...new Set((Array.isArray(list) ? list : []).filter((key) => typeof key === "string" && key && key.length <= 40))].slice(0, 100);
+		const [first, last] = [cells.first, cells.last].map(Number);
+		const values = keys(cells.values);
+		if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last < first || last > 1000000 || !values.length) return null;
+		return { first, last, header: cells.header === true, categories: keys(cells.categories).filter((key) => !values.includes(key)), values };
 	}
 
 	// chartColor is one saved colour: a name of the list, or a colour of its own
@@ -258,7 +277,7 @@
 		return {
 			id: typeof source.id === "string" && source.id ? source.id : idFactory(),
 			type: "chart",
-			name: typeof source.name === "string" && source.name.trim() ? source.name.trim().slice(0, 80) : "Pivot chart",
+			name: typeof source.name === "string" && source.name.trim() ? source.name.trim().slice(0, 80) : source.config?.cells ? "Chart" : "Pivot chart",
 			title: typeof source.title === "string" ? source.title.trim().slice(0, 120) : "",
 			sourceObjectId: typeof source.sourceObjectId === "string" ? source.sourceObjectId : "",
 			anchor: {
@@ -389,6 +408,7 @@
 			key: node.key,
 			label: (node.path?.length && matrix.labelFor ? matrix.labelFor(node.path) : "") || node.label,
 			path: (node.path || []).map((part) => ({ ...part })),
+			...(node.colorKey ? { colorKey: node.colorKey } : {}),
 		}));
 		const measureLabel = (item) => (limits.measureLabel ? limits.measureLabel(item) : item.label || item.column || "Value");
 		// Without column fields the pivot has one column, so each value is a series named for it.
@@ -409,6 +429,7 @@
 				key: plotted.length > 1 ? `${column.key}\u001e${index}` : column.key,
 				label: plotted.length === 1 ? column.label : onlyTotal ? measureLabel(item) : `${column.label} · ${measureLabel(item)}`,
 				path: (column.path || []).map((part) => ({ ...part })),
+				...(column.colorKey || item.fromCells ? { colorKey: column.colorKey || `column:${item.column}` } : {}),
 				measureIndex: index,
 				measure: shownMeasureOf(item, key),
 				...(index !== config.measureIndex && config.alsoAs === "line" && config.type === "bar" ? { line: true } : {}),
@@ -487,9 +508,10 @@
 			: [];
 		// The one series of a pivot without column fields is named for its value.
 		const valueLabel = onlyTotal && series.length === 1 && plotted.length === 1 && !series[0].path.length ? measureLabel(measure) : "";
+		// A chart of cells keeps a colour by its cells' place, not what they say.
 		// Each series' colour goes with its name (Other's without its count), before a partial period is marked.
 		const slices = ["pie", "donut"].includes(config.type);
-		const colors = colorsFor((slices ? categories : series).map((item) => (!slices && valueLabel) || String(item.label).replace(/^Other \([\d,]+ items?\)$/, "Other")), config.seriesColors);
+		const colors = colorsFor((slices ? categories : series).map((item) => item.colorKey || (!slices && valueLabel) || String(item.label).replace(/^Other \([\d,]+ items?\)$/, "Other")), config.seriesColors);
 		// A period the data covers only in part (this month so far) is marked,
 		// with an asterisk on its name, so its short bar is not read as a drop.
 		// With months of the year beside their years each point is a month of its

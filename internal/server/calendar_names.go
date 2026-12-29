@@ -46,6 +46,11 @@ func (stream calendarNamed) OtherGroups() (int64, bool) {
 	return 0, false
 }
 
+// RuleCount passes on what a Top N or value filter did.
+func (stream calendarNamed) RuleCount() (model.RuleCount, bool) {
+	return ruleCountOf(stream.ExportStream)
+}
+
 // OthersByGroup passes on the same counts group by group, each group named as
 // its lines are.
 func (stream calendarNamed) OthersByGroup() []model.PivotGroupOther {

@@ -33,6 +33,7 @@ const known = [
 	"goToReference",
 	"restorePivot",
 	"restorePivotView",
+	"buildOverFilters",
 	"restorePivotStyle",
 	"restoreConditionalRules",
 	"restoreChartStep",

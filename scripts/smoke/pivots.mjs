@@ -1019,6 +1019,38 @@ export async function run(page, baseUrl) {
 		await page.eval("(async () => { const { state } = await import('/app/state.js'); const { actions } = await import('/app/actions.js'); [...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes('Worksheet 1')).click(); await wait(100); state.filters = []; state.search = ''; $('searchInput').value = ''; await actions.resetPaging('Clearing…'); return true; })()");
 	});
 
+	// firstrun (round 33): a filter on the data sheet changed a finished pivot, or marked it out of date.
+	await step("a finished pivot keeps its filters when its data sheet is filtered, and takes them on request", async () => {
+		const open = (label) => page.eval(`[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(label)})).click(); true`);
+		const total = "document.querySelector('#gridBody .pivot-total-row')?.textContent";
+		const whole = `!$('pivotBanner').hidden && ${total}?.includes('1,248,395,172') && !/Out of date|Only rows/.test($('pivotBannerText').textContent)`;
+		const offered = "!$('followBar').hidden && $('pivotRelink').textContent === \"Use Worksheet 1's filters\"";
+		await open("Worksheet 1");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 3", "the data worksheet");
+		await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; $('applyPivotButton').click(); return true; })()`);
+		await page.until(`${whole} && $('followBar').hidden`, "the pivot of every region", 30000);
+		await page.eval("$('pivotPanel').hidden || $('closePivotButton').click(); true");
+		const pivotName = await page.eval("$('sheetTabs').querySelector('[aria-selected=true], .active').textContent.trim()");
+		await open("Worksheet 1");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 3", "the data worksheet again");
+		await page.eval("(async () => { const { state } = await import('/app/state.js'); const { actions } = await import('/app/actions.js'); state.filters = [{ column: 'region', operator: 'equals', value: 'Central' }]; await actions.resetPaging('Filtering…'); return true; })()");
+		await page.until("dataRows().length > 3 && dataRows().every((tr) => tr.textContent.includes('Central'))", "the data sheet filtered");
+		await open(pivotName);
+		await page.until(`${whole} && ${offered}`, "the pivot as it was, with the offer above it");
+		await page.eval("wait(600)");
+		await page.reload();
+		await page.eval(helpers);
+		await page.until(`${whole} && ${offered}`, "the same pivot after a reload", 30000);
+		await page.eval("$('pivotRelink').click(); true");
+		await page.until(`$('followBar').hidden && ${total} && !${total}.includes('1,248,395,172') && /Only rows matching Region Equals Central/.test($('pivotBannerText').textContent)`, "the pivot built over the data sheet's filters", 30000);
+		await page.eval("document.activeElement?.blur?.(); pressKey('z', { ctrlKey: true }); true");
+		await page.until(`${whole} && ${offered}`, "one Ctrl+Z to bring the pivot back", 30000);
+		await open("Worksheet 1");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 3", "the data worksheet once more");
+		await page.eval("(async () => { const { state } = await import('/app/state.js'); const { actions } = await import('/app/actions.js'); state.filters = []; await actions.resetPaging('Clearing…'); return true; })()");
+		await page.until("dataRows().some((tr) => tr.textContent.includes('Midwest'))", "every region again");
+	});
+
 	// firstrun and scale (round 32): the reload rebuilt the pivot, over a search typed on the data sheet or without waiting for Update.
 	await step("a search on the data sheet leaves a finished pivot alone through a reload, and one out of date waits for Update", async () => {
 		const open = (label) => page.eval(`[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(label)})).click(); true`);
@@ -1140,6 +1172,10 @@ export async function run(page, baseUrl) {
 		await page.until("$('scheduledExportsList').children.length === 1", "the new schedule in the list");
 		const line = await page.eval("$('scheduledExportsList').textContent");
 		assert(/Region pack — Pivot of RESTAURANT_PERFORMANCE, on demo data/.test(line) && /Every Monday at 6:30/.test(line) && /not run yet/.test(line), `the schedule says what, when and that it has not run: ${line}`);
+		// firstrun (round 33): an empty form with its own Schedule button stayed below, as if there were more to do.
+		assert(await page.eval("$('scheduleForm').hidden && $('scheduleAdd').hidden && $('scheduleAnother').textContent === 'Schedule another pivot…' && document.activeElement.textContent === 'Edit…'"), "the form folds away once the schedule is saved");
+		await page.eval("$('scheduleAnother').click(); true");
+		assert(await page.eval("!$('scheduleForm').hidden && !$('scheduleAdd').hidden && $('scheduleAnother').hidden && document.activeElement.id === 'scheduleName'"), "Schedule another opens it again");
 		// firstrun (round 32): Schedule was out of view, and one list scrolled inside another.
 		const fits = await page.eval("(() => { const add = $('scheduleAdd').getBoundingClientRect(); const scrolls = [...$('scheduledExportsDialog').querySelectorAll('*'), $('scheduledExportsDialog')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && !e.matches('input, select')); return { shown: add.height > 0 && add.bottom <= innerHeight, scrolls: scrolls.map((e) => e.id).join() }; })()");
 		assert(fits.shown && fits.scrolls === "scheduledExportsBody", `Schedule is in view and one part scrolls: ${JSON.stringify(fits)}`);
@@ -1154,12 +1190,29 @@ export async function run(page, baseUrl) {
 		assert(await page.eval("$('scheduledExportsList').children.length === 1 && document.activeElement.textContent === 'Keep' && /Delete this schedule\\?/.test($('scheduledExportsList').textContent)"), "Delete asks first, in the row, with Keep focused");
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete schedule').click(); true");
 		await page.until("$('scheduledExportsList').children.length === 0 && /Deleted the schedule Region pack/.test($('scheduledExportsStatus').textContent)", "the schedule deleted");
+		// steward (round 33): a Top N pivot's record and runs said nothing of its rule.
+		const top = await page.eval(`(async () => {
+			const json = { method: 'POST', headers: { 'Content-Type': 'application/json' } };
+			const definition = { format: 'csv', pivot: { source: 'DEMO.PUBLIC.RESTAURANT_PERFORMANCE', rows: ['region'], columns: [], measures: [{ function: 'sum', column: 'net_sales' }], rowRule: { measureIndex: 0, direction: 'desc', limit: 2 } } };
+			const { record } = await (await fetch('/api/v1/exports', { ...json, body: JSON.stringify({ ...definition, fileName: 'top' }) })).json();
+			const saved = await (await fetch('/api/v1/export-schedules', { ...json, body: JSON.stringify({ name: 'Smoke top', every: 'day', at: '03:00', export: definition }) })).json();
+			await fetch('/api/v1/export-schedules/' + saved.id + '/run', { method: 'POST' });
+			let run = null;
+			for (let tries = 0; tries < 60 && !run; tries += 1) {
+				await wait(100);
+				run = (await (await fetch('/api/v1/export-schedules')).json()).schedules.find((each) => each.id === saved.id)?.runs?.[0];
+			}
+			await fetch('/api/v1/export-schedules/' + saved.id, { method: 'DELETE' });
+			return { record: JSON.stringify(record), run };
+		})()`);
+		assert(/Rows kept/.test(top.record) && /Top 2 Region by Sum of Net sales/.test(top.record), `a Top N pivot's record says its rule: ${top.record}`);
+		assert(top.run?.rows === 2 && /^Top 2 Region by Sum of Net sales; 2 kept of 6; the others are not in the file/.test(top.run.kept), `and so does its run: ${JSON.stringify(top.run)}`);
 		// An Excel schedule takes more sheets: the same pivot again is named once.
 		await page.eval("$('scheduleName').value = 'Monday pack'; $('scheduleFormat').value = 'xlsx'; $('scheduleAdd').click(); true");
 		await page.until("$('scheduledExportsList').children.length === 1 && [...$('scheduledExportsList').querySelectorAll('button')].some((b) => b.textContent === 'Add this pivot')", "an Excel schedule offers Add this pivot");
 		// It already sends this pivot as it is, so adding it again is not offered, and the row says why;
 		// the form starts afresh, with no ready-made name for the same schedule again.
-		assert(await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Add this pivot').disabled && /Already in this schedule/.test($('scheduledExportsList').textContent) && $('scheduleName').value === '' && $('scheduleHeading').textContent === 'Schedule another pivot'"), "the pivot already in the schedule is not added twice");
+		assert(await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Add this pivot').disabled && $('scheduleForm').hidden && /Already in this schedule/.test($('scheduledExportsList').textContent) && $('scheduleName').value === '' && $('scheduleHeading').textContent === 'Schedule another pivot'"), "the pivot already in the schedule is not added twice");
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete').click(); true");
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete schedule').click(); true");
 		await page.until("$('scheduledExportsList').children.length === 0", "the pack deleted");

@@ -30,6 +30,17 @@ export function valueOverlayFromText(text, column, blankAsValue = true) {
 	return { kind: "value", value: text };
 }
 
+// typedFormat is the number format that typed text brings to a cell with none of
+// its own, as in a spreadsheet: $1,200 is currency and 10% a percentage, with
+// two places when any were typed. Null for anything else, and in a table's
+// columns, which have a format already.
+export function typedFormat(input, column) {
+	const text = String(input ?? "").trim();
+	if (column?.type !== "general" || typeof generalValue(text) !== "number") return null;
+	const numberFormat = text.includes("%") ? "percent" : text.includes("$") ? "currency" : "";
+	return numberFormat ? { numberFormat, decimals: text.includes(".") ? 2 : 0 } : null;
+}
+
 const monthNames = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
 // typedDate reads a date typed into a date column, as a spreadsheet does:

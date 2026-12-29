@@ -306,3 +306,32 @@ test("the median of a long range is asked for as a share of one column", async (
 	assert.deepEqual(asked, [{ columns: ["net"], rows: { from: 1, to: 400 }, percentiles: [0.5] }]);
 	assert.match(reasonOf(() => reader().rows("Orders", "A1", "B400", new Set(), 0.5)), /^#VALUE! takes the median or percentile of one column at a time/);
 });
+
+// steward (round 33): SUM('Worksheet 2'!C:C) covered that sheet's filtered
+// rows without saying so, and left out a value typed over a cell, which
+// SUM('Worksheet 2'!C1:C5) had.
+test("whole columns of a sheet whose rows are all here are read with what is typed over them, and say which rows they cover", async (t) => {
+	const seen = serve(t, { total: 7 });
+	const saved = { ...state };
+	t.after(() => Object.assign(state, saved));
+	const orders = tableSheet("Orders", { view: { filters: [{ column: "region", operator: "equals", value: "R" }] }, values: { [`k2${sep}net`]: 100 } });
+	Object.assign(state, { source: "gridline:sheet", worksheets: [blankSheet("Report"), orders], page: blankSheetPage(), formulas: {}, values: {}, names: [], filters: [], calculatedColumns: [], pivotResult: null, search: "", formulaValueCache: new Map() });
+	state.pageRowNumbers = state.page.rows.map((_, index) => index + 1);
+	fakeActions({ globalRowNumber: (row) => row + 1, createQuerySnapshot: () => ({ source: "gridline:sheet", sort: "", filters: [], columns: [], calculatedColumns: [] }) });
+	const show = (expression) => {
+		state.formulas = { [values.formulaCellKey(0, 0)]: values.createFormulaRecord(expression) };
+		state.formulaValueCache.clear();
+		const value = values.getCellValue(0, 0);
+		return [value, values.coveredNote(values.formulaForCell(0, 0))];
+	};
+	assert.deepEqual(show("=SUM(Orders!B:B)"), ["#BUSY!", ""]);
+	await wait();
+	// 1.5 + 100 + 3.5 + 4.5 + 5.5 + 6.5 + 7.5, the typed 100 in place of 2.5.
+	assert.deepEqual(show("=SUM(Orders!B1:B7)"), [129, ""]);
+	assert.deepEqual(show("=SUM(Orders!B:B)"), [129, "7 rows: filtered on Orders"]);
+	assert.deepEqual(show('=SUMIFS(Orders!B:B,Orders!A:A,"R2")'), [100, "7 rows: filtered on Orders"]);
+	assert.equal(seen.pages.length, 1, "from the one page");
+	orders.objects[0].runtime = { ...orders.objects[0].view, page: { columns: columns.slice(0, 2), approximateRows: 80 }, exactCount: 78, pageSegments: [], values: orders.objects[0].values, formulas: {} };
+	assert.deepEqual(show("=SUM(Orders!B:B)"), [129, "7 of 78 rows: filtered on Orders"]);
+	assert.equal(values.formulaBarNote(values.formulaForCell(0, 0)), "7 of 78 rows: filtered on Orders");
+});

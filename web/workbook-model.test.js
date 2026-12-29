@@ -586,6 +586,17 @@ test("closed pivot groups are saved with the workbook", () => {
 	assert.equal("pivotCollapsed" in serializeWorkbook(workbook).worksheets[0].objects[0], false);
 });
 
+// firstrun (round 33): earlier versions put the data sheet's filters on a finished pivot.
+test("a pivot saved out of date by its data sheet's filters opens with the filters it was built with", () => {
+	const west = [{ column: "region", operator: "equals", value: "West" }];
+	const pivot = { rows: ["region"], columns: [], measures: [{ function: "count", column: "" }] };
+	const open = (table) => connectedTableForWorksheet(normalizeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: "p", worksheets: [{ id: "p", name: "Pivot", activeObjectId: "t", objects: [{ id: "t", type: "connectedTable", source: "DB.S.T", followsWorksheetId: "data", view: { filters: west, pivot }, pivotBuiltOver: { search: "", searchColumns: [], filters: [] }, ...table }] }] }).worksheets[0]).view.filters;
+	assert.deepEqual(open({}), []);
+	assert.equal(open({ followPaused: true }).length, 1, "a filter of its own goes on waiting for Update");
+	assert.equal(open({ pivotBuiltOver: undefined }).length, 1, "one that was up to date keeps what it has");
+	assert.equal(open({ view: { filters: west } }).length, 1, "with no pivot there is nothing to keep");
+});
+
 test("what an out-of-date pivot was built over is saved, and nothing when it is its view's own rows", () => {
 	const sheet = createWorksheet(1, sequentialIDs());
 	const workbook = { version: WORKBOOK_VERSION, activeWorksheetId: sheet.id, worksheets: [sheet] };

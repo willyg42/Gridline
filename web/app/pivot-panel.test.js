@@ -209,6 +209,24 @@ test("returning to an earlier pivot is one undo step that keeps the pivot and th
 	assert.deepEqual([state.pivot, state.search], [now, "R2029"]);
 });
 
+// firstrun (round 33): the data sheet's filters are taken only when asked for.
+test("a pivot built over its data sheet's filters is one undo step, and stays in view meanwhile", async (t) => {
+	setUp(null);
+	const reloads = [];
+	fakeActions({ resetPaging: (message, options) => reloads.push([message, options]), persistWorkbook: () => {}, render: () => {}, showToast: () => {} });
+	const keys = ["pivot", "pivotResult", "search", "searchColumns", "filters", "editUndo", "editRedo", "worksheets", "queryBaseline", "thenBy", "exactCount"];
+	const before = Object.fromEntries(keys.map((key) => [key, state[key]]));
+	t.after(() => Object.assign(state, before));
+	const result = {};
+	Object.assign(state, { pivot: { rows: ["Region"], columns: [], measures: [{ column: "Year", function: "count" }] }, pivotResult: result, search: "", searchColumns: [], filters: [], thenBy: [], editUndo: [], editRedo: [], worksheets: [], exactCount: 5000 });
+	const west = [{ column: "Region", operator: "equals", value: "West" }];
+	await panel.buildOverFilters(west, "Filter", "Building…");
+	assert.deepEqual([state.filters, state.editUndo.length, state.editUndo[0].label, reloads[0][1].recordHistory], [west, 1, "Filter", false]);
+	assert.equal(state.pivotResult, result);
+	panel.restorePivotView(state.editUndo[0].previous, "Undoing");
+	assert.deepEqual(state.filters, []);
+});
+
 // scale (round 29): with changes waiting, the banner's Update built the old pivot again.
 test("the banner's Update applies what waits in the panel, open or closed", (t) => {
 	const keys = ["pivot", "pivotResult", "pivotDraft", "pivotPendingDraft", "pivotStale", "activeWorksheetId"];

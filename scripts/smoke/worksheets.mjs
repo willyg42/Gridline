@@ -164,7 +164,7 @@ export async function run(page, baseUrl) {
 		await enter(1, 1, "$120,000");
 		await enter(2, 1, "95000");
 		await enter(3, 1, "=SUM(B2:B3)");
-		await page.until("cellText(0, 0) === 'Rep' && cellText(1, 1) === '120,000' && cellText(3, 1) === '215,000'", "typed text, typed numbers and their SUM");
+		await page.until("cellText(0, 0) === 'Rep' && cellText(1, 1) === '$120,000' && cellText(2, 1) === '95,000' && cellText(3, 1) === '$215,000'", "typed text, an amount as it was typed, a number and their SUM");
 		const shown = JSON.parse(await page.eval("JSON.stringify({ right: cell(1, 1).classList.contains('number'), left: !cell(1, 0).classList.contains('number'), pivot: isOff($('pivotButton')), filter: isOff($('filterButton')), strip: getComputedStyle($('datasetMetrics')).display, rows: $('visibleRows').textContent })"));
 		assert(shown.right && shown.left, `numbers right-aligned and text left: ${JSON.stringify(shown)}`);
 		assert(shown.pivot && shown.filter && shown.strip === "none" && /of 1,000$/.test(shown.rows), `the warehouse controls are unavailable and the rows are not paged: ${JSON.stringify(shown)}`);
@@ -185,7 +185,7 @@ export async function run(page, baseUrl) {
 		await page.eval("(async () => { await (await import('/app/workbook-persistence.js')).workbookWritten(); return true; })()");
 		await page.reload();
 		await page.eval(helpers);
-		await page.until("/^Worksheet \\d+$/.test($('connectedTableName').value) && cellText(3, 1) === '215,000' && cellText(1, 0) === 'Avery'", "the blank sheet and its cells after a reload");
+		await page.until("/^Worksheet \\d+$/.test($('connectedTableName').value) && cellText(1, 1) === '$120,000' && cellText(3, 1) === '$215,000' && cellText(1, 0) === 'Avery'", "the blank sheet and its cells after a reload");
 		// Another worksheet reads the blank sheet's cells by its name.
 		await page.eval("$('renameSheetButton').click(); true");
 		await page.eval("$('sheetNameInput').value = 'Quotas'; $('sheetNameInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); true");

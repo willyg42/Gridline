@@ -30,6 +30,10 @@ type pivotExport struct {
 	// filter left out; others is that count, once a line is read.
 	counted bool
 	others  *int64
+	// tieCounted says each line also carries how many of those tie with the
+	// last one a Top N keeps; tied is that count.
+	tieCounted bool
+	tied       *int64
 	// groupOthers are the same counts of each group, when the pivot asks for
 	// each group's Other row.
 	groupOthers groupOtherCounts
@@ -68,7 +72,7 @@ func (provider *Provider) OpenPivotExport(parent context.Context, spec model.Piv
 	for _, column := range plan.MeasureColumns {
 		columns = append(columns, model.ExportColumn{Header: column.Label, Type: column.Type})
 	}
-	return &pivotExport{rows: rows, cancel: cancel, columns: columns, dimensions: plan.DimensionColumns, measures: len(plan.MeasureColumns), limit: limit, queryIDs: queryIDs, counted: plan.OtherGroups, groupOthers: groupOtherCounts{fields: plan.OtherLevel}}, nil
+	return &pivotExport{rows: rows, cancel: cancel, columns: columns, dimensions: plan.DimensionColumns, measures: len(plan.MeasureColumns), limit: limit, queryIDs: queryIDs, counted: plan.OtherGroups, tieCounted: plan.TiedPastLimit, groupOthers: groupOtherCounts{fields: plan.OtherLevel}}, nil
 }
 
 func (export *pivotExport) Columns() []model.ExportColumn { return export.columns }
@@ -91,10 +95,14 @@ func (export *pivotExport) Next() ([]any, bool, error) {
 		return nil, false, nil
 	}
 	// Each row is the dimensions, the measures, the count of rows a rule left
-	// out (when it is read) and the grouping id, which is dropped.
+	// out and of those tied with the last one kept (each when it is read) and the
+	// grouping id, which is dropped.
 	extra := 1
 	if export.counted || export.groupOthers.fields > 0 {
 		extra = 2
+	}
+	if export.tieCounted {
+		extra++
 	}
 	values, err := scanRowValues(export.rows, len(export.columns)+extra)
 	if err != nil {
@@ -103,6 +111,11 @@ func (export *pivotExport) Next() ([]any, bool, error) {
 	if export.counted && export.others == nil {
 		if count, err := pivotGroupingID(values[len(export.columns)]); err == nil && count >= 0 {
 			export.others = &count
+		}
+	}
+	if export.tieCounted && export.tied == nil {
+		if count, err := pivotGroupingID(values[len(export.columns)+1]); err == nil && count >= 0 {
+			export.tied = &count
 		}
 	}
 	row := make([]any, len(export.columns))
@@ -129,6 +142,15 @@ func (export *pivotExport) OtherGroups() (int64, bool) {
 		return 0, false
 	}
 	return *export.others, true
+}
+
+// TiedPastLimit is how many of those tie with the last row a Top N kept, when
+// the query counted them.
+func (export *pivotExport) TiedPastLimit() (int64, bool) {
+	if export.tied == nil {
+		return 0, false
+	}
+	return *export.tied, true
 }
 
 // OthersByGroup is how many members of each group a Top N inside it left out,

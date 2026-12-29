@@ -46,6 +46,19 @@ function rememberedPivot(pivot, own) {
 	return kept;
 }
 
+// A chart remembers its colours by the names it draws. Once a restricted field
+// is out of the pivot those may be its values, so only colours of the pivot's
+// own values (Sum of Net sales) are kept.
+const fieldsOf = (pivot) => asText([pivot.rows || [], pivot.columns || []]);
+function withoutFieldColors(chart, names) {
+	if (!chart.config?.seriesColors) return chart;
+	const { seriesColors, ...config } = chart.config;
+	const kept = seriesColors.filter((item) => names.has(item?.name));
+	return { ...chart, config: { ...config, ...(kept.length ? { seriesColors: kept } : {}) } };
+}
+// A chart drawn again remembers colours anew: that is no change to it.
+const sameChart = (left, right) => asText(withoutFieldColors(left || {}, new Set())) === asText(withoutFieldColors(right, new Set()));
+
 const standing = (table, pivot) => Boolean(table?.pivotLeftOut) && samePivot(table.pivotLeftOut.after.pivot, pivot);
 
 // leaveOut is what a table's pivot becomes without its restricted fields:
@@ -55,8 +68,13 @@ export function leaveOut(table, pivot, charts, restrictedOf) {
 	const now = withoutRestrictedFields(pivot, restrictedOf);
 	if (!now.left.length) return null;
 	if (now.stuck) return { ...now, charts };
-	const from = standing(table, pivot) ? table.pivotLeftOut.before : { pivot: rememberedPivot(pivot, restrictedOf("")), charts: charts.map(settingsOf) };
+	let from = standing(table, pivot) ? table.pivotLeftOut.before : { pivot: rememberedPivot(pivot, restrictedOf("")), charts: charts.map(settingsOf) };
 	const next = withoutRestrictedFields(from.pivot, restrictedOf).pivot;
+	if (fieldsOf(from.pivot) !== fieldsOf(next)) {
+		const names = new Set((from.pivot.measures || []).map(nameIn(table, from.pivot)));
+		from = { ...from, charts: from.charts.map((chart) => withoutFieldColors(chart, names)) };
+		charts = charts.map((chart) => withoutFieldColors(chart, names));
+	}
 	const after = { pivot: structuredClone(next), charts: charts.map(settingsOf).map((chart) => chartAfter(from.charts.find((each) => each.id === chart.id) || chart, from.pivot.measures || [], next.measures)) };
 	return { pivot: after.pivot, charts: after.charts, left: now.left, stuck: false, record: { before: from, after } };
 }
@@ -73,7 +91,7 @@ export function putBack(table, pivot, charts, restrictedOf) {
 		const was = after.charts.find((each) => each.id === chart.id);
 		const first = before.charts.find((each) => each.id === chart.id);
 		// A chart changed since keeps its settings, over the values that are back.
-		if (!first || asText(was) !== asText(chart)) return chartAfter(chart, pivot.measures || [], next.measures);
+		if (!first || !was || !sameChart(was, chart)) return chartAfter(chart, pivot.measures || [], next.measures);
 		return left.length ? chartAfter(first, before.pivot.measures, next.measures) : structuredClone(first);
 	});
 	const whole = structuredClone(next);

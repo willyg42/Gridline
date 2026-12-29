@@ -275,7 +275,7 @@ func TestPivotExportReturnsOnlyLeafCellsUpToTheLimit(t *testing.T) {
 func TestARankedPivotExportCountsTheRowsItLeavesOut(t *testing.T) {
 	spec := model.PivotSpec{Rows: []string{"region"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "net_sales"}}, Limit: 100, RowRule: &model.PivotRowRule{MeasureIndex: 0, Direction: "desc", Limit: 2}}
 	plan, err := pivotTestProvider(nil).pivotQueryPlanFor(spec, true, 11)
-	if err != nil || !plan.OtherGroups || !strings.Contains(plan.SQL, `AS "__other_groups", p."__grouping_id"`) {
+	if err != nil || !plan.OtherGroups || !plan.TiedPastLimit || !strings.Contains(plan.SQL, `AS "__tied_past_limit", p."__grouping_id"`) {
 		t.Fatalf("a ranked export reads the count of rows left out: %v\n%s", err, plan.SQL)
 	}
 	db, err := sql.Open("gridline-pivot-contract", "")
@@ -284,10 +284,10 @@ func TestARankedPivotExportCountsTheRowsItLeavesOut(t *testing.T) {
 	}
 	defer db.Close()
 	pivotContract.Lock()
-	pivotContract.columns = []string{"REGION", "__measure_0", "__other_groups", "__grouping_id"}
+	pivotContract.columns = []string{"REGION", "__measure_0", "__other_groups", "__tied_past_limit", "__grouping_id"}
 	pivotContract.rows = [][]driver.Value{
-		{"West", float64(30), int64(9290), int64(0)},
-		{"Central", float64(20), int64(9290), int64(0)},
+		{"West", float64(30), int64(9290), int64(3), int64(0)},
+		{"Central", float64(20), int64(9290), int64(3), int64(0)},
 	}
 	pivotContract.Unlock()
 	stream, err := pivotTestProvider(db).OpenPivotExport(context.Background(), spec, 10)
@@ -311,6 +311,9 @@ func TestARankedPivotExportCountsTheRowsItLeavesOut(t *testing.T) {
 	}
 	if count, counted := stream.(model.OtherCounter).OtherGroups(); !counted || count != 9290 {
 		t.Fatalf("rows left out = %d (%v), want 9290", count, counted)
+	}
+	if count, counted := stream.(model.TieCounter).TiedPastLimit(); !counted || count != 3 {
+		t.Fatalf("ties left out = %d (%v), want 3", count, counted)
 	}
 }
 
@@ -501,8 +504,8 @@ func TestARankedPivotCountsTheTiesItLeavesOut(t *testing.T) {
 	if err != nil || !plan.OtherGroups || !plan.TiedPastLimit || !strings.Contains(plan.SQL, `AS "__other_groups", (SELECT COUNT(*) FROM pivot_groups WHERE "__grouping_id" = 0 AND "__measure_0" = (SELECT MAX_BY("__measure_0", "__row_rank") FROM eligible_rows))`) {
 		t.Fatalf("a ranked pivot reads the ties it leaves out: %v\n%s", err, plan.SQL)
 	}
-	if exported, err := provider.pivotQueryPlanFor(spec, true, 11); err != nil || exported.TiedPastLimit || strings.Contains(exported.SQL, "__tied_past_limit") {
-		t.Fatalf("an export does not count ties: %v\n%s", err, exported.SQL)
+	if exported, err := provider.pivotQueryPlanFor(spec, true, 11); err != nil || !exported.TiedPastLimit || !strings.Contains(exported.SQL, "__tied_past_limit") {
+		t.Fatalf("an export counts them too, for its record: %v\n%s", err, exported.SQL)
 	}
 	db, err := sql.Open("gridline-pivot-contract", "")
 	if err != nil {

@@ -7,15 +7,16 @@ import {
 } from "./globals.js";
 import { findName, relabelName } from "./defined-names.js";
 import { blankSheetTable, findWorksheet, isPivotWorksheet, sheetReader } from "./sheet-references.js";
-import { oneColumnAtATime, otherSheetConditional, typedOnSheet } from "./sheet-totals.js";
+import { oneColumnAtATime, otherSheetConditional, typedOnSheet, liveTable } from "./sheet-totals.js";
 import { isErrorValue, noting, sheetColumnKeys, tableCells } from "./sheet-cells.js";
 import { missingSheet, sheetError, withReasons } from "./sheet-errors.js";
 import { formulaProblem } from "./error-hints.js";
 import { pivotDataOf, pivotValuesOf } from "./pivot-values.js";
 import { columnKeysFor, indexToLetters, relabelFormula, relabelSheetColumns, sheetColumnKeysFor } from "./formula-columns.js";
 import { noteText } from "./cell-notes-model.js";
+import { sharedRestrictions } from "./restricted-columns.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
-import { typedCountText } from "./column-totals-model.js";
+import { coverageText, typedCountText } from "./column-totals-model.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 
 // The column keys on screen, in order, which formula letters stand for. A
@@ -35,9 +36,11 @@ export function hiddenColumnReason(formula) {
 	const labelIn = (columns, key) => (columns || []).find((column) => column.key === key)?.label;
 	const labelOf = (key) => labelIn(state.availableColumns, key) || key;
 	const hidden = [];
+	const restricted = [];
+	const add = (source, key, name) => (sharedRestrictions(state.worksheets, source).has(key) || (source === state.source && state.columnLayout?.restricted?.includes(key)) ? restricted : hidden).push(name);
 	if (formula.missing) {
 		const keys = new Set(screenColumnKeys() || []);
-		for (const [letters, key] of Object.entries(formula.columns || {})) if (!keys.has(key)) hidden.push(`${labelOf(key)} (written ${letters})`);
+		for (const [letters, key] of Object.entries(formula.columns || {})) if (!keys.has(key)) add(state.source, key, `${labelOf(key)} (written ${letters})`);
 	}
 	for (const [sheet, letters] of Object.entries(formula.sheetColumns || {})) {
 		const keys = sheetColumnKeys(sheet);
@@ -45,7 +48,15 @@ export function hiddenColumnReason(formula) {
 		const worksheet = findWorksheet(state.worksheets, sheet);
 		const page = worksheet?.id === state.activeWorksheetId ? state.page : connectedTableForWorksheet(worksheet)?.runtime?.page;
 		const name = worksheet?.name || sheet;
-		for (const [found, key] of Object.entries(letters)) if (!keys.includes(key)) hidden.push(`${labelIn(page?.availableColumns, key) || labelOf(key)} on ${name} (written ${found})`);
+		for (const [found, key] of Object.entries(letters)) if (!keys.includes(key)) add(connectedTableForWorksheet(worksheet)?.source, key, `${labelIn(page?.availableColumns, key) || labelOf(key)} on ${name} (written ${found})`);
+	}
+	// A restricted column is not offered to be shown until that is lifted.
+	if (restricted.length) {
+		const one = restricted.length === 1;
+		return {
+			summary: `points at ${restricted.join(", ")}, which ${one ? "is" : "are"} restricted${hidden.length ? `, and at ${hidden.join(", ")}, which is hidden` : ""}.`,
+			detail: `Lift the restriction in the Columns panel of a sheet of that table and show the column${one ? "" : "s"} again, and the formula comes back as it was.`,
+		};
 	}
 	return hidden.length ? `points at ${hidden.join(", ")}, which is hidden.` : "";
 }
@@ -499,6 +510,36 @@ export function typedTotalNote(formula) {
 	return [typedHereNote(formula, ranges.filter((range) => !range.sheet)), ...typedElsewhereNotes(ranges.filter((range) => range.sheet))].filter(Boolean).join("\n");
 }
 
+// The sheets whose whole columns each formula read, with how many of their
+// rows that came to (null when not known).
+const coveredSheets = new WeakMap();
+
+function noteCovered(formula, sheet, rows, loadedOnly = false) {
+	coveredSheets.get(formula)?.set(sheet, { rows: Number.isFinite(rows) ? rows : null, loadedOnly });
+}
+
+// coveredNote says which rows a formula's whole columns cover, a line for each
+// sheet whose view leaves some out: "42 of 78 rows: filtered on Worksheet 2".
+export function coveredNote(formula) {
+	return [...(coveredSheets.get(formula) || [])].map(([sheet, { rows, loadedOnly }]) => {
+		const worksheet = sheet ? state.worksheets.find((each) => each.id === sheet) : null;
+		const table = worksheet ? liveTable(worksheet) : null;
+		if (sheet && !table) return "";
+		const view = sheet ? table.runtime || table.view || {} : state;
+		return coverageText({
+			rows, loadedOnly, total: view.exactCount ?? null, approximate: view.page?.approximateRows ?? null,
+			filtered: Boolean(view.filters?.length), searched: Boolean(view.search), unique: view.unique === true, sheet: worksheet?.name || "this sheet",
+		});
+	}).filter(Boolean).join("\n");
+}
+
+// formulaBarNote is what is said beside the formula bar of a formula that has
+// a value: the rows it covers, and typed values that are not in it.
+export function formulaBarNote(formula) {
+	if (!formula) return "";
+	return [coveredNote(formula), typedTotalNote(formula).split("\n").filter((line) => line.endsWith("not included")).join("\n")].filter(Boolean).join("\n");
+}
+
 function typedElsewhereNotes(ranges) {
 	const left = new Map();
 	for (const { sheet, start } of ranges) left.set(sheet, new Set([...(left.get(sheet) || []), ...typedOnSheet(sheet, start)]));
@@ -537,6 +578,8 @@ function typedHereNote(formula, ranges) {
 
 function evaluateFormula(formula, stack = new Set()) {
 	totalledRanges.set(formula, []);
+	coveredSheets.set(formula, new Map());
+	const partial = () => Boolean(state.page.nextCursor || state.page.previousCursor);
 	const total = (start, end, answer) => {
 		noteTotalled(formula, start, end, Boolean(answer?.totals));
 		return answer;
@@ -551,7 +594,11 @@ function evaluateFormula(formula, stack = new Set()) {
 		isNumber: (reference) => cellHoldsNumber(reference, stack, formula),
 		range: (start, end) => resolveFormulaRange(start, end, stack, formula),
 		rows: (start, end, share) => total(start, end, resolveFormulaRows(start, end, stack, formula, share)),
-		columns: (start, end, share) => total(start, end, resolveWholeColumns(start, end, stack, formula, share)),
+		columns: (start, end, share) => {
+			const answer = total(start, end, resolveWholeColumns(start, end, stack, formula, share));
+			noteCovered(formula, "", answer.totals ? answer.totals.rows : state.page.rows.length, !answer.totals && partial());
+			return answer;
+		},
 		approximate: () => { approximate = true; },
 		conditional: (question) => {
 			const letters = new Set([...question.conditions.map((condition) => condition.column), question.sum]);
@@ -559,6 +606,8 @@ function evaluateFormula(formula, stack = new Set()) {
 			if (elsewhere) for (const column of letters) noteTotalled(formula, column, column, true, elsewhere);
 			const answer = resolveConditionalColumns(question, stack, formula);
 			if (!elsewhere) for (const column of letters) noteTotalled(formula, column, column, !answer.cells);
+			// Under conditions the answer counts the rows that meet them, not those looked through.
+			noteCovered(formula, elsewhere, answer.cells ? answer.sums.length : question.conditions.length ? null : answer.rows, Boolean(answer.cells) && !elsewhere && partial());
 			return answer;
 		},
 		lookup: (question) => resolveLookupColumns(question, stack, formula),
@@ -567,7 +616,16 @@ function evaluateFormula(formula, stack = new Set()) {
 		// totals is a #CYCLE!, not counted twice.
 		sheetReference: (sheet, reference) => (loadedHere(sheet, reference) ? resolveFormulaReference(reference, stack, formula) : readSheet(sheet, (reader) => reader.reference(sheet, reference, stack))),
 		sheetRange: (sheet, start, end) => ((/\d/.test(start) ? loadedHere(sheet, start, end) : isThisBlankSheet(sheet)) ? thisSheetRange(start, end, stack, formula) : readSheet(sheet, (reader) => reader.range(sheet, start, end, stack))),
-		sheetColumns: (sheet, start, end) => (isThisBlankSheet(sheet) ? resolveWholeColumns(start, end, stack, formula) : readSheet(sheet, (reader) => reader.columns(sheet, start, end, stack))),
+		sheetColumns: (sheet, start, end) => {
+			if (isThisBlankSheet(sheet)) return resolveWholeColumns(start, end, stack, formula);
+			const answer = readSheet(sheet, (reader) => reader.columns(sheet, start, end, stack));
+			const worksheet = findWorksheet(state.worksheets, sheet);
+			if (Array.isArray(answer) && tableCells.shows(worksheet)) {
+				const width = Math.abs(columnLettersToIndex(normalizeReference(end)) - columnLettersToIndex(normalizeReference(start))) + 1;
+				noteCovered(formula, worksheet.id, answer.length / width);
+			}
+			return answer;
+		},
 		sheetRows: (sheet, start, end, share) => (loadedHere(sheet, start, end) ? resolveFormulaRange(start, end, stack, formula) : sheetRowsTotal(formula, sheet, start, end, stack, share)),
 		pivotData: (sheet, valueName, pairs) => cellSheetReader().pivotData(sheet, valueName, pairs),
 	});
