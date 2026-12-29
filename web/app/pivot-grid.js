@@ -1,7 +1,7 @@
 // Draws a pivot result: row labels with collapse toggles and drill buttons,
 // one column per column value and measure, row and column totals, and a grand
 // total row. Double-clicking a cell shows the rows behind it.
-import { restrictedNote } from "./pivot-restricted.js";
+import { restrictedBrief, restrictedNote } from "./pivot-restricted.js";
 import { dimensionLabel, splitDimension } from "./field-keys.js";
 import { buildTimeSeries, connectedTableForWorksheet, measureIdentity, periodText, previousRows, ruleLeavesOut, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, varianceOf } from "./globals.js";
 import { elements } from "./elements.js";
@@ -24,7 +24,7 @@ import { changePivot, heldPivot } from "./pivot-steps.js";
 import { addsUp, flatGroupOthers, groupOthers, groupOtherShown, otherDrawn, otherLabel as otherRowLabel, otherShown, otherValues, withGroupOthers } from "./pivot-other.js";
 import { shownScope } from "./pivot-scope.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
-import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice, rowOrderOf, rowsLeftOut, widerLimit, pivotBannerParts } from "./pivot-draft.js";
+import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, previousPeriodHeading, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice, rowOrderOf, rowsLeftOut, widerLimit, pivotBannerParts } from "./pivot-draft.js";
 import { renderFormulaError } from "./grid-selection.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { noteActiveCellInView, numberPivotRows, renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
@@ -999,9 +999,10 @@ export function renderPivotGrid() {
 		for (const measure of matrix.measuresAt(columnIndex)) {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("th");
+			const name = previousPeriodHeading(measure, matrix.measures, valueColumns[columnIndex - 1], column, valueLabel(measure, key)) || heading(measure, key);
 			const full = `${column.label} · ${heading(measure, key)}`;
 			const mark = sortedColumn ? markFor(measure, column.key) : "";
-			setHeading(cell, banded ? column.label : "", `${oneValue ? column.label : heading(measure, key)}${mark}`);
+			setHeading(cell, banded ? column.label : "", `${oneValue ? column.label : name}${mark}`);
 			sayOrder(cell, mark);
 			// A click sorts the rows by this column, as the total's heading does,
 			// and so does the heading's menu.
@@ -1453,7 +1454,9 @@ function showPivotBanner(about, matrix, comparison) {
 	}
 	// Out of date, it is of the dates from before: advice taken already goes.
 	if (!state.pivotStale || uncompared.offers.length) parts.unshift(...bannerPart(uncompared.text));
-	parts.push(...bannerPart(restrictedNote(state.pivotResult.restrictedOut?.names, state.pivotResult.restrictedOut?.instead), true));
+	const { names: leftOut, instead } = state.pivotResult.restrictedOut || {};
+	parts.push(...bannerPart(restrictedBrief(leftOut, instead)));
+	if (leftOut?.length > 2 || instead) parts.push(...bannerPart(restrictedNote(leftOut, instead), true));
 	parts.push(...bannerPart(pendingChangesNote()));
 	parts.unshift(...bannerPart(staleText(state.pivotStale, state.pivotStatus, viewNote())));
 	showBanner(parts);

@@ -1,6 +1,6 @@
 // A chart as a table: the same numbers the plot draws, as text. And the kind of
 // chart a pivot suggests. Pure functions.
-import { splitDimension } from "./field-keys.js";
+import { bandOf, splitDimension } from "./field-keys.js";
 import { chartValueText, isPie } from "./chart-view.js";
 
 // chartTable returns { headings, rows } for a chart's data; the first column
@@ -44,8 +44,8 @@ export function suggestedChart(pivot, columns, { rows = 0, columns: across = 0 }
 	const [field] = pivot.rows;
 	const isDate = (key) => {
 		const { column, bucket } = splitDimension(key || "");
-		// Days of the week are a category like any other; months of the year, a line.
-		if (bucket === "weekday") return false;
+		// Days of the week and bands of a number are a category like any other; months of the year, a line.
+		if (bucket === "weekday" || bandOf(bucket)) return false;
 		return Boolean(bucket) || columns.find((candidate) => candidate.key === column)?.type === "date";
 	};
 	const single = pivot.rows.length === 1;

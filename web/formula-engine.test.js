@@ -64,6 +64,7 @@ test("evaluates the finance number, date and text functions", () => {
 	assert.equal(run("=SIGN(-4) + SIGN(0) + SIGN(9)"), 0);
 	assert.equal(run("=FLOOR(-1.5)"), -2);
 	assert.equal(run("=CEILING(1.2)"), 2);
+	for (const [formula, answer] of [["=FLOOR(17800, 5000)", 15000], ["=CEILING(17800, 5000)", 20000], ["=FLOOR(20000, 5000)", 20000], ["=FLOOR(0.3, 0.1)", 0.3], ["=CEILING(0.3, 0.1)", 0.3], ["=FLOOR(-7, 5)", -10], ["=CEILING(-7, 5)", -5], ["=FLOOR(-7, -5)", -5], ["=CEILING(-7, -5)", -10], ["=FLOOR(7, 0)", "#DIV/0!"], ["=CEILING(7, 0)", 0], ["=FLOOR(7, -5)", "#NUM!"], ["=FLOOR(7, 5, 1)", "#FORMULA!"]]) assert.equal(run(formula), answer, formula);
 	assert.equal(run("=POWER(2, 10)"), 1024);
 	assert.equal(run('=VALUE(" 12.5 ")'), 12.5);
 	assert.equal(run('=VALUE("abc")'), "#VALUE!");
@@ -535,4 +536,33 @@ test("a value still on its way is waited for, and a long stretch of another shee
 	const resolvers = { sheetRange: () => [1, 2], sheetRows: () => [40, 2] };
 	assert.equal(evaluateFormulaExpression("=SUM(Orders!B2:B9000)", resolvers), 42);
 	assert.equal(evaluateFormulaExpression('=TEXTJOIN("-", TRUE, Orders!B2:B9000)', resolvers), "1-2");
+});
+
+test("a median, quartile or percentile of a long range or a whole column is worked out where the data lives", () => {
+	const asked = [];
+	const estimates = [];
+	const answer = (question) => { asked.push(question); return { totals: { numbers: 9, percentiles: [question.at(-1) * 100], percentilesApproximate: true } }; };
+	const resolvers = {
+		reference: () => 0.9, range: () => [1, 2, 9], sheetRange: () => [1],
+		columns: (...question) => answer(question), rows: (...question) => answer(question), sheetRows: (...question) => answer(question),
+		sheetColumns: (sheet, start, end) => ({ wholeColumns: { start, end }, sheet: "s1" }),
+		conditional: (question) => { asked.push(question); return { percentiles: [question.share * 100] }; },
+		approximate: () => estimates.push(true),
+	};
+	const run = (expression) => evaluateFormulaExpression(expression, resolvers);
+	assert.equal(run("=MEDIAN(E:E)"), 50);
+	assert.deepEqual(asked.at(-1), ["E", "E", 0.5]);
+	assert.equal(run("=QUARTILE(E1:E90000, 3)"), 75);
+	assert.equal(run("=PERCENTILE(E1:E90000, A1) + 1"), 91, "the share may come from a cell");
+	assert.equal(run("=MEDIAN(Orders!E2:E90000)"), 50);
+	assert.equal(estimates.length, 4, "an estimate says so");
+	assert.equal(run("=MEDIAN(Orders!E:E)"), 50);
+	assert.deepEqual(asked.at(-1), { conditions: [], sum: "E", share: 0.5, sheet: "s1" });
+	assert.equal(estimates.length, 4, "an exact answer does not");
+	const count = asked.length;
+	assert.equal(run("=PERCENTILE(E:E, 2)"), "#NUM!");
+	assert.equal(asked.length, count, "nothing is asked for a share out of range");
+	assert.equal(run("=MEDIAN(E1:E3, A1)"), 1.5, "several arguments are read from their cells");
+	assert.equal(evaluateFormulaExpression("=MEDIAN(E:E)", { ...resolvers, columns: () => ({ totals: { percentiles: [null] } }) }), "#NUM!");
+	assert.equal(evaluateFormulaExpression("=MEDIAN(E:E)", { ...resolvers, columns: () => [4, 5, 6] }), 5, "loaded cells are worked out here");
 });

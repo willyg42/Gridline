@@ -64,3 +64,30 @@ func TestColumnStatisticsHaveTheQuartiles(t *testing.T) {
 		}
 	}
 }
+
+// A cell's MEDIAN of a whole column is the one column statistics give, and a
+// stretch's is that of the rows its pages show.
+func TestATotalsMedianAgreesWithTheColumnStatistics(t *testing.T) {
+	for _, filters := range [][]model.Filter{nil, regionFilter("West"), idFilter("starts_with", "ORD-00004")} {
+		stats, err := Provider{}.ColumnStatistics(context.Background(), model.ColumnStatisticsSpec{Source: demoSource, Column: "net_sales", Filters: filters})
+		if err != nil {
+			t.Fatal(err)
+		}
+		totals, err := Provider{}.Totals(context.Background(), model.QuerySpec{Filters: filters}, model.TotalsRequest{Columns: []string{"net_sales"}, Percentiles: []float64{0.5, 0.25}})
+		if err != nil || len(totals.Percentiles) != 2 || *totals.Percentiles[0] != stats.Median || *totals.Percentiles[1] != stats.LowerQuartile || totals.PercentilesApproximate {
+			t.Fatalf("%v: %+v %v, want %v and %v", filters, totals, err, stats.Median, stats.LowerQuartile)
+		}
+	}
+	var numbers []weightedNumber
+	for index := int64(0); index < 100_000; index++ {
+		numbers = append(numbers, weightedNumber{Row(index)["net_sales"].(float64), 1})
+	}
+	stretch, err := Provider{}.Totals(context.Background(), model.QuerySpec{}, model.TotalsRequest{Columns: []string{"net_sales"}, Percentiles: []float64{0.5}, Rows: &model.RowRange{From: 1, To: 100_000}})
+	if err != nil || *stretch.Percentiles[0] != weightedMedian(numbers) {
+		t.Fatalf("%+v %v, want %v", stretch, err, weightedMedian(numbers))
+	}
+	text, err := Provider{}.Totals(context.Background(), model.QuerySpec{}, model.TotalsRequest{Columns: []string{"region"}, Percentiles: []float64{0.5}})
+	if err != nil || len(text.Percentiles) != 1 || text.Percentiles[0] != nil {
+		t.Fatalf("text has no median: %+v %v", text, err)
+	}
+}

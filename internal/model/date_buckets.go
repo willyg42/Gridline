@@ -94,11 +94,11 @@ func CalendarNumber(name, bucket string) (int, bool) {
 // follow one another (weeks, months, fiscal quarters).
 func IsPeriodField(field string) bool {
 	_, bucket := SplitDimension(field)
-	return bucket != "" && !IsCalendarBucket(bucket)
+	return bucket != "" && !IsCalendarBucket(bucket) && !IsNumberBand(bucket)
 }
 
 func isBucket(name string) bool {
-	if IsCalendarBucket(name) {
+	if IsCalendarBucket(name) || IsNumberBand(name) {
 		return true
 	}
 	if _, ok := DateBuckets[name]; ok {
@@ -127,6 +127,13 @@ func BucketedColumn(base Column, key, bucket string) Column {
 	if kind, _, ok := FiscalBucket(bucket); ok {
 		base.Key = key
 		base.Label = fmt.Sprintf("%s (fiscal %s)", base.Label, map[byte]string{'y': "year", 'q': "quarter", 'p': "period"}[kind])
+		base.Type = "text"
+		base.Format = ""
+		return base
+	}
+	if band, ok := ReadNumberBand(bucket); ok {
+		base.Key = key
+		base.Label = fmt.Sprintf("%s (%s)", base.Label, band.Name())
 		base.Type = "text"
 		base.Format = ""
 		return base

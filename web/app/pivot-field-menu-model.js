@@ -1,7 +1,7 @@
 // What the menu on a pivot field offers. Everything dragging can do in the
 // pivot panel has an entry here, so it can be done from the keyboard. Pure.
 import { aggregateKey } from "./globals.js";
-import { groupingWords, isCalendarBucket, splitDimension } from "./field-keys.js";
+import { bandOf, groupingWords, isCalendarBucket, splitDimension } from "./field-keys.js";
 import { activeColumnSort, fieldUsage, maximumPivotFilters, maximumPivotMeasures, measureName, normalizeMeasure, placeField, varianceChoice, withoutMeasure } from "./pivot-draft.js";
 
 const entry = (id, label, reason = "") => (reason ? { id, label, disabled: true, reason } : { id, label });
@@ -144,8 +144,9 @@ export function addDifference(draft, index, id, labelOf = (measure) => measure.n
 // A date in the field list (`dateField`) not yet grouped also offers to go
 // in by month at once, the grouping a trend across the top most often wants;
 // one grouped already says how it goes in. `hasDates` says the table has a date
-// to compare periods along, and fieldLabel names a column.
-export function pivotFieldMenu(draft, place, key, index = 0, { dateField = false, isDate = () => false, hasDates = false, fieldLabel = (column) => column, labelOf = (measure) => measure.name || measure.column || "Rows" } = {}) {
+// to compare periods along, and fieldLabel names a column. A number in Rows or
+// Columns (`isNumber`) can be grouped into bands.
+export function pivotFieldMenu(draft, place, key, index = 0, { dateField = false, isDate = () => false, isNumber = () => false, hasDates = false, fieldLabel = (column) => column, labelOf = (measure) => measure.name || measure.column || "Rows" } = {}) {
 	if (place === "values") return [changeEntry(draft, index, isDate, { hasDates, fieldLabel }), ...compareEntries(draft, index, labelOf), ...moveEntries(index, draft.measures.length), entry("settings", "Value settings…"), entry("remove", "Remove")].filter(Boolean);
 	const verb = place === "list" ? "Add" : "Move";
 	const grouped = place === "list" && dateField ? groupingWords(splitDimension(key).bucket) : "";
@@ -170,6 +171,8 @@ export function pivotFieldMenu(draft, place, key, index = 0, { dateField = false
 	return [
 		compareEntry(draft, column, isDate, fieldLabel),
 		place === "list" ? null : latestEntry(draft, column, isDate),
+		place !== "list" && isNumber(column) ? entry("bands", bandOf(bucket) ? "Change bands…" : "Group into bands…") : null,
+		place !== "list" && bandOf(bucket) ? entry("unband", "Ungroup") : null,
 		axis("rows", "Rows"),
 		axis("columns", "Columns"),
 		byMonth("columns", "Columns"),

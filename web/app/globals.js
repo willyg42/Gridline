@@ -27,12 +27,12 @@ export const {
 } = window.GridlineWorkbook;
 export const { calculateVirtualWindow, calculateColumnWindow, edgeNavigation, updateRollingWindow } = window.GridlineVirtualGrid;
 export const { columnIndexToLetters, columnMatches, columnNamed, parseGoToReference } = window.GridlineNavigation;
-export const { aggregateKey, otherInGroups, previousRows, ruleLeavesOut, subtotalCovers, buildPivotMatrix, buildTimeSeries, labelFor, periodText, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, tupleKey, varianceKinds, varianceOf } = window.GridlinePivot;
-export const { buildChartData, maximumAlsoMeasures, measureIdentity, measureKeysFor, chartColor, normalizeChartObject, renamedColors, rememberColors, resolveMeasures } = window.GridlineCharts;
+export const { aggregateKey, otherInGroups, previousRows, ruleLeavesOut, subtotalCovers, buildPivotMatrix, buildTimeSeries, labelFor, nameNumbersWith, periodText, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, tupleKey, varianceKinds, varianceOf } = window.GridlinePivot;
+export const { buildChartData, otherBeside, maximumAlsoMeasures, measureIdentity, measureKeysFor, chartColor, normalizeChartObject, renamedColors, rememberColors, resolveMeasures } = window.GridlineCharts;
 export const { createQuerySessionClient } = window.GridlineQuerySessions;
 export const workbookStore = window.GridlineWorkbookStore;
 export const apiHooks = { onResult: null };
 export const api = window.GridlineApi.createApi((url, init) => observedFetch(scopedFetch, url, init), { onResult: (url, payload) => apiHooks.onResult?.(url, payload) });
-export const { applyOverlayChanges, calculateFillTarget, cycleReference, inferSeries, parseTabularText, projectSeries, translateFormula, validateMatrix } = window.GridlineRangeEditing;
+export const { applyOverlayChanges, calculateFillTarget, cycleReference, inferSeries, maximumRangeEditCells, parseTabularText, projectSeries, translateFormula, validateMatrix } = window.GridlineRangeEditing;
 export const { applyFormatChanges, commonFormatValue, maximumCellDecimals, mergeCellFormat, normalizeCellFormat } = window.GridlineCellFormatting;
 export const { closedFormula, formulaDiagnostic, formulaFunctions, formulaSuggestions, helpForMode, insertFormulaSuggestion } = window.GridlineFormulaAuthoring;

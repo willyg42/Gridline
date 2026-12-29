@@ -195,7 +195,7 @@ the source table.
   Rows instead, and one with no other row or column field asks you to choose
   another. The Restrict dialog names each of those pivots by its sheet and says
   what it will show, and the bar above the pivot goes on saying so (*Shows
-  Count of Rows instead of Sum of Pay*). Restricting is one step for Ctrl+Z, on
+  Count of Rows instead of Sum of Pay*, *Without Pay band (restricted)*). Restricting is one step for Ctrl+Z, on
   every sheet it changed: undoing it, or lifting the restriction, gives the
   pivots back their values, fields, sort and chart settings. A pivot you
   changed since stays as it is, and the message says so. Where pivots wait for
@@ -225,7 +225,12 @@ the source table.
   schedule goes on sending it, its card, file and email say so (*Uses
   restricted columns*), and the query history records that it was left in.
   Undoing or lifting the restriction changes no schedule by itself: the message
-  names those that still leave the column out, with **Put it back**. A view or
+  names those that still leave the column out, with **Put it back**. Each such
+  schedule's card says so too, with its own **Put it back**, whichever sheet is
+  showing and also after a reload. When a sheet of a schedule would lose its only
+  row or column field, the dialog says which and offers to leave that sheet out
+  (or to pause a schedule that has nothing else) until the restriction is
+  lifted. A view or
   pivot that you schedule, add to a schedule or put in place of the scheduled
   one asks first when it would begin to send a restricted column or one built
   from it: **Leave it out** or **Send it too**. The restriction is saved with the workbook and covers the table on every sheet:
@@ -496,8 +501,6 @@ selection.
   Snowflake numbers 500 to 900 may not be those on screen: the bar keeps to the
   loaded rows and says **No exact total: the rows have no fixed order until you
   sort, search or filter**. A selection of every row is totalled all the same.
-  The demo cannot total part of a view that Order ID sorts, searches or filters,
-  and says so.
 - Copy reads the selected rows that are not loaded first, up to 10,000 rows and
   100,000 cells at once, saying how far it is; Escape or **Cancel** stops it and
   leaves the clipboard as it was. A browser that does not let a page copy a
@@ -754,6 +757,8 @@ Supported functions: comparisons, `&`, arithmetic, `IF`, `AND`, `OR`, `NOT`,
 and `SUBSTITUTE`. Division by zero gives a blank. `IFERROR(x, fallback)` uses the
 fallback when `x` is blank or an error. `MOD` takes the sign of the divisor.
 `EOMONTH` and `EDATE` move a date by whole months and stay within a shorter month.
+`FLOOR` and `CEILING` round to a step, `FLOOR([Pay], 5000)`; the step has to be
+above zero (without one it is 1).
 `CONTAINS` ignores case. `IFS` gives a blank when no condition is true.
 `""` as a result gives a blank cell, so `=IF([Net Sales] > 2000, [Net Sales], "")`
 is a number column with blanks. `TEXTBEFORE` and `TEXTAFTER` take the text before
@@ -860,8 +865,12 @@ from and toward zero; `INT(number)`, rounding down; `ISNUMBER(value)`;
 dates included, and less any holidays given as a range of dates in a cell (a
 calculated column takes no holidays); and `TEXTJOIN(delimiter, ignore_empty,
 text, …)`, where a calculated column needs `TRUE` or `FALSE` written out.
-`SUMPRODUCT(range1, range2, …)` and `MEDIAN(number, …)` work in cells over
-loaded cells and ranges; a whole column such as `E:E` is `#VALUE!` in them.
+`MEDIAN(range)`, `QUARTILE` and `PERCENTILE` take a whole column (`E:E`) or a
+range past the loaded rows, here or on another worksheet, one column at a time:
+Snowflake works them out over every row, as Column statistics does. It gives an
+estimate, so the cell reads *≈ $29,500.20* and its tooltip says so; the demo's
+are exact. `SUMPRODUCT(range1, range2, …)` works over loaded cells and ranges;
+a whole column is `#VALUE!` in it.
 So do the ranking functions: `RANK(number, range, [order])` (1 is the
 largest, or the smallest with order 1; ties share a rank), `LARGE(range, k)`
 and `SMALL(range, k)`, `PERCENTILE(range, k)` for k from 0 to 1,
@@ -883,7 +892,7 @@ pivot** takes the worksheet back to its rows. A calculated column
 is a pivot field like any other: group rows or columns by it, summarize it as a
 value, filter the pivot by it, and drill into it. (In the demo data, summaries
 of a calculated column that reads the order ID, which is different on every
-row, cover the first 141,600 rows, as summaries filtered by the order ID do.)
+row, cover the first 141,600 rows.)
 The field list leaves out restricted columns; search for one by name and the
 list says that it is restricted.
 
@@ -1096,7 +1105,8 @@ starts it again.
   period out, the change is blank. A percentage change shows one decimal unless the value's
   format is Percentage with its own. The same field can be a value
   more than once, so Sum of Net sales can sit beside the same sum shown as a %
-  difference from the previous column. The first column and the total have
+  difference from the previous column. Its headings name the period it is from
+  (*% change from Aug 2026*) unless you gave the value a name. The first column and the total have
   nothing before them, so the change has no column there, in the grid, in
   charts and in Excel files. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**
@@ -1223,8 +1233,8 @@ starts it again.
 - **Clear pivot** in the panel, or Remove pivot in the bar above it, takes the
   pivot away at once; Ctrl+Z puts it back as it was, fields, settings and
   collapsed groups included, and Ctrl+Shift+Z takes it away again.
-- Sort rows by a value, keep the Top or Bottom 5, 10 or 25, or Top 10 with one
-  click, and filter rows by a threshold. Clicking a total's heading, or a
+- Sort rows by a value, keep the Top or Bottom of any number of rows up to
+  100 (**Rows to keep**, empty for all), or Top 10 with one click, and filter rows by a threshold. Clicking a total's heading, or a
   column's (*Sep 2026*, to sort by that month), sorts largest first, then
   smallest first, then not at all; **Default row order**
   under Sort and filter rows turns a sort off too. A sort belongs to the row fields it was
@@ -1239,8 +1249,10 @@ starts it again.
   Top N or value filter leaves out as one **Other** row above the grand total,
   so the rows shown and Other make up the total: the top 5 restaurants and the
   rest. It says how many items it holds, *Other (8,412 items)*, counted in the
-  same warehouse query. A chart of the pivot draws Other as its last bar or slice;
-  clear **Include Other** in the chart's settings to chart the rows kept alone
+  same warehouse query. A chart of the pivot draws Other as its last bar or slice.
+  A new chart leaves it out, and says so under the plot, when Other is more than
+  five times the largest row shown, which it would leave too small to read. Tick
+  or clear **Include Other** in the chart's settings to change that
   (the Excel file's chart leaves it out too). An Excel file has the Other line,
   named as it is here. When the rule leaves nothing out, no Other row is drawn. Sums and counts are worked out to the cent,
   as the total less the rows shown, and so are shares of the grand total. An
@@ -1280,6 +1292,18 @@ starts it again.
   shown, and how many of them have rows when that differs (subtotals, empty
   cells and each further value are cells too). The cell limit counts those with
   rows, and a pivot it cuts short says how many were read, as the banner does.
+- **Bands of a number.** A number in Rows or Columns can be grouped into bands:
+  choose **Group into bands…** in its **⋯** menu and type the step in **By**
+  (one is suggested from the column's lowest and highest numbers) and, if you
+  like, a **Start** and an **End**. Net sales by 5,000 reads *$15,000 to under
+  $20,000*; a number on an edge is in the band that starts there, and with a start
+  and an end there is one band under the first and one from the last on. Rows
+  with no number are in *Blank*. Bands are in the order of their numbers, open
+  their own rows, and work in charts, shares of a total, files and schedules.
+  **Change bands…** and **Ungroup** are in the same menu. At most 1,000 bands:
+  past that it names a step that fits. Bands of a restricted column count as
+  that column. A calculated column of your own bands keeps its number format
+  in the pivot's labels.
 - Date fields can be grouped by day, week, month, quarter or year, and read as
   periods: *Week of Oct 27, 2025*, *Oct 2025*, *Q4 2025*, *2025*. Sorting by
   label still runs in date order. **Day of week** (Monday first) and **Month of
@@ -1566,10 +1590,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   goes back to the one you were on.
 - **Blank sheet**, at the top of that page, makes the new worksheet a sheet of
   empty cells, columns A to Z (each headed by its letter) and 1,000 rows, for
-  quotas, a budget or a summary
-  laid out by hand. A1 is selected and ready for typing. Type text, numbers (1,250, $1,250, (40) and 30% are read as
-  empty cells, columns A to Z and 1,000 rows, for quotas, a budget or a summary
-  laid out by hand. A1 is selected and ready for typing. The heading above the
+  quotas, a budget or a summary laid out by hand. A paste makes it longer and
+  wider as needed (up to 200,000 rows and columns A to ZZ, 100,000 cells a
+  paste), as one step to undo; Ctrl+End goes to its last cell in use. If a paste
+  makes the workbook too large to save as a file (20 MB) or on the server (8 MB),
+  the message says so. A1 is selected and ready for typing. The heading above the
   grid is the sheet's name, as its tab reads; renaming either renames both. Type text, numbers (1,250, $1,250, (40) and 30% are read as
   numbers) and formulas such as `=SUM(B2:B10)`. What you type is kept with the
   workbook and its files, not in Snowflake, so filters, pivots, search
@@ -1610,7 +1635,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   that worksheet if an address should keep its row: with no sort, on a table
   without a row key, the row at an address can change, and the cell's tooltip
   says so. SUM, AVERAGE, MIN, MAX and COUNT of a longer range are worked out in
-  Snowflake; other functions read up to 5,000 rows. A row very far down a very
+  Snowflake, and so are MEDIAN, QUARTILE and PERCENTILE of one column; other
+  functions read up to 5,000 rows. A row very far down a very
   large table asks before it is read. A cell past the last row is empty.
   A cell formula names columns by letter: `Targets![Sales]` is refused, with the
   letter to write instead. Rename a worksheet and the formulas that read it
@@ -1997,13 +2023,20 @@ desktop app, after **File › Save**, it autosaves to that file.
 - **Edit…** on a schedule changes its name, day and time in the same form. What
   it exports, its runs and whom it emails stay. With a new time it next runs at
   that time, never at one already past.
+- **Made from a saved view.** A schedule made while a saved view is showing,
+  unchanged, remembers it: its card says *Made from the view Leaders*. It is
+  compared with that view, not with the screen, so looking at another view of
+  the sheet is no change; the card says so only when the view itself was edited
+  and saved, or deleted. Renaming the view is no change either.
 - **Changed since scheduled.** A schedule sends the view or pivot as it was
   when it was scheduled. When the sheet it came from now shows it changed (a
   value added, a filter, other fields), Scheduled exports… says so on the
   schedule: *The pivot on this sheet has changed since Region daily was
   scheduled (its chart was removed); runs still send it as it was then.* **Use this pivot** (or
   **Use this view**) sends it as it is now from the next run, keeping the
-  name, times and recipients. For a view it names what differs (*now shows
+  name, times and recipients. When that changes its rows, columns or sort it asks
+  first and says what changes (*Leaders - Monthly would send only rows where
+  Region is West*); the change history keeps the same words. For a view it names what differs (*now shows
   Net sales*, *no longer shows Status*, *sort*, *filters*, *search*, *conditional formatting*); for a pivot, *its row
   fields*, *its values*, *its filters*, *its sort*, *its chart was changed*
   and the like. A change it has no name for is said without one. A pack's
@@ -2192,7 +2225,12 @@ closes open settings.
   query in Snowflake. It also lists the other questions asked of Snowflake
   about the table: counts, column statistics, lists of values, whole-column
   totals such as `=SUM(E:E)`, lookups and finds, each with the search and
-  filters it was asked under. A pivot compared with another table lists that
+  filters it was asked under. A total with conditions states them (*Total of Net
+  sales where Region is West*), and a copy that read its rows is one entry with
+  all its reads and their time (*Copied 10,000 rows · 37 reads*). A sheet whose
+  formulas read another worksheet's table lists those reads as *from* that
+  worksheet; a blank sheet has its own Query history for them, opened from the
+  query time in the same place. A pivot compared with another table lists that
   table's read too (*Compare with SALES_TARGETS*), and a read or question that
   failed is listed with the message it failed with. Every entry shows its estimated credits (query
   time × the warehouse size's rate, not a bill), and a pivot's time covers all

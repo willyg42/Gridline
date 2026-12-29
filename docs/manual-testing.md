@@ -1888,12 +1888,19 @@ million rows in your own account; on the demo the same step goes straight on.
 
 ## Totals and copies of long ranges
 
-1. On RESTAURANT_PERFORMANCE sort by Net sales, largest first, and type `F500000:F503000` in the name box: the status bar gives the exact figures of 3,001 rows. Filter by a region, or search, and the figures follow. Sort by Order ID: the bar says why there is no exact total.
+1. On RESTAURANT_PERFORMANCE sort by Net sales, largest first, and type `F500000:F503000` in the name box: the status bar gives the exact figures of 3,001 rows. Filter by a region, search for `ORD-00004`, or sort by Order ID, and the figures follow.
 2. Type `D1:G5000` and press Ctrl+C: a status counts the rows as they are read, then *20,000 cells copied*. Paste into a text editor: 5,000 lines. Press Escape while a longer copy runs: *Copy cancelled*. `A1:H12000` copies the loaded rows only, and says the limit.
 3. Query history names the range of each total, with its rows.
 4. Click the letter F: the name box reads `F:F`. Open **Column statistics**: both ends of every band can be read, and the median stands between the 25th and 75th percentiles.
 5. Add a second worksheet, go back to the first and select a column: nothing asks about warehouse credits.
 6. Filter the table and add a calculated column `=[Net sales]/SUM([Net sales] WITHIN [Region])`: the panel shows the right form. Typed that way, it says that WITHIN covers the whole table.
+
+## Bands of a number, and schedules of a saved view
+
+1. On RESTAURANT_PERFORMANCE pivot Net sales in Rows with Count of Rows. In its **⋯** menu choose **Group into bands…**: a step is suggested with the column's range. Type 1: it is refused with a step that fits. Type 5000, Start 20000, End 38000: six rows, *Under $20,000* to *$38,000 or more*.
+2. Open the rows of *$20,000 to under $25,000*: the new sheet is filtered from 20000 to less than 25000. Choose **Chart**: a bar for each band.
+3. Restrict Net sales: the pivot loses the band and its bar says *Without Net sales (restricted)*.
+4. Save two views, *Leaders* and *West HRBP* (Region is West), schedule Leaders, then show West HRBP: the card says *Made from the view Leaders* and no more. Edit and save Leaders: the card says it has changed, and **Use this view** asks first, naming what changes.
 
 ## Numbers that do not fit
 

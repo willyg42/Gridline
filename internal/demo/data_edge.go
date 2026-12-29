@@ -23,10 +23,11 @@ func (Provider) DataEdge(_ context.Context, spec model.QuerySpec, request model.
 		if err != nil {
 			return model.DataEdgeResult{}, err
 		}
-		if t.dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters) {
+		matches, placed := t.matchingRows(spec.Search, spec.SearchColumns, spec.Filters)
+		if !placed {
 			return model.DataEdgeResult{}, model.ErrDataEdgeUnsupported
 		}
-		rows = t.matchingRowsInCycle(spec.Search, spec.SearchColumns, spec.Filters).rows
+		rows = matches.rows
 	}
 	result, _ := model.DataEdgeFromCounts(request, rows, 0)
 	return result, nil

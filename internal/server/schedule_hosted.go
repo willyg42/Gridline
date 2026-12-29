@@ -413,6 +413,9 @@ func scheduleChangeEvent(before, after exportSchedule, known bool) (model.AuditE
 	note("recipients", slices.Equal(before.EmailTo, after.EmailTo))
 	note("message", before.Intro == after.Intro && before.OnlyWithRows == after.OnlyWithRows)
 	note("what it exports", same(before.Request, after.Request) && len(before.Sheets) == len(after.Sheets) && same(before.Sheets, after.Sheets))
+	note("what a restriction leaves out", same(before.LeftOut, after.LeftOut))
+	note("held back while a column is restricted", before.heldBack() || !after.heldBack())
+	note("no longer held back by a restriction", !before.heldBack() || after.heldBack())
 	if before.Paused != after.Paused {
 		event.Action = model.AuditScheduleResume
 		if after.Paused {

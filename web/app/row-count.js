@@ -132,15 +132,33 @@ function keepCount(entry) {
 	if (countedMatches.size > countedLimit) countedMatches.delete(countedMatches.keys().next().value);
 }
 
+// seenMatches is how far into each definition's rows the grid has read: the
+// highest row number seen, and whether more follow it. A count below that is
+// wrong whatever the source says, and is never shown.
+const seenMatches = new Map();
+
+function noteSeenRows() {
+	if (!state.source || !matchingFiltered()) return;
+	const key = matchingKey();
+	const rows = state.pageRowNumbers?.at(-1) || 0;
+	if (!rows || rows < (seenMatches.get(key)?.rows || 0)) return;
+	seenMatches.delete(key);
+	seenMatches.set(key, { rows, more: Boolean(state.pageSegments.at(-1)?.page?.nextCursor) });
+	if (seenMatches.size > countedLimit) seenMatches.delete(seenMatches.keys().next().value);
+}
+
 export function forgetMatchingCounts() {
 	countedMatches.clear();
+	seenMatches.clear();
 	lookedUp = "";
 }
 
 export function currentMatching() {
-	const remembered = state.matchingCount;
-	if (remembered && remembered.key === matchingKey()) return remembered;
-	return countedMatches.get(matchingKey()) || { status: "idle", rows: null };
+	const key = matchingKey();
+	const held = state.matchingCount?.key === key ? state.matchingCount : countedMatches.get(key) || { status: "idle", rows: null };
+	const seen = held.status === "ready" ? seenMatches.get(key) : null;
+	if (seen && (held.rows < seen.rows || (held.rows === seen.rows && seen.more))) return { key, status: "outnumbered", rows: null, seen: seen.rows };
+	return held;
 }
 
 // matchingText is how many rows match, in words, or "" while that is not known.
@@ -168,7 +186,7 @@ export function noteKnownMatching(key, rows, basis) {
 	if (!Number.isFinite(rows) || rows < 0 || state.unique) return;
 	const current = key === matchingKey();
 	const held = current ? currentMatching() : countedMatches.get(key);
-	if (held && held.status !== "idle" && held.status !== "failed") return;
+	if (held && !["idle", "failed", "outnumbered"].includes(held.status)) return;
 	const entry = { key, status: "ready", rows, basis };
 	keepCount(entry);
 	if (!current) return;
@@ -180,6 +198,7 @@ export function noteKnownMatching(key, rows, basis) {
 // noteLoadedEnd notes the matching count when the rows on screen reach the
 // end of the result: its last row's number is then the count.
 export function noteLoadedEnd() {
+	noteSeenRows();
 	if (!state.source || !matchingFiltered() || state.unique) return;
 	const last = state.pageSegments.at(-1);
 	if (!last?.page || last.page.nextCursor) return;
@@ -201,7 +220,7 @@ export function renderMatchingCount() {
 	}
 	const current = currentMatching();
 	const display = matchingDisplay({
-		filtered: matchingFiltered() && Boolean(state.source), status: current.status, rows: current.rows,
+		filtered: matchingFiltered() && Boolean(state.source), status: current.status, rows: current.rows, seen: current.seen,
 		tableRows: state.exactCount, cached: current.cached, elapsedMs: current.elapsedMs, error: current.error, unique: state.unique === true, basis: current.basis,
 	});
 	if (elements.matchingLabel) elements.matchingLabel.textContent = state.unique ? "Unique rows" : "Matching rows";
@@ -233,7 +252,7 @@ export function stopMatchingCount() {
 // A count already shown is Recount: it asks Snowflake again, not a cache.
 export function countOrStop() {
 	if (stopMatchingCount()) return;
-	const fresh = currentMatching().status === "ready";
+	const fresh = ["ready", "outnumbered"].includes(currentMatching().status);
 	whenAgreedToCount(() => loadMatchingCount({ fresh }));
 }
 
@@ -375,6 +394,7 @@ export function renderPagination() {
 		unfiltered: !matchingFiltered(),
 		// With every row loaded, the loaded rows are the count.
 		matchingRows: currentMatching().status === "ready" ? currentMatching().rows : size?.exact ? size.rows : null,
+		lastRow: rowEnd,
 	});
 	// A blank sheet is all on one page: its rows are named, not paged.
 	elements.visibleRows.textContent = isBlankSheetSource(state.source) ? `Rows ${number.format(rowStart)}–${number.format(rowEnd)} of ${number.format(rowCount)}` : rowRangeText(rowStart, rowEnd, status);

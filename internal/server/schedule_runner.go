@@ -176,7 +176,7 @@ func (hosted *hostedSchedules) runOne(id, person string, runNow bool) {
 	}
 	// What is stored now decides: it may have run, or changed, elsewhere.
 	due, isDue := dueSince(each.schedule, hosted.now())
-	if each.stored.Owner != person || !runNow && !isDue {
+	if each.stored.Owner != person || each.schedule.heldBack() || !runNow && !isDue {
 		return
 	}
 	if ended, err := access.check(hosted.base); err != nil {

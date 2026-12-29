@@ -1,6 +1,8 @@
 package snowflake
 
 import (
+	"encoding/json"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -85,6 +87,49 @@ func TestASheetRangeIsRefusedOutsideALookupOrWhenNotSent(t *testing.T) {
 	} {
 		if _, err := compileWithRanges(t, formulaText, ranges); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("%s: got %v, want an error with %q", formulaText, err, want)
+		}
+	}
+}
+
+// The browser's check of a formula being typed is tested with the same list
+// (web/calculated-column-engine.test.js), so it cannot call valid what is
+// refused here.
+func TestTheWarehouseTakesTheFormulasTheBrowsersCheckDoes(t *testing.T) {
+	data, err := os.ReadFile("../formula/testdata/column-formulas.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var formulas struct{ Taken, Refused []string }
+	if err := json.Unmarshal(data, &formulas); err != nil {
+		t.Fatal(err)
+	}
+	compile := func(expression string) error {
+		node, err := formula.Parse(expression)
+		if err != nil {
+			return err
+		}
+		if err := formula.BindRanges(node, map[string][]any{"quotas!A2:A3": {"a", "b"}, "quotas!B2:B3": {1.0, 2.0}, "quotas!B2:B4": {1.0, 2.0, 3.0}}); err != nil {
+			return err
+		}
+		node, err = formula.ReplaceWholeColumns(node, func(formula.WholeColumn) (*formula.Node, error) {
+			return &formula.Node{Kind: "raw", Raw: &sqlExpression{SQL: "W"}}, nil
+		})
+		if err != nil {
+			return err
+		}
+		_, err = compileFormulaNode(node, func(reference string) (sqlExpression, error) {
+			return sqlExpression{SQL: quoteSnowflakeIdentifier(reference)}, nil
+		})
+		return err
+	}
+	for _, expression := range formulas.Taken {
+		if err := compile(expression); err != nil {
+			t.Errorf("%s: %v", expression, err)
+		}
+	}
+	for _, expression := range formulas.Refused {
+		if compile(expression) == nil {
+			t.Errorf("%s is taken, though the browser refuses it", expression)
 		}
 	}
 }

@@ -35,6 +35,8 @@ import { firstBadNumber, numberBoxProblem } from "./number-boxes.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { describeFilter, filterHint, filterNeedsValue, filterUsesRangeInput, hasSameFilter, inputTypeFor, isRollingDate, operatorsFor, relativeDatesNote, rollingMost, typedFilter, valueLabelFor } from "./filter-model.js";
 import { aggregateKey as measureKeyOf } from "./globals.js";
+import { openNumberBands, registerNumberBands } from "./number-bands.js";
+import { registerNumberLabels } from "./number-labels.js";
 import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, groupingWords, isFiscalBucket, months, withFiscalStart, dimensionLabel, numericColumns, pivotFieldUsable, reconcileMeasure, splitDimension, usesAnyField } from "./field-keys.js";
 
 // warehouseFormulas says whether Snowflake works out calculated columns here,
@@ -347,7 +349,7 @@ function addPivotField(axis, key, targetIndex = null) {
 	const { column: columnKey, bucket } = splitDimension(key);
 	const column = state.availableColumns.find((candidate) => candidate.key === columnKey);
 	if (axis === "rows" && !bucket && column && numericColumns([column], warehouseFormulas()).length && pivotFieldUsable(column, warehouseFormulas()) && draft.rows.includes(key)) {
-		actions.showToast(`${column.label} is a number field, added to Rows: each of its values is a row`, { label: "Use as a value instead", run: () => addValueFromField(key) });
+		actions.showToast(`${column.label} is a number field, added to Rows: each of its values is a row. Its ⋯ menu groups it into bands`, { label: "Use as a value instead", run: () => addValueFromField(key) });
 	}
 }
 
@@ -389,7 +391,7 @@ function fieldMenuButton(place, keyOf, label, index = 0, { dateField = false } =
 	button.setAttribute("aria-haspopup", "menu");
 	button.dataset.place = place;
 	button.dataset.index = String(index);
-	button.addEventListener("click", () => openPivotFieldMenu(button, label, pivotFieldMenu(state.pivotDraft, place, keyOf(), index, { dateField, isDate: isDateColumn, hasDates: offered().some((column) => column.type === "date"), fieldLabel: (column) => dimensionLabel(state.availableColumns, column), labelOf: (measure) => pivotMeasureLabel(measure) }), (id) => runFieldMove(id, place, keyOf(), index)));
+	button.addEventListener("click", () => openPivotFieldMenu(button, label, pivotFieldMenu(state.pivotDraft, place, keyOf(), index, { dateField, isDate: isDateColumn, isNumber: (column) => numericColumns(state.availableColumns.filter((item) => item.key === column), true).length > 0, hasDates: offered().some((column) => column.type === "date"), fieldLabel: (column) => dimensionLabel(state.availableColumns, column), labelOf: (measure) => pivotMeasureLabel(measure) }), (id) => runFieldMove(id, place, keyOf(), index)));
 	return button;
 }
 
@@ -431,6 +433,11 @@ function runFieldMove(id, place, key, index) {
 		return;
 	} else if (id === "compare") {
 		compareInDraft(key);
+	} else if (id === "bands") {
+		openNumberBands(key, (bucket) => groupNumber(place, index, bucket));
+		return;
+	} else if (id === "unband") {
+		groupNumber(place, index, "");
 	} else if (id === "latest" || id === "everyPeriod") {
 		state.pivotDraft = keepLatestPeriods(draft, id);
 		draftChanged();
@@ -463,6 +470,15 @@ function runFieldMove(id, place, key, index) {
 		home = [place, Math.max(0, index - 1)];
 	}
 	(elements.pivotPanel.querySelector(`.pivot-field-menu[data-place="${home[0]}"][data-index="${home[1]}"]`) || elements.pivotFieldSearch).focus();
+}
+
+// groupNumber groups the number at one place into bands, or ungroups it ("").
+function groupNumber(axis, index, bucket) {
+	const draft = state.pivotDraft;
+	if (!draft || !regroupPlace(draft, axis, index, bucket)) return;
+	draftChanged();
+	announce(`${axis === "rows" ? "Rows" : "Columns"} now by ${dimensionLabel(state.availableColumns, draft[axis][index])}`);
+	elements.pivotPanel.querySelector(`.pivot-field-menu[data-place="${axis}"][data-index="${index}"]`)?.focus();
 }
 
 function removeAxisField(axis, index) {
@@ -1524,10 +1540,10 @@ function renderPivotRowRule(draft) {
 	elements.pivotRankField.value = draft.rows.length > 1 ? rankedField(rule, draft.rows) : "";
 	setUnavailable(elements.pivotRankField, !rule ? "Choose a value to sort by first" : draft.rows.length < 2 ? "Sorting within a field needs two row fields" : "");
 	elements.pivotSortDirection.value = rule?.direction || "desc";
-	elements.pivotRankLimit.value = String(rule?.limit || 0);
+	// Something typed that is not a number of rows stays, with its message, to be put right.
+	if (!rule || !numberBoxProblem(elements.pivotRankLimit)) elements.pivotRankLimit.value = String(rule?.limit || "");
 	elements.pivotValueOperator.value = rule?.operator || "";
 	const ranked = rule ? draft.measures[rule.measureIndex] : null;
-	// Something typed that is not a number stays, with its message, to be put right.
 	if (!rule || !numberBoxProblem(elements.pivotValueThreshold)) elements.pivotValueThreshold.value = thresholdText(rule, ranked);
 	elements.pivotValueThresholdLabel.textContent = shownAsPercentage(ranked) ? "This amount (%)" : "This amount";
 	setUnavailable(elements.pivotSortMeasure, draft.rows.length ? "" : "Add a row field to sort its rows");
@@ -1546,7 +1562,7 @@ function updatePivotRowRule() {
 	draft.rowRule = rowRuleFromControls({
 		measure: elements.pivotSortMeasure.value,
 		direction: elements.pivotSortDirection.value,
-		limit: elements.pivotRankLimit.value,
+		limit: numberBoxProblem(elements.pivotRankLimit) ? draft.rowRule?.limit : elements.pivotRankLimit.value,
 		operator: elements.pivotValueOperator.value,
 		value: elements.pivotValueThreshold.value,
 		field: draft.rows.length > 1 ? elements.pivotRankField.value : draft.rowRule?.field || "",
@@ -1826,7 +1842,7 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 	actions.setLoading(true, "Building pivot table in Snowflake…", () => {
 		stoppedByPerson = true;
 		controller.abort();
-	});
+	}, "Building pivot…");
 	try {
 		const askedAt = performance.now();
 		const updateAsked = Date.now();
@@ -1872,8 +1888,10 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		// One reused whole from the cache ran no query: it has no time or credits.
 		recordRun("pivot", result.leaf, { cached: pivotTiming(result).ms === null, ...pivotCellCount(state.pivot, result, drawnPivotCells(elements.body)), elapsedMs: pivotTiming(result).ms ?? undefined });
 		notePivotGroups(state.source, state.pivot, result);
-		if (result.sameDays?.result) recordQuestion({ question: "Same days last year", elapsedMs: pivotTiming(result.sameDays.result).ms ?? undefined, queryId: result.sameDays.result.leaf?.queryId || "", cached: Boolean(result.sameDays.result.leaf?.cached) });
-		if (result.comparedRead) recordQuestion({ question: `Compare with ${result.comparedRead.name}`, ...result.comparedRead });
+		// What was read with it was read over the same rows.
+		const readOver = { search: asked.search || "", searchColumns: asked.searchColumns || [], filters: asked.filters || [] };
+		if (result.sameDays?.result) recordQuestion({ asked: readOver, question: "Same days last year", elapsedMs: pivotTiming(result.sameDays.result).ms ?? undefined, queryId: result.sameDays.result.leaf?.queryId || "", cached: Boolean(result.sameDays.result.leaf?.cached) });
+		if (result.comparedRead) recordQuestion({ asked: readOver, question: `Compare with ${result.comparedRead.name}`, ...result.comparedRead });
 		announce(before ? pivotPendingText("outdated").text : `Pivot ready: ${elements.visibleRows.textContent}`);
 	} catch (error) {
 		if (error.notHeld) {
@@ -2113,6 +2131,8 @@ function removePivot({ keepSheet = false } = {}) {
 }
 
 export function registerPivotEvents() {
+	registerNumberLabels();
+	registerNumberBands();
 	elements.pivotOtherSource.addEventListener("change", () => {
 		const draft = state.pivotDraft;
 		const chosen = elements.pivotOtherSource.value;

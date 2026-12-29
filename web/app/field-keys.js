@@ -34,7 +34,7 @@ export const isCalendarBucket = (bucket) => Object.hasOwn(calendarBuckets, bucke
 // follow one another (weeks, months, fiscal quarters).
 export function isPeriodField(key) {
 	const { bucket } = splitDimension(key || "");
-	return Boolean(bucket) && !isCalendarBucket(bucket);
+	return Boolean(bucket) && !isCalendarBucket(bucket) && !bandOf(bucket);
 }
 
 // Fiscal buckets group a date by the fiscal year, quarter or period it is in, for a
@@ -54,10 +54,69 @@ export function withFiscalStart(key, startMonth) {
 	return match ? `${column}@f${match[1]}${startMonth}` : key;
 }
 
+// Bands group a number by a step, as months group a date: "net_sales@by5000$"
+// is bands of 5,000 from 0, and "…@by5000from15000to150000$" bands from 15,000
+// to 150,000, with one band for all that is under and one for the rest. The "$"
+// or "%" is how the bands are written. The server works out a band's value,
+// the number it starts at (internal/model/number_bands.go).
+export const maximumBands = 1000;
+const bandNumberPattern = String.raw`\d{1,15}(?:\.\d{1,6})?`;
+const bandPattern = new RegExp(`^by(${bandNumberPattern})(?:from(-?${bandNumberPattern}))?(?:to(-?${bandNumberPattern}))?([$%]?)$`);
+
+// bandOf reads a bucket's { step, from, to, unit, decimals }, or null for one
+// that is no band; `from` and `to` are null when it has none.
+export function bandOf(bucket) {
+	const match = bandPattern.exec(String(bucket || ""));
+	if (!match) return null;
+	const [, step, from, to, unit] = match;
+	const decimals = Math.max(...[step, from, to].map((text) => String(text || "").split(".")[1]?.length || 0));
+	const band = { step: Number(step), from: from === undefined ? null : Number(from), to: to === undefined ? null : Number(to), unit, decimals };
+	if (!(band.step > 0)) return null;
+	if (band.from !== null && band.to !== null && (band.to <= band.from || (band.to - band.from) / band.step > maximumBands)) return null;
+	return band;
+}
+
+// bandNumber is a number as the bands write it: $15,000, 20% or 0.5.
+export function bandNumber(number, { unit, decimals }) {
+	const shown = unit === "%" ? number * 100 : number;
+	const places = unit === "%" ? Math.max(decimals - 2, 0) : unit === "$" && decimals === 1 ? 2 : decimals;
+	const text = Math.abs(shown).toLocaleString("en-US", { minimumFractionDigits: places, maximumFractionDigits: places });
+	return `${shown < 0 && /[1-9]/.test(text) ? "-" : ""}${unit === "$" ? "$" : ""}${text}${unit === "%" ? "%" : ""}`;
+}
+
+const bandRound = (number, { decimals }) => Number(number.toFixed(decimals));
+
+// bandRange is the numbers of the band with a value: from `from`, up to but
+// not with `to`; null at an open end.
+export function bandRange(value, bucket) {
+	const band = bandOf(bucket);
+	const number = Number(value);
+	if (!band || value === null || value === "" || !Number.isFinite(number)) return null;
+	if (band.from !== null && number < band.from) return { from: null, to: band.from };
+	if (band.to !== null && number >= band.to) return { from: band.to, to: null };
+	const next = bandRound(number + band.step, band);
+	return { from: number, to: band.to !== null && next > band.to ? band.to : next };
+}
+
+// bandText names a band by its value: "$15,000 to under $20,000", "Under
+// $15,000" or "$150,000 or more"; null for a value that is no band's.
+export function bandText(value, bucket) {
+	const range = bandRange(value, bucket);
+	if (!range) return null;
+	const text = (number) => bandNumber(number, bandOf(bucket));
+	if (range.from === null) return `Under ${text(range.to)}`;
+	return range.to === null ? `${text(range.from)} or more` : `${text(range.from)} to under ${text(range.to)}`;
+}
+
+function bandWords(band) {
+	const text = (number) => bandNumber(number, band);
+	return `by ${text(band.step)}${band.from === null ? "" : ` from ${text(band.from)}`}${band.to === null ? "" : ` to ${text(band.to)}`}`;
+}
+
 // splitDimension separates a field key into its column and bucket ("" if none).
 export function splitDimension(key) {
 	const position = String(key).lastIndexOf("@");
-	if (position > 0 && (bucketNames.includes(key.slice(position + 1)) || isFiscalBucket(key.slice(position + 1)))) return { column: key.slice(0, position), bucket: key.slice(position + 1) };
+	if (position > 0 && (bucketNames.includes(key.slice(position + 1)) || isFiscalBucket(key.slice(position + 1)) || bandOf(key.slice(position + 1)))) return { column: key.slice(0, position), bucket: key.slice(position + 1) };
 	return { column: key, bucket: "" };
 }
 
@@ -78,6 +137,8 @@ export const usesAnyField = (fn) => fn === "count" || fn === "distinct";
 // groupingWords is a date grouping as a sentence says it: "month", "day of
 // week", "fiscal quarter", or "" for exact dates.
 export function groupingWords(bucket) {
+	const band = bandOf(bucket);
+	if (band) return bandWords(band);
 	const fiscal = fiscalPattern.exec(bucket || "");
 	return fiscal ? fiscalNames[fiscal[1]] : calendarBuckets[bucket] || bucket || "";
 }

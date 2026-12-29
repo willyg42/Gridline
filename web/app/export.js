@@ -92,6 +92,20 @@ export function shownRowsDefinition(format) {
 	return exportDefinition({ ...actions.createQuerySnapshot(), columns: shownColumnKeys({ layoutReady, columnLayout, calculatedColumns }) }, exportLabel(), format);
 }
 
+// savedViewDefinition is the export of a saved view's rows (`view`, its
+// definition), as if it were on screen: its filters, sort and hidden columns,
+// with the sheet's formulas and rules.
+export function savedViewDefinition(view, format) {
+	const { layoutReady, columnLayout, calculatedColumns } = state;
+	const restricted = columnLayout.restricted || [];
+	const { pageSize, sort, direction, thenBy, search, searchColumns, filters, unique, ...rest } = actions.createQuerySnapshot();
+	void [pageSize, sort, direction, thenBy, search, searchColumns, filters, unique];
+	const { hidden, unique: once, ...query } = structuredClone(view);
+	const layout = hidden ? { ...columnLayout, hidden: [...new Set([...hidden, ...restricted])] } : columnLayout;
+	const definition = exportDefinition({ ...rest, ...query, searchColumns: query.searchColumns.filter((key) => !restricted.includes(key)), ...(once ? { unique: true } : {}), columns: shownColumnKeys({ layoutReady, columnLayout: layout, calculatedColumns }) }, exportLabel(), format);
+	return withShownRules(withFormulasLeftOut(definition, formulasToLeaveOut()));
+}
+
 // pivotExportDefinition asks for every cell of the pivot instead of the rows.
 // Custom value names travel beside the pivot, as the export's column headers.
 // `shown` is the pivot as it is shown ({ measures, wholePeriods }), `columns`

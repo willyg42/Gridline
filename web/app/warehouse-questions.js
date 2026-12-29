@@ -53,14 +53,33 @@ export function askedRows(init) {
 	}
 }
 
-export function observedFetch(fetchImpl, url, init) {
+// askedConditions are a total's conditions ([{ column, criterion }], as SUMIFS
+// has them) and the share of the numbers a median or percentile asks for.
+export function askedConditions(init) {
+	try {
+		const { when, percentiles } = JSON.parse(init.body);
+		return {
+			...(Array.isArray(when) && when.length ? { when: when.map(({ column, criterion }) => ({ column, criterion })) } : {}),
+			...(Array.isArray(percentiles) && percentiles.length ? { share: percentiles[0] } : {}),
+		};
+	} catch {
+		return {};
+	}
+}
+
+// Searches that go on over a long table ask again and again: one entry.
+const gatheredQuestions = ["Find"];
+
+// `readFrom` tells of the other worksheet's table a formula reads: its name,
+// source, columns and view, for the history to name them by.
+export function observedFetch(fetchImpl, url, init, readFrom = null) {
 	const question = questionFor(url);
 	if (!question) return fetchImpl(url, init);
 	const profile = question === "Column statistics";
 	const columns = question === "Whole-column total" || profile ? askedColumns(init) : [];
 	const asked = profile ? askedScope(init) : null;
 	const range = question === "Whole-column total" ? askedRows(init) : null;
-	const about = { ...(columns.length ? { columns } : {}), ...(range ? { range } : {}), ...(asked ? { asked } : {}) };
+	const about = { ...(columns.length ? { columns } : {}), ...(range ? { range } : {}), ...(asked ? { asked } : {}), ...(question === "Whole-column total" ? askedConditions(init) : {}), ...(gatheredQuestions.includes(question) ? { gathered: true } : {}), ...(readFrom ? { of: readFrom() } : {}) };
 	const started = now();
 	return Promise.resolve(fetchImpl(url, init)).then((response) => {
 		if (response?.ok && typeof response.clone === "function") {

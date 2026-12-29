@@ -18,6 +18,10 @@ type TotalsRequest struct {
 	// Rows limits the totals to a stretch of the result, counted from 1 in the
 	// session's order, as a selection made with Ctrl+Shift and an arrow covers.
 	Rows *RowRange `json:"rows,omitempty"`
+	// Percentiles asks for the values these shares (0 to 1) of the column's
+	// numbers are at or below, as MEDIAN (0.5), QUARTILE and PERCENTILE do. They
+	// are of one column: several columns' percentiles do not add up.
+	Percentiles []float64 `json:"percentiles,omitempty"`
 }
 
 // RowRange is the rows From through To of a session's result, counted from 1.
@@ -47,7 +51,11 @@ type Totals struct {
 	Average *float64 `json:"average"`
 	Minimum *float64 `json:"minimum"`
 	Maximum *float64 `json:"maximum"`
-	QueryID string   `json:"queryId,omitempty"`
+	// Percentiles answer the request's, in its order, nil where the column
+	// holds no number. PercentilesApproximate says they are estimates.
+	Percentiles            []*float64 `json:"percentiles,omitempty"`
+	PercentilesApproximate bool       `json:"percentilesApproximate,omitempty"`
+	QueryID                string     `json:"queryId,omitempty"`
 	// Unavailable is true when this view cannot be totalled beyond the loaded
 	// rows. The browser asks on every column selection, so this is an answer,
 	// not an error. Reason says why in words for the person, and what would
@@ -62,7 +70,10 @@ type Totals struct {
 // is not totalled: the rows Snowflake would add up need not be those shown.
 const UnfixedOrderReason = "the rows have no fixed order until you sort, search or filter"
 
-const maximumTotalsColumns = 50
+const (
+	maximumTotalsColumns     = 50
+	maximumTotalsPercentiles = 10
+)
 
 // TotalsProvider sums whole columns of a session's result.
 type TotalsProvider interface {
@@ -85,6 +96,17 @@ func (request *TotalsRequest) Validate() error {
 	}
 	if request.Rows != nil && (request.Rows.From < 1 || request.Rows.To < request.Rows.From || request.Rows.To > 1_000_000_000_000) {
 		return errors.New("choose rows from 1 onward, the first before the last")
+	}
+	if len(request.Percentiles) > 0 && len(request.Columns) != 1 {
+		return errors.New("a median or percentile is worked out over one column at a time")
+	}
+	if len(request.Percentiles) > maximumTotalsPercentiles {
+		return fmt.Errorf("totals take at most %d percentiles", maximumTotalsPercentiles)
+	}
+	for _, share := range request.Percentiles {
+		if !(share >= 0 && share <= 1) {
+			return errors.New("a percentile is a share from 0 to 1")
+		}
 	}
 	if len(request.When) > MaximumTotalsConditions {
 		return fmt.Errorf("totals take at most %d conditions", MaximumTotalsConditions)

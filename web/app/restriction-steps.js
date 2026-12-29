@@ -2,8 +2,8 @@
 // undo order of cell edits, sorts and layouts. A step is
 // { label, domain: "restriction", previous, next }, both sides
 // { restriction, on }: `restriction` is what was restricted ({ source, key,
-// label }), with how things were before (`made`) and what it took out of
-// schedules (`schedules`). Undoing puts the column, the search and the pivots
+// label }), with how things were before (`made`) and whether it was taken out
+// of schedules (`schedules`). Undoing puts the column, the search and the pivots
 // back; the schedules stay as they are, and the message says so.
 import { state } from "./state.js";
 import { elements } from "./elements.js";
@@ -178,8 +178,7 @@ export function restrictStep(key, label) {
 	return { restriction, pivots: result.pivots };
 }
 export function liftStep(key, label) {
-	const last = [...state.editUndo].reverse().find((step) => isOf(step, { source: state.source, key }) && step.next.on);
-	const restriction = { source: state.source, key, label, schedules: last?.next.restriction.schedules };
+	const restriction = { source: state.source, key, label };
 	const result = liftNow(restriction);
 	recordStep({ label: `Lifting the restriction on ${label}`, domain: "restriction", previous: { restriction, on: true }, next: { restriction, on: false } }, othersOf(state.source, result.pivots));
 	finish(result, "");

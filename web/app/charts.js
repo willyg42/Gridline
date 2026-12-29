@@ -5,7 +5,7 @@
 import { announce } from "./announce.js";
 import { cardImage, chartImageFileName, pngBlob } from "./chart-image.js";
 import { openPivotFieldMenu } from "./pivot-field-menu.js";
-import { chartColor, maximumAlsoMeasures, measureKeysFor, measureIdentity, normalizeChartObject, renamedColors, rememberColors, resolveMeasures, sortRowNodes, connectedTableForWorksheet } from "./globals.js";
+import { chartColor, otherBeside, maximumAlsoMeasures, measureKeysFor, measureIdentity, normalizeChartObject, renamedColors, rememberColors, resolveMeasures, sortRowNodes, connectedTableForWorksheet } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { openDocked } from "./docked-panels.js";
@@ -1020,6 +1020,8 @@ function chartFromForm(existing, id) {
 			showLabels: elements.chartShowLabels.checked,
 			// Kept while Other is not shown, so it comes back with Other.
 			leaveOutOther: elements.chartIncludeOtherLabel.hidden ? existing?.config?.leaveOutOther === true : !elements.chartIncludeOther.checked,
+			// A chart that left it out before charts said so is not changed.
+			otherNoted: existing?.config?.leaveOutOther !== true || existing.config.otherNoted === true,
 			sort: elements.chartSort.value,
 			switched: !elements.chartSwitchLabel.hidden && elements.chartSwitch.checked,
 			showTable: existing?.config?.showTable === true,
@@ -1050,6 +1052,11 @@ function suggestOptions() {
 	const matrix = formMatrix();
 	if (!matrix) return;
 	const config = chartFromForm(editedChart(), "suggestion").config;
+	// Other left out while it would dwarf the rows shown, until it is ticked.
+	if (editing?.fresh && !chosenByHand.has("other") && !elements.chartIncludeOtherLabel.hidden) {
+		elements.chartIncludeOther.checked = !otherBeside(matrix, config.measureIndex)?.dwarfs;
+		Object.assign(config, { leaveOutOther: !elements.chartIncludeOther.checked });
+	}
 	const draw = (choices) => drawnData(matrix, { ...config, ...choices });
 	const secondaryShown = !elements.chartSecondaryAxisLabel.hidden && !elements.chartAlso.hidden && (config.alsoMeasures || []).length > 0;
 	const suits = secondaryShown && secondaryAxisSuits(draw({ secondaryAxis: true }));
@@ -1089,6 +1096,7 @@ function applyForm(event) {
 	const chart = editedChart();
 	if (!chart || !editing) return;
 	if (event?.target === elements.chartShowLabels) chosenByHand.add("labels");
+	if (event?.target === elements.chartIncludeOther) chosenByHand.add("other");
 	if (event?.target === elements.chartSecondaryAxis) chosenByHand.add("secondary");
 	// Done takes the settings as they stand.
 	if (event) suggestOptions();

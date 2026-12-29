@@ -94,6 +94,32 @@ test("Recount asks Snowflake again; Count matches may use a recent count", async
 	assert.equal(requests.at(-1).body.fresh, true, "Recount runs it again");
 });
 
+test("a count below the rows already loaded is never shown as fact, and can be asked again", async (t) => {
+	setUp({ search: "ORD-00004" });
+	const kept = { pageSegments: state.pageSegments, pageRowNumbers: state.pageRowNumbers };
+	t.after(() => Object.assign(state, kept));
+	state.pageSegments = [{ pageIndex: 7, page: { rows: [{}], nextCursor: "more" } }];
+	state.pageRowNumbers = [1500, 1750];
+	rowCount.noteLoadedEnd();
+	let answered = 0;
+	const requests = fakeFetch((request) => answer(request.body.cachedOnly ? { found: false } : { rows: answered, exact: true, elapsedMs: 3 }));
+	await rowCount.loadMatchingCount();
+	assert.equal(elements.matchingCount.textContent, "At least 1,750");
+	assert.equal(elements.matchingDetail.textContent, "Not counted");
+	assert.equal(elements.matchingCountButton.textContent, "Count again");
+	assert.equal(rowCount.matchingText(), "", "nor is it spoken");
+	assert.equal(rowCount.currentMatching().rows, null, "nor used by exports and printing");
+	answered = 1750;
+	rowCount.countOrStop();
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.equal(requests.at(-1).body.fresh, true, "Count again does not answer from the cache");
+	assert.equal(elements.matchingCount.textContent, "At least 1,750", "more rows follow row 1,750");
+	answered = 100000;
+	rowCount.countOrStop();
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.equal(elements.matchingCount.textContent, "100,000");
+});
+
 test("nothing is counted while no search or filter applies, and the tile is hidden", async () => {
 	setUp();
 	const requests = fakeFetch(() => answer({ rows: 1 }));

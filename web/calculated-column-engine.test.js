@@ -99,3 +99,22 @@ test("the live check refuses a whole-column formula that saving would, with the 
 		assert.equal(check(right).whole, true, right);
 	}
 });
+
+// hr (round 33): FLOOR([Pay],5000) was called valid, and saving it failed. The
+// same formulas are run by the demo's and the warehouse's own tests.
+test("the live check says of each formula what saving it does", () => {
+	const fs = require("node:fs");
+	const path = require("node:path");
+	const { rowArguments } = require("./column-formula-checks.js");
+	const columns = [{ key: "pay", label: "Pay", type: "currency" }, { key: "units", label: "Units", type: "number" }, { key: "region", label: "Region", type: "text" }, { key: "day", label: "Day", type: "date" }];
+	const server = path.join(__dirname, "..", "internal", "formula");
+	const { taken, refused } = JSON.parse(fs.readFileSync(path.join(server, "testdata", "column-formulas.json"), "utf8"));
+	for (const expression of taken) assert.doesNotThrow(() => compileCalculatedExpression(expression, columns), expression);
+	for (const expression of refused) assert.throws(() => compileCalculatedExpression(expression, columns), Error, expression);
+	const table = fs.readFileSync(path.join(server, "functions.go"), "utf8").match(/argumentCounts = map[^{]*\{\n([\s\S]*?)\n\}/)[1];
+	const counts = Object.fromEntries([...table.matchAll(/"([A-Z]+)": +\{(\d+), (\d+)\}/g)].map(([, name, least, most]) => [name, [Number(least), Number(most)]]));
+	assert.deepEqual({ ...rowArguments }, counts, "the functions and argument counts are the server's");
+	assert.throws(() => compileCalculatedExpression("=ABS([Pay], 2)", columns), /^Error: ABS in a calculated column takes 1 argument$/);
+	assert.throws(() => compileCalculatedExpression("=LARGE([Pay], 1)", columns), /LARGE is not available in a calculated column/);
+	assert.throws(() => compileCalculatedExpression("=XLOOKUP([Region], [Region], [Pay])", columns), /looks up in a range of a blank sheet/);
+});

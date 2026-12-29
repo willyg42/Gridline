@@ -148,10 +148,22 @@ func compileFormulaFunction(name string, nodes []*formula.Node, resolveReference
 		return sqlExpression{SQL: "(" + sqlArguments[0] + " - NULLIF(" + sqlArguments[1] + ", 0) * FLOOR(" + sqlArguments[0] + " / NULLIF(" + sqlArguments[1] + ", 0)))", Args: args}, nil
 	case "SIGN":
 		return sqlExpression{SQL: "SIGN(" + sqlArguments[0] + ")", Args: allArgs}, nil
-	case "FLOOR":
-		return sqlExpression{SQL: "FLOOR(" + sqlArguments[0] + ")", Args: allArgs}, nil
-	case "CEILING":
-		return sqlExpression{SQL: "CEIL(" + sqlArguments[0] + ")", Args: allArgs}, nil
+	case "FLOOR", "CEILING":
+		if err := formula.CheckStep(name, nodes); err != nil {
+			return sqlExpression{}, err
+		}
+		function := map[string]string{"FLOOR": "FLOOR", "CEILING": "CEIL"}[name]
+		if len(arguments) == 1 {
+			return sqlExpression{SQL: function + "(" + sqlArguments[0] + ")", Args: allArgs}, nil
+		}
+		// A step of 0 or less has no multiples: blank. The steps are read to 9
+		// decimals, so that 0.3 is 3 steps of 0.1 though neither is exact.
+		step := "IFF(" + sqlArguments[1] + " > 0, " + sqlArguments[1] + ", NULL)"
+		if nodes[1].Kind == "number" {
+			step = sqlArguments[1]
+			return sqlExpression{SQL: "(" + function + "(ROUND(" + sqlArguments[0] + " / " + step + ", 9)) * " + step + ")", Args: reorderedArgs(arguments, 0, 1, 1)}, nil
+		}
+		return sqlExpression{SQL: "(" + function + "(ROUND(" + sqlArguments[0] + " / " + step + ", 9)) * " + step + ")", Args: reorderedArgs(arguments, 0, 1, 1, 1, 1)}, nil
 	case "POWER":
 		return sqlExpression{SQL: "POW(" + sqlArguments[0] + ", " + sqlArguments[1] + ")", Args: allArgs}, nil
 	case "VALUE":

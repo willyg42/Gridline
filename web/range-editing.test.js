@@ -15,7 +15,7 @@ test("translates relative references while preserving absolute references and st
 
 test("validates bounds and cell budgets atomically", () => {
 	assert.deepEqual(validateMatrix([[1, 2], [3, 4]], 1, 1, 3, 3), { rows: 2, columns: 2, cells: 4 });
-	assert.throws(() => validateMatrix([[1, 2]], 0, 2, 3, 3), /fit inside/);
+	assert.throws(() => validateMatrix([[1, 2]], 0, 2, 3, 3), /do not fit/);
 	assert.throws(() => validateMatrix([Array(101).fill(1)], 0, 0, 200, 200, 100), /limited/);
 });
 

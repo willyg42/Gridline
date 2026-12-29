@@ -8,14 +8,19 @@ import (
 )
 
 // needsCycleTotals says whether totals must read the rows rather than the
-// columns' own cycles: the view is searched or filtered, or a column summed or
-// tested is calculated.
+// columns' own cycles: the view is searched or filtered, a column summed or
+// tested is calculated, the order ID is tested, or a percentile is asked for.
 func (t table) needsCycleTotals(spec model.QuerySpec, request model.TotalsRequest) bool {
-	if spec.Search != "" || len(spec.Filters) > 0 {
+	if spec.Search != "" || len(spec.Filters) > 0 || len(request.Percentiles) > 0 {
 		return true
 	}
 	for _, key := range totalsColumns(request) {
 		if column, ok := t.column(key); ok && column.Calculated {
+			return true
+		}
+	}
+	for _, when := range request.When {
+		if when.Column == "order_id" {
 			return true
 		}
 	}
@@ -32,23 +37,38 @@ func totalsColumns(request model.TotalsRequest) []string {
 
 // cycleTotals sums columns over the rows of the view that meet the request's
 // criteria, from one cycle of the table, each row counted as the rows it
-// stands for (see cycle.go). A view that depends on the order ID would need
-// every row read, so it stays with the loaded rows.
+// stands for (see cycle.go). A view picked by a column worked out from the
+// order ID, or a total of one, would need every row read, so it is unavailable.
 func (t table) cycleTotals(spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
-	involved := totalsColumns(request)
-	for _, key := range involved {
-		if !t.has(key) {
+	for _, key := range totalsColumns(request) {
+		if !t.has(key) || t.orderID[key] {
 			return model.Totals{Unavailable: true}, nil
 		}
 	}
-	if t.dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters, involved...) {
-		return model.Totals{Unavailable: true}, nil
+	// A condition on the order ID picks rows as a filter on it does; the
+	// others are read from the repeating rows.
+	var picked []idTest
+	rest := request
+	rest.When = nil
+	for _, when := range request.When {
+		if when.Column != "order_id" {
+			rest.When = append(rest.When, when)
+			continue
+		}
+		criterion, err := model.ParseCriterion(when.Criterion)
+		if err != nil {
+			return model.Totals{}, err
+		}
+		picked = append(picked, criterionIDTest(criterion))
 	}
-	return t.rowTotals(spec, request, func(each func(map[string]any, int64)) {
-		_ = t.visitCycle(false, func(_ int64, row map[string]any, weight int64) error {
-			each(row, weight)
-			return nil
-		})
+	matches, placed := t.matchingRows(spec.Search, spec.SearchColumns, spec.Filters, picked...)
+	if !placed {
+		return model.Totals{Unavailable: true, Reason: orderIDOrderReason}, nil
+	}
+	return t.rowTotals(model.QuerySpec{}, rest, func(each func(map[string]any, int64)) {
+		for _, index := range matches.indexes {
+			each(t.row(index), matches.weight(index))
+		}
 	})
 }
 
@@ -87,6 +107,7 @@ func (t table) rowTotals(spec model.QuerySpec, request model.TotalsRequest, visi
 	}
 	rows := int64(0)
 	columns := make([]model.ColumnTotals, len(request.Columns))
+	var numbers []weightedNumber
 	sums := make([]exactSum, len(request.Columns))
 	visit(func(row map[string]any, weight int64) {
 		if (spec.Search != "" && !rowMatches(row, spec.Search, spec.SearchColumns)) || !RowMatchesFilters(row, spec.Filters) {
@@ -111,6 +132,9 @@ func (t table) rowTotals(spec model.QuerySpec, request model.TotalsRequest, visi
 			}
 			totals.Numbers += weight
 			sums[index].add(number, weight)
+			if len(request.Percentiles) > 0 {
+				numbers = append(numbers, weightedNumber{number, weight})
+			}
 			if totals.Minimum == nil || number < *totals.Minimum {
 				minimum := number
 				totals.Minimum = &minimum
@@ -127,7 +151,22 @@ func (t table) rowTotals(spec model.QuerySpec, request model.TotalsRequest, visi
 			columns[index].Sum = &sum
 		}
 	}
-	return model.CombineTotals(rows, columns), nil
+	totals := model.CombineTotals(rows, columns)
+	addPercentiles(&totals, request.Percentiles, numbers)
+	return totals, nil
+}
+
+// addPercentiles works the percentiles asked for out exactly, from the
+// column's numbers with the rows that hold each.
+func addPercentiles(totals *model.Totals, shares []float64, numbers []weightedNumber) {
+	for _, share := range shares {
+		value, found := weightedPercentile(numbers, share).(float64)
+		if !found {
+			totals.Percentiles = append(totals.Percentiles, nil)
+			continue
+		}
+		totals.Percentiles = append(totals.Percentiles, &value)
+	}
 }
 
 // totalsNumber is a cell's number, when it holds one: the generated number

@@ -74,8 +74,8 @@ func (t table) rowCount() int64 {
 // generated columns, by label or key, and other calculated columns, by name or
 // key. Every generated column but the order ID repeats every demoPeriod rows,
 // which is what lets the demo add up all of its rows exactly; a calculation
-// that reads the order ID is, like the order ID, summarized over the first
-// cycle only (see dependsOnOrderID).
+// that reads the order ID is only summarized where few enough rows match to
+// read each one (see visitView).
 func tableFor(specs []model.CalculatedColumnSpec) (table, error) {
 	return tableFrom(plainTable, specs)
 }
@@ -325,6 +325,17 @@ func compileNode(node *formula.Node, resolve func(string) (evaluator, error)) (e
 		return nil, errors.New("a calculated column reads a blank sheet's range only inside XLOOKUP, such as XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20)")
 	}
 	return nil, errors.New("invalid calculated-column formula")
+}
+
+// stepsOf is how many whole steps a value is, rounded with `round`. The steps
+// are read to 9 decimals first, so 0.3 is 3 steps of 0.1, as the warehouse's
+// SQL does.
+func stepsOf(value, step float64, round func(float64) float64) float64 {
+	steps := value / step
+	if nearest := math.Round(steps); math.Abs(steps-nearest) < 5e-10 {
+		return nearest
+	}
+	return round(steps)
 }
 
 func constant(value any) evaluator {
@@ -636,10 +647,27 @@ func compileFunction(name string, nodes []*formula.Node, resolve func(string) (e
 			}
 			return 0
 		}), nil
-	case "FLOOR", "INT":
+	case "INT":
 		return numeric(math.Floor), nil
-	case "CEILING":
-		return numeric(math.Ceil), nil
+	case "FLOOR", "CEILING":
+		if err := formula.CheckStep(name, nodes); err != nil {
+			return nil, err
+		}
+		round := math.Floor
+		if name == "CEILING" {
+			round = math.Ceil
+		}
+		if len(nodes) == 1 {
+			return numeric(round), nil
+		}
+		return func(row map[string]any) any {
+			value, okValue := number(row, 0)
+			step, okStep := number(row, 1)
+			if !okValue || !okStep || step <= 0 {
+				return nil
+			}
+			return stepsOf(value, step, round) * step
+		}, nil
 	case "POWER":
 		return binary("^", arguments[0], arguments[1]), nil
 	case "MOD":

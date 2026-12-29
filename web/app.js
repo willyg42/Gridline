@@ -51,10 +51,10 @@ import { openCalculatedColumnDialog, registerCalculatedColumnEvents, restoreCalc
 import { getCellValue } from "./app/cell-values.js";
 import { renderFormattingToolbar } from "./app/format-toolbar.js";
 import { registerNoRowsEvents } from "./app/no-rows.js";
-import { createQuerySnapshot, globalRowNumber, invalidateAsyncRequests, loadPage, registerLoadingEvents, resetPaging, setLoading } from "./app/page-loading.js";
+import { createQuerySnapshot, globalRowNumber, growBlankSheet, invalidateAsyncRequests, loadPage, registerLoadingEvents, resetPaging, setLoading } from "./app/page-loading.js";
 import { goToReference, updateLocationHistoryControls } from "./app/navigation.js";
 import { renderVirtualRows, setCellContent } from "./app/grid-render.js";
-import { drillThroughPath, insertPivotWorksheet, keepLastChange, persistWorkbook } from "./app/workbook-persistence.js";
+import { changeWouldBeLost, drillThroughPath, insertPivotWorksheet, keepLastChange, persistWorkbook } from "./app/workbook-persistence.js";
 import { askToRestrict, registerRestrictColumnEvents, restoreRestriction } from "./app/restrict-column.js";
 import { render } from "./app/page-render.js";
 import { registerGridEvents } from "./app/grid-events.js";
@@ -109,6 +109,7 @@ registerActions({
 	askToRestrict,
 	restoreRestriction,
 	insertPivotWorksheet,
+	growBlankSheet,
 	globalRowNumber,
 	createQuerySnapshot,
 	renderFormattingToolbar,
@@ -153,6 +154,8 @@ registerScheduledExportEvents();
 registerWorkbookFileEvents();
 registerPivotBannerEvents();
 window.addEventListener("pagehide", keepLastChange);
+// A change too large to keep that way is still being stored: leaving asks first.
+window.addEventListener("beforeunload", (event) => { if (changeWouldBeLost()) event.preventDefault(); });
 registerServerWorkbookEvents();
 registerFreshnessEvents();
 registerStatusDensityEvents();

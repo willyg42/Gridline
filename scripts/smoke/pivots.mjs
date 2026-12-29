@@ -711,10 +711,13 @@ export async function run(page, baseUrl) {
 		const buttons = await page.eval("[...$('pivotRows').querySelectorAll('.pivot-top')].map((b) => b.classList.contains('active'))");
 		assert(!buttons[0] && buttons[1], `only the ranked field's Top 10 is on: ${buttons}`);
 		assert(await page.eval("$('pivotRankField').value === $('pivotRows').children[1].dataset.key || $('pivotRankField').selectedOptions[0].textContent.includes('in each Status')"), "the ranking section names the ranked field");
-		await page.eval("$('pivotRankLimit').value = '5'; fire($('pivotRankLimit'), 'change'); true");
-		await page.until(`${labels} === 18`, "five months in each status");
+		// Any number of rows, up to 100; more is refused beside the box and changes nothing.
+		await page.eval("$('pivotRankLimit').value = '101'; fire($('pivotRankLimit'), 'change'); true");
+		assert(await page.eval("$('pivotRankLimit').validity.rangeOverflow && import('/app/state.js').then(({ state }) => state.pivotDraft.rowRule.limit === 10)"), "101 rows are refused");
+		await page.eval("$('pivotRankLimit').value = '3'; fire($('pivotRankLimit'), 'change'); true");
+		await page.until(`${labels} === 12`, "three months in each status");
 		await page.eval("$('pivotRows').querySelectorAll('.pivot-top')[0].click(); true");
-		await page.until(`/Top 5 Status ·/.test($('pivotBannerText').textContent) && ${labels} === 42`, "ranking the outer field keeps every month of the kept statuses");
+		await page.until(`/Top 3 Status ·/.test($('pivotBannerText').textContent) && ${labels} === 42`, "ranking the outer field keeps every month of the kept statuses");
 		assert(await page.eval("!document.querySelector('#gridBody .pivot-covers')"), "whole statuses need no such words");
 		await page.eval("$('pivotRows').querySelectorAll('.pivot-top')[0].click(); true");
 		await page.until(`!/Top/.test($('pivotBannerText').textContent) && ${labels} === 42`, "every row again");
@@ -771,6 +774,22 @@ export async function run(page, baseUrl) {
 		await build("Column");
 		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: by Region') && document.querySelectorAll('#gridBody tr').length === 1", "a columns-only pivot: a single row of totals");
 		assert((await page.eval("document.querySelector('#gridBody tr .pivot-label').textContent")).includes('Total'), "the one row is labelled Total");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	await step("groups a number into bands from its menu, refuses too many, and lists them in order", async () => {
+		await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Net sales", "Row")}; await wait(50); $('pivotPanel').querySelector('.pivot-field-menu[data-place="rows"]').click(); await wait(50); [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((item) => item.textContent.startsWith('Group into bands')).click(); return true; })()`);
+		await page.until("$('numberBandsDialog').open && Number($('numberBandsBy').value) > 0 && /runs from \\$[\\d,]+/.test($('numberBandsRange').textContent) && !/loaded rows/.test($('numberBandsRange').textContent)", "a step suggested from the column's range");
+		const group = (by, start, end) => page.eval(`(() => { for (const [id, value] of [['numberBandsBy', '${by}'], ['numberBandsStart', '${start}'], ['numberBandsEnd', '${end}']]) { $(id).value = value; fire($(id), 'input'); } $('numberBandsForm').requestSubmit(); return true; })()`);
+		await group("1", "", "");
+		assert(await page.eval("$('numberBandsDialog').open && /more than the 1,000/.test($('numberBandsHint').textContent)"), "too many bands are refused");
+		await group("$5,000", "20000", "38000");
+		await page.until("!$('numberBandsDialog').open && $('pivotRows').textContent.includes('Net sales (by $5,000 from $20,000 to $38,000)')", "the grouping on the field");
+		await page.eval("$('applyPivotButton').click(); true");
+		await page.until("!$('pivotBanner').hidden && document.querySelector('#gridBody .pivot-row-label')?.textContent.startsWith('Under $20,000')", "the bands");
+		const bands = await page.eval("[...document.querySelectorAll('#gridBody .pivot-row-label')].map((cell) => cell.textContent.replace('↗', '').trim())");
+		assert(JSON.stringify(bands.slice(0, 6)) === JSON.stringify(["Under $20,000", "$20,000 to under $25,000", "$25,000 to under $30,000", "$30,000 to under $35,000", "$35,000 to under $38,000", "$38,000 or more"]), `the bands in order: ${JSON.stringify(bands)}`);
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
@@ -1408,8 +1427,9 @@ export async function run(page, baseUrl) {
 		await page.press("ArrowLeft", { alt: true, shift: true });
 		await page.until(`${groupRows} < ${before} && / collapsed$/.test($('gridAnnouncer').textContent)`, "a group collapsed and announced");
 		const after = await page.eval(groupRows);
-		await page.eval("$('applyPivotButton').click(); true");
-		await page.until(`!$('pivotBanner').hidden && ${groupRows} === ${after}`, "still collapsed after Update");
+		// The rows look the same before and after: wait for the update to start and end.
+		await page.eval("(async () => { const grid = $('gridWrap'); window.smokeUpdates = 0; new MutationObserver((_, observer) => { if (grid.getAttribute('aria-busy') === 'false') { window.smokeUpdates += 1; observer.disconnect(); } }).observe(grid, { attributes: true, attributeFilter: ['aria-busy'] }); $('applyPivotButton').click(); return true; })()");
+		await page.until(`window.smokeUpdates > 0 && !$('pivotBanner').hidden && ${groupRows} === ${after}`, "still collapsed after Update");
 		await page.eval("$('gridWrap').focus(); true");
 		await page.press("ArrowRight", { alt: true, shift: true });
 		await page.until(`${groupRows} === ${before}`, "expanded again");
@@ -1624,6 +1644,11 @@ export async function run(page, baseUrl) {
 		await page.eval("$('chartType').value = 'bar'; fire($('chartType'), 'change'); $('chartTitle').value = 'Group Other'; $('chartForm').requestSubmit(); true");
 		const bars = "[...[...document.querySelectorAll('#chartDock .chart-card')].find((card) => card.textContent.includes('Group Other'))?.querySelectorAll('rect.chart-mark') || []]";
 		const others = `${bars}.filter((bar) => /Other \\(/.test(bar.querySelector('title').textContent))`;
+		// scale (round 33): they dwarf the five shown, so a new chart starts without them and says so.
+		await page.until(`${bars}.length > 0 && ${others}.length === 0 && !$('chartIncludeOther').checked && /Other in each group left out, .*% of the total/.test(document.querySelector('#chartDock').textContent)`, "the chart without the Others, saying so");
+		if (!await page.eval("$('chartDialog').open")) await page.eval("[...document.querySelectorAll('#chartDock .chart-card')].find((card) => card.textContent.includes('Group Other')).querySelector('.chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open", "its settings");
+		await page.eval("$('chartIncludeOther').checked = true; fire($('chartIncludeOther'), 'change'); $('chartForm').requestSubmit(); true");
 		await page.until(`${others}.length >= 4`, "a bar for each region's Other");
 		const sheets = await page.eval("import('/app/state.js').then(({ state }) => state.worksheets.length)");
 		await page.eval(`${others}[0].dispatchEvent(new MouseEvent('click', { bubbles: true })); true`);

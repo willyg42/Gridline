@@ -11,9 +11,9 @@ import { state } from "./state.js";
 import { number } from "./format.js";
 import { currentEdits, currentExportDefinition, exportChart, exportLabel, sheetNoteCount, withSheetLeftOut, withShownRules } from "./export.js";
 import { notesNote } from "./edits-export.js";
-import { derivedFromRestricted, partName, restrictedKeys, schedulesNote, filesHolding, schedulesUsing, withoutColumns, withRestrictedNamed } from "./restricted-columns.js";
-import { askedAboutRestricted, consequences, differencesSince, keptText, outText, takenOutLines } from "./schedule-restricted.js";
-import { plainColumnName, withoutPivotFields } from "./pivot-restricted.js";
+import { derivedFromRestricted, partName, restrictedKeys, schedulesUsing, withRestrictedNamed, filesHolding } from "./restricted-columns.js";
+import { askedAboutRestricted, builtFromAcross, consequences, differencesSince, keptText, outText, takenOutLines } from "./schedule-restricted.js";
+import { plainColumnName } from "./pivot-restricted.js";
 import { shownViewName } from "./saved-views.js";
 import { exportedChart } from "./charts.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
@@ -27,6 +27,8 @@ import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js"
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { noteSchedule } from "./change-log.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
+import { askedAboutReplacing, originView, registerScheduleViewEvents, scheduleViews, viewLine, viewShowing } from "./schedule-views.js";
+import { backText, emptied, heldText, isPaused, knownTakenOut, leftOutLines, namedIn, putBack, sendingText, sentKeys, tookText, withoutKeys } from "./schedule-left-out.js";
 import { exportRows } from "./large-export-client.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
 
@@ -37,6 +39,8 @@ let poll = 0;
 // showing is the sheet that is showing, as a schedule names where it came
 // from: its worksheet and the fingerprint of its view or pivot per file type.
 let showing = null;
+// viewsNow is how the saved views each schedule was made from stand, by its id.
+let viewsNow = new Map();
 
 async function request(url, options = {}) {
 	const response = await scopedFetch(url, options);
@@ -66,6 +70,7 @@ async function refresh() {
 	// The list says what failed and why, so the notice above the sheet goes.
 	if (elements.scheduledExportsDialog.open) lookedAtSchedules(schedules);
 	showing = await showingNow(schedules);
+	viewsNow = new Map(await Promise.all(schedules.map(async (schedule) => [schedule.id, await scheduleViews(schedule).catch(() => [])])));
 	render();
 }
 
@@ -95,10 +100,11 @@ function sendable(definition, format) {
 	return { ...definition, format };
 }
 
-// originOf is what a schedule keeps of where it came from.
-async function originOf(definition) {
+// originOf is what a schedule keeps of where it came from: its worksheet, and
+// the saved view when it is of one.
+async function originOf(definition, view = viewShowing(Boolean(definition.pivot))) {
 	const fingerprint = await definitionFingerprint(definition);
-	return fingerprint && state.activeWorksheetId ? { origin: state.activeWorksheetId, fingerprint } : {};
+	return fingerprint && state.activeWorksheetId ? { origin: state.activeWorksheetId, fingerprint, view: await originView(view) } : {};
 }
 
 // changedNotes are the lines (and Update buttons) of a schedule's parts
@@ -108,39 +114,58 @@ async function originOf(definition) {
 function changedNotes(schedule) {
 	const pivot = Boolean(state.pivotResult && pivotActive());
 	const labelOf = (key) => dimensionLabel(state.availableColumns, key);
-	return changedParts(schedule, showing).flatMap((part) => {
+	const noted = (text, button, changed = true) => {
+		const note = document.createElement("span");
+		note.className = `detail ${changed ? "schedule-changed" : "schedule-view"}`;
+		if (changed) note.setAttribute("role", "status");
+		note.textContent = text;
+		if (button) {
+			button.classList.add("schedule-changed-update");
+			note.append(" ", button);
+		}
+		return note;
+	};
+	const views = (viewsNow.get(schedule.id) || []).map((part) => {
+		const { text, use, changed } = viewLine(part, schedule, pivot);
+		const button = use === "saved" ? rowAction("Use the view as saved", `Send the view ${part.view.name} as it is saved now, from the next run of ${schedule.name}`, () => updatePart(schedule, part, part), schedule.name)
+			: use && rowAction("Use this view", `Send the view on screen instead, from the next run of ${schedule.name}`, () => updatePart(schedule, part), schedule.name);
+		return noted(text, button, changed);
+	});
+	return [...views, ...changedParts(schedule, showing).flatMap((part) => {
 		const scheduled = part.sheet === null ? schedule.request : schedule.sheets?.[part.sheet]?.request;
 		const differences = differencesSince(scheduled, showing.definition?.(part.format), labelOf);
 		if (differences && !differences.length) return [];
-		const note = document.createElement("span");
-		note.className = "detail schedule-changed";
-		note.setAttribute("role", "status");
 		// A chart changed to a kind only the screen draws was not removed.
 		const named = (differences || []).map((text) => (text === "its chart was removed" && exportedChart() ? "its chart is now of a kind the file cannot have" : text));
-		note.textContent = changedText(part, schedule, pivot, named);
 		const update = rowAction(pivot ? "Use this pivot" : "Use this view", `Send the ${pivot ? "pivot" : "view"} as it is now from the next run of ${schedule.name}`, () => updatePart(schedule, part), schedule.name);
-		update.classList.add("schedule-changed-update");
-		note.append(" ", update);
-		return note;
-	});
+		return noted(changedText(part, schedule, pivot, named), update);
+	})];
 }
 
-async function updatePart(schedule, part) {
+// updatePart sends what is on screen instead of what a part of a schedule
+// sends, or `saved` ({ definition, view }): the saved view it was made from, as
+// it is now. What changes is asked about first.
+async function updatePart(schedule, part, saved = null) {
 	const format = part.sheet === null ? schedule.request?.format : "xlsx";
+	const scheduled = part.sheet === null ? schedule.request : schedule.sheets?.[part.sheet]?.request;
+	const view = saved ? saved.view : viewShowing(Boolean(showing?.pivot));
 	// What a restriction keeps out of it stays out, unless the person says otherwise.
-	const asked = await askedAboutRestricted(await currentExportDefinition(format), partName({ ...part, schedule }), part.sheet === null ? schedule.request : schedule.sheets?.[part.sheet]?.request);
+	const asked = await askedAboutRestricted(saved ? saved.definition : await currentExportDefinition(format), partName({ ...part, schedule }), scheduled);
 	if (!asked) return;
 	const { definition } = asked;
+	const changed = await askedAboutReplacing(partName({ ...part, schedule }), scheduled, definition);
+	if (changed === null) return;
 	const fingerprint = await definitionFingerprint(sendable(definition, format));
 	try {
-		const body = { export: withSheetLeftOut(definition, currentEdits().length), fingerprint, ...(part.sheet === null ? {} : { sheet: part.sheet }) };
-		const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-		noteSchedule(`Changed ${part.sheet === null ? "" : `the sheet ${part.name} of `}the schedule ${saved.name} to send the ${showing?.pivot ? "pivot" : "view"} on ${state.worksheetName} as it was then${keptText(asked)}`, saved, state.source);
+		const body = { export: knownTakenOut(withSheetLeftOut(definition, currentEdits().length), scheduled), fingerprint, view: await originView(view), ...(part.sheet === null ? {} : { sheet: part.sheet }) };
+		const changedNow = await request(`${path}/${encodeURIComponent(schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+		const what = saved ? `the view ${view.name} as saved then` : `the ${showing?.pivot ? "pivot" : "view"} on ${state.worksheetName} as it was then`;
+		noteSchedule(`Changed ${part.sheet === null ? "" : `the sheet ${part.name} of `}the schedule ${changedNow.name} to send ${what}${keptText(asked)}${changed ? `: ${changed}` : ""}`, changedNow, state.source);
 		await refresh();
 		const where = part.sheet === null ? "" : `'s sheet ${part.name}`;
-		setStatus(`${saved.name}${where} now sends this sheet as it is now, from its next run. Its name, times and recipients are unchanged.${outText(asked)}`);
+		setStatus(`${changedNow.name}${where} now sends ${saved ? `the view ${view.name} as it is saved now` : "this sheet as it is now"}, from its next run. Its name, times and recipients are unchanged.${outText(asked)}`);
 		// The list was drawn again: keep the keyboard on the same schedule.
-		focusRowAction(saved.id, "Edit");
+		focusRowAction(changedNow.id, "Edit");
 	} catch (error) {
 		setStatus(error.message, true);
 	}
@@ -243,7 +268,7 @@ function scheduleItem(schedule) {
 		taken.textContent = text;
 		info.append(taken);
 	}
-	info.append(...changedNotes(schedule));
+	info.append(...leftOutNotes(schedule), ...changedNotes(schedule));
 	// Said, not only on the unavailable Add button's tooltip.
 	if (schedule.request?.format === "xlsx" && state.page && holdsShowing(schedule, showing)) {
 		const held = document.createElement("span");
@@ -265,6 +290,10 @@ function scheduleItem(schedule) {
 	if (sheets.length > 1) info.append(sheetList(schedule, sheets));
 	const deleteButton = rowAction("Delete", `Delete the schedule ${schedule.name}. ${writtenStayText()}`, () => askRemove(schedule, item, line, actions, deleteButton), schedule.name);
 	const runButton = rowAction(running.has(schedule.id) ? "Running…" : "Run now", `Write ${schedule.name} now`, () => running.has(schedule.id) ? undefined : runNow(schedule), schedule.name);
+	if (isPaused(schedule)) {
+		runButton.disabled = true;
+		runButton.title = "Paused: a restriction left nothing to send";
+	}
 	// While its run is under way the button says so and cannot start another.
 	// It is marked unavailable, not disabled, so the keyboard stays on it.
 	if (running.has(schedule.id)) {
@@ -310,7 +339,7 @@ function sheetList(schedule, sheets) {
 	for (const sheet of sheets) {
 		const entry = document.createElement("li");
 		const label = document.createElement("span");
-		label.textContent = sheet.name;
+		label.textContent = `${sheet.name}${(sheet.index < 0 ? schedule : schedule.sheets[sheet.index]).leftOut?.whole ? " (left out)" : ""}`;
 		entry.append(label);
 		if (sheet.index >= 0) entry.append(rowAction("Remove", `Take the sheet ${sheet.name} out of ${schedule.name}`, () => removeSheet(schedule, sheet), `${sheet.name} from ${schedule.name}`));
 		list.append(entry);
@@ -346,7 +375,7 @@ async function addSheet(schedule) {
 	const { definition } = asked;
 	const wanted = sheetLabel();
 	const sheet = uniqueSheetName(wanted, schedule);
-	const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/sheets`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sheet, export: withSheetLeftOut(definition, currentEdits().length), ...(await originOf(sendable(definition, "xlsx"))) }) });
+	const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/sheets`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sheet, export: knownTakenOut(withSheetLeftOut(definition, currentEdits().length)), ...(await originOf(sendable(definition, "xlsx"))) }) });
 	noteSchedule(`Added the ${showing?.pivot ? "pivot" : "view"} on ${state.worksheetName} to the schedule ${saved.name}, as its sheet ${sheet}${keptText(asked)}`, saved, state.source);
 	await refresh();
 	// The same worksheet added twice is most often a slip: say so.
@@ -788,7 +817,7 @@ async function add(event) {
 		// The file's record says what stays in the workbook. Kept out of the
 		// origin, so a note added later does not mark the schedule changed.
 		const origin = await originOf(definition);
-		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, withSheetLeftOut(definition, currentEdits().length), sheetLabel()), ...origin, ...(hosting().hosted ? { zone: browserZone() } : {}) }) });
+		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, knownTakenOut(withSheetLeftOut(definition, currentEdits().length)), sheetLabel()), ...origin, ...(hosting().hosted ? { zone: browserZone() } : {}) }) });
 		justSaved = saved.id;
 		noteSchedule(`Created the schedule ${saved.name}: ${cadenceText(saved)}${keptText(asked)}`, saved);
 		await refresh();
@@ -1035,7 +1064,7 @@ async function noteRestrictions() {
 // takenOut is a schedule's part without the columns, or null when nothing
 // would be left of it.
 export function takenOut(part, source, keys) {
-	const changed = part.pivot ? withoutPivotFields(part.request, source, keys, (key) => dimensionLabel(state.availableColumns, key)) : withoutColumns(part.request, keys);
+	const changed = withoutKeys(part.request, source, keys, (key) => dimensionLabel(state.availableColumns, key));
 	if (!changed) return null;
 	// keys[0] is the column restricted; the others are built from it.
 	const own = (part.request.pivot?.source || part.request.source) === source;
@@ -1043,35 +1072,46 @@ export function takenOut(part, source, keys) {
 	return own ? withRestrictedNamed(changed, keys[0]) : { ...changed, restrictedCompared: [...new Set([...(changed.restrictedCompared || []), keys[0]])] };
 }
 
-// takeOutOfSchedules takes the columns (`keys`; `built` names those built from
-// the first) of `source` out of the saved views and pivots in `parts`, from
-// their next run, and says what it did and what went with them. It resolves to
-// the parts changed, each { part, request, fingerprint }, for an undo to offer
-// them back.
-export async function takeOutOfSchedules(parts, source, keys, label, toast, built = []) {
+// takeOutOfSchedules takes the columns (`keys`, named by `nameOf`; those after
+// the first are built from it) of `source` out of the saved views and pivots in
+// `parts`, from their next run, and says what it did and what went with them.
+// With `hold`, a part that would be left with nothing useful is held back whole
+// instead, and a schedule of nothing else is paused. The server keeps what they
+// sent, for Put it back.
+export async function takeOutOfSchedules(parts, source, keys, nameOf, toast, { hold = false } = {}) {
 	const done = [];
+	const held = [];
 	const failed = [];
 	const listed = (all) => (all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all.join(""));
-	const names = listed([label, ...built]);
+	const label = nameOf(keys[0]);
+	const empty = new Set(hold ? emptied(parts, (part) => takenOut(part, source, keys)).map(({ part }) => part) : []);
 	for (const part of parts) {
 		const format = part.sheet === null ? part.request.format : "xlsx";
-		const changed = takenOut(part, source, keys);
+		const whole = empty.has(part);
+		const changed = whole ? part.request : takenOut(part, source, keys);
+		const names = listed(sentKeys(part.request, source, keys).map(nameOf));
+		const of = `${part.sheet === null ? "" : `the sheet ${part.name} of `}the schedule ${part.schedule.name}`;
 		try {
 			if (!changed) throw new Error(part.pivot ? "the pivot would have no row or column field left" : "no other column would be left");
 			const fingerprint = await definitionFingerprint(sendable(changed, format));
-			await request(`${path}/${encodeURIComponent(part.schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ export: changed, fingerprint, ...(part.sheet === null ? {} : { sheet: part.sheet }) }) });
+			await request(`${path}/${encodeURIComponent(part.schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ export: changed, fingerprint, leftOut: { source, column: keys[0] }, ...(whole ? { whole } : {}), ...(part.sheet === null ? {} : { sheet: part.sheet }) }) });
+			if (whole) {
+				held.push(part);
+				noteSchedule(`Held back ${of} until the restriction on ${label} is lifted`, part.schedule);
+				continue;
+			}
 			const effect = consequences([{ part, request: changed }], { plain: true });
-			done.push({ part, request: changed, fingerprint });
-			noteSchedule(`Took ${names} out of ${part.sheet === null ? "" : `the sheet ${part.name} of `}the schedule ${part.schedule.name}${effect.length ? `: ${effect[0]}` : ""}`, part.schedule);
+			done.push({ part, request: changed });
+			noteSchedule(`Took ${names} out of ${of}${effect.length ? `: ${effect[0]}` : ""}`, part.schedule);
 		} catch (error) {
 			// The others still have it taken out.
-			failed.push(`${label} could not be taken out of ${partName(part)}, which still sends it: ${error.message}.`);
-			noteSchedule(`Left ${label} in the schedule ${partName(part)}: it could not be taken out`, part.schedule);
+			failed.push(`${names} could not be taken out of ${partName(part)}, which still sends it: ${error.message}.`);
+			noteSchedule(`Left ${names} in the schedule ${partName(part)}: it could not be taken out`, part.schedule);
 		}
 	}
-	const took = done.length ? `Took ${names} out of ${listed(done.map(({ part }) => partName(part)))}, from ${done.length === 1 ? "its" : "their"} next run.` : "";
-	toast([`Restricted ${label}.`, ...failed, took, ...consequences(done).map((text) => `${text}.`)].filter(Boolean).join(" "));
-	return done;
+	// The columns are named already: only what went with them is left to say.
+	const more = consequences(done.map(({ part, request: { takenOut: went, ...changed } }) => ({ part, request: { ...changed, takenOut: went && { ...went, columns: [] } } })));
+	toast([`Restricted ${label}.`, ...failed, tookText(done, source, keys, nameOf), heldText(held), ...more.map((text) => `${text}.`)].filter(Boolean).join(" "));
 }
 
 // noteLeftIn puts in the history that schedules go on sending a column that
@@ -1084,11 +1124,36 @@ export function noteLeftIn(parts, label, source) {
 // restrictInSchedules runs after a column is restricted without the dialog's
 // choice (the schedules were not read in time): the toast says which still
 // send it, and offers to take it out.
-export async function restrictInSchedules(source, keys, label, toast, built = [], onTaken = null) {
+export async function restrictInSchedules(source, keys, nameOf, toast, onTaken) {
 	const parts = (await schedulesUsingColumns(source, keys)).filter((part) => part.uses.shown);
 	if (!parts.length) return;
-	noteLeftIn(parts, label, source);
-	toast(`${schedulesNote(label, parts)}.`, { label: "Take it out", run: () => onTaken ? onTaken(parts) : takeOutOfSchedules(parts, source, keys, label, toast, built) });
+	noteLeftIn(parts, nameOf(keys[0]), source);
+	const still = sendingText(parts, source, keys, nameOf);
+	toast(`Restricted ${nameOf(keys[0])}, but ${still.charAt(0).toLowerCase()}${still.slice(1)}.`, { label: "Take it out", run: () => onTaken(parts) });
+}
+
+// leftOutNotes are the card's lines on what a restriction holds back, with Put
+// it back for a column no longer restricted.
+function leftOutNotes(schedule) {
+	return leftOutLines(schedule, columnName).map(({ text, part, column }) => {
+		const note = document.createElement("span");
+		note.className = "detail schedule-changed";
+		note.textContent = text;
+		if (!column) return note;
+		const label = columnName(column.column, column.source);
+		const button = rowAction("Put it back", `Send ${label} again from the next run of ${schedule.name}`, async () => {
+			const keys = [column.column, ...builtFromAcross(column.source, column.column).map((each) => each.key)];
+			const { back } = await putBack([part], column.source, column.column, builtFromAcross, (key) => dimensionLabel(state.availableColumns, key));
+			const done = backText(back, column.source, keys, (key) => namedIn(part.leftOut.request, columnName)(key, column.source));
+			if (back.length) noteSchedule(`Put back in the schedule: ${done.replace(" again, from the next run.", "")}`, schedule);
+			await refresh();
+			setStatus(done || `${schedule.name} could not be put back: it would send a column that is still restricted.`, !back.length);
+			focusRowAction(schedule.id, "Edit");
+		}, schedule.name);
+		button.classList.add("schedule-changed-update");
+		note.append(" ", button);
+		return note;
+	});
 }
 
 async function openFolder() {
@@ -1138,6 +1203,7 @@ export async function registerScheduledExportEvents() {
 		elements.scheduleEmailHint.textContent = problem;
 		elements.scheduleEmailHint.classList.add("schedule-problem");
 	});
+	registerScheduleViewEvents();
 	elements.scheduledExportsFolder.addEventListener("click", openFolder);
 	elements.mailSettingsButton?.addEventListener("click", openMailSettings);
 	registerMailSettingsEvents((message) => {

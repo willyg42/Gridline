@@ -57,7 +57,7 @@ type scheduleOwner struct {
 
 func (owner *scheduleOwner) active() bool {
 	for _, each := range owner.schedules {
-		if !each.schedule.Paused {
+		if !each.schedule.Paused && !each.schedule.heldBack() {
 			return true
 		}
 	}

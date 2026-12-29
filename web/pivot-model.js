@@ -65,12 +65,19 @@
 
 	const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+	// The page says how a number reads as a label (number-labels.js): a band of
+	// a grouped number, or one in its column's own format.
+	let numberNames = null;
+	const nameNumbersWith = (name) => { numberNames = name; };
+
 	// periodText is how a date grouped by month, quarter, year or week reads:
 	// Oct 2025, Q4 2025, 2025, Week of Oct 27, 2025. The warehouse sends the
 	// period's first day; a day of the week or month of the year is named
 	// (Monday, January); other values, and fiscal periods (already named), are
 	// left as they are (null).
 	function periodText(value, dimension) {
+		const named = value === null || value === undefined || value === "" ? null : numberNames?.(value, dimension);
+		if (named) return named;
 		const bucket = String(dimension || "").split("@")[1];
 		if (Object.hasOwn(calendarNames, bucket || "")) return calendarNames[bucket][Number(value) - 1] ?? null;
 		const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ""));
@@ -524,6 +531,9 @@
 		const blank = (node) => node.label === "Blank";
 		return [...nodes].sort((a, b) => {
 			if (blank(a) !== blank(b)) return blank(a) ? 1 : -1;
+			// Numbers by their size, those below zero first.
+			const [left, right] = [a, b].map((node) => (/^-?\d+(\.\d+)?$/.test(node.sortLabel ?? "") ? Number(node.sortLabel) : Number.NaN));
+			if (left !== right && Number.isFinite(left) && Number.isFinite(right)) return sign * (left - right);
 			return sign * (a.sortLabel ?? a.label).localeCompare(b.sortLabel ?? b.label, undefined, { numeric: true, sensitivity: "base" });
 		}).map((node) => (node.children.length ? { ...node, children: sortRowNodes(node.children, direction) } : node));
 	}
@@ -788,5 +798,5 @@
 		return matrix;
 	}
 
-	return { aggregateKey, measuresUnder, otherInGroups, previousRows, ruleLeavesOut, subtotalCovers, buildPivotMatrix, buildTimeSeries, labelFor, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
+	return { aggregateKey, measuresUnder, otherInGroups, previousRows, ruleLeavesOut, subtotalCovers, buildPivotMatrix, buildTimeSeries, labelFor, nameNumbersWith, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
 });

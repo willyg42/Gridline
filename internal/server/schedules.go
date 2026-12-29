@@ -129,6 +129,10 @@ type scheduleSheet struct {
 type scheduleOrigin struct {
 	Origin      string `json:"origin,omitempty"`
 	Fingerprint string `json:"fingerprint,omitempty"`
+	// View is the saved view it was made from, when one was showing.
+	View *scheduleView `json:"view,omitempty"`
+	// LeftOut is what a restriction took out of it since.
+	LeftOut *scheduleLeftOut `json:"leftOut,omitempty"`
 }
 
 var originToken = regexp.MustCompile(`^[A-Za-z0-9_:.-]{1,128}$`)
@@ -138,7 +142,7 @@ func cleanOrigin(origin scheduleOrigin) scheduleOrigin {
 	if !originToken.MatchString(origin.Origin) || !originToken.MatchString(origin.Fingerprint) {
 		return scheduleOrigin{}
 	}
-	return origin
+	return scheduleOrigin{Origin: origin.Origin, Fingerprint: origin.Fingerprint, View: cleanView(origin.View)}
 }
 
 // automaticTabName matches a worksheet tab the app named on its own
@@ -225,12 +229,13 @@ func runsOn(schedule exportSchedule, day time.Time) bool {
 	}
 }
 
-// nextRun is the first time after `after` that the schedule is due, in the
+// nextRun is the first time after `after` that the schedule is due (none while
+// it is paused, or a restriction holds all of it back), in the
 // location of `after`. A daylight-saving change that skips the time runs it at
 // the hour the clock jumps to, as time.Date normalizes it.
 func nextRun(schedule exportSchedule, after time.Time) time.Time {
 	hour, minute, ok := scheduleTime(schedule.At)
-	if !ok || schedule.Paused {
+	if !ok || schedule.Paused || schedule.heldBack() {
 		return time.Time{}
 	}
 	if zone := schedule.zone(); zone != nil {
@@ -519,9 +524,9 @@ func (store *scheduleStore) removeSheet(id string, sheet int) (exportSchedule, e
 	return *schedule, nil
 }
 
-// replaceRequest puts a new export in place of the schedule's own (sheet
-// nil) or of one added sheet's, with its new fingerprint; the origin stays.
-func (store *scheduleStore) replaceRequest(id string, sheet *int, export exportRequest, fingerprint string) (exportSchedule, error) {
+// replaceRequest changes the export of one part (schedule_parts.go); where the
+// part came from stays.
+func (store *scheduleStore) replaceRequest(id string, change scheduleChange) (exportSchedule, error) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	index := slices.IndexFunc(store.schedules, func(schedule exportSchedule) bool { return schedule.ID == id })
@@ -530,16 +535,15 @@ func (store *scheduleStore) replaceRequest(id string, sheet *int, export exportR
 	}
 	schedule := &store.schedules[index]
 	before := *schedule
-	before.Sheets = slices.Clone(schedule.Sheets)
-	if sheet == nil {
-		schedule.Request = export
-		schedule.Fingerprint = fingerprint
+	schedule.Sheets = slices.Clone(schedule.Sheets)
+	if change.Sheet == nil {
+		schedule.Request, schedule.scheduleOrigin = changedPart(schedule.Request, schedule.scheduleOrigin, change)
 	} else {
-		if *sheet < 0 || *sheet >= len(schedule.Sheets) {
+		if *change.Sheet < 0 || *change.Sheet >= len(schedule.Sheets) {
 			return exportSchedule{}, errNoSuchPackSheet
 		}
-		schedule.Sheets[*sheet].Request = export
-		schedule.Sheets[*sheet].Fingerprint = fingerprint
+		sheet := &schedule.Sheets[*change.Sheet]
+		sheet.Request, sheet.scheduleOrigin = changedPart(sheet.Request, sheet.scheduleOrigin, change)
 	}
 	if err := store.saveLocked(); err != nil {
 		*schedule = before
@@ -787,9 +791,10 @@ func scheduleFileName(name string, format exportFormat, at time.Time) string {
 // started from Run now, not by its time.
 func (app application) runSchedule(schedule exportSchedule, runNow bool) {
 	store := app.schedules
-	if !store.begin(schedule.ID) {
+	if schedule.heldBack() || !store.begin(schedule.ID) {
 		return
 	}
+	schedule = schedule.sending()
 	started := store.now()
 	if current := app.scheduleConnection(); current != schedule.Connection {
 		store.wait(schedule.ID, started, "Waiting for Gridline to connect to "+schedule.Connection)
@@ -1195,6 +1200,13 @@ type scheduleUpdateRequest struct {
 	Sheet       *int          `json:"sheet"`
 	Export      exportRequest `json:"export"`
 	Fingerprint string        `json:"fingerprint"`
+	// View is the saved view it shows, if any.
+	View *scheduleView `json:"view"`
+	// LeftOut is the column a restriction takes out with it, and Whole that the
+	// whole sheet is held back; PutBack is one that comes back.
+	LeftOut *leftOutColumn `json:"leftOut"`
+	Whole   bool           `json:"whole"`
+	PutBack *leftOutColumn `json:"putBack"`
 }
 
 type scheduleList struct {
@@ -1368,17 +1380,28 @@ func (app application) handleUpdateSchedule(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "this scheduled export runs on " + schedule.Connection + "; connect there to update it"})
 		return
 	}
+	for _, column := range []*leftOutColumn{request.LeftOut, request.PutBack} {
+		if column != nil && (column.Source == "" || column.Column == "" || len(column.Source) > 1024 || len(column.Column) > 255) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name the table and the restricted column"})
+			return
+		}
+	}
 	request.Export.Format = schedule.Request.Format
-	export, ok := app.scheduledExport(w, r, request.Export)
-	if !ok {
-		return
+	export := exportRequest{}
+	// A part held back keeps the export it has.
+	if !request.Whole || (request.LeftOut == nil && request.PutBack == nil) {
+		checked, ok := app.scheduledExport(w, r, request.Export)
+		if !ok {
+			return
+		}
+		export = checked
 	}
 	export.FileName = model.PlainName(export.FileName)
 	fingerprint := request.Fingerprint
 	if !originToken.MatchString(fingerprint) {
 		fingerprint = ""
 	}
-	saved, err := app.schedules.replaceRequest(schedule.ID, request.Sheet, export, fingerprint)
+	saved, err := app.schedules.replaceRequest(schedule.ID, scheduleChange{Sheet: request.Sheet, Export: export, Fingerprint: fingerprint, View: cleanView(request.View), LeftOut: request.LeftOut, Whole: request.Whole, PutBack: request.PutBack})
 	app.writeScheduleChange(w, saved, err)
 }
 
@@ -1463,6 +1486,10 @@ func (app application) handleRunSchedule(w http.ResponseWriter, r *http.Request)
 	schedule, ok := app.schedules.get(r.PathValue("id"))
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "that scheduled export no longer exists"})
+		return
+	}
+	if schedule.heldBack() {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "this scheduled export is paused: a restriction left nothing to send"})
 		return
 	}
 	if app.hosted != nil {

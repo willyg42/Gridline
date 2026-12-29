@@ -444,6 +444,16 @@ test("the form says that a file of rows only gets a record beside it", () => {
 	assert.ok(scheduleFacts({ format: "jsonl" }).more.includes(recordNote("jsonl")));
 });
 
+// hr (round 33): a pivot shown as a % of its column total was said to have
+// changed once a restriction had been lifted.
+test("what the server drops of a pivot, and what a search would read, is no change", () => {
+	const pivot = { source: "S", rows: ["band"], columns: ["region"], measures: [{ function: "count", column: "" }], search: "", searchColumns: ["region"] };
+	const value = { measure: 0, kind: "percentOfColumn", name: "%" };
+	const kept = { format: "xlsx", pivot: { ...pivot, searchColumns: undefined }, pivotOptions: { values: [value] } };
+	assert.deepEqual(viewDifferences(kept, { format: "xlsx", pivot, pivotOptions: { values: [{ ...value, compareTo: 0 }] } }), []);
+	assert.deepEqual(viewDifferences(kept, { format: "xlsx", pivot, pivotOptions: { values: [{ ...value, compareTo: 1 }] } }), ["its values"]);
+});
+
 test("a long suggested name ends at a whole word", () => {
 	assert.equal(cutAtWord("Net sales and Transactions by Region and Business date (month)", 60), "Net sales and Transactions by Region and Business date");
 	assert.equal(cutAtWord("Net sales and Transactions by Region and Business", 41), "Net sales and Transactions by Region");

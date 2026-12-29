@@ -27,7 +27,7 @@ import { showCutColumn } from "./cut-column.js";
 import { fitFigures, forgetFigures, isFigure, noteFigure, refitCutColumn } from "./number-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
-import { formatForCell, formulaForCell, getCellValue, coveredNote, errorReason, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell } from "./cell-values.js";
+import { formatForCell, formulaForCell, getCellValue, errorReason, isEstimate, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell, coveredNote } from "./cell-values.js";
 import { noteMeta, noteOverdue, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
@@ -531,6 +531,8 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.textContent = formula.expression;
 	} else {
 		setCellContent(cell, value, column.type, column.format, cellFormat, Boolean(column.calculated), columnDecimals(column));
+		// A median Snowflake estimated says so, as column statistics does.
+		if (formula && typeof value === "number" && isEstimate(formula)) cell.prepend("≈ ");
 		// In a general column a number lines up on the right, as a typed text stays on the left.
 		if (column.type === "general" && typeof value === "number") cell.classList.add("general-number");
 		if (isFigure(value, cell.textContent, column.type, cellFormat)) noteFigure(columnIndex, cell);

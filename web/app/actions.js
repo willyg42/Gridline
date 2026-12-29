@@ -24,6 +24,7 @@ const known = [
 	"askToRestrict",
 	"restoreRestriction",
 	"insertPivotWorksheet",
+	"growBlankSheet",
 	"globalRowNumber",
 	"createQuerySnapshot",
 	"renderFormattingToolbar",

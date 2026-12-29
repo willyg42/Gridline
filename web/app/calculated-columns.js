@@ -26,13 +26,15 @@ import { restrictedFormulaNote, restrictedReached } from "./restricted-columns.j
 import { restrictedExposure } from "./formula-exposure.js";
 import { noteChange } from "./change-log.js";
 import { withRestriction } from "./column-layout.js";
-import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
+import { askLargeScan, largeScanQuestion, onDemoData } from "./scan-guard.js";
+
+const demoLookup = "LOOKUP from another Snowflake table runs once you connect to Snowflake; in the demo, look values up in a blank sheet's range with XLOOKUP, such as XLOOKUP([Region], Targets!A2:A10, Targets!B2:B10)";
 
 // compileWithSheets also checks that the blank-sheet ranges a formula reads
 // can be sent with it.
 function compileWithSheets(expression, columns) {
 	const compiled = compileCalculatedExpression(expression, columns);
-	const problem = sheetRangeProblem(expression, state.worksheets) || splitAloneProblem(expression, "[Campaign]") || textFormatProblem(expression, textFormatSupported);
+	const problem = sheetRangeProblem(expression, state.worksheets) || splitAloneProblem(expression, "[Campaign]") || textFormatProblem(expression, textFormatSupported) || (onDemoData() && /(?<![A-Z])LOOKUP\s*\(/i.test(expression.replace(/"[^"]*"|\[[^\]]*\]/g, "")) ? demoLookup : "");
 	if (problem) throw new Error(problem);
 	return compiled;
 }
@@ -147,9 +149,31 @@ function validateCalculatedFormulaDraft() {
 		}
 		if (readsWholeColumns(cells.expression)) hint.message = [hint.message, wholeTableNote(cells.expression, state)].filter(Boolean).join(" ");
 	}
+	// A name already used is said by the name until it changes, whatever the
+	// formula's own check says after it.
+	markName(nameProblem());
 	setHint(hint);
 	refreshFormulaHighlight();
 	return hint.valid;
+}
+
+// The name last refused, and why: said until another name is typed.
+let refusedName = { name: "", message: "" };
+const nameProblem = () => (refusedName.message && elements.calculatedColumnName.value.trim() === refusedName.name ? refusedName.message : "");
+
+function markName(message) {
+	elements.calculatedColumnNameError.textContent = message;
+	elements.calculatedColumnNameError.hidden = !message;
+	elements.calculatedColumnName.setAttribute?.("aria-invalid", message ? "true" : "false");
+}
+
+// refuseName says why the name cannot be used, and goes to it.
+function refuseName(message) {
+	refusedName = { name: elements.calculatedColumnName.value.trim(), message };
+	markName(message);
+	announce(message);
+	elements.calculatedColumnName.focus();
+	elements.calculatedColumnName.select();
 }
 
 // Formulas typed and not saved when another panel took the dialog's place, by
@@ -182,6 +206,8 @@ export function openCalculatedColumnDialog(column = null, { formula = "" } = {})
 	elements.calculatedColumnFormula.placeholder = formulaPlaceholder(state.availableColumns, state.columnLayout?.restricted);
 	elements.calculatedColumnType.value = column ? shownType(column) : "number";
 	typeChosen = Boolean(column);
+	refusedName = { name: "", message: "" };
+	markName("");
 	elements.deleteCalculatedColumn.hidden = !column;
 	elements.calculatedColumnHint.className = "calculated-column-hint";
 	elements.calculatedColumnHint.textContent = texts.hint;
@@ -362,6 +388,7 @@ async function saveCalculatedColumn(event, { anyway = false } = {}) {
 		if (restrict) actions.showToast(`${column.name} was saved and restricted: lift it in the Columns panel to show it`);
 		Promise.resolve(loading).then(() => putBackIfItFailed(before, column, typed, index >= 0));
 	} catch (error) {
+		if (error.field === "name") return refuseName(error.message);
 		setHint({ error: true, message: error.message });
 		// The keyboard may be in the formula already, so it is said as well.
 		announce(error.message);
@@ -501,6 +528,7 @@ export function registerCalculatedColumnEvents() {
 		const { expression } = rowCells();
 		elements.calculatedColumnType.value = guessedCalculatedType(sampleResults(expression), inheritedCalculatedType(expression, authoringColumns(), (sheet, start, end) => rangeNumberFormat(state.worksheets, sheet, start, end)), alwaysText(expression));
 	});
+	elements.calculatedColumnName.addEventListener("input", () => markName(nameProblem()));
 	elements.calculatedColumnType.addEventListener("change", () => { typeChosen = true; });
 	elements.calculatedColumnFormula.addEventListener("focus", validateCalculatedFormulaDraft);
 	elements.calculatedColumnFormula.addEventListener("keydown", (event) => {

@@ -1,5 +1,5 @@
 // Naming and ordering rules for worksheets. Pure functions.
-import { isCalendarBucket, isFiscalBucket, splitDimension } from "./field-keys.js";
+import { bandRange, isCalendarBucket, isFiscalBucket, splitDimension } from "./field-keys.js";
 import { periodText } from "./globals.js";
 
 // nextWorksheetNumber is one more than the highest "Worksheet N" in use, so a
@@ -38,6 +38,8 @@ export function drillDetailFilters(path) {
 		const { column, bucket } = splitDimension(dimension);
 		if (isBlank(value)) return [{ column, operator: "is_blank", value: "" }];
 		if (isCalendarBucket(bucket)) return [{ column, operator: bucket === "weekday" ? "on_weekday" : "in_month", value: periodText(value, dimension) ?? String(value) }];
+		const band = bandRange(value, bucket);
+		if (band) return [...(band.from === null ? [] : [{ column, operator: "greater_than_or_equal", value: String(band.from) }]), ...(band.to === null ? [] : [{ column, operator: "less_than", value: String(band.to) }])];
 		if (bucket) {
 			const range = bucketRange(String(value), bucket);
 			if (range) return [{ column, operator: "between", value: range[0], valueTo: range[1] }];

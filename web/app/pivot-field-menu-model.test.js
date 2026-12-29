@@ -195,3 +195,13 @@ test("a placed date compares its latest whole period with the one before in one 
 	const full = pivot({ measures: Array.from({ length: 7 }, (_, index) => ({ function: "sum", column: `c${index}` })) });
 	assert.equal(comparePeriods(full, "date", isDate).measures.length, 8, "as many changes as a pivot has room for");
 });
+
+test("a number in Rows or Columns can be grouped into bands, changed and ungrouped", () => {
+	const draft = { rows: ["pay"], columns: [], measures: [], filters: [] };
+	const isNumber = (column) => column === "pay";
+	const ids = (key, place = "rows") => pivotFieldMenu({ ...draft, rows: [key] }, place, key, 0, { isNumber }).map((item) => item.id);
+	assert.ok(ids("pay").includes("bands") && !ids("pay").includes("unband"));
+	assert.ok(ids("pay@by5000$").includes("bands") && ids("pay@by5000$").includes("unband"));
+	assert.ok(!ids("region").includes("bands"));
+	assert.ok(!ids("pay", "list").includes("bands"));
+});
