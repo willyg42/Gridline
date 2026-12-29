@@ -830,6 +830,8 @@ function resolveFormulaRows(startReference, endReference, stack, formula, want =
 	if (whole?.status === "loading") throw new Error("#BUSY!");
 	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
 	if (whole?.status === "ready") return { totals: whole.totals };
+	// The loaded rows alone would read as the whole total.
+	if (whole?.status === "failed") throw notTotalled(whole.error);
 	throw new Error("#REF!");
 }
 
@@ -850,6 +852,8 @@ function resolveWholeColumns(startLetters, endLetters, stack, formula, want = nu
 	if (whole?.status === "loading") throw new Error("#BUSY!");
 	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
 	if (whole?.status === "ready") return { totals: whole.totals };
+	// The loaded rows alone would read as the whole total.
+	if (whole?.status === "failed") throw notTotalled(whole.error);
 	if (isPlace(want)) throw notWorkedOut();
 	return loaded();
 }
