@@ -74,6 +74,10 @@ func (column leftOutColumn) same(other leftOutColumn) bool {
 
 // changedPart is a part's export and origin once the change is made.
 func changedPart(request exportRequest, origin scheduleOrigin, change scheduleChange) (exportRequest, scheduleOrigin) {
+	var chosen []string
+	if origin.LeftOut != nil {
+		chosen = origin.LeftOut.Request.RestrictedChosen
+	}
 	switch {
 	case change.LeftOut != nil:
 		out := scheduleLeftOut{Request: request, Fingerprint: origin.Fingerprint, Whole: change.Whole}
@@ -106,6 +110,7 @@ func changedPart(request exportRequest, origin scheduleOrigin, change scheduleCh
 		origin.LeftOut, origin.View = nil, change.View
 	}
 	origin.Fingerprint = change.Fingerprint
+	change.Export.RestrictedChosen = stillChosen(change.Export, request.RestrictedChosen, chosen)
 	return change.Export, origin
 }
 

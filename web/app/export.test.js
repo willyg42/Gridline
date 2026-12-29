@@ -10,7 +10,8 @@ test("with a pivot showing, the export asks for every pivot cell and says so", (
 	const named = { ...pivot, measures: [{ function: "count" }, { function: "sum", column: "sales", name: " Revenue " }] };
 	assert.deepEqual(pivotExportDefinition(named, "S").measureNames, ["", "Revenue"], "custom value names become the export's headers");
 	const shown = { wholePeriods: true, measures: [{ function: "count" }, { function: "count", showAs: "runningTotal" }] };
-	assert.deepEqual(pivotExportDefinition(pivot, "S", "csv", shown, []).pivotOptions, {
+	assert.equal(pivotExportDefinition(pivot, "S", "csv", { ...shown, latestPeriods: 2 }, []).pivotOptions.wholePeriods, undefined, "a setting of a date field taken out does not travel");
+	assert.deepEqual(pivotExportDefinition({ ...pivot, rows: ["day@month"] }, "S", "csv", shown, []).pivotOptions, {
 		wholePeriods: true,
 		values: [{ measure: 0, name: "Count of Rows" }, { measure: 0, name: "Count of Rows (values, not running total)" }],
 	}, "the file leaves out partial periods and has the pivot's value columns");

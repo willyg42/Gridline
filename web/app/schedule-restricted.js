@@ -117,10 +117,10 @@ function toldOf(key, definition) {
 // askedAboutRestricted asks before a schedule (`name`) begins to send a
 // restricted column or one built from it: they stay out unless the person says
 // otherwise. `scheduled` is what the part sends now. It resolves to
-// { definition, out, kept } (the names left out, or sent all the same), or
-// null when it is cancelled.
+// { definition, out, kept, chosen } (the names left out, or sent all the same,
+// and those columns' keys), or null when it is cancelled.
 export async function askedAboutRestricted(definition, name, scheduled = null) {
-	const nothing = { definition, out: [], kept: [] };
+	const nothing = { definition, out: [], kept: [], chosen: [] };
 	if (!definition) return null;
 	const source = sourceOf(definition);
 	const keys = restrictedNow().filter((key) => {
@@ -153,9 +153,14 @@ export async function askedAboutRestricted(definition, name, scheduled = null) {
 	dialog.showModal();
 	(without ? elements.keepOutConfirm : elements.keepOutCancel).focus?.();
 	await closed;
-	if (dialog.returnValue === "out" && without) return { definition: without, out: names, kept: [] };
-	return dialog.returnValue === "send" ? { ...nothing, kept: names } : null;
+	if (dialog.returnValue === "out" && without) return { ...nothing, definition: without, out: names };
+	return dialog.returnValue === "send" ? { ...nothing, kept: names, chosen: keys } : null;
 }
+
+// withChosen tells the server which of these the person chose to send, for a
+// hosted deployment's audit log. It is no part of what is sent, so a schedule
+// is not marked as changed by it.
+export const withChosen = (definition, { chosen }) => (chosen?.length ? { ...definition, restrictedChosen: chosen } : definition);
 
 // outText and keptText say it afterwards, in the dialog's status and the history.
 export const outText = ({ out }) => (out.length ? ` ${list(out)} ${out.length === 1 ? "is" : "are"} left out of it, as restricted or built from a restricted column.` : "");

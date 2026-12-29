@@ -61,8 +61,10 @@ type application struct {
 	// demoPeople are the people to choose from in the hosted demo.
 	demoPeople []DemoPerson
 	// support, when set, serves the support bundle (local runs only).
-	support        *supportInfo
-	supportMode    string
+	support     *supportInfo
+	supportMode string
+	// version is the server's own, for the record of the files it writes.
+	version        string
 	supportManaged bool
 }
 
@@ -196,6 +198,8 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/mail-server/test", app.handleTestMailServer)
 	mux.HandleFunc("POST /api/v1/demo-person", app.handleDemoPerson)
 	mux.HandleFunc("GET /api/v1/audit", app.handleAudit)
+	mux.HandleFunc("POST /api/v1/audit/file", app.handleAuditFile)
+	mux.HandleFunc("POST /api/v1/audit/schedules/{id}/pause", app.handleReviewerPause)
 	mux.HandleFunc("POST /api/v1/audit/restrictions", app.handleAuditRestriction)
 	mux.HandleFunc("GET /api/v1/export-jobs", app.handleListStagedExports)
 	mux.HandleFunc("GET /api/v1/export-jobs/{id}", app.handleGetStagedExport)

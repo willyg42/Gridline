@@ -12,37 +12,68 @@ exports with nobody's computer on. Setting it up is in `spcs-deployment.md`.
 and refused at startup without caller identity, because an event must name a
 verified person. Each event has its time (UTC), the person as Snowflake named
 them, what was done, the workbook, schedule or file it was done to, the table,
-the columns by key, the people or addresses it went to, the row count, the
-Snowflake query ID and how it ended.
+the columns (by key; a calculated one by its name, *Pay copy (calculated)*), how
+restricted columns are used, the people or addresses it went to, the row count,
+the Snowflake query ID and how it ended.
 
 Recorded: a column restricted or its restriction lifted; an export asked for,
 finished, and each download of a large export; a workbook shared or no longer
-shared, opened by somebody it is shared with, deleted and restored; a schedule made, changed, paused, resumed and
-deleted, each run, to whom it was sent, and a run that waits for its owner; and
-the server starting with its settings, which
+shared, opened by somebody it is shared with, deleted and restored; a schedule
+made, changed, paused, resumed and deleted, each run (*Due every day at 07:30* or *Run now*), to whom it was sent,
+and a run that waits for its owner; an email refused because an address is
+outside the allowed domains, when a schedule is saved or a run would send it;
+the log itself taken as a file; and the server starting with its settings, which
 change only by starting it again.
 
+A changed schedule says from what to what: its name, time, recipients, and, for
+what it exports, the table, format, columns, fields, values and filtered columns
+that were added or are gone. A new message, a changed search, a filter's other
+value and a changed formula are said to have changed, without their text.
+
 Never recorded: cell values, the values filters or searches compare with (a
-filtered column is named, its value is not), typed text, message bodies,
-credentials.
+filtered column is named, its value is not), headings and formulas, message
+bodies, credentials. The names of schedules, their sheets, workbooks, files and
+calculated columns are recorded as people typed them.
 
 Opening a shared workbook is recorded once for each person in five minutes, as
 the page reads it more than once. The owner opening their own is not recorded.
 
-Restrictions are made in the workbook, so the browser reports them, with the
-workbook they are in; the server looks up its name. One not saved on the server
-is said to be so, and one lifted by somebody it is shared with is said to be
-lifted only in their own view. They are a
-help against sharing a column by mistake, not access control: Snowflake's
-masking and row access policies are what decides who can read what.
+## Restricted columns that leave
+
+A schedule, a run or an export that uses a restricted column says how, a line
+for each: *PAY: its own values are in the file*, *PAY: Pay copy is built from it*
+(through other calculated columns too), or that the rows are filtered, sorted or
+matched by it. It also says when the person was asked and chose to send it, and
+when a column was left in a schedule as it was restricted. **Uses restricted
+columns** in the Audit log lists only these events.
+
+The server works out how a column is used from the fields and formulas of the
+request it carries out. It has the browser's word for two things: which columns
+are restricted, and that the person was asked. Restrictions are made in the
+workbook, so the browser reports them, with each export and when they are made,
+with the workbook they are in; the server looks up its name. One not saved on
+the server is said to be so, and one lifted by somebody it is shared with is
+said to be lifted only in their own view.
+They are a help against sharing a column by mistake, not access control:
+Snowflake's masking and row access policies are what decides who can read what.
 
 ## Who reads it
 
 File › Audit log lists events newest first, a page at a time, filtered by
-person, action, table and dates. The people in `GRIDLINE_AUDIT_REVIEWERS`
+person, action, table, dates and use of restricted columns. The people in `GRIDLINE_AUDIT_REVIEWERS`
 (Snowflake user names with commas between them; a name in double quotes keeps
 its case) see everybody's. Anyone else sees only their own: the server adds
 that condition to the query whatever the browser asks for.
+
+**Save as CSV** gives the events that match the filters as a file, the newest
+10,000 of them; it says when there are more. Taking it is itself recorded, with
+the filters used, and refused when that cannot be written. Text that begins as a
+formula does is kept as text.
+
+A reviewer can **pause** somebody else's schedule from its newest event. That is
+all: they cannot see what it holds beyond the log, change it, run it or resume
+it. The pause is recorded, the owner's list says who paused it, and Run now is
+refused until the owner resumes it.
 
 The log is append-only through Gridline: the service role needs only `SELECT`
 and `INSERT`, and there is no way to change or delete an event in the app. How
@@ -77,7 +108,7 @@ without the second it would have nowhere to send its file.
 ## Whose access a run has
 
 A schedule belongs to the person who made it. Nobody else sees it, changes it
-or runs it, reviewers included. Its queries run as that person, with the roles,
+or runs it, reviewers included, but a reviewer of the audit log can pause it. Its queries run as that person, with the roles,
 grants, row access and masking policies they have at the time of the run, never
 as the service and never as anyone else. Recipients get what the owner could
 read then, and choosing them is the owner's act, recorded in the audit log.

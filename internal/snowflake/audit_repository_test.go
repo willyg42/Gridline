@@ -24,7 +24,7 @@ func TestAuditEventsAreInsertedOnceAndNeverChanged(t *testing.T) {
 	}
 	rows := int64(12)
 	at := time.Date(2026, 12, 29, 7, 0, 0, 0, time.FixedZone("CST", -6*3600))
-	event := model.AuditEvent{ID: "e1", At: at, Person: "ANA", Action: model.AuditScheduleSend, Source: "DB.S.T", Columns: []string{"REGION"}, People: []string{"a@example.com"}, Rows: &rows, QueryID: "q"}
+	event := model.AuditEvent{ID: "e1", At: at, Person: "ANA", Action: model.AuditScheduleSend, Source: "DB.S.T", Columns: []string{"REGION"}, Restricted: []string{"PAY: used"}, People: []string{"a@example.com"}, Rows: &rows, QueryID: "q"}
 	if err := repository.Append(context.Background(), event); err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestAuditEventsAreInsertedOnceAndNeverChanged(t *testing.T) {
 	if !strings.Contains(call.Query, "NOT EXISTS") || strings.Contains(call.Query, "ANA") {
 		t.Fatalf("query = %s", call.Query)
 	}
-	if args[0] != "e1" || args[2] != "ANA" || args[7] != `["REGION"]` || args[8] != `["a@example.com"]` || args[11] != int64(12) || args[13] != "e1" {
+	if args[0] != "e1" || args[2] != "ANA" || args[7] != `["REGION"]` || args[8] != `["PAY: used"]` || args[9] != `["a@example.com"]` || args[12] != int64(12) || args[14] != "e1" {
 		t.Fatalf("args = %v", args)
 	}
 	if stored := args[1].(time.Time); stored.Location() != time.UTC || !stored.Equal(at) {
@@ -46,23 +46,23 @@ func TestAuditFiltersAreBoundAndPaged(t *testing.T) {
 	db, fake := fakesql.New(t,
 		fakesql.Response{Match: "LIMIT 0", Columns: []string{"EVENT_ID"}},
 		fakesql.Response{Match: "SELECT EVENT_ID, HAPPENED_AT", Columns: strings.Split(auditColumns, ", "), Rows: [][]driver.Value{
-			{"e1", at, "ANA", model.AuditExportFinish, "f.csv", nil, "DB.S.T", `["REGION"]`, "[]", "", "complete", int64(5), "q1"},
-			{"e0", at, "ANA", model.AuditExportAsk, "f.csv", nil, "DB.S.T", nil, nil, "", "", nil, nil},
+			{"e1", at, "ANA", model.AuditExportFinish, "f.csv", nil, "DB.S.T", `["REGION"]`, `["PAY: used"]`, "[]", "", "complete", int64(5), "q1"},
+			{"e0", at, "ANA", model.AuditExportAsk, "f.csv", nil, "DB.S.T", nil, nil, nil, "", "", nil, nil},
 		}},
 	)
 	repository, err := newAuditRepository(db, auditTable)
 	if err != nil {
 		t.Fatal(err)
 	}
-	events, err := repository.List(context.Background(), model.AuditFilter{Only: "ANA", Person: "an", Action: model.AuditExportFinish, Source: "x' OR 1=1", From: at, To: at, BeforeAt: at, BeforeID: "e2", Limit: 50})
+	events, err := repository.List(context.Background(), model.AuditFilter{Only: "ANA", Person: "an", Action: model.AuditExportFinish, Source: "x' OR 1=1", Restricted: true, From: at, To: at, BeforeAt: at, BeforeID: "e2", Limit: 50})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(events) != 2 || *events[0].Rows != 5 || events[0].Columns[0] != "REGION" || events[1].Rows != nil {
+	if len(events) != 2 || *events[0].Rows != 5 || events[0].Columns[0] != "REGION" || events[0].Restricted[0] != "PAY: used" || events[1].Rows != nil {
 		t.Fatalf("events = %+v", events)
 	}
 	call := fake.LastCall()
-	for _, part := range []string{"PERSON = ?", "ACTION = ?", "HAPPENED_AT >= ?", "HAPPENED_AT < ?", "EVENT_ID < ?", "LIMIT 50"} {
+	for _, part := range []string{"PERSON = ?", "ACTION = ?", "RESTRICTED_COLUMNS <> ?", "HAPPENED_AT >= ?", "HAPPENED_AT < ?", "EVENT_ID < ?", "LIMIT 50"} {
 		if !strings.Contains(call.Query, part) {
 			t.Fatalf("query lacks %s: %s", part, call.Query)
 		}

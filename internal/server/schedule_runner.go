@@ -209,7 +209,7 @@ func (hosted *hostedSchedules) runOne(id, person string, runNow bool) {
 		interrupted.Runs = append([]scheduleRunRecord{{At: at, Outcome: interrupted.LastOutcome, Emailed: runUnknown}}, interrupted.Runs[:min(len(interrupted.Runs), maximumScheduleRuns-1)]...)
 		interrupted.Waiting, interrupted.Checked = "", now
 		hosted.finish(each, interrupted, holder)
-		hosted.logRun(person, interrupted, nil)
+		hosted.logRun(person, interrupted, nil, "", true)
 		return
 	}
 	ran, sent, began := hosted.write(ctx, each, access.provider, holder, runNow)
@@ -222,7 +222,7 @@ func (hosted *hostedSchedules) runOne(id, person string, runNow bool) {
 		return
 	}
 	hosted.finish(each, ran, holder)
-	hosted.logRun(person, ran, sent)
+	hosted.logRun(person, ran, sent, runReason(each.schedule, runNow), began && ran.LastFile != "")
 }
 
 // write runs the export and emails it, as a local run does, on a store that
@@ -260,6 +260,10 @@ func (hosted *hostedSchedules) write(ctx context.Context, each hostedSchedule, p
 	if app.mail != nil {
 		app.mail = app.mail.through(func(ctx context.Context, to []string, send func() error) error {
 			event := scheduleEvent(model.AuditScheduleSend, schedule)
+			event.Detail = runReason(schedule, runNow) + ". " + scheduleExportText(schedule)
+			if tellsOfFailure(ctx) {
+				event.Columns, event.Restricted, event.Detail = nil, nil, runReason(schedule, runNow)+". A message that the file was not written; no data in it"
+			}
 			event.Person, event.People = person, to
 			if err := app.audit.first(ctx, event); err != nil {
 				return err
@@ -282,6 +286,12 @@ func (hosted *hostedSchedules) write(ctx context.Context, each hostedSchedule, p
 	}
 	app.runSchedule(schedule, runNow)
 	ran, _ = store.get(schedule.ID)
+	if app.mail != nil && !began && ran.LastEmailed != "" {
+		// The domains allowed may have changed since it was saved.
+		if err := app.mail.allows(schedule.EmailTo); err != nil {
+			app.audit.later(refusedEvent(person, schedule, schedule.EmailTo, err))
+		}
+	}
 	return ran, sent, began
 }
 
@@ -381,7 +391,31 @@ func (hosted *hostedSchedules) finish(each hostedSchedule, ran exportSchedule, h
 	log.Error("how a scheduled run went could not be stored", "outcome", ran.LastOutcome, "emailed", ran.LastEmailed)
 }
 
-func (hosted *hostedSchedules) logRun(person string, ran exportSchedule, sent []string) {
+// runReason is why a run happened: by its time, or by a person's Run now.
+func runReason(schedule exportSchedule, runNow bool) string {
+	if runNow {
+		return "Run now"
+	}
+	return "Due " + scheduleTiming(schedule)
+}
+
+type failureMessageKey struct{}
+
+// tellingOfFailure marks a message that says a file was not written, which
+// holds no data.
+func tellingOfFailure(ctx context.Context) context.Context {
+	return context.WithValue(ctx, failureMessageKey{}, true)
+}
+
+func tellsOfFailure(ctx context.Context) bool { return ctx.Value(failureMessageKey{}) != nil }
+
+// refusedEvent records an address the operator's domains do not allow.
+func refusedEvent(person string, schedule exportSchedule, to []string, reason error) model.AuditEvent {
+	return model.AuditEvent{Person: person, Action: model.AuditSendRefuse, Subject: schedule.Name, SubjectID: schedule.ID, People: bareAddresses(to), Detail: "Refused: " + reason.Error(), Outcome: "refused"}
+}
+
+// logRun records how a run went. gave says its file was sent, or may have been.
+func (hosted *hostedSchedules) logRun(person string, ran exportSchedule, sent []string, reason string, gave bool) {
 	if ran.Waiting != "" {
 		return
 	}
@@ -389,6 +423,13 @@ func (hosted *hostedSchedules) logRun(person string, ran exportSchedule, sent []
 	rows := ran.LastRows
 	event.Person, event.People, event.Rows, event.QueryID = person, sent, &rows, ran.LastQueryID
 	event.Outcome = ran.LastOutcome
+	event.Detail = scheduleExportText(ran)
+	if reason != "" {
+		event.Detail = reason + ". " + event.Detail
+	}
+	if !gave {
+		event.Restricted = nil
+	}
 	// Whom it went to is in People; only why it did not is said again.
 	if ran.LastEmailed != "" && !strings.HasPrefix(ran.LastEmailed, "Emailed to") {
 		event.Outcome += ". " + ran.LastEmailed
@@ -423,7 +464,7 @@ func (hosted *hostedSchedules) wait(each hostedSchedule) {
 	hosted.keep(each, false)
 	hosted.logger.Warn("a scheduled export waits for its owner to open Gridline", "schedule", each.stored.ID, "person", each.stored.Owner)
 	event := scheduleEvent(model.AuditScheduleRun, each.schedule)
-	event.Person, event.People, event.Outcome = each.stored.Owner, nil, reason
+	event.Person, event.People, event.Restricted, event.Outcome = each.stored.Owner, nil, nil, reason
 	hosted.app.audit.later(event)
 }
 

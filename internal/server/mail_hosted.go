@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"slices"
 	"strconv"
@@ -131,6 +132,17 @@ func (app application) checkRecipients(to []string) error {
 		return errors.New("give at least one person to email: the server keeps no files. To stop the emails, pause or delete the schedule")
 	}
 	return app.mail.allows(to)
+}
+
+// auditRefusal records that somebody asked to email people outside the domains
+// allowed. A list refused for another reason is no matter for the log.
+func (app application) auditRefusal(r *http.Request, schedule exportSchedule, to []string) {
+	if app.hosted == nil || app.mail == nil {
+		return
+	}
+	if err := app.mail.allows(to); err != nil {
+		app.audit.later(refusedEvent(principalFrom(r.Context()).ID, schedule, to, err))
+	}
 }
 
 // hostedWords puts what a run says for someone at their own computer in words

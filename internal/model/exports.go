@@ -234,6 +234,8 @@ type ExportLowest struct {
 	// that every row has it.
 	Tied []string
 	All  bool
+	// Of is how many rows were compared.
+	Of int
 	// Mark is its F or U against plan, when the value is flagged.
 	Mark string
 	// Also are the row's other values (its share of the total), for a pivot

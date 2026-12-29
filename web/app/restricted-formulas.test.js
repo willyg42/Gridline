@@ -35,6 +35,20 @@ test("the formulas that read a column are listed by sheet, with their cells", (t
 	assert.deepEqual(formulasReading("DB.S.OTHER", "pay"), [], "another table's column of the same name");
 });
 
+// steward (round 34): a formula over a copy of pay kept its figure, unsaid.
+test("a formula that reads a column built from the restricted one is named, and says so", (t) => {
+	workbook(t, ["pay"]);
+	const twice = { key: "copy", name: "Pay copy", calculated: true, dependencies: ["pay"] };
+	Object.assign(state, { calculatedColumns: [twice], page: { ...state.page, columns: [state.page.columns[0], { key: "copy", label: "Pay copy", type: "number" }] } });
+	const formula = { expression: "=SUM(B:B)", columns: { B: "copy" } };
+	state.formulas = { [`k1${sep}name`]: formula };
+	assert.deepEqual(formulasReadingText(formulasReading(source, "copy"), "Pay copy")[0], "1 formula on People reads Pay copy, built from it, and keeps showing what it does now.");
+	assert.equal(values.restrictedUseNote(formula), "Reads Pay copy, built from Pay, restricted");
+	assert.equal(values.restrictedUseNote({ expression: "=A1", columns: { A: "name" } }), "");
+	delete state.columnLayout.restricted;
+	assert.equal(values.restrictedUseNote(formula), "");
+});
+
 test("a formula that points at a restricted column says so, and how it comes back", (t) => {
 	workbook(t, ["pay"]);
 	assert.deepEqual(formulasReading(source, "pay"), [], "it is #REF! already");

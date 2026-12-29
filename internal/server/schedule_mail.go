@@ -76,6 +76,9 @@ func (app application) handleScheduleEmail(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if err := app.checkRecipients(to); err != nil {
+		if schedule, found := app.schedules.get(r.PathValue("id")); found {
+			app.auditRefusal(r, schedule, to)
+		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -539,7 +542,7 @@ func headlineParts(laid *model.SliceExportStream, sheet, filtered string, look *
 			if extreme.row == nil {
 				continue
 			}
-			label, value := extremeLine(extreme.name, extreme.row)
+			label, value := extremeLine(extreme.name, extreme.row, rowsLeftOut(laid))
 			fmt.Fprintf(&text, "  %s, %s\n", label, value)
 			line(label, value)
 			if extreme.row.All {

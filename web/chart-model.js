@@ -410,6 +410,7 @@
 			label: (node.path?.length && matrix.labelFor ? matrix.labelFor(node.path) : "") || node.label,
 			path: (node.path || []).map((part) => ({ ...part })),
 			...(node.colorKey ? { colorKey: node.colorKey } : {}),
+			...(node.other ? { other: true } : {}),
 		}));
 		const measureLabel = (item) => (limits.measureLabel ? limits.measureLabel(item) : item.label || item.column || "Value");
 		// Without column fields the pivot has one column, so each value is a series named for it.

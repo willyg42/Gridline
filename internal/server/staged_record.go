@@ -78,10 +78,7 @@ func (app application) handleStagedExportRecord(w http.ResponseWriter, r *http.R
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "the record is available once the export is ready"})
 		return
 	}
-	version := ""
-	if app.support != nil {
-		version = app.support.version
-	}
+	version := app.versionText()
 	note := recordNote(job.FileName, stagedRecordLines(job, principalFrom(r.Context()).ID, version))
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+recordFileName(job.FileName)+`"`)

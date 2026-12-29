@@ -34,6 +34,31 @@ func TestAMessageSaysWhenTheHighestOrLowestAreTied(t *testing.T) {
 		}
 		return text
 	}
+	// Three of eight rows kept: the lowest of them is not the lowest of all.
+	some := func(row *model.ExportLowest, name string) string {
+		label, _ := extremeLine(name, row, true)
+		return label
+	}
+	north := &model.ExportLowest{Field: "Region", Label: "North", Of: 3}
+	if got := some(north, "Lowest"); got != "Lowest Region of the 3 shown: North" {
+		t.Errorf("a pivot cut to its Top 3 says %q", got)
+	}
+	if got := some(&model.ExportLowest{Field: "Region", Label: "North", Tied: []string{"East", "West"}, All: true, Of: 3}, "Lowest"); got != "Highest and lowest Region of the 3 shown: all 3 are equal" {
+		t.Errorf("equal rows of a cut pivot say %q", got)
+	}
+	left := int64(5)
+	none := int64(0)
+	for _, c := range []struct {
+		laid model.SliceExportStream
+		want bool
+	}{
+		{model.SliceExportStream{}, false}, {model.SliceExportStream{OtherLines: 1}, true}, {model.SliceExportStream{Cut: true}, true},
+		{model.SliceExportStream{Rule: &model.RuleCount{Left: &left}}, true}, {model.SliceExportStream{Rule: &model.RuleCount{Left: &none}}, false},
+	} {
+		if got := rowsLeftOut(&c.laid); got != c.want {
+			t.Errorf("rows left out of %+v: %v", c.laid, got)
+		}
+	}
 	for _, c := range []struct {
 		counts []float64
 		want   []string

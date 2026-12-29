@@ -76,6 +76,10 @@ type exportRequest struct {
 	// RestrictedKept are those of RestrictedColumns a scheduled view still
 	// writes: scheduled before they were restricted, and not taken out since.
 	RestrictedKept []string `json:"restrictedKept,omitempty"`
+	// RestrictedChosen are the columns, restricted or built from one, that the
+	// person was asked about when scheduling this and sends all the same. It is
+	// the browser's word, for the audit log.
+	RestrictedChosen []string `json:"restrictedChosen,omitempty"`
 	// RestrictedCompared are the restricted columns of the table a pivot is
 	// compared with, by that table's keys.
 	RestrictedCompared []string `json:"restrictedCompared,omitempty"`
@@ -514,10 +518,7 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": message})
 		return
 	}
-	version := ""
-	if app.support != nil {
-		version = app.support.version
-	}
+	version := app.versionText()
 	ticket.RowLimit = app.exports.limitFor(format)
 	// The record shown now names fields as the file will: Net sales, not net_sales.
 	if provider, err := app.providerFor(r.Context()); err == nil {
@@ -526,7 +527,7 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 	ticket.Format = format.Name
 	var record []exportRecordLine
 	lines := exportRecordLines(ticket, principalFrom(r.Context()).ID, version, format, time.Now())
-	if ticket.Pivot != nil && ticket.PivotOptions.WholePeriods {
+	if ticket.Pivot != nil && ticket.PivotOptions.WholePeriods && len(model.PivotSpans(*ticket.Pivot)) > 0 {
 		// The file says which; they are worked out as it is written.
 		lines = append(lines, [2]string{"Partial periods", "left out: the whole periods are worked out when the file is written"})
 	}
@@ -603,10 +604,7 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	defer stream.Close()
 
 	// The file carries a record of where it came from, where its type has room for one.
-	version := ""
-	if app.support != nil {
-		version = app.support.version
-	}
+	version := app.versionText()
 	look := sheetLookOf(ticket, stream)
 	recordLines := append(append(exportRecordLines(ticket, who.ID, version, format, started), notes...), look.lines(format.Name)...)
 	record := func(rows int64) [][2]string {
