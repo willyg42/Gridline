@@ -1,15 +1,55 @@
 // Smoke test: a hosted deployment on demo data, with several people: who is
-// signed in, and the audit log a reviewer reads and others see their part of.
+// signed in, the audit log a reviewer reads and others see their part of, and
+// a schedule the server runs as its owner and emails (to a mail server here).
 // It starts a server of its own (GRIDLINE_DEMO_HOSTED=on).
 // Run on its own with: node scripts/smoke/hosted.mjs
-import { assert, fresh, helpers, runFeature, step } from "./harness.mjs";
+import net from "node:net";
+import { assert, fresh, helpers, pivotUi, runFeature, step } from "./harness.mjs";
 
 export const name = "hosted";
 
 const events = "[...document.querySelectorAll('#auditList li')].map((item) => item.textContent)";
 
+// mailServer takes messages on this computer and keeps them in memory.
+async function mailServer() {
+	const messages = [];
+	const server = net.createServer((socket) => {
+		let pending = "", body = null;
+		socket.on("error", () => {});
+		socket.write("220 smoke\r\n");
+		socket.on("data", (chunk) => {
+			pending += chunk.toString("latin1");
+			for (let end = pending.indexOf("\r\n"); end >= 0; end = pending.indexOf("\r\n")) {
+				const line = pending.slice(0, end);
+				pending = pending.slice(end + 2);
+				if (body && line === ".") {
+					messages.push(body.join("\n"));
+					body = null;
+					socket.write("250 kept\r\n");
+				} else if (body) body.push(line);
+				else if (/^DATA/i.test(line)) {
+					body = [];
+					socket.write("354 go on\r\n");
+				} else if (/^QUIT/i.test(line)) socket.end("221 bye\r\n");
+				else socket.write("250 ok\r\n");
+			}
+		});
+	});
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	return { messages, port: server.address().port, close: () => server.close() };
+}
+
 export async function run(page, sharedUrl, startServer) {
-	const baseUrl = await startServer({ GRIDLINE_DEMO_HOSTED: "on" });
+	const mail = await mailServer();
+	try {
+		await hostedSteps(page, startServer, mail);
+	} finally {
+		mail.close();
+	}
+}
+
+async function hostedSteps(page, startServer, mail) {
+	const baseUrl = await startServer({ GRIDLINE_DEMO_HOSTED: "on", GRIDLINE_MAIL_HOST: "127.0.0.1", GRIDLINE_MAIL_PORT: String(mail.port), GRIDLINE_MAIL_SECURITY: "none", GRIDLINE_MAIL_FROM: "reports@example.com", GRIDLINE_MAIL_ALLOWED_DOMAINS: "example.com" });
 	await fresh(page, baseUrl);
 	const openLog = async () => {
 		await page.until("!$('auditLogButton').hidden", "the Audit log menu item");
@@ -32,15 +72,37 @@ export async function run(page, sharedUrl, startServer) {
 		await page.eval("$('auditClose').click(); true");
 	});
 
+	await step("a schedule runs on the server as its owner, and is only emailed", async () => {
+		await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; await wait(50); $('applyPivotButton').click(); return true; })()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody td.pivot-value').length >= 6", "a pivot by region");
+		await page.eval("$('scheduledExportsButton').click(); true");
+		await page.until("$('scheduledExportsDialog').open && /as you, ANA_RUIZ/.test($('scheduledExportsStatus').textContent + $('scheduleCaveat').textContent)", "whose access it reads with");
+		assert(await page.eval("$('scheduledExportsFolder').hidden && $('mailSettingsButton').hidden"), "no folder and no mail settings are offered");
+		await page.eval("$('scheduleName').value = 'Regions'; $('scheduleAdd').click(); true");
+		await page.until("/at least one person/.test($('scheduledExportsStatus').textContent)", "someone to email is asked for");
+		await page.eval("$('scheduleEmailTo').value = 'jo@elsewhere.test'; $('scheduleAdd').click(); true");
+		await page.until("/domains allowed are example.com/.test($('scheduledExportsStatus').textContent)", "an address outside is refused");
+		await page.eval("$('scheduleEmailTo').value = 'jo@example.com'; $('scheduleAdd').click(); true");
+		await page.until("$('scheduledExportsList').children.length === 1", "the schedule in the list");
+		const press = (label) => page.eval(`[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === '${label}').click(); true`);
+		await press("Run now");
+		await page.until("/File written.*emailed/.test($('scheduledExportsList').textContent)", "the run to be emailed");
+		assert(mail.messages.length === 1 && /To: <jo@example.com>/.test(mail.messages[0]) && /filename=/.test(mail.messages[0]), `one message with its file: ${mail.messages.length}`);
+		await press("Pause");
+		await page.until("/paused/.test($('scheduledExportsList').textContent) && [...$('scheduledExportsList').querySelectorAll('button')].some((b) => b.textContent === 'Resume')", "the schedule paused");
+		await page.eval("$('scheduledExportsClose').click(); true");
+	});
+
 	await step("a reviewer sees everybody's events and the server's start", async () => {
 		await become("CARLA_DIAZ");
+		assert(await page.eval("fetch('/api/v1/export-schedules').then((r) => r.json()).then((list) => list.schedules.length === 0)"), "someone else's schedule is not listed");
 		await openLog();
 		const all = await page.eval(events);
-		assert(all.some((text) => /ANA_RUIZ/.test(text)) && all.some((text) => /Server started/.test(text)), `Carla sees all: ${JSON.stringify(all)}`);
+		assert(all.some((text) => /ANA_RUIZ/.test(text)) && all.some((text) => /Server started/.test(text)) && all.some((text) => /jo@example.com/.test(text)), `Carla sees all: ${JSON.stringify(all)}`);
 	});
 
 	// What a hosted deployment leaves to its operator answers "not here".
-	page.problems = page.problems.filter((text) => !/\/api\/v1\/(spend|connections|query-history)/.test(text) && !/\/api\/v1\/export-schedules/.test(text));
+	page.problems = page.problems.filter((text) => !/\/api\/v1\/(spend|connections|query-history)/.test(text));
 }
 
 runFeature(import.meta.url, { name, run });

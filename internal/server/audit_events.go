@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -56,7 +57,18 @@ func (runtime Runtime) RecordStart(version string) error {
 	if len(log.reviewers) > 0 {
 		reviewers = strings.Join(log.reviewers, ", ")
 	}
-	event := model.AuditEvent{Person: "Gridline", Action: model.AuditSettings, Subject: "Server started, version " + version, Detail: "Audit log reviewers: " + reviewers}
+	detail := "Audit log reviewers: " + reviewers
+	if runtime.app.hosted != nil {
+		detail += ". Scheduled exports are on"
+	}
+	if mail := runtime.app.mail; mail != nil && mail.operator != nil {
+		config := mail.operator
+		detail += fmt.Sprintf(". Email through %s:%d from %s", config.settings.Host, config.settings.Port, config.settings.From)
+		if len(config.domains) > 0 {
+			detail += ", only to " + strings.Join(config.domains, ", ")
+		}
+	}
+	event := model.AuditEvent{Person: "Gridline", Action: model.AuditSettings, Subject: "Server started, version " + version, Detail: detail}
 	if err := log.first(context.Background(), event); err != nil {
 		return errors.New("the table named by GRIDLINE_AUDIT_TABLE cannot be written; the error is in the log above")
 	}

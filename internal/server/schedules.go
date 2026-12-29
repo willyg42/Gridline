@@ -72,11 +72,16 @@ type exportSchedule struct {
 	// Every is "day", "weekday" (Monday to Friday), "week" or "month"; Weekday
 	// is the day of a weekly schedule (0 is Sunday), and MonthDay the day of a
 	// monthly one, 1 to 31 or lastDayOfMonth. At is the local time, "07:30".
-	Every    string    `json:"every"`
-	Weekday  int       `json:"weekday"`
-	MonthDay int       `json:"monthDay,omitempty"`
-	At       string    `json:"at"`
-	Created  time.Time `json:"created"`
+	Every    string `json:"every"`
+	Weekday  int    `json:"weekday"`
+	MonthDay int    `json:"monthDay,omitempty"`
+	At       string `json:"at"`
+	// Zone is the time zone At is told in, on a hosted deployment; empty on a
+	// local run, where it is the computer's.
+	Zone string `json:"zone,omitempty"`
+	// Paused stops its runs until it is resumed.
+	Paused  bool      `json:"paused,omitempty"`
+	Created time.Time `json:"created"`
 	// Retimed is when its day or time was last changed: it is next due at the
 	// new time after that, not at one already past.
 	Retimed time.Time `json:"retimed,omitzero"`
@@ -225,8 +230,11 @@ func runsOn(schedule exportSchedule, day time.Time) bool {
 // the hour the clock jumps to, as time.Date normalizes it.
 func nextRun(schedule exportSchedule, after time.Time) time.Time {
 	hour, minute, ok := scheduleTime(schedule.At)
-	if !ok {
+	if !ok || schedule.Paused {
 		return time.Time{}
+	}
+	if zone := schedule.zone(); zone != nil {
+		after = after.In(zone)
 	}
 	day := after
 	// A month and a day: the longest wait, from just after a run on the 31st.
@@ -290,6 +298,9 @@ type scheduleStore struct {
 	stop      chan struct{}
 	stopped   sync.Once
 	now       func() time.Time
+	// persist, when set, saves the schedules in place of the file: a hosted
+	// deployment's table (schedule_hosted.go).
+	persist func([]exportSchedule) error
 }
 
 func newScheduleStore(path, folder string, logger *slog.Logger) *scheduleStore {
@@ -352,6 +363,9 @@ func (store *scheduleStore) endedRuns() []endedSchedule {
 // saveLocked writes the schedules, replacing the file only once the new one
 // is whole.
 func (store *scheduleStore) saveLocked() error {
+	if store.persist != nil {
+		return store.persist(store.schedules)
+	}
 	if store.path == "" {
 		return nil
 	}
@@ -782,7 +796,7 @@ func (app application) runSchedule(schedule exportSchedule, runNow bool) {
 		return
 	}
 	run := app.writeScheduledExport(schedule, started, runNow)
-	run.RunNow = runNow
+	run.Outcome, run.RunNow = app.hostedWords(run.Outcome), runNow
 	emails := run.File != "" && len(schedule.EmailTo) > 0
 	if emails && dataRowsOf(run) == 0 {
 		partly := run.Dates.Partly
@@ -798,6 +812,7 @@ func (app application) runSchedule(schedule exportSchedule, runNow bool) {
 	default:
 		run.Emailed = app.emailScheduledFile(schedule, run, started)
 	}
+	run.Emailed = app.hostedWords(run.Emailed)
 	store.finish(schedule.ID, started, store.now().Sub(started), run)
 	app.logger.Info("scheduled export", "schedule", schedule.ID, "source", scheduleSource(schedule), "outcome", run.Outcome, "rows", run.Rows, "queryId", run.QueryID, "duration", time.Since(started))
 }
@@ -847,6 +862,9 @@ func (app application) scheduleOwner(r *http.Request) string {
 }
 
 func (app application) scheduleConnection() string {
+	if app.runAs != "" {
+		return app.runAs
+	}
 	if app.connections == nil {
 		return ""
 	}
@@ -898,7 +916,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	if !ok {
 		return scheduleRun{Outcome: "Failed: the file type is no longer offered"}
 	}
-	ctx := context.Background()
+	ctx := app.runContext()
 	provider, err := app.providerFor(ctx)
 	if err != nil {
 		return scheduleRun{Outcome: "Failed: no connection to Snowflake"}
@@ -1026,7 +1044,7 @@ func (app application) writeRunRecord(fileName string, lines [][2]string) string
 // sheet. Like a one-sheet run it is written to a temporary file and named only
 // once whole, and a sheet that fails fails the run.
 func (app application) writeScheduledPack(schedule exportSchedule, started time.Time, runNow bool) scheduleRun {
-	ctx := context.Background()
+	ctx := app.runContext()
 	provider, err := app.providerFor(ctx)
 	if err != nil {
 		return scheduleRun{Outcome: "Failed: no connection to Snowflake"}
@@ -1158,6 +1176,8 @@ type scheduleRequest struct {
 	EmailTo      []string `json:"emailTo"`
 	OnlyWithRows bool     `json:"onlyWithRows"`
 	Intro        string   `json:"intro"`
+	// Zone is the browser's time zone, such as "America/Chicago".
+	Zone string `json:"zone"`
 	scheduleOrigin
 }
 
@@ -1182,21 +1202,31 @@ type scheduleList struct {
 	// Ended are deleted schedules' runs, for Query history.
 	Ended  []endedSchedule `json:"ended"`
 	Folder string          `json:"folder"`
+	// Hosted says the server runs them and keeps no files, and Owner whose
+	// they are and as whom they read.
+	Hosted bool   `json:"hosted,omitempty"`
+	Owner  string `json:"owner,omitempty"`
 }
+
+const schedulesOff = "scheduled exports run on your own computer, or where whoever runs Gridline has turned them on and each person signs in as themselves"
 
 func (app application) schedulesUnavailable(w http.ResponseWriter) bool {
 	if app.schedules == nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "scheduled exports run only when Gridline runs on your computer"})
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": schedulesOff})
 		return true
 	}
 	return false
 }
 
-func (app application) handleListSchedules(w http.ResponseWriter, _ *http.Request) {
+func (app application) handleListSchedules(w http.ResponseWriter, r *http.Request) {
 	if app.schedulesUnavailable(w) {
 		return
 	}
-	writeJSON(w, http.StatusOK, scheduleList{Schedules: app.schedules.list(), Ended: app.schedules.endedRuns(), Folder: app.schedules.folder})
+	list := scheduleList{Schedules: app.schedules.list(), Ended: app.schedules.endedRuns(), Folder: app.schedules.folder}
+	if app.hosted != nil {
+		list.Hosted, list.Owner = true, principalFrom(r.Context()).ID
+	}
+	writeJSON(w, http.StatusOK, list)
 }
 
 func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Request) {
@@ -1226,6 +1256,14 @@ func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Reque
 	}
 	recipients, err := cleanRecipients(request.EmailTo)
 	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := app.checkRecipients(recipients); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if schedule.Zone, err = app.scheduleZone(request.Zone); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -1427,6 +1465,10 @@ func (app application) handleRunSchedule(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "that scheduled export no longer exists"})
 		return
 	}
+	if app.hosted != nil {
+		app.hosted.runNow(w, r, schedule)
+		return
+	}
 	go app.runSchedule(schedule, true)
 	w.WriteHeader(http.StatusAccepted)
 }
@@ -1435,6 +1477,10 @@ func (app application) handleRunSchedule(w http.ResponseWriter, r *http.Request)
 // It names no path, so the request cannot open anything else.
 func (app application) handleOpenScheduleFolder(w http.ResponseWriter, _ *http.Request) {
 	if app.schedulesUnavailable(w) {
+		return
+	}
+	if app.hosted != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "the server keeps no files; they are emailed"})
 		return
 	}
 	if err := os.MkdirAll(app.schedules.folder, 0o700); err != nil {

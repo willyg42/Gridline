@@ -60,7 +60,12 @@ func (demoCallers) OpenProvider(context.Context, string, func() string) (model.T
 	return demo.Provider{}, nil
 }
 
-// DemoHostedOptions keeps the demo's workbooks and audit log in files in dir.
+func (demoCallers) HoldProvider(context.Context, string, string) (model.TableProvider, error) {
+	return demo.Provider{}, nil
+}
+
+// DemoHostedOptions keeps the demo's workbooks, schedules and audit log in
+// files in dir.
 func DemoHostedOptions(dir string) ([]RuntimeOption, error) {
 	audit, err := newFileAuditRepository(filepath.Join(dir, "audit-log.jsonl"))
 	if err != nil {
@@ -70,7 +75,11 @@ func DemoHostedOptions(dir string) ([]RuntimeOption, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []RuntimeOption{WithAuditLog(audit, []string{DemoReviewer}), WithWorkbooks(workbooks)}, nil
+	schedules, err := newFileScheduleRepository(filepath.Join(dir, "schedules.json"))
+	if err != nil {
+		return nil, err
+	}
+	return []RuntimeOption{WithAuditLog(audit, []string{DemoReviewer}), WithWorkbooks(workbooks), WithHostedSchedules(schedules)}, nil
 }
 
 // DefaultDemoHostedDir is where the hosted demo keeps its files; deleting the

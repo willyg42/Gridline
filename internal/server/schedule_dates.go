@@ -68,7 +68,7 @@ func dateFiltersOf(filters []model.Filter, columns []model.Column) []model.Filte
 // table, never the whole of it. An export without a date filter is not asked
 // about, as that count would read everything.
 func (app application) emptyRunDates(schedule exportSchedule, run scheduleRun, at time.Time) emptyDates {
-	ctx := context.Background()
+	ctx := app.runContext()
 	requests := []exportRequest{schedule.Request}
 	for _, sheet := range schedule.Sheets {
 		requests = append(requests, sheet.Request)

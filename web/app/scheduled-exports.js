@@ -1,9 +1,11 @@
 // File › Scheduled exports: exports of a view or a pivot that Gridline writes
 // to a folder on this computer at a time of day, while it runs. The server
 // keeps the schedules and runs them; this dialog lists them and adds the view
-// that is showing. Local runs only: the menu item stays hidden elsewhere.
+// that is showing. A hosted server may run them too, and emails the files
+// (schedule-hosting.js); where neither is so the menu item stays hidden.
 import { setLiveText } from "./live-text.js";
 import { scopedFetch } from "./connection-scope.js";
+import { browserZone, hostedRecipientsProblem, hosting, managedMailText, noteHosting, whereText, writtenStayText } from "./schedule-hosting.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
@@ -59,6 +61,7 @@ async function refresh() {
 	const body = await request(path);
 	schedules = body.schedules || [];
 	folder = body.folder || "";
+	noteHosting(body);
 	if (elements.scheduledExportsFolder && folder) elements.scheduledExportsFolder.title = folder;
 	// The list says what failed and why, so the notice above the sheet goes.
 	if (elements.scheduledExportsDialog.open) lookedAtSchedules(schedules);
@@ -181,7 +184,7 @@ function render() {
 	const status = elements.scheduledExportsStatus;
 	if (status.dataset.error !== "true" && (!status.textContent || status.dataset.idle === "true")) {
 		setStatus(schedules.length
-			? `Files go to the ${folderName(folder)} folder.`
+			? whereText(folderName(folder))
 			: "No scheduled exports yet. Schedule the view or pivot that is showing below.", false, { idle: true });
 	}
 }
@@ -260,7 +263,7 @@ function scheduleItem(schedule) {
 	if (runs.length) info.append(runList(schedule, runs));
 	const sheets = packSheets(schedule);
 	if (sheets.length > 1) info.append(sheetList(schedule, sheets));
-	const deleteButton = rowAction("Delete", `Delete the schedule ${schedule.name}; files already written stay`, () => askRemove(schedule, item, line, actions, deleteButton), schedule.name);
+	const deleteButton = rowAction("Delete", `Delete the schedule ${schedule.name}. ${writtenStayText()}`, () => askRemove(schedule, item, line, actions, deleteButton), schedule.name);
 	const runButton = rowAction(running.has(schedule.id) ? "Running…" : "Run now", `Write ${schedule.name} now`, () => running.has(schedule.id) ? undefined : runNow(schedule), schedule.name);
 	// While its run is under way the button says so and cannot start another.
 	// It is marked unavailable, not disabled, so the keyboard stays on it.
@@ -272,6 +275,7 @@ function scheduleItem(schedule) {
 	if (schedule.request?.format === "xlsx") actions.push(addSheetAction(schedule));
 	if (!mailServer().unavailable) actions.push(rowAction("Email…", `Choose whom ${schedule.name} emails its file to`, () => editEmail(schedule, item, line, actions), schedule.name));
 	actions.push(rowAction("Edit…", `Change the name, day and time of ${schedule.name}`, () => startEdit(schedule), schedule.name));
+	actions.push(rowAction(schedule.paused ? "Resume" : "Pause", schedule.paused ? `Run ${schedule.name} at its times again` : `Stop ${schedule.name} until you resume it; nothing else about it changes`, () => pause(schedule), schedule.name));
 	actions.push(deleteButton);
 	item.append(info, ...actions);
 	return item;
@@ -362,7 +366,7 @@ async function removeSheet(schedule, sheet) {
 // Delete schedule, so Tab from Keep reaches Delete, not the form below. Keep, or Escape, puts the row back as it was.
 function askRemove(schedule, item, line, actions, deleteButton) {
 	const detail = line.textContent;
-	line.textContent = `Delete this schedule? Files it already wrote stay in the folder.`;
+	line.textContent = `Delete this schedule? ${writtenStayText()}`;
 	item.dataset.asking = "delete";
 	const restore = () => {
 		delete item.dataset.asking;
@@ -444,7 +448,7 @@ function editEmail(schedule, item, line, actions) {
 	};
 	const save = rowAction("Save", `Save whom ${schedule.name} emails`, async () => {
 		const to = parseRecipients(input.value);
-		const problem = recipientsProblem(to, mailServer().configured) || endingQuestion(to, "choose Save");
+		const problem = recipientsProblem(to, mailServer().configured) || hostedRecipientsProblem(to, mailServer()) || endingQuestion(to, "choose Save");
 		if (problem) {
 			setStatus(problem, true);
 			input.focus();
@@ -549,9 +553,18 @@ function watchRun(id, before) {
 			}
 			return;
 		}
-		if (tries < 120 && elements.scheduledExportsDialog.open) poll = setTimeout(check, 1000);
+		if (tries < 120 && elements.scheduledExportsDialog.open) poll = setTimeout(check, hosting().hosted ? 3000 : 1000);
 	};
 	poll = setTimeout(check, 500);
+}
+
+async function pause(schedule) {
+	const paused = !schedule.paused;
+	const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/paused`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paused }) });
+	noteSchedule(`${paused ? "Paused" : "Resumed"} the schedule ${saved.name}`, saved);
+	await refresh();
+	setStatus(paused ? `${saved.name} is paused: it sends nothing until you resume it.` : `${saved.name} runs again: ${cadenceText(saved)}. A time that passed while it was paused is not made up for.`);
+	focusRowAction(saved.id, paused ? "Resume" : "Pause");
 }
 
 async function remove(schedule) {
@@ -760,7 +773,7 @@ async function add(event) {
 	event.preventDefault();
 	const form = { name: elements.scheduleName.value, every: elements.scheduleEvery.value, weekday: elements.scheduleWeekday.value, monthDay: elements.scheduleMonthDay.value, at: elements.scheduleAt.value, emailTo: parseRecipients(elements.scheduleEmailTo?.value), onlyWithRows: Boolean(elements.scheduleOnlyWithRows?.checked), intro: elements.scheduleIntro?.value || "" };
 	const others = editing ? schedules.filter((schedule) => schedule.id !== editing.id) : schedules;
-	const problem = scheduleFormProblem(form) || (editing ? "" : recipientsProblem(form.emailTo, mailServer().configured)) || nameTaken(form.name, others)
+	const problem = scheduleFormProblem(form) || (editing ? "" : recipientsProblem(form.emailTo, mailServer().configured) || hostedRecipientsProblem(form.emailTo, mailServer())) || nameTaken(form.name, others)
 		|| (editing ? "" : endingQuestion(form.emailTo, "choose Schedule"));
 	if (problem) {
 		setStatus(problem, true);
@@ -775,7 +788,7 @@ async function add(event) {
 		// The file's record says what stays in the workbook. Kept out of the
 		// origin, so a note added later does not mark the schedule changed.
 		const origin = await originOf(definition);
-		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, withSheetLeftOut(definition, currentEdits().length), sheetLabel()), ...origin }) });
+		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, withSheetLeftOut(definition, currentEdits().length), sheetLabel()), ...origin, ...(hosting().hosted ? { zone: browserZone() } : {}) }) });
 		justSaved = saved.id;
 		noteSchedule(`Created the schedule ${saved.name}: ${cadenceText(saved)}${keptText(asked)}`, saved);
 		await refresh();
@@ -830,11 +843,12 @@ function syncEmail() {
 	for (const element of [elements.scheduleEmailTo?.parentElement, elements.scheduleOnlyWithRows?.parentElement, elements.scheduleIntro?.parentElement, elements.scheduleEmailHint, elements.mailSettingsButton]) {
 		if (element) element.hidden = !offered;
 	}
+	if (server.managed && elements.mailSettingsButton) elements.mailSettingsButton.hidden = true;
 	// Said before the form is filled in: whoever has no mail server set up must ask for it.
-	if (elements.scheduleNeeds) elements.scheduleNeeds.hidden = !offered || Boolean(server.configured);
+	if (elements.scheduleNeeds) elements.scheduleNeeds.hidden = Boolean(server.configured) || (hosting().hosted ? Boolean(editing) : !offered);
 	if (!offered || !elements.scheduleEmailHint) return;
 	elements.scheduleEmailHint.classList.remove("schedule-problem");
-	elements.scheduleEmailHint.textContent = server.configured
+	elements.scheduleEmailHint.textContent = server.managed ? managedMailText(server) : server.configured
 		? `Each run's file is emailed, attached, through ${server.host} from ${server.from}.`
 		: "To email each file, set up your mail server first with Email settings.";
 }
@@ -943,7 +957,7 @@ async function open() {
 	for (const item of elements.scheduledExportsList.children || []) if (item.dataset.asking === "delete") delete item.dataset.asking;
 	if (elements.scheduleAtZone) {
 		elements.scheduleAtZone.textContent = zoneText();
-		elements.scheduleAtZone.title = "This computer's time: schedules run while Gridline runs here";
+		elements.scheduleAtZone.title = hosting().hosted ? "Your time zone, as this browser has it" : "This computer's time: schedules run while Gridline runs here";
 	}
 	setStatus("");
 	syncForm();
@@ -1131,9 +1145,10 @@ export async function registerScheduledExportEvents() {
 		// The list is drawn again first, so the message is not drawn over.
 		refresh().then(() => message && setStatus(message), () => {});
 	});
-	// The item shows only where this computer writes the files: a local run.
+	// The item shows where schedules run: on this computer, or on the server.
 	try {
 		const body = await request(path);
+		noteHosting(body);
 		elements.scheduledExportsButton.hidden = false;
 		registerScheduleNotice(open, body.schedules);
 		noteRestrictions();

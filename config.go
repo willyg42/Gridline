@@ -59,14 +59,28 @@ func sharedStateOptionsFromEnv(caller bool) ([]server.RuntimeOption, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(reviewers) > 0 && auditTable == "" && !demoHosted() {
+	if len(reviewers) > 0 && auditTable == "" {
 		return nil, errors.New("GRIDLINE_AUDIT_REVIEWERS needs GRIDLINE_AUDIT_TABLE, the log they review")
 	}
 	staged, err := stagedExportsFromEnv()
 	if err != nil {
 		return nil, err
 	}
-	if sessionTable == "" && exportTable == "" && workbookTable == "" && auditTable == "" {
+	scheduleTable := strings.TrimSpace(os.Getenv("GRIDLINE_SCHEDULE_TABLE"))
+	mail, err := server.MailFromEnvironment(os.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	if scheduleTable != "" && !caller {
+		return nil, errors.New("GRIDLINE_SCHEDULE_TABLE needs GRIDLINE_IDENTITY=caller, so that a schedule only ever reads what its owner may")
+	}
+	if scheduleTable != "" && mail == nil {
+		return nil, errors.New("GRIDLINE_SCHEDULE_TABLE needs GRIDLINE_MAIL_HOST: a hosted deployment only emails its scheduled exports")
+	}
+	if scheduleTable == "" && mail != nil {
+		return nil, errors.New("GRIDLINE_MAIL_HOST is for scheduled exports on a hosted deployment, which need GRIDLINE_SCHEDULE_TABLE; on your own computer the mail server is set in File > Scheduled exports")
+	}
+	if sessionTable == "" && exportTable == "" && workbookTable == "" && auditTable == "" && scheduleTable == "" {
 		if staged {
 			// Jobs kept in this process: one instance.
 			return []server.RuntimeOption{server.WithStagedExports(nil)}, nil
@@ -80,7 +94,7 @@ func sharedStateOptionsFromEnv(caller bool) ([]server.RuntimeOption, error) {
 		return nil, errors.New("GRIDLINE_AUDIT_TABLE needs GRIDLINE_IDENTITY=caller, so that every event names a verified person")
 	}
 	if mode := strings.ToLower(strings.TrimSpace(envOr("APP_DATA_MODE", "demo"))); mode != "snowflake" {
-		return nil, errors.New("GRIDLINE_SESSION_TABLE, GRIDLINE_EXPORT_TABLE, GRIDLINE_WORKBOOK_TABLE and GRIDLINE_AUDIT_TABLE need APP_DATA_MODE=snowflake")
+		return nil, errors.New("GRIDLINE_SESSION_TABLE, GRIDLINE_EXPORT_TABLE, GRIDLINE_WORKBOOK_TABLE, GRIDLINE_AUDIT_TABLE and GRIDLINE_SCHEDULE_TABLE need APP_DATA_MODE=snowflake")
 	}
 	settings, err := snowflakeSettingsFromEnv()
 	if err != nil {
@@ -126,6 +140,13 @@ func sharedStateOptionsFromEnv(caller bool) ([]server.RuntimeOption, error) {
 		}
 		options = append(options, server.WithAuditLog(repository, reviewers))
 	}
+	if scheduleTable != "" {
+		repository, err := snowflake.OpenScheduleRepository(settings, scheduleTable)
+		if err != nil {
+			return nil, err
+		}
+		options = append(options, server.WithHostedSchedules(repository), server.WithOperatorMail(mail))
+	}
 	return options, nil
 }
 
@@ -147,6 +168,13 @@ func newDemoHostedRuntime(logger *slog.Logger) (server.Runtime, error) {
 	options, err := server.DemoHostedOptions(dir)
 	if err != nil {
 		return server.Runtime{}, err
+	}
+	mail, err := server.MailFromEnvironment(os.Getenv)
+	if err != nil {
+		return server.Runtime{}, err
+	}
+	if mail != nil {
+		options = append(options, server.WithOperatorMail(mail))
 	}
 	return server.NewDemoHostedRuntime(logger, options...), nil
 }

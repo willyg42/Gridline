@@ -29,6 +29,9 @@ func newRuntime(logger *slog.Logger) (server.Runtime, error) {
 	if err != nil {
 		return server.Runtime{}, err
 	}
+	if demoHosted() {
+		return newDemoHostedRuntime(logger)
+	}
 	options, err := sharedStateOptionsFromEnv(caller)
 	if err != nil {
 		return server.Runtime{}, err
@@ -45,9 +48,6 @@ func newRuntime(logger *slog.Logger) (server.Runtime, error) {
 			return server.Runtime{}, err
 		}
 		return server.NewCallerRuntime(access, logger, options...), nil
-	}
-	if demoHosted() {
-		return newDemoHostedRuntime(logger)
 	}
 	provider, mode, err := providerFromEnvironment()
 	if err != nil {

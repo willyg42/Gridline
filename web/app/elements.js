@@ -292,6 +292,8 @@ export const elements = {
 	auditMore: document.querySelector("#auditMore"),
 	auditClose: document.querySelector("#auditClose"),
 	hostedPerson: document.querySelector("#hostedPerson"),
+	scheduleCaveat: document.querySelector("#scheduleCaveat"),
+	scheduleEmailLabel: document.querySelector("#scheduleEmailLabel"),
 	scheduledExportsButton: document.querySelector("#scheduledExportsButton"),
 	scheduleNotice: document.querySelector("#scheduleNotice"),
 	scheduleNoticeLive: document.querySelector("#scheduleNoticeLive"),

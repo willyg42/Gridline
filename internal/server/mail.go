@@ -72,6 +72,10 @@ type mailServerView struct {
 	// SessionOnly says the password is held until Gridline closes, as this
 	// computer has no password store to keep it in.
 	SessionOnly bool `json:"sessionOnly,omitempty"`
+	// Managed says whoever runs the server set it, and that it cannot be
+	// changed here; AllowedDomains are those a recipient may be of, if any.
+	Managed        bool     `json:"managed,omitempty"`
+	AllowedDomains []string `json:"allowedDomains,omitempty"`
 }
 
 type mailStore struct {
@@ -82,6 +86,9 @@ type mailStore struct {
 	// password is the password held for this run when there is no
 	// password store.
 	password string
+	// operator, when set, is a hosted deployment's mail server, which only
+	// whoever runs it can change.
+	operator *MailConfig
 	logger   *slog.Logger
 	// send is how a message leaves; tests replace it.
 	send func(ctx context.Context, settings mailSettings, password string, to []string, message []byte) error
@@ -115,6 +122,9 @@ func (store *mailStore) view() mailServerView {
 		return mailServerView{SessionOnly: store.secrets == nil}
 	}
 	settings := *store.settings
+	if store.operator != nil {
+		return mailServerView{Configured: true, Managed: true, From: settings.From, AllowedDomains: store.operator.domains}
+	}
 	return mailServerView{Configured: true, Host: settings.Host, Port: settings.Port, Security: settings.Security, From: settings.From, Username: settings.Username, PasswordSaved: store.passwordLocked() != "", SessionOnly: store.secrets == nil}
 }
 
@@ -200,8 +210,17 @@ func (store *mailStore) deliver(ctx context.Context, to []string, message mailMe
 		store.mu.Unlock()
 		return errNoMailServer
 	}
-	settings, password := *store.settings, store.passwordLocked()
+	settings, password := *store.settings, ""
+	var err error
+	if store.operator != nil {
+		password, err = store.operator.operatorPassword()
+	} else {
+		password = store.passwordLocked()
+	}
 	store.mu.Unlock()
+	if err != nil {
+		return err
+	}
 	return store.deliverWith(ctx, settings, password, to, message)
 }
 
@@ -232,6 +251,9 @@ func (store *mailStore) deliverWith(ctx context.Context, settings mailSettings, 
 	}
 	if len(to) == 0 {
 		return errors.New("no one to email")
+	}
+	if err := store.allows(to); err != nil {
+		return err
 	}
 	body, err := message.build(settings.From, to, time.Now())
 	if err != nil {
