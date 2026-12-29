@@ -11,9 +11,10 @@ import (
 
 // Lookup finds the first row of the session's result whose column equals the
 // value, for XLOOKUP and VLOOKUP over whole columns, and reads that row's
-// return columns. One query: the session's filters and search, the match, its
-// ordering and LIMIT 1, so Snowflake stops at the first match once the rows
-// are ordered, or at any match when they have no order.
+// return columns. One query: the session's filters and search, the match, the
+// order its pages are in and LIMIT 1. Rows with equal sort values are settled
+// as the pages settle them, so the first match is the first one on screen; a
+// table in no order at all gives any match.
 func (provider *Provider) Lookup(parent context.Context, spec model.QuerySpec, request model.LookupRequest) (model.LookupResult, error) {
 	scoped, spec, err := provider.providerForSpec(parent, spec)
 	if err != nil {
@@ -22,7 +23,7 @@ func (provider *Provider) Lookup(parent context.Context, spec model.QuerySpec, r
 	if spec.Search != "" && len(scoped.searchColumns) == 0 {
 		return model.LookupResult{}, model.ErrSearchDisabled
 	}
-	query, args, err := scoped.lookupQuery(spec, request)
+	query, args, err := scoped.lookupQuery(scoped.inKeyOrder(spec), request)
 	if err != nil {
 		return model.LookupResult{}, err
 	}
@@ -52,7 +53,7 @@ func (provider *Provider) Lookup(parent context.Context, spec model.QuerySpec, r
 	return result, nil
 }
 
-// lookupQuery builds the search. A number matches a cell read as the same
+// lookupQuery builds the search of a definition inKeyOrder has been over. A number matches a cell read as the same
 // number; text matches the cell's text, trimmed and ignoring case.
 func (provider *Provider) lookupQuery(spec model.QuerySpec, request model.LookupRequest) (string, []any, error) {
 	plan, err := provider.buildOffsetQueryPlan(spec)
@@ -86,9 +87,9 @@ func (provider *Provider) lookupQuery(spec model.QuerySpec, request model.Lookup
 	default:
 		match, value = fmt.Sprintf("LOWER(%s) = LOWER(?)", text), strings.TrimSpace(fmt.Sprint(typed))
 	}
-	order := ""
-	if plan.windowOrder != "" {
-		order = "\nORDER BY " + plan.windowOrder
+	order := provider.rowOrderSQL(plan, spec)
+	if order != "" {
+		order = "\nORDER BY " + order
 	}
 	query := "SELECT " + strings.Join(selected, ", ") + "\n" + plan.baseSQL + "\n  AND " + match + order + "\nLIMIT 1"
 	args = append(append(append(append(args, plan.whereArgs...), matchArgs...), value), plan.windowArgs...)

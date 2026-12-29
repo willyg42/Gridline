@@ -2,54 +2,143 @@ package demo
 
 import (
 	"context"
-
 	"strconv"
 	"strings"
 
 	"github.com/willyg42/gridline/internal/model"
 )
 
-// Lookup finds the first demo row whose column equals the value. Every demo
-// column but order_id repeats with a period of at most maximumJointPeriod
-// rows, so a value that occurs at all first occurs within that period; an
-// order ID names its row. Sorted, filtered or searched views would need every
-// row read, so they stay with the loaded rows.
-func (Provider) Lookup(_ context.Context, spec model.QuerySpec, request model.LookupRequest) (model.LookupResult, error) {
-	if small, err := isSmallTable(spec.Source); err != nil || small {
-		return model.LookupResult{}, smallTableError(err)
+const (
+	lookupOrderReason   = "the demo cannot place rows that a column worked out from Order ID sorts, searches or filters"
+	lookupFormulaReason = "the demo cannot look through a column worked out from Order ID, which differs on every row"
+)
+
+// Lookup finds the first row of a view, in the order its pages show, whose
+// column equals the value. Every column but the order ID repeats (see
+// cycle.go), so the first match is found among one cycle's rows and the places
+// of their copies; an order ID names its one row. The answer is exact, or says
+// why there is none: never "not found" for rows that were not looked at.
+func (provider Provider) Lookup(ctx context.Context, spec model.QuerySpec, request model.LookupRequest) (model.LookupResult, error) {
+	small, err := isSmallTable(spec.Source)
+	if err != nil {
+		return model.LookupResult{}, err
 	}
-	if spec.Unique || spec.Search != "" || len(spec.Filters) > 0 || spec.Sort != "" {
-		return model.LookupResult{Unavailable: true}, nil
+	if everyRowUnique(spec) && !small {
+		plain, passes := rowsOfOne(spec)
+		if !passes {
+			return model.LookupResult{}, nil
+		}
+		return provider.Lookup(ctx, plain, request)
+	}
+	if spec.Unique && !small {
+		groups, _, err := uniqueGroups(ctx, spec)
+		if err != nil {
+			return model.LookupResult{}, err
+		}
+		return firstLookedUp(groups, request), nil
+	}
+	t, err := tableIn(spec.Source, spec.CalculatedColumns)
+	if err != nil {
+		return model.LookupResult{}, err
 	}
 	for _, column := range append([]string{request.Column}, request.Returns...) {
-		if _, generated := demoColumn(column); !generated {
+		if !t.has(column) {
 			return model.LookupResult{Unavailable: true}, nil
 		}
 	}
-	found := func(index int64) model.LookupResult {
-		row := Row(index)
+	if small {
+		if spec.Unique {
+			return model.LookupResult{Unavailable: true}, nil
+		}
+		matching := t.fixedMatching(spec)
+		rows := make([]map[string]any, len(matching))
+		for index := range matching {
+			rows[index] = matching[index].row
+		}
+		return firstLookedUp(rows, request), nil
+	}
+	if request.Column == "order_id" {
+		// One row at most has it, so all there is to ask is whether the view
+		// shows that row.
+		text, _ := request.Value.(string)
+		number, err := strconv.ParseInt(strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(text)), "ORD-"), 10, 64)
+		if err != nil || number < 1 || number > RowCount {
+			return model.LookupResult{}, nil
+		}
+		row := t.row(number - 1)
+		if (spec.Search != "" && !rowMatches(row, spec.Search, spec.SearchColumns)) || !RowMatchesFilters(row, spec.Filters) {
+			return model.LookupResult{}, nil
+		}
+		return firstLookedUp([]map[string]any{row}, request), nil
+	}
+	if t.readsOrderID(request.Column) {
+		return model.LookupResult{Unavailable: true, Reason: lookupFormulaReason}, nil
+	}
+	position, found, placed := t.firstWhere(spec, func(row map[string]any) bool {
+		return model.LookupMatches(row[request.Column], request.Value)
+	})
+	if err := ctx.Err(); err != nil {
+		return model.LookupResult{}, err
+	}
+	if !placed {
+		return model.LookupResult{Unavailable: true, Reason: lookupOrderReason}, nil
+	}
+	if !found {
+		return model.LookupResult{}, nil
+	}
+	return firstLookedUp([]map[string]any{t.row(position)}, request), nil
+}
+
+// firstLookedUp is the first of the rows whose column equals the value.
+func firstLookedUp(rows []map[string]any, request model.LookupRequest) model.LookupResult {
+	for _, row := range rows {
+		if !model.LookupMatches(row[request.Column], request.Value) {
+			continue
+		}
 		values := make([]any, len(request.Returns))
 		for position, column := range request.Returns {
 			values[position] = row[column]
 		}
 		return model.LookupResult{Found: true, Values: values}
 	}
-	if request.Column == "order_id" {
-		text, ok := request.Value.(string)
-		number, err := strconv.ParseInt(strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(text)), "ORD-"), 10, 64)
-		if ok && err == nil && number >= 1 && number <= RowCount && model.LookupMatches(Row(number - 1)["order_id"], text) {
-			return found(number - 1), nil
+	return model.LookupResult{}
+}
+
+// firstWhere is the table row (from 0) of the first row of a view, in its
+// order, that `wanted` keeps; wanted reads no column worked out from the order
+// ID. placed is false for a view the demo cannot lay over the whole table.
+func (t table) firstWhere(spec model.QuerySpec, wanted func(row map[string]any) bool) (position int64, found, placed bool) {
+	if spec.Sort != "" && spec.Sort != "order_id" {
+		if !t.sortsAsAWhole(spec) {
+			return 0, false, false
 		}
-		return model.LookupResult{}, nil
-	}
-	period, repeats := demoPeriods[request.Column]
-	if !repeats || period > maximumJointPeriod {
-		return model.LookupResult{Unavailable: true}, nil
-	}
-	for index := int64(0); index < min(period, RowCount); index++ {
-		if model.LookupMatches(Row(index)[request.Column], request.Value) {
-			return found(index), nil
+		order := t.sortedCycle(spec)
+		for _, index := range order.indexes {
+			if order.matches.weight(index) > 0 && wanted(t.row(index)) {
+				return order.matches.copies(index, 0, 1)[0], true, true
+			}
 		}
+		return 0, false, true
 	}
-	return model.LookupResult{}, nil
+	// In the table's own order, or its reverse: the wanted rows are a view of
+	// their own, and the answer is its first or last row.
+	view, ok := t.viewConditionsOf(spec.Search, spec.SearchColumns, spec.Filters, nil)
+	if !ok || len(view.rows) == maximumConditions {
+		return 0, false, false
+	}
+	bit := len(view.rows)
+	keeps := view.keeps
+	view.rows = append(view.rows, wanted)
+	view.keeps = func(ids, rows uint64) bool { return rows&(1<<bit) != 0 && keeps(ids, rows) }
+	matches, ok := t.matchesOf(view)
+	if !ok {
+		return 0, false, false
+	}
+	if matches.rows == 0 {
+		return 0, false, true
+	}
+	if spec.Sort == "order_id" && spec.Direction == "desc" {
+		return matches.tablePosition(matches.rows - 1), true, true
+	}
+	return matches.tablePosition(0), true, true
 }

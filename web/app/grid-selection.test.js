@@ -95,7 +95,9 @@ test("the summary counts filled cells and totals only numeric columns", () => {
 	assert.equal(elements.selectionSummary.textContent, "Count 6  ·  Sum 60  ·  Average 20  ·  Min 10  ·  Max 30");
 });
 
-test("a column selection is totalled over every row in Snowflake, saying so while it works", async () => {
+test("a column selection is totalled over every row in Snowflake, saying so while it works", async (t) => {
+	const { totals: unstubbed } = querySessionClient;
+	t.after(() => { querySessionClient.totals = unstubbed; });
 	setUp();
 	forgetColumnTotals();
 	state.page.nextCursor = "more";
@@ -113,7 +115,9 @@ test("a column selection is totalled over every row in Snowflake, saying so whil
 	state.exactCount = null;
 });
 
-test("a whole-column total read elsewhere answers the summary at once and is not asked again", async () => {
+test("a whole-column total read elsewhere answers the summary at once and is not asked again", async (t) => {
+	const { totals: unstubbed } = querySessionClient;
+	t.after(() => { querySessionClient.totals = unstubbed; });
 	setUp();
 	forgetColumnTotals();
 	const { expectWholeColumnTotals } = await import("./column-totals.js");
@@ -136,7 +140,9 @@ test("a whole-column total read elsewhere answers the summary at once and is not
 	state.exactCount = null;
 });
 
-test("whole-column totals follow the columns' shown format", async () => {
+test("whole-column totals follow the columns' shown format", async (t) => {
+	const { totals: unstubbed } = querySessionClient;
+	t.after(() => { querySessionClient.totals = unstubbed; });
 	setUp();
 	forgetColumnTotals();
 	state.page.nextCursor = "more";

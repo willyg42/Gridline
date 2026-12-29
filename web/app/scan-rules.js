@@ -18,7 +18,7 @@ export const findingEndRead = "Finding where the data ends";
 export function scanKind(what) {
 	const text = String(what);
 	if (["Column statistics", findingEndRead, "Totalling a column", "Totalling the whole table", "Totalling the selection"].includes(text)) return "Columns";
-	if (["Totalling whole columns", "Looking values up across the table"].includes(text)) return "Formulas";
+	if (["Totalling whole columns", "Looking values up across the table", "Totalling another worksheet's columns", "Looking values up in another worksheet"].includes(text)) return "Formulas";
 	if (text === "Building a pivot") return "Pivots";
 	if (text === countingRead) return "Counts";
 	if (text === valuesRead) return "Values";

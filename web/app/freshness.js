@@ -4,6 +4,7 @@
 // warehouse is shared, billed per second with a one-minute minimum when it
 // resumes, and exact per-query figures arrive hours later with extra privileges.
 import { api, apiHooks } from "./globals.js";
+import { scopedFetchFor } from "./connection-scope.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
@@ -298,6 +299,31 @@ export function pivotCostNote(lastPivot, source, creditsPerHour) {
 const describedSources = new Map();
 const describedKey = (source) => JSON.stringify([activeConnectedTable()?.connection || "", source]);
 let describing = "";
+
+// describedSource is what the server said this visit of any table, on screen
+// or not: null when it had nothing to say, undefined when it was not asked.
+export function describedSource(source, connection = "") {
+	const key = JSON.stringify([connection, source]);
+	if (state.sourceInfo?.source === source && state.sourceInfo.key === key && state.sourceInfo.info) return state.sourceInfo.info;
+	return describedSources.get(key)?.info;
+}
+
+// describeSource asks about a table no sheet has shown yet, such as one only
+// formulas read. It reads metadata, never rows, and is asked once at a time.
+const describingOthers = new Map();
+export function describeSource(source, connection = "") {
+	const key = JSON.stringify([connection, source]);
+	if (!describingOthers.has(key)) {
+		describingOthers.set(key, scopedFetchFor({ connection })(`/api/v1/source-info?${new URLSearchParams({ source })}`)
+			.then((response) => (response.ok ? response.json() : null), () => null).catch(() => null)
+			.then((info) => {
+				describingOthers.delete(key);
+				if (info || !describedSources.has(key)) describedSources.set(key, { source, key, info, fetchedAt: Date.now() });
+				return info;
+			}));
+	}
+	return describingOthers.get(key);
+}
 // describes says state.sourceInfo is of this table on its own connection: two
 // connections can have a table of the same name.
 const describes = (source, key) => state.sourceInfo?.source === source && (state.sourceInfo.key ?? key) === key;

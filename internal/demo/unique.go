@@ -59,7 +59,7 @@ func uniqueTotals(ctx context.Context, spec model.QuerySpec, request model.Total
 		rows = rows[min(request.Rows.From-1, to):to]
 	}
 	columns := make([]model.ColumnTotals, len(request.Columns))
-	var numbers []weightedNumber
+	numbers := make([][]weightedNumber, len(request.Columns))
 	for position, key := range request.Columns {
 		column := &columns[position]
 		for _, row := range rows {
@@ -73,7 +73,7 @@ func uniqueTotals(ctx context.Context, spec model.QuerySpec, request model.Total
 				continue
 			}
 			column.Numbers++
-			numbers = append(numbers, weightedNumber{number, 1})
+			numbers[position] = append(numbers[position], weightedNumber{number, 1})
 			if column.Sum == nil {
 				column.Sum, column.Minimum, column.Maximum = new(float64), new(float64), new(float64)
 				*column.Minimum, *column.Maximum = number, number
@@ -83,9 +83,7 @@ func uniqueTotals(ctx context.Context, spec model.QuerySpec, request model.Total
 			*column.Maximum = max(*column.Maximum, number)
 		}
 	}
-	totals := model.CombineTotals(int64(len(rows)), columns)
-	addPercentiles(&totals, request.Percentiles, numbers)
-	return totals, nil
+	return combineWithNumbers(int64(len(rows)), columns, request, numbers), nil
 }
 
 // uniqueGroups is every group of a unique-rows view, filtered and sorted, and

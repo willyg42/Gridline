@@ -48,20 +48,21 @@ function keyFor(columns, when, { ordered = false, reads = columns } = {}) {
 // "loading" } while Snowflake works, or null when the loaded rows are all
 // there is to show. `rerender` is called when an answer arrives. The
 // selection summary (`summary`) replaces its own earlier question; formula
-// cells ask side by side. `share` asks for the value that part of one column's
-// numbers are at or below too (0.5 is its median).
-export function wholeColumnTotals(columns, rerender, { summary = true, when = null, rows = null, share = null } = {}) {
+// cells ask side by side. `want` asks for the value that part of one column's
+// numbers are at or below too (0.5 is its median), for how spread out they are
+// ({ spread }), or for only the nth of them from an end ({ nth, largest }).
+export function wholeColumnTotals(columns, rerender, { summary = true, when = null, rows = null, want = null } = {}) {
 	if (!columns) return null;
 	rows = stretchOf(rows);
 	if (rows && state.page?.unfixedOrder) return null;
 	// A total over every matching row counts them too: the Matching rows tile
 	// shows that count rather than Not counted, at no further cost.
-	const matching = !when && !rows && matchingFiltered() ? currentMatchingKey() : "";
-	const ask = (signal) => columnTotals(columns, signal, when, rows, share).then((totals) => {
+	const matching = !when && !rows && !want?.nth && matchingFiltered() ? currentMatchingKey() : "";
+	const ask = (signal) => columnTotals(columns, signal, when, rows, want).then((totals) => {
 		if (matching && totals && !totals.unavailable && Number.isFinite(Number(totals.rows))) noteKnownMatching(matching, Number(totals.rows), "from a whole-column total");
 		return totals;
 	});
-	const key = () => (share === null ? totalsKey(columns, when, rows) : JSON.stringify(["share", share, totalsKey(columns, when, rows)]));
+	const key = () => (want === null ? totalsKey(columns, when, rows) : JSON.stringify(["want", want, totalsKey(columns, when, rows)]));
 	return askWhole(key, ask, rerender, summary);
 }
 
@@ -120,16 +121,18 @@ export function wholeColumnTotalKnown(columns) {
 
 // wholeColumnLookup is the same for XLOOKUP and VLOOKUP over whole columns:
 // { status: "ready", totals } carries { found, values } once Snowflake has
-// looked the value up.
+// looked the value up. Where it cannot be, the answer says so ({ status:
+// "unsupported", reason }): the loaded rows alone cannot say a value is not
+// in the table, nor which match comes first.
 export function wholeColumnLookup(question, rerender) {
 	const key = () => JSON.stringify(["lookup", question.value, keyFor([question.column, ...question.returns], null, { ordered: true })]);
-	return askWhole(key, (signal) => columnLookup(question, signal), rerender, false, "Looking values up across the table");
+	return askWhole(key, (signal) => columnLookup(question, signal), rerender, false, "Looking values up across the table", true);
 }
 
-function askWhole(currentKey, ask, rerender, summary, action = "Totalling whole columns") {
+function askWhole(currentKey, ask, rerender, summary, action = "Totalling whole columns", refusals = false) {
 	const key = currentKey();
 	const known = knownAnswer(key);
-	if (known) return known.status === "unsupported" ? null : known;
+	if (known) return known.status === "unsupported" && !refusals ? null : known;
 	// A selection's summary is a read of the selected columns, not a formula.
 	const question = largeScanQuestion(summary ? "Totalling the selection" : action);
 	if (question) return scanAnswer(question, rerender, summary);
@@ -192,9 +195,11 @@ function scanAnswer(question, rerender, summary) {
 }
 
 // allowScanQuestion lets formulas ask about reading the whole table again
-// after it was declined, as when a formula is typed in again.
+// after it was declined, or got no answer, as when a formula is typed in again.
 export function allowScanQuestion(rerender) {
-	if (!state.scanDeclined?.delete(state.source)) return;
+	const unanswered = [...remembered].filter(([, answer]) => answer.status !== "ready");
+	for (const [key] of unanswered) remembered.delete(key);
+	if (!state.scanDeclined?.delete(state.source) && !unanswered.length) return;
 	// The same formula typed in again changes nothing, so its #BLOCKED! is dropped here.
 	state.formulaValueCache?.clear();
 	queueMicrotask(rerender);

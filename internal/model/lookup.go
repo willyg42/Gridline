@@ -20,11 +20,13 @@ type LookupRequest struct {
 
 // LookupResult is the matching row's values, in the order of Returns. Found
 // is false when no row matched. Unavailable is true when this view cannot be
-// searched beyond the loaded rows, so the formula uses those instead.
+// searched beyond the loaded rows, which is never the same as no match; Reason
+// says why, where that is known.
 type LookupResult struct {
 	Found       bool   `json:"found"`
 	Values      []any  `json:"values,omitempty"`
 	Unavailable bool   `json:"unavailable,omitempty"`
+	Reason      string `json:"reason,omitempty"`
 	QueryID     string `json:"queryId,omitempty"`
 }
 

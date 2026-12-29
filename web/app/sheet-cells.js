@@ -17,11 +17,12 @@ import { indexToLetters, relabelFormula, relabelSheetColumns } from "./formula-c
 import { normalizeReference } from "./formula-refs.js";
 import { editScopeHash, isPlaceId, pageReadAs, queryScopeHash } from "./paging.js";
 import { sharedRestrictions } from "./restricted-columns.js";
-import { askWhenIdle, largeScanQuestionFor } from "./scan-guard.js";
+import { askWhenIdle } from "./scan-guard.js";
+import { describedSource } from "./freshness.js";
 import { missingColumn, sheetError, withReasons } from "./sheet-errors.js";
 import { findWorksheet, isPivotWorksheet } from "./sheet-references.js";
 import { questionHooks } from "./warehouse-questions.js";
-import { labelIn, liveTable, otherSheetConditional, readFrom, scanFacts, sheetClient, sheetQuery, visibleColumnKeys } from "./sheet-totals.js";
+import { labelIn, liveTable, otherSheetConditional, otherSheetLookup, readFrom, scanFacts, sheetClient, sheetQuery, sheetScanQuestion, visibleColumnKeys } from "./sheet-totals.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 
@@ -172,8 +173,9 @@ function mayRead(view, offset) {
 	if (declined.has(view.table.source)) throw refusal();
 	// In no order, Snowflake stops at the row; to sort or match it reads them all.
 	const facts = scanFacts(view.table);
-	const question = largeScanQuestionFor(view.ordered ? facts : { ...facts, rows: offset }, action);
+	const question = sheetScanQuestion(view.ordered ? facts : { ...facts, rows: offset }, action, rerender);
 	if (!question) return true;
+	if (question === "waiting") return false;
 	if (!asking) {
 		asking = true;
 		queueMicrotask(() => askWhenIdle(question)
@@ -405,10 +407,10 @@ function gather(cells) {
 const isWhole = (start, end) => !/\d/.test(start) && !/\d/.test(end);
 
 function tooMany(view, rows) {
-	return sheetError("#REF!", {
+	return Object.assign(sheetError("#REF!", {
 		summary: `reads ${rows ? `${countText(rows)} rows` : `more than ${countText(maximumRangeRows)} rows`} of ${view.name}; at most ${countText(maximumRangeRows)} (${countText(maximumRangeCells)} cells) are read cell by cell.`,
-		detail: `SUM, AVERAGE, MIN, MAX, COUNT, MEDIAN, QUARTILE and PERCENTILE take a longer range, and SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS and MINIFS whole columns such as '${view.name.replaceAll("'", "''")}'!A:A: Snowflake works those out.`,
-	});
+		detail: `SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, MEDIAN, LARGE, SMALL, STDEV and the like take a longer range, and SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS, MINIFS, XLOOKUP and VLOOKUP whole columns such as '${view.name.replaceAll("'", "''")}'!A:A: Snowflake works those out.`,
+	}), { tooMany: true });
 }
 
 // pagesReady asks for the pages of rows `from` to `to`, a few at a time, and
@@ -447,7 +449,38 @@ function wholeCells(view, start, end, stack, reader) {
 		if (!pagesReady(view, 1, maximumRangeRows)) throw busy(view.name);
 		if (view.end === null) throw tooMany(view);
 	}
-	return rangeCells(view, `${from}1`, `${to}${Math.max(1, view.end)}`, stack, reader);
+	// A search that finds no row leaves no cells, not one empty one.
+	return view.end === 0 ? [] : rangeCells(view, `${from}1`, `${to}${view.end}`, stack, reader);
+}
+
+// lookupCells are whole columns' cells for a lookup, or null when there are too
+// many rows to read: Snowflake then looks in them all. One known to have more
+// is not read first; a narrowed one of unknown size is only when its own cells
+// hold what Snowflake does not have.
+function lookupCells(view, start, end, stack, reader) {
+	const { runtime, values: typedValues, formulas, calculatedColumns } = view.table;
+	const narrowed = Boolean(view.query.search || view.query.filters.length || view.query.unique);
+	const known = narrowed ? null : runtime?.exactCount ?? runtime?.page?.approximateRows ?? describedSource(view.table.source, view.table.connection || "")?.approximateRows ?? null;
+	if (view.end === null && known > maximumRangeRows) return null;
+	if (view.end === null && !pageFor(view, 1)) throw busy(view.name);
+	const own = calculatedColumns?.length || [runtime?.values || typedValues, runtime?.formulas || formulas].some((store) => Object.keys(store || {}).length > 0);
+	if (view.end === null && narrowed) {
+		if (!own) return null;
+		// One total says how many rows there are, before they are read for it.
+		try {
+			if (otherSheetConditional({ sheet: view.id, conditions: [], sum: start }).rows > maximumRangeRows) return null;
+		} catch (error) {
+			if (["#BUSY!", "#BLOCKED!"].includes(error.message)) throw error;
+		}
+	}
+	const [first, last] = [start, end].map((letters) => addressOf(view, `${letters.replaceAll("$", "")}1`).column);
+	if (view.end !== null && (Math.abs(last - first) + 1) * view.end > maximumRangeCells) return null;
+	try {
+		return wholeCells(view, start, end, stack, reader);
+	} catch (error) {
+		if (error.tooMany) return null;
+		throw error;
+	}
 }
 
 // complete says whether a worksheet is known to have few enough rows to read
@@ -476,10 +509,10 @@ function allHeld(view) {
 
 const sortedLetters = (view, start, end) => [start, end].map((reference) => addressOf(view, /\d/.test(reference) ? reference : `${reference}1`).column).sort((left, right) => left - right).map(indexToLetters);
 
-// rowsTotal answers a range in SUM, AVERAGE, MIN, MAX or COUNT, or with
-// `share` in MEDIAN and its kin: its cells, or for a long one Snowflake's
+// rowsTotal answers a range in SUM, COUNT and the like, or with
+// `want` in MEDIAN, STDEV and their kin: its cells, or for a long one Snowflake's
 // answer over those rows.
-function rowsTotal(view, start, end, stack, reader, share = null) {
+function rowsTotal(view, start, end, stack, reader, want = null) {
 	const rows = [addressOf(view, start).row, addressOf(view, end).row].sort((left, right) => left - right);
 	const [first, last] = sortedLetters(view, start, end);
 	const short = (from, to) => to - from < totalledPages * view.size && to - from < maximumRangeRows;
@@ -488,7 +521,7 @@ function rowsTotal(view, start, end, stack, reader, share = null) {
 		if (view.end !== null) rows[1] = Math.max(rows[0], Math.min(rows[1], view.end));
 	}
 	if (short(...rows)) return rangeCells(view, `${first}${rows[0]}`, `${last}${rows[1]}`, stack, reader);
-	return { totals: otherSheetConditional({ sheet: view.id, conditions: [], sum: first, through: last, rows: { from: rows[0], to: rows[1] }, share }) };
+	return { totals: otherSheetConditional({ sheet: view.id, conditions: [], sum: first, through: last, rows: { from: rows[0], to: rows[1] }, want }) };
 }
 
 // formulaValue works out a formula typed on another worksheet's table there.
@@ -514,22 +547,28 @@ function formulaValue(view, stored, cell, stack, reader) {
 		reference: bound,
 		isNumber: (reference) => { try { return typeof bound(reference) === "number"; } catch (error) { if (error.message === "#BUSY!") throw error; return false; } },
 		range,
-		rows: (start, end, share) => (formula.ranges?.[`${normalizeReference(start)}:${normalizeReference(end)}`] ? range(start, end) : rowsTotal(view, start, end, stack, reader, share)),
-		columns: (start, end, share = null) => {
+		rows: (start, end, want) => (formula.ranges?.[`${normalizeReference(start)}:${normalizeReference(end)}`] ? range(start, end) : rowsTotal(view, start, end, stack, reader, want)),
+		columns: (start, end, want = null) => {
 			if (complete(view)) return wholeCells(view, start, end, stack, reader);
 			const [first, last] = sortedLetters(view, start, end);
-			return { totals: otherSheetConditional({ sheet: view.id, conditions: [], sum: first, through: last, share }) };
+			return { totals: otherSheetConditional({ sheet: view.id, conditions: [], sum: first, through: last, want }) };
 		},
 		conditional: (question) => {
 			if (question.sheet || !complete(view)) return otherSheetConditional({ ...question, sheet: question.sheet || view.id });
 			const column = (letters) => wholeCells(view, letters, letters, stack, reader);
 			return { cells: question.conditions.map((condition) => column(condition.column)), sums: column(question.sum) };
 		},
-		lookup: ({ column, returns }) => ({ cells: range(column, column), returns: returns.map((letters) => range(letters, letters)) }),
+		lookup: (question) => {
+			if (question.sheet && question.sheet !== view.id) return otherSheetLookup(question);
+			const cells = [question.column, ...question.returns].map((letters) => lookupCells(view, letters, letters, stack, reader));
+			return cells.includes(null) ? otherSheetLookup({ ...question, sheet: view.id }) : { cells: cells[0], returns: cells.slice(1) };
+		},
+		refused: (why) => { throw sheetError("#VALUE!", why); },
 		sheetReference: (sheet, reference) => reader.reference(sheet, reference, stack),
 		sheetRange: (sheet, start, end) => reader.range(sheet, start, end, stack),
 		sheetColumns: (sheet, start, end) => reader.columns(sheet, start, end, stack),
-		sheetRows: (sheet, start, end, share) => reader.rows(sheet, start, end, stack, share),
+		sheetLookup: (sheet, start, end) => reader.lookupColumns(sheet, start, end, stack),
+		sheetRows: (sheet, start, end, want) => reader.rows(sheet, start, end, stack, want),
 		pivotData: (sheet, valueName, pairs) => reader.pivotData(sheet, valueName, pairs),
 	});
 	stack.add(stackKey);
@@ -572,6 +611,13 @@ export const tableCells = {
 		return read;
 	},
 	conditional: otherSheetConditional,
+	lookup: otherSheetLookup,
+	lookupColumns(worksheet, start, end, stack, reader) {
+		const read = lookupCells(viewOf(worksheet), start, end, stack, reader);
+		const wrong = read?.find(isErrorValue);
+		if (wrong) throw new Error(wrong);
+		return read;
+	},
 	// columns are whole columns' cells when all of them are here, else null:
 	// Snowflake totals them, without what is typed over them.
 	columns(worksheet, start, end, stack, reader) {
@@ -581,7 +627,7 @@ export const tableCells = {
 		const [first, last] = [start, end].map((letters) => addressOf(view, `${letters.replaceAll("$", "")}1`).column);
 		return (Math.abs(last - first) + 1) * view.end > maximumRangeCells ? null : tableCells.range(worksheet, start, end, stack, reader);
 	},
-	rows: (worksheet, start, end, stack, reader, share) => rowsTotal(viewOf(worksheet), start, end, stack, reader, share),
+	rows: (worksheet, start, end, stack, reader, want) => rowsTotal(viewOf(worksheet), start, end, stack, reader, want),
 };
 
 // sheetColumnKeys is another table worksheet's column keys, A first: as last

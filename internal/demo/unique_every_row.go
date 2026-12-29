@@ -105,10 +105,10 @@ func (provider Provider) everyRowTotals(ctx context.Context, spec model.QuerySpe
 		}
 		columns = append(columns, key)
 	}
-	if counted && len(request.Percentiles) > 0 {
+	if counted && readsEachNumber(request) {
 		return model.Totals{Unavailable: true}, nil
 	}
-	totals, err := provider.Totals(ctx, plain, model.TotalsRequest{Columns: columns, Rows: request.Rows, Percentiles: request.Percentiles})
+	totals, err := provider.Totals(ctx, plain, model.TotalsRequest{Columns: columns, Rows: request.Rows, Percentiles: request.Percentiles, Spread: request.Spread, Nth: request.Nth})
 	if err != nil || !counted || totals.Unavailable {
 		return totals, err
 	}

@@ -434,8 +434,12 @@ selection.
   every row in the filters and search on screen, in Snowflake, and return the
   first match in the order on screen; sort the table if several rows match and
   the first one matters. Across the whole table VLOOKUP needs FALSE (an exact
-  match), and MATCH works within ranges only. No match shows `#N/A`, or
-  XLOOKUP's fourth argument.
+  match), and MATCH works within ranges only. XLOOKUP finds exact matches from
+  the first row down; its match and search modes for the next smaller or larger
+  value, wildcards or the last match show `#VALUE!`, and selecting the cell says
+  so. No match shows `#N/A`, or XLOOKUP's fourth argument, and only when every
+  row was searched: a lookup that failed, or that could not cover every row,
+  shows `#VALUE!` with the reason.
 - **INDEX** returns the value at a row (and column) of a range, counted from 1:
   `=INDEX(E2:E40, MATCH("R1042", D2:D40, 0))`. It works within ranges.
 - Ctrl/Cmd+C copies the selected cells (numbers as plain numbers, without
@@ -869,11 +873,16 @@ text, …)`, where a calculated column needs `TRUE` or `FALSE` written out.
 range past the loaded rows, here or on another worksheet, one column at a time:
 Snowflake works them out over every row, as Column statistics does. It gives an
 estimate, so the cell reads *≈ $29,500.20* and its tooltip says so; the demo's
+are exact. `STDEV.S` and `VAR.S` (or `STDEV` and `VAR`) give the standard
+deviation and variance of a sample, `STDEV.P` and `VAR.P` those of a whole
+population, and `COUNTA` counts the cells that are not blank, text included.
+They too take whole columns and long ranges, here or on another worksheet, and
 are exact. `SUMPRODUCT(range1, range2, …)` works over loaded cells and ranges;
 a whole column is `#VALUE!` in it.
 So do the ranking functions: `RANK(number, range, [order])` (1 is the
 largest, or the smallest with order 1; ties share a rank), `LARGE(range, k)`
-and `SMALL(range, k)`, `PERCENTILE(range, k)` for k from 0 to 1,
+and `SMALL(range, k)`, which also take a whole column or a long range for k up
+to 10,000, `PERCENTILE(range, k)` for k from 0 to 1,
 `QUARTILE(range, quart)` for 0 to 4, and `PERCENTRANK(range, x, [digits])`.
 `RANK.EQ`, `PERCENTILE.INC`, `QUARTILE.INC` and `PERCENTRANK.INC` are the same
 functions by their other names.
@@ -1213,6 +1222,7 @@ starts it again.
   waits for Refresh. Reloading the page keeps it so: the pivot comes back over
   the rows it was built on, still out of date. On a table of 100 million rows or
   more a reload reads nothing for it, and when its figures are no longer held
+  (they are for about 5 minutes)
   the sheet says so and waits for Update. Alt+F5, **Update pivot** in the right-click menu or the
   command palette, and **Refresh data** update it too. While a pivot is built
   again, whatever was changed, the one before stays on screen, greyed and
@@ -1614,7 +1624,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   `=SUMIFS('Worksheet 1'!E:E, 'Worksheet 1'!C:C, A2)` adds the Net sales of
   every row of that worksheet's table whose Region is in A2, and COUNTIFS,
   AVERAGEIFS, MAXIFS and MINIFS work the same way, as do SUM, AVERAGE, MIN,
-  MAX and COUNT of one whole column (`=SUM(Targets!C:C)`). Snowflake works it out over
+  MAX, COUNT, COUNTA, LARGE, SMALL and the standard deviations of one whole
+  column (`=SUM(Targets!C:C)`), and XLOOKUP and VLOOKUP over its whole columns
+  (`=XLOOKUP(A2, Targets!A:A, Targets!C:C)`). Snowflake works it out over
   the whole table, in that worksheet's own filters and search, without opening
   it; its columns are read by their letters as that worksheet shows them. The
   cell shows #BUSY! while it is worked out, and, as on the table itself, a very
@@ -1630,7 +1642,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   A whole column of a worksheet whose rows all fit in what is loaded is read
   the same way, typed values included; Snowflake's total of a longer one leaves
   them out, and the cell's tooltip and the line beside the formula bar say so,
-  with the rows covered (*42 of 78 rows: filtered on Worksheet 2*). It
+  with the rows covered (*42 of 78 rows: filtered on Worksheet 2*). A cell
+  whose figure leaves rows out because the other worksheet is filtered or
+  searched has a small funnel in its corner, so a report shows it without
+  selecting each cell. Sorting the other worksheet reads again only what depends
+  on the order: lookups, single cells and ranges of rows, not totals of whole
+  columns. It
   follows the other worksheet: sort or filter it and the value changes. Sort
   that worksheet if an address should keep its row: with no sort, on a table
   without a row key, the row at an address can change, and the cell's tooltip
@@ -2224,8 +2241,8 @@ closes open settings.
   covered and its query ID, with Copy and, when you are signed in, a link to the
   query in Snowflake. It also lists the other questions asked of Snowflake
   about the table: counts, column statistics, lists of values, whole-column
-  totals such as `=SUM(E:E)`, lookups and finds, each with the search and
-  filters it was asked under. A total with conditions states them (*Total of Net
+  totals such as `=SUM(E:E)`, lookups and finds, each with the search (and the
+  columns it was limited to) and filters it was asked under. A total with conditions states them (*Total of Net
   sales where Region is West*), and a copy that read its rows is one entry with
   all its reads and their time (*Copied 10,000 rows · 37 reads*). A sheet whose
   formulas read another worksheet's table lists those reads as *from* that

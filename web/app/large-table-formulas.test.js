@@ -1,0 +1,141 @@
+// Formulas over tables of far more rows than the browser holds, on the table's
+// own sheet and on a report sheet beside it.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fakeActions, loadBrowserModules } from "./test-env.js";
+
+const [{ state }, values, { forgetSheetTotals }, { forgetSheetCells }, { forgetColumnTotals }, { blankSheetPage }] = await loadBrowserModules([
+	"./state.js", "./cell-values.js", "./sheet-totals.js", "./sheet-cells.js", "./column-totals.js", "./blank-sheet-model.js",
+]);
+const wait = (ms = 260) => new Promise((resolve) => setTimeout(resolve, ms));
+const sep = "\u001f";
+const columns = [{ key: "id", label: "Order ID", type: "text" }, { key: "net", label: "Net sales", type: "currency" }];
+
+const orders = (view = {}) => ({
+	id: "Orders", name: "Orders", activeObjectId: "Orders-t",
+	objects: [{ id: "Orders-t", type: "connectedTable", source: "DB.S.HUGE", columnLayout: { order: ["id", "net"], hidden: [] }, values: {}, formulas: {},
+		view: { pageSize: 100, sort: "", direction: "asc", thenBy: [], search: "", searchColumns: [], filters: [], ...view } }],
+});
+const report = { id: "Report", name: "Report", activeObjectId: "Report-t", objects: [{ id: "Report-t", type: "connectedTable", source: "gridline:sheet", values: {}, formulas: {} }] };
+
+// setUp serves session questions from `answer(kind, body)`, noting them. `on`
+// is the sheet on screen.
+function setUp(t, { on = "Report", view = {}, answer }) {
+	const saved = { ...state };
+	const fetched = globalThis.fetch;
+	const asked = [];
+	const sheet = orders(view);
+	globalThis.fetch = async (url, init = {}) => {
+		const body = init.body ? JSON.parse(init.body) : {};
+		const kind = String(url).match(/[^/?]+(?=\?|$)/)[0];
+		if (kind === "source-info") return { ok: true, status: 200, json: async () => ({ source: "DB.S.HUGE", approximateRows: 4000 }) };
+		if (kind === "query-sessions") return { ok: true, status: 201, json: async () => ({ id: "s1", expiresAt: "" }) };
+		// The other sheet's first rows, of many.
+		if (!init.body) return { ok: true, status: 200, json: async () => ({ columns, startRow: 1, nextCursor: "more", approximateRows: 900_000, rows: [{ id: "K1", net: "1" }], rowIds: ["K1"] }) };
+		asked.push([kind, body]);
+		const payload = await answer(kind, body);
+		return payload instanceof Error ? { ok: false, status: 504, json: async () => ({ error: payload.message }) } : { ok: true, status: 200, json: async () => payload };
+	};
+	Object.assign(state, { worksheets: [report, sheet], activeWorksheetId: on, formulas: {}, values: {}, names: [], filters: [], calculatedColumns: [], pivotResult: null, search: "", searchColumns: [], sort: "", direction: "asc", thenBy: [], unique: false, exactCount: null, scanDeclined: null, formulaValueCache: new Map() });
+	// The other sheet was shown before, so its columns and size are known.
+	if (on === "Report") sheet.objects[0].runtime = { ...sheet.objects[0].view, page: { columns, approximateRows: 900_000 }, pageSegments: [], values: {}, formulas: {} };
+	if (on === "Report") {
+		Object.assign(state, { source: "gridline:sheet", page: blankSheetPage() });
+	} else {
+		sheet.objects[0].runtime = state;
+		const rows = Array.from({ length: 100 }, (_, index) => ({ id: `K${index + 1}`, net: String(index + 1) }));
+		Object.assign(state, { source: "DB.S.HUGE", page: { columns, rows, rowIds: rows.map((row) => row.id), nextCursor: "more", approximateRows: 4000, supportsWarehouseFormulas: true } });
+	}
+	state.pageRowNumbers = state.page.rows.map((_, index) => index + 1);
+	fakeActions({ globalRowNumber: (row) => row + 1, createQuerySnapshot: () => ({ source: state.source, sort: state.sort, filters: [], columns: ["id", "net"], calculatedColumns: [] }), });
+	t.after(() => {
+		forgetSheetCells();
+		forgetSheetTotals();
+		forgetColumnTotals();
+		globalThis.fetch = fetched;
+		for (const key of Object.keys(state)) if (!(key in saved)) delete state[key];
+		Object.assign(state, saved);
+	});
+	const show = async (expression) => {
+		const read = () => {
+			state.formulas = { [values.formulaCellKey(0, 1)]: values.createFormulaRecord(expression) };
+			state.formulaValueCache.clear();
+			return values.getCellValue(0, 1);
+		};
+		for (let turn = 0; turn < 6 && read() === "#BUSY!"; turn += 1) await wait();
+		const formula = values.formulaForCell(0, 1);
+		return { value: values.getCellValue(0, 1), note: values.coveredNote(formula), marked: values.coveredElsewhere(formula), reason: values.errorReason(values.getCellValue(0, 1), formula)?.summary || "" };
+	};
+	return { asked, sheet, show };
+}
+
+// scale (round 34): XLOOKUP said #N/A for an order that was in the table.
+test("a lookup that could not go through every row is never #N/A", async (t) => {
+	let answer = { unavailable: true, reason: "the rows cannot be placed in this order" };
+	const { show } = setUp(t, { on: "Orders", answer: () => answer });
+	const first = await show('=XLOOKUP("K900", A:A, B:B, "none")');
+	assert.deepEqual([first.value, first.reason], ["#VALUE!", "could not be looked up across every row: the rows cannot be placed in this order."]);
+	forgetColumnTotals();
+	answer = new Error("Snowflake took too long");
+	const failed = await show('=VLOOKUP("K900", A:B, 2, FALSE)');
+	assert.deepEqual([failed.value, failed.reason], ["#VALUE!", "could not be looked up across every row: Snowflake took too long."]);
+	const counted = await show('=COUNTIF(A:A, "K900")');
+	assert.deepEqual([counted.value, counted.reason], ["#VALUE!", "got no answer from Snowflake: Snowflake took too long."], "nor a count of 0 from the rows loaded");
+	forgetColumnTotals();
+	answer = { found: false };
+	assert.equal((await show('=XLOOKUP("K900", A:A, B:B)')).value, "#N/A", "one looked for everywhere is");
+});
+
+test("sorting the other sheet reads again only what depends on the order", async (t) => {
+	const { asked, sheet, show } = setUp(t, { answer: (kind, body) => (kind === "lookup" ? { found: true, values: ["7"] } : { rows: 4000, count: 4000, numbers: 4000, sum: 10, average: 1, minimum: 1, maximum: 4, deviations: 4000, nthNumber: body.nth ? 9 : null }) });
+	const formulas = ["=SUM(Orders!B:B)", "=STDEV.P(Orders!B:B)", "=LARGE(Orders!B:B, 3)", '=XLOOKUP("K900", Orders!A:A, Orders!B:B)'];
+	const all = async () => { const out = []; for (const formula of formulas) out.push((await show(formula)).value); return out; };
+	assert.deepEqual(await all(), [10, 1, 9, "7"]);
+	assert.deepEqual(asked.map(([kind, { when, ...body }]) => [kind, body]), [
+		["totals", { columns: ["net"] }], ["totals", { columns: ["net"], spread: true }],
+		["totals", { columns: ["net"], nth: { count: 3, largest: true } }], ["lookup", { column: "id", value: "K900", returns: ["net"] }],
+	], "each is a structured question");
+	asked.length = 0;
+	Object.assign(sheet.objects[0].runtime, { sort: "net", direction: "desc" });
+	assert.deepEqual(await all(), [10, 1, 9, "7"]);
+	assert.deepEqual(asked.map(([kind]) => kind), ["lookup"], "the first match may be another row");
+	asked.length = 0;
+	sheet.objects[0].runtime.search = "West";
+	await all();
+	assert.equal(asked.length, 4, "a search changes them all");
+});
+
+test("a total of another sheet's narrowed rows is marked, and one of all its rows is not", async (t) => {
+	const { sheet, show } = setUp(t, { answer: (kind) => (kind === "lookup" ? { found: false } : { rows: 39, count: 39, numbers: 39, sum: 10 }) });
+	const plain = await show("=SUM(Orders!B:B)");
+	assert.deepEqual([plain.value, plain.note, plain.marked], [10, "", false]);
+	sheet.objects[0].runtime.filters = [{ column: "id", operator: "equals", value: "K1" }];
+	const narrowed = await show("=SUM(Orders!B:B)");
+	assert.deepEqual([narrowed.note, narrowed.marked], ["39 of about 900,000 rows: filtered on Orders", true]);
+	const looked = await show('=XLOOKUP("K900", Orders!A:A, Orders!B:B)');
+	assert.deepEqual([looked.value, looked.note], ["#N/A", "Not every row: filtered on Orders"], "nor is a value not found there missing from the table");
+});
+
+// scale (round 34): a formula over 10,000 pasted cells made every edit wait seconds.
+test("a range of thousands of typed cells names its rows once, not once a cell", (t) => {
+	setUp(t, { answer: () => ({}) });
+	const size = 4000;
+	let named = 0;
+	state.page = { ...state.page, rows: Array.from({ length: size }, () => ({})), rowIds: Array.from({ length: size }, (_, index) => `position:${index + 1}`) };
+	state.pageRowNumbers = state.page.rows.map((_, index) => index + 1);
+	fakeActions({ globalRowNumber: (row) => row + 1, createQuerySnapshot: () => { named += 1; return { source: "gridline:sheet", sort: "", filters: [], columns: [], calculatedColumns: [] }; } });
+	for (let row = 0; row < size; row += 1) state.values[`position:${row + 1}${sep}${state.page.columns[0].key}`] = row + 1;
+	const formula = values.createFormulaRecord(`=SUM(A1:A${size})`);
+	assert.equal(formula.ranges[`A1:A${size}`].length, size);
+	state.formulas = { [values.formulaCellKey(0, 1)]: formula };
+	const sum = (size * (size + 1)) / 2;
+	assert.equal(values.getCellValue(0, 1), sum);
+	named = 0;
+	state.formulaValueCache.clear();
+	assert.equal(values.getCellValue(0, 1), sum);
+	assert.ok(named < 20, `the view was read ${named} times`);
+	// A cell changed is in the next answer.
+	state.values[values.formulaCellKey(9, 0)] = 1010;
+	state.formulaValueCache.clear();
+	assert.equal(values.getCellValue(0, 1), sum + 1000);
+});

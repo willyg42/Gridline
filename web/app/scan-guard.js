@@ -62,14 +62,16 @@ export const onDemoData = () => state.sourceInfo?.info?.sample === true;
 // the demo, as the server itself says of the one on screen. Everything else is
 // asked about, and so is any doubt: a table of an added connection, one not
 // described yet, or a tab left open on the demo while another connected.
-function freeToRead(connection = "") {
+// `info` is what the server said of a table that is not on screen.
+function freeToRead(connection = "", info = null) {
 	let connected = "";
 	try {
 		connected = globalThis.localStorage?.getItem("gridline:connection-id") || "";
 	} catch {
 		// Storage may be off: the server's word stands.
 	}
-	return onDemoData() && state.sourceInfo.source === state.source && !connection && !activeConnectedTable()?.connection && ["", "demo"].includes(connected);
+	const sample = info ? info.sample === true : onDemoData() && state.sourceInfo.source === state.source && !activeConnectedTable()?.connection;
+	return sample && !connection && ["", "demo"].includes(connected);
 }
 
 // agreedScanNoted says a very large table is read because of an earlier
@@ -83,23 +85,26 @@ function questionFor(what, approved, options = {}) {
 }
 
 // largeScanQuestionFor is the question before reading another worksheet's
-// whole table, from what is known of it ({ source, rows, warehouse, narrowed, connection }),
-// or null. Agreeing covers that table, as for the one on screen.
-export function largeScanQuestionFor({ source, rows, warehouse, narrowed, connection }, what) {
-	if (!elements.scanDialog?.showModal || freeToRead(connection)) return null;
+// whole table, from what is known of it ({ source, rows, warehouse, narrowed,
+// connection } and `info`, the server's word on it), or null. Agreeing covers
+// that table, as for the one on screen.
+export function largeScanQuestionFor({ source, rows, warehouse, narrowed, connection, info = null }, what) {
+	if (!elements.scanDialog?.showModal || freeToRead(connection, info)) return null;
+	const sample = info ? info.sample === true : onDemoData();
+	rows ??= info?.approximateRows || null;
 	const approved = scanApprovedFor(approvals(), source, what);
 	// Its size is known once it has been shown; until then it is asked about
 	// as a table that may be large, rather than read without a word.
 	if (!approved && !Number.isFinite(Number(rows ?? NaN))) {
 		return {
 			title: narrowed ? "Read the matching rows?" : "Read the whole table?",
-			text: `${what} reads ${source} in Snowflake, which may be a very large table: it can take a while${onDemoData() ? `. ${demoCostLine} ${demoCovers}.` : " and uses warehouse credits. Continue covers formulas like this one on that table until this tab is closed."}`,
+			text: `${what} reads ${source} in Snowflake, which may be a very large table: it can take a while${sample ? `. ${demoCostLine} ${demoCovers}.` : " and uses warehouse credits. Continue covers formulas like this one on that table until this tab is closed."}`,
 			confirm: "Continue",
 			what,
 			source,
 		};
 	}
-	const question = scanConfirmation({ rows, what, approved, warehouse, info: null, narrowed, matching: null, demo: onDemoData() });
+	const question = scanConfirmation({ rows, what, approved, warehouse, info, narrowed, matching: null, demo: sample });
 	return question ? { ...question, source } : null;
 }
 

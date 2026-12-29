@@ -21,7 +21,7 @@ export const usualCellLimit = 500;
 export function runKey(run) {
 	// Each file made in the browser is its own entry, never folded into the last.
 	if (run.kind === "change") return run.id;
-	return JSON.stringify([run.kind, run.definition, run.pivot || null, run.kind === "question" ? [run.question, ...(run.columns || []), ...(Number.isFinite(run.row) ? [run.row] : []), ...(run.range ? [`${run.range.from}-${run.range.to}`] : []), ...(run.when ? [JSON.stringify(run.when)] : []), ...(run.share === undefined ? [] : [`share ${run.share}`]), ...(run.of ? [`${run.of.source} ${run.of.sheet}`] : [])].join("|") : null, Boolean(run.failed), Boolean(run.cancelled), ...(run.kind === "export" ? [run.at] : [])]);
+	return JSON.stringify([run.kind, run.definition, run.pivot || null, run.kind === "question" ? [run.question, ...(run.columns || []), ...(Number.isFinite(run.row) ? [run.row] : []), ...(run.range ? [`${run.range.from}-${run.range.to}`] : []), ...(run.when ? [JSON.stringify(run.when)] : []), ...(run.share === undefined ? [] : [`share ${run.share}`]), ...(run.spread ? ["spread"] : []), ...(run.nth ? [`nth ${run.nth.count} ${run.nth.largest}`] : []), ...(run.of ? [`${run.of.source} ${run.of.sheet}`] : [])].join("|") : null, Boolean(run.failed), Boolean(run.cancelled), ...(run.kind === "export" ? [run.at] : [])]);
 }
 
 // warehouseQuestions name the questions, other than reading rows or building
@@ -98,11 +98,20 @@ function pivotVariant(pivot, labelOf) {
 }
 
 // aggregateText names what a total asked for: with a share of the numbers, the
-// value they are at or below.
-function aggregateText(share, usual) {
+// value they are at or below; how spread out they are; or the nth of them.
+function aggregateText({ share, spread, nth }, usual) {
+	if (spread) return "Standard deviation and variance";
+	if (nth) return `${ordinal(nth.count)}${nth.largest ? "largest" : "smallest"}`;
 	if (share === undefined) return usual;
 	const named = { 0: "Smallest", 0.25: "First quartile", 0.5: "Median", 0.75: "Third quartile", 1: "Largest" };
 	return named[share] || `Percentile ${share}`;
+}
+
+// ordinal is "" for the first (the largest), else "2nd ", "3rd ", "11th ".
+function ordinal(count) {
+	if (count === 1) return "";
+	const ending = count % 100 >= 11 && count % 100 <= 13 ? "th" : { 1: "st", 2: "nd", 3: "rd" }[count % 10] || "th";
+	return `${count.toLocaleString("en-US")}${ending} `;
 }
 
 const comparisons = { ">": "is more than", ">=": "is at least", "<": "is less than", "<=": "is at most", "=": "is", "<>": "is not" };
@@ -118,19 +127,26 @@ export function criterionText(label, criterion) {
 // ask it: "Total of Net sales where Region is West and Year is 2024". Counting
 // rows names no column of its own, so it comes with the first condition's,
 // which is not one to add up.
-function conditionalTotalText({ columns = [], when, share }, labelFor, columnFor, conditionText) {
-	const counts = share === undefined && columns.length === 1 && columns[0] === when[0].column && !["number", "currency", "percent", "integer"].includes(columnFor(columns[0])?.type);
-	const what = counts ? "Count of rows" : `${aggregateText(share, "Total")} of ${columns.map(labelFor).join(", ")}`;
+function conditionalTotalText({ columns = [], when, ...asked }, labelFor, columnFor, conditionText) {
+	const counts = aggregateText(asked, "") === "" && columns.length === 1 && columns[0] === when[0].column && !["number", "currency", "percent", "integer"].includes(columnFor(columns[0])?.type);
+	const what = counts ? "Count of rows" : `${aggregateText(asked, "Total")} of ${columns.map(labelFor).join(", ")}`;
 	return `${what} where ${when.map((condition) => conditionText(condition, labelFor(condition.column))).join(" and ")}`;
 }
 
 // rangeTotalText words a total of a stretch of rows: "Total of Transactions,
 // F5000:F6987 (1,988 rows)".
-function rangeTotalText({ range, columns, share }, labelFor) {
+function rangeTotalText({ range, columns, ...asked }, labelFor) {
 	const count = (value) => value.toLocaleString("en-US");
 	const rows = range.to - range.from + 1;
 	const of = columns?.length ? ` of ${columns.map(labelFor).join(", ")}` : "";
-	return `${aggregateText(share, "Total")}${of}, ${range.reference ? `${range.reference} ` : `rows ${count(range.from)}–${count(range.to)} `}(${count(rows)} ${rows === 1 ? "row" : "rows"})`;
+	return `${aggregateText(asked, "Total")}${of}, ${range.reference ? `${range.reference} ` : `rows ${count(range.from)}–${count(range.to)} `}(${count(rows)} ${rows === 1 ? "row" : "rows"})`;
+}
+
+function searchedIn(columns, labelFor) {
+	if (!columns?.length) return "";
+	const more = columns.length > 4 ? columns.length - 3 : 0;
+	const named = columns.slice(0, more ? 3 : 4).map(labelFor);
+	return ` in ${more ? `${named.join(", ")} and ${more} more columns` : [named.slice(0, -1).join(", "), named.at(-1)].filter(Boolean).join(" and ")}`;
 }
 
 // describeRun names a run the way the chips above the grid do. An entry kept
@@ -151,7 +167,7 @@ export function describeRun(run, labelFor, columnFor = () => null, { filterText 
 	// Of part of a column, it names the range and its rows.
 	else if (run.range) parts.push(rangeTotalText(run, labelFor));
 	else if (run.when?.length) parts.push(conditionalTotalText(run, labelFor, columnFor, conditionText));
-	else if (run.share !== undefined) parts.push(`${aggregateText(run.share)} of ${(run.columns || []).map(labelFor).join(", ")}`);
+	else if (aggregateText(run, "")) parts.push(`${aggregateText(run)} of ${(run.columns || []).map(labelFor).join(", ")}`);
 	else if (run.kind === "question") parts.push(run.columns?.length ? `${run.question} of ${run.columns.map(labelFor).join(", ")}` : run.question);
 	// Read from another worksheet's table, by a formula.
 	if (run.of?.sheet) parts.push(`from ${run.of.sheet}`);
@@ -172,7 +188,8 @@ export function describeRun(run, labelFor, columnFor = () => null, { filterText 
 	const sort = describeSort(definition, labelOf);
 	if (sort && (run.kind === "rows" || run.range || Number.isFinite(run.row))) parts.push(`sorted by ${sort}`);
 	for (const filter of definition.filters || []) parts.push(filterText(filter, columnFor(filter.column)));
-	if (definition.search) parts.push(searchText(definition.search));
+	// A search of certain columns finds other rows than one of them all.
+	if (definition.search) parts.push(`${searchText(definition.search)}${searchedIn(definition.searchColumns, labelOf)}`);
 	const text = parts.join(" · ");
 	return text ? text[0].toUpperCase() + text.slice(1) : "All rows";
 }

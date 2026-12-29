@@ -209,3 +209,56 @@ func TestAPageSaysWhetherItsRowsHaveAFixedOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestTheSpreadIsWorkedOutInTheSameScanAsTheTotals(t *testing.T) {
+	db, fake := fakesql.New(t, fakesql.Response{
+		Match:   "VAR_POP",
+		Columns: []string{"ROWS", "SALES_COUNT", "SALES_NUMBERS", "SUM", "MIN", "MAX", "VAR"},
+		Rows:    [][]driver.Value{{int64(9), int64(8), int64(8), float64(40), float64(2), float64(9), float64(4)}},
+	})
+	provider := pivotTestProvider(db)
+	totals, err := provider.Totals(context.Background(), model.QuerySpec{Limit: 250, Sort: "net_sales"}, model.TotalsRequest{Columns: []string{"net_sales"}, Spread: true})
+	if err != nil || totals.Deviations == nil || *totals.Deviations != 32 || totals.Count != 8 {
+		t.Fatalf("totals = %+v, %v", totals, err)
+	}
+	if query := fake.LastCall().Query; !strings.Contains(query, "MAX(TRY_TO_DOUBLE(TO_VARCHAR(C0))), VAR_POP(TRY_TO_DOUBLE(TO_VARCHAR(C0)))") || strings.Contains(query, "ORDER BY") {
+		t.Fatalf("query:\n%s", query)
+	}
+	// Not asked for, it is not worked out.
+	query, _, _, err := provider.totalsQuery(model.QuerySpec{Limit: 250}, model.TotalsRequest{Columns: []string{"net_sales"}})
+	if err != nil || strings.Contains(query, "VAR_POP") {
+		t.Fatalf("%v\n%s", err, query)
+	}
+}
+
+func TestTheNthNumberKeepsOnlyThatManyRows(t *testing.T) {
+	db, fake := fakesql.New(t, fakesql.Response{Match: "SELECT V", Columns: []string{"V"}, Rows: [][]driver.Value{{float64(4999)}}})
+	provider := pivotTestProvider(db)
+	spec := model.QuerySpec{Limit: 250, Sort: "region", Filters: []model.Filter{{Column: "status", Operator: "equals", Value: "Open"}}}
+	totals, err := provider.Totals(context.Background(), spec, model.TotalsRequest{Columns: []string{"net_sales"}, Nth: &model.NthNumber{Count: 3, Largest: true}})
+	if err != nil || totals.NthNumber == nil || *totals.NthNumber != 4999 {
+		t.Fatalf("totals = %+v, %v", totals, err)
+	}
+	call := fake.LastCall()
+	for _, want := range []string{"SELECT V\nFROM (SELECT TRY_TO_DOUBLE(TO_VARCHAR(C0)) AS V\nFROM (SELECT \"NET_SALES\" AS C0\n", "WHERE V IS NOT NULL\nORDER BY V DESC\nLIMIT 1 OFFSET 2"} {
+		if !strings.Contains(call.Query, want) {
+			t.Fatalf("missing %q in:\n%s", want, call.Query)
+		}
+	}
+	if args := call.ArgValues(); args[len(args)-1] != "Open" {
+		t.Fatalf("the filter is bound: %#v", args)
+	}
+	query, _, _, err := provider.totalsQuery(spec, model.TotalsRequest{Columns: []string{"net_sales"}, Nth: &model.NthNumber{Count: 1}, Rows: &model.RowRange{From: 2, To: 100_001}})
+	if err != nil || !strings.HasSuffix(query, "ORDER BY V ASC\nLIMIT 1 OFFSET 0") || !strings.Contains(query, "LIMIT ? OFFSET ?") {
+		t.Fatalf("%v\n%s", err, query)
+	}
+	// Text holds no number, so nothing is asked; and a column may hold fewer.
+	before := fake.CallCount()
+	if totals, err = provider.Totals(context.Background(), spec, model.TotalsRequest{Columns: []string{"region"}, Nth: &model.NthNumber{Count: 1}}); err != nil || totals.NthNumber != nil || fake.CallCount() != before {
+		t.Fatalf("totals = %+v, %v", totals, err)
+	}
+	db, _ = fakesql.New(t, fakesql.Response{Match: "SELECT V", Columns: []string{"V"}})
+	if totals, err = pivotTestProvider(db).Totals(context.Background(), spec, model.TotalsRequest{Columns: []string{"net_sales"}, Nth: &model.NthNumber{Count: 9}}); err != nil || totals.NthNumber != nil || totals.Unavailable {
+		t.Fatalf("totals = %+v, %v", totals, err)
+	}
+}

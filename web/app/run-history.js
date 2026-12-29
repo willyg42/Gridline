@@ -19,7 +19,7 @@ import { columnIndexToLetters, connectedTableForWorksheet } from "./globals.js";
 import { updateSearchScope } from "./search-scope-view.js";
 import { openPivotSettings, returnToPivotView } from "./pivot-panel.js";
 import { registerPanel } from "./panels.js";
-import { creditsFor, formatCredits } from "./freshness.js";
+import { creditsFor, describedSource, describeSource, formatCredits } from "./freshness.js";
 import { questionHooks } from "./warehouse-questions.js";
 import { dimensionLabel } from "./field-keys.js";
 import { clearHistory, keepEntry, loadHistory, sendHistory, startKeepingHistory } from "./history-store.js";
@@ -164,7 +164,7 @@ export function recordExport(text, file) {
 // screen, with the search and filters it was asked under.
 // A question that failed carries its message in `failed`; `asked` is the
 // search and filters its own request named, when it named them.
-export function recordQuestion({ question, elapsedMs, queryId, cached, failed, basis, countedAt, columns, range, asked, when, share, of, pages, gathered, cancelled }) {
+export function recordQuestion({ question, elapsedMs, queryId, cached, failed, basis, countedAt, columns, range, asked, when, share, spread, nth, of, pages, gathered, cancelled }) {
 	const id = tableId();
 	if (!id || !question) return;
 	// A question with a search and filters of its own (a whole-table total asked
@@ -172,7 +172,7 @@ export function recordQuestion({ question, elapsedMs, queryId, cached, failed, b
 	const view = of ? definitionOf(of.view) : definitionOf(state);
 	const definition = asked ? { ...view, ...asked } : view;
 	const wholeTable = Boolean(asked) && !asked.search && !asked.filters.length && Boolean(view.search || view.filters.length);
-	const run = { kind: "question", question, definition, ...(wholeTable ? { wholeTable } : {}), at: new Date().toISOString(), elapsedMs, queryId: cached ? "" : queryId, cached, ...(basis ? { basis } : {}), ...(countedAt ? { countedAt } : {}), ...(failed ? { failed: String(failed).slice(0, 300) } : {}), ...(columns?.length ? { columns: [...columns] } : {}), ...(range ? { range: of ? range : rangeAsked(range, columns) } : {}), ...(when ? { when } : {}), ...(share === undefined ? {} : { share }), ...(of ? { of } : {}), ...(pages ? { pages } : {}), ...(gathered ? { gathered } : {}), ...(cancelled ? { cancelled } : {}) };
+	const run = { kind: "question", question, definition, ...(wholeTable ? { wholeTable } : {}), at: new Date().toISOString(), elapsedMs, queryId: cached ? "" : queryId, cached, ...(basis ? { basis } : {}), ...(countedAt ? { countedAt } : {}), ...(failed ? { failed: String(failed).slice(0, 300) } : {}), ...(columns?.length ? { columns: [...columns] } : {}), ...(range ? { range: of ? range : rangeAsked(range, columns) } : {}), ...(when ? { when } : {}), ...(share === undefined ? {} : { share }), ...(spread ? { spread } : {}), ...(nth ? { nth } : {}), ...(of ? { of } : {}), ...(pages ? { pages } : {}), ...(gathered ? { gathered } : {}), ...(cancelled ? { cancelled } : {}) };
 	addRun(id, run);
 }
 
@@ -207,9 +207,17 @@ export function recordJump(row, { elapsedMs, queryId = "", failed, cancelled } =
 }
 
 // creditsText estimates a query's credits from the warehouse size, when known.
-function creditsText(elapsedMs, words) {
-	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
+function creditsText(elapsedMs, words, info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null) {
 	return formatCredits(creditsFor(elapsedMs, info?.creditsPerHour || 0), words);
+}
+
+// creditsOf is that for a run: a read of another worksheet's table by a
+// formula ran on that table's warehouse, which is asked about the first time.
+function creditsOf(run) {
+	if (!run.of) return creditsText;
+	const info = describedSource(run.of.source, run.of.connection);
+	if (info === undefined) describeSource(run.of.source, run.of.connection).then((found) => { if (found && elements.runHistoryDialog?.open) renderRunHistory(); });
+	return (elapsedMs, words) => creditsText(elapsedMs, words, info || null);
 }
 
 // noteRunRows adds the row count to the latest run once the count arrives.
@@ -266,7 +274,7 @@ function entryFor(run, current) {
 	name.title = name.textContent;
 	const facts = document.createElement("span");
 	facts.className = "run-history-facts";
-	const listed = runFacts(run.kind === "change" ? { ...run, who: run.who || person } : run, run.of && run.of.source !== state.source ? undefined : creditsText);
+	const listed = runFacts(run.kind === "change" ? { ...run, who: run.who || person } : run, creditsOf(run));
 	// A file not emailed reads in red, as on its schedule.
 	const notEmailed = run.kind === "scheduled" && String(run.emailed || "").startsWith("Not emailed") && listed.at(-1) === run.emailed;
 	facts.textContent = (notEmailed ? listed.slice(0, -1) : listed).join(" · ");

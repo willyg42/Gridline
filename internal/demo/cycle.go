@@ -214,8 +214,14 @@ func (t table) findMatchingRows(search string, searchColumns []string, filters [
 	if !ok {
 		return cycleMatches{}, false
 	}
+	return t.matchesOf(view)
+}
+
+// matchesOf finds the rows that meet a view's conditions.
+func (t table) matchesOf(view viewConditions) (cycleMatches, bool) {
 	var result cycleMatches
 	if len(view.ids) > 0 {
+		var ok bool
 		if result.byID, ok = t.matchByID(view); !ok {
 			return cycleMatches{}, false
 		}
@@ -228,8 +234,16 @@ func (t table) findMatchingRows(search string, searchColumns []string, filters [
 		return result, true
 	}
 	for index := int64(0); index < demoPeriod; index++ {
-		row := t.row(index)
-		if (search == "" || rowMatches(row, search, searchColumns)) && RowMatchesFilters(row, filters) {
+		bits := uint64(0)
+		if len(view.rows) > 0 {
+			row := t.row(index)
+			for bit, test := range view.rows {
+				if test(row) {
+					bits |= 1 << bit
+				}
+			}
+		}
+		if view.keeps(0, bits) {
 			result.indexes = append(result.indexes, index)
 			result.rows += cycleWeight(index)
 		}

@@ -7,10 +7,11 @@ import {
 } from "./globals.js";
 import { findName, relabelName } from "./defined-names.js";
 import { blankSheetTable, findWorksheet, isPivotWorksheet, sheetReader } from "./sheet-references.js";
-import { oneColumnAtATime, otherSheetConditional, typedOnSheet, liveTable } from "./sheet-totals.js";
+import { isPlace, oneColumnAtATime, otherSheetConditional, otherSheetLookup, typedOnSheet, liveTable } from "./sheet-totals.js";
 import { isErrorValue, noting, sheetColumnKeys, tableCells } from "./sheet-cells.js";
-import { missingSheet, sheetError, withReasons } from "./sheet-errors.js";
+import { lookedUp, missingSheet, notSearched, sheetError, withReasons } from "./sheet-errors.js";
 import { formulaProblem } from "./error-hints.js";
+import { describedSource } from "./freshness.js";
 import { pivotDataOf, pivotValuesOf } from "./pivot-values.js";
 import { columnKeysFor, indexToLetters, relabelFormula, relabelSheetColumns, sheetColumnKeysFor } from "./formula-columns.js";
 import { noteText } from "./cell-notes-model.js";
@@ -254,10 +255,9 @@ export function traceLocator() {
 				// A binding saved before the view left out the columns shown has the older identity.
 				if (!legacy) {
 					legacy = new Map();
-					const context = formulaReferenceContext();
 					for (let index = 0; index < state.page.rows.length; index += 1) {
-						const identity = context.legacyRowIdentity(index);
-						if (identity) legacy.set(identity, index);
+						const raw = rawRowIdentity(index);
+						if (isPlaceId(raw)) legacy.set(legacyViewIdentity(raw), index);
 					}
 				}
 				row = legacy.get(binding.rowId);
@@ -385,6 +385,35 @@ function getCalculatedColumnValue(row, columnKey, stack = new Set()) {
 	return result;
 }
 
+// While a formula is worked out, or the rows drawn, the view cannot change, so
+// what names its rows is worked out once and kept until that is done: a range
+// of 10,000 cells asks for it several times for each.
+let held = null;
+
+export function holdingRows(run) {
+	if (held) return run();
+	held = {};
+	try {
+		return run();
+	} finally {
+		held = null;
+	}
+}
+
+// boundRow is the first loaded row with an identity, as it is now or as edits
+// were once saved, or -1.
+function boundRow(rowId) {
+	if (!held) return holdingRows(() => boundRow(rowId));
+	if (!held.rows) {
+		held.rows = new Map();
+		for (let index = 0; index < state.page.rows.length; index += 1) {
+			const raw = rawRowIdentity(index);
+			for (const identity of [rowIdentity(index), ...(isPlaceId(raw) ? [legacyViewIdentity(raw)] : [])]) if (!held.rows.has(identity)) held.rows.set(identity, index);
+		}
+	}
+	return held.rows.get(rowId) ?? -1;
+}
+
 export function rowIdentity(row) {
 	const identity = rawRowIdentity(row);
 	if (!isPlaceId(identity)) return identity;
@@ -395,15 +424,18 @@ function rawRowIdentity(row) {
 	return state.page.rowIds?.[row] || `position:${actions.globalRowNumber(row)}`;
 }
 
-const editScopeHash = () => scopeHash(actions.createQuerySnapshot());
+const editScopeHash = () => (held ? held.scope ??= scopeHash(actions.createQuerySnapshot()) : scopeHash(actions.createQuerySnapshot()));
+const legacyScopeHash = () => (held ? held.legacyScope ??= queryScopeHash(actions.createQuerySnapshot()) : queryScopeHash(actions.createQuerySnapshot()));
 
 // legacyViewIdentity is a row's identity as edits were saved before the view
 // left out the columns shown.
 function legacyViewIdentity(raw) {
-	return `view:${queryScopeHash(actions.createQuerySnapshot())}\u001e${raw}`;
+	return `view:${legacyScopeHash()}\u001e${raw}`;
 }
 
-export function createFormulaRecord(expression) {
+export const createFormulaRecord = (expression) => holdingRows(() => formulaRecord(expression));
+
+function formulaRecord(expression) {
 	const bindings = {};
 	const ranges = {};
 	let tokens;
@@ -463,8 +495,8 @@ function readSheet(name, read) {
 
 // sheetRowsTotal is a range of another sheet in SUM and the like. A long one
 // is Snowflake's total, which leaves out what was typed over those columns.
-function sheetRowsTotal(formula, name, start, end, stack, share) {
-	const answer = readSheet(name, (reader) => reader.rows(name, start, end, stack, share));
+function sheetRowsTotal(formula, name, start, end, stack, want) {
+	const answer = readSheet(name, (reader) => reader.rows(name, start, end, stack, want));
 	if (answer.totals) {
 		const [first, last] = [start, end].map((reference) => columnLettersToIndex(normalizeReference(reference).replace(/\d+$/, ""))).sort((left, right) => left - right);
 		const sheet = findWorksheet(state.worksheets, name).id;
@@ -521,17 +553,24 @@ function noteCovered(formula, sheet, rows, loadedOnly = false) {
 // coveredNote says which rows a formula's whole columns cover, a line for each
 // sheet whose view leaves some out: "42 of 78 rows: filtered on Worksheet 2".
 export function coveredNote(formula) {
-	return [...(coveredSheets.get(formula) || [])].map(([sheet, { rows, loadedOnly }]) => {
-		const worksheet = sheet ? state.worksheets.find((each) => each.id === sheet) : null;
-		const table = worksheet ? liveTable(worksheet) : null;
-		if (sheet && !table) return "";
-		const view = sheet ? table.runtime || table.view || {} : state;
-		return coverageText({
-			rows, loadedOnly, total: view.exactCount ?? null, approximate: view.page?.approximateRows ?? null,
-			filtered: Boolean(view.filters?.length), searched: Boolean(view.search), unique: view.unique === true, sheet: worksheet?.name || "this sheet",
-		});
-	}).filter(Boolean).join("\n");
+	return [...(coveredSheets.get(formula) || [])].map(([sheet, covered]) => coveredSheetNote(sheet, covered)).filter(Boolean).join("\n");
 }
+
+function coveredSheetNote(sheet, { rows, loadedOnly }) {
+	const worksheet = sheet ? state.worksheets.find((each) => each.id === sheet) : null;
+	const table = worksheet ? liveTable(worksheet) : null;
+	if (sheet && !table) return "";
+	const view = sheet ? table.runtime || table.view || {} : state;
+	return coverageText({
+		rows, loadedOnly, total: view.exactCount ?? null, approximate: view.page?.approximateRows ?? (table ? describedSource(table.source, table.connection || "")?.approximateRows : null) ?? null,
+		filtered: Boolean(view.filters?.length), searched: Boolean(view.search), unique: view.unique === true, sheet: worksheet?.name || "this sheet",
+	});
+}
+
+// coveredElsewhere says whether a formula's whole columns are of another
+// worksheet whose filter, search or unique rows leave some out: its cell is
+// marked, as nothing else on its own sheet shows it.
+export const coveredElsewhere = (formula) => [...(coveredSheets.get(formula) || [])].some(([sheet, covered]) => sheet && coveredSheetNote(sheet, covered));
 
 // formulaBarNote is what is said beside the formula bar of a formula that has
 // a value: the rows it covers, and typed values that are not in it.
@@ -576,7 +615,9 @@ function typedHereNote(formula, ranges) {
 	return [included.size ? `Includes ${typedCountText(included.size)}` : "", excluded.size ? `Snowflake values: ${typedCountText(excluded.size)} on this sheet not included` : ""].filter(Boolean).join("\n");
 }
 
-function evaluateFormula(formula, stack = new Set()) {
+const evaluateFormula = (formula, stack) => holdingRows(() => workedOut(formula, stack));
+
+function workedOut(formula, stack = new Set()) {
 	totalledRanges.set(formula, []);
 	coveredSheets.set(formula, new Map());
 	const partial = () => Boolean(state.page.nextCursor || state.page.previousCursor);
@@ -593,13 +634,15 @@ function evaluateFormula(formula, stack = new Set()) {
 		reference: (reference) => resolveFormulaReference(reference, stack, formula),
 		isNumber: (reference) => cellHoldsNumber(reference, stack, formula),
 		range: (start, end) => resolveFormulaRange(start, end, stack, formula),
-		rows: (start, end, share) => total(start, end, resolveFormulaRows(start, end, stack, formula, share)),
-		columns: (start, end, share) => {
-			const answer = total(start, end, resolveWholeColumns(start, end, stack, formula, share));
-			noteCovered(formula, "", answer.totals ? answer.totals.rows : state.page.rows.length, !answer.totals && partial());
+		rows: (start, end, want) => total(start, end, resolveFormulaRows(start, end, stack, formula, want)),
+		columns: (start, end, want) => {
+			const answer = total(start, end, resolveWholeColumns(start, end, stack, formula, want));
+			// The nth number is read by itself, with no count of the rows.
+			noteCovered(formula, "", want?.nth && answer.totals ? null : answer.totals ? answer.totals.rows : state.page.rows.length, !answer.totals && partial());
 			return answer;
 		},
 		approximate: () => { approximate = true; },
+		refused: (why) => { throw sheetError("#VALUE!", why); },
 		conditional: (question) => {
 			const letters = new Set([...question.conditions.map((condition) => condition.column), question.sum]);
 			const elsewhere = question.sheet && question.sheet !== state.activeWorksheetId ? question.sheet : "";
@@ -607,10 +650,18 @@ function evaluateFormula(formula, stack = new Set()) {
 			const answer = resolveConditionalColumns(question, stack, formula);
 			if (!elsewhere) for (const column of letters) noteTotalled(formula, column, column, !answer.cells);
 			// Under conditions the answer counts the rows that meet them, not those looked through.
-			noteCovered(formula, elsewhere, answer.cells ? answer.sums.length : question.conditions.length ? null : answer.rows, Boolean(answer.cells) && !elsewhere && partial());
+			noteCovered(formula, elsewhere, answer.cells ? answer.sums.length : question.conditions.length || question.want?.nth ? null : answer.rows, Boolean(answer.cells) && !elsewhere && partial());
 			return answer;
 		},
-		lookup: (question) => resolveLookupColumns(question, stack, formula),
+		lookup: (question) => {
+			const elsewhere = question.sheet && question.sheet !== state.activeWorksheetId ? question.sheet : "";
+			// Only the rows its worksheet shows are searched.
+			if (elsewhere) {
+				noteCovered(formula, elsewhere, null);
+				for (const column of [question.column, ...question.returns]) noteTotalled(formula, column, column, true, elsewhere);
+			}
+			return elsewhere ? otherSheetLookup(question) : resolveLookupColumns(question, stack, formula);
+		},
 		// A reference naming the sheet the formula is on ('Targets'!C:C on
 		// Targets) is read as this sheet's own, so a formula inside the range it
 		// totals is a #CYCLE!, not counted twice.
@@ -626,7 +677,14 @@ function evaluateFormula(formula, stack = new Set()) {
 			}
 			return answer;
 		},
-		sheetRows: (sheet, start, end, share) => (loadedHere(sheet, start, end) ? resolveFormulaRange(start, end, stack, formula) : sheetRowsTotal(formula, sheet, start, end, stack, share)),
+		// The table on screen looks its own columns up; another's are its cells,
+		// or stand for themselves when it has too many rows.
+		sheetLookup: (sheet, start, end) => {
+			if (isThisBlankSheet(sheet)) return thisSheetRange(start, end, stack, formula);
+			if (isThisSheet(sheet) && !isBlankSheetSource(state.source)) return { wholeColumns: { start: start.replaceAll("$", "").toUpperCase(), end: end.replaceAll("$", "").toUpperCase() } };
+			return readSheet(sheet, (reader) => reader.lookupColumns(sheet, start, end, stack));
+		},
+		sheetRows: (sheet, start, end, want) => (loadedHere(sheet, start, end) ? resolveFormulaRange(start, end, stack, formula) : sheetRowsTotal(formula, sheet, start, end, stack, want)),
 		pivotData: (sheet, valueName, pairs) => cellSheetReader().pivotData(sheet, valueName, pairs),
 	});
 	const { result, notes } = noting(() => evaluateFormulaExpression(formula.expression, resolvers));
@@ -657,8 +715,10 @@ export function errorReason(value, formula) {
 
 // resolveLookupColumns answers XLOOKUP and VLOOKUP over whole columns:
 // Snowflake finds the first row, in the order on screen, whose column equals
-// the value. Where it cannot (or the loaded rows are the whole result), the
-// loaded cells are handed back for the formula to search itself.
+// the value. Only where the loaded rows are the whole result are they handed
+// back for the formula to search itself: a value that is not among part of the
+// rows may still be in the table, so where Snowflake cannot look, the formula
+// says that and never #N/A.
 function resolveLookupColumns({ column, value, returns }, stack, formula) {
 	const page = state.page;
 	const indexes = [column, ...returns].map(columnLettersToIndex);
@@ -669,24 +729,24 @@ function resolveLookupColumns({ column, value, returns }, stack, formula) {
 	};
 	if (!(page.nextCursor || page.previousCursor)) return loaded();
 	const warehouse = page.supportsWarehouseFormulas === true;
-	if (indexes.some((index) => page.columns[index].calculated && !warehouse)) return loaded();
+	if (indexes.some((index) => page.columns[index].calculated && !warehouse)) throw notSearched("this table's calculated columns are worked out for the loaded rows only");
 	// A number is looked for as a number, as the loaded cells compare it.
-	const number = typeof value === "number" || (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) ? Number(value) : null;
-	const question = { column: page.columns[indexes[0]].key, value: number ?? String(value ?? ""), returns: indexes.slice(1).map((index) => page.columns[index].key) };
+	const question = { column: page.columns[indexes[0]].key, value: lookedUp(value), returns: indexes.slice(1).map((index) => page.columns[index].key) };
 	const whole = wholeColumnLookup(question, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); });
 	if (whole?.status === "loading") throw new Error("#BUSY!");
 	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
 	if (whole?.status === "ready") return whole.totals;
-	return loaded();
+	throw notSearched(whole?.reason || whole?.error);
 }
 
 // resolveConditionalColumns answers COUNTIF, SUMIFS and the rest over whole
 // columns: Snowflake totals the sum column over the rows whose columns meet
-// every criterion, in the filters and search on screen. Where it cannot (or
-// the loaded rows are the whole result), the loaded cells of each column are
-// handed back for the formula to match itself.
-function resolveConditionalColumns({ conditions, sum, sheet, share = null }, stack, formula) {
-	if (sheet && sheet !== state.activeWorksheetId) return otherSheetConditional({ sheet, conditions, sum, share });
+// every criterion, in the filters and search on screen. Where this view cannot
+// be totalled (or the loaded rows are the whole result), the loaded cells of
+// each column are handed back for the formula to match itself; a read that
+// failed says so.
+function resolveConditionalColumns({ conditions, sum, sheet, want = null }, stack, formula) {
+	if (sheet && sheet !== state.activeWorksheetId) return otherSheetConditional({ sheet, conditions, sum, want });
 	const page = state.page;
 	const letters = [...conditions.map((condition) => condition.column), sum];
 	const indexes = letters.map(columnLettersToIndex);
@@ -700,12 +760,17 @@ function resolveConditionalColumns({ conditions, sum, sheet, share = null }, sta
 	const warehouse = page.supportsWarehouseFormulas === true;
 	if (indexes.some((index) => page.columns[index].calculated && !warehouse)) return loaded();
 	const when = conditions.map((condition, position) => ({ column: page.columns[indexes[position]].key, criterion: condition.criterion }));
-	const whole = wholeColumnTotals([page.columns[sumIndex].key], () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, when, share });
+	const whole = wholeColumnTotals([page.columns[sumIndex].key], () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, when, want });
 	if (whole?.status === "loading") throw new Error("#BUSY!");
 	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
 	if (whole?.status === "ready") return whole.totals;
+	// A count of 0 among the loaded rows would read as "not in the table".
+	if (whole?.status === "failed") throw notTotalled(whole.error);
+	if (isPlace(want)) throw notWorkedOut();
 	return loaded();
 }
+
+const notTotalled = (error) => sheetError("#VALUE!", { summary: `got no answer from Snowflake${error ? `: ${String(error).replace(/[.!?]$/, "")}` : ""}.`, detail: "Press F2 then Enter to ask again." });
 
 function columnLettersToIndex(letters) {
 	return [...letters].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
@@ -713,13 +778,13 @@ function columnLettersToIndex(letters) {
 
 // notWorkedOut is why a median or percentile has no answer where a total would
 // fall back on the loaded rows: it would be of those rows alone.
-const notWorkedOut = () => sheetError("#VALUE!", { summary: "could not be worked out over all the rows of this view.", detail: "Column statistics shows the median of a whole column." });
+const notWorkedOut = () => sheetError("#VALUE!", { summary: "could not be worked out over all the rows of this view.", detail: "Column statistics shows the median, smallest and largest of a whole column." });
 
-// resolveFormulaRows answers a range in SUM, AVERAGE, MIN, MAX and COUNT. The
+// resolveFormulaRows answers a range in SUM, COUNT and the other aggregates. The
 // loaded cells are read where they hold it; a range that runs past the loaded
 // rows (F2:F5000000, or a name for a long selection) is totalled by Snowflake
 // over those rows of the result, in its sort, filters and search.
-function resolveFormulaRows(startReference, endReference, stack, formula, share = null) {
+function resolveFormulaRows(startReference, endReference, stack, formula, want = null) {
 	const rangeKey = `${normalizeReference(startReference)}:${normalizeReference(endReference)}`;
 	const start = parseCellReference(startReference);
 	const end = parseCellReference(endReference);
@@ -730,33 +795,33 @@ function resolveFormulaRows(startReference, endReference, stack, formula, share 
 	if (formula.ranges?.[rangeKey] || loaded || !(page.nextCursor || page.previousCursor)) return resolveFormulaRange(startReference, endReference, stack, formula);
 	const [first, last] = [start.column, end.column].sort((left, right) => left - right);
 	if (first < 0 || last >= page.columns.length) throw new Error("#REF!");
-	if (share !== null && first !== last) throw oneColumnAtATime();
+	if (isPlace(want) && first !== last) throw oneColumnAtATime();
 	const columns = totalsColumns({ mode: "columns", startColumn: first, endColumn: last, columns: page.columns, supportsWarehouseFormulas: page.supportsWarehouseFormulas === true });
-	const whole = columns ? wholeColumnTotals(columns, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, rows: { from, to }, share }) : null;
+	const whole = columns ? wholeColumnTotals(columns, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, rows: { from, to }, want }) : null;
 	if (whole?.status === "loading") throw new Error("#BUSY!");
 	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
 	if (whole?.status === "ready") return { totals: whole.totals };
 	throw new Error("#REF!");
 }
 
-// resolveWholeColumns answers F:F in SUM, AVERAGE, MIN, MAX and COUNT. When the
+// resolveWholeColumns answers F:F in SUM, COUNT and the other aggregates. When the
 // table has more rows than the browser holds, Snowflake totals every row, in
 // the filters and search on screen (the cell shows #BUSY! meanwhile). When the
 // loaded rows are the whole result, or Snowflake cannot say, the loaded rows
 // are read, as a range would be.
-function resolveWholeColumns(startLetters, endLetters, stack, formula, share = null) {
+function resolveWholeColumns(startLetters, endLetters, stack, formula, want = null) {
 	const page = state.page;
 	const [first, last] = [columnLettersToIndex(startLetters), columnLettersToIndex(endLetters)].sort((left, right) => left - right);
 	if (first < 0 || last >= page.columns.length || !page.rows.length) throw new Error("#REF!");
 	const loaded = () => resolveFormulaRange(`${startLetters}${state.pageRowNumbers[0]}`, `${endLetters}${state.pageRowNumbers.at(-1)}`, stack, formula);
 	if (!(page.nextCursor || page.previousCursor)) return loaded();
-	if (share !== null && first !== last) throw oneColumnAtATime();
+	if (isPlace(want) && first !== last) throw oneColumnAtATime();
 	const columns = totalsColumns({ mode: "columns", startColumn: first, endColumn: last, columns: page.columns, supportsWarehouseFormulas: page.supportsWarehouseFormulas === true });
-	const whole = columns ? wholeColumnTotals(columns, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, share }) : null;
+	const whole = columns ? wholeColumnTotals(columns, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, want }) : null;
 	if (whole?.status === "loading") throw new Error("#BUSY!");
 	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
 	if (whole?.status === "ready") return { totals: whole.totals };
-	if (share !== null) throw notWorkedOut();
+	if (isPlace(want)) throw notWorkedOut();
 	return loaded();
 }
 
@@ -766,11 +831,7 @@ function formulaReferenceContext() {
 		pageRowNumbers: state.pageRowNumbers,
 		columnCount: state.page.columns.length,
 		rowCount: state.page.rows.length,
-		rowIdentity,
-		legacyRowIdentity: (row) => {
-			const raw = rawRowIdentity(row);
-			return isPlaceId(raw) ? legacyViewIdentity(raw) : null;
-		},
+		boundRow,
 		getCellValue,
 	};
 }
