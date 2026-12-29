@@ -20,9 +20,8 @@ import (
 // MaximumNumberBands is the most bands a start and an end may make.
 const MaximumNumberBands = 1000
 
-// maximumBandDecimals bounds the decimals of a step, a start or an end.
-const maximumBandDecimals = 6
-
+// numberBandPattern takes a step, a start and an end of at most 15 digits and 6
+// decimals each.
 var numberBandPattern = regexp.MustCompile(`^by(\d{1,15}(?:\.\d{1,6})?)(?:from(-?\d{1,15}(?:\.\d{1,6})?))?(?:to(-?\d{1,15}(?:\.\d{1,6})?))?([$%]?)$`)
 
 // NumberBand is a grouping of numbers into bands. The texts are its numbers as
