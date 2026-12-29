@@ -250,7 +250,9 @@ export async function run(page, baseUrl) {
 		await setField("conditionalStyle", "green");
 		await page.eval("$('saveConditionalRuleButton').click(); true");
 		const topCells = `${cells("transactions")}.filter((td) => td.classList.contains('conditional-format'))`;
-		await page.until(`${topCells}.length > 5`, "the loaded rows' top 1,000 colored");
+		// The demo's reads are free, so its cutoff may be here before this looks:
+		// then only the one cell above it is colored, not the loaded rows' top 1,000.
+		await page.until(`${topCells}.length > 0`, "the top 1,000 colored, of the loaded rows or already of the table");
 		await page.eval("$('closeConditionalFormatButton').click(); true");
 		await page.eval("document.querySelector('#gridHead th[data-column-key=\"transactions\"] .column-select-handle').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); true");
 		await page.until("!$('columnStatsButton').hidden", "the statistics button for the column");
