@@ -10,7 +10,8 @@ import { addTypeAhead } from "./menu-type-ahead.js";
 import { sortPhrase, sortWith, sortWithout } from "./sort-model.js";
 import { nextFilterGroup, groupLogic, normalizedFilter } from "./filter-model.js";
 import { loadSelectionFirst } from "./selection-rows.js";
-import { activeCell, revealFocusColumn, selectCell, selectColumn, selectRow, selectionBounds } from "./grid-selection.js";
+import { activeCell, revealFocusColumn, selectCell, selectColumn, selectRow, selectedAreas, severalAreas } from "./grid-selection.js";
+import { areasHold, isWholeColumns } from "./selection-areas.js";
 import { clearSelectionOverlays, restoreSelectionValues } from "./cell-edits.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { formulaForCell, noteForCell, overlayForCell } from "./cell-values.js";
@@ -18,7 +19,7 @@ import { removeTrace, showTrace, tracing } from "./trace.js";
 import { onGridCopy, onGridCopyAsShown, onGridCopyWithHeaders, onGridCut } from "./grid-events.js";
 import { lastCopiedPayload, requestPaste } from "./clipboard-actions.js";
 import { columnNeighbour } from "./column-layout.js";
-import { autoFitColumn, freezeThroughColumn, groupSelectedColumns, hideColumn, moveColumnBeside, selectionIsGrouped, ungroupSelectedColumns, unfreezeColumns } from "./columns-panel.js";
+import { autoFitColumn, freezeThroughColumn, groupSelectedColumns, hideColumns, moveColumnBeside, selectedTogether, selectionIsGrouped, ungroupSelectedColumns, unfreezeColumns } from "./columns-panel.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { openColumnStats } from "./column-stats.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
@@ -46,12 +47,11 @@ export function closeContextMenu(refocus = false) {
 function targetOf(event) {
 	const header = event.target.closest("th");
 	const cell = event.target.closest("td");
-	const bounds = selectionBounds();
-	const within = (value, start, end) => value >= start && value <= end;
+	const areas = selectedAreas();
 	if (header) {
 		if (header.dataset.column === undefined) return null;
 		const column = Number(header.dataset.column);
-		if (state.selection.mode !== "columns" || !within(column, bounds.startColumn, bounds.endColumn)) {
+		if (state.selection.mode === "all" || !areasHold(areas.filter(isWholeColumns), { from: 1, to: Infinity, startColumn: column, endColumn: column })) {
 			selectColumn(column);
 			revealFocusColumn();
 		}
@@ -59,7 +59,8 @@ function targetOf(event) {
 	}
 	if (cell?.dataset.rowHeader !== undefined) {
 		const row = Number(cell.dataset.rowHeader);
-		if (state.selection.mode !== "rows" || !within(row, bounds.startRow, bounds.endRow)) selectRow(row);
+		const at = actions.globalRowNumber(row);
+		if (!areasHold(areas.filter((area) => area.wholeRows), { from: at, to: at, startColumn: 0, endColumn: 0 })) selectRow(row);
 		return { kind: "row", row, element: cell };
 	}
 	// The keyboard's menu key targets the grid itself: use the active cell.
@@ -68,7 +69,8 @@ function targetOf(event) {
 	const row = fromKeyboard ? activeCell().row : Number(cell?.dataset.row);
 	const column = fromKeyboard ? activeCell().column : Number(cell?.dataset.column);
 	if (!Number.isInteger(row) || !Number.isInteger(column)) return null;
-	if (!within(row, bounds.startRow, bounds.endRow) || !within(column, bounds.startColumn, bounds.endColumn)) selectCell(row, column);
+	const at = actions.globalRowNumber(row);
+	if (!areasHold(areas, { from: at, to: at, startColumn: column, endColumn: column })) selectCell(row, column);
 	const element = elements.body.querySelector(`td[data-row="${row}"][data-column="${column}"]`);
 	return { kind: "cell", row, column, element: element || elements.grid };
 }
@@ -99,6 +101,9 @@ function contextFor(target) {
 		filtersFull: state.filters.length >= maximumFilters,
 		alreadyFiltered: state.filters.some((filter) => filter.column === column.key && (filter.operator === "is_blank" ? value === null || value === undefined || value === "" : filter.operator === "equals" && filter.value === String(value))),
 		visibleColumns: state.page.columns.length,
+		// The columns selected with this one, which hiding and fitting take too.
+		together: target.kind === "header" ? selectedTogether(column.key).length : 1,
+		several: severalAreas(),
 		canMoveLeft: Boolean(columnNeighbour(state.page.columns, state.columnLayout.pinned, column.key, -1)),
 		canMoveRight: Boolean(columnNeighbour(state.page.columns, state.columnLayout.pinned, column.key, 1)),
 		maximumPinned: maximumPinnedColumns,
@@ -187,7 +192,7 @@ const runners = {
 		state.filters = state.filters.filter((filter) => filter.column !== column.key);
 		actions.resetPaging("Clearing filters…");
 	},
-	hide: ({ column }) => hideColumn(column.key),
+	hide: ({ kind, column }) => hideColumns(kind === "header" ? selectedTogether(column.key) : [column.key]),
 	// The moved column stays selected, as a header dragged to its new place.
 	"move-left": ({ column, index }) => { if (moveColumnBeside(column.key, -1)) selectColumn(index - 1); },
 	"move-right": ({ column, index }) => { if (moveColumnBeside(column.key, 1)) selectColumn(index + 1); },

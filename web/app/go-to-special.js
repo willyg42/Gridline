@@ -9,8 +9,9 @@ import { showToast } from "./toast.js";
 import { number } from "./format.js";
 import { getCellValue, noteForCell, overlayForCell } from "./cell-values.js";
 import { loadSelectionFirst } from "./selection-rows.js";
-import { selectedCellCount, selectionBounds, selectSeparateCells } from "./grid-selection.js";
-import { findSpecialCells, specialKinds, specialSummary } from "./go-to-special-model.js";
+import { loadedPart, selectedAreas, selectedCellCount, selectionBounds, selectSeparateCells, severalAreas } from "./grid-selection.js";
+import { separated } from "./selection-areas.js";
+import { findSpecialCells, joinFound, specialKinds, specialSummary } from "./go-to-special-model.js";
 
 let chosenKind = "blanks";
 
@@ -19,7 +20,8 @@ let chosenKind = "blanks";
 function searchArea() {
 	const within = selectedCellCount() > 1;
 	const bounds = within ? selectionBounds() : { startRow: 0, endRow: state.page.rows.length - 1, startColumn: 0, endColumn: state.page.columns.length - 1 };
-	return { within, bounds };
+	// With several areas selected, each of them.
+	return { within, blocks: severalAreas() ? separated(selectedAreas()).map(loadedPart) : [bounds] };
 }
 
 export function showGoToSpecial() {
@@ -58,8 +60,9 @@ function selectSpecial(event) {
 	event.preventDefault();
 	const kind = elements.goToSpecialKinds.querySelector("input:checked")?.value || "blanks";
 	chosenKind = kind;
-	const { within, bounds } = searchArea();
-	const found = findSpecialCells(kind, bounds, (row, column) => ({ value: getCellValue(row, column), overlay: overlayForCell(row, column), note: noteForCell(row, column) }));
+	const { within, blocks } = searchArea();
+	const read = (row, column) => ({ value: getCellValue(row, column), overlay: overlayForCell(row, column), note: noteForCell(row, column) });
+	const found = blocks.map((bounds) => findSpecialCells(kind, bounds, read)).reduce(joinFound);
 	const summary = specialSummary(kind, found, within);
 	if (!found.cells.length) {
 		// Nothing matches: say so and leave the dialog open for another choice.

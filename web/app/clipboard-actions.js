@@ -12,7 +12,7 @@ import { formatForCell, formulaCellKey, getCellValue, overlayForCell, ownFormatF
 import { arrangePaste, pasteContent, pastesFormats, transposeMatrix, validPasteMode } from "./paste-special-model.js";
 import { activeFormulaTarget, commitEditAction, overlayFromInput, typedFormatChange } from "./cell-edits.js";
 import { sameOverlay } from "./edit-history.js";
-import { refuseSeparateCells, selectionBounds } from "./grid-selection.js";
+import { loadedPart, refuseSeparateCells, selectionBounds, selectionLinedUp, severalAreas } from "./grid-selection.js";
 import { workbookRoom } from "./workbook-autosave.js";
 import { refuseEdit } from "./protection.js";
 import { loadSelectionFirst } from "./selection-rows.js";
@@ -20,16 +20,31 @@ import { columnLetter, isBlankSheetSource, maximumBlankSheetColumns, maximumBlan
 
 export const gridRangeClipboardType = "application/x-gridline-range+json";
 
+const through = (first, last) => Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => first + index);
+
+// copyPlaces is the loaded rows and the columns a copy takes, by index, in
+// order. Several areas that line up are put side by side, without the rows and
+// columns between them; null when they do not line up.
+export function copyPlaces() {
+	if (!severalAreas()) {
+		const { startRow, endRow, startColumn, endColumn } = selectionBounds();
+		return { rows: through(startRow, endRow), columns: through(startColumn, endColumn) };
+	}
+	const block = selectionLinedUp();
+	if (!block) return null;
+	return { columns: block.columns, rows: block.rows.flatMap((stretch) => { const { startRow, endRow } = loadedPart(stretch); return through(startRow, endRow); }) };
+}
+
 export function selectionTSV() {
-	return selectionToTSV(selectionBounds(), (row, column) => getCellValue(row, column));
+	const { rows, columns } = copyPlaces();
+	return selectionToTSV({ startRow: 0, endRow: rows.length - 1, startColumn: 0, endColumn: columns.length - 1 }, (row, column) => getCellValue(rows[row], columns[column]));
 }
 
 // selectionTSVWithHeaders is the same text led by a line of the columns'
 // names, for Copy with headers.
 export function selectionTSVWithHeaders() {
-	const bounds = selectionBounds();
 	const { text, cells } = selectionTSV();
-	const names = state.page.columns.slice(bounds.startColumn, bounds.endColumn + 1).map((column) => formatTSVValue(column.label || column.key));
+	const names = copyPlaces().columns.map((index) => state.page.columns[index]).map((column) => formatTSVValue(column.label || column.key));
 	return { text: `${names.join("\t")}\r\n${text}`, cells };
 }
 
@@ -79,12 +94,12 @@ function copiedFormat(row, column) {
 // selectionClipboardPayload is the copied block as Gridline reads it back on
 // paste; with headers, its first row is the columns' names, as plain values.
 export function selectionClipboardPayload({ withHeaders = false } = {}) {
-	const bounds = selectionBounds();
+	const { rows, columns } = copyPlaces();
 	const matrix = [];
-	if (withHeaders) matrix.push(state.page.columns.slice(bounds.startColumn, bounds.endColumn + 1).map((column) => ({ value: column.label || column.key })));
-	for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
+	if (withHeaders) matrix.push(columns.map((index) => state.page.columns[index]).map((column) => ({ value: column.label || column.key })));
+	for (const row of rows) {
 		const values = [];
-		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
+		for (const column of columns) {
 			const overlay = overlayForCell(row, column);
 			const format = copiedFormat(row, column);
 			const value = getCellValue(row, column);
@@ -95,7 +110,11 @@ export function selectionClipboardPayload({ withHeaders = false } = {}) {
 		matrix.push(values);
 	}
 	// A formula's rows are counted from the first copied row, the names' row included.
-	return { version: 1, startGlobalRow: actions.globalRowNumber(bounds.startRow) - (withHeaders ? 1 : 0), startColumn: bounds.startColumn, matrix };
+	const first = actions.globalRowNumber(rows[0]) - (withHeaders ? 1 : 0);
+	// Areas put side by side say which row and column each part came from, so
+	// their formulas move by the right distance.
+	const places = severalAreas() ? { rows: [...(withHeaders ? [first] : []), ...rows.map((row) => actions.globalRowNumber(row))], columns } : {};
+	return { version: 1, startGlobalRow: first, startColumn: columns[0], ...places, matrix };
 }
 
 // readPayload is the copied block from Gridline's own clipboard data, or null
@@ -158,8 +177,8 @@ export function preparePaste(text, encodedPayload = "", options = {}) {
 		if (content) {
 			let input;
 			if (typeof content.formula === "string") {
-				const sourceGlobalRow = Number(payload.startGlobalRow) + sourceRow;
-				input = translateFormula(content.formula, actions.globalRowNumber(row) - sourceGlobalRow, column - (Number(payload.startColumn) + sourceColumn));
+				const sourceGlobalRow = payload.rows?.[sourceRow] ?? Number(payload.startGlobalRow) + sourceRow;
+				input = translateFormula(content.formula, actions.globalRowNumber(row) - sourceGlobalRow, column - (payload.columns?.[sourceColumn] ?? Number(payload.startColumn) + sourceColumn));
 			} else input = content.value;
 			// Pasting values keeps a text that starts with = as text, never a formula.
 			const literal = mode === "values" && String(input).startsWith("=");
