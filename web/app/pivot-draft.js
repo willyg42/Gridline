@@ -167,6 +167,14 @@ export function previousPeriodHeading(measure, measures, before, column, label) 
 	return alike.length === (measures || []).length ? `${words[0].toUpperCase()}${words.slice(1)} from ${from}` : `${label}, ${words} from ${from}`;
 }
 
+// changeHeading heads such a value where no one column is before it: in the
+// first column and the total, "Sum of Net sales, % change". "" as above.
+export function changeHeading(measure, measures, label) {
+	const words = { diffFromPreviousColumn: "change", percentDiffFromPreviousColumn: "% change" }[measure?.showAs];
+	const alike = (measures || []).filter((other) => measureKeyOf(other) === measureKeyOf(measure) && other.showAs === measure?.showAs && !measureName(other.name));
+	return !words || measureName(measure.name) || alike.length > 1 ? "" : `${label}, ${words}`;
+}
+
 // exportedShowAs are the ways of showing a value a pivot's file can write:
 // each needs only another value of the same line. Others (running totals,
 // shares of a row) are written as plain values, and their headers say so.
@@ -657,9 +665,11 @@ export function isStartingCount(measure) {
 
 // withAddedMeasure adds a value. A new pivot starts with a Count of Rows so it
 // is never empty; the first value the person chooses takes its place, however
-// they add it (ticking, moving a field to Values, or + Add value).
-export function withAddedMeasure(measures, measure) {
-	const onlyTheStartingCount = measures.length === 1 && isStartingCount(measures[0]);
+// they add it (ticking, moving a field to Values, or + Add value). Once a pivot
+// shows that count (`built`, the values it is built with) it is one of its
+// values, and adding one adds.
+export function withAddedMeasure(measures, measure, built = []) {
+	const onlyTheStartingCount = measures.length === 1 && isStartingCount(measures[0]) && !built.some(isStartingCount);
 	return onlyTheStartingCount ? [measure] : [...measures, measure];
 }
 
@@ -1073,11 +1083,11 @@ export function fieldUsage(draft, column) {
 // ticking a field in the list places it where a spreadsheet would: a number
 // becomes a Sum in Values, anything else becomes a row. key is the column key
 // with its date bucket, if any. Returns { rows, columns, measures } or
-// { refused: message }.
-export function tickField(draft, column, key, isNumber, type = "") {
+// { refused: message }. `built` is withAddedMeasure's.
+export function tickField(draft, column, key, isNumber, type = "", built = []) {
 	if (isNumber) {
 		if (draft.measures.length >= maximumPivotMeasures) return { refused: valueLimitMessage };
-		return { rows: draft.rows, columns: draft.columns, measures: withAddedMeasure(draft.measures, measureForField(column, true, type)) };
+		return { rows: draft.rows, columns: draft.columns, measures: withAddedMeasure(draft.measures, measureForField(column, true, type), built) };
 	}
 	const placed = placeField(draft, "rows", key);
 	if (placed?.refused) return placed;

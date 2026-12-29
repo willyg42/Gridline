@@ -180,7 +180,7 @@ func TestExportEndToEndOnDemoData(t *testing.T) {
 		t.Fatalf("download: %d %v", recorder.Code, recorder.Header())
 	}
 	records, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(recorder.Body.String(), "\xef\xbb\xbf"))).ReadAll()
-	if err != nil || len(records) != want+1 || len(records[0]) != 2 || records[0][0] != "order_id" {
+	if err != nil || len(records) != want+1 || len(records[0]) != 2 || records[0][0] != "Order ID" {
 		t.Fatalf("expected %d rows of 2 columns, got %d (%v)", want, len(records)-1, err)
 	}
 	for _, record := range records[1:] {
@@ -970,8 +970,9 @@ func TestARankedRegionThenMonthChartKeepsItsMonthsInDateOrder(t *testing.T) {
 	}
 }
 
-// An Excel sheet, read by people, heads each column as the grid does; a CSV
-// file, read by other tools, keeps the table's column names.
+// Files read by people head each column as the grid does, calculated columns and
+// others alike (hr, round 34: a CSV mixed both); JSON Lines, read by programs,
+// keeps the table's column names.
 func TestAnExcelSheetHeadsColumnsWithTheirGridNames(t *testing.T) {
 	sample := func() *fakeExport {
 		return &fakeExport{
@@ -990,8 +991,11 @@ func TestAnExcelSheetHeadsColumnsWithTheirGridNames(t *testing.T) {
 	if !strings.Contains(sheet, "Target sales") || strings.Contains(sheet, "target_sales") || !strings.Contains(sheet, "Margin") {
 		t.Errorf("the Excel sheet is headed by the grid's names: %s", sheet)
 	}
-	if csv := strings.TrimPrefix(write("csv"), "\ufeff"); !strings.HasPrefix(csv, "target_sales,Margin") {
-		t.Errorf("a CSV file keeps the column names: %q", csv)
+	if csv := strings.TrimPrefix(write("csv"), "\ufeff"); !strings.HasPrefix(csv, "Target sales,Margin") {
+		t.Errorf("a CSV file is headed as the grid is: %q", csv)
+	}
+	if lines := write("jsonl"); !strings.Contains(lines, `"target_sales"`) {
+		t.Errorf("JSON Lines keep the column names: %q", lines)
 	}
 }
 

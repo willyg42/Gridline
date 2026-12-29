@@ -13,3 +13,19 @@ test("a pivot sheet's made-up heading is renamed with its tab", () => {
 	assert.equal(headingFollowsTab({ source, name: "RESTAURANT_PERFORMANCE", pivotSheet: false }, "Worksheet 1"), false, "a table's sheet keeps its table's name");
 	assert.equal(headingFollowsTab(null, "Pivot"), false);
 });
+
+test("the open sheet's tab is scrolled into view", async (t) => {
+	// hr (round 34): with eight sheets, a new one's tab was off screen.
+	const [{ renderWorksheetName }, { elements }, { state }] = await loadBrowserModules(["./worksheets.js", "./elements.js", "./state.js"]);
+	const strip = elements.sheetTabs;
+	const before = { worksheets: state.worksheets, box: strip.getBoundingClientRect, find: strip.querySelector, left: strip.scrollLeft };
+	t.after(() => { state.worksheets = before.worksheets; strip.getBoundingClientRect = before.box; strip.querySelector = before.find; strip.scrollLeft = before.left; });
+	state.worksheets = [];
+	let tab = { left: 700, right: 800, width: 100 };
+	strip.getBoundingClientRect = () => ({ left: 30, right: 530, width: 500 });
+	strip.querySelector = () => ({ getBoundingClientRect: () => tab });
+	const after = (at, from) => { tab = at; strip.scrollLeft = from; renderWorksheetName(); return strip.scrollLeft; };
+	assert.equal(after({ left: 700, right: 800, width: 100 }, 0), 270, "past the right edge");
+	assert.equal(after({ left: -170, right: -70, width: 100 }, 270), 70, "past the left edge");
+	assert.equal(after({ left: 100, right: 200, width: 100 }, 40), 40, "in view, it stays");
+});

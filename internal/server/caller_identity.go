@@ -72,6 +72,22 @@ func newCallerIdentity(source CallerSource, logger *slog.Logger) *callerIdentity
 	}
 }
 
+// hasSeen says whether a person of that name has signed in here since the
+// server started.
+func (identity *callerIdentity) hasSeen(person string) bool {
+	if identity == nil {
+		return false
+	}
+	identity.mu.Lock()
+	defer identity.mu.Unlock()
+	for name := range identity.latest {
+		if strings.EqualFold(name, person) {
+			return true
+		}
+	}
+	return false
+}
+
 // resolve is the identityResolver for caller's rights. A request without both
 // ingress headers did not come through Snowflake's sign-in and is refused.
 func (identity *callerIdentity) resolve(r *http.Request) (Principal, error) {

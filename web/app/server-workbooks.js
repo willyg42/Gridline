@@ -10,10 +10,12 @@ import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { state, workbookStorageKey } from "./state.js";
 import { actions } from "./actions.js";
+import { hosted, noteWorkbook } from "./hosted.js";
+import { plainColumnName } from "./pivot-restricted.js";
 import { confirmReplace, replaceWorkbook } from "./workbook-files.js";
 import { flushAutosave, matchesLastSave, noteServerTarget, noteWrittenToFile, scheduleAutosave, workbookFileText, workbookFingerprint } from "./workbook-autosave.js";
 import {
-	WorkbookConflict, WorkbookGone, copyName, createWorkbookClient, describeConflict, describeShares, describeTrashed, describeVersion, describeViewOnly, parsePeople,
+	WorkbookConflict, WorkbookGone, copyName, createWorkbookClient, describeConflict, describeRestrictions, describeShares, describeTrashed, describeUnknown, describeVersion, describeViewOnly, parsePeople,
 	readServerBinding, serverBindingKey, startupAction, writeServerBinding,
 } from "./server-workbook-client.js";
 
@@ -30,6 +32,7 @@ const viewing = () => binding?.role === "viewer";
 function remember() {
 	writeServerBinding(localStorage, bindingKey, binding);
 	titleWorkbook(binding?.name);
+	noteWorkbook(binding?.id);
 	noteServerTarget(binding ? { name: binding.name, conflict: Boolean(conflict), readOnly: viewing(), write } : null);
 	elements.shareServerWorkbook.hidden = !binding || viewing();
 	elements.serverHistoryButton.hidden = !binding;
@@ -446,12 +449,36 @@ async function saveNew(event) {
 	}
 }
 
+// restrictedLabels names the columns restricted on any sheet of the workbook.
+function restrictedLabels() {
+	const labels = new Set();
+	for (const sheet of state.worksheets || []) {
+		for (const table of sheet.objects || []) {
+			for (const key of table.columnLayout?.restricted || []) {
+				const column = [...(table.source === state.source ? state.availableColumns : []), ...(table.calculatedColumns || [])].find((each) => each.key === key);
+				labels.add(column?.label || column?.name || plainColumnName(key));
+			}
+		}
+	}
+	return [...labels];
+}
+
+// askingShare is the list of names the person was asked about: the same list
+// saved again is shared, and any other is looked at afresh.
+let askingShare = "";
+function askShare(names) {
+	askingShare = names;
+	elements.serverShareConfirm.textContent = names ? "Share anyway" : "Save";
+}
+
 // showShareDialog lists who the bound workbook is shared with, for the owner
 // to change.
 async function showShareDialog() {
 	elements.fileMenu.open = false;
 	if (!binding || viewing()) return;
 	elements.serverShareNames.value = "";
+	askShare("");
+	elements.serverShareRestricted.textContent = describeRestrictions(restrictedLabels(), { logged: hosted().audit });
 	setUnavailable(elements.serverShareConfirm, "Saving the sharing…");
 	setStatus(elements.serverShareStatus, "Loading…");
 	elements.serverShareDialog.showModal();
@@ -472,7 +499,15 @@ async function saveShares(event) {
 	setUnavailable(elements.serverShareConfirm, "Saving the sharing…");
 	setStatus(elements.serverShareStatus, "Saving…");
 	try {
-		const people = await client.setShares(binding.id, parsePeople(elements.serverShareNames.value));
+		const names = parsePeople(elements.serverShareNames.value);
+		const { people, unknown } = await client.setShares(binding.id, names, { ask: askingShare !== names.join("\n") });
+		setUnavailable(elements.serverShareConfirm, "");
+		if (unknown) {
+			askShare(names.join("\n"));
+			setStatus(elements.serverShareStatus, describeUnknown(unknown), true);
+			elements.serverShareNames.focus();
+			return;
+		}
 		elements.serverShareDialog.close();
 		actions.showToast(describeShares(people));
 	} catch (error) {
@@ -530,6 +565,11 @@ export async function registerServerWorkbookEvents() {
 	elements.shareServerWorkbook.addEventListener("click", showShareDialog);
 	elements.serverShareCancel.addEventListener("click", () => elements.serverShareDialog.close());
 	elements.serverShareForm.addEventListener("submit", saveShares);
+	elements.serverShareNames.addEventListener("input", () => {
+		if (!askingShare) return;
+		askShare("");
+		setStatus(elements.serverShareStatus, "");
+	});
 	elements.serverTrashToggle.addEventListener("click", toggleTrash);
 	elements.serverHistoryButton.addEventListener("click", showHistoryDialog);
 	elements.serverHistoryCancel.addEventListener("click", () => elements.serverHistoryDialog.close());

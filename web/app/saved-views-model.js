@@ -21,8 +21,41 @@ export function viewDefinition(source) {
 		unique: from.unique === true,
 		// The columns it hides, as a custom view keeps them; null for a view
 		// saved before views kept columns, which leaves them as they are.
-		hidden: Array.isArray(from.hidden) ? [...new Set(from.hidden.filter((key) => typeof key === "string"))].sort() : null,
+		hidden: Array.isArray(from.hidden) ? keysIn(from.hidden) : null,
+		// The calculated columns made since it was saved, which it leaves out
+		// (`newer`), and those put into it later (`added`).
+		...(keysIn(from.newer).length ? { newer: keysIn(from.newer) } : {}),
+		...(keysIn(from.added).length ? { added: keysIn(from.added) } : {}),
 	};
+}
+
+const keysIn = (value) => [...new Set((Array.isArray(value) ? value : []).filter((key) => typeof key === "string"))].sort();
+
+// hiddenBy are the columns a view leaves out: those it hides, and those made
+// since it was saved. Null for a view that keeps no columns.
+export function hiddenBy(definition) {
+	const { hidden, newer = [] } = viewDefinition(definition);
+	return hidden && keysIn([...hidden, ...newer]);
+}
+
+// printedView is the part of a view a schedule remembers it by. A column made
+// since is left out of what the view shows, so it is no change of the view;
+// one put into it is.
+export function printedView(definition) {
+	const { newer, ...rest } = viewDefinition(definition);
+	void newer;
+	return rest;
+}
+
+// withNewColumns has every view that keeps its columns leave out `keys`, just
+// made: a column made for one view does not show in the others, nor in what
+// is sent of them.
+export const withNewColumns = (views, keys) => (views || []).map((view) => (viewDefinition(view.definition).hidden ? { ...view, definition: viewDefinition({ ...view.definition, newer: [...(view.definition.newer || []), ...keys] }) } : view));
+
+// withColumnsAdded is a view's definition with `keys`, made since, put into it.
+export function withColumnsAdded(definition, keys) {
+	const { newer = [], added = [], ...rest } = viewDefinition(definition);
+	return viewDefinition({ ...rest, newer: newer.filter((key) => !keys.includes(key)), added: [...added, ...keys.filter((key) => newer.includes(key))] });
 }
 
 // sameDefinition says whether two definitions show the same rows in the same
@@ -30,7 +63,12 @@ export function viewDefinition(source) {
 export function sameDefinition(a, b) {
 	const left = viewDefinition(a);
 	const right = viewDefinition(b);
-	if (left.hidden === null || right.hidden === null) left.hidden = right.hidden = null;
+	const either = left.hidden === null || right.hidden === null;
+	for (const side of [left, right]) {
+		side.hidden = either ? null : hiddenBy(side);
+		delete side.newer;
+		delete side.added;
+	}
 	return JSON.stringify(left) === JSON.stringify(right);
 }
 
@@ -38,7 +76,7 @@ export function sameDefinition(a, b) {
 // columns on screen, among the table's columns (`known`). A view that keeps
 // no columns changes none.
 export function columnsToChange(definition, hiddenNow, known) {
-	const wanted = viewDefinition(definition).hidden;
+	const wanted = hiddenBy(definition);
 	if (!wanted) return { show: [], hide: [] };
 	const keys = new Set(known);
 	const now = new Set(hiddenNow || []);
@@ -78,7 +116,8 @@ export function viewNameProblem(views, name, except = "") {
 // left out of the columns searched, so neither makes it another view.
 export function currentView(views, definition, chosenId = "", restricted = []) {
 	const asShown = (source) => {
-		const { hidden, search, searchColumns, ...rest } = viewDefinition(source);
+		const { search, searchColumns, ...rest } = viewDefinition(source);
+		const hidden = hiddenBy(source);
 		const kept = searchColumns.filter((key) => !restricted.includes(key));
 		return { ...rest, search, searchColumns: search ? kept : [], hidden: hidden && [...hidden, ...restricted] };
 	};
@@ -117,7 +156,15 @@ export function withSavedView(views, { id, name, definition }) {
 }
 
 export const renamedView = (views, id, name) => (views || []).map((view) => (view.id === id ? { ...view, name: String(name).trim().slice(0, maximumViewName) } : view));
-export const updatedView = (views, id, definition) => (views || []).map((view) => (view.id === id ? { ...view, definition: viewDefinition(definition) } : view));
+// updatedView is `definition` in the place of the view's own. A column made
+// since the view was saved, and now shown, has been put into it.
+export const updatedView = (views, id, definition) => (views || []).map((view) => {
+	if (view.id !== id) return view;
+	const { newer = [], added = [] } = viewDefinition(view.definition);
+	const next = viewDefinition(definition);
+	const left = hiddenBy(next) || newer;
+	return { ...view, definition: viewDefinition({ ...next, added: [...(next.added || []), ...added, ...newer].filter((key) => !left.includes(key)) }) };
+});
 export const withoutView = (views, id) => (views || []).filter((view) => view.id !== id);
 
 // viewSummary says in a few words what a view shows, for its menu entry. A
@@ -134,5 +181,6 @@ export function viewSummary(definition, columnLabel = (key) => key, restricted =
 	const hidden = (view.hidden?.length || 0) - held;
 	if (hidden) parts.push(hidden === 1 ? "1 hidden column" : `${hidden} hidden columns`);
 	if (held) parts.push(held === 1 ? "1 restricted column" : `${held} restricted columns`);
+	if (view.newer) parts.push(`without ${view.newer.map(columnLabel).join(", ")}, made since`);
 	return parts.length ? parts.join(" · ") : "all rows";
 }

@@ -282,6 +282,13 @@ export function packSheetName(worksheetName, fallback) {
 	return String(worksheetName || "").trim() || fallback;
 }
 
+// addedSheetName names a sheet added to a pack: by the saved view it is of
+// when its tab's name says nothing (as made, "Worksheet 2") or is taken.
+export function addedSheetName(name, view, schedule) {
+	const generic = /^Worksheet(?: \(?\d+\)?)?$/i.test(name);
+	return view && (generic || uniqueSheetName(name, schedule) !== name) ? view : name;
+}
+
 // uniqueSheetName is a name no sheet of the pack has yet, ignoring case:
 // "Region" again becomes "Region (2)".
 export function uniqueSheetName(name, schedule) {
@@ -451,7 +458,9 @@ export function viewDifferences(scheduled, current, labelOf = (key) => key) {
 	if (!same(listOf(scheduled.filters), listOf(current.filters))) differences.push("filters");
 	if ((scheduled.search || "") !== (current.search || "")) differences.push("search");
 	if (Boolean(scheduled.unique) !== Boolean(current.unique)) differences.push("unique rows");
-	if (!same(formulasOf(scheduled), formulasOf(current))) differences.push("calculated columns");
+	// One that only one of them has is either named above, or neither shown nor used.
+	const both = (one, other) => { const keys = new Set(formulasOf(other).map((column) => column.key)); return formulasOf(one).filter((column) => keys.has(column.key)); };
+	if (!same(both(scheduled, current), both(current, scheduled))) differences.push("calculated columns");
 	// Which columns a search reads is kept only when it is not the automatic choice.
 	if ((scheduled.search || current.search) && Array.isArray(scheduled.searchColumns) && !same(listOf(scheduled.searchColumns), listOf(current.searchColumns))) differences.push("columns searched");
 	if (scheduled.format === "xlsx" && !same(listOf(scheduled.conditionalFormats), listOf(current.conditionalFormats))) differences.push("conditional formatting");

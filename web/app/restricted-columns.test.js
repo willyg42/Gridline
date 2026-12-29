@@ -142,3 +142,11 @@ test("the files a schedule already wrote with a column are counted from its runs
 	assert.equal(filesHoldingText(found.slice(1)), "1 earlier file of the schedule Pack still has it: restricting changes no file already written.");
 	assert.equal(filesHoldingText([]), "");
 });
+
+test("a schedule's first sheet is named by its own name, not the schedule's", async () => {
+	// hr (round 34): "Leave the sheet Pay pack out of Pay pack".
+	const { schedulesUsing } = await import("./restricted-columns.js");
+	const request = { source: "T", columns: ["pay"] };
+	const parts = schedulesUsing([{ name: "Pay pack", sheet: "Pivot", request, sheets: [{ name: "Leaders", request }] }, { name: "Old", request }], "T", ["pay"]);
+	assert.deepEqual(parts.map((part) => [part.sheet, part.name]), [[null, "Pivot"], [0, "Leaders"], [null, "Old"]]);
+});

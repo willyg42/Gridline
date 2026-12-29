@@ -14,13 +14,17 @@ import { withVisibility } from "./column-layout.js";
 import { restrictedKeys } from "./restricted-columns.js";
 import { layoutSnapshot, recordLayoutChange } from "./layout-history.js";
 import { renderColumnPanel } from "./columns-panel.js";
-import { columnsToChange, currentView, maximumSavedViews, normalizeSavedViews, renamedView, sameDefinition, updatedView, viewDefinition, viewNameProblem, viewSummary, withSavedView, withoutView } from "./saved-views-model.js";
+import { columnsToChange, currentView, withNewColumns, maximumSavedViews, normalizeSavedViews, renamedView, sameDefinition, updatedView, viewDefinition, viewNameProblem, viewSummary, withColumnsAdded, withSavedView, withoutView } from "./saved-views-model.js";
 
 // The view last chosen, by table: runtime only.
 const chosen = new Map();
 let dialogMode = "save";
 
-const tableViews = (table = activeConnectedTable()) => normalizeSavedViews(table?.savedViews);
+// (A column made since a view was saved, and deleted again, is not left out of it.)
+const tableViews = (table = activeConnectedTable()) => {
+	const made = new Set(((table && table === activeConnectedTable() ? state.calculatedColumns : table?.calculatedColumns) || []).map((column) => column.key));
+	return normalizeSavedViews(table?.savedViews).map((view) => (view.definition.newer ? { ...view, definition: viewDefinition({ ...view.definition, newer: view.definition.newer.filter((key) => made.has(key)) }) } : view));
+};
 const onScreen = () => viewDefinition({ ...state, hidden: state.columnLayout?.hidden || [] });
 const columnLabel = (key) => {
 	const column = [...(state.availableColumns || []), ...(state.page?.columns || [])].find((candidate) => candidate.key === key);
@@ -40,6 +44,37 @@ export const shownViewName = (table = activeConnectedTable()) => currentView(tab
 // shownView is that view itself, or null, and viewsOf a table's views.
 export const shownView = (table = activeConnectedTable()) => currentView(tableViews(table), onScreen(), chosen.get(table?.id), state.columnLayout?.restricted);
 export const viewsOf = (table) => tableViews(table);
+
+// leaveOutOfViews keeps calculated columns just made (`keys`) out of the views
+// saved before them, and gives the message that says so, "" without views. The
+// view they were made on goes on being the one the menu updates.
+export function leaveOutOfViews(keys, names) {
+	const table = activeConnectedTable();
+	const views = tableViews(table);
+	if (!views.some((view) => view.definition.hidden)) return "";
+	const shown = chosenView(views, table);
+	if (shown) chosen.set(table.id, shown.id);
+	table.savedViews = withNewColumns(views, keys);
+	renderViewsMenu();
+	const are = names.length === 1 ? "is" : "are";
+	return `${names.join(", ")} ${are} on this sheet, not in its saved views.${shown?.definition.hidden ? ` Views › Update “${shown.name}” adds ${names.length === 1 ? "it" : "them"} to that one.` : ""}`;
+}
+
+// madeFor are the columns made since `view` was saved that the sheet shows
+// while that view is the one being worked on.
+export function madeFor(view, table = activeConnectedTable()) {
+	const hidden = new Set([...(state.columnLayout?.hidden || []), ...(state.columnLayout?.restricted || [])]);
+	const keys = (view?.definition.newer || []).filter((key) => !hidden.has(key));
+	if (!keys.length) return [];
+	const same = currentView([{ ...view, definition: withColumnsAdded(view.definition, keys) }], onScreen(), "", state.columnLayout?.restricted);
+	return same || chosen.get(table?.id) === view.id ? keys : [];
+}
+
+// keepView puts `definition` in the place of a view's own.
+export function keepView(id, definition) {
+	const table = activeConnectedTable();
+	storeViews(table, updatedView(tableViews(table), id, definition));
+}
 
 function storeViews(table, views, message) {
 	table.savedViews = views;

@@ -186,7 +186,7 @@ func TestStagedCopyWritesCSVWithHeadersOrderAndFormulaGuard(t *testing.T) {
 	for _, expected := range []string{
 		"COPY INTO @~/gridline-exports/" + job + "/orders.csv\n",
 		`IFF(LEFT($1, 1) IN ('=', '+', '-', '@', CHR(9), CHR(13)), '''' || $1, $1) AS "Region"`,
-		`$2 AS "NetSales"`,
+		`$2 AS "Sales"`,
 		// The order is by OrderId, which is not selected; the row number follows the exported columns.
 		`FROM TABLE(RESULT_SCAN('01b2c3d4-0000-1111')) WHERE $3 <= 100 ORDER BY $3)`,
 		`FIELD_OPTIONALLY_ENCLOSED_BY = '"'`, "HEADER = TRUE SINGLE = TRUE MAX_FILE_SIZE = 5368709120 OVERWRITE = TRUE",
