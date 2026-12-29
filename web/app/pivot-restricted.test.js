@@ -130,3 +130,11 @@ test("the pivots that show a column are found on every sheet, a compared table's
 	];
 	assert.deepEqual(sheetsShowing(worksheets, "S", "pay").filter((id) => id !== "grouped"), ["own", "compared"]);
 });
+
+test("the bar itself says in a few words that a restriction changed the pivot", async () => {
+	const { restrictedBrief } = await import("./pivot-restricted.js");
+	assert.equal(restrictedBrief(["Pay band"]), " · Without Pay band (restricted)");
+	assert.equal(restrictedBrief(["A", "B", "C"]), " · Without 3 restricted fields");
+	assert.equal(restrictedBrief([], "counts rows instead"), " · Changed by a restriction");
+	assert.equal(restrictedBrief([]), "");
+});

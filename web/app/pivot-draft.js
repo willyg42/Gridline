@@ -7,7 +7,7 @@ import { bannerPart } from "./pivot-banner.js";
 import { dimensionLabel, isCalendarBucket, pivotFieldUsable, splitDimension, timeRuleNames } from "./field-keys.js";
 import { decimalsOf, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput, rollingProblem } from "./filter-model.js";
-import { aggregateKey as measureKeyOf, subtotalCovers, timeKinds, varianceKinds } from "./globals.js";
+import { aggregateKey as measureKeyOf, labelFor, subtotalCovers, timeKinds, varianceKinds } from "./globals.js";
 import { narrowedText } from "./pivot-scope.js";
 import { keptPeriodsText } from "./latest-periods.js";
 import { dataEndsText, dataRangeText, latestWholeText } from "./partial-periods.js";
@@ -149,6 +149,22 @@ function unnumberedLabel(measure, measures, columns) {
 		if (other) shown = shown.replace("another value", measureLabel(other, columns));
 	}
 	return shown ? `${base} (${shown})` : base;
+}
+
+// previousPeriodHeading heads a value shown against the previous column where
+// that column is known: "% change from Aug 2026", with the value's name before
+// it when the pivot has other values it could be the change of. "" for any
+// other value, for one with a name of its own, and in the first column. A file
+// says the same (previousHeading in internal/server/previous_heading.go).
+export function previousPeriodHeading(measure, measures, before, column, label) {
+	const words = { diffFromPreviousColumn: "change", percentDiffFromPreviousColumn: "% change" }[measure?.showAs];
+	if (!words || !before || measureName(measure.name)) return "";
+	const alike = (measures || []).filter((other) => measureKeyOf(other) === measureKeyOf(measure));
+	if (alike.filter((other) => other.showAs === measure.showAs && !measureName(other.name)).length > 1) return "";
+	const [last, parents] = [before.path?.at(-1), before.path?.slice(0, -1)];
+	const same = last && JSON.stringify(parents.map((step) => step.value)) === JSON.stringify((column.path || []).slice(0, -1).map((step) => step.value));
+	const from = same ? labelFor([last]) : before.label;
+	return alike.length === (measures || []).length ? `${words[0].toUpperCase()}${words.slice(1)} from ${from}` : `${label}, ${words} from ${from}`;
 }
 
 // exportedShowAs are the ways of showing a value a pivot's file can write:

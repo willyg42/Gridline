@@ -1044,6 +1044,28 @@
 		</div>
 	  </form>
 	</dialog>
+	<dialog class="go-to-dialog" id="numberBandsDialog" aria-labelledby="numberBandsTitle" aria-describedby="numberBandsRange">
+	  <form id="numberBandsForm" novalidate>
+		<h2 id="numberBandsTitle">Group into bands</h2>
+		<p id="numberBandsRange" aria-live="polite"></p>
+		<label>By
+		  <input id="numberBandsBy" autocomplete="off" inputmode="decimal" aria-describedby="numberBandsHint">
+		</label>
+		<label>Start (optional)
+		  <input id="numberBandsStart" autocomplete="off" inputmode="decimal" placeholder="Counts from 0" aria-describedby="numberBandsHint">
+		</label>
+		<label>End (optional)
+		  <input id="numberBandsEnd" autocomplete="off" inputmode="decimal" placeholder="No end" aria-describedby="numberBandsHint">
+		</label>
+		<p>Below the start and from the end on there is one band each. A number on an edge is in the band that starts there.</p>
+		<div class="go-to-hint" id="numberBandsHint" role="alert"></div>
+		<div class="go-to-actions">
+		  <button class="button ghost" id="numberBandsUngroup" type="button">Ungroup</button>
+		  <button class="button ghost" id="numberBandsCancel" type="button">Cancel</button>
+		  <button class="button primary" type="submit">Group</button>
+		</div>
+	  </form>
+	</dialog>
 	<dialog class="go-to-dialog" id="goToDialog" aria-labelledby="goToDialogTitle">
 	  <form id="goToForm">
 		<h2 id="goToDialogTitle">Go to</h2>

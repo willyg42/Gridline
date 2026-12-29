@@ -3,10 +3,11 @@ package server
 import "github.com/willyg42/gridline/internal/model"
 
 // calendarNamed is a pivot written one line per cell with its days of the week
-// and months of the year by name (Monday), as a laid-out pivot has them.
+// and months of the year by name (Monday), and its bands of a number by theirs
+// ($15,000 to under $20,000), as a laid-out pivot has them.
 type calendarNamed struct {
 	model.ExportStream
-	// fields are the calendar fields among the leading label columns.
+	// fields are the calendar and band fields among the leading label columns.
 	fields map[int]string
 }
 
@@ -15,7 +16,7 @@ type calendarNamed struct {
 func withCalendarNames(stream model.ExportStream, fields []string) model.ExportStream {
 	named := map[int]string{}
 	for index, field := range fields {
-		if _, bucket := model.SplitDimension(field); model.IsCalendarBucket(bucket) {
+		if _, bucket := model.SplitDimension(field); model.IsCalendarBucket(bucket) || model.IsNumberBand(bucket) {
 			named[index] = field
 		}
 	}

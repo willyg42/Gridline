@@ -1063,3 +1063,18 @@ test("a pivot opened with the workbook is applied as it stands, whatever default
 	draft.measures[0].decimals = 2;
 	assert.equal(draftIsApplied(draft, pivot), false, "a chosen setting is a change");
 });
+
+test("a change from the previous column is headed by the period it is from", async () => {
+	const { previousPeriodHeading } = await import("./pivot-draft.js");
+	const sales = { function: "sum", column: "net_sales" };
+	const change = { ...sales, showAs: "percentDiffFromPreviousColumn" };
+	const at = (...values) => ({ label: values.join(" · "), path: values.map((value) => ({ dimension: "x", value })) });
+	const heading = (measure, measures, before = at("Aug 2026"), column = at("Sep 2026")) => previousPeriodHeading(measure, measures, before, column, "Sum of Net sales");
+	assert.equal(heading(change, [sales, change]), "% change from Aug 2026");
+	assert.equal(heading(change, [sales, { function: "sum", column: "orders" }, change]), "Sum of Net sales, % change from Aug 2026", "named when it could be another value's");
+	assert.equal(heading({ ...change, showAs: "diffFromPreviousColumn" }, [sales]), "Change from Aug 2026");
+	assert.equal(heading(change, [sales, change], at("West", "Aug"), at("West", "Sep")), "% change from Aug");
+	assert.equal(heading(change, [sales, change], at("East", "Dec"), at("West", "Jan")), "% change from East · Dec");
+	assert.equal(heading({ ...change, name: "MoM %" }, [sales]), "", "a name of its own stays");
+	assert.equal(heading(change, [sales, change], null), "", "the first column has none before it");
+});

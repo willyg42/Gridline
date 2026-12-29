@@ -1995,8 +1995,12 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		slots[index] = chartSlot{value: -1}
 	}
 	if hasColumns {
-		for _, tuple := range columnTuples {
+		alone := sameSummary(ticket.PivotOptions.Values)
+		for at, tuple := range columnTuples {
 			for index, value := range valueColumns {
+				if at > 0 {
+					value.Header = previousHeading(value.Header, changeFrom(columnTuples[at-1], tuple, func(label any, at int) string { return periodLabel(label, columnFields[at]) }), alone)
+				}
 				header = append(header, named(columnName(tuple), value))
 				slots = append(slots, chartSlot{value: index})
 			}
@@ -3060,6 +3064,9 @@ func periodLabel(label any, field string) string {
 	_, bucket := model.SplitDimension(field)
 	text := csvValue(label)
 	if name, ok := model.CalendarName(text, bucket); ok {
+		return name
+	}
+	if name, ok := model.BandLabel(text, bucket); ok {
 		return name
 	}
 	day, err := time.Parse("2006-01-02", text[:min(10, len(text))])

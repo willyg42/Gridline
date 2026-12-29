@@ -639,3 +639,10 @@ test("subtotals under a Top N say which rows they cover, and a compared value co
 	assert.equal(here.subtotalCovers(0), "all", "ranked in the browser, the group's own subtotal came with it");
 	assert.equal(here.parentTotals.get(here.rows[0].key)[target], 900);
 });
+
+test("bands sort by label as numbers, those below zero first", () => {
+	const node = (value) => ({ label: `band ${value}`, sortLabel: String(value), children: [] });
+	const tree = [node(10000), node(-5000), { label: "Blank", sortLabel: "Blank", children: [] }, node(0), node(-10000)];
+	assert.deepEqual(sortRowNodes(tree, "asc").map((n) => n.sortLabel), ["-10000", "-5000", "0", "10000", "Blank"]);
+	assert.deepEqual(sortRowNodes(tree, "desc").map((n) => n.sortLabel), ["10000", "0", "-5000", "-10000", "Blank"]);
+});

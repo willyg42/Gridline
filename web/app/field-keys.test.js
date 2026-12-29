@@ -69,3 +69,20 @@ test("the ways a value is combined across dates read plainly", () => {
 	assert.deepEqual(timeRules.map(([, label]) => label), ["Sum all dates (sales, counts)", "Latest date only (closing balance)", "Earliest date only (opening balance)", "Average per date"]);
 	assert.deepEqual(timeRules.map(([value]) => value), ["", "last", "first", "average"], "the saved choices are unchanged");
 });
+
+// The same bands are tested in internal/model/number_bands_test.go.
+test("a number is grouped into bands without a gap or an overlap", async () => {
+	const { bandOf, bandRange, bandText, isPeriodField } = await import("./field-keys.js");
+	assert.deepEqual(splitDimension("net_sales@by5000from15000$"), { column: "net_sales", bucket: "by5000from15000$" });
+	assert.equal(dimensionLabel(columns, "net_sales@by5000from15000to150000$"), "Net sales (by $5,000 from $15,000 to $150,000)");
+	assert.equal(dimensionLabel(columns, "labor@by0.05%"), "Labor % (by 5%)");
+	for (const [value, bucket, text] of [
+		["15000", "by5000$", "$15,000 to under $20,000"], [-5000, "by5000$", "-$5,000 to under $0"], [10000, "by5000from15000to22000$", "Under $15,000"],
+		[20000, "by5000from15000to22000$", "$20,000 to under $22,000"], [22000, "by5000from15000to22000$", "$22,000 or more"],
+		[0.3, "by0.1", "0.3 to under 0.4"], [0.5, "by0.5$", "$0.50 to under $1.00"], [0.2, "by0.05%", "20% to under 25%"],
+	]) assert.equal(bandText(value, bucket), text);
+	assert.equal(bandText(null, "by5000"), null, "a blank is in no band");
+	assert.deepEqual(bandRange(0.2, "by0.1"), { from: 0.2, to: 0.3 });
+	for (const bucket of ["by0", "by-5", "by5from10to10", "by1from0to5000", "by1e3", "by5'"]) assert.equal(bandOf(bucket), null, bucket);
+	assert.equal(isPeriodField("net_sales@by5000"), false);
+});

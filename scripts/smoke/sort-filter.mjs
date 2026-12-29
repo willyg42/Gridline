@@ -366,6 +366,24 @@ export async function run(page, baseUrl) {
 		await page.reload();
 		await page.eval(helpers);
 		await page.until("dataRows().length > 3 && $('viewsMenuLabel').textContent === 'Everything'", "the views after a reload");
+		// hr (round 33): a schedule of one view was called changed as soon as another showed.
+		await openMenu();
+		await page.eval("$('savedViewsList').querySelector('.saved-view-item').click(); true");
+		await page.until("$('viewsMenuLabel').textContent === 'Southeast DM' && dataRows().length > 3", "the view to schedule");
+		await page.eval("fileMenu('#scheduledExportsButton'); true");
+		await page.until("$('scheduledExportsDialog').open && !$('scheduleAdd').disabled", "the schedules");
+		await page.eval("$('scheduleName').value = 'DM daily'; $('scheduleAdd').click(); true");
+		await page.until("/Made from the view Southeast DM/.test($('scheduledExportsList').textContent)", "the card naming its view");
+		await page.eval("$('scheduledExportsClose').click(); true");
+		await openMenu();
+		await page.eval("$('savedViewsList').querySelectorAll('.saved-view-item')[1].click(); true");
+		await page.until("$('viewsMenuLabel').textContent === 'Everything' && $('searchInput').value === ''", "the other view");
+		await page.eval("fileMenu('#scheduledExportsButton'); true");
+		await page.until("$('scheduledExportsDialog').open && /Made from the view Southeast DM/.test($('scheduledExportsList').textContent)", "the card again");
+		assert(await page.eval("!/has changed since/.test($('scheduledExportsList').textContent)"), "showing another view is no change to the schedule");
+		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete').click(); [...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete schedule').click(); true");
+		await page.until("$('scheduledExportsList').children.length === 0", "the schedule deleted");
+		await page.eval("$('scheduledExportsClose').click(); true");
 		// Rename, then delete and undo.
 		await openMenu();
 		await page.eval("$('savedViewsList').querySelector('.saved-view-item').click(); true");
