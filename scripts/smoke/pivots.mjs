@@ -1571,6 +1571,11 @@ export async function run(page, baseUrl) {
 		await page.eval("$('chartType').value = 'bar'; fire($('chartType'), 'change'); $('chartTitle').value = 'Group Other'; $('chartForm').requestSubmit(); true");
 		const bars = "[...[...document.querySelectorAll('#chartDock .chart-card')].find((card) => card.textContent.includes('Group Other'))?.querySelectorAll('rect.chart-mark') || []]";
 		const others = `${bars}.filter((bar) => /Other \\(/.test(bar.querySelector('title').textContent))`;
+		// scale (round 33): they dwarf the five shown, so a new chart starts without them and says so.
+		await page.until(`${bars}.length > 0 && ${others}.length === 0 && !$('chartIncludeOther').checked && /Other in each group left out, .*% of the total/.test(document.querySelector('#chartDock').textContent)`, "the chart without the Others, saying so");
+		if (!await page.eval("$('chartDialog').open")) await page.eval("[...document.querySelectorAll('#chartDock .chart-card')].find((card) => card.textContent.includes('Group Other')).querySelector('.chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open", "its settings");
+		await page.eval("$('chartIncludeOther').checked = true; fire($('chartIncludeOther'), 'change'); $('chartForm').requestSubmit(); true");
 		await page.until(`${others}.length >= 4`, "a bar for each region's Other");
 		const sheets = await page.eval("import('/app/state.js').then(({ state }) => state.worksheets.length)");
 		await page.eval(`${others}[0].dispatchEvent(new MouseEvent('click', { bubbles: true })); true`);

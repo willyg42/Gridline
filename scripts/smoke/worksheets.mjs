@@ -225,6 +225,19 @@ export async function run(page, baseUrl) {
 		await page.until("!document.querySelector('#gridHead [data-calculated-column-key]')", "the Quota column undone");
 		await page.eval("[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes('Quotas')).click(); true");
 		await page.until("$('connectedTableName').value === 'Quotas'", "the Quotas sheet again");
+		// scale (round 33): what can be copied in one go, 10,000 rows, did not fit a blank sheet.
+		await page.eval(`(async () => {
+			smokePick(1, 3); await wait(80); const data = new DataTransfer();
+			data.setData('text/plain', Array.from({ length: 10000 }, (_, index) => (index + 1) + '\\tx').join('\\n'));
+			$('gridWrap').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); return true;
+		})()`);
+		await page.until("/of 10,101$/.test($('visibleRows').textContent) && /Sum 50,005,000/.test($('selectionSummary').textContent)", "the sheet grown to hold 10,000 rows, and their sum");
+		await page.press("End", { ctrl: true });
+		await page.until("$('cellReference').value === 'H10001' && document.querySelectorAll('#gridBody tr').length < 200", "Ctrl+End on the last row pasted and the last column used (H6), with only the rows in view drawn");
+		await page.press("z", { ctrl: true });
+		await page.until("import('/app/state.js').then(({ state }) => !Object.keys(state.values).some((key) => /^sheet:\\d{4,}/.test(key)) && Object.keys(state.values).length > 0)", "one undo takes the paste back, and nothing else");
+		await page.press("Home", { ctrl: true });
+		await page.until("$('cellReference').value === 'A1'", "the top again");
 		// Renaming the heading of a blank sheet renames its tab too.
 		await page.eval("{ const box = $('connectedTableName'); box.focus(); box.value = 'Targets'; box.dispatchEvent(new Event('change', { bubbles: true })); box.blur(); } true");
 		await page.until("document.querySelector('#sheetTabs .sheet-tab.active')?.textContent === 'Targets'", "the tab renamed from the heading");
