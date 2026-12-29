@@ -6,6 +6,7 @@
 // actions); until then the summary covers the loaded rows and says so. A
 // formula asks that question itself, and shows #BLOCKED! if it is declined.
 import { state } from "./state.js";
+import { createAnswerCache, tooManyAnswers } from "./answer-cache.js";
 import { columnLookup, columnTotals } from "./page-loading.js";
 import { agreedLargeScan, agreedScanNoted, askWhenIdle, largeScanQuestion } from "./scan-guard.js";
 import { showToast } from "./toast.js";
@@ -16,7 +17,7 @@ import { activeConnectedTable } from "./workbook-access.js";
 
 const settleMs = 200;
 const maximumPending = 8;
-const remembered = new Map();
+const remembered = createAnswerCache();
 // Requests on their way, by key; the selection summary keeps only its latest.
 const pending = new Map();
 let summaryKey = null;
@@ -141,6 +142,7 @@ function askWhole(currentKey, ask, rerender, summary, action = "Totalling whole 
 		if (summaryKey && summaryKey !== key) pending.get(summaryKey)?.cancel();
 		summaryKey = key;
 	}
+	if (!summary && remembered.isFull()) return { status: "failed", error: `${tooManyAnswers}. A pivot answers many totals in one query` };
 	if (pending.size >= maximumPending) return { status: "loading" };
 	// A formula agreed to earlier reads the whole table again when its data or
 	// definition changes; say so rather than spend credits without a word.
@@ -197,9 +199,8 @@ function scanAnswer(question, rerender, summary) {
 // allowScanQuestion lets formulas ask about reading the whole table again
 // after it was declined, or got no answer, as when a formula is typed in again.
 export function allowScanQuestion(rerender) {
-	const unanswered = [...remembered].filter(([, answer]) => answer.status !== "ready");
-	for (const [key] of unanswered) remembered.delete(key);
-	if (!state.scanDeclined?.delete(state.source) && !unanswered.length) return;
+	const unanswered = remembered.forgetUnanswered();
+	if (!state.scanDeclined?.delete(state.source) && !unanswered) return;
 	// The same formula typed in again changes nothing, so its #BLOCKED! is dropped here.
 	state.formulaValueCache?.clear();
 	queueMicrotask(rerender);
@@ -222,9 +223,7 @@ function knownAnswer(key) {
 }
 
 function remember(key, answer) {
-	remembered.delete(key);
 	remembered.set(key, answer.status === "ready" ? answer : { ...answer, epoch: state.requestEpoch });
-	if (remembered.size > 50) remembered.delete(remembered.keys().next().value);
 }
 
 // forgetColumnTotals drops what is known: Refresh reads the data again.
