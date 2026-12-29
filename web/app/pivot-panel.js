@@ -1540,10 +1540,10 @@ function renderPivotRowRule(draft) {
 	elements.pivotRankField.value = draft.rows.length > 1 ? rankedField(rule, draft.rows) : "";
 	setUnavailable(elements.pivotRankField, !rule ? "Choose a value to sort by first" : draft.rows.length < 2 ? "Sorting within a field needs two row fields" : "");
 	elements.pivotSortDirection.value = rule?.direction || "desc";
-	elements.pivotRankLimit.value = String(rule?.limit || 0);
+	// Something typed that is not a number of rows stays, with its message, to be put right.
+	if (!rule || !numberBoxProblem(elements.pivotRankLimit)) elements.pivotRankLimit.value = String(rule?.limit || "");
 	elements.pivotValueOperator.value = rule?.operator || "";
 	const ranked = rule ? draft.measures[rule.measureIndex] : null;
-	// Something typed that is not a number stays, with its message, to be put right.
 	if (!rule || !numberBoxProblem(elements.pivotValueThreshold)) elements.pivotValueThreshold.value = thresholdText(rule, ranked);
 	elements.pivotValueThresholdLabel.textContent = shownAsPercentage(ranked) ? "This amount (%)" : "This amount";
 	setUnavailable(elements.pivotSortMeasure, draft.rows.length ? "" : "Add a row field to sort its rows");
@@ -1562,7 +1562,7 @@ function updatePivotRowRule() {
 	draft.rowRule = rowRuleFromControls({
 		measure: elements.pivotSortMeasure.value,
 		direction: elements.pivotSortDirection.value,
-		limit: elements.pivotRankLimit.value,
+		limit: numberBoxProblem(elements.pivotRankLimit) ? draft.rowRule?.limit : elements.pivotRankLimit.value,
 		operator: elements.pivotValueOperator.value,
 		value: elements.pivotValueThreshold.value,
 		field: draft.rows.length > 1 ? elements.pivotRankField.value : draft.rowRule?.field || "",

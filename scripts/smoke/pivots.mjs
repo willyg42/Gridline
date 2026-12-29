@@ -711,10 +711,13 @@ export async function run(page, baseUrl) {
 		const buttons = await page.eval("[...$('pivotRows').querySelectorAll('.pivot-top')].map((b) => b.classList.contains('active'))");
 		assert(!buttons[0] && buttons[1], `only the ranked field's Top 10 is on: ${buttons}`);
 		assert(await page.eval("$('pivotRankField').value === $('pivotRows').children[1].dataset.key || $('pivotRankField').selectedOptions[0].textContent.includes('in each Status')"), "the ranking section names the ranked field");
-		await page.eval("$('pivotRankLimit').value = '5'; fire($('pivotRankLimit'), 'change'); true");
-		await page.until(`${labels} === 18`, "five months in each status");
+		// Any number of rows, up to 100; more is refused beside the box and changes nothing.
+		await page.eval("$('pivotRankLimit').value = '101'; fire($('pivotRankLimit'), 'change'); true");
+		assert(await page.eval("$('pivotRankLimit').validity.rangeOverflow && import('/app/state.js').then(({ state }) => state.pivotDraft.rowRule.limit === 10)"), "101 rows are refused");
+		await page.eval("$('pivotRankLimit').value = '3'; fire($('pivotRankLimit'), 'change'); true");
+		await page.until(`${labels} === 12`, "three months in each status");
 		await page.eval("$('pivotRows').querySelectorAll('.pivot-top')[0].click(); true");
-		await page.until(`/Top 5 Status ·/.test($('pivotBannerText').textContent) && ${labels} === 42`, "ranking the outer field keeps every month of the kept statuses");
+		await page.until(`/Top 3 Status ·/.test($('pivotBannerText').textContent) && ${labels} === 42`, "ranking the outer field keeps every month of the kept statuses");
 		assert(await page.eval("!document.querySelector('#gridBody .pivot-covers')"), "whole statuses need no such words");
 		await page.eval("$('pivotRows').querySelectorAll('.pivot-top')[0].click(); true");
 		await page.until(`!/Top/.test($('pivotBannerText').textContent) && ${labels} === 42`, "every row again");

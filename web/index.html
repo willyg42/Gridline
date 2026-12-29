@@ -417,7 +417,7 @@
 				  <label>Sort by<select id="pivotSortMeasure"></select></label>
 				  <label>Within<select id="pivotRankField"></select></label>
 				  <label>Order<select id="pivotSortDirection"><option value="desc">Largest first</option><option value="asc">Smallest first</option></select></label>
-				  <label>Rows to keep<select id="pivotRankLimit"><option value="0">All</option><option value="5">Top/Bottom 5</option><option value="10">Top/Bottom 10</option><option value="25">Top/Bottom 25</option><option value="100">Top/Bottom 100</option></select></label>
+				  <label title="How many of the first rows in this order to keep: the Top or Bottom rows. Empty keeps all">Rows to keep<input id="pivotRankLimit" type="number" min="1" max="100" step="1" placeholder="All" list="pivotRankSizes"><datalist id="pivotRankSizes"><option value="3"></option><option value="5"></option><option value="10"></option><option value="25"></option><option value="50"></option><option value="100"></option></datalist></label>
 				  <label>Only where the value is<select id="pivotValueOperator"><option value="">Anything</option><option value="greater_than">Greater than</option><option value="greater_than_or_equal">At least</option><option value="less_than">Less than</option><option value="less_than_or_equal">At most</option></select></label>
 				  <label><span id="pivotValueThresholdLabel">This amount</span><input id="pivotValueThreshold" type="number" step="any" value="0"></label>
 				  <label class="pivot-rule-other" title="Add up the rows the Top or value filter leaves out as one Other row, or one in each group when the rows are kept within a field"><input id="pivotRankOther" type="checkbox" aria-describedby="pivotRankOtherNote"> Show the rest as Other</label>
