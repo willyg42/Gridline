@@ -25,10 +25,7 @@ func (provider *Provider) ColumnStatistics(parent context.Context, spec model.Co
 	if err := model.ValidateColumnStatisticsSpec(&spec); err != nil {
 		return model.ColumnStatistics{}, err
 	}
-	scoped, err := provider.providerForSource(parent, spec.Source)
-	if err == nil {
-		scoped, err = scoped.withWholeColumns(spec.CalculatedColumns)
-	}
+	scoped, err := provider.summarySource(parent, spec.Source, &spec.CalculatedColumns, spec.Filters, spec.Column)
 	if err != nil {
 		return model.ColumnStatistics{}, err
 	}

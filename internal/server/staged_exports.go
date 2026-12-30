@@ -435,6 +435,12 @@ func (app application) startStagedExport(w http.ResponseWriter, r *http.Request,
 	if !ok {
 		return
 	}
+	ruled, err := app.ruleExport(model.ExportTicket{Spec: spec, RestrictedColumns: restrictedKeys(request.RestrictedColumns)})
+	if err != nil {
+		app.writeProviderError(w, "start staged export", err)
+		return
+	}
+	spec, request.RestrictedColumns = ruled.Spec, ruled.RestrictedColumns
 	asked := exportEvent(model.AuditExportAsk, model.ExportTicket{Spec: spec, FileName: fileName, Format: format.Name, AsOf: asOfText(r.Context()), RestrictedColumns: restrictedKeys(request.RestrictedColumns), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut)})
 	if !app.auditFirst(w, r, asked) {
 		return
@@ -595,6 +601,10 @@ func (app application) handleDownloadStagedExport(w http.ResponseWriter, r *http
 	}
 	if job.Phase != model.StagedReady || file == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "export file not found"})
+		return
+	}
+	if err := app.stagedStillAllowed(job); err != nil {
+		app.writeProviderError(w, "download staged export", err)
 		return
 	}
 	select {

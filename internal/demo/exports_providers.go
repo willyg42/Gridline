@@ -28,15 +28,23 @@ type demoExport struct {
 }
 
 func (provider Provider) ValidateExport(_ context.Context, spec model.QuerySpec) error {
+	spec, _, err := provider.ruled(spec)
+	if err != nil {
+		return err
+	}
 	if small, err := isSmallTable(spec.Source); err == nil && small {
 		_, err := smallTableExport(spec, 1)
 		return err
 	}
-	_, err := provider.openDemoExport(spec, 1)
+	_, err = provider.openDemoExport(spec, 1)
 	return err
 }
 
 func (provider Provider) OpenExport(_ context.Context, spec model.QuerySpec, limit int64) (model.ExportStream, error) {
+	spec, _, err := provider.ruled(spec)
+	if err != nil {
+		return nil, err
+	}
 	if small, err := isSmallTable(spec.Source); err == nil && small {
 		return smallTableExport(spec, min(limit, ExportCap))
 	}

@@ -16,6 +16,21 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 	if err := model.ValidateAggregateSpec(&spec); err != nil {
 		return model.AggregateResult{}, err
 	}
+	named := []string{}
+	named = append(named, spec.Dimensions...)
+	named = append(named, spec.Spans...)
+	conditioned := append([]model.Filter(nil), spec.Filters...)
+	for _, measure := range spec.Measures {
+		named = append(named, measure.Column, measure.Denominator, measure.TimeColumn)
+		if measure.When != nil {
+			conditioned = append(conditioned, *measure.When)
+		}
+	}
+	calculated, searchColumns, _, err := provider.ruledSummary(spec.Source, spec.CalculatedColumns, spec.Search, spec.SearchColumns, conditioned, named...)
+	if err != nil {
+		return model.AggregateResult{}, err
+	}
+	spec.CalculatedColumns, spec.SearchColumns = calculated, searchColumns
 	t, err := tableIn(spec.Source, spec.CalculatedColumns)
 	if err != nil {
 		return model.AggregateResult{}, err

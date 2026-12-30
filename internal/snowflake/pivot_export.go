@@ -46,10 +46,8 @@ func (provider *Provider) OpenPivotExport(parent context.Context, spec model.Piv
 	if err := model.ValidatePivotSpec(&spec); err != nil {
 		return nil, err
 	}
-	scoped, err := provider.providerForSource(parent, spec.Source)
-	if err == nil {
-		scoped, err = scoped.withWholeColumns(spec.CalculatedColumns)
-	}
+	fields, conditions := pivotReads(spec)
+	scoped, err := provider.summarySource(parent, spec.Source, &spec.CalculatedColumns, conditions, fields...)
 	if err != nil {
 		return nil, err
 	}

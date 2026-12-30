@@ -10,10 +10,15 @@ import (
 	"github.com/willyg42/gridline/internal/model"
 )
 
-func (Provider) DistinctValues(_ context.Context, spec model.DistinctValueSpec) (model.DistinctValueResult, error) {
+func (provider Provider) DistinctValues(_ context.Context, spec model.DistinctValueSpec) (model.DistinctValueResult, error) {
 	if err := model.ValidateDistinctValueSpec(&spec); err != nil {
 		return model.DistinctValueResult{}, err
 	}
+	calculated, searchColumns, _, err := provider.ruledSummary(spec.Source, spec.CalculatedColumns, spec.RowSearch, spec.RowSearchColumns, append(append([]model.Filter{}, spec.Filters...), spec.PivotFilters...), spec.Column)
+	if err != nil {
+		return model.DistinctValueResult{}, err
+	}
+	spec.CalculatedColumns, spec.RowSearchColumns = calculated, searchColumns
 	t, err := tableIn(spec.Source, spec.CalculatedColumns)
 	if err != nil {
 		return model.DistinctValueResult{}, err

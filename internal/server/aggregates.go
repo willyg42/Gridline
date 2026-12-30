@@ -128,11 +128,11 @@ func (cache *aggregateResultCache) keep(key [32]byte, kept aggregateCacheEntry, 
 // rankedPivotKey identifies a pivot under a Top N or value filter by who asked
 // and all it asked for: its parts depend on the rule, so they are not held as
 // the grouped queries they came from.
-func rankedPivotKey(ctx context.Context, spec model.PivotSpec) ([32]byte, error) {
+func rankedPivotKey(owner string, spec model.PivotSpec) ([32]byte, error) {
 	encoded, err := json.Marshal(struct {
 		Principal string
 		Ranked    model.PivotSpec
-	}{ownerFrom(ctx), spec})
+	}{owner, spec})
 	if err != nil {
 		return [32]byte{}, err
 	}
@@ -145,8 +145,8 @@ func pivotParts(result *model.PivotResult) []*model.AggregateResult {
 
 // keepRanked holds such a pivot, for the page to show again after a reload
 // without running it.
-func (cache *aggregateResultCache) keepRanked(ctx context.Context, spec model.PivotSpec, result model.PivotResult, now time.Time) {
-	key, err := rankedPivotKey(ctx, spec)
+func (cache *aggregateResultCache) keepRanked(owner string, spec model.PivotSpec, result model.PivotResult, now time.Time) {
+	key, err := rankedPivotKey(owner, spec)
 	if err != nil {
 		return
 	}
@@ -158,8 +158,8 @@ func (cache *aggregateResultCache) keepRanked(ctx context.Context, spec model.Pi
 	cache.keep(key, aggregateCacheEntry{ranked: &result, values: size}, now)
 }
 
-func (cache *aggregateResultCache) heldRanked(ctx context.Context, spec model.PivotSpec, now time.Time) (model.PivotResult, bool) {
-	key, err := rankedPivotKey(ctx, spec)
+func (cache *aggregateResultCache) heldRanked(owner string, spec model.PivotSpec, now time.Time) (model.PivotResult, bool) {
+	key, err := rankedPivotKey(owner, spec)
 	if cache == nil || err != nil {
 		return model.PivotResult{}, false
 	}
@@ -189,7 +189,7 @@ func (app application) cachedAggregate(ctx context.Context, spec model.Aggregate
 	if err := model.ValidateAggregateSpec(&spec); err != nil {
 		return model.AggregateResult{}, false, err
 	}
-	key, err := aggregateCacheKey(Principal{ID: ownerFrom(ctx)}, spec)
+	key, err := aggregateCacheKey(Principal{ID: app.cacheOwner(ctx)}, spec)
 	if err != nil {
 		return model.AggregateResult{}, false, err
 	}
@@ -255,7 +255,7 @@ func (app application) aggregateWith(ctx context.Context, spec model.AggregateSp
 	if err := model.ValidateAggregateSpec(&spec); err != nil {
 		return model.AggregateResult{}, err
 	}
-	key, err := aggregateCacheKey(Principal{ID: ownerFrom(ctx)}, spec)
+	key, err := aggregateCacheKey(Principal{ID: app.cacheOwner(ctx)}, spec)
 	if err != nil {
 		return model.AggregateResult{}, err
 	}
@@ -403,7 +403,7 @@ func (app application) pivot(ctx context.Context, spec model.PivotSpec) (model.P
 		}
 	}
 	if takesHeldOnly(ctx) {
-		if held, found := app.aggregates.heldRanked(ctx, spec, time.Now()); found && spec.RowRule != nil {
+		if held, found := app.aggregates.heldRanked(app.cacheOwner(ctx), spec, time.Now()); found && spec.RowRule != nil {
 			return held, nil
 		}
 		return model.PivotResult{}, errNotHeld
@@ -421,13 +421,13 @@ func (app application) pivot(ctx context.Context, spec model.PivotSpec) (model.P
 		if spec.RowRule == nil {
 			app.cachePivot(ctx, requests, result, asked)
 		} else {
-			app.aggregates.keepRanked(ctx, spec, result, asked)
+			app.aggregates.keepRanked(app.cacheOwner(ctx), spec, result, asked)
 		}
 		return result, nil
 	}
 	result, err := app.pivotFromAggregates(ctx, spec)
 	if err == nil && spec.RowRule != nil {
-		app.aggregates.keepRanked(ctx, spec, result, asked)
+		app.aggregates.keepRanked(app.cacheOwner(ctx), spec, result, asked)
 	}
 	return result, err
 }
@@ -589,7 +589,7 @@ func (app application) cachedPivot(ctx context.Context, requests []model.Aggrega
 	}
 	results := make([]model.AggregateResult, len(requests))
 	for index, request := range requests {
-		key, err := aggregateCacheKey(Principal{ID: ownerFrom(ctx)}, request)
+		key, err := aggregateCacheKey(Principal{ID: app.cacheOwner(ctx)}, request)
 		if err != nil {
 			return model.PivotResult{}, false
 		}
@@ -608,7 +608,7 @@ func (app application) cachePivot(ctx context.Context, requests []model.Aggregat
 	}
 	results := []model.AggregateResult{result.Leaf, result.RowTotals, result.ColumnTotals, result.GrandTotal}
 	for index, request := range requests {
-		key, err := aggregateCacheKey(Principal{ID: ownerFrom(ctx)}, request)
+		key, err := aggregateCacheKey(Principal{ID: app.cacheOwner(ctx)}, request)
 		if err == nil {
 			app.aggregates.put(key, results[index], now)
 		}

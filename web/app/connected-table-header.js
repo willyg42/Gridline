@@ -8,6 +8,7 @@ import { isOpen } from "./connection-scope.js";
 import { renderAsOf } from "./as-of.js";
 import { renderFrozenBar } from "./frozen-pack.js";
 import { renderAutoRefresh } from "./auto-refresh.js";
+import { noteTableShown } from "./table-rules.js";
 
 // connectionBadge says which connection a table is on, when it is not the main
 // one: its name, and whether it is signed in.
@@ -66,6 +67,7 @@ export function renderConnectedTableHeader() {
 	renderAsOf();
 	renderFrozenBar();
 	renderAutoRefresh();
+	noteTableShown();
 	if (!table) return;
 	// Before a table is chosen the title is empty and says so, rather than
 	// showing a made-up name; it can be renamed once there is a table.

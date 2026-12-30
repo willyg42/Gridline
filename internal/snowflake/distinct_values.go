@@ -15,10 +15,7 @@ func (provider *Provider) DistinctValues(parent context.Context, spec model.Dist
 	if err := model.ValidateDistinctValueSpec(&spec); err != nil {
 		return model.DistinctValueResult{}, err
 	}
-	scoped, err := provider.providerForSource(parent, spec.Source)
-	if err == nil {
-		scoped, err = scoped.withWholeColumns(spec.CalculatedColumns)
-	}
+	scoped, err := provider.summarySource(parent, spec.Source, &spec.CalculatedColumns, append(append([]model.Filter{}, spec.Filters...), spec.PivotFilters...), spec.Column)
 	if err != nil {
 		return model.DistinctValueResult{}, err
 	}

@@ -64,7 +64,7 @@ export function contextMenuItems(context) {
 		[item("copy", "Copy")],
 		sortItems(context),
 		filtering,
-		[item("fit", together > 1 ? `Fit ${together} column widths` : "Fit column width"), hide, item("restrict", alone ? `Restrict ${column.label} only…` : "Restrict column…", when(context.visibleColumns <= 1, "At least one column must stay visible")), item("freeze", "Freeze up to this column", when(context.index >= context.maximumPinned, `Freeze at most ${context.maximumPinned} columns`)), ...(context.anyFrozen ? [item("unfreeze", "Unfreeze columns")] : [])],
+		[item("fit", together > 1 ? `Fit ${together} column widths` : "Fit column width"), hide, item("restrict", alone ? `Restrict ${column.label} only…` : "Restrict column…", when(context.visibleColumns <= 1, "At least one column must stay visible")), ...(context.mayRestrictForAll && !calculated ? [item("restrict-all", `Restrict ${column.label} for everyone…`)] : []), item("freeze", "Freeze up to this column", when(context.index >= context.maximumPinned, `Freeze at most ${context.maximumPinned} columns`)), ...(context.anyFrozen ? [item("unfreeze", "Unfreeze columns")] : [])],
 		[
 			item("move-left", alone ? `Move ${column.label} left` : "Move column left", when(context.canMoveLeft === false, "It is the first column here")),
 			item("move-right", alone ? `Move ${column.label} right` : "Move column right", when(context.canMoveRight === false, "It is the last column here")),

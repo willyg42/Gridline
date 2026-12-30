@@ -29,6 +29,8 @@ type Provider struct {
 	// User is whose the data is read as, in the hosted demo; empty is the
 	// demo's own made-up user.
 	User string
+	// Rules are the table rules the reads keep to (table_rules.go).
+	Rules model.TableRules
 }
 
 var Columns = []model.Column{
@@ -42,7 +44,7 @@ var Columns = []model.Column{
 	{Key: "status", Label: "Status", Type: "status", Width: 110, Sortable: true, SourceType: "VARCHAR(16)"},
 }
 
-func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPage, error) {
+func (Provider) query(ctx context.Context, spec model.QuerySpec) (model.QueryPage, error) {
 	t, err := tableIn(spec.Source, spec.CalculatedColumns)
 	if err != nil {
 		return model.QueryPage{}, err
@@ -187,7 +189,7 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 	return page, nil
 }
 
-func (provider Provider) QueryAt(ctx context.Context, spec model.QuerySpec, offset int64) (model.QueryPage, error) {
+func (provider Provider) queryAt(ctx context.Context, spec model.QuerySpec, offset int64) (model.QueryPage, error) {
 	position := offset
 	t, err := tableIn(spec.Source, spec.CalculatedColumns)
 	if err != nil {
@@ -229,7 +231,7 @@ func (provider Provider) QueryAt(ctx context.Context, spec model.QuerySpec, offs
 		position = offset
 	}
 	spec.Cursor = encodeCursor(position)
-	page, err := provider.Query(ctx, spec)
+	page, err := provider.query(ctx, spec)
 	if err != nil {
 		return model.QueryPage{}, err
 	}
@@ -295,7 +297,7 @@ func (Provider) Sources(context.Context) ([]model.DataSource, error) {
 	return []model.DataSource{restaurantSource, targetsSource}, nil
 }
 
-func (Provider) SourceColumns(_ context.Context, source string) ([]model.Column, error) {
+func (provider Provider) SourceColumns(_ context.Context, source string) ([]model.Column, error) {
 	if source == "" {
 		return nil, errors.New("unknown demo source")
 	}
@@ -303,7 +305,11 @@ func (Provider) SourceColumns(_ context.Context, source string) ([]model.Column,
 	if err != nil {
 		return nil, err
 	}
-	return t.columns, nil
+	w, err := provider.withholding(source)
+	if err != nil {
+		return nil, err
+	}
+	return w.KeepColumns(t.columns), nil
 }
 
 func (t table) previousPageStart(start int64, limit int, search string, searchColumns []string, filters []model.Filter) int64 {

@@ -406,6 +406,9 @@ func (app application) checkExportRequest(r *http.Request, request *exportReques
 		return spec, exportFormat{}, providerProblem("connect", err)
 	}
 	if request.Pivot != nil {
+		if err := app.rulePivot(*request.Pivot); err != nil {
+			return spec, exportFormat{}, providerProblem("validate export", err)
+		}
 		names, err := measureHeaders(request.MeasureNames, len(request.Pivot.Measures))
 		if err != nil {
 			return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())

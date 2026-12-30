@@ -272,6 +272,16 @@ the source table.
   those sheets, which lifts it on all), then show it. A restriction is not access control:
   anyone who can open the workbook can lift it. To protect data, use the
   table's policies in Snowflake.
+- **Restrict … for everyone…** (the same menu) restricts a column of the table
+  itself, not only of this workbook. Nobody can then read it through Gridline, in
+  any workbook: grid, pivot, filter, formula, total, lookup, file, scheduled
+  email or report sheet. A notice over the table names the columns, and its
+  **Details** (also File › Restricted for everyone…) lists who changed what and
+  lifts a rule. On your own computer you may set these; on a hosted Gridline only
+  the data stewards its operator named. It governs Gridline only, not Snowflake:
+  anyone Snowflake gives the column can still read it there, views and copies of
+  the table are not covered, and files already sent are not recalled. There is no
+  table-wide rule for hiding small groups.
 - **Unique rows** (at the foot of the Columns panel) shows each combination of
   the visible columns once, with a **Rows** column saying how many rows it
   stands for, most first. Hide columns to choose what to group by: Region and

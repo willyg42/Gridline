@@ -81,3 +81,10 @@ test("with columns selected apart, the menu says which commands take all of them
 	assert.equal(find(contextMenuItems(context({ together: 3, visibleColumns: 3 })), "hide").disabled, true, "a column must stay");
 	assert.equal(find(contextMenuItems(context()), "hide").label, "Hide column");
 });
+
+test("Restrict for everyone is offered only to someone who may set a table rule", () => {
+	const column = { key: "net", label: "Net", type: "number" };
+	const offered = (mayRestrictForAll) => contextMenuItems({ kind: "header", column, index: 0, visibleColumns: 3, maximumPinned: 3, mayRestrictForAll }).filter(Boolean).find((item) => item.id === "restrict-all");
+	assert.equal(offered(false), undefined);
+	assert.equal(offered(true).label, "Restrict Net for everyone…");
+});

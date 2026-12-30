@@ -151,6 +151,12 @@ type Provider struct {
 	// wholeColumns are the whole-column calls this provider's source works out
 	// (whole_columns.go), by the call's key, naming the column of each.
 	wholeColumns map[string]string
+	// rules are the table rules reads keep to (table_rules.go). ruled are the
+	// views of this table without its restricted columns, and withholding
+	// is set on such a view.
+	rules       ruleRef
+	ruled       map[string]*Provider
+	withholding model.Withholding
 }
 
 type snowflakeColumn struct {
