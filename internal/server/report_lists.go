@@ -36,9 +36,6 @@ const (
 
 var listFunctions = map[string]bool{"UNIQUE": true, "SORT": true, "SORTBY": true, "FILTER": true, "TAKE": true, "CHOOSECOLS": true}
 
-// listAggregates are the functions that take a list as their argument.
-var listAggregates = map[string]bool{"SUM": true, "AVERAGE": true, "MIN": true, "MAX": true, "COUNT": true, "COUNTA": true, "ROWS": true}
-
 var listStart = regexp.MustCompile(`(?i)^\s*=\s*(UNIQUE|SORT|SORTBY|FILTER|TAKE|CHOOSECOLS)\s*\(`)
 
 func isListCall(node *reportExpr) bool { return node.Kind == "call" && listFunctions[node.Op] }
@@ -91,6 +88,9 @@ type listReader struct {
 	value func(*reportExpr) any
 	types func(reportTable) (map[string]string, error)
 	spec  *listSpec
+	// questions and reads are the run's budget while the shape is checked: a
+	// value the formula writes may ask for totals of its own.
+	questions, reads *int
 	// guessed says a placeholder stood for a value not yet worked out, so
 	// what depends on it is not checked.
 	guessed bool
@@ -154,8 +154,7 @@ func (reader *listReader) scalar(node *reportExpr, placeholder any) (any, error)
 			return -node.Children[0].Number, nil
 		}
 		reader.guessed = true
-		questions, reads := 0, 0
-		return placeholder, reader.plan.check(node, false, &questions, &reads)
+		return placeholder, reader.plan.check(node, false, reader.questions, reader.reads)
 	}
 	value := reader.value(node)
 	switch typed := value.(type) {
@@ -540,15 +539,19 @@ func (spec *listSpec) query() (model.QuerySpec, error) {
 	}
 	if len(sorts) > 0 {
 		query.Sort, query.Direction, query.ThenBy = sorts[0].Column, sorts[0].Direction, sorts[1:]
+		query.SortOrders = table.sortOrdersOf(sorts)
 	}
 	err := model.ValidateQuerySpec(&query)
 	return query, err
 }
 
-// labelsOnly says whether a list shows only the headings a pivot would: every
-// row's text and dates, narrowed by nothing and ordered by no figure.
+// labelsOnly says whether a list shows only the headings a pivot would: each
+// different row of text and dates once, narrowed by nothing and ordered by
+// those labels alone. A list that repeats them would tell how many rows each
+// has, and one that is not unique comes in its sheet's order, which may be that
+// of a figure. Unique rows of more columns than can be sorted by would tie.
 func (spec *listSpec) labelsOnly(types map[string]string) bool {
-	if len(spec.groups) > 0 {
+	if !spec.unique || len(spec.columns) > maximumListSorts || len(spec.groups) > 0 {
 		return false
 	}
 	read := slices.Clone(spec.columns)

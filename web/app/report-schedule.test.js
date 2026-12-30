@@ -58,3 +58,8 @@ test("a report names the pivot it reads and which items each cell held", (t) => 
 	state.formulas = { "sheet:1\u001fA": { expression: "=Pivot!A2", columns: {} } };
 	assert.throws(() => reportDefinition(), /holds no value of that pivot/);
 });
+
+test("a report sends the custom sort orders of a table's columns, but none of a restricted one", (t) => {
+	setup(t, { order: ["region", "salary", "units"], hidden: ["salary"], restricted: ["salary"], sortOrders: { region: ["West", "East"], units: [], salary: ["High"] } }, { "sheet:1\u001fA": { expression: "=SUM(Orders!A:A)", columns: {} } });
+	assert.deepEqual(reportDefinition().report.tables[0].sortOrders, [{ column: "region", values: ["West", "East"] }]);
+});

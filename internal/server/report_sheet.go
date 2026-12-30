@@ -86,6 +86,42 @@ type reportTable struct {
 	Sort      string          `json:"sort,omitempty"`
 	Direction string          `json:"direction,omitempty"`
 	ThenBy    []model.SortKey `json:"thenBy,omitempty"`
+	// SortOrders are the custom orders of its columns, such as Low, Mid, High,
+	// which a list sorted by one of them follows.
+	SortOrders []model.ValueOrder `json:"sortOrders,omitempty"`
+}
+
+// sortOrdersOf are the custom orders of the columns a query sorts by.
+func (table reportTable) sortOrdersOf(sorts []model.SortKey) []model.ValueOrder {
+	restrictions := table.restrictions()
+	var orders []model.ValueOrder
+	for _, key := range sorts {
+		values, found := model.FindOrder(table.SortOrders, key.Column)
+		if found && !restrictions.withheld(key.Column) && len(orders) < model.MaximumSortOrders {
+			orders = append(orders, model.ValueOrder{Column: key.Column, Values: values})
+		}
+	}
+	return orders
+}
+
+// checkSortOrders checks a table's custom orders as a request's are. It keeps
+// one for each ordered column, of which there may be more than a request takes.
+func (table reportTable) checkSortOrders() error {
+	if len(table.SortOrders) > maximumReportColumns {
+		return fmt.Errorf("custom sort orders are supported for at most %d columns", maximumReportColumns)
+	}
+	seen := map[string]bool{}
+	for _, order := range table.SortOrders {
+		if _, err := model.ValidateSortOrders([]model.ValueOrder{order}, false); err != nil {
+			return err
+		}
+		column := strings.ToLower(strings.TrimSpace(order.Column))
+		if seen[column] {
+			return fmt.Errorf("column %q has two custom sort orders", order.Column)
+		}
+		seen[column] = true
+	}
+	return nil
 }
 
 func (table reportTable) restrictions() restrictions {
@@ -163,6 +199,9 @@ func planReport(report *sheetReport, strict bool) (*sheetPlan, error) {
 		}
 		spec := table.spec()
 		if err := model.ValidateQuerySpec(&spec); err != nil {
+			return nil, fmt.Errorf("the worksheet %s cannot be read: %w", table.Sheet, err)
+		}
+		if err := table.checkSortOrders(); err != nil {
 			return nil, fmt.Errorf("the worksheet %s cannot be read: %w", table.Sheet, err)
 		}
 		plan.tables[name] = table
@@ -283,7 +322,7 @@ func (plan *sheetPlan) tableColumn(ref *reportRef) (reportTable, string, error) 
 
 // checkList checks a list formula, or a list named in an aggregate.
 func (plan *sheetPlan) checkList(node *reportExpr, span []string, questions, reads *int) error {
-	spec, err := (&listReader{plan: plan, span: span}).build(node)
+	spec, err := (&listReader{plan: plan, span: span, questions: questions, reads: reads}).build(node)
 	if err != nil {
 		return err
 	}

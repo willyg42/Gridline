@@ -1639,7 +1639,9 @@ condition or is combined across time by date; count rows for those.
 - Another sheet's formulas read such a table only as a whole. `SUM`,
   `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `MEDIAN` and the 25th and 75th
   percentile of a whole column answer, as the pivot's grand total does, and
-  `UNIQUE` and `SORT` list its text and dates. Everything that is of a row, or
+  `UNIQUE` lists its text and dates, each different row once and in the order
+  of those labels (four columns at most; `SORT` and `TAKE` may wrap it). A list
+  that repeats rows reads **hidden**. Everything that is of a row, or
   of only some rows, reads **hidden**, whatever the size of the group, along
   with anything worked out from it: a cell or range of the table, `XLOOKUP`,
   `VLOOKUP`, `MATCH`, `INDEX`, `LARGE`, `SMALL`, a conditional count, sum,

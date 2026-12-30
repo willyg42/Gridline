@@ -312,3 +312,78 @@ func TestAReportRefusesPivotReadingsThatWouldMislead(t *testing.T) {
 		}
 	}
 }
+
+// A list sorted by a column with a custom order follows it, as on screen, and
+// so do the totals of its first rows.
+func TestAReportsListsFollowCustomSortOrders(t *testing.T) {
+	names := regions(t)
+	reversed := slices.Clone(names)
+	slices.Reverse(reversed)
+	order, err := json.Marshal([]model.ValueOrder{{Column: "region", Values: reversed}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ordered := strings.TrimSuffix(largeTable, "}") + `,"sortOrders":` + string(order) + `}`
+	run := spilledRun(t, []string{ordered}, map[string]string{
+		"A1": `=TAKE(SORT(Sales!A:A),1)`, "B1": `=TAKE(SORT(UNIQUE(Sales!A:A)),1)`, "C1": `=TAKE(SORT(Sales!A:A,1,-1),1)`,
+		"D1": `=TAKE(SORTBY(Sales!B:B,Sales!A:A,1,Sales!B:B,-1),3)`, "E1": `=SUM(D1#)`,
+		"E2": `=SUM(TAKE(SORTBY(Sales!B:B,Sales!A:A,1,Sales!B:B,-1),3))`,
+	})
+	last := names[len(names)-1]
+	if seen(run, "A1") != last || seen(run, "B1") != last || seen(run, "C1") != names[0] {
+		t.Errorf("in the custom order: %v %v %v", seen(run, "A1"), seen(run, "B1"), seen(run, "C1"))
+	}
+	plain := spilledRun(t, []string{largeTable}, map[string]string{"E2": `=SUM(TAKE(SORTBY(Sales!B:B,Sales!A:A,1,Sales!B:B,-1),3))`})
+	if seen(run, "E1") != seen(run, "E2") || seen(run, "E2") == seen(plain, "E2") {
+		t.Errorf("totals over the order: %v %v, without it %v", seen(run, "E1"), seen(run, "E2"), seen(plain, "E2"))
+	}
+	// The order of a restricted column is not followed or sent on.
+	table := reportTable{Restricted: []string{"region"}, SortOrders: []model.ValueOrder{{Column: "region", Values: reversed}}}
+	if orders := table.sortOrdersOf([]model.SortKey{{Column: "region"}}); orders != nil {
+		t.Errorf("restricted: %v", orders)
+	}
+	for _, bad := range []string{`[{"column":"","values":["a"]}]`, `[{"column":"region","values":[" "]}]`, `[{"column":"region","values":["a"]},{"column":"Region","values":["b"]}]`} {
+		report := reportOfCells(formulaCell("A1", `=SORT(Sales!A:A)`), strings.TrimSuffix(largeTable, "}")+`,"sortOrders":`+bad+`}`)
+		if _, err := planReport(report, false); err == nil || !strings.Contains(err.Error(), "custom sort order") {
+			t.Errorf("%s: %v", bad, err)
+		}
+	}
+}
+
+// A table that hides small groups lists only distinct labels, in an order the
+// labels alone give: not the order its sheet shows, which may be of a figure.
+func TestAReportsHiddenTableListsOnlyDistinctLabels(t *testing.T) {
+	hides := `{"sheet":"Sales","source":"` + demoSource + `","columns":["region","status","net_sales"],"hidesSmallGroups":true,"hideBelow":5,"sort":"net_sales","direction":"desc"}`
+	run := spilledRun(t, []string{hides}, map[string]string{
+		"A1": `=TAKE(Sales!A:B,3)`, "D1": `=SORT(Sales!A:A)`, "F1": `=COUNTA(SORT(Sales!A:A))`,
+		"G1": `=TAKE(UNIQUE(Sales!A:A),1)`, "H1": `=COUNTA(TAKE(Sales!A:A,3))`,
+	})
+	hidden := reportRestricted{hidden: true}
+	for _, cell := range []string{"A1", "D1", "H1"} {
+		if seen(run, cell) != hidden {
+			t.Errorf("%s: %v, want hidden", cell, seen(run, cell))
+		}
+	}
+	if seen(run, "G1") != regions(t)[0] {
+		t.Errorf("by the labels: %v", seen(run, "G1"))
+	}
+	if _, ok := seen(run, "F1").(float64); !ok {
+		t.Errorf("the rows of the whole table: %v", seen(run, "F1"))
+	}
+}
+
+// The totals a list formula's own values ask for count among the run's.
+func TestAReportCountsTheTotalsAListsValuesAsk(t *testing.T) {
+	sum := strings.TrimSuffix(strings.Repeat("SUM(Sales!B:B)+", 30), "+")
+	var cells []string
+	for at := range 4 {
+		cells = append(cells, formulaCell(columnName(at*2)+"1", `=FILTER(Sales!A:A,Sales!B:B>`+sum+`)`))
+	}
+	_, err := planReport(reportOfCells(strings.Join(cells, ","), largeTable), false)
+	if err == nil || !strings.Contains(err.Error(), "at most 100 totals") {
+		t.Fatalf("%v", err)
+	}
+	if _, err := planReport(reportOfCells(strings.Join(cells[:3], ","), largeTable), false); err != nil {
+		t.Fatal(err)
+	}
+}

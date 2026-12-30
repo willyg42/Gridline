@@ -397,3 +397,17 @@ test("a list copied with the cells below it goes as values, so it can be pasted 
 	assert.equal(copied(0, 0).formula, "=SORT(Orders!A:B)", "the formula alone is copied as itself");
 	assert.deepEqual([copied(2, 0).formula, copied(2, 0).value], [undefined, "R1"]);
 });
+
+test("such a table lists only distinct labels, never its sheet's order or repeats", async (t) => {
+	serveTotals(t);
+	const expressions = ["=TAKE(Orders!A:A, 3)", "=SORT(Orders!A:A)", "=TAKE(SORT(UNIQUE(Orders!A:A)), 1)"];
+	onScreen(Object.fromEntries(expressions.map((expression, at) => [`sheet:${at * 5 + 1}${sep}A`, { expression }])));
+	state.worksheets[1].objects[0].view.pivot = { hideBelow: 5 };
+	state.worksheets[1].objects[0].view.sort = "net";
+	const read = () => expressions.map((_, at) => shown(at * 5 + 1, 0));
+	read();
+	await wait();
+	read();
+	await wait();
+	assert.deepEqual(read(), ["hidden", "hidden", "R1"]);
+});

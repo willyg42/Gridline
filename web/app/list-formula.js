@@ -11,7 +11,7 @@ import { sheetError } from "./sheet-errors.js";
 export const maximumListRows = 1000;
 export const maximumListColumns = 20;
 const maximumFilters = 24;
-const maximumSorts = 4;
+export const maximumListSorts = 4;
 
 const listStart = /^\s*=\s*(UNIQUE|SORT|SORTBY|FILTER|TAKE|CHOOSECOLS)\s*\(/i;
 
@@ -304,8 +304,8 @@ export function listPlan(expression, { scalar, typeOf = () => "", keyOf = (sheet
 	// Unique rows come in no order of their own: by each column, the first first.
 	if (plan.unique) {
 		if (sorts.some((sort) => !plan.columns.includes(sort.column))) throw refuse("sorts unique rows by a column that is not in the list.");
-		for (const column of plan.columns) if (sorts.length < maximumSorts && !sorts.some((each) => each.column === column)) sorts.push({ column, direction: "asc" });
+		for (const column of plan.columns) if (sorts.length < maximumListSorts && !sorts.some((each) => each.column === column)) sorts.push({ column, direction: "asc" });
 	}
-	if (sorts.length > maximumSorts) throw refuse(`sorts by more than ${maximumSorts} columns.`);
+	if (sorts.length > maximumListSorts) throw refuse(`sorts by more than ${maximumListSorts} columns.`);
 	return { ...plan, sorts, sheet };
 }

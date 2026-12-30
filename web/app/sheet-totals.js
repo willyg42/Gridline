@@ -27,7 +27,7 @@ import { sheetColumnsShown } from "./sheet-cells.js";
 import { columnsDescribed, describedColumns, describedSoFar } from "./described-columns.js";
 import { mayNotAsk, stoppedError } from "./formula-stop.js";
 import { lookedUp, missingColumn, notSearched, sheetError } from "./sheet-errors.js";
-import { maximumListRows } from "./list-formula.js";
+import { maximumListRows, maximumListSorts } from "./list-formula.js";
 
 const settleMs = 150;
 const maximumPending = 4;
@@ -318,10 +318,13 @@ export function otherSheetListTotals(plan, rows = null, wanted = null, want = nu
 	return askOnce(key, worksheet, scanFacts(table, override), action, (client, signal) => client.totals(found.query, columns, signal, 0, null, rows, want), { everyRow: override });
 }
 
-// labelList says whether a list shows only the headings a pivot would: every
-// row's text and dates, narrowed by nothing and ordered by no figure.
+// labelList says whether a list shows only the headings a pivot would: each
+// different row of text and dates once, narrowed by nothing and ordered by
+// those labels alone. A list that repeats them would tell how many rows each
+// has, and one that is not unique comes in its sheet's order, which may be that
+// of a figure. Unique rows of more columns than can be sorted by would tie.
 function labelList(worksheet, table, plan) {
-	if (plan.groups.length) return false;
+	if (!plan.unique || plan.columns.length > maximumListSorts || plan.groups.length) return false;
 	const read = [...plan.columns, ...plan.sorts.map((sort) => sort.column)];
 	const known = [...(describedSoFar(table.source, table.connection || "")?.values() || []), ...(table.calculatedColumns || []), ...(sheetColumnsShown(worksheet.name) || [])];
 	const types = new Map(known.filter((column) => column.type).map((column) => [column.key, column.type]));

@@ -18,6 +18,7 @@ import { relabelSheetColumns } from "./formula-columns.js";
 import { sharedRestrictions } from "./restricted-columns.js";
 import { shownFormatAt } from "./grid-render.js";
 import { pastedCutRead } from "./cut-pasted.js";
+import { orderOf } from "./sort-order.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { columnLetters, formatCode, sheetNamesIn } from "./report-schedule-model.js";
 
@@ -30,6 +31,9 @@ function typedOver(table) {
 }
 
 export { hidesSmallGroups };
+
+// The most columns with a custom order the server takes for one table.
+const maximumOrderedColumns = 52;
 
 function tableOf(name, cell) {
 	const worksheet = findWorksheet(state.worksheets, name);
@@ -45,13 +49,19 @@ function tableOf(name, cell) {
 	const restricted = [...sharedRestrictions(state.worksheets, table.source)];
 	const calculated = calculatedColumnSpecs(table.calculatedColumns, state.worksheets);
 	// The order its sheet shows is the order of a list its formula does not sort.
-	const { sort, direction, thenBy } = sheetQuery(liveTable(worksheet), state.worksheets, true);
+	const live = liveTable(worksheet);
+	const { sort, direction, thenBy } = sheetQuery(live, state.worksheets, true);
+	// A list may sort by any column, so every custom order goes, but none of a
+	// restricted column.
+	const ordered = Object.keys(live.columnLayout?.sortOrders || {}).filter((key) => !key.includes("@") && !restricted.includes(key));
+	const sortOrders = ordered.map((column) => ({ column, values: orderOf(live.columnLayout, column) })).filter((order) => order.values?.length).slice(0, maximumOrderedColumns);
 	return {
 		sheet: worksheet.name, id: worksheet.id, source: table.source, columns,
 		...(calculated.length ? { calculatedColumns: calculated } : {}),
 		...(restricted.length ? { restricted } : {}),
 		...(hidesSmallGroups(state.worksheets, table.source) ? { hidesSmallGroups: true, hideBelow: hideLimit(state.worksheets, table.source) } : {}),
 		...(sort && sort !== uniqueRowsColumn ? { sort, direction, ...(thenBy.length ? { thenBy } : {}) } : {}),
+		...(sortOrders.length ? { sortOrders } : {}),
 	};
 }
 
