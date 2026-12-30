@@ -398,11 +398,11 @@ export const skipNote = "Skip the email when there are no rows: the file is stil
 // lines starting with whether there is a chart, and `more`, for whoever opens
 // "More about this file". What a file lacks that the sheet shows is a fact,
 // never folded away. `plain` names the values written as plain values.
-export function scheduleFacts({ pivot = false, format = "csv", chart = null, chartWritten = false, wholePeriods = false, latestPeriods = 0, hideBelow = 0, hideOf = "", other = false, leftOut = "", everyRow = "", plain = [], columns = "", size = "", typed = "", colours = "", notes = "", emails = false }) {
+export function scheduleFacts({ pivot = false, format = "csv", chart = null, chartWritten = false, wholePeriods = false, latestPeriods = 0, hideBelow = 0, hideOf = "", other = false, asShown = false, leftOut = "", everyRow = "", plain = [], columns = "", size = "", typed = "", colours = "", notes = "", emails = false }) {
 	const excel = format === "xlsx";
 	const what = !pivot
 		? "Every row of this view, with its filters, search, sort and columns."
-		: excel ? `This pivot laid out as it is shown${leftOut ? ", but for the values named below" : ""}, with its filters, totals and order.`
+		: excel || asShown ? `This pivot laid out as it is shown${leftOut ? ", but for the values named below" : ""}, with its filters, totals and order.`
 			: `Every cell of this pivot, with its filters, one line per row and column${other ? ", but not its Other row: only an Excel file has that" : ""}.`;
 	const periods = !pivot || !wholePeriods ? "Each run reads the table as it is then."
 		: latestPeriods ? latestPeriodsNote(latestPeriods) : "Partial periods are left out, worked out again on each run.";

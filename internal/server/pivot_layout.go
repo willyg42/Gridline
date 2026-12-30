@@ -33,6 +33,19 @@ import (
 // maximumLaidOutCells bounds the cells of a laid-out pivot.
 const maximumLaidOutCells = model.MaximumLaidOutCells
 
+// laidOutAs says a file of this format is the pivot laid out as it is shown,
+// not one line per cell: an Excel file, or a text file of a pivot that shows
+// values as a share of their group's total.
+func laidOutAs(format string, ticket model.ExportTicket) bool {
+	switch format {
+	case "xlsx":
+		return true
+	case "csv", "tsv":
+		return slices.ContainsFunc(ticket.PivotOptions.Values, func(value model.PivotExportValue) bool { return model.ParentKinds[value.Kind] })
+	}
+	return false
+}
+
 // totalCell marks a value of a subtotal or total line, written in bold.
 type totalCell struct{ value any }
 
@@ -64,6 +77,22 @@ func (app application) openExportStream(ctx context.Context, provider any, ticke
 	}
 	// Days of the week and months of the year are named in one line per cell.
 	fields := append(append([]string(nil), ticket.Pivot.Rows...), ticket.Pivot.Columns...)
+	if format != "xlsx" && laidOutAs(format, ticket) {
+		// Shares of each group's total say nothing without the totals, so the
+		// text file is written as the pivot is shown.
+		laidTicket, notes, err := app.foldWholePeriods(ctx, provider, ticket, true)
+		if err != nil {
+			return nil, nil, err
+		}
+		laidTicket.FlagFields = append(append([]string(nil), ticket.Pivot.Rows...), ticket.Pivot.Columns...)
+		laid, more, err := app.layOutPivot(ctx, provider, laidTicket)
+		if err != nil {
+			return nil, nil, err
+		}
+		if laid != nil {
+			return laid, append(notes, more...), nil
+		}
+	}
 	if format != "xlsx" {
 		// One line per cell divides each share by the totals it reads first,
 		// as the laid-out pivot does; with too many totals to read it leaves
@@ -2690,6 +2719,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		}
 	}
 	leaveOutColumns(laid, blank)
+	laid.PeriodGaps = periodGapsText(ticket, leaf.lines)
 	return laid
 }
 

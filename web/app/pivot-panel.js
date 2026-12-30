@@ -55,7 +55,7 @@ import { otherProblem } from "./pivot-other.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { comparesSameDays, sameDaysRequest } from "./same-days.js";
 import { fieldListMove, samePart } from "./pivot-field-keys.js";
-import { addChange, addDifference, chartMeasuresAfter, comparePeriods, comparisonLabel, keptPeriodOf, moveMeasure, periodComparison, pivotFieldMenu, keepLatestPeriods, staleChangeName } from "./pivot-field-menu-model.js";
+import { addChange, addDifference, chartMeasuresAfter, comparePeriods, comparisonLabel, withoutDates, keptPeriodOf, moveMeasure, periodComparison, pivotFieldMenu, keepLatestPeriods, staleChangeName } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
 import { keptCollapsed } from "./pivot-rows.js";
 import { manyValuesWarning, noteDistinct, notePivotGroups, uncheckedField, uncheckedWarning } from "./unique-fields.js";
@@ -156,7 +156,15 @@ function focusAfterRemoving(zone, index, message, { field = "", axis = "", fallb
 	target?.focus?.();
 }
 
+// drawnShape is the rows and columns the panel last drew, to tell a date taken out.
+let drawnShape = null;
+
 function draftChanged() {
+	const undated = withoutDates(drawnShape, state.pivotDraft, isDateColumn);
+	if (undated) {
+		state.pivotDraft = undated.draft;
+		if (undated.changes) actions.showToast("The % change is removed: it compared one date period with the one before, and no date is left");
+	}
 	// A format, decimals or name shows at once: the numbers are already here.
 	const restyled = restyledPivot(state.pivotDraft, state.pivot);
 	// A share of a parent whose totals were not read is an update like any other.
@@ -593,8 +601,10 @@ function syncLatestPeriods(draft) {
 	if (!elements.pivotLatestPeriods) return;
 	const grouped = [...draft.rows, ...draft.columns].some((key) => keptPeriodOf(draft, splitDimension(key).column));
 	const latest = draft.wholePeriods ? cleanLatestPeriods(draft.latestPeriods) : 0;
-	elements.pivotLatestPeriods.value = latest || "";
 	const why = grouped ? "" : "Group a date field by week, month, quarter or year first";
+	// With no date to keep whole periods of, neither control shows a setting.
+	if (why) elements.pivotWholePeriods.checked = false;
+	elements.pivotLatestPeriods.value = (!why && latest) || "";
 	setUnavailable(elements.pivotWholePeriods, why);
 	setUnavailable(elements.pivotLatestPeriods, why);
 	if (!latest) latestChanged = false;
@@ -1100,6 +1110,7 @@ let lastFieldKey = "";
 function renderPivotPanel() {
 	closePivotFieldMenu();
 	const draft = state.pivotDraft || { rows: [], columns: [], measures: [] };
+	drawnShape = { ...draft, rows: [...draft.rows], columns: [...draft.columns] };
 	const focused = fieldListFocus();
 	const placed = wellsFocus();
 	elements.pivotFields.replaceChildren();

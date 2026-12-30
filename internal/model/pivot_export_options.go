@@ -169,7 +169,7 @@ type PivotExportFlag struct {
 	Zero      float64 `json:"zero,omitempty"`
 }
 
-// Mark is the flag of a value against its base, "F", "U" or "" (none, on
+// Mark is the flag of a value against its base, "better", "worse" or "" (none, on
 // plan, a change too small to show, or nothing to compare), as the pivot
 // marks it. kind is the way the value is shown.
 func (flag PivotExportFlag) Mark(kind string, value, base float64) string {
@@ -188,9 +188,9 @@ func (flag PivotExportFlag) Mark(kind string, value, base float64) string {
 		return ""
 	}
 	if (flag.Direction == "lower") == (difference < 0) {
-		return "F"
+		return "better"
 	}
-	return "U"
+	return "worse"
 }
 
 // maximumFormatCodeLength bounds a value column's number format code.

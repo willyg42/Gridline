@@ -340,7 +340,7 @@ func TestAShareOfAParentIsOfTheRowsThePivotHas(t *testing.T) {
 // A file of one line per cell has no subtotals, so a share of a parent's total
 // is said to lack its groups' own shares.
 func TestAFileOfCellsSaysItLacksTheSubtotalsItsSharesAreOf(t *testing.T) {
-	ticket := model.ExportTicket{Format: "csv", Pivot: &model.PivotSpec{Source: demoSource, Rows: []string{"region", "status"}}}
+	ticket := model.ExportTicket{Format: "jsonl", Pivot: &model.PivotSpec{Source: demoSource, Rows: []string{"region", "status"}}}
 	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0, Kind: "percentOfParentRow"}}
 	if text := narrowedLines(ticket, nil, &model.SliceExportStream{}); !strings.Contains(text, "Subtotals and the grand total") {
 		t.Errorf("message = %q", text)

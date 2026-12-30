@@ -522,6 +522,10 @@ func partialPeriodsText(periods model.WholePeriods) string {
 	return "kept and marked (partial), as the pivot marks them: " + strings.Join(parts, "; ") + partialAlone
 }
 
+// flagHeading ends the heading of the column beside a value that says whether
+// its change is better or worse.
+const flagHeading = " better/worse"
+
 // valueColumnsExport writes the value columns a pivot shows instead of the
 // summaries the warehouse returns: a summary may appear twice, under its own
 // name, or shown against another summary of the same line (a difference, a
@@ -596,7 +600,7 @@ func withValueColumns(stream model.ExportStream, values []model.PivotExportValue
 		column.Format = value.Code
 		columns = append(columns, column)
 		if flags != nil && value.Flag != nil && value.Kind != "" {
-			columns = append(columns, model.ExportColumn{Header: column.Header + " F/U", Type: "text"})
+			columns = append(columns, model.ExportColumn{Header: column.Header + flagHeading, Type: "text"})
 		}
 	}
 	return &valueColumnsExport{ExportStream: stream, values: values, first: first, columns: columns, row: make([]any, len(columns)), flags: flags}

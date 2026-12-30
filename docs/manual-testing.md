@@ -250,7 +250,7 @@ happen. Anything else is a finding.
   with Region." Tick Target sales and apply: each region shows its sales and
   target, and the banner says "compared with SALES_TARGETS". Add Business date
   by month to Columns and show Net sales as the % difference from Sum of Target
-  sales: whole months land within a few percent, marked F or U, and the partial
+  sales: whole months land within a few percent, marked better or worse, and the partial
   first and last months fall short. Add Status to Rows: the panel says
   "SALES_TARGETS has no Status field" and the targets go blank. Choose **No
   other table**: the target values come off. Save and reopen the workbook: the
@@ -609,7 +609,7 @@ happen. Anything else is a finding.
 - Pivot Region rows by Business date (Month) columns with Sum of Net sales
   and Sum of Net sales shown as % difference from the previous column.
   Schedule it as Excel: the form does not say the change is written as values.
-  Run now: in the file Central's Dec 2025 change reads 3.7% F as on screen,
+  Run now: in the file Central's Dec 2025 change reads 3.7% better as on screen,
   Oct 2025 (the first column) and Total have no change column, and Nov 2025 has no mark
   (against the partial Oct). As CSV the form says it is written as values.
 - Pivot Region by Sum of Net sales and schedule it (File › Scheduled
@@ -667,7 +667,7 @@ happen. Anything else is a finding.
   to % of another value: Compared with does not offer Sum of Net sales.
 - On a pivot of Net sales by Region and Business date by month, show a second
   Sum of Net sales as % difference from the previous column with **On plan
-  within (±%)** 1: changes under 1% read like 0.2% with no F or U, and the
+  within (±%)** 1: changes under 1% read like 0.2% with no better or worse, and the
   tooltip says On plan. Compare a value with a target: the partial first month
   shows its share with no U.
 - Export a pivot compared with SALES_TARGETS as Excel: the Provenance sheet
@@ -693,7 +693,7 @@ happen. Anything else is a finding.
   Excel export of it lists the regions in the same order.
 - With Attainment, Var vs target and Var % compared with Target sales, set On
   plan within 0.5 on Var %: the other two show 0.5 in their settings, and a
-  region within the band loses its F or U in all three.
+  region within the band loses its better or worse in all three.
 - On a blank sheet, type two GETPIVOTDATA formulas in B2 and C2 and `=B2-C2`
   in D2: D2 shows currency. In a pivot value's settings, change Labor % to
   Net sales: Summarize with turns from Average to Sum.
@@ -726,7 +726,7 @@ happen. Anything else is a finding.
   partial periods** off: Oct 2025 and Oct 2026 read "(partial)" and still sort
   as dates. The Provenance sheet's "Partial periods" line names them.
 - Export a Region × month pivot compared with SALES_TARGETS, with an
-  Attainment value and On plan within ±1%, to Excel: "Attainment F/U" follows
+  Attainment value and On plan within ±1%, to Excel: "Attainment better/worse" follows
   Attainment with U and F as on screen, blank for the partial months and for
   the region totals.
 - Right-click a pivot value › Number format…, choose Millions, Done: the
@@ -734,7 +734,7 @@ happen. Anything else is a finding.
   sheet, `=A1-A2` and `=SUM(A1:A2` over two GETPIVOTDATA cells in Millions read
   in Millions, and `=A1/A2` reads as a percentage.
 - On a pivot with Difference from a target and On plan within ±1%, a
-  region just under target reads with its minus sign and no F or U; at 1400
+  region just under target reads with its minus sign and no better or worse; at 1400
   pixels the toolbar is one line and shows Number format on the pivot.
 - On a blank sheet type `=SUM('Worksheet 1'!E:E)` (Net sales), then hide Order
   ID on Worksheet 1 and come back: the formula reads `D:D` and the total is
@@ -999,7 +999,7 @@ happen. Anything else is a finding.
   (*Worksheet 2*); rename it in the heading and the tab follows, and the other
   way round. Then: columns A to Z, no query status or paging,
 - A pivot value shown as % difference from the previous row: a change that
-  rounds to zero reads `0.0%` with no F or U, and its tooltip says No change.
+  rounds to zero reads `0.0%` with no better or worse, and its tooltip says No change.
 - Click **+**, then **Blank sheet**: columns A to Z, no query status or paging.
 - On a blank sheet beside two table worksheets type `='Worksheet 2'!C3`,
   `=SUM('Worksheet 2'!C2:C20)` and `='Worksheet 1'!D50000`: *Loading…*, then what
@@ -1076,7 +1076,7 @@ happen. Anything else is a finding.
     "Central")` show as currency; change the value to Millions and they follow
     once the pivot is drawn.
   - Compare the pivot with SALES_TARGETS (Target sales). Show Net sales as
-    **% of another value** of Target sales: about 99%, marked F or U, with no
+    **% of another value** of Target sales: about 99%, marked better or worse, with no
     + sign. With Region and month in Rows, sort that value largest to smallest:
     the months inside each region go in order of the percentage shown.
   - Open a blank sheet, then the pivot sheet: Rows available shows the table's
@@ -1468,7 +1468,7 @@ the owner and should be run on every release.
 1. Pivot Region then Status, Sum of Net sales, Subtotals off, sorted largest first: the regions are ranked by their totals on screen.
 2. Schedule it as Excel and Run now: the file lists the regions in the same order, not alphabetically, each region's statuses largest first.
 
-## Highlight changes is not the F or U mark
+## Highlight changes is not the better or worse mark
 
 1. Show a value as % difference from another value, Higher is better, and set **Highlight changes of at least (%)** to 2.
 2. A change of 5% is bold with a bar; its tooltip says it is at or over the 2% highlight. A change of -0.1% still reads U, and its tooltip says it is under the 2% highlight.
@@ -1694,7 +1694,7 @@ the owner and should be run on every release.
 ## Week over week in an Excel file
 
 1. Pivot Business date by week with Sum of Net sales, and a second Sum of Net sales shown as *% difference from the previous row* (name it WoW %).
-2. Schedule it as Excel and Run now: WoW % in the file is each week against the one before (blank in the first week and the grand total), with F or U, matching the screen.
+2. Schedule it as Excel and Run now: WoW % in the file is each week against the one before (blank in the first week and the grand total), with better or worse, matching the screen.
 3. Schedule it as CSV: the column is the values, headed *(values, not % difference from the previous row)*.
 
 ## Shares within a group add up in a pivot

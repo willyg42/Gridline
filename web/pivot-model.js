@@ -658,7 +658,12 @@
 			return subtotalCovers(rule, rowFields, level, Boolean(result?.rankedHere && levels.has(level + 1)));
 		};
 		const leafValues = new Set([...rowTotals.values()].flatMap((row) => Object.keys(row).filter((key) => row[key] !== null && row[key] !== undefined)));
-		const withLevel = (node, rowsUnder, own) => {
+		// allRows are the group's own averages, distinct counts and the like over
+		// every one of its rows, where its sums are of the rows shown: they cannot
+		// be added up from those, so the grid shows them and says which they are.
+		const allRows = new Map();
+		const overAll = measures.filter((measure) => !rollsUp(measure) && !measure.from && (measure.showAs || "normal") === "normal").map(aggregateKey);
+		const withLevel = (node, rowsUnder, own, at) => {
 			if (node.level < wholeAbove) return own ?? {};
 			const shownOnly = covers(node.level) === "shown";
 			// The warehouse's own subtotal needs nothing added up under it.
@@ -666,6 +671,8 @@
 			const rolled = complete ? rollup(rowsUnder(), measures) : {};
 			if (!own) return rolled;
 			if (!shownOnly) return { ...rolled, ...own };
+			const kept = overAll.filter((key) => leafValues.has(key) && own[key] !== null && own[key] !== undefined);
+			if (kept.length) allRows.set(at, Object.fromEntries(kept.map((key) => [key, own[key]])));
 			return { ...rolled, ...Object.fromEntries(Object.entries(own).filter(([key]) => !leafValues.has(key))) };
 		};
 		const rolledKeys = measures.filter(rollsUp).map(aggregateKey);
@@ -676,10 +683,10 @@
 				const level = levels.get(node.level + 1);
 				if (!complete && !level) continue;
 				const keys = leafKeys(node);
-				parentTotals.set(node.key, withLevel(node, () => keys.map((key) => rowTotals.get(key)), level?.rows.get(node.key)));
+				parentTotals.set(node.key, withLevel(node, () => keys.map((key) => rowTotals.get(key)), level?.rows.get(node.key), node.key));
 				for (const column of columns) {
 					const cell = `${node.key}\u001f${column.key}`;
-					parentCells.set(cell, withLevel(node, () => keys.map((key) => cells.get(`${key}\u001f${column.key}`)), level?.cells.get(cell)));
+					parentCells.set(cell, withLevel(node, () => keys.map((key) => cells.get(`${key}\u001f${column.key}`)), level?.cells.get(cell), cell));
 				}
 			}
 		};
@@ -849,6 +856,7 @@
 			rows,
 			parentTotals,
 			parentCells,
+			allRows,
 			// subtotalCovers says what the subtotals at a level cover (see above).
 			subtotalCovers: covers,
 			// parentsOf is what a cell's shares of its parents divide by (see above).

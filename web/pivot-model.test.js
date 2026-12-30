@@ -642,6 +642,20 @@ test("subtotals under a Top N say which rows they cover, and a compared value co
 	assert.equal(here.parentTotals.get(here.rows[0].key)[target], 900);
 });
 
+test("an average over a group a Top N cuts is the group's own over every row, and marked so", () => {
+	const measures = [{ function: "sum", column: "sales" }, { function: "average", column: "labor" }];
+	const [sales, labor] = measures.map(aggregateKey);
+	const result = {
+		leaf: { rows: [], truncated: false }, columnTotals: { rows: [] }, grandTotal: { rows: [] },
+		rowTotals: { rows: [{ region: "East", store: "A", [sales]: 30, [labor]: 20 }, { region: "East", store: "B", [sales]: 10, [labor]: 30 }] },
+		levelTotals: [{ depth: 1, rows: { rows: [{ region: "East", [sales]: 90, [labor]: 26 }] } }],
+	};
+	const matrix = buildPivotMatrix(result, { rows: ["region", "store"], columns: [], measures, rowRule: { limit: 2, field: "store" } });
+	const [east] = matrix.rows;
+	assert.deepEqual(matrix.parentTotals.get(east.key), { [sales]: 40 });
+	assert.deepEqual(matrix.allRows.get(east.key), { [labor]: 26 });
+});
+
 test("bands sort by label as numbers, those below zero first", () => {
 	const node = (value) => ({ label: `band ${value}`, sortLabel: String(value), children: [] });
 	const tree = [node(10000), node(-5000), { label: "Blank", sortLabel: "Blank", children: [] }, node(0), node(-10000)];

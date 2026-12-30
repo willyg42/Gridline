@@ -154,6 +154,9 @@ type SliceExportStream struct {
 	// LeftOutOfCompare says what a pivot's compared table has values for and
 	// the pivot no rows, "" when nothing.
 	LeftOutOfCompare string
+	// PeriodGaps names the whole months or quarters inside the pivot's range
+	// that have no rows: "no rows in Mar or Apr 2026".
+	PeriodGaps string
 	// PeriodNewer is a complete period after Period that has no rows here.
 	PeriodNewer string
 	// Others is, for a pivot's cells under a Top N or value filter ranked in

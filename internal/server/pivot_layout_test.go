@@ -233,7 +233,7 @@ func TestFlagsComeBesideTheirValuesAndSkipPartialLines(t *testing.T) {
 	for _, column := range stream.Columns() {
 		headers = append(headers, column.Header)
 	}
-	if strings.Join(headers, "|") != "Month|Sales|Attainment|Attainment F/U" {
+	if strings.Join(headers, "|") != "Month|Sales|Attainment|Attainment better/worse" {
 		t.Fatalf("headers: %v", headers)
 	}
 	partial, _, _ := stream.Next()
@@ -241,7 +241,7 @@ func TestFlagsComeBesideTheirValuesAndSkipPartialLines(t *testing.T) {
 		t.Errorf("a partial month is not marked against a whole month's target: %v", partial)
 	}
 	whole, _, _ := stream.Next()
-	if whole[3] != "U" || whole[2] != 0.9 {
+	if whole[3] != "worse" || whole[2] != 0.9 {
 		t.Errorf("January is a miss: %v", whole)
 	}
 	// A total over the months includes the partial one: not marked either.
@@ -819,7 +819,7 @@ func TestAChangeFromThePreviousMonthIsWorkedOutAcrossTheColumns(t *testing.T) {
 	if got := strings.Join(headings, " | "); got != "Region | Aug 2026 · Sum of Net sales | Sep 2026 · Sum of Net sales | Sep 2026 · Change | Sep 2026 · Change F/U | Total · Sum of Net sales" || len(east) != len(headings) {
 		t.Fatalf("no change where there is no column before: %s, %v", got, east)
 	}
-	if !near(east[3], 0.10) || east[4] != "F" || !near(west[3], -0.10) || west[4] != "U" {
+	if !near(east[3], 0.10) || east[4] != "better" || !near(west[3], -0.10) || west[4] != "worse" {
 		t.Errorf("September against August, marked: East %v, West %v", east, west)
 	}
 	if !near(east[1], 100) || !near(east[2], 110) || !near(east[5], 210) {
@@ -958,7 +958,7 @@ func TestAChangeFromThePreviousWeekIsWorkedOutDownTheRows(t *testing.T) {
 	if weeks[0][3] != nil || weeks[0][4] != "" || weeks[3][3] != nil {
 		t.Errorf("each region's first week has nothing before it: %v, %v", weeks[0], weeks[3])
 	}
-	if !near(weeks[1][3], 0.10) || weeks[1][4] != "F" || !near(weeks[2][3], -0.10) || weeks[2][4] != "U" || !near(weeks[4][3], -0.10) {
+	if !near(weeks[1][3], 0.10) || weeks[1][4] != "better" || !near(weeks[2][3], -0.10) || weeks[2][4] != "worse" || !near(weeks[4][3], -0.10) {
 		t.Errorf("each week against the one before, in its own region: %v", weeks)
 	}
 	if !near(weeks[1][2], 110) {

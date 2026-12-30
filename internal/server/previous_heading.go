@@ -21,7 +21,7 @@ var previousHeadings = map[string]string{
 // of the pivot is of the one summary, so its name need not be said. A value a
 // person named, and one numbered as a second of its name, keep theirs.
 func previousHeading(header, before string, alone bool) string {
-	name, flag := strings.CutSuffix(header, " F/U")
+	name, flag := strings.CutSuffix(header, flagHeading)
 	for ending, words := range previousHeadings {
 		base, found := strings.CutSuffix(name, ending)
 		if !found || base == "" {
@@ -32,7 +32,7 @@ func previousHeading(header, before string, alone bool) string {
 			short = strings.ToUpper(words[:1]) + words[1:] + " from " + before
 		}
 		if flag {
-			short += " F/U"
+			short += flagHeading
 		}
 		return short
 	}

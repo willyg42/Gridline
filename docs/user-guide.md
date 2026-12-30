@@ -597,7 +597,7 @@ and conditional codes are refused with a reason. The decimal buttons edit the
 code. Pivot values offer Accounting, Thousands, Millions and Billions too (money
 keeps its dollar sign: $503,214.9M, $505.4B); a pivot value's number format, decimals and name show at once, without **Update** or a
 new query, and so do **Show values as**, the value it is compared with and its
-F/U, flag and on-plan settings, which are worked out from the totals the pivot
+better/worse, flag and on-plan settings, which are worked out from the totals the pivot
 already has. On a pivot, the toolbar's number format menu and decimal buttons
 format every value under the selection at once: select across Net sales and
 Target sales and choose **Millions**, and both read in millions. The status
@@ -1065,7 +1065,7 @@ starts it again.
   **Year to date**, **Quarter to date**, **Trailing 12 months**, **Moving
   average** over 3, 4, 6, 7, 12 or 13 periods, **Same period last year**, or
   the difference or % difference
-  from it (marked F or U like other variances). Year and quarter follow the
+  from it (marked better or worse like other variances). Year and quarter follow the
   fiscal year start. They are worked out in the browser from the pivot's exact
   totals, separately for each combination of the other fields. Running totals
   need a Sum or Count value; a moving average works for any summary (a missing
@@ -1193,7 +1193,7 @@ starts it again.
   of the pivot writes the values, and its header says so.
 - **Variance values.** In a value's settings, **Show values as** can be a
   difference, a percentage difference, or a percentage (**% of another value**,
-  such as attainment: 92.5% of target, marked F or U like a change but with no
+  such as attainment: 92.5% of target, marked better or worse like a change but with no
   sign, and unmarked when it reads exactly 100%), from another value of the same pivot
   (for example Actual against Budget, added as two values), from the previous
   column (for example this year against last), or from the previous row (each
@@ -1209,28 +1209,26 @@ starts it again.
   nothing before them, so the change has no column there, in the grid, in
   charts and in Excel files; where it is the only value, the grid keeps the
   column, headed *Sum of Net sales, % change*, with dashes. Say whether a higher or a lower
-  value is better (revenue or cost) and each change is marked **F** or **U**
+  value is better (revenue or cost) and each change is marked **better** or **worse**
   and coloured. Choose **Neither (headcount)** where a change is not good or bad
   in itself: it keeps its sign and its highlight, with no colour and no letter.
   A count compared with another period starts there.
-  With letters, the first heading above them says what they mean, *F = better,
-  U = worse*, and so does **Details** in the bar above the pivot. Untick
-  **Mark changes F (better) or U (worse)** to leave the letters out:
+  Untick **Mark changes better or worse** to leave the words out:
   the sign stays (or a ▲ or ▼ beside a percentage of another value), so the
   color never carries the meaning alone, and copies, files and emails leave
-  the letters out too. A rise reads +20,094.0, or plainly 20,094.0M in a format that
+  the words out too. A rise reads +20,094.0, or plainly 20,094.0M in a format that
   brackets a fall, such as (9,785.1M). A change that rounds to zero, such as
   0.0%, is shown as no change, unmarked. Set **Highlight changes of at least (%)** and changes at least that large
   are shown bold with a bar so they can be commented on; smaller ones keep
-  their F or U, and their tooltip says they are under the highlight. Set **On plan within (±%)**
+  their mark, and their tooltip says they are under the highlight. Set **On plan within (±%)**
   and a value within that percent of the compared value, either way, is on
-  plan: shown with its sign but without F or U, and its tooltip says so. The band is one setting
+  plan: shown with its sign but without better or worse, and its tooltip says so. The band is one setting
   for every value compared with the same one (Attainment, Var vs target and
   Var % against Target sales): setting or clearing it on one sets it on all,
   and a value newly compared with it takes it. A change in a partial
   period, or worked out from one (against a whole month's target, last year's
   month or the month before, and a total that includes one), is shown but not
-  marked F or U, as in an exported file. A percentage is not shown
+  marked better or worse, as in an exported file. A percentage is not shown
   when the compared value is zero. These are worked out in the browser from the
   pivot's exact totals, so they never query again, and a value that is blank in
   a subtotal row stays blank.
@@ -1425,8 +1423,9 @@ starts it again.
   leaves the total named **Grand total**. When rows are left out inside each group (the Top 10 restaurants
   in each region), the group's subtotal adds up only the rows kept and is
   headed **total of rows shown**, in the grid and in an Excel file; an average,
-  distinct count or ratio cannot be added up, so it is blank there. *Show the
-  rest as Other* gives each group its whole total again.
+  distinct count and the like cannot be added up, so the grid shows the group's
+  own figure over every one of its rows, marked **all rows**, and a file leaves
+  it blank. *Show the rest as Other* gives each group its whole total again.
 - The footer and Query history give a pivot's size in the same words: the cells
   shown, and how many of them have rows when that differs (subtotals, empty
   cells and each further value are cells too). The cell limit counts those with
@@ -1498,7 +1497,9 @@ starts it again.
   filter keeps only one period, or fewer than it asked for because the data
   ends early, the info bar offers ones that have data: *Use Aug and Sep 2026,
   the latest two whole months*. A comparison with nothing before it to compare
-  with says why it is blank there too.
+  with says why it is blank there too. Taking the last date out of Rows and
+  Columns removes the change from the period before, rather than comparing one
+  group with the next.
 - **One value against another.** The same **⋯** menu offers **Add % difference
   from** and **Add difference from** each other value, such as *Add % difference
   from Sum of Target sales*. It adds a value named *Var %* (or *Var*), the
@@ -1517,8 +1518,9 @@ starts it again.
   dates they show only dashes: the panel says so under the value, with a button
   to group the date by month.
 - **The bar above a pivot** says what the pivot is of and anything that changes
-  how its numbers read: where the data ends, the latest whole month when the
-  last one is partial, and what F and U mean. **Details** shows the rest: the
+  how its numbers read: where the data ends, the whole months or quarters in its
+  range that have no rows, and the latest whole month when the last one is
+  partial. **Details** shows the rest: the
   dates the data covers and what the totals cover.
 - **Leave out partial periods** (in Layout) keeps only the weeks, months,
   quarters or years the data covers in full. The pivot first reads which dates
@@ -1537,9 +1539,11 @@ starts it again.
   and turns this on when it is off.
 - A pivot by week, month or quarter whose data stops a whole period or more
   before today says so in its banner, such as *Data ends Oct 27, 2026: there is
-  no data for Nov or Dec*, so the latest months are read against the data. The date is
-  the table's own: a pivot with filters says it only once a pivot without them
-  has read it.
+  no data for Nov or Dec 2026*, so the latest months are read against the data.
+  The date is the table's own, read under the pivot's date filters alone, so a
+  pivot with other filters says it too. A pivot by month or quarter also names
+  the whole periods inside its range that have no rows (*No rows in Mar, Apr or
+  Sep 2026*), on screen, in the email and in the file's record.
 - Double-click any value or total to open the rows behind it in a new worksheet.
 
 ### Hiding small groups
@@ -1561,8 +1565,10 @@ condition or is combined across time by date; count rows for those.
 - Any cell, subtotal or total worked out from fewer rows than that shows
   **hidden** for every value, counts included. The line above the pivot says
   what the limit is and what is counted.
-- Where a total less the figures beside it would give such a cell away, the next
-  smallest figures that are needed show **hidden** too.
+- Where a total less the figures beside it would give such a cell away, other
+  figures show **hidden** too, only as many as are needed. A pivot of up to 160
+  cells is solved for the most it can show, totals first; a larger one hides the
+  smallest figures that protect each small one.
 - A chart draws nothing for a hidden figure and says so: it is not a zero. Its
   data table shows **hidden**.
 - Shares, differences, ranks, running totals, trends, *Other* rows and compared
@@ -2067,7 +2073,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   sum of Target sales from SALES_TARGETS*, or *WoW: sum of Net sales as %
   difference from the row before* for a week over week). **Sorted by** says the rows' order
   (*Attainment under Dec 2025, largest first, within each group*, or *Region,
-  A to Z*), and an Excel file's **Flags** line says what its F/U columns mean:
+  A to Z*), and an Excel file's **Flags** line says what its better/worse columns mean:
   the direction, the on-plan band, and where they are left blank. A pack times
   each sheet from its first query.
   CSV, TSV and JSON Lines
@@ -2098,7 +2104,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   are dates shown as the pivot shows them (May 2026, Week of Oct 19, 2026, 2026), so a spreadsheet
   still sorts and filters them as dates. A pivot with more than 25,000 cells is
   written one line per cell instead, and the Provenance sheet says so. A CSV
-  file is always one line per cell; a value shown as a share of a total (% of
+  file is one line per cell, unless a value is shown as a share of its group's
+  total (% of parent row or column total), which says nothing without the
+  totals: then it is laid out as the pivot is shown, with its subtotals and
+  grand total. A value shown as a share of another total (% of
   grand total, of its row or of its column) is divided by that total there
   too, so each line has its share. It has no Other row; only an Excel file does. The pivot's filters and ranking apply. The file matches the
   pivot as shown: with **Leave out partial periods** on, the same partial weeks
@@ -2112,7 +2121,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   the days covered. Its chart draws partial periods dashed or paler, with a note
   under it. A value
   shown against another (attainment, a variance to target) is followed in an
-  Excel file by its F/U column, marked as the pivot marks it: by the value's
+  Excel file by its better/worse column, marked as the pivot marks it: by the value's
   direction and on-plan band, with no mark on target, in a partial period or
   on a total that includes one. With more than one value under each column
   heading, an Excel file has two heading rows, as the pivot does: the month
@@ -2128,7 +2137,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   The Scheduled exports form says so. In an Excel file, a difference
   or % difference from the previous column (this month against last) is
   worked out across the columns as on screen, with no column of its own under
-  the first period and the Total, with its F or U (none beside a partial period), and the
+  the first period and the Total, with its better or worse (none beside a partial period), and the
   email's summary reads it too. A difference or % difference from the
   previous row (this week against last) is worked out down the rows, each
   period against the period before whatever the rows' order (other rows in the
@@ -2349,8 +2358,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   four in a pack), drawn from the same rows, with the chart's data labels when
   it shows them and *(right axis)* beside a value on the second axis; a reader whose mail shows only
   plain text gets the text alone, and a pie or donut stays in the file. A pack
-  gives each pivot sheet's, named for its sheet. When figures are marked F or
-  U, a line at the end says what the letters mean. Addresses typed with a name
+  gives each pivot sheet's, named for its sheet. Addresses typed with a name
   (*Jo Smith <jo@example.com>*) keep the name on the message's To line. The file is attached (a file over 20 MB is named instead, as it stays in the
   folder). The list and Query history say whom the last run went to; a file
   not emailed is named in red with the server and port it tried, what went
