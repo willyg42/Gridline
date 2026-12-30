@@ -516,10 +516,16 @@ export function renderSelectionSummary(bounds) {
 	// Typed values in a sum of loaded cells are in it, and it says so.
 	const anyTyped = !isBlankSheetSource(state.source) && [state.values, state.formulas].some((store) => Object.keys(store || {}).length);
 	let typed = 0;
+	let waiting = 0;
 	// Nothing is below the last cell used on a blank sheet, however long it is.
 	const within = !picked && isBlankSheetSource(state.source) && bounds.endRow - bounds.startRow > 100 ? { ...bounds, endRow: Math.min(bounds.endRow, lastUsedCell(state).row - 1) } : bounds;
 	for (const { row, column } of within.endRow < within.startRow ? [] : selectedCells(within)) {
 		const value = getCellValue(row, column);
+		// One Snowflake has not answered yet holds no value to add up or count.
+		if (value === "#BUSY!") {
+			waiting += 1;
+			continue;
+		}
 		if (anyTyped && overlayForCell(row, column)) typed += 1;
 		if (value !== null && value !== undefined && value !== "") count += 1;
 		const type = state.page.columns[column].type;
@@ -552,8 +558,9 @@ export function renderSelectionSummary(bounds) {
 	}
 	else if (partial) parts.unshift(`Loaded rows only (${number.format(state.page.rows.length)})${whole?.status === "loading" ? ", totalling all rows…" : ""}`);
 	if (whole?.status === "failed") parts.push(whole.error);
+	if (waiting) parts.unshift(`${number.format(waiting)} ${waiting === 1 ? "cell" : "cells"} still loading, not in these figures`);
 	const text = parts.join("  ·  ");
-	if (!partial && !picked) completeSummary = { about, text };
+	if (!partial && !picked && !waiting) completeSummary = { about, text };
 	writeSummary(text);
 	renderColumnStatsButton();
 }

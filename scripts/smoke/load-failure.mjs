@@ -82,6 +82,11 @@ export async function run(page, baseUrl) {
 		await page.until("!$('loadingState').classList.contains('quiet') && /\\d s/.test($('loadingElapsed').textContent) && !$('loadingCancel').hidden", "the status with its elapsed time and Cancel", 5000);
 		const during = await page.eval("({ covering: $('loadingState').classList.contains('covering'), rows: dataRows().length, before: window.__rowsBefore, dimmed: $('gridWrap').parentElement.classList.contains('is-loading') })");
 		assert(!during.covering && during.rows === during.before && during.dimmed, `the rows stay in view, dimmed, under a pill: ${JSON.stringify(during)}`);
+		await page.eval("$('runHistoryButton').click(); true");
+		await page.until("document.activeElement.closest('dialog[open]')", "the keyboard in Query history");
+		await page.press("Escape");
+		await page.until("!document.querySelector('dialog[open]')", "Escape to close Query history first");
+		assert(await page.eval("!$('loadingState').classList.contains('hidden') && !$('loadingCancel').hidden"), "the query goes on when Escape closes a panel");
 		await page.eval("document.querySelector('#gridWrap').focus(); document.querySelector('#gridWrap').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); true");
 		await page.until("$('loadingState').classList.contains('hidden') && dataRows().length === window.__rowsBefore && !$('gridWrap').parentElement.classList.contains('is-loading')", "Escape to cancel and leave the rows");
 		const toast = await page.eval("document.body.textContent.includes('Query cancelled')");

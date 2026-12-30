@@ -1203,7 +1203,8 @@ starts it again.
   export, and is saved with the workbook. Clear it to go back to the default.
 - Snowflake computes the pivot over the whole filtered table and returns at
   most 500 cells by default. Raise it with Cell limit to 25,000, or to 100,000
-  for a pivot of one or two values, or press **Read up to … cells** in the
+  for a pivot of one or two values (with three or more it stops at 25,000, and
+  the banner says so), or press **Read up to … cells** in the
   banner of a pivot that was cut short. Totals always
   cover the whole filtered table. A pivot of row fields only that has more rows
   than that stops at the first rows by label; the banner then offers **Show
@@ -2260,7 +2261,8 @@ closes open settings.
 - **While Snowflake works** the rows you were looking at stay on screen, dimmed,
   and cannot be changed. After a second a status at the foot of the grid counts
   the elapsed time, and after ten seconds says the query is still running.
-  **Cancel**, or Escape, stops it and keeps the rows you had. No percentage or
+  **Cancel**, or Escape, stops it and keeps the rows you had; with the keyboard
+  in a panel such as Query history, Escape closes the panel first. No percentage or
   time remaining is shown, because a query's progress cannot be predicted
   reliably. With nothing loaded yet, the status covers the grid instead.
 - **No rows match.** When a search or filters leave no rows, the grid says so

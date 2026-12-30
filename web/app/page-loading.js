@@ -34,6 +34,7 @@ import { calculatedColumnSpecs, sheetRangesSignature } from "./calculated-specs.
 import { forgetSheetCells, releaseSheetCells } from "./sheet-cells.js";
 import { forgetSheetTotals } from "./sheet-totals.js";
 import { forgetColumnTotals } from "./column-totals.js";
+import { keyboardInPanel } from "./panels.js";
 
 export function cursorForPage(pageIndex) {
 	return state.cursorHistory.get(pageIndex);
@@ -568,15 +569,15 @@ export function cancelLoading() {
 }
 
 // Cancel and Escape stop the work the status shows. Escape is caught before
-// the grid's own handling so it never also clears a selection; an open dialog
-// keeps Escape for itself.
+// the grid's own handling so it never also clears a selection; an open dialog,
+// or a panel with the keyboard in it, keeps Escape for itself.
 export function registerLoadingEvents() {
 	elements.loadingCancel.addEventListener("click", () => {
 		cancelLoading();
 		elements.grid.focus({ preventScroll: true });
 	});
 	document.addEventListener("keydown", (event) => {
-		if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog:modal")) return;
+		if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog:modal") || keyboardInPanel()) return;
 		if (cancelLoading()) {
 			event.preventDefault();
 			event.stopPropagation();

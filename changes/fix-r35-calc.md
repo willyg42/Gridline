@@ -12,3 +12,8 @@
 
 - Lookups over a pasted list of thousands of rows no longer freeze the sheet at every edit: only the cells that depend on the edited one are worked out again, on screen or off, and a list is searched through an index instead of from the top for each formula. The same goes for `MATCH`, `SUMIF` and `COUNTIF` over cells of the sheet.
 - Query history lists a lookup that found nothing, as it did read the table.
+- `XLOOKUP` over a filtered worksheet no longer totals each column it looks in first. Where values are typed over that worksheet, its rows are counted once, whichever columns are looked in.
+- Escape closes Query history, Filter and the other panels beside the grid when the keyboard is in them, instead of cancelling the pivot or query that is running.
+- The figures under the grid say how many selected cells are still loading and are not in them.
+- A pivot with three or more values that is cut short at 25,000 cells says that this is the most it reads and why, instead of only offering a filter, and Query history names the limit it was read with.
+- The explanation of a formula that Snowflake is still working out reads as one sentence.

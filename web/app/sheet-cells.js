@@ -470,12 +470,13 @@ function lookupCells(view, start, end, stack, reader) {
 	const known = narrowed ? null : runtime?.exactCount ?? runtime?.page?.approximateRows ?? describedSource(view.table.source, view.table.connection || "")?.approximateRows ?? null;
 	if (view.end === null && known > maximumRangeRows) return null;
 	if (view.end === null && !pageFor(view, 1)) throw busy(view.name);
-	const own = calculatedColumns?.length || [runtime?.values || typedValues, runtime?.formulas || formulas].some((store) => Object.keys(store || {}).length > 0);
+	const own = (calculatedColumns?.length && runtime?.page?.supportsWarehouseFormulas !== true) || [runtime?.values || typedValues, runtime?.formulas || formulas].some((store) => Object.keys(store || {}).length > 0);
 	if (view.end === null && narrowed) {
 		if (!own) return null;
-		// One total says how many rows there are, before they are read for it.
+		// One total says how many rows there are, before they are read for it: of
+		// the first column, whichever is looked in, so it is asked for once.
 		try {
-			if (otherSheetConditional({ sheet: view.id, conditions: [], sum: start }).rows > maximumRangeRows) return null;
+			if (otherSheetConditional({ sheet: view.id, conditions: [], sum: "A" }).rows > maximumRangeRows) return null;
 		} catch (error) {
 			if (["#BUSY!", "#BLOCKED!"].includes(error.message)) throw error;
 		}

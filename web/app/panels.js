@@ -45,6 +45,16 @@ export const keyboardOnGrid = () => {
 	return Boolean(active && elements.grid?.contains?.(active));
 };
 
+// keyboardInPanel says whether the keyboard is in a panel beside the grid
+// (Query history, Filter and the like) that Escape closes before it stops the
+// work going on behind it. The pivot panel is not one: the pivot it builds is
+// what Escape stops there.
+export const keyboardInPanel = () => {
+	const active = globalThis.document?.activeElement;
+	if (!active?.closest) return false;
+	return Boolean(active.closest("dialog[open]")) || [elements.filterPanel, elements.columnsPanel, elements.columnStatsPanel, elements.conditionalFormatPanel].some((panel) => panel?.hidden === false && panel.contains(active));
+};
+
 // resetPanels is for tests.
 export function resetPanels() {
 	closers.clear();

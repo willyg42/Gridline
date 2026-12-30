@@ -6,6 +6,7 @@ import { describeSort } from "./sort-model.js";
 import { describeFilter } from "./filter-model.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { outcomeText } from "./scheduled-exports-model.js";
+import { leafCap } from "./pivot-limits.js";
 
 export const runHistoryLimit = 50;
 
@@ -92,7 +93,8 @@ function pivotVariant(pivot, labelOf) {
 	if (rule?.operator) parts.push("value filter");
 	if (rule?.other && (rule.limit > 0 || rule.operator)) parts.push("with Other");
 	// The usual limit is not stored with the pivot, but it applied all the same.
-	const limit = Number.isFinite(pivot?.leafLimit) && pivot.leafLimit > 0 ? pivot.leafLimit : usualCellLimit;
+	// Past 25,000 cells, only as many as its values allow are read (pivot-draft.js).
+	const limit = Number.isFinite(pivot?.leafLimit) && pivot.leafLimit > 0 ? (pivot.leafLimit > usualCellLimit && pivot.measures?.length ? leafCap(pivot) : pivot.leafLimit) : usualCellLimit;
 	parts.push(`${limit.toLocaleString("en-US")}-cell limit`);
 	return parts;
 }
