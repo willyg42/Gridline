@@ -52,9 +52,18 @@ export async function comparedPivot(request, signal, own = null, readAll = null,
 	const seen = new Set();
 	const measures = state.pivot.measures.filter((measure) => measure.from === source && !seen.has(aggregateKey(measure)) && seen.add(aggregateKey(measure)));
 	const asked = otherRequest(request, { source, measures }, filterMatches);
+	// Beside a pivot that hides small groups it hides its own, over its own
+	// fields; it is then always read whole, as its values for some rows less
+	// those for all would give away what it hides.
+	const hides = request.hideSmall;
+	if (hides) {
+		const mapped = new Map(matchFields(state.pivot, state.availableColumns, columns, name).matches.map((match) => [match.field, match.other]));
+		const theirs = (fields) => fields.filter((field) => mapped.has(field)).map((field) => mapped.get(field));
+		asked.hideSmall = { below: hides.below, rows: theirs(hides.rows), columns: theirs(hides.columns) };
+	}
 	const ownRowsOnly = Boolean(own) && narrowedOnlyHere(request, filterMatches);
 	let ownRows = [];
-	if (ownRowsOnly) {
+	if (ownRowsOnly && !hides) {
 		ownRows = own.ownRows ?? keptToOwnRows(keepsSomeRows(request) && readAll ? await readAll() : own, request, matches);
 		asked.filters = [...asked.filters, ...ownRows];
 	}
@@ -80,6 +89,7 @@ export async function blendPivot(result, request, signal, fresh = false, shape =
 	const readAll = () => (all ??= read({ ...request, rowRule: undefined, limit: Math.max(request.limit || 0, cellsToAddUp) }, "Could not read the pivot's totals"));
 	const compared = await comparedPivot(request, signal, result, readAll, shape);
 	if (!compared) return result;
+	if (request.hideSmall && compared.source === request.source) return { ...result, blendProblem: "A pivot that hides small groups cannot be compared with its own table: two views of the same rows can give a hidden one away" };
 	if (compared.problem) return { ...result, blendProblem: compared.problem };
 	const readOther = (body) => read(body, `Could not read ${compared.name}`);
 	const { ownRowsOnly, depth, matches } = compared;
@@ -88,6 +98,11 @@ export async function blendPivot(result, request, signal, fresh = false, shape =
 	if (!keepsSomeRows(request)) {
 		reads.push(await readOther(compared.request));
 		blended = blendResults(result, reads[0], matches, depth, { ownRowsOnly });
+	} else if (request.hideSmall) {
+		const whole = await readOther({ ...compared.request, limit: Math.max(compared.request.limit || 0, cellsToAddUp) });
+		reads.push(whole);
+		blended = blendResults(result, whole, matches, depth, { ownRowsOnly, keptRowsOnly: true });
+		if (ownRowsOnly || matches.some((match) => match.spread)) blended = withTotalsOf(blended, blendResults(await readAll(), whole, matches, depth, { ownRowsOnly }), wholeGroupsDepth(request));
 	} else {
 		// A Top N keeps some rows, and its totals and Other cover them all: the
 		// other table is read for the rows kept, and again for the totals.
@@ -108,6 +123,7 @@ export async function blendPivot(result, request, signal, fresh = false, shape =
 		...(ownRowsOnly ? { ownRows: compared.ownRows } : {}),
 		comparedRead: { name: compared.name, elapsedMs: parts.length ? parts.reduce((total, part) => total + part.elapsedMs, 0) : undefined, queryId: other?.leaf?.queryId || "", cached: !parts.length && Boolean(other?.leaf?.cached), readAt: Math.min(...reads.map((answer) => oldestRead(answer) ?? Infinity)) },
 		blendedWith: compared.source,
+		...(reads.some((answer) => answer?.hidden?.small) ? { comparedHides: compared.name } : {}),
 		...(compared.notReached ? { blendNotReached: compared.notReached } : {}),
 		...(compared.missing ? { blendMissing: { problem: compared.missing, label: compared.missingLabel } } : {}),
 		...(compared.matches.some((match) => match.spread) ? { blendSpread: compared.matches.find((match) => match.spread).spread, blendSpreadField: compared.matches.find((match) => match.spread).field } : {}),

@@ -24,6 +24,8 @@ import { dimensionLabel } from "./field-keys.js";
 import { fileRulesNote } from "./conditional-format-model.js";
 import { leavesOutPartials } from "./latest-periods.js";
 import { groupOtherShown, otherShown } from "./pivot-other.js";
+import { hideSmallGroups, restrictedNow } from "./pivot-grid.js";
+import { smallGroupsOffer } from "./small-groups.js";
 import { addedSheetName, automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, resumeQuestion, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts, shortPivotSubject, setUpEmailFirst } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { showEmailOffer } from "./email-offer.js";
@@ -708,7 +710,7 @@ function pivotFacts() {
 	const chart = exportedChart();
 	return {
 		pivot: true, chart, chartWritten: Boolean(exportChart(chart, positions)), plain, everyRow,
-		other: otherShown(state.pivot) || groupOtherShown(state.pivot), wholePeriods: leavesOutPartials(state.pivot), latestPeriods: state.pivot.latestPeriods,
+		other: otherShown(state.pivot) || groupOtherShown(state.pivot), wholePeriods: leavesOutPartials(state.pivot), latestPeriods: state.pivot.latestPeriods, hideBelow: state.pivot.hideBelow,
 		leftOut: why && source ? `Values from ${otherTableName(source)} are not in the file: ${why}.` : "",
 	};
 }
@@ -734,6 +736,18 @@ function showRestricted(pivotShowing, blank) {
 		return fact;
 	}));
 	line.hidden = !facts.length;
+}
+
+// offerSmallGroups offers, before a pivot is emailed, to hide the figures of a
+// few rows. It turns nothing on by itself.
+function offerSmallGroups(pivotShowing) {
+	const line = elements.scheduleSmallGroups;
+	if (!line) return;
+	const known = { restricted: restrictedKeys(state.columnLayout), derived: derivedFromRestricted(state.calculatedColumns, state.columnLayout) };
+	const restricted = pivotShowing && (restrictedNow(state.pivot) || Boolean(pivotRestrictedNote(state.pivot, state.availableColumns || [], known)));
+	const offer = pivotShowing ? smallGroupsOffer({ pivot: state.pivot, restricted, small: state.pivotResult?.smallGroups || 0 }) : "";
+	elements.scheduleSmallGroupsText.textContent = offer && `${offer}.`;
+	line.hidden = !offer;
 }
 
 // showFacts lists what the form's schedule sends, and folds the rest away.
@@ -805,6 +819,7 @@ function syncForm() {
 	// Saved, there is nothing left to do: another schedule is a step of its own.
 	const folded = savedOne && !another && !editing;
 	elements.scheduleForm.hidden = folded;
+	offerSmallGroups(Boolean(state.pivotResult && pivotActive()));
 	elements.scheduleAdd.hidden = folded;
 	if (elements.scheduleAnother) {
 		elements.scheduleAnother.hidden = !folded;
@@ -1270,6 +1285,13 @@ export async function registerScheduledExportEvents() {
 	elements.scheduleEvery.addEventListener("change", syncForm);
 	elements.scheduleEvery.addEventListener("change", renameForCadence);
 	elements.scheduleFormat.addEventListener("change", syncForm);
+	elements.scheduleHideSmall?.addEventListener("click", async () => {
+		await whileBusy(elements.scheduleHideSmall, async () => { await hideSmallGroups(); });
+		syncForm();
+		render();
+		setStatus(state.pivot?.hideBelow ? "Small groups are hidden in the pivot now, and in what is scheduled from it. A schedule already saved keeps what it had until you choose Use this pivot on it." : "");
+		keepFocus(elements.scheduleName);
+	});
 	elements.scheduleForm.addEventListener("submit", add);
 	elements.scheduleAdd.addEventListener("click", (event) => {
 		if (formReached() || editing) return;

@@ -35,6 +35,14 @@ export const startHere = [
 		],
 	},
 	{
+		question: "How do I share figures about people without showing one person's?",
+		steps: [
+			"Build the pivot, then in its panel's Layout tick Hide groups of fewer than 5 rows.",
+			"Small groups show <5, and a few other figures show hidden where a total would give one away. Files and emails hide the same.",
+			"It hides figures of this pivot only: anyone with access to the table can still open its rows, and two differently filtered views can be set against each other.",
+		],
+	},
+	{
 		question: "How do I compare this month with last month?",
 		steps: [
 			"Build the pivot with the months across the top: on the date field in the Pivot panel, choose ⋯ › Add to Columns by month (or set its grouping to Month and choose Column).",

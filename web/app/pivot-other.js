@@ -4,7 +4,7 @@
 // exactly; an average, a distinct count, a median, a ratio or a balance at a
 // date cannot be worked out that way, so it is left blank.
 
-import { otherInGroups, showAsFraction, tupleKey, varianceOf } from "./globals.js";
+import { hiddenValue, isHidden, otherInGroups, showAsFraction, tupleKey, varianceOf } from "./globals.js";
 
 // otherShown says whether the applied pivot draws an Other row: its rule
 // keeps only some rows, asks for Other, and ranks whole rows or the first
@@ -70,6 +70,9 @@ export function difference(total, parts) {
 	return Number(`${negative ? "-" : ""}${text}`);
 }
 
+// restOf is that difference, or hidden when the total or a part of it is.
+const restOf = (total, parts) => ([total, ...parts].some(isHidden) ? hiddenValue : difference(total, parts));
+
 // otherValues are Other's values: its total of each value that adds up, and
 // the same under each column. `shown` are the top rows' totals; `shownCells`
 // gives a top row's cells under a column.
@@ -79,10 +82,10 @@ export function otherValues({ measures, keyOf, grand, columnTotals, columns, sho
 	for (const measure of measures) {
 		if (!addsUp(measure)) continue;
 		const key = keyOf(measure);
-		const rest = difference(grand?.[key], shown.map((row) => row?.[key]));
+		const rest = restOf(grand?.[key], shown.map((row) => row?.[key]));
 		if (rest !== null) total[key] = rest;
 		for (const column of columns) {
-			const value = difference(columnTotals.get(column.key)?.[key], shownCells(column).map((cell) => cell?.[key]));
+			const value = restOf(columnTotals.get(column.key)?.[key], shownCells(column).map((cell) => cell?.[key]));
 			if (value !== null) byColumn.get(column.key)[key] = value;
 		}
 	}
@@ -224,6 +227,7 @@ export function withOther(matrix, pivot, cutShort, count = null) {
 			const parents = matrix.parentsOf?.(node, columnKey, values.total, (at) => values.byColumn.get(at));
 			return showAsFraction(kind, value ?? null, { parentRow: parents?.parentRow?.[key], parentColumn: parents?.parentColumn?.[key] });
 		}
+		if (kind === "percentOfGrand" && isHidden(value)) return value;
 		const grand = Number(matrix.grandTotal?.[key]);
 		return kind === "percentOfGrand" && value !== undefined && grand ? Number(value) / grand : null;
 	};

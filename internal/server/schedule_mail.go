@@ -879,6 +879,9 @@ func headlineValue(item model.ExportHeadline) string {
 		item.Largest = ""
 		return "largest " + mailLine(largest) + ", " + headlineValue(item)
 	}
+	if item.Hidden != "" {
+		return item.Hidden
+	}
 	value, column := item.Value, item.Column
 	if text, ok := codeNumber(value, column.Format); ok {
 		if item.Signed && value > 0 && strings.ContainsAny(text, "123456789") && !strings.HasPrefix(text, "+") {

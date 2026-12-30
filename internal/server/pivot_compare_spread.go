@@ -99,6 +99,7 @@ func (spread *comparedSpread) values(cells *comparedCells, fields []any) ([]any,
 	width := len(cells.columns)
 	sums := make([]float64, width)
 	counts := make([]int, width)
+	hidden := make([]bool, width)
 	found := false
 	for offset := 0; offset < spread.days; offset++ {
 		day := start.AddDate(0, 0, offset)
@@ -110,6 +111,10 @@ func (spread *comparedSpread) values(cells *comparedCells, fields []any) ([]any,
 		monthDays := float64(time.Date(day.Year(), day.Month()+1, 0, 0, 0, 0, 0, time.UTC).Day())
 		line := cells.lines[index][cells.fields:]
 		for value := 0; value < width && value < len(line); value++ {
+			if model.IsHidden(line[value]) {
+				hidden[value], found = true, true
+				continue
+			}
 			number, ok := numericValue(line[value])
 			if !ok {
 				continue
@@ -128,6 +133,8 @@ func (spread *comparedSpread) values(cells *comparedCells, fields []any) ([]any,
 	out := make([]any, width)
 	for value := range out {
 		switch {
+		case hidden[value]:
+			out[value] = model.HiddenAlso
 		case counts[value] == 0:
 			out[value] = nil
 		case value < len(spread.additive) && spread.additive[value]:
@@ -251,6 +258,7 @@ func (totals *comparedTotals) respread(level *comparedCells, kept []int) *compar
 		fields []any
 		values []float64
 		found  []bool
+		hidden []bool
 	}
 	var order []string
 	sums := map[string]*sum{}
@@ -269,11 +277,12 @@ func (totals *comparedTotals) respread(level *comparedCells, kept []int) *compar
 		key := fieldsKey(fields)
 		group := sums[key]
 		if group == nil {
-			group = &sum{fields: fields, values: make([]float64, width), found: make([]bool, width)}
+			group = &sum{fields: fields, values: make([]float64, width), found: make([]bool, width), hidden: make([]bool, width)}
 			sums[key] = group
 			order = append(order, key)
 		}
 		for value := 0; value < width && value < len(values); value++ {
+			group.hidden[value] = group.hidden[value] || model.IsHidden(values[value])
 			if number, ok := numericValue(values[value]); ok && value < len(additive) && additive[value] {
 				group.values[value] += number
 				group.found[value] = true
@@ -293,6 +302,9 @@ func (totals *comparedTotals) respread(level *comparedCells, kept []int) *compar
 				line[level.fields+value] = nil
 				if group.found[value] {
 					line[level.fields+value] = group.values[value]
+				}
+				if group.hidden[value] {
+					line[level.fields+value] = model.HiddenAlso
 				}
 			}
 		}
@@ -344,7 +356,7 @@ func (app application) comparedTotalsOf(ctx context.Context, provider any, ticke
 	ruled := keepsSomeRows(spec)
 	var all *comparedTotals
 	var kept []model.Filter
-	if ruled || ownRows {
+	if (ruled || ownRows) && spec.HideSmall == nil {
 		var err error
 		if _, kept, err = keptRowsFilters(ctx, &model.SliceExportStream{Header: leaf.columns, Rows: leaf.lines}, spec, asked); err != nil {
 			return nil, err

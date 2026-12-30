@@ -43,6 +43,8 @@ export function sameDaysRequest(request, pivot, spans) {
 	const [first, last] = [String(span.first).slice(0, 10), String(span.last).slice(0, 10)];
 	const period = periodStartOf(last, bucket);
 	if (!period || periodBounds(period, bucket).last === last) return null;
+	// Another read, of some of the same days, could give a hidden group away.
+	if (request.hideSmall) return { field, period, request: null, text: `${periodName(period, bucket)} is not compared with the same days last year: this pivot hides small groups, and a second read could give one away` };
 	const [from, to] = [yearBefore(period, bucket), yearBefore(last, bucket)];
 	if (first > from) return { field, period, request: null, text: `${periodName(period, bucket)} is not compared with the same days last year: this pivot's dates start ${shortDay(first)}` };
 	return {

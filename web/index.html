@@ -411,6 +411,7 @@
 				  <label id="pivotWholePeriodsLabel" title="Show only the weeks, months, quarters or years the data covers in full, so a part-week at either end does not sit beside whole ones."><input type="checkbox" id="pivotWholePeriods"> Leave out partial periods</label>
 				  <label id="pivotLatestPeriodsLabel" title="Keep only the latest whole weeks, months, quarters or years the data has, counted back from where the data ends: 1 for the latest, 2 for it and the one before. They are worked out again on every update and scheduled run. Blank keeps every whole period. Turns on Leave out partial periods, which it needs.">Keep only the latest <input type="number" id="pivotLatestPeriods" min="1" max="120" step="1" placeholder="all" inputmode="numeric"> whole periods</label>
 				  <small class="pivot-layout-note" id="pivotLatestPeriodsNote" role="status" hidden></small>
+				  <label id="pivotHideSmallLabel" title="Hide every figure worked out from fewer rows than this, counts included, and those that would give one away, on screen, in files and in emails. Use it before sharing figures about people."><input type="checkbox" id="pivotHideSmall" aria-label="Hide groups of fewer rows than the number beside it"> Hide groups of fewer than <input type="number" id="pivotHideBelow" min="2" max="1000" step="1" value="5" inputmode="numeric" aria-label="Fewest rows a group may have to be shown"> rows</label>
 				  <label>Fiscal year starts in <select id="pivotFiscalStart" title="Used by the fiscal year, quarter and period groupings of a date field."></select></label>
 				</div>
 			  </section>
@@ -451,6 +452,7 @@
 		  <button type="button" id="pivotLargestButton" hidden>Show the 100 largest</button>
 		  <div id="pivotPeriodOffers" hidden></div>
 		  <button type="button" id="pivotWholeOfferButton" hidden title="Show only the weeks, months, quarters or years the data covers in full, so no change is worked out from a partial one">Leave out partial periods</button>
+		  <button type="button" id="pivotHideSmallButton" hidden title="Hide the figures worked out from fewer than 5 rows, and those that would give one away. Ctrl+Z puts it back">Hide groups of fewer than 5 rows</button>
 		  <button type="button" id="pivotEmailButton" aria-haspopup="dialog" title="Send this pivot, with its chart, by email every day, week or month" hidden>Email…</button>
 		  <button type="button" id="exitPivotButton" title="Turn this worksheet back into a plain data view">Remove pivot</button>
 		</div>
@@ -938,6 +940,7 @@
 	<h2 id="scheduledExportsTitle">Scheduled exports</h2>
 	<div class="schedule-body" id="scheduledExportsBody">
 	<ul class="server-workbook-list" id="scheduledExportsList" aria-label="Scheduled exports"></ul>
+	<p class="schedule-what schedule-restricted" id="scheduleSmallGroups" hidden><span id="scheduleSmallGroupsText"></span> <button class="button ghost" id="scheduleHideSmall" type="button">Hide groups of fewer than 5 rows</button></p>
 	<form class="schedule-form" id="scheduleForm">
 	  <h3 id="scheduleHeading">Schedule this view</h3>
 	  <p class="schedule-what" id="scheduleNeeds" hidden>Sending it by email needs Gridline open at that time and your mail server: ask IT for its name, port, security type and sign-in.</p>

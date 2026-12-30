@@ -3,7 +3,7 @@
 // and the grid that shows the result is in pivot-grid.js; this file reads and
 // writes the live state and the DOM.
 import { setLiveText } from "./live-text.js";
-import { keepLargestRows, leaveOutPartialPeriods, pivotPendingText } from "./pivot-grid.js";
+import { hideSmallGroups, keepLargestRows, leaveOutPartialPeriods, pivotPendingText } from "./pivot-grid.js";
 import { api, measureIdentity, measureKeysFor, resolveMeasures } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
@@ -61,6 +61,7 @@ import { keptCollapsed } from "./pivot-rows.js";
 import { manyValuesWarning, noteDistinct, notePivotGroups, uncheckedField, uncheckedWarning } from "./unique-fields.js";
 import { statisticsDefinition } from "./column-stats-model.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
+import { registerHideSmall, syncHideSmall } from "./small-groups.js";
 import { cleanLatestPeriods, latestPeriodFilters, registerLatestPeriods } from "./latest-periods.js";
 import { onSettledChange } from "./typed-select.js";
 import { number } from "./format.js";
@@ -1241,6 +1242,7 @@ function renderPivotPanel() {
 	elements.pivotFiscalStart.value = String(draft.fiscalStart || 1);
 	elements.pivotWholePeriods.checked = draft.wholePeriods === true;
 	syncLatestPeriods(draft);
+	syncHideSmall(elements.pivotHideSmall, elements.pivotHideBelow, draft);
 	setUnavailable(elements.addPivotMeasure, draft.measures.length >= maximumPivotMeasures ? `A pivot takes at most ${maximumPivotMeasures} values` : "");
 	elements.pivotHint.textContent = pivotHint(draft);
 	elements.pivotLive.checked = liveUpdateEnabled();
@@ -1667,6 +1669,9 @@ export function pivotRequest(scope = state) {
 		calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets),
 		pivotFilters: state.pivot.filters?.length ? pivotFiltersForRequest(state.pivot.filters) : undefined,
 		rows: state.pivot.rows, columns: state.pivot.columns, measures, rowRule: requestRowRule(state.pivot, measures, measureKeyOf), limit: leafCap(state.pivot),
+		// The whole pivot's fields go with it, so that a read of only some of its
+		// totals hides the same groups.
+		...(state.pivot.hideBelow ? { hideSmall: { below: state.pivot.hideBelow, rows: state.pivot.rows, columns: state.pivot.columns } } : {}),
 	};
 }
 
@@ -1721,26 +1726,29 @@ async function pivotLeavingOutPartials(request, signal, fresh) {
 	// Read again, the data may end on a later day.
 	const known = fresh ? null : wholeRanges.get(key);
 	if (known) return build(known);
-	const first = await fetchPivot(request, signal, fresh);
+	// A pivot that hides small groups asks for the dates alone: its figures over
+	// every day less those over whole periods would be a partial period's.
+	const first = await fetchPivot(request.hideSmall ? { ...request, spansOnly: true } : request, signal, fresh);
 	// The dates the whole data covers stay with it, so the header's "Latest
 	// data" is where the data ends, not where the last whole period does.
 	const whole = { ...latestPeriodFilters(fields, first.grandTotal?.spans, latest), dataSpans: first.grandTotal?.spans || [] };
+	if (whole.none && request.hideSmall) return { result: { ...(await fetchPivot(request, signal, fresh)), wholePeriods: whole }, request };
 	if (whole.none) return { result: { ...first, wholePeriods: whole }, request };
 	wholeRanges.set(key, whole);
 	while (wholeRanges.size > maximumWholeRanges) wholeRanges.delete(wholeRanges.keys().next().value);
 	const spans = first.grandTotal?.spans || [];
 	const alreadyWhole = whole.kept.every((range) => spans.some((span) => span.column === range.column && span.first?.slice(0, 10) === range.first && span.last?.slice(0, 10) === range.last));
-	if (alreadyWhole) return { result: { ...first, wholePeriods: whole }, request: narrowed(whole) };
+	if (alreadyWhole && !request.hideSmall) return { result: { ...first, wholePeriods: whole }, request: narrowed(whole) };
 	return build(whole);
 }
 
 // withParents adds the totals a share of a parent divides by, where the pivot
 // does not have them (pivot-parents.js), a compared table's values included.
-async function withParents(result, request, ranked, signal, fresh) {
+async function withParents(result, request, signal, fresh) {
 	const spread = result.blendSpreadField || "";
 	const ownRows = Boolean(result.ownRows);
 	const parents = {};
-	await Promise.all(Object.entries(parentRequests(request, state.pivot, { ranked, spread, ownRows })).map(async ([axis, asked]) => {
+	await Promise.all(Object.entries(parentRequests(request, state.pivot, { spread, ownRows })).map(async ([axis, asked]) => {
 		const read = await fetchPivot(asked, signal, fresh);
 		// Months shared out over the innermost columns add up from the cells
 		// instead, as do those of a table kept to the pivot's own rows.
@@ -1938,7 +1946,7 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		// A Top N or value filter on a value as it is shown (a % difference from
 		// the target) keeps its rows here, once the other table's values are in.
 		const ranked = rankedHere(state.pivot, own.request.rowRule);
-		const whole = await withParents(blended, own.request, ranked, controller.signal, fresh);
+		const whole = await withParents(blended, own.request, controller.signal, fresh);
 		const result = ranked ? keepShownRows(whole, state.pivot) : whole;
 		if (!controller.signal.aborted && epoch === state.requestEpoch) await prepareMatrix(result, state.pivot);
 		if (controller.signal.aborted || epoch !== state.requestEpoch) return;
@@ -2315,6 +2323,7 @@ export function registerPivotEvents() {
 		}
 		draftChanged();
 	});
+	registerHideSmall(elements.pivotHideSmall, elements.pivotHideBelow, () => state.pivotDraft, draftChanged);
 	registerLatestPeriods(elements.pivotLatestPeriods, () => state.pivotDraft, draftChanged, () => {
 		latestChanged = true;
 		if (state.pivotDraft) syncLatestPeriods(state.pivotDraft);
@@ -2371,6 +2380,7 @@ export function registerPivotEvents() {
 	elements.clearPivot.addEventListener("click", clearPivot);
 	elements.exitPivot.addEventListener("click", clearPivot);
 	elements.pivotLargest?.addEventListener("click", keepLargestRows);
+	elements.pivotHideSmallOffer?.addEventListener("click", hideSmallGroups);
 	elements.pivotWholeOffer?.addEventListener("click", leaveOutPartialPeriods);
 	elements.pivotStaleButton?.addEventListener("click", updateFromBanner);
 	elements.pivotClearSearch?.addEventListener("click", () => {

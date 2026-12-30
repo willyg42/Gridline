@@ -1365,6 +1365,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-period-offer { padding: var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 11px; font-style: normal; }
 .data-grid tr:is(.pivot-other-row, .pivot-more-row) td.pivot-row-label { font-style: italic; color: var(--text-muted); }
 /* A cell past the cell limit was not read: greyed and hatched, unlike an empty cell (—). */
+.data-grid td.pivot-value.pivot-small-hidden { color: var(--text-muted); font-style: italic; }
 .data-grid td.pivot-value.pivot-unread { color: var(--text-muted); background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--text-muted) 14%, transparent) 5px 6px); }
 .data-grid .pivot-subtotal-row td { border-top: 1px solid var(--text-muted); }
 .data-grid :not(.pivot-total-cell) + .pivot-total-cell:not(.pivot-only-value) { border-left: 1px solid var(--text-muted); }
@@ -1778,7 +1779,7 @@ td.pivot-value.variance-flag { font-weight: 700; box-shadow: inset 3px 0 0 curre
 .pivot-layout { padding-top: var(--space-2); border-top: 1px solid var(--grey-95); }
 .pivot-layout-options { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-top: var(--space-1); }
 .pivot-layout-options label { display: flex; align-items: center; gap: var(--space-1); font-size: 11px; }
-#pivotLatestPeriods { width: 52px; }
+#pivotLatestPeriods, #pivotHideBelow { width: 52px; }
 /* Why a layout choice is off, or what making it changed, on a line of its own. */
 .pivot-layout-note { flex: 1 0 100%; color: var(--text-muted); font-size: 11px; }
 .data-grid th.pivot-row-label { cursor: pointer; }

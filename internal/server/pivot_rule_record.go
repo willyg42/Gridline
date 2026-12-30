@@ -337,6 +337,9 @@ func narrowedLines(ticket model.ExportTicket, notes [][2]string, stream model.Ex
 	if text := rowsKeptText(ticket, stream); text != "" {
 		lines = append(lines, rowsKeptItem+": "+text)
 	}
+	if text := smallGroupsText(ticket, stream); text != "" {
+		lines = append(lines, smallGroupsItem+": "+text)
+	}
 	for _, note := range notes {
 		if note[0] == partialPeriodsItem && strings.HasPrefix(note[1], partialLeftOut) {
 			lines = append(lines, partialPeriodsItem+" "+note[1])

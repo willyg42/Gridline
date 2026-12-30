@@ -10,8 +10,9 @@ import (
 
 // A value shown as a share is divided by a total: the grand total, its row's
 // or its column's, or that of the group one level above its row or column
-// ("% of parent row total"). A parent's total covers every row of its group,
-// as a grand total covers every row, though a Top N writes only some of them.
+// ("% of parent row total"). A parent's total is the one its line shows: the
+// group's own, or, where a Top N or value filter leaves rows out inside the
+// group and its subtotal adds up the rows shown, that sum of them.
 
 // shareTotals are the totals a pivot's shares divide by, each found by row
 // and column labels.
@@ -33,7 +34,7 @@ type shareTotals struct {
 // by is what the value at `at` of a cell is divided by. `tuple` is the cell's
 // column, nil for the total column and in a pivot without column fields, and
 // `own` its values: a total is all of itself.
-func (totals shareTotals) by(kind string, at int, labels, tuple []any, own []any) (float64, bool) {
+func (totals shareTotals) by(kind string, at int, labels, tuple []any, own []any) any {
 	depth, column := len(labels), ""
 	if tuple != nil {
 		column = labelKey(tuple)
@@ -48,62 +49,77 @@ func (totals shareTotals) by(kind string, at int, labels, tuple []any, own []any
 	switch kind {
 	case "percentOfGrand":
 		if totals.columnFields > 0 {
-			return cellNumber(totals.byRow[0][cellsKey{"", ""}], at)
+			return cellAt(totals.byRow[0][cellsKey{"", ""}], at)
 		}
-		return cellNumber(across(), at)
+		return cellAt(across(), at)
 	case "percentOfColumn":
-		return cellNumber(across(), at)
+		return cellAt(across(), at)
 	case "percentOfRow":
 		if tuple != nil {
-			return cellNumber(totals.byRow[depth][cellsKey{labelKey(labels), ""}], at)
+			return cellAt(totals.byRow[depth][cellsKey{labelKey(labels), ""}], at)
 		}
 	case "percentOfParentRow":
 		switch {
 		case depth == 1:
-			return cellNumber(across(), at)
+			return cellAt(across(), at)
 		case depth > 1:
-			return cellNumber(totals.groups[cellsKey{labelKey(labels[:depth-1]), column}], at)
+			return cellAt(totals.groups[cellsKey{labelKey(labels[:depth-1]), column}], at)
 		}
 	case "percentOfParentColumn":
 		switch {
 		case len(tuple) == 1:
-			return cellNumber(totals.byRow[depth][cellsKey{labelKey(labels), ""}], at)
+			return cellAt(totals.byRow[depth][cellsKey{labelKey(labels), ""}], at)
 		case len(tuple) > 1:
 			return totals.overColumns(at, labels, tuple[:len(tuple)-1])
 		}
 	}
-	return cellNumber(own, at)
+	return cellAt(own, at)
 }
 
 // overColumns is a row's total over the columns of a group (a year's months).
-func (totals shareTotals) overColumns(at int, labels, group []any) (float64, bool) {
+func (totals shareTotals) overColumns(at int, labels, group []any) any {
 	row := labelKey(labels)
 	if cells, found := totals.columnGroups[cellsKey{row, labelKey(group)}]; found {
-		return cellNumber(cells, at)
+		return cellAt(cells, at)
 	}
 	if at >= len(totals.additive) || !totals.additive[at] {
-		return 0, false
+		return nil
 	}
 	sum, found := 0.0, false
 	for _, tuple := range totals.tuples {
 		if labelKey(tuple[:len(group)]) != labelKey(group) {
 			continue
 		}
-		if value, ok := cellNumber(totals.byColumns[len(labels)][cellsKey{row, labelKey(tuple)}], at); ok {
+		cell := cellAt(totals.byColumns[len(labels)][cellsKey{row, labelKey(tuple)}], at)
+		if model.IsHidden(cell) {
+			return model.HiddenAlso
+		}
+		if value, ok := numericValue(cell); ok {
 			sum, found = sum+value, true
 		}
 	}
-	return sum, found
+	if !found {
+		return nil
+	}
+	return sum
 }
 
-// shareOf is a cell's value as the share its kind asks for.
-func (totals shareTotals) shareOf(kind string, at int, labels, tuple, own []any) (float64, bool) {
-	value, ok := cellNumber(own, at)
-	by, byOK := totals.by(kind, at, labels, tuple, own)
-	if !ok || !byOK || by == 0 {
-		return 0, false
+// shareOf is a cell's value as the share its kind asks for, nil when there is
+// none, and hidden when either number is.
+func (totals shareTotals) shareOf(kind string, at int, labels, tuple, own []any) any {
+	return quotientOf(cellAt(own, at), totals.by(kind, at, labels, tuple, own))
+}
+
+func quotientOf(value, by any) any {
+	if mark, hidden := hiddenOf(value, by); hidden {
+		return mark
 	}
-	return value / by, true
+	number, ok := numericValue(value)
+	whole, byOK := numericValue(by)
+	if !ok || !byOK || whole == 0 {
+		return nil
+	}
+	return number / whole
 }
 
 // shareColumns are the shares among the values written: where each is, past
@@ -153,11 +169,7 @@ func shareCells(shares []shareColumn, totals shareTotals, rows [][]any) {
 			if share.at >= len(cells) {
 				continue
 			}
-			var shown any
-			if value, ok := totals.shareOf(share.kind, share.at, labels, tuple, cells); ok {
-				shown = value
-			}
-			found = append(found, quotient{cells, share.at, shown})
+			found = append(found, quotient{cells, share.at, totals.shareOf(share.kind, share.at, labels, tuple, cells)})
 		}
 	}
 	for _, labels := range rows {
@@ -211,12 +223,9 @@ func otherParentShares(shares []shareColumn, totals shareTotals, amounts []any, 
 			}
 			var shown any
 			if share.kind == "percentOfParentColumn" && tuple != nil {
-				by, ok := theirs.overColumns(share.at, row, tuple[:len(tuple)-1])
-				if value, valueOK := cellNumber(cells, share.at); valueOK && ok && by != 0 {
-					shown = value / by
-				}
-			} else if value, ok := theirs.shareOf(share.kind, share.at, row, tuple, cells); ok {
-				shown = value
+				shown = quotientOf(cellAt(cells, share.at), theirs.overColumns(share.at, row, tuple[:len(tuple)-1]))
+			} else {
+				shown = theirs.shareOf(share.kind, share.at, row, tuple, cells)
 			}
 			out[first+place*width+share.at] = shown
 		}
@@ -268,7 +277,8 @@ func (app application) readParents(ctx context.Context, provider any, ticket mod
 		}
 	}
 	if slices.Contains(kinds, "percentOfParentRow") {
-		// Every row of a group counts, whichever of them a Top N writes.
+		// A group's total is that of every row of it, except where its
+		// subtotal adds up the rows a Top N or value filter keeps.
 		whole := ticket
 		spec := *ticket.Pivot
 		spec.RowRule = nil
@@ -280,8 +290,12 @@ func (app application) readParents(ctx context.Context, provider any, ticket mod
 					continue
 				}
 				lines := read(levelKey{depth, columns})
-				if lines == nil || depth <= rowsShownDepth(*ticket.Pivot) {
-					level := levelTicket(whole, depth, columns)
+				if lines == nil {
+					of := whole
+					if depth <= rowsShownDepth(*ticket.Pivot) {
+						of = ticket
+					}
+					level := levelTicket(of, depth, columns)
 					var ok bool
 					var err error
 					if lines, _, _, ok, err = app.readLevel(ctx, provider, level, whole, added.forWhole(depth, columns)); err != nil || !ok {
@@ -333,7 +347,7 @@ func parentsText(values []model.PivotExportValue) string {
 	kinds := kindsOf(values)
 	var parts []string
 	if slices.Contains(kinds, "percentOfParentRow") {
-		parts = append(parts, "a parent row total is the subtotal of the group one level above, over every row of the group, written or not; an outermost row is of the grand total")
+		parts = append(parts, "a parent row total is the subtotal of the group one level above as its line shows it: of every row of the group, or, where a Top N or value filter leaves rows out inside it, of the rows shown; an outermost row is of the grand total")
 	}
 	if slices.Contains(kinds, "percentOfParentColumn") {
 		parts = append(parts, "a parent column total is the row's total over the columns of the group one level above; an outermost column is of the row's total")

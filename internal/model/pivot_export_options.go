@@ -129,6 +129,15 @@ func ValidateComparedPivot(pivot PivotSpec, compare *PivotSpec) error {
 	if compare.Search != "" || len(compare.CalculatedColumns) > 0 || compare.RowRule != nil {
 		return errors.New("a compared table's pivot takes only fields, filters and values")
 	}
+	// The table beside a pivot that hides small groups hides its own, over its
+	// own fields.
+	compare.HideSmall = nil
+	if pivot.HideSmall != nil {
+		if strings.EqualFold(strings.TrimSpace(compare.Source), strings.TrimSpace(pivot.Source)) {
+			return errors.New("a pivot that hides small groups cannot be compared with its own table: two views of the same rows can give a hidden one away")
+		}
+		compare.HideSmall = &PivotSmallGroups{Below: pivot.HideSmall.Below}
+	}
 	return ValidatePivotSpec(compare)
 }
 

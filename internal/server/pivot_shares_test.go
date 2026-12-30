@@ -94,10 +94,10 @@ func TestSharesOfAParentAreThoseOnScreen(t *testing.T) {
 			return shareLinesOf(shown, fields)
 		}
 		parents := &shareTotals{columnFields: 2, groups: map[cellsKey][]any{}, columnGroups: map[cellsKey][]any{}}
-		for _, line := range shareLinesOf(fixture.Cells, []string{"region", "year", "quarter"}).lines {
+		for _, line := range shareLinesOf(shown, []string{"region", "year", "quarter"}).lines {
 			parents.groups[cellsKey{labelKey(line[:1]), labelKey(line[1:3])}] = line[3:]
 		}
-		for _, line := range shareLinesOf(fixture.Cells, []string{"region"}).lines {
+		for _, line := range shareLinesOf(shown, []string{"region"}).lines {
 			parents.groups[cellsKey{labelKey(line[:1]), ""}] = line[1:]
 		}
 		for depth := range 3 {
@@ -132,7 +132,7 @@ func TestSharesOfAParentAreThoseOnScreen(t *testing.T) {
 				}
 			}
 		}
-		if checked < 60 {
+		if checked < 40 {
 			t.Errorf("kept %v: only %d values checked", each.Kept, checked)
 		}
 	}
@@ -161,8 +161,20 @@ func TestParentSharesOfADemoPivot(t *testing.T) {
 			for _, row := range whole.Rows {
 				regions[labelOf(row[0])] = row
 			}
-			checked := 0
+			// A restaurant's parent is its region's subtotal as written: of the
+			// rows shown where a Top N leaves restaurants out.
+			subtotals := map[any][]any{}
 			region := any(nil)
+			for _, row := range amounts.Rows {
+				if row[0] != nil && row[0] != "" {
+					region = labelOf(row[0])
+				}
+				if strings.HasPrefix(fmt.Sprint(labelOf(row[1])), "Total") {
+					subtotals[region] = row
+				}
+			}
+			checked := 0
+			region = nil
 			for at, row := range shares.Rows {
 				if labelOf(row[0]) == "Grand total" {
 					continue
@@ -171,8 +183,11 @@ func TestParentSharesOfADemoPivot(t *testing.T) {
 					region = labelOf(row[0])
 				}
 				parent, offset := regions[region], 1
+				if rule == cut {
+					parent, offset = subtotals[region], 0
+				}
 				if strings.HasPrefix(fmt.Sprint(labelOf(row[1])), "Total") {
-					parent = regions["Grand total"]
+					parent, offset = regions["Grand total"], 1
 				}
 				last := len(row) - 1
 				for column := 2; column <= last; column++ {
@@ -286,7 +301,7 @@ func TestAFileIsKeptBySharesAsShown(t *testing.T) {
 
 func TestTheRecordSaysWhatAParentIs(t *testing.T) {
 	text := valueColumnsText([]model.PivotExportValue{{Measure: 0, Name: "Share", Kind: "percentOfParentRow"}}, []string{"Sum of Pay"})
-	if !strings.Contains(text, "% of parent row total") || !strings.Contains(text, "over every row of the group, written or not") {
+	if !strings.Contains(text, "% of parent row total") || !strings.Contains(text, "as its line shows it") {
 		t.Errorf("the record: %q", text)
 	}
 }

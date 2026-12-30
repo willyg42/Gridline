@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -17,6 +18,11 @@ var warehouseName = regexp.MustCompile(`(?i)warehouse '([^']{1,255})'`)
 func warehouseProblem(err error) string {
 	if err == nil {
 		return ""
+	}
+	// Written for the person already: a pivot too large to hide its small groups.
+	var shown model.ShownError
+	if errors.As(err, &shown) {
+		return shown.Message
 	}
 	message := err.Error()
 	lower := strings.ToLower(message)

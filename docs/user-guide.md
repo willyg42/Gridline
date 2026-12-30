@@ -1157,8 +1157,10 @@ starts it again.
   against its region, and a region against the grand total. **% of parent column
   total** does the same across: with quarters under years, each quarter against
   its year; with one column field, against the row's total. The parent's total is
-  its true one, over every row, also when a Top N, a value filter or the row
-  limit leaves some out, so the lines shown can add up to less than 100%. *Other*
+  the one its line shows. Where a Top N or value filter leaves rows out inside a
+  group, its subtotal says *of rows shown* and the shares are of that, so they
+  add up to 100% of it; an average has no such subtotal, so no share. A group's
+  own share of the grand total is its subtotal over the *Total of all rows*. *Other*
   is a share of the same parent. An average or a median is divided by the
   parent's own average or median, so those do not add up to 100%. Sorting, value
   filters, colour rules, charts, files and emails use the shares as shown.
@@ -1492,6 +1494,50 @@ starts it again.
   the table's own: a pivot with filters says it only once a pivot without them
   has read it.
 - Double-click any value or total to open the rows behind it in a new worksheet.
+
+### Hiding small groups
+
+A pivot of pay by department and grade can show one person's exact pay: a group
+of one has a median, a sum and a largest value that are all theirs. In the Pivot
+panel's **Layout**, tick **Hide groups of fewer than 5 rows** (the number can be
+2 to 1,000). It is off until you tick it, it is saved with the workbook, and
+Ctrl+Z undoes it.
+
+- Any cell, subtotal or total worked out from fewer rows than that shows
+  **<5** for every value, counts included.
+- Where a total less the figures beside it would give such a cell away, the next
+  smallest figures that are needed show **hidden** too.
+- Shares, differences, ranks, running totals, trends, *Other* rows and compared
+  tables worked out from a hidden figure are hidden. A Top N or value filter
+  ranks only the rows that are shown. A formula that reads the pivot, such as
+  `GETPIVOTDATA`, gets the mark, not the figure.
+- The server does the hiding: a hidden figure is not sent to the browser, a
+  chart, a highlight, a file or an email. The banner, the file's record and the
+  email say the rule and how many values it hid. A schedule made from the pivot
+  keeps it on every run.
+- A pivot that hides small groups is read whole to check it, so a very large one
+  is refused until it has fewer fields or a filter. It is not compared with the
+  same days last year, or with its own table.
+
+Gridline also offers it, without turning it on, where a pivot uses a restricted
+column, or an average, median, percentile, smallest or largest value of fewer
+than five rows is about to be emailed.
+
+**What it does not protect against.** It hides figures of one pivot, not rows:
+
+- Double-clicking a cell shows the rows you are allowed to read, and says so
+  when the cell was hidden. Anyone with access to the table can read them.
+- Two different pivots, filters, searches or files of the same rows can be set
+  against each other: a total with one person filtered out, less the total with
+  them in, is theirs. Decide which views you share.
+- A schedule's earlier and later files can be compared the same way, when one
+  person joins or leaves between runs.
+- When every value in a group is the same, a shown average or median says what
+  each row holds, however many rows there are.
+- A figure can be estimated from the others even when it cannot be worked out.
+
+To keep people from reading a column at all, use your warehouse's access
+controls, or **Restrict column** for what leaves a sheet.
 
 ## Charts
 

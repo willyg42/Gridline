@@ -359,7 +359,7 @@ export function timingBody(form) {
 // lines starting with whether there is a chart, and `more`, for whoever opens
 // "More about this file". What a file lacks that the sheet shows is a fact,
 // never folded away. `plain` names the values written as plain values.
-export function scheduleFacts({ pivot = false, format = "csv", chart = null, chartWritten = false, wholePeriods = false, latestPeriods = 0, other = false, leftOut = "", everyRow = "", plain = [], columns = "", size = "", typed = "", colours = "", notes = "" }) {
+export function scheduleFacts({ pivot = false, format = "csv", chart = null, chartWritten = false, wholePeriods = false, latestPeriods = 0, hideBelow = 0, other = false, leftOut = "", everyRow = "", plain = [], columns = "", size = "", typed = "", colours = "", notes = "" }) {
 	const excel = format === "xlsx";
 	const what = !pivot
 		? "Every row of this view, with its filters, search, sort and columns."
@@ -371,7 +371,7 @@ export function scheduleFacts({ pivot = false, format = "csv", chart = null, cha
 	// chart with values drawn as lines too, which keeps its rows along the axis.
 	const switched = pivot && excel && chartWritten && chart?.switched && chart.lineMeasures?.length ? "The chart in the file puts the pivot's rows along the axis: rows and columns are switched only on screen." : "";
 	return {
-		facts: [pivot ? chartFact({ format, chart, written: chartWritten }) : "No chart: a chart goes with a pivot.", what, periods, columns, leftOut, everyRow, size, typed].filter(Boolean),
+		facts: [pivot ? chartFact({ format, chart, written: chartWritten }) : "No chart: a chart goes with a pivot.", what, periods, hideBelow ? `Groups of fewer than ${hideBelow} rows are hidden, worked out again on each run.` : "", columns, leftOut, everyRow, size, typed].filter(Boolean),
 		more: [
 			switched,
 			recordNote(format),
@@ -538,6 +538,7 @@ function pivotDifferences(scheduled, current) {
 	const formulas = differ(({ pivot }) => pivot.calculatedColumns);
 	if (formulas) differences.push("its calculated columns");
 	if (differ((request) => [options(request).wholePeriods, options(request).latestPeriods])) differences.push("which periods it keeps");
+	if (differ(({ pivot }) => pivot.hideSmall?.below)) differences.push("which small groups it hides");
 	const kept = (request) => {
 		const { limit, operator, threshold, field } = layout(request).order || {};
 		return [request.pivot.rowRule, limit, operator, threshold, field, layout(request).other];
@@ -560,9 +561,9 @@ function pivotDifferences(scheduled, current) {
 	if (after.format === "xlsx" && !values && differ((request) => listOf(request.conditionalFormats))) differences.push("its conditional formatting");
 	// Anything else is not named: said as a change without a name, never as none.
 	const rest = ({ pivot, pivotOptions, measureNames, conditionalFormats, ...request }) => {
-		const { rows: r, columns: c, measures, filters: f, pivotFilters, search: s, searchColumns, calculatedColumns, rowRule, ...other } = pivot;
+		const { rows: r, columns: c, measures, filters: f, pivotFilters, search: s, searchColumns, calculatedColumns, rowRule, hideSmall, ...other } = pivot;
 		const { values: v, wholePeriods, latestPeriods, layout: l, compare, chart, ...more } = pivotOptions || {};
-		void [measureNames, conditionalFormats, r, c, measures, f, pivotFilters, s, searchColumns, calculatedColumns, rowRule, v, wholePeriods, latestPeriods, l, compare, chart];
+		void [measureNames, conditionalFormats, r, c, measures, f, pivotFilters, s, searchColumns, calculatedColumns, rowRule, hideSmall, v, wholePeriods, latestPeriods, l, compare, chart];
 		return { ...request, other, more };
 	};
 	if (!same(rest(before), rest(after), true)) return differences.length ? [...differences, "other settings"] : null;

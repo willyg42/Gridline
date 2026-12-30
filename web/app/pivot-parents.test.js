@@ -37,10 +37,9 @@ test("shares of a parent are those the file writes, whatever a Top N leaves out"
 		const measures = ["percentOfParentRow", "percentOfParentColumn"].flatMap((showAs) => [{ ...sum, showAs }, { ...average, showAs }]);
 		const pivot = { rows, columns, measures, rowRule };
 		const reads = parents.parentRequests({ rows, columns, rowRule }, pivot);
-		assert.deepEqual([Boolean(reads.rows), Boolean(reads.columns)], [Boolean(kept), true], "read once more only when needed");
-		if (reads.rows) assert.deepEqual([reads.rows.rows, reads.rows.rowRule], [["region"], undefined], "every row of the group");
+		assert.deepEqual([Boolean(reads.rows), Boolean(reads.columns)], [false, true], "the groups' subtotals are those on screen");
 		assert.deepEqual(reads.columns.columns, ["year"]);
-		const result = { ...answer(visible, fixture.cells, rows, columns), parents: { ...(reads.rows ? { rows: answer(fixture.cells, fixture.cells, ["region"], columns) } : {}), columns: answer(visible, fixture.cells, rows, ["year"]) } };
+		const result = { ...answer(visible, fixture.cells, rows, columns), parents: { columns: answer(visible, fixture.cells, rows, ["year"]) } };
 		const matrix = buildPivotMatrix(result, pivot);
 		const nodeFor = (labels) => labels.reduce((node, label) => (node ? node.children : matrix.rows).find((each) => each.label === label), null);
 		for (const { row, column, values } of shown) {
@@ -83,8 +82,8 @@ test("the settings offer both", () => {
 	assert.equal(shownAsPercentage({ ...sum, showAs: "percentOfParentRow" }), true);
 });
 
-test("beside a table kept to the pivot's own rows, a group is read with every field", () => {
-	const measures = [{ ...sum, showAs: "percentOfParentRow" }];
+test("beside a table kept to the pivot's own rows, a balance's group is read with every field", () => {
+	const measures = [{ ...sum, showAs: "percentOfParentRow", timeRule: "last" }];
 	const rowRule = { measureIndex: 0, direction: "desc", limit: 1, field: "status" };
 	const asked = (ownRows) => parents.parentRequests({ rows, columns: [], rowRule, limit: 5000 }, { rows, columns: [], measures, rowRule }, { ownRows }).rows;
 	assert.deepEqual([asked(true).rows, asked(true).rowRule, asked(true).limit], [rows, undefined, 25000], "its months say which targets count");

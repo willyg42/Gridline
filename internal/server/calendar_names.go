@@ -52,6 +52,11 @@ func (stream calendarNamed) RuleCount() (model.RuleCount, bool) {
 	return ruleCountOf(stream.ExportStream)
 }
 
+// HiddenValues passes on how many values are hidden.
+func (stream calendarNamed) HiddenValues() *model.PivotHidden {
+	return hiddenValuesOf(stream.ExportStream)
+}
+
 // OthersByGroup passes on the same counts group by group, each group named as
 // its lines are.
 func (stream calendarNamed) OthersByGroup() []model.PivotGroupOther {
