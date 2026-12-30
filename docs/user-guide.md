@@ -1196,6 +1196,7 @@ starts it again.
   value is favourable (revenue or cost) and each change is marked **F** or **U**
   and coloured. Choose **Neither (headcount)** where a change is not good or bad
   in itself: it keeps its sign and its highlight, with no colour and no letter.
+  A count compared with another period starts there.
   With letters, the bar above the pivot says what they mean, *F = better, U =
   worse*, and so does the first heading above them. Untick
   **Mark changes F (favourable) or U (unfavourable)** to leave the letters out:

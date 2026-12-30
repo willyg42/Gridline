@@ -296,7 +296,12 @@ export function shortPivotSubject(valueLabels, rowLabels, columnLabels, most) {
 		const text = pivotSubject(valueLabels, fields.slice(0, count), []);
 		if (text.length <= most) return text;
 	}
-	return cutAtWord(pivotSubject(valueLabels, [], []), most);
+	const bare = pivotSubject(valueLabels, [], []);
+	if (bare.length <= most) return bare;
+	// Values are cut between, not inside: "25th percentile of Net sales and 1 more".
+	const values = [...new Set(valueLabels.filter(Boolean))];
+	const first = values.length > 1 ? `${values[0]} and ${values.length - 1} more` : "";
+	return first && first.length <= most ? first : cutAtWord(bare, most);
 }
 
 // ranText is what Run now came to: whom the file was sent to first, since

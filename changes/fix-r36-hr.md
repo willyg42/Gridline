@@ -8,11 +8,16 @@
   audit log records the messages.
 
 ### Changed
+- A count compared with another period starts as neither favourable nor
+  unfavourable; choose Higher or Lower to have it marked.
 
 - **% of parent row total** is now against the subtotal its group shows. With a Top N or value filter inside groups, where the subtotal says *of rows shown*, the shares add up to 100% of it, on screen and in files; they no longer count the rows left out.
 - **Put it back** asks before restricted values go into a file again, naming who receives them, and a pack that leaves a column out of several sheets has one button for all of them.
 
 ### Fixed
+- Percentile values read "25th percentile" on the Provenance sheet, not "p25".
+- A suggested schedule name too long to hold two values ends between them
+  ("... and 1 more"), not in the middle of one.
 
 - Scheduled exports, left open, shows a run that happens by itself and the next run's time.
 - A run that still leaves a column out after its restriction is lifted says so in its email.

@@ -327,7 +327,7 @@ func measureHeadings(ticket model.ExportTicket) [][]string {
 
 // defaultHeading names a value by its summary: "Sum of Transactions".
 func defaultHeading(measure model.AggregateMeasure, labels map[string]string) string {
-	name := measure.Function
+	name := functionWords(measure.Function)
 	if name != "" {
 		name = strings.ToUpper(name[:1]) + name[1:]
 	}

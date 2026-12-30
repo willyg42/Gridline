@@ -20,6 +20,7 @@ test("a suggested name leaves out a field that does not fit, never half of one",
 	assert.equal(shortPivotSubject(["Net sales"], ["Region", "Business date"], [], 60), pivotSubject(["Net sales"], ["Region", "Business date"], []));
 	assert.equal(shortPivotSubject(["Net sales"], ["Region", "Business date"], [], 30), "Net sales by Region");
 	assert.equal(shortPivotSubject(["Net sales"], ["Region"], [], 12), "Net sales");
+	assert.equal(shortPivotSubject(["25th percentile of Net sales", "90th percentile of Net sales"], [], [], 60), "25th percentile of Net sales and 1 more");
 });
 
 test("a monthly schedule sends its day", () => {

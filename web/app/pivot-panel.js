@@ -1508,6 +1508,8 @@ function openValueSettings(measure) {
 		const variance = varianceChoice(measure);
 		elements.pivotValueCompareLabel.hidden = !variance.needsValue;
 		elements.pivotValueDirectionLabel.hidden = !variance.variance;
+		// A comparison just chosen starts at what suits the value.
+		if (variance.variance && measure.direction === undefined) elements.pivotValueDirection.value = variance.direction;
 		elements.pivotValueLettersLabel.hidden = !variance.variance || elements.pivotValueDirection.value === "neither";
 		elements.pivotValueFlagLabel.hidden = !variance.variance;
 		elements.pivotValueToleranceLabel.hidden = !variance.variance;

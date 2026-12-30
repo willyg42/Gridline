@@ -52,13 +52,17 @@ export const showAsOptions = [
 export function varianceChoice(measure) {
 	const kind = measure?.showAs || "normal";
 	const variance = kind.includes("iffFrom") || kind === "percentOfValue";
+	// A count against another period, a headcount say, starts as neither good
+	// nor bad whichever way it moves.
+	const countOverTime = variance && !kind.endsWith("Value") && ["count", "distinct"].includes(measure?.function);
+	const direction = ["higher", "lower", "neither"].includes(measure?.direction) ? measure.direction : countOverTime ? "neither" : "higher";
 	return {
 		variance,
 		needsValue: variance && kind.endsWith("Value"),
-		direction: ["lower", "neither"].includes(measure?.direction) ? measure.direction : "higher",
+		direction,
 		// Whether a change is marked with an F or U, on screen and in files: never
 		// one that is neither good nor bad.
-		letters: measure?.letters !== false && measure?.direction !== "neither",
+		letters: measure?.letters !== false && direction !== "neither",
 		flagAbove: Number.isFinite(Number(measure?.flagAbove)) && measure?.flagAbove !== null && measure?.flagAbove !== "" && Number(measure.flagAbove) >= 0 ? Number(measure.flagAbove) : null,
 		// On plan within this percent of the compared value either way: no F or U.
 		tolerance: Number.isFinite(Number(measure?.tolerance)) && measure?.tolerance !== null && measure?.tolerance !== "" && Number(measure.tolerance) > 0 ? Number(measure.tolerance) : null,

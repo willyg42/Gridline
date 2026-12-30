@@ -513,3 +513,14 @@ func TestARunSaysAColumnIsStillLeftOut(t *testing.T) {
 		t.Fatalf("restricted still, the usual line says it: %q", names)
 	}
 }
+
+func TestPercentilesAreNamedInWords(t *testing.T) {
+	measure := model.AggregateMeasure{Function: "p25", Column: "net_sales"}
+	labels := map[string]string{"net_sales": "Net sales"}
+	if got := measureText(measure, labels, restrictions{}); got != "25th percentile of Net sales" {
+		t.Errorf("record: %q", got)
+	}
+	if got := defaultHeading(measure, labels); got != "25th percentile of Net sales" {
+		t.Errorf("heading: %q", got)
+	}
+}
