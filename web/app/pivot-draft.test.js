@@ -474,8 +474,10 @@ test("a value's variance settings are read with safe defaults", async () => {
 	assert.deepEqual(varianceChoice({ showAs: "diffFromValue", direction: "lower", flagAbove: "12.5" }), { variance: true, needsValue: true, direction: "lower", letters: true, flagAbove: 12.5, tolerance: null });
 	assert.deepEqual(varianceChoice({ showAs: "percentDiffFromPreviousColumn", direction: "x", flagAbove: "" }), { variance: true, needsValue: false, direction: "higher", letters: true, flagAbove: null, tolerance: null });
 	assert.equal(varianceChoice({ showAs: "diffFromValue", flagAbove: 0 }).flagAbove, 0);
+	const neither = varianceChoice({ showAs: "diffFromPreviousColumn", direction: "neither" });
+	assert.deepEqual([neither.direction, neither.letters], ["neither", false], "a headcount going up is neither good nor bad, and has no letter in a file");
 	assert.equal(varianceChoice(undefined).variance, false);
-	assert.equal(showAsOptions.length, 28, "normal, three shares, four ranks, six variances and a share of another value, running total, three to-dates, six moving averages and three prior-year choices");
+	assert.equal(showAsOptions.length, 30, "normal, five shares, four ranks, six variances and a share of another value, running total, three to-dates, six moving averages and three prior-year choices");
 	assert.deepEqual(varianceChoice({ showAs: "percentOfValue" }), { variance: true, needsValue: true, direction: "higher", letters: true, flagAbove: null, tolerance: null }, "% of another value compares with a value of the same cell");
 });
 

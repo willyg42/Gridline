@@ -138,8 +138,9 @@ export function chartLabelText(value, measure, seriesValues = []) {
 // are left out when at least two whole ones are there, as a half month would
 // read as a fall; otherwise one is named so ("Oct 2026 (partial)"). Where a
 // filter or the chart's size leaves rows out, the lowest is of those shown, and
-// Other, which adds up the rest, is neither.
-export function chartSummary(data) {
+// Other, which adds up the rest, is neither. `valueName` is the charted value's
+// name: series named only by a column (West) say first what they are highest by.
+export function chartSummary(data, valueName = "") {
 	const categories = data?.categories || [];
 	const name = (index) => String(categories[index]?.label ?? "").replace(/\*$/, " (partial)");
 	const overTime = categories.length > 1 && categories.every((category) => isPeriodField(category.path?.at?.(-1)?.dimension));
@@ -165,8 +166,10 @@ export function chartSummary(data) {
 		return sentence;
 	}).filter(Boolean);
 	if (!parts.length) return "";
+	const oneValue = new Set(all.map((series) => series.measureIndex)).size === 1;
+	const named = valueName && oneValue && !String(all[0].label || "").includes(valueName) ? `Values are ${valueName}. ` : "";
 	const more = all.length > 3 ? ` ${all.length - 3} more series ${all.length === 4 ? "is" : "are"} in the legend.` : "";
-	return `${parts.join(". ")}.${leftOut ? " Partial periods are left out." : ""}${more}`;
+	return `${named}${parts.join(". ")}.${leftOut ? " Partial periods are left out." : ""}${more}`;
 }
 
 // chartPeriods names the periods across the columns that a chart covers, for

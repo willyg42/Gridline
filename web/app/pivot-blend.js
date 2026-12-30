@@ -35,12 +35,12 @@ export const comparedSource = (pivot) => (pivot?.measures || []).find((measure) 
 // pivot's table is narrowed by more than the other can be (ownRowsOnly). Under
 // a Top N those are the rows the pivot has without it, which `readAll` reads,
 // as its totals cover them too; a result shown already knows them (ownRows).
-export async function comparedPivot(request, signal, own = null, readAll = null) {
+export async function comparedPivot(request, signal, own = null, readAll = null, shape = state.pivot) {
 	const source = comparedSource(state.pivot);
 	if (!source) return null;
 	const name = otherTableName(source);
 	const columns = await otherTableColumns(source, signal);
-	const { matches, problem, depth, missing, missingLabel } = matchFields(state.pivot, state.availableColumns, columns, name);
+	const { matches, problem, depth, missing, missingLabel } = matchFields(shape, state.availableColumns, columns, name);
 	if (problem) return { problem, columns };
 	// Filters on a field both tables have narrow the other table too: West's sales, West's target.
 	const filterMatches = [...matches];
@@ -64,8 +64,9 @@ export async function comparedPivot(request, signal, own = null, readAll = null)
 // blendPivot adds the compared table's values to a pivot's result. When a
 // pivot field has no match in that table the result comes back as it is, with
 // blendProblem saying why, and its values show as blank.
-// `fresh` reads that table again too.
-export async function blendPivot(result, request, signal, fresh = false) {
+// `fresh` reads that table again too. `shape` has the fields the result is by,
+// when they are not all of the pivot's.
+export async function blendPivot(result, request, signal, fresh = false, shape = state.pivot) {
 	const read = async (body, fallbackMessage) => stampReads(heldAnswer(await api("/api/v1/pivot", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
@@ -76,7 +77,7 @@ export async function blendPivot(result, request, signal, fresh = false) {
 	// The pivot without its Top N, read once and only where it is needed.
 	let all = null;
 	const readAll = () => (all ??= read({ ...request, rowRule: undefined }, "Could not read the pivot's totals"));
-	const compared = await comparedPivot(request, signal, result, readAll);
+	const compared = await comparedPivot(request, signal, result, readAll, shape);
 	if (!compared) return result;
 	if (compared.problem) return { ...result, blendProblem: compared.problem };
 	const readOther = (body) => read(body, `Could not read ${compared.name}`);
@@ -107,6 +108,6 @@ export async function blendPivot(result, request, signal, fresh = false) {
 		comparedRead: { name: compared.name, elapsedMs: parts.length ? parts.reduce((total, part) => total + part.elapsedMs, 0) : undefined, queryId: other?.leaf?.queryId || "", cached: !parts.length && Boolean(other?.leaf?.cached), readAt: Math.min(...reads.map((answer) => oldestRead(answer) ?? Infinity)) },
 		blendedWith: compared.source,
 		...(compared.missing ? { blendMissing: { problem: compared.missing, label: compared.missingLabel } } : {}),
-		...(compared.matches.some((match) => match.spread) ? { blendSpread: compared.matches.find((match) => match.spread).spread } : {}),
+		...(compared.matches.some((match) => match.spread) ? { blendSpread: compared.matches.find((match) => match.spread).spread, blendSpreadField: compared.matches.find((match) => match.spread).field } : {}),
 	};
 }

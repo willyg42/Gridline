@@ -144,8 +144,8 @@ export function addDifference(draft, index, id, labelOf = (measure) => measure.n
 // A date in the field list (`dateField`) not yet grouped also offers to go
 // in by month at once, the grouping a trend across the top most often wants;
 // one grouped already says how it goes in. `hasDates` says the table has a date
-// to compare periods along, and fieldLabel names a column. A number in Rows or
-// Columns (`isNumber`) can be grouped into bands.
+// to compare periods along, and fieldLabel names a column. A number
+// (`isNumber`) can be grouped into bands.
 export function pivotFieldMenu(draft, place, key, index = 0, { dateField = false, isDate = () => false, isNumber = () => false, hasDates = false, fieldLabel = (column) => column, labelOf = (measure) => measure.name || measure.column || "Rows" } = {}) {
 	if (place === "values") return [changeEntry(draft, index, isDate, { hasDates, fieldLabel }), ...compareEntries(draft, index, labelOf), ...moveEntries(index, draft.measures.length), entry("settings", "Value settings…"), entry("remove", "Remove")].filter(Boolean);
 	const verb = place === "list" ? "Add" : "Move";
@@ -171,7 +171,7 @@ export function pivotFieldMenu(draft, place, key, index = 0, { dateField = false
 	return [
 		compareEntry(draft, column, isDate, fieldLabel),
 		place === "list" ? null : latestEntry(draft, column, isDate),
-		place !== "list" && isNumber(column) ? entry("bands", bandOf(bucket) ? "Change bands…" : "Group into bands…") : null,
+		isNumber(column) ? bandsEntry(draft, place, column, bucket) : null,
 		place !== "list" && bandOf(bucket) ? entry("unband", "Ungroup") : null,
 		axis("rows", "Rows"),
 		axis("columns", "Columns"),
@@ -183,6 +183,14 @@ export function pivotFieldMenu(draft, place, key, index = 0, { dateField = false
 		entry("filters", "Add to Filters…", (draft.filters || []).length >= maximumPivotFilters ? `A pivot takes at most ${maximumPivotFilters} filters` : ""),
 		...(place === "list" ? [] : [...moveEntries(index, draft[place].length), entry("remove", "Remove")]),
 	].filter(Boolean);
+}
+
+// bandsEntry groups a number into bands where it is placed; from the field list
+// it goes to Rows in bands when it is in neither Rows nor Columns.
+function bandsEntry(draft, place, column, bucket) {
+	const placed = place === "list" ? [...draft.rows, ...draft.columns].map(splitDimension).find((field) => field.column === column) : { bucket };
+	if (placed) return entry("bands", bandOf(placed.bucket) ? "Change bands…" : "Group into bands…");
+	return entry("bands", "Add to Rows in bands…", placeField(draft, "rows", column)?.refused || "");
 }
 
 // The periods the latest of which can be kept, shortest first.

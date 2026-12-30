@@ -478,7 +478,8 @@ func scheduleExportChanges(before, after exportSchedule) []string {
 			continue
 		}
 		var changes []string
-		if !sameJSON(was[index].request, part.request) {
+		// One held back sends nothing, whatever its export is told.
+		if !sameJSON(was[index].request, part.request) && !(was[index].leftOut.held() && part.leftOut.held()) {
 			changes = append(exportChanges(was[index].request, part.request), restrictionChanges(was[index].request, part.request)...)
 		}
 		changes = append(changes, leftOutChanges(was[index].leftOut, part.leftOut)...)

@@ -286,6 +286,9 @@ func leftOutText(run scheduleRun) string {
 		}
 		out.WriteString(text + "\n")
 	}
+	if text := omittedText(run.Omitted); text != "" {
+		out.WriteString(mailLine(text) + "\n")
+	}
 	return out.String()
 }
 

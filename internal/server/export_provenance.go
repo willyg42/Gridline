@@ -235,7 +235,7 @@ func secondsText(took time.Duration) string {
 // fraction: 0.925 is 92.5%)". `named` are the values read, as the "Pivot
 // values" line names them; a value not among them is named by its number.
 // shareShowAs names the shares of a total as the pivot's Show as list does.
-var shareShowAs = map[string]string{"percentOfGrand": "% of grand total", "percentOfRow": "% of row total", "percentOfColumn": "% of column total"}
+var shareShowAs = map[string]string{"percentOfGrand": "% of grand total", "percentOfRow": "% of row total", "percentOfColumn": "% of column total", "percentOfParentRow": "% of parent row total", "percentOfParentColumn": "% of parent column total"}
 
 func valueColumnsText(values []model.PivotExportValue, named []string) string {
 	if len(values) == 0 {
@@ -276,6 +276,9 @@ func valueColumnsText(values []model.PivotExportValue, named []string) string {
 	text := strings.Join(parts, "; ")
 	if fraction {
 		text += " (a percentage is written as a fraction: 0.925 is 92.5%)"
+	}
+	if parents := parentsText(values); parents != "" {
+		text += ". Of a parent: " + parents
 	}
 	return text
 }

@@ -160,15 +160,23 @@ type spreadTotals struct {
 // forLevel is how a level's compared cells are made to add up its weeks, or
 // nil when the level has the spread field itself (or there is no spread).
 func (totals *spreadTotals) forLevel(rows int, columns bool) func(*comparedCells) *comparedCells {
+	if totals == nil || !columns {
+		return totals.forParts(rows, 0)
+	}
+	return totals.forParts(rows, totals.fields-totals.rows)
+}
+
+// forParts is forLevel for a level by the first `columns` column fields.
+func (totals *spreadTotals) forParts(rows, columns int) func(*comparedCells) *comparedCells {
 	if totals == nil {
 		return nil
 	}
 	if totals.ruled && rows <= totals.whole {
-		return totals.all.forLevel(rows, columns)
+		return totals.all.forParts(rows, columns)
 	}
 	var kept []int
 	for index := 0; index < totals.fields; index++ {
-		if index < rows || (columns && index >= totals.rows) {
+		if index < rows || (index >= totals.rows && index < totals.rows+columns) {
 			kept = append(kept, index)
 		}
 	}

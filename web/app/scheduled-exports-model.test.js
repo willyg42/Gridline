@@ -489,4 +489,6 @@ test("a sheet added to a pack is named by its view when its tab says nothing", a
 	assert.equal(addedSheetName("Leaders tab", "West", pack), "West", "a name already taken");
 	assert.equal(addedSheetName("Regions", "West", pack), "Regions");
 	assert.equal(addedSheetName("Worksheet 2", "", pack), "Worksheet 2");
+	assert.equal(addedSheetName("Worksheet 2", "Leaders"), "Leaders", "the first sheet of a pack to be, too");
+	assert.equal(addedSheetName("Regions", "Leaders"), "Regions");
 });

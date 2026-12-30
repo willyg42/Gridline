@@ -796,8 +796,8 @@ happen. Anything else is a finding.
   Oct 2026 (only part of …)"; a pack names each sheet's blocks
   ("Attainment · Grand total …"). Business date (month) as rows with Region
   across gives the same two blocks; Region then Month as rows names the run
-  alone; Region by month across adds "Highest Region: …" and then "Lowest
-  Region: …" under the latest month; with a chart card, the line naming the
+  alone; Region by month across adds "Highest Region by <value>: …" and then
+  "Lowest Region by <value>: …" under the latest month; with a chart card, the line naming the
   attached Excel file adds "It has a chart beside the pivot." A bar chart card sorted largest first is largest first in the file,
   and Provenance says its values are copied. `Jo Smith <rvp@example.com>` arrives with "Jo Smith" on the To line.
   Typing `dm south@example.com` in **Email to** names it whole as not an

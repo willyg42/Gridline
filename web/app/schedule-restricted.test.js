@@ -129,3 +129,21 @@ test("the history says what was left out of a schedule by choice", () => {
 	assert.equal(restricted.keptText({ kept: [], out: ["Pay copy"] }), ", leaving out Pay copy (restricted, or built from a restricted column)");
 	assert.equal(restricted.keptText({ kept: ["Pay copy"], out: [] }), ", with Pay copy (restricted, or built from a restricted column)");
 });
+
+// hr (round 35): a card named what was built from the column but not the
+// column itself, and a rows sheet that lost only the column was not told of.
+test("a schedule's card names the restricted column and every sheet that lost it", (t) => {
+	open(t);
+	const out = (request, more = {}) => ({ columns: [{ source: "S", column: "pay" }], request: { ...request, restrictedColumns: ["pay"] }, ...more });
+	const rows = { source: "S", columns: ["region"] };
+	const pivot = { pivot: { source: "S", rows: ["region"], columns: [], measures: [{ function: "count" }] } };
+	const before = { pivot: { ...pivot.pivot, measures: [sum("pay")] } };
+	const instead = { values: [{ function: "sum", column: "pay", name: "Sum of Pay" }], columns: [], instead: true };
+	const pack = { id: "a", name: "West", request: rows, leftOut: out({ source: "S", columns: ["region", "pay"] }), sheets: [{ name: "Medians", request: pivot, leftOut: out(before) }, { name: "Bands", request: pivot, leftOut: out(before, { whole: true }) }], restricted: [{ sheet: "Medians", takenOut: instead }] };
+	const named = (key) => ({ pay: "Pay", twice: "Twice" })[key];
+	assert.deepEqual(restricted.takenOutLines(pack, named), ["Because Pay is restricted, its first sheet no longer has Pay.", "Because Pay is restricted, its sheet Medians shows Count of Rows instead of Sum of Pay."]);
+	const alone = { id: "b", name: "Leaders", request: rows, leftOut: out({ source: "S", columns: ["region", "pay", "twice"] }), sheets: [], restricted: [{ takenOut: { values: [], columns: ["twice"] } }] };
+	assert.deepEqual(restricted.takenOutLines(alone, named), ["Because Pay is restricted, it no longer has Pay and Twice."]);
+	assert.deepEqual(restricted.takenOutLines({ ...alone, leftOut: undefined }, named), ["Because of a restriction, it no longer has Twice."]);
+	assert.deepEqual(restricted.takenOutLines({ id: "c", name: "Plain", request: rows, sheets: [] }, named), []);
+});

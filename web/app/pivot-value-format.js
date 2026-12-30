@@ -9,6 +9,7 @@ import { actions } from "./actions.js";
 import { setUnavailable } from "./availability.js";
 import { editHistoryLimit, pushAction } from "./edit-history.js";
 import { shownDecimals } from "./format.js";
+import { changesParents } from "./pivot-parents.js";
 import { displayKeys, draftIsApplied, formattedMeasures, maximumDecimals, measureLabel, pivotMeasureFormats, sharedMeasureFormat } from "./pivot-draft.js";
 import { showToast } from "./toast.js";
 import { setLiveText } from "./live-text.js";
@@ -100,7 +101,10 @@ export function formatPivotValues(change, label) {
 // restorePivotStyle is Undo and Redo of formatPivotValues.
 export function restorePivotStyle(measures) {
 	if (!state.pivot || (state.pivot.measures?.length || 0) !== measures.length) return;
-	restyle(structuredClone(measures));
+	const next = structuredClone(measures);
+	const reads = state.pivotResult && changesParents({ ...state.pivot, measures: next }, state.pivot, state.pivotResult);
+	restyle(next);
+	if (reads) actions.loadPivot();
 }
 
 // restyle shows the values' new formats; an open panel whose draft is the
