@@ -5,7 +5,7 @@
 // (schedule-hosting.js); where neither is so the menu item stays hidden.
 import { setLiveText } from "./live-text.js";
 import { scopedFetch } from "./connection-scope.js";
-import { browserZone, hostedRecipientsProblem, hosting, managedMailText, noteHosting, whereText, writtenStayText } from "./schedule-hosting.js";
+import { browserZone, hostedRecipientsProblem, hosting, managedMailText, noteHosting, noticeField, typedNotice, whereText, writtenStayText } from "./schedule-hosting.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
@@ -823,7 +823,7 @@ async function saveEdit(form) {
 	const { id } = editing;
 	await whileBusy(elements.scheduleAdd, async () => {
 		try {
-			const saved = await request(`${path}/${encodeURIComponent(id)}/timing`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...timingBody(form), ...(editing.autoName && form.name === lastSuggested ? { autoName: true } : {}) }) });
+			const saved = await request(`${path}/${encodeURIComponent(id)}/timing`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...timingBody(form), ...typedNotice(), ...(editing.autoName && form.name === lastSuggested ? { autoName: true } : {}) }) });
 			justSaved = saved.id;
 			noteSchedule(`Changed the schedule ${saved.name}: ${cadenceText(saved)}`, saved);
 			await refresh();
@@ -927,7 +927,7 @@ async function add(event) {
 		// The file's record says what stays in the workbook. Kept out of the
 		// origin, so a note added later does not mark the schedule changed.
 		const origin = await originOf(definition);
-		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length)), asked), addedSheetName(sheetLabel(), viewShowing(Boolean(definition.pivot))?.name || "")), ...(lastSuggested && form.name === lastSuggested ? { autoName: true } : {}), ...origin, ...(hosting().hosted ? { zone: browserZone() } : {}) }) });
+		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length)), asked), addedSheetName(sheetLabel(), viewShowing(Boolean(definition.pivot))?.name || "")), ...(lastSuggested && form.name === lastSuggested ? { autoName: true } : {}), ...origin, ...(hosting().hosted ? { zone: browserZone() } : {}), ...typedNotice() }) });
 		justSaved = saved.id;
 		noteSchedule(`Created the schedule ${saved.name}: ${cadenceText(saved)}${keptText(asked)}`, saved);
 		await refresh();
@@ -977,6 +977,7 @@ function checkAddresses(input, show) {
 // syncEmail says how a schedule's file would be emailed, and hides the
 // field where email is not offered.
 function syncEmail() {
+	noticeField(editing, schedules);
 	const server = mailServer();
 	const offered = !server.unavailable && !editing;
 	for (const element of [elements.scheduleEmailTo?.parentElement, elements.scheduleOnlyWithRows?.parentElement, elements.scheduleIntro?.parentElement, elements.scheduleEmailHint, elements.mailSettingsButton]) {
@@ -1012,6 +1013,7 @@ function resetForm() {
 	// A pivot is sent as Excel by default: laid out as it is shown, with its
 	// chart beside it, which no other file type keeps.
 	if (state.pivotResult && pivotActive()) elements.scheduleFormat.value = "xlsx";
+	noticeField(editing, schedules);
 }
 
 // opener is what had the keyboard when the dialog opened, for it to go back to.

@@ -593,3 +593,109 @@ func TestPausingOnALocalRun(t *testing.T) {
 		t.Fatal(fmt.Sprint(err))
 	}
 }
+
+func noticesTo(world *hostedWorld, to, subject string) (found []sentMail) {
+	for _, message := range world.messages() {
+		if slices.Contains(message.to, to) && strings.Contains(message.body, subject) {
+			found = append(found, message)
+		}
+	}
+	return found
+}
+
+func TestAWaitingRunIsToldToItsOwnerOnce(t *testing.T) {
+	world := newHostedWorld()
+	one := world.instance(t)
+	for _, name := range []string{"Morning", "Second"} {
+		body := strings.Replace(hostedBody(`,"noticeTo":"ana@example.com"`), "Morning", name, 1)
+		if response := do(one.handler, "ana", http.MethodPost, "/api/v1/export-schedules", body); response.Code != http.StatusCreated {
+			t.Fatalf("create: %d %s", response.Code, response.Body.String())
+		}
+		one.settle()
+	}
+	// A restart: nobody here can read as ana.
+	again := world.instance(t)
+	world.clock.add(untilDue + scheduleWaitGrace)
+	again.hosted.sweep()
+	world.clock.add(24 * time.Hour)
+	again.hosted.sweep()
+	notices := noticesTo(world, "ana@example.com", "waiting for you")
+	if len(notices) != 1 || len(world.messages()) != 1 || !strings.Contains(notices[0].body, "Morning") || !strings.Contains(notices[0].body, "Second") {
+		t.Fatalf("messages = %+v", world.messages())
+	}
+	logged := 0
+	for _, event := range readAudit(t, again.handler, "carla", "").Events {
+		if event.Action == model.AuditScheduleSend && strings.Contains(event.Detail, "waits for its owner") && slices.Contains(event.People, "ana@example.com") {
+			logged++
+		}
+	}
+	stored, _ := world.schedules.ListOwned(t.Context(), "ana")
+	if logged != 1 || !strings.Contains(string(stored[0].Definition), "Emailed ana@example.com on ") {
+		t.Fatalf("logged %d, stored %s", logged, stored[0].Definition)
+	}
+}
+
+func TestAnOwnerIsToldBeforeTheirAccessEnds(t *testing.T) {
+	world := newHostedWorld()
+	one := world.instance(t)
+	body := hostedBody(`,"noticeTo":"ana@example.com"`)
+	if response := do(one.handler, "ana", http.MethodPost, "/api/v1/export-schedules", body); response.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", response.Code, response.Body.String())
+	}
+	one.settle()
+	warnings := func() int { return len(noticesTo(world, "ana@example.com", "to keep your scheduled")) }
+	world.clock.add(accessKeptFor - lapseWarning - time.Hour)
+	one.hosted.sweep()
+	if warnings() != 0 {
+		t.Fatal("told too soon")
+	}
+	world.clock.add(2 * time.Hour)
+	one.hosted.sweep()
+	one.hosted.sweep()
+	if warnings() != 1 {
+		t.Fatalf("told %d times", warnings())
+	}
+	// She comes, and stays away again: she is told again.
+	world.clock.add(time.Hour)
+	one.list(t, "ana")
+	if got := one.list(t, "ana").Schedules[0]; !got.AccessUntil.Equal(world.clock.now().Add(accessKeptFor)) || !strings.Contains(got.Notice, "Emailed ana@example.com") {
+		t.Fatalf("listed %+v", got)
+	}
+	world.clock.add(accessKeptFor - lapseWarning + time.Hour)
+	one.hosted.sweep()
+	if warnings() != 2 {
+		t.Fatalf("told %d times after a second absence", warnings())
+	}
+}
+
+func TestAVisitToAnotherInstanceIsNotAnAbsence(t *testing.T) {
+	world := newHostedWorld()
+	one := world.instance(t)
+	body := hostedBody(`,"noticeTo":"ana@example.com"`)
+	do(one.handler, "ana", http.MethodPost, "/api/v1/export-schedules", body)
+	one.settle()
+	two := world.instance(t)
+	world.clock.add(accessKeptFor - lapseWarning - 48*time.Hour)
+	two.list(t, "ana")
+	two.hosted.sweep()
+	world.clock.add(72 * time.Hour)
+	one.hosted.sweep()
+	if got := noticesTo(world, "ana@example.com", "to keep your scheduled"); len(got) != 0 {
+		t.Fatalf("told although she came through the other: %+v", got)
+	}
+}
+
+func TestANoticeWithNowhereToGoIsSaidOnTheSchedule(t *testing.T) {
+	world := newHostedWorld()
+	world.instance(t).create(t, "ana")
+	if response := do(world.instance(t).handler, "ana", http.MethodPost, "/api/v1/export-schedules", hostedBody(`,"noticeTo":"ana@elsewhere.test"`)); response.Code != http.StatusBadRequest {
+		t.Fatalf("an address outside the domains: %d %s", response.Code, response.Body.String())
+	}
+	again := world.instance(t)
+	world.clock.add(untilDue + scheduleWaitGrace)
+	again.hosted.sweep()
+	stored, _ := world.schedules.ListOwned(t.Context(), "ana")
+	if len(world.messages()) != 0 || !strings.Contains(string(stored[0].Definition), "no address is given") {
+		t.Fatalf("sent %d, stored %s", len(world.messages()), stored[0].Definition)
+	}
+}

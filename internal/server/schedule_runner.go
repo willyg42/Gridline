@@ -183,7 +183,9 @@ func (hosted *hostedSchedules) runOne(id, person string, runNow bool) {
 		log.Warn("a person's kept connections do not answer", "person", person, "error", err)
 		if ended || isDue && hosted.now().Sub(due) > scheduleWaitGrace {
 			hosted.giveUp(person, access)
-			hosted.wait(each)
+			if waiting, ok := hosted.wait(each); ok {
+				hosted.tellWaiting(person, []hostedSchedule{waiting}, hosted.known(person))
+			}
 		}
 		return
 	}
@@ -437,18 +439,31 @@ func (hosted *hostedSchedules) logRun(person string, ran exportSchedule, sent []
 	hosted.app.audit.later(event)
 }
 
+// known are a person's schedules as this instance has them.
+func (hosted *hostedSchedules) known(person string) []hostedSchedule {
+	hosted.mu.Lock()
+	defer hosted.mu.Unlock()
+	var all []hostedSchedule
+	if owner := hosted.owners[person]; owner != nil {
+		for _, each := range owner.schedules {
+			all = append(all, each)
+		}
+	}
+	return all
+}
+
 // wait says on a schedule that is due why it does not run. It is stored, and
-// logged, once.
-func (hosted *hostedSchedules) wait(each hostedSchedule) {
+// logged, once, and then true with the schedule as stored.
+func (hosted *hostedSchedules) wait(each hostedSchedule) (hostedSchedule, bool) {
 	now := hosted.now()
 	reason := waitingFor(each.stored.Owner)
 	if each.schedule.Waiting == reason || each.stored.Holder != "" && each.stored.LeaseUntil.After(now) {
-		return
+		return each, false
 	}
 	each.schedule.Waiting, each.schedule.Checked = reason, now
 	definition, err := json.Marshal(each.schedule)
 	if err != nil {
-		return
+		return each, false
 	}
 	each.stored.Definition, each.stored.UpdatedAt = definition, now.UTC()
 	ctx, cancel := context.WithTimeout(context.Background(), scheduleStoreWait)
@@ -458,7 +473,7 @@ func (hosted *hostedSchedules) wait(each hostedSchedule) {
 		hosted.logger.Error("say why a schedule waits", "schedule", each.stored.ID, "error", err)
 	}
 	if err != nil || !saved {
-		return
+		return each, false
 	}
 	each.stored.Revision++
 	hosted.keep(each, false)
@@ -466,6 +481,7 @@ func (hosted *hostedSchedules) wait(each hostedSchedule) {
 	event := scheduleEvent(model.AuditScheduleRun, each.schedule)
 	event.Person, event.People, event.Restricted, event.Outcome = each.stored.Owner, nil, nil, reason
 	hosted.app.audit.later(event)
+	return each, true
 }
 
 // sweep looks at every schedule once an hour: it says which are late with
@@ -480,6 +496,8 @@ func (hosted *hostedSchedules) sweep() {
 		return
 	}
 	now := hosted.now()
+	all, waiting := map[string][]hostedSchedule{}, map[string][]hostedSchedule{}
+	visited := map[string]time.Time{}
 	for _, stored := range found {
 		each, err := readSchedule(stored)
 		if err != nil {
@@ -489,18 +507,26 @@ func (hosted *hostedSchedules) sweep() {
 		hosted.mu.Lock()
 		owner := hosted.owners[stored.Owner]
 		here := owner != nil && owner.access != nil
+		if here {
+			visited[stored.Owner] = owner.visited
+		}
 		busy := hosted.busy[stored.ID]
 		hosted.mu.Unlock()
-		if busy {
-			continue
-		}
-		if here {
+		if !busy && here {
 			hosted.keep(each, false)
-			continue
+		} else if due, ok := dueSince(each.schedule, now); !busy && ok && now.Sub(due) > scheduleWaitGrace {
+			if told, ok := hosted.wait(each); ok {
+				each = told
+				waiting[stored.Owner] = append(waiting[stored.Owner], each)
+			}
 		}
-		if due, ok := dueSince(each.schedule, now); ok && now.Sub(due) > scheduleWaitGrace {
-			hosted.wait(each)
-		}
+		all[stored.Owner] = append(all[stored.Owner], each)
+	}
+	for owner, schedules := range waiting {
+		hosted.tellWaiting(owner, schedules, all[owner])
+	}
+	for owner, at := range visited {
+		hosted.lookAtVisits(owner, at, all[owner])
 	}
 	if _, err := hosted.repository.DeleteEnded(ctx, now.Add(-endedSchedulesKept)); err != nil {
 		hosted.logger.Error("remove deleted schedules' runs", "error", err)

@@ -195,7 +195,7 @@ func (change *hostedChange) persist(schedules []exportSchedule) error {
 	left := map[string]bool{}
 	for _, schedule := range schedules {
 		left[schedule.ID] = true
-		schedule.Next, schedule.Restricted = time.Time{}, nil
+		schedule.Next, schedule.Restricted, schedule.AccessUntil = time.Time{}, nil, time.Time{}
 		definition, err := json.Marshal(schedule)
 		if err != nil {
 			return err
@@ -492,6 +492,9 @@ func scheduleChangeEvent(before, after exportSchedule, known bool) (model.AuditE
 	}
 	if removed := notIn(was, now); len(removed) > 0 {
 		changed = append(changed, "recipients removed: "+strings.Join(removed, ", "))
+	}
+	if before.NoticeTo != after.NoticeTo {
+		changed = append(changed, "where its owner is told it waits: "+firstNonEmpty(after.NoticeTo, "no address given"))
 	}
 	if before.Intro != after.Intro {
 		changed = append(changed, "the message (its text is not recorded)")

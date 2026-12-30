@@ -79,6 +79,9 @@ export function scheduleDetail(schedule, formatNumber, locale, { running = false
 		return parts.join(" · ");
 	}
 	if (schedule.waiting) parts.push(schedule.waiting);
+	// A server reads as its owner only so long after they were last there.
+	else if (schedule.accessUntil && !schedule.paused) parts.push(`reads as you until ${whenText(schedule.accessUntil, locale)} unless you open Gridline again`);
+	if (schedule.notice) parts.push(schedule.notice);
 	if (schedule.lastRun) {
 		const rows = `${formatNumber(schedule.lastRows || 0)} ${schedule.lastRows === 1 ? "row" : "rows"}`;
 		// "cut short at the row limit (5,000 rows)" says it already.

@@ -130,6 +130,26 @@ and the app says them where a schedule is made:
   no rows. There is no falling back to another identity.
 - With several instances, the one the owner's requests reached runs it.
 
+### Telling the owner
+
+So that a schedule does not stop without anyone noticing, the server emails its
+owner through the operator's mail server:
+
+- **Seven days before** the 35 days are up, once for each absence: open Gridline
+  by that day and the schedules go on.
+- **When a run waits**, once: a restart or ended connections cannot be foreseen.
+  Schedules that wait while another of the owner's already does are not told of
+  again.
+
+Neither message holds data. Both go to the address the owner gives in the form
+(*Email me here if it has to wait*), or to their sign-in name where that is an
+address; it must be of an allowed domain. With no address nothing is sent, and
+the schedule says so. The schedule shows what was last sent and until when it
+reads as its owner, and the audit log records each message. To tell an instance
+apart from an absence, the day of the owner's last visit is written on their
+schedules, at most daily. Nothing about how access is kept changes: no
+credentials are stored, and an email renews nothing.
+
 So this is not a scheduler for a service nobody visits. A deployment that must
 send every morning whoever has left needs a service identity with its own
 governed access, which Gridline does not offer because it could show a person

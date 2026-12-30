@@ -2152,7 +2152,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   audit log can pause one: its line says who did, with the reason if they gave one, and **Resume** shows
   both and asks first. The log records that you ended a reviewer's pause. After the server restarts,
   or when you have not come for 35 days, they say *Waiting for* you *to open
-  Gridline*: open it once and they go on.
+  Gridline*: open it once and they go on. So that this does not happen
+  unnoticed, you are emailed a week before the 35 days are up, and when a run
+  waits, at the address in **Email me here if it has to wait** (your sign-in
+  name if that is an address). These messages hold no data. Each schedule says
+  until when it reads as you, and what you were last sent.
 - **Emailed schedules.** A schedule can email each file it writes: type the
   addresses in **Email to** (separated by commas or semicolons, at most 20;
   a space does not separate them, so `dm south@example.com` is named as one
