@@ -57,6 +57,24 @@ export function onSearchInput() {
 	}, 300);
 }
 
+// registerNameBoxClicks keeps a click into the name box selecting the whole
+// reference, so what is typed replaces it (H1 becomes E1000000000, not a mix
+// of both). So does a click while all of it is still selected, as after an
+// entry that was refused.
+export function registerNameBoxClicks(box) {
+	box.addEventListener("focus", () => box.select());
+	box.addEventListener("mousedown", () => {
+		const whole = box.value.length > 0 && box.selectionStart === 0 && box.selectionEnd === box.value.length;
+		if (document.activeElement !== box || whole) box.dataset.selectedOnFocus = "true";
+	});
+	box.addEventListener("mouseup", (event) => {
+		if (!box.dataset.selectedOnFocus) return;
+		delete box.dataset.selectedOnFocus;
+		event.preventDefault();
+		box.select();
+	});
+}
+
 export async function onReferenceKeydown(event) {
 	if (event.key === "Enter") {
 		event.preventDefault();
@@ -403,17 +421,7 @@ export function registerToolbarEvents() {
 	elements.locationBack.addEventListener("click", () => navigateLocationHistory("back"));
 	elements.locationForward.addEventListener("click", () => navigateLocationHistory("forward"));
 	elements.reference.addEventListener("keydown", onReferenceKeydown);
-	// A click into the name box selects the reference, so what is typed
-	// replaces it (H1 becomes E1000000000, not a mix of both).
-	elements.reference.addEventListener("focus", () => elements.reference.select());
-	elements.reference.addEventListener("mouseup", (event) => {
-		if (!elements.reference.dataset.selectedOnFocus) return;
-		delete elements.reference.dataset.selectedOnFocus;
-		event.preventDefault();
-	});
-	elements.reference.addEventListener("mousedown", () => {
-		if (document.activeElement !== elements.reference) elements.reference.dataset.selectedOnFocus = "true";
-	});
+	registerNameBoxClicks(elements.reference);
 	registerNameManager();
 	registerTextToColumns();
 	registerFillByExample();
