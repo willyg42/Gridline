@@ -111,11 +111,16 @@ export function rangeNumberFormat(worksheets, sheetName, start, end) {
 // sheetReader answers references into the blank sheets among `worksheets`, and
 // into their pivot sheets when `pivotValues(worksheet)` gives a drawn pivot's
 // grid, and those that show a table through `tables`. `stack` carries the cells
-// being worked out, so a loop between sheets is #CYCLE!.
-export function sheetReader(worksheets, { pivotValues = null, pivotData = null, tables = null } = {}) {
+// being worked out, so a loop between sheets is #CYCLE!. `own` is the id of the
+// worksheet whose formula is reading: a table read from any other is read as if
+// unfiltered (see sheet-cells.js).
+export function sheetReader(worksheets, { pivotValues = null, pivotData = null, tables = null, own = "" } = {}) {
 	const showsTable = (worksheet) => Boolean(worksheet && tables?.shows(worksheet));
 	const pivotGrid = (worksheet) => (pivotValues && isPivotWorksheet(worksheet) ? { grid: pivotValues(worksheet) } : null);
 	const reader = {
+		own,
+		// as is the same reader for a formula typed on another worksheet.
+		as: (other) => (other === own ? reader : sheetReader(worksheets, { pivotValues, pivotData, tables, own: other })),
 		reference(sheetName, reference, stack = new Set()) {
 			const worksheet = findWorksheet(worksheets, sheetName);
 			const table = blankSheetTable(worksheet);
@@ -193,22 +198,24 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 			if (!formula) return Object.prototype.hasOwnProperty.call(table.values || {}, key) ? table.values[key] : "";
 			const stackKey = `${String(sheetName).toLowerCase()}!${key}`;
 			if (stack.has(stackKey)) return "#CYCLE!";
+			// A blank sheet's formula reads tables from outside, whoever asks it.
+			const from = reader.as("");
 			const resolvers = {
 				reference: (reference) => reader.reference(sheetName, reference, stack),
 				range: (start, end) => reader.range(sheetName, start, end, stack),
-				sheetReference: (otherSheet, reference) => reader.reference(otherSheet, reference, stack),
-				sheetRange: (otherSheet, start, end) => reader.range(otherSheet, start, end, stack),
+				sheetReference: (otherSheet, reference) => from.reference(otherSheet, reference, stack),
+				sheetRange: (otherSheet, start, end) => from.range(otherSheet, start, end, stack),
 				pivotData: (otherSheet, valueName, pairs) => reader.pivotData(otherSheet, valueName, pairs),
 			};
 			if (tables) {
 				Object.assign(resolvers, {
 					name: (name) => findName(table.names, name)?.reference || null,
 					columns: resolvers.range,
-					sheetColumns: (otherSheet, start, end) => reader.columns(otherSheet, start, end, stack),
+					sheetColumns: (otherSheet, start, end) => from.columns(otherSheet, start, end, stack),
 					everyRow: (set) => tables.everyRow?.(set) || set,
-					sheetLookup: (otherSheet, start, end) => reader.lookupColumns(otherSheet, start, end, stack),
+					sheetLookup: (otherSheet, start, end) => from.lookupColumns(otherSheet, start, end, stack),
 					refused: (why) => { throw sheetError("#VALUE!", why); },
-					sheetRows: (otherSheet, start, end, want) => reader.rows(otherSheet, start, end, stack, want),
+					sheetRows: (otherSheet, start, end, want) => from.rows(otherSheet, start, end, stack, want),
 					conditional: ({ conditions, sum, sheet, want = null }) => {
 						if (sheet) return tables.conditional({ conditions, sum, sheet, want });
 						const last = Math.max(...[...conditions.map((condition) => condition.column), sum].map((letters) => lastUsedRowOf(table, letters, letters)));
