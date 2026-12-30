@@ -923,7 +923,7 @@ function columnLettersToIndex(letters) {
 
 // notWorkedOut is why a median or percentile has no answer where a total would
 // fall back on the loaded rows: it would be of those rows alone.
-const notWorkedOut = () => sheetError("#VALUE!", { summary: "could not be worked out over all the rows of this view.", detail: "Column statistics shows the median, smallest and largest of a whole column." });
+const notWorkedOut = () => sheetError("#VALUE!", { summary: "could not be worked out over all the rows of this view.", detail: "Column statistics shows the median, smallest, largest and different values of a whole column." });
 
 // resolveFormulaRows answers a range in SUM, COUNT and the other aggregates. The
 // loaded cells are read where they hold it; a range that runs past the loaded

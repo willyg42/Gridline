@@ -335,7 +335,11 @@ export async function run(page, baseUrl) {
 		await typeFormula(9, 1, '=MAXIFS(F:F, C:C, "West") & "/" & MINIFS(F:F, C:C, "West")');
 		await page.eval("pressKey('Enter'); true");
 		await page.until("cellText(9, 1).replace(/,/g, '') === '3219/825'", "the largest and smallest West transactions", 20000);
-		for (const row of [7, 8, 9]) await page.eval(`(async () => { smokePick(${row}, 1); await wait(50); pressKey('Delete'); return true; })()`);
+		// INDEX with MATCH is the same lookup, and the regions are six.
+		await typeFormula(10, 1, '=INDEX(D:D, MATCH("ORD-1000000000", A:A, 0)) & "/" & COUNTUNIQUE(C:C) & "/" & COUNTA(UNIQUE(C:C))');
+		await page.eval("pressKey('Enter'); true");
+		await page.until("cellText(10, 1) === 'R7964/6/6'", "the restaurant by INDEX and MATCH, and the six regions", 20000);
+		for (const row of [7, 8, 9, 10]) await page.eval(`(async () => { smokePick(${row}, 1); await wait(50); pressKey('Delete'); return true; })()`);
 		for (const row of [2, 3, 4, 5, 6]) await page.eval(`(async () => { smokePick(${row}, 1); await wait(50); pressKey('Delete'); return true; })()`);
 		await page.until("cellText(2, 1) !== '2521134042822' && !/208,?065,?862/.test(cellText(3, 1)) && !/208,?065,?862/.test(cellText(5, 1))", "the cells cleared");
 	});

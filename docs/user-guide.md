@@ -440,14 +440,24 @@ selection.
   every row in the filters and search on screen, in Snowflake, and return the
   first match in the order on screen; sort the table if several rows match and
   the first one matters. Across the whole table VLOOKUP needs FALSE (an exact
-  match), and MATCH works within ranges only. XLOOKUP finds exact matches from
+  match), and MATCH works within ranges, or inside INDEX (below). XLOOKUP finds exact matches from
   the first row down; its match and search modes for the next smaller or larger
   value, wildcards or the last match show `#VALUE!`, and selecting the cell says
   so. No match shows `#N/A`, or XLOOKUP's fourth argument, and only when every
   row was searched: a lookup that failed, or that could not cover every row,
-  shows `#VALUE!` with the reason.
+  shows `#VALUE!` with the reason. A lookup filled down a list goes to Snowflake
+  as one query for up to 500 values, and SUMIFS, COUNTIFS and the like that add
+  up the same column as one for up to 100 totals; Query history lists the query
+  once and says how many values it was for.
 - **INDEX** returns the value at a row (and column) of a range, counted from 1:
-  `=INDEX(E2:E40, MATCH("R1042", D2:D40, 0))`. It works within ranges.
+  `=INDEX(E2:E40, MATCH("R1042", D2:D40, 0))`. With whole columns,
+  `=INDEX(E:E, MATCH("ORD-0000000042", A:A, 0))` searches every row as XLOOKUP
+  does, and `=INDEX(E:E, 5)` is the cell E5. Here MATCH needs 0 (an exact
+  match) as its last argument.
+- **COUNTUNIQUE** counts the different values of a range or a whole column:
+  `=COUNTUNIQUE(C:C)`, or `=COUNTA(UNIQUE(C:C))`. Blanks are not counted, and
+  text differs by any letter, capitals included. A whole column covers every
+  row, counted exactly by Snowflake, one column at a time.
 - Ctrl/Cmd+C copies the selected cells (numbers as plain numbers, without
   headings). Pasted into a spreadsheet, a number also brings the format it is
   shown in (dollars, percent, decimals). **Copy with headers** in the right-click menu adds a first line
@@ -1650,8 +1660,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   `=SUMIFS('Worksheet 1'!E:E, 'Worksheet 1'!C:C, A2)` adds the Net sales of
   every row of that worksheet's table whose Region is in A2, and COUNTIFS,
   AVERAGEIFS, MAXIFS and MINIFS work the same way, as do SUM, AVERAGE, MIN,
-  MAX, COUNT, COUNTA, LARGE, SMALL and the standard deviations of one whole
-  column (`=SUM(Targets!C:C)`), and XLOOKUP and VLOOKUP over its whole columns
+  MAX, COUNT, COUNTA, COUNTUNIQUE, LARGE, SMALL and the standard deviations of one whole
+  column (`=SUM(Targets!C:C)`), and XLOOKUP, VLOOKUP and INDEX with MATCH over its whole columns
   (`=XLOOKUP(A2, Targets!A:A, Targets!C:C)`). Snowflake works it out over
   the whole table, in that worksheet's own filters and search, without opening
   it; its columns are read by their letters as that worksheet shows them. The

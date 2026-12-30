@@ -11,6 +11,7 @@
 		["MIN", "MIN(number, …)", "Returns the smallest numeric value. In a calculated column it compares the values of one row.", "=MIN(D2:D10)", ["cell", "calculated"]],
 		["MAX", "MAX(number, …)", "Returns the largest numeric value. In a calculated column it compares the values of one row.", "=MAX(D2:D10)", ["cell", "calculated"]],
 		["COUNT", "COUNT(value, …)", "Counts numeric values.", "=COUNT(D2:D10)", ["cell"]],
+		["COUNTUNIQUE", "COUNTUNIQUE(range, …)", "Counts the different values of a range or a whole column. COUNTA(UNIQUE(range)) is the same.", "=COUNTUNIQUE(C:C)", ["cell"]],
 		["COUNTIF", "COUNTIF(range, criterion)", "Counts the cells that meet a condition such as \"West\" or \">1000\".", "=COUNTIF(C:C, \"West\")", ["cell"]],
 		["SUMIF", "SUMIF(range, criterion, [sum_range])", "Adds the values whose row meets a condition.", "=SUMIF(C:C, \"West\", E:E)", ["cell"]],
 		["AVERAGEIF", "AVERAGEIF(range, criterion, [average_range])", "Averages the values whose row meets a condition.", "=AVERAGEIF(H:H, \"Open\", E:E)", ["cell"]],
@@ -292,6 +293,11 @@
 			if (mode === "calculated" && name === "INDEX") {
 				if (/^\s*TEXTSPLIT\s*\(/i.test(unquoted.slice(match.index + match[0].length))) continue;
 				return { state: "error", position: match.index, message: `INDEX at character ${match.index + 1} works only around TEXTSPLIT here, such as INDEX(TEXTSPLIT([Column], "_"), 2).` };
+			}
+			// UNIQUE gives several values, which a cell does not hold; counted, they are one.
+			if (mode === "cell" && name === "UNIQUE") {
+				if (/\bCOUNTA\s*\(\s*$/i.test(unquoted.slice(0, match.index))) continue;
+				return { state: "error", position: match.index, message: `UNIQUE at character ${match.index + 1} works only inside COUNTA here, as COUNTA(UNIQUE(C:C)) or COUNTUNIQUE(C:C). To list a column's different values, use Unique rows.` };
 			}
 			if (!allowed.has(name)) {
 				const suggestion = nearestName(name, [...allowed]);

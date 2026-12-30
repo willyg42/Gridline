@@ -98,4 +98,11 @@ func TestDifferentValuesAreCountedExactly(t *testing.T) {
 	if err != nil || totals.Distinct == nil || *totals.Distinct != totals.Rows {
 		t.Errorf("filtered order IDs: %+v %v", totals, err)
 	}
+	rows := &model.RowRange{From: 2, To: 300_001}
+	for column, want := range map[string]int64{"region": 6, "order_id": 300_000} {
+		totals, err := Provider{}.Totals(context.Background(), model.QuerySpec{Sort: "order_id"}, model.TotalsRequest{Columns: []string{column}, Distinct: true, Rows: rows})
+		if err != nil || totals.Distinct == nil || *totals.Distinct != want {
+			t.Errorf("%s of a stretch of rows: %+v %v", column, totals, err)
+		}
+	}
 }

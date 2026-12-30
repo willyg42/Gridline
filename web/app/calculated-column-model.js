@@ -51,7 +51,7 @@ export function calculatedColumnTexts(editing) {
 
 // The functions whose answer is a count or a position, a plain number whatever
 // the columns they read.
-const countingNames = String.raw`(?:COUNT|COUNTA|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COLUMNS|LEN|ROW|COLUMN|RANK(?:\.EQ)?|NTILE|MATCH|FIND|SIGN|DAYS|NETWORKDAYS|YEAR|QUARTER|MONTH|DAY|WEEKDAY|WEEKNUM|ISOWEEKNUM|DATEDIF)`;
+const countingNames = String.raw`(?:COUNT|COUNTA|COUNTUNIQUE|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COLUMNS|LEN|ROW|COLUMN|RANK(?:\.EQ)?|NTILE|MATCH|FIND|SIGN|DAYS|NETWORKDAYS|YEAR|QUARTER|MONTH|DAY|WEEKDAY|WEEKNUM|ISOWEEKNUM|DATEDIF)`;
 const countingFormula = new RegExp(String.raw`^\s*=?\s*(?:WITHIN\s*\(\s*)?${countingNames}\s*\(`, "i");
 
 // inheritedCalculatedType is "currency" or "percent" when a formula's first

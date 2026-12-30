@@ -225,13 +225,14 @@ function askOnce(key, worksheet, facts, what, run, batch = null) {
 	throw new Error("#BUSY!");
 }
 
-// isPlace says whether what is wanted of the numbers is one of them by its
-// place (a median, the 3rd largest), which columns together do not add up to.
-export const isPlace = (want) => typeof want === "number" || Boolean(want?.nth);
+// isPlace says whether what is wanted of a column is one of its numbers by its
+// place (a median, the 3rd largest) or how many of its values are different:
+// columns together do not add up to it, and the loaded rows do not stand for it.
+export const isPlace = (want) => typeof want === "number" || Boolean(want?.nth || want?.distinct);
 
 // oneColumnAtATime is why a long range of several columns has no median: each
 // column's is worked out by itself, and they do not add up.
-export const oneColumnAtATime = () => sheetError("#VALUE!", { summary: "takes the median, a percentile or the largest or smallest of one column at a time where it reads more rows than are loaded.", detail: "Work each column out in a cell of its own." });
+export const oneColumnAtATime = () => sheetError("#VALUE!", { summary: "takes the median, a percentile, the largest or smallest, or the count of different values of one column at a time where it reads more rows than are loaded.", detail: "Work each column out in a cell of its own." });
 
 // scanFacts is what the large-table question needs to know of another sheet.
 export function scanFacts(table) {

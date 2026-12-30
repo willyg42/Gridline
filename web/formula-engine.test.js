@@ -328,7 +328,7 @@ test("INDEX reads a cell of a range, often with MATCH", () => {
 	assert.equal(run("=INDEX(B1:B3, 4)"), "#REF!");
 	assert.equal(run("=INDEX(A1:B3, 1, 3)"), "#REF!");
 	assert.equal(run("=INDEX(B1:B3, 0)"), "#VALUE!");
-	assert.equal(evaluateFormulaExpression("=INDEX(E:E, 3)", { lookup: () => ({}) }), "#VALUE!", "whole columns are not indexed");
+	assert.equal(evaluateFormulaExpression("=INDEX(C:E, 3, 2)", { reference: (reference) => `cell ${reference}` }), "cell D3", "a place in whole columns is one cell");
 });
 
 test("LET names values for the calculation that ends it", () => {
@@ -656,4 +656,54 @@ test("a long range searched many times gives the answers of one read through", (
 			}
 		}
 	}
+});
+
+test("INDEX with MATCH over whole columns is the lookup XLOOKUP is", () => {
+	const asked = [];
+	const refused = [];
+	const run = (formula) => evaluateFormulaExpression(formula, {
+		lookup: (question) => { asked.push(question); return question.value === "none" ? { found: false } : { found: true, values: [question.returns[0]] }; },
+		sheetLookup: (sheet, start, end) => (sheet === "Small" ? Object.assign([1, 2, 3], { width: 1 }) : { wholeColumns: { start, end }, sheet: `id ${sheet}` }),
+		sheetReference: (sheet, reference) => `${sheet} ${reference}`, sheetRange: () => [],
+		refused: (why) => { refused.push(why.summary); },
+	});
+	assert.equal(run('=INDEX(E:E, MATCH("x", A:A, 0))'), "E");
+	assert.equal(run('=INDEX(Orders!E:E, MATCH("x", Orders!A:A, 0))'), "E");
+	assert.equal(run('=INDEX(Orders!C:F, MATCH("x", Orders!A:A, 0), 2)'), "D");
+	assert.deepEqual(asked, [
+		{ column: "A", value: "x", returns: ["E"] }, { column: "A", value: "x", returns: ["E"], sheet: "id Orders" }, { column: "A", value: "x", returns: ["D"], sheet: "id Orders" },
+	]);
+	assert.equal(run('=IFERROR(INDEX(E:E, MATCH("none", A:A, 0)), "gone")'), "gone");
+	assert.equal(run('=INDEX(E:E, MATCH("none", A:A, 0))'), "#N/A");
+	assert.equal(run("=INDEX(Orders!E:E, 5000000)"), "Orders E5000000", "one cell is read as one cell");
+	assert.equal(run("=INDEX(Orders!E:E, MATCH(3, Small!A:A, 0))"), "Orders E3");
+	assert.equal(run('=INDEX(C:D, MATCH("x", A:A, 0), 3)'), "#REF!");
+	asked.length = 0;
+	// Only as the whole of INDEX's row, exactly matched, on one table.
+	for (const formula of ['=MATCH("x", A:A, 0)', '=INDEX(E:E, MATCH("x", A:A, 0) + 1)', '=INDEX(E:E, MATCH("x", A:A))', '=INDEX(Orders!E:E, MATCH("x", A:A, 0))', '=INDEX(Small!E:E, MATCH("x", Orders!A:A, 0))', '=INDEX(E:E, 1, MATCH("x", A:A, 0))']) assert.equal(run(formula), "#VALUE!", formula);
+	assert.equal(refused.length, 6);
+	assert.deepEqual(asked, []);
+});
+
+test("COUNTUNIQUE counts the different values, and COUNTA(UNIQUE()) is the same", () => {
+	const wants = [];
+	const run = (formula, cells = []) => evaluateFormulaExpression(formula, {
+		reference: () => 7, range: () => cells,
+		columns: (start, end, want) => { wants.push([start, want]); return { totals: { count: 9, numbers: 0, distinct: 4 } }; },
+		sheetColumns: (sheet, start, end) => ({ wholeColumns: { start, end }, sheet }), sheetRange: () => [],
+		conditional: (question) => { wants.push(question); return { rows: 9, distinct: 5 }; },
+		refused: () => {},
+	});
+	const cells = ["West", "west", "West", "", null, 5, "5.00", "5", "007", "7", " x"];
+	assert.equal(run("=COUNTUNIQUE(A1:A11)", cells), 6);
+	assert.equal(run("=COUNTA(UNIQUE(A1:A11)) + 1", cells), 7);
+	assert.equal(run("=COUNTUNIQUE(A1:A11, B1)", cells), 6, "several ranges are one list");
+	assert.equal(run("=COUNTUNIQUE(C:C)"), 4);
+	assert.equal(run("=COUNTA(UNIQUE(C:C))"), 4);
+	assert.equal(run("=COUNTUNIQUE(Orders!C:C)"), 5);
+	assert.deepEqual(wants, [["C", { distinct: true }], ["C", { distinct: true }], { conditions: [], sum: "C", want: { distinct: true }, sheet: "Orders" }]);
+	assert.equal(run("=COUNTUNIQUE(C:C, D:D)"), "#VALUE!", "two columns may share values");
+	assert.equal(run("=COUNTA(UNIQUE(A1:A11, TRUE))", cells), "#VALUE!");
+	assert.equal(run("=UNIQUE(A1:A11)", cells), "#NAME?");
+	assert.equal(run("=COUNTA(A1:A11)", cells), 9);
 });

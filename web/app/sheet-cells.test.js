@@ -308,7 +308,7 @@ test("the median of a long range is asked for as a share of one column", async (
 	await wait(200);
 	assert.deepEqual(median().totals.percentiles, [12.5]);
 	assert.deepEqual(asked, [{ columns: ["net"], rows: { from: 1, to: 400 }, percentiles: [0.5] }]);
-	assert.match(reasonOf(() => reader().rows("Orders", "A1", "B400", new Set(), 0.5)), /^#VALUE! takes the median, a percentile or the largest or smallest of one column at a time/);
+	assert.match(reasonOf(() => reader().rows("Orders", "A1", "B400", new Set(), 0.5)), /^#VALUE! takes the median, a percentile, the largest or smallest, or the count of different values of one column at a time/);
 });
 
 // steward (round 33): SUM('Worksheet 2'!C:C) covered that sheet's filtered
