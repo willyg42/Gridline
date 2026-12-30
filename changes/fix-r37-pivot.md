@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- An Excel file's Provenance sheet no longer repeats "Filters the compared table lacks".
+- A date that reads as a year of five digits is refused when the filter is added, and date errors name the column as the app does.
+- A CSV or other one-line-per-cell file of shares of a parent total says that subtotals and totals are not in it.
+- The heading drops "pivot" once the pivot is cleared.
 - Scheduled email is quieter: no leading "Written", no demo query ID, and the highest and lowest lines give the figure without repeating the value's name.
 - Clearer wording in the Connect dialog; an empty pivot no longer hints at typing a formula; the message after **Chart** builds a pivot no longer goes out of date.
 - Chart text is larger, a chart alone under the grid takes its whole width, and **Enlarge** makes the text grow with the chart.

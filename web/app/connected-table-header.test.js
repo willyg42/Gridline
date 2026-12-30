@@ -47,3 +47,11 @@ test("the toolbar says when a pivot's figures were read, and that they were reus
 	assert.match(cached.title, /The figures were read earlier and reused; Refresh reads them again\nSnowflake query q1$/);
 	assert.match(header.readLabel({ at, before: "some" }).title, /Some figures were read earlier/);
 });
+
+test("a sheet whose pivot was cleared is not still headed as a pivot", () => {
+	const table = { name: "SALES pivot", pivotSheet: false };
+	assert.equal(header.headingText(table, { rows: [], columns: [], measures: [] }), "SALES");
+	assert.equal(header.headingText(table, { rows: ["region"], columns: [], measures: [] }), "SALES pivot");
+	assert.equal(header.headingText({ ...table, pivotSheet: true }, { rows: [], columns: [], measures: [] }), "SALES pivot");
+	assert.equal(header.headingText({ name: "pivot", pivotSheet: false }, {}), "pivot");
+});
