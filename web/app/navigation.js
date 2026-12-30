@@ -13,7 +13,7 @@ import { announce } from "./announce.js";
 import { recordJump } from "./run-history.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { applyColumnLayoutToPage, normalizeColumnLayout } from "./columns-panel.js";
-import { warehouseCalculatedColumnMetadata } from "./calculated-columns.js";
+import { calculatedMetadata } from "./calculated-columns.js";
 import { pivotReference } from "./pivot-selection.js";
 import { clampColumn, currentSelectionReference, nameBoxReference, renderSelection } from "./grid-selection.js";
 import { rowsFitWindow } from "./paging.js";
@@ -142,7 +142,7 @@ export async function goToReference(rawReference, options = {}) {
 			if (!page.rows.length) throw new Error(`Row ${number.format(destination.startRow)} is not available in this result`);
 			state.page = page;
 			const sourceColumns = (page.availableColumns?.length ? page.availableColumns : page.columns).filter((column) => !column.calculated);
-			state.availableColumns = [...sourceColumns, ...state.calculatedColumns.map(warehouseCalculatedColumnMetadata)];
+			state.availableColumns = [...sourceColumns, ...calculatedMetadata(state.calculatedColumns, state.source, page)];
 			normalizeColumnLayout();
 			applyColumnLayoutToPage();
 			const startRow = page.startRow || (Math.floor((destination.startRow - 1) / state.pageSize) * state.pageSize) + 1;

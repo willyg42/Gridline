@@ -347,10 +347,7 @@ func (plan *sheetPlan) checkConditional(node *reportExpr, questions, reads *int)
 			return errors.New("takes its columns from two worksheets")
 		}
 		sheet = table.Sheet
-		// A schedule made before the hiding says hidden at its runs instead.
-		if plan.strict && table.HidesSmallGroups {
-			return fmt.Errorf("counts or averages %s by a condition, but a pivot of that table hides small groups, and a sheet cannot apply that hiding; schedule the pivot instead", table.Sheet)
-		}
+		// Where the table's small groups are hidden, the run says hidden.
 		return nil
 	}
 	if parts.values != nil {

@@ -19,7 +19,7 @@ import { showSourceSetup } from "./source-setup.js";
 import { applyColumnLayoutToPage, normalizeColumnLayout } from "./columns-panel.js";
 import { loadPivot, pivotActive } from "./pivot-panel.js";
 import { forgetResults } from "./pivot-steps.js";
-import { warehouseCalculatedColumnMetadata } from "./calculated-columns.js";
+import { calculatedMetadata } from "./calculated-columns.js";
 import { renderSelection, renderSelectionSummary, revealFocusColumn, selectCell } from "./grid-selection.js";
 import { renderVirtualRows } from "./grid-render.js";
 import { renderConnectedTableHeader } from "./connected-table-header.js";
@@ -78,7 +78,7 @@ export async function loadPage(cursor = "", options = {}) {
 	page.sheetRanges = sheetRangesSignature(requestContext.query.calculatedColumns);
 	rememberLoadedQuery(requestContext.query);
 	const sourceColumns = (page.availableColumns?.length ? page.availableColumns : page.columns).filter((column) => !column.calculated);
-	state.availableColumns = [...sourceColumns, ...state.calculatedColumns.map(warehouseCalculatedColumnMetadata)];
+	state.availableColumns = [...sourceColumns, ...calculatedMetadata(state.calculatedColumns, state.source, page)];
 	// A column that came back (a restriction lifted) was not asked for, as the
 	// layout did not list it: the page is read once more, with it.
 	const listed = new Set(state.layoutReady ? state.columnLayout.order : []);

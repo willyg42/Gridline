@@ -227,6 +227,19 @@ function followDataColumns(table) {
 	table.calculatedColumns = [...(table.calculatedColumns || []), ...added.map((column) => ({ ...column }))];
 	const columns = table.runtime?.availableColumns;
 	if (columns?.length) table.runtime = { ...table.runtime, availableColumns: [...columns, ...added.map(warehouseCalculatedColumnMetadata)] };
+	// What the sheet remembers of its columns is taken back when it is shown:
+	// left without the new ones, its pivot would not know them.
+	if (table.runtime?.calculatedColumns) table.runtime = { ...table.runtime, calculatedColumns: table.calculatedColumns };
+}
+
+// followActiveDataColumns does the same for the sheet open when the page
+// loads.
+export function followActiveDataColumns() {
+	const table = activeConnectedTable();
+	if (!table) return;
+	table.calculatedColumns = state.calculatedColumns;
+	followDataColumns(table);
+	state.calculatedColumns = table.calculatedColumns;
 }
 
 // showWorksheet makes `sheet` the active worksheet: loads its saved state (or a

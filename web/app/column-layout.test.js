@@ -239,3 +239,15 @@ test("a column is brought into view whole, stopping at a column's start past fro
 	assert.equal(revealingScrollLeft(columns, 0, { ...at, scrollLeft: 250 }), 250, "a frozen column is always in view");
 	assert.equal(revealingScrollLeft(columns.map((column) => ({ ...column, pinned: false })), 3, at), 130, "without frozen columns, just far enough");
 });
+
+test("a column a table rule keeps out comes back to its place and width when the rule is lifted", () => {
+	const saved = layout({ widths: { b: 200 } });
+	const without = normalizeLayout(saved, ["a", "d"], 12, ["b", "c"]);
+	assert.deepEqual(without.order, ["a", "d"]);
+	assert.deepEqual(without.widths, {});
+	// Lifted one at a time, or together.
+	const some = normalizeLayout(without, ["a", "c", "d"], 12, ["b"]);
+	assert.deepEqual(some.order, ["a", "c", "d"]);
+	const back = normalizeLayout(some, keys, 12);
+	assert.deepEqual(back, saved);
+});

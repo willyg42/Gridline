@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -61,6 +62,24 @@ func TestOnlyAStewardSetsARuleAndItHoldsForEveryoneAfterARestart(t *testing.T) {
 		}
 	}
 	check()
+	// A page names what it goes without: the column and what is built from it,
+	// which the browser must not work out from nothing.
+	session := as("ANA_RUIZ", http.MethodPost, "/api/v1/query-sessions", `{"source":"`+source+`","limit":25,"calculatedColumns":[`+
+		`{"key":"__calculated__band","name":"Band","expression":"=IF([Net sales]<10,\"Low\",\"High\")","type":"text"},`+
+		`{"key":"__calculated__again","name":"Again","expression":"=[Band]","type":"text"},`+
+		`{"key":"__calculated__other","name":"Other","expression":"=[Region]","type":"text"}]}`)
+	var opened struct{ ID string }
+	if err := json.Unmarshal(session.Body.Bytes(), &opened); err != nil || opened.ID == "" {
+		t.Fatalf("session: %d %s", session.Code, session.Body.String())
+	}
+	var page model.QueryPage
+	read := as("ANA_RUIZ", http.MethodGet, "/api/v1/query-sessions/"+opened.ID+"/pages", "")
+	if err := json.Unmarshal(read.Body.Bytes(), &page); err != nil {
+		t.Fatalf("page: %d %s", read.Code, read.Body.String())
+	}
+	if want := []string{"net_sales", "__calculated__band", "__calculated__again"}; !slices.Equal(page.Restricted, want) {
+		t.Fatalf("restricted on the page: %v", page.Restricted)
+	}
 	runtime.Close()
 	runtime = open()
 	defer func() { runtime.Close() }()

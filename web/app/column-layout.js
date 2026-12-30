@@ -37,11 +37,26 @@ export function defaultLayout(availableKeys) {
 // columns have been rearranged, keeps at least one column
 // visible, keeps restricted columns hidden, keeps pins to visible columns (up
 // to the limit), and clamps widths.
-export function normalizeLayout(layout, availableKeys, maximumPinned) {
+// `withheld` are the columns a table rule keeps out for now: each remembers its
+// place (the column before it) and width, to come back to when it is lifted.
+export function normalizeLayout(layout, availableKeys, maximumPinned, withheld = []) {
 	const available = new Set(availableKeys);
+	const out = new Set(withheld);
 	const kept = layout.order.filter((key, index, keys) => available.has(key) && keys.indexOf(key) === index);
-	const asInTable = kept.every((key, index) => index === 0 || availableKeys.indexOf(kept[index - 1]) < availableKeys.indexOf(key));
-	const order = asInTable ? [...availableKeys] : [...kept, ...availableKeys.filter((key) => !kept.includes(key))];
+	const parked = (layout.withheld || []).filter((entry) => !kept.includes(entry.key));
+	layout.order.forEach((key, index) => {
+		if (available.has(key) || !out.has(key) || parked.some((entry) => entry.key === key)) return;
+		parked.push({ key, after: layout.order[index - 1] || "", ...(layout.widths[key] ? { width: layout.widths[key] } : {}) });
+	});
+	const returned = parked.filter((entry) => available.has(entry.key));
+	for (const { key, after } of returned) {
+		// The column before may itself be out still: the one before that.
+		let before = after;
+		for (let steps = 0; before && !kept.includes(before) && steps < parked.length; steps += 1) before = parked.find((entry) => entry.key === before)?.after || "";
+		kept.splice(before && kept.includes(before) ? kept.indexOf(before) + 1 : before ? kept.length : 0, 0, key);
+	}
+	const stillOut = parked.filter((entry) => !available.has(entry.key));
+	const order = [...kept, ...availableKeys.filter((key) => !kept.includes(key))];
 	const restricted = (layout.restricted || []).filter((key, index, keys) => available.has(key) && keys.indexOf(key) === index);
 	let hidden = [...new Set([...layout.hidden, ...restricted])].filter((key) => available.has(key));
 	// At least one column shows: the last hidden one that is not restricted.
@@ -57,11 +72,12 @@ export function normalizeLayout(layout, availableKeys, maximumPinned) {
 		.filter((key, index, keys) => available.has(key) && !hiddenSet.has(key) && keys.indexOf(key) === index)
 		.slice(0, maximumPinned);
 	const widths = {};
+	for (const { key, width } of returned) if (width) widths[key] = clampColumnWidth(width);
 	for (const [key, width] of Object.entries(layout.widths)) {
 		if (available.has(key) && Number.isFinite(Number(width))) widths[key] = clampColumnWidth(width);
 	}
 	const groups = normalizeGroups(layout.groups || [], order);
-	return { order, hidden, pinned, widths, ...(groups.length ? { groups } : {}), ...(restricted.length ? { restricted } : {}) };
+	return { order, hidden, pinned, widths, ...(groups.length ? { groups } : {}), ...(restricted.length ? { restricted } : {}), ...(stillOut.length ? { withheld: stillOut } : {}) };
 }
 
 // columnNeighbour is the column shown beside `key`, a step to the left (-1)

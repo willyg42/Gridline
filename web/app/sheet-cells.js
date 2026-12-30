@@ -27,7 +27,7 @@ import { findWorksheet, isPivotWorksheet } from "./sheet-references.js";
 import { formulaQuestionsChanged, mayNotAsk, registerFormulaQuestions, stoppedError, whileWorkingOut } from "./formula-stop.js";
 import { questionHooks } from "./warehouse-questions.js";
 import { everyRowResolvers } from "./every-row.js";
-import { labelIn, liveTable, otherSheetConditional, otherSheetLookup, readFrom, scanFacts, sheetClient, sheetQuery, sheetScanQuestion, visibleColumnKeys } from "./sheet-totals.js";
+import { hidesSmallGroups, labelIn, liveTable, otherSheetConditional, otherSheetLookup, readFrom, scanFacts, sheetClient, sheetQuery, sheetScanQuestion, visibleColumnKeys } from "./sheet-totals.js";
 import { hiddenReadKeys, withHiddenReads } from "./hidden-reads.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { shownThenNote } from "./shown-then.js";
@@ -723,6 +723,9 @@ export const tableCells = {
 	// Snowflake totals them, without what is typed over them.
 	columns(worksheet, start, end, stack, reader) {
 		if (worksheet.id === state.activeWorksheetId || !visibleColumnKeys(tableOf(worksheet)).length) return null;
+		// Where its small groups are hidden its cells are not handed over, so a
+		// count by a condition meets the hiding (sheet-totals.js).
+		if (hidesSmallGroups(state.worksheets, tableOf(worksheet).source)) return null;
 		const view = readView(worksheet, reader);
 		if (!allHeld(view)) return null;
 		const [first, last] = [start, end].map((letters) => addressOf(view, `${letters.replaceAll("$", "")}1`).column);
