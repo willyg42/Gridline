@@ -1248,7 +1248,14 @@ starts it again.
   so it is blank there. The line above the pivot, a file's record and its email
   name the months. This is for a table with one date a month; one with more is
   filtered by its own days, and one with a date a quarter or a year is read
-  under the filter as it is. The panel says what was matched. Filters on a
+  under the filter as it is. The month the table's data ends (or starts) in is
+  shared the same way, whether or not a date filter cuts it: when sales end on
+  27 October, October shows 27/31 of its target, so *on or after 15 September*
+  and *between 15 September and 27 October* give the same figures, and the line
+  says *data that ends Oct 27, 2026*. The data's last day is that of the whole
+  table, whatever the pivot is filtered to. A table of monthly figures, every
+  date the first of a month, is taken to cover its whole last month. The panel
+  says what was matched. Filters on a
   field both tables have
   narrow both, so West's sales sit beside West's target. Each table is
   summarized by its own pivot query, at most the pivot's cell limit, and the
