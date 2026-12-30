@@ -29,6 +29,7 @@ import { questionHooks } from "./warehouse-questions.js";
 import { everyRowResolvers } from "./every-row.js";
 import { labelIn, liveTable, otherSheetConditional, otherSheetLookup, readFrom, scanFacts, sheetClient, sheetQuery, sheetScanQuestion, visibleColumnKeys } from "./sheet-totals.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
+import { asShown, asWritten, inSubtotal, isSubtotal } from "./subtotal.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 
 const settleMs = 30;
@@ -368,7 +369,10 @@ function cellAt(view, row, key, stack, reader) {
 	if (!view.ordered && isPlaceId(page.rowIds?.[at] || "position:")) notes?.add(`The row at an address of ${view.name} can change: it has no sort and its table has no row key. Sort it to keep its rows in place`);
 	const { runtime, formulas, values: typedValues } = view.table;
 	const formula = typedAt(runtime?.formulas || formulas, identities, key);
-	if (formula) return formulaValue(view, formula.value, `${identities[0]}\u001f${key}`, stack, reader);
+	if (formula) {
+		if (inSubtotal() && isSubtotal(formula.value?.expression ?? formula.value)) return "";
+		return formulaValue(view, formula.value, `${identities[0]}\u001f${key}`, stack, reader, row);
+	}
 	const typed = typedAt(runtime?.values || typedValues, identities, key);
 	if (typed) return typed.value;
 	const shown = page.rows[at];
@@ -556,7 +560,7 @@ function rowsTotal(view, start, end, stack, reader, want = null) {
 // formulaValue works out a formula typed on another worksheet's table there.
 // `view` is the rows it was found in; its own whole columns are what that
 // worksheet shows, as they are when it is open.
-function formulaValue(view, stored, cell, stack, outer) {
+function formulaValue(view, stored, cell, stack, outer, row) {
 	const reader = outer.as(view.id);
 	const shown = view.everyRow ? viewOf(view.worksheet) : view;
 	const stackKey = `${view.id}!${cell}`;
@@ -602,16 +606,18 @@ function formulaValue(view, stored, cell, stack, outer) {
 		},
 		conditional: (question) => {
 			const elsewhere = Boolean(question.sheet) && question.sheet !== view.id;
-			if (question.sheet || !allShown()) return otherSheetConditional({ ...question, sheet: question.sheet || view.id, everyRow: elsewhere });
+			if (question.sheet || !allShown()) return otherSheetConditional({ ...question, sheet: question.sheet || view.id, everyRow: elsewhere && !inSubtotal() });
 			const column = (letters) => wholeCells(shown, letters, letters, stack, reader);
 			return { cells: question.conditions.map((condition) => column(condition.column)), sums: column(question.sum) };
 		},
 		lookup: (question) => {
-			if (question.sheet && question.sheet !== view.id) return otherSheetLookup({ ...question, everyRow: true });
+			if (question.sheet && question.sheet !== view.id) return otherSheetLookup({ ...question, everyRow: !inSubtotal() });
 			const cells = [question.column, ...question.returns].map((letters) => lookupCells(shown, letters, letters, stack, reader));
 			return cells.includes(null) ? otherSheetLookup({ ...question, sheet: view.id }) : { cells: cells[0], returns: cells.slice(1) };
 		},
 		refused: (why) => { throw sheetError("#VALUE!", why); },
+		subtotal: asShown,
+		row: () => row,
 		everyRow: (set) => everyRowResolvers(set, view.id),
 		sheetReference: (sheet, reference) => reader.reference(sheet, reference, stack),
 		sheetRange: (sheet, start, end) => reader.range(sheet, start, end, stack),
@@ -622,7 +628,7 @@ function formulaValue(view, stored, cell, stack, outer) {
 	});
 	stack.add(stackKey);
 	try {
-		const result = whileWorkingOut(formula.expression, () => evaluateFormulaExpression(formula.expression, resolvers));
+		const result = asWritten(() => whileWorkingOut(formula.expression, () => evaluateFormulaExpression(formula.expression, resolvers)));
 		if (isErrorValue(result)) throw Object.assign(new Error(result), { reason: reason(result) });
 		values.set(stackKey, result);
 		forgetSoon();
@@ -643,7 +649,7 @@ const errorValues = new Set(["#REF!", "#NAME?", "#DIV/0!", "#VALUE!", "#CYCLE!",
 export const isErrorValue = (value) => typeof value === "string" && errorValues.has(value);
 
 // readView is a worksheet's rows as `reader`'s formula sees them.
-const readView = (worksheet, reader) => viewOf(worksheet, worksheet.id !== reader.own);
+const readView = (worksheet, reader) => viewOf(worksheet, worksheet.id !== reader.own && !inSubtotal());
 
 // tableCells is how sheetReader reads the worksheets that show a table.
 export const tableCells = {
@@ -663,8 +669,8 @@ export const tableCells = {
 		return read;
 	},
 	// Asked by a blank sheet's formula, so of every row, as its addresses are.
-	conditional: (question) => otherSheetConditional({ ...question, everyRow: true }),
-	lookup: (question) => otherSheetLookup({ ...question, everyRow: true }),
+	conditional: (question) => otherSheetConditional({ ...question, everyRow: !inSubtotal() }),
+	lookup: (question) => otherSheetLookup({ ...question, everyRow: !inSubtotal() }),
 	everyRow: (set) => everyRowResolvers(set, ""),
 	lookupColumns(worksheet, start, end, stack, reader) {
 		const read = lookupCells(readView(worksheet, reader), start, end, stack, reader);
@@ -675,7 +681,7 @@ export const tableCells = {
 	// typedIn is how many cells of whole columns read from another worksheet have
 	// something typed over them.
 	typedIn(worksheet, start, end) {
-		const view = viewOf(worksheet, true);
+		const view = viewOf(worksheet, !inSubtotal());
 		const { runtime, values: typedValues, formulas } = view.table;
 		const stores = [runtime?.values || typedValues, runtime?.formulas || formulas].filter((store) => Object.keys(store || {}).length);
 		if (!stores.length || !allHeld(view)) return 0;

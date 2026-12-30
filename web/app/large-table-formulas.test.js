@@ -267,3 +267,26 @@ test("one stopped formula typed in again goes on alone", async (t) => {
 	await wait();
 	assert.deepEqual([read(), asked.length], [[10, 5], 1], "a total already read for the other answers it too");
 });
+
+// scale (round 36): SUBTOTAL was "Unsupported function".
+test("SUBTOTAL totals what another sheet's filter leaves, and SUMPRODUCT with conditions is SUMIFS", async (t) => {
+	const filters = [{ column: "id", operator: "contains", value: "K1" }];
+	const sessions = [];
+	const { asked, show } = setUp(t, { view: { filters }, answer: (kind, body) => ({ rows: 9, count: 9, numbers: 9, sum: body.when?.length ? 5 : 90 }) });
+	const read = globalThis.fetch;
+	globalThis.fetch = (url, init) => { if (/query-sessions$/.test(String(url))) sessions.push(JSON.parse(init.body)); return read(url, init); };
+	const total = await show("=SUBTOTAL(9, Orders!B:B)");
+	assert.deepEqual([total.value, total.note, total.offered], [90, "9 of about 900,000 rows: filtered on Orders", false]);
+	assert.deepEqual(sessions.at(-1).filters, filters, "as that sheet shows it");
+	asked.length = 0;
+	for (const formula of ['=SUMPRODUCT((Orders!A:A="K*")*Orders!B:B)', '=SUMPRODUCT(--(Orders!A:A="K*"), Orders!B:B)']) {
+		assert.equal((await show(formula)).value, 5, formula);
+	}
+	assert.deepEqual(asked.map(([, body]) => body.when), [[{ column: "id", criterion: "=K~*" }]], "one question, of the value as it is");
+	assert.equal((await show('=SUMPRODUCT(--(Orders!A:A="K1"))')).value, 9, "a count");
+	for (const formula of ["=SUMPRODUCT(Orders!B:B, Orders!B:B)", '=SUMPRODUCT((LEFT(Orders!A:A)="K")*Orders!B:B)', '=SUMPRODUCT((Orders!A:A="K1"), Orders!B:B)']) {
+		const refused = await show(formula);
+		assert.equal(refused.value, "#VALUE!", formula);
+		assert.match(refused.reason, /SUMPRODUCT/, formula);
+	}
+});

@@ -1756,6 +1756,24 @@ desktop app, after **File › Save**, it autosaves to that file.
   the formula (SUMIFS, COUNTIFS), or work it out on the filtered sheet itself. A
   formula typed on the filtered worksheet still covers the rows it shows, and is
   read from other sheets as it shows there.
+- **SUBTOTAL totals only what the sheets show**: `=SUBTOTAL(9,
+  'Worksheet 1'!E:E)` adds the rows that worksheet's search and filters keep,
+  where `SUM` of the same column adds every row. 9 sums, 1 averages, 2 counts
+  numbers, 3 counts what is filled, 4 is the largest, 5 the smallest, and 7, 8,
+  10 and 11 measure spread (101 to 111 are the same). It leaves out other
+  SUBTOTALs among the cells it reads. `ROW()` is the row a formula is in.
+- **SUMPRODUCT with conditions**, such as
+  `=SUMPRODUCT(('Worksheet 1'!C:C="West")*'Worksheet 1'!E:E)` or
+  `=SUMPRODUCT(--('Worksheet 1'!C:C="West"), 'Worksheet 1'!E:E)`, is worked out
+  as SUMIFS (or COUNTIFS with conditions only). It takes one column of numbers;
+  to multiply two columns across a table, add a calculated column and sum it.
+- **XLOOKUP returning several columns** (`…, 'Worksheet 1'!B:E)`), typed as the
+  whole formula on a blank sheet, fills the cells to the right with one XLOOKUP
+  each, so those cells must be empty. Change the value looked up in each, or
+  type the first again.
+- FILTER, SORT and UNIQUE would give a list of rows, which a cell does not
+  hold. Use the column filters, sorting from a column's heading, and **Unique
+  rows** in the Columns panel.
 - A whole column of a worksheet whose rows all fit in what is loaded is read
   cell by cell, typed values included; Snowflake's total of a longer one leaves
   them out, and the cell's tooltip and the line beside the formula bar say so,

@@ -87,3 +87,11 @@ test("a blank sheet's range is money when every number in it is shown as money",
 	assert.equal(rangeNumberFormat([sheet], "Targets", "C2", "D3"), "", "mixed");
 	assert.equal(rangeNumberFormat([sheet], "Missing", "C2", "C3"), "");
 });
+
+test("SUBTOTAL passes over the SUBTOTALs among the cells it reads, and they are still worked out", async () => {
+	const { sheetReader } = await import("./sheet-references.js");
+	const formulas = { "sheet:2\u001fA": { expression: "=SUBTOTAL(9, A1:A1)" }, "sheet:3\u001fA": { expression: "=SUBTOTAL(9, A1:A2)" }, "sheet:4\u001fA": { expression: "=A2+ROW()" } };
+	const report = { id: "r", name: "Report", activeObjectId: "t", objects: [{ id: "t", type: "connectedTable", source: "gridline:sheet", values: { "sheet:1\u001fA": 5 }, formulas }] };
+	const reader = sheetReader([report]);
+	assert.deepEqual([reader.reference("Report", "A2"), reader.reference("Report", "A3"), reader.reference("Report", "A4")], [5, 5, 9]);
+});

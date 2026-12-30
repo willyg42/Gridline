@@ -11,6 +11,7 @@ import { getPivotData, pivotGridValue } from "./pivot-values.js";
 import { sheetError, withReasons } from "./sheet-errors.js";
 import { whileWorkingOut } from "./formula-stop.js";
 import { findName } from "./defined-names.js";
+import { asShown, asWritten, inSubtotal, isSubtotal } from "./subtotal.js";
 
 // pivotRange is the values of a block of a drawn pivot, row by row; whole
 // columns (B:B) cover the pivot's rows.
@@ -196,6 +197,7 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 			const key = cellKey(row, letter);
 			const formula = table.formulas?.[key];
 			if (!formula) return Object.prototype.hasOwnProperty.call(table.values || {}, key) ? table.values[key] : "";
+			if (inSubtotal() && isSubtotal(formula.expression)) return "";
 			const stackKey = `${String(sheetName).toLowerCase()}!${key}`;
 			if (stack.has(stackKey)) return "#CYCLE!";
 			// A blank sheet's formula reads tables from outside, whoever asks it.
@@ -206,6 +208,8 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 				sheetReference: (otherSheet, reference) => from.reference(otherSheet, reference, stack),
 				sheetRange: (otherSheet, start, end) => from.range(otherSheet, start, end, stack),
 				pivotData: (otherSheet, valueName, pairs) => reader.pivotData(otherSheet, valueName, pairs),
+				subtotal: asShown,
+				row: () => row,
 			};
 			if (tables) {
 				Object.assign(resolvers, {
@@ -233,7 +237,7 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 			const explained = withReasons(resolvers);
 			stack.add(stackKey);
 			try {
-				const result = whileWorkingOut(formula.expression, () => evaluateFormulaExpression(formula.expression, explained.resolvers));
+				const result = asWritten(() => whileWorkingOut(formula.expression, () => evaluateFormulaExpression(formula.expression, explained.resolvers)));
 				// Rows still on their way, or an error with a reason to say, are the
 				// answer of every formula that reads this cell.
 				const reason = explained.reason(result);

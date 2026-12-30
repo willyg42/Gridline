@@ -707,3 +707,22 @@ test("COUNTUNIQUE counts the different values, and COUNTA(UNIQUE()) is the same"
 	assert.equal(run("=UNIQUE(A1:A11)", cells), "#NAME?");
 	assert.equal(run("=COUNTA(A1:A11)", cells), 9);
 });
+
+test("ROW, SUBTOTAL and SUMPRODUCT with conditions over ranges", () => {
+	const cells = { A1: "West", A2: "East", A3: "west", B1: 1, B2: 2, B3: 4 };
+	const range = (start, end) => ["1", "2", "3"].map((row) => cells[start[0] + row]);
+	const reasons = [];
+	const resolvers = { reference: (reference) => cells[reference] ?? 0, range, rows: range, row: () => 7, refused: (why) => reasons.push(why.summary) };
+	const value = (formula) => evaluateFormulaExpression(formula, resolvers);
+	assert.equal(value("=ROW()"), 7);
+	assert.equal(value("=ROW(C12)+ROW(B3:B9)"), 15);
+	assert.equal(value('=SUMPRODUCT((A1:A3="West")*B1:B3)'), 5);
+	assert.equal(value('=SUMPRODUCT(--(A1:A3="West"), --(B1:B3>1), B1:B3)'), 4);
+	assert.equal(value('=SUMPRODUCT((A1:A3<>"West")*(B1:B3))'), 2);
+	assert.equal(value("=SUMPRODUCT(B1:B3, B1:B3)"), 21);
+	assert.equal(value("=SUBTOTAL(9, B1:B3)"), 7);
+	assert.equal(value("=SUBTOTAL(103, A1:A3, B1:B3)"), 6);
+	assert.equal(value("=SUBTOTAL(1, B1:B3)*3"), 7);
+	assert.equal(value("=SUBTOTAL(6, B1:B3)"), "#VALUE!");
+	assert.match(reasons.at(-1), /SUBTOTAL a function number/);
+});
