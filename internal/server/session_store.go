@@ -284,10 +284,34 @@ func (repository *memorySessionRepository) Create(_ context.Context, record mode
 	defer repository.mu.Unlock()
 	repository.deleteExpiredLocked(record.CreatedAt)
 	if len(repository.records) >= repository.maximum {
-		return model.ErrQuerySessionCapacity
+		delete(repository.records, repository.oldestLocked(record.Owner))
 	}
 	repository.records[record.ID] = cloneSessionRecord(record)
 	return nil
+}
+
+// oldestLocked is the session that makes room for a new one of owner's: the
+// oldest of their own, or of whoever holds the most when they have none. The
+// page that had it opens another when it next asks.
+func (repository *memorySessionRepository) oldestLocked(owner string) string {
+	held := map[string]int{}
+	for _, record := range repository.records {
+		held[record.Owner]++
+	}
+	if held[owner] == 0 {
+		for candidate, count := range held {
+			if count > held[owner] || (count == held[owner] && candidate < owner) {
+				owner = candidate
+			}
+		}
+	}
+	oldest := ""
+	for id, record := range repository.records {
+		if record.Owner == owner && (oldest == "" || record.CreatedAt.Before(repository.records[oldest].CreatedAt)) {
+			oldest = id
+		}
+	}
+	return oldest
 }
 
 func (repository *memorySessionRepository) Get(_ context.Context, id string, now time.Time) (model.QuerySessionRecord, bool, error) {

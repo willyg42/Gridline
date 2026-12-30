@@ -30,7 +30,7 @@ function setUp() {
 	globalThis.document.createElement = node;
 	globalThis.document.createDocumentFragment = () => node("fragment");
 	toasts.length = 0;
-	elements.toast = { classList: { add() {}, remove() {} }, set textContent(text) { toasts.push(text); } };
+	elements.toast = { classList: { add() {}, remove() {}, contains: () => false }, set textContent(text) { toasts.push(text); } };
 	state.availableColumns = [{ key: "net" }, { key: "name" }, { key: "state" }];
 	state.calculatedColumns = [];
 	state.filters = [];

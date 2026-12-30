@@ -11,7 +11,7 @@ const toasts = [];
 function setUp(selection = { anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 }) {
 	const calls = fakeActions({ globalRowNumber: (row) => 100 + row + 1, createQuerySnapshot: () => ({}), renderFormattingToolbar: () => {} });
 	toasts.length = 0;
-	elements.toast = { classList: { add() {}, remove() {} }, set textContent(text) { toasts.push(text); } };
+	elements.toast = { classList: { add() {}, remove() {}, contains: () => false }, set textContent(text) { toasts.push(text); } };
 	elements.selectionSummary = { textContent: "" };
 	state.availableColumns = [];
 	state.calculatedColumns = [];

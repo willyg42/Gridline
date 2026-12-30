@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 
@@ -224,36 +224,40 @@ func TestQuerySessionCloseStopsInflightPage(t *testing.T) {
 	}
 }
 
-func TestQuerySessionStoreRejectsCapacityWithoutEviction(t *testing.T) {
-	store := newSharedQuerySessionStore(newMemorySessionRepository(1), 0)
-	spec := model.QuerySpec{Limit: 25, Direction: "asc"}
-	if _, err := store.create(context.Background(), "first", localPrincipalID, spec); err != nil {
-		t.Fatal(err)
+func TestAFullSessionStoreGivesUpTheOldest(t *testing.T) {
+	clock := time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC)
+	store := newSharedQuerySessionStore(newMemorySessionRepository(3), 0)
+	store.now = func() time.Time { return clock }
+	open := func(id, owner string) {
+		t.Helper()
+		clock = clock.Add(time.Second)
+		if _, err := store.create(context.Background(), id, owner, model.QuerySpec{Limit: 25, Direction: "asc"}); err != nil {
+			t.Fatalf("open %s: %v", id, err)
+		}
 	}
-	if _, err := store.create(context.Background(), "second", localPrincipalID, spec); !errors.Is(err, errQuerySessionCapacity) {
-		t.Fatalf("capacity error = %v", err)
+	held := func(want ...string) {
+		t.Helper()
+		var got []string
+		for _, each := range [][2]string{{"a1", "ana"}, {"b1", "ben"}, {"b2", "ben"}, {"b3", "ben"}, {"c1", "carla"}} {
+			if _, found, _ := store.get(context.Background(), each[0], each[1]); found {
+				got = append(got, each[0])
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("sessions held: %v, want %v", got, want)
+		}
 	}
-	if _, found, _ := store.get(context.Background(), "first", localPrincipalID); !found {
-		t.Fatal("existing session was evicted")
-	}
+	open("a1", "ana")
+	open("b1", "ben")
+	open("b2", "ben")
+	// Ben's new one replaces Ben's oldest, not Ana's older one.
+	open("b3", "ben")
+	held("a1", "b2", "b3")
+	// Someone with none is not refused: whoever holds the most makes room.
+	open("c1", "carla")
+	held("a1", "b3", "c1")
 }
 
-func TestQuerySessionEndpointReportsCapacity(t *testing.T) {
-	store := newSharedQuerySessionStore(newMemorySessionRepository(1), 0)
-	if _, err := store.create(context.Background(), "existing", localPrincipalID, model.QuerySpec{Limit: 25, Direction: "asc"}); err != nil {
-		t.Fatal(err)
-	}
-	app := application{provider: demo.Provider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil)), sessions: store}
-	request := httptest.NewRequest(http.MethodPost, "/api/v1/query-sessions", bytes.NewBufferString(`{"limit":25,"direction":"asc"}`))
-	recorder := httptest.NewRecorder()
-	app.routes().ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusServiceUnavailable {
-		t.Fatalf("expected 503, got %d: %s", recorder.Code, recorder.Body.String())
-	}
-	if recorder.Header().Get("Retry-After") != "2" {
-		t.Fatalf("retry header = %q", recorder.Header().Get("Retry-After"))
-	}
-}
 func TestQuerySessionReportsStatusAndCancels(t *testing.T) {
 	app := application{provider: demo.Provider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	handler := app.routes()

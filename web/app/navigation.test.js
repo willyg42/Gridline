@@ -36,7 +36,7 @@ function setUp({ pageSize = 4 } = {}) {
 	toasts.length = 0;
 	requests = [];
 	focused = 0;
-	elements.toast = { classList: { add() {}, remove() {} }, set textContent(text) { toasts.push(text); } };
+	elements.toast = { classList: { add() {}, remove() {}, contains: () => false }, set textContent(text) { toasts.push(text); } };
 	Object.assign(elements, {
 		loadingLabel: { textContent: "" }, loading: node(), connectedTableRefreshState: { textContent: "", className: "" },
 		connectedTableName: { value: "" }, connectedTableSource: { textContent: "", title: "" },

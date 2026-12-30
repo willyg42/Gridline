@@ -24,7 +24,7 @@ function setUp() {
 	focused = 0;
 	classes = new Set();
 	panelLog = [];
-	elements.toast = { classList: { add() {}, remove() {} }, set textContent(text) { toasts.push(text); } };
+	elements.toast = { classList: { add() {}, remove() {}, contains: () => false }, set textContent(text) { toasts.push(text); } };
 	const panel = (name) => ({ hidden: true, name, contains: (node) => node === globalThis.document.activeElement && node?.insidePanel === name });
 	Object.assign(elements, {
 		search: field(), reference: field(), pageSize: field("50"), connectedTableName: field(), connectedTableFrame: Object.assign(field(), { classList: { add: (name) => classes.add(`frame:${name}`), remove() {}, toggle() {} } }),

@@ -34,7 +34,7 @@ function setUp({ pageSize = 3 } = {}) {
 	calls = fakeActions({ globalRowNumber: () => 0, renderFormattingToolbar: () => {}, updateLocationHistoryControls: () => {}, renderVirtualRows: () => {} });
 	toasts.length = 0;
 	requests = [];
-	elements.toast = { classList: { add() {}, remove() {} }, set textContent(text) { toasts.push(text); } };
+	elements.toast = { classList: { add() {}, remove() {}, contains: () => false }, set textContent(text) { toasts.push(text); } };
 	Object.assign(elements, {
 		loadingLabel: { textContent: "" }, loading: node(), connectedTableRefreshState: { textContent: "", className: "" },
 		connectedTableName: { value: "" }, connectedTableSource: { textContent: "", title: "" },

@@ -38,7 +38,7 @@ function setUp() {
 	elements.pastePreviewRange = { textContent: "" };
 	elements.pastePreviewTable = node();
 	elements.confirmPastePreview = { focus() {} };
-	elements.toast = { classList: { add() {}, remove() {} }, set textContent(text) { toasts.push(text); }, append(button) { toasts.push(`[${button.textContent}]`); } };
+	elements.toast = { classList: { add() {}, remove() {}, contains: () => false }, set textContent(text) { toasts.push(text); }, append(button) { toasts.push(`[${button.textContent}]`); } };
 	Object.assign(elements, {
 		loadingLabel: { textContent: "" }, loading: node(), connectedTableRefreshState: { textContent: "", className: "" },
 		connectedTableName: { value: "" }, connectedTableSource: { textContent: "", title: "" },

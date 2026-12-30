@@ -18,3 +18,4 @@
 - The figures under the grid say how many selected cells are still loading and are not in them.
 - A pivot with three or more values that is cut short at 25,000 cells says that this is the most it reads and why, instead of only offering a filter, and Query history names the limit it was read with.
 - The explanation of a formula that Snowflake is still working out reads as one sentence.
+- Changing filters, sorts or worksheets a few hundred times within half an hour no longer ends in "query session capacity reached": the oldest view gives way, and is opened again when it is next used.

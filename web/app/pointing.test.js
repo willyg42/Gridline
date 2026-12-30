@@ -26,7 +26,7 @@ function setUp(t, text) {
 	const sheet = (id, name, source) => ({ id, name, objects: [{ type: "connectedTable", id: `t-${id}`, name, source }], activeObjectId: `t-${id}` });
 	fakeActions({ globalRowNumber: (row) => row + 501, showToast: (message) => toasts.push(message) });
 	registerActions({ switchWorksheet: (id) => { state.activeWorksheetId = id; } });
-	elements.toast = { classList: { add() {}, remove() {} }, set textContent(message) { toasts.push(message); } };
+	elements.toast = { classList: { add() {}, remove() {}, contains: () => false }, set textContent(message) { toasts.push(message); } };
 	elements.grid = { ...listener("grid"), focused: 0, clientWidth: 500, clientHeight: 500, getBoundingClientRect: () => ({ left: 0, top: 0 }), focus() { this.focused += 1; }, setAttribute() {}, classList: { add() {}, remove() {}, toggle() {} } };
 	elements.sheetTabs = listener("tabs");
 	elements.cellFormulaAssistant = { ...listener("help"), hidden: false, replaceChildren() {}, append() {} };

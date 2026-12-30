@@ -25,8 +25,6 @@ const (
 
 var errQuerySessionCancelled = errors.New("query session was cancelled")
 
-var errQuerySessionCapacity = model.ErrQuerySessionCapacity
-
 type querySessionState string
 
 const (
@@ -109,11 +107,6 @@ func (app application) handleCreateQuerySession(w http.ResponseWriter, r *http.R
 	}
 	record, err := app.sessions.create(r.Context(), sessionID, ownerFrom(r.Context()), spec)
 	if err != nil {
-		if errors.Is(err, errQuerySessionCapacity) {
-			w.Header().Set("Retry-After", "2")
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
-			return
-		}
 		app.logger.Error("store query session", "error", err)
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": sessionStoreUnavailable})
 		return
