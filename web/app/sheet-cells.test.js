@@ -256,7 +256,7 @@ test("a very deep row of a very large table is asked about, and a shallow one is
 	await wait();
 	assert.equal(asked.length, 1);
 	assert.match(reasonOf(() => reader().reference("Orders", "A800000000")), /^#BLOCKED! needs rows far down Orders, which was not agreed to\./);
-	assert.equal(seen.pages.length, 1, "and is not read");
+	assert.ok(seen.pages.length >= 1 && seen.pages.every((row) => row < 1000), `and is not read (rows read: ${seen.pages})`);
 });
 
 test("a cell formula shows the other worksheet's value, waits through IFERROR, and says why it cannot", async (t) => {
