@@ -14,6 +14,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -854,27 +856,56 @@ func (app application) runSchedule(schedule exportSchedule, runNow bool) {
 		store.wait(schedule.ID, started, "Waiting for Gridline to connect to "+schedule.Connection+app.unattended.whyWaiting(schedule.Connection))
 		return
 	}
-	run := app.writeScheduledExport(schedule, started, runNow)
+	var run scheduleRun
+	if !app.survives(schedule.ID, func() { run = app.writeScheduledExport(schedule, started, runNow) }) {
+		run = scheduleRun{Outcome: "Failed: Gridline hit a problem while writing it; File › Download support bundle has the details"}
+	}
 	run.Omitted = schedule.omitted
 	run.Outcome, run.RunNow = app.hostedWords(run.Outcome), runNow
-	emails := run.File != "" && len(schedule.EmailTo) > 0
-	if emails && dataRowsOf(run) == 0 {
-		partly, cut := run.Dates.Partly, run.Dates.Cut
-		run.Dates = app.emptyRunDates(schedule, run, started)
-		run.Dates.Partly, run.Dates.Cut = partly, cut
-	}
-	switch {
-	case run.File == "" && len(schedule.EmailTo) > 0:
-		run.Emailed = app.emailFailedRun(schedule, run, started)
-	case !emails:
-	case schedule.OnlyWithRows && dataRowsOf(run) == 0 && run.Dates.warning() == "":
-		run.Emailed = "Not emailed: no rows this time, as asked"
-	default:
-		run.Emailed = app.emailScheduledFile(schedule, run, started)
+	if !app.survives(schedule.ID, func() {
+		emails := run.File != "" && len(schedule.EmailTo) > 0
+		if emails && dataRowsOf(run) == 0 {
+			partly, cut := run.Dates.Partly, run.Dates.Cut
+			run.Dates = app.emptyRunDates(schedule, run, started)
+			run.Dates.Partly, run.Dates.Cut = partly, cut
+		}
+		switch {
+		case run.File == "" && len(schedule.EmailTo) > 0:
+			run.Emailed = app.emailFailedRun(schedule, run, started)
+		case !emails:
+		case schedule.OnlyWithRows && dataRowsOf(run) == 0 && run.Dates.warning() == "":
+			run.Emailed = "Not emailed: no rows this time, as asked"
+		default:
+			run.Emailed = app.emailScheduledFile(schedule, run, started)
+		}
+	}) {
+		run.Emailed = "Not known: Gridline hit a problem while emailing, so the email may not have arrived"
 	}
 	run.Emailed = app.hostedWords(run.Emailed)
 	store.finish(schedule.ID, started, store.now().Sub(started), run)
 	app.logger.Info("scheduled export", "schedule", schedule.ID, "source", scheduleSource(schedule), "outcome", run.Outcome, "rows", run.Rows, "queryId", run.QueryID, "duration", time.Since(started))
+}
+
+// survives does one part of a background run, and says whether it got through:
+// a fault in it fails that run, not the program. The log has where it was, and
+// never the value panicked with, which could hold data or a secret.
+func (app application) survives(id string, work func()) (finished bool) {
+	defer func() {
+		if fault := recover(); fault != nil {
+			app.logger.Error("scheduled run panicked", "schedule", id, "panic", faultText(fault), "stack", string(debug.Stack()))
+		}
+	}()
+	work()
+	return true
+}
+
+// faultText is what may be logged of a panic: a runtime error's own words,
+// which name types and indexes, else only the kind of value.
+func faultText(fault any) string {
+	if err, ok := fault.(runtime.Error); ok {
+		return err.Error()
+	}
+	return fmt.Sprintf("%T", fault)
 }
 
 // dataRowsOf is how many data rows a run's file holds: a pivot's innermost

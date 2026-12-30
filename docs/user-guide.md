@@ -2471,8 +2471,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   password or a blocked port says what to do about it.
   **Send test email**, or Enter in the address
   beside it, checks them as typed, before
-  **Save** keeps them (a kept password is used only for the same server and
-  user name). The password is
+  **Save** keeps them. A kept password is used only for the server and user
+  name it was saved with: for any other, type it again. The password is
   kept in this computer's password store, never in a file, and **Remove**
   forgets it, after asking and naming the schedules that email through it.
   Choosing **Schedule** with addresses typed before email is set up opens

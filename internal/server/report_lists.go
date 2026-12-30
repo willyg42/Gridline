@@ -41,8 +41,7 @@ var listStart = regexp.MustCompile(`(?i)^\s*=\s*(UNIQUE|SORT|SORTBY|FILTER|TAKE|
 func isListCall(node *reportExpr) bool { return node.Kind == "call" && listFunctions[node.Op] }
 
 type listCondition struct {
-	column, operator string
-	value            any
+	column, operator, value string
 }
 
 // listSpec is what a list formula asks of its table.
@@ -517,7 +516,7 @@ func (spec *listSpec) filters() []model.Filter {
 	var out []model.Filter
 	for at, group := range spec.groups {
 		for _, condition := range group {
-			filter := model.Filter{Column: condition.column, Operator: condition.operator, Value: condition.value.(string), Group: fmt.Sprintf("list-%d", at+1)}
+			filter := model.Filter{Column: condition.column, Operator: condition.operator, Value: condition.value, Group: fmt.Sprintf("list-%d", at+1)}
 			if len(group) > 1 {
 				filter.GroupLogic = "or"
 			}

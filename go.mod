@@ -6,6 +6,7 @@ require (
 	github.com/snowflakedb/gosnowflake/v2 v2.4.1
 	github.com/wailsapp/wails/v2 v2.17.4
 	github.com/youmark/pkcs8 v0.0.0-20240726163527-a2c0da244d78
+	golang.org/x/text v0.44.0
 )
 
 require (
@@ -95,7 +96,6 @@ require (
 	golang.org/x/sys v0.51.0
 	golang.org/x/telemetry v0.0.0-20261009151841-97e8ea77aa2a // indirect
 	golang.org/x/term v0.48.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/tools v0.52.0 // indirect
 	golang.org/x/xerrors v0.0.0-20240903120638-7835f813f4da // indirect
 )

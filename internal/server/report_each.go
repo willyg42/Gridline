@@ -69,6 +69,9 @@ func (plan *sheetPlan) checkEach(node *reportExpr, questions, reads *int) error 
 		}
 		asked = (size + model.MaximumTotalsEach - 1) / model.MaximumTotalsEach
 	} else {
+		// How long a list is shows only when it is read, so it counts as the
+		// longest one taken.
+		asked = (maximumReportCriteria + model.MaximumTotalsEach - 1) / model.MaximumTotalsEach
 		place := reportPlace{many.Ref.FromRow, many.Ref.FromColumn}
 		if !listStart.MatchString(plan.cells[place].Formula) && !plan.each[place] {
 			return fmt.Errorf("asks for the list at %s, and no list formula is there", place.name())

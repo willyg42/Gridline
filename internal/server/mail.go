@@ -150,6 +150,13 @@ func (store *mailStore) save(settings mailSettings, password string, clearPasswo
 	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
+	// A password is only ever for the server and user it was typed for: it
+	// goes first, so that no failure leaves it beside another's settings.
+	if clearPassword || store.settings == nil || !sameAccount(*store.settings, settings) {
+		if err := store.forgetPasswordLocked(); err != nil {
+			return errors.New("the password saved for the last mail server could not be removed from this computer's password store")
+		}
+	}
 	if store.path != "" {
 		data, err := json.MarshalIndent(settings, "", "  ")
 		if err != nil {
@@ -163,10 +170,7 @@ func (store *mailStore) save(settings mailSettings, password string, clearPasswo
 		}
 	}
 	store.settings = &settings
-	switch {
-	case clearPassword:
-		store.forgetPasswordLocked()
-	case password != "":
+	if password != "" && !clearPassword {
 		if store.secrets == nil {
 			store.password = password
 		} else if err := store.secrets.Set(mailPasswordKey, password); err != nil {
@@ -177,13 +181,21 @@ func (store *mailStore) save(settings mailSettings, password string, clearPasswo
 	return nil
 }
 
-func (store *mailStore) forgetPasswordLocked() {
+func (store *mailStore) forgetPasswordLocked() error {
 	store.password = ""
 	if store.secrets != nil {
 		if err := store.secrets.Delete(mailPasswordKey); err != nil && !errors.Is(err, errSecretNotFound) {
 			store.logger.Warn("the mail server password could not be removed from the password store", "error", err)
+			return err
 		}
 	}
+	return nil
+}
+
+// sameAccount says whether a password kept for one server's settings belongs
+// with others: the same server and user name.
+func sameAccount(one, two mailSettings) bool {
+	return strings.EqualFold(one.Host, two.Host) && one.Username == two.Username
 }
 
 // remove forgets the mail server and its password.
@@ -191,7 +203,7 @@ func (store *mailStore) remove() error {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	store.settings = nil
-	store.forgetPasswordLocked()
+	_ = store.forgetPasswordLocked()
 	if store.path != "" {
 		if err := os.Remove(store.path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -234,7 +246,7 @@ func (store *mailStore) tryDeliver(ctx context.Context, settings mailSettings, p
 	}
 	if password == "" && !clearPassword {
 		store.mu.Lock()
-		if saved := store.settings; saved != nil && strings.EqualFold(saved.Host, settings.Host) && saved.Username == settings.Username {
+		if saved := store.settings; saved != nil && sameAccount(*saved, settings) {
 			password = store.passwordLocked()
 		}
 		store.mu.Unlock()

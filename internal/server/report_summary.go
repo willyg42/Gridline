@@ -6,6 +6,9 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
+
 	"github.com/willyg42/gridline/internal/model"
 )
 
@@ -290,6 +293,8 @@ func (table reportTable) inOrder(lines []summaryLine, fields []string, sort int,
 	}
 	column := max(sort, -sort) - 1
 	if column >= len(fields) && figure != nil {
+		// Text is ordered by the language's rules, as the screen orders it.
+		words := collate.New(language.AmericanEnglish)
 		way := 1
 		if sort < 0 {
 			way = -1
@@ -306,7 +311,7 @@ func (table reportTable) inOrder(lines []summaryLine, fields []string, sort int,
 			if first && second {
 				return way * cmp.Compare(a, b)
 			}
-			return way * strings.Compare(foldedValue(one), foldedValue(two))
+			return way * words.CompareString(foldedValue(one), foldedValue(two))
 		})
 		return sorted
 	}
