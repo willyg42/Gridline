@@ -29,7 +29,9 @@ import { showCutColumn } from "./cut-column.js";
 import { fitFigures, forgetFigures, isFigure, noteFigure, refitCutColumn } from "./number-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
-import { formatForCell, formulaCellKey, formulaForCell, getCellValue, errorReason, isEstimate, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell, formulaColumns, listAt, listNote, spilledAt, coveredNote, hiddenReadNote, holdingRows, restrictedUseNote, heldNote } from "./cell-values.js";
+import { formatForCell, formulaCellKey, formulaForCell, getCellValue, errorReason, isEstimate, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell, formulaColumns, listAt, listNote, spilledAt, refusedConditional, coveredNote, hiddenReadNote, holdingRows, restrictedUseNote, heldNote } from "./cell-values.js";
+import { screenFigure, screenFigureNote } from "./screen-figure.js";
+import { hiddenRefusal } from "./sheet-totals.js";
 import { pastedBlockNote, pastedCutNote, pastedCutRead } from "./cut-pasted.js";
 import { noteMeta, noteOverdue, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
@@ -543,7 +545,13 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 	}
 	// A formula with no format of its own takes one from what it reads.
 	const cellFormat = shownCellFormat(rowIndex, columnIndex, columns);
-	const value = getCellValue(rowIndex, columnIndex);
+	let value = getCellValue(rowIndex, columnIndex);
+	// Drawn only: getCellValue goes on answering "hidden" to everything else.
+	const figure = formula && value === hiddenRefusal && !state.showFormulas ? screenFigure(formula.expression, refusedConditional(rowIndex, columnIndex)) : null;
+	if (figure !== null) {
+		value = figure;
+		cell.title = [formula.expression, screenFigureNote].join("\n");
+	}
 	const note = storedNoteForCell(rowIndex, columnIndex);
 	if (noteText(note)) {
 		const meta = noteMeta(note);

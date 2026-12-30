@@ -1650,6 +1650,24 @@ condition or is combined across time by date; count rows for those.
   average or extreme (`SUMPRODUCT` too), `SUBTOTAL` under a filter, and lists
   that filter, take the first rows or show a figure. A large group reads
   hidden too: a total of all but a few rows would give the few away.
+  One exception, **on screen only**: a cell that is nothing but `COUNTIFS`,
+  `SUMIFS`, `AVERAGEIFS`, `MINIFS` or `MAXIFS`, naming groups by plain text
+  (`"West"`, or a cell holding it), may show the figure the hiding pivot is
+  showing for them now. Its tooltip says so. The cell still *is* **hidden**:
+  another formula that reads it, a copy, a chart, a printout, a file, an email
+  and a scheduled sheet all get **hidden**. All of these must be so:
+  - the conditions name the pivot's row fields from the first, its column
+    fields (all of them), or both, each naming exactly one group of text;
+  - the pivot shows that figure: the same sum, average, smallest or largest of
+    the same column as a plain value (a count only if it shows a count of
+    rows), with its subtotal or total turned on and its group not collapsed;
+  - the pivot reads the same rows as the formula (no search, filter, Top N,
+    value filter or left-out partial period), is up to date, is not cut off at
+    its limit, and compares with no other table;
+  - every pivot of the table that hides small groups is defined alike.
+
+  The pivot has to have been shown since the page was opened: until then, as
+  after a reload, the cell reads **hidden**.
 - The server does the hiding: a hidden figure is not sent to the browser, a
   chart, a highlight, a file or an email. The banner, the file's record and the
   email say the rule and how many values it hid. A schedule made from the pivot

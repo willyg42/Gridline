@@ -993,7 +993,16 @@ function workedOut(formula, stack = new Set(), { spill = false } = {}) {
 			const elsewhere = question.sheet && question.sheet !== state.activeWorksheetId ? question.sheet : "";
 			if (elsewhere) readElsewhere();
 			if (elsewhere) for (const column of letters) noteTotalled(formula, column, column, true, elsewhere);
-			const answer = resolveConditionalColumns(question, stack, formula);
+			let answer;
+			const hiddenSoFar = hiddenMet();
+			try {
+				answer = resolveConditionalColumns(question, stack, formula);
+			} catch (error) {
+				// Refused, with nothing else it read hidden: the screen may show
+				// the hiding pivot's own figure (screen-figure.js).
+				if (elsewhere && error.message === hiddenRefusal && hiddenSoFar === before && reading) reading.asked = question;
+				throw error;
+			}
 			if (!elsewhere) for (const column of letters) noteTotalled(formula, column, column, !answer.cells);
 			// Under conditions the answer counts the rows that meet them, not those looked through.
 			noteCovered(formula, elsewhere, answer.cells ? answer.sums.length : question.conditions.length || question.want?.nth ? null : answer.rows, Boolean(answer.cells) && !elsewhere && partial());
@@ -1048,14 +1057,21 @@ function workedOut(formula, stack = new Set(), { spill = false } = {}) {
 		},
 	});
 	const before = hiddenMet();
+	if (reading) delete reading.asked;
 	const worked = noting(() => whileWorkingOut(formula.expression, () => evaluateFormulaExpression(formula.expression, resolvers)));
 	const hidden = hiddenMet() !== before;
+	// A criterion read from a hidden cell is no name of a group.
+	if (reading && hiddenMet() !== before + 1) delete reading.asked;
 	const result = hidden && worked.result !== "#BUSY!" ? "hidden" : worked.result;
 	const notes = hidden ? [...worked.notes, hiddenNote] : worked.notes;
 	if (reading) reading.notes = notes;
 	sheetNotes.set(formula, { result, reason: reason(result), notes: approximate ? [estimateNote, ...notes] : notes, approximate });
 	return result;
 }
+
+// refusedConditional is the conditional a cell's formula was refused under
+// hiding, once the cell has been worked out, or null.
+export const refusedConditional = (row, column) => state.formulaValueCache.get(formulaCellKey(row, column))?.asked || null;
 
 // listValue is what a list formula's own cell shows: the first value of its
 // list, or why there is none.
