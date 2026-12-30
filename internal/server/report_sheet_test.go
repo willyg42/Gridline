@@ -335,7 +335,7 @@ func TestAReportCheckNamesEveryCellThatCannotBeWorkedOut(t *testing.T) {
 		t.Fatalf("%v, want A2's reason and B5 named", err)
 	}
 	for body, want := range map[string]string{
-		cells: "Cell A2 uses SUMPRODUCT",
+		cells:                                  "Cell A2 uses SUMPRODUCT",
 		formulaCell("A1", `=SUM(Targets!C:C)`): "{}",
 	} {
 		response := do(http.HandlerFunc(application{}.handleReportCheck), "ana", http.MethodPost, "/api/v1/report-check", `{"report":{"cells":[`+body+`],"tables":[`+targetsTable+`]}}`)

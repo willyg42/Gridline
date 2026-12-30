@@ -58,6 +58,7 @@ export function isPivotOf(view, keys, shown) {
 	return plain && used.size === new Set(keys).size && keys.every((key) => used.has(key)) && !pivot.filters?.length && !pivot.wholePeriods && !(pivot.rowRule?.limit || pivot.rowRule?.operator) && rows(view) === rows(shown);
 }
 
+export const chooseColumnsMessage = "Select the columns to chart, by their letters, and choose Chart again, or build a pivot first.";
 export const needsPivotMessage = "A chart summarises a pivot. Choose rows and values here, and the chart is added once the pivot has figures.";
 
 // pivotForCellsMessage says why Chart made a pivot of the columns selected on a

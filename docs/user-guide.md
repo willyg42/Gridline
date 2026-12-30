@@ -199,7 +199,9 @@ the source table.
   adds the whole-table sum and compares that as well. The figure you type is
   kept only while the page is open.
 - **Ctrl+F** finds text in the table: Enter goes to the next match and
-  Shift+Enter to the previous. The rows loaded on screen come first; past them,
+  Shift+Enter to the previous. The rows loaded on screen come first, and on a
+  table that goes on past them the count says which rows it is of
+  (*2 of 42 in rows 1–250*) with a **Search whole table** button; past them,
   Enter asks Snowflake for the next matching row of the whole result, in your
   sort and filters, and goes there, starting again from the top (or bottom)
   once. One press reads up to 100,000 rows; if none of them match it says so,
@@ -1516,8 +1518,10 @@ starts it again.
   percentage shown as a percent. Rename it in the panel, or open its settings to
   change the format or whether higher is better.
 - **Very large amounts.** When every amount of a money value is a million or
-  more and its format is Automatic, the pivot leaves the cents off. The formula
-  bar, copied cells and exported files keep them; a format or decimals you
+  more and its format is Automatic, the pivot leaves the cents off, and from a
+  billion up shortens them as a spreadsheet's number formats do (*$520.5B* when
+  every amount is ten billion or more, otherwise *$1,240.3M*). The formula
+  bar and exported files keep the exact amounts; a format or decimals you
   choose are kept as chosen.
 - **Latest 2 whole months**, in the ⋯ menu of a date in Rows or Columns, keeps
   only the latest two months (or weeks, quarters, years) the data covers in
@@ -1675,8 +1679,9 @@ the message offers to go there. More than 1,000 rows, areas over
 different rows, and cells with no numbers are charted this way too.
 
 With one cell selected, or a whole row of a table not all loaded, there is
-nothing to say which columns to chart: **Chart** opens the Pivot panel and
-the chart is added by itself once the pivot has figures; the panel says so until
+nothing to say which columns to chart: **Chart** says so, and adds no pivot
+sheet until you choose **Build a pivot** in its message. That opens the Pivot
+panel and the chart is added by itself once the pivot has figures; the panel says so until
 then, with **No chart** to give it up. Closing the panel with nothing chosen,
 cancelling the pivot or going to another sheet gives it up too. If a pivot made
 from that worksheet already has a chart, **Chart** starts another the same way

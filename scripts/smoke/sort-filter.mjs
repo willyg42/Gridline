@@ -343,7 +343,7 @@ export async function run(page, baseUrl) {
 		await page.press("f", { ctrl: true });
 		await page.until("!$('findBar').hidden && document.activeElement === $('findInput')", "the find bar");
 		await type("ORD-0000005000");
-		await page.until("$('findStatus').textContent === 'None in the loaded rows. Enter searches the whole table'", "a note that Enter searches further");
+		await page.until("$('findStatus').textContent.startsWith('None in rows 1')", "a note that Enter searches further");
 		await enter();
 		await page.until("$('cellReference').value === 'A5000' && $('findStatus').textContent === 'Row 5,000'", "the match 5,000 rows down", 20000);
 		await type("ORD-0000000007");

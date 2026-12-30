@@ -30,6 +30,7 @@ export const elements = {
 	findPrevious: document.querySelector("#findPrevious"),
 	findNext: document.querySelector("#findNext"),
 	findClose: document.querySelector("#findClose"),
+	findWhole: document.querySelector("#findWhole"),
 	shortcutDialog: document.querySelector("#shortcutDialog"),
 	commandPalette: document.querySelector("#commandPalette"),
 	commandPaletteButton: document.querySelector("#commandPaletteButton"),

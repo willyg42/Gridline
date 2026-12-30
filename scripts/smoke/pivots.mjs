@@ -1167,10 +1167,12 @@ export async function run(page, baseUrl) {
 		await enter(0, 0, `=${quoted}!B${row}`);
 		await enter(1, 0, `=${quoted}!A${row}`);
 		await enter(2, 0, `=COUNT(${quoted}!B:B)`);
-		const number = (text) => Number(String(text).replace(/[^\d.-]/g, ""));
+		// Billions are shortened as the pivot shows them: $6,138.3B.
+		const number = (text) => Number(String(text).replace(/[^\d.-]/g, "")) * (/B$/.test(text) ? 1e9 : /M$/.test(text) ? 1e6 : 1);
+		const near = (text, value) => Math.abs(number(text) - value) <= (/[BM]$/.test(text) ? number("0.05" + text.at(-1)) : 1);
 		await page.until(`cellText(0, 0) !== '' && cellText(1, 0) === ${JSON.stringify(pivot.firstLabel)}`, "the pivot's first value and label read from the summary sheet");
 		const read = await page.eval("({ value: cellText(0, 0), count: cellText(2, 0) })");
-		assert(Math.abs(number(read.value) - pivot.first) < 1, `=${pivot.name}!B${row} is the pivot's first value: ${read.value} (${pivot.first})`);
+		assert(near(read.value, pivot.first), `=${pivot.name}!B${row} is the pivot's first value: ${read.value} (${pivot.first})`);
 		assert(number(read.count) >= 7, `COUNT over the pivot's value column counts its values and total: ${read.count}`);
 		// GETPIVOTDATA names the value and its region rather than an address.
 		await enter(3, 0, `=GETPIVOTDATA("Sum of Net sales", ${quoted}!A1, "Region", ${JSON.stringify(pivot.firstLabel)})`);
@@ -1178,7 +1180,7 @@ export async function run(page, baseUrl) {
 		await enter(5, 0, `=GETPIVOTDATA("Sum of Net sales", ${quoted}!A1, "Region", "Atlantis")`);
 		await page.until("cellText(3, 0) !== '' && cellText(4, 0) !== '' && cellText(5, 0) !== ''", "the GETPIVOTDATA cells");
 		const looked = await page.eval("({ region: cellText(3, 0), grand: cellText(4, 0), missing: cellText(5, 0) })");
-		assert(Math.abs(number(looked.region) - pivot.first) < 1, `GETPIVOTDATA finds ${pivot.firstLabel}'s sales: ${looked.region} (${pivot.first})`);
+		assert(near(looked.region, pivot.first), `GETPIVOTDATA finds ${pivot.firstLabel}'s sales: ${looked.region} (${pivot.first})`);
 		assert(/^\$/.test(read.value) && /^\$/.test(looked.region), `a pivot cell and GETPIVOTDATA show in the pivot's currency: ${read.value}, ${looked.region}`);
 		assert(number(looked.grand) > number(looked.region) * 5, `with no fields it is the grand total: ${looked.grand}`);
 		assert(looked.missing === "#REF!", `a region the pivot does not show is #REF!: ${looked.missing}`);
@@ -1193,7 +1195,7 @@ export async function run(page, baseUrl) {
 		await open(pivot.name);
 		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody td.pivot-value').length >= 6", "the pivot drawn again");
 		await open(summary);
-		await page.until(`cellText(0, 0) !== null && Math.abs(Number(cellText(0, 0).replace(/[^\\d.-]/g, '')) - ${pivot.first}) < 1`, "the value back once the pivot is drawn");
+		await page.until(`cellText(0, 0) === ${JSON.stringify(read.value)}`, "the value back once the pivot is drawn");
 	});
 
 	await step("schedules a pivot's export, runs it now and lists the file it wrote", async () => {

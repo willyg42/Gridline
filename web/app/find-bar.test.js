@@ -18,7 +18,7 @@ function setUp(query) {
 	state.pageSegments = [{ pageIndex: 1, page: { nextCursor: "" } }];
 	state.pageRowNumbers = [1, 2, 3];
 	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
-	Object.assign(elements, { findBar: field(), findInput: field(query), findStatus: field(), findPrevious: field(), findNext: field(), grid: { focus() {} },
+	Object.assign(elements, { findWhole: field(), findBar: field(), findInput: field(query), findStatus: field(), findPrevious: field(), findNext: field(), grid: { focus() {} },
 		body: { querySelector: () => null, querySelectorAll: () => [] }, head: { querySelector: () => null, querySelectorAll: () => [] },
 		reference: field(), formula: field(), selectionSummary: field() });
 }
@@ -74,6 +74,21 @@ test("past the last loaded match, Enter asks Snowflake, starts again from the to
 	assert.equal(elements.findStatus.textContent, "No matches in the whole table");
 });
 
+test("on a table that goes on, the count says which rows it is of and the whole table is one click", async () => {
+	withMoreRows("ann");
+	find.stepFind(1, true);
+	assert.equal(elements.findStatus.textContent, "2 of 2 in rows 1–3");
+	assert.equal(elements.findWhole.hidden, false);
+	const asked = [];
+	querySessionClient.findNext = async (query, find) => { asked.push(find.row); return { found: false, exact: false, row: 100003, rows: 900 }; };
+	find.searchBeyond();
+	await settle();
+	assert.deepEqual(asked, [3]);
+	setUp("ann");
+	find.stepFind(1, true);
+	assert.equal(elements.findWhole.hidden, true, "nothing beyond to search");
+});
+
 test("a search that stops at its limit says so, and Enter goes on from there", async () => {
 	withMoreRows("zzz");
 	const asked = [];
@@ -92,5 +107,5 @@ test("a view that cannot be searched beyond the loaded rows wraps within them", 
 	find.stepFind(1);
 	await settle();
 	assert.deepEqual([state.selection.focusRow, state.selection.focusColumn], [0, 0]);
-	assert.equal(elements.findStatus.textContent, "1 of 2");
+	assert.equal(elements.findStatus.textContent, "1 of 2 in rows 1–3");
 });

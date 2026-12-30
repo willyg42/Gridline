@@ -40,11 +40,26 @@ function rowsBeyond(direction) {
 	return direction >= 0 ? Boolean(state.pageSegments?.at(-1)?.page?.nextCursor) : (state.pageRowNumbers?.[0] || 1) > 1;
 }
 
+// loadedRange is the rows that were searched, "rows 1–250", on a table that
+// goes on past them.
+function loadedRange() {
+	const rows = state.pageRowNumbers || [];
+	const written = (row) => Number(row).toLocaleString("en-US");
+	return rows.length ? `rows ${written(rows[0])}–${written(rows.at(-1))}` : "the loaded rows";
+}
+
+// offerWholeTable shows the button that searches past the loaded rows.
+function offerWholeTable(offered) {
+	if (elements.findWhole) elements.findWhole.hidden = !offered;
+}
+
 function showStatus(count, index, capped) {
 	const more = rowsBeyond(1) || rowsBeyond(-1);
-	elements.findStatus.textContent = !count && more && elements.findInput.value.trim()
-		? "None in the loaded rows. Enter searches the whole table"
-		: findStatus({ query: elements.findInput.value, count, index, capped });
+	const typed = Boolean(elements.findInput.value.trim());
+	offerWholeTable(more && typed);
+	elements.findStatus.textContent = !count && more && typed
+		? `None in ${loadedRange()}. Enter searches the whole table`
+		: `${findStatus({ query: elements.findInput.value, count, index, capped })}${more && typed && count ? ` in ${loadedRange()}` : ""}`;
 	elements.findBar.classList.toggle("no-match", Boolean(elements.findInput.value.trim()) && !count && !more);
 	for (const button of [elements.findPrevious, elements.findNext]) setUnavailable(button, count || more ? "" : "Nothing on this page matches");
 }
@@ -119,6 +134,7 @@ function findInPivot(pivot, direction, includeCurrent) {
 	const from = { row: pivot.focus.row, column: pivot.focus.column - (includeCurrent ? 1 : 0) };
 	const index = stepMatch(matches, from, direction);
 	const typed = Boolean(query.trim());
+	offerWholeTable(false);
 	elements.findStatus.textContent = !typed ? "Finds text in this pivot" : matches.length ? findStatus({ query, count: matches.length, index, capped }) : "No matches in this pivot";
 	elements.findBar.classList.toggle("no-match", typed && !matches.length);
 	for (const button of [elements.findPrevious, elements.findNext]) setUnavailable(button, matches.length ? "" : "Nothing in this pivot matches");
@@ -156,6 +172,13 @@ export function stepFind(direction, includeCurrent = false) {
 	if (index >= 0) selectCell(matches[index].row, matches[index].column, { focus: false });
 }
 
+// searchBeyond searches the whole table on from the last loaded row.
+export function searchBeyond() {
+	const text = elements.findInput.value.trim();
+	if (!text || !state.page?.rows?.length) return;
+	searchWholeTable(1, resume && resume.text === text && resume.direction === 1 ? resume.row : globalRowNumber(state.page.rows.length - 1));
+}
+
 export function showFindBar() {
 	const pivot = pivotFinder();
 	if (!pivot && !state.page?.rows?.length) return false;
@@ -188,5 +211,6 @@ export function registerFindBarEvents() {
 	});
 	elements.findNext.addEventListener("click", () => stepFind(1));
 	elements.findPrevious.addEventListener("click", () => stepFind(-1));
+	elements.findWhole?.addEventListener("click", searchBeyond);
 	elements.findClose.addEventListener("click", closeFindBar);
 }

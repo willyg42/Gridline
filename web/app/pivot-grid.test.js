@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { layoutOf, nothingToSort, cutShortSortNote, keptAcross, flatRowOrder, amountsShown, largeMoney, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { layoutOf, nothingToSort, cutShortSortNote, keptAcross, flatRowOrder, amountsShown, largeMoney, largestOffer, leaveOutPartialPeriods, compactMoney, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -268,4 +268,13 @@ test("a change from the column before does not sort by its first column or its t
 	assert.equal(nothingToSort({ showAs: "normal" }, -1), "");
 	assert.match(nothingToSort({ showAs: "runningTotal" }, -1, { axis: "columns" }), /no total/);
 	assert.equal(nothingToSort({ showAs: "runningTotal" }, -1, { axis: "rows" }), "");
+});
+
+test("money of billions on Automatic is shortened to millions or billions", () => {
+	const sum = { column: "net", function: "sum" };
+	assert.match(compactMoney(sum, "currency", [520_476_672_986, 505_418_666_789]), /,,,"B"$/);
+	assert.match(compactMoney(sum, "currency", [1_200_000_000, 900_000_000]), /,,"M"$/);
+	assert.equal(compactMoney(sum, "currency", [900_000_000]), null);
+	assert.equal(compactMoney(sum, "currency", [520_476_672_986, 12.5]), null, "a small amount keeps every cent beside it");
+	assert.equal(compactMoney({ ...sum, format: "currency" }, "currency", [520_476_672_986]), null);
 });
