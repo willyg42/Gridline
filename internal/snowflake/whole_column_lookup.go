@@ -30,15 +30,15 @@ func (provider *Provider) Lookup(parent context.Context, spec model.QuerySpec, r
 }
 
 // lookupOne looks up one value, over a definition inKeyOrder has been over.
-func (scoped *Provider) lookupOne(parent context.Context, spec model.QuerySpec, request model.LookupRequest) (model.LookupResult, error) {
-	query, args, err := scoped.lookupQuery(spec, request)
+func (provider *Provider) lookupOne(parent context.Context, spec model.QuerySpec, request model.LookupRequest) (model.LookupResult, error) {
+	query, args, err := provider.lookupQuery(spec, request)
 	if err != nil {
 		return model.LookupResult{}, err
 	}
 	ctx, cancel := context.WithTimeout(parent, snowflakeQueryTimeout)
 	defer cancel()
 	queryIDs := make(chan string, 1)
-	rows, err := scoped.db.QueryContext(gosnowflake.WithQueryIDChan(ctx, queryIDs), query, args...)
+	rows, err := provider.db.QueryContext(gosnowflake.WithQueryIDChan(ctx, queryIDs), query, args...)
 	if err != nil {
 		return model.LookupResult{}, fmt.Errorf("look the value up in Snowflake: %w", err)
 	}
