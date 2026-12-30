@@ -978,7 +978,11 @@ function cutText(pivot, result, formatNumber, missing = []) {
 	const of = cellsInAll(pivot, result);
 	const rows = rowsLeftOut(pivot, result);
 	// Rows on an axis alone are left out whole: there is no cell to show … in.
-	const unread = pivot?.columns?.length || !rows ? `, ${rows ? "others in these rows" : "the rest"} show …` : "";
+	// A cell is one row under one column, so the cells run out long before the
+	// rows listed do: say how many of those they reach.
+	const reached = rows && pivot.columns?.length ? new Set((result.leaf.rows || []).map((row) => JSON.stringify(pivot.rows.map((field) => row[field] ?? null)))).size : 0;
+	const covered = reached && reached < rows.shown ? `, enough for ${formatNumber(reached)} of the ${formatNumber(rows.shown)} rows listed` : "";
+	const unread = pivot?.columns?.length || !rows ? `${covered}, ${covered ? "other cells" : rows ? "others in these rows" : "the rest"} show …` : "";
 	return ` · cell limit reached: ${rows ? `${missingRowsText(rows, formatNumber)}; ` : ""}only the first ${formatNumber(cap)}${of ? ` of ${of.upTo ? "up to " : ""}${formatNumber(of.count)}` : ""} cells were read${unread} (${widen})${missingText(missing, formatNumber)}${sorted}${ranks}`;
 }
 

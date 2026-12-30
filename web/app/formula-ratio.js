@@ -10,6 +10,7 @@ const tokenPattern = new RegExp([
 	String.raw`(?<reference>${sheetPart}\$?(?<first>[A-Za-z]{1,3})(?:\$?(?<row>\d+)(?::\$?[A-Za-z]{1,3}\$?\d+)?|:\$?[A-Za-z]{1,3})(?![\w(.]))`,
 	String.raw`(?<name>[A-Za-z_][\w.]*)(?=\s*\()`,
 	String.raw`(?<word>(?:[Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee])\b)`,
+	String.raw`(?<variable>[A-Za-z_][\w.]*)`,
 	String.raw`(?<number>(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)`,
 	String.raw`(?<mark>[-+*/(),%=<>&^])`,
 ].join("|"), "y");
@@ -26,6 +27,7 @@ function tokensOf(source) {
 		else if (found.text) tokens.push({ kind: "text", value: found.text.slice(1, -1).replaceAll('""', '"') });
 		else if (found.name) tokens.push({ kind: "name", value: found.name.toUpperCase() });
 		else if (found.number) tokens.push({ kind: "number", value: Number(found.number) });
+		else if (found.variable) tokens.push({ kind: "variable", value: found.variable.toUpperCase() });
 		else tokens.push({ kind: found.word ? "word" : found.mark });
 	}
 	return tokens;
@@ -74,6 +76,7 @@ function parseFactor(state) {
 	if (token?.kind === "-" || token?.kind === "+") return parseFactor(state);
 	if (token?.kind === "number") result = { power: null };
 	else if (token?.kind === "reference") result = { power: state.isMoney(token) === false ? 0 : 1 };
+	else if (token?.kind === "variable" && state.named.get(token.value)) result = { ...state.named.get(token.value) };
 	else if (token?.kind === "(") {
 		result = parseSum(state);
 		if (state.tokens[state.at++]?.kind !== ")") throw new Error("open");
@@ -96,6 +99,19 @@ function parseCall(state, name) {
 	}
 	if (state.tokens[state.at++]?.kind !== ")") throw new Error("open");
 	if (counts.has(name)) return { power: 0 };
+	// LET(x, value, …, calculation) is measured as its calculation, each name
+	// as its value; one whose value cannot be told is unknown where used.
+	if (name === "LET") {
+		const named = new Map(state.named);
+		for (let index = 0; index + 2 < parts.length; index += 2) {
+			let measured = null;
+			try {
+				measured = parseAll(parts[index + 1], state.isMoney, named);
+			} catch { /* text, a comparison */ }
+			named.set(parts[index][0]?.value, measured);
+		}
+		return parseAll(parts.at(-1), state.isMoney, named);
+	}
 	if (name === "GETPIVOTDATA") return { power: state.isMoney({ sheet: parts[1]?.[0]?.sheet || "", value: parts[0]?.[0]?.value || "" }) === false ? 0 : 1 };
 	// VLOOKUP answers with a column of its table, counted from its first.
 	if (name === "VLOOKUP") {
@@ -106,11 +122,11 @@ function parseCall(state, name) {
 	// =IF(B3=0,"",B4/B3) answers with its last argument.
 	const chosen = parts[(answersWith[name] || []).find((index) => parts[index]?.length && parts[index].some((token) => token.kind !== "text"))];
 	if (!chosen) throw new Error("unknown");
-	return parseAll(chosen, state.isMoney);
+	return parseAll(chosen, state.isMoney, state.named);
 }
 
-function parseAll(tokens, isMoney) {
-	const state = { tokens, at: 0, isMoney };
+function parseAll(tokens, isMoney, named = new Map()) {
+	const state = { tokens, at: 0, isMoney, named };
 	const result = parseSum(state);
 	if (state.at !== tokens.length) throw new Error("more");
 	return result;

@@ -989,6 +989,8 @@ test("a cut pivot says how many of its rows are missing", () => {
 	assert.match(text(cut({ groups: 1550 })), /cell limit reached: 1050 of 1550 rows are missing, though the grand total counts them; only the first 500 .*cells were read \(raise/);
 	assert.match(text(cut()), /only 500 rows are listed and more are missing, though the grand total counts them/);
 	assert.match(text(cut({ groups: 1550 }), { ...pivot, columns: ["status"] }), /cells were read, others in these rows show … \(raise/);
+	const read = { ...cut({ groups: 1550 }), leaf: { truncated: true, rows: [{ region: "West", restaurant: "R1", status: "a" }, { region: "West", restaurant: "R1", status: "b" }] } };
+	assert.match(text(read, { ...pivot, columns: ["status"] }), /cells were read, enough for 1 of the 500 rows listed, other cells show … \(raise/);
 });
 
 test("a step of decimals starts from what the value shows on Automatic", async () => {

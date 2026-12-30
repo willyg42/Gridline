@@ -130,7 +130,7 @@
 				// are ({ spread }), or for the nth of them from an end alone
 				// ({ nth, largest }). `each` asks for the totals under several
 				// sets of conditions at once, answered in `each`.
-				const wanted = want === null ? {} : typeof want === "number" ? { percentiles: [want] } : want.each ? { each: want.each } : want.distinct ? { distinct: true } : want.spread ? { spread: true } : { nth: { count: want.nth, largest: want.largest === true } };
+				const wanted = want === null ? {} : typeof want === "number" ? { percentiles: [want] } : want.times ? { times: want.times } : want.each ? { each: want.each } : want.distinct ? { distinct: true } : want.spread ? { spread: true } : { nth: { count: want.nth, largest: want.largest === true } };
 				return askSession(query, "totals", { columns, ...(when ? { when } : {}), ...(rows ? { rows } : {}), ...wanted }, signal, epoch, "Could not total the whole column");
 			},
 			// lookup finds the first row whose column equals a value, for XLOOKUP

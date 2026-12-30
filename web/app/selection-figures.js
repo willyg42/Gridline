@@ -23,8 +23,13 @@ function linesNeeded(widths, room, gap) {
 
 // What is looked for first is kept longest: which rows the figures are of,
 // then the sum. The count of a whole column mostly repeats its rows.
-const keptFirst = ["", "Sum", "Average", "Count", "Min", "Max"];
+const keptFirst = ["", "Sum", "Average", "Count", "Snowflake", "Min", "Max"];
 const rankOf = (part) => Math.max(0, keptFirst.indexOf(part.split(" ")[0]));
+
+// shortFigure is a figure as the status bar words it: the note about typed
+// values is long, and would push the figures out. The More list and a screen
+// reader have it in full.
+export const shortFigure = (part) => part.replace(/^Snowflake values: (.+) on this sheet not included$/, "$1 not included");
 
 // figuresThatFit picks the figures that fit on `lines` lines of `room` pixels,
 // as their indexes in order: the first in rank at least, cut short if need be.
@@ -50,7 +55,7 @@ function fit() {
 	// A figure alone wider than the line is cut by the style sheet, so its
 	// own width is what its words need.
 	const widths = spans.map((span) => Math.max(span.scrollWidth, span.getBoundingClientRect().width));
-	const parts = spans.map((span) => span.textContent);
+	const parts = [...elements.selectionListItems.children].map((item) => item.textContent);
 	const fits = () => figuresThatFit(parts, widths, figures.clientWidth, gap);
 	const short = fits().length < spans.length || widths.some((width) => width > figures.clientWidth + 1);
 	more.hidden = !short;
@@ -66,13 +71,13 @@ function draw() {
 	if (text !== drawn) {
 		drawn = text;
 		const parts = figureParts(text);
-		const made = (tag) => parts.map((part) => {
+		const made = (tag, words) => parts.map((part) => {
 			const item = document.createElement(tag);
-			item.textContent = part;
+			item.textContent = words(part);
 			return item;
 		});
-		elements.selectionFigures.replaceChildren(...made("span"));
-		elements.selectionListItems.replaceChildren(...made("li"));
+		elements.selectionFigures.replaceChildren(...made("span", shortFigure));
+		elements.selectionListItems.replaceChildren(...made("li", (part) => part));
 	}
 	fit();
 }

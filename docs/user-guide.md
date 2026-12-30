@@ -941,8 +941,10 @@ are exact. `STDEV.S` and `VAR.S` (or `STDEV` and `VAR`) give the standard
 deviation and variance of a sample, `STDEV.P` and `VAR.P` those of a whole
 population, and `COUNTA` counts the cells that are not blank, text included.
 They too take whole columns and long ranges, here or on another worksheet, and
-are exact. `SUMPRODUCT(range1, range2, …)` works over loaded cells and ranges;
-a whole column is `#VALUE!` in it.
+are exact. `SUMPRODUCT(range1, range2, …)` works over loaded cells and ranges,
+and over whole columns of one table, as `SUMPRODUCT(E:E, F:F)` or
+`SUM(E:E*F:F)`, which Snowflake multiplies row by row. Other arithmetic on whole
+columns is `#VALUE!`.
 So do the ranking functions: `RANK(number, range, [order])` (1 is the
 largest, or the smallest with order 1; ties share a rank), `LARGE(range, k)`
 and `SMALL(range, k)`, which also take a whole column or a long range for k up
@@ -1856,8 +1858,8 @@ desktop app, after **File › Save**, it autosaves to that file.
 - **SUMPRODUCT with conditions**, such as
   `=SUMPRODUCT(('Worksheet 1'!C:C="West")*'Worksheet 1'!E:E)` or
   `=SUMPRODUCT(--('Worksheet 1'!C:C="West"), 'Worksheet 1'!E:E)`, is worked out
-  as SUMIFS (or COUNTIFS with conditions only). It takes one column of numbers;
-  to multiply two columns across a table, add a calculated column and sum it.
+  as SUMIFS (or COUNTIFS with conditions only). Columns multiplied together,
+  as in `…*E:E*F:F`, are multiplied row by row before they are added up.
 - **XLOOKUP returning several columns** (`…, 'Worksheet 1'!B:E)`), typed as the
   whole formula on a blank sheet, fills the cells to the right with one XLOOKUP
   each, so those cells must be empty. Change the value looked up in each, or
