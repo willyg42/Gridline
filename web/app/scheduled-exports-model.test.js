@@ -545,3 +545,8 @@ test("a title that says how its date is grouped does not read against how often 
 	assert.equal(suggestedScheduleName("Net sales by region, by month", "month"), "Net sales by region, by month - Monthly");
 	assert.equal(suggestedScheduleName("Weekly", "day"), "Weekly - Daily");
 });
+
+test("a text file laid out as the pivot is says it holds the totals", () => {
+	const { facts } = scheduleFacts({ pivot: true, format: "csv", asShown: true });
+	assert.ok(facts.includes("This pivot laid out as it is shown, with its filters, totals and order."), facts.join("|"));
+});

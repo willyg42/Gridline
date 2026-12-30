@@ -61,6 +61,17 @@ export function otherFilters(table, current, sheets, tableOf) {
 	return filters && scopeDiffers(current, { filters }) ? { sheet: origin.sheet, filters } : null;
 }
 
+// addedCalculatedColumns are the calculated columns the data worksheet has that
+// a pivot worksheet made from it lacks: added after the pivot was made, they
+// join its field list. Its own are left as they are.
+export function addedCalculatedColumns(table, sheets, tableOf) {
+	const origin = linkedOrigin(table, sheets, tableOf);
+	if (!origin) return [];
+	const own = table.calculatedColumns || [];
+	const taken = new Set(own.flatMap((column) => [column.id, column.key, String(column.name).toLowerCase()]));
+	return (tableOf(origin.sheet).calculatedColumns || []).filter((column) => ![column.id, column.key, String(column.name).toLowerCase()].some((mark) => taken.has(mark)));
+}
+
 export const relinkText = (originName) => `Follow ${originName} again`;
 export const useFiltersText = (originName) => `Use ${originName}'s filters`;
 export const keptFiltersText = (originName) => `This pivot keeps its own filters. ${originName} is now filtered differently.`;

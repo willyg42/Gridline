@@ -747,3 +747,15 @@ test("columns multiplied together over loaded cells count text and blanks as not
 	const cells = { conditional: ({ sum, want }) => ({ cells: [], sums: columns[sum], factors: want.times.map((letters) => columns[letters]) }) };
 	assert.equal(evaluateFormulaExpression("=SUMPRODUCT(E:E,F:F)", cells), 20);
 });
+
+test("XMATCH matches exactly, and a whole column's position says what to use instead", () => {
+	const why = [];
+	const column = { wholeColumns: { start: "C", end: "C" } };
+	const options = { range: () => column, refused: (reason) => why.push(reason), lookup: () => ({ found: false }) };
+	assert.equal(evaluateFormulaExpression('=XMATCH("x", C:C)', options), "#VALUE!");
+	assert.match(why.at(-1).detail, /=COUNTIF\(C:C, "x"\).*=XLOOKUP\("x", C:C, A:A\)/);
+	const cells = ["b", "a", "b"];
+	cells.width = 1;
+	assert.equal(evaluateFormulaExpression('=XMATCH("b", A1:A3)', { range: () => cells }), 1);
+	assert.equal(evaluateFormulaExpression('=XMATCH("b", A1:A3, 0, -1)', { range: () => cells }), 3);
+});

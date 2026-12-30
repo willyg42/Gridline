@@ -2,7 +2,7 @@
   "taken": [
     "=FLOOR([Pay])", "=FLOOR([Pay], 5000)", "=CEILING([Pay], 0.5)", "=FLOOR([Pay], [Units])", "=LET(size, 5000, FLOOR([Pay], size))",
     "=IF([Region]=\"B7\", [Pay], 0)", "=[Pay] / SUM([Pay])", "=WITHIN(NTILE(4, [Pay]), [Region])", "=RANK.EQ([Pay], [Pay], 1)", "=PERCENTRANK([Pay], [Pay])",
-    "=COUNTIF([Pay], \">=50000\")", "=SUMIF([Region], \"West\", [Pay])", "=PERCENTILE([Pay], 0.9)", "=QUARTILE.INC([Pay], 1)",
+    "=COUNTIF([Pay], \">=50000\")", "=SUMIF([Region], \"West\", [Pay])", "=COUNTIF([Region], [Region])", "=AVERAGEIF([Region], [Region], [Pay])", "=WITHIN(SUMIF([Region], [Region], [Pay]), [Units])", "=PERCENTILE([Pay], 0.9)", "=QUARTILE.INC([Pay], 1)",
     "=WEEKDAY([Day], 2)", "=WEEKNUM([Day], 21)", "=DATEDIF([Day], TODAY(), \"m\")", "=LET(unit, \"M\", DATEDIF([Day], TODAY(), unit))",
     "=TEXTJOIN(\", \", TRUE, [Region], [Pay])", "=TEXTBEFORE([Region], \"-\", 1, 0, 1)", "=INDEX(TEXTSPLIT([Region], \"_\"), 2)", "=TEXT([Pay], \"#,##0\")",
     "=REGEXTEST([Region], \"^W\")", "=REGEXREPLACE([Region], \"(a)\", \"$1\")", "=IFS([Pay]>1, \"a\", TRUE, \"b\")", "=XLOOKUP([Region], Quotas!A2:A3, Quotas!B2:B3, 0)"
@@ -12,7 +12,7 @@
     "=XLOOKUP([Region], [Region], [Pay])", "=VLOOKUP([Region], [Region], 1)", "=SUMIFS([Pay], [Region], \"West\")", "=LARGE([Pay], 1)", "=SUMPRODUCT([Pay])", "=MATCH([Pay], [Pay])",
     "=XLOOKUP([Region], Quotas!A2:A3, Quotas!B2:B4)", "=MAX(Quotas!A2:A3)", "=[Pay] * B7", "=INDEX([Pay], 1)", "=TEXTSPLIT([Region], \"-\")",
     "=RANK([Pay], 2)", "=RANK([Pay], [Pay], [Units])", "=PERCENTRANK([Pay], 1)", "=PERCENTILE([Pay], 90)", "=PERCENTILE([Pay], [Units])", "=QUARTILE([Pay], 5)", "=NTILE([Pay], 2.5)", "=NTILE([Pay], [Units])",
-    "=COUNTIF([Region], \"W*\")", "=COUNTIF([Region], [Region])", "=SUMIF([Region], \"West\", 5)",
+    "=COUNTIF([Region], \"W*\")", "=COUNTIF([Region], [Units])", "=SUMIF([Region], \"West\", 5)",
     "=WEEKDAY([Day], 5)", "=WEEKNUM([Day], [Units])", "=DATEDIF([Day], TODAY(), \"Q\")", "=TEXT([Pay], [Region])", "=TEXTJOIN(\", \", [Pay], [Region])",
     "=TEXTBEFORE([Region], \"-\", 1, 1)", "=TEXTAFTER([Region], \"-\", 1, 0, 2)", "=REGEXMATCH([Region], [Region])", "=REGEXMATCH([Region], \"(\")", "=REGEXREPLACE([Region], \"a\", \"$1\")",
     "=IFS([Pay]>1, \"a\", TRUE)", "=SWITCH([Pay], 1)", "=NETWORKDAYS([Day], [Day], [Day])", "=NOSUCH([Pay])"

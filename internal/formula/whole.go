@@ -273,9 +273,9 @@ func readWholeColumn(node *Node, groups []string) (WholeColumn, error) {
 	call := WholeColumn{Function: name, Column: first.Value, Groups: append([]string(nil), groups...)}
 	if name == "SUMIF" || name == "COUNTIF" || name == "AVERAGEIF" {
 		// SUMIF([Department], [Department], [Pay]) is each row's own
-		// department's total, which WITHIN gives.
+		// department's total: the same as WITHIN(SUM([Pay]), [Department]).
 		if rest[0].Kind == "reference" {
-			return WholeColumn{}, fmt.Errorf("%s's criterion is a value, such as %s. For each row's own %s, use WITHIN(%s([...]), [%s])", name, example, strings.TrimSpace(rest[0].Value), map[string]string{"SUMIF": "SUM", "COUNTIF": "COUNT", "AVERAGEIF": "AVERAGE"}[name], strings.TrimSpace(rest[0].Value))
+			return ownGroupColumn(call, rest)
 		}
 		criteria, err := readCriteria(first.Value, rest[0])
 		if err != nil {
@@ -341,6 +341,27 @@ func readWholeColumn(node *Node, groups []string) (WholeColumn, error) {
 		}
 		call.Buckets = int(buckets)
 	}
+	return call, nil
+}
+
+// ownGroupColumn reads a SUMIF, COUNTIF or AVERAGEIF whose criterion is the
+// row's own value of the column it tests as that figure within the column.
+func ownGroupColumn(call WholeColumn, rest []*Node) (WholeColumn, error) {
+	name, tested, own := call.Function, strings.TrimSpace(call.Column), strings.TrimSpace(rest[0].Value)
+	function := map[string]string{"SUMIF": "SUM", "COUNTIF": "COUNT", "AVERAGEIF": "AVERAGE"}[name]
+	if !strings.EqualFold(tested, own) {
+		return WholeColumn{}, fmt.Errorf("%s's criterion is a value, such as %s, or the column it tests for each row's own value, such as %s([%s], [%s]...)", name, wholeColumnExample(name), name, tested, tested)
+	}
+	if len(call.Groups) >= maximumWithinColumns {
+		return WholeColumn{}, fmt.Errorf("WITHIN takes a formula and up to %d columns, counting the one %s tests", maximumWithinColumns, name)
+	}
+	if len(rest) == 2 {
+		if rest[1].Kind != "reference" {
+			return WholeColumn{}, fmt.Errorf("%s adds up a column of the table, such as %s", name, wholeColumnExample(name))
+		}
+		call.Column = rest[1].Value
+	}
+	call.Function, call.Groups = function, append(call.Groups, tested)
 	return call, nil
 }
 

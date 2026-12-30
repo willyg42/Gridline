@@ -44,7 +44,9 @@
 	// What a function needs written in the formula itself: [argument, whether
 	// it will do, what to write].
 	const step = (name) => [1, (text) => !(numberIn(text) <= 0 && numberIn(text) !== null), `${name}'s step is a number above 0, such as ${name}([Pay], 5000)`];
-	const criterion = (name, example) => [1, (text) => numberIn(text) !== null || (literal(text) !== undefined && !(/[*?~]/.test(literal(text)))), `${name}'s criterion is a value in quotes or a number, without * or ? as wildcards, such as ${example}. For a figure per group, use WITHIN, such as WITHIN(${name.replace("IF", "")}([Pay]), [Department])`];
+	const criterion = (name, example) => [1, (text, args) => ownValue(args) || numberIn(text) !== null || (literal(text) !== undefined && !(/[*?~]/.test(literal(text)))), `${name}'s criterion is a value in quotes or a number, without * or ? as wildcards, such as ${example}. For each row's own group, name the column tested twice, such as ${name}([Department], [Department]${name === "COUNTIF" ? "" : ", [Pay]"})`];
+	// ownValue is a criterion that is the row's own value of the column tested.
+	const ownValue = (args) => args[0]?.startsWith("[") && args[1]?.startsWith("[") && same(args[0], args[1]);
 	const pattern = (name) => [1, (text) => literal(text) !== undefined && !patternRefused(literal(text)), `${name} expects a pattern it can read as text in quotes, such as "[0-9]+"`];
 	const splitting = (name) => [[3, oneOf(["0"]), `${name} respects case in a calculated column; use match mode 0`], [4, oneOf(["0", "1"]), `${name} expects its match end as 0 or 1`]];
 	const written = {
@@ -80,7 +82,7 @@
 		if (name === "TEXTSPLIT" && !["INDEX", "LET"].includes(call.inside.at(-1))) return 'TEXTSPLIT gives several values, and a cell holds one: pick a part with INDEX, such as INDEX(TEXTSPLIT([Campaign], "_"), 2)';
 		if (name === "INDEX" && !isName(args[0]) && !/^TEXTSPLIT\s*\(/i.test(args[0])) return 'INDEX in a calculated column works only around TEXTSPLIT, such as INDEX(TEXTSPLIT([Campaign], "_"), 2)';
 		for (const [position, takes, message] of Object.hasOwn(written, name) ? written[name] : []) {
-			if (args[position] !== undefined && !isName(args[position]) && !takes(args[position])) return message;
+			if (args[position] !== undefined && !isName(args[position]) && !takes(args[position], args)) return message;
 		}
 		if (name === "REGEXREPLACE" && !isName(args[2]) && !isName(args[1]) && (literal(args[2]) === undefined || patternRefused(literal(args[1]), literal(args[2])))) return 'REGEXREPLACE expects its replacement as text in quotes, with $1 to $9 for the groups the pattern has, such as "-" or "$1"';
 		if (name === "LOOKUP" && args.some((text, index) => index > 0 && (index < 4 || index % 2) && !isName(text) && !(literal(text) || "").trim())) return 'LOOKUP names its table and columns in quotes, such as LOOKUP([Region], "FINANCE.REF.REGIONS", "REGION_CODE", "MANAGER")';

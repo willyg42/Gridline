@@ -236,13 +236,18 @@
 		const sessionStore = (() => { try { return document.defaultView?.sessionStorage; } catch { return null; } })();
 		const dismissed = () => { try { return sessionStore?.getItem(dismissedKey) === "1"; } catch { return false; } };
 
+		// nothingOpenedYet is a first run: one worksheet and no table chosen.
+		function nothingOpenedYet() {
+			const picker = $("sourceSetup");
+			const tabs = $("sheetTabs");
+			return Boolean(picker && !picker.hidden && (!tabs || tabs.children.length <= 1));
+		}
+
 		function renderWelcome() {
 			if (!welcome) return;
-			const picker = $("sourceSetup");
-			// The welcome replaces the picker only on a true first run: one worksheet and no table
-			// chosen yet. Adding a worksheet later must show the picker.
-			const tabs = $("sheetTabs");
-			const firstRun = Boolean(picker && !picker.hidden && (!tabs || tabs.children.length <= 1));
+			// The welcome replaces the picker only on a true first run. Adding a
+			// worksheet later must show the picker.
+			const firstRun = nothingOpenedYet();
 			const model = welcomeModel({ current, profiles, lastProfile, dismissed: dismissed(), pickerOpen: firstRun });
 			welcome.hidden = !model.visible;
 			welcome.dataset.mode = model.mode;
@@ -442,7 +447,8 @@
 			syncVisibility();
 			setStatus(current.state === "connected"
 				? `Connected to ${current.account} as ${current.user}.`
-				: "Showing built-in demo data. Connecting opens a separate workbook. Your demo sheets are kept. To see them again later, choose Use demo data in this window.", false);
+				// Before any sheet is made there is nothing of the demo's to keep.
+				: nothingOpenedYet() ? "" : "Showing built-in demo data. Connecting opens a separate workbook. Your demo sheets are kept. To see them again later, choose Use demo data in this window.", false);
 			submit.disabled = false;
 			for (const field of ["account", "user"]) fields[field].removeAttribute?.("aria-invalid");
 			dialog.showModal();

@@ -26,6 +26,7 @@
 		["XLOOKUP", "XLOOKUP(lookup_value, lookup_range, return_range, [if_not_found], [match_mode], [search_mode])", "Finds a value in one range and returns the value in the same row of another. In a calculated column the ranges are on a blank sheet, such as =XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20, 0).", "=XLOOKUP(\"ORD-0000000042\", A:A, E:E)", ["cell", "calculated"]],
 		["VLOOKUP", "VLOOKUP(lookup_value, table, column_number, [approximate])", "Finds a value in a table's first column and returns the value from another of its columns.", "=VLOOKUP(\"ORD-0000000042\", A:H, 5, FALSE)", ["cell"]],
 		["MATCH", "MATCH(lookup_value, range, [match_type])", "Returns the position of a value within a range.", "=MATCH(\"West\", C2:C40, 0)", ["cell"]],
+		["XMATCH", "XMATCH(lookup_value, range, [match_mode], [search_mode])", "Returns the position of an exact match within a range.", "=XMATCH(\"West\", C2:C40)", ["cell"]],
 		["IF", "IF(condition, value_if_true, [value_if_false])", "Returns one value when a condition is true and another when false.", "=IF([Amount] > 100, \"High\", \"Standard\")", ["cell", "calculated"]],
 		["AND", "AND(condition, …)", "Returns true when every condition is true.", "=AND([Sales] > 0, [Quantity] > 0)", ["cell", "calculated"]],
 		["OR", "OR(condition, …)", "Returns true when any condition is true.", "=OR([Status] = \"Open\", [Status] = \"Pending\")", ["cell", "calculated"]],

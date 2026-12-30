@@ -38,7 +38,7 @@ import { defaultHideBelow, hiddenAt, hiddenGroupsText, hiddenRowsText, hiddenTit
 import { normalizeSavedViews, pivotViewNote } from "./saved-views-model.js";
 import { pickedSoFar } from "./pivot-picked.js";
 import { offerButton, periodOffers } from "./period-offers.js";
-import { coveredSpans, crossesMonths, drawnPartialText, drawnPartials, partialSteps, earlierPeriodOffer, noBaseText, nothingToCompareText, tableSpans } from "./partial-periods.js";
+import { coveredSpans, crossesMonths, drawnPartialText, drawnPartials, partialSteps, earlierPeriodOffer, endSpans, noBaseText, nothingToCompareText, tableSpans } from "./partial-periods.js";
 
 // sortPivotRows ranks the pivot's rows by one value's totals, cycling largest
 // first, smallest first, and off, and asks Snowflake for the new order.
@@ -290,6 +290,16 @@ function markHidden(cell, mark) {
 	cell.setAttribute?.("aria-description", cell.title);
 }
 
+// markAllRows says a subtotal's average (or distinct count and the like) is
+// over every row of its group, beside sums of only the rows a Top N shows.
+function markAllRows(cell) {
+	const note = newElement("span");
+	note.className = "pivot-covers";
+	note.textContent = " all rows";
+	cell.append(note);
+	cell.title = "Of every row of this group, including those the Top or value filter hides: it cannot be added up from the rows shown";
+}
+
 function fillValue(cell, measure, key, value, totals, type, context = {}) {
 	if (timeKinds.includes(measure.showAs)) {
 		fillTime(cell, measure, key, type, context);
@@ -402,14 +412,14 @@ function fillTime(cell, measure, key, type, context) {
 }
 
 // fillVariance shows how a value differs from another value in the same cell, or from the
-// same value in the column before: the difference (or the percentage), marked F or U for
-// favourable or unfavourable by the value's direction, and flagged when the change is large.
-// varianceText is how a change shown as `shown` reads: signed, and marked F or U.
-// A change too small to show at that precision reads as none: 0.0%, not -0.0% U.
+// same value in the column before: the difference (or the percentage), marked better or
+// worse by the value's direction, and flagged when the change is large.
+// varianceText is how a change shown as `shown` reads: signed, and marked better or worse.
+// A change too small to show at that precision reads as none: 0.0%, not -0.0% worse.
 // In a format that brackets negatives (Accounting, Thousands, Millions) a rise
 // is written plainly, as such reports do: 20,094.0M and (9,785.1M).
 // A share that reads exactly 100% at that precision (99.96% as 100.0%) is on
-// target: no mark either, rather than "100.0% U" in red.
+// target: no mark either, rather than "100.0% worse" in red.
 // Without `letters` the sign says which way it went, in colour; a share, which
 // has no sign, gets an arrow: above or below the value it is compared with.
 export function varianceText(shown, result, { bracketed = false, unmarked = false, letters = true, direction = "higher" } = {}) {
@@ -425,7 +435,7 @@ export function varianceText(shown, result, { bracketed = false, unmarked = fals
 	// A share of another value (92.5% of target) is a level, not a change: no sign.
 	const sign = result.amount > 0 && !none && !result.ratio && !bracketed ? "+" : "";
 	const above = favourable === (direction !== "lower");
-	const mark = favourable === null ? "" : letters ? (favourable ? " F" : " U") : !result.ratio ? "" : above ? " \u25b2" : " \u25bc";
+	const mark = favourable === null ? "" : letters ? (favourable ? " better" : " worse") : !result.ratio ? "" : above ? " \u25b2" : " \u25bc";
 	return { text: `${sign}${plain}${mark}`, favourable, roundsToZero, onTarget };
 }
 
@@ -472,7 +482,6 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	cell.textContent = marked.text;
 	if (wholeMoney.has(measure) && !measure.showAs.startsWith("percent")) setExact(cell, () => varianceText(exactText(result.amount, type), result, marking).text);
 	if (favourable !== null) cell.classList.add(favourable ? "variance-favourable" : "variance-unfavourable");
-	if (favourable !== null && !choice.letters) cell.classList.add("variance-letterless");
 	if (result.flagged && !roundsToZero) cell.classList.add("variance-flag");
 	const shown = (amount) => {
 		const scratch = new LightCell();
@@ -733,7 +742,7 @@ function markDrawnPartial(cell, lines, spans) {
 	// A change worked out from a partial period is not like for like: shown,
 	// but not marked F or U, as in an exported file.
 	if (cell.classList.contains("variance-favourable") || cell.classList.contains("variance-unfavourable")) {
-		cell.classList.remove("variance-favourable", "variance-unfavourable", "variance-letterless", "variance-flag");
+		cell.classList.remove("variance-favourable", "variance-unfavourable", "variance-flag");
 		cell.textContent = cell.textContent.replace(/ [FU\u25b2\u25bc]$/, "");
 	}
 	cell.classList.add("pivot-partial", "pivot-partial-drawn");
@@ -1057,7 +1066,7 @@ export function renderPivotGrid() {
 		cell.classList.add("sortable");
 		cell.addEventListener("click", () => sort(measureIndex));
 	};
-	const explain = marksExplained();
+
 	for (const [columnIndex, column] of valueColumns.entries()) {
 		for (const measure of matrix.measuresAt(columnIndex)) {
 			const key = matrix.aggregateKey(measure);
@@ -1072,7 +1081,6 @@ export function renderPivotGrid() {
 			cell.pivotColumn = { key: column.key, label: column.label };
 			sortsBy(cell, measure, columnIndex, column.key, `${full}: Sort rows by this column`, (index) => sortPivotColumn(index, cell.pivotColumn));
 			markPartial(cell, partialColumns.get(column.key), !banded);
-			explain(cell, measure, partialColumns.get(column.key), partialColumns.get(valueColumns[columnIndex - 1]?.key));
 			header.append(cell);
 		}
 	}
@@ -1084,7 +1092,6 @@ export function renderPivotGrid() {
 			setHeading(cell, banded ? "Total" : "", `${rowsOnly || banded ? "" : "Total · "}${alone(measure, key)}${markFor(measure, "")}`);
 			sayOrder(cell, markFor(measure, ""));
 			sortsBy(cell, measure, -1, "", "Sort rows by this total", sortPivotRows);
-			explain(cell, measure);
 			header.append(cell);
 		}
 	}
@@ -1202,7 +1209,9 @@ export function renderPivotGrid() {
 			cell.className = partial.length ? "pivot-value pivot-partial" : "pivot-value";
 			if (node.other) return groupOtherCell(cell, measure, here?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key), ...parentsAt(node, column, total) }, { source: here, previous, partial: partial.length > 0 || (rowPartial && !crossed), previousPartial: columnIndex > 0 && cellPartial(node, valueColumns[columnIndex - 1]).length > 0 });
 			let timeResult;
-			if (showValues) fillValue(cell, measure, key, here?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key), ...parentsAt(node, column, total) }, typeOf(key), { rank: () => matrix.shownValue(measure, node.key, column.key), source: here, previous, partial: partial.length > 0 || (rowPartial && !crossed), previousPartial: columnIndex > 0 && cellPartial(node, valueColumns[columnIndex - 1]).length > 0, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, column, key, measure.sameDays)) : undefined });
+			const whole = node.leaf ? undefined : matrix.allRows?.get(`${node.key}\u001f${column.key}`)?.[key];
+			if (showValues) fillValue(cell, measure, key, here?.[key] ?? whole, { grand, row: total, column: matrix.columnTotals.get(column.key), ...parentsAt(node, column, total) }, typeOf(key), { rank: () => matrix.shownValue(measure, node.key, column.key), source: here, previous, partial: partial.length > 0 || (rowPartial && !crossed), previousPartial: columnIndex > 0 && cellPartial(node, valueColumns[columnIndex - 1]).length > 0, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, column, key, measure.sameDays)) : undefined });
+			if (showValues && whole !== undefined) markAllRows(cell);
 			// Past the cell limit a cell was not read: it looks unlike an empty one.
 			if (showValues && node.leaf && !here && matrix.unread?.(node.key, column.key)) markUnread(cell);
 			// Colour rules cover the body, not subtotals or totals, as in other spreadsheets.
@@ -1232,7 +1241,9 @@ export function renderPivotGrid() {
 			cell.className = `pivot-value pivot-total-cell${rowsOnly ? " pivot-only-value" : ""}`;
 			if (node.other) return groupOtherCell(cell, measure, total?.[key], { grand, row: total, column: grand, ...matrix.parentsOf?.(node, null, total) }, { source: total, previous: null });
 			let timeResult;
-			if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand, ...matrix.parentsOf?.(node, null, total) }, typeOf(key), { rank: () => matrix.shownRowTotal(measure, node.key), partial: rowPartial || anyPartialColumn, source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: timeSeries && node.leaf && (rowsOnly || timeSeries.axis === "rows") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, rowsOnly ? matrix.columns[0] : timeSeries.rowTotalColumn, key, measure.sameDays)) : undefined });
+			const whole = node.leaf ? undefined : matrix.allRows?.get(node.key)?.[key];
+			if (showValues) fillValue(cell, measure, key, total?.[key] ?? whole, { grand, row: total, column: grand, ...matrix.parentsOf?.(node, null, total) }, typeOf(key), { rank: () => matrix.shownRowTotal(measure, node.key), partial: rowPartial || anyPartialColumn, source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: timeSeries && node.leaf && (rowsOnly || timeSeries.axis === "rows") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, rowsOnly ? matrix.columns[0] : timeSeries.rowTotalColumn, key, measure.sameDays)) : undefined });
+			if (showValues && whole !== undefined) markAllRows(cell);
 			// With no column field these are the pivot's values themselves.
 			if (showValues && node.leaf && rowsOnly) cell.dataset.ruleColumn = ruleKeys.get(measure);
 			cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
@@ -1485,7 +1496,7 @@ function finishPivotGrid(fragment, columnCount, bodyRows, matrix, comparison, in
 		elements.pivotWider.hidden = !wider;
 		if (wider) Object.assign(elements.pivotWider, { textContent: `Read up to ${number.format(wider)} cells`, title: `Build the pivot again with a cell limit of ${number.format(wider)}` });
 	}
-	const parts = pivotBannerParts({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length, missing: matrix.missingGroups, scope: shownScope(state), filtered: state.pivotResult.filtered ?? Boolean(state.search || state.filters?.length || state.pivot.filters?.length), today: localDay(), dataSpans: tableSpans(state.pivotResult, tableReadKey(state.pivotResult)) }, state.availableColumns, (value) => number.format(value));
+	const parts = pivotBannerParts({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length, missing: matrix.missingGroups, scope: shownScope(state), filtered: state.pivotResult.filtered ?? Boolean(state.search || state.filters?.length || state.pivot.filters?.length), today: localDay(), dataSpans: endSpans(state.pivotResult, tableReadKey(state.pivotResult)) }, state.availableColumns, (value) => number.format(value));
 	showPivotBanner(parts, matrix, comparison);
 	// The marks it explains are counted again once a large pivot's rows have all
 	// been worked out.
@@ -1500,7 +1511,7 @@ function finishPivotGrid(fragment, columnCount, bodyRows, matrix, comparison, in
 }
 
 // marksShown says which of the marks the banner explains the pivot has.
-const marksShown = () => [["pivot-partial-drawn", "pivot-partial-change"], ["variance-favourable", "variance-unfavourable"], ["variance-letterless"]].map((names) => pivotCellsWith(...names) > 0).join();
+const marksShown = () => [["pivot-partial-drawn", "pivot-partial-change"], ["variance-favourable", "variance-unfavourable"]].map((names) => pivotCellsWith(...names) > 0).join();
 
 function showPivotBanner(about, matrix, comparison) {
 	const parts = [...about];
@@ -1509,9 +1520,6 @@ function showPivotBanner(about, matrix, comparison) {
 	const marked = pivotCellsWith("pivot-partial-drawn", "pivot-partial-change");
 	const partialNote = partialComparisonNote(state.pivot, marked);
 	parts.push(...bannerPart(partialNote), ...bannerPart(coverageNote(matrix, comparison.partialMonths)));
-	// F and U beside a difference are explained under the heading above them
-	// (marksExplained); here it is folded, for a heading scrolled out of view.
-	parts.push(...bannerPart(markerLegend(pivotCellsWith("variance-favourable", "variance-unfavourable") - pivotCellsWith("variance-letterless")), true));
 	if (elements.pivotWholeOffer) elements.pivotWholeOffer.hidden = !partialNote;
 	// A relative date that keeps fewer whole periods than it asks for offers
 	// the latest whole ones; the pivot stays as it is until one is chosen.
@@ -1540,23 +1548,6 @@ function showPivotBanner(about, matrix, comparison) {
 function localDay(now = new Date()) {
 	return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
-
-// marksExplained says under the first heading a value has its F or U below what
-// the letters mean, right above them: they are an accountant's words. It is
-// drawn by the styles, so it is no part of the heading that is copied.
-export function marksExplained() {
-	const said = new Set();
-	return (cell, measure, ...partials) => {
-		const { variance, letters } = varianceChoice(measure);
-		// A change in or from a partial period has no letter to explain.
-		if (!variance || !letters || said.has(measure) || partials.some((steps) => steps?.length)) return;
-		said.add(measure);
-		cell.dataset.marks = "F = better, U = worse";
-	};
-}
-
-// markerLegend explains the F and U marks beside differences, when any show.
-export const markerLegend = (marked) => (marked > 0 ? " · F = better, U = worse" : "");
 
 // viewNote names the saved views of the sheet this pivot was made from, or its own.
 function viewNote() {

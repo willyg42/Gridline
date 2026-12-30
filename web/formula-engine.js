@@ -490,7 +490,7 @@ function formatISODate(year, month, day) {
 		return totals.sum || 0;
 	}
 
-	const lookupFunctions = ["XLOOKUP", "VLOOKUP", "MATCH", "INDEX"];
+	const lookupFunctions = ["XLOOKUP", "VLOOKUP", "MATCH", "XMATCH", "INDEX"];
 	// How spread out the numbers are: of a sample (.S) or of everything there is
 	// (.P). They need the squared distances from the average with the totals.
 	const spreadFunctions = ["STDEV.S", "STDEV.P", "VAR.S", "VAR.P"];
@@ -622,7 +622,22 @@ function formatISODate(year, month, day) {
 
 	const severalColumns = (resolvers) => refuse(resolvers, "asks XLOOKUP to return several columns, and a cell holds one value.", "Typed as the whole formula on a blank sheet it fills the cells to its right, one column each; inside another formula return one column.");
 
-	// lookupFunction is XLOOKUP, VLOOKUP and MATCH. Ranges arrive as loaded
+	// positionUnknown says what to write instead of a MATCH whose position
+	// across a whole column is not worked out, with the formula's own column and
+	// value.
+	function positionUnknown(name, value, { wholeColumns, sheetName }) {
+		const prefix = !sheetName ? "" : /^[A-Za-z_][\w.]*$/.test(sheetName) ? `${sheetName}!` : `'${sheetName.replaceAll("'", "''")}'!`;
+		const column = (letters) => `${prefix}${letters}:${letters}`;
+		const searched = column(wholeColumns.start);
+		const wanted = typeof value === "string" ? `"${value.replaceAll('"', '""')}"` : String(value);
+		const other = column(wholeColumns.start === "A" ? "B" : "A");
+		return {
+			summary: `asks ${name} for a position in a whole column, which is not worked out across a whole table.`,
+			detail: `To see whether the value is there, use =COUNTIF(${searched}, ${wanted}). To read another column of its row, use =XLOOKUP(${wanted}, ${searched}, ${other}), with the column you want in place of ${other}. A range of rows, such as ${prefix}${wholeColumns.start}2:${wholeColumns.start}500, gives the position among those.`,
+		};
+	}
+
+	// lookupFunction is XLOOKUP, VLOOKUP, MATCH and XMATCH. Ranges arrive as loaded
 	// values with their width, or as whole columns ({ wholeColumns }), which
 	// the resolver looks up across the table: exact matches only, as MATCH's
 	// position across the table is not worked out, except for the INDEX it
@@ -694,17 +709,28 @@ function formatISODate(year, month, day) {
 			if (row < 0) throw new Error("#N/A");
 			return cells[row * width + offset];
 		}
-		if (args.length < 2 || args.length > 3) throw new Error("#FORMULA!");
-		const [value, within, matchType = 1] = args;
+		// XMATCH is MATCH that matches exactly unless told otherwise.
+		let [value, within, matchType = 1] = args;
+		let last = false;
+		if (name === "XMATCH") {
+			if (args.length < 2 || args.length > 4) throw new Error("#FORMULA!");
+			const [, , matchMode = 0, searchMode = 1] = args;
+			if (toNumber(matchMode) !== 0) refuse(resolvers, "asks XMATCH for the next smaller or larger value, or for a wildcard; it finds exact matches only.", "Leave the match mode out, or make it 0.");
+			if (Math.abs(toNumber(searchMode)) !== 1) refuse(resolvers, "asks XMATCH for a binary search; it searches from the first row (1) or the last (-1).");
+			matchType = 0;
+			last = toNumber(searchMode) === -1;
+		} else if (args.length < 2 || args.length > 3) throw new Error("#FORMULA!");
 		lookupError(value);
 		if (isWhole(within)) {
-			if (inIndex && Math.sign(toNumber(matchType)) === 0 && within.wholeColumns.start === within.wholeColumns.end) return { matched: { value, column: within.wholeColumns.start, sheet: within.sheet } };
-			refuse(resolvers, inIndex ? "asks MATCH for the nearest value in a whole column; across a whole table it finds exact matches in one column only." : "asks MATCH for a position in a whole column, which is not worked out across a whole table.", inIndex ? "Make MATCH's last argument 0." : "Put the MATCH right inside INDEX, as in INDEX(E:E, MATCH(value, A:A, 0)), use XLOOKUP for the value itself, or use a range of rows.");
+			if (inIndex && !last && Math.sign(toNumber(matchType)) === 0 && within.wholeColumns.start === within.wholeColumns.end) return { matched: { value, column: within.wholeColumns.start, sheet: within.sheet } };
+			if (inIndex) refuse(resolvers, `asks ${name} for the nearest value in a whole column, or the last; across a whole table it finds the first exact match in one column only.`, name === "MATCH" ? "Make MATCH's last argument 0." : "Leave out XMATCH's match and search modes.");
+			const { summary, detail } = positionUnknown(name, value, within);
+			refuse(resolvers, summary, detail);
 		}
 		const cells = listOf(within);
 		if ((within.width ?? 1) !== 1 && within.width !== cells.length) throw new Error("#N/A");
 		const type = Math.sign(toNumber(matchType));
-		const position = type === 0 ? firstEqual(cells, value) : approximatePosition(cells, value, type);
+		const position = type === 0 ? firstEqual(cells, value, { last }) : approximatePosition(cells, value, type);
 		if (position < 0) throw new Error("#N/A");
 		return position + 1;
 	}

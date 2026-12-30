@@ -55,3 +55,36 @@ func TestAMisplacedWithinSaysTheFormThatWorks(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A criterion that is the column tested is each row's own group, as WITHIN.
+func TestACriterionThatIsTheTestedColumnGroupsByIt(t *testing.T) {
+	for expression, want := range map[string]WholeColumn{
+		"=COUNTIF([Region], [Region])":             {Function: "COUNT", Column: "Region", Groups: []string{"Region"}},
+		"=SUMIF([Region], [region], [Pay])":        {Function: "SUM", Column: "Pay", Groups: []string{"Region"}},
+		"=WITHIN(AVERAGEIF([R], [R], [Pay]), [M])": {Function: "AVERAGE", Column: "Pay", Groups: []string{"M", "R"}},
+	} {
+		node, err := Parse(expression)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []WholeColumn
+		if _, err := ReplaceWholeColumns(node, func(call WholeColumn) (*Node, error) {
+			got = append(got, call)
+			return &Node{Kind: "number", Value: "1"}, nil
+		}); err != nil {
+			t.Fatalf("%s: %v", expression, err)
+		}
+		if len(got) != 1 || got[0].Key() != want.Key() {
+			t.Errorf("%s: %+v", expression, got)
+		}
+	}
+	for _, expression := range []string{"=COUNTIF([Region], [Status])", "=WITHIN(COUNTIF([R], [R]), [A], [B], [C], [D])"} {
+		node, err := Parse(expression)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ReplaceWholeColumns(node, func(WholeColumn) (*Node, error) { return &Node{Kind: "number", Value: "1"}, nil }); err == nil {
+			t.Errorf("%s was taken", expression)
+		}
+	}
+}

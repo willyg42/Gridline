@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { layoutOf, markerLegend, marksExplained, nothingToSort, cutShortSortNote, keptAcross, flatRowOrder, amountsShown, largeMoney, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { layoutOf, nothingToSort, cutShortSortNote, keptAcross, flatRowOrder, amountsShown, largeMoney, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -83,23 +83,23 @@ test("a pivot with no result says it is building, or why it is not there, with a
 
 test("a change too small to show reads as no change, unmarked", () => {
 	assert.deepEqual(varianceText("-0.0%", { amount: -0.00002, favourable: false }), { text: "0.0%", favourable: null, roundsToZero: true, onTarget: false });
-	assert.equal(varianceText("100.0%", { amount: 0.9996, favourable: false, ratio: true }).text, "100.0%", "a share that reads 100% is on target, not U");
+	assert.equal(varianceText("100.0%", { amount: 0.9996, favourable: false, ratio: true }).text, "100.0%", "a share that reads 100% is on target, not worse");
 	assert.deepEqual(varianceText("99.2%", { amount: 0.992, favourable: null, ratio: true, onPlan: true }), { text: "99.2%", favourable: null, roundsToZero: true, onTarget: true }, "within the band is on plan");
 	assert.equal(varianceText("-$6,959,210.40", { amount: -6959210.4, favourable: null, onPlan: true }).text, "-$6,959,210.40", "on plan keeps its sign: still below target, unmarked");
 	assert.equal(varianceText("$38,795.92", { amount: 38795.92, favourable: null, onPlan: true }).text, "+$38,795.92", "a rise within the band keeps its +");
 	assert.equal(varianceText("(1.2M)", { amount: -1.2e6, favourable: null, onPlan: true }, { bracketed: true }).text, "(1.2M)");
-	assert.equal(varianceText("12.9%", { amount: 0.129, favourable: false, ratio: true }, { unmarked: true }).text, "12.9%", "a partial month against a whole month's target is not marked U");
-	assert.equal(varianceText("99.9%", { amount: 0.999, favourable: false, ratio: true }).text, "99.9% U");
-	assert.equal(varianceText("100.1%", { amount: 1.001, favourable: true, ratio: true }).text, "100.1% F");
+	assert.equal(varianceText("12.9%", { amount: 0.129, favourable: false, ratio: true }, { unmarked: true }).text, "12.9%", "a partial month against a whole month's target is not marked worse");
+	assert.equal(varianceText("99.9%", { amount: 0.999, favourable: false, ratio: true }).text, "99.9% worse");
+	assert.equal(varianceText("100.1%", { amount: 1.001, favourable: true, ratio: true }).text, "100.1% better");
 	assert.equal(varianceText("($0.00)", { amount: -0.001, favourable: false }).text, "$0.00");
-	// Where brackets mark a fall, a rise needs no +: 20,094.0M F against (9,785.1M) U.
-	assert.equal(varianceText("20,094.0M", { amount: 2e10, favourable: true }, { bracketed: true }).text, "20,094.0M F");
-	assert.equal(varianceText("(9,785.1M)", { amount: -9.8e9, favourable: false }, { bracketed: true }).text, "(9,785.1M) U");
-	assert.equal(varianceText("20,094.0", { amount: 2e10, favourable: true }).text, "+20,094.0 F", "elsewhere a rise keeps its +");
-	assert.equal(varianceText("92.5%", { amount: 0.925, favourable: false, ratio: true }).text, "92.5% U", "a share of another value has no sign");
+	// Where brackets mark a fall, a rise needs no +: 20,094.0M better against (9,785.1M) U.
+	assert.equal(varianceText("20,094.0M", { amount: 2e10, favourable: true }, { bracketed: true }).text, "20,094.0M better");
+	assert.equal(varianceText("(9,785.1M)", { amount: -9.8e9, favourable: false }, { bracketed: true }).text, "(9,785.1M) worse");
+	assert.equal(varianceText("20,094.0", { amount: 2e10, favourable: true }).text, "+20,094.0 better", "elsewhere a rise keeps its +");
+	assert.equal(varianceText("92.5%", { amount: 0.925, favourable: false, ratio: true }).text, "92.5% worse", "a share of another value has no sign");
 	assert.equal(varianceText("0.0%", { amount: 0.00001, favourable: true }).text, "0.0%", "no plus sign either");
-	assert.equal(varianceText("-2.5%", { amount: -0.025, favourable: false }).text, "-2.5% U");
-	assert.equal(varianceText("4.0%", { amount: 0.04, favourable: true }).text, "+4.0% F");
+	assert.equal(varianceText("-2.5%", { amount: -0.025, favourable: false }).text, "-2.5% worse");
+	assert.equal(varianceText("4.0%", { amount: 0.04, favourable: true }).text, "+4.0% better");
 	const letterless = { letters: false };
 	assert.equal(varianceText("4.0%", { amount: 0.04, favourable: true }, letterless).text, "+4.0%", "without letters the sign still says which way");
 	assert.equal(varianceText("(9,785.1M)", { amount: -9.8e9, favourable: false }, { ...letterless, bracketed: true }).text, "(9,785.1M)");
@@ -203,24 +203,6 @@ test("a pivot kept after its rows changed says whether it is updating or waits f
 	assert.match(staleText(true, "outdated", "built from view “A”, and Update will use view “B”"), /^Out of date: built from view “A”, and Update will use view “B” \(Alt\+F5\)/);
 	assert.match(staleText(true, "cancelled"), /^Not updated \(cancelled\)/);
 	assert.match(staleText(true, "Warehouse suspended"), /^Not updated \(Warehouse suspended\)/);
-});
-
-// first-time (round 26): "-3.2% U" read as a typo, with nothing saying what U means.
-test("the banner explains F and U once they are shown", () => {
-	assert.equal(markerLegend(3), " · F = better, U = worse");
-	assert.equal(markerLegend(0), "");
-	// firstrun (round 35): the letters are explained right above them, once for each value.
-	const explain = marksExplained();
-	const change = { function: "sum", column: "net", showAs: "percentDiffFromPreviousColumn" };
-	const under = (measure) => { const cell = { dataset: {} }; explain(cell, measure); return cell.dataset.marks; };
-	assert.deepEqual([under({ function: "sum", column: "net" }), under(change), under(change), under({ ...change, letters: false }), under({ ...change })], [undefined, "F = better, U = worse", undefined, undefined, "F = better, U = worse"]);
-	// Whole periods have no partial steps, an empty list: only a partial one is passed over.
-	const cell = { dataset: {} };
-	const once = marksExplained();
-	once(cell, change, ["month"], []);
-	assert.equal(cell.dataset.marks, undefined);
-	once(cell, change, [], undefined);
-	assert.equal(cell.dataset.marks, "F = better, U = worse");
 });
 
 // a11y (round 27): sorting a pivot from its cell menu was silent.

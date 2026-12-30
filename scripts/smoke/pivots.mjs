@@ -1302,7 +1302,7 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotMeasures').children.length === 3 && /Var %/.test($('pivotMeasures').children[2].textContent)", "Var % after both values");
 		assert(await page.eval("document.activeElement.dataset.place === 'values' && document.activeElement.dataset.index === '2'"), "the keyboard is on the new value");
 		await page.eval("$('applyPivotButton').click(); true");
-		await page.until("!$('pivotBanner').hidden && /Var %/.test($('gridHead').textContent) && /^\\+[\\d,.]+% F$/.test(document.querySelector('#gridBody td.pivot-value[data-measure=\"2\"]')?.textContent.trim() || '')", "the % difference as a percentage");
+		await page.until("!$('pivotBanner').hidden && /Var %/.test($('gridHead').textContent) && /^\\+[\\d,.]+% better$/.test(document.querySelector('#gridBody td.pivot-value[data-measure=\"2\"]')?.textContent.trim() || '')", "the % difference as a percentage");
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});

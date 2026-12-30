@@ -806,11 +806,20 @@ func applyFieldRule(result *PivotResult, spec PivotSpec, level int, levelTotals 
 	}
 }
 
+// addsUpOverRows says a value over a group can be worked out from its rows'.
+func addsUpOverRows(measure AggregateMeasure) bool {
+	switch strings.ToLower(measure.Function) {
+	case "count", "sum", "min", "max":
+		return true
+	}
+	return false
+}
+
 // PivotLevelRequests are the aggregates behind a pivot's LevelTotals: for
 // each outer row field, its subtotals alone and by the column fields. A
 // ranking that keeps some members of an inner field changes what its parents
 // add up to, so levels above the ranked field are left to the browser, which
-// adds up the rows it shows; a ranking of whole rows leaves every level to it.
+// adds up the rows it shows, but for the values that do not add up; a ranking of whole rows leaves every level to it.
 // With an Other row in each group the rows shown make up the whole group, so
 // every level is read, whole.
 func PivotLevelRequests(spec PivotSpec) []AggregateSpec {
@@ -836,9 +845,25 @@ func PivotLevelRequests(spec PivotSpec) []AggregateSpec {
 	if len(measures) == 0 {
 		return nil
 	}
+	// Above the ranked field a sum or a count is added up from the rows shown,
+	// but an average or a distinct count cannot be: those are read over every
+	// row of each group, and the grid says so.
+	var whole []AggregateMeasure
+	for _, measure := range measures {
+		if !addsUpOverRows(measure) {
+			whole = append(whole, measure)
+		}
+	}
+	start := first + 1
+	if len(whole) > 0 {
+		start = 1
+	}
 	var requests []AggregateSpec
-	for depth := first + 1; depth < len(spec.Rows); depth++ {
+	for depth := start; depth < len(spec.Rows); depth++ {
 		base := AggregateSpec{Source: spec.Source, Search: spec.Search, SearchColumns: spec.SearchColumns, Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns, Measures: measures, Limit: PivotCap(spec.Limit)}
+		if depth <= first {
+			base.Measures = whole
+		}
 		rows := base
 		rows.Dimensions = append([]string(nil), spec.Rows[:depth]...)
 		cells := base

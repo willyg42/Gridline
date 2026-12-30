@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addChange, addDifference, changeAlong, chartMeasuresAfter, comparePeriods, comparisonLabel, periodComparison, moveMeasure, pivotFieldMenu, keepLatestPeriods, staleChangeName } from "./pivot-field-menu-model.js";
+import { addChange, addDifference, changeAlong, chartMeasuresAfter, comparePeriods, comparisonLabel, periodComparison, withoutDates, moveMeasure, pivotFieldMenu, keepLatestPeriods, staleChangeName } from "./pivot-field-menu-model.js";
 
 const draft = () => ({ rows: ["region", "status"], columns: ["date@month"], measures: [{ function: "count", column: "" }, { function: "sum", column: "sales" }] });
 const ids = (entries) => entries.map((entry) => entry.id).join();
@@ -222,4 +222,17 @@ test("a name given for a comparison is not kept over figures that are not one", 
 	assert.equal(staleChangeName("Var %", "normal"), true);
 	assert.equal(staleChangeName("Var %", "percentDiffFromValue"), false);
 	assert.equal(staleChangeName("Net sales", "normal"), false);
+});
+
+test("taking the date out stops the comparison with the period before, rather than comparing groups", () => {
+	const isDate = (key) => key === "business_date";
+	const before = { rows: ["region"], columns: ["business_date@month"], measures: [{ function: "sum", column: "net" }, { function: "sum", column: "net", showAs: "percentDiffFromPreviousColumn" }], wholePeriods: true, latestPeriods: 2, grandTotalColumn: false };
+	const after = { ...before, columns: [] };
+	const next = withoutDates(before, after, isDate);
+	assert.equal(next.changes, 1);
+	assert.deepEqual(next.draft.measures, [{ function: "sum", column: "net" }]);
+	assert.deepEqual([next.draft.wholePeriods, next.draft.latestPeriods, next.draft.grandTotalColumn], [undefined, undefined, undefined]);
+	assert.equal(withoutDates(before, { ...before, rows: ["region", "business_date@month"], columns: [] }, isDate), null, "moved, not taken out");
+	assert.equal(withoutDates(after, after, isDate), null, "a change chosen with no date stays");
+	assert.equal(withoutDates(null, after, isDate), null);
 });

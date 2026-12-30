@@ -55,10 +55,14 @@ export function wholeColumnsAsNames(expression, columns) {
 	return { expression: written, changed };
 }
 
+const rowCriterion = /\b(?:SUMIF|COUNTIF|AVERAGEIF)\s*\(\s*(?:\[[^\]]*\]|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3})\s*,\s*(?:\[[^\]]*\]|\$?[A-Za-z]{1,3}\$?\d+(?!:))/i;
+
 // isColumnTotal says whether a formula gives one figure for whole columns or
 // ranges, whatever the row it is on.
 export function isColumnTotal(expression) {
 	if (!/^\s*=/.test(String(expression ?? ""))) return false;
+	// A criterion that is a column or a cell is each row's own value.
+	if (rowCriterion.test(String(expression).replace(/"(?:[^"]|"")*"/g, '""'))) return false;
 	let total = false;
 	let row = false;
 	walk(expression, (piece, calls, kind) => {

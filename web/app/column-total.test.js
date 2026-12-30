@@ -37,3 +37,8 @@ test("an example in a message names this table's columns, never a restricted one
 	assert.equal(ownExamples("such as SUM([Pay])", "=SUM(1)", [{ key: "p", label: "Pay", type: "currency" }, ...columns]), "such as SUM([Pay])");
 	assert.equal(ownExamples("such as SUM([Pay])", "=SUM(1)", []), "such as SUM([Pay])");
 });
+
+test("a criterion that is a column or this row's cell gives a figure for each row", () => {
+	for (const row of ["=COUNTIF([Region],[Region])", "=AVERAGEIF([Region], [Region], [Net sales])", "=SUMIF(B:B,B2,C:C)"]) assert.equal(isColumnTotal(row), false, row);
+	assert.equal(isColumnTotal('=COUNTIF([Region], "[West]")'), true, "text is a value");
+});

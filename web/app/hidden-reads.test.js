@@ -47,3 +47,11 @@ test("the count of unique rows is lettered after the hidden columns read", (t) =
 	data.runtime = { page: { columns: [{ key: "region" }, { key: "GRIDLINE_ROWS" }] } };
 	assert.deepEqual(letteredKeys(data), ["region", "net", "GRIDLINE_ROWS"]);
 });
+
+test("unique rows a formula kept are taken over the columns shown then", (t) => {
+	const data = table();
+	workbook(t, data, {});
+	const kept = { search: "", searchColumns: [], filters: [], unique: true, uniqueColumns: ["region"] };
+	assert.deepEqual(sheetQuery(data, state.worksheets, kept).columns, ["region"], "though the sheet now shows two");
+	assert.equal(sheetQuery(data, state.worksheets, kept).unique, true);
+});

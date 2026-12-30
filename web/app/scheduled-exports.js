@@ -748,16 +748,20 @@ function pivotFacts() {
 	const result = state.pivotResult || {};
 	const why = result.blendProblem || (result.blendMissing && `${otherTableName(result.blendedWith)} ${result.blendMissing.problem}`);
 	const compared = why ? [] : (state.pivot.measures || []).filter((measure) => measure.from);
-	const previousColumns = elements.scheduleFormat?.value === "xlsx" && (state.pivot.columns || []).length > 0;
-	const previousRows = elements.scheduleFormat?.value === "xlsx" && (state.pivot.rows || []).length > 0;
+	// A text file of shares of each group's total is laid out as an Excel file is.
+	const format = elements.scheduleFormat?.value;
+	const asShown = ["csv", "tsv"].includes(format) && (state.pivot.measures || []).some((measure) => String(measure.showAs || "").startsWith("percentOfParent"));
+	const laid = format === "xlsx" || asShown;
+	const previousColumns = laid && (state.pivot.columns || []).length > 0;
+	const previousRows = laid && (state.pivot.rows || []).length > 0;
 	const { plain, positions, values } = exportValueColumns(state.pivot.measures, pivotRequest().measures, state.availableColumns, compared, { previousColumns, previousRows });
 	const source = comparedSource(state.pivot);
 	// A Top N or value filter on a value the file writes as its values cannot keep its rows there.
 	const everyRow = rankedInBrowser(state.pivot) && !keptInFile(state.pivot, positions, values) ? "The file has every row: its Top N or value filter ranks a value the file writes as values."
-		: rankedInBrowser(state.pivot) && elements.scheduleFormat?.value !== "xlsx" ? "The file has every row: its Top N or value filter ranks a value as it is shown, which only an Excel file applies." : "";
+		: rankedInBrowser(state.pivot) && !laid ? "The file has every row: its Top N or value filter ranks a value as it is shown, which only an Excel file applies." : "";
 	const chart = exportedChart();
 	return {
-		pivot: true, chart, chartWritten: Boolean(exportChart(chart, positions)), plain, everyRow,
+		pivot: true, asShown, chart, chartWritten: Boolean(exportChart(chart, positions)), plain, everyRow,
 		other: otherShown(state.pivot) || groupOtherShown(state.pivot), wholePeriods: leavesOutPartials(state.pivot), latestPeriods: state.pivot.latestPeriods, hideBelow: state.pivot.hideBelow, hideOf: state.pivot.hideOf ? state.availableColumns.find((column) => column.key === state.pivot.hideOf)?.label || state.pivot.hideOf : "",
 		leftOut: why && source ? `Values from ${otherTableName(source)} are not in the file: ${why}.` : "",
 	};

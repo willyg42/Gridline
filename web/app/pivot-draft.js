@@ -11,7 +11,7 @@ import { describeFilter, filterNeedsValue, filterUsesRangeInput, rollingProblem 
 import { aggregateKey as measureKeyOf, labelFor, subtotalCovers, timeKinds, varianceKinds } from "./globals.js";
 import { narrowedText } from "./pivot-scope.js";
 import { keptPeriodsText, leftOutLatestText } from "./latest-periods.js";
-import { coveredSpans, dataEndsText, dataRangeText, latestWholeText } from "./partial-periods.js";
+import { coveredSpans, dataEndsText, dataRangeText, latestWholeText, periodGapsText } from "./partial-periods.js";
 
 export { largestLeafLimit, leafCap, leafLimitChoices, maximumLeafCells };
 
@@ -1088,6 +1088,7 @@ export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty
 		bannerPart(range, true),
 		bannerPart(latest),
 		bannerPart(ends),
+		bannerPart(periodGapsText([...rowFields, ...columnFields], pivot, result)),
 		bannerPart(rule),
 		bannerPart(tieText(pivot, result, formatNumber)),
 		bannerPart(cutText(pivot, result, formatNumber, missing)),

@@ -153,11 +153,11 @@ export async function run(page, baseUrl) {
 		const sums = rows.map((row) => row.slice(1, -1).filter((_, index) => index % 2 === 0));
 		assert(valueColumns % 2 === 0 && rows.every((row) => !/[FU—]/.test(row[0].text + row.at(-1).text)), `no blank change under the first quarter or the total: ${JSON.stringify(rows[0])}`);
 		const later = sums.flat().filter((cell) => cell.text !== "—");
-		assert(later.length > 3 && later.every((cell) => /^[+-]?\$?[\d,.]+( [FU])?$/.test(cell.text)), `later columns show a difference, marked F or U: ${JSON.stringify(sums.slice(0, 2))} heads ${JSON.stringify(rows.length)}`);
-		const marked = later.filter((cell) => / [FU]$/.test(cell.text));
+		assert(later.length > 3 && later.every((cell) => /^[+-]?\$?[\d,.]+( better| worse)?$/.test(cell.text)), `later columns show a difference, marked better or worse: ${JSON.stringify(sums.slice(0, 2))} heads ${JSON.stringify(rows.length)}`);
+		const marked = later.filter((cell) => / (better|worse)$/.test(cell.text));
 		assert(marked.length > 0, "a change is marked favourable or unfavourable");
-		assert(marked.every((cell) => (/ F$/.test(cell.text) ? cell.className.includes("variance-favourable") : cell.className.includes("variance-unfavourable"))), "the colour follows the mark");
-		assert(marked.every((cell) => / F$/.test(cell.text) === /^-/.test(cell.text)), "with lower as favourable, a fall is F and a rise is U");
+		assert(marked.every((cell) => (/ better$/.test(cell.text) ? cell.className.includes("variance-favourable") : cell.className.includes("variance-unfavourable"))), "the colour follows the mark");
+		assert(marked.every((cell) => / better$/.test(cell.text) === /^-/.test(cell.text)), "with lower as favourable, a fall is better and a rise is worse");
 		// Quarter on quarter, some changes are within 1%: those are not flagged.
 		assert(marked.some((cell) => cell.className.includes("variance-flag")), "a change over 1% is flagged");
 
@@ -378,7 +378,7 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
-	await step("a change from the previous month stays one when sorted by value, and can leave out F and U", async () => {
+	await step("a change from the previous month stays one when sorted by value, and can leave out better and worse", async () => {
 		const read = () => page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')].map((row) => [row.querySelector('th, td:not(.pivot-value):not(.row-number)')?.textContent || '', [...row.querySelectorAll('td.pivot-value')].map((td) => td.textContent)])");
 		await page.eval(`(async () => {
 			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
@@ -390,7 +390,7 @@ export async function run(page, baseUrl) {
 			$('pivotValueShowAs').value = 'percentDiffFromPreviousRow'; fire($('pivotValueShowAs'), 'change'); await wait(30);
 			$('pivotValueDialog').close(); await wait(30); $('applyPivotButton').click(); return true;
 		})()`);
-		await page.until("!$('pivotBanner').hidden && / [FU]$/m.test([...document.querySelectorAll('#gridBody td.pivot-value')].map((td) => td.textContent).join('\\n'))", "changes marked F or U");
+		await page.until("!$('pivotBanner').hidden && / (better|worse)$/m.test([...document.querySelectorAll('#gridBody td.pivot-value')].map((td) => td.textContent).join('\\n'))", "changes marked better or worse");
 		const before = new Map((await read()).map(([label, values]) => [label, values.join()]));
 		// By the pivot's own ranking: every month, largest first.
 		await page.eval(`(async () => {
@@ -408,7 +408,7 @@ export async function run(page, baseUrl) {
 			if ($('pivotValueLettersLabel').hidden || !$('pivotValueLetters').checked) throw new Error('the letters are on until turned off');
 			$('pivotValueLetters').click(); await wait(30); $('pivotValueDone').click(); return true;
 		})()`);
-		await page.until("![...document.querySelectorAll('#gridBody td.pivot-value')].some((td) => / [FU]$/.test(td.textContent))", "the letters to go with no Update");
+		await page.until("![...document.querySelectorAll('#gridBody td.pivot-value')].some((td) => / (better|worse)$/.test(td.textContent))", "the words to go with no Update");
 		const plain = await read();
 		assert(plain.some(([, values]) => values.some((value) => /^\+/.test(value))) && plain.some(([, values]) => values.some((value) => /^-/.test(value))), `the signs stay: ${JSON.stringify(plain.slice(0, 3))}`);
 		assert(!/F favourable/.test(await page.eval("$('pivotBannerText').textContent")), "the banner no longer explains the letters");

@@ -223,8 +223,8 @@ func TestParentSharesOfADemoPivot(t *testing.T) {
 	}
 }
 
-// Other beside the outermost rows is of the grand total, and one line per cell
-// (CSV) has the same shares as the laid-out file.
+// Other beside the outermost rows is of the grand total, and a CSV, laid out
+// as the pivot is, has the same shares as the Excel file.
 func TestParentSharesOfOtherAndOfLines(t *testing.T) {
 	ticket := func(kind, format string, rule *model.PivotRowRule) model.ExportTicket {
 		spec := model.PivotSpec{Source: demoSource, Limit: 50000, Rows: []string{"region", "status"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "net_sales"}}, RowRule: rule}
@@ -260,6 +260,10 @@ func TestParentSharesOfOtherAndOfLines(t *testing.T) {
 	}
 	regions := map[any]float64{}
 	for _, row := range read(ticket("percentOfParentRow", "csv", nil)) {
+		// The file is laid out as shown, subtotals in their places.
+		if _, total := row[0].(totalCell); total {
+			continue
+		}
 		value, ok := cellNumber(row, 2)
 		if !ok {
 			t.Fatalf("no share: %v", row)
