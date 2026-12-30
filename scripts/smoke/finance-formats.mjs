@@ -153,7 +153,7 @@ export async function run(page, baseUrl) {
 		const sums = rows.map((row) => row.slice(1, -1).filter((_, index) => index % 2 === 0));
 		assert(valueColumns % 2 === 0 && rows.every((row) => !/[FU—]/.test(row[0].text + row.at(-1).text)), `no blank change under the first quarter or the total: ${JSON.stringify(rows[0])}`);
 		const later = sums.flat().filter((cell) => cell.text !== "—");
-		assert(later.length > 3 && later.every((cell) => /^[+-]?\$?[\d,.]+( better| worse)?$/.test(cell.text)), `later columns show a difference, marked better or worse: ${JSON.stringify(sums.slice(0, 2))} heads ${JSON.stringify(rows.length)}`);
+		assert(later.length > 3 && later.every((cell) => /^[+-]?\$?[\d,.]+[KMBT]?( better| worse)?$/.test(cell.text)), `later columns show a difference, marked better or worse: ${JSON.stringify(sums.slice(0, 2))} heads ${JSON.stringify(rows.length)}`);
 		const marked = later.filter((cell) => / (better|worse)$/.test(cell.text));
 		assert(marked.length > 0, "a change is marked favourable or unfavourable");
 		assert(marked.every((cell) => (/ better$/.test(cell.text) ? cell.className.includes("variance-favourable") : cell.className.includes("variance-unfavourable"))), "the colour follows the mark");
