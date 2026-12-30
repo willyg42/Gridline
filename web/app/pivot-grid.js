@@ -554,7 +554,7 @@ export function pivotPendingText(status, picked = null) {
 	if (!status || status === "building") return { text: "Building the pivot table in Snowflake…", action: "" };
 	if (status === "cancelled") return { text: "The pivot table was not built: it was cancelled.", action: "Build it" };
 	// Its search or filters changed, and automatic updates are off.
-	if (status === "unheld") return { text: "This pivot is out of date: its search or filters changed, and the figures it showed are no longer kept. Choose Update (Alt+F5) to build it again in Snowflake.", action: "Update" };
+	if (status === "unheld") return { text: "This pivot is out of date: its search or filters changed, and its figures were read too long ago to show again (they are kept for about 5 minutes). Choose Update (Alt+F5) to build it again in Snowflake.", action: "Update" };
 	if (status === "outdated") return { text: "The search or filters changed, so this pivot is out of date. Choose Update (Alt+F5) to build it again in Snowflake.", action: "Update" };
 	return { text: `The pivot table could not be built: ${status}`, action: "Try again" };
 }

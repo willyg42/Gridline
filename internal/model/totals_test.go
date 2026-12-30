@@ -65,3 +65,35 @@ func TestTotalsConditionValidation(t *testing.T) {
 		t.Fatal("a bare >= needs a value")
 	}
 }
+
+func TestColumnsSpreadsCombineAsOneListOfNumbers(t *testing.T) {
+	number := func(value float64) *float64 { return &value }
+	// 2, 4 and 4, 5, 5, 7, 9 with 4: the numbers of a textbook example.
+	totals := CombineTotals(8, []ColumnTotals{
+		{Count: 2, Numbers: 2, Sum: number(6), Deviations: number(2)},
+		{Count: 6, Numbers: 6, Sum: number(34), Deviations: number(212 - 34.0*34/6)},
+		{Count: 3},
+	})
+	if totals.Deviations == nil || math.Abs(*totals.Deviations-32) > 1e-9 {
+		t.Fatalf("%+v", totals)
+	}
+	if plain := CombineTotals(2, []ColumnTotals{{Count: 2, Numbers: 2, Sum: number(6)}}); plain.Deviations != nil {
+		t.Fatalf("not asked for: %+v", plain)
+	}
+}
+
+func TestTheNthNumberIsOfOneColumnAndNotDeep(t *testing.T) {
+	for _, request := range []TotalsRequest{
+		{Columns: []string{"a", "b"}, Nth: &NthNumber{Count: 1}},
+		{Columns: []string{"a"}, Nth: &NthNumber{Count: 0}},
+		{Columns: []string{"a"}, Nth: &NthNumber{Count: MaximumNth + 1}},
+		{Columns: []string{"a"}, Nth: &NthNumber{Count: 1}, Spread: true},
+	} {
+		if request.Validate() == nil {
+			t.Errorf("%+v is taken", request)
+		}
+	}
+	if err := (&TotalsRequest{Columns: []string{"a"}, Nth: &NthNumber{Count: MaximumNth}}).Validate(); err != nil {
+		t.Error(err)
+	}
+}

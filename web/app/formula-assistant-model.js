@@ -14,7 +14,7 @@ export function activeFunctionName(textBeforeCaret) {
 		const character = text[index];
 		if (character === '"') quoted = !quoted;
 		if (quoted) continue;
-		if (character === "(") open.push(/([A-Za-z_][A-Za-z0-9_]*)\s*$/.exec(text.slice(0, index))?.[1]?.toUpperCase());
+		if (character === "(") open.push(/([A-Za-z_][A-Za-z0-9_.]*)\s*$/.exec(text.slice(0, index))?.[1]?.toUpperCase());
 		else if (character === ")") open.pop();
 	}
 	return open.at(-1);

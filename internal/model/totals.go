@@ -22,6 +22,19 @@ type TotalsRequest struct {
 	// numbers are at or below, as MEDIAN (0.5), QUARTILE and PERCENTILE do. They
 	// are of one column: several columns' percentiles do not add up.
 	Percentiles []float64 `json:"percentiles,omitempty"`
+	// Spread asks how far the numbers lie from their average too, for STDEV
+	// and VAR.
+	Spread bool `json:"spread,omitempty"`
+	// Nth asks only for the column's Nth largest or smallest number, as LARGE
+	// and SMALL do: exact, and of one column.
+	Nth *NthNumber `json:"nth,omitempty"`
+}
+
+// NthNumber is the Count-th number of a column counted from its largest, or
+// from its smallest. Equal numbers each count.
+type NthNumber struct {
+	Count   int64 `json:"count"`
+	Largest bool  `json:"largest,omitempty"`
 }
 
 // RowRange is the rows From through To of a session's result, counted from 1.
@@ -55,7 +68,14 @@ type Totals struct {
 	// holds no number. PercentilesApproximate says they are estimates.
 	Percentiles            []*float64 `json:"percentiles,omitempty"`
 	PercentilesApproximate bool       `json:"percentilesApproximate,omitempty"`
-	QueryID                string     `json:"queryId,omitempty"`
+	// Deviations is the sum of the numbers' squared distances from their
+	// average, when Spread was asked for: divided by one less than Numbers it
+	// is the sample variance, by Numbers the population's.
+	Deviations *float64 `json:"deviations,omitempty"`
+	// NthNumber answers the request's Nth, nil where the column holds fewer
+	// numbers. The figures above are then not worked out.
+	NthNumber *float64 `json:"nthNumber,omitempty"`
+	QueryID   string   `json:"queryId,omitempty"`
 	// Unavailable is true when this view cannot be totalled beyond the loaded
 	// rows. The browser asks on every column selection, so this is an answer,
 	// not an error. Reason says why in words for the person, and what would
@@ -73,6 +93,9 @@ const UnfixedOrderReason = "the rows have no fixed order until you sort, search 
 const (
 	maximumTotalsColumns     = 50
 	maximumTotalsPercentiles = 10
+	// MaximumNth is how far from the end LARGE and SMALL reach: finding a
+	// number deep in a very long column would sort all of it.
+	MaximumNth = 10_000
 )
 
 // TotalsProvider sums whole columns of a session's result.
@@ -108,6 +131,17 @@ func (request *TotalsRequest) Validate() error {
 			return errors.New("a percentile is a share from 0 to 1")
 		}
 	}
+	if request.Nth != nil {
+		if len(request.Columns) != 1 {
+			return errors.New("the Nth largest or smallest number is found in one column at a time")
+		}
+		if request.Nth.Count < 1 || request.Nth.Count > MaximumNth {
+			return fmt.Errorf("the largest and smallest numbers are found up to the 10,000th")
+		}
+		if request.Spread || len(request.Percentiles) > 0 {
+			return errors.New("ask for the Nth number by itself")
+		}
+	}
 	if len(request.When) > MaximumTotalsConditions {
 		return fmt.Errorf("totals take at most %d conditions", MaximumTotalsConditions)
 	}
@@ -128,6 +162,8 @@ func (request *TotalsRequest) Validate() error {
 type ColumnTotals struct {
 	Count, Numbers        int64
 	Sum, Minimum, Maximum *float64
+	// Deviations is as Totals has it, nil unless it was asked for.
+	Deviations *float64
 }
 
 // CombineTotals adds columns' totals together into one summary.
@@ -155,8 +191,27 @@ func CombineTotals(rows int64, columns []ColumnTotals) Totals {
 	if totals.Sum != nil && totals.Numbers > 0 {
 		average := *totals.Sum / float64(totals.Numbers)
 		totals.Average = &average
+		totals.Deviations = combinedDeviations(columns, average)
 	}
 	return totals
+}
+
+// combinedDeviations is the columns' squared distances from the average of all
+// their numbers together: each column's own, and its average's distance from
+// that one for each of its numbers. Nil when a column's are not known.
+func combinedDeviations(columns []ColumnTotals, average float64) *float64 {
+	total := 0.0
+	for _, column := range columns {
+		if column.Numbers == 0 {
+			continue
+		}
+		if column.Deviations == nil || column.Sum == nil {
+			return nil
+		}
+		away := *column.Sum/float64(column.Numbers) - average
+		total += *column.Deviations + float64(column.Numbers)*away*away
+	}
+	return &total
 }
 
 // NumberColumnType is whether a column of this type is summed.

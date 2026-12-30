@@ -23,6 +23,7 @@ function serve(t, { total = 25, keyed = true, delay = 0, fail = null } = {}) {
 	const before = { fetch: globalThis.fetch, worksheets: state.worksheets, active: state.activeWorksheetId };
 	let size = 10;
 	globalThis.fetch = async (url, init = {}) => {
+		if (String(url).startsWith("/api/v1/source-info")) return { ok: true, status: 200, json: async () => ({ source: "DB.S.ORDERS" }) };
 		seen.headers.push(new Headers(init.headers || {}));
 		if (delay) await new Promise((resolve, reject) => { setTimeout(resolve, delay); init.signal?.addEventListener("abort", () => { seen.aborted += 1; reject(new DOMException("aborted", "AbortError")); }); });
 		if (init.method === "POST" && String(url).endsWith("/query-sessions")) {
@@ -244,6 +245,9 @@ test("a very deep row of a very large table is asked about, and a shallow one is
 	assert.equal(asked.length, 0);
 	assert.throws(() => reader().reference("Orders", "A800000000"), /#BUSY!/);
 	await wait();
+	assert.equal(asked.length, 0, "what the server says of the table is asked for first");
+	assert.throws(() => reader().reference("Orders", "A800000000"), /#BUSY!/);
+	await wait();
 	assert.equal(asked.length, 1);
 	assert.match(reasonOf(() => reader().reference("Orders", "A800000000")), /^#BLOCKED! needs rows far down Orders, which was not agreed to\./);
 	assert.equal(seen.pages.length, 1, "and is not read");
@@ -304,7 +308,7 @@ test("the median of a long range is asked for as a share of one column", async (
 	await wait(200);
 	assert.deepEqual(median().totals.percentiles, [12.5]);
 	assert.deepEqual(asked, [{ columns: ["net"], rows: { from: 1, to: 400 }, percentiles: [0.5] }]);
-	assert.match(reasonOf(() => reader().rows("Orders", "A1", "B400", new Set(), 0.5)), /^#VALUE! takes the median or percentile of one column at a time/);
+	assert.match(reasonOf(() => reader().rows("Orders", "A1", "B400", new Set(), 0.5)), /^#VALUE! takes the median, a percentile or the largest or smallest of one column at a time/);
 });
 
 // steward (round 33): SUM('Worksheet 2'!C:C) covered that sheet's filtered

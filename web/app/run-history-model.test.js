@@ -293,3 +293,18 @@ test("a job of many reads is one entry with all its reads and their time", () =>
 	assert.deepEqual(runFacts(copied, () => "about 0.001 credits").slice(1), ["3,700 ms", "about 0.001 credits", "37 reads"]);
 	assert.equal(keptRun(copied, { source: "T", sheet: "S", labelFor: label }).text, "Copied 10,000 rows · 37 reads");
 });
+
+// scale (round 34): three searches for "0004" with three counts read alike.
+test("a search of certain columns names them, and the other figures of a column say what they are", () => {
+	const searched = (searchColumns) => run({ kind: "question", question: "Count of matching rows", definition: { search: "0004", searchColumns, filters: [] } });
+	assert.equal(describeRun(searched([]), label), 'Count of matching rows · Search "0004"');
+	assert.equal(describeRun(searched(["region"]), label), 'Count of matching rows · Search "0004" in Region');
+	assert.equal(describeRun(searched(["region", "net_sales"]), label), 'Count of matching rows · Search "0004" in Region and Net sales');
+	assert.match(describeRun(searched(["region", "net_sales", "a", "b", "c", "d"]), (key) => key), / in region, net_sales, a and 3 more columns$/);
+	const asked = (over) => run({ kind: "question", question: "Whole-column total", columns: ["net_sales"], ...over });
+	const nth = (count, largest) => describeRun(asked({ nth: { count, largest } }), label);
+	assert.deepEqual([nth(1, true), nth(2, false), nth(3, true), nth(11, true), nth(121, true)], ["Largest of Net sales", "2nd smallest of Net sales", "3rd largest of Net sales", "11th largest of Net sales", "121st largest of Net sales"]);
+	assert.equal(describeRun(asked({ spread: true }), label), "Standard deviation and variance of Net sales");
+	const keys = [asked(), asked({ spread: true }), asked({ nth: { count: 1, largest: true } }), asked({ nth: { count: 1, largest: false } })].map(runKey);
+	assert.equal(new Set(keys).size, 4);
+});

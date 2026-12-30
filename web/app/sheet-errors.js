@@ -26,6 +26,17 @@ export const missingSheet = (name) => sheetError("#REF!", {
 	detail: "It may have been deleted. Check the name, or point the formula at another worksheet.",
 });
 
+// notSearched is a lookup that could not go through every row. It is not #N/A:
+// the value may well be there.
+export const notSearched = (why, sheet = "") => sheetError("#VALUE!", {
+	summary: `could not be looked up across every row${sheet ? ` of ${sheet}` : ""}${why ? `: ${String(why).replace(/[.!?]$/, "")}` : ""}.`,
+	detail: "The value may still be there. Press F2 then Enter to look again, or use a range of loaded rows.",
+});
+
+// lookedUp is a lookup's value as asked of Snowflake: a number as a number, as
+// cells are compared.
+export const lookedUp = (value) => (typeof value === "number" || (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) ? Number(value) : String(value ?? ""));
+
 // withReasons wraps a formula's resolvers so that the reason of the error it
 // ends in is not lost: the engine gives back only the error value.
 // `reason(result)` is why the result is an error, or null.

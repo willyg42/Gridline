@@ -51,3 +51,15 @@ test("a real connection always asks before reading a very large table", (t) => {
 	setUp(t, { sample: false, connected: "me@account" });
 	assert.match(largeScanQuestion(what).lead, /uses warehouse credits/);
 });
+
+// scale (round 34): after a reload the question gave no row count, and said the
+// demo used credits.
+test("another sheet's table is asked about by what the server says of it", (t) => {
+	setUp(t, { sample: false, described: "" });
+	assert.equal(largeScanQuestionFor({ source: "DEMO.S.OTHER", rows: null, info: { sample: true, approximateRows: 1_248_395_172 } }, what), null, "the demo's is free");
+	setUp(t, { sample: false, described: "", connected: "me@account" });
+	const question = largeScanQuestionFor({ source: "DB.S.OTHER", rows: null, info: { approximateRows: 1_248_395_172, warehouse: "WH", warehouseSize: "Large", creditsPerHour: 8 } }, what);
+	assert.match(question.lead, /reads about 1\.2 billion rows in Snowflake\. It uses warehouse credits: 8 credits an hour on WH \(Large\)/);
+	assert.equal(largeScanQuestionFor({ source: "DB.S.SMALL", rows: null, info: { approximateRows: 900 } }, what), null, "a small one is not asked about");
+	assert.ok(largeScanQuestionFor({ source: "DB.S.VIEW", rows: null, info: { type: "VIEW" } }, what), "one of unknown size is");
+});

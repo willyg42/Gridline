@@ -14,14 +14,16 @@ import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
 import { askWhenIdle, largeScanQuestionFor } from "./scan-guard.js";
+import { describedSource, describeSource } from "./freshness.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { sheetColumnsShown } from "./sheet-cells.js";
-import { missingColumn, sheetError } from "./sheet-errors.js";
+import { lookedUp, missingColumn, notSearched, sheetError } from "./sheet-errors.js";
 
 const settleMs = 150;
 const maximumPending = 4;
 const maximumRemembered = 50;
 const action = "Totalling another worksheet's columns";
+const lookupAction = "Looking values up in another worksheet";
 
 const sessions = new Map();
 const clients = new Map();
@@ -125,55 +127,97 @@ export function typedOnSheet(sheetId, letters) {
 // has worked it out. While it is being asked it throws #BUSY!, and #BLOCKED!
 // when reading that whole table was declined. `rows` ({ from, to }) totals
 // only those rows, in that worksheet's order, and `through` the last of
-// several columns totalled together.
-export function otherSheetConditional({ sheet, conditions, sum, through = sum, rows = null, share = null }) {
+// several columns totalled together. `want` is as in wholeColumnTotals.
+export function otherSheetConditional({ sheet, conditions, sum, through = sum, rows = null, want = null }) {
+	const { worksheet, table, keys, keyOf, calculated, warehouse } = columnsOf(sheet, "totals a column");
+	const when = conditions.map((condition) => ({ column: keyOf(condition.column), criterion: condition.criterion }));
+	const sumKey = keyOf(sum);
+	const sums = keys.slice(keys.indexOf(sumKey), keys.indexOf(keyOf(through)) + 1);
+	if (!warehouse && [...sums, ...when.map((condition) => condition.column)].some((key) => calculated.has(key))) throw new Error("#VALUE!");
+	if (isPlace(want) && sums.length > 1) throw oneColumnAtATime();
+	const query = sheetQuery(table, state.worksheets);
+	// The order of the rows changes no total of all of them, so sorting that
+	// worksheet asks nothing again; only a stretch of rows depends on it.
+	const key = JSON.stringify([sheet, table.connection || "", table.asOf || "", rows ? query : unordered(query), when, sums, rows, want]);
+	const known = remembered.get(key);
+	if (known?.status === "ready") return known.totals;
+	if (known?.status === "failed") throw sheetError("#VALUE!", { summary: `got no total from ${worksheet.name}: ${String(known.error).replace(/[.!?]$/, "")}.`, detail: "Press F2 then Enter to ask again." });
+	if (known?.status === "unsupported") {
+		// A range is refused as it is on its own sheet: the rows cannot be told.
+		throw sheetError(rows ? "#REF!" : "#VALUE!", { summary: `gets no total from ${worksheet.name}${known.reason ? `: ${known.reason}` : ", as that view cannot be totalled"}.`, detail: rows ? "Sorting, searching or filtering that worksheet settles which rows the range covers." : "" });
+	}
+	// Rows of a table in no order are read down to the last of them, no further.
+	const inOrder = query.sort || query.thenBy.length || query.search || query.filters.length || query.unique;
+	const facts = rows && !inOrder ? { ...scanFacts(table), rows: rows.to } : scanFacts(table);
+	return askOnce(key, worksheet, facts, action, (client, signal) => client.totals(query, sums, signal, 0, rows ? null : when, rows, want));
+}
+
+// otherSheetLookup answers XLOOKUP and VLOOKUP over whole columns of another
+// worksheet: { found, values } of the first row, in that worksheet's order and
+// among the rows it shows, whose column equals the value.
+export function otherSheetLookup({ sheet, column, value, returns }) {
+	const { worksheet, table, keyOf, calculated, warehouse } = columnsOf(sheet, "looks a value up in a column");
+	const question = { column: keyOf(column), value: lookedUp(value), returns: returns.map(keyOf) };
+	if (!warehouse && [question.column, ...question.returns].some((key) => calculated.has(key))) throw notSearched("that table's calculated columns are worked out for its loaded rows only", worksheet.name);
+	const query = sheetQuery(table, state.worksheets);
+	const key = JSON.stringify(["lookup", sheet, table.connection || "", table.asOf || "", query, question]);
+	const known = remembered.get(key);
+	if (known?.status === "ready") return known.totals;
+	if (known) throw notSearched(known.reason || known.error, worksheet.name);
+	return askOnce(key, worksheet, scanFacts(table), lookupAction, (client, signal) => client.lookup(query, question, signal, 0));
+}
+
+// unordered is a worksheet's query as far as a total of all its rows depends
+// on it: not on their order, how many are read at a time, or, unless unique
+// rows are of the columns shown, which columns those are.
+function unordered({ sort, direction, thenBy, pageSize, columns, ...query }) {
+	return query.unique ? { ...query, columns } : query;
+}
+
+// columnsOf is what a formula needs of another worksheet to name its columns
+// by their letters. `reads` words what it does with them.
+function columnsOf(sheet, reads) {
 	const found = tableWorksheet(state.worksheets, sheet);
 	if (!found) throw new Error("#REF!");
 	const { worksheet, table } = found;
 	const keys = visibleColumnKeys(table);
 	// A worksheet never shown has no columns yet: open it once.
-	if (!keys.length) throw sheetError("#REF!", { summary: `totals a column of ${worksheet.name}, which has not been opened yet.`, detail: "Open that worksheet once, so its columns are known." });
+	if (!keys.length) throw sheetError("#REF!", { summary: `${reads} of ${worksheet.name}, which has not been opened yet.`, detail: "Open that worksheet once, so its columns are known." });
 	const keyOf = (letters) => {
 		const key = keys[columnIndex(letters)];
 		if (!key) throw missingColumn(worksheet.name, letters, keys, labelIn(table, sheetColumnsShown(worksheet.name) || []));
 		return key;
 	};
-	const calculated = new Set((table.calculatedColumns || []).map((column) => column.key));
-	const warehouse = table.runtime?.page?.supportsWarehouseFormulas === true;
-	const when = conditions.map((condition) => ({ column: keyOf(condition.column), criterion: condition.criterion }));
-	const sumKey = keyOf(sum);
-	const sums = keys.slice(keys.indexOf(sumKey), keys.indexOf(keyOf(through)) + 1);
-	if (!warehouse && [...sums, ...when.map((condition) => condition.column)].some((key) => calculated.has(key))) throw new Error("#VALUE!");
-	if (share !== null && sums.length > 1) throw oneColumnAtATime();
-	const query = sheetQuery(table, state.worksheets);
-	const key = JSON.stringify([sheet, table.connection || "", table.asOf || "", query, when, sums, rows, share]);
-	const known = remembered.get(key);
-	if (known?.status === "ready") return known.totals;
-	if (known?.status === "failed") throw new Error("#VALUE!");
-	if (known?.status === "unsupported") {
-		// A range is refused as it is on its own sheet: the rows cannot be told.
-		throw sheetError(rows ? "#REF!" : "#VALUE!", { summary: `gets no total from ${worksheet.name}${known.reason ? `: ${known.reason}` : ", as that view cannot be totalled"}.`, detail: rows ? "Sorting, searching or filtering that worksheet settles which rows the range covers." : "" });
-	}
-	if (declined.has(table.source)) throw new Error("#BLOCKED!");
-	// Rows of a table in no order are read down to the last of them, no further.
-	const inOrder = query.sort || query.thenBy.length || query.search || query.filters.length || query.unique;
-	const question = largeScanQuestionFor(rows && !inOrder ? { ...scanFacts(table), rows: rows.to } : scanFacts(table), action);
+	return { worksheet, table, keys, keyOf, calculated: new Set((table.calculatedColumns || []).map((column) => column.key)), warehouse: table.runtime?.page?.supportsWarehouseFormulas === true };
+}
+
+// askOnce asks Snowflake a question of another worksheet unless it is being
+// asked, after the large-table question when that is due. It always throws:
+// #BUSY! until the answer is remembered, or #BLOCKED! when it was declined.
+function askOnce(key, worksheet, facts, what, run) {
+	if (declined.has(facts.source)) throw new Error("#BLOCKED!");
+	const question = sheetScanQuestion(facts, what, rerender);
+	if (question === "waiting") throw new Error("#BUSY!");
 	if (question) {
 		if (!asking) {
 			asking = true;
 			queueMicrotask(() => askWhenIdle(question)
-				.then((agreed) => { if (!agreed) declined.add(table.source); })
+				.then((agreed) => { if (!agreed) declined.add(facts.source); })
 				.finally(() => { asking = false; rerender(); }));
 		}
 		throw new Error("#BUSY!");
 	}
-	if (!pending.has(key) && pending.size < maximumPending) ask(key, worksheet.id, query, sums, rows ? null : when, rows, share);
+	if (!pending.has(key) && pending.size < maximumPending) ask(key, worksheet.id, run);
 	throw new Error("#BUSY!");
 }
 
+// isPlace says whether what is wanted of the numbers is one of them by its
+// place (a median, the 3rd largest), which columns together do not add up to.
+export const isPlace = (want) => typeof want === "number" || Boolean(want?.nth);
+
 // oneColumnAtATime is why a long range of several columns has no median: each
 // column's is worked out by itself, and they do not add up.
-export const oneColumnAtATime = () => sheetError("#VALUE!", { summary: "takes the median or percentile of one column at a time where it reads more rows than are loaded.", detail: "Work each column out in a cell of its own." });
+export const oneColumnAtATime = () => sheetError("#VALUE!", { summary: "takes the median, a percentile or the largest or smallest of one column at a time where it reads more rows than are loaded.", detail: "Work each column out in a cell of its own." });
 
 // scanFacts is what the large-table question needs to know of another sheet.
 export function scanFacts(table) {
@@ -184,13 +228,25 @@ export function scanFacts(table) {
 		warehouse: table.runtime?.page?.warehouse || "",
 		narrowed: Boolean(view.search || view.filters?.length),
 		connection: table.connection || "",
+		info: describedSource(table.source, table.connection || "") || null,
 	};
 }
 
-function ask(key, sheetId, query, sums, when, rows, share) {
+// sheetScanQuestion is the question before a read of another worksheet's
+// table, or null. After a reload that table may not have been shown yet: its
+// size, and that it is the demo's, are then asked for first ("waiting", until
+// `again` is called), so the question can say them.
+export function sheetScanQuestion(facts, what, again) {
+	const question = largeScanQuestionFor(facts, what);
+	if (!question || describedSource(facts.source, facts.connection) !== undefined) return question;
+	describeSource(facts.source, facts.connection).finally(again);
+	return "waiting";
+}
+
+function ask(key, sheetId, run) {
 	const controller = new AbortController();
 	const timer = setTimeout(() => {
-		sheetClient(sheetId).totals(query, sums, controller.signal, 0, when, rows, share)
+		run(sheetClient(sheetId), controller.signal)
 			.then((totals) => remember(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported", reason: totals?.reason || "" }))
 			.catch((error) => { if (error.name !== "AbortError") remember(key, { status: "failed", error: error.message }); })
 			.finally(() => {
@@ -213,12 +269,14 @@ function rerender() {
 }
 
 // allowSheetScanQuestion lets a formula typed in again ask once more about
-// reading another worksheet's whole table, after it was declined. It says
-// whether there was an answer to forget.
+// reading another worksheet's whole table, after it was declined or got no
+// answer. It says whether there was one to forget.
 export function allowSheetScanQuestion() {
-	if (!declined.size) return false;
+	const unanswered = [...remembered].filter(([, answer]) => answer.status !== "ready");
+	for (const [key] of unanswered) remembered.delete(key);
+	const again = declined.size > 0 || unanswered.length > 0;
 	declined.clear();
-	return true;
+	return again;
 }
 
 // forgetSheetTotals drops what is known and the sessions asked through, when

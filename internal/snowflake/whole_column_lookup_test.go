@@ -59,3 +59,40 @@ func TestLookupMatchesNumbersAsNumbersAndReportsNoMatch(t *testing.T) {
 		t.Fatalf("arguments: %#v", args)
 	}
 }
+
+// Rows with equal sort values come in the order the pages settle them in, so
+// the first match is the first one the grid shows.
+func TestLookupTakesTheFirstMatchInTheOrderOfThePages(t *testing.T) {
+	filters := []model.Filter{{Column: "status", Operator: "equals", Value: "Open"}}
+	request := model.LookupRequest{Column: "region", Value: "West", Returns: []string{"net_sales"}}
+	for name, test := range map[string]struct {
+		key  bool
+		spec model.QuerySpec
+	}{
+		"sorted":             {spec: model.QuerySpec{Sort: "net_sales", Direction: "desc"}},
+		"filtered":           {spec: model.QuerySpec{Filters: filters}},
+		"searched":           {spec: model.QuerySpec{Search: "west"}},
+		"sorted, with a key": {key: true, spec: model.QuerySpec{Sort: "net_sales", Direction: "desc", Filters: filters}},
+		"plain, with a key":  {key: true, spec: model.QuerySpec{}},
+	} {
+		provider := pivotTestProvider(nil)
+		if test.key {
+			provider.cursorColumns = provider.columns[:2]
+		}
+		test.spec.Limit = 250
+		spec := provider.inKeyOrder(test.spec)
+		page, err := provider.buildOffsetQueryPlan(spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, pageOrder, _ := strings.Cut(provider.stablePageSQL(page.SQL, spec), "ORDER BY ")
+		pageOrder, _, _ = strings.Cut(pageOrder, "\n")
+		query, _, err := provider.lookupQuery(spec, request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pageOrder == "" || !strings.HasSuffix(query, "ORDER BY "+pageOrder+"\nLIMIT 1") {
+			t.Fatalf("%s: the pages are in the order %q, the lookup is\n%s", name, pageOrder, query)
+		}
+	}
+}

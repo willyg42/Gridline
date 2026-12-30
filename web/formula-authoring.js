@@ -74,6 +74,11 @@
 		["SUMPRODUCT", "SUMPRODUCT(range1, [range2], …)", "Multiplies the ranges cell by cell and adds the products.", "=SUMPRODUCT(D2:D10, E2:E10)", ["cell"]],
 		["MEDIAN", "MEDIAN(number, …)", "Returns the middle number, or the average of the two middle numbers.", "=MEDIAN(D2:D10)", ["cell"]],
 		["RANK", "RANK(number, range, [order])", "Returns a number's rank in a range: 1 for the largest, or for the smallest when order is 1. Ties share a rank. RANK.EQ is the same.", "=RANK(D2, D$2:D$13)", ["cell"]],
+		["COUNTA", "COUNTA(value, …)", "Counts the cells that are not blank, text and dates as well as numbers.", "=COUNTA(C2:C10)", ["cell"]],
+		["STDEV.S", "STDEV.S(number, …)", "Returns the standard deviation of a sample: how far its numbers typically lie from their average. STDEV is the same.", "=STDEV.S(D2:D13)", ["cell"]],
+		["STDEV.P", "STDEV.P(number, …)", "Returns the standard deviation of every number there is, rather than of a sample. STDEVP is the same.", "=STDEV.P(D2:D13)", ["cell"]],
+		["VAR.S", "VAR.S(number, …)", "Returns the variance of a sample, the square of its standard deviation. VAR is the same.", "=VAR.S(D2:D13)", ["cell"]],
+		["VAR.P", "VAR.P(number, …)", "Returns the variance of every number there is, rather than of a sample. VARP is the same.", "=VAR.P(D2:D13)", ["cell"]],
 		["LARGE", "LARGE(range, k)", "Returns the k-th largest number in a range: LARGE(range, 1) is the largest.", "=LARGE(D2:D13, 3)", ["cell"]],
 		["SMALL", "SMALL(range, k)", "Returns the k-th smallest number in a range: SMALL(range, 1) is the smallest.", "=SMALL(D2:D13, 3)", ["cell"]],
 		["PERCENTILE", "PERCENTILE(range, k)", "Returns the value below which the fraction k (0 to 1) of a range's numbers fall, between the nearest two. PERCENTILE.INC is the same.", "=PERCENTILE(D2:D13, 0.9)", ["cell"]],
@@ -128,7 +133,8 @@
 		const bracket = before.lastIndexOf("[");
 		const close = before.lastIndexOf("]");
 		if (bracket > close) return { kind: "column", query: before.slice(bracket + 1), start: bracket, end: caret };
-		const match = before.match(/([A-Za-z_]*)$/);
+		// A dotted name (STDEV.S) is one word.
+		const match = before.match(/((?:[A-Za-z_]+(?:\.[A-Za-z]*)*)?)$/);
 		const start = caret - (match?.[1]?.length || 0);
 		// Letters after a colon, a sheet's "!" or a "$" are a reference
 		// (Targets!C:C, $B$2), and letters inside quotes are text: no function.
@@ -228,7 +234,7 @@
 	}
 
 	// The other names spreadsheets also accept, for the functions they name.
-	const otherNames = { "RANK.EQ": "RANK", "PERCENTILE.INC": "PERCENTILE", "QUARTILE.INC": "QUARTILE", "PERCENTRANK.INC": "PERCENTRANK", REGEXTEST: "REGEXMATCH" };
+	const otherNames = { "RANK.EQ": "RANK", "PERCENTILE.INC": "PERCENTILE", "QUARTILE.INC": "QUARTILE", "PERCENTRANK.INC": "PERCENTRANK", STDEV: "STDEV.S", STDEVP: "STDEV.P", VAR: "VAR.S", VARP: "VAR.P", REGEXTEST: "REGEXMATCH" };
 
 	function formulaDiagnostic(text, mode, columns = []) {
 		const source = String(text || "");

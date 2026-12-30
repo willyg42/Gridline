@@ -54,13 +54,16 @@ export function askedRows(init) {
 }
 
 // askedConditions are a total's conditions ([{ column, criterion }], as SUMIFS
-// has them) and the share of the numbers a median or percentile asks for.
+// has them) and what else it asks of the numbers: the share of them at or below
+// a median or percentile, how spread out they are, or the nth from an end.
 export function askedConditions(init) {
 	try {
-		const { when, percentiles } = JSON.parse(init.body);
+		const { when, percentiles, spread, nth } = JSON.parse(init.body);
 		return {
 			...(Array.isArray(when) && when.length ? { when: when.map(({ column, criterion }) => ({ column, criterion })) } : {}),
 			...(Array.isArray(percentiles) && percentiles.length ? { share: percentiles[0] } : {}),
+			...(spread === true ? { spread } : {}),
+			...(Number.isFinite(nth?.count) ? { nth: { count: nth.count, largest: nth.largest === true } } : {}),
 		};
 	} catch {
 		return {};

@@ -24,7 +24,9 @@ const maximumAggregateCacheEntries = 64
 const maximumAggregateCacheValues = 2_000_000
 
 type aggregateCacheEntry struct {
-	result    model.AggregateResult
+	result model.AggregateResult
+	// ranked is a whole pivot under a Top N or value filter, in place of result.
+	ranked    *model.PivotResult
 	createdAt time.Time
 	expiresAt time.Time
 	values    int
@@ -83,6 +85,13 @@ func (cache *aggregateResultCache) get(key [32]byte, now time.Time) (model.Aggre
 }
 
 func (cache *aggregateResultCache) put(key [32]byte, result model.AggregateResult, now time.Time) {
+	size := len(result.Rows) * max(1, len(result.Columns))
+	result.Cached, result.AgeMS, result.ReadAt = false, 0, time.Time{}
+	cache.keep(key, aggregateCacheEntry{result: result, values: size}, now)
+}
+
+// keep holds an entry, making room for it among the oldest.
+func (cache *aggregateResultCache) keep(key [32]byte, kept aggregateCacheEntry, now time.Time) {
 	if cache == nil {
 		return
 	}
@@ -94,11 +103,10 @@ func (cache *aggregateResultCache) put(key [32]byte, result model.AggregateResul
 		}
 	}
 	delete(cache.entries, key)
-	size := len(result.Rows) * max(1, len(result.Columns))
-	if size > cache.maxValues {
+	if kept.values > cache.maxValues {
 		return
 	}
-	held := size
+	held := kept.values
 	for _, entry := range cache.entries {
 		held += entry.values
 	}
@@ -113,8 +121,60 @@ func (cache *aggregateResultCache) put(key [32]byte, result model.AggregateResul
 		held -= cache.entries[oldestKey].values
 		delete(cache.entries, oldestKey)
 	}
-	result.Cached, result.AgeMS, result.ReadAt = false, 0, time.Time{}
-	cache.entries[key] = aggregateCacheEntry{result: result, createdAt: now, expiresAt: now.Add(cache.ttl), values: size}
+	kept.createdAt, kept.expiresAt = now, now.Add(cache.ttl)
+	cache.entries[key] = kept
+}
+
+// rankedPivotKey identifies a pivot under a Top N or value filter by who asked
+// and all it asked for: its parts depend on the rule, so they are not held as
+// the grouped queries they came from.
+func rankedPivotKey(ctx context.Context, spec model.PivotSpec) ([32]byte, error) {
+	encoded, err := json.Marshal(struct {
+		Principal string
+		Ranked    model.PivotSpec
+	}{ownerFrom(ctx), spec})
+	if err != nil {
+		return [32]byte{}, err
+	}
+	return sha256.Sum256(encoded), nil
+}
+
+func pivotParts(result *model.PivotResult) []*model.AggregateResult {
+	return []*model.AggregateResult{&result.Leaf, &result.RowTotals, &result.ColumnTotals, &result.GrandTotal}
+}
+
+// keepRanked holds such a pivot, for the page to show again after a reload
+// without running it.
+func (cache *aggregateResultCache) keepRanked(ctx context.Context, spec model.PivotSpec, result model.PivotResult, now time.Time) {
+	key, err := rankedPivotKey(ctx, spec)
+	if err != nil {
+		return
+	}
+	size := 0
+	for _, part := range pivotParts(&result) {
+		size += len(part.Rows) * max(1, len(part.Columns))
+		part.Rows = slices.Clone(part.Rows)
+	}
+	cache.keep(key, aggregateCacheEntry{ranked: &result, values: size}, now)
+}
+
+func (cache *aggregateResultCache) heldRanked(ctx context.Context, spec model.PivotSpec, now time.Time) (model.PivotResult, bool) {
+	key, err := rankedPivotKey(ctx, spec)
+	if cache == nil || err != nil {
+		return model.PivotResult{}, false
+	}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	entry, found := cache.entries[key]
+	if !found || entry.ranked == nil || !now.Before(entry.expiresAt) {
+		return model.PivotResult{}, false
+	}
+	result := *entry.ranked
+	for _, part := range pivotParts(&result) {
+		part.Rows = slices.Clone(part.Rows)
+		part.Cached, part.AgeMS, part.ReadAt = true, max(0, now.Sub(entry.createdAt).Milliseconds()), entry.createdAt
+	}
+	return result, true
 }
 
 // cachedAggregate is the aggregate this server already holds for spec, if it
@@ -285,24 +345,33 @@ func (app application) pivot(ctx context.Context, spec model.PivotSpec) (model.P
 		}
 	}
 	if takesHeldOnly(ctx) {
+		if held, found := app.aggregates.heldRanked(ctx, spec, time.Now()); found && spec.RowRule != nil {
+			return held, nil
+		}
 		return model.PivotResult{}, errNotHeld
 	}
+	asked := time.Now()
 	provider, err := app.providerFor(ctx)
 	if err != nil {
 		return model.PivotResult{}, err
 	}
 	if pivoter, ok := provider.(model.TablePivoter); ok {
-		asked := time.Now()
 		result, err := pivoter.Pivot(ctx, spec)
 		if err != nil {
 			return model.PivotResult{}, err
 		}
 		if spec.RowRule == nil {
 			app.cachePivot(ctx, requests, result, asked)
+		} else {
+			app.aggregates.keepRanked(ctx, spec, result, asked)
 		}
 		return result, nil
 	}
-	return app.pivotFromAggregates(ctx, spec)
+	result, err := app.pivotFromAggregates(ctx, spec)
+	if err == nil && spec.RowRule != nil {
+		app.aggregates.keepRanked(ctx, spec, result, asked)
+	}
+	return result, err
 }
 
 // pivotLevelTotals are the subtotals of the pivot's outer row fields, one

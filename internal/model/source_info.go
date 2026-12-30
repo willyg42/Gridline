@@ -17,10 +17,13 @@ type SourceInfo struct {
 	Type   string `json:"type,omitempty"`
 	// LastChangedAt is when a table last had data or definition changes. Views
 	// have none: they read current data, so a view is as fresh as its query.
-	LastChangedAt  *time.Time `json:"lastChangedAt,omitempty"`
-	Warehouse      string     `json:"warehouse,omitempty"`
-	WarehouseSize  string     `json:"warehouseSize,omitempty"`
-	CreditsPerHour float64    `json:"creditsPerHour,omitempty"`
+	LastChangedAt *time.Time `json:"lastChangedAt,omitempty"`
+	// ApproximateRows is the table's size as its metadata gives it, for the
+	// question before a read of all of it; 0 when not known (a view).
+	ApproximateRows int64   `json:"approximateRows,omitempty"`
+	Warehouse       string  `json:"warehouse,omitempty"`
+	WarehouseSize   string  `json:"warehouseSize,omitempty"`
+	CreditsPerHour  float64 `json:"creditsPerHour,omitempty"`
 	// WarehouseState is the warehouse's state when last read (STARTED,
 	// SUSPENDED, RESUMING and so on); empty when the role cannot see it.
 	// AutoSuspendSeconds is how long it idles before suspending (0 = never).

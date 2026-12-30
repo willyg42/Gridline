@@ -2,6 +2,7 @@ package demo
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/willyg42/gridline/internal/model"
@@ -9,9 +10,10 @@ import (
 
 // needsCycleTotals says whether totals must read the rows rather than the
 // columns' own cycles: the view is searched or filtered, a column summed or
-// tested is calculated, the order ID is tested, or a percentile is asked for.
+// tested is calculated, the order ID is tested, or a percentile, the spread or
+// the Nth number is asked for.
 func (t table) needsCycleTotals(spec model.QuerySpec, request model.TotalsRequest) bool {
-	if spec.Search != "" || len(spec.Filters) > 0 || len(request.Percentiles) > 0 {
+	if spec.Search != "" || len(spec.Filters) > 0 || readsEachNumber(request) {
 		return true
 	}
 	for _, key := range totalsColumns(request) {
@@ -25,6 +27,12 @@ func (t table) needsCycleTotals(spec model.QuerySpec, request model.TotalsReques
 		}
 	}
 	return false
+}
+
+// readsEachNumber says whether a request needs the numbers themselves, not
+// only their sum and ends.
+func readsEachNumber(request model.TotalsRequest) bool {
+	return len(request.Percentiles) > 0 || request.Spread || request.Nth != nil
 }
 
 func totalsColumns(request model.TotalsRequest) []string {
@@ -107,7 +115,7 @@ func (t table) rowTotals(spec model.QuerySpec, request model.TotalsRequest, visi
 	}
 	rows := int64(0)
 	columns := make([]model.ColumnTotals, len(request.Columns))
-	var numbers []weightedNumber
+	numbers := make([][]weightedNumber, len(request.Columns))
 	sums := make([]exactSum, len(request.Columns))
 	visit(func(row map[string]any, weight int64) {
 		if (spec.Search != "" && !rowMatches(row, spec.Search, spec.SearchColumns)) || !RowMatchesFilters(row, spec.Filters) {
@@ -132,8 +140,8 @@ func (t table) rowTotals(spec model.QuerySpec, request model.TotalsRequest, visi
 			}
 			totals.Numbers += weight
 			sums[index].add(number, weight)
-			if len(request.Percentiles) > 0 {
-				numbers = append(numbers, weightedNumber{number, weight})
+			if readsEachNumber(request) {
+				numbers[index] = append(numbers[index], weightedNumber{number, weight})
 			}
 			if totals.Minimum == nil || number < *totals.Minimum {
 				minimum := number
@@ -151,9 +159,50 @@ func (t table) rowTotals(spec model.QuerySpec, request model.TotalsRequest, visi
 			columns[index].Sum = &sum
 		}
 	}
+	return combineWithNumbers(rows, columns, request, numbers), nil
+}
+
+// combineWithNumbers combines columns' totals, with what the request asks of
+// each column's numbers: percentiles, their spread, or the Nth of them.
+func combineWithNumbers(rows int64, columns []model.ColumnTotals, request model.TotalsRequest, numbers [][]weightedNumber) model.Totals {
+	if request.Nth != nil {
+		return model.Totals{NthNumber: nthNumber(numbers[0], *request.Nth)}
+	}
+	if request.Spread {
+		for index := range columns {
+			if columns[index].Numbers == 0 {
+				continue
+			}
+			average := *columns[index].Sum / float64(columns[index].Numbers)
+			deviations := 0.0
+			for _, number := range numbers[index] {
+				deviations += (number.value - average) * (number.value - average) * float64(number.rows)
+			}
+			columns[index].Deviations = &deviations
+		}
+	}
 	totals := model.CombineTotals(rows, columns)
-	addPercentiles(&totals, request.Percentiles, numbers)
-	return totals, nil
+	if len(request.Percentiles) > 0 {
+		addPercentiles(&totals, request.Percentiles, numbers[0])
+	}
+	return totals
+}
+
+// nthNumber is the Nth largest or smallest number, counting the rows that hold
+// each, or nil when there are fewer.
+func nthNumber(numbers []weightedNumber, nth model.NthNumber) *float64 {
+	sorted := append([]weightedNumber(nil), numbers...)
+	sort.Slice(sorted, func(left, right int) bool {
+		return (sorted[left].value > sorted[right].value) == nth.Largest && sorted[left].value != sorted[right].value
+	})
+	remaining := nth.Count
+	for _, number := range sorted {
+		if remaining -= number.rows; remaining <= 0 {
+			value := number.value
+			return &value
+		}
+	}
+	return nil
 }
 
 // addPercentiles works the percentiles asked for out exactly, from the

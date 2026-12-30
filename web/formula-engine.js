@@ -372,16 +372,24 @@ function formatISODate(year, month, day) {
 	}
 
 	const lookupFunctions = ["XLOOKUP", "VLOOKUP", "MATCH", "INDEX"];
-	// The five aggregates that may total a whole column where its data lives.
-	const wholeAggregates = ["SUM", "AVERAGE", "MIN", "MAX", "COUNT"];
+	// How spread out the numbers are: of a sample (.S) or of everything there is
+	// (.P). They need the squared distances from the average with the totals.
+	const spreadFunctions = ["STDEV.S", "STDEV.P", "VAR.S", "VAR.P"];
+	// The aggregates that may total a whole column where its data lives.
+	const wholeAggregates = ["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", ...spreadFunctions];
+	// What an aggregate wants of the totals besides the usual figures, as the
+	// resolvers' last argument: nothing, or their spread.
+	const wantOf = (name) => (spreadFunctions.includes(name) ? [{ spread: true }] : []);
 
-	// wholeSheetAggregate is SUM, AVERAGE, MIN, MAX or COUNT of one whole
-	// column of another worksheet's table (=SUM(Targets!C:C)), totalled where
-	// that table lives, as SUMIFS with no conditions is.
+	// wholeSheetAggregate is such an aggregate of one whole column of another
+	// worksheet's table (=SUM(Targets!C:C)), totalled where that table lives, as
+	// SUMIFS with no conditions is.
 	function wholeSheetAggregate(name, args, resolvers) {
 		const [range] = args;
 		if (args.length !== 1 || range.wholeColumns.start !== range.wholeColumns.end || !resolvers.conditional) throw new Error("#VALUE!");
-		const totals = resolvers.conditional({ conditions: [], sum: range.wholeColumns.start, ...(range.sheet ? { sheet: range.sheet } : {}) });
+		const [want] = wantOf(name);
+		const totals = resolvers.conditional({ conditions: [], sum: range.wholeColumns.start, ...(want ? { want } : {}), ...(range.sheet ? { sheet: range.sheet } : {}) });
+		if (name === "COUNTA" || want) return formulaFunction(name, [totals.cells ? totals.sums : { totals }]);
 		const numbers = totals.numbers || 0;
 		if (name === "COUNT") return numbers;
 		if (name === "SUM") return totals.sum || 0;
@@ -392,27 +400,39 @@ function formatISODate(year, month, day) {
 	}
 	const isWhole = (value) => Boolean(value && typeof value === "object" && !Array.isArray(value) && value.wholeColumns);
 
-	// The functions that place a value among a column's numbers. A range past
-	// the loaded rows is worked out where the data lives, once the share of the
-	// numbers wanted is known, so its argument waits: at(share) is its cells, or
-	// the answer as totals, and cells() only its cells.
-	const shareFunctions = ["MEDIAN", "PERCENTILE", "QUARTILE"];
+	// The functions that pick a value by its place among a column's numbers. A
+	// range past the loaded rows is worked out where the data lives, once the
+	// place wanted is known (the share of the numbers at or below it, or its
+	// count from an end), so its argument waits: at(want) is its cells, or the
+	// answer as totals, and cells() only its cells.
+	const placeFunctions = ["MEDIAN", "PERCENTILE", "QUARTILE", "LARGE", "SMALL"];
 	const waiting = (value) => Boolean(value && typeof value === "object" && typeof value.at === "function" && !Array.isArray(value));
 
-	function shareFunction(name, args, resolvers) {
-		const [range, k] = args;
-		if (args.length !== (name === "MEDIAN" ? 1 : 2) || !waiting(range)) return formulaFunction(name, args.map((value) => (waiting(value) ? value.cells() : value)));
+	// wantedPlace is that place, checked: a share from 0 to 1, or { nth, largest }.
+	function wantedPlace(name, k) {
+		if (name === "LARGE" || name === "SMALL") {
+			const nth = Math.ceil(toNumber(k));
+			if (!Number.isFinite(nth) || nth < 1) throw new Error("#NUM!");
+			return { nth, largest: name === "LARGE" };
+		}
 		const share = name === "MEDIAN" ? 0.5 : name === "PERCENTILE" ? toNumber(k) : Math.trunc(toNumber(k)) / 4;
 		if (!(share >= 0 && share <= 1)) throw new Error("#NUM!");
-		let answer = range.at(share);
+		return share;
+	}
+
+	function placeFunction(name, args, resolvers) {
+		const [range, k] = args;
+		if (args.length !== (name === "MEDIAN" ? 1 : 2) || !waiting(range)) return formulaFunction(name, args.map((value) => (waiting(value) ? value.cells() : value)));
+		const want = wantedPlace(name, k);
+		let answer = range.at(want);
 		if (isWhole(answer)) {
 			if (answer.wholeColumns.start !== answer.wholeColumns.end || !resolvers.conditional) throw new Error("#VALUE!");
-			answer = resolvers.conditional({ conditions: [], sum: answer.wholeColumns.start, share, ...(answer.sheet ? { sheet: answer.sheet } : {}) });
+			answer = resolvers.conditional({ conditions: [], sum: answer.wholeColumns.start, want, ...(answer.sheet ? { sheet: answer.sheet } : {}) });
 			if (answer.cells) answer = answer.sums;
 			else answer = { totals: answer };
 		}
 		if (!answer?.totals) return formulaFunction(name, name === "MEDIAN" ? [answer] : [answer, k]);
-		const [value] = answer.totals.percentiles || [];
+		const [value] = want.nth ? [answer.totals.nthNumber] : answer.totals.percentiles || [];
 		if (typeof value !== "number") throw new Error("#NUM!");
 		if (answer.totals.percentilesApproximate) resolvers.approximate?.(answer.totals);
 		return value;
@@ -438,14 +458,21 @@ function formatISODate(year, month, day) {
 	// wholeLookup asks the resolver for the first row of the table whose
 	// column equals the value. The resolver may hand back the loaded cells
 	// instead ({ cells, returns }) when the whole table is not searched.
-	function wholeLookup(resolvers, column, value, returnColumn) {
+	function wholeLookup(resolvers, column, value, returnColumn, sheet) {
 		if (!resolvers.lookup) throw new Error("#VALUE!");
-		const answer = resolvers.lookup({ column, value, returns: [returnColumn] });
+		const answer = resolvers.lookup({ column, value, returns: [returnColumn], ...(sheet ? { sheet } : {}) });
 		if (answer.cells) {
 			const index = answer.cells.findIndex((cell) => compare(cell, value, "="));
 			return index < 0 ? { found: false } : { found: true, value: answer.returns[0][index] };
 		}
 		return answer.found ? { found: true, value: answer.values[0] } : { found: false };
+	}
+
+	// refuse is a #VALUE! for what a function does not do, said to the resolvers
+	// where they keep why a formula failed.
+	function refuse(resolvers, summary, detail = "") {
+		resolvers.refused?.({ summary, detail });
+		throw new Error("#VALUE!");
 	}
 
 	// lookupFunction is XLOOKUP, VLOOKUP and MATCH. Ranges arrive as loaded
@@ -457,14 +484,17 @@ function formatISODate(year, month, day) {
 			if (args.length < 3 || args.length > 6) throw new Error("#FORMULA!");
 			const [value, within, returned, notFound, matchMode = 0, searchMode = 1] = args;
 			lookupError(value);
-			if (toNumber(matchMode) !== 0) throw new Error("#VALUE!");
+			if (toNumber(matchMode) !== 0) refuse(resolvers, "asks XLOOKUP for the next smaller or larger value, or for a wildcard; it finds exact matches only.", "Leave the match mode out, or make it 0.");
 			const direction = toNumber(searchMode);
-			if (direction !== 1 && direction !== -1) throw new Error("#VALUE!");
+			if (direction !== 1 && direction !== -1) refuse(resolvers, "asks XLOOKUP for a binary search; it searches from the first row (1) or the last (-1).");
 			const missing = () => { if (args.length >= 4) return notFound; throw new Error("#N/A"); };
 			if (isWhole(within) || isWhole(returned)) {
-				if (!isWhole(within) || !isWhole(returned) || direction !== 1) throw new Error("#VALUE!");
+				if (direction !== 1) refuse(resolvers, "searches whole columns from the last row up; across a whole table XLOOKUP finds the first match only.", "Sort the table the other way round, or use a range of rows.");
+				if (!isWhole(within) || !isWhole(returned)) throw new Error("#VALUE!");
 				if (within.wholeColumns.start !== within.wholeColumns.end || returned.wholeColumns.start !== returned.wholeColumns.end) throw new Error("#VALUE!");
-				const answer = wholeLookup(resolvers, within.wholeColumns.start, value, returned.wholeColumns.start);
+				// Both columns are of one table: a row found in one has no place in another.
+				if (within.sheet !== returned.sheet) throw new Error("#VALUE!");
+				const answer = wholeLookup(resolvers, within.wholeColumns.start, value, returned.wholeColumns.start, within.sheet);
 				return answer.found ? answer.value : missing();
 			}
 			const cells = [within].flat(Infinity);
@@ -503,8 +533,8 @@ function formatISODate(year, month, day) {
 				const first = columnIndex(table.wholeColumns.start);
 				if (first + offset > columnIndex(table.wholeColumns.end)) throw new Error("#REF!");
 				// Across the whole table only an exact match can be looked for.
-				if (!exact) throw new Error("#VALUE!");
-				const answer = wholeLookup(resolvers, table.wholeColumns.start, value, columnLetters(first + offset));
+				if (!exact) refuse(resolvers, "looks for the nearest value in whole columns; across a whole table VLOOKUP finds exact matches only.", "Add FALSE as its last argument.");
+				const answer = wholeLookup(resolvers, table.wholeColumns.start, value, columnLetters(first + offset), table.sheet);
 				if (!answer.found) throw new Error("#N/A");
 				return answer.value;
 			}
@@ -520,7 +550,7 @@ function formatISODate(year, month, day) {
 		if (args.length < 2 || args.length > 3) throw new Error("#FORMULA!");
 		const [value, within, matchType = 1] = args;
 		lookupError(value);
-		if (isWhole(within)) throw new Error("#VALUE!");
+		if (isWhole(within)) refuse(resolvers, "asks MATCH for a position in a whole column, which is not worked out across a whole table.", "Use a range of rows, or XLOOKUP for the value itself.");
 		const cells = [within].flat(Infinity);
 		if ((within.width ?? 1) !== 1 && within.width !== cells.length) throw new Error("#N/A");
 		const type = Math.sign(toNumber(matchType));
@@ -576,7 +606,7 @@ function formatISODate(year, month, day) {
 	}
 
 	// The other names spreadsheets also accept for the same functions.
-	const functionAliases = { "RANK.EQ": "RANK", "PERCENTILE.INC": "PERCENTILE", "QUARTILE.INC": "QUARTILE", "PERCENTRANK.INC": "PERCENTRANK", REGEXTEST: "REGEXMATCH" };
+	const functionAliases = { "RANK.EQ": "RANK", "PERCENTILE.INC": "PERCENTILE", "QUARTILE.INC": "QUARTILE", "PERCENTRANK.INC": "PERCENTRANK", STDEV: "STDEV.S", STDEVP: "STDEV.P", VAR: "VAR.S", VARP: "VAR.P", REGEXTEST: "REGEXMATCH" };
 
 	// sortedNumbers is the numbers of a range, smallest first; none is #NUM!.
 	function sortedNumbers(values) {
@@ -904,10 +934,13 @@ function formatISODate(year, month, day) {
 		}
 		if (name === "LEN") return String(args[0] ?? "").length;
 		if (name === "CONCAT") return args.flat(Infinity).map((value) => String(value ?? "")).join("");
-		if (!["SUM", "AVERAGE", "MIN", "MAX", "COUNT"].includes(name)) throw new Error("#NAME?");
+		if (!wholeAggregates.includes(name)) throw new Error("#NAME?");
 		// Whole columns arrive already totalled: { totals: { numbers, sum, minimum, maximum } }.
 		const totalled = args.filter((value) => value && typeof value === "object" && !Array.isArray(value) && value.totals).map((value) => value.totals);
-		const numbers = args.filter((value) => !(value && typeof value === "object" && !Array.isArray(value) && value.totals)).flat(Infinity).map((value) => {
+		const cells = args.filter((value) => !(value && typeof value === "object" && !Array.isArray(value) && value.totals)).flat(Infinity);
+		// COUNTA is every cell with something in it, text as well as numbers.
+		if (name === "COUNTA") return cells.filter((value) => value !== null && value !== undefined && value !== "").length + totalled.reduce((total, part) => total + (part.count || 0), 0);
+		const numbers = cells.map((value) => {
 			if (value === null || value === "") return null;
 			const numeric = Number(value);
 			return Number.isFinite(numeric) ? numeric : null;
@@ -916,11 +949,29 @@ function formatISODate(year, month, day) {
 		const sum = numbers.reduce((total, value) => total + value, 0) + totalled.reduce((total, part) => total + (part.sum || 0), 0);
 		if (name === "COUNT") return count;
 		if (name === "SUM") return sum;
+		if (spreadFunctions.includes(name)) return spreadOf(name, numbers, totalled, count, sum);
 		if (!count) throw new Error(name === "AVERAGE" ? "#DIV/0!" : "#VALUE!");
 		if (name === "AVERAGE") return sum / count;
 		const extremes = [...numbers, ...totalled.filter((part) => part.numbers).map((part) => (name === "MIN" ? part.minimum : part.maximum))];
 		// One at a time: a long range is more values than a call takes at once.
 		return extremes.reduce((found, value) => (name === "MIN" ? Math.min(found, value) : Math.max(found, value)));
+	}
+
+	// spreadOf is STDEV.S, STDEV.P, VAR.S or VAR.P of numbers and of columns
+	// already totalled, taken together as one list: each part's own squared
+	// distances from its average, and its average's from that of them all.
+	function spreadOf(name, numbers, totalled, count, sum) {
+		const divisor = name.endsWith(".S") ? count - 1 : count;
+		if (divisor < 1) throw new Error("#DIV/0!");
+		const average = sum / count;
+		let deviations = numbers.reduce((total, value) => total + (value - average) ** 2, 0);
+		for (const part of totalled) {
+			if (!part.numbers) continue;
+			if (typeof part.deviations !== "number") throw new Error("#VALUE!");
+			deviations += part.deviations + part.numbers * (part.sum / part.numbers - average) ** 2;
+		}
+		const variance = deviations / divisor;
+		return name.startsWith("STDEV") ? Math.sqrt(variance) : variance;
 	}
 
 	// expandNames puts each defined name's reference in place of the name, so a
@@ -1238,19 +1289,19 @@ function formatISODate(year, month, day) {
 					while (true) {
 						spliceName();
 						if (current()?.type === "columns") {
-							// Whole columns are summed where the data lives; only the five
-							// aggregates and the three conditional ones take them.
+							// Whole columns are summed where the data lives; only the
+							// aggregates, the conditional ones and lookups take them.
 							const token = consume("columns");
-							if (shareFunctions.includes(name) && resolvers.columns) {
-								const read = (share) => resolvers.columns(token.start, token.end, share);
+							if (placeFunctions.includes(name) && resolvers.columns) {
+								const read = (want) => resolvers.columns(token.start, token.end, want);
 								args.push({ at: read, cells: () => { throw new Error("#VALUE!"); } });
 							} else if (conditionalFunctions.includes(name) || lookupFunctions.includes(name)) args.push({ wholeColumns: { start: token.start, end: token.end } });
-							else if (!["SUM", "AVERAGE", "MIN", "MAX", "COUNT"].includes(name) || !resolvers.columns) throw new Error("#VALUE!");
-							else args.push(resolvers.columns(token.start, token.end));
+							else if (!wholeAggregates.includes(name) || !resolvers.columns) throw new Error("#VALUE!");
+							else args.push(resolvers.columns(token.start, token.end, ...wantOf(name)));
 						} else if (current()?.type === "cell" && (tokens[position + 1]?.type === "punctuation" && tokens[position + 1].value === ":") && tokens[position + 2]?.type === "cell") {
 							const start = consume("cell").value; consume("punctuation", ":"); const end = consume("cell").value;
-							// The five aggregates may total a range past the loaded rows where the data lives.
-							const values = resolvers.rows && shareFunctions.includes(name) ? { at: (share) => resolvers.rows(start, end, share), cells: () => resolvers.range(start, end) } : resolvers.rows && ["SUM", "AVERAGE", "MIN", "MAX", "COUNT"].includes(name) ? resolvers.rows(start, end) : resolvers.range(start, end);
+							// The aggregates may total a range past the loaded rows where the data lives.
+							const values = resolvers.rows && placeFunctions.includes(name) ? { at: (want) => resolvers.rows(start, end, want), cells: () => resolvers.range(start, end) } : resolvers.rows && wholeAggregates.includes(name) ? resolvers.rows(start, end, ...wantOf(name)) : resolvers.range(start, end);
 							// Lookups read a table row by row, so they keep its width.
 							if ((lookupFunctions.includes(name) || name === "SUMPRODUCT") && Array.isArray(values)) values.width = Math.abs(parseCellReference(end).column - parseCellReference(start).column) + 1;
 							args.push(values);
@@ -1261,11 +1312,13 @@ function formatISODate(year, month, day) {
 							// aggregate, are totalled where that table lives.
 							const wholeLetters = !/\d/.test(token.start) && !/\d/.test(token.end);
 							const totalled = conditionalFunctions.includes(name) || wholeAggregates.includes(name);
-							// The five aggregates may total a long stretch of its rows there too.
-							const read = wholeLetters && totalled && resolvers.sheetColumns ? resolvers.sheetColumns
-								: !wholeLetters && wholeAggregates.includes(name) && resolvers.sheetRows ? resolvers.sheetRows : resolvers.sheetRange;
-							const placed = shareFunctions.includes(name) && (wholeLetters ? resolvers.sheetColumns : resolvers.sheetRows);
-							const values = placed ? { at: (share) => placed(token.sheet, token.start, token.end, share), cells: () => read(token.sheet, token.start, token.end) } : read(token.sheet, token.start, token.end);
+							// So is a value looked up in more rows than are read as cells.
+							const looked = wholeLetters && ["XLOOKUP", "VLOOKUP"].includes(name) && resolvers.sheetLookup;
+							// The aggregates may total a long stretch of its rows there too.
+							const read = looked || (wholeLetters && totalled && resolvers.sheetColumns ? resolvers.sheetColumns
+								: !wholeLetters && wholeAggregates.includes(name) && resolvers.sheetRows ? (...range) => resolvers.sheetRows(...range, ...wantOf(name)) : resolvers.sheetRange);
+							const placed = placeFunctions.includes(name) && (wholeLetters ? resolvers.sheetColumns : resolvers.sheetRows);
+							const values = placed ? { at: (want) => placed(token.sheet, token.start, token.end, want), cells: () => read(token.sheet, token.start, token.end) } : read(token.sheet, token.start, token.end);
 							// Whole columns (Quotas!A:B) name no rows; their width comes from the letters.
 							const columnOf = (reference) => (/\d/.test(reference) ? parseCellReference(reference).column : parseCellReference(`${reference}1`).column);
 							if ((lookupFunctions.includes(name) || name === "SUMPRODUCT") && Array.isArray(values)) values.width = Math.abs(columnOf(token.end) - columnOf(token.start)) + 1;
@@ -1283,7 +1336,7 @@ function formatISODate(year, month, day) {
 				consume("punctuation", ")");
 				if (conditionalFunctions.includes(name)) return conditionalAggregate(name, args, resolvers);
 				if (lookupFunctions.includes(name)) return lookupFunction(name, args, resolvers);
-				if (shareFunctions.includes(name) && args.some(waiting)) return shareFunction(name, args, resolvers);
+				if (placeFunctions.includes(name) && args.some(waiting)) return placeFunction(name, args, resolvers);
 				if (wholeAggregates.includes(name) && args.some(isWhole)) return wholeSheetAggregate(name, args, resolvers);
 				return formulaFunction(name, args);
 			};

@@ -6,7 +6,7 @@
 //   parseCellReference(reference) -> { globalRow, column },
 //   pageRowNumbers: loaded rows' 1-based result row numbers,
 //   columnCount, rowCount,
-//   rowIdentity(rowIndex) -> stable row id,
+//   boundRow(rowId) -> the loaded row with that identity, or -1,
 //   getCellValue(row, column, stack) -> value,
 // }
 // A formula may carry `bindings` (reference -> { rowId, columnKey }) and `ranges`
@@ -26,11 +26,7 @@ export function localCoordinates(reference, context) {
 
 // coordinatesForBinding finds the loaded cell a binding was pinned to.
 export function coordinatesForBinding(binding, context, columns) {
-	let row = -1;
-	for (let index = 0; index < context.rowCount; index += 1) {
-		// A binding saved before the view left out the columns shown has the older identity.
-		if (context.rowIdentity(index) === binding.rowId || context.legacyRowIdentity?.(index) === binding.rowId) { row = index; break; }
-	}
+	const row = context.boundRow(binding.rowId);
 	const column = columns.findIndex((candidate) => candidate.key === binding.columnKey);
 	if (row < 0 || column < 0) throw new Error("#REF!");
 	return { row, column };

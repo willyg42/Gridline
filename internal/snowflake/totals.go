@@ -32,6 +32,9 @@ func (provider *Provider) Totals(parent context.Context, spec model.QuerySpec, r
 			return model.Totals{Unavailable: true, Reason: model.UnfixedOrderReason}, nil
 		}
 	}
+	if request.Nth != nil {
+		return scoped.nthNumber(parent, spec, request)
+	}
 	query, args, numeric, err := scoped.totalsQuery(spec, request)
 	if err != nil {
 		return model.Totals{}, err
@@ -41,7 +44,7 @@ func (provider *Provider) Totals(parent context.Context, spec model.QuerySpec, r
 	queryIDs := make(chan string, 1)
 	var rows int64
 	columns := make([]model.ColumnTotals, len(request.Columns))
-	type numbers struct{ sum, minimum, maximum sql.NullFloat64 }
+	type numbers struct{ sum, minimum, maximum, variance sql.NullFloat64 }
 	figures := make([]numbers, len(request.Columns))
 	percentiles := make([]sql.NullFloat64, len(request.Percentiles))
 	destinations := []any{&rows}
@@ -52,6 +55,9 @@ func (provider *Provider) Totals(parent context.Context, spec model.QuerySpec, r
 			for at := range percentiles {
 				destinations = append(destinations, &percentiles[at])
 			}
+			if request.Spread {
+				destinations = append(destinations, &figures[index].variance)
+			}
 		}
 	}
 	if err := scoped.db.QueryRowContext(gosnowflake.WithQueryIDChan(ctx, queryIDs), query, args...).Scan(destinations...); err != nil {
@@ -61,6 +67,10 @@ func (provider *Provider) Totals(parent context.Context, spec model.QuerySpec, r
 		columns[index].Sum = nullableFloat(figures[index].sum)
 		columns[index].Minimum = nullableFloat(figures[index].minimum)
 		columns[index].Maximum = nullableFloat(figures[index].maximum)
+		if figures[index].variance.Valid {
+			deviations := figures[index].variance.Float64 * float64(columns[index].Numbers)
+			columns[index].Deviations = &deviations
+		}
 	}
 	totals := model.CombineTotals(rows, columns)
 	for _, percentile := range percentiles {
@@ -79,9 +89,29 @@ func nullableFloat(value sql.NullFloat64) *float64 {
 	return &number
 }
 
+// nthNumber is the Nth largest or smallest number of one column: Snowflake
+// keeps only that many rows as it reads, so the column is not sorted whole.
+func (provider *Provider) nthNumber(parent context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
+	query, args, numeric, err := provider.totalsQuery(spec, request)
+	if err != nil || !numeric[0] {
+		return model.Totals{}, err
+	}
+	ctx, cancel := context.WithTimeout(parent, snowflakeQueryTimeout)
+	defer cancel()
+	queryIDs := make(chan string, 1)
+	var number sql.NullFloat64
+	// No row means the column holds fewer numbers than that.
+	err = provider.db.QueryRowContext(gosnowflake.WithQueryIDChan(ctx, queryIDs), query, args...).Scan(&number)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return model.Totals{}, fmt.Errorf("find the number in Snowflake: %w", err)
+	}
+	return model.Totals{NthNumber: nullableFloat(number), QueryID: receivedQueryID(queryIDs)}, nil
+}
+
 // totalsQuery builds the scan; numeric says which columns are summed. A
 // median or percentile is Snowflake's estimate, as column statistics give it:
-// an exact one would sort the whole column.
+// an exact one would sort the whole column. With Nth the statement reads that
+// one number instead.
 func (provider *Provider) totalsQuery(spec model.QuerySpec, request model.TotalsRequest) (string, []any, []bool, error) {
 	columns, when, rows := request.Columns, request.When, request.Rows
 	plan, err := provider.buildOffsetQueryPlan(spec)
@@ -113,6 +143,9 @@ func (provider *Provider) totalsQuery(spec model.QuerySpec, request model.Totals
 			for _, share := range request.Percentiles {
 				// Snowflake takes the share as a constant; it is a number already checked.
 				outer = append(outer, fmt.Sprintf("APPROX_PERCENTILE(%s, %s)", value, strconv.FormatFloat(share, 'f', -1, 64)))
+			}
+			if request.Spread {
+				outer = append(outer, "VAR_POP("+value+")")
 			}
 		}
 	}
@@ -149,7 +182,15 @@ func (provider *Provider) totalsQuery(spec model.QuerySpec, request model.Totals
 		base = "FROM (SELECT *\n" + plan.baseSQL + order + "\nLIMIT ? OFFSET ?)"
 		baseArgs = append(append(append([]any{}, plan.whereArgs...), plan.windowArgs...), rows.To-rows.From+1, rows.From-1)
 	}
-	query := fmt.Sprintf("SELECT %s\nFROM (SELECT %s\n%s)%s", strings.Join(outer, ", "), strings.Join(inner, ", "), base, keep)
+	source := fmt.Sprintf("FROM (SELECT %s\n%s)%s", strings.Join(inner, ", "), base, keep)
+	query := "SELECT " + strings.Join(outer, ", ") + "\n" + source
+	if request.Nth != nil {
+		direction := "ASC"
+		if request.Nth.Largest {
+			direction = "DESC"
+		}
+		query = fmt.Sprintf("SELECT V\nFROM (SELECT TRY_TO_DOUBLE(TO_VARCHAR(C0)) AS V\n%s)\nWHERE V IS NOT NULL\nORDER BY V %s\nLIMIT 1 OFFSET %d", source, direction, request.Nth.Count-1)
+	}
 	return query, append(args, baseArgs...), numeric, nil
 }
 

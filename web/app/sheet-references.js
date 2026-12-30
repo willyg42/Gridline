@@ -8,7 +8,7 @@
 import { connectedTableForWorksheet, evaluateFormulaExpression, parseCellReference } from "./globals.js";
 import { columnLetter, isBlankSheetSource, maximumBlankSheetColumns, placeOf } from "./blank-sheet-model.js";
 import { getPivotData, pivotGridValue } from "./pivot-values.js";
-import { withReasons } from "./sheet-errors.js";
+import { sheetError, withReasons } from "./sheet-errors.js";
 import { findName } from "./defined-names.js";
 
 // pivotRange is the values of a block of a drawn pivot, row by row; whole
@@ -165,11 +165,19 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 			if (cells) return cells;
 			return { wholeColumns: { start: start.replaceAll("$", "").toUpperCase(), end: end.replaceAll("$", "").toUpperCase() }, sheet: worksheet.id };
 		},
-		// rows is a range in an aggregate, which a table may total in Snowflake.
-		// With `share` it is the value that part of the numbers are at or below.
-		rows(sheetName, start, end, stack = new Set(), share = null) {
+		// lookupColumns are whole columns a value is looked up in: their cells, or
+		// themselves when the table has too many rows to read them all.
+		lookupColumns(sheetName, start, end, stack = new Set()) {
 			const worksheet = findWorksheet(worksheets, sheetName);
-			return showsTable(worksheet) ? tables.rows(worksheet, start, end, stack, reader, share) : reader.range(sheetName, start, end, stack);
+			if (!showsTable(worksheet)) return reader.range(sheetName, start, end, stack);
+			return tables.lookupColumns(worksheet, start, end, stack, reader)
+				|| { wholeColumns: { start: start.replaceAll("$", "").toUpperCase(), end: end.replaceAll("$", "").toUpperCase() }, sheet: worksheet.id };
+		},
+		// rows is a range in an aggregate, which a table may total in Snowflake.
+		// `want` is what else is asked of its numbers (see wholeColumnTotals).
+		rows(sheetName, start, end, stack = new Set(), want = null) {
+			const worksheet = findWorksheet(worksheets, sheetName);
+			return showsTable(worksheet) ? tables.rows(worksheet, start, end, stack, reader, want) : reader.range(sheetName, start, end, stack);
 		},
 		// pivotData answers GETPIVOTDATA from a pivot sheet's drawn values.
 		pivotData(sheetName, valueName, pairs) {
@@ -196,14 +204,17 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 					name: (name) => findName(table.names, name)?.reference || null,
 					columns: resolvers.range,
 					sheetColumns: (otherSheet, start, end) => reader.columns(otherSheet, start, end, stack),
-					sheetRows: (otherSheet, start, end, share) => reader.rows(otherSheet, start, end, stack, share),
-					conditional: ({ conditions, sum, sheet, share = null }) => {
-						if (sheet) return tables.conditional({ conditions, sum, sheet, share });
+					sheetLookup: (otherSheet, start, end) => reader.lookupColumns(otherSheet, start, end, stack),
+					refused: (why) => { throw sheetError("#VALUE!", why); },
+					sheetRows: (otherSheet, start, end, want) => reader.rows(otherSheet, start, end, stack, want),
+					conditional: ({ conditions, sum, sheet, want = null }) => {
+						if (sheet) return tables.conditional({ conditions, sum, sheet, want });
 						const last = Math.max(...[...conditions.map((condition) => condition.column), sum].map((letters) => lastUsedRowOf(table, letters, letters)));
 						const cells = (letters) => reader.range(sheetName, `${letters}1`, `${letters}${last}`, stack);
 						return { cells: conditions.map((condition) => cells(condition.column)), sums: cells(sum) };
 					},
-					lookup: ({ column: within, returns }) => {
+					lookup: ({ column: within, value, returns, sheet }) => {
+						if (sheet) return tables.lookup({ sheet, column: within, value, returns });
 						const last = Math.max(...[within, ...returns].map((letters) => lastUsedRowOf(table, letters, letters)));
 						const cells = (letters) => reader.range(sheetName, `${letters}1`, `${letters}${last}`, stack);
 						return { cells: cells(within), returns: returns.map(cells) };

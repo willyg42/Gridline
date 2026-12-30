@@ -18,7 +18,7 @@ function makeContext(overrides = {}) {
 		pageRowNumbers: [11, 12, 13],
 		columnCount: 3,
 		rowCount: 3,
-		rowIdentity: (index) => `row-${index}`,
+		boundRow: (rowId) => [0, 1, 2].findIndex((index) => rowId === `row-${index}`),
 		getCellValue: (row, column) => values[row][column],
 		...overrides,
 	};
@@ -51,7 +51,7 @@ test("a plain reference reads the loaded cell", () => {
 });
 
 test("a bound reference follows the pinned row even if the grid reordered", () => {
-	const context = makeContext({ rowIdentity: (index) => `row-${2 - index}` });
+	const context = makeContext({ boundRow: (rowId) => 2 - Number(rowId.slice(4)) });
 	const formula = { bindings: { A11: { rowId: "row-0", columnKey: "c" } } };
 	assert.equal(resolveReference("A11", [], formula, context, columns), 9, "row-0 is now the last loaded row");
 });

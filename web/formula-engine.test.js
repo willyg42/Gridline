@@ -546,7 +546,7 @@ test("a median, quartile or percentile of a long range or a whole column is work
 		reference: () => 0.9, range: () => [1, 2, 9], sheetRange: () => [1],
 		columns: (...question) => answer(question), rows: (...question) => answer(question), sheetRows: (...question) => answer(question),
 		sheetColumns: (sheet, start, end) => ({ wholeColumns: { start, end }, sheet: "s1" }),
-		conditional: (question) => { asked.push(question); return { percentiles: [question.share * 100] }; },
+		conditional: (question) => { asked.push(question); return { percentiles: [question.want * 100] }; },
 		approximate: () => estimates.push(true),
 	};
 	const run = (expression) => evaluateFormulaExpression(expression, resolvers);
@@ -557,7 +557,7 @@ test("a median, quartile or percentile of a long range or a whole column is work
 	assert.equal(run("=MEDIAN(Orders!E2:E90000)"), 50);
 	assert.equal(estimates.length, 4, "an estimate says so");
 	assert.equal(run("=MEDIAN(Orders!E:E)"), 50);
-	assert.deepEqual(asked.at(-1), { conditions: [], sum: "E", share: 0.5, sheet: "s1" });
+	assert.deepEqual(asked.at(-1), { conditions: [], sum: "E", want: 0.5, sheet: "s1" });
 	assert.equal(estimates.length, 4, "an exact answer does not");
 	const count = asked.length;
 	assert.equal(run("=PERCENTILE(E:E, 2)"), "#NUM!");
@@ -565,4 +565,70 @@ test("a median, quartile or percentile of a long range or a whole column is work
 	assert.equal(run("=MEDIAN(E1:E3, A1)"), 1.5, "several arguments are read from their cells");
 	assert.equal(evaluateFormulaExpression("=MEDIAN(E:E)", { ...resolvers, columns: () => ({ totals: { percentiles: [null] } }) }), "#NUM!");
 	assert.equal(evaluateFormulaExpression("=MEDIAN(E:E)", { ...resolvers, columns: () => [4, 5, 6] }), 5, "loaded cells are worked out here");
+});
+
+// scale (round 34): standard deviations, COUNTA and lookups stopped at the loaded cells.
+test("STDEV, VAR and COUNTA have a spreadsheet's meaning, over cells, totals and both together", () => {
+	const all = [2, 4, 4, 4, 5, 5, 7, 9];
+	const totalsOf = (numbers) => {
+		const average = numbers.reduce((sum, value) => sum + value, 0) / numbers.length;
+		return { rows: numbers.length + 3, count: numbers.length + 1, numbers: numbers.length, sum: average * numbers.length, deviations: numbers.reduce((sum, value) => sum + (value - average) ** 2, 0) };
+	};
+	const asked = [];
+	const resolvers = {
+		reference: () => 0,
+		range: (start) => (start === "A1" ? [...all, "text", null, ""] : start === "B1" ? all.slice(0, 3) : start === "C1" ? [5] : [null, "text"]),
+		columns: (start, end, want) => { asked.push(want); return { totals: start === "E" ? totalsOf(all) : totalsOf(all.slice(3)) }; },
+		sheetRange: () => [],
+		sheetRows: (sheet, start, end, want) => { asked.push(want); return { totals: totalsOf(all) }; },
+		sheetColumns: (sheet, start, end) => ({ wholeColumns: { start, end }, sheet: "s1" }),
+		conditional: (question) => { asked.push(question.want); return totalsOf(all); },
+	};
+	const run = (expression) => { const value = evaluateFormulaExpression(expression, resolvers); return typeof value === "number" ? Math.round(value * 1e9) / 1e9 : value; };
+	const sample = Math.round(Math.sqrt(32 / 7) * 1e9) / 1e9;
+	assert.deepEqual(["=STDEV.P(A1:A11)", "=STDEVP(A1:A11)", "=STDEV.S(A1:A11)", "=STDEV(A1:A11)", "=VAR.P(A1:A11)", "=COUNTA(A1:A11)"].map(run), [2, 2, sample, sample, 4, 9]);
+	assert.equal(asked.length, 0);
+	assert.deepEqual(["=STDEV.P(E:E)", "=STDEV.S(E:E)", "=VAR.P(Orders!E2:E90000)", "=STDEV(Orders!E:E)"].map(run), [2, sample, 4, sample]);
+	assert.deepEqual(asked, Array(4).fill({ spread: true }));
+	assert.equal(run("=STDEV.P(B1:B3, F:F)"), 2, "cells and a column's total count as one list");
+	assert.deepEqual(["=COUNTA(E:E)", "=COUNTA(Orders!E:E)"].map(run), [9, 9], "every cell that is not blank, text too");
+	assert.deepEqual([asked.at(-1), asked.at(-2)], [undefined, undefined]);
+	assert.deepEqual(["=STDEV.S(C1:C1)", "=STDEV.P(C1:C1)", "=VAR.P(D1:D2)", "=COUNTA(D1:D2)"].map(run), ["#DIV/0!", 0, "#DIV/0!", 1]);
+});
+
+test("LARGE and SMALL over a whole column or a long range ask for that number alone", () => {
+	const asked = [];
+	const answer = (value) => (...question) => { asked.push(question.at(-1)); return { totals: { nthNumber: value } }; };
+	const resolvers = {
+		reference: () => 3, range: () => [1, 2, 9], columns: answer(70), rows: answer(71), sheetRows: answer(72), sheetRange: () => [4],
+		sheetColumns: (sheet, start, end) => ({ wholeColumns: { start, end }, sheet: "s1" }),
+		conditional: (question) => { asked.push(question.want); return { nthNumber: null }; },
+	};
+	const run = (expression) => evaluateFormulaExpression(expression, resolvers);
+	assert.deepEqual(["=LARGE(E:E, A1)", "=SMALL(E1:E90000, 1.2)", "=LARGE(Orders!E1:E90000, 1)"].map(run), [70, 71, 72]);
+	assert.deepEqual(asked, [{ nth: 3, largest: true }, { nth: 2, largest: false }, { nth: 1, largest: true }]);
+	assert.equal(run("=LARGE(Orders!E:E, 5)"), "#NUM!", "fewer numbers than that");
+	assert.equal(run("=LARGE(E:E, 0)"), "#NUM!");
+	assert.equal(asked.length, 4, "which is not asked");
+	assert.equal(evaluateFormulaExpression("=LARGE(E:E, 2)", { ...resolvers, columns: () => [4, 5, 6] }), 5);
+});
+
+test("a lookup in whole columns of another sheet asks there, and what lookups do not do says so", () => {
+	const asked = [];
+	const refused = [];
+	const resolvers = {
+		reference: () => 0, range: () => [1, 2, 3], refused: ({ summary }) => refused.push(summary),
+		sheetLookup: (sheet, start, end) => (sheet === "Small" ? (start === "A" ? ["x", "y"] : [1, 2]) : { wholeColumns: { start, end }, sheet }),
+		sheetRange: () => { throw new Error("#REF!"); },
+		lookup: (question) => { asked.push(question); return question.value === "x" ? { found: true, values: [42] } : { found: false }; },
+	};
+	const run = (expression) => evaluateFormulaExpression(expression, resolvers);
+	assert.deepEqual(['=XLOOKUP("x", Big!A:A, Big!E:E)', '=XLOOKUP("z", Big!A:A, Big!E:E, "none")', '=VLOOKUP("x", Big!A:E, 5, FALSE)', '=XLOOKUP("y", Small!A:A, Small!E:E)'].map(run), [42, "none", 42, 2]);
+	assert.deepEqual(asked, [{ column: "A", value: "x", returns: ["E"], sheet: "Big" }, { column: "A", value: "z", returns: ["E"], sheet: "Big" }, { column: "A", value: "x", returns: ["E"], sheet: "Big" }]);
+	assert.equal(run('=XLOOKUP("x", Big!A:A, Other!E:E)'), "#VALUE!", "a row of one table has no place in another");
+	const modes = ['=XLOOKUP(2, A:A, E:E, 0, -1)', '=XLOOKUP(2, A1:A3, E1:E3, 0, 1)', '=XLOOKUP("R*", A:A, E:E, 0, 2)', '=XLOOKUP(2, A:A, E:E, 0, 0, -1)', "=VLOOKUP(2, A:E, 2)", "=MATCH(2, A:A, 0)"];
+	assert.deepEqual(modes.map(run), Array(6).fill("#VALUE!"), "never a wrong answer or #N/A");
+	assert.equal(refused.length, 6);
+	assert.match(refused[0], /finds exact matches only/);
+	assert.equal(asked.length, 3);
 });

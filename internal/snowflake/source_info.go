@@ -65,11 +65,15 @@ func (provider *Provider) SourceInfo(parent context.Context, source string) (mod
 	defer cancel()
 
 	if strings.EqualFold(meta.Type, "BASE TABLE") || strings.EqualFold(meta.Type, "TABLE") {
-		query := fmt.Sprintf(`SELECT LAST_ALTERED FROM %s.INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?`, quoteSnowflakeIdentifier(unquoteSnowflakeIdentifier(meta.Database)))
+		query := fmt.Sprintf(`SELECT LAST_ALTERED, ROW_COUNT FROM %s.INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?`, quoteSnowflakeIdentifier(unquoteSnowflakeIdentifier(meta.Database)))
 		var changed sql.NullTime
-		if err := provider.db.QueryRowContext(ctx, query, unquoteSnowflakeIdentifier(meta.Schema), unquoteSnowflakeIdentifier(meta.Table)).Scan(&changed); err == nil && changed.Valid {
-			value := changed.Time.UTC()
-			info.LastChangedAt = &value
+		var rows sql.NullInt64
+		if err := provider.db.QueryRowContext(ctx, query, unquoteSnowflakeIdentifier(meta.Schema), unquoteSnowflakeIdentifier(meta.Table)).Scan(&changed, &rows); err == nil {
+			if changed.Valid {
+				value := changed.Time.UTC()
+				info.LastChangedAt = &value
+			}
+			info.ApproximateRows = rows.Int64
 		}
 	}
 

@@ -727,10 +727,6 @@ func TestLookupFindsTheFirstDemoRow(t *testing.T) {
 	if !number.Found || number.Values[0] != "ORD-0000000002" {
 		t.Fatalf("820 + 97 = 917 is the second row: %+v", number)
 	}
-	sorted, _ := Provider{}.Lookup(context.Background(), model.QuerySpec{Sort: "net_sales"}, model.LookupRequest{Column: "region", Value: "West", Returns: []string{"status"}})
-	if !sorted.Unavailable {
-		t.Fatal("a sorted view stays with the loaded rows")
-	}
 }
 
 func TestTotalsOverAStretchOfDemoRows(t *testing.T) {

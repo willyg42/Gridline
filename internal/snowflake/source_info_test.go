@@ -14,7 +14,7 @@ func infoProvider(t *testing.T, kind string, extra ...fakesql.Response) (*Provid
 	t.Helper()
 	changed := time.Date(2026, 12, 1, 8, 30, 0, 0, time.UTC)
 	responses := append([]fakesql.Response{
-		{Match: "SELECT LAST_ALTERED FROM", Columns: []string{"LAST_ALTERED"}, Rows: [][]driver.Value{{changed}}},
+		{Match: "SELECT LAST_ALTERED, ROW_COUNT FROM", Columns: []string{"LAST_ALTERED", "ROW_COUNT"}, Rows: [][]driver.Value{{changed, int64(1_248_395_172)}}},
 		{Match: "TABLE_TYPE, ROW_COUNT", Columns: []string{"TABLE_CATALOG", "TABLE_SCHEMA", "TABLE_NAME", "TABLE_TYPE", "ROW_COUNT", "LAST_ALTERED"}, Rows: [][]driver.Value{{"SALES", "PUBLIC", "ORDERS", kind, nil, nil}}},
 	}, extra...)
 	db, fake := fakesql.New(t, responses...)
@@ -31,6 +31,9 @@ func TestSourceInfoForATableHasChangeTimeAndWarehouseCost(t *testing.T) {
 	}
 	if info.LastChangedAt == nil || !info.LastChangedAt.Equal(time.Date(2026, 12, 1, 8, 30, 0, 0, time.UTC)) {
 		t.Errorf("last changed: %v", info.LastChangedAt)
+	}
+	if info.ApproximateRows != 1_248_395_172 {
+		t.Errorf("rows: %d", info.ApproximateRows)
 	}
 	if info.WarehouseSize != "Medium" || info.CreditsPerHour != 4 || info.Warehouse != "WH" {
 		t.Errorf("warehouse: %+v", info)
