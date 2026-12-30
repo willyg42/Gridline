@@ -82,6 +82,9 @@ func addUpLines(stream model.ExportStream, rows, columns, depth int, measures []
 
 // addUp adds a line's value to what its group has so far.
 func addUp(measure model.AggregateMeasure, so, value any) any {
+	if model.AnyHidden(so, value) {
+		return model.HiddenAlso
+	}
 	number, ok := numericValue(value)
 	if !ok {
 		return so

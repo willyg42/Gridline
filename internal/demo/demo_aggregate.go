@@ -183,11 +183,18 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 			} else if measure.When != nil && !RowMatchesFilters(row, []model.Filter{*measure.When}) {
 				continue
 			}
+			// A count of a column leaves its blanks out, as the warehouse's does.
+			counted := strings.EqualFold(measure.Function, "count")
+			if counted && measure.Column != "" && row[measure.Column] == nil {
+				continue
+			}
 			first := group.count[measureKey] == 0
 			group.count[measureKey] += weight
 			switch strings.ToLower(measure.Function) {
 			case "count":
-				continue
+				if measure.TimeRule == "" {
+					continue
+				}
 			case "distinct":
 				if measure.Column != "order_id" {
 					if group.distinct[measureKey] == nil {
@@ -198,6 +205,9 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 				continue
 			}
 			numeric, err := strconv.ParseFloat(fmt.Sprint(row[measure.Column]), 64)
+			if counted {
+				numeric, err = 1, nil
+			}
 			if err != nil {
 				return fmt.Errorf("measure column %q must be numeric", measure.Column)
 			}
@@ -278,6 +288,12 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 			switch strings.ToLower(measure.Function) {
 			case "count":
 				group.values[measureKey] = group.count[measureKey]
+				switch measure.TimeRule {
+				case "last":
+					group.values[measureKey] = int64(group.lastSum[measureKey])
+				case "first":
+					group.values[measureKey] = int64(group.firstSum[measureKey])
+				}
 			case "sum":
 				switch measure.TimeRule {
 				case "last":

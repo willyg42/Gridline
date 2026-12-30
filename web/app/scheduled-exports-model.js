@@ -80,6 +80,9 @@ export function scheduleDetail(schedule, formatNumber, locale, { running = false
 		return parts.join(" · ");
 	}
 	if (schedule.waiting) parts.push(schedule.waiting);
+	// A server reads as its owner only so long after they were last there.
+	else if (schedule.accessUntil && !schedule.paused) parts.push(`reads as you until ${whenText(schedule.accessUntil, locale)} unless you open Gridline again`);
+	if (schedule.notice) parts.push(schedule.notice);
 	if (schedule.lastRun) {
 		const rows = `${formatNumber(schedule.lastRows || 0)} ${schedule.lastRows === 1 ? "row" : "rows"}`;
 		// "cut short at the row limit (5,000 rows)" says it already.
@@ -301,7 +304,12 @@ export function shortPivotSubject(valueLabels, rowLabels, columnLabels, most) {
 		const text = pivotSubject(valueLabels, fields.slice(0, count), []);
 		if (text.length <= most) return text;
 	}
-	return cutAtWord(pivotSubject(valueLabels, [], []), most);
+	const bare = pivotSubject(valueLabels, [], []);
+	if (bare.length <= most) return bare;
+	// Values are cut between, not inside: "25th percentile of Net sales and 1 more".
+	const values = [...new Set(valueLabels.filter(Boolean))];
+	const first = values.length > 1 ? `${values[0]} and ${values.length - 1} more` : "";
+	return first && first.length <= most ? first : cutAtWord(bare, most);
 }
 
 const periodWords = [["day", "daily"], ["week", "weekly"], ["month", "monthly"], ["quarter", "quarterly"], ["year", "yearly"], [/^fp/, "by fiscal period"], [/^fq/, "by fiscal quarter"], [/^fy/, "by fiscal year"]];
@@ -388,7 +396,7 @@ export const skipNote = "Skip the email when there are no rows: the file is stil
 // lines starting with whether there is a chart, and `more`, for whoever opens
 // "More about this file". What a file lacks that the sheet shows is a fact,
 // never folded away. `plain` names the values written as plain values.
-export function scheduleFacts({ pivot = false, format = "csv", chart = null, chartWritten = false, wholePeriods = false, latestPeriods = 0, other = false, leftOut = "", everyRow = "", plain = [], columns = "", size = "", typed = "", colours = "", notes = "", emails = false }) {
+export function scheduleFacts({ pivot = false, format = "csv", chart = null, chartWritten = false, wholePeriods = false, latestPeriods = 0, hideBelow = 0, other = false, leftOut = "", everyRow = "", plain = [], columns = "", size = "", typed = "", colours = "", notes = "", emails = false }) {
 	const excel = format === "xlsx";
 	const what = !pivot
 		? "Every row of this view, with its filters, search, sort and columns."
@@ -400,7 +408,7 @@ export function scheduleFacts({ pivot = false, format = "csv", chart = null, cha
 	// chart with values drawn as lines too, which keeps its rows along the axis.
 	const switched = pivot && excel && chartWritten && chart?.switched && chart.lineMeasures?.length ? "The chart in the file puts the pivot's rows along the axis: rows and columns are switched only on screen." : "";
 	return {
-		facts: [pivot ? chartFact({ format, chart, written: chartWritten }) : "No chart: a chart goes with a pivot.", what, periods, columns, leftOut, everyRow, size, typed].filter(Boolean),
+		facts: [pivot ? chartFact({ format, chart, written: chartWritten }) : "No chart: a chart goes with a pivot.", what, periods, hideBelow ? `Groups of fewer than ${hideBelow} rows are hidden, worked out again on each run.` : "", columns, leftOut, everyRow, size, typed].filter(Boolean),
 		more: [
 			switched,
 			recordNote(format),
@@ -584,6 +592,7 @@ function pivotDifferences(scheduled, current) {
 	const formulas = differ(({ pivot }) => pivot.calculatedColumns);
 	if (formulas) differences.push("its calculated columns");
 	if (differ((request) => [options(request).wholePeriods, options(request).latestPeriods])) differences.push("which periods it keeps");
+	if (differ(({ pivot }) => pivot.hideSmall?.below)) differences.push("which small groups it hides");
 	const kept = (request) => {
 		const { limit, operator, threshold, field } = layout(request).order || {};
 		const { limit: most, operator: test, value, field: within } = request.pivot.rowRule || {};
@@ -596,7 +605,8 @@ function pivotDifferences(scheduled, current) {
 	for (const key of new Set([before, after].flatMap((request) => Object.keys(layout(request))))) {
 		if (!["order", "labelOrder", "other"].includes(key) && differ((request) => [layout(request)[key]])) differences.push(layoutNames[key] || plainSetting(key));
 	}
-	const [compared, compares] = [options(before).compare, options(after).compare];
+	// The compared table hides small groups as the pivot does: named once, above.
+	const [compared, compares] = [options(before).compare, options(after).compare].map((table) => table && { ...table, hideSmall: undefined });
 	// Still compared on screen, with a field that table lacks: it was not removed.
 	const unmatched = !compares && current.comparedLeftOut;
 	if (Boolean(compared) !== Boolean(compares)) differences.push(compares ? "a compared table was added" : unmatched ? `values from ${unmatched.table} are no longer in the file (${unmatched.reason})` : "its compared table was removed");
@@ -607,7 +617,7 @@ function pivotDifferences(scheduled, current) {
 	if (differ(({ pivot }) => [pivot.source])) differences.push("the table it reads");
 	if (differ(({ pivot }) => [pivot.limit])) differences.push("its cell limit");
 	// A setting added since is named by its own word, never passed over.
-	const known = new Set(["source", "limit", "rows", "columns", "measures", "filters", "pivotFilters", "search", "searchColumns", "calculatedColumns", "rowRule", "values", "wholePeriods", "latestPeriods", "layout", "compare", "chart"]);
+	const known = new Set(["source", "limit", "rows", "columns", "measures", "filters", "pivotFilters", "search", "searchColumns", "calculatedColumns", "rowRule", "hideSmall", "values", "wholePeriods", "latestPeriods", "layout", "compare", "chart"]);
 	for (const pick of [({ pivot }) => pivot, options]) {
 		for (const key of new Set([before, after].flatMap((request) => Object.keys(pick(request))))) {
 			if (!known.has(key) && differ((request) => [pick(request)[key]])) differences.push(plainSetting(key));

@@ -254,7 +254,10 @@ the source table.
   Undoing or lifting the restriction changes no schedule by itself: the message
   names those that still leave the column out, with **Put it back**. Each such
   schedule's card says so too, with its own **Put it back**, whichever sheet is
-  showing and also after a reload. When a sheet of a schedule would lose its only
+  showing and also after a reload. It asks first, naming who receives the
+  values, and a pack with several sheets leaving the column out can put it back
+  on all of them at once. Until then each run's email says the column is still
+  left out. When a sheet of a schedule would lose its only
   row or column field, the dialog says which and offers to leave that sheet out
   (or to pause a schedule that has nothing else) until the restriction is
   lifted and you put it back: lifting alone sends nothing again. The card says
@@ -1162,8 +1165,10 @@ starts it again.
   against its region, and a region against the grand total. **% of parent column
   total** does the same across: with quarters under years, each quarter against
   its year; with one column field, against the row's total. The parent's total is
-  its true one, over every row, also when a Top N, a value filter or the row
-  limit leaves some out, so the lines shown can add up to less than 100%. *Other*
+  the one its line shows. Where a Top N or value filter leaves rows out inside a
+  group, its subtotal says *of rows shown* and the shares are of that, so they
+  add up to 100% of it; an average has no such subtotal, so no share. A group's
+  own share of the grand total is its subtotal over the *Total of all rows*. *Other*
   is a share of the same parent. An average or a median is divided by the
   parent's own average or median, so those do not add up to 100%. Sorting, value
   filters, colour rules, charts, files and emails use the shares as shown.
@@ -1196,6 +1201,7 @@ starts it again.
   value is better (revenue or cost) and each change is marked **F** or **U**
   and coloured. Choose **Neither (headcount)** where a change is not good or bad
   in itself: it keeps its sign and its highlight, with no colour and no letter.
+  A count compared with another period starts there.
   With letters, the first heading above them says what they mean, *F = better,
   U = worse*, and so does **Details** in the bar above the pivot. Untick
   **Mark changes F (better) or U (worse)** to leave the letters out:
@@ -1514,6 +1520,55 @@ starts it again.
   the table's own: a pivot with filters says it only once a pivot without them
   has read it.
 - Double-click any value or total to open the rows behind it in a new worksheet.
+
+### Hiding small groups
+
+A pivot of pay by department and grade can show one person's exact pay: a group
+of one has a median, a sum and a largest value that are all theirs. In the Pivot
+panel's **Layout**, tick **Hide groups of fewer than 5 rows** (the number can be
+2 to 1,000). It is off until you tick it, it is saved with the workbook, and
+Ctrl+Z undoes it.
+
+- Any cell, subtotal or total worked out from fewer rows than that shows
+  **<5** for every value, counts included.
+- Where a total less the figures beside it would give such a cell away, the next
+  smallest figures that are needed show **hidden** too.
+- Shares, differences, ranks, running totals, trends, *Other* rows and compared
+  tables worked out from a hidden figure are hidden. A Top N or value filter
+  ranks only the rows that are shown. A formula that reads the pivot, such as
+  `GETPIVOTDATA`, gets the mark, not the figure.
+- The server does the hiding: a hidden figure is not sent to the browser, a
+  chart, a highlight, a file or an email. The banner, the file's record and the
+  email say the rule and how many values it hid. A schedule made from the pivot
+  keeps it on every run.
+- A pivot that hides small groups is read whole to check it, so a very large one
+  is refused until it has fewer fields or a filter. It is not compared with the
+  same days last year, or with its own table.
+- Beside a compared table by month, under a date filter that cuts months, the
+  other table hides its own small groups and a month's shown figure is still
+  shared by days. A total that would take part of a month from a whole one is
+  blank, and the line above the pivot says so: the two side by side could give
+  a small group away.
+
+Gridline also offers it, without turning it on, where a pivot uses a restricted
+column, or an average, median, percentile, smallest or largest value of fewer
+than five rows is about to be emailed.
+
+**What it does not protect against.** It hides figures of one pivot, not rows:
+
+- Double-clicking a cell shows the rows you are allowed to read, and says so
+  when the cell was hidden. Anyone with access to the table can read them.
+- Two different pivots, filters, searches or files of the same rows can be set
+  against each other: a total with one person filtered out, less the total with
+  them in, is theirs. Decide which views you share.
+- A schedule's earlier and later files can be compared the same way, when one
+  person joins or leaves between runs.
+- When every value in a group is the same, a shown average or median says what
+  each row holds, however many rows there are.
+- A figure can be estimated from the others even when it cannot be worked out.
+
+To keep people from reading a column at all, use your warehouse's access
+controls, or **Restrict column** for what leaves a sheet.
 
 ## Charts
 
@@ -2135,7 +2190,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   paused it and why, and asks first; if you go on, the log names the paused
   schedule beside the new one. After the server restarts,
   or when you have not come for 35 days, they say *Waiting for* you *to open
-  Gridline*: open it once and they go on.
+  Gridline*: open it once and they go on. So that this does not happen
+  unnoticed, you are emailed a week before the 35 days are up, and when a run
+  waits, at the address in **Email me here if it has to wait** (your sign-in
+  name if that is an address). These messages hold no data. Each schedule says
+  until when it reads as you, and what you were last sent.
 - **Emailed schedules.** A schedule can email each file it writes: type the
   addresses in **Email to** (separated by commas or semicolons, at most 20;
   a space does not separate them, so `dm south@example.com` is named as one

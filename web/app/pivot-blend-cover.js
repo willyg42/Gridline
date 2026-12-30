@@ -8,6 +8,7 @@
 // Pure functions.
 
 import { relativeDateSpan } from "./filter-model.js";
+import { isHidden } from "./globals.js";
 
 const dayMs = 86400000;
 const iso = (time) => new Date(time).toISOString().slice(0, 10);
@@ -254,13 +255,16 @@ export function shareAnswer(answer, cells, cover, { rows = [], columns = [], spr
 				const shared = { ...row };
 				for (const key of keys) {
 					const value = numberOf(row[key]);
-					if (Number.isFinite(value)) seen.add(at);
+					if (Number.isFinite(value) || isHidden(row[key])) seen.add(at);
 					if (!adds(key)) { blanks ||= Number.isFinite(value); shared[key] = null; }
 					else if (Number.isFinite(value)) shared[key] = (value * covered) / days;
 				}
 				return [shared];
 			}) };
 		}
+		// The cut part of a month beside its whole ones could be a small group,
+		// or give one away: what would need it is blank (cover.hides).
+		if (cover.hides) return { ...part, rows: part.rows.map((row) => blank(row, keys)) };
 		const idOf = (row) => fields.map((field) => textOf(row[field])).join("\u001f");
 		const lost = new Map();
 		for (const cell of cells.rows) {
@@ -307,9 +311,10 @@ const monthName = (month) => new Intl.DateTimeFormat("en-US", { month: "short", 
 // email say the same (DateCover.Text).
 export function coverText(cover, table, { months = [], blanks = false, tooMany = false } = {}) {
 	if (cover.mixed) return `A date filter joined by OR to another field covers months in part, so ${table}'s values, set by month, are blank`;
+	if (tooMany && cover.hides) return `The date filter covers some months in part, and ${table} hides its small groups, so its values are blank where they fall: a part of a month beside a whole one could give a small group away`;
 	if (tooMany) return `The date filter covers some months in part, and ${table} has too many values to share them by days, so its values are blank where they fall`;
 	const parts = months.map((month) => ({ month, ...cover.share(month) })).filter(({ covered, days }) => covered !== days).map(({ month, covered, days }) => `${monthName(month)} (${covered} of ${days} days)`);
 	if (!parts.length) return "";
 	const named = parts.length === 1 ? parts[0] : parts.length <= 3 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : `${parts.length} months`;
-	return `The date filter covers part of ${named}, so ${parts.length === 1 ? "that month's" : "those months'"} values from ${table} are shared by days${blanks ? "; a value that does not add up over days (an average, a distinct count) is blank there" : ""}`;
+	return `The date filter covers part of ${named}, so ${parts.length === 1 ? "that month's" : "those months'"} values from ${table} are shared by days${blanks ? "; a value that does not add up over days (an average, a distinct count) is blank there" : ""}${cover.hides ? "; a total that would take part of a month from a whole one is blank, as it could give a small group away" : ""}`;
 }

@@ -281,6 +281,9 @@ func (app application) handlePivot(w http.ResponseWriter, r *http.Request) {
 		model.PivotSpec
 		Fresh    bool `json:"fresh"`
 		HeldOnly bool `json:"heldOnly"`
+		// SpansOnly asks for the dates the pivot's rows cover and no figure: a
+		// pivot that hides small groups must not have them over other dates too.
+		SpansOnly bool `json:"spansOnly"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024))
 	if err := decoder.Decode(&request); err != nil {
@@ -298,7 +301,23 @@ func (app application) handlePivot(w http.ResponseWriter, r *http.Request) {
 	} else if request.Fresh {
 		ctx = readingAgain(ctx, asked)
 	}
-	result, err := app.pivot(ctx, spec)
+	if request.SpansOnly {
+		result, err := app.pivotDates(ctx, spec)
+		if errors.Is(err, errNotHeld) {
+			writeJSON(w, http.StatusOK, map[string]bool{"notHeld": true})
+			return
+		}
+		if err != nil {
+			app.writeProviderError(w, "find the pivot's dates", err)
+			return
+		}
+		writeJSON(w, http.StatusOK, result)
+		return
+	}
+	// A pivot of values close to one row's also counts its small groups, for
+	// the page to offer to hide them.
+	counted, rowsKey := withSmallGroups(spec)
+	result, err := app.pivot(ctx, counted)
 	var levels []model.PivotLevelTotals
 	if err == nil {
 		levels, err = app.pivotLevelTotals(ctx, spec)
@@ -312,8 +331,30 @@ func (app application) handlePivot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result.LevelTotals = levels
+	if rowsKey != "" {
+		withoutSupport(&result, spec, rowsKey)
+	}
+	if spec.HideSmall != nil {
+		result.Hidden = countHidden(result, spec.HideSmall.Below)
+	}
 	settlePivotAges(&result, asked, time.Now())
 	writeJSON(w, http.StatusOK, result)
+}
+
+// pivotDates is a pivot's result with the dates its rows cover and nothing
+// else, not even how many rows there are.
+func (app application) pivotDates(ctx context.Context, spec model.PivotSpec) (model.PivotResult, error) {
+	result := model.PivotResult{Rows: spec.Rows, Columns: spec.Columns}
+	spans := model.PivotSpans(spec)
+	if len(spans) == 0 {
+		return result, nil
+	}
+	read, err := app.aggregate(ctx, model.AggregateSpec{
+		Source: spec.Source, Search: spec.Search, SearchColumns: spec.SearchColumns, Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns,
+		Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 1, Spans: spans,
+	})
+	result.GrandTotal = model.AggregateResult{Spans: read.Spans}
+	return result, err
 }
 
 // settlePivotAges says how old each reused part of a pivot is as its answer
@@ -338,6 +379,9 @@ func settlePivotAges(result *model.PivotResult, asked, now time.Time) {
 // pivot is the pivot's cells and totals: remembered, run as one query by a
 // provider that can, or built from separate grouped queries.
 func (app application) pivot(ctx context.Context, spec model.PivotSpec) (model.PivotResult, error) {
+	if spec.HideSmall != nil {
+		return app.smallGroupsPivot(ctx, spec)
+	}
 	requests := model.PivotAggregateRequests(spec)
 	if spec.RowRule == nil {
 		if result, found := app.cachedPivot(ctx, requests, spec); found {
@@ -377,6 +421,9 @@ func (app application) pivot(ctx context.Context, spec model.PivotSpec) (model.P
 // pivotLevelTotals are the subtotals of the pivot's outer row fields, one
 // grouped query each (remembered like any other), for exact parent rows.
 func (app application) pivotLevelTotals(ctx context.Context, spec model.PivotSpec) ([]model.PivotLevelTotals, error) {
+	if spec.HideSmall != nil {
+		return app.smallGroupsLevels(ctx, spec)
+	}
 	requests := model.PivotLevelRequests(spec)
 	if len(spec.Columns) == 0 {
 		// Without column fields the cells are the rows: one query a level.

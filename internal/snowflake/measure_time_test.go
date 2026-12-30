@@ -106,3 +106,17 @@ func TestTimeMeasureRefusesANonDateColumn(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// The rows behind a balance, counted to hide small groups, are those on its
+// date that hold a value, not every row of the period.
+func TestARowCountBehindABalanceCountsItsDateAlone(t *testing.T) {
+	plan, err := balanceTestProvider().buildPivotQueryPlan(model.PivotSpec{Rows: []string{"region"}, Limit: 100, Measures: []model.AggregateMeasure{
+		{Function: "count", Column: "net_sales", TimeRule: "last", TimeColumn: "business_date", Support: true},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(plan.SQL, `THEN IFF("NET_SALES" IS NULL, 0, 1) END)`) {
+		t.Fatalf("pivot query does not count the date's rows:\n%s", plan.SQL)
+	}
+}

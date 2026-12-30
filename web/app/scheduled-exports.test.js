@@ -86,6 +86,31 @@ test("scheduled exports: the form schedules the view that is showing", async (t)
 	assert.equal(elements.scheduledExportsStatus.textContent, "Name the scheduled export.");
 });
 
+test("an open list is read again, so a run that happened by itself shows", async (t) => {
+	fakeActions();
+	const server = scheduleServer(true);
+	const button = listen(elements.scheduledExportsButton);
+	elements.scheduledExportsDialog.showModal = () => { elements.scheduledExportsDialog.open = true; };
+	t.after(() => { elements.scheduledExportsDialog.open = false; });
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const schedule = { id: "s1", name: "Pay", every: "day", at: "19:00", request: { source: "S", format: "xlsx" }, nextRun: "2026-12-29T19:00:00Z" };
+	server.schedules = [schedule];
+	const drawn = [];
+	elements.scheduledExportsList.replaceChildren = (...rows) => drawn.push(rows.length);
+	await scheduled.registerScheduledExportEvents();
+	await button.click();
+	const settled = async () => { for (let turn = 0; turn < 20; turn += 1) await new Promise((done) => setImmediate(done)); };
+	await settled();
+	const before = drawn.length;
+	t.mock.timers.tick(10_000);
+	await settled();
+	assert.equal(drawn.length, before, "an unchanged list is not drawn again");
+	server.schedules = [{ ...schedule, lastRun: "2026-12-29T19:00:05Z", nextRun: "2026-12-30T19:00:00Z" }];
+	t.mock.timers.tick(10_000);
+	await settled();
+	assert.ok(drawn.length > before, "the run is shown without closing the window");
+});
+
 test("a suggested schedule name is one no schedule has", () => {
 	assert.equal(scheduled.freeName("Pivot", []), "Pivot");
 	assert.equal(scheduled.freeName("Pivot", ["Weekly"]), "Pivot");

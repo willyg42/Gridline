@@ -59,6 +59,9 @@ func (app application) openExportStream(ctx context.Context, provider any, ticke
 	if ticket.Pivot == nil {
 		return app.openTicketStream(ctx, provider, ticket)
 	}
+	if ticket.Pivot.HideSmall != nil {
+		ctx = protectingOnce(ctx)
+	}
 	// Days of the week and months of the year are named in one line per cell.
 	fields := append(append([]string(nil), ticket.Pivot.Rows...), ticket.Pivot.Columns...)
 	if format != "xlsx" {
@@ -127,7 +130,12 @@ type shareLines struct {
 	first, rowCount int
 	shares          []shareColumn
 	totals          shareTotals
+	// hidden counts the values of small groups written as marks.
+	hidden *model.PivotHidden
 }
+
+// HiddenValues is how many of the values written are hidden.
+func (lines *shareLines) HiddenValues() *model.PivotHidden { return lines.hidden }
 
 // shareColumn is one share's place among a line's values, and its kind.
 type shareColumn struct {
@@ -145,6 +153,9 @@ func (app application) openShareLines(ctx context.Context, provider any, ticket 
 	}
 	rowCount, columnCount := len(ticket.Pivot.Rows), len(ticket.Pivot.Columns)
 	lines := &shareLines{first: rowCount + columnCount, rowCount: rowCount}
+	if small := ticket.Pivot.HideSmall; small != nil {
+		lines.hidden = &model.PivotHidden{Below: small.Below}
+	}
 	ofCompared := false
 	for at, value := range ticket.PivotOptions.Values {
 		// One line per cell has no F/U columns (flagsOf has no fields).
@@ -234,9 +245,11 @@ func (lines *shareLines) Next() ([]any, bool, error) {
 		if share.at >= len(values) {
 			continue
 		}
-		values[share.at] = nil
-		if value, ok := lines.totals.shareOf(share.kind, share.at, row[:lines.rowCount], tuple, amounts); ok {
-			values[share.at] = value
+		values[share.at] = lines.totals.shareOf(share.kind, share.at, row[:lines.rowCount], tuple, amounts)
+	}
+	if lines.hidden != nil {
+		for _, value := range values {
+			lines.hidden.Add(value)
 		}
 	}
 	return row, true, nil
@@ -393,15 +406,17 @@ func valueCell(values []model.PivotExportValue, index int) (at int, kind string)
 }
 
 // cellNumber is the number in one of a line's cells, a total's included.
-func cellNumber(cells []any, at int) (float64, bool) {
+func cellNumber(cells []any, at int) (float64, bool) { return numericValue(cellAt(cells, at)) }
+
+// cellAt is the value in one of a line's cells, a total's included.
+func cellAt(cells []any, at int) any {
 	if at >= len(cells) {
-		return 0, false
+		return nil
 	}
-	value := cells[at]
-	if total, ok := value.(totalCell); ok {
-		value = total.value
+	if total, ok := cells[at].(totalCell); ok {
+		return total.value
 	}
-	return numericValue(value)
+	return cells[at]
 }
 
 // leftOutShares writes each value shown as a share of a total blank, its
@@ -744,6 +759,8 @@ func headline(columns []model.ExportColumn, totals []any, signed []bool) []model
 		}
 		if value, ok := headlineNumber(total); ok {
 			out = append(out, model.ExportHeadline{Column: columns[index], Value: value, Signed: index < len(signed) && signed[index], At: index})
+		} else if mark, hidden := hiddenOf(total); hidden {
+			out = append(out, model.ExportHeadline{Column: columns[index], At: index, Hidden: string(mark)})
 		}
 	}
 	return out
@@ -824,6 +841,11 @@ func largestShares(items func(cells []any) []model.ExportHeadline, cells []any, 
 			}
 			parts(func(name string, part []any) {
 				if at < len(part) {
+					if model.IsHidden(part[at]) {
+						// Which part is the largest is not known then.
+						most, cells[at] = math.Inf(1), nil
+						delete(largest, at)
+					}
 					if share, ok := headlineNumber(part[at]); ok && share > most {
 						most, cells[at], largest[at] = share, share, name
 					}
@@ -1497,12 +1519,18 @@ func otherLine(ticket model.ExportTicket, root *rowGroup, rowCount, width, value
 		if !addsUp[index] || index >= len(total) {
 			return nil
 		}
+		if _, hidden := hiddenOf(total[index]); hidden {
+			return model.HiddenAlso
+		}
 		left, ok := exactNumber(total[index])
 		if !ok {
 			return nil
 		}
 		for _, leaf := range kept {
 			if cells := part(leaf); index < len(cells) {
+				if _, hidden := hiddenOf(cells[index]); hidden {
+					return model.HiddenAlso
+				}
 				if value, ok := exactNumber(cells[index]); ok {
 					left.Sub(left, value)
 				}
@@ -1596,18 +1624,29 @@ func groupOthers(ticket model.ExportTicket, root *rowGroup, depth, values int, c
 			if index >= values || !addsUp[index] {
 				continue
 			}
+			if _, hidden := hiddenOf(total[index]); hidden {
+				row[index] = model.HiddenAlso
+				continue
+			}
 			sum, ok := exactNumber(total[index])
 			if !ok {
 				continue
 			}
+			hidden := false
 			for _, member := range group.children {
 				if part := cells[depth+1][cellsKey{labelKey(member.labels), columns}]; index < len(part) {
+					if _, found := hiddenOf(part[index]); found {
+						hidden = true
+					}
 					if value, ok := exactNumber(part[index]); ok {
 						sum.Sub(sum, value)
 					}
 				}
 			}
 			row[index], _ = sum.Float64()
+			if hidden {
+				row[index] = model.HiddenAlso
+			}
 		}
 		cells[depth+1][cellsKey{labelKey(otherLabels(group.labels)), columns}] = row
 	}
@@ -1844,7 +1883,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		// The changes and the shares are worked out below, once the rows are in
 		// order, so a sort by one works out its own here, as it will be shown.
 		if model.ShareKinds[orderKind] {
-			return shareOver.shareOf(orderKind, orderAt, group.labels, sortColumn, cells)
+			return numericValue(shareOver.shareOf(orderKind, orderAt, group.labels, sortColumn, cells))
 		}
 		value, ok := cellNumber(cells, orderAt)
 		if orderBy.Keeps() || !hasColumns {
@@ -2131,6 +2170,9 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 							number, numberOK := numericValue(raw[t])
 							base, baseOK := numericValue(raw[t-1])
 							shown = model.ShownValue(value.kind, number, base, numberOK, baseOK)
+							if hidden, ok := hiddenOf(raw[t], raw[t-1]); ok {
+								shown = hidden
+							}
 							if value.mark != nil && numberOK && baseOK && !partialTuple(tuple) && !partialTuple(columnTuples[t-1]) {
 								mark = value.mark.Mark(value.kind, number, base)
 							}
@@ -2502,6 +2544,9 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		OtherLines: len(otherLines), Rule: ruled, Labels: rowCount, Leaves: leaves, ValueColumns: valueColumnsOf}
 	if otherAt >= 0 {
 		laid.OtherLines++
+	}
+	if small := ticket.Pivot.HideSmall; small != nil {
+		laid.Hidden = countHiddenIn(rows, small.Below)
 	}
 	if laid.Chart != nil && len(otherLines) > 0 {
 		laid.Chart.SkipRows = map[int]bool{}
@@ -3033,7 +3078,7 @@ func extremeLeaves(ticket model.ExportTicket, field string, columns []model.Expo
 		}
 		cells := slices.Clone(rows[at][1:])
 		item := headline(columns[column:column+1], cells[column:column+1], signed[min(column, len(signed)):])
-		if len(item) == 0 {
+		if len(item) == 0 || item[0].Hidden != "" {
 			continue
 		}
 		item[0].Column.Header = shareName(item[0].Column.Header)
@@ -3369,6 +3414,9 @@ func previousRowCells(values []model.PivotExportValue, groups [][]comparedRow, b
 					number, numberOK := numericValue(raw[sibling.row][value.at])
 					base, baseOK := numericValue(before[value.at])
 					shown = model.ShownValue(value.kind, number, base, numberOK, baseOK)
+					if hidden, ok := hiddenOf(raw[sibling.row][value.at], before[value.at]); ok {
+						shown = hidden
+					}
 					if value.mark != nil && numberOK && baseOK && !partial(sibling.row.labels) && !partial(sibling.before.labels) {
 						mark = value.mark.Mark(value.kind, number, base)
 					}

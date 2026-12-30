@@ -54,9 +54,18 @@ export async function comparedPivot(request, signal, own = null, readAll = null,
 	const seen = new Set();
 	const measures = state.pivot.measures.filter((measure) => measure.from === source && !seen.has(aggregateKey(measure)) && seen.add(aggregateKey(measure)));
 	const asked = otherRequest(request, { source, measures }, filterMatches);
+	// Beside a pivot that hides small groups it hides its own, over its own
+	// fields; it is then always read whole, as its values for some rows less
+	// those for all would give away what it hides.
+	const hides = request.hideSmall;
+	if (hides) {
+		const mapped = new Map(matchFields(state.pivot, state.availableColumns, columns, name).matches.map((match) => [match.field, match.other]));
+		const theirs = (fields) => fields.filter((field) => mapped.has(field)).map((field) => mapped.get(field));
+		asked.hideSmall = { below: hides.below, rows: theirs(hides.rows), columns: theirs(hides.columns) };
+	}
 	const ownRowsOnly = Boolean(own) && narrowedOnlyHere(request, filterMatches);
 	let ownRows = [];
-	if (ownRowsOnly) {
+	if (ownRowsOnly && !hides) {
 		ownRows = own.ownRows ?? keptToOwnRows(keepsSomeRows(request) && readAll ? await readAll() : own, request, matches);
 		asked.filters = [...asked.filters, ...ownRows];
 	}
@@ -104,18 +113,20 @@ export async function blendPivot(result, request, signal, fresh = false, shape =
 	const readAll = () => (all ??= read({ ...request, rowRule: undefined, limit: Math.max(request.limit || 0, cellsToAddUp) }, "Could not read the pivot's totals"));
 	const compared = await comparedPivot(request, signal, result, readAll, shape);
 	if (!compared) return result;
+	if (request.hideSmall && compared.source === request.source) return { ...result, blendProblem: "A pivot that hides small groups cannot be compared with its own table: two views of the same rows can give a hidden one away" };
 	if (compared.problem) return { ...result, blendProblem: compared.problem };
 	const { ownRowsOnly, depth, matches } = compared;
 	const readPlain = (body) => read(body, `Could not read ${compared.name}`);
 	const spread = matches.some((match) => match.spread);
 	const cover = await monthsCovered(request, compared, spread, readPlain);
+	if (cover && request.hideSmall) cover.hides = true;
 	// The months a date filter cuts are read whole and shared by its days.
 	const readOther = async (body) => {
 		if (!cover) return readPlain(body);
 		const whole = underCover(body, cover);
 		const cut = cutMonthsRequest(whole, cover, cellsToAddUp);
 		const own = byItsMonth(whole, cover);
-		const [answer, parts] = await Promise.all([readPlain(whole), !own && cut ? readPlain(cut) : null]);
+		const [answer, parts] = await Promise.all([readPlain(whole), !own && cut && !cover.hides ? readPlain(cut) : null]);
 		const cells = !own ? parts?.leaf : answer.leaf?.truncated && cut ? (await readPlain(cut)).leaf : answer.leaf;
 		return shareAnswer(answer, cells || null, cover, { rows: whole.rows, columns: whole.columns, spread });
 	};
@@ -124,6 +135,11 @@ export async function blendPivot(result, request, signal, fresh = false, shape =
 	if (!keepsSomeRows(request)) {
 		reads.push(await readOther(compared.request));
 		blended = blendResults(result, reads[0], matches, depth, { ownRowsOnly, cover });
+	} else if (request.hideSmall) {
+		const whole = await readOther({ ...compared.request, limit: Math.max(compared.request.limit || 0, cellsToAddUp) });
+		reads.push(whole);
+		blended = blendResults(result, whole, matches, depth, { ownRowsOnly, keptRowsOnly: true, cover });
+		if (ownRowsOnly || matches.some((match) => match.spread)) blended = withTotalsOf(blended, blendResults(await readAll(), whole, matches, depth, { ownRowsOnly, cover }), wholeGroupsDepth(request));
 	} else {
 		// A Top N keeps some rows, and its totals and Other cover them all: the
 		// other table is read for the rows kept, and again for the totals.
@@ -159,6 +175,7 @@ export async function blendPivot(result, request, signal, fresh = false, shape =
 		blendedWith: compared.source,
 		...(sharedText ? { blendShared: sharedText } : {}),
 		...(leftOut ? { blendLeftOut: leftOut } : {}),
+		...(reads.some((answer) => answer?.hidden?.small) ? { comparedHides: compared.name } : {}),
 		...(compared.notReached ? { blendNotReached: compared.notReached } : {}),
 		...(compared.missing ? { blendMissing: { problem: compared.missing, label: compared.missingLabel } } : {}),
 		...(compared.matches.some((match) => match.spread) ? { blendSpread: compared.matches.find((match) => match.spread).spread, blendSpreadField: compared.matches.find((match) => match.spread).field } : {}),

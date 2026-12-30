@@ -65,6 +65,10 @@ func (provider *Provider) timeMeasureExpression(measure model.AggregateMeasure, 
 		return "", nil, fmt.Errorf("column %q is not a date", measure.TimeColumn)
 	}
 	value := "TO_DOUBLE(" + quoteSnowflakeIdentifier(column.name) + ")"
+	if strings.EqualFold(measure.Function, "count") {
+		// The rows behind a balance: those on its date that hold a value.
+		value = "IFF(" + quoteSnowflakeIdentifier(column.name) + " IS NULL, 0, 1)"
+	}
 	date := "TO_DATE(" + quoteSnowflakeIdentifier(dateColumn.name) + ")"
 	condition := ""
 	if predicate != "" {

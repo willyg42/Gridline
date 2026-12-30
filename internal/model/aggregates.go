@@ -70,6 +70,9 @@ type AggregateMeasure struct {
 	// are still added up.
 	TimeRule   string `json:"timeRule,omitempty"`
 	TimeColumn string `json:"timeColumn,omitempty"`
+	// Support marks a count of the rows behind another value, which the server
+	// adds to hide small groups; a request never sets it.
+	Support bool `json:"-"`
 }
 
 // MeasureTimeRules are the ways a sum can be combined across time.
@@ -229,6 +232,8 @@ type PivotSpec struct {
 	// Cover is, for a compared table by month under a date filter that cuts
 	// months, the days of them it keeps. The server works it out as it reads.
 	Cover *DateCover `json:"-"`
+	// HideSmall hides the groups worked out from too few rows (small_groups.go).
+	HideSmall *PivotSmallGroups `json:"hideSmall,omitempty"`
 }
 
 type PivotResult struct {
@@ -253,6 +258,24 @@ type PivotResult struct {
 	// GroupOthers, when the rule asks for an Other row in each group, is how
 	// many of each group's members it leaves out.
 	GroupOthers []PivotGroupOther `json:"groupOthers,omitempty"`
+	// Hidden is how many cells and totals here are hidden, when the pivot asks
+	// for small groups to be. SmallGroups, when it does not and shows a value
+	// that is close to one row's in a small group (an average, a median, a
+	// largest), is how many of its cells have fewer than SmallGroupRows.
+	Hidden      *PivotHidden `json:"hidden,omitempty"`
+	SmallGroups int          `json:"smallGroups,omitempty"`
+}
+
+// SmallGroupRows is the size below which a group is called small when the
+// pivot does not say.
+const SmallGroupRows = 5
+
+// PivotHidden counts the values a pivot hides: those of groups of fewer than
+// Below rows, and those hidden with them so that none gives one away.
+type PivotHidden struct {
+	Below int `json:"below"`
+	Small int `json:"small"`
+	Also  int `json:"also"`
 }
 
 // PivotGroupOther is a group of a pivot's rows, by its values of the row
@@ -357,14 +380,14 @@ func ValidateAggregateSpec(spec *AggregateSpec) error {
 	if spec.Limit == 0 {
 		spec.Limit = MaximumAggregateRows
 	}
-	maximumLimit := PivotLeafLimit(len(spec.Measures))
+	maximumLimit := PivotLeafLimit(ShownMeasures(spec.Measures))
 	if spec.Limit < 1 || spec.Limit > maximumLimit {
 		return fmt.Errorf("aggregate limit must be between 1 and %d", maximumLimit)
 	}
 	if len(spec.Dimensions) > maximumAggregateDimensions {
 		return fmt.Errorf("aggregation supports at most %d dimensions", maximumAggregateDimensions)
 	}
-	if len(spec.Measures) < 1 || len(spec.Measures) > maximumAggregateMeasures {
+	if shown := ShownMeasures(spec.Measures); len(spec.Measures) < 1 || shown > maximumAggregateMeasures || len(spec.Measures)-shown > maximumAggregateMeasures+1 {
 		return fmt.Errorf("grouping requires between one and %d measures", maximumAggregateMeasures)
 	}
 	seenDimensions := make(map[string]bool, len(spec.Dimensions))
@@ -399,7 +422,7 @@ func ValidateAggregateSpec(spec *AggregateSpec) error {
 			if _, known := MeasureTimeRules[timeRule]; !known {
 				return fmt.Errorf("unsupported time rule %q", measure.TimeRule)
 			}
-			if function != "sum" {
+			if function != "sum" && !(measure.Support && function == "count") {
 				return errors.New("only a sum can be combined across time by its last, first or average date")
 			}
 			if timeColumn == "" {
@@ -412,7 +435,7 @@ func ValidateAggregateSpec(spec *AggregateSpec) error {
 		if err != nil {
 			return err
 		}
-		cleaned := AggregateMeasure{Function: function, Column: column, When: when, Denominator: denominator, TimeRule: timeRule, TimeColumn: timeColumn}
+		cleaned := AggregateMeasure{Function: function, Column: column, When: when, Denominator: denominator, TimeRule: timeRule, TimeColumn: timeColumn, Support: measure.Support}
 		identity := strings.ToLower(AggregateColumnKey(cleaned))
 		if seenMeasures[identity] {
 			return errors.New("aggregate measures must be unique")
@@ -493,6 +516,9 @@ func ValidatePivotSpec(spec *PivotSpec) error {
 	spec.Columns = append([]string(nil), aggregateSpec.Dimensions[len(spec.Rows):]...)
 	spec.Measures = aggregateSpec.Measures
 	spec.Limit = aggregateSpec.Limit
+	if err := validateSmallGroups(spec); err != nil {
+		return err
+	}
 	if spec.RowRule != nil {
 		rule := *spec.RowRule
 		if len(spec.Rows) == 0 {

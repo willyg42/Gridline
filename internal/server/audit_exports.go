@@ -344,6 +344,7 @@ func exportChanges(before, after exportRequest) []string {
 		note(len(added)+len(removed) == 0 && !(slices.Equal(one.Rows, two.Rows) && slices.Equal(one.Columns, two.Columns)), "which fields are rows and which are columns")
 		note(!sameJSON(plainMeasures(one.Measures), plainMeasures(two.Measures)), "how the values are worked out")
 		note(!sameJSON(one.RowRule, two.RowRule), "which of its rows it keeps")
+		note(hidesBelow(one) != hidesBelow(two), "which small groups it hides")
 		from, to := was.PivotOptions, now.PivotOptions
 		note(from.WholePeriods != to.WholePeriods || from.LatestPeriods != to.LatestPeriods, "which periods it keeps")
 		note(!sameJSON(from.Layout, to.Layout) || !sameJSON(from.Values, to.Values) || !sameJSON(from.Chart, to.Chart) || !slices.Equal(before.MeasureNames, after.MeasureNames), "how the pivot is laid out")
@@ -355,6 +356,14 @@ func exportChanges(before, after exportRequest) []string {
 	}
 	note(!sameJSON(append([]model.ExportRule{}, before.ConditionalFormats...), append([]model.ExportRule{}, after.ConditionalFormats...)), "conditional formatting")
 	return out
+}
+
+// hidesBelow is the fewest rows a group of the pivot has to be shown, or 0.
+func hidesBelow(pivot model.PivotSpec) int {
+	if pivot.HideSmall == nil {
+		return 0
+	}
+	return pivot.HideSmall.Below
 }
 
 func calculatedOf(ticket model.ExportTicket) map[string]model.CalculatedColumnSpec {

@@ -131,6 +131,16 @@
 		return node.children.length ? node.children.flatMap(leafKeys) : [node.key];
 	}
 
+	// A pivot that hides small groups is sent marks in their place, never the
+	// values: "<5" for a group of too few rows, and "hidden" for one hidden with
+	// it. Whatever is worked out from a hidden value is hidden, not zero or blank.
+	const hiddenValue = "hidden";
+	const isHidden = (value) => typeof value === "string" && (value === hiddenValue || /^<\d+$/.test(value));
+
+	// hiddenFrom is the mark of a value worked out from others, the first its
+	// own, or "" when none of them is hidden.
+	const hiddenFrom = (own, ...others) => (isHidden(own) ? own : others.some(isHidden) ? hiddenValue : "");
+
 	// rollup combines the values of child rows for a parent row. Counts and sums
 	// add up, minimum and maximum take the extreme; an average cannot be rebuilt
 	// from averages, so it is left blank rather than shown wrong.
@@ -138,6 +148,10 @@
 		const totals = {};
 		for (const measure of measures) {
 			const key = aggregateKey(measure);
+			if (rows.some((row) => isHidden(row?.[key]))) {
+				if (rollsUp(measure)) totals[key] = hiddenValue;
+				continue;
+			}
 			const values = rows.map((row) => Number(row?.[key])).filter(Number.isFinite);
 			if (!values.length) continue;
 			switch (String(measure.function).toLowerCase()) {
@@ -161,7 +175,10 @@
 	// the row's total, the column's total and the groups' of the same value.
 	// It returns null when the share is undefined (no total, or a total of zero).
 	function showAsFraction(kind, value, totals) {
-		const denominator = Number({ percentOfGrand: totals?.grand, percentOfRow: totals?.row, percentOfColumn: totals?.column, percentOfParentRow: totals?.parentRow, percentOfParentColumn: totals?.parentColumn }[kind]);
+		const of = { percentOfGrand: totals?.grand, percentOfRow: totals?.row, percentOfColumn: totals?.column, percentOfParentRow: totals?.parentRow, percentOfParentColumn: totals?.parentColumn }[kind];
+		const hidden = hiddenFrom(value, of);
+		if (hidden) return hidden;
+		const denominator = Number(of);
 		const number = Number(value);
 		if (!Number.isFinite(number) || !Number.isFinite(denominator) || denominator === 0) return null;
 		return number / denominator;
@@ -296,6 +313,7 @@
 	// largest ("rankLargest") or the smallest; ties share a rank. Null when the
 	// value is not a number.
 	function rankOf(kind, value, others) {
+		if (isHidden(value)) return value;
 		const number = Number(value);
 		if (value === null || value === undefined || value === "" || !Number.isFinite(number)) return null;
 		const numbers = others.filter((other) => other !== null && other !== undefined && other !== "" && Number.isFinite(Number(other))).map(Number);
@@ -396,6 +414,7 @@
 			else if (axis === "rows") source = matrix.cells.get(`${line.key}\u001f${other}`);
 			else if (other === grandRow) source = matrix.columnTotals.get(line.key);
 			else source = matrix.cells.get(`${other}\u001f${line.key}`) ?? matrix.parentCells?.get(`${other}\u001f${line.key}`);
+			if (isHidden(source?.[aggKey])) return source[aggKey];
 			const value = Number(source?.[aggKey]);
 			return Number.isFinite(value) ? value : null;
 		};
@@ -416,7 +435,9 @@
 			const unread = (entries) => Boolean(matrix.cutShort) && entries.some((entry) => valueAt(entry.line, other, aggKey) === null);
 			const cutReason = "The pivot stopped at its cell limit before these periods; raise the limit to see this";
 			const within = (from, to) => series.filter((entry) => entry.item.start >= from && entry.item.start <= to);
-			const total = (from, to) => within(from, to).reduce((sum, entry) => sum + (valueAt(entry.line, other, aggKey) ?? 0), 0);
+			// So is one that needs a hidden figure.
+			const hides = (entries) => entries.some((entry) => isHidden(valueAt(entry.line, other, aggKey)));
+			const total = (from, to) => (hides(within(from, to)) ? hiddenValue : within(from, to).reduce((sum, entry) => sum + (valueAt(entry.line, other, aggKey) ?? 0), 0));
 			// Each value also names the other periods it drew on (`drew`, their lines),
 			// so a period the data covers only in part can be flagged on the values it
 			// moves, not only its own.
@@ -452,6 +473,7 @@
 				if (earliest > from) return { reason: `The pivot has fewer than ${periods} periods up to this one` };
 				const window = series.filter((entry) => entry.item.span === item.span && entry.item.start >= from && entry.item.start <= item.start);
 				if (unread(window)) return { reason: cutReason };
+				if (hides(window)) return { value: hiddenValue, drew: others(window) };
 				const values = window.map((entry) => valueAt(entry.line, other, aggKey)).filter((value) => value !== null);
 				const count = additive(aggKey) ? periods : values.length;
 				if (!count) return { reason: "No values in these periods" };
@@ -494,6 +516,8 @@
 	// tolerance percent of the base either way (on plan): neither favourable nor not. It
 	// returns null when there is nothing to compare, or when a percentage has a base of zero.
 	function varianceOf(kind, value, base, { direction = "higher", flagAbove = null, tolerance = null } = {}) {
+		const hidden = hiddenFrom(value, base);
+		if (hidden) return { amount: hidden, hidden: true, favourable: null, flagged: false };
 		const blank = (item) => item === null || item === undefined || item === "";
 		if (blank(value) || blank(base)) return null;
 		const current = Number(value);
@@ -690,10 +714,10 @@
 		// the row's total and `cellAt` its cells, for a row the matrix does not
 		// have (Other).
 		//
-		// The parent of a row is the subtotal of its group in the same column, of
-		// every row in it: under a Top N not the "total of rows shown", but the
-		// group's own, which result.parents has. An outermost row's is the grand
-		// total. The parent of a column is the row's total over the columns of its
+		// The parent of a row is the subtotal of its group in the same column, as
+		// its line shows it: of every row in it, or, where a Top N or value
+		// filter leaves rows out inside the group, the "total of rows shown". An
+		// outermost row's is the grand total. The parent of a column is the row's total over the columns of its
 		// group, or over all of them for an outermost one. A total is all of itself.
 		const sharesParent = parentKinds.map((kind) => measures.some((measure) => measure?.showAs === kind));
 		const wholeRows = sharesParent[0] && result?.parents?.rows ? buildPivotMatrix(result.parents.rows, { ...config, rows: result.parents.rows.rows || rowFields.slice(0, -1), rowRule: null }) : null;
@@ -705,8 +729,8 @@
 			const key = tupleKey(node.path.slice(0, above + 1).map(({ value }) => value));
 			const at = columnKey === null ? key : `${key}\u001f${columnKey}`;
 			if (parentRowsFound.has(at)) return parentRowsFound.get(at);
-			const own = covers(above) === "shown" ? undefined : columnKey === null ? parentTotals.get(key) : parentCells.get(at);
-			const whole = wholeRows && (columnKey === null ? wholeRows.rowTotals.get(key) ?? wholeRows.parentTotals.get(key) : wholeRows.cells.get(at) ?? wholeRows.parentCells.get(at));
+			const own = columnKey === null ? parentTotals.get(key) : parentCells.get(at);
+			const whole = wholeRows && covers(above) !== "shown" && (columnKey === null ? wholeRows.rowTotals.get(key) ?? wholeRows.parentTotals.get(key) : wholeRows.cells.get(at) ?? wholeRows.parentCells.get(at));
 			const found = own && whole ? { ...whole, ...own } : own ?? whole ?? undefined;
 			parentRowsFound.set(at, found);
 			return found;
@@ -858,5 +882,5 @@
 		return matrix;
 	}
 
-	return { aggregateKey, measuresUnder, otherInGroups, previousRows, ruleLeavesOut, subtotalCovers, buildPivotMatrix, buildTimeSeries, labelFor, nameNumbersWith, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
+	return { aggregateKey, hiddenFrom, hiddenValue, isHidden, measuresUnder, otherInGroups, previousRows, ruleLeavesOut, subtotalCovers, buildPivotMatrix, buildTimeSeries, labelFor, nameNumbersWith, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
 });

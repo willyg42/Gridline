@@ -271,8 +271,8 @@ func TestTheRecordSaysWhichFiltersDidNotReachTheComparedTable(t *testing.T) {
 	}
 }
 
-// A share of a parent of the other table's value is of its group's total over
-// the rows the pivot has, those a Top N leaves out too.
+// A share of a parent of the other table's value is of its group's total as
+// the group's line shows it: under a Top N, over the rows shown.
 func TestAShareOfAParentIsOfTheRowsThePivotHas(t *testing.T) {
 	const two = `,"filters":[{"column":"restaurant","operator":"in_list","values":["R1001","R1002","R1003"]}]`
 	pivot := func(rule, kind string) []map[string]any {
@@ -312,7 +312,16 @@ func TestAShareOfAParentIsOfTheRowsThePivotHas(t *testing.T) {
 		}
 		for at, share := range shares {
 			region, _, _ := strings.Cut(at, " ")
-			if want := targets[at] / regions[region]; targets[at] == 0 || math.Abs(share-want) > 1e-9 {
+			whole := regions[region]
+			if rule != "" {
+				whole = 0
+				for other := range shares {
+					if of, _, _ := strings.Cut(other, " "); of == region {
+						whole += targets[other]
+					}
+				}
+			}
+			if want := targets[at] / whole; targets[at] == 0 || math.Abs(share-want) > 1e-9 {
 				t.Errorf("%s: %s is %v, want %v", name, at, share, want)
 			}
 		}

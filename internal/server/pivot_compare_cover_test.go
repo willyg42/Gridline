@@ -254,3 +254,36 @@ func TestAFilterFromMidMonthKeepsItsShareOfTheMonthsTarget(t *testing.T) {
 		t.Errorf("the shares add up to %v", total)
 	}
 }
+
+// Hiding small groups beside a filter that cuts months: a month's figure is
+// still shared by its days, and what would take part of a month from a whole
+// one is blank, as the two side by side could give a small group away.
+func TestACutMonthOfATableThatHidesSmallGroupsIsNotAddedToWholeOnes(t *testing.T) {
+	body := `{"fileName":"F","format":"xlsx","pivot":{"source":"` + demoSource + `","rows":["business_date@month"],"columns":[],"measures":[{"function":"sum","column":"net_sales"}],"limit":5000,"hideSmall":{"below":2},"filters":[{"column":"business_date","operator":"between","value":"2026-08-20","valueTo":"2026-10-10"}]},"pivotOptions":{"layout":{},"compare":{"source":"DEMO.PUBLIC.SALES_TARGETS","rows":["month@month"],"columns":[],"measures":[{"function":"sum","column":"target_sales"}],"limit":5000,"filters":[{"column":"month","operator":"between","value":"2026-08-20","valueTo":"2026-10-10"}]},"values":[{"measure":0,"name":"Sales"},{"measure":1,"name":"Target"}]}}`
+	handler := identityApp().routes()
+	code, created, text := createExport(handler, "ana", body)
+	if code != 201 {
+		t.Fatalf("create: %d %s", code, text)
+	}
+	response := do(handler, "ana", "GET", "/api/v1/exports/"+created.ID+"/download", "")
+	if response.Code != 200 {
+		t.Fatalf("download: %d %s", response.Code, response.Body)
+	}
+	sheets := sheetsOf(t, response.Body.Bytes())
+	lines := sheetLines(sheets["xl/worksheets/sheet1.xml"])
+	if len(lines) != 5 {
+		t.Fatalf("three months and a total: %v", lines)
+	}
+	for _, line := range lines[1:4] {
+		if number(line["C"]) <= 0 {
+			t.Errorf("a month without its share of the target: %v", line)
+		}
+	}
+	if total := lines[4]["C"]; total != nil && total != "" {
+		t.Errorf("the target's total takes part of a month from whole ones: %v", total)
+	}
+	record := recordMap(sheets["xl/worksheets/sheet2.xml"])
+	if text := record[monthsSharedItem]; !strings.Contains(text, "are shared by days") || !strings.Contains(text, "could give a small group away") {
+		t.Errorf("record = %q", text)
+	}
+}

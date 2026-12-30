@@ -1,5 +1,5 @@
 {
- "about": "Shares of a parent as both the pivot on screen (web/app/pivot-parents.test.js) and its file (internal/server/pivot_shares_test.go) show them. kept: null shows every row, else the rows a Top 1 status of each region keeps; an average over the rows kept is not checked.",
+ "about": "Shares of a parent as both the pivot on screen (web/app/pivot-parents.test.js) and its file (internal/server/pivot_shares_test.go) show them. kept: null shows every row, else the rows a Top 1 status of each region keeps, whose subtotals add up the rows kept and have no average to take a share of.",
  "cells": [
   {"region": "East", "status": "On plan", "year": "2025", "quarter": "Q1", "amount": 30, "count": 3},
   {"region": "East", "status": "On plan", "year": "2025", "quarter": "Q2", "amount": 50, "count": 2},
@@ -62,16 +62,16 @@
    {"row": ["West"], "column": ["2026", "Q1"], "values": {"sum of parent row": 0.43243243243243246, "sum of parent column": 0.6666666666666666}},
    {"row": ["West"], "column": ["2026", "Q2"], "values": {"sum of parent row": 0.20512820512820512, "sum of parent column": 0.3333333333333333}},
    {"row": ["West"], "column": null, "values": {"sum of parent row": 0.3125, "sum of parent column": 1.0}},
-   {"row": ["East", "On plan"], "column": ["2025", "Q1"], "values": {"sum of parent row": 0.75, "sum of parent column": 0.375, "average of parent row": 1.25, "average of parent column": 0.625}},
-   {"row": ["East", "On plan"], "column": ["2025", "Q2"], "values": {"sum of parent row": 0.4166666666666667, "sum of parent column": 0.625, "average of parent row": 1.25, "average of parent column": 1.5625}},
-   {"row": ["East", "On plan"], "column": ["2026", "Q1"], "values": {"sum of parent row": 0.25, "sum of parent column": 0.16666666666666666, "average of parent row": 1.0, "average of parent column": 1.0}},
-   {"row": ["East", "On plan"], "column": ["2026", "Q2"], "values": {"sum of parent row": 0.8333333333333334, "sum of parent column": 0.8333333333333334, "average of parent row": 1.0, "average of parent column": 1.0}},
-   {"row": ["East", "On plan"], "column": null, "values": {"sum of parent row": 0.5555555555555556, "sum of parent column": 1.0, "average of parent row": 1.0606060606060608, "average of parent column": 1.0}},
-   {"row": ["West", "On plan"], "column": ["2025", "Q1"], "values": {"sum of parent row": 0.8888888888888888, "sum of parent column": 0.5, "average of parent row": 1.7777777777777777, "average of parent column": 2.5}},
-   {"row": ["West", "On plan"], "column": ["2025", "Q2"], "values": {"sum of parent row": 0.7272727272727273, "sum of parent column": 0.5, "average of parent row": 1.2727272727272727, "average of parent column": 0.625}},
-   {"row": ["West", "On plan"], "column": ["2026", "Q1"], "values": {"sum of parent row": 0.7619047619047619, "sum of parent column": 0.6666666666666666, "average of parent row": 2.6666666666666665, "average of parent column": 1.3333333333333333}},
-   {"row": ["West", "On plan"], "column": ["2026", "Q2"], "values": {"sum of parent row": 0.5333333333333333, "sum of parent column": 0.3333333333333333, "average of parent row": 0.8, "average of parent column": 0.6666666666666666}},
-   {"row": ["West", "On plan"], "column": null, "values": {"sum of parent row": 0.7142857142857143, "sum of parent column": 1.0, "average of parent row": 1.507936507936508, "average of parent column": 1.0}}
+   {"row": ["East", "On plan"], "column": ["2025", "Q1"], "values": {"sum of parent row": 1.0, "sum of parent column": 0.375, "average of parent column": 0.625}},
+   {"row": ["East", "On plan"], "column": ["2025", "Q2"], "values": {"sum of parent row": 1.0, "sum of parent column": 0.625, "average of parent column": 1.5625}},
+   {"row": ["East", "On plan"], "column": ["2026", "Q1"], "values": {"sum of parent row": 1.0, "sum of parent column": 0.16666666666666666, "average of parent column": 1.0}},
+   {"row": ["East", "On plan"], "column": ["2026", "Q2"], "values": {"sum of parent row": 1.0, "sum of parent column": 0.8333333333333334, "average of parent column": 1.0}},
+   {"row": ["East", "On plan"], "column": null, "values": {"sum of parent row": 1.0, "sum of parent column": 1.0, "average of parent column": 1.0}},
+   {"row": ["West", "On plan"], "column": ["2025", "Q1"], "values": {"sum of parent row": 1.0, "sum of parent column": 0.5, "average of parent column": 2.5}},
+   {"row": ["West", "On plan"], "column": ["2025", "Q2"], "values": {"sum of parent row": 1.0, "sum of parent column": 0.5, "average of parent column": 0.625}},
+   {"row": ["West", "On plan"], "column": ["2026", "Q1"], "values": {"sum of parent row": 1.0, "sum of parent column": 0.6666666666666666, "average of parent column": 1.3333333333333333}},
+   {"row": ["West", "On plan"], "column": ["2026", "Q2"], "values": {"sum of parent row": 1.0, "sum of parent column": 0.3333333333333333, "average of parent column": 0.6666666666666666}},
+   {"row": ["West", "On plan"], "column": null, "values": {"sum of parent row": 1.0, "sum of parent column": 1.0, "average of parent column": 1.0}}
   ]}
  ]
 }

@@ -1135,3 +1135,13 @@ test("a file has the rows a Top N keeps in the order they are shown", async () =
 	const shown = { ...sales, showAs: "percentDiffFromValue", compareTo: "x" };
 	assert.deepEqual(exportOrder({ rows: ["region"], measures: [shown], rowRule: rule }, [0], [{ measure: 0, kind: "percentDiffFromValue" }]), { order: { value: 0, direction: "desc", limit: 10, field: "region", shown: "asc" } }, "a file that ranks them itself is told both");
 });
+
+test("a count against another period starts as neither good nor bad", async () => {
+	const { varianceChoice } = await import("./pivot-draft.js");
+	const counted = { function: "count", showAs: "percentDiffFromPreviousColumn" };
+	assert.equal(varianceChoice(counted).direction, "neither");
+	assert.equal(varianceChoice(counted).letters, false);
+	assert.equal(varianceChoice({ ...counted, direction: "higher" }).direction, "higher");
+	assert.equal(varianceChoice({ function: "sum", showAs: "percentDiffFromPreviousColumn" }).direction, "higher");
+	assert.equal(varianceChoice({ function: "count", showAs: "percentOfValue" }).direction, "higher");
+});

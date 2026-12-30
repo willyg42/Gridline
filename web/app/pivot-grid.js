@@ -3,7 +3,7 @@
 // total row. Double-clicking a cell shows the rows behind it.
 import { restrictedBrief, restrictedNote } from "./pivot-restricted.js";
 import { dimensionLabel, splitDimension } from "./field-keys.js";
-import { buildTimeSeries, connectedTableForWorksheet, measureIdentity, periodText, previousRows, ruleLeavesOut, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, varianceOf } from "./globals.js";
+import { buildTimeSeries, connectedTableForWorksheet, isHidden, measureIdentity, periodText, previousRows, ruleLeavesOut, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, varianceOf } from "./globals.js";
 import { elements } from "./elements.js";
 import { bracketsNegatives } from "./number-format-code.js";
 import { headingBand, setHeading } from "./pivot-band.js";
@@ -23,6 +23,7 @@ import { pivotRowPlan } from "./pivot-rows.js";
 import { changePivot, heldPivot } from "./pivot-steps.js";
 import { addsUp, flatGroupOthers, groupOthers, groupOtherShown, otherDrawn, otherLabel as otherRowLabel, otherShown, otherValues, withGroupOthers } from "./pivot-other.js";
 import { shownScope } from "./pivot-scope.js";
+import { restrictedKeys } from "./restricted-columns.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
 import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, previousPeriodHeading, changeHeading, shownInOrder, shownMeasureLabel, shownOrder, sortedValueText, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice, rowOrderOf, rowsLeftOut, widerLimit, pivotBannerParts } from "./pivot-draft.js";
 import { renderFormulaError } from "./grid-selection.js";
@@ -33,6 +34,7 @@ import { fillSparkline, fillSparklineNote } from "./sparkline.js";
 import { cellPartials, partialMonths } from "./cell-partials.js";
 import { calendarCoverageText, coverageAdvice } from "./calendar-coverage.js";
 import { bannerPart, showBanner } from "./pivot-banner.js";
+import { defaultHideBelow, hiddenAt, hiddenGroupsText, hiddenRowsText, hiddenTitle, smallGroupsOffer } from "./small-groups.js";
 import { normalizeSavedViews, pivotViewNote } from "./saved-views-model.js";
 import { pickedSoFar } from "./pivot-picked.js";
 import { offerButton, periodOffers } from "./period-offers.js";
@@ -194,6 +196,24 @@ export function leaveOutPartialPeriods() {
 	actions.loadPivot();
 }
 
+// restrictedNow says whether a pivot touches a restricted column: one it is
+// filtered by, or that was taken out of it.
+export function restrictedNow(pivot) {
+	const restricted = restrictedKeys(state.columnLayout);
+	return Boolean(state.pivotResult?.restrictedOut?.names?.length || (pivot?.filters || []).some((filter) => restricted.has(filter.column)));
+}
+
+// hideSmallGroups takes an offer to hide small groups: one step for Ctrl+Z, as
+// ticking it in the panel's Layout is.
+export function hideSmallGroups() {
+	if (!state.pivot || state.pivot.hideBelow) return null;
+	changePivot({ ...state.pivot, hideBelow: defaultHideBelow }, "Hide small groups");
+	if (state.pivotDraft) state.pivotDraft.hideBelow = defaultHideBelow;
+	actions.refreshPivotPanel();
+	actions.persistWorkbook();
+	return actions.loadPivot();
+}
+
 // cutShortSortNote says, when a pivot cut off at its limit is put in label
 // order, that only the groups shown were sorted, and offers the largest rows
 // instead where it can: the groups past the cut are not in the order at all.
@@ -257,6 +277,16 @@ function markUnread(cell) {
 	cell.setAttribute("aria-label", "Not read");
 }
 
+// markHidden shows a value the pivot hides by its mark ("<5"), which is not a
+// number, so no selection, sort or colour rule counts it. The value itself was
+// never sent.
+function markHidden(cell, mark) {
+	cell.textContent = mark;
+	cell.classList.add("pivot-small-hidden");
+	cell.title = hiddenTitle(mark, state.pivot?.hideBelow);
+	cell.setAttribute?.("aria-description", cell.title);
+}
+
 function fillValue(cell, measure, key, value, totals, type, context = {}) {
 	if (timeKinds.includes(measure.showAs)) {
 		fillTime(cell, measure, key, type, context);
@@ -264,6 +294,10 @@ function fillValue(cell, measure, key, value, totals, type, context = {}) {
 	}
 	if (value === undefined || value === null) {
 		cell.textContent = "—";
+		return;
+	}
+	if (isHidden(value)) {
+		markHidden(cell, value);
 		return;
 	}
 	// A rank among the row's siblings is a whole number; a total has none.
@@ -283,6 +317,7 @@ function fillValue(cell, measure, key, value, totals, type, context = {}) {
 	if (measure.showAs && measure.showAs !== "normal") {
 		const fraction = showAsFraction(measure.showAs, value, { grand: totals.grand?.[key], row: totals.row?.[key], column: totals.column?.[key], parentRow: totals.parentRow?.[key], parentColumn: totals.parentColumn?.[key] });
 		if (fraction === null) cell.textContent = "—";
+		else if (isHidden(fraction)) markHidden(cell, fraction);
 		else {
 			const decimals = percentDecimals(measure, fraction);
 			noteShownShareDecimals(measure, decimals);
@@ -341,6 +376,10 @@ function fillTime(cell, measure, key, type, context) {
 	if (!result || result.reason || result.value === undefined || result.value === null) {
 		cell.textContent = "—";
 		cell.title = result?.reason || "Shown for each period of a day, week, month, quarter, year or fiscal period field, not for its totals";
+		return;
+	}
+	if (isHidden(result.value)) {
+		markHidden(cell, result.value);
 		return;
 	}
 	const format = drawnFormat(measure, type);
@@ -410,6 +449,10 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 		cell.setAttribute?.("aria-description", cell.title);
 		return;
 	}
+	if (result.hidden) {
+		markHidden(cell, result.amount);
+		return;
+	}
 	// A difference keeps one decimal: only a share of a total is given more,
 	// since a difference near zero is just that.
 	if (measure.showAs.startsWith("percent")) show(cell, result.amount, "percent", "", { numberFormat: "percent", decimals: percentDecimals(measure) });
@@ -456,6 +499,8 @@ export function drillThroughPivot(path) {
 		return;
 	}
 	// A period is named as the pivot shows it ("Nov 2025"), not by its first day.
+	const hidden = state.pivot?.hideBelow ? hiddenAt(pivotMatrix(state.pivotResult, state.pivot), path) : "";
+	if (hidden) showToast(hiddenRowsText(state.pivot.hideBelow));
 	const named = (path || []).map((step) => ({ ...step, label: periodText(step.value, step.dimension) || undefined }));
 	actions.drillThroughPath(named, { truncated: state.pivotResult?.leaf?.truncated });
 }
@@ -581,7 +626,7 @@ export const updatingText = "Updating… the numbers below are from before the c
 
 // Offers made about a pivot drawn before are not this one's.
 function hideOffers() {
-	for (const offer of [elements.pivotStaleButton, elements.pivotClearSearch, elements.pivotLargest, elements.pivotWider, elements.pivotWholeOffer, elements.pivotPeriodOffers]) if (offer) offer.hidden = true;
+	for (const offer of [elements.pivotStaleButton, elements.pivotClearSearch, elements.pivotLargest, elements.pivotWider, elements.pivotWholeOffer, elements.pivotHideSmallOffer, elements.pivotPeriodOffers]) if (offer) offer.hidden = true;
 }
 
 // renderPivotPending fills the grid while a pivot builds, or after it was
@@ -1478,6 +1523,10 @@ function showPivotBanner(about, matrix, comparison) {
 	const { names: leftOut, instead } = state.pivotResult.restrictedOut || {};
 	parts.push(...bannerPart(restrictedBrief(leftOut, instead)));
 	if (leftOut?.length > 2 || instead) parts.push(...bannerPart(restrictedNote(leftOut, instead), true));
+	parts.push(...bannerPart(hiddenGroupsText(state.pivotResult.hidden, state.pivotResult.comparedHides)));
+	const offer = smallGroupsOffer({ pivot: state.pivot, restricted: restrictedNow(state.pivot) });
+	parts.push(...bannerPart(offer));
+	if (elements.pivotHideSmallOffer) elements.pivotHideSmallOffer.hidden = !offer;
 	parts.push(...bannerPart(pendingChangesNote()));
 	parts.unshift(...bannerPart(staleText(state.pivotStale, state.pivotStatus, viewNote())));
 	showBanner(parts);

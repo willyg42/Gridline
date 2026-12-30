@@ -92,3 +92,13 @@ test("the compared table is read by whole months, and asked whether it is by mon
 	assert.equal(byMonth(["2026-04-01", "2026-07-01"]), false, "a quarter's figure is not shared by one month's days");
 	assert.equal(byMonth(["2025-01-01", "2026-01-01"]), false);
 });
+
+test("beside a table that hides small groups, no part of a month is taken from whole ones", () => {
+	const cover = { ...coverOf(fixture.shared.filters), hides: true };
+	const byMonths = shareAnswer(answerOf(["region"], ["month@month"]), partOf(["region", "month@month"]), cover, { rows: ["region"], columns: ["month@month"] });
+	for (const row of byMonths.leaf.rows) assert.ok(row[sum] > 0, "each month shown is shared by days");
+	for (const part of [byMonths.rowTotals, byMonths.grandTotal]) for (const row of part.rows) assert.equal(row[sum], null, "a total over months is blank");
+	assert.match(coverText(cover, "SALES_TARGETS", byMonths.shared), /shared by days.*could give a small group away$/);
+	const unread = shareAnswer(answerOf(["region"], []), null, cover, { rows: ["region"], columns: [] });
+	assert.match(coverText(cover, "SALES_TARGETS", unread.shared), /SALES_TARGETS hides its small groups, so its values are blank/);
+});

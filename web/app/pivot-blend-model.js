@@ -5,7 +5,7 @@
 // Pure functions, so the rules are tested on their own.
 
 import { bandOf } from "./field-keys.js";
-import { otherInGroups } from "./globals.js";
+import { hiddenValue, isHidden, otherInGroups } from "./globals.js";
 import { difference } from "./pivot-other.js";
 
 // cellsToAddUp is the cell limit of a pivot read to add up its cells: the
@@ -331,6 +331,10 @@ export function blendResults(result, other, matches, depth = (result.rows || [])
 				const id = tuple(row);
 				const sum = sums.get(id) || new Map();
 				for (const key of spreadKeys) {
+					if (isHidden(row[otherKey(key)]) || isHidden(sum.get(key))) {
+						sum.set(key, hiddenValue);
+						continue;
+					}
 					const value = Number(row[otherKey(key)]);
 					if (row[otherKey(key)] === null || row[otherKey(key)] === undefined || row[otherKey(key)] === "" || !Number.isFinite(value)) continue;
 					sum.set(key, (sum.get(key) || 0) + value);
@@ -426,6 +430,10 @@ function ownRowsTotals({ cells, cellFields, theirs, mapped, spreadOf, keys, cut,
 				const name = otherKey(key);
 				const adds = additiveKey(key);
 				if (complete && (!spreadField || !adds)) continue;
+				if (group?.cells.some((cell) => isHidden(cell[name]))) {
+					covered[name] = adds || /^__aggregate__(min|max)__/.test(key) ? hiddenValue : null;
+					continue;
+				}
 				const values = (group?.cells || []).map((cell) => cell[name]).filter((value) => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)));
 				if (cut || !values.length) covered[name] = null;
 				else if (adds) covered[name] = spreadField ? values.reduce((sum, value) => sum + Number(value), 0) : 0 - difference(0, values);
@@ -468,6 +476,10 @@ function spreadRows(rows, otherRows, keys, fields, otherFields, at, bucket, cove
 			const monthDays = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0)).getUTCDate();
 			for (const key of keys) {
 				if (match[key] === null || match[key] === undefined || match[key] === "") continue;
+				if (isHidden(match[key]) || isHidden(sums.get(key))) {
+					sums.set(key, hiddenValue);
+					continue;
+				}
 				const value = Number(match[key]);
 				if (!Number.isFinite(value)) continue;
 				sums.set(key, (sums.get(key) || 0) + (additiveKey(key) ? value / monthDays : value));
@@ -476,7 +488,7 @@ function spreadRows(rows, otherRows, keys, fields, otherFields, at, bucket, cove
 		}
 		if (!sums.size) return row;
 		const blended = { ...row };
-		for (const [key, sum] of sums) blended[otherKey(key)] = additiveKey(key) ? sum : sum / counts.get(key);
+		for (const [key, sum] of sums) blended[otherKey(key)] = additiveKey(key) || isHidden(sum) ? sum : sum / counts.get(key);
 		return blended;
 	});
 }

@@ -354,6 +354,9 @@ func narrowedLines(ticket model.ExportTicket, notes [][2]string, stream model.Ex
 	if text := rowsKeptText(ticket, stream); text != "" {
 		lines = append(lines, rowsKeptItem+": "+text)
 	}
+	if text := smallGroupsText(ticket, stream); text != "" {
+		lines = append(lines, smallGroupsItem+": "+text)
+	}
 	for _, note := range notes {
 		if note[0] == partialPeriodsItem && strings.HasPrefix(note[1], partialLeftOut) {
 			lines = append(lines, partialPeriodsItem+" "+note[1])
@@ -369,10 +372,18 @@ func narrowedLines(ticket model.ExportTicket, notes [][2]string, stream model.Ex
 	return strings.Join(lines, "\n")
 }
 
+// functionWords is a value's function as it is read: "25th percentile", not p25.
+func functionWords(function string) string {
+	if at, ok := model.Percentiles[function]; ok {
+		return fmt.Sprintf("%.0fth percentile", at*100)
+	}
+	return function
+}
+
 // measureText names a value as it is read, with what narrows it: "sum of Net
 // sales where Region equals West", "ratio of Net sales to Transactions".
 func measureText(measure model.AggregateMeasure, labels map[string]string, restricted restrictions) string {
-	text := measure.Function
+	text := functionWords(measure.Function)
 	if measure.Column != "" {
 		text += " of " + fieldName(labels, measure.Column)
 	}

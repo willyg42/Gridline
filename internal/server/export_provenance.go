@@ -136,6 +136,9 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		if text := rowsKeptText(ticket, nil); text != "" {
 			lines = append(lines, [2]string{rowsKeptItem, text})
 		}
+		if text := smallGroupsText(ticket, nil); text != "" {
+			lines = append(lines, [2]string{smallGroupsItem, text})
+		}
 		if text := totalsLeftOutText(ticket); text != "" && ticket.Format == "xlsx" {
 			lines = append(lines, [2]string{"Totals not shown", text})
 		}
@@ -179,6 +182,9 @@ func finishRecord(ticket model.ExportTicket, lines [][2]string, stream model.Exp
 		}
 		if out[index][0] == comparedFiltersItem && slices.ContainsFunc(lines, func(line [2]string) bool { return line[0] == monthsSharedItem }) {
 			out[index][1] += " (read by whole months; see " + monthsSharedItem + ")"
+		}
+		if out[index][0] == smallGroupsItem {
+			out[index][1] = smallGroupsText(ticket, stream)
 		}
 	}
 	written := fmt.Sprintf("%d", rows)

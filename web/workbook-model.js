@@ -130,6 +130,8 @@
 			...(Number.isInteger(source.fiscalStart) && source.fiscalStart > 1 && source.fiscalStart <= 12 ? { fiscalStart: source.fiscalStart } : {}),
 			...(source.wholePeriods === true ? { wholePeriods: true } : {}),
 			...(source.wholePeriods === true && Number.isInteger(source.latestPeriods) && source.latestPeriods >= 1 && source.latestPeriods <= 120 ? { latestPeriods: source.latestPeriods } : {}),
+			// Groups of fewer rows than this are hidden.
+			...(Number.isInteger(source.hideBelow) && source.hideBelow >= 2 && source.hideBelow <= 1000 ? { hideBelow: source.hideBelow } : {}),
 			...([1000, 2000, 5000, 10_000, 25_000, 100_000].includes(source.leafLimit) ? { leafLimit: source.leafLimit } : {}),
 			...(source.labelSort === "asc" || source.labelSort === "desc" ? { labelSort: source.labelSort } : {}),
 			...(columnSort ? { columnSort } : {}),
