@@ -32,8 +32,8 @@ import { showEmailOffer } from "./email-offer.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { noteSchedule } from "./change-log.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
-import { askedAboutAdding, askedAboutReplacing, originView, registerScheduleViewEvents, scheduleViews, viewLine, viewShowing, withUnsaved } from "./schedule-views.js";
-import { backText, emptied, heldText, isPaused, knownTakenOut, leftOutLines, namedIn, putBack, sendingText, sentKeys, tookText, withoutKeys } from "./schedule-left-out.js";
+import { askedAboutAdding, askedAboutPuttingBack, askedAboutReplacing, originView, registerScheduleViewEvents, scheduleViews, viewLine, viewShowing, withUnsaved } from "./schedule-views.js";
+import { backText, emptied, heldText, isPaused, knownTakenOut, leftOutLines, leftOutParts, namedIn, putBack, sendingText, sentKeys, tookText, withoutKeys } from "./schedule-left-out.js";
 import { loadSignInStart, registerSignInStart, showSignInStart, startOffer } from "./sign-in-start.js";
 import { exportRows } from "./large-export-client.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
@@ -1257,26 +1257,43 @@ export async function restrictInSchedules(source, keys, nameOf, toast, onTaken) 
 	toast(`Restricted ${nameOf(keys[0])}, but ${still.charAt(0).toLowerCase()}${still.slice(1)}.`, { label: "Take it out", run: () => onTaken(parts) });
 }
 
+// putColumnBack asks, then has parts of a schedule send a column again.
+async function putColumnBack(schedule, parts, column) {
+	const label = columnName(column.column, column.source);
+	if (!await askedAboutPuttingBack(parts, [label])) return;
+	const keys = [column.column, ...builtFromAcross(column.source, column.column).map((each) => each.key)];
+	const { back } = await putBack(parts, column.source, column.column, builtFromAcross, (key) => dimensionLabel(state.availableColumns, key));
+	const done = backText(back, column.source, keys, (key) => namedIn(parts[0].leftOut.request, columnName)(key, column.source));
+	if (back.length) noteSchedule(`Put back in the schedule: ${done.replace(" again, from the next run.", "")}`, schedule);
+	await refresh();
+	setStatus(done || `${schedule.name} could not be put back: it would send a column that is still restricted.`, !back.length);
+	focusRowAction(schedule.id, "Edit");
+}
+
 // leftOutNotes are the card's lines on what a restriction holds back, with Put
-// it back for a column no longer restricted.
+// it back for a column no longer restricted, and for all its sheets at once
+// when several lack it.
 function leftOutNotes(schedule) {
+	const offered = new Set();
 	return leftOutLines(schedule, columnName).map(({ text, part, column }) => {
 		const note = document.createElement("span");
 		note.className = "detail schedule-changed";
 		note.textContent = text;
 		if (!column) return note;
 		const label = columnName(column.column, column.source);
-		const button = rowAction("Put it back", `Send ${label} again from the next run of ${schedule.name}`, async () => {
-			const keys = [column.column, ...builtFromAcross(column.source, column.column).map((each) => each.key)];
-			const { back } = await putBack([part], column.source, column.column, builtFromAcross, (key) => dimensionLabel(state.availableColumns, key));
-			const done = backText(back, column.source, keys, (key) => namedIn(part.leftOut.request, columnName)(key, column.source));
-			if (back.length) noteSchedule(`Put back in the schedule: ${done.replace(" again, from the next run.", "")}`, schedule);
-			await refresh();
-			setStatus(done || `${schedule.name} could not be put back: it would send a column that is still restricted.`, !back.length);
-			focusRowAction(schedule.id, "Edit");
-		}, schedule.name);
-		button.classList.add("schedule-changed-update");
-		note.append(" ", button);
+		const same = (each) => each.column === column.column && each.source === column.source;
+		const button = (name, title, parts) => {
+			const made = rowAction(name, title, () => putColumnBack(schedule, parts, column), schedule.name);
+			made.classList.add("schedule-changed-update");
+			note.append(" ", made);
+		};
+		button("Put it back", `Send ${label} again from the next run of ${schedule.name}`, [part]);
+		const all = leftOutParts(schedule).filter((each) => each.lifted.some(same)).map((each) => each.part);
+		const key = `${column.source}\u001f${column.column}`;
+		if (all.length > 1 && !offered.has(key)) {
+			offered.add(key);
+			button(`Put it back on all ${all.length} sheets`, `Send ${label} again from every sheet of ${schedule.name} that leaves it out`, all);
+		}
 		return note;
 	});
 }

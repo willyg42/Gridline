@@ -1041,6 +1041,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		look.colourKept(laid)
 	}
 	restricted := []sheetRestricted{sheetRestrictedOf(ticket, "")}
+	restricted[0].StillOut = stillOut(schedule.LeftOut, ticket)
 	partly := appendNew(nil, partlyLoaded(ticket))
 	if truncated {
 		// The rows written, not the configured limit: a provider may stop
@@ -1154,6 +1155,9 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 		columns = appendNew(columns, sentColumns(ticket))
 		sheets = append(sheets, scheduleRunSheet{Name: names[index], Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Kept: rowsKeptText(ticket, stream)})
 		restricted = append(restricted, sheetRestrictedOf(ticket, names[index]))
+		if parts := scheduleParts(schedule); index < len(parts) {
+			restricted[index].StillOut = stillOut(parts[index].leftOut, ticket)
+		}
 		partly = appendNew(partly, partlyLoaded(ticket))
 		headlines = append(headlines, sheetHeadline{sheet: names[index], laid: laid, filtered: narrowedLines(ticket, notes, stream), rows: rows, source: sourcesText(request), look: look})
 		record = append(record, [2]string{"Sheet", names[index]})

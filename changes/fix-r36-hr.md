@@ -5,3 +5,9 @@
 ### Changed
 
 - **% of parent row total** is now against the subtotal its group shows. With a Top N or value filter inside groups, where the subtotal says *of rows shown*, the shares add up to 100% of it, on screen and in files; they no longer count the rows left out.
+- **Put it back** asks before restricted values go into a file again, naming who receives them, and a pack that leaves a column out of several sheets has one button for all of them.
+
+### Fixed
+
+- Scheduled exports, left open, shows a run that happens by itself and the next run's time.
+- A run that still leaves a column out after its restriction is lifted says so in its email.

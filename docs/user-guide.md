@@ -249,7 +249,10 @@ the source table.
   Undoing or lifting the restriction changes no schedule by itself: the message
   names those that still leave the column out, with **Put it back**. Each such
   schedule's card says so too, with its own **Put it back**, whichever sheet is
-  showing and also after a reload. When a sheet of a schedule would lose its only
+  showing and also after a reload. It asks first, naming who receives the
+  values, and a pack with several sheets leaving the column out can put it back
+  on all of them at once. Until then each run's email says the column is still
+  left out. When a sheet of a schedule would lose its only
   row or column field, the dialog says which and offers to leave that sheet out
   (or to pause a schedule that has nothing else) until the restriction is
   lifted and you put it back: lifting alone sends nothing again. The card says

@@ -16,6 +16,7 @@ import { savedViewDefinition } from "./export.js";
 import { definitionFingerprint } from "./scheduled-exports-model.js";
 import { differencesSince, restrictedNow } from "./schedule-restricted.js";
 import { changedFormulas, listed, replacementChanges, replacementHistory, replacementLines, viewStanding } from "./schedule-change-model.js";
+import { partName } from "./restricted-columns.js";
 
 const printOf = (definition) => definitionFingerprint(printedView(definition));
 const labelOf = (key) => dimensionLabel(state.availableColumns, key);
@@ -111,6 +112,19 @@ export async function askedAboutAdding(schedule, sheet, after, rows = null) {
 }
 
 const list = (value) => (Array.isArray(value) ? value : []);
+
+// askedAboutPuttingBack asks before columns taken out for a restriction go
+// into files again: the riskier step, named with who receives them. It
+// resolves to whether to.
+export async function askedAboutPuttingBack(parts, columns) {
+	if (!parts.length || !elements.replaceScheduledDialog?.showModal) return true;
+	const lines = parts.map((part) => {
+		const to = list(part.schedule.emailTo);
+		return `${partName(part)}${to.length ? `, emailed to ${listed(to)}` : ""}`;
+	});
+	const many = parts.length > 1;
+	return asked(`Send ${listed(columns)} again?`, lines, { note: `${many ? "These" : "This"} will send ${columns.length > 1 ? "them" : "it"} from the next run: ${columns.length > 1 ? "their values go" : "its values go"} into the file again.`, confirm: many ? `Send from all ${parts.length}` : "Send it again", cancel: "Keep leaving it out" });
+}
 
 // asked puts a question about what a schedule sends, and says whether it was
 // agreed to.

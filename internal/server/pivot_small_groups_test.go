@@ -498,3 +498,18 @@ func TestAScheduleSaysWhyItsSmallGroupsCannotBeHidden(t *testing.T) {
 		t.Fatalf("said %q", said)
 	}
 }
+
+// A run that still leaves out a column nobody has put back keeps saying so,
+// though the column is no longer restricted.
+func TestARunSaysAColumnIsStillLeftOut(t *testing.T) {
+	left := &scheduleLeftOut{Columns: []leftOutColumn{{Source: peopleSource, Column: "salary"}}}
+	ticket := model.ExportTicket{Labels: map[string]string{"salary": "Salary"}}
+	said := sheetRestricted{StillOut: stillOut(left, ticket)}.sentences()
+	if want := []string{"Still left out: Salary. It was taken out when it was restricted, and has not been put back."}; !slices.Equal(said, want) {
+		t.Fatalf("said %q", said)
+	}
+	left.Request.RestrictedColumns = []string{"salary"}
+	if names := stillOut(left, ticket); len(names) != 0 {
+		t.Fatalf("restricted still, the usual line says it: %q", names)
+	}
+}
