@@ -52,7 +52,8 @@ export function firstReferencedRangeStart(expression) {
 // the pivot shows that value with, as a formula over a currency column does.
 const sheetName = String.raw`(?:'((?:[^']|'')+)'|([A-Za-z_][\w.]*))`;
 const getPivotDataStart = new RegExp(String.raw`^=\s*GETPIVOTDATA\s*\(\s*"((?:[^"]|"")*)"\s*,\s*${sheetName}!`, "i");
-const sheetCell = new RegExp(String.raw`(?<![A-Za-z0-9_.$'])${sheetName}!\$?([A-Za-z]{1,3})\$?(\d+)(?![\d:A-Za-z(])`);
+// A range takes it from its first cell, as =MAX(Pivot!C2:C7) does.
+const sheetCell = new RegExp(String.raw`(?<![A-Za-z0-9_.$'])${sheetName}!\$?([A-Za-z]{1,3})\$?(\d+)(?![\dA-Za-z(])(:\$?[A-Za-z]{1,3}\$?\d+)?`);
 
 // inheritedPivotFormat is the cell format a formula takes from the pivot it
 // reads, or null. `pivotDataFor(sheet)` gives a pivot sheet's drawn data by
@@ -71,7 +72,10 @@ export function inheritedPivotFormat(expression, pivotDataFor, { formatAt, value
 	const cell = sheetCell.exec(unquoted);
 	if (!cell) return null;
 	const data = pivotDataFor(sheetOf(cell, 1));
-	return data ? formatAt(data, Number(cell[4]), columnIndex(cell[3])) : null;
+	if (!data) return null;
+	const [row, column] = [Number(cell[4]), columnIndex(cell[3])];
+	// A range may begin on the heading row, which has no format of its own.
+	return formatAt(data, row, column) || (cell[5] ? formatAt(data, row + 1, column) : null);
 }
 
 // Another sheet's column, whole, as a range or one cell of it:

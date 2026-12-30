@@ -33,6 +33,8 @@ export async function run(page, baseUrl) {
 		assert(/pivot is open/.test(await page.eval("$('chartButton').title")), "the Chart button says when the charts will show");
 		// A new chart needs a pivot.
 		await page.eval("$('chartButton').click(); true");
+		await page.until("[...$('toast').querySelectorAll('button')].some((button) => button.textContent === 'Build a pivot')", "the offer to build a pivot, and no pivot made yet");
+		await page.eval("[...$('toast').querySelectorAll('button')].find((button) => button.textContent === 'Build a pivot').click(); true");
 		await page.until("/A chart summarises a pivot/.test(document.body.textContent) && !$('chartDialog').open && !$('pivotPanel').hidden", "the reminder to build a pivot first, with the pivot panel opened for it");
 		// Build a pivot: rows Region, columns Status, counting rows.
 		await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; ${pivotUi.field("Status", "Column")}; $('applyPivotButton').click(); return true; })()`);
@@ -640,6 +642,8 @@ export async function run(page, baseUrl) {
 	await step("a chart asked for before its pivot appears once the pivot has figures, and is gone to after", async () => {
 		await fresh(page, baseUrl);
 		await page.eval("$('chartButton').click(); true");
+		await page.until("[...$('toast').querySelectorAll('button')].some((button) => button.textContent === 'Build a pivot') && document.querySelectorAll('#sheetTabs .sheet-tab').length === 1", "the offer to build a pivot, and no empty sheet");
+		await page.eval("[...$('toast').querySelectorAll('button')].find((button) => button.textContent === 'Build a pivot').click(); true");
 		await page.until("!$('pivotPanel').hidden && !$('pivotChartNote').hidden && document.querySelectorAll('.pivot-field').length > 3", "the Pivot panel saying a chart will be added");
 		await page.eval(`(async () => { ${pivotUi.field("Region", "Row")}; await wait(100); return true; })()`);
 		assert(await page.eval("!$('pivotChartNote').hidden && $('chartDock').hidden"), "the panel still says so before Update");
@@ -648,9 +652,9 @@ export async function run(page, baseUrl) {
 		await page.eval("if ($('chartDialog').open) $('chartForm').requestSubmit(); document.querySelector('#sheetTabs .sheet-tab').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the data sheet");
 		await page.eval("$('chartButton').click(); true");
-		// firstrun (round 37): one cell chooses no columns, so Chart starts a new
-		// one rather than leave for the old, and offers the way to that.
-		await page.until("!$('pivotPanel').hidden && document.querySelectorAll('#sheetTabs .sheet-tab').length === 3 && [...$('toast').querySelectorAll('button')].some((button) => button.textContent === 'Go to Pivot')", "a new chart started on the data sheet");
+		// firstrun (round 37, 40): one cell chooses no columns, so Chart neither
+		// leaves for the old pivot nor adds an empty one, and offers both.
+		await page.until("document.querySelectorAll('#sheetTabs .sheet-tab').length === 2 && [...$('toast').querySelectorAll('button')].some((button) => button.textContent === 'Go to Pivot')", "the choice offered on the data sheet");
 		await page.eval("[...$('toast').querySelectorAll('button')].find((button) => button.textContent === 'Go to Pivot').click(); true");
 		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#chartDock .chart-card').length === 1", "the chart the pivot already has");
 		assert(await page.eval("!$('chartDialog').open"), "no second chart like it");
@@ -660,7 +664,7 @@ export async function run(page, baseUrl) {
 		await page.eval("(async () => { const { state } = await import('/app/state.js'); const at = state.page.columns.findIndex((column) => column.key === 'region'); state.selection = { mode: 'columns', anchorRow: 0, focusRow: 0, anchorColumn: at, focusColumn: at }; $('chartButton').click(); return true; })()");
 		await page.until("[...$('toast').querySelectorAll('button')].some((button) => button.textContent === 'New pivot instead')", "the pivot that holds the column");
 		await page.eval("[...$('toast').querySelectorAll('button')].find((button) => button.textContent === 'New pivot instead').click(); true");
-		await page.until("(async () => { const { state } = await import('/app/state.js'); const pivot = state.pivotDraft || state.pivot; return document.querySelectorAll('#sheetTabs .sheet-tab').length >= 4 && [...(pivot?.rows || []), ...(pivot?.columns || [])].some((field) => /^region/.test(field.column || field)); })()", "a new pivot with the selected column placed");
+		await page.until("(async () => { const { state } = await import('/app/state.js'); const pivot = state.pivotDraft || state.pivot; return document.querySelectorAll('#sheetTabs .sheet-tab').length >= 3 && [...(pivot?.rows || []), ...(pivot?.columns || [])].some((field) => /^region/.test(field.column || field)); })()", "a new pivot with the selected column placed");
 	});
 
 	// firstrun (round 33): Chart did nothing on a blank sheet.

@@ -169,6 +169,9 @@ func planReport(report *sheetReport, strict bool) (*sheetPlan, error) {
 		return a.column - b.column
 	})
 	questions, reads := 0, 0
+	// Every cell that cannot be worked out is named, with the first one's reason.
+	var refused error
+	var more []string
 	for _, place := range plan.order {
 		cell := plan.cells[place]
 		if cell.Formula == "" {
@@ -178,10 +181,20 @@ func planReport(report *sheetReport, strict bool) (*sheetPlan, error) {
 		if err == nil {
 			err = plan.check(node, false, &questions, &reads)
 		}
-		if err != nil {
-			return nil, fmt.Errorf("cell %s %w", place.name(), err)
+		switch {
+		case err == nil:
+			plan.formulas[place] = node
+		case refused == nil:
+			refused = fmt.Errorf("cell %s %w", place.name(), err)
+		default:
+			more = append(more, place.name())
 		}
-		plan.formulas[place] = node
+	}
+	if refused != nil {
+		if len(more) > 0 {
+			return nil, fmt.Errorf("%w. Also not possible: %s", refused, cellList(more))
+		}
+		return nil, refused
 	}
 	if questions > maximumReportQuestions {
 		return nil, fmt.Errorf("a scheduled sheet asks for at most %d totals", maximumReportQuestions)
@@ -190,6 +203,15 @@ func planReport(report *sheetReport, strict bool) (*sheetPlan, error) {
 		return nil, errors.New("no formula here reads a table sheet, so there is nothing to work out again at each run; schedule a sheet that totals a table's column")
 	}
 	return plan, nil
+}
+
+// cellList names cells, the first ten of many.
+func cellList(cells []string) string {
+	const most = 10
+	if len(cells) <= most {
+		return strings.Join(cells, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(cells[:most], ", "), len(cells)-most)
 }
 
 // tableColumn is the table and column key a whole-column reference of another

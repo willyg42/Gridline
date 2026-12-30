@@ -25,7 +25,7 @@ import { cellTitle, chartDataOf, suggestedCellChart } from "./cell-chart-model.j
 import { cellsReference, matrixOfCells, selectedCellsLayout, tableSelection, typedCellsLayout } from "./chart-cells.js";
 import { dimensionLabel } from "./field-keys.js";
 import {
-	axisFields, builtPivotOf, isPivotOf, categoryLimitFor, chartPeriods, filteredPeriods, chartTitleText, closeBarsNote, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, pivotForCellsMessage, rowsNotLoadedMessage, cutListMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
+	axisFields, builtPivotOf, isPivotOf, categoryLimitFor, chartPeriods, filteredPeriods, chartTitleText, closeBarsNote, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, chooseColumnsMessage, pivotForCellsMessage, rowsNotLoadedMessage, cutListMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
 } from "./chart-view.js";
 import { contrastHint, paletteLabels, seriesColor, seriesColorLabels } from "./chart-palettes.js";
 import { parseFilterNumber } from "./filter-model.js";
@@ -676,9 +676,19 @@ function openChartDialog(chart = null) {
 			chartColumns(selection, existing);
 			return;
 		}
-		if (state.page && elements.pivotPanel.hidden) elements.pivotButton.click();
-		if (state.page) requestChart();
-		actions.showToast(needsPivotMessage, ...(charted ? [{ label: `Go to ${existing.name}`, run: () => actions.switchWorksheet(existing.id) }] : []));
+		const buildOne = () => {
+			if (state.page && elements.pivotPanel.hidden) elements.pivotButton.click();
+			if (state.page) requestChart();
+		};
+		const goTo = () => (charted && existing.id !== state.activeWorksheetId ? [{ label: `Go to ${existing.name}`, run: () => actions.switchWorksheet(existing.id) }] : []);
+		// Beside a table's rows nothing says which columns to chart, so no pivot
+		// sheet is made until it is asked for: one left empty only gets in the way.
+		if (state.page && !activeConnectedTable()?.pivotSheet && !pivotActive()) {
+			actions.showToast(chooseColumnsMessage, [{ label: "Build a pivot", run: () => { buildOne(); actions.showToast(needsPivotMessage, goTo()); } }, ...goTo()]);
+			return;
+		}
+		buildOne();
+		actions.showToast(needsPivotMessage, goTo());
 		return;
 	}
 	// Chart pressed again on a new chart just as it was made: it is that one,

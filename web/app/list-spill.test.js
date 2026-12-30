@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [values, { state }, { sheetReader }, { tableCells, forgetSheetCells }, { forgetSheetTotals }, { blankSheetPage }, { forgetSpills }, { questionHooks }] = await loadBrowserModules([
+const [values, { state }, { sheetReader }, { tableCells, forgetSheetCells }, { forgetSheetTotals }, { blankSheetPage }, { forgetSpills, extentOf }, { questionHooks }] = await loadBrowserModules([
 	"./cell-values.js", "./state.js", "./sheet-references.js", "./sheet-cells.js", "./sheet-totals.js", "./blank-sheet-model.js", "./list-spill.js", "./warehouse-questions.js",
 ]);
 const sep = "\u001f";
@@ -103,6 +103,34 @@ test("a list past its most rows is cut and says so; TAKE is not", async (t) => {
 	assert.equal(values.listAt(0, 2).rows, 5);
 	assert.equal(values.listAt(0, 2).cut, false);
 	assert.ok(seen.pages <= 3, "two pages of 500 and one of 25, no more");
+});
+
+test("a cut list says of how many rows: the table's count, or a count of those that match", async (t) => {
+	serve(t, { total: 2500 });
+	const counted = [];
+	const reading = globalThis.fetch;
+	globalThis.fetch = async (url, init) => {
+		if (!String(url).startsWith("/api/v1/matching-count")) return reading(url, init);
+		counted.push(JSON.parse(init.body));
+		return { ok: true, status: 200, json: async () => ({ rows: 38_791_941 }) };
+	};
+	onScreen({ [`sheet:1${sep}A`]: { expression: "=SORT(FILTER(Orders!A:A, Orders!B:B>1), 1)" }, [`sheet:1${sep}C`]: { expression: "=SORT(Orders!A:A)" } });
+	state.worksheets[1].objects[0].runtime = { page: { approximateRows: 1_248_395_172 } };
+	shown(1, 0);
+	shown(1, 2);
+	await wait(900);
+	shown(1, 0);
+	assert.match(values.listNote(0, 0), /first 1,000 of 38,791,941 rows/);
+	assert.match(values.listNote(0, 2), /first 1,000 of 1,248,395,172 rows/);
+	assert.equal(counted.length, 1, "only the filtered list is counted");
+	assert.equal(counted[0].filters[0].column, "net");
+});
+
+test("how far the lists reach leaves out each formula's own cell", () => {
+	const spills = { boxes: [{ top: 1, left: 1, height: 1, width: 3 }, { top: 5, left: 0, height: 10, width: 1 }] };
+	assert.deepEqual(extentOf(spills), { row: 14, column: 3 });
+	assert.deepEqual(extentOf(spills, 1, 1), { row: 0, column: -1 });
+	assert.deepEqual(extentOf(spills, 0, 0), { row: 14, column: 0 });
 });
 
 test("a restricted column of the kept list is refused", async (t) => {

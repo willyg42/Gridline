@@ -199,6 +199,7 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/matching-count", app.handleMatchingCount)
 	mux.HandleFunc("POST /api/v1/exports", app.handleCreateExport)
 	mux.HandleFunc("GET /api/v1/exports/{id}/download", app.handleExportDownload)
+	mux.HandleFunc("POST /api/v1/report-check", app.handleReportCheck)
 	mux.HandleFunc("GET /api/v1/export-schedules", app.scheduleRoute(application.handleListSchedules))
 	mux.HandleFunc("POST /api/v1/export-schedules", app.scheduleRoute(application.handleCreateSchedule))
 	mux.HandleFunc("DELETE /api/v1/export-schedules/{id}", app.scheduleRoute(application.handleDeleteSchedule))

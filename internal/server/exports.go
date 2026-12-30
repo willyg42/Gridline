@@ -471,15 +471,38 @@ func checkReportRequest(request *exportRequest, refuse func(int, string) func(ht
 		return none, exportFormat{}, refuse(http.StatusBadRequest, "a report sheet and a pivot are scheduled separately")
 	}
 	if _, err := planReport(request.Report, true); err != nil {
-		message := err.Error()
-		if rest, cell := strings.CutPrefix(message, "cell "); cell {
-			message = "Cell " + rest
-		}
-		return none, exportFormat{}, refuse(http.StatusBadRequest, message)
+		return none, exportFormat{}, refuse(http.StatusBadRequest, sentenceOfCell(err))
 	}
 	// Nothing else of an export applies to it.
 	*request = exportRequest{Format: request.Format, FileName: request.FileName, Report: request.Report}
 	return none, exportFormats[request.Format], nil
+}
+
+// handleReportCheck says, as the schedule form opens, whether a report sheet
+// can be scheduled: the same check the schedule itself makes. It reads nothing
+// from Snowflake and keeps nothing.
+func (app application) handleReportCheck(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Report *sheetReport `json:"report"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, scheduleRequestMaxBytes)).Decode(&request); err != nil || request.Report == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a report check requires a sheet"})
+		return
+	}
+	answer := map[string]string{}
+	if _, err := planReport(request.Report, true); err != nil {
+		answer["refused"] = sentenceOfCell(err)
+	}
+	writeJSON(w, http.StatusOK, answer)
+}
+
+// sentenceOfCell is a report's refusal as it is shown, beginning with a capital.
+func sentenceOfCell(err error) string {
+	message := err.Error()
+	if rest, cell := strings.CutPrefix(message, "cell "); cell {
+		message = "Cell " + rest
+	}
+	return message
 }
 
 // errAllRestricted refuses a file with no column left to write. An empty list
