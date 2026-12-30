@@ -1695,6 +1695,32 @@ export async function run(page, baseUrl) {
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
+	await step("shows on screen only, on another worksheet, a figure that a pivot hiding small groups shows", async () => {
+		await fresh(page, baseUrl);
+		await page.eval(`(async () => {
+			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
+			const { state } = await import('/app/state.js');
+			state.pivotDraft = { rows: ["region"], columns: [], measures: [{ function: "count", column: "" }, { function: "sum", column: "net_sales" }], hideBelow: 5 };
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody tr').length > 6", "the pivot that hides small groups", 30000);
+		const west = await page.eval("[...[...document.querySelectorAll('#gridBody tr')].find((row) => /^[^A-Za-z]*West(?![a-z])/.test(row.textContent)).querySelectorAll('td.pivot-value')].map((cell) => cell.textContent.replace(/[^0-9]/g, ''))");
+		await page.eval("$('addSheetButton').click(); true");
+		await page.until("!$('sourceSetup').hidden && !$('blankSheetButton').hidden", "the new worksheet's picker");
+		await page.eval("$('blankSheetButton').click(); true");
+		await page.until("$('sourceSetup').hidden && document.activeElement === $('gridWrap')", "the blank sheet");
+		const type = (row, input) => page.eval(`(async () => { smokePick(${row}, 0); await wait(80); const bar = $('formulaValue'); bar.focus(); bar.value = ${JSON.stringify(input)}; bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await wait(80); return true; })()`);
+		await type(0, `=COUNTIFS('Worksheet 1'!C:C, "West")`);
+		await type(1, `=SUMIFS('Worksheet 1'!E:E, 'Worksheet 1'!C:C, "West")`);
+		await type(2, "=A1*2");
+		await type(3, `=COUNTIFS('Worksheet 1'!C:C, "<>West")`);
+		const digits = (row) => `document.querySelector('td[data-row="${row}"][data-column="0"]')?.textContent.replace(/[^0-9]/g, '')`;
+		await page.until(`${digits(0)} === ${JSON.stringify(west[0])} && ${digits(1)}.startsWith(${JSON.stringify(west[1].slice(0, 4))})`, "the pivot's count and sum of West", 20000);
+		await page.until("cellText(2, 0) === 'hidden' && cellText(3, 0) === 'hidden'", "what reads the figure, and any other condition, stays hidden");
+		const copied = await page.eval("(async () => { const { cellShownText } = await import('/app/grid-render.js'); const { getCellValue } = await import('/app/cell-values.js'); return [cellShownText(0, 0), getCellValue(0, 0), getCellValue(1, 0)]; })()");
+		assert(copied.every((value) => value === "hidden"), `a copy and every other reader get hidden: ${JSON.stringify(copied)}`);
+		assert(/Shown on screen only/.test(await page.eval(`document.querySelector('td[data-row="0"][data-column="0"]').title`)), "the cell says so");
+	});
 }
 
 runFeature(import.meta.url, { name, run });
