@@ -1,7 +1,7 @@
 // Selecting cells, rows and columns: moving the selection, painting it onto the
 // rendered grid, and the count/sum/average summary under the grid.
 import { shownFormatAt } from "./grid-render.js";
-import { pastedCutRead, pastedSummaryNote } from "./cut-pasted.js";
+import { pastedCutRead, pastedPartialRead, pastedPartialSummaryNote, pastedSummaryNote } from "./cut-pasted.js";
 import { elements } from "./elements.js";
 import { isBlankSheetSource, lastUsedCell } from "./blank-sheet-model.js";
 import { keepListPickerAt, renderListButton } from "./validation.js";
@@ -747,6 +747,7 @@ export function renderSelectionSummary(bounds) {
 	const anyTyped = !isBlankSheetSource(state.source) && [state.values, state.formulas].some((store) => Object.keys(store || {}).length);
 	let typed = 0;
 	let fromCut = false;
+	let fromPartial = false;
 	let waiting = 0;
 	// Nothing is below the last cell used on a blank sheet, however long it is.
 	// One row needs no looking for: finding the last one reads every cell typed.
@@ -762,6 +763,7 @@ export function renderSelectionSummary(bounds) {
 		if (anyTyped && overlayForCell(row, column)) typed += 1;
 		// Pasted from a cut list, or a formula that reads such cells.
 		if (isBlankSheetSource(state.source)) fromCut ||= Boolean(formatForCell(row, column)?.cutList || (formulaForCell(row, column) && pastedCutRead(formulaCellKey(row, column))));
+		if (isBlankSheetSource(state.source)) fromPartial ||= Boolean(formatForCell(row, column)?.partial || (formulaForCell(row, column) && pastedPartialRead(formulaCellKey(row, column))));
 		if (value !== null && value !== undefined && value !== "") count += 1;
 		const type = state.page.columns[column].type;
 		// A blank sheet's general cells add up when they hold a number.
@@ -785,6 +787,7 @@ export function renderSelectionSummary(bounds) {
 	if (picked) parts.unshift(picked.length === 1 ? "1 cell" : `${number.format(picked.length)} separate cells`);
 	if (typed && !oneCell()) parts.push(`Includes ${typedCountText(typed)}`);
 	if (fromCut && numericValues.length && !cutOff) parts.push(pastedSummaryNote);
+	if (fromPartial && numericValues.length && !cutOff) parts.push(pastedPartialSummaryNote);
 	if (numericValues.length && !cutOff) {
 		const sum = numericValues.reduce((total, value) => total + value, 0);
 		parts.push(`Sum ${formatValue(sum)}`);

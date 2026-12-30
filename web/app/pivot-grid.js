@@ -726,12 +726,18 @@ function markPartial(cell, notes, tagged = true) {
 	const text = notes.map((note) => note.text).join("\n");
 	cell.title = cell.title ? `${cell.title}\n${text}` : text;
 	cell.setAttribute("aria-description", text);
+	// Copied, the cell keeps saying so (pivot-selection.js).
+	cell.dataset.partial = copyNote(notes);
 	if (!tagged) return;
 	const tag = document.createElement("span");
 	tag.className = "pivot-partial-tag";
 	tag.title = text;
 	(cell.querySelector(".pivot-label, .pivot-band-text") || cell).append(tag);
 }
+
+// copyNote is what a cell copied from a pivot says of the partial periods it
+// is of: "a partial month (Oct 1 – Oct 27, 2026: 27 of 31 days)".
+const copyNote = (notes) => notes.map((note) => `a partial ${note.period} (${note.range}: ${note.covered} of ${note.days} days)`).join(" and ");
 
 // drawnFrom are the other periods a shown value was worked out from: those
 // along the time field for a moving average, running total or last year's
@@ -759,6 +765,7 @@ function markDrawnPartial(cell, lines, spans) {
 		cell.textContent = cell.textContent.replace(/ [FU\u25b2\u25bc]$/, "");
 	}
 	cell.classList.add("pivot-partial", "pivot-partial-drawn");
+	cell.dataset.partial ||= `a value worked out from ${copyNote(notes)}`;
 	cell.title = cell.title ? `${cell.title}\n${text}` : text;
 	cell.setAttribute("aria-description", text);
 }
@@ -1221,6 +1228,8 @@ export function renderPivotGrid() {
 			const cell = newElement("td");
 			const partial = cellPartial(node, column);
 			cell.className = partial.length ? "pivot-value pivot-partial" : "pivot-value";
+			const ofPart = [...(crossed ? [] : partialSteps(node.path, spans)), ...partial];
+			if (ofPart.length) cell.dataset.partial = copyNote(ofPart);
 			if (node.other) return groupOtherCell(cell, measure, here?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key), ...parentsAt(node, column, total) }, { source: here, previous, partial: partial.length > 0 || (rowPartial && !crossed), previousPartial: columnIndex > 0 && cellPartial(node, valueColumns[columnIndex - 1]).length > 0 });
 			let timeResult;
 			const whole = node.leaf ? undefined : matrix.allRows?.get(`${node.key}\u001f${column.key}`)?.[key];
@@ -1253,6 +1262,9 @@ export function renderPivotGrid() {
 			const key = matrix.aggregateKey(measure);
 			const cell = newElement("td");
 			cell.className = `pivot-value pivot-total-cell${rowsOnly ? " pivot-only-value" : ""}`;
+			// A partial period's row totals only the days it has.
+			const ofRow = crossed ? [] : partialSteps(node.path, spans);
+			if (ofRow.length) cell.dataset.partial = copyNote(ofRow);
 			if (node.other) return groupOtherCell(cell, measure, total?.[key], { grand, row: total, column: grand, ...matrix.parentsOf?.(node, null, total) }, { source: total, previous: null });
 			let timeResult;
 			const whole = node.leaf ? undefined : matrix.allRows?.get(node.key)?.[key];
@@ -1379,6 +1391,7 @@ export function renderPivotGrid() {
 			const columnPartial = partialColumns.get(column.key)?.length > 0;
 			const previousColumn = valueColumns[columnIndex - 1];
 			cell.className = columnPartial ? "pivot-value pivot-partial" : "pivot-value";
+			if (columnPartial) cell.dataset.partial = copyNote(partialColumns.get(column.key));
 			// Along periods in the columns, the grand total row runs and averages
 			// its own totals. A change from or to a partial period is marked as in
 			// the rows above.

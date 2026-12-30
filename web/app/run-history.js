@@ -64,6 +64,12 @@ function readsOf(key, calculated = state.calculatedColumns) {
 	return [...reads];
 }
 
+// describeRead names a formula's read by the columns of the table it read.
+export function describeRead(run) {
+	const columns = run.of?.columns || columnsHere();
+	return describeRun(run, labelIn(columns), columnIn(columns));
+}
+
 // keep has the server keep a run of the table on screen, as it now stands.
 function keep(run) {
 	// A formula's read of another worksheet's table is kept under that table.

@@ -1012,10 +1012,13 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		return scheduleRun{Outcome: "Failed: " + err.Error()}
 	}
 	ticket := model.ExportTicket{Spec: spec, Pivot: schedule.Request.Pivot, MeasureNames: schedule.Request.MeasureNames, PivotOptions: schedule.Request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: format.Name,
-		NotesLeftOut: leftOutCount(schedule.Request.NotesLeftOut), TypedLeftOut: leftOutCount(schedule.Request.TypedLeftOut), RestrictedLeftOut: leftOutCount(schedule.Request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(schedule.Request.RestrictedColumns), RestrictedCompared: restrictedKeys(schedule.Request.RestrictedCompared), TakenOut: schedule.Request.TakenOut, ComparedLeftOut: schedule.Request.ComparedLeftOut.Clean(), Rules: exportRules(schedule.Request, spec.Columns)}
+		NotesLeftOut: leftOutCount(schedule.Request.NotesLeftOut), TypedLeftOut: leftOutCount(schedule.Request.TypedLeftOut), HiddenColumns: restrictedKeys(schedule.Request.HiddenColumns), RestrictedLeftOut: leftOutCount(schedule.Request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(schedule.Request.RestrictedColumns), RestrictedCompared: restrictedKeys(schedule.Request.RestrictedCompared), TakenOut: schedule.Request.TakenOut, ComparedLeftOut: schedule.Request.ComparedLeftOut.Clean(), Rules: exportRules(schedule.Request, spec.Columns)}
 	ticket.NoWhole = &model.WholePeriods{}
 	ticket = app.withRecordContext(ctx, provider, ticket)
 	ticket.DataEnd = app.rowsDataEnd(ctx, provider, ticket)
+	if wantsPartialColumn(format.Name) {
+		ticket.TextPartial = &model.WholePeriods{}
+	}
 	stream, notes, err := app.openExportStream(ctx, provider, ticket, format.Name)
 	if err != nil {
 		app.logger.Error("scheduled export could not start", "schedule", schedule.ID, "error", err)
@@ -1041,6 +1044,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 			_ = os.Remove(temp.Name())
 		}
 	}()
+	format = withPartialColumn(format, ticket, stream, notes)
 	version := app.versionText()
 	look := sheetLookOf(ticket, stream)
 	recordLines := append(append(append(exportRecordLines(ticket, app.scheduleRunner(schedule, runNow), version, format, started), omittedLines(schedule.omitted)...), notes...), look.lines(format.Name)...)
@@ -1214,7 +1218,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s: %s", names[index], err), Rows: total}
 		}
 		ticket := model.ExportTicket{Spec: spec, Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: "xlsx",
-			NotesLeftOut: leftOutCount(request.NotesLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), RestrictedCompared: restrictedKeys(request.RestrictedCompared), TakenOut: request.TakenOut, ComparedLeftOut: request.ComparedLeftOut.Clean(), Rules: exportRules(request, spec.Columns)}
+			NotesLeftOut: leftOutCount(request.NotesLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut), HiddenColumns: restrictedKeys(request.HiddenColumns), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), RestrictedCompared: restrictedKeys(request.RestrictedCompared), TakenOut: request.TakenOut, ComparedLeftOut: request.ComparedLeftOut.Clean(), Rules: exportRules(request, spec.Columns)}
 		ticket.NoWhole = &model.WholePeriods{}
 		ticket = app.withRecordContext(ctx, provider, ticket)
 		ticket.DataEnd = app.rowsDataEnd(ctx, provider, ticket)

@@ -294,7 +294,8 @@ the source table.
   lifts a rule. On your own computer you may set these; on a hosted Gridline only
   the data stewards its operator named. Before you confirm, the dialog names the
   scheduled exports that use the column (everybody's, with who made each), and
-  takes an optional reason, which the audit log keeps. It governs Gridline only, not Snowflake:
+  takes an optional reason: with an audit log it is kept there, and on your own
+  computer it is shown beside the rule. It governs Gridline only, not Snowflake:
   anyone Snowflake gives the column can still read it there, views and copies of
   the table are not covered, a calculated column built from it is left out with
   it (and a formula that reads that column shows #REF!) until the rule is lifted,
@@ -2030,6 +2031,9 @@ desktop app, after **File › Save**, it autosaves to that file.
     sheet's file record and email. Typing over a cell takes its mark off.
     A list copied together with the cells it fills, such as a whole column of
     it, is pasted as values, the formula's own cell too.
+    Figures of a partial period keep their mark the same way: copy a pivot
+    value of a month labelled **partial**, or paste a marked total as values,
+    and the cells keep the amber edge and say which days they cover.
   - **Totals over a whole list.** SUM, AVERAGE, MIN, MAX, COUNT, COUNTA and
     ROWS take a list written inside them, as in
     `=SUM(FILTER('Worksheet 1'!E:E, 'Worksheet 1'!C:C="West"))`,
@@ -2225,7 +2229,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   else went: *Shows Count of Rows instead of Sum of Pay*. A filter on a
   restricted column, or on one built from it, is named without its value (*Pay
   filter (value not kept)*). Calculated columns that the file does not have or
-  read are not listed. **Rows kept** gives a pivot's Top N or value filter in
+  read are not listed. Columns you hid on the sheet are listed as *Hidden
+  columns not in the file*, and a scheduled email says the same. **Rows kept** gives a pivot's Top N or value filter in
   words, how many it kept of how many, where the rest went and any tie at the
   edge (*Top 10 Restaurant by Sum of Transactions; 10 kept of 9,300; the others
   are not in the file; 1 other ties with the 10th, left out by label order*). *All
@@ -2291,7 +2296,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   a heading, and its Provenance sheet says which periods are partial. A month
   covered only in part in a pivot of months of the year by years (October of
   2025) has no heading of its own: its cells are in italics, and Provenance gives
-  the days covered. Its chart draws partial periods dashed or paler, with a note
+  the days covered. A CSV or TSV keeps its labels and numbers as they are and
+  adds a last column, **Partial period**, reading "yes" on the rows of a partial
+  period; a partial column is headed "… (partial)". Its chart draws partial periods dashed or paler, with a note
   under it. A value
   shown against another (attainment, a variance to target) is followed in an
   Excel file by its better/worse column, marked as the pivot marks it: by the value's
@@ -2835,7 +2842,8 @@ closes open settings.
   same note stays on the list's tooltip. A table pinned with As of never
   refreshes.
 - **SQL** shows the statement Snowflake ran for the current view, its query ID
-  and timing, with Copy. The app builds that SQL itself; the browser never sends
+  and timing, with Copy. On a blank sheet of formulas it lists what the formulas
+  read, each with its query ID, to look up in Snowflake's query history. The app builds that SQL itself; the browser never sends
   SQL.
 - **Query history** opens from **History**, beside SQL, and lists this
   session's views of the table, newest first: what ran (sort, filters, search

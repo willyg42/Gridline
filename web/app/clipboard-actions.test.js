@@ -394,3 +394,16 @@ test("cells pasted from a cut list are marked, keep the mark when copied again, 
 	commitEditAction("Edit", [{ key: key("a", "net"), previous: null, next: { kind: "value", value: 5 } }]);
 	assert.deepEqual(state.formats[key("a", "net")], { decimals: 2 });
 });
+
+// steward (round 45): a partial month copied from a pivot pasted as a whole one.
+test("a value of a partial period is marked where it is pasted, and a formula brings its marks only as its value", () => {
+	setUp();
+	const note = "a partial month (Oct 1 – Oct 27, 2026: 27 of 31 days)";
+	const paste = (cell, options) => clip.preparePaste("x", JSON.stringify({ version: 1, startGlobalRow: 101, startColumn: 0, matrix: [[cell]] }), options);
+	const pasted = paste({ value: 5, partial: note });
+	assert.equal(pasted.partial, note);
+	assert.equal(pasted.formatChanges[0].next.partial, note);
+	const total = { formula: "=SUM(C:C)", value: 7, partial: note, cutList: 1000 };
+	assert.deepEqual(paste(total, { mode: "values" }).formatChanges.map((change) => [change.next.cutList, change.next.partial]), [[1000, note]]);
+	assert.deepEqual(paste(total).formatChanges.map((change) => change.next), [null], "pasted as a formula, it is judged by what it reads there");
+});

@@ -90,6 +90,9 @@ export function renderConnectedTableHeader() {
 	const sourceText = isBlankSheetSource(table.source) ? blankSheetSourceText(sheetReads(state.formulas, state.worksheets), Date.now()) : table.source || "";
 	elements.connectedTableSource.textContent = sourceText;
 	elements.connectedTableSource.title = sourceText;
+	// A blank sheet's line names where its figures come from and how old they
+	// are, so it wraps rather than being cut off.
+	elements.connectedTableSource.classList?.toggle("wraps", isBlankSheetSource(table.source));
 	elements.connectedTableSource.hidden = !chosen;
 	const badge = connectionBadge(chosen ? table.connection : "", isOpen(table.connection));
 	elements.connectedTableConnection.hidden = badge.hidden;

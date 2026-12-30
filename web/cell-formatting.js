@@ -5,6 +5,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function cellFormattingFactory() {
 	"use strict";
 
+	const maximumPartialLength = 300;
 	const numberFormats = new Set(["number", "currency", "percent", "date", "text", "custom"]);
 	// A custom format is a code (see web/app/number-format-code.js), kept with the format.
 	const maximumCodeLength = 100;
@@ -25,6 +26,8 @@
 		if (alignments.has(input?.alignment)) result.alignment = input.alignment;
 		// Pasted from a list cut to its first rows (cut-pasted.js).
 		if (Number.isInteger(input?.cutList) && input.cutList > 0) result.cutList = input.cutList;
+		// Pasted from a period the data covers only in part (cut-pasted.js).
+		if (typeof input?.partial === "string" && input.partial.trim()) result.partial = input.partial.slice(0, maximumPartialLength);
 		return Object.keys(result).length ? result : null;
 	}
 

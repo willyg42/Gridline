@@ -32,3 +32,12 @@ test("the dialog's summary adds the data scanned when Snowflake reports it", () 
 	assert.equal(describeQuery(info, { bytesScanned: 30568960 }), "Query ID q-1 · 10 ms · 29 MB scanned · WH");
 	assert.equal(describeQuery(info, null), "Query ID q-1 · 10 ms · WH");
 });
+
+test("a blank sheet's SQL lists what its formulas read by query ID, with no statement made up", async () => {
+	const { formulaReadsInfo } = await import("./query-info.js");
+	const info = formulaReadsInfo([{ kind: "question", queryId: "q-1" }, { kind: "question", cached: true }], () => "Total of Pay");
+	assert.equal(info.sql, "");
+	assert.equal(info.queryId, "q-1");
+	assert.match(info.note, /Total of Pay\n    Query ID q-1\nTotal of Pay\n    Answered from an earlier read/);
+	assert.match(formulaReadsInfo([], () => "").note, /read nothing/);
+});

@@ -168,6 +168,9 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		lines = append(lines, [2]string{"Typed cells not in the data", fmt.Sprintf("%d (listed on the Edits sheet when the file type has one)", len(ticket.Edits))})
 	}
 	lines = append(lines, restrictedLines(ticket)...)
+	if names := hiddenLeftOut(ticket); len(names) > 0 {
+		lines = append(lines, [2]string{"Hidden columns not in the file", strings.Join(names, ", ") + ": hidden on the sheet"})
+	}
 	if ticket.NotesLeftOut > 0 {
 		lines = append(lines, [2]string{"Cell notes not in the file", fmt.Sprintf("%d, kept in the workbook (Show all notes lists them)", ticket.NotesLeftOut)})
 	}
@@ -175,6 +178,25 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		lines = append(lines, [2]string{"Typed values not in the file", fmt.Sprintf("%d, kept in the workbook: the file has the values from Snowflake", ticket.TypedLeftOut)})
 	}
 	return lines
+}
+
+// hiddenLeftOut names the columns hidden on the sheet that a file of rows is
+// without. A restricted one is told as restricted (restrictedLines), and a key
+// that is no field of the table is not named. Names only, never values.
+func hiddenLeftOut(ticket model.ExportTicket) []string {
+	if ticket.Pivot != nil {
+		return nil
+	}
+	var names []string
+	for _, key := range ticket.HiddenColumns {
+		if slices.Contains(ticket.Spec.Columns, key) || slices.Contains(ticket.RestrictedColumns, key) || ticket.ForEveryone[key] != "" {
+			continue
+		}
+		if label := ticket.Labels[key]; label != "" {
+			names = append(names, label)
+		}
+	}
+	return names
 }
 
 // shownOrder is the order a pivot's `count` values are first shown in, by

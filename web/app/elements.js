@@ -54,6 +54,7 @@ export const elements = {
   warehouseMetric: document.querySelector("#warehouseMetric"),
   metricsToggle: document.querySelector("#metricsToggle"),
   densityButton: document.querySelector("#densityButton"),
+  restrictEveryoneReasonLabel: document.querySelector("#restrictEveryoneReasonLabel"),
   sqlButton: document.querySelector("#sqlButton"),
   runHistoryButton: document.querySelector("#runHistoryButton"),
   runHistoryDialog: document.querySelector("#runHistoryDialog"),

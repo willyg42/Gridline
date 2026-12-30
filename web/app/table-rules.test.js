@@ -20,3 +20,10 @@ test("restricting a column for everyone names the scheduled exports that use it"
 	assert.equal(note.textContent, "This scheduled export uses it and will run without it: Pay pack (BEN).");
 	assert.equal(asked, "/api/v1/table-rules/schedules?source=DB.S.STAFF&column=pay");
 });
+
+test("the reason a column was restricted is said with the change, where the server gives it", async () => {
+	const { historyLine } = await import("./table-rules.js");
+	const change = { at: "2026-10-28T12:00:00Z", by: "local", label: "Pay", restricted: true, reason: "Works council" };
+	assert.match(historyLine(change), /restricted Pay · Reason: Works council$/);
+	assert.match(historyLine({ ...change, reason: "" }), /restricted Pay$/);
+});

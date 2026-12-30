@@ -457,6 +457,8 @@ type sheetRestricted struct {
 	// StillOut are columns no longer restricted that the schedule goes on
 	// leaving out, as nobody has put them back.
 	StillOut []string
+	// Hidden are the columns left out because the sheet hid them.
+	Hidden []string
 }
 
 // stillOut names the columns a part of a schedule leaves out though they are
@@ -480,7 +482,7 @@ func stillOut(left *scheduleLeftOut, ticket model.ExportTicket) []string {
 
 func sheetRestrictedOf(ticket model.ExportTicket, sheet string) sheetRestricted {
 	use := restrictedUseOf(ticket)
-	out := sheetRestricted{Sheet: sheet, Uses: use.usesText(ticket), Unchecked: use.Unchecked, TakenOut: takenOutText(ticket)}
+	out := sheetRestricted{Sheet: sheet, Uses: use.usesText(ticket), Unchecked: use.Unchecked, TakenOut: takenOutText(ticket), Hidden: hiddenLeftOut(ticket)}
 	own, everyone := use.splitLeft(ticket)
 	out.Left, out.Unnamed = own.leftNames(ticket)
 	for _, key := range everyone {

@@ -17,6 +17,7 @@ import { loadedPart, refuseSeparateCells, selectionBounds, selectionLinedUp, sev
 import { workbookRoom } from "./workbook-autosave.js";
 import { refuseEdit } from "./protection.js";
 import { loadSelectionFirst } from "./selection-rows.js";
+import { pastedCutRead, pastedPartialRead } from "./cut-pasted.js";
 import { columnLetter, isBlankSheetSource, maximumBlankSheetColumns, maximumBlankSheetRows } from "./blank-sheet-model.js";
 
 export const gridRangeClipboardType = "application/x-gridline-range+json";
@@ -119,7 +120,11 @@ export function selectionClipboardPayload({ withHeaders = false } = {}) {
 			// beside them would list elsewhere, or read other columns there.
 			const list = overlay?.kind === "formula" ? listAt(row, column) : null;
 			const whole = list && (list.rows > 1 && rows.includes(row + 1) || list.columns > 1 && columns.includes(column + 1));
-			const cell = overlay?.kind === "formula" && !whole ? { formula: overlay.value.expression, value, ...(overlay.value.shownThen ? { shownThen: overlay.value.shownThen } : {}) } : { value };
+			// A formula over marked cells keeps their marks, for pasting values only.
+			const key = overlay?.kind === "formula" && isBlankSheetSource(state.source) ? formulaCellKey(row, column) : "";
+			const cut = key ? pastedCutRead(key) : 0;
+			const partial = key ? pastedPartialRead(key) : "";
+			const cell = overlay?.kind === "formula" && !whole ? { formula: overlay.value.expression, value, ...(overlay.value.shownThen ? { shownThen: overlay.value.shownThen } : {}), ...(cut ? { cutList: cut } : {}), ...(partial ? { partial } : {}) } : { value, ...(cut ? { cutList: cut } : {}), ...(partial ? { partial } : {}) };
 			values.push(format ? { ...cell, format } : cell);
 		}
 		matrix.push(values);
@@ -207,20 +212,28 @@ export function preparePaste(text, encodedPayload = "", options = {}) {
 		if (!payload && mode === "all" && content) formatChanges.push(...typedFormatChange(content.value, row, column));
 		if (payload && pastesFormats(mode)) formatChanges.push({ key, previous: ownFormatForCell(row, column), next: cell.format || null });
 	}
-	// Cells from a cut list are marked, and keep the mark when copied again.
+	// Cells from a cut list, and figures of a partial period, are marked, and
+	// keep the mark when copied again. A formula pasted as one is judged by what
+	// it reads where it lands; pasted as its value, it brings its marks.
 	let cutRows = pastedCutRows(text);
+	let partial = "";
 	for (const { rowOffset, columnOffset, cell } of placed) {
-		const rows = Math.max(pastedCutRows(text), cell.format?.cutList || 0);
-		if (!rows || !pasteContent(cell, mode)) continue;
+		const content = pasteContent(cell, mode);
+		if (!content) continue;
+		const value = typeof content.formula !== "string";
+		const rows = Math.max(pastedCutRows(text), cell.format?.cutList || 0, value ? cell.cutList || 0 : 0);
+		const part = cell.format?.partial || (value ? cell.partial || "" : "");
+		if (!rows && !part) continue;
 		cutRows = Math.max(cutRows, rows);
+		partial ||= part;
 		const row = target.row + rowOffset;
 		const column = target.column + columnOffset;
 		const key = formulaCellKey(row, column);
 		let change = formatChanges.find((each) => each.key === key);
 		if (!change) formatChanges.push(change = { key, previous: ownFormatForCell(row, column), next: ownFormatForCell(row, column) });
-		change.next = { ...(change.next || {}), cutList: rows };
+		change.next = { ...(change.next || {}), ...(rows ? { cutList: rows } : {}), ...(part ? { partial: part } : {}) };
 	}
-	return { target, dimensions, changes, formatChanges, preview, mode, cutRows };
+	return { target, dimensions, changes, formatChanges, preview, mode, cutRows, partial };
 }
 
 // replacedByPaste counts the cells whose typed value or formula a paste would
@@ -308,5 +321,6 @@ export function applyPreparedPaste(prepared) {
 	actions.persistWorkbook();
 	actions.render();
 	const cut = prepared.cutRows ? `. They come from a list cut to its first ${number.format(prepared.cutRows)} rows: a total of them is not a total of all of it` : "";
-	showToast(`${cellsText(prepared.dimensions.cells)} pasted${cut}${tooLargeToSave(prepared.dimensions.cells)}`);
+	const part = prepared.partial ? `. They include ${prepared.partial}: not like for like with a whole period` : "";
+	showToast(`${cellsText(prepared.dimensions.cells)} pasted${cut}${part}${tooLargeToSave(prepared.dimensions.cells)}`);
 }

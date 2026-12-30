@@ -565,6 +565,9 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .tool-button.pinned { background: var(--blue-soft); color: var(--blue-text); }
 .table-connection.error { color: var(--negative); cursor: pointer; text-decoration: underline dotted; }
 .table-source { min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.table-source.wraps { flex: 0 1 420px; width: 420px; overflow-wrap: anywhere; line-height: 1.25; white-space: normal; }
+/* The name gives up room it does not fill, for that line to be read. */
+.title-row:has(.table-source.wraps) .table-title { width: min(220px, 20vw); }
 .saved-state { display: flex; flex: 0 0 auto; gap: var(--space-1); align-items: center; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .saved-state > span:first-child { width: 6px; height: 6px; background: var(--green-67); border-radius: 50%; }
 .saved-state.unsaved > span:first-child { background: var(--amber-68); }

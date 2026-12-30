@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"time"
@@ -200,6 +201,9 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 		case err != nil:
 			app.logger.Debug("export leaves partial periods unmarked", "error", err)
 		case len(periods.Kept) > 0 && !markPartial:
+			if ticket.TextPartial != nil {
+				*ticket.TextPartial = periods
+			}
 			if text := partialPeriodsText(periods); text != "" {
 				notes = append(notes, [2]string{partialPeriodsItem, strings.Replace(text, partialMarked, partialUnmarked, 1)})
 			}
@@ -207,6 +211,9 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 			// With no whole period at all every period is marked partial, so
 			// none is called the latest complete one.
 			ticket.Partial = &periods
+			if ticket.TextPartial != nil {
+				*ticket.TextPartial = periods
+			}
 			ticket.Covered = dataSpan(periods)
 			ticket.DataEnd = model.DataEndOf(periods, asked, "", time.Now())
 			if text := partialPeriodsText(periods); text != "" {
@@ -505,6 +512,7 @@ const (
 	// of one that cannot.
 	partialMarked   = "kept and marked (partial), as the pivot marks them: "
 	partialUnmarked = "kept, with no mark in this file: "
+	partialInColumn = "kept, with yes in the Partial period column: "
 	partialAlone    = " cover part of their period, so they are not comparable with a whole period"
 	partialShared   = "the compared table's figures for them are shared by the same days, so those are like for like (see %s)"
 )
@@ -529,6 +537,96 @@ func partialPeriodsText(periods model.WholePeriods) string {
 	}
 	return partialMarked + strings.Join(parts, "; ") + partialAlone
 }
+
+// partialColumn heads the last column of a CSV or TSV file of a pivot that
+// keeps partial periods: "yes" on a line of one. The periods themselves stay
+// plain dates, so the other columns read as they always did.
+const partialColumn = "Partial period"
+
+// partialColumnSink writes that column after the file's own.
+type partialColumnSink struct {
+	rowSink
+	marks partialMarks
+	row   []any
+}
+
+func (sink *partialColumnSink) WriteRow(row []any) error {
+	mark := ""
+	if sink.marks.partialLine(row) {
+		mark = "yes"
+	}
+	sink.row = append(append(sink.row[:0], row...), mark)
+	return sink.rowSink.WriteRow(sink.row)
+}
+
+// partialMarks tells which lines of a file are of partial periods, by the
+// date fields they start with.
+type partialMarks struct {
+	fields  []string
+	periods model.WholePeriods
+}
+
+func (marks partialMarks) partialLine(row []any) bool {
+	labels := slices.Clone(row[:min(len(row), len(marks.fields))])
+	for index, label := range labels {
+		text, isText := label.(string)
+		// A period held as text says so itself in a file laid out as shown.
+		if isText && strings.HasSuffix(text, " (partial)") {
+			return true
+		}
+		if day, ok := labelDay(label); ok && marks.periods.Partial(marks.fields[index], day) {
+			return true
+		}
+		// A month of the year is named by now; beside its year it is one month.
+		if _, bucket := model.SplitDimension(marks.fields[index]); bucket == "monthofyear" && isText {
+			if month, err := time.Parse("January", text); err == nil {
+				labels[index] = int(month.Month())
+			} else if month, err := time.Parse("Jan", text); err == nil {
+				labels[index] = int(month.Month())
+			}
+		}
+	}
+	return partialMonth(labels, marks.fields, marks.periods) != ""
+}
+
+// withPartialColumn adds the Partial period column to a CSV or TSV file whose
+// lines have partial periods (ticket.TextPartial, as the stream was opened),
+// and has the file's record say where they are marked.
+func withPartialColumn(format exportFormat, ticket model.ExportTicket, stream model.ExportStream, notes [][2]string) exportFormat {
+	if ticket.Pivot == nil || ticket.TextPartial == nil {
+		return format
+	}
+	fields := append([]string(nil), ticket.Pivot.Rows...)
+	if depth := ticket.AddUpRows; depth > 0 && depth < len(fields) {
+		fields = fields[:depth]
+	}
+	// A file laid out as the pivot is shown has its column fields as headings.
+	if laid, ok := stream.(*model.SliceExportStream); !ok || laid.Labels == 0 {
+		fields = append(fields, ticket.Pivot.Columns...)
+	}
+	periods := *ticket.TextPartial
+	if !slices.ContainsFunc(fields, periods.HasPartial) && !(crossesMonths(fields, fields) && len(periods.Kept) > 0) {
+		return format
+	}
+	for index := range notes {
+		if notes[index][0] == partialPeriodsItem {
+			notes[index][1] = strings.NewReplacer(partialUnmarked, partialInColumn, partialMarked, partialInColumn).Replace(notes[index][1])
+		}
+	}
+	open := format.Open
+	format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
+		sink, err := open(w, append(slices.Clone(columns), model.ExportColumn{Header: partialColumn, Type: "text"}))
+		if err != nil {
+			return nil, err
+		}
+		return &partialColumnSink{rowSink: sink, marks: partialMarks{fields: fields, periods: periods}}, nil
+	}
+	return format
+}
+
+// wantsPartialColumn says whether a format's file takes that column: a text
+// file, which has no other way to mark a line.
+func wantsPartialColumn(format string) bool { return format == "csv" || format == "tsv" }
 
 // flagHeading ends the heading of the column beside a value that says whether
 // its change is better or worse.

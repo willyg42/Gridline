@@ -32,7 +32,7 @@ import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calcul
 import { formatForCell, formulaCellKey, formulaForCell, getCellValue, errorReason, isEstimate, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell, formulaColumns, listAt, listNote, spilledAt, refusedConditional, coveredNote, hiddenReadNote, holdingRows, restrictedUseNote, heldNote } from "./cell-values.js";
 import { screenFigure, screenFigureNote } from "./screen-figure.js";
 import { hiddenRefusal } from "./sheet-totals.js";
-import { pastedBlockNote, pastedCutNote, pastedCutRead } from "./cut-pasted.js";
+import { pastedBlockNote, pastedCutNote, pastedCutRead, pastedPartialBlockNote, pastedPartialNote, pastedPartialRead } from "./cut-pasted.js";
 import { noteMeta, noteOverdue, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
@@ -582,9 +582,13 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		// A block pasted from a cut list, and a total over it, are edged: the
 		// "…" alone is easily missed.
 		const fromCut = pasted || formatForCell(rowIndex, columnIndex)?.cutList;
-		if (fromCut) {
+		const ofPart = (formula && pastedPartialRead(formulaCellKey(rowIndex, columnIndex))) || "";
+		const part = ofPart || formatForCell(rowIndex, columnIndex)?.partial;
+		if (fromCut || part) {
 			cell.classList.add("cut-pasted");
-			if (!pasted) cell.title = [cell.title, pastedBlockNote(fromCut)].filter(Boolean).join("\n");
+			const notes = [fromCut && !pasted ? pastedBlockNote(fromCut) : "", ofPart ? pastedPartialNote(ofPart) : part ? pastedPartialBlockNote(part) : ""];
+			cell.title = [cell.title, ...notes].filter(Boolean).join("\n");
+			if (part) cell.setAttribute("aria-description", notes.filter(Boolean).join(". "));
 		}
 		// In a general column a number lines up on the right, as a typed text stays on the left.
 		if (column.type === "general" && typeof value === "number") cell.classList.add("general-number");
@@ -701,7 +705,8 @@ function cutMark(words) {
 // pastedNoteAt says that a formula reads cells pasted from a cut list, or "".
 function pastedNoteAt(row, column) {
 	const rows = pastedCutRead(formulaCellKey(row, column));
-	return rows ? pastedCutNote(rows) : "";
+	const partial = pastedPartialRead(formulaCellKey(row, column));
+	return [rows ? pastedCutNote(rows) : "", partial ? pastedPartialNote(partial) : ""].filter(Boolean).join(". ");
 }
 
 // partMark is that funnel in the cell's corner; the tooltip says the rows.

@@ -44,9 +44,12 @@ export function noticeText(restricted, built = []) {
 	return `Restricted for everyone on this table: ${and(names)}. ${names.length === 1 ? "It is" : "They are"} left out of every sheet, pivot, file and email.${built.length ? ` So ${built.length === 1 ? `is ${built[0]}, which is` : `are ${and(built)}, which are`} built from ${names.length === 1 ? "it" : "them"}.` : ""}`;
 }
 
+// reasonText is why a column was restricted, where the server says.
+export const reasonText = (change) => (change.reason ? ` · Reason: ${change.reason}` : "");
+
 // historyLine is one change, as the dialog lists it.
 export function historyLine(change) {
-	return `${new Date(change.at).toLocaleString()} · ${change.by || "unknown"} ${change.restricted ? "restricted" : "lifted the restriction on"} ${change.label}`;
+	return `${new Date(change.at).toLocaleString()} · ${change.by || "unknown"} ${change.restricted ? "restricted" : "lifted the restriction on"} ${change.label}${reasonText(change)}`;
 }
 
 const known = () => current.source && current.source === state.source;
@@ -65,7 +68,7 @@ function render() {
 function take(source, body) {
 	ruled.set(source, new Set((body.restricted || []).map((rule) => rule.column)));
 	for (const rule of body.restricted || []) ruledNames.set(`${source}\u001f${rule.column}`, rule.label);
-	current = { source, available: body.available === true, mayChange: body.mayChange === true, restricted: body.restricted || [], history: body.history || [], at: Date.now() };
+	current = { source, available: body.available === true, mayChange: body.mayChange === true, restricted: body.restricted || [], history: body.history || [], showsReasons: body.showsReasons === true, at: Date.now() };
 }
 
 // noteTableShown reads the rules of the table on screen when they are not
@@ -128,6 +131,7 @@ export function askToRestrictForEveryone(column) {
 	elements.restrictEveryoneTitle.textContent = `Restrict ${column.label} for everyone?`;
 	dialog.dataset.column = column.key;
 	elements.restrictEveryoneReason.value = "";
+	if (elements.restrictEveryoneReasonLabel) elements.restrictEveryoneReasonLabel.textContent = `Reason (optional, ${current.showsReasons ? "shown with the restriction" : "kept in the audit log"})`;
 	elements.restrictEveryoneSchedules.hidden = true;
 	dialog.showModal();
 	listSchedules(column);
@@ -160,7 +164,7 @@ function renderDialog() {
 	};
 	const restricted = known() ? current.restricted : [];
 	elements.tableRulesList.replaceChildren(...(restricted.length ? restricted.map((rule) => {
-		if (!current.mayChange) return item(rule.label);
+		if (!current.mayChange) return item(`${rule.label}${reasonText(rule)}`);
 		const lift = document.createElement("button");
 		lift.type = "button";
 		lift.className = "button ghost";
@@ -171,7 +175,7 @@ function renderDialog() {
 			if (await change(rule.column, false)) showToast(`${rule.label} is no longer restricted for everyone`);
 			lift.disabled = false;
 		});
-		return item(`${rule.label} `, lift);
+		return item(`${rule.label}${reasonText(rule)} `, lift);
 	}) : [item("No column of this table is restricted for everyone.")]));
 	elements.tableRulesHistory.replaceChildren(...current.history.map((entry) => item(historyLine(entry))));
 	elements.tableRulesHistory.hidden = !current.history.length;

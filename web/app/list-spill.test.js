@@ -459,3 +459,19 @@ test("totals by a range of a list's cells are of the listed values, wherever the
 	}
 	assert.deepEqual(figures(), [10, 20, 30, 10, 20]);
 });
+
+// steward (round 45): Paste special, Values of a marked total dropped the mark.
+test("a marked total copied keeps its marks for pasting its value, and figures of a partial period are followed too", async (t) => {
+	const { selectionClipboardPayload } = await import("./clipboard-actions.js");
+	const { pastedPartialRead } = await import("./cut-pasted.js");
+	serve(t);
+	fakeActions({ globalRowNumber: (row) => row + 1 });
+	onScreen({ [`sheet:5${sep}A`]: { expression: "=SUM(B1:B3)" } }, { [`sheet:2${sep}B`]: 4 });
+	state.formats = { [`sheet:2${sep}B`]: { cutList: 1000, partial: "a partial month" } };
+	t.after(() => { state.formats = {}; });
+	values.getCellValue(4, 0);
+	assert.equal(pastedPartialRead(`sheet:5${sep}A`), "a partial month");
+	state.selection = { mode: "cells", anchorRow: 4, anchorColumn: 0, focusRow: 4, focusColumn: 0 };
+	const cell = selectionClipboardPayload().matrix[0][0];
+	assert.deepEqual([cell.cutList, cell.partial], [1000, "a partial month"]);
+});
