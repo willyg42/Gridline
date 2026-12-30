@@ -124,6 +124,14 @@ connections use the token from their most recent request. A person idle for 45
 minutes is disconnected and their query sessions are closed. The health check
 used by the readiness probe answers without an identity.
 
+What the browser remembers (the workbook that is open, its typed cells, recent
+tables and the like) is kept apart by that identity, so a person who signs in
+on a browser somebody else used does not see theirs. It is not encrypted:
+somebody with access to the computer's own user account can still read it from
+the browser's files, so shared computers should have an account for each person
+or clear the browser's data. Without `GRIDLINE_IDENTITY=caller` Gridline does
+not know who is there, and everybody on one browser shares its copy.
+
 Background counts outlive the caller token (120 seconds by default), so the
 connection a count runs on is opened while the person's request is still in
 progress, with that request's token, and held until the count finishes.

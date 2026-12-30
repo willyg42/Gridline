@@ -1020,6 +1020,14 @@
 	  </div>
 	</form>
   </dialog>
+  <dialog class="delete-sheet-dialog save-changes-dialog" id="earlierWorkbookDialog" aria-labelledby="earlierWorkbookTitle" aria-describedby="earlierWorkbookText">
+	<h2 id="earlierWorkbookTitle">Is an earlier workbook in this browser yours?</h2>
+	<p id="earlierWorkbookText">Gridline used to keep one workbook here for everybody who signed in on this browser, so it cannot tell whose this one is. Open it only if it is yours. From now on each person's is kept apart.</p>
+	<div class="delete-sheet-actions">
+	  <button class="button ghost" id="earlierWorkbookOpen" type="button">It is mine, open it</button>
+	  <button class="button primary" id="earlierWorkbookLeave" type="button" autofocus>It is not mine</button>
+	</div>
+  </dialog>
   <dialog class="delete-sheet-dialog save-changes-dialog" id="saveChangesDialog" aria-labelledby="saveChangesTitle" aria-describedby="saveChangesMessage">
 	<h2 id="saveChangesTitle">Save changes to this workbook?</h2>
 	<p id="saveChangesMessage">Your changes are not saved to a file. If you don't save them, they are replaced.</p>
@@ -1349,6 +1357,8 @@
   </div>
   <div class="toast" id="toast" role="status"></div>
   <div class="visually-hidden" id="gridAnnouncer" aria-live="polite" aria-atomic="true"></div>
+  <!-- First: it gives the page its person's own storage. -->
+  <script src="/browser-scope.js" defer></script>
   <script src="/workbook-model.js" defer></script>
   <script src="/text-pattern.js" defer></script>
   <script src="/formula-engine.js" defer></script>
