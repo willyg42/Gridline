@@ -2,6 +2,9 @@ package snowflake
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -46,13 +49,21 @@ func (provider *Provider) governed(scoped *Provider) (*Provider, error) {
 	}
 	identifier := scoped.sourceMetadata.Identifier
 	if identifier == "" {
-		identifier = scoped.source
+		// Rules are kept by a table's full name: one known only in part cannot
+		// be checked, so nothing is read from it.
+		parts := splitSnowflakeIdentifier(scoped.source)
+		if len(parts) == 3 {
+			identifier = qualifiedSourceIdentifier(unquoteSnowflakeIdentifier(parts[0]), unquoteSnowflakeIdentifier(parts[1]), unquoteSnowflakeIdentifier(parts[2]))
+		}
+		if identifier == "" {
+			return nil, model.ShownError{Message: "The table's full name is not known, so its rules cannot be checked. Name it with its database and schema"}
+		}
 	}
 	w, err := model.WithholdingOf(rules, identifier)
 	if err != nil || !w.Any() {
 		return scoped, err
 	}
-	columns := slices.DeleteFunc(slices.Clone(scoped.columns), func(column snowflakeColumn) bool { return w.Restricts(column.name) })
+	columns := slices.DeleteFunc(slices.Clone(scoped.columns), func(column snowflakeColumn) bool { return w.Restricts(column.name) || w.Restricts(column.ui.Key) })
 	if len(columns) == len(scoped.columns) {
 		return scoped, nil
 	}
@@ -66,7 +77,7 @@ func (provider *Provider) governed(scoped *Provider) (*Provider, error) {
 	if existing := scoped.ruled[key]; existing != nil {
 		return existing, nil
 	}
-	withheld := func(column snowflakeColumn) bool { return w.Restricts(column.name) }
+	withheld := func(column snowflakeColumn) bool { return w.Restricts(column.name) || w.Restricts(column.ui.Key) }
 	view := &Provider{
 		db: scoped.db, source: scoped.source, sourceMetadata: scoped.sourceMetadata, asOf: scoped.asOf,
 		approximateRows: scoped.approximateRows, warehouse: scoped.warehouse, countMode: scoped.countMode,
@@ -139,4 +150,39 @@ func pivotReads(spec model.PivotSpec) (fields []string, conditions []model.Filte
 		fields = append(append(append(fields, small.Of), small.Rows...), small.Columns...)
 	}
 	return fields, conditions
+}
+
+// qualifySource finds the database and schema of a configured source named
+// without them, as the session would read it, so its rules are found.
+func (provider *Provider) qualifySource(ctx context.Context) error {
+	if provider.sourceMetadata.Identifier != "" {
+		return nil
+	}
+	var database, schema sql.NullString
+	if err := provider.db.QueryRowContext(ctx, "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()").Scan(&database, &schema); err != nil {
+		return fmt.Errorf("find the database and schema of SNOWFLAKE_SOURCE: %w", err)
+	}
+	parts := splitSnowflakeIdentifier(provider.source)
+	name := func(index int, fallback string) string {
+		if index >= 0 {
+			return unquoteSnowflakeIdentifier(parts[index])
+		}
+		return fallback
+	}
+	current := database.String
+	if configured := unquoteSnowflakeIdentifier(provider.database); configured != "" {
+		current = configured
+	}
+	currentSchema := schema.String
+	if configured := unquoteSnowflakeIdentifier(provider.schema); configured != "" {
+		currentSchema = configured
+	}
+	metadata := provider.sourceMetadata
+	metadata.Database, metadata.Schema, metadata.Table = name(len(parts)-3, current), name(len(parts)-2, currentSchema), name(len(parts)-1, "")
+	metadata.Identifier = qualifiedSourceIdentifier(metadata.Database, metadata.Schema, metadata.Table)
+	if metadata.Identifier == "" {
+		return errors.New("SNOWFLAKE_SOURCE needs its database and schema: name it in three parts, or set SNOWFLAKE_DATABASE and SNOWFLAKE_SCHEMA")
+	}
+	provider.sourceMetadata = metadata
+	return nil
 }

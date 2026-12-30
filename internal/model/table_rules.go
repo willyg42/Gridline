@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -28,7 +29,9 @@ type TableRuleChange struct {
 	At         time.Time `json:"at"`
 }
 
-// TableRuleRepository keeps the changes. It is append-only, so several
+// TableRuleRepository keeps the changes, and gives them in the order it took
+// them, which is the order they stand in: the time on a change is the clock of
+// whichever instance made it, and is only shown. It is append-only, so several
 // instances can share one.
 type TableRuleRepository interface {
 	Changes(ctx context.Context) ([]TableRuleChange, error)
@@ -51,9 +54,13 @@ type TableRules interface {
 // request against. The zero value withholds nothing.
 type Withholding struct {
 	columns []WithheldColumn
-	// names are every way a formula or a request may name one, and the
-	// calculated columns built from one, by the plain form of the name.
-	names map[string]string
+	// exact are the keys and labels of those, and of the calculated columns
+	// built from one, folded to lower case: how a request names a column. A
+	// column such as "%" or "#" has no other form.
+	exact map[string]string
+	// plain are the same with only letters and digits, which is one more way a
+	// formula may write a name.
+	plain map[string]string
 }
 
 // WithholdingOf are the restrictions of source under rules (nil for none).
@@ -74,19 +81,28 @@ func NewWithholding(columns []WithheldColumn) Withholding {
 	if len(columns) == 0 {
 		return w
 	}
-	w.names = map[string]string{}
+	w.exact, w.plain = map[string]string{}, map[string]string{}
 	for _, column := range columns {
 		shown := column.Label
 		if shown == "" {
 			shown = column.Key
 		}
-		for _, name := range []string{column.Key, column.Label} {
-			if plain := plainColumnName(name); plain != "" {
-				w.names[plain] = shown
-			}
-		}
+		w.name(shown, column.Key, column.Label)
 	}
 	return w
+}
+
+// name records the ways a withheld column is named.
+func (w Withholding) name(shown string, names ...string) {
+	for _, name := range names {
+		if name == "" {
+			continue
+		}
+		w.exact[strings.ToLower(name)] = shown
+		if plain := plainColumnName(name); plain != "" {
+			w.plain[plain] = shown
+		}
+	}
 }
 
 // Any says whether anything is withheld.
@@ -111,16 +127,26 @@ func (w Withholding) Restricts(field string) bool {
 }
 
 func (w Withholding) named(field string) (string, bool) {
-	if len(w.names) == 0 || strings.TrimSpace(field) == "" {
+	if len(w.exact) == 0 || field == "" {
 		return "", false
 	}
 	base, _ := SplitDimension(field)
 	for _, candidate := range []string{field, base} {
-		if shown, found := w.names[plainColumnName(candidate)]; found {
+		if shown, found := w.exact[strings.ToLower(candidate)]; found {
 			return shown, true
 		}
 	}
 	return "", false
+}
+
+// written is named for a name as a formula writes it, which may differ from
+// the column's in spaces and punctuation.
+func (w Withholding) written(name string) (string, bool) {
+	if shown, found := w.named(name); found {
+		return shown, true
+	}
+	shown, found := w.plain[plainColumnName(name)]
+	return shown, found
 }
 
 // Refusal is the error for a request that reads a withheld column.
@@ -172,11 +198,7 @@ func (w Withholding) Calculated(specs []CalculatedColumnSpec) ([]CalculatedColum
 	if !w.Any() || len(specs) == 0 {
 		return specs, w
 	}
-	names := make(map[string]string, len(w.names))
-	for name, shown := range w.names {
-		names[name] = shown
-	}
-	out := Withholding{columns: w.columns, names: names}
+	out := Withholding{columns: w.columns, exact: maps.Clone(w.exact), plain: maps.Clone(w.plain)}
 	taken := make([]bool, len(specs))
 	for again := true; again; {
 		again = false
@@ -185,16 +207,12 @@ func (w Withholding) Calculated(specs []CalculatedColumnSpec) ([]CalculatedColum
 				continue
 			}
 			for _, reference := range referencedNames(spec.Expression) {
-				shown, found := out.named(reference)
+				shown, found := out.written(reference)
 				if !found {
 					continue
 				}
 				taken[index], again = true, true
-				for _, name := range []string{spec.Key, spec.Name} {
-					if plain := plainColumnName(name); plain != "" {
-						names[plain] = shown
-					}
-				}
+				out.name(shown, spec.Key, spec.Name)
 				break
 			}
 		}

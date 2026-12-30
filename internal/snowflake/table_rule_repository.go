@@ -11,7 +11,9 @@ import (
 
 // TableRuleRepository keeps the table rules in the Snowflake table named by
 // GRIDLINE_RULES_TABLE, so every instance keeps to the same ones. It only ever
-// inserts and selects.
+// inserts and selects. Changes are ordered by Snowflake's clock, never an
+// instance's own, so one running fast cannot undo a later restriction; of two
+// at the same instant the restriction stands.
 type TableRuleRepository struct {
 	db    *sql.DB
 	table string
@@ -44,7 +46,7 @@ func newTableRuleRepository(db *sql.DB, table string) (*TableRuleRepository, err
 const maximumRuleChanges = 10_000
 
 func (repository *TableRuleRepository) Changes(ctx context.Context) ([]model.TableRuleChange, error) {
-	rows, err := repository.db.QueryContext(ctx, fmt.Sprintf(`SELECT CHANGED_AT, PERSON, SOURCE, COLUMN_NAME, COLUMN_LABEL, RESTRICTED FROM %s ORDER BY CHANGED_AT, CHANGE_ID LIMIT %d`, repository.table, maximumRuleChanges+1))
+	rows, err := repository.db.QueryContext(ctx, fmt.Sprintf(`SELECT CHANGED_AT, PERSON, SOURCE, COLUMN_NAME, COLUMN_LABEL, RESTRICTED FROM %s ORDER BY CHANGED_AT, RESTRICTED, CHANGE_ID LIMIT %d`, repository.table, maximumRuleChanges+1))
 	if err != nil {
 		return nil, fmt.Errorf("read table rules: %w", err)
 	}
@@ -74,8 +76,8 @@ func (repository *TableRuleRepository) Append(ctx context.Context, change model.
 	if err != nil {
 		return err
 	}
-	query := fmt.Sprintf(`INSERT INTO %s (CHANGE_ID, CHANGED_AT, PERSON, SOURCE, COLUMN_NAME, COLUMN_LABEL, RESTRICTED) SELECT ?, ?, ?, ?, ?, ?, ?`, repository.table)
-	if _, err := repository.db.ExecContext(ctx, query, id, change.At.UTC(), change.By, change.Source, change.Column, change.Label, change.Restricted); err != nil {
+	query := fmt.Sprintf(`INSERT INTO %s (CHANGE_ID, CHANGED_AT, PERSON, SOURCE, COLUMN_NAME, COLUMN_LABEL, RESTRICTED) SELECT ?, SYSDATE(), ?, ?, ?, ?, ?`, repository.table)
+	if _, err := repository.db.ExecContext(ctx, query, id, change.By, change.Source, change.Column, change.Label, change.Restricted); err != nil {
 		return fmt.Errorf("store table rule: %w", err)
 	}
 	return nil

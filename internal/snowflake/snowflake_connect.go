@@ -124,7 +124,11 @@ func newProviderWith(settings Settings, connector driver.Connector, connectTimeo
 		provider.countCoordinator = coordinator
 	}
 	if settings.Source != "" {
-		if err := provider.discoverSchema(ctx, settings.CursorColumns, settings.SearchColumns); err != nil {
+		err := provider.qualifySource(ctx)
+		if err == nil {
+			err = provider.discoverSchema(ctx, settings.CursorColumns, settings.SearchColumns)
+		}
+		if err != nil {
 			if provider.countCoordinator != nil {
 				provider.countCoordinator.Close()
 			}

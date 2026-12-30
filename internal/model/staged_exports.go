@@ -50,6 +50,10 @@ type StagedExport struct {
 	// RestrictedColumns are the columns the workbook restricts, by key, for
 	// the job's record to say which the file uses and which it leaves out.
 	RestrictedColumns []string `json:"restrictedColumns,omitempty"`
+	// RulesAtStart are the table rules in force when the file was made, set by
+	// the server: a column restricted later keeps the file from being
+	// downloaded.
+	RulesAtStart []string `json:"rulesAtStart,omitempty"`
 	// Connection names the added connection the job runs on; empty is the main
 	// one. Every later step (checking, downloading, removing) uses it.
 	Connection string `json:"connection,omitempty"`

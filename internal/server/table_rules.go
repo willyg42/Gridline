@@ -48,6 +48,7 @@ type tableRules struct {
 	changes []model.TableRuleChange
 	read    time.Time // when changes were last read; zero before the first time
 	asked   time.Time // when a read was last tried
+	failed  error     // why that try did not work, or nil
 }
 
 func newTableRules(repository model.TableRuleRepository, stewards []string) *tableRules {
@@ -90,13 +91,19 @@ func (rules *tableRules) all() ([]model.TableRuleChange, error) {
 	rules.mu.Lock()
 	defer rules.mu.Unlock()
 	now := rules.now()
-	if !rules.read.IsZero() && now.Sub(rules.asked) < ruleRefresh {
-		return rules.changes, nil
+	if !rules.asked.IsZero() && now.Sub(rules.asked) < ruleRefresh {
+		if !rules.read.IsZero() && now.Sub(rules.read) < ruleStale {
+			return rules.changes, nil
+		}
+		if rules.failed != nil {
+			return nil, rules.failed
+		}
 	}
 	rules.asked = now
 	ctx, cancel := context.WithTimeout(context.Background(), ruleWriteWait)
 	defer cancel()
 	changes, err := rules.repository.Changes(ctx)
+	rules.failed = err
 	if err != nil {
 		rules.logger.Error("the table rules cannot be read", "error", err)
 		if !rules.read.IsZero() && now.Sub(rules.read) < ruleStale {
@@ -104,7 +111,6 @@ func (rules *tableRules) all() ([]model.TableRuleChange, error) {
 		}
 		return nil, err
 	}
-	slices.SortStableFunc(changes, func(a, b model.TableRuleChange) int { return a.At.Compare(b.At) })
 	rules.changes, rules.read = changes, now
 	return changes, nil
 }
@@ -163,6 +169,20 @@ func (rules *tableRules) stamp() string {
 		return ""
 	}
 	return strconv.Itoa(len(changes)) + "@" + strconv.FormatInt(changes[len(changes)-1].At.UnixNano(), 36)
+}
+
+// refresh reads the changes now: a rule is not set or lifted on what may
+// already have been changed elsewhere.
+func (rules *tableRules) refresh() error {
+	rules.mu.Lock()
+	rules.asked = time.Time{}
+	rules.mu.Unlock()
+	if _, err := rules.all(); err != nil {
+		return err
+	}
+	rules.mu.Lock()
+	defer rules.mu.Unlock()
+	return rules.failed
 }
 
 func (rules *tableRules) add(ctx context.Context, change model.TableRuleChange) error {
@@ -266,21 +286,60 @@ func (app application) ruleReport(report *sheetReport) (*sheetReport, error) {
 	return &out, nil
 }
 
-// stagedStillAllowed refuses a prepared file that reads a column restricted
-// since it was made.
+// ruleMark names one restriction, as a prepared file records it.
+func ruleMark(rule model.TableRuleChange) string {
+	return strings.ToLower(rule.Source) + "\x1f" + strings.ToLower(rule.Column)
+}
+
+// rulesInForce are the marks of every restriction there is now.
+func (app application) rulesInForce() ([]string, error) {
+	if app.rules == nil {
+		return nil, nil
+	}
+	restricted, err := app.rules.restricted("")
+	if err != nil {
+		return nil, model.ShownError{Message: "The table's rules could not be read; try again shortly"}
+	}
+	marks := make([]string, 0, len(restricted))
+	for _, rule := range restricted {
+		marks = append(marks, ruleMark(rule))
+	}
+	return marks, nil
+}
+
+// tableText is a table's name, or a formula, as it is compared to find the
+// tables a formula reads.
+var tableText = strings.NewReplacer(`"`, "", `\`, "", " ", "")
+
+// readsTable says whether a definition may read the table: its own, or one a
+// formula looks up, whose name the formula holds. One that names no table of
+// its own may read any.
+func readsTable(spec model.QuerySpec, source string) bool {
+	name := strings.ToLower(tableText.Replace(source))
+	if spec.Source == "" || strings.ToLower(tableText.Replace(spec.Source)) == name {
+		return true
+	}
+	return slices.ContainsFunc(spec.CalculatedColumns, func(column model.CalculatedColumnSpec) bool {
+		return strings.Contains(strings.ToLower(tableText.Replace(column.Expression)), name)
+	})
+}
+
+// stagedStillAllowed refuses a prepared file whose tables had a column
+// restricted since it was made. It goes by what the server recorded then and
+// what the definition reads, never by what the browser said of it.
 func (app application) stagedStillAllowed(job model.StagedExport) error {
 	if app.rules == nil {
 		return nil
 	}
-	columns, err := app.rules.Withheld(job.Spec.Source)
+	restricted, err := app.rules.restricted("")
 	if err != nil {
 		return model.ShownError{Message: "The table's rules could not be read; try again shortly"}
 	}
-	for _, column := range columns {
-		if !slices.Contains(job.RestrictedColumns, column.Key) {
-			label := column.Label
+	for _, rule := range restricted {
+		if !slices.Contains(job.RulesAtStart, ruleMark(rule)) && readsTable(job.Spec, rule.Source) {
+			label := rule.Label
 			if label == "" {
-				label = column.Key
+				label = rule.Column
 			}
 			return model.ShownError{Message: "This file was prepared before " + label + " was restricted for everyone, so it cannot be downloaded. Start the export again"}
 		}
@@ -362,7 +421,11 @@ func (app application) handleSetTableRule(w http.ResponseWriter, r *http.Request
 		refuse(http.StatusBadRequest, "name the table and the column")
 		return
 	}
-	restricted, err := app.rules.restricted(request.Source)
+	err := app.rules.refresh()
+	var restricted []model.TableRuleChange
+	if err == nil {
+		restricted, err = app.rules.restricted(request.Source)
+	}
 	if err != nil {
 		refuse(http.StatusServiceUnavailable, "the table rules cannot be read right now, so this was not done")
 		return
