@@ -67,9 +67,29 @@ function setStatus(text, error = false, { idle = false } = {}) {
 // path, which is long to read out; the path is on Show folder's tooltip.
 const folderName = (path) => String(path || "").split(/[\\/]/).filter(Boolean).pop() || "the exports folder";
 
+// A schedule runs by the clock while its list is open: the list is read again
+// this often, and drawn again when it has changed, so it never says "next" of
+// a time gone by.
+const listedEvery = 10_000;
+let listed = "";
+let listedTimer = 0;
+
+function watchList() {
+	clearTimeout(listedTimer);
+	listedTimer = setTimeout(async () => {
+		if (!elements.scheduledExportsDialog.open) return;
+		const body = await request(path).catch(() => null);
+		if (body && JSON.stringify(body.schedules || []) !== listed) await refresh().catch(() => {});
+		if (elements.scheduledExportsDialog.open) watchList();
+	}, listedEvery);
+	// Waiting to read again keeps nothing else running.
+	listedTimer?.unref?.();
+}
+
 async function refresh() {
 	const body = await request(path);
 	schedules = body.schedules || [];
+	listed = JSON.stringify(schedules);
 	folder = body.folder || "";
 	noteHosting(body);
 	if (elements.scheduledExportsFolder && folder) elements.scheduledExportsFolder.title = folder;
@@ -1088,6 +1108,7 @@ async function open({ atForm = false } = {}) {
 	await loadMailServer();
 	syncEmail();
 	elements.scheduledExportsDialog.showModal();
+	watchList();
 	const suggested = elements.scheduleName.value;
 	try {
 		if (!hosting().hosted) await loadSignInStart();
@@ -1280,7 +1301,10 @@ export async function registerScheduledExportEvents() {
 		if (target && (!active || active === document.body || elements.scheduledExportsDialog.contains(active))) target.focus();
 		opener = null;
 	});
-	elements.scheduledExportsDialog.addEventListener("close", () => clearTimeout(poll));
+	elements.scheduledExportsDialog.addEventListener("close", () => {
+		clearTimeout(poll);
+		clearTimeout(listedTimer);
+	});
 	elements.scheduleAnother?.addEventListener("click", scheduleAnother);
 	elements.scheduleEvery.addEventListener("change", syncForm);
 	elements.scheduleEvery.addEventListener("change", renameForCadence);
