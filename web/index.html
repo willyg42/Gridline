@@ -960,6 +960,13 @@
 	  <p class="schedule-what" id="scheduleEmailHint"></p>
 	</form>
 	<button class="button ghost schedule-another" id="scheduleAnother" type="button" hidden>Schedule another…</button>
+	<section class="schedule-start" id="signInStart" aria-label="Starting Gridline" hidden>
+	  <label class="check-field"><input id="signInStartOn" type="checkbox" aria-describedby="signInStartProblem signInStartHint signInStartAccount"> Start Gridline when I sign in to this computer</label>
+	  <p class="schedule-problem" id="signInStartProblem" hidden></p>
+	  <p id="signInStartHint"></p>
+	  <p id="signInStartAccount" hidden></p>
+	  <button class="button ghost" id="signInStartQuit" type="button" title="Gridline started by itself and has no window to close. This stops it until it starts again." hidden>Quit Gridline</button>
+	</section>
 	</div>
 	<!-- Outside the part that scrolls, so Schedule, and what it says, is always in view. -->
 	<p class="server-workbook-status" id="scheduledExportsStatus" role="status"></p>
