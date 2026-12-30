@@ -345,6 +345,9 @@ func narrowedLines(ticket model.ExportTicket, notes [][2]string, stream model.Ex
 	if text := notReachedText(ticket); text != "" {
 		lines = append(lines, text)
 	}
+	if text := parentTotalsAbsentText(ticket); text != "" {
+		lines = append(lines, text)
+	}
 	if text := leftOutOf(stream); text != "" {
 		lines = append(lines, text)
 	}
@@ -397,6 +400,16 @@ func measureText(measure model.AggregateMeasure, labels map[string]string, restr
 		text += " where " + filterText(labels, restricted, *measure.When)
 	}
 	return text
+}
+
+// parentTotalsAbsentText says that a file of one line per cell has none of the
+// totals its shares are of, such as each group's share of the whole, or "".
+func parentTotalsAbsentText(ticket model.ExportTicket) string {
+	if ticket.Pivot == nil || ticket.Format == "" || ticket.Format == "xlsx" ||
+		!slices.ContainsFunc(ticket.PivotOptions.Values, func(value model.PivotExportValue) bool { return model.ParentKinds[value.Kind] }) {
+		return ""
+	}
+	return "Subtotals and the grand total, with each group's own share, are not in this file: an Excel file has them"
 }
 
 // totalsLeftOutText names the totals an Excel pivot is laid out without, or "".

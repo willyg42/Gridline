@@ -77,6 +77,16 @@ func (provider peopleProvider) Aggregate(_ context.Context, spec model.Aggregate
 			line[field] = groups[key][0][field]
 		}
 		for _, measure := range spec.Measures {
+			if measure.Function == "distinct" {
+				seen := map[string]bool{}
+				for _, row := range groups[key] {
+					if measure.When == nil || row[measure.When.Column] != nil {
+						seen[fmt.Sprint(row[measure.Column])] = true
+					}
+				}
+				line[model.AggregateColumnKey(measure)] = int64(len(seen))
+				continue
+			}
 			var numbers []float64
 			for _, row := range groups[key] {
 				if measure.When != nil && fmt.Sprint(row[measure.When.Column]) != measure.When.Value {
@@ -552,4 +562,53 @@ func TestWhatIsLeftOutOfAComparisonNamesNoHiddenFigure(t *testing.T) {
 	}
 	secrets = append(secrets, secretsOf(provider, "dept")...)
 	mustHoldNone(t, "the file and what it leaves out", text+leftOutOf(stream), secrets)
+}
+
+// HR, round 37: a table with a row a month passes any limit on rows. Counting
+// the different people instead, one person's six rows are a group of one.
+func TestSmallGroupsAreCountedByTheDifferentValuesOfAColumn(t *testing.T) {
+	provider := peopleProvider{asked: &[]model.AggregateSpec{}}
+	salary := 40000.0
+	add := func(dept, grade, person string, months int) {
+		salary += 1013
+		for range months {
+			salary += 7
+			provider.rows = append(provider.rows, map[string]any{"dept": dept, "grade": grade, "person": person, "salary": salary})
+		}
+	}
+	add("Audit", "A", "solo", 6)
+	for _, dept := range []string{"Legal", "Sales"} {
+		for person := range 7 {
+			add(dept, "A", fmt.Sprint(dept, person), 2)
+		}
+		add(dept, "B", dept+"only", 6)
+	}
+	spec := model.PivotSpec{Source: peopleSource, Rows: []string{"dept"}, Columns: []string{"grade"}, Measures: []model.AggregateMeasure{{Column: "salary", Function: "sum"}}, Limit: 100, HideSmall: &model.PivotSmallGroups{Below: 5}}
+	solo := 0.0
+	for _, row := range provider.rows {
+		if row["person"] == "solo" {
+			solo += row["salary"].(float64)
+		}
+	}
+	secret := numberText(solo, solo, 'f')
+	_, byRows := postPivot(t, payApp(provider), spec)
+	if !strings.Contains(byRows, secret) {
+		t.Fatal("counted by rows the one person's pay is shown, or the test proves nothing")
+	}
+	spec.HideSmall = &model.PivotSmallGroups{Below: 5, Of: "person"}
+	result, text := postPivot(t, payApp(provider), spec)
+	mustHoldNone(t, "the pivot", text, []string{secret})
+	if result.Hidden == nil || result.Hidden.Small == 0 {
+		t.Errorf("hidden %+v", result.Hidden)
+	}
+	for _, row := range result.Leaf.Rows {
+		if row["grade"] == "B" && row["__aggregate__sum__salary"] != "<5" {
+			t.Errorf("one person's cell is %v", row["__aggregate__sum__salary"])
+		}
+	}
+	// A difference of two counts of people is not a count of the rest.
+	spec.Measures = []model.AggregateMeasure{{Column: "salary", Function: "sum", When: &model.Filter{Column: "grade", Operator: "equals", Value: "A"}}}
+	if err := model.ValidatePivotSpec(&spec); err == nil || !strings.Contains(err.Error(), "condition") {
+		t.Errorf("err = %v", err)
+	}
 }

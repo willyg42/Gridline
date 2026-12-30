@@ -27,5 +27,9 @@ test("a paused schedule, and one of a server, say so in their line", () => {
 	const text = model.scheduleDetail(run, String, "en-US");
 	assert.match(text, /America\/Chicago/);
 	assert.match(text, /File written, 2 rows/);
+	assert.match(text, /add an address under Edit to be told/);
+	assert.match(model.scheduleDetail({ ...run, noticeTo: "ana@example.com" }, String, "en-US"), /ana@example\.com is emailed if it has to wait/);
+	assert.match(hosting.waitingText([{ noticeTo: "" }]), /only for a schedule that has an address/);
+	assert.equal(hosting.waitingText([{ noticeTo: "a@example.com" }]), "You are emailed then.");
 	assert.doesNotMatch(model.savedText({ ...run, name: "A" }, "x", "en-US"), /folder/);
 });

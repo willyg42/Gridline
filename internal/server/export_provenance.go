@@ -133,9 +133,6 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		if text := notReachedText(ticket); text != "" {
 			lines = append(lines, [2]string{filtersNotReachedItem, text})
 		}
-		if text := notReachedText(ticket); text != "" {
-			lines = append(lines, [2]string{filtersNotReachedItem, text})
-		}
 		if text := rowsKeptText(ticket, nil); text != "" {
 			lines = append(lines, [2]string{rowsKeptItem, text})
 		}
@@ -144,6 +141,9 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		}
 		if text := totalsLeftOutText(ticket); text != "" && ticket.Format == "xlsx" {
 			lines = append(lines, [2]string{"Totals not shown", text})
+		}
+		if text := parentTotalsAbsentText(ticket); text != "" {
+			lines = append(lines, [2]string{"Totals not in the file", text})
 		}
 		if text := ticket.ComparedLeftOut.Text(); text != "" {
 			lines = append(lines, [2]string{"Compared table", text})

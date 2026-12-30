@@ -95,6 +95,8 @@ export function scheduleDetail(schedule, formatNumber, locale, { running = false
 	} else {
 		parts.push("not run yet");
 	}
+	// Whom a server's schedule tells when it has to wait, or that nobody is.
+	if (schedule.zone) parts.push(schedule.noticeTo ? `${schedule.noticeTo} is emailed if it has to wait` : "add an address under Edit to be told if it has to wait");
 	return parts.join(" · ");
 }
 
@@ -396,7 +398,7 @@ export const skipNote = "Skip the email when there are no rows: the file is stil
 // lines starting with whether there is a chart, and `more`, for whoever opens
 // "More about this file". What a file lacks that the sheet shows is a fact,
 // never folded away. `plain` names the values written as plain values.
-export function scheduleFacts({ pivot = false, format = "csv", chart = null, chartWritten = false, wholePeriods = false, latestPeriods = 0, hideBelow = 0, other = false, leftOut = "", everyRow = "", plain = [], columns = "", size = "", typed = "", colours = "", notes = "", emails = false }) {
+export function scheduleFacts({ pivot = false, format = "csv", chart = null, chartWritten = false, wholePeriods = false, latestPeriods = 0, hideBelow = 0, hideOf = "", other = false, leftOut = "", everyRow = "", plain = [], columns = "", size = "", typed = "", colours = "", notes = "", emails = false }) {
 	const excel = format === "xlsx";
 	const what = !pivot
 		? "Every row of this view, with its filters, search, sort and columns."
@@ -408,7 +410,7 @@ export function scheduleFacts({ pivot = false, format = "csv", chart = null, cha
 	// chart with values drawn as lines too, which keeps its rows along the axis.
 	const switched = pivot && excel && chartWritten && chart?.switched && chart.lineMeasures?.length ? "The chart in the file puts the pivot's rows along the axis: rows and columns are switched only on screen." : "";
 	return {
-		facts: [pivot ? chartFact({ format, chart, written: chartWritten }) : "No chart: a chart goes with a pivot.", what, periods, hideBelow ? `Groups of fewer than ${hideBelow} rows are hidden, worked out again on each run.` : "", columns, leftOut, everyRow, size, typed].filter(Boolean),
+		facts: [pivot ? chartFact({ format, chart, written: chartWritten }) : "No chart: a chart goes with a pivot.", what, periods, hideBelow ? `Groups of fewer than ${hideBelow} ${hideOf ? `different values of ${hideOf}` : "rows"} are hidden, worked out again on each run.` : "", columns, leftOut, everyRow, size, typed].filter(Boolean),
 		more: [
 			switched,
 			recordNote(format),
@@ -592,7 +594,7 @@ function pivotDifferences(scheduled, current) {
 	const formulas = differ(({ pivot }) => pivot.calculatedColumns);
 	if (formulas) differences.push("its calculated columns");
 	if (differ((request) => [options(request).wholePeriods, options(request).latestPeriods])) differences.push("which periods it keeps");
-	if (differ(({ pivot }) => pivot.hideSmall?.below)) differences.push("which small groups it hides");
+	if (differ(({ pivot }) => [pivot.hideSmall?.below, pivot.hideSmall?.of || ""])) differences.push("which small groups it hides");
 	const kept = (request) => {
 		const { limit, operator, threshold, field } = layout(request).order || {};
 		const { limit: most, operator: test, value, field: within } = request.pivot.rowRule || {};

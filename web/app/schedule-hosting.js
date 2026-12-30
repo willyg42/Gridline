@@ -13,10 +13,17 @@ export function noteHosting(body) {
 	if (elements.scheduleCaveat) {
 		const strong = document.createElement("strong");
 		strong.textContent = "The server runs it, with your computer off.";
-		elements.scheduleCaveat.replaceChildren(strong, ` It reads as you, ${current.owner}, with the access you have at that time, and never as anyone else. After the server restarts, or if you have not come for 35 days, it waits until you open Gridline once, and you are emailed.`);
+		elements.scheduleCaveat.replaceChildren(strong, ` It reads as you, ${current.owner}, with the access you have at that time, and never as anyone else. After the server restarts, or if you have not come for 35 days, it waits until you open Gridline once. ${waitingText(body.schedules)}`);
 	}
 	if (elements.scheduleEmailLabel) elements.scheduleEmailLabel.textContent = "Email to";
 	if (elements.scheduleNeeds) elements.scheduleNeeds.textContent = "Email is not set up here, and scheduled exports are only emailed. Tell whoever runs Gridline here.";
+}
+
+// waitingText says who is told when a schedule waits: only one with an address
+// to be told at emails anyone.
+export function waitingText(schedules = []) {
+	if (schedules.length && schedules.every((schedule) => schedule.noticeTo)) return "You are emailed then.";
+	return "You are emailed then only for a schedule that has an address under Email me here if it has to wait.";
 }
 
 // noticeAddress is what the form starts with for where the owner is told a

@@ -81,11 +81,14 @@ function datesBoth(matches, columns) {
 	return pairs.filter(({ own, other }, index) => isDate(state.availableColumns, own) && isDate(columns, other) && pairs.findIndex((pair) => pair.own === own) === index);
 }
 
-// monthsCovered is which days the pivot's date filters keep, when they cut a
-// month and the compared table is by month (one date a month); else null.
+// monthsCovered is which days the pivot's date filters and its data keep, when
+// they cut a month and the compared table is by month (one date a month); else
+// null.
 async function monthsCovered(request, compared, spread, read) {
 	for (const { own, other } of compared.dates) {
-		const cover = dateCover(request, own, other, compared.hasOther);
+		// The dates the whole table has, whatever the pivot is filtered to.
+		const whole = await read({ source: request.source, ...(request.calculatedColumns ? { calculatedColumns: request.calculatedColumns } : {}), filters: [], rows: [`${own}@month`], columns: [], measures: [{ function: "count" }], limit: 1, spansOnly: true });
+		const cover = dateCover(request, own, other, compared.hasOther, new Date(), whole.grandTotal?.spans?.[0]);
 		if (!cover) continue;
 		if (spread) return cover;
 		const dates = await read(probeRequest(compared.request, cover));

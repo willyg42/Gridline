@@ -8,11 +8,11 @@ import { blendResults, otherKey } from "./pivot-blend-model.js";
 const fixture = JSON.parse(readFileSync(new URL("../../internal/server/testdata/covered_months.json", import.meta.url), "utf8"));
 const [year, month, day] = fixture.today.split("-").map(Number);
 const today = new Date(year, month - 1, day);
-const coverOf = (filters, pivotFilters = []) => dateCover({ filters, pivotFilters }, "business_date", "month", (key) => key !== "restaurant", today);
+const coverOf = (filters, pivotFilters = [], data = null) => dateCover({ filters, pivotFilters }, "business_date", "month", (key) => key !== "restaurant", today, data);
 
 test("the days a filter covers of a month are those the files count", () => {
-	for (const { name, filters, pivotFilters, cover: want } of fixture.covers) {
-		const cover = coverOf(filters, pivotFilters);
+	for (const { name, filters, pivotFilters, data, cover: want } of fixture.covers) {
+		const cover = coverOf(filters, pivotFilters, data);
 		if (!want) {
 			assert.equal(cover, null, name);
 			continue;

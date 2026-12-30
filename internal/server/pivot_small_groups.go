@@ -35,8 +35,10 @@ type protectedPivot struct {
 	// cell and own are the places among whole.Measures of the counts of rows.
 	cell int
 	own  []int
-	read model.PivotResult
-	mask *model.SmallGroupMask
+	// people is the count of the chosen column's different values, or -1.
+	people int
+	read   model.PivotResult
+	mask   *model.SmallGroupMask
 	// extremes is each value's place among the cells' extremes, or -1 for one
 	// that does not add up; plain for any other.
 	extremes []int
@@ -93,7 +95,8 @@ func (app application) protectNow(ctx context.Context, spec model.PivotSpec) (*p
 	whole := spec
 	whole.Rows, whole.Columns = slices.Clone(spec.HideSmall.Rows), slices.Clone(spec.HideSmall.Columns)
 	whole.RowRule, whole.HideSmall = nil, nil
-	whole.Measures, out.cell, out.own = model.WithRowSupport(spec.Measures)
+	of := spec.HideSmall.Of
+	whole.Measures, out.cell, out.people, out.own = model.WithRowSupport(spec.Measures, of)
 	whole.Limit = model.PivotLeafLimit(len(spec.Measures))
 	out.whole = whole
 	read, err := app.pivot(ctx, whole)
@@ -105,6 +108,9 @@ func (app application) protectNow(ctx context.Context, spec model.PivotSpec) (*p
 	}
 	out.read = read
 	supports := []int{out.cell}
+	if out.people >= 0 {
+		supports = append(supports, out.people)
+	}
 	for _, place := range out.own {
 		if !slices.Contains(supports, place) {
 			supports = append(supports, place)
@@ -137,16 +143,9 @@ func (app application) protectNow(ctx context.Context, spec model.PivotSpec) (*p
 	}
 	cells := make([]model.SmallGroupCell, 0, len(read.Leaf.Rows))
 	for _, row := range read.Leaf.Rows {
-		cell := model.SmallGroupCell{Rows: labelsOf(row, whole.Rows), Columns: labelsOf(row, whole.Columns), Supports: make([]int64, len(supports))}
-		for index, place := range supports {
-			count, ok := numericValue(row[model.AggregateColumnKey(whole.Measures[place])])
-			if !ok {
-				if index == 0 {
-					return nil, errors.New("the count of rows behind a pivot's cell could not be read")
-				}
-				count = 0
-			}
-			cell.Supports[index] = int64(count)
+		cell, err := out.supportsOf(row, whole.Rows, whole.Columns, supports)
+		if err != nil {
+			return nil, err
 		}
 		for index, key := range extremeKeys {
 			value, known := numericValue(row[key])
@@ -154,8 +153,45 @@ func (app application) protectNow(ctx context.Context, spec model.PivotSpec) (*p
 		}
 		cells = append(cells, cell)
 	}
-	out.mask = model.NewSmallGroupMask(spec.HideSmall.Below, conditions, cells)
+	if of == "" {
+		out.mask = model.NewSmallGroupMask(spec.HideSmall.Below, conditions, cells)
+		return out, nil
+	}
+	// The different values do not add up, so every total's are read.
+	var totals []model.SmallGroupCell
+	for rows := range len(whole.Rows) + 1 {
+		for columns := range len(whole.Columns) + 1 {
+			if rows == len(whole.Rows) && columns == len(whole.Columns) {
+				continue
+			}
+			part, err := out.raw(ctx, rows, columns)
+			if err != nil {
+				return nil, err
+			}
+			for _, row := range part.Rows {
+				total, err := out.supportsOf(row, whole.Rows[:rows], whole.Columns[:columns], supports)
+				if err != nil {
+					return nil, err
+				}
+				totals = append(totals, total)
+			}
+		}
+	}
+	out.mask = model.NewDistinctGroupMask(spec.HideSmall.Below, cells, totals)
 	return out, nil
+}
+
+// supportsOf is a line's labels and the counts it is worked out from.
+func (pivot *protectedPivot) supportsOf(row map[string]any, rows, columns []string, supports []int) (model.SmallGroupCell, error) {
+	cell := model.SmallGroupCell{Rows: labelsOf(row, rows), Columns: labelsOf(row, columns), Supports: make([]int64, len(supports))}
+	for index, place := range supports {
+		count, ok := numericValue(row[model.AggregateColumnKey(pivot.whole.Measures[place])])
+		if !ok && index == 0 {
+			return cell, errors.New("the count of rows behind a pivot's cell could not be read")
+		}
+		cell.Supports[index] = int64(count)
+	}
+	return cell, nil
 }
 
 func labelsOf(row map[string]any, fields []string) []any {
@@ -166,9 +202,8 @@ func labelsOf(row map[string]any, fields []string) []any {
 	return labels
 }
 
-// level is the pivot by its first so many row and column fields, without its
-// Top N or value filter: what is hidden is a mark, never a value.
-func (pivot *protectedPivot) level(ctx context.Context, rows, columns int) (model.AggregateResult, error) {
+// raw is a level as read, before anything is hidden.
+func (pivot *protectedPivot) raw(ctx context.Context, rows, columns int) (model.AggregateResult, error) {
 	whole := pivot.whole
 	var part model.AggregateResult
 	switch {
@@ -191,6 +226,17 @@ func (pivot *protectedPivot) level(ctx context.Context, rows, columns int) (mode
 		if part.Truncated {
 			return part, tooManyToProtect(whole.Limit)
 		}
+	}
+	return part, nil
+}
+
+// level is the pivot by its first so many row and column fields, without its
+// Top N or value filter: what is hidden is a mark, never a value.
+func (pivot *protectedPivot) level(ctx context.Context, rows, columns int) (model.AggregateResult, error) {
+	whole := pivot.whole
+	part, err := pivot.raw(ctx, rows, columns)
+	if err != nil {
+		return part, err
 	}
 	part.Measures = pivot.shown
 	part.Dimensions = append(slices.Clone(whole.Rows[:rows]), whole.Columns[:columns]...)
@@ -224,7 +270,7 @@ func (pivot *protectedPivot) masked(row map[string]any, rows, columns []string, 
 			continue
 		}
 		// A balance on the last date may be of a few rows in a large total.
-		if count, ok := numericValue(row[model.AggregateColumnKey(pivot.whole.Measures[pivot.own[index]])]); ok && count > 0 && count < below {
+		if count, ok := numericValue(row[model.AggregateColumnKey(pivot.whole.Measures[pivot.own[index]])]); ok && count < below && (count > 0 || (pivot.people >= 0 && line[key] != nil)) {
 			line[key] = model.HiddenBelow(int(below))
 			continue
 		}
@@ -487,10 +533,21 @@ func smallGroupsText(ticket model.ExportTicket, stream model.ExportStream) strin
 	}
 	if counter, ok := stream.(model.HiddenCounter); ok {
 		if hidden := counter.HiddenValues(); hidden != nil {
-			return hidden.Text()
+			named := *hidden
+			named.Of = smallGroupsOf(ticket)
+			return named.Text()
 		}
 	}
-	return fmt.Sprintf("groups of fewer than %d rows", ticket.Pivot.HideSmall.Below)
+	return (&model.PivotHidden{Below: ticket.Pivot.HideSmall.Below, Of: smallGroupsOf(ticket)}).Rule()
+}
+
+// smallGroupsOf names the column whose different values a file's pivot
+// counts to hide its small groups, or "" for rows.
+func smallGroupsOf(ticket model.ExportTicket) string {
+	if ticket.Pivot == nil || ticket.Pivot.HideSmall == nil || ticket.Pivot.HideSmall.Of == "" {
+		return ""
+	}
+	return fieldName(ticket.Labels, ticket.Pivot.HideSmall.Of)
 }
 
 func hiddenValuesOf(stream model.ExportStream) *model.PivotHidden {

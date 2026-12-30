@@ -19,7 +19,7 @@ const counted = (count, one, many) => `${Number(count).toLocaleString("en-US")} 
 
 // hiddenGroupsText is the banner's statement of the rule and what it hid.
 // `also` is a compared table that hid some of its own, or "".
-export function hiddenGroupsText(hidden, also = "") {
+export function hiddenGroupsText(hidden, also = "", of = "") {
 	if (!hidden?.below) return "";
 	const small = hidden.small || 0;
 	const more = hidden.also || 0;
@@ -27,17 +27,23 @@ export function hiddenGroupsText(hidden, also = "") {
 		small ? `${counted(small, "value shows", "values show")} <${hidden.below}` : "",
 		more ? `${counted(more, small ? "more shows" : "value shows", small ? "more show" : "values show")} "hidden", as ${more === 1 ? "it" : "they"} would give a small group away` : "",
 	].filter(Boolean).join(", and ");
-	return `groups of fewer than ${hidden.below} rows are hidden: ${what || "there are none"}${also ? `. ${also} hides its own small groups too` : ""}`;
+	return `${groupsRule(hidden.below, of)} are hidden: ${what || "there are none"}${also ? `. ${also} hides its own small groups too` : ""}`;
 }
 
+// groupsRule names what counts as a small group; `of` is the label of a column
+// whose different values are counted instead of rows.
+export const groupsRule = (below, of = "") => (of ? `groups of fewer than ${below} different values of ${of}` : `groups of fewer than ${below} rows`);
+
 // hiddenTitle says what a mark in a cell stands for.
-export function hiddenTitle(mark, below = defaultHideBelow) {
-	return mark === "hidden" ? "Hidden: with the other figures shown, it would give a small group away" : `Hidden: worked out from fewer than ${String(mark).slice(1) || below} rows`;
+export function hiddenTitle(mark, below = defaultHideBelow, of = "") {
+	if (mark === "hidden") return "Hidden: with the other figures shown, it would give a small group away";
+	const limit = String(mark).slice(1) || below;
+	return `Hidden: worked out from fewer than ${limit} ${of ? `different values of ${of}` : "rows"}`;
 }
 
 // hiddenRowsText is said as the rows behind a hidden figure open: hiding is of
 // the pivot's figures, not of the rows a person may read.
-export const hiddenRowsText = (below) => `This figure is hidden in the pivot (groups of fewer than ${below} rows). Its rows are shown because your own access to the table includes them; share them with care.`;
+export const hiddenRowsText = (below, of = "") => `This figure is hidden in the pivot (${groupsRule(below, of)}). Its rows are shown because your own access to the table includes them; share them with care.`;
 
 // hiddenAt is the mark of the figures at a path of the pivot, or "".
 export function hiddenAt(matrix, path) {
@@ -62,9 +68,16 @@ export function smallGroupsOffer({ pivot, restricted = false, small = 0 }) {
 	return restricted ? "This pivot uses a restricted column, so its small groups can be hidden too" : "";
 }
 
-// syncHideSmall shows a draft's choice in the panel.
-export function syncHideSmall(box, input, draft) {
+// syncHideSmall shows a draft's choice in the panel. `columns` are those whose
+// different values the groups can be counted by.
+export function syncHideSmall(box, input, draft, select = null, columns = []) {
 	if (!box || !input) return;
+	if (select) {
+		const offered = [{ value: "", text: "rows" }, ...columns.map((column) => ({ value: column.key, text: `different ${column.label}` }))];
+		if (draft.hideOf && !columns.some((column) => column.key === draft.hideOf)) offered.push({ value: draft.hideOf, text: `different ${draft.hideOf}` });
+		select.replaceChildren(...offered.map(({ value, text }) => { const option = document.createElement("option"); option.value = value; option.textContent = text; return option; }));
+		select.value = draft.hideOf || "";
+	}
 	box.checked = Boolean(draft.hideBelow);
 	if (draft.hideBelow) input.value = String(draft.hideBelow);
 	else if (!input.value) input.value = String(defaultHideBelow);
@@ -72,13 +85,26 @@ export function syncHideSmall(box, input, draft) {
 
 // registerHideSmall wires the panel's box and its number: changing the number
 // alone turns nothing on.
-export function registerHideSmall(box, input, draftOf, changed) {
+export function registerHideSmall(box, input, draftOf, changed, select = null) {
 	box?.addEventListener("change", () => {
 		const draft = draftOf();
 		if (!draft) return;
-		if (box.checked) draft.hideBelow = cleanHideBelow(input.value);
-		else delete draft.hideBelow;
+		if (box.checked) {
+			draft.hideBelow = cleanHideBelow(input.value);
+			if (select?.value) draft.hideOf = select.value;
+		} else {
+			delete draft.hideBelow;
+			delete draft.hideOf;
+		}
 		syncHideSmall(box, input, draft);
+		changed();
+	});
+	// Choosing what to count turns nothing on either.
+	select?.addEventListener("change", () => {
+		const draft = draftOf();
+		if (!draft?.hideBelow) return;
+		if (select.value) draft.hideOf = select.value;
+		else delete draft.hideOf;
 		changed();
 	});
 	input?.addEventListener("change", () => {

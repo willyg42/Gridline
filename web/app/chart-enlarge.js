@@ -5,6 +5,8 @@ import { renderChartBody } from "./chart-render.js";
 import { state } from "./state.js";
 
 let shown = null;
+// How much larger an enlarged chart's text and marks are than a card's.
+const enlargement = 1.4;
 
 // enlargedSize is the size a chart is drawn at in the dialog: the window less
 // room for the dialog's frame and heading, within the sizes a card may have.
@@ -26,9 +28,12 @@ function draw(chart, matrix, title) {
 	parts.title.textContent = title;
 	const size = enlargedSize({ width: window.innerWidth, height: window.innerHeight });
 	// The body is given the size, as a card is, so the chart is drawn at it.
-	parts.body.style.width = `${size.width}px`;
-	parts.body.style.height = `${size.height - 40}px`;
-	renderChartBody(parts.body, { ...chart, size }, matrix, title);
+	// Drawn smaller and magnified, so that its text grows with it.
+	const drawn = { width: Math.round(size.width / enlargement), height: Math.round(size.height / enlargement) };
+	parts.body.style.zoom = String(enlargement);
+	parts.body.style.width = `${drawn.width}px`;
+	parts.body.style.height = `${Math.round((size.height - 40) / enlargement)}px`;
+	renderChartBody(parts.body, { ...chart, size: drawn }, matrix, title);
 }
 
 // openEnlargedChart shows one chart, at the size of the window.

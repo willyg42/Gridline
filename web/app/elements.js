@@ -580,6 +580,7 @@ export const elements = {
 	pivotLatestPeriods: document.querySelector("#pivotLatestPeriods"),
 	pivotHideSmall: document.querySelector("#pivotHideSmall"),
 	pivotHideBelow: document.querySelector("#pivotHideBelow"),
+	pivotHideOf: document.querySelector("#pivotHideOf"),
 	pivotHideSmallOffer: document.querySelector("#pivotHideSmallButton"),
 	pivotWholePeriods: document.querySelector("#pivotWholePeriods"),
 	pivotWholePeriodsLabel: document.querySelector("#pivotWholePeriodsLabel"),

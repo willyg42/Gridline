@@ -261,6 +261,15 @@ func TestTheRecordSaysWhichFiltersDidNotReachTheComparedTable(t *testing.T) {
 		if got := notReachedText(ticket); got != each.want {
 			t.Errorf("got %q, want %q", got, each.want)
 		}
+		lines := 0
+		for _, line := range exportSourceLines(ticket) {
+			if line[0] == filtersNotReachedItem {
+				lines++
+			}
+		}
+		if want := min(1, len(each.want)); lines != want {
+			t.Errorf("the record has %d lines of it, want %d", lines, want)
+		}
 		if text := narrowedLines(ticket, nil, &model.SliceExportStream{}); each.want != "" && !strings.Contains(text, each.want) {
 			t.Errorf("the message leaves it out: %q", text)
 		}
@@ -325,5 +334,19 @@ func TestAShareOfAParentIsOfTheRowsThePivotHas(t *testing.T) {
 				t.Errorf("%s: %s is %v, want %v", name, at, share, want)
 			}
 		}
+	}
+}
+
+// A file of one line per cell has no subtotals, so a share of a parent's total
+// is said to lack its groups' own shares.
+func TestAFileOfCellsSaysItLacksTheSubtotalsItsSharesAreOf(t *testing.T) {
+	ticket := model.ExportTicket{Format: "csv", Pivot: &model.PivotSpec{Source: demoSource, Rows: []string{"region", "status"}}}
+	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0, Kind: "percentOfParentRow"}}
+	if text := narrowedLines(ticket, nil, &model.SliceExportStream{}); !strings.Contains(text, "Subtotals and the grand total") {
+		t.Errorf("message = %q", text)
+	}
+	ticket.Format = "xlsx"
+	if text := parentTotalsAbsentText(ticket); text != "" {
+		t.Errorf("an Excel file has them: %q", text)
 	}
 }

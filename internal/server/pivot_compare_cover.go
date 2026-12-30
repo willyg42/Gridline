@@ -21,8 +21,9 @@ import (
 const monthsSharedItem = "Months covered in part"
 
 // withDateCover reads a compared table by whole months where the pivot's date
-// filters cut them, noting which days they cover. The table is left as it is
-// when no filter cuts a month, or when it has more than one date a month: the
+// filters or the data's own first and last days cut them, noting which days
+// they cover. The table is left as it is
+// when no month is cut, or when it has more than one date a month: the
 // filter then picks its days itself.
 func (app application) withDateCover(ctx context.Context, provider any, pivot, compare model.PivotSpec, today time.Time) model.PivotSpec {
 	if compare.Cover != nil {
@@ -34,7 +35,7 @@ func (app application) withDateCover(ctx context.Context, provider any, pivot, c
 		return !slices.ContainsFunc(lacking, func(filter model.Filter) bool { return strings.EqualFold(filter.Column, column) })
 	}
 	for _, pair := range comparedDates(pivot, compare, theirs) {
-		cover := model.DateCoverOf(pivot.Filters, pivot.PivotFilters, pair[0], pair[1], has, today)
+		cover := model.DateCoverOf(pivot.Filters, pivot.PivotFilters, pair[0], pair[1], has, app.dataSpanOf(ctx, provider, pivot, pair[0]), today)
 		if cover == nil {
 			continue
 		}
@@ -43,7 +44,7 @@ func (app application) withDateCover(ctx context.Context, provider any, pivot, c
 		if !cover.Spread && !app.byMonth(ctx, provider, compare, cover) {
 			continue
 		}
-		if !cover.Mixed {
+		if !cover.Mixed && cover.Filtered() {
 			compare.Filters = append(withoutDateFilters(compare.Filters, cover.Other), cover.Widened()...)
 			compare.PivotFilters = withoutDateFilters(compare.PivotFilters, cover.Other)
 		}
@@ -51,6 +52,25 @@ func (app application) withDateCover(ctx context.Context, provider any, pivot, c
 		return compare
 	}
 	return compare
+}
+
+// dataSpanOf is the first and last date the whole of a pivot's table has,
+// whatever the pivot is filtered to (a restaurant that closed still has its
+// targets); zero when it cannot be read.
+func (app application) dataSpanOf(ctx context.Context, provider any, pivot model.PivotSpec, column string) model.DateSpan {
+	aggregator, ok := provider.(model.TableAggregator)
+	if !ok {
+		return model.DateSpan{}
+	}
+	result, err := aggregator.Aggregate(ctx, model.AggregateSpec{
+		Source: pivot.Source, CalculatedColumns: pivot.CalculatedColumns,
+		Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 1, Spans: []string{column},
+	})
+	if err != nil || len(result.Spans) == 0 {
+		app.logger.Debug("the data's dates were not read", "error", err)
+		return model.DateSpan{}
+	}
+	return result.Spans[0]
 }
 
 // comparedDates are the date columns a pivot is filtered by that its compared

@@ -182,7 +182,8 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 			}
 		}
 	}
-	if run.QueryID != "" {
+	// Demo data has no query anyone could look up.
+	if run.QueryID != "" && !strings.HasPrefix(run.QueryID, "demo") {
 		fmt.Fprintf(&text, "Snowflake query ID: %s\n", run.QueryID)
 	}
 	message.Text = text.String()
@@ -369,6 +370,12 @@ func runSummary(run scheduleRun, source, connection string) string {
 			sheets++
 		}
 	}
+	// A plain "Written" says nothing to whoever the file was sent to; how a
+	// run fell short of it is said.
+	outcome, pack := run.Outcome+": ", strings.TrimPrefix(run.Outcome, "Written, ")+", "
+	if run.Outcome == "Written" {
+		outcome, pack = "", ""
+	}
 	if sheets < 2 {
 		// A pivot laid out as shown counts its total lines apart, so the
 		// number matches the rows the pivot shows and the schedule's card.
@@ -376,23 +383,23 @@ func runSummary(run scheduleRun, source, connection string) string {
 			rows := dataRowsOf(run)
 			if rows == 0 && run.Rows > 0 {
 				// Its total line alone is not a row of data.
-				return fmt.Sprintf("%s: 0 rows from %s, on %s.\n", run.Outcome, source, connection)
+				return fmt.Sprintf("%s0 rows from %s, on %s.\n", outcome, source, connection)
 			}
 			if totals := run.Rows - rows; totals > 0 {
 				others := 0
 				if laid := run.Headlines[0].laid; laid != nil {
 					others = laid.OtherLines
 				}
-				return fmt.Sprintf("%s: %s from %s, on %s.\n", run.Outcome, rowsText(rows, totals, others), source, connection)
+				return fmt.Sprintf("%s%s from %s, on %s.\n", outcome, rowsText(rows, totals, others), source, connection)
 			}
 		}
-		return fmt.Sprintf("%s: %s %s from %s, on %s.\n", run.Outcome, groupDigits(run.Rows), rowsWord(run.Rows), source, connection)
+		return fmt.Sprintf("%s%s %s from %s, on %s.\n", outcome, groupDigits(run.Rows), rowsWord(run.Rows), source, connection)
 	}
 	// A pack counts its data rows, as its card does: a pivot sheet's total
 	// lines are named beside it, not added in.
 	var text strings.Builder
 	all := dataRowsOf(run)
-	fmt.Fprintf(&text, "%s, %s %s in all, on %s:\n", run.Outcome, groupDigits(all), rowsWord(all), connection)
+	fmt.Fprintf(&text, "%s%s %s in all, on %s:\n", pack, groupDigits(all), rowsWord(all), connection)
 	for _, headline := range run.Headlines {
 		rows := headlineDataRows(run, headline)
 		held := rowsText(rows, 0, 0)

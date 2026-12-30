@@ -358,6 +358,14 @@
 		return { label: others.length === 1 ? String(others[0].label) : "Other in each group", share: left / (left + sum(kept)), dwarfs: largest(others) > dwarfs * largest(kept) };
 	}
 
+	// A figure of a small group is a mark ("<5", "hidden"), not a number: the
+	// chart draws nothing for it and says it is hidden, not zero.
+	const hiddenMark = (value) => (typeof value === "string" && /^(hidden|<\d+)$/.test(value) ? value : "");
+	const marked = (item, values) => {
+		const marks = values.map(hiddenMark);
+		return { ...item, values: values.map((value) => (value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null)), ...(marks.some(Boolean) ? { hidden: marks } : {}) };
+	};
+
 	function buildChartData(pivotMatrix, chartConfig, limits = {}) {
 		const config = normalizeChartConfig(resolveMeasures(normalizeChartConfig(chartConfig), pivotMatrix?.measures), pivotMatrix?.measures?.length || 0);
 		// Other is a row of its own at the top level, after the rows kept, or one
@@ -427,7 +435,7 @@
 		let series = shownPlotted.map(([column, index]) => {
 			const item = matrix.measures[index];
 			const key = matrix.aggregateKey(item);
-			return {
+			return marked({
 				key: plotted.length > 1 ? `${column.key}\u001e${index}` : column.key,
 				label: plotted.length === 1 ? column.label : onlyTotal ? measureLabel(item) : `${column.label} · ${measureLabel(item)}`,
 				path: (column.path || []).map((part) => ({ ...part })),
@@ -436,12 +444,8 @@
 				measure: shownMeasureOf(item, key),
 				...(index !== config.measureIndex && config.alsoAs === "line" && config.type === "bar" ? { line: true } : {}),
 				...(index !== config.measureIndex && config.secondaryAxis ? { secondary: true } : {}),
-				values: categories.map((category) => {
-					// A value shown as a share or a change is drawn as the grid shows it.
-					const value = matrix.shownValue ? matrix.shownValue(item, category.key, column.key) : matrix.cells.get(`${category.key}\u001f${column.key}`)?.[key];
-					return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
-				}),
-			};
+			// A value shown as a share or a change is drawn as the grid shows it.
+			}, categories.map((category) => (matrix.shownValue ? matrix.shownValue(item, category.key, column.key) : matrix.cells.get(`${category.key}\u001f${column.key}`)?.[key])));
 		});
 		let truncatedCategories = allCategories.length > categories.length;
 		let truncatedSeries = allPlotted.length > series.length;
@@ -475,20 +479,18 @@
 			series = outerSeries.slice(0, maxSeries).map(([outerKey, parts, index]) => {
 				const item = matrix.measures[index];
 				const key = matrix.aggregateKey(item);
-				return {
+				return marked({
 					key: plotted.length > 1 ? `${outerKey}\u001e${index}` : outerKey,
 					label: plotted.length > 1 ? `${label(parts)} · ${measureLabel(item)}` : label(parts),
 					path: parts.map((part) => ({ ...part })),
 					measureIndex: index,
 					measure: shownMeasureOf(item, key),
 					...(index !== config.measureIndex && config.secondaryAxis ? { secondary: true } : {}),
-					values: categories.map((category) => {
-						const node = leafAt.get(`${outerKey}\u001f${category.key}`);
-						if (!node) return null;
-						const value = matrix.shownValue ? matrix.shownValue(item, node.key, column.key) : matrix.cells.get(`${node.key}\u001f${column.key}`)?.[key];
-						return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
-					}),
-				};
+				}, categories.map((category) => {
+					const node = leafAt.get(`${outerKey}\u001f${category.key}`);
+					if (!node) return null;
+					return matrix.shownValue ? matrix.shownValue(item, node.key, column.key) : matrix.cells.get(`${node.key}\u001f${column.key}`)?.[key];
+				}));
 			});
 			truncatedCategories = innerList.length > categories.length;
 			truncatedSeries = outerSeries.length > series.length;
@@ -496,7 +498,9 @@
 		const total = matrix.grandTotal?.[measureKey];
 		const numberOrNull = (value) => (value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null);
 		// Each category's own total (the pivot's row total), for one-slice-per-row charts.
-		const totals = categories.map((category) => numberOrNull(matrix.shownRowTotal ? matrix.shownRowTotal(measure, category.key) : matrix.rowTotals?.get?.(category.key)?.[measureKey]));
+		const rawTotals = categories.map((category) => (matrix.shownRowTotal ? matrix.shownRowTotal(measure, category.key) : matrix.rowTotals?.get?.(category.key)?.[measureKey]));
+		const totals = rawTotals.map(numberOrNull);
+		const totalMarks = rawTotals.map(hiddenMark);
 		const yMeasure = matrix.measures[config.yMeasureIndex];
 		const yMeasureKey = yMeasure ? matrix.aggregateKey(yMeasure) : "";
 		// Scatter points pair the two values of the same pivot cell.
@@ -537,6 +541,15 @@
 			}
 		}
 		const shownMeasure = shownMeasureOf(measure, measureKey);
+		const pie = ["pie", "donut"].includes(config.type);
+		const anyHidden = pie ? totalMarks.some(Boolean) : config.type === "kpi" ? Boolean(hiddenMark(total)) : series.some((item) => item.hidden);
+		// A category with nothing but hidden figures says so on its name, so its
+		// empty place is not read as none.
+		for (const [at, category] of categories.entries()) {
+			const drawn = pie ? totals[at] !== null : series.some((item) => item.values[at] !== null);
+			const hides = pie ? Boolean(totalMarks[at]) : series.some((item) => item.hidden?.[at]);
+			if (!drawn && hides) category.label = `${category.label} (hidden)`;
+		}
 		return {
 			config,
 			measure: shownMeasure,
@@ -548,6 +561,9 @@
 			colors,
 			...(valueLabel ? { valueLabel } : {}),
 			totals,
+			...(totalMarks.some(Boolean) ? { totalMarks } : {}),
+			...(config.type === "kpi" && hiddenMark(total) ? { totalMark: hiddenMark(total) } : {}),
+			...(anyHidden ? { hasHidden: true } : {}),
 			points,
 			total: Number.isFinite(Number(total)) ? Number(total) : null,
 			truncatedCategories,

@@ -436,6 +436,13 @@ test("a card is drawn at its saved width, as tall as the dock allows", () => {
 	assert.deepEqual(dockCardSize({ size: { width: 500, height: 300 } }, { width: 1200, height: 300 }), { width: 500, height: 290 });
 });
 
+test("a chart alone in the dock that was never sized takes its width", () => {
+	const area = { width: 1340, height: 300, alone: true };
+	assert.equal(dockCardSize({ size: { ...defaultChartSize } }, area).width, 1320);
+	assert.equal(dockCardSize({ size: { width: 500, height: 300 } }, area).width, 500, "a width set by hand is kept");
+	assert.equal(dockCardSize({ size: { ...defaultChartSize } }, { ...area, alone: false }).width, defaultChartSize.width);
+});
+
 test("a card is never wider than the dock or narrower than the minimum", () => {
 	assert.deepEqual(dockCardSize({ size: { width: 900, height: 300 } }, { width: 600, height: 300 }), { width: 580, height: 290 });
 	assert.deepEqual(dockCardSize({ size: { width: 400, height: 300 } }, { width: 200, height: 300 }), { width: 320, height: 290 }, "the minimum wins in a very narrow dock");
@@ -1069,6 +1076,6 @@ test("a picture's footnote keeps the facts and leaves out what to do about them 
 test("why a chart of selected cells draws a pivot is the true reason, with what was placed", async () => {
 	const { pivotForCellsMessage } = await import("./chart-view.js");
 	assert.equal(pivotForCellsMessage("partial", { rows: ["Region"], values: ["Sum of Net sales"] }, true), "Only some of the table's rows are loaded, so the chart draws a pivot of all of them: Region in Rows, Sum of Net sales in Values. Choose Update to build it, and the chart is added.");
-	assert.match(pivotForCellsMessage("words", { rows: ["Region"], values: ["Count of Rows"] }), /no numbers to plot.*added once it is built\.$/);
+	assert.match(pivotForCellsMessage("words", { rows: ["Region"], values: ["Count of Rows"] }), /no numbers to plot.*The chart appears below it\.$/);
 	assert.match(pivotForCellsMessage("long", { rows: [], values: ["Sum of Net sales"] }), /up to 1,000 rows.*Choose a field for Rows/);
 });

@@ -30,6 +30,9 @@ type DateCover struct {
 	// worked out from a cut month and whole ones together.
 	Hides  bool
 	groups []coverGroup
+	// dataFirst and dataLast are the first and last days the pivot's own table
+	// has: the month each falls in has sales for only part of it.
+	dataFirst, dataLast time.Time
 }
 
 // coverGroup is one group of the date filters, joined by AND or OR.
@@ -55,9 +58,17 @@ const dayText = "2006-01-02"
 
 // DateCoverOf is the cover of a pivot's filters on the column `own`, matched
 // to `other` in the compared table, on the day `today`; `has` says which
-// other columns that table has. It is nil when no filter cuts a month.
-func DateCoverOf(filters, pivotFilters []Filter, own, other string, has func(column string) bool, today time.Time) *DateCover {
+// other columns that table has, and `data` the dates the whole of the pivot's
+// table has (zero when not known). The month the data starts or ends in is cut
+// too: a filter with no end keeps the same rows as one that ends where the
+// data does. It is nil when no month is cut.
+func DateCoverOf(filters, pivotFilters []Filter, own, other string, has func(column string) bool, data DateSpan, today time.Time) *DateCover {
 	cover := &DateCover{Own: own, Other: other}
+	// Monthly figures are dated by the first of their month, and stand for all of it.
+	if !data.MonthStarts {
+		cover.dataFirst, _ = time.Parse(dayText, prefix10(data.First))
+		cover.dataLast, _ = time.Parse(dayText, prefix10(data.Last))
+	}
 	folded, err := FoldPivotFilters(filters, nil)
 	if err != nil {
 		return nil
@@ -110,6 +121,11 @@ func DateCoverOf(filters, pivotFilters []Filter, own, other string, has func(col
 // whether there are any.
 func (cover *DateCover) findCut() bool {
 	var months []string
+	for _, day := range []time.Time{cover.dataFirst, cover.dataLast} {
+		if !day.IsZero() {
+			months = append(months, day.Format("2006-01"))
+		}
+	}
 	for _, group := range cover.groups {
 		for _, filter := range group.filters {
 			cover.Every = cover.Every || filter.Operator == "on_weekday"
@@ -295,8 +311,20 @@ func (cover *DateCover) reads(month string) bool {
 	return true
 }
 
-// Covers is whether the filters keep a day.
+// Covers is whether the filters keep a day, and the data has it: days past
+// the end of the data in its last month (or before its start in its first)
+// have no sales to compare.
 func (cover *DateCover) Covers(day time.Time) bool {
+	return !cover.outsideData(day) && cover.filtered(day)
+}
+
+func (cover *DateCover) outsideData(day time.Time) bool {
+	first, last := cover.dataFirst, cover.dataLast
+	return (!last.IsZero() && day.After(last) && !day.After(monthEnd(last))) || (!first.IsZero() && day.Before(first) && !day.Before(monthStart(first)))
+}
+
+// filtered is whether the filters keep a day.
+func (cover *DateCover) filtered(day time.Time) bool {
 	for _, group := range cover.groups {
 		kept := !group.or
 		for _, filter := range group.filters {
@@ -334,6 +362,10 @@ func (cover *DateCover) Holds(filter Filter) bool {
 		return group.name == NormalizedFilterGroup(filter) || group.name == "pivot:"+NormalizedFilterGroup(filter)
 	})
 }
+
+// Filtered says whether date filters of the pivot are part of the cover, so
+// the compared table's own are replaced by those that read whole months.
+func (cover *DateCover) Filtered() bool { return len(cover.groups) > 0 }
 
 // CutFilters keep a read of the compared table to the months that are cut, or
 // are none when every month is, or too many to list.
@@ -393,8 +425,9 @@ func ByMonth(dates []string) bool {
 
 // Text says how the cut months were shared, given those the compared table
 // has a value for ("" with none): "The date filter covers part of Sep 2026 (16
-// of 30 days), so that month's values from SALES_TARGETS are shared by days".
-// The page says the same.
+// of 30 days), so that month's values from SALES_TARGETS are shared by days",
+// or "The data ends Oct 27, 2026 and covers part of Oct 2026 (27 of 31 days),
+// ...". The page says the same.
 func (cover *DateCover) Text(table string, months []string, blanks, tooMany bool) string {
 	if cover == nil || (cover.Spread && !cover.Mixed && !tooMany) {
 		return ""
@@ -402,25 +435,61 @@ func (cover *DateCover) Text(table string, months []string, blanks, tooMany bool
 	if cover.Mixed {
 		return "A date filter joined by OR to another field covers months in part, so " + table + "'s values, set by month, are blank"
 	}
+	some := "The date filter covers some months in part"
+	if !cover.Filtered() {
+		some = "The data covers some months in part"
+	}
+	if tooMany && cover.Hides {
+		return some + ", and " + table + " hides its small groups, so its values are blank where they fall: a part of a month beside a whole one could give a small group away"
+	}
+	if tooMany {
+		return some + ", and " + table + " has too many values to share them by days, so its values are blank where they fall"
+	}
 	var parts []string
+	byFilter, byStart, byEnd := false, false, false
 	for _, month := range months {
 		covered, days := cover.Share(month)
 		if covered == days {
 			continue
 		}
-		first, _ := time.Parse(dayText, month+"-01")
+		first, err := time.Parse(dayText, month+"-01")
+		if err != nil {
+			continue
+		}
+		for day := first; day.Month() == first.Month(); day = day.AddDate(0, 0, 1) {
+			switch {
+			case !cover.filtered(day):
+				byFilter = true
+			case !cover.outsideData(day):
+			case !cover.dataLast.IsZero() && day.After(cover.dataLast):
+				byEnd = true
+			default:
+				byStart = true
+			}
+		}
 		parts = append(parts, first.Format("Jan 2006")+" ("+strconv.Itoa(covered)+" of "+strconv.Itoa(days)+" days)")
-	}
-	if tooMany && cover.Hides {
-		return "The date filter covers some months in part, and " + table + " hides its small groups, so its values are blank where they fall: a part of a month beside a whole one could give a small group away"
-	}
-	if tooMany {
-		return "The date filter covers some months in part, and " + table + " has too many values to share them by days, so its values are blank where they fall"
 	}
 	if len(parts) == 0 {
 		return ""
 	}
-	text, whose := "The date filter covers part of ", "that month's"
+	on := func(day time.Time) string { return day.Format("Jan 2, 2006") }
+	data := ""
+	switch {
+	case byStart && byEnd:
+		data = "data that runs from " + on(cover.dataFirst) + " to " + on(cover.dataLast)
+	case byEnd:
+		data = "data that ends " + on(cover.dataLast)
+	case byStart:
+		data = "data that starts " + on(cover.dataFirst)
+	}
+	text := "The date filter covers part of "
+	switch {
+	case data != "" && byFilter:
+		text = "The date filter, and " + data + ", cover part of "
+	case data != "":
+		text = "The " + strings.Replace(data, "data that", "data", 1) + " and covers part of "
+	}
+	whose := "that month's"
 	switch {
 	case len(parts) == 1:
 		text += parts[0]

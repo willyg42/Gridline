@@ -66,7 +66,7 @@ func extremeLine(name string, row *model.ExportLowest, some bool) (label, value 
 		field += fmt.Sprintf(" of the %s shown", groupDigits(int64(row.Of)))
 	}
 	by := mailLine(headlineName(row.Item.Column))
-	value = by + " " + headlineValue(row.Item)
+	value = headlineValue(row.Item)
 	field += " by " + by
 	if mark := mailLine(row.Mark); mark != "" {
 		value += " " + mark

@@ -81,6 +81,14 @@ export function addChange(draft, index, isDate) {
 // each with the name a planner gives it.
 const differenceKinds = [["percentDiffFromValue", "% difference", "Var %"], ["diffFromValue", "difference", "Var"]];
 
+// staleChangeName says a value's name was given for a comparison it no longer
+// makes ("% change" over a share), which would head the wrong figures.
+export function staleChangeName(name, showAs) {
+	if (/(^| )% change$/.test(name || "")) return !["percentDiffFromPreviousColumn", "percentDiffFromPreviousRow"].includes(showAs);
+	const made = differenceKinds.find(([, , words]) => words === name);
+	return Boolean(made) && made[0] !== showAs;
+}
+
 // comparable are the places of the other values one can be compared with:
 // those shown as themselves, each field and summary once.
 function comparable(draft, index) {

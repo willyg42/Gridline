@@ -442,7 +442,7 @@
 			syncVisibility();
 			setStatus(current.state === "connected"
 				? `Connected to ${current.account} as ${current.user}.`
-				: "Showing built-in demo data. Connecting opens a separate workbook. Your demo sheets are kept: Use demo data, here once you are connected, brings them back.", false);
+				: "Showing built-in demo data. Connecting opens a separate workbook. Your demo sheets are kept. To see them again later, choose Use demo data in this window.", false);
 			submit.disabled = false;
 			for (const field of ["account", "user"]) fields[field].removeAttribute?.("aria-invalid");
 			dialog.showModal();

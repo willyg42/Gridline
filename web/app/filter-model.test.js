@@ -292,3 +292,9 @@ test("fixed dates are those a condition ends on", () => {
 	for (const operator of ["last_month", "last_n_days", "on_or_after", "after"]) assert.ok(!hasFixedDates({ operator }, "date"), operator);
 	assert.ok(!hasFixedDates({ operator: "between" }, "number"));
 });
+
+test("a date that reads as a year of five digits is refused where it is typed", () => {
+	assert.match(typedFilter({ column: "d", operator: "on_or_after", value: "60915-02-02" }, "date").problem, /not a date/);
+	assert.equal(typedFilter({ column: "d", operator: "between", value: "2026-09-15", valueTo: "60915-02-02" }, "date").field, "valueTo");
+	assert.equal(typedFilter({ column: "d", operator: "on_or_after", value: "2026-09-15" }, "date").filter.value, "2026-09-15");
+});
