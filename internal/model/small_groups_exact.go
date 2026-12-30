@@ -132,7 +132,11 @@ func (mask *SmallGroupMask) shownNodes() []shownNode {
 				at := [2]int{above, over}
 				node := found[at]
 				if node == nil {
-					node = &shownNode{at: at, depth: mask.rows.nodes[above].depth + mask.columns.nodes[over].depth, name: rowNames[above] + "\x1e" + columnNames[over]}
+					// The two labels in a fixed order, so that swapping rows and
+					// columns tries, and so shows, the same cells: two patterns
+					// of one table would give each other's hidden cells away.
+					row, column := rowNames[above], columnNames[over]
+					node = &shownNode{at: at, depth: mask.rows.nodes[above].depth + mask.columns.nodes[over].depth, name: min(row, column) + "\x1e" + max(row, column) + "\x1e" + row}
 					found[at] = node
 					nodes = append(nodes, node)
 				}
