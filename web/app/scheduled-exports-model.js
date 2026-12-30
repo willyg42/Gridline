@@ -95,6 +95,13 @@ export function scheduleDetail(schedule, formatNumber, locale, { running = false
 	return parts.join(" · ");
 }
 
+// pausedAlikeLines say which paused schedules another would repeat, who paused
+// each and why.
+export function pausedAlikeLines(paused) {
+	const short = (source) => String(source).split(".").at(-1);
+	return paused.map(({ name, pausedBy, pauseReason, sources, to }) => `${name} sent ${sources.map(short).join(", ")} to ${to.join(", ")} until ${pausedBy}, who reviews the audit log, paused it${pauseReason ? `, giving this reason: “${pauseReason}”` : " and gave no reason"}.`);
+}
+
 // resumeQuestion asks the owner of a schedule a reviewer paused, with the
 // reviewer's reason, whether it is to run again.
 export function resumeQuestion(schedule) {
@@ -385,7 +392,7 @@ export function scheduleFacts({ pivot = false, format = "csv", chart = null, cha
 	const excel = format === "xlsx";
 	const what = !pivot
 		? "Every row of this view, with its filters, search, sort and columns."
-		: excel ? "This pivot laid out as it is shown, with its filters, totals and order."
+		: excel ? `This pivot laid out as it is shown${leftOut ? ", but for the values named below" : ""}, with its filters, totals and order.`
 			: `Every cell of this pivot, with its filters, one line per row and column${other ? ", but not its Other row: only an Excel file has that" : ""}.`;
 	const periods = !pivot || !wholePeriods ? "Each run reads the table as it is then."
 		: latestPeriods ? latestPeriodsNote(latestPeriods) : "Partial periods are left out, worked out again on each run.";
@@ -411,7 +418,8 @@ export function scheduleFacts({ pivot = false, format = "csv", chart = null, cha
 // file for the schedule, so a renamed tab is no change to what it sends. So is
 // the conditional formatting for a file that holds values only. A pivot is
 // written as the server keeps it (sentPivot), so one read back from the
-// workbook, without the settings that say nothing, reads as it did.
+// workbook, without the settings that say nothing, reads as it did. Why a compared table is not in the file is left out too,
+// which schedules made before that lack.
 export function stableText(definition) {
 	const write = (value) => {
 		if (Array.isArray(value)) return `[${value.map(write).join(",")}]`;
@@ -421,8 +429,8 @@ export function stableText(definition) {
 		return JSON.stringify(value ?? null);
 	};
 	if (definition?.pivot) return write(asKept(sentPivot(definition)));
-	const { fileName, conditionalFormats, ...rest } = definition || {};
-	void fileName;
+	const { fileName, conditionalFormats, comparedLeftOut, ...rest } = definition || {};
+	void [fileName, comparedLeftOut];
 	return write(rest.format === "xlsx" && conditionalFormats ? { ...rest, conditionalFormats } : rest);
 }
 
@@ -589,7 +597,9 @@ function pivotDifferences(scheduled, current) {
 		if (!["order", "labelOrder", "other"].includes(key) && differ((request) => [layout(request)[key]])) differences.push(layoutNames[key] || plainSetting(key));
 	}
 	const [compared, compares] = [options(before).compare, options(after).compare];
-	if (Boolean(compared) !== Boolean(compares)) differences.push(compares ? "a compared table was added" : "its compared table was removed");
+	// Still compared on screen, with a field that table lacks: it was not removed.
+	const unmatched = !compares && current.comparedLeftOut;
+	if (Boolean(compared) !== Boolean(compares)) differences.push(compares ? "a compared table was added" : unmatched ? `values from ${unmatched.table} are no longer in the file (${unmatched.reason})` : "its compared table was removed");
 	else if (compared?.source !== compares?.source || (fieldsSame && !filters && !search && !formulas && !same(compared, compares))) differences.push("its compared table");
 	if (Boolean(charted) !== Boolean(charts)) differences.push(charts ? "a chart was added" : "its chart was removed");
 	else if (fieldsSame && differ((request) => [options(request).chart])) differences.push("its chart was changed");

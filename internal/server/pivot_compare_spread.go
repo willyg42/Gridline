@@ -24,6 +24,8 @@ type comparedSpread struct {
 	days     int
 	byMonth  map[string]int
 	additive []bool
+	// cover is the days a date filter keeps, when it cuts a month.
+	cover *model.DateCover
 }
 
 // spreadComparedCells notes, for a pivot by week or day compared with a
@@ -43,7 +45,7 @@ func spreadComparedCells(cells *comparedCells, pivot, compare model.PivotSpec) {
 		if theirBucket != "month" || (bucket != "week" && bucket != "day") {
 			continue
 		}
-		spread := &comparedSpread{field: index, days: 1, byMonth: map[string]int{}, additive: make([]bool, len(compare.Measures))}
+		spread := &comparedSpread{field: index, days: 1, byMonth: map[string]int{}, additive: make([]bool, len(compare.Measures)), cover: compare.Cover}
 		if bucket == "week" {
 			spread.days = 7
 		}
@@ -102,6 +104,9 @@ func (spread *comparedSpread) values(cells *comparedCells, fields []any) ([]any,
 	found := false
 	for offset := 0; offset < spread.days; offset++ {
 		day := start.AddDate(0, 0, offset)
+		if spread.cover != nil && !spread.cover.Covers(day) {
+			continue
+		}
 		index, ok := spread.byMonth[spreadKey(fields, spread.field, day.Format("2006-01"))]
 		if !ok {
 			continue
@@ -170,6 +175,7 @@ type comparedTotals struct {
 	rows     int
 	fields   int
 	ownRows  bool
+	cover    *model.DateCover
 	// filters are those the cells were read under besides the compared
 	// table's own, which its totals are read under too.
 	filters []model.Filter
@@ -367,7 +373,7 @@ func (app application) comparedTotalsOf(ctx context.Context, provider any, ticke
 	if full.spread == nil && !ownRows {
 		return nil, nil
 	}
-	return &comparedTotals{full: full, measures: compare.Measures, leaf: leaf.lines, rows: len(ticket.Pivot.Rows), fields: fields, ownRows: ownRows, filters: kept, all: all, whole: spec.OtherLevel(), ruled: ruled}, nil
+	return &comparedTotals{full: full, measures: compare.Measures, leaf: leaf.lines, rows: len(ticket.Pivot.Rows), fields: fields, ownRows: ownRows, cover: compare.Cover, filters: kept, all: all, whole: spec.OtherLevel(), ruled: ruled}, nil
 }
 
 // comparedTotalsOfAll is comparedTotalsOf for a ruled pivot without its rule,

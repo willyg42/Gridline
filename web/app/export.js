@@ -12,7 +12,7 @@ import { buildCsv, csvFileName, exportFileLabel, exportQualifier } from "./csv.j
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { shownScope } from "./pivot-scope.js";
 import { exportOrder, exportValueColumns, numberedMeasureName, pivotLayout } from "./pivot-draft.js";
-import { comparedPivot } from "./pivot-blend.js";
+import { comparedPivot, comparedSource, otherTableName } from "./pivot-blend.js";
 import { exportedChart } from "./charts.js";
 import { chooseExport, prepareExport } from "./large-exports.js";
 import { exportRows } from "./large-export-client.js";
@@ -281,7 +281,9 @@ async function shownPivotDefinition(format, chart = exportedChart()) {
 	// The file joins a compared table on every field; one that matches only the
 	// outer row fields is left out of it (the schedule form says so).
 	const usable = compared && !compared.problem && !compared.missing ? compared : null;
-	return pivotExportDefinition(request, exportLabel(), format, state.pivot, [...state.availableColumns, ...(usable?.columns || [])], usable?.request || null, format === "xlsx" ? chart : null);
+	const definition = pivotExportDefinition(request, exportLabel(), format, state.pivot, [...state.availableColumns, ...(usable?.columns || [])], usable?.request || null, format === "xlsx" ? chart : null);
+	const reason = !compared || usable ? "" : compared.problem || `${compared.name} ${compared.missing}`;
+	return reason ? { ...definition, comparedLeftOut: { table: otherTableName(comparedSource(state.pivot)), reason } } : definition;
 }
 
 // currentExportDefinition is what Export all rows would send for the view or

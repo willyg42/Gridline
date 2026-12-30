@@ -24,7 +24,8 @@ type AuditEvent struct {
 	Source  string   `json:"source,omitempty"`
 	Columns []string `json:"columns,omitempty"`
 	// Restricted says of each restricted column whose values were sent, or can
-	// be worked out from what was, how: "pay: Pay copy is built from it".
+	// be worked out from what was, how: "pay: Pay copy is built from it". A
+	// schedule's pause and resume name those it sends when it runs.
 	Restricted []string `json:"restricted,omitempty"`
 	// People are the email addresses a file was sent to, or the people a
 	// workbook is shared with.

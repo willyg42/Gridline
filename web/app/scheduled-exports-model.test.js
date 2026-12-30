@@ -522,3 +522,19 @@ test("a schedule a reviewer paused says who and why, and asks before it runs aga
 	assert.equal(resumeQuestion(schedule), "CARLA_DIAZ, who reviews the audit log, paused this schedule, giving this reason: “The vendor left”. Resume it? The audit log records that you did.");
 	assert.match(resumeQuestion({ ...schedule, pauseReason: "" }), /paused this schedule and gave no reason\. Resume it\?/);
 });
+
+test("a compared table that lacks a field is not in the file, and was not removed", () => {
+	const pivot = { source: "T", rows: ["region"], columns: [], measures: [{ function: "sum", column: "net_sales" }] };
+	const compare = { source: "D.P.SALES_TARGETS", rows: ["region"], columns: [], measures: [{ function: "sum", column: "target_sales" }] };
+	const scheduled = { format: "xlsx", pivot, pivotOptions: { compare } };
+	const comparedLeftOut = { table: "SALES_TARGETS", reason: "SALES_TARGETS has no Status field" };
+	const now = { format: "xlsx", pivot: { ...pivot, rows: ["region", "status"] }, pivotOptions: {}, comparedLeftOut };
+	assert.deepEqual(viewDifferences(scheduled, now), ["its row fields", "values from SALES_TARGETS are no longer in the file (SALES_TARGETS has no Status field)"]);
+	assert.ok(viewDifferences(scheduled, { ...now, comparedLeftOut: undefined }).includes("its compared table was removed"));
+	// One made before the reason was kept is no different for it.
+	const { comparedLeftOut: _, ...before } = now;
+	assert.equal(stableText(before), stableText(now));
+	assert.deepEqual(viewDifferences(before, now), []);
+	const facts = scheduleFacts({ pivot: true, format: "xlsx", leftOut: "Values from SALES_TARGETS are not in the file: SALES_TARGETS has no Status field." }).facts;
+	assert.ok(facts.includes("This pivot laid out as it is shown, but for the values named below, with its filters, totals and order."));
+});

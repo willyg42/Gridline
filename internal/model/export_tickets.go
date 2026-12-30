@@ -30,6 +30,9 @@ type ExportTicket struct {
 	// TypedLeftOut counts the cells typed over on that sheet that the file
 	// does not list (a file type with no Edits sheet, or a pivot).
 	TypedLeftOut int `json:"typedLeftOut,omitempty"`
+	// ComparedLeftOut says that the values of the table the pivot is compared
+	// with are not in the file, and why.
+	ComparedLeftOut *ComparedLeftOut `json:"comparedLeftOut,omitempty"`
 	// RestrictedLeftOut counts the sheet's restricted columns, and
 	// RestrictedColumns are their keys. The file's record says which of them
 	// the file uses and which it leaves out.
@@ -77,6 +80,9 @@ type ExportTicket struct {
 	// AddUpRows, for a level of subtotals over the rows a Top N keeps, is how
 	// many row fields its lines are added up by. The server fills it.
 	AddUpRows int `json:"-"`
+	// TotalsLevel says it reads a level of a pivot's totals, not its cells.
+	// The server fills it.
+	TotalsLevel bool `json:"-"`
 	// Identity is who the warehouse ran the export as, for its record, when
 	// the provider can say. The server fills it; a request never sets it.
 	Identity *WarehouseIdentity `json:"-"`
