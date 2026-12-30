@@ -214,16 +214,18 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 		},
 		// lists is where the list formulas of a blank sheet put their rows.
 		lists(sheetName, table, stack) {
-			return listHooks.spillsFor?.(table, (text) => {
-				const value = evaluateFormulaExpression(`=${text}`, {
-					reference: (reference) => reader.reference(sheetName, reference, stack),
-					range: (start, end) => reader.range(sheetName, start, end, stack),
-					sheetReference: (otherSheet, reference) => reader.as("").reference(otherSheet, reference, stack),
-					sheetRange: (otherSheet, start, end) => reader.as("").range(otherSheet, start, end, stack),
-				});
-				if (typeof value === "string" && value.startsWith("#")) throw new Error(value);
-				return value;
+			return listHooks.spillsFor?.(table, reader.written(sheetName, stack));
+		},
+		// written works out a value a list formula on a sheet writes.
+		written: (sheetName, stack) => (text) => {
+			const value = evaluateFormulaExpression(`=${text}`, {
+				reference: (reference) => reader.reference(sheetName, reference, stack),
+				range: (start, end) => reader.range(sheetName, start, end, stack),
+				sheetReference: (otherSheet, reference) => reader.as("").reference(otherSheet, reference, stack),
+				sheetRange: (otherSheet, start, end) => reader.as("").range(otherSheet, start, end, stack),
 			});
+			if (typeof value === "string" && value.startsWith("#")) throw new Error(value);
+			return value;
 		},
 		// lastRow is where whole columns read together end: the last row used in
 		// any of them, lists included.
@@ -268,6 +270,7 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 				subtotal: asShown,
 				row: () => row,
 				shownThen: (otherSheet) => Boolean(formula.shownThen?.[findWorksheet(worksheets, otherSheet)?.id]),
+				list: (argument) => listHooks.figures(argument, { formulas: table.formulas, record: formula, blank: true, scalar: reader.written(sheetName, stack) }),
 			};
 			if (tables) {
 				Object.assign(resolvers, {

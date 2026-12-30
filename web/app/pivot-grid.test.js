@@ -89,17 +89,17 @@ test("a change too small to show reads as no change, unmarked", () => {
 	assert.equal(varianceText("$38,795.92", { amount: 38795.92, favourable: null, onPlan: true }).text, "+$38,795.92", "a rise within the band keeps its +");
 	assert.equal(varianceText("(1.2M)", { amount: -1.2e6, favourable: null, onPlan: true }, { bracketed: true }).text, "(1.2M)");
 	assert.equal(varianceText("12.9%", { amount: 0.129, favourable: false, ratio: true }, { unmarked: true }).text, "12.9%", "a partial month against a whole month's target is not marked worse");
-	assert.equal(varianceText("99.9%", { amount: 0.999, favourable: false, ratio: true }).text, "99.9% worse");
-	assert.equal(varianceText("100.1%", { amount: 1.001, favourable: true, ratio: true }).text, "100.1% better");
+	assert.equal(varianceText("99.9%", { amount: 0.999, favourable: false, ratio: true }).text, "99.9% · worse");
+	assert.equal(varianceText("100.1%", { amount: 1.001, favourable: true, ratio: true }).text, "100.1% · better");
 	assert.equal(varianceText("($0.00)", { amount: -0.001, favourable: false }).text, "$0.00");
 	// Where brackets mark a fall, a rise needs no +: 20,094.0M better against (9,785.1M) U.
-	assert.equal(varianceText("20,094.0M", { amount: 2e10, favourable: true }, { bracketed: true }).text, "20,094.0M better");
-	assert.equal(varianceText("(9,785.1M)", { amount: -9.8e9, favourable: false }, { bracketed: true }).text, "(9,785.1M) worse");
-	assert.equal(varianceText("20,094.0", { amount: 2e10, favourable: true }).text, "+20,094.0 better", "elsewhere a rise keeps its +");
-	assert.equal(varianceText("92.5%", { amount: 0.925, favourable: false, ratio: true }).text, "92.5% worse", "a share of another value has no sign");
+	assert.equal(varianceText("20,094.0M", { amount: 2e10, favourable: true }, { bracketed: true }).text, "20,094.0M · better");
+	assert.equal(varianceText("(9,785.1M)", { amount: -9.8e9, favourable: false }, { bracketed: true }).text, "(9,785.1M) · worse");
+	assert.equal(varianceText("20,094.0", { amount: 2e10, favourable: true }).text, "+20,094.0 · better", "elsewhere a rise keeps its +");
+	assert.equal(varianceText("92.5%", { amount: 0.925, favourable: false, ratio: true }).text, "92.5% · worse", "a share of another value has no sign");
 	assert.equal(varianceText("0.0%", { amount: 0.00001, favourable: true }).text, "0.0%", "no plus sign either");
-	assert.equal(varianceText("-2.5%", { amount: -0.025, favourable: false }).text, "-2.5% worse");
-	assert.equal(varianceText("4.0%", { amount: 0.04, favourable: true }).text, "+4.0% better");
+	assert.equal(varianceText("-2.5%", { amount: -0.025, favourable: false }).text, "-2.5% · worse");
+	assert.equal(varianceText("4.0%", { amount: 0.04, favourable: true }).text, "+4.0% · better");
 	const letterless = { letters: false };
 	assert.equal(varianceText("4.0%", { amount: 0.04, favourable: true }, letterless).text, "+4.0%", "without letters the sign still says which way");
 	assert.equal(varianceText("(9,785.1M)", { amount: -9.8e9, favourable: false }, { ...letterless, bracketed: true }).text, "(9,785.1M)");

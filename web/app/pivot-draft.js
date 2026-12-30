@@ -1081,20 +1081,26 @@ export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty
 	// With each group's Other row they do.
 	const inside = !Array.isArray(result.groupOthers) && rowFields.length > 1 && pivot?.layout?.subtotals !== false ? subtotalCovers(pivot?.rowRule, rowFields, 0, Boolean(result.rankedHere && result.levelTotals?.length)) : "";
 	const totalsCover = inside === "shown" ? `grand ${covers}, subtotals only the rows shown` : covers;
+	// The period and where the data ends lead the bar: they say what "last
+	// month" means, ahead of the layout and everything else.
+	const period = [
+		bannerPart(latest),
+		bannerPart(wholeText(result.wholePeriods)),
+		bannerPart(ends),
+	].flat();
+	if (period.length) period[0] = { ...period[0], text: period[0].text[0].toUpperCase() + period[0].text.slice(1) };
 	return [
+		period,
 		bannerPart(`Pivot: ${fields}`),
 		// Which rows, before any of their figures: a search left on can turn
 		// trillions into thousands.
 		bannerPart(narrowedText({ ...scope, pivotFilters: pivot?.filters }, columns)),
 		bannerPart(range, true),
-		bannerPart(latest),
-		bannerPart(ends),
 		bannerPart(periodGapsText([...rowFields, ...columnFields], pivot, result)),
 		bannerPart(rule),
 		bannerPart(tieText(pivot, result, formatNumber)),
 		bannerPart(cutText(pivot, result, formatNumber, missing)),
 		bannerPart(empty ? "no rows matched" : ""),
-		bannerPart(wholeText(result.wholePeriods)),
 		bannerPart(result.sameDays?.text),
 		// Which table it is compared with; that some values are blank is not folded.
 		bannerPart(compareText(result), !result.blendProblem && !result.blendMissing && !result.blendCut),

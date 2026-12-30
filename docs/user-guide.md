@@ -212,7 +212,7 @@ the source table.
   table's first eight text columns, or those your administrator set) and lets
   you choose others. On a pivot
   it goes through the pivot's own cells: a label, or an amount as it is shown.
-- **Restrict column…** (right-click a column heading) keeps a sensitive column,
+- **Restrict column in this workbook…** (right-click a column heading) keeps a sensitive column,
   such as pay, from being shown or summed by accident. The column is hidden and
   left out of the pivot field and value lists, the filter column list, the
   search, formula suggestions and exports. A grey marker between the headings
@@ -377,7 +377,7 @@ A calculated column's cell shows the column's formula. Changing it there and
 pressing Enter opens the column's settings with the new formula, to save for
 every row; a plain value goes over the one cell.
 A value typed over a table's cell stays in the workbook; Snowflake's table is
-unchanged. Its tooltip gives Snowflake's own value, and right-click ›
+unchanged, which a message says the first time. Its tooltip gives Snowflake's own value, and right-click ›
 **Restore Snowflake value** shows that value again (Ctrl+Z brings the typing
 back).
 Typing a function name suggests functions with signatures, examples and
@@ -1942,6 +1942,15 @@ desktop app, after **File › Save**, it autosaves to that file.
     A range that stops above the list's last row is just the cells it names.
     Copying a cut list to its foot says it is cut, and so does pasting those
     cells: values pasted from it total only the rows that were copied.
+  - **Totals over a whole list.** SUM, AVERAGE, MIN, MAX, COUNT, COUNTA and
+    ROWS take a list written inside them, as in
+    `=SUM(FILTER('Worksheet 1'!E:E, 'Worksheet 1'!C:C="West"))`,
+    `=AVERAGE(TAKE(SORT('Worksheet 1'!E:E, 1, -1), 100))` or
+    `=ROWS(UNIQUE('Worksheet 1'!C:C))`, and the list a formula spills, by its
+    first cell: `=SUM(A1#)`. They cover every row of the list, past the 1,000 it
+    shows; a filtered list is totalled by Snowflake. Where the whole list can't
+    be covered (unique values, or the first rows of an unsorted table, past
+    1,000 rows) the formula shows **#CALC!** and says so.
   - Query history lists each list's read, as **List formula**.
   - Snowflake works the list out over every row of that worksheet's table,
     whatever its search and filters show, in that worksheet's sort unless the
@@ -1953,8 +1962,9 @@ desktop app, after **File › Save**, it autosaves to that file.
     listed.
   - Other formulas read the list's cells, by address or as whole columns
     (`=SUMIFS('Worksheet 1'!E:E, 'Worksheet 1'!C:C, A2)` beside each value of a
-    UNIQUE). A list only goes as a whole formula on a blank sheet; there is no
-    `A2#` reference to all of it, and TAKE takes first rows only.
+    UNIQUE). A list only goes as a whole formula on a blank sheet, or inside
+    one of the totals above; `A2#` is read by those only, and TAKE takes first
+    rows only.
 - A whole column of a worksheet whose rows all fit in what is loaded is read
   cell by cell, typed values included; Snowflake's total of a longer one leaves
   them out, and the cell's tooltip and the line beside the formula bar say so,
@@ -2654,7 +2664,7 @@ closes open settings.
   time, up to 90 days back and only as far as the table's history reaches. The
   time is saved with the workbook, and exports from the table say it in their
   record.
-- **Frozen packs.** **File › Freeze all tables at this moment** pins every table in the
+- **Frozen packs.** **File › Snapshot all tables at this moment** pins every table in the
   workbook to the same moment (a couple of seconds ago, since Snowflake reads
   only a time that has passed), so a month-end pack gives the same numbers when
   it is opened later. A bar then says the workbook is a frozen pack and the time

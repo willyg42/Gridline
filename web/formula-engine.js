@@ -39,6 +39,13 @@
 				index += sheetMatch[0].length;
 				continue;
 			}
+			// A list by its first cell, A1#.
+			const spillMatch = remaining.match(/^(\$?[A-Za-z]{1,3}\$?\d+)#/);
+			if (spillMatch) {
+				tokens.push({ type: "spill", value: spillMatch[1] });
+				index += spillMatch[0].length;
+				continue;
+			}
 			const cellMatch = remaining.match(/^\$?[A-Za-z]+\$?\d+/);
 			if (cellMatch && !/^[A-Za-z0-9_]/.test(remaining[cellMatch[0].length] || "")) {
 				tokens.push({ type: "cell", value: cellMatch[0] });
@@ -498,6 +505,10 @@ function formatISODate(year, month, day) {
 	const wholeAggregates = ["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTUNIQUE", ...spreadFunctions];
 	// What an aggregate wants of the totals besides the usual figures, as the
 	// resolvers' last argument: nothing, their spread, or how many are different.
+	const listNames = ["UNIQUE", "SORT", "SORTBY", "FILTER", "TAKE", "CHOOSECOLS"];
+	// The figures that may be had of a list's every row (=SUM(TAKE(...)),
+	// =ROWS(A1#)), and no other function reads one.
+	const listAggregates = ["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "ROWS"];
 	const wantOf = (name) => (spreadFunctions.includes(name) ? [{ spread: true }] : name === "COUNTUNIQUE" ? [{ distinct: true }] : []);
 
 	// wholeSheetAggregate is such an aggregate of one whole column of another
@@ -1110,6 +1121,13 @@ function formatISODate(year, month, day) {
 		}
 		if (name === "LEN") return String(args[0] ?? "").length;
 		if (name === "CONCAT") return args.flat(Infinity).map((value) => String(value ?? "")).join("");
+		if (name === "ROWS") {
+			if (args.length !== 1) throw new Error("#FORMULA!");
+			const [range] = args;
+			if (range?.totals) return range.totals.rows;
+			if (!Array.isArray(range)) throw new Error("#VALUE!");
+			return range.height ?? range.length / (range.width ?? 1);
+		}
 		if (!wholeAggregates.includes(name)) throw new Error("#NAME?");
 		// Whole columns arrive already totalled: { totals: { numbers, sum, minimum, maximum } }.
 		const totalled = args.filter((value) => value && typeof value === "object" && !Array.isArray(value) && value.totals).map((value) => value.totals);
@@ -1502,13 +1520,32 @@ function formatISODate(year, month, day) {
 					}
 				}
 				if (name === "TEXTSPLIT" && splitAt !== startedAt) throw new Error("#VALUE!");
-				// COUNTA(UNIQUE(range)) is how many different values there are.
-				const unique = name === "COUNTA" && current()?.type === "identifier" && current().value.toUpperCase() === "UNIQUE" && isCall();
+				// COUNTA(UNIQUE(range)) is how many different values there are. Of
+				// a list (COUNTA(UNIQUE(FILTER(...)))) it counts that list's rows.
+				const unique = name === "COUNTA" && current()?.type === "identifier" && current().value.toUpperCase() === "UNIQUE" && isCall() && !(tokens[position + 2]?.type === "identifier" && listNames.includes(tokens[position + 2].value.toUpperCase()));
 				if (unique) {
 					position += 2;
 					name = "COUNTUNIQUE";
 				}
 				return parseArguments(name, startedAt, unique);
+			};
+			// listArgument is what reads a list standing as an argument, a list
+			// function or A1#, or null. Its text goes to the resolver as written.
+			const listArgument = () => {
+				const token = current();
+				let end = position + 1;
+				if (token?.type !== "spill") {
+					if (token?.type !== "identifier" || !listNames.includes(token.value.toUpperCase()) || !isCall()) return null;
+					for (let depth = 0; end < tokens.length; end += 1) {
+						if (tokens[end].value === "(" && tokens[end].type === "punctuation") depth += 1;
+						else if (tokens[end].value === ")" && tokens[end].type === "punctuation" && !(depth -= 1)) { end += 1; break; }
+					}
+				}
+				const written = tokens.slice(position, end);
+				position = end;
+				// A list is read whole: nothing is worked out from it on the way.
+				if (!at(",") && !at(")")) throw new Error("#VALUE!");
+				return () => resolvers.list(token.type === "spill" ? { spill: token.value } : { text: `=${writtenBack(written)}` });
 			};
 			// parseArguments reads a function's arguments, past its "(", and works
 			// the function out.
@@ -1519,7 +1556,9 @@ function formatISODate(year, month, day) {
 					while (true) {
 						spliceName();
 						if (name === "SUM" && !args.length && isWholeToken(position) && tokens[position + 1]?.value === "*") return parseWholeProduct();
-						if (current()?.type === "columns") {
+						const listed = listAggregates.includes(name) && resolvers.list ? listArgument() : null;
+						if (listed) args.push(listed());
+						else if (current()?.type === "columns") {
 							// Whole columns are summed where the data lives; only the
 							// aggregates, the conditional ones and lookups take them.
 							const token = consume("columns");
@@ -1534,7 +1573,7 @@ function formatISODate(year, month, day) {
 							// The aggregates may total a range past the loaded rows where the data lives.
 							const values = resolvers.rows && placeFunctions.includes(name) ? { at: (want) => resolvers.rows(start, end, want), cells: () => resolvers.range(start, end) } : resolvers.rows && wholeAggregates.includes(name) ? resolvers.rows(start, end, ...wantOf(name)) : resolvers.range(start, end);
 							// Lookups read a table row by row, so they keep its width.
-							if ((lookupFunctions.includes(name) || name === "SUMPRODUCT") && Array.isArray(values)) values.width = Math.abs(parseCellReference(end).column - parseCellReference(start).column) + 1;
+							if ((lookupFunctions.includes(name) || name === "SUMPRODUCT" || name === "ROWS") && Array.isArray(values)) values.width = Math.abs(parseCellReference(end).column - parseCellReference(start).column) + 1;
 							args.push(values);
 						} else if (current()?.type === "sheetrange") {
 							const token = consume("sheetrange");
@@ -1719,6 +1758,17 @@ function formatISODate(year, month, day) {
 		} catch (error) {
 			return error.message?.startsWith("#") ? error.message : "#FORMULA!";
 		}
+	}
+
+	// writtenBack is tokens as the text of a formula again.
+	function writtenBack(tokens) {
+		const sheetName = (name) => `'${name.replaceAll("'", "''")}'`;
+		return tokens.map((token) => {
+			if (token.type === "string") return `"${token.value.replaceAll('"', '""')}"`;
+			if (token.type === "sheetrange") return `${sheetName(token.sheet)}!${token.start}:${token.end}`;
+			if (token.type === "sheetcell") return `${sheetName(token.sheet)}!${token.value}`;
+			return token.type === "spill" ? `${token.value}#` : String(token.value);
+		}).join("");
 	}
 
 	const api = { tokenizeFormula, expandNames, functionAliases, parseCellReference, evaluateFormulaExpression, properCase, textFormatSupported };

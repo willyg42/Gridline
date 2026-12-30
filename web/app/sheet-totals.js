@@ -23,6 +23,7 @@ import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { sharedRestrictions } from "./restricted-columns.js";
 import { withHiddenReads } from "./hidden-reads.js";
 import { sheetColumnsShown } from "./sheet-cells.js";
+import { columnsDescribed, describedSoFar } from "./described-columns.js";
 import { mayNotAsk, stoppedError } from "./formula-stop.js";
 import { lookedUp, missingColumn, notSearched, sheetError } from "./sheet-errors.js";
 import { maximumListRows } from "./list-formula.js";
@@ -72,7 +73,9 @@ export function readFrom(sheetId, everyRow = false) {
 	const found = tableWorksheet(state.worksheets, sheetId);
 	if (!found) return undefined;
 	const { worksheet, table } = found;
-	const known = [...(table.runtime?.availableColumns || []), ...(table.runtime?.page?.columns || []), ...(sheetColumnsShown(worksheet.name) || [])];
+	// After a reload that sheet may not have been drawn: its columns' names are
+	// then those the table was described with.
+	const known = [...(table.runtime?.availableColumns || []), ...(table.runtime?.page?.columns || []), ...(sheetColumnsShown(worksheet.name) || []), ...(describedSoFar(table.source, table.connection || "")?.values() || [])];
 	const label = labelIn(table, known);
 	const calculated = table.calculatedColumns || [];
 	const columns = [...new Map([...known, ...calculated].map((column) => [column.key, { key: column.key, label: label(column.key), type: column.type }])).values()];
@@ -252,12 +255,9 @@ export function listSheet(name) {
 	return columnsOf(found?.id, "lists a column");
 }
 
-// otherSheetList answers a list formula (list-formula.js) over another
-// worksheet's table: { columns: [{ key, label, type }], rows: [[value]], more }
-// with at most maximumListRows rows; `more` says the table has further rows the
-// list does not show. It throws #BUSY! while Snowflake reads them. `wanted`
-// collects the keys asked for, for abandonLists.
-export function otherSheetList(plan, wanted = null) {
+// listOfSheet is the worksheet a list formula reads and what is asked of it,
+// refused when a column of it is restricted or cannot be worked out.
+function listOfSheet(plan) {
 	const { worksheet, table, calculated, warehouse } = listSheet(plan.sheet);
 	const restricted = sharedRestrictions(state.worksheets, table.source);
 	const gone = plan.columns.find((key) => restricted.has(key) || (table.columnLayout?.restricted || []).includes(key));
@@ -266,6 +266,32 @@ export function otherSheetList(plan, wanted = null) {
 	if (!warehouse && [...columns, ...query.filters.map((filter) => filter.column), query.sort, ...query.thenBy.map((entry) => entry.column)].some((key) => calculated.has(key))) {
 		throw sheetError("#VALUE!", { summary: `gets no list from ${worksheet.name}: that table's calculated columns are worked out for its loaded rows only.` });
 	}
+	return { worksheet, table, query, override, columns };
+}
+
+// otherSheetListTotals is the totals of every row of a list that is only
+// chosen, filtered and sorted, worked out by Snowflake over the list's own
+// filters: of all its rows, however many it shows. `rows` ({ from, to }) totals
+// the first rows of a list cut by TAKE, in its order.
+export function otherSheetListTotals(plan, rows = null, wanted = null) {
+	const found = listOfSheet(rows ? plan : { ...plan, sorts: [], take: null });
+	const { worksheet, table, override, columns } = found;
+	const query = rows ? found.query : unordered(found.query);
+	const key = JSON.stringify(["list-totals", worksheet.id, table.connection || "", table.asOf || "", query, columns, rows]);
+	wanted?.add(key);
+	const known = remembered.get(key);
+	if (known?.status === "ready") return known.totals;
+	if (known) throw sheetError("#VALUE!", { summary: `got no total from ${worksheet.name}: ${String(known.error || known.reason || "that view cannot be totalled").replace(/[.!?]$/, "")}.`, detail: "Press F2 then Enter to ask again." });
+	return askOnce(key, worksheet, scanFacts(table, override), action, (client, signal) => client.totals(found.query, columns, signal, 0, null, rows), { everyRow: override });
+}
+
+// otherSheetList answers a list formula (list-formula.js) over another
+// worksheet's table: { columns: [{ key, label, type }], rows: [[value]], more }
+// with at most maximumListRows rows; `more` says the table has further rows the
+// list does not show. It throws #BUSY! while Snowflake reads them. `wanted`
+// collects the keys asked for, for abandonLists.
+export function otherSheetList(plan, wanted = null) {
+	const { worksheet, table, query, override, columns } = listOfSheet(plan);
 	const cap = Math.min(plan.take ?? maximumListRows, maximumListRows);
 	const key = JSON.stringify(["list", worksheet.id, table.connection || "", table.asOf || "", query, cap]);
 	wanted?.add(key);
@@ -300,6 +326,8 @@ export function otherSheetList(plan, wanted = null) {
 			if (error.name !== "AbortError") tell({ failed: error.message });
 			throw error;
 		}
+		// Named as that sheet names them in Query history.
+		if (!table.runtime?.page) await columnsDescribed(table.source, table.connection || "");
 		tell();
 		const shown = new Map(page.columns.map((column) => [column.key, column]));
 		// A list cut by TAKE shows all it asked for.
@@ -310,6 +338,8 @@ export function otherSheetList(plan, wanted = null) {
 			columns: columns.map((column) => ({ key: column, label: shown.get(column)?.label || column, type: shown.get(column)?.type || "" })),
 			rows: rows.slice(0, cap).map((row) => columns.map((column) => row[column])),
 			more,
+			// A filtered read that stopped short of the rows asked for.
+			short: rows.length < cap && Boolean(page.nextCursor),
 		};
 	}, { everyRow: override });
 }

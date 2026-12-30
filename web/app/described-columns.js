@@ -19,8 +19,21 @@ export function describedColumns(source, connection = "", now = Date.now()) {
 	if (known && !(known.failedAt && now - known.failedAt >= retryMs)) return known.columns;
 	const entry = { columns: null, failedAt: 0 };
 	described.set(key, entry);
-	ask(entry, source, connection);
+	entry.asked = ask(entry, source, connection);
 	return null;
+}
+
+// describedSoFar is them when they have arrived, asking for nothing.
+export const describedSoFar = (source, connection = "") => described.get(JSON.stringify([connection, source]))?.columns || null;
+
+// columnsDescribed is the same once the columns have arrived, or null when the
+// table could not be described.
+export async function columnsDescribed(source, connection = "") {
+	const known = describedColumns(source, connection);
+	if (known) return known;
+	const entry = described.get(JSON.stringify([connection, source]));
+	await entry?.asked;
+	return entry?.columns || null;
 }
 
 async function ask(entry, source, connection) {

@@ -75,6 +75,7 @@
 		["TEXT", "TEXT(value, format)", "Writes a value as text in one format: 0, 00 (05), 0.00, #,##0, #,##0.00 (with $ before or % after), commas at the end for thousands, millions or billions ($#,##0.0,, writes $1.2 for 1,234,567), then K, M, B or a text in doubled quotes, or a date made of d, dd, ddd, dddd, m, mm, mmm, mmmm, yy and yyyy, such as mmm d, yyyy or yyyy-mm-dd.", "=TEXT([Amount], \"#,##0.00\")", ["cell", "calculated"]],
 		["LOOKUP", "LOOKUP(value, \"DATABASE.SCHEMA.TABLE\", \"key column\", \"return column\", [value2, \"key column 2\"], ...)", "Returns a column of another table for the row whose key equals the value (an exact match). A table keyed by several columns (location, item and week) takes a value and key column for each, up to four. The key, all its columns together, must be unique in that table; it is checked in the warehouse. Calculated columns only.", "=LOOKUP([Region], \"FINANCE.REF.REGIONS\", \"REGION_CODE\", \"MANAGER\")", ["calculated"]],
 		["SUMPRODUCT", "SUMPRODUCT(range1, [range2], …)", "Multiplies the ranges cell by cell and adds the products. With conditions, as (C:C=\"West\")*E:E, it is worked out as SUMIFS.", "=SUMPRODUCT(D2:D10, E2:E10)", ["cell"]],
+		["ROWS", "ROWS(range)", "Returns how many rows a range or a list has: ROWS(A2:A10) is 9, and ROWS(A1#) counts every row of the list in A1.", "=ROWS(FILTER('Worksheet 1'!A:A, 'Worksheet 1'!E:E>1000))", ["cell"]],
 		["ROW", "ROW([reference])", "Returns the row number of a reference, or of the formula's own cell.", "=ROW()", ["cell"]],
 		["MEDIAN", "MEDIAN(number, …)", "Returns the middle number, or the average of the two middle numbers.", "=MEDIAN(D2:D10)", ["cell"]],
 		["RANK", "RANK(number, range, [order])", "Returns a number's rank in a range: 1 for the largest, or for the smallest when order is 1. Ties share a rank. RANK.EQ is the same.", "=RANK(D2, D$2:D$13)", ["cell"]],
@@ -262,6 +263,20 @@
 		return null;
 	}
 
+	// The functions that take a list whole (=SUM(TAKE(...)), =ROWS(A1#)).
+	const listAggregates = new Set(["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "ROWS"]);
+	// takesList says whether what stands at `index` of a formula, its quoted
+	// text blanked, is read whole by one of those, through any list functions.
+	function takesList(text, index) {
+		const open = [];
+		for (const match of text.slice(0, index).matchAll(/([A-Za-z][A-Za-z0-9_.]*)?\s*\(|\)/g)) {
+			if (match[0] === ")") open.pop();
+			else open.push((match[1] || "").toUpperCase());
+		}
+		while (Object.hasOwn(listFunctions, open.at(-1) || "") || open.at(-1) === "UNIQUE") open.pop();
+		return listAggregates.has(open.at(-1));
+	}
+
 	// The other names spreadsheets also accept, for the functions they name.
 	const otherNames = { "RANK.EQ": "RANK", "PERCENTILE.INC": "PERCENTILE", "QUARTILE.INC": "QUARTILE", "PERCENTRANK.INC": "PERCENTRANK", STDEV: "STDEV.S", STDEVP: "STDEV.P", VAR: "VAR.S", VARP: "VAR.P", REGEXTEST: "REGEXMATCH" };
 
@@ -309,8 +324,13 @@
 			const mismatch = arithmeticOnText(scanned, columns);
 			if (mismatch) return { state: "error", position: mismatch.position, message: mismatch.message };
 		}
-		const spilled = /(\$?[A-Za-z]{1,3}\$?\d+)#/.exec(withoutQuotedText(source));
-		if (spilled) return { state: "error", position: source.indexOf(spilled[0]), message: `${spilled[0]} (a whole list, by its first cell) is not supported. Point at one cell, such as ${spilled[1]}, and fill down, or at a range of its cells.` };
+		const blanked = scanned.replace(/"(?:[^"]|"")*"/g, (quoted) => " ".repeat(quoted.length));
+		for (const spilled of blanked.matchAll(/(\$?[A-Za-z]{1,3}\$?\d+)#/g)) {
+			const after = blanked.slice(spilled.index + spilled[0].length);
+			const alone = /[(,]\s*$/.test(blanked.slice(0, spilled.index)) && /^\s*[),]/.test(after);
+			if (mode === "cell" && alone && takesList(blanked, spilled.index)) continue;
+			return { state: "error", position: spilled.index, message: `${spilled[0]} (a whole list, by its first cell) is read by SUM, AVERAGE, MIN, MAX, COUNT, COUNTA and ROWS only, as =SUM(${spilled[0]}). Elsewhere point at one cell, such as ${spilled[1]}, or at a range of its cells.` };
+		}
 		// A list formula is read in full as it is entered (list-formula.js).
 		if (mode === "cell" && lists && /^=\s*(UNIQUE|SORT|SORTBY|FILTER|TAKE|CHOOSECOLS)\s*\(/i.test(source)) return { state: "ready", message: "Press Enter to list the results down from this cell." };
 		const allowed = new Set(formulaFunctions(mode).map((item) => item.name));
@@ -326,6 +346,7 @@
 				if (/^\s*TEXTSPLIT\s*\(/i.test(unquoted.slice(match.index + match[0].length))) continue;
 				return { state: "error", position: match.index, message: `INDEX at character ${match.index + 1} works only around TEXTSPLIT here, such as INDEX(TEXTSPLIT([Column], "_"), 2).` };
 			}
+			if (mode === "cell" && (name === "UNIQUE" || Object.hasOwn(listFunctions, name)) && unquoted.indexOf("!", match.index) >= 0 && takesList(unquoted, match.index)) continue;
 			// UNIQUE gives several values, which a cell does not hold; counted, they are one.
 			if (mode === "cell" && name === "UNIQUE") {
 				if (/\bCOUNTA\s*\(\s*$/i.test(unquoted.slice(0, match.index))) continue;
