@@ -746,7 +746,8 @@ export function renderSelectionSummary(bounds) {
 	let typed = 0;
 	let waiting = 0;
 	// Nothing is below the last cell used on a blank sheet, however long it is.
-	const lastRow = !picked && isBlankSheetSource(state.source) ? lastUsedCell(state).row - 1 : Infinity;
+	// One row needs no looking for: finding the last one reads every cell typed.
+	const lastRow = !picked && bounds.endRow > bounds.startRow && isBlankSheetSource(state.source) ? lastUsedCell(state).row - 1 : Infinity;
 	const within = { ...bounds, endRow: Math.min(bounds.endRow, lastRow) };
 	for (const { row, column } of !several && within.endRow < within.startRow ? [] : selectedCells(within, lastRow)) {
 		const value = getCellValue(row, column);

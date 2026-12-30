@@ -35,8 +35,7 @@ test("reports precise incomplete and unsupported formula diagnostics", () => {
 
 test("function names that start with the typed text come before descriptions that mention it", () => {
 	const names = formulaSuggestions("=SU", 3, "cell").map((item) => item.name);
-	assert.deepEqual(names.slice(0, 5), ["SUM", "SUMIF", "SUMIFS", "SUMPRODUCT", "SUBSTITUTE"]);
-	assert.ok(names.indexOf("IFERROR") > names.indexOf("SUBSTITUTE"));
+	assert.deepEqual(names.slice(0, 6), ["SUM", "SUMIF", "SUMIFS", "SUMPRODUCT", "SUBSTITUTE", "SUBTOTAL"]);
 });
 
 test("LOOKUP is offered for calculated columns only", () => {
@@ -118,4 +117,10 @@ test("UNIQUE is taken only where its values are counted", () => {
 	assert.equal(formulaDiagnostic("=COUNTUNIQUE(C:C)", "cell").state, "ready");
 	assert.match(formulaDiagnostic("=SUM(UNIQUE(C:C))", "cell").message, /UNIQUE at character 6 works only inside COUNTA/);
 	assert.equal(formulaDiagnostic("=COUNTUNIQUE([Net Sales])", "calculated", columns).state, "error");
+});
+
+test("FILTER, SORT and UNIQUE say what to use instead", () => {
+	assert.match(formulaDiagnostic("=FILTER(A1:A9, B1:B9>1)", "cell").message, /list of rows.*column filters/);
+	assert.match(formulaDiagnostic("=SORT(A1:A9)", "cell").message, /Sort the sheet from a column's heading/);
+	assert.match(formulaDiagnostic("=UNIQUE(A1:A9)", "cell").message, /Unique rows/);
 });

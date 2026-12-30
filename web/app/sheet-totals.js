@@ -1,8 +1,8 @@
 // Conditional aggregates over another worksheet's table: a report sheet's
-// =SUMIFS('Orders'!E:E, 'Orders'!C:C, A2) is totalled by Snowflake over that
-// worksheet's table, in its own filters and search, as the same formula on
-// that worksheet would be. The worksheet need not be open: its saved view says
-// what it shows. Each such worksheet asks through a query session of its own,
+// =SUMIFS('Orders'!E:E, 'Orders'!C:C, A2) is totalled by Snowflake over every
+// row of that worksheet's table (`everyRow`), as a spreadsheet's reference
+// counts the rows a filter hides. The worksheet need not be open: its saved
+// view says what it shows. Each such worksheet asks through a query session of its own,
 // which the server expires like any other; answers are kept for the session
 // of the page and asked again when that worksheet's view changes.
 import { state } from "./state.js";

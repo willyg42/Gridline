@@ -1,7 +1,9 @@
 // Cells of another worksheet's table: ='Orders'!C3 and 'Orders'!C3:C20 give
-// what that worksheet shows there, under its own sort, filters, search and
-// visible columns, with the values and formulas typed over it, whether or not
-// it is open. Its rows come from the pages it already holds, or else from the
+// what that worksheet's table holds there, in its own sort and visible columns,
+// with the values and formulas typed over it, whether or not it is open. As in
+// a spreadsheet, a filter or search only hides rows there, so an address means
+// the same with or without one: rows are read as if unfiltered. A formula that
+// names its own worksheet reads what that sheet shows. Its rows come from the pages it already holds, or else from the
 // pages it would read to show them, asked through that worksheet's own query
 // session and shared between formulas. What is kept is bounded, is asked for
 // a few pages at a time, and is dropped when nothing on screen reads it.
@@ -27,6 +29,7 @@ import { questionHooks } from "./warehouse-questions.js";
 import { everyRowResolvers } from "./every-row.js";
 import { labelIn, liveTable, otherSheetConditional, otherSheetLookup, readFrom, scanFacts, sheetClient, sheetQuery, sheetScanQuestion, visibleColumnKeys } from "./sheet-totals.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
+import { asShown, asWritten, inSubtotal, isSubtotal } from "./subtotal.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 
 const settleMs = 30;
@@ -96,16 +99,21 @@ function shownKeys(table) {
 	return keys.filter((key) => !restricted.has(key));
 }
 
-// viewOf is what a worksheet shows: its query, its columns and the pages of
-// it already held by its grid.
-function viewOf(worksheet) {
-	const known = views.get(worksheet.id);
-	if (known) return known;
+// viewOf is a worksheet's rows as they are read: its query, its columns and the
+// pages of it already held by its grid. `unfiltered` leaves out what its search,
+// filters and unique rows hide, as every read from another worksheet does.
+function viewOf(worksheet, unfiltered = false) {
 	const table = tableOf(worksheet);
-	const query = sheetQuery(table, state.worksheets);
+	const shown = table.runtime || table.view || {};
+	const everyRow = unfiltered && Boolean(shown.search || shown.filters?.length || shown.unique);
+	const memo = everyRow ? `${worksheet.id}\u001fevery row` : worksheet.id;
+	const known = views.get(memo);
+	if (known) return known;
+	const query = sheetQuery(table, state.worksheets, everyRow);
 	const readAs = pageReadAs(query, table);
 	const view = {
-		id: worksheet.id, name: worksheet.name, table, query, size: query.pageSize, keys: shownKeys(table),
+		id: worksheet.id, name: worksheet.name, worksheet, everyRow, table, query, size: query.pageSize,
+		keys: shownKeys(table).filter((key) => !everyRow || key !== uniqueRowsColumn),
 		key: JSON.stringify([table.connection || "", table.asOf || "", query]),
 		scope: editScopeHash(query), legacyScope: queryScopeHash(query),
 		ordered: Boolean(query.sort || query.thenBy.length || query.search || query.filters.length || query.unique),
@@ -124,7 +132,7 @@ function viewOf(worksheet) {
 		const restricted = sharedRestrictions(state.worksheets, table.source);
 		view.keys = first.columns.map((column) => column.key).filter((key) => !restricted.has(key));
 	}
-	views.set(worksheet.id, view);
+	views.set(memo, view);
 	forgetSoon();
 	return view;
 }
@@ -183,7 +191,7 @@ function mayRead(view, offset) {
 	const refusal = () => sheetError("#BLOCKED!", { summary: `needs rows far down ${view.name}, which was not agreed to.`, detail: "On a table this large, Snowflake reads every row before them, which uses warehouse credits.", action: "To read them, press F2 then Enter, and choose Continue." });
 	if (declined.has(view.table.source)) throw refusal();
 	// In no order, Snowflake stops at the row; to sort or match it reads them all.
-	const facts = scanFacts(view.table);
+	const facts = scanFacts(view.table, view.everyRow);
 	const question = sheetScanQuestion(view.ordered ? facts : { ...facts, rows: offset }, action, rerender);
 	if (!question) return true;
 	if (question === "waiting") return false;
@@ -238,11 +246,11 @@ async function read(entry) {
 	entry.controller = new AbortController();
 	running += 1;
 	try {
-		const client = sheetClient(view.id);
+		const client = sheetClient(view.id, view.everyRow);
 		const { signal } = entry.controller;
 		const page = await (index === 1 ? client.page(view.query, "", signal, 0) : client.pageAtRow(view.query, first, signal, 0));
 		// One entry in Query history, however many pages the formulas read.
-		questionHooks.onQuestion?.({ question: "Rows read by formulas", elapsedMs: page.elapsedMs, queryId: page.queryId || "", gathered: true, pages: 1, of: readFrom(view.id) });
+		questionHooks.onQuestion?.({ question: "Rows read by formulas", elapsedMs: page.elapsedMs, queryId: page.queryId || "", gathered: true, pages: 1, of: readFrom(view.id, view.everyRow) });
 		// Asked for a row past the end, the last page may come back instead.
 		const past = index > 1 && (!page.rows.length || (page.startRow && page.startRow !== first));
 		entry.page = past ? noRows : { rows: page.rows, rowIds: page.rowIds, columns: page.columns, nextCursor: page.nextCursor || "", approximateRows: page.approximateRows };
@@ -361,7 +369,10 @@ function cellAt(view, row, key, stack, reader) {
 	if (!view.ordered && isPlaceId(page.rowIds?.[at] || "position:")) notes?.add(`The row at an address of ${view.name} can change: it has no sort and its table has no row key. Sort it to keep its rows in place`);
 	const { runtime, formulas, values: typedValues } = view.table;
 	const formula = typedAt(runtime?.formulas || formulas, identities, key);
-	if (formula) return formulaValue(view, formula.value, `${identities[0]}\u001f${key}`, stack, reader);
+	if (formula) {
+		if (inSubtotal() && isSubtotal(formula.value?.expression ?? formula.value)) return "";
+		return formulaValue(view, formula.value, `${identities[0]}\u001f${key}`, stack, reader, row);
+	}
 	const typed = typedAt(runtime?.values || typedValues, identities, key);
 	if (typed) return typed.value;
 	const shown = page.rows[at];
@@ -543,26 +554,44 @@ function rowsTotal(view, start, end, stack, reader, want = null) {
 		if (view.end !== null) rows[1] = Math.max(rows[0], Math.min(rows[1], view.end));
 	}
 	if (short(...rows)) return rangeCells(view, `${first}${rows[0]}`, `${last}${rows[1]}`, stack, reader);
-	return { totals: otherSheetConditional({ sheet: view.id, conditions: [], sum: first, through: last, rows: { from: rows[0], to: rows[1] }, want }) };
+	return { totals: otherSheetConditional({ sheet: view.id, conditions: [], sum: first, through: last, rows: { from: rows[0], to: rows[1] }, want, everyRow: view.everyRow }) };
 }
 
 // formulaValue works out a formula typed on another worksheet's table there.
-function formulaValue(view, stored, cell, stack, reader) {
+// `view` is the rows it was found in; its own whole columns are what that
+// worksheet shows, as they are when it is open.
+function formulaValue(view, stored, cell, stack, outer, row) {
+	const reader = outer.as(view.id);
+	const shown = view.everyRow ? viewOf(view.worksheet) : view;
 	const stackKey = `${view.id}!${cell}`;
 	if (values.has(stackKey)) return values.get(stackKey);
 	if (stack.has(stackKey)) throw new Error("#CYCLE!");
 	const formula = relabelSheetColumns(relabelFormula(typeof stored === "string" ? { expression: stored } : stored, view.keys), sheetColumnKeys);
 	if (formula.missing || formula.sheetMissing) throw sheetError("#REF!", { summary: `reads a formula on ${view.name} that points at a column not shown there now.`, detail: "Show the column again, once any restriction on it is lifted, and the formula comes back as it was." });
+	// A row it is pinned to is that row whether or not the filter keeps it.
+	const pinnedCell = (binding, reference) => {
+		try {
+			return boundCell(shown, binding, reference, stack, reader);
+		} catch (error) {
+			if (shown === view || error.message !== "#REF!") throw error;
+			return boundCell(view, binding, reference, stack, reader);
+		}
+	};
+	// Its own rows are all there to read once its first page shows they are few.
+	const allShown = () => {
+		if (shown !== view && shown.end === null && !pageFor(shown, 1)) throw busy(shown.name);
+		return complete(shown);
+	};
 	const bound = (reference) => {
 		const binding = formula.bindings?.[normalizeReference(reference)];
-		if (binding) return boundCell(view, binding, reference, stack, reader);
+		if (binding) return pinnedCell(binding, reference);
 		const { row, key } = addressOf(view, reference);
 		return cellAt(view, row, key, stack, reader);
 	};
 	const range = (start, end) => {
-		if (isWhole(start, end)) return wholeCells(view, start, end, stack, reader);
+		if (isWhole(start, end)) return wholeCells(shown, start, end, stack, reader);
 		const pinned = formula.ranges?.[`${normalizeReference(start)}:${normalizeReference(end)}`];
-		return pinned ? gather(pinned.map((binding) => () => boundCell(view, binding, start, stack, reader))) : rangeCells(view, start, end, stack, reader);
+		return pinned ? gather(pinned.map((binding) => () => pinnedCell(binding, start))) : rangeCells(view, start, end, stack, reader);
 	};
 	const { resolvers, reason } = withReasons({
 		name: (name) => nameOn(view.table.names, name),
@@ -571,21 +600,24 @@ function formulaValue(view, stored, cell, stack, reader) {
 		range,
 		rows: (start, end, want) => (formula.ranges?.[`${normalizeReference(start)}:${normalizeReference(end)}`] ? range(start, end) : rowsTotal(view, start, end, stack, reader, want)),
 		columns: (start, end, want = null) => {
-			if (complete(view)) return wholeCells(view, start, end, stack, reader);
-			const [first, last] = sortedLetters(view, start, end);
+			if (allShown()) return wholeCells(shown, start, end, stack, reader);
+			const [first, last] = sortedLetters(shown, start, end);
 			return { totals: otherSheetConditional({ sheet: view.id, conditions: [], sum: first, through: last, want }) };
 		},
 		conditional: (question) => {
-			if (question.sheet || !complete(view)) return otherSheetConditional({ ...question, sheet: question.sheet || view.id });
-			const column = (letters) => wholeCells(view, letters, letters, stack, reader);
+			const elsewhere = Boolean(question.sheet) && question.sheet !== view.id;
+			if (question.sheet || !allShown()) return otherSheetConditional({ ...question, sheet: question.sheet || view.id, everyRow: elsewhere && !inSubtotal() });
+			const column = (letters) => wholeCells(shown, letters, letters, stack, reader);
 			return { cells: question.conditions.map((condition) => column(condition.column)), sums: column(question.sum) };
 		},
 		lookup: (question) => {
-			if (question.sheet && question.sheet !== view.id) return otherSheetLookup(question);
-			const cells = [question.column, ...question.returns].map((letters) => lookupCells(view, letters, letters, stack, reader));
+			if (question.sheet && question.sheet !== view.id) return otherSheetLookup({ ...question, everyRow: !inSubtotal() });
+			const cells = [question.column, ...question.returns].map((letters) => lookupCells(shown, letters, letters, stack, reader));
 			return cells.includes(null) ? otherSheetLookup({ ...question, sheet: view.id }) : { cells: cells[0], returns: cells.slice(1) };
 		},
 		refused: (why) => { throw sheetError("#VALUE!", why); },
+		subtotal: asShown,
+		row: () => row,
 		everyRow: (set) => everyRowResolvers(set, view.id),
 		sheetReference: (sheet, reference) => reader.reference(sheet, reference, stack),
 		sheetRange: (sheet, start, end) => reader.range(sheet, start, end, stack),
@@ -596,7 +628,7 @@ function formulaValue(view, stored, cell, stack, reader) {
 	});
 	stack.add(stackKey);
 	try {
-		const result = whileWorkingOut(formula.expression, () => evaluateFormulaExpression(formula.expression, resolvers));
+		const result = asWritten(() => whileWorkingOut(formula.expression, () => evaluateFormulaExpression(formula.expression, resolvers)));
 		if (isErrorValue(result)) throw Object.assign(new Error(result), { reason: reason(result) });
 		values.set(stackKey, result);
 		forgetSoon();
@@ -616,36 +648,40 @@ export function nameOn(names, name) {
 const errorValues = new Set(["#REF!", "#NAME?", "#DIV/0!", "#VALUE!", "#CYCLE!", "#NUM!", "#LOOKUP!", "#N/A", "#BUSY!", "#BLOCKED!", "#STOPPED!", "#FORMULA!"]);
 export const isErrorValue = (value) => typeof value === "string" && errorValues.has(value);
 
+// readView is a worksheet's rows as `reader`'s formula sees them.
+const readView = (worksheet, reader) => viewOf(worksheet, worksheet.id !== reader.own && !inSubtotal());
+
 // tableCells is how sheetReader reads the worksheets that show a table.
 export const tableCells = {
 	shows: (worksheet) => Boolean(tableOf(worksheet)),
 	reference(worksheet, reference, stack, reader) {
-		const view = viewOf(worksheet);
+		const view = readView(worksheet, reader);
 		const { row, key } = addressOf(view, reference);
 		const value = cellAt(view, row, key, stack, reader);
 		if (isErrorValue(value)) throw new Error(value);
 		return value;
 	},
 	range(worksheet, start, end, stack, reader) {
-		const view = viewOf(worksheet);
+		const view = readView(worksheet, reader);
 		const read = (isWhole(start, end) ? wholeCells : rangeCells)(view, start, end, stack, reader);
 		const wrong = read.find(isErrorValue);
 		if (wrong) throw new Error(wrong);
 		return read;
 	},
-	conditional: otherSheetConditional,
-	lookup: otherSheetLookup,
+	// Asked by a blank sheet's formula, so of every row, as its addresses are.
+	conditional: (question) => otherSheetConditional({ ...question, everyRow: !inSubtotal() }),
+	lookup: (question) => otherSheetLookup({ ...question, everyRow: !inSubtotal() }),
 	everyRow: (set) => everyRowResolvers(set, ""),
 	lookupColumns(worksheet, start, end, stack, reader) {
-		const read = lookupCells(viewOf(worksheet), start, end, stack, reader);
+		const read = lookupCells(readView(worksheet, reader), start, end, stack, reader);
 		const wrong = read?.find(isErrorValue);
 		if (wrong) throw new Error(wrong);
 		return read;
 	},
-	// typedIn is how many cells of whole columns read here have something typed
-	// over them, on the rows that worksheet shows.
+	// typedIn is how many cells of whole columns read from another worksheet have
+	// something typed over them.
 	typedIn(worksheet, start, end) {
-		const view = viewOf(worksheet);
+		const view = viewOf(worksheet, !inSubtotal());
 		const { runtime, values: typedValues, formulas } = view.table;
 		const stores = [runtime?.values || typedValues, runtime?.formulas || formulas].filter((store) => Object.keys(store || {}).length);
 		if (!stores.length || !allHeld(view)) return 0;
@@ -664,12 +700,12 @@ export const tableCells = {
 	// Snowflake totals them, without what is typed over them.
 	columns(worksheet, start, end, stack, reader) {
 		if (worksheet.id === state.activeWorksheetId || !visibleColumnKeys(tableOf(worksheet)).length) return null;
-		const view = viewOf(worksheet);
+		const view = readView(worksheet, reader);
 		if (!allHeld(view)) return null;
 		const [first, last] = [start, end].map((letters) => addressOf(view, `${letters.replaceAll("$", "")}1`).column);
 		return (Math.abs(last - first) + 1) * view.end > maximumRangeCells ? null : tableCells.range(worksheet, start, end, stack, reader);
 	},
-	rows: (worksheet, start, end, stack, reader, want) => rowsTotal(viewOf(worksheet), start, end, stack, reader, want),
+	rows: (worksheet, start, end, stack, reader, want) => rowsTotal(readView(worksheet, reader), start, end, stack, reader, want),
 };
 
 // sheetColumnKeys is another table worksheet's column keys, A first: as last

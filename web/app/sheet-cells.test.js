@@ -60,7 +60,7 @@ const reader = () => sheetReader(state.worksheets, { tables: tableCells });
 const reasonOf = (run) => { try { run(); } catch (error) { return `${error.message} ${error.reason?.summary || ""}`; } return ""; };
 
 // steward (round 32): ='Worksheet 2'!C3 on a blank sheet was #REF!.
-test("a cell of another worksheet's table is read in that worksheet's own view, whether or not it was opened", async (t) => {
+test("a cell of another worksheet's table is read in that worksheet's sort, unfiltered, whether or not it was opened", async (t) => {
 	const seen = serve(t);
 	state.worksheets = [blankSheet("Report"), tableSheet("Orders", { view: { search: "west", filters: [{ column: "region", operator: "equals", value: "R" }] } })];
 	assert.match(reasonOf(() => reader().reference("Orders", "B3")), /^#BUSY! is reading rows of Orders\.$/, "on its way");
@@ -71,8 +71,12 @@ test("a cell of another worksheet's table is read in that worksheet's own view, 
 	assert.deepEqual(seen.pages, [1], "one page, shared by the formulas");
 	assert.equal(seen.sessions.length, 1);
 	const { sort, search, filters, columns: asked, limit } = seen.sessions[0];
-	assert.deepEqual({ sort, search, asked, limit, filter: filters[0].column }, { sort: "net", search: "west", asked: ["region", "net"], limit: 10, filter: "region" });
+	assert.deepEqual({ sort, search, asked, limit, filters }, { sort: "net", search: "", asked: ["region", "net"], limit: 10, filters: [] }, "a filter and a search only hide rows");
 	assert.ok(seen.renders() >= 1, "and the grid is drawn when it arrives");
+	// A formula that names its own sheet reads what that sheet shows.
+	assert.throws(() => reader().as("Orders").reference("Orders", "B3"), /#BUSY!/);
+	await wait();
+	assert.deepEqual([seen.sessions[1].search, seen.sessions[1].filters.length], ["west", 1]);
 });
 
 test("a range reads the pages it needs, and rows past the end are empty", async (t) => {
@@ -332,13 +336,25 @@ test("whole columns of a sheet whose rows are all here are read with what is typ
 	await wait();
 	// 1.5 + 100 + 3.5 + 4.5 + 5.5 + 6.5 + 7.5, the typed 100 in place of 2.5.
 	assert.deepEqual(show("=SUM(Orders!B1:B7)"), [129, ""]);
-	assert.deepEqual(show("=SUM(Orders!B:B)"), [129, "7 rows: filtered on Orders\nReads 1 typed value on Orders"]);
-	assert.deepEqual(show("=COUNT(Orders!A:A)"), [0, "7 rows: filtered on Orders"], "none is typed in that column");
-	assert.deepEqual(show('=SUMIFS(Orders!B:B,Orders!A:A,"R2")'), [100, "7 rows: filtered on Orders\nReads 1 typed value on Orders"]);
+	assert.deepEqual(show("=SUM(Orders!B:B)"), [129, "Reads 1 typed value on Orders"]);
+	assert.deepEqual(show("=COUNT(Orders!A:A)"), [0, ""], "none is typed in that column");
+	assert.deepEqual(show('=SUMIFS(Orders!B:B,Orders!A:A,"R2")'), [100, "Reads 1 typed value on Orders"]);
 	assert.equal(seen.pages.length, 1, "from the one page");
 	orders.objects[0].runtime = { ...orders.objects[0].view, page: { columns: columns.slice(0, 2), approximateRows: 80 }, exactCount: 78, pageSegments: [], values: orders.objects[0].values, formulas: {} };
-	assert.deepEqual(show("=SUM(Orders!B:B)"), [129, "7 of 78 rows: filtered on Orders\nReads 1 typed value on Orders"]);
-	assert.equal(values.formulaBarNote(values.formulaForCell(0, 0)), "7 of 78 rows: filtered on Orders\nReads 1 typed value on Orders");
+	assert.deepEqual(show("=SUM(Orders!B:B)"), [129, "Reads 1 typed value on Orders"]);
+	assert.equal(values.formulaBarNote(values.formulaForCell(0, 0)), "Reads 1 typed value on Orders");
+});
+
+// scale (round 36): the formula typed on that sheet shows there what the
+// sheet's filter leaves, so that is what it is read as.
+test("a formula typed on another sheet keeps that sheet's filter for its own whole columns", async (t) => {
+	const seen = serve(t, { total: 7 });
+	const filters = [{ column: "region", operator: "equals", value: "R" }];
+	state.worksheets = [blankSheet("Report"), tableSheet("Orders", { view: { filters }, formulas: { [`k1${sep}net`]: "=COUNTA(A:A)" } })];
+	const read = () => reader().reference("Orders", "B1");
+	for (let turn = 0; turn < 4 && /#BUSY!/.test(reasonOf(read)); turn += 1) await wait();
+	assert.equal(read(), 7);
+	assert.deepEqual(seen.sessions.map((session) => session.filters.length).sort(), [0, 1], "the address unfiltered, its whole column as shown");
 });
 
 test("a worksheet not opened since the page was says its columns' types, from its table's description", async (t) => {

@@ -71,3 +71,17 @@ test("a column the grid's edge cuts is not marked: its figures come into view to
 	assert.deepEqual(seen(212), [0, "runs-past-edge", "runs-past-edge"], "more cut: both stay in line and run off the edge");
 	assert.deepEqual(seen(900, [columns[0], { key: "b", width: 60 }]), [1, "does-not-fit", ""], "its own width is too narrow: marked");
 });
+
+// scale (round 36): Order IDs a formula made stayed cut until a reload.
+test("a formula's text on a blank sheet widens its column and is never #####", (t) => {
+	const kept = { document: globalThis.document, getComputedStyle: globalThis.getComputedStyle };
+	t.after(() => { forgetFigures(); Object.assign(globalThis, kept); });
+	globalThis.document = { createElement: () => ({ getContext: () => ({ font: "", measureText: (text) => ({ width: text.length * 8 }) }) }) };
+	globalThis.getComputedStyle = () => ({ fontWeight: "400", fontSize: "12px", fontFamily: "mono" });
+	const names = new Set();
+	forgetFigures();
+	noteFigure(0, { textContent: "ORD-0000000042", title: "", dataset: {}, classList: { add: (name) => names.add(name), remove() {}, contains: () => false, toggle() {} } }, { mayCut: true });
+	const needs = fitFigures([{ key: "a", width: 60 }], { scrollLeft: 0, viewportWidth: 900, gutter: 52 });
+	assert.ok(needs.get("a") > 112, "wide enough for the ID");
+	assert.deepEqual([...names], []);
+});

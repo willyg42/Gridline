@@ -72,7 +72,7 @@ function setUp(t, { on = "Report", view = {}, answer }) {
 		};
 		for (let turn = 0; turn < 6 && read() === "#BUSY!"; turn += 1) await wait();
 		const formula = values.formulaForCell(0, 1);
-		return { value: values.getCellValue(0, 1), note: values.coveredNote(formula), marked: values.coveredElsewhere(formula), offered: values.leavesRowsOut(formula), reason: values.errorReason(values.getCellValue(0, 1), formula)?.summary || "" };
+		return { value: values.getCellValue(0, 1), note: values.coveredNote(formula), offered: values.leavesRowsOut(formula), reason: values.errorReason(values.getCellValue(0, 1), formula)?.summary || "" };
 	};
 	return { asked, sheet, show };
 }
@@ -110,18 +110,23 @@ test("sorting the other sheet reads again only what depends on the order", async
 	asked.length = 0;
 	sheet.objects[0].runtime.search = "West";
 	await all();
-	assert.equal(asked.length, 4, "a search changes them all");
+	assert.equal(asked.length, 0, "a search hides rows and changes nothing read from another sheet");
 });
 
-test("a total of another sheet's narrowed rows is marked, and one of all its rows is not", async (t) => {
-	const { sheet, show } = setUp(t, { answer: (kind) => (kind === "lookup" ? { found: false } : { rows: 39, count: 39, numbers: 39, sum: 10 }) });
-	const plain = await show("=SUM(Orders!B:B)");
-	assert.deepEqual([plain.value, plain.note, plain.marked], [10, "", false]);
-	sheet.objects[0].runtime.filters = [{ column: "id", operator: "equals", value: "K1" }];
-	const narrowed = await show("=SUM(Orders!B:B)");
-	assert.deepEqual([narrowed.note, narrowed.marked], ["39 of about 900,000 rows: filtered on Orders", true]);
-	const looked = await show('=XLOOKUP("K900", Orders!A:A, Orders!B:B)');
-	assert.deepEqual([looked.value, looked.note], ["#N/A", "Not every row: filtered on Orders"], "nor is a value not found there missing from the table");
+// scale (round 36): filtering the data sheet changed what a report's references
+// to it said.
+test("another sheet's filter, search and unique rows change nothing a formula reads from it", async (t) => {
+	const { asked, sheet, show } = setUp(t, { answer: (kind) => (kind === "lookup" ? { found: true, values: ["7"] } : { rows: 39, count: 39, numbers: 39, sum: 10 }) });
+	const sessions = [];
+	const read = globalThis.fetch;
+	globalThis.fetch = (url, init) => { if (/query-sessions$/.test(String(url))) sessions.push(JSON.parse(init.body)); return read(url, init); };
+	Object.assign(sheet.objects[0].runtime, { filters: [{ column: "id", operator: "equals", value: "K1" }], search: "West", unique: true, sort: "net" });
+	for (const [formula, value] of [["=SUM(Orders!B:B)", 10], ['=SUMIFS(Orders!B:B, Orders!A:A, "K1")', 10], ['=XLOOKUP("K900", Orders!A:A, Orders!B:B)', "7"]]) {
+		const got = await show(formula);
+		assert.deepEqual([got.value, got.note, got.offered], [value, "", false], formula);
+	}
+	assert.ok(asked.length >= 3);
+	assert.deepEqual(sessions.map(({ sort, search, filters, unique }) => [sort, search, filters, unique]), sessions.map(() => ["net", "", [], undefined]), "read unfiltered, in its sort");
 });
 
 // scale (round 34): a formula over 10,000 pasted cells made every edit wait seconds.
@@ -199,16 +204,16 @@ for (const on of ["Orders", "Report"]) {
 		globalThis.fetch = (url, init) => { if (/query-sessions$/.test(String(url))) sessions.push(JSON.parse(init.body)); return read(url, init); };
 		const from = on === "Orders" ? "" : "Orders!";
 		const plain = await show(`=SUM(${from}B:B)`);
-		assert.equal(plain.offered, true, "the filter is offered to be left out");
+		assert.equal(plain.offered, on === "Orders", "only its own sheet's filter is offered to be left out");
 		sessions.length = 0;
 		const all = await show(`=ALLROWS(SUM(${from}B:B) + SUMIFS(${from}B:B, ${from}A:A, "K1") + COUNTUNIQUE(${from}A:A))`);
-		assert.deepEqual([all.value, all.offered, all.marked], [99, false, false]);
+		assert.deepEqual([all.value, all.offered], [99, false]);
 		assert.equal(all.note, `Every row of ${on === "Orders" ? "this sheet" : "Orders"}, whatever its filters`);
 		assert.equal((await show(`=ALLROWS(INDEX(${from}B:B, MATCH("K9", ${from}A:A, 0)))`)).value, "7");
-		assert.ok(sessions.length > 0 && sessions.every((session) => session.filters.length === 0), JSON.stringify(sessions));
+		assert.ok(sessions.every((session) => session.filters.length === 0), JSON.stringify(sessions));
 		const both = await show(`=SUM(${from}B:B) / ALLROWS(SUM(${from}B:B))`);
-		assert.deepEqual([both.value, both.offered, both.marked], [1, true, on === "Report"], "only what is inside covers every row");
-		assert.ok(asked.length >= 5);
+		assert.deepEqual([both.value, both.offered], [1, on === "Orders"], "only what is inside covers every row of its own sheet");
+		assert.ok(asked.length >= 3);
 	});
 }
 
@@ -261,4 +266,27 @@ test("one stopped formula typed in again goes on alone", async (t) => {
 	read();
 	await wait();
 	assert.deepEqual([read(), asked.length], [[10, 5], 1], "a total already read for the other answers it too");
+});
+
+// scale (round 36): SUBTOTAL was "Unsupported function".
+test("SUBTOTAL totals what another sheet's filter leaves, and SUMPRODUCT with conditions is SUMIFS", async (t) => {
+	const filters = [{ column: "id", operator: "contains", value: "K1" }];
+	const sessions = [];
+	const { asked, show } = setUp(t, { view: { filters }, answer: (kind, body) => ({ rows: 9, count: 9, numbers: 9, sum: body.when?.length ? 5 : 90 }) });
+	const read = globalThis.fetch;
+	globalThis.fetch = (url, init) => { if (/query-sessions$/.test(String(url))) sessions.push(JSON.parse(init.body)); return read(url, init); };
+	const total = await show("=SUBTOTAL(9, Orders!B:B)");
+	assert.deepEqual([total.value, total.note, total.offered], [90, "9 of about 900,000 rows: filtered on Orders", false]);
+	assert.deepEqual(sessions.at(-1).filters, filters, "as that sheet shows it");
+	asked.length = 0;
+	for (const formula of ['=SUMPRODUCT((Orders!A:A="K*")*Orders!B:B)', '=SUMPRODUCT(--(Orders!A:A="K*"), Orders!B:B)']) {
+		assert.equal((await show(formula)).value, 5, formula);
+	}
+	assert.deepEqual(asked.map(([, body]) => body.when), [[{ column: "id", criterion: "=K~*" }]], "one question, of the value as it is");
+	assert.equal((await show('=SUMPRODUCT(--(Orders!A:A="K1"))')).value, 9, "a count");
+	for (const formula of ["=SUMPRODUCT(Orders!B:B, Orders!B:B)", '=SUMPRODUCT((LEFT(Orders!A:A)="K")*Orders!B:B)', '=SUMPRODUCT((Orders!A:A="K1"), Orders!B:B)']) {
+		const refused = await show(formula);
+		assert.equal(refused.value, "#VALUE!", formula);
+		assert.match(refused.reason, /SUMPRODUCT/, formula);
+	}
 });

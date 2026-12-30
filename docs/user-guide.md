@@ -1812,46 +1812,69 @@ desktop app, after **File › Save**, it autosaves to that file.
   MAX, COUNT, COUNTA, COUNTUNIQUE, LARGE, SMALL and the standard deviations of one whole
   column (`=SUM(Targets!C:C)`), and XLOOKUP, VLOOKUP and INDEX with MATCH over its whole columns
   (`=XLOOKUP(A2, Targets!A:A, Targets!C:C)`). Snowflake works it out over
-  the whole table, in that worksheet's own filters and search, without opening
-  it; its columns are read by their letters as that worksheet shows them. The
-  result takes the format of the column it is of (currency, percentage), also
-  after a reload and before that worksheet is opened. The
-  cell shows *Loading…* while it is worked out, and, as on the table itself, a very
-  large table is read only once you agree to it (until then the cell shows
-  *Loading…*, and #BLOCKED! if you decline; typing a formula in again asks once
-  more).
+  every row of that worksheet's table, without opening it; its columns are read
+  by their letters as that worksheet shows them. The result takes the format of
+  the column it is of (currency, percentage), also after a reload and before
+  that worksheet is opened. The cell shows *Loading…* while it is worked out,
+  and, as on the table itself, a very large table is read only once you agree
+  to it (until then the cell shows *Loading…*, and #BLOCKED! if you decline;
+  typing a formula in again asks once more).
 - A formula can also read **single cells and short ranges of a table
   worksheet**: `='Worksheet 1'!B2`, `=SUM(Targets!C2:C20)` or
-  `=XLOOKUP(A2, Targets!A:A, Targets!C:C)`. The value is the one that worksheet
-  shows at that address, in its own sort, filters, search and shown columns,
-  with anything typed over the cell there, whether or not the worksheet is
-  open. Only the pages needed are read, and the cell shows *Loading…* meanwhile. It
-  A whole column of a worksheet whose rows all fit in what is loaded is read
-  the same way, typed values included; Snowflake's total of a longer one leaves
+  `=XLOOKUP(A2, Targets!A:A, Targets!C:C)`. The value is the one at that
+  address in that worksheet's sort and shown columns, with anything typed over
+  the cell there, whether or not the worksheet is open. Only the pages needed
+  are read, and the cell shows *Loading…* meanwhile.
+- **Filtering or searching a worksheet changes nothing that another sheet reads
+  from it**: as in any spreadsheet, a filter only hides rows. An address such as
+  `'Worksheet 1'!E5`, `INDEX('Worksheet 1'!E:E, 100)`, a lookup and a whole
+  column are read as if the sheet had no search, filter or unique rows. Its sort
+  is kept: after you sort that worksheet, an address means the row now at that
+  position in the new order, and a lookup returns the first match in that order.
+  With no sort, on a table without a row key, the row at an address can change,
+  and the cell's tooltip says so. To total only the rows you want, say which in
+  the formula (SUMIFS, COUNTIFS), or work it out on the filtered sheet itself. A
+  formula typed on the filtered worksheet still covers the rows it shows, and is
+  read from other sheets as it shows there.
+- **SUBTOTAL totals only what the sheets show**: `=SUBTOTAL(9,
+  'Worksheet 1'!E:E)` adds the rows that worksheet's search and filters keep,
+  where `SUM` of the same column adds every row. 9 sums, 1 averages, 2 counts
+  numbers, 3 counts what is filled, 4 is the largest, 5 the smallest, and 7, 8,
+  10 and 11 measure spread (101 to 111 are the same). It leaves out other
+  SUBTOTALs among the cells it reads. `ROW()` is the row a formula is in.
+- **SUMPRODUCT with conditions**, such as
+  `=SUMPRODUCT(('Worksheet 1'!C:C="West")*'Worksheet 1'!E:E)` or
+  `=SUMPRODUCT(--('Worksheet 1'!C:C="West"), 'Worksheet 1'!E:E)`, is worked out
+  as SUMIFS (or COUNTIFS with conditions only). It takes one column of numbers;
+  to multiply two columns across a table, add a calculated column and sum it.
+- **XLOOKUP returning several columns** (`…, 'Worksheet 1'!B:E)`), typed as the
+  whole formula on a blank sheet, fills the cells to the right with one XLOOKUP
+  each, so those cells must be empty. Change the value looked up in each, or
+  type the first again.
+- FILTER, SORT and UNIQUE would give a list of rows, which a cell does not
+  hold. Use the column filters, sorting from a column's heading, and **Unique
+  rows** in the Columns panel.
+- A whole column of a worksheet whose rows all fit in what is loaded is read
+  cell by cell, typed values included; Snowflake's total of a longer one leaves
   them out, and the cell's tooltip and the line beside the formula bar say so,
-  with the rows covered (*42 of 78 rows: filtered on Worksheet 2*) and how many
-  typed values were read. A cell
-  whose figure leaves rows out because the other worksheet is filtered or
-  searched has a small funnel in its corner, so a report shows it without
-  selecting each cell. Select such a cell and choose **Use every row** beside the
-  formula bar to total the whole table instead, whatever its filter: the formula
-  goes into **ALLROWS**, as in `=ALLROWS(SUM('Worksheet 1'!E:E))`, which you can
-  also type, and **Follow the filter** takes it out again. Inside ALLROWS every
-  whole column is every row of its table, by Snowflake's own values; a range or a
-  single cell is still what its sheet shows. As it is part of the formula, it
-  goes with a copy of the cell or the workbook. Sorting the other worksheet reads again only what depends
-  on the order: lookups, single cells and ranges of rows, not totals of whole
-  columns. It
-  follows the other worksheet: sort or filter it and the value changes. Sort
-  that worksheet if an address should keep its row: with no sort, on a table
-  without a row key, the row at an address can change, and the cell's tooltip
-  says so. SUM, AVERAGE, MIN, MAX and COUNT of a longer range are worked out in
-  Snowflake, and so are MEDIAN, QUARTILE and PERCENTILE of one column; other
-  functions read up to 5,000 rows. A row very far down a very
-  large table asks before it is read. A cell past the last row is empty.
-  A cell formula names columns by letter: `Targets![Sales]` is refused, with the
-  letter to write instead. Rename a worksheet and the formulas that read it
-  change with it.
+  with how many typed values were read.
+- On a filtered or searched sheet, a formula of **that sheet's own** whole
+  columns covers the rows left, and the line beside the formula bar says which
+  (*42 of 78 rows: filtered on this sheet*). Choose **Use every row** there to
+  total the whole table instead: the formula goes into **ALLROWS**, as in
+  `=ALLROWS(SUM(E:E))`, which you can also type, and **Follow the filter** takes
+  it out again. Inside ALLROWS every whole column is every row of its table, by
+  Snowflake's own values; a range or a single cell of this sheet is still what
+  it shows. As it is part of the formula, it goes with a copy of the cell or the
+  workbook.
+- Sorting the other worksheet reads again only what depends on the order:
+  lookups, single cells and ranges of rows, not totals of whole columns. SUM,
+  AVERAGE, MIN, MAX and COUNT of a longer range are worked out in Snowflake, and
+  so are MEDIAN, QUARTILE and PERCENTILE of one column; other functions read up
+  to 5,000 rows. A row very far down a very large table asks before it is read.
+  A cell past the last row is empty. A cell formula names columns by letter:
+  `Targets![Sales]` is refused, with the letter to write instead. Rename a
+  worksheet and the formulas that read it change with it.
 - A cell formula can also read a **pivot**'s cells, for a summary sheet built
   from it: `=Pivot!B2`, `=SUM(Pivot!B2:B7)`, `=COUNT(Pivot!B:B)`. The address
   is the one the name box shows on the pivot sheet: the pivot laid out from A1

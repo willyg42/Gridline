@@ -3,7 +3,7 @@
 
 // closingAt is where the bracket opened at `open` closes, or -1; brackets in
 // quoted text and quoted sheet names are not brackets.
-function closingAt(text, open) {
+export function closingAt(text, open) {
 	let depth = 0;
 	let quote = "";
 	for (let index = open; index < text.length; index += 1) {

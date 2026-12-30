@@ -27,7 +27,7 @@ export function persistWorkbook() {
 		version: WORKBOOK_VERSION,
 		activeWorksheetId: state.activeWorksheetId,
 		worksheets: state.worksheets,
-	}));
+	}, { shared: true }));
 	unwritten = text;
 	lastWrite = lastWrite.then(() => workbookStore.setItem(workbookStorageKey, text)).then(() => {
 		if (unwritten === text) unwritten = null;

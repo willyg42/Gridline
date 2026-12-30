@@ -554,7 +554,10 @@
 		return Object.fromEntries(Object.entries(formulas).map(([key, formula]) => [key, formula?.ranges && Object.keys(formula.ranges).length ? { ...formula, ranges: {} } : formula]));
 	}
 
-	function serializeWorkbook(workbook) {
+	// `shared` hands on the cells' own stores, not copies, for a caller that
+	// writes them out at once: copying a large pasted sheet takes a while.
+	function serializeWorkbook(workbook, { shared = false } = {}) {
+		const cells = (store) => (shared && store ? store : { ...(store || {}) });
 		return {
 			version: WORKBOOK_VERSION,
 			activeWorksheetId: workbook.activeWorksheetId,
@@ -577,9 +580,9 @@
 						columnLayout: normalizeColumnLayout(object.columnLayout),
 						view: normalizeView(object.view),
 						formulas: keptFormulas(object),
-						values: { ...(object.values || {}) },
-						formats: { ...(object.formats || {}) },
-						notes: { ...(object.notes || {}) },
+						values: cells(object.values),
+						formats: cells(object.formats),
+						notes: cells(object.notes),
 						conditionalFormats: (object.conditionalFormats || []).map((rule) => ({ ...rule })),
 						validations: (object.validations || []).map((rule) => structuredClone(rule)),
 						calculatedColumns: (object.calculatedColumns || []).map((column) => ({ ...column })),
