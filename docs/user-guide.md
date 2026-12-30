@@ -109,6 +109,22 @@ the source table.
 - Click a column heading to select the column; Shift+click or drag across
   headings to select several. Ctrl+Space selects the active cell's column and
   Shift+Space its row.
+- Hold Ctrl (Cmd on a Mac) to select separate areas: Ctrl+click or Ctrl+drag
+  adds cells, row numbers or column headings to what is selected, and
+  Ctrl+click on something selected takes it out. (One cell cannot be taken out
+  of a whole column: Ctrl+click the heading.) The last area holds the active
+  cell, and Shift extends it. A plain click or an arrow key goes back to one
+  area. From the keyboard, press **Shift+F8**, move to the next cells and hold
+  Shift to select more of them; press it again before each further area, and
+  Escape to finish. Up to 500 areas can be selected.
+  - Formats, Delete, Ctrl+Enter, hiding columns, column widths and the status
+    bar take every area; a cell in two areas counts once.
+  - Copy puts areas over the same rows, or the same columns, side by side.
+    Other mixes are refused with a message.
+  - **Chart** takes columns over the same rows, such as Region and Net sales
+    with others between them.
+  - Cut, Paste, Fill, column groups and names need one block and say so.
+  - A pivot's own cells are selected as one block.
 - To sort, open the column's filter (funnel) panel and choose a direction (A to Z, Smallest
   to largest, Oldest to newest, or the reverse), or right-click the heading.
   Shift+click a direction to add the column to the sort, up to four columns:
@@ -498,7 +514,9 @@ selection.
   100 million rows asks once before the first whole-table read; until then, and
   for a cell range or a calculated column worked out in the browser, the bar
   covers the loaded rows and says **Loaded rows only**, with how many of the
-  selected rows those are.
+  selected rows those are. Several whole columns are totalled together over
+  every row; areas over different rows have no total beyond the loaded rows,
+  and the bar says so.
   A selection keeps its first cell however far you scroll: click F5000, scroll
   to row 6,987 and Shift+click there to select F5000:F6987, or type a long range
   such as `E40000000:E40001000` in the name box. The name box shows a whole
@@ -736,7 +754,7 @@ Special can select every cell with a note. A note holds up to 2,000 characters.
 
 ### Calculated columns
 
-**+ Add calculated column**, after the last column of the grid (or *Add
+**+ Add column**, after the last column of the grid (or *Add
 calculated column…* in the command palette, or a formula typed in the empty
 area beside the table, then Enter), applies one formula
 to every row of the table, computed in Snowflake. Typing `=` suggests functions
@@ -744,7 +762,10 @@ and typing `[` searches columns, for example
 `=ROUND([Net sales] / [Transactions], 2)`. A cell named by letter reads that
 column in each row, as a formula filled down a sheet does: `=E2/F2` is saved as
 `=[Net sales]/[Transactions]` when Net sales is E and Transactions is F, and the
-hint says so before you save. Until you pick a Type, a new column's type follows
+hint says so before you save. A total of a whole column, such as `=SUM(E:E)`, is
+one figure, the same on every row: the settings say so, and **Put it on a blank
+sheet** (or **Blank sheet** in the message beside the table) enters it in a new
+sheet's active cell as `=SUM('Worksheet 1'!E:E)`. Until you pick a Type, a new column's type follows
 what the formula returns on the loaded rows: a label such as
 `=IF([Labor %] > 0.3, "Over 30%", "OK")` is Text (left-aligned), a date is
 Date, a number takes Currency or Percentage from the first column the formula
@@ -1128,7 +1149,7 @@ starts it again.
   column, headed *Sum of Net sales, % change*, with dashes. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**
   and coloured; the bar above the pivot then says what the letters mean, *F =
-  better, U = worse*. Untick
+  better, U = worse*, and so does the first heading above them. Untick
   **Mark changes F (favourable) or U (unfavourable)** to leave the letters out:
   the sign stays (or a ▲ or ▼ beside a percentage of another value), so the
   color never carries the meaning alone, and copies, files and emails leave
@@ -1466,8 +1487,8 @@ table, so **Chart** makes a pivot beside the sheet from the columns selected:
 text and dates in Rows (dates by month on a long table), numbers added up in
 Values, or a count of rows when there are none. The message says why and what
 went where. The chart is added once the pivot is built; on a very large table
-that waits for **Update**. More than 1,000 rows, separate cells picked with
-Ctrl, and cells with no numbers are charted this way too.
+that waits for **Update**. More than 1,000 rows, areas over
+different rows, and cells with no numbers are charted this way too.
 
 With one cell selected, or a whole row of a table not all loaded, there is
 nothing to say which columns to chart: **Chart** opens the Pivot panel and
@@ -1482,7 +1503,8 @@ around the selected cell. A first row of text names the series, leading columns
 of text or dates are the categories, and each column of numbers is a series.
 Formulas are drawn as the value they show, those that read other sheets and
 pivots included, and the chart is drawn again when a cell changes. **Cells** in
-its settings (A1:C10, or A:C to take in rows typed later) points it at others.
+its settings (A1:C10, A:C to take in rows typed later, or A1:A10, C1:C10 for
+columns apart) points it at others.
 It has the same settings as a pivot's chart, except what only a pivot has, and
 clicking a bar goes to its cell. Cells with an error or text among the numbers
 are left out, and the chart says how many. A sheet's charts are kept with the
@@ -1655,6 +1677,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   (`=XLOOKUP(A2, Targets!A:A, Targets!C:C)`). Snowflake works it out over
   the whole table, in that worksheet's own filters and search, without opening
   it; its columns are read by their letters as that worksheet shows them. The
+  result takes the format of the column it is of (currency, percentage), also
+  after a reload and before that worksheet is opened. The
   cell shows *Loading…* while it is worked out, and, as on the table itself, a very
   large table is read only once you agree to it (until then the cell shows
   *Loading…*, and #BLOCKED! if you decline; typing a formula in again asks once
@@ -2033,7 +2057,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   **Save** keeps them (a kept password is used only for the same server and
   user name). The password is
   kept in this computer's password store, never in a file, and **Remove**
-  forgets it. Each message names the schedule, its rows and when it ran; for
+  forgets it, after asking and naming the schedules that email through it.
+  Choosing **Schedule** with addresses typed before email is set up opens
+  Email settings, and saving or closing them comes back to the form as you left
+  it. Each message names the schedule, its rows and when it ran; for
   a pivot laid out in Excel it also gives the grand total of each value
   (*Sum of Net sales: $36,827,864,511,351.40*), so the headline reads without
   opening the file. A pivot with months (or other periods) across, or as its

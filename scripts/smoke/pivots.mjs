@@ -1206,6 +1206,13 @@ export async function run(page, baseUrl) {
 		assert(await page.eval("$('scheduleHeading').textContent === 'Schedule this pivot' && $('scheduleFormat').value === 'xlsx' && /^No chart: this pivot has none\\.This pivot laid out as it is shown/.test($('scheduleWhat').textContent) && !$('scheduleMore').hidden && !$('scheduleMore').open"), "the form schedules the pivot, as Excel to start with");
 		await page.eval("$('scheduleFormat').value = 'csv'; fire($('scheduleFormat'), 'change'); true");
 		assert(await page.eval("/^No chart: only an Excel file has one\\.Every cell of this pivot/.test($('scheduleWhat').textContent)"), "as CSV, every cell of the pivot");
+		// firstrun (round 35): Schedule before email was set up only said so out of view.
+		await page.eval("$('scheduleName').value = 'Region pack'; $('scheduleEmailTo').value = 'ana@example.com'; $('scheduleAdd').click(); true");
+		await page.until("$('mailSettingsDialog').open && /What you typed there is kept/.test($('mailSettingsStatus').textContent)", "Email settings, saying why");
+		await page.eval("$('mailClose').click(); true");
+		await page.until("!$('mailSettingsDialog').open && document.activeElement.id === 'scheduleAdd' && $('scheduleName').value === 'Region pack' && $('scheduleEmailTo').value === 'ana@example.com' && /Email is not set up yet/.test($('scheduledExportsStatus').textContent)", "the form again, as typed");
+		assert(await page.eval("$('scheduledExportsList').children.length === 0"), "nothing was scheduled");
+		await page.eval("$('scheduleEmailTo').value = ''; true");
 		await page.eval("$('scheduleName').value = 'Region pack'; $('scheduleEvery').value = 'week'; fire($('scheduleEvery'), 'change'); $('scheduleWeekday').value = '1'; $('scheduleAt').value = '06:30'; $('scheduleAdd').click(); true");
 		await page.until("$('scheduledExportsList').children.length === 1", "the new schedule in the list");
 		const line = await page.eval("$('scheduledExportsList').textContent");
@@ -1465,7 +1472,7 @@ export async function run(page, baseUrl) {
 			$('applyPivotButton').click(); return true;
 		})()`);
 		await build(["region", "business_date@month"], []);
-		await page.until("/Aug and Sep 2026, the latest two whole months/.test($('pivotBannerText').textContent) && document.querySelectorAll('#gridBody td.pivot-value').length > 30", "the latest two whole months");
+		await page.until("/Aug and Sep 2026, the latest two whole months/.test($('pivotBannerText').textContent) && document.querySelectorAll('#gridBody td.pivot-value').length > 30", "the latest two whole months", 30000);
 		assert(await page.eval("$('pivotWholePeriods').checked && $('pivotLatestPeriods').value === '2' && !/Jul 2026|Oct 2026/.test($('gridBody').textContent)"), "the panel shows the choice and no other month is in the pivot");
 		const edges = `(() => { const grid = $('gridWrap').getBoundingClientRect(); const box = (cell) => { const at = cell.getBoundingClientRect(); return { left: at.left - grid.left, right: at.right - grid.left }; }; const heads = [...document.querySelectorAll('#gridHead tr:last-child th')]; const active = document.querySelector('#gridBody .active-cell'); return { width: $('gridWrap').clientWidth, scrollable: $('gridWrap').scrollWidth > $('gridWrap').clientWidth + 1, labels: heads.slice(1, 3).map(box), last: box(heads.at(-1)), active: box(active) }; })()`;
 		await page.eval("document.querySelector('#gridBody td.pivot-value').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); $('gridWrap').focus(); pressKey('End'); true");

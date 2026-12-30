@@ -6,7 +6,7 @@
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { columnIndexToLetters } from "./globals.js";
-import { activeCellAway, currentSelectionReference, renderSelection } from "./grid-selection.js";
+import { activeCellAway, currentSelectionReference, missingRows, renderSelection, severalAreas } from "./grid-selection.js";
 import { rowsFitWindow } from "./paging.js";
 import { activeRowNumber, placeSelection, rowSpan, selectionEnds } from "./selection.js";
 import { rollingPageLimit, state } from "./state.js";
@@ -38,19 +38,22 @@ export function farEndAway() {
 }
 
 // selectedRowsMissing says some of the selected rows are not loaded.
-const selectedRowsMissing = () => Boolean(state.page?.rows.length && rowSpan(state.selection));
+const selectedRowsMissing = () => Boolean(state.page?.rows.length && (severalAreas() ? missingRows() : rowSpan(state.selection)));
 
 // loadSelectionFirst returns true when `command` cannot run yet because the
 // cells it acts on are not loaded: it reads them and runs it then, or says
 // why it cannot. `active` is for a command on the active cell alone.
 export function loadSelectionFirst(command, run, { active = false } = {}) {
 	if (active ? !activeCellAway() : !selectedRowsMissing()) return false;
-	const span = rowSpan(state.selection);
+	const several = !active && severalAreas();
+	// Several areas are read from the first of their rows to the last.
+	const span = several ? missingRows() : rowSpan(state.selection);
 	if (!active && !rowsFitWindow(span.from, span.to, state.pageSize, rollingPageLimit)) {
-		showToast(`${command} changed nothing: ${number.format(span.to - span.from + 1)} rows are selected, more than the ${number.format((rollingPageLimit - 1) * state.pageSize)} it can work on at once. Select fewer rows.`);
+		if (several) showToast(`${command} changed nothing: the selected areas run from row ${number.format(span.from)} to row ${number.format(span.to)}, more than the ${number.format((rollingPageLimit - 1) * state.pageSize)} rows it can work on at once. Select areas nearer together.`);
+		else showToast(`${command} changed nothing: ${number.format(span.to - span.from + 1)} rows are selected, more than the ${number.format((rollingPageLimit - 1) * state.pageSize)} it can work on at once. Select fewer rows.`);
 		return true;
 	}
-	(active ? bringBack() : goThere(currentSelectionReference()))
+	(active ? bringBack() : goThere(several ? `A${span.from}:A${span.to}` : currentSelectionReference()))
 		.then((arrived) => {
 			if (!arrived) return;
 			if (active ? activeCellAway() : selectedRowsMissing()) showToast(`${command} changed nothing: the selected rows could not all be read`);

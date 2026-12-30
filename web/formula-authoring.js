@@ -298,7 +298,7 @@
 				return { state: "error", position: match.index, suggestion, message: `Unsupported function ${name} at character ${match.index + 1}.${didYouMean(suggestion)}` };
 			}
 		}
-		return { state: "ready", message: mode === "calculated" ? "Ready to validate in Snowflake across the full dataset." : "Ready to apply to the selected loaded cell." };
+		return { state: "ready", message: mode === "calculated" ? "Ready to validate in Snowflake across the full dataset." : "Press Enter to put it in the cell." };
 	}
 
 	// closedFormula adds the closing parentheses a formula left open, as a

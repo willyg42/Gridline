@@ -249,7 +249,7 @@ export async function run(page, baseUrl) {
 
 
 	await step("calculated column settings sit beside the grid and colour the columns they use", async () => {
-		await page.eval("(async () => { const add = [...document.querySelectorAll('#gridHead button')].find((b) => b.textContent.includes('Add calculated column')); add.focus(); add.click(); await wait(100); return true; })()");
+		await page.eval("(async () => { const add = [...document.querySelectorAll('#gridHead button')].find((b) => b.getAttribute('aria-label') === 'Add calculated column'); add.focus(); add.click(); await wait(100); return true; })()");
 		assert(await page.eval("(() => { const grid = $('connectedTableFrame').getBoundingClientRect(); const panel = $('calculatedColumnDialog').getBoundingClientRect(); return grid.width > 300 && panel.width > 250 && panel.left >= grid.right && panel.right <= innerWidth && Math.abs(panel.top - grid.top) < 2; })()"), "the settings do not cover the grid");
 		await page.eval("(async () => { const input = $('calculatedColumnFormula'); input.focus(); input.value = '=[Net sales] / [Transactions]'; fire(input, 'input'); await wait(100); return true; })()");
 		const colours = await page.eval("({ marks: [...document.querySelectorAll('.calculated-formula-field .formula-ref')].map((mark) => getComputedStyle(mark).getPropertyValue('--ref').trim()), heads: [4, 5].map((column) => { const head = document.querySelector(`#gridHead th[data-column=\"${column}\"].ref-highlight`); return head && getComputedStyle(head).getPropertyValue('--ref').trim(); }) })");
@@ -610,6 +610,48 @@ export async function run(page, baseUrl) {
 		await page.reload();
 		await page.eval(helpers);
 		await page.until(`${shown(0)} === ${JSON.stringify(before)}`, "the value again after a reload, its worksheet not opened");
+	});
+
+	// firstrun (round 35): a total lost its currency after a reload, and
+	// =SUM(E:E) beside the table had nowhere good to go.
+	await step("a column total typed beside the table goes to a blank sheet and keeps its currency after a reload", async () => {
+		await fresh(page, baseUrl);
+		await page.eval("(async () => { (await import('/app/outside-cells.js')).noteOutsidePress(); $('gridWrap').focus(); for (const key of '=SUM(E:E)') pressKey(key); return true; })()");
+		await page.until("/belongs on a blank sheet/.test($('toast').textContent)", "where a whole column's total belongs");
+		await page.eval("pressKey('Enter'); true");
+		await page.until("$('calculatedColumnFormula').value === '=SUM([Net sales])' && !$('calculatedToBlankSheetButton').hidden", "the formula in this table's own names");
+		await page.eval("$('calculatedToBlankSheetButton').click(); true");
+		const dollars = "/^\\$[\\d,]+\\.\\d\\d$/.test(cell(0, 0)?.firstChild?.textContent)";
+		await page.until(dollars, "the total as currency in the new sheet's A1");
+		assert(await page.eval("(async () => (await import('/app/state.js')).state.formulas && Object.values((await import('/app/state.js')).state.formulas)[0].expression)()") === "=SUM('Worksheet 1'!E:E)", "the formula reads the worksheet it was typed on");
+		await page.eval("(async () => { await (await import('/app/workbook-persistence.js')).workbookWritten(); return true; })()");
+		await page.reload();
+		await page.eval(helpers);
+		await page.until(dollars, "currency again after a reload, the table not opened");
+	});
+
+	await step("a report of more than 50 totals over another worksheet's table asks for each once, and settles", async () => {
+		await fresh(page, baseUrl);
+		await page.eval("$('addSheetButton').click(); true");
+		await page.until("!$('sourceSetup').hidden && !$('blankSheetButton').hidden", "the new worksheet's picker");
+		await page.eval("$('blankSheetButton').click(); true");
+		await page.until("$('sourceSetup').hidden && document.activeElement === $('gridWrap')", "the blank sheet");
+		// Six rows of ten columns, each with a question of its own.
+		const formulas = Array.from({ length: 6 }, (_, row) => Array.from({ length: 10 }, (_, column) => `=SUMIFS('Worksheet 1'!F:F,'Worksheet 1'!F:F,">${row * 10 + column}")`).join("\t")).join("\n");
+		await page.eval(`(() => {
+			window.smokeTotals = [];
+			const read = window.fetch;
+			window.fetch = (url, init) => { if (String(url).includes("totals")) window.smokeTotals.push(String(init?.body)); return read(url, init); };
+			smokePick(0, 0);
+			const data = new DataTransfer(); data.setData("text/plain", ${JSON.stringify(formulas)});
+			cell(0, 0).dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+			return true;
+		})()`);
+		await page.until("window.smokeTotals.length > 0", "the totals to be asked for");
+		await page.until("Array.from({ length: 60 }, (_, at) => cellText(Math.floor(at / 10), at % 10)).filter((text) => /^\\$?[\\d,.]+$/.test(text)).length === 60", "all 60 totals", 60000);
+		await page.eval("wait(2000).then(() => true)");
+		const [asked, different] = JSON.parse(await page.eval("JSON.stringify([window.smokeTotals.length, new Set(window.smokeTotals).size])"));
+		assert(asked === 60 && different === 60, `${asked} requests for ${different} different questions`);
 	});
 }
 

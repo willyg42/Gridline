@@ -747,6 +747,7 @@
         </select>
       </label>
       <div class="calculated-column-hint" id="calculatedColumnHint">Calculated locally for the current build chunk.</div>
+      <button class="button ghost calculated-to-blank-sheet" id="calculatedToBlankSheetButton" type="button" hidden>Put it on a blank sheet</button>
       <div class="calculated-column-actions">
         <button class="button danger calculated-delete" id="deleteCalculatedColumnButton" type="button" hidden>Delete column</button>
         <span></span>
@@ -935,7 +936,6 @@
   </dialog>
   <dialog class="delete-sheet-dialog server-workbook-dialog scheduled-exports-dialog" id="scheduledExportsDialog" aria-labelledby="scheduledExportsTitle">
 	<h2 id="scheduledExportsTitle">Scheduled exports</h2>
-	<p class="server-workbook-status" id="scheduledExportsStatus" role="status"></p>
 	<div class="schedule-body" id="scheduledExportsBody">
 	<ul class="server-workbook-list" id="scheduledExportsList" aria-label="Scheduled exports"></ul>
 	<form class="schedule-form" id="scheduleForm">
@@ -968,7 +968,8 @@
 	  <button class="button ghost" id="signInStartQuit" type="button" title="Gridline started by itself and has no window to close. This stops it until it starts again." hidden>Quit Gridline</button>
 	</section>
 	</div>
-	<!-- Outside the part that scrolls, so Schedule is always in view. -->
+	<!-- Outside the part that scrolls, so Schedule, and what it says, is always in view. -->
+	<p class="server-workbook-status" id="scheduledExportsStatus" role="status"></p>
 	<div class="delete-sheet-actions" id="scheduleActions">
 		<button class="button ghost" id="mailSettingsButton" type="button">Email settings…</button>
 		<button class="button ghost" id="scheduledExportsFolder" type="button">Open folder</button>
@@ -1018,14 +1019,27 @@
 	  </div>
 	  <div class="mail-settings-foot">
 	  <p class="server-workbook-status" id="mailSettingsStatus" role="status"></p>
-	  <div class="delete-sheet-actions">
-		<button class="button ghost" id="mailRemove" type="button">Remove</button>
+	  <div class="delete-sheet-actions" id="mailRemoveAsk" role="group" aria-labelledby="mailRemoveQuestion" hidden>
+		<p id="mailRemoveQuestion"></p>
+		<button class="button ghost" id="mailRemoveKeep" type="button" aria-describedby="mailRemoveQuestion">Keep</button>
+		<button class="button danger" id="mailRemoveConfirm" type="button">Remove settings</button>
+	  </div>
+	  <div class="delete-sheet-actions" id="mailActions">
+		<button class="button ghost" id="mailRemove" type="button">Remove…</button>
 		<button class="button ghost" id="mailTest" type="button">Send test email</button>
 		<button class="button ghost" id="mailClose" type="button">Close</button>
 		<button class="button primary" id="mailSave" type="submit">Save</button>
 	  </div>
 	  </div>
 	</form>
+  </dialog>
+  <dialog class="delete-sheet-dialog save-changes-dialog" id="earlierWorkbookDialog" aria-labelledby="earlierWorkbookTitle" aria-describedby="earlierWorkbookText">
+	<h2 id="earlierWorkbookTitle">Is an earlier workbook in this browser yours?</h2>
+	<p id="earlierWorkbookText">Gridline used to keep one workbook here for everybody who signed in on this browser, so it cannot tell whose this one is. Open it only if it is yours. From now on each person's is kept apart.</p>
+	<div class="delete-sheet-actions">
+	  <button class="button ghost" id="earlierWorkbookOpen" type="button">It is mine, open it</button>
+	  <button class="button primary" id="earlierWorkbookLeave" type="button" autofocus>It is not mine</button>
+	</div>
   </dialog>
   <dialog class="delete-sheet-dialog save-changes-dialog" id="saveChangesDialog" aria-labelledby="saveChangesTitle" aria-describedby="saveChangesMessage">
 	<h2 id="saveChangesTitle">Save changes to this workbook?</h2>
@@ -1356,6 +1370,8 @@
   </div>
   <div class="toast" id="toast" role="status"></div>
   <div class="visually-hidden" id="gridAnnouncer" aria-live="polite" aria-atomic="true"></div>
+  <!-- First: it gives the page its person's own storage. -->
+  <script src="/browser-scope.js" defer></script>
   <script src="/workbook-model.js" defer></script>
   <script src="/text-pattern.js" defer></script>
   <script src="/formula-engine.js" defer></script>

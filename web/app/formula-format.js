@@ -3,6 +3,8 @@
 // =AVERAGE(G2:G40) over a percent column as a percentage. The result takes the
 // type of the first column the formula refers to, unless the formula counts or
 // measures (COUNT, LEN and the like), whose answer is a plain number.
+import { indexToLetters } from "./formula-columns.js";
+
 const counting = /^=\s*(COUNT|COUNTA|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COLUMNS|LEN|ROW|COLUMN|RANK|RANK\.EQ|PERCENTRANK|PERCENTRANK\.INC|MATCH|DAYS|NETWORKDAYS|YEAR|MONTH|DAY|WEEKDAY|WEEKNUM|ISOWEEKNUM)\s*\(/i;
 const inheritable = new Set(["currency", "percent"]);
 
@@ -85,6 +87,47 @@ export function inheritedSheetColumnFormat(expression, columnsFor) {
 	const sheet = match[1] !== undefined ? match[1].replaceAll("''", "'") : match[2];
 	const type = columnsFor(sheet)?.[columnIndex(match[3])]?.type;
 	return inheritable.has(type) ? type : "";
+}
+
+// answeredFrom is the part of a formula its format comes from: for a lookup,
+// the cells it answers with, not the ones it searches, as
+// =XLOOKUP(A2, 'Worksheet 1'!C:C, 'Worksheet 1'!E:E) is a cell of E; any other
+// formula as it is. A lookup whose result cannot be told is "".
+const lookupStart = /^=\s*(?:(?:IFERROR|IFNA)\s*\(\s*)?(XLOOKUP|VLOOKUP)\s*\(/i;
+const lookupTable = /^((?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?\$?([A-Za-z]{1,3})(\$?\d*):\$?([A-Za-z]{1,3})(\$?\d*)$/;
+
+export function answeredFrom(expression) {
+	const source = String(expression || "");
+	const lookup = lookupStart.exec(source);
+	if (!lookup) return source;
+	const parts = callArguments(source, lookup[0].length);
+	if (lookup[1].toUpperCase() === "XLOOKUP") return parts[2] ? `=${parts[2]}` : "";
+	const table = lookupTable.exec(parts[1] || "");
+	const place = Number(parts[2]);
+	if (!table || !Number.isInteger(place) || place < 1) return "";
+	const letters = indexToLetters(columnIndex(table[2]) + place - 1);
+	return `=${table[1] || ""}${letters}${table[3]}:${letters}${table[5]}`;
+}
+
+// callArguments splits a call's arguments, from just after its "(", at the
+// commas outside brackets, quoted text and quoted sheet names.
+function callArguments(source, start) {
+	const found = [];
+	let depth = 0;
+	let from = start;
+	for (const token of source.slice(start).matchAll(/"(?:[^"]|"")*"|'(?:[^']|'')*'|[(),]/g)) {
+		const at = start + token.index;
+		if (token[0] === "(") depth += 1;
+		else if (token[0] === ")" && depth-- === 0) {
+			found.push(source.slice(from, at).trim());
+			return found;
+		} else if (token[0] === "," && depth === 0) {
+			found.push(source.slice(from, at).trim());
+			from = at + 1;
+		}
+	}
+	found.push(source.slice(from).trim());
+	return found;
 }
 
 // inheritedNumberFormat is the number format a formula takes from what it

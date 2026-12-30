@@ -72,3 +72,12 @@ test("a cell typed over a table's value offers its Snowflake value back", () => 
 	assert.equal(find(contextMenuItems(context({ kind: "cell" })), "restore-value"), undefined, "nothing typed, nothing to restore");
 	assert.equal(find(contextMenuItems(context({ kind: "cell", edited: true })), "restore-value"), undefined, "a blank sheet's cells are its own");
 });
+
+test("with columns selected apart, the menu says which commands take all of them", () => {
+	const items = contextMenuItems(context({ together: 2, several: true }));
+	assert.equal(find(items, "hide").label, "Hide 2 columns");
+	assert.equal(find(items, "fit").label, "Fit 2 column widths");
+	assert.equal(find(items, "restrict").label, "Restrict Net only…", "one column is named, not the selection");
+	assert.equal(find(contextMenuItems(context({ together: 3, visibleColumns: 3 })), "hide").disabled, true, "a column must stay");
+	assert.equal(find(contextMenuItems(context()), "hide").label, "Hide column");
+});

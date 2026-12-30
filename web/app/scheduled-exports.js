@@ -24,7 +24,7 @@ import { dimensionLabel } from "./field-keys.js";
 import { fileRulesNote } from "./conditional-format-model.js";
 import { leavesOutPartials } from "./latest-periods.js";
 import { groupOtherShown, otherShown } from "./pivot-other.js";
-import { addedSheetName, automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts, shortPivotSubject } from "./scheduled-exports-model.js";
+import { addedSheetName, automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts, setUpEmailFirst, shortPivotSubject } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { showEmailOffer } from "./email-offer.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
@@ -489,6 +489,7 @@ function editEmail(schedule, item, line, actions) {
 	const save = rowAction("Save", `Save whom ${schedule.name} emails`, async () => {
 		const to = parseRecipients(input.value);
 		const problem = recipientsProblem(to, mailServer().configured) || hostedRecipientsProblem(to, mailServer()) || endingQuestion(to, "choose Save");
+		if (mailFirst(problem, save, "Save")) return;
 		if (problem) {
 			setStatus(problem, true);
 			input.focus();
@@ -536,6 +537,24 @@ function editEmail(schedule, item, line, actions) {
 	line.after(input, only, intro);
 	item.append(save, cancel);
 	input.focus();
+}
+
+// mailFirst takes the person to Email settings when `problem` is that email is
+// not set up, and back to the button they pressed, with what they typed kept.
+// It says whether it did. `next` names what to press then.
+let afterMail = "";
+function mailFirst(problem, button, next) {
+	if (problem !== setUpEmailFirst || !elements.mailSettingsDialog || mailServer().managed) return false;
+	afterMail = next;
+	openMailSettings({
+		why: "Set up your mail server and choose Save, and you come back to the schedule. What you typed there is kept.",
+		back: (saved) => {
+			button.focus();
+			afterMail = "";
+			if (!saved) setStatus(`Email is not set up yet, so nothing was saved. Set it up with Email settings, or clear the addresses, then choose ${next}.`, true);
+		},
+	});
+	return true;
 }
 
 // owner, when given, is what the button acts on (the schedule's name), so
@@ -816,8 +835,14 @@ async function add(event) {
 	const others = editing ? schedules.filter((schedule) => schedule.id !== editing.id) : schedules;
 	const problem = scheduleFormProblem(form) || (editing ? "" : recipientsProblem(form.emailTo, mailServer().configured) || hostedRecipientsProblem(form.emailTo, mailServer())) || nameTaken(form.name, others)
 		|| (editing ? "" : endingQuestion(form.emailTo, "choose Schedule"));
+	if (mailFirst(problem, elements.scheduleAdd, "Schedule")) return;
 	if (problem) {
 		setStatus(problem, true);
+		// The field to put right, brought into view.
+		const field = scheduleFormProblem(form) === problem ? (form.name.trim() ? elements.scheduleAt : elements.scheduleName)
+			: nameTaken(form.name, others) === problem ? elements.scheduleName : elements.scheduleEmailTo;
+		field?.scrollIntoView?.({ block: "nearest" });
+		field?.focus?.({ preventScroll: true });
 		return;
 	}
 	if (editing) return saveEdit(form);
@@ -1229,13 +1254,14 @@ export async function registerScheduledExportEvents() {
 	});
 	registerScheduleViewEvents();
 	elements.scheduledExportsFolder.addEventListener("click", openFolder);
-	elements.mailSettingsButton?.addEventListener("click", openMailSettings);
 	registerSignInStart(setStatus);
+	elements.mailSettingsButton?.addEventListener("click", () => openMailSettings());
 	registerMailSettingsEvents((message) => {
 		syncEmail();
+		const next = afterMail ? ` Choose ${afterMail} to go on.` : "";
 		// The list is drawn again first, so the message is not drawn over.
-		refresh().then(() => message && setStatus(message), () => {});
-	});
+		refresh().then(() => message && setStatus(`${message}${next}`), () => {});
+	}, () => schedules.filter((schedule) => schedule.emailTo?.length).map((schedule) => schedule.name));
 	// The item shows where schedules run: on this computer, or on the server.
 	try {
 		const body = await request(path);

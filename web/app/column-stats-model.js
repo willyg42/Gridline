@@ -6,7 +6,7 @@ import { formatDateValue, formatNumericValue, formatSummaryNumber, number } from
 // whole column selected by its letter, on a plain data view (not a pivot).
 export function statisticsColumn(selection, page, pivotResult) {
 	if (pivotResult || !page?.columns?.length || selection?.mode !== "columns") return null;
-	if (selection.anchorColumn !== selection.focusColumn) return null;
+	if (selection.anchorColumn !== selection.focusColumn || selection.others?.length) return null;
 	return page.columns[selection.focusColumn] || null;
 }
 
