@@ -20,7 +20,8 @@ import { noteText } from "./cell-notes-model.js";
 import { describeEdits, editsCsv, editsFileName, editsNote, maxSheetEdits, notesNote } from "./edits-export.js";
 import { saveDownload } from "./download-file.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
-import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { columnLetter, isBlankSheetSource, placeOf } from "./blank-sheet-model.js";
+import { pastedCutNote, pastedCutRead } from "./cut-pasted.js";
 import { leavesOutPartials } from "./latest-periods.js";
 import { otherShown } from "./pivot-other.js";
 import { cellText as shownText, pivotLines } from "./pivot-selection.js";
@@ -66,15 +67,30 @@ function collectView() {
 	};
 }
 
+// pastedCutLines are a line for each formula that reads cells pasted from a cut
+// list.
+export function pastedCutLines() {
+	return Object.keys(state.formulas || {}).flatMap((key) => {
+		const rows = pastedCutRead(key);
+		const place = rows && placeOf(key);
+		return place ? [{ place, rows }] : [];
+	}).sort((a, b) => a.place.row - b.place.row || a.place.column - b.place.column)
+		.map(({ place, rows }) => `${columnLetter(place.column)}${place.row}: ${pastedCutNote(rows)}`);
+}
+
 function exportCSV() {
 	if (!state.page) return;
-	const { headers, rows } = collectView();
+	const view = collectView();
+	const { headers } = view;
+	// Totals of rows pasted from a cut list say so under the file's rows.
+	const notes = state.pivotResult ? [] : pastedCutLines();
+	const rows = view.rows;
 	const link = document.createElement("a");
-	link.href = URL.createObjectURL(new Blob([buildCsv(headers, rows)], { type: "text/csv" }));
+	link.href = URL.createObjectURL(new Blob([buildCsv(headers, notes.length ? [...rows, [], ...notes.map((note) => [note])] : rows)], { type: "text/csv" }));
 	link.download = csvFileName(exportLabel());
 	link.click();
 	URL.revokeObjectURL(link.href);
-	const qualifier = exportQualifier({ pivotTruncated: state.pivotResult?.leaf?.truncated }) + (!state.pivotResult && actions.cutLists() ? `. A list on this sheet shows only its first rows` : "");
+	const qualifier = exportQualifier({ pivotTruncated: state.pivotResult?.leaf?.truncated }) + (!state.pivotResult && actions.cutLists() ? `. A list on this sheet shows only its first rows` : "") + (notes.length ? `. The file notes the cells that total rows pasted from a cut list` : "");
 	recordExport(`Exported ${number.format(rows.length)} current-view ${rows.length === 1 ? "row" : "rows"} as CSV`, link.download);
 	actions.showToast(`${number.format(rows.length)} current-view rows exported${qualifier}`);
 }

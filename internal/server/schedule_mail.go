@@ -143,6 +143,9 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		fmt.Fprintf(&text, "Figures worked out from %s, on %s.\n", sourcesText(schedule.Request), schedule.Connection)
 		block, table := reportBlock(run.Report)
 		details = "\n" + block + "\n"
+		if run.Report.cut != "" {
+			details += "\nNot a total of all rows: " + run.Report.cut + ".\n"
+		}
 		if len(run.Report.hidden) > 0 {
 			details += fmt.Sprintf("\nA pivot of %s hides small groups, so the figures by a condition on it read hidden.\n", strings.Join(run.Report.hidden, ", "))
 		}
@@ -216,11 +219,13 @@ func dataEndsText(end model.DataEnd) string {
 // says it once for the sheets that agree.
 func dataAgeText(run scheduleRun, at time.Time) string {
 	var notes []string
+	ends := append([]model.DataEnd(nil), run.RowEnds...)
 	for _, headline := range run.Headlines {
-		if headline.figures() == nil || headline.figures().DataEnd == nil {
-			continue
+		if headline.figures() != nil && headline.figures().DataEnd != nil {
+			ends = append(ends, *headline.figures().DataEnd)
 		}
-		end := *headline.figures().DataEnd
+	}
+	for _, end := range ends {
 		if days := end.Late(at); days > 0 {
 			if note := fmt.Sprintf("%s, %d days before this run", dataEndsText(end), days); !slices.Contains(notes, note) {
 				notes = append(notes, note)

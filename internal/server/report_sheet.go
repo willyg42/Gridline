@@ -54,6 +54,9 @@ type reportCell struct {
 	// whether it is bold.
 	Code string `json:"code,omitempty"`
 	Bold bool   `json:"bold,omitempty"`
+	// CutRows says a formula reads cells pasted from a list cut to its first
+	// rows, so that its total is not one of all of it.
+	CutRows int `json:"cutRows,omitempty"`
 }
 
 // reportTable is a table sheet as the formulas read it: its columns in the

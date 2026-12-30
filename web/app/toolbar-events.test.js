@@ -645,3 +645,28 @@ test("Escape in the empty search box goes back to the grid; with text the box cl
 	events.onSearchKeydown({ key: "a", preventDefault() { prevented += 1; } });
 	assert.equal(focused, 1);
 });
+
+test("a click in the name box keeps the whole reference selected, also after a refused entry left it selected", (t) => {
+	const on = new Map();
+	const box = { value: "A2000000000", selectionStart: 11, selectionEnd: 11, dataset: {}, addEventListener: (type, handler) => on.set(type, handler), select() { this.selectionStart = 0; this.selectionEnd = this.value.length; } };
+	const before = globalThis.document.activeElement;
+	t.after(() => { globalThis.document.activeElement = before; });
+	events.registerNameBoxClicks(box);
+	const click = () => {
+		on.get("mousedown")();
+		globalThis.document.activeElement = box;
+		let prevented = false;
+		// The browser puts the caret where the pointer is, unless stopped.
+		on.get("mouseup")({ preventDefault: () => { prevented = true; } });
+		if (!prevented) box.selectionStart = box.selectionEnd = 3;
+	};
+	globalThis.document.activeElement = null;
+	box.select();
+	click();
+	assert.deepEqual([box.selectionStart, box.selectionEnd], [0, 11]);
+	click();
+	assert.deepEqual([box.selectionStart, box.selectionEnd], [0, 11], "focused already, with all of it selected");
+	box.selectionStart = box.selectionEnd = 2;
+	click();
+	assert.equal(box.selectionStart, 3, "a caret being moved by hand stays movable");
+});

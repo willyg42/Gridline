@@ -266,3 +266,120 @@ test("a list cut short gives no figure, and A1# needs a list there", async (t) =
 	assert.equal(shown(1, 0), "#CALC!");
 	assert.equal(shown(2, 0), "#REF!");
 });
+
+// Every way a formula on another sheet can read a figure of a row, or of some
+// rows, of a table whose pivot hides small groups.
+const hiddenWays = [
+	"=Orders!B1",
+	"=Orders!A1",
+	"=Orders!B1*2",
+	"=SUM(Orders!B1:B2)",
+	"=MAX(Orders!B1:B2)",
+	"=COUNTA(Orders!A1:A2)",
+	'=XLOOKUP("R2", Orders!A:A, Orders!B:B)',
+	'=XLOOKUP("R2|R2", Orders!A:A&"|"&Orders!A:A, Orders!B:B)',
+	'=VLOOKUP("R2", Orders!A:B, 2, FALSE)',
+	'=MATCH("R2", Orders!A:A, 0)',
+	"=INDEX(Orders!B:B, 2)",
+	'=INDEX(Orders!B:B, MATCH("R2", Orders!A:A, 0))',
+	"=LARGE(Orders!B:B, 2)",
+	"=SMALL(Orders!B:B, 1)",
+	'=SUMIFS(Orders!B:B, Orders!A:A, "R2")',
+	'=MAXIFS(Orders!B:B, Orders!A:A, "R2")',
+	'=SUMPRODUCT((Orders!A:A="R2")*Orders!B:B)',
+	"=SUBTOTAL(9, Orders!B:B)",
+	"=IFERROR(Orders!B1, 0)",
+	"=ALLROWS(Orders!B1)",
+	'=ALLROWS(XLOOKUP("R2", Orders!A:A, Orders!B:B))',
+	"=FILTER(Orders!B:B, Orders!B:B>1)",
+	"=FILTER(Orders!A:A, Orders!B:B>1)",
+	"=SORT(Orders!B:B)",
+	"=SORT(Orders!A:B, 2, -1)",
+	"=UNIQUE(Orders!B:B)",
+	"=TAKE(SORT(Orders!A:B, 2, -1), 1)",
+	"=SUM(FILTER(Orders!B:B, Orders!B:B>1))",
+	"=ROWS(FILTER(Orders!A:A, Orders!B:B>1))",
+];
+
+test("a table whose pivot hides small groups gives another sheet none of its rows, lookups or totals of some of them", async (t) => {
+	serveTotals(t);
+	const formulas = {};
+	hiddenWays.forEach((expression, at) => {
+		formulas[`sheet:${at + 1}${sep}A`] = { expression };
+		// And what reads it is hidden with it.
+		formulas[`sheet:${at + 1}${sep}D`] = { expression: `=IFERROR(A${at + 1}&"", 0)` };
+	});
+	onScreen(formulas);
+	// Each is read once for the sheet's rows to be asked for, then hidden from.
+	const read = () => hiddenWays.map((expression, at) => [expression, shown(at + 1, 0), shown(at + 1, 3)]);
+	read();
+	await wait();
+	state.worksheets[1].objects[0].view.pivot = { hideBelow: 5 };
+	read();
+	await wait();
+	for (const [expression, value, after] of read()) {
+		assert.equal(value, "hidden", expression);
+		assert.equal(after, "hidden", `what reads ${expression}`);
+	}
+});
+
+test("such a table still gives totals of all its rows, and lists its headings", async (t) => {
+	serveTotals(t);
+	const expressions = ["=SUM(Orders!B:B)", "=COUNTA(Orders!A:A)", "=MAX(Orders!B:B)", "=MEDIAN(Orders!B:B)", "=UNIQUE(Orders!A:A)"];
+	onScreen(Object.fromEntries(expressions.map((expression, at) => [`sheet:${at + 1}${sep}A`, { expression }])));
+	state.worksheets[1].objects[0].view.pivot = { hideBelow: 5 };
+	const read = () => expressions.map((_, at) => shown(at + 1, 0));
+	read();
+	await wait();
+	read();
+	await wait();
+	const values = read();
+	assert.equal(values[0], 1234.5);
+	assert.equal(values[1], 589_593_407);
+	assert.equal(values[2], 9);
+	assert.notEqual(values[3], "hidden");
+	assert.equal(values[4], "R1");
+});
+
+test("a table with fewer rows than the limit is a small group itself", async (t) => {
+	serveTotals(t);
+	onScreen({ [`sheet:1${sep}A`]: { expression: "=SUM(Orders!B:B)" } });
+	state.worksheets[1].objects[0].view.pivot = { hideBelow: 1_000_000_000 };
+	shown(1, 0);
+	await wait();
+	assert.equal(shown(1, 0), "hidden");
+});
+
+test("a formula over cells pasted from a cut list is marked, through other formulas and from another sheet", async (t) => {
+	const { pastedCutRead } = await import("./cut-pasted.js");
+	const { pastedCutLines } = await import("./export.js");
+	serve(t);
+	onScreen({ [`sheet:5${sep}A`]: { expression: "=SUM(B1:B3)" }, [`sheet:6${sep}A`]: { expression: "=A5*2" }, [`sheet:7${sep}A`]: { expression: "=SUM(C1:C3)" } }, { [`sheet:2${sep}B`]: 4 });
+	state.formats = { [`sheet:2${sep}B`]: { cutList: 1000 } };
+	t.after(() => { state.formats = {}; });
+	for (const row of [5, 6, 7]) values.getCellValue(row - 1, 0);
+	assert.equal(pastedCutRead(`sheet:5${sep}A`), 1000);
+	assert.equal(pastedCutRead(`sheet:6${sep}A`), 1000);
+	assert.equal(pastedCutRead(`sheet:7${sep}A`), 0);
+	assert.deepEqual(pastedCutLines().map((line) => line.slice(0, 3)), ["A5:", "A6:"]);
+	state.worksheets[0].objects[0].formats = state.formats;
+	state.formulas[`sheet:8${sep}A`] = { expression: "=SUM(Report!B:B)" };
+	assert.equal(pastedCutRead(`sheet:8${sep}A`), 1000);
+});
+
+test("a list copied with the cells below it goes as values, so it can be pasted whole", async (t) => {
+	const { selectionClipboardPayload } = await import("./clipboard-actions.js");
+	serve(t);
+	fakeActions({ globalRowNumber: (row) => row + 1 });
+	onScreen({ [`sheet:1${sep}A`]: { expression: "=SORT(Orders!A:B)" } });
+	shown(1, 0);
+	await wait();
+	forgetSpills();
+	state.formulaValueCache.clear();
+	const copied = (focusRow, focusColumn) => {
+		state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow, focusColumn };
+		return selectionClipboardPayload().matrix[0][0];
+	};
+	assert.equal(copied(0, 0).formula, "=SORT(Orders!A:B)", "the formula alone is copied as itself");
+	assert.deepEqual([copied(2, 0).formula, copied(2, 0).value], [undefined, "R1"]);
+});

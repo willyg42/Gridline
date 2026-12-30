@@ -1,5 +1,6 @@
 // Selecting cells, rows and columns: moving the selection, painting it onto the
 // rendered grid, and the count/sum/average summary under the grid.
+import { shownFormatAt } from "./grid-render.js";
 import { elements } from "./elements.js";
 import { isBlankSheetSource, lastUsedCell } from "./blank-sheet-model.js";
 import { keepListPickerAt, renderListButton } from "./validation.js";
@@ -765,7 +766,8 @@ export function renderSelectionSummary(bounds) {
 			const numeric = typeof value === "number" ? value : Number(value);
 			if (Number.isFinite(numeric)) {
 				numericValues.push(numeric);
-				const shown = { column: state.page.columns[column], cellFormat: formatForCell(row, column) };
+				// A formula shows the format of what it reads, and so does its total.
+				const shown = { column: state.page.columns[column], cellFormat: formulaForCell(row, column) ? shownFormatAt(row, column) : formatForCell(row, column) };
 				if (!sample) sample = shown;
 				else if (!mixed && shownFormatKey(sample.column, sample.cellFormat) !== shownFormatKey(shown.column, shown.cellFormat)) mixed = true;
 			}
@@ -795,7 +797,9 @@ export function renderSelectionSummary(bounds) {
 	if (whole?.status === "failed") parts.push(whole.error);
 	summaryWaits = waiting > 0;
 	if (waiting) parts.unshift(`${number.format(waiting)} ${waiting === 1 ? "cell" : "cells"} still loading, not in these figures`);
-	const text = parts.join("  ·  ");
+	// One formula has nothing to add up: its cell shows its value as formatted.
+	const alone = oneCell() && !picked && !partial && !waiting && !cutOff && !span && formulaForCell(bounds.startRow, bounds.startColumn);
+	const text = alone ? "" : parts.join("  ·  ");
 	if (!partial && !picked && !waiting) completeSummary = { about, text };
 	writeSummary(text);
 	renderColumnStatsButton();

@@ -29,7 +29,8 @@ import { showCutColumn } from "./cut-column.js";
 import { fitFigures, forgetFigures, isFigure, noteFigure, refitCutColumn } from "./number-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
-import { formatForCell, formulaForCell, getCellValue, errorReason, isEstimate, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell, formulaColumns, listAt, listNote, spilledAt, coveredNote, hiddenReadNote, holdingRows, restrictedUseNote, heldNote } from "./cell-values.js";
+import { formatForCell, formulaCellKey, formulaForCell, getCellValue, errorReason, isEstimate, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell, formulaColumns, listAt, listNote, spilledAt, coveredNote, hiddenReadNote, holdingRows, restrictedUseNote, heldNote } from "./cell-values.js";
+import { pastedCutNote, pastedCutRead } from "./cut-pasted.js";
 import { noteMeta, noteOverdue, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
@@ -520,7 +521,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.classList.add("formula-cell");
 		// Worked out first: its total then knows which typed values are in it.
 		getCellValue(rowIndex, columnIndex);
-		cell.title = [formula.expression, listNote(rowIndex, columnIndex), hiddenReadNote(formula), coveredNote(formula), typedTotalNote(formula), restrictedUseNote(formula), sheetCellNotes(formula)].filter(Boolean).join("\n");
+		cell.title = [formula.expression, pastedNoteAt(rowIndex, columnIndex), listNote(rowIndex, columnIndex), hiddenReadNote(formula), coveredNote(formula), typedTotalNote(formula), restrictedUseNote(formula), sheetCellNotes(formula)].filter(Boolean).join("\n");
 	} else if (!overlay.found && spilledAt(rowIndex, columnIndex)) {
 		cell.classList.add("list-cell");
 		cell.title = listNote(rowIndex, columnIndex);
@@ -563,6 +564,8 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		// funnel: its addresses may not be of the rows that sheet shows now.
 		if (formula?.shownThen && !String(value ?? "").startsWith("#")) cell.append(partMark(formula));
 		if (formula && listAt(rowIndex, columnIndex)?.cut) cell.append(cutMark(listNote(rowIndex, columnIndex)));
+		const pasted = formula ? pastedCutRead(formulaCellKey(rowIndex, columnIndex)) : 0;
+		if (pasted) cell.append(cutMark(pastedCutNote(pasted)));
 		// In a general column a number lines up on the right, as a typed text stays on the left.
 		if (column.type === "general" && typeof value === "number") cell.classList.add("general-number");
 		if (isFigure(value, cell.textContent, column.type, cellFormat)) noteFigure(columnIndex, cell);
@@ -673,6 +676,12 @@ function cutMark(words) {
 	mark.setAttribute("aria-label", words);
 	mark.textContent = "…";
 	return mark;
+}
+
+// pastedNoteAt says that a formula reads cells pasted from a cut list, or "".
+function pastedNoteAt(row, column) {
+	const rows = pastedCutRead(formulaCellKey(row, column));
+	return rows ? pastedCutNote(rows) : "";
 }
 
 // partMark is that funnel in the cell's corner; the tooltip says the rows.

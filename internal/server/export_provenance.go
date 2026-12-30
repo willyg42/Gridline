@@ -199,14 +199,59 @@ func shownOrder(columns []model.PivotExportValue, count int) []int {
 // was written, so that a forwarded file keeps the warning its email had.
 func dataAgeLines(stream model.ExportStream, at time.Time) [][2]string {
 	laid, ok := stream.(*model.SliceExportStream)
-	if !ok || laid.DataEnd == nil {
+	if !ok {
 		return nil
 	}
-	days := laid.DataEnd.Late(at)
+	return ageLines(laid.DataEnd, at)
+}
+
+// ageLines is that line for data that ends on `end`, which may be unknown.
+func ageLines(end *model.DataEnd, at time.Time) [][2]string {
+	if end == nil {
+		return nil
+	}
+	days := end.Late(at)
 	if days <= 0 {
 		return nil
 	}
-	return [][2]string{{"Data age", fmt.Sprintf("%s, %d days before this file was written", dataEndsText(*laid.DataEnd), days)}}
+	return [][2]string{{"Data age", fmt.Sprintf("%s, %d days before this file was written", dataEndsText(*end), days)}}
+}
+
+// rowsDataEnd is where the data of a file of rows ends: the last day of the
+// first date column it shows, over the whole table, as the grid says it. A
+// pivot works its own out. nil when there is no date or it cannot be read,
+// which holds up no file.
+func (app application) rowsDataEnd(ctx context.Context, provider any, ticket model.ExportTicket) *model.DataEnd {
+	catalog, ok := provider.(model.SourceCatalog)
+	if ticket.Pivot != nil || !ok {
+		return ticket.DataEnd
+	}
+	lookup, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	columns, err := catalog.SourceColumns(lookup, ticket.Spec.Source)
+	if err != nil {
+		return nil
+	}
+	date := ""
+	for _, key := range ticket.Spec.Columns {
+		if slices.ContainsFunc(columns, func(column model.Column) bool { return column.Key == key && column.Type == "date" }) {
+			date = key
+			break
+		}
+	}
+	if date == "" {
+		return nil
+	}
+	spec := model.PivotSpec{Source: ticket.Spec.Source, Rows: []string{date + "@month"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 1}
+	if err := model.ValidatePivotSpec(&spec); err != nil {
+		return nil
+	}
+	periods, err := wholePeriodsOf(lookup, provider, spec, 0)
+	if err != nil {
+		app.logger.Debug("export record leaves out the data's age", "error", err)
+		return nil
+	}
+	return model.DataEndOf(periods, nil, "", time.Now())
 }
 
 // finishRecord adds what is only known when the file is done: its rows, the
@@ -230,7 +275,11 @@ func finishRecord(ticket model.ExportTicket, lines [][2]string, stream model.Exp
 		// A pivot's total lines are counted apart, as the app and the email do.
 		written = rowsText(laid.DataRows, rows-laid.DataRows, laid.OtherLines)
 	}
-	out = append(out, dataAgeLines(stream, started)...)
+	if ticket.Pivot == nil {
+		out = append(out, ageLines(ticket.DataEnd, started)...)
+	} else {
+		out = append(out, dataAgeLines(stream, started)...)
+	}
 	if text := periodGapsOf(stream); text != "" {
 		out = append(out, [2]string{periodGapsItem, strings.TrimPrefix(text, "no rows ")})
 	}

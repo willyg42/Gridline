@@ -23,7 +23,7 @@ import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { sharedRestrictions } from "./restricted-columns.js";
 import { withHiddenReads } from "./hidden-reads.js";
 import { sheetColumnsShown } from "./sheet-cells.js";
-import { columnsDescribed, describedSoFar } from "./described-columns.js";
+import { columnsDescribed, describedColumns, describedSoFar } from "./described-columns.js";
 import { mayNotAsk, stoppedError } from "./formula-stop.js";
 import { lookedUp, missingColumn, notSearched, sheetError } from "./sheet-errors.js";
 import { maximumListRows } from "./list-formula.js";
@@ -163,12 +163,32 @@ export function typedOnKeys(sheetId, key) {
 	return [table.runtime?.values || table.values, table.runtime?.formulas || table.formulas].flatMap((store) => overlayKeysOfColumn(store || {}, key));
 }
 
-// hidesSmallGroups says whether a pivot of this table, on any worksheet, hides
-// small groups.
-export const hidesSmallGroups = (worksheets, source) => (worksheets || []).some((worksheet) => {
+// hideLimit is the fewest rows a group of this table needs to be shown, by the
+// pivot of it on any worksheet that hides small groups, or 0 when none does.
+export const hideLimit = (worksheets, source) => Math.max(0, ...(worksheets || []).map((worksheet) => {
 	const table = connectedTableForWorksheet(worksheet);
-	return table?.source === source && Boolean(table.view?.pivot?.hideBelow);
-});
+	return (table?.source === source && table.view?.pivot?.hideBelow) || 0;
+}));
+export const hidesSmallGroups = (worksheets, source) => hideLimit(worksheets, source) > 0;
+
+// refuseRows is where another sheet asks anything of the rows of a table whose
+// pivot hides small groups, or of only some of them: a cell, a range, a lookup.
+// Such a figure may be one person's, so the formula reads hidden; it gets only
+// totals of all the rows, as the pivot's grand total is shown.
+export function refuseRows(source) {
+	if (!hidesSmallGroups(state.worksheets, source)) return;
+	noteHidden();
+	throw new Error("hidden");
+}
+export const hiddenRefusal = "hidden";
+export const hiddenNote = "Hidden: a pivot of the table this reads hides small groups, so another sheet gets only totals of all its rows, not its rows, lookups or totals of some of them";
+
+// The places (shares of the way up a column) a pivot offers over a group.
+const groupPlaces = [0.25, 0.5, 0.75];
+
+// someRowsWanted says whether a total is of only some rows, or picks a row's
+// own value by its rank.
+const someRowsWanted = (conditions, rows, want) => Boolean(conditions.length || rows || want?.nth || (typeof want === "number" && !groupPlaces.includes(want)));
 
 // How many figures small-group hiding has withheld from formulas so far: one
 // that met any, itself or through a cell it reads, is hidden too, as a
@@ -186,12 +206,8 @@ export const noteHidden = () => { withheld += 1; };
 // `everyRow` leaves that worksheet's search and filters out of it (every-row.js).
 export function otherSheetConditional({ sheet, conditions, sum, through = sum, rows = null, want = null, everyRow = false }) {
 	const { worksheet, table, keys, keyOf, calculated, warehouse } = columnsOf(sheet, "totals a column");
-	// A count or average by a condition cannot apply a pivot's hiding, so
-	// from another sheet it reads hidden.
-	if (conditions.length && sheet !== state.activeWorksheetId && hidesSmallGroups(state.worksheets, table.source)) {
-		noteHidden();
-		throw new Error("hidden");
-	}
+	const elsewhere = sheet !== state.activeWorksheetId;
+	if (elsewhere && someRowsWanted(conditions, rows, want)) refuseRows(table.source);
 	const when = conditions.map((condition) => ({ column: keyOf(condition.column), criterion: condition.criterion }));
 	const sumKey = keyOf(sum);
 	const sums = keys.slice(keys.indexOf(sumKey), keys.indexOf(keyOf(through)) + 1);
@@ -200,12 +216,19 @@ export function otherSheetConditional({ sheet, conditions, sum, through = sum, r
 	if (!warehouse && [...sums, ...(want?.times || []), ...when.map((condition) => condition.column)].some((key) => calculated.has(key))) throw new Error("#VALUE!");
 	if (isPlace(want) && sums.length > 1) throw oneColumnAtATime();
 	const query = sheetQuery(table, state.worksheets, everyRow);
+	// SUBTOTAL totals the rows a filter or search leaves, which may be one.
+	if (elsewhere && (query.search || query.filters.length || query.unique)) refuseRows(table.source);
+	// A whole table of fewer rows than the limit is itself a small group.
+	const tooSmall = (totals) => {
+		if (elsewhere && totals.rows < hideLimit(state.worksheets, table.source)) refuseRows(table.source);
+		return totals;
+	};
 	// The order of the rows changes no total of all of them, so sorting that
 	// worksheet asks nothing again; only a stretch of rows depends on it.
 	const asked = [sheet, table.connection || "", table.asOf || "", rows ? query : unordered(query)];
 	const key = JSON.stringify([...asked, when, sums, rows, want]);
 	const known = remembered.get(key);
-	if (known?.status === "ready") return known.totals;
+	if (known?.status === "ready") return tooSmall(known.totals);
 	if (known?.status === "failed") throw sheetError("#VALUE!", { summary: `got no total from ${worksheet.name}: ${String(known.error).replace(/[.!?]$/, "")}.`, detail: "Press F2 then Enter to ask again." });
 	if (known?.status === "unsupported") {
 		// A range is refused as it is on its own sheet: the rows cannot be told.
@@ -223,6 +246,7 @@ export function otherSheetConditional({ sheet, conditions, sum, through = sum, r
 // among the rows it shows, whose column equals the value.
 export function otherSheetLookup({ sheet, column, value, returns, everyRow = false }) {
 	const { worksheet, table, keyOf, calculated, warehouse } = columnsOf(sheet, "looks a value up in a column");
+	if (sheet !== state.activeWorksheetId) refuseRows(table.source);
 	const question = { column: keyOf(column), value: lookedUp(value), returns: returns.map(keyOf) };
 	if (!warehouse && [question.column, ...question.returns].some((key) => calculated.has(key))) throw notSearched("that table's calculated columns are worked out for its loaded rows only", worksheet.name);
 	const query = sheetQuery(table, state.worksheets, everyRow);
@@ -276,13 +300,30 @@ function listOfSheet(plan) {
 export function otherSheetListTotals(plan, rows = null, wanted = null) {
 	const found = listOfSheet(rows ? plan : { ...plan, sorts: [], take: null });
 	const { worksheet, table, override, columns } = found;
+	// Of only some rows: a filtered list, or the first of one.
+	if ((plan.groups.length || rows) && hidesSmallGroups(state.worksheets, table.source)) throw new Error(hiddenRefusal);
 	const query = rows ? found.query : unordered(found.query);
 	const key = JSON.stringify(["list-totals", worksheet.id, table.connection || "", table.asOf || "", query, columns, rows]);
 	wanted?.add(key);
 	const known = remembered.get(key);
-	if (known?.status === "ready") return known.totals;
+	if (known?.status === "ready") {
+		if (known.totals.rows < hideLimit(state.worksheets, table.source)) throw new Error(hiddenRefusal);
+		return known.totals;
+	}
 	if (known) throw sheetError("#VALUE!", { summary: `got no total from ${worksheet.name}: ${String(known.error || known.reason || "that view cannot be totalled").replace(/[.!?]$/, "")}.`, detail: "Press F2 then Enter to ask again." });
 	return askOnce(key, worksheet, scanFacts(table, override), action, (client, signal) => client.totals(found.query, columns, signal, 0, null, rows), { everyRow: override });
+}
+
+// labelList says whether a list shows only the headings a pivot would: every
+// row's text and dates, narrowed by nothing and ordered by no figure.
+function labelList(worksheet, table, plan) {
+	if (plan.groups.length) return false;
+	const read = [...plan.columns, ...plan.sorts.map((sort) => sort.column)];
+	const known = [...(describedSoFar(table.source, table.connection || "")?.values() || []), ...(table.calculatedColumns || []), ...(sheetColumnsShown(worksheet.name) || [])];
+	const types = new Map(known.filter((column) => column.type).map((column) => [column.key, column.type]));
+	// A sheet not drawn since the page opened has its types asked for first.
+	if (read.some((key) => !types.has(key)) && describedSoFar(table.source, table.connection || "") === null && describedColumns(table.source, table.connection || "") === null) throw new Error("#BUSY!");
+	return read.every((key) => ["text", "status", "date", "datetime", "boolean"].includes(types.get(key)));
 }
 
 // otherSheetList answers a list formula (list-formula.js) over another
@@ -292,6 +333,7 @@ export function otherSheetListTotals(plan, rows = null, wanted = null) {
 // collects the keys asked for, for abandonLists.
 export function otherSheetList(plan, wanted = null) {
 	const { worksheet, table, query, override, columns } = listOfSheet(plan);
+	if (hidesSmallGroups(state.worksheets, table.source) && !labelList(worksheet, table, plan)) throw new Error(hiddenRefusal);
 	const cap = Math.min(plan.take ?? maximumListRows, maximumListRows);
 	const key = JSON.stringify(["list", worksheet.id, table.connection || "", table.asOf || "", query, cap]);
 	wanted?.add(key);

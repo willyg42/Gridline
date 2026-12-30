@@ -15,6 +15,7 @@ import { isListFormula } from "./list-formula.js";
 import { listHooks } from "./list-hooks.js";
 import { cutListError, cutListIn, extentOf, pendingAt, placeKey } from "./list-spill.js";
 import { asShown, asWritten, inSubtotal, isSubtotal } from "./subtotal.js";
+import { hiddenRefusal, noteHidden } from "./sheet-totals.js";
 
 // pivotRange is the values of a block of a drawn pivot, row by row; whole
 // columns (B:B) cover the pivot's rows.
@@ -250,6 +251,7 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 					// Waiting and errors are what every formula reading the list gets.
 					if (list && found.reason) throw Object.assign(new Error(found.value), { reason: found.reason });
 					if (list && String(found.value).startsWith("#")) throw new Error(found.value);
+					if (found.value === hiddenRefusal) noteHidden();
 					return found.value;
 				}
 				if (list) return "#VALUE!";

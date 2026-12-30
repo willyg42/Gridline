@@ -379,3 +379,18 @@ test("cells copied from a cut list say so when pasted", () => {
 	assert.equal(clip.preparePaste("3").cutRows, 0);
 	clip.rememberCopy("", "");
 });
+
+// steward (round 43): a total over pasted rows of a cut list needs a lasting mark.
+test("cells pasted from a cut list are marked, keep the mark when copied again, and lose it when typed over", async () => {
+	setUp();
+	const { commitEditAction } = await import("./cell-edits.js");
+	clip.rememberCopy("1\r\n2", "", 1000);
+	const prepared = clip.preparePaste("1\n2");
+	assert.deepEqual(prepared.formatChanges.map((change) => change.next.cutList), [1000, 1000]);
+	clip.rememberCopy("", "");
+	const again = clip.preparePaste("x", JSON.stringify({ version: 1, startGlobalRow: 101, startColumn: 0, matrix: [[{ value: 1, format: { cutList: 1000 } }]] }));
+	assert.equal(again.cutRows, 1000);
+	state.formats = { [key("a", "net")]: { cutList: 1000, decimals: 2 } };
+	commitEditAction("Edit", [{ key: key("a", "net"), previous: null, next: { kind: "value", value: 5 } }]);
+	assert.deepEqual(state.formats[key("a", "net")], { decimals: 2 });
+});

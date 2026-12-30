@@ -505,6 +505,8 @@ function askRemove(schedule, item, line, actions, deleteButton) {
 // askResume asks before a schedule a reviewer paused runs again: its owner
 // sees who paused it and why, and the log records that they ended the pause.
 function askResume(schedule, item, line, actions) {
+	// A refusal of an earlier run is answered by the question itself.
+	setStatus("");
 	askInRow(schedule, item, line, actions, {
 		asking: "resume",
 		question: resumeQuestion(schedule),

@@ -127,7 +127,23 @@ export function askToRestrictForEveryone(column) {
 	const dialog = elements.restrictEveryoneDialog;
 	elements.restrictEveryoneTitle.textContent = `Restrict ${column.label} for everyone?`;
 	dialog.dataset.column = column.key;
+	elements.restrictEveryoneSchedules.hidden = true;
 	dialog.showModal();
+	listSchedules(column);
+}
+
+// listSchedules names, before the confirmation, the scheduled exports that use
+// the column: their next runs go without it.
+async function listSchedules(column) {
+	const source = state.source;
+	const { schedulesUsingColumns } = await import("./scheduled-exports.js");
+	const built = derivedFromRestricted(state.calculatedColumns, { restricted: [column.key] }).map((each) => each.key);
+	const names = [...new Set((await schedulesUsingColumns(source, [column.key, ...built])).map((part) => part.schedule.name))];
+	const dialog = elements.restrictEveryoneDialog;
+	if (!names.length || !dialog.open || dialog.dataset.column !== column.key || state.source !== source) return;
+	const note = elements.restrictEveryoneSchedules;
+	note.textContent = `${names.length === 1 ? "This scheduled export uses" : "These scheduled exports use"} it and will run without it: ${names.join(", ")}.`;
+	note.hidden = false;
 }
 
 function renderDialog() {

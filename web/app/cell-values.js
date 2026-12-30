@@ -9,7 +9,7 @@ import { findName, relabelName } from "./defined-names.js";
 import { shownThenFor, shownThenNote } from "./shown-then.js";
 import { blankSheetTable, findWorksheet, isPivotWorksheet, sheetReader } from "./sheet-references.js";
 import { everyRowResolvers } from "./every-row.js";
-import { hiddenMet, isPlace, noteHidden, oneColumnAtATime, otherSheetConditional, otherSheetLookup, typedOnSheet, liveTable, labelIn, tableWorksheet } from "./sheet-totals.js";
+import { hiddenMet, hiddenNote, hiddenRefusal, isPlace, noteHidden, oneColumnAtATime, otherSheetConditional, otherSheetLookup, typedOnSheet, liveTable, labelIn, tableWorksheet } from "./sheet-totals.js";
 import { addNotes, isErrorValue, noting, sheetColumnKeys, sheetColumnsShown, sheetColumnTypes, tableCells } from "./sheet-cells.js";
 import { lookedUp, missingSheet, notSearched, sheetError, withReasons } from "./sheet-errors.js";
 import { formulaProblem } from "./error-hints.js";
@@ -1054,6 +1054,7 @@ function listValue(formula) {
 		sheetNotes.set(formula, { result: "#VALUE!", reason, notes: [] });
 		return "#VALUE!";
 	}
+	if (own.value === hiddenRefusal) noteHidden();
 	sheetNotes.set(formula, { result: own.value, reason: own.reason, notes: own.notes });
 	return own.value;
 }
@@ -1061,7 +1062,6 @@ function listValue(formula) {
 // What each formula's last working out had to say of the other sheets it read,
 // and whether its answer is an estimate.
 const sheetNotes = new WeakMap();
-const hiddenNote = "Hidden: a pivot of the table this reads hides small groups, which a count or average by a condition cannot apply";
 const estimateNote = "Approximate: Snowflake's estimate over all the rows, without sorting the whole column. Column statistics gives the same kind of figure";
 
 // isEstimate says whether a formula's answer is Snowflake's estimate, which

@@ -28,7 +28,7 @@ import { findWorksheet, isPivotWorksheet } from "./sheet-references.js";
 import { formulaQuestionsChanged, mayNotAsk, registerFormulaQuestions, stoppedError, whileWorkingOut } from "./formula-stop.js";
 import { questionHooks } from "./warehouse-questions.js";
 import { everyRowResolvers } from "./every-row.js";
-import { hidesSmallGroups, labelIn, liveTable, otherSheetConditional, otherSheetLookup, readFrom, scanFacts, sheetClient, sheetQuery, sheetScanQuestion, visibleColumnKeys } from "./sheet-totals.js";
+import { hidesSmallGroups, labelIn, liveTable, otherSheetConditional, otherSheetLookup, refuseRows, readFrom, scanFacts, sheetClient, sheetQuery, sheetScanQuestion, visibleColumnKeys } from "./sheet-totals.js";
 import { hiddenReadKeys, withHiddenReads } from "./hidden-reads.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { shownThenNote } from "./shown-then.js";
@@ -683,10 +683,17 @@ function readView(worksheet, reader, addressed = false) {
 	return viewOf(worksheet, then || elsewhere);
 }
 
+// ownRows refuses the cells of a table that hides small groups to any sheet but
+// its own (sheet-totals.js).
+function ownRows(worksheet, reader) {
+	if (worksheet.id !== reader.own) refuseRows(tableOf(worksheet).source);
+}
+
 // tableCells is how sheetReader reads the worksheets that show a table.
 export const tableCells = {
 	shows: (worksheet) => Boolean(tableOf(worksheet)),
 	reference(worksheet, reference, stack, reader) {
+		ownRows(worksheet, reader);
 		const view = readView(worksheet, reader, true);
 		const { row, key } = addressOf(view, reference);
 		const value = cellAt(view, row, key, stack, reader);
@@ -694,6 +701,7 @@ export const tableCells = {
 		return value;
 	},
 	range(worksheet, start, end, stack, reader) {
+		ownRows(worksheet, reader);
 		const view = readView(worksheet, reader, !isWhole(start, end));
 		const read = (isWhole(start, end) ? wholeCells : rangeCells)(view, start, end, stack, reader);
 		const wrong = read.find(isErrorValue);
@@ -705,6 +713,7 @@ export const tableCells = {
 	lookup: (question) => otherSheetLookup({ ...question, everyRow: !inSubtotal() }),
 	everyRow: (set) => everyRowResolvers(set, ""),
 	lookupColumns(worksheet, start, end, stack, reader) {
+		ownRows(worksheet, reader);
 		const read = lookupCells(readView(worksheet, reader), start, end, stack, reader);
 		const wrong = read?.find(isErrorValue);
 		if (wrong) throw new Error(wrong);
@@ -732,15 +741,18 @@ export const tableCells = {
 	// Snowflake totals them, without what is typed over them.
 	columns(worksheet, start, end, stack, reader) {
 		if (worksheet.id === state.activeWorksheetId || !visibleColumnKeys(tableOf(worksheet)).length) return null;
-		// Where its small groups are hidden its cells are not handed over, so a
-		// count by a condition meets the hiding (sheet-totals.js).
+		// Where its small groups are hidden its cells are not handed over: its
+		// whole columns are totalled, or refused (sheet-totals.js).
 		if (hidesSmallGroups(state.worksheets, tableOf(worksheet).source)) return null;
 		const view = readView(worksheet, reader);
 		if (!allHeld(view)) return null;
 		const [first, last] = [start, end].map((letters) => addressOf(view, `${letters.replaceAll("$", "")}1`).column);
 		return (Math.abs(last - first) + 1) * view.end > maximumRangeCells ? null : tableCells.range(worksheet, start, end, stack, reader);
 	},
-	rows: (worksheet, start, end, stack, reader, want) => rowsTotal(readView(worksheet, reader, true), start, end, stack, reader, want),
+	rows: (worksheet, start, end, stack, reader, want) => {
+		ownRows(worksheet, reader);
+		return rowsTotal(readView(worksheet, reader, true), start, end, stack, reader, want);
+	},
 };
 
 // sheetColumnKeys is another table worksheet's column keys, A first: as last
