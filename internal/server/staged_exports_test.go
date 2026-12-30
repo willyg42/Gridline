@@ -320,7 +320,7 @@ func TestTheSweeperRemovesExpiredExportsWithOneConnection(t *testing.T) {
 	store := newStagedExportStore(newMemoryStagedRepository(10))
 	clock := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	store.now = func() time.Time { return clock }
-	job, err := store.start(context.Background(), warehouse, "local", "", "", model.QuerySpec{Source: "orders"}, nil, nil, "orders.csv", "csv")
+	job, err := store.start(context.Background(), warehouse, "local", "", "", model.QuerySpec{Source: "orders"}, nil, nil, "orders.csv", "csv", model.StagedExport{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -720,6 +720,27 @@ func TestAReadyStagedExportHasARecordOfWhereItCameFrom(t *testing.T) {
 	// The record is the owner's alone, and carries no credentials.
 	if other := do(a, "bo", http.MethodGet, "/api/v1/export-jobs/"+job.ID+"/record", ""); other.Code != http.StatusNotFound {
 		t.Fatalf("someone else's record: %d", other.Code)
+	}
+}
+
+func TestAStagedExportsRecordNamesTheHiddenColumns(t *testing.T) {
+	a, b, warehouse, _ := stagedInstances(t)
+	body := `{"source":"` + demoSource + `","fileName":"Orders 2026","format":"csv","staged":true,"columns":["order_id","region"],"hiddenColumns":["net_sales"],"notesLeftOut":2}`
+	response := do(a, "ana", http.MethodPost, "/api/v1/exports", body)
+	var job stagedExportView
+	if response.Code != http.StatusAccepted || json.Unmarshal(response.Body.Bytes(), &job) != nil {
+		t.Fatalf("start: %d %s", response.Code, response.Body.String())
+	}
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Done: true, Rows: 10})
+	stagedStatus(t, b, "ana", job.ID)
+	warehouse.files[job.ID] = []model.StagedFile{{Name: "Orders-2026.csv", Size: 1}}
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Done: true})
+	stagedStatus(t, a, "ana", job.ID)
+	note := do(b, "ana", http.MethodGet, "/api/v1/export-jobs/"+job.ID+"/record", "").Body.String()
+	for _, want := range []string{"Hidden columns not in the file", "Net sales: hidden on the sheet", "Cell notes not in the file", "Order ID, Region"} {
+		if !strings.Contains(note, want) {
+			t.Errorf("the record should say %q:\n%s", want, note)
+		}
 	}
 }
 

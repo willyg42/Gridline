@@ -181,6 +181,18 @@ test("a file of a pivot says which rows and columns are partial periods, in a co
 	assert.equal(withPartialMarks([], [lines[0]], (each) => each.textContent).headers.length, 0, "no column when every row is whole");
 });
 
+test("a file of a pivot of months by years names the partial months of each line's cells", async () => {
+	const { withPartialMarks } = await import("./export.js");
+	const cell = (classes, textContent, partial) => ({ classList: { contains: (name) => classes.split(" ").includes(name) }, textContent, dataset: partial ? { partial } : {} });
+	const lines = [
+		[cell("pivot-row-label", "Sep"), cell("pivot-value", "1"), cell("pivot-value", "2")],
+		[cell("pivot-row-label", "Oct"), cell("pivot-value pivot-partial", "3", "a partial month (Oct 2025)"), cell("pivot-value pivot-partial", "4", "a partial month (Oct 2026)")],
+		[cell("pivot-row-label", "Nov"), cell("pivot-value pivot-partial pivot-partial-drawn", "5", "a value worked out from a partial month"), cell("pivot-value", "6")],
+	];
+	const file = withPartialMarks([cell("", "Month"), cell("", "2025", "a partial year"), cell("", "2026", "a partial year")], lines, (each) => each.textContent);
+	assert.deepEqual(file.rows.map((row) => row[3]), ["", "yes: a partial month (Oct 2025); a partial month (Oct 2026)", ""]);
+});
+
 test("a file of rows names the hidden columns it is without, but not restricted ones", async () => {
 	const { withHidden } = await import("./export.js");
 	const layout = { hidden: ["a", "b", "c"], restricted: ["b"] };
