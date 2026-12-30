@@ -110,6 +110,8 @@ test("a value can be shown as a share of the grand, row or column total", () => 
 	assert.equal(showAsFraction("percentOfGrand", 20, totals), 0.1);
 	assert.equal(showAsFraction("percentOfRow", 25, totals), 0.5);
 	assert.equal(showAsFraction("percentOfColumn", 25, totals), 0.25);
+	assert.equal(showAsFraction("percentOfParentRow", 25, { parentRow: 50 }), 0.5);
+	assert.equal(showAsFraction("percentOfParentColumn", 25, {}), null);
 	assert.equal(showAsFraction("percentOfRow", 5, { ...totals, row: 0 }), null, "no share of a zero total");
 	assert.equal(showAsFraction("percentOfGrand", 5, {}), null, "no share without a total");
 	assert.equal(showAsFraction("normal", 5, totals), null);

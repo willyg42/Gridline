@@ -583,8 +583,9 @@ function showSheetChart() {
 
 // chartExistingPivot goes to the pivot already made from this worksheet, and
 // shows its chart, or opens a new one there once it is read, rather than
-// starting another pivot or adding a second chart like the first.
-async function chartExistingPivot(sheet) {
+// starting another pivot or adding a second chart like the first. A new pivot
+// asked for instead is of the columns that were selected (`selection`), if any.
+async function chartExistingPivot(sheet, selection) {
 	const from = state.activeWorksheetId;
 	const charted = (sheet.objects || []).some((object) => object.type === "chart");
 	actions.switchWorksheet(sheet.id);
@@ -598,7 +599,8 @@ async function chartExistingPivot(sheet) {
 			if (made && removeChart(made.id, { record: false })) state.editUndo = state.editUndo.filter((action) => action !== made.step);
 			else if (elements.chartDialog.open) elements.chartDialog.close();
 			actions.switchWorksheet(from);
-			elements.pivotButton.click();
+			if (selection) chartColumns(selection);
+			else elements.pivotButton.click();
 		},
 	});
 	for (let waited = 0; here() && !state.pivotResult && state.pivotStatus !== "building" && waited < 15000; waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
@@ -648,7 +650,7 @@ function openChartDialog(chart = null) {
 			return { follows: table?.followsWorksheetId, built: isPivotActive(table?.view?.pivot) };
 		}) : null;
 		if (existing && (!selection || pivotHolds(connectedTableForWorksheet(existing).view.pivot, selection.keys))) {
-			chartExistingPivot(existing);
+			chartExistingPivot(existing, selection);
 			return;
 		}
 		if (selection) {

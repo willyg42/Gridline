@@ -31,6 +31,10 @@ export const { aggregateKey, otherInGroups, previousRows, ruleLeavesOut, subtota
 export const { buildChartData, otherBeside, maximumAlsoMeasures, measureIdentity, measureKeysFor, chartColor, normalizeChartObject, renamedColors, rememberColors, resolveMeasures } = window.GridlineCharts;
 export const { createQuerySessionClient } = window.GridlineQuerySessions;
 export const workbookStore = window.GridlineWorkbookStore;
+// Whose storage this page uses; nobody's in particular on a local run. The
+// shared store is there only where people have their own.
+export const browserScope = window.GridlineBrowserScope || { person: "", prefix: "", shared: null };
+export const sharedWorkbookStore = window.GridlineSharedWorkbookStore || null;
 export const apiHooks = { onResult: null };
 export const api = window.GridlineApi.createApi((url, init) => observedFetch(scopedFetch, url, init), { onResult: (url, payload) => apiHooks.onResult?.(url, payload) });
 export const { applyOverlayChanges, calculateFillTarget, cycleReference, inferSeries, maximumRangeEditCells, parseTabularText, projectSeries, translateFormula, validateMatrix } = window.GridlineRangeEditing;

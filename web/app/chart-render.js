@@ -96,7 +96,7 @@ function navigableChart(svg, title, data) {
 	svg.setAttribute("aria-roledescription", "chart");
 	svg.setAttribute("aria-label", title);
 	// What the chart shows first (highest, lowest, the change over time), then how to move in it.
-	const summary = data ? chartSummary(data) : "";
+	const summary = data ? chartSummary(data, data.measure ? measureName(data.measure) : "") : "";
 	svg.setAttribute("aria-description", `${summary ? `${summary} ` : ""}${marks.length} ${marks.length === 1 ? "mark" : "marks"}; arrow keys move between them, Enter ${data?.fromCells ? "goes to its cell" : "shows the rows"}`);
 	let current = 0;
 	marks.forEach((mark, index) => mark.setAttribute("tabindex", index === 0 ? "0" : "-1"));

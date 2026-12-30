@@ -704,7 +704,11 @@ function activeCellPlace() {
 	if (!column || !Number.isInteger(row)) return null;
 	// Whole columns stay selected: a sort or filter leaves the columns in place.
 	if (state.selection.mode === "columns") {
-		const { span: _, ...columns } = state.selection;
+		const { span: _, others, adding: __, ...columns } = state.selection;
+		// Of several areas the whole columns stay; which rows the others were on
+		// changes with the sort and the filters.
+		const whole = (others || []).filter((area) => area.to === null);
+		if (whole.length) columns.others = whole;
 		return { column, row, columns };
 	}
 	// So does a range of cells, by its far corner.

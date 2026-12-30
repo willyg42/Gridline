@@ -189,7 +189,8 @@ export function withGroupOthersCharted(matrix, pivot, result) {
 			return before ? varianceOf(kind, value, node.cells.get(before.key)?.[key])?.amount ?? null : null;
 		}
 		const column = columnKey === null ? matrix.grandTotal : matrix.columnTotals.get(columnKey);
-		return showAsFraction(kind, value ?? null, { grand: matrix.grandTotal?.[key], row: node.total[key], column: column?.[key] });
+		const parents = matrix.parentsOf?.(node, columnKey, node.total, (at) => node.cells.get(at));
+		return showAsFraction(kind, value ?? null, { grand: matrix.grandTotal?.[key], row: node.total[key], column: column?.[key], parentRow: parents?.parentRow?.[key], parentColumn: parents?.parentColumn?.[key] });
 	};
 	return {
 		...matrix, rows: withGroupOthers(matrix.rows, others), rowTotals: new Map([...matrix.rowTotals, ...[...byKey].map(([key, node]) => [key, node.total])]), cells,
@@ -213,16 +214,22 @@ export function withOther(matrix, pivot, cutShort, count = null) {
 	const cells = new Map(matrix.cells);
 	for (const column of matrix.columns) cells.set(`${otherKey}\u001f${column.key}`, values.byColumn.get(column.key));
 	// Other's values as a chart reads them: as they are, or as a share of the
-	// grand total; any other "show values as" has nothing to compare it with.
-	const shown = (measure, value) => {
+	// grand total or of its parent; any other "show values as" has nothing to
+	// compare it with.
+	const shown = (measure, value, columnKey) => {
 		const kind = measure?.showAs;
 		if (!kind || kind === "normal") return value;
-		const grand = Number(matrix.grandTotal?.[matrix.aggregateKey(measure)]);
+		const key = matrix.aggregateKey(measure);
+		if (kind.startsWith("percentOfParent")) {
+			const parents = matrix.parentsOf?.(node, columnKey, values.total, (at) => values.byColumn.get(at));
+			return showAsFraction(kind, value ?? null, { parentRow: parents?.parentRow?.[key], parentColumn: parents?.parentColumn?.[key] });
+		}
+		const grand = Number(matrix.grandTotal?.[key]);
 		return kind === "percentOfGrand" && value !== undefined && grand ? Number(value) / grand : null;
 	};
 	return {
 		...matrix, rows: [...top, node], rowTotals: new Map([...matrix.rowTotals, [otherKey, values.total]]), cells,
-		shownValue: (measure, rowKey, columnKey) => (rowKey === otherKey ? shown(measure, values.byColumn.get(columnKey)?.[matrix.aggregateKey(measure)]) : matrix.shownValue?.(measure, rowKey, columnKey)),
-		shownRowTotal: (measure, rowKey) => (rowKey === otherKey ? shown(measure, values.total[matrix.aggregateKey(measure)]) : matrix.shownRowTotal?.(measure, rowKey)),
+		shownValue: (measure, rowKey, columnKey) => (rowKey === otherKey ? shown(measure, values.byColumn.get(columnKey)?.[matrix.aggregateKey(measure)], columnKey) : matrix.shownValue?.(measure, rowKey, columnKey)),
+		shownRowTotal: (measure, rowKey) => (rowKey === otherKey ? shown(measure, values.total[matrix.aggregateKey(measure)], null) : matrix.shownRowTotal?.(measure, rowKey)),
 	};
 }

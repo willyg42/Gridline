@@ -21,9 +21,8 @@ import { closeOtherPanels, escapeClosesList, pageBlocked } from "./panels.js";
 import { columnFormulaTyped, commitFormulaInput, commitFormulaToSelection, onUndoKeydown, setEveryRow } from "./cell-edits.js";
 import { moveSelection } from "./grid-events.js";
 import { closeFormulaAssistant, handleFormulaAssistantKey, overrideDiagnostic, renderFormulaAssistant } from "./formula-assistant.js";
-import { pointStep } from "./point-mode.js";
-import { announce } from "./announce.js";
-import { activeCell, activeCellAway, currentSelectionReference, renderSelection } from "./grid-selection.js";
+import { cycleWithF4, endPointing, leaveHeldFormula, pointWithArrow, returnToFormula } from "./pointing.js";
+import { activeCell, currentSelectionReference, nameBoxReference, renderSelection } from "./grid-selection.js";
 import { adjustSelectionDecimals, applyFormatCode, chooseNumberFormat, clearSelectionFormatting, applySelectionFormat } from "./format-toolbar.js";
 import { resetPaging } from "./page-loading.js";
 import { countOrStop } from "./row-count.js";
@@ -70,7 +69,7 @@ export async function onReferenceKeydown(event) {
 		}
 	}
 	if (event.key === "Escape") {
-		elements.reference.value = pivotReference() ?? currentSelectionReference();
+		elements.reference.value = pivotReference() ?? nameBoxReference();
 		elements.grid.focus({ preventScroll: true });
 	}
 }
@@ -157,7 +156,7 @@ export function onConnectedTableFrameMouseDown() {
 // own formula is not the one cell's, so it says what Enter does with it.
 function assistCell() {
 	renderFormulaAssistant(elements.formula, elements.cellFormulaAssistant, "cell");
-	if (!state.page?.rows.length || state.pivotResult) return;
+	if (!state.page?.rows.length || state.pivotResult || state.heldFormula) return;
 	const { row, column } = activeCell();
 	const typed = columnFormulaTyped(elements.formula.value.trim(), row, column);
 	const label = state.page.columns[column]?.label;
@@ -166,43 +165,11 @@ function assistCell() {
 
 export function onFormulaInput() {
 	// Typing ends pointing: the arrows move the caret again.
-	pointing = null;
+	endPointing();
 	// A refused formula being corrected is no longer marked invalid.
 	elements.formula.removeAttribute?.("aria-invalid");
 	state.formulaEditing = true;
 	assistCell();
-}
-
-// The reference the arrow keys last wrote into the formula (point mode).
-let pointing = null;
-
-// pointWithArrow writes the cell an arrow points at into the formula being
-// typed, as a spreadsheet's point mode does (see point-mode.js). Reports
-// whether it did; elsewhere in the text the arrows move the caret.
-function pointWithArrow(event) {
-	if (event.ctrlKey || event.metaKey || event.altKey || state.pivotResult || !state.page?.rows.length || !state.selection || activeCellAway()) return false;
-	const field = elements.formula;
-	const step = pointStep({
-		text: field.value,
-		caret: field.selectionStart ?? field.value.length,
-		selectionEnd: field.selectionEnd ?? field.value.length,
-		key: event.key,
-		shiftKey: event.shiftKey,
-		pointing,
-		origin: activeCell(),
-		bounds: { rows: state.page.rows.length, columns: state.page.columns.length },
-		rowNumber: (row) => actions.globalRowNumber(row),
-	});
-	if (!step) return false;
-	event.preventDefault();
-	field.value = step.text;
-	field.setSelectionRange(step.caret, step.caret);
-	pointing = step.pointing;
-	state.formulaEditing = true;
-	renderFormulaAssistant(field, elements.cellFormulaAssistant, "cell");
-	document.querySelector(`#gridBody td[data-row="${step.pointing.focus.row}"][data-column="${step.pointing.focus.column}"]`)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-	announce(`Pointing at ${step.pointing.reference}`);
-	return true;
 }
 
 // What the bar showed when it took focus: with the same text and nothing
@@ -211,7 +178,6 @@ let shownOnFocus = null;
 const untouched = () => !state.formulaEditing && elements.formula.value === shownOnFocus;
 
 export function onFormulaFocus() {
-	pointing = null;
 	shownOnFocus = elements.formula.value;
 	assistCell();
 }
@@ -225,6 +191,7 @@ export function onFormulaKeydown(event) {
 	// F4 steps the reference at the caret through A1, $A$1, A$1 and $A1.
 	if (event.key === "F4" && !event.ctrlKey && !event.metaKey && !event.altKey) {
 		event.preventDefault();
+		if (cycleWithF4()) return;
 		const cycled = cycleReference(elements.formula.value, elements.formula.selectionStart ?? 0);
 		if (cycled) {
 			elements.formula.value = cycled.text;
@@ -232,6 +199,12 @@ export function onFormulaKeydown(event) {
 			onFormulaInput();
 		}
 		return;
+	}
+	// Pointing at another worksheet's cells ends on the formula's own, where
+	// Enter puts it in its cell and Escape drops it.
+	if (["Enter", "Tab", "Escape"].includes(event.key)) {
+		endPointing();
+		returnToFormula();
 	}
 	// Ctrl+Enter puts the entry into every selected cell and keeps the selection.
 	if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.altKey) {
@@ -274,6 +247,7 @@ export function onFormulaKeydown(event) {
 }
 
 export function onFormulaBlur() {
+	if (leaveHeldFormula()) return;
 	closeFormulaAssistant(elements.formula, elements.cellFormulaAssistant);
 	if (state.formulaEditing) commitFormulaInput();
 }
@@ -335,12 +309,21 @@ export async function onRefreshClick({
 } = {}) {
 	const place = state.page?.rows.length ? current() : "";
 	if (!automatic) letFormulasGoOn();
+	const { others } = state.selection || {};
+	const kept = place && others ? { sheet: state.activeWorksheetId, others, selection: JSON.stringify([state.selection.mode, place]) } : null;
 	await reset();
+	// The other areas selected stay too, by their rows and columns.
+	const again = () => {
+		if (!kept || kept.sheet !== state.activeWorksheetId || state.selection.others || JSON.stringify([state.selection.mode, current()]) !== kept.selection) return;
+		state.selection.others = kept.others;
+		renderSelection(false);
+	};
 	if (!automatic && ["outdated", "unheld"].includes(state.pivotStatus) && isPivotActive(state.pivot)) await updatePivot();
 	if (!place || !state.page?.rows.length || state.connectedTableError) return;
-	if (place === current()) return;
+	if (place === current()) return again();
 	try {
 		await goTo(place);
+		again();
 	} catch {
 		// The new result no longer has that place; stay at the top.
 	}

@@ -5,7 +5,7 @@ import { fakeActions, loadBrowserModules } from "./test-env.js";
 const [cells, { sheetReader }, { state }, { pageReadAs }, { sheetQuery, forgetSheetTotals }, values, { blankSheetPage }, { setConnections }, { elements }] = await loadBrowserModules([
 	"./sheet-cells.js", "./sheet-references.js", "./state.js", "./paging.js", "./sheet-totals.js", "./cell-values.js", "./blank-sheet-model.js", "./connection-scope.js", "./elements.js",
 ]);
-const { noting, tableCells, sheetColumnKeys, sheetColumnsShown, releaseSheetCells, allowSheetCellReads, forgetSheetCells } = cells;
+const { noting, tableCells, sheetColumnKeys, sheetColumnsShown, sheetColumnTypes, releaseSheetCells, allowSheetCellReads, forgetSheetCells } = cells;
 const sep = "\u001f";
 const wait = (ms = 120) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -339,4 +339,40 @@ test("whole columns of a sheet whose rows are all here are read with what is typ
 	orders.objects[0].runtime = { ...orders.objects[0].view, page: { columns: columns.slice(0, 2), approximateRows: 80 }, exactCount: 78, pageSegments: [], values: orders.objects[0].values, formulas: {} };
 	assert.deepEqual(show("=SUM(Orders!B:B)"), [129, "7 of 78 rows: filtered on Orders\nReads 1 typed value on Orders"]);
 	assert.equal(values.formulaBarNote(values.formulaForCell(0, 0)), "7 of 78 rows: filtered on Orders\nReads 1 typed value on Orders");
+});
+
+test("a worksheet not opened since the page was says its columns' types, from its table's description", async (t) => {
+	const { forgetDescribedColumns, describedColumns } = await import("./described-columns.js");
+	const asked = [];
+	const before = { fetch: globalThis.fetch, worksheets: state.worksheets, active: state.activeWorksheetId };
+	let answers = true;
+	globalThis.fetch = async (url) => {
+		asked.push(String(url));
+		return answers ? { ok: true, status: 200, json: async () => ({ columns }) } : { ok: false, status: 502, json: async () => ({}) };
+	};
+	const calls = fakeActions({});
+	t.after(() => {
+		forgetDescribedColumns();
+		Object.assign(globalThis, { fetch: before.fetch });
+		Object.assign(state, { worksheets: before.worksheets, activeWorksheetId: before.active });
+	});
+	state.activeWorksheetId = "Report";
+	const orders = tableSheet("Orders", { layout: { order: ["region", "pay", "net", "__calculated__share"], hidden: [], restricted: ["pay"] }, calculatedColumns: [{ id: "share", key: "__calculated__share", name: "Share", type: "percent" }] });
+	state.worksheets = [blankSheet("Report"), orders];
+	assert.deepEqual(sheetColumnTypes("Orders").map((column) => column.type), [undefined, undefined, "percent"], "its calculated column is in the workbook");
+	sheetColumnTypes("Orders");
+	await wait(20);
+	assert.deepEqual(sheetColumnTypes("Orders").map((column) => column.type), ["text", "currency", "percent"], "a restricted column has no letter");
+	assert.deepEqual(asked, ["/api/v1/source-columns?source=DB.S.ORDERS"], "asked once, and for no rows");
+	assert.equal(calls.filter(([name]) => name === "renderVirtualRows").length, 1, "drawn again with the format");
+	assert.equal(sheetColumnTypes("Report"), null, "a blank sheet has no table");
+	answers = false;
+	describedColumns("DB.S.OTHER");
+	await wait(20);
+	assert.equal(describedColumns("DB.S.OTHER"), null);
+	assert.equal(asked.length, 2, "not asked again at once");
+	answers = true;
+	describedColumns("DB.S.OTHER", "", Date.now() + 60_000);
+	await wait(20);
+	assert.equal(describedColumns("DB.S.OTHER").get("net").type, "currency", "asked again later");
 });

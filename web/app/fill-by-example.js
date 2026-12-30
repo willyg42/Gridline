@@ -9,6 +9,7 @@ import { setUnavailable } from "./availability.js";
 import { addCalculatedColumns } from "./calculated-columns.js";
 import { fill, maximumFormulaLength, maximumSourceColumns, synthesize } from "./fill-by-example-model.js";
 import { refuseEdit } from "./protection.js";
+import { columnsSelected } from "./grid-selection.js";
 
 const exampleRows = 8;
 const textTypes = ["text", "status"];
@@ -23,11 +24,7 @@ function sourceColumns(clicked) {
 	const columns = state.page?.columns || [];
 	const selection = state.selection || {};
 	let indexes = [];
-	if (selection.mode === "cells" || selection.mode === "columns") {
-		const low = Math.min(selection.anchorColumn, selection.focusColumn);
-		const high = Math.max(selection.anchorColumn, selection.focusColumn);
-		for (let index = low; index <= high; index += 1) indexes.push(index);
-	}
+	if ((selection.mode === "cells" || selection.mode === "columns") && columns.length && state.page.rows?.length) indexes = columnsSelected();
 	if (clicked) {
 		const at = columns.findIndex((column) => column.key === clicked.key);
 		if (!indexes.includes(at)) indexes = [at];

@@ -1,6 +1,6 @@
 // Smoke test: formula suggestions and calculated columns.
 // Run on its own with: node scripts/smoke/formulas.mjs
-import { assert, billReads, fresh, helpers, runFeature, step } from "./harness.mjs";
+import { assert, billReads, fresh, helpers, pivotUi, runFeature, step } from "./harness.mjs";
 
 export const name = "formulas";
 
@@ -249,7 +249,7 @@ export async function run(page, baseUrl) {
 
 
 	await step("calculated column settings sit beside the grid and colour the columns they use", async () => {
-		await page.eval("(async () => { const add = [...document.querySelectorAll('#gridHead button')].find((b) => b.textContent.includes('Add calculated column')); add.focus(); add.click(); await wait(100); return true; })()");
+		await page.eval("(async () => { const add = [...document.querySelectorAll('#gridHead button')].find((b) => b.getAttribute('aria-label') === 'Add calculated column'); add.focus(); add.click(); await wait(100); return true; })()");
 		assert(await page.eval("(() => { const grid = $('connectedTableFrame').getBoundingClientRect(); const panel = $('calculatedColumnDialog').getBoundingClientRect(); return grid.width > 300 && panel.width > 250 && panel.left >= grid.right && panel.right <= innerWidth && Math.abs(panel.top - grid.top) < 2; })()"), "the settings do not cover the grid");
 		await page.eval("(async () => { const input = $('calculatedColumnFormula'); input.focus(); input.value = '=[Net sales] / [Transactions]'; fire(input, 'input'); await wait(100); return true; })()");
 		const colours = await page.eval("({ marks: [...document.querySelectorAll('.calculated-formula-field .formula-ref')].map((mark) => getComputedStyle(mark).getPropertyValue('--ref').trim()), heads: [4, 5].map((column) => { const head = document.querySelector(`#gridHead th[data-column=\"${column}\"].ref-highlight`); return head && getComputedStyle(head).getPropertyValue('--ref').trim(); }) })");
@@ -664,6 +664,202 @@ export async function run(page, baseUrl) {
 		await page.until("$('formulaError').querySelector('[data-go-on]')", "Go on beside the formula bar");
 		await page.eval("$('formulaError').querySelector('[data-go-on]').click(); true");
 		await page.until("/^\\$?[\\d,.]+$/.test(cellText(0, 0))", "the total", 20000);
+	});
+
+	// Real presses, moves and typing, so the browser's own focus rules apply.
+	const placeOf = (selector) => page.eval(`(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
+	const mouse = (type, at, more = {}) => page.send("Input.dispatchMouseEvent", { type, ...at, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: type === "mouseMoved" ? 0 : 1, ...more });
+	// The mouse comes over the rows below: the help under the formula bar gives way to it.
+	const comeOver = async () => {
+		for (const x of [600, 640]) await mouse("mouseMoved", { x, y: 600 }, { button: "none", buttons: 0 });
+	};
+	const click = async (selector, modifiers = 0, clickCount = 1) => {
+		const at = await placeOf(selector);
+		await comeOver();
+		await mouse("mouseMoved", at, { button: "none", buttons: 0, modifiers });
+		await mouse("mousePressed", at, { modifiers, clickCount });
+		await mouse("mouseReleased", at, { modifiers, clickCount });
+	};
+	const drag = async (from, to) => {
+		await comeOver();
+		await mouse("mousePressed", await placeOf(from));
+		await mouse("mouseMoved", await placeOf(to));
+		await mouse("mouseReleased", await placeOf(to));
+	};
+	const [ctrl, shift] = [2, 8];
+	const type = async (text) => {
+		for (const key of text) {
+			await page.send("Input.dispatchKeyEvent", { type: "keyDown", key, text: key });
+			await page.send("Input.dispatchKeyEvent", { type: "keyUp", key });
+		}
+	};
+	const at = (row, column) => `#gridBody td[data-row="${row}"][data-column="${column}"]`;
+	const heading = (column) => `#gridHead th[data-column="${column}"] .column-label`;
+	const tabOf = async (name) => `#sheetTabs button:nth-child(${1 + await page.eval(`[...$('sheetTabs').children].findIndex((tab) => tab.textContent === ${JSON.stringify(name)})`)})`;
+	const bar = async (text, what) => {
+		await page.until(`$('formulaValue').value === ${JSON.stringify(text)}`, `${what}: ${text}`);
+		assert(await page.eval("document.activeElement === $('formulaValue')"), `the keyboard stays in the formula bar: ${what}`);
+	};
+	const pointed = () => page.eval("[...document.querySelectorAll('#gridBody td.point-cell')].map((td) => String.fromCharCode(65 + Number(td.dataset.column)) + (Number(td.dataset.row) + 1)).join(' ')");
+
+	await step("points at cells with the mouse while a formula is typed", async () => {
+		await fresh(page, baseUrl);
+		await click(at(11, 3));
+		await type("=E1+");
+		await click(at(4, 5));
+		await bar("=E1+F5", "a click writes the cell");
+		assert(await pointed() === "F5", "the cell pointed at is outlined");
+		assert(await page.eval(`$('cellReference').value === 'D12' && document.querySelector('${at(11, 3)}').classList.contains('active-cell') && /dash|gradient/.test(getComputedStyle(document.querySelector('${at(4, 5)}')).backgroundImage)`), "the selection stays, and the outline is dashed");
+		await page.until("[...document.querySelectorAll('[aria-live]')].some((live) => /Pointing at F5/.test(live.textContent))", "a screen reader to hear it");
+		await click(at(5, 4), 0, 2);
+		await bar("=E1+E6", "another click, even a double one, replaces it");
+		await page.press("F4");
+		await bar("=E1+$E$6", "F4 fixes it");
+		await type("*");
+		assert(await pointed() === "", "an operator accepts it");
+		await click(at(1, 5));
+		await page.press("Enter");
+		await page.until(`$('cellReference').value === 'D13' && cellText(11, 3) !== '' && !/^R/.test(cellText(11, 3))`, "Enter to store it and move down");
+		// A drag and Shift make a range, Ctrl adds a reference and a heading gives its column.
+		await type("=SUM(");
+		await drag(at(1, 4), at(3, 5));
+		await bar("=SUM(E2:F4", "a drag");
+		assert(await pointed() === "E2 F2 E3 F3 E4 F4", "the whole range is outlined");
+		await click(at(5, 5), shift);
+		await bar("=SUM(E2:F6", "Shift+click stretches it");
+		await click(at(8, 4), ctrl);
+		await bar("=SUM(E2:F6,E9", "Ctrl+click adds another");
+		await click('[data-row-header="2"]');
+		await bar("=SUM(E2:F6,E9", "a row's number writes nothing");
+		await page.until("/whole row/.test($('toast').textContent)", "why a row cannot be read");
+		await click(heading(4));
+		await bar("=SUM(E2:F6,E:E", "a heading gives its column");
+		await page.press("Escape");
+		await page.until("document.activeElement === $('gridWrap') && /^R/.test($('formulaValue').value) && !document.querySelector('.point-cell')", "Escape to cancel all of it");
+	});
+
+	await step("a click where no reference can go finishes the formula, or keeps one that is wrong", async () => {
+		await type("=E1+1");
+		await click(at(14, 2));
+		await page.until("$('cellReference').value === 'C15' && !/^R/.test(cellText(12, 3))", "the formula stored and the pressed cell selected");
+		await type("Seen");
+		await click(at(15, 2));
+		await page.until("$('cellReference').value === 'C16' && cellText(14, 2) === 'Seen'", "text typed in a cell stored by a click too");
+		await click(at(14, 2));
+		await page.press("Delete");
+		await type("=E1+F1)");
+		await click(at(6, 6));
+		await bar("=E1+F1)", "a wrong formula is kept");
+		await page.until("$('formulaValue').getAttribute('aria-invalid') === 'true' && /Unexpected/.test($('toast').textContent)", "what is wrong");
+		assert(await page.eval("$('cellReference').value") === "C15", "the selection stays with it");
+		await page.press("Escape");
+	});
+
+	await step("points at frozen columns and at cells scrolled to", async () => {
+		await page.eval("$('freezeFirstColumnButton').click(); true");
+		await page.until(`document.querySelector('${at(3, 0)}')?.classList.contains('pinned-column')`, "a frozen column");
+		await click(at(7, 3));
+		await type("=SUM(");
+		await click(at(3, 0));
+		await bar("=SUM(A4", "a frozen cell");
+		await click(at(2, 4));
+		await page.eval("$('gridWrap').scrollTop = 28 * 120; true");
+		await page.until(`document.querySelector('${at(125, 4)}')`, "rows further down");
+		await click(at(125, 4), shift);
+		await bar("=SUM(E3:E126", "Shift+click from a cell out of view");
+		await page.press("Enter");
+		await page.until("$('cellReference').value === 'D9'", "the formula stored where it was begun");
+		assert(await page.until("cellText(7, 3)", "its value") !== "R1260", "the total is shown");
+	});
+
+	await step("points at another worksheet's cells from its tab, and comes back", async () => {
+		await page.eval("$('addSheetButton').click(); true");
+		await page.until("!$('sourceSetup').hidden && !$('blankSheetButton').hidden", "the new worksheet's picker");
+		await page.eval("$('blankSheetButton').click(); true");
+		await page.until("$('sourceSetup').hidden && document.activeElement === $('gridWrap')", "a blank sheet");
+		const shows = (name) => page.until(`document.querySelector('#sheetTabs .active').textContent === '${name}' && document.querySelectorAll('#gridBody td[data-row]').length > 9`, `${name} shown`);
+		await click(at(2, 1));
+		await type("=SUM(");
+		await click(await tabOf("Worksheet 1"));
+		await shows("Worksheet 1");
+		await page.until("/Net sales/.test($('gridHead').textContent)", "its columns");
+		await bar("=SUM(", "the formula goes along");
+		await page.eval("$('gridWrap').scrollTop = 0; true");
+		await page.until(`document.querySelector('${at(0, 4)}')`, "its first rows");
+		await drag(at(0, 4), at(2, 4));
+		await bar("=SUM('Worksheet 1'!E1:E3", "its cells, by its name");
+		assert(await page.eval("$('cellReference').value") === "B3", "the name box shows the formula's own cell");
+		await page.press("Enter");
+		await shows("Worksheet 2");
+		await page.until("/^\\$[\\d,.]+$/.test(cellText(2, 1)) && $('cellReference').value === 'B4'", "Enter to go back and store it");
+		await type("=1+");
+		await click(await tabOf("Worksheet 1"));
+		await shows("Worksheet 1");
+		await click(at(1, 4));
+		await page.press("Escape");
+		await shows("Worksheet 2");
+		assert(await page.eval("$('formulaValue').value === '' && $('cellReference').value === 'B4' && cellText(3, 1) === ''"), "Escape goes back and leaves the cell empty");
+		// A pivot's cells have the addresses its name box shows.
+		await click(await tabOf("Worksheet 1"));
+		await shows("Worksheet 1");
+		await page.eval("$('pivotButton').click(); true");
+		await page.until("$('sheetTabs').children.length === 3 && !$('pivotPanel').hidden && $('pivotFields').querySelectorAll('.pivot-field').length > 3", "the pivot panel");
+		await page.eval(`(async () => {
+			await wait(200);
+			${pivotUi.field("Region", "Row")};
+			const sales = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Net sales').querySelector('input');
+			if (!sales.checked) sales.click();
+			await wait(50); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody td.pivot-value').length >= 6", "a pivot");
+		const pivot = await page.eval("({ name: document.querySelector('#sheetTabs .active').textContent, row: $('gridHead').querySelectorAll('tr').length + 2, value: document.querySelectorAll('#gridBody td.pivot-value')[1].textContent })");
+		await click(await tabOf("Worksheet 2"));
+		await shows("Worksheet 2");
+		await click(at(5, 1));
+		await type("=");
+		await click(await tabOf(pivot.name));
+		await page.until("document.querySelectorAll('#gridBody td.pivot-value').length >= 6", "the pivot again");
+		await click("#gridBody tr:nth-child(2) td.pivot-value");
+		await page.until("$('formulaValue').value.length > 1", "the pivot's cell");
+		const written = await page.eval("$('formulaValue').value");
+		assert(new RegExp(`^='?${pivot.name}'?!B${pivot.row}$`).test(written), `the pivot cell's address: ${written} (row ${pivot.row})`);
+		assert(await page.eval("document.querySelectorAll('#gridBody td.point-cell').length") === 1, "the pivot's cell is outlined");
+		await page.press("Enter");
+		await shows("Worksheet 2");
+		await page.until(`cellText(5, 1) === ${JSON.stringify(pivot.value)}`, "the pivot's value");
+		await click(await tabOf("Worksheet 1"));
+		await shows("Worksheet 1");
+	});
+
+	await step("a click puts a column's name in the calculated column being typed", async () => {
+		await page.eval("document.querySelector('.calculated-add-header button').click(); true");
+		await page.until("$('calculatedColumnDialog').open", "the settings beside the grid");
+		await page.eval("(() => { const input = $('calculatedColumnFormula'); input.focus(); input.value = ''; return true; })()");
+		await type("=");
+		await click(at(3, 4));
+		await type("/");
+		await click(heading(5));
+		await page.until("$('calculatedColumnFormula').value === '=[Net sales]/[Transactions]' && document.activeElement === $('calculatedColumnFormula')", "the names of the pressed columns");
+		await page.eval("$('cancelCalculatedColumnButton').click(); true");
+		await page.until("!$('calculatedColumnDialog').open", "the settings closed");
+	});
+
+	// firstrun (round 35): a total lost its currency after a reload, and
+	// =SUM(E:E) beside the table had nowhere good to go.
+	await step("a column total typed beside the table goes to a blank sheet and keeps its currency after a reload", async () => {
+		await fresh(page, baseUrl);
+		await page.eval("(async () => { (await import('/app/outside-cells.js')).noteOutsidePress(); $('gridWrap').focus(); for (const key of '=SUM(E:E)') pressKey(key); return true; })()");
+		await page.until("/belongs on a blank sheet/.test($('toast').textContent)", "where a whole column's total belongs");
+		await page.eval("pressKey('Enter'); true");
+		await page.until("$('calculatedColumnFormula').value === '=SUM([Net sales])' && !$('calculatedToBlankSheetButton').hidden", "the formula in this table's own names");
+		await page.eval("$('calculatedToBlankSheetButton').click(); true");
+		const dollars = "/^\\$[\\d,]+\\.\\d\\d$/.test(cell(0, 0)?.firstChild?.textContent)";
+		await page.until(dollars, "the total as currency in the new sheet's A1");
+		assert(await page.eval("(async () => (await import('/app/state.js')).state.formulas && Object.values((await import('/app/state.js')).state.formulas)[0].expression)()") === "=SUM('Worksheet 1'!E:E)", "the formula reads the worksheet it was typed on");
+		await page.eval("(async () => { await (await import('/app/workbook-persistence.js')).workbookWritten(); return true; })()");
+		await page.reload();
+		await page.eval(helpers);
+		await page.until(dollars, "currency again after a reload, the table not opened");
 	});
 
 	await step("a report of more than 50 totals over another worksheet's table asks for them together, once, and settles", async () => {

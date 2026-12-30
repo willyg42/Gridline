@@ -56,6 +56,17 @@ test("a formula over another sheet's money column reads as money", () => {
 	assert.equal(inheritedSheetColumnFormat("='Worksheet 1'!$F$3*2", columnsFor), "percent");
 });
 
+test("a lookup reads as the cells it answers with, not those it searches", async () => {
+	const { answeredFrom } = await import("./formula-format.js");
+	assert.equal(answeredFrom("=XLOOKUP(E2, 'Q4, all'!D:D, 'Q4, all'!E:E, \"a, b\")"), "='Q4, all'!E:E");
+	assert.equal(answeredFrom("=IFERROR(xlookup(A1,D:D,G:G),0)"), "=G:G");
+	assert.equal(answeredFrom("=VLOOKUP(A1, 'Worksheet 1'!$C$2:$G$90, 3, FALSE)"), "='Worksheet 1'!E$2:E$90");
+	assert.equal(answeredFrom("=VLOOKUP(A1,C:G,B1)"), "", "which column is not known");
+	assert.equal(answeredFrom("=SUM(E:E)"), "=SUM(E:E)");
+	assert.equal(inheritedNumberFormat(answeredFrom("=XLOOKUP(E2,E:E,F:F)"), columns), "", "looked up by money, answered with a count");
+	assert.equal(inheritedNumberFormat(answeredFrom("=VLOOKUP(\"West\",C:G,5)"), columns), "percent");
+});
+
 test("a formula's first single-cell reference on this sheet", async () => {
 	const { firstReferencedCell } = await import("./formula-format.js");
 	assert.deepEqual(firstReferencedCell("=B2-C2"), { column: 1, row: 2 });

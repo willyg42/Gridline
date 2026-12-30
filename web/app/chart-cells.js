@@ -8,7 +8,8 @@ import { state } from "./state.js";
 import { blankSheetActive } from "./blank-sheet.js";
 import { formulaForCell, getCellValue, overlayForCell } from "./cell-values.js";
 import { cellShownText, shownFormatAt } from "./grid-render.js";
-import { activeCell, pickedCells, selectCell, selectedCellCount, selectionBounds } from "./grid-selection.js";
+import { activeCell, columnsSelected, loadedPart, pickedCells, selectCell, selectedAreas, selectedCellCount, selectionBounds, selectionLinedUp, severalAreas } from "./grid-selection.js";
+import { columnRuns } from "./selection-areas.js";
 import { cellAt, cellLayout, cellMatrix, filledBlock, maximumChartRows, parseCells, tableLayout, trimmedBlock } from "./cell-chart-model.js";
 
 const columnAt = (key) => state.page.columns.findIndex((column) => column.key === key);
@@ -55,8 +56,17 @@ const isFilled = (row, column) => {
 	return Boolean(overlay) && (overlay.kind === "formula" || (overlay.value !== "" && overlay.value !== null && overlay.value !== undefined));
 };
 
-// blockName is a block of cells as a reference: A1:B5, or A:B when whole.
-function blockName({ startRow, endRow, startColumn, endColumn }) {
+// columnsOf is the column indexes of a block: `columns` when some between its
+// first and last are left out, as columns selected apart are.
+const columnsOf = ({ startColumn, endColumn, columns }) => columns || Array.from({ length: endColumn - startColumn + 1 }, (_, index) => startColumn + index);
+
+// blockName is a block of cells as a reference: A1:B5, or A:B when whole, and
+// A1:A5, C1:C5 when columns are left out.
+function blockName(block) {
+	return columnRuns(columnsOf(block)).map(({ from, to }) => rangeName({ ...block, startColumn: from, endColumn: to })).join(", ");
+}
+
+function rangeName({ startRow, endRow, startColumn, endColumn }) {
 	const [from, to] = [startColumn, endColumn].map(columnIndexToLetters);
 	if (startRow === 0 && endRow === state.page.rows.length - 1) return `${from}:${to}`;
 	return startRow === endRow && from === to ? `${from}${startRow + 1}` : `${from}${startRow + 1}:${to}${endRow + 1}`;
@@ -68,20 +78,30 @@ function blockName({ startRow, endRow, startColumn, endColumn }) {
 function layoutOf(block) {
 	const reference = blockName(block);
 	if (!blankSheetActive()) return tableBlockLayout(block, reference);
-	const inUse = trimmedBlock(block, isFilled);
+	const across = new Set(columnsOf(block));
+	const inUse = trimmedBlock(block, (row, column) => across.has(column) && isFilled(row, column));
 	if (!inUse) return cellLayout({ first: 1, last: 1, keys: [state.page.columns[0].key], reference }, () => ({ value: "", format: {}, text: "" }));
-	const keys = state.page.columns.slice(inUse.startColumn, inUse.endColumn + 1).map((column) => column.key);
+	const keys = columnsOf(inUse).filter((column) => across.has(column)).map((column) => state.page.columns[column].key);
 	const found = cellLayout({ first: inUse.startRow + 1, last: inUse.endRow + 1, keys, reference }, cellReader());
 	if (found.cells && block.endRow === state.page.rows.length - 1) found.cells.last = block.endRow + 1;
 	return found;
 }
 
-function tableBlockLayout({ startRow, endRow, startColumn, endColumn }, reference) {
-	const keys = state.page.columns.slice(startColumn, endColumn + 1).map((column) => column.key);
+function tableBlockLayout(block, reference) {
+	const { startRow, endRow } = block;
+	const keys = columnsOf(block).map((column) => state.page.columns[column].key);
 	const found = tableLayout({ first: state.pageRowNumbers[startRow], last: state.pageRowNumbers[endRow], keys, reference }, cellReader(), nameOf);
 	// Whole columns stay whole when a refresh brings more rows.
 	if (found.cells && startRow === 0 && endRow === state.page.rows.length - 1) found.cells.last = Math.max(found.cells.last, maximumChartRows);
 	return found;
+}
+
+// selectedBlock is the cells selected as one block: the selection, or several
+// areas over the same rows side by side. null when the areas do not line up so.
+function selectedBlock() {
+	if (!severalAreas()) return selectionBounds();
+	const { columns, rows } = selectionLinedUp() || {};
+	return rows?.length === 1 ? { ...loadedPart(rows[0]), startColumn: columns[0], endColumn: columns.at(-1), columns } : null;
 }
 
 // tableSelection says how Chart answers cells selected on a table's sheet:
@@ -91,15 +111,14 @@ function tableBlockLayout({ startRow, endRow, startColumn, endColumn }, referenc
 export function tableSelection() {
 	const { mode } = state.selection;
 	if (selectedCellCount() < 2 || mode === "all") return null;
-	const { startColumn, endColumn } = selectionBounds();
 	const picked = pickedCells();
-	const columns = picked ? [...new Set(picked.map((cell) => cell.column))].sort((a, b) => a - b) : Array.from({ length: endColumn - startColumn + 1 }, (_, index) => startColumn + index);
+	const columns = picked ? [...new Set(picked.map((cell) => cell.column))].sort((a, b) => a - b) : columnsSelected();
 	const keys = columns.map((index) => state.page.columns[index].key);
 	// Every column across says nothing of which to chart.
-	const across = mode === "rows" && keys.length > 1;
+	const across = keys.length > 1 && (severalAreas() ? selectedAreas().some((area) => area.wholeRows) : mode === "rows");
 	if (!everyRowLoaded()) return across ? null : { reason: "partial", keys };
-	if (picked) return { reason: "separate", keys };
-	const bounds = selectionBounds();
+	const bounds = picked ? null : selectedBlock();
+	if (!bounds) return across ? null : { reason: "separate", keys };
 	if (bounds.endRow - bounds.startRow + 1 > maximumChartRows) return across ? null : { reason: "long", keys };
 	const { cells } = layoutOf(bounds);
 	if (cells) return { cells };
@@ -110,7 +129,10 @@ export function tableSelection() {
 // { problem }, the reason there is nothing to chart.
 export function selectedCellsLayout() {
 	if (pickedCells()) return { problem: "A chart reads one block of cells. Select a block of headings and numbers, then choose Chart." };
-	if (selectedCellCount() > 1) return layoutOf(selectionBounds());
+	if (selectedCellCount() > 1) {
+		const block = selectedBlock();
+		return block ? layoutOf(block) : { problem: "A chart reads areas that cover the same rows. Select the names and the numbers over the same rows, then choose Chart." };
+	}
 	const block = filledBlock(activeCell(), { rows: state.page.rows.length, columns: state.page.columns.length, filled: isFilled });
 	return block ? layoutOf(block) : { problem: "There is nothing here to chart. Type headings with numbers under them, select them, then choose Chart." };
 }
@@ -118,14 +140,14 @@ export function selectedCellsLayout() {
 // typedCellsLayout is the same for a reference typed in a chart's settings.
 export function typedCellsLayout(text) {
 	const block = parseCells(text, { rows: state.page.rows.length, columns: state.page.columns.length });
-	return block ? layoutOf(block) : { problem: "Type the cells to chart, such as A1:C10 or A:C." };
+	return block ? layoutOf(block) : { problem: "Type the cells to chart, such as A1:C10, A:C, or A1:A10, C1:C10 for columns apart." };
 }
 
 // cellsReference names a chart's cells as they are placed now.
 export function cellsReference(cells) {
-	const places = [...cells.categories, ...cells.values].map(columnAt).filter((index) => index >= 0);
+	const places = [...new Set([...cells.categories, ...cells.values].map(columnAt).filter((index) => index >= 0))].sort((a, b) => a - b);
 	if (!places.length) return "";
-	return blockName({ startRow: cells.first - 1, endRow: Math.min(cells.last, state.page.rows.length) - 1, startColumn: Math.min(...places), endColumn: Math.max(...places) });
+	return blockName({ startRow: cells.first - 1, endRow: Math.min(cells.last, state.page.rows.length) - 1, startColumn: places[0], endColumn: places.at(-1), columns: places });
 }
 
 // matrixOfCells is what a chart of cells draws from, read now; null off a

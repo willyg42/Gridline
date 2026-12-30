@@ -35,6 +35,7 @@ export const pivotMeasureFormats = [["automatic", "Auto format"], ["number", "Nu
 // "Show values as": a value can be its own number or a share of a total.
 export const showAsOptions = [
 	["normal", "Normal"], ["percentOfGrand", "% of grand total"], ["percentOfRow", "% of row total"], ["percentOfColumn", "% of column total"],
+	["percentOfParentRow", "% of parent row total"], ["percentOfParentColumn", "% of parent column total"],
 	["rankLargest", "Rank largest to smallest"], ["rankSmallest", "Rank smallest to largest"],
 	["rankLargestAll", "Rank largest to smallest, across all groups"], ["rankSmallestAll", "Rank smallest to largest, across all groups"],
 	["diffFromValue", "Difference from another value"], ["percentDiffFromValue", "% difference from another value"], ["percentOfValue", "% of another value"],
@@ -54,9 +55,10 @@ export function varianceChoice(measure) {
 	return {
 		variance,
 		needsValue: variance && kind.endsWith("Value"),
-		direction: measure?.direction === "lower" ? "lower" : "higher",
-		// Whether a change is marked with an F or U, on screen and in files.
-		letters: measure?.letters !== false,
+		direction: ["lower", "neither"].includes(measure?.direction) ? measure.direction : "higher",
+		// Whether a change is marked with an F or U, on screen and in files: never
+		// one that is neither good nor bad.
+		letters: measure?.letters !== false && measure?.direction !== "neither",
 		flagAbove: Number.isFinite(Number(measure?.flagAbove)) && measure?.flagAbove !== null && measure?.flagAbove !== "" && Number(measure.flagAbove) >= 0 ? Number(measure.flagAbove) : null,
 		// On plan within this percent of the compared value either way: no F or U.
 		tolerance: Number.isFinite(Number(measure?.tolerance)) && measure?.tolerance !== null && measure?.tolerance !== "" && Number(measure.tolerance) > 0 ? Number(measure.tolerance) : null,
@@ -177,7 +179,7 @@ export const exportedShowAs = new Set(["diffFromValue", "percentDiffFromValue", 
 // works them out across its columns; any other file writes the values.
 // shareShowAs are the ways of showing a value as a share of a total. A file
 // never writes the amounts in their place.
-export const shareShowAs = new Set(["percentOfGrand", "percentOfRow", "percentOfColumn"]);
+export const shareShowAs = new Set(["percentOfGrand", "percentOfRow", "percentOfColumn", "percentOfParentRow", "percentOfParentColumn"]);
 
 export const previousColumnShowAs = new Map([["diffFromPreviousColumn", "diffFromValue"], ["percentDiffFromPreviousColumn", "percentDiffFromValue"]]);
 
@@ -278,7 +280,12 @@ export function exportOrder(pivot, positions, values = []) {
 		column = undefined;
 	}
 	const keep = keptInFile(pivot, positions, values) ? { ...(rule.limit > 0 ? { limit: rule.limit } : {}), ...(rule.operator ? { operator: rule.operator, threshold: Number(rule.value) || 0 } : {}), ...(rankedField(rule, pivot.rows || []) ? { field: rankedField(rule, pivot.rows || []) } : {}) } : {};
-	return { order: { value, direction: rule.direction === "asc" ? "asc" : "desc", ...(Array.isArray(column) ? { column } : {}), ...keep } };
+	// Rows a Top N keeps may be shown the other way round from their ranking;
+	// ranked here, both go with them, and otherwise only the order shown.
+	const shown = Array.isArray(column) ? rule.direction : shownOrder(rule);
+	const direction = Object.keys(keep).length ? rule.direction : shown;
+	if (direction !== shown) keep.shown = shown;
+	return { order: { value, direction: direction === "asc" ? "asc" : "desc", ...(Array.isArray(column) ? { column } : {}), ...keep } };
 }
 
 // rankedInBrowser says the pivot's Top N or value filter is on a value
@@ -911,7 +918,9 @@ function compareText(result) {
 	const short = result.blendMissing;
 	// A monthly table on a pivot by week or day is shared out by days.
 	const spread = result.blendSpread ? `; its months are shared out over each ${result.blendSpread} by days` : "";
-	return short ? ` · compared with ${name}${spread}; it ${short.problem}, so its values show on the subtotals above ${short.label}` : ` · compared with ${name}${spread}`;
+	// Kept to this pivot's rows, its totals add up cells, which were not all read.
+	const cut = result.blendCut ? "; its totals are blank until every cell is read" : "";
+	return short ? ` · compared with ${name}${spread}; it ${short.problem}, so its values show on the subtotals above ${short.label}${cut}` : ` · compared with ${name}${spread}${cut}`;
 }
 
 // missingText names the outer groups a cut-short pivot has no rows for, though
@@ -1058,7 +1067,8 @@ export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty
 		bannerPart(wholeText(result.wholePeriods)),
 		bannerPart(result.sameDays?.text),
 		// Which table it is compared with; that some values are blank is not folded.
-		bannerPart(compareText(result), !result.blendProblem && !result.blendMissing),
+		bannerPart(compareText(result), !result.blendProblem && !result.blendMissing && !result.blendCut),
+		bannerPart(result.blendNotReached),
 		bannerPart(totalsCover, true),
 	].flat();
 }

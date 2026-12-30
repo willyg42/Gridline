@@ -156,11 +156,12 @@
 	const rollsUp = (measure) => ({ count: true, sum: !measure.timeRule, min: true, max: true })[String(measure.function).toLowerCase()] === true;
 
 	// showAsFraction turns a value into its share of a total, for "show values as":
-	// "percentOfGrand", "percentOfRow" or "percentOfColumn". The totals are the
-	// grand total, the row's total and the column's total of the same value.
+	// "percentOfGrand", "percentOfRow" or "percentOfColumn", or of the group one
+	// level above its row or column (parentsOf). The totals are the grand total,
+	// the row's total, the column's total and the groups' of the same value.
 	// It returns null when the share is undefined (no total, or a total of zero).
 	function showAsFraction(kind, value, totals) {
-		const denominator = Number({ percentOfGrand: totals?.grand, percentOfRow: totals?.row, percentOfColumn: totals?.column }[kind]);
+		const denominator = Number({ percentOfGrand: totals?.grand, percentOfRow: totals?.row, percentOfColumn: totals?.column, percentOfParentRow: totals?.parentRow, percentOfParentColumn: totals?.parentColumn }[kind]);
 		const number = Number(value);
 		if (!Number.isFinite(number) || !Number.isFinite(denominator) || denominator === 0) return null;
 		return number / denominator;
@@ -487,7 +488,8 @@
 	// varianceOf compares a value with a base. amount is the difference, or the difference as
 	// a share of the base's size for a percent kind. favourable says whether the change is
 	// good: a rise is good when higher is better (the default, like revenue), a fall is good
-	// when lower is better (like cost); no change is neither. flagged is true when the change
+	// when lower is better (like cost), and neither is when direction is "neither" (like a
+	// headcount); no change is neither. flagged is true when the change
 	// is at least flagAbove percent of the base. onPlan is true when the change is within
 	// tolerance percent of the base either way (on plan): neither favourable nor not. It
 	// returns null when there is nothing to compare, or when a percentage has a base of zero.
@@ -499,7 +501,7 @@
 		if (!Number.isFinite(current) || !Number.isFinite(reference)) return null;
 		const difference = differenceOf(current, reference);
 		const onPlan = Number.isFinite(Number(tolerance)) && tolerance !== null && Number(tolerance) > 0 && reference !== 0 && Math.abs(difference / reference) * 100 <= Number(tolerance);
-		const favourable = difference === 0 || onPlan ? null : direction === "lower" ? difference < 0 : difference > 0;
+		const favourable = difference === 0 || onPlan || direction === "neither" ? null : direction === "lower" ? difference < 0 : difference > 0;
 		// "% of another value" is the value as a share of the other (attainment:
 		// 92.5% of target), not a change, so it carries no sign.
 		if (kind === "percentOfValue") {
@@ -551,6 +553,9 @@
 		const ordered = nodes.map((node, index) => ({ node, value: values[index], index })).sort(compare).map(({ node }) => node);
 		return ordered.map((node) => (node.children.length ? { ...node, children: sortRowNodesByValue(node.children, valueOf, direction) } : node));
 	}
+
+	// parentKinds are the shares of the group one level above.
+	const parentKinds = ["percentOfParentRow", "percentOfParentColumn"];
 
 	function buildPivotMatrix(result, config) {
 		const rowFields = Array.isArray(config?.rows) ? config.rows : [];
@@ -670,15 +675,67 @@
 		// grid's, built when first asked for.
 		let series = null;
 		let nodeByKey = null;
-		function timeValue(measure, rowKey, columnKey) {
-			series ??= buildTimeSeries(matrix, config?.fiscalStart || 1);
+		const nodeOf = (rowKey) => {
 			if (!nodeByKey) {
 				nodeByKey = new Map();
 				const visit = (nodes) => nodes.forEach((node) => { nodeByKey.set(node.key, node); visit(node.children); });
 				visit(rows);
 			}
+			return nodeByKey.get(rowKey);
+		};
+		// parentsOf finds what a cell's shares of its parents divide by, as
+		// { parentRow, parentColumn }: records of values, like a row's total. It is
+		// null in a pivot that shows none. `node` is the row (null for the grand
+		// total row), `columnKey` its column (null for the total column), `total`
+		// the row's total and `cellAt` its cells, for a row the matrix does not
+		// have (Other).
+		//
+		// The parent of a row is the subtotal of its group in the same column, of
+		// every row in it: under a Top N not the "total of rows shown", but the
+		// group's own, which result.parents has. An outermost row's is the grand
+		// total. The parent of a column is the row's total over the columns of its
+		// group, or over all of them for an outermost one. A total is all of itself.
+		const sharesParent = parentKinds.map((kind) => measures.some((measure) => measure?.showAs === kind));
+		const wholeRows = sharesParent[0] && result?.parents?.rows ? buildPivotMatrix(result.parents.rows, { ...config, rows: result.parents.rows.rows || rowFields.slice(0, -1), rowRule: null }) : null;
+		const wholeColumns = sharesParent[1] && result?.parents?.columns ? buildPivotMatrix({ ...result.parents.columns, rankedHere: result.rankedHere }, { ...config, columns: columnFields.slice(0, -1) }) : null;
+		const parentRowsFound = new Map();
+		const parentRow = (node, columnKey) => {
+			const above = node && rowFields.length ? node.level - 1 : -1;
+			if (above < 0) return columnKey === null ? grandTotal : columnTotals.get(columnKey);
+			const key = tupleKey(node.path.slice(0, above + 1).map(({ value }) => value));
+			const at = columnKey === null ? key : `${key}\u001f${columnKey}`;
+			if (parentRowsFound.has(at)) return parentRowsFound.get(at);
+			const own = covers(above) === "shown" ? undefined : columnKey === null ? parentTotals.get(key) : parentCells.get(at);
+			const whole = wholeRows && (columnKey === null ? wholeRows.rowTotals.get(key) ?? wholeRows.parentTotals.get(key) : wholeRows.cells.get(at) ?? wholeRows.parentCells.get(at));
+			const found = own && whole ? { ...whole, ...own } : own ?? whole ?? undefined;
+			parentRowsFound.set(at, found);
+			return found;
+		};
+		const columnGroups = new Map();
+		const parentColumn = (node, columnKey, total, cellAt) => {
+			if (columnKey === null || columnFields.length < 2) return total;
+			const group = tupleKey(columns[placeOf(columnKey)]?.tuple.slice(0, -1) || []);
+			const at = `${node?.key}\u001f${group}`;
+			const read = !wholeColumns || node?.other ? undefined : node ? wholeColumns.cells.get(at) ?? wholeColumns.parentCells.get(at) : wholeColumns.columnTotals.get(group);
+			// Sums and counts add up across the group's columns when every cell was read.
+			const adds = result?.leaf?.truncated ? [] : measures.filter((measure) => measure?.showAs === "percentOfParentColumn" && ["sum", "count"].includes(String(measure.function).toLowerCase()) && !(read && aggregateKey(measure) in read));
+			if (!adds.length || !cellAt) return read;
+			if (!columnGroups.size) for (const column of columns) {
+				const of = tupleKey(column.tuple.slice(0, -1));
+				columnGroups.set(of, [...(columnGroups.get(of) || []), column.key]);
+			}
+			return { ...rollup((columnGroups.get(group) || []).map(cellAt), adds), ...read };
+		};
+		const parentsOf = (node, columnKey, total, cellAt) => (sharesParent[0] || sharesParent[1] ? {
+			parentRow: sharesParent[0] ? parentRow(node, columnKey) : undefined,
+			parentColumn: sharesParent[1] ? parentColumn(node, columnKey, total, cellAt) : undefined,
+		} : null);
+		// fractionOf is a value as the share of a total its setting asks for.
+		const fractionOf = (kind, key, value, totals, parents) => showAsFraction(kind, value, { ...totals, parentRow: parents?.parentRow?.[key], parentColumn: parents?.parentColumn?.[key] });
+		function timeValue(measure, rowKey, columnKey) {
+			series ??= buildTimeSeries(matrix, config?.fiscalStart || 1);
 			const column = columnKey === series.rowTotalColumn?.key ? series.rowTotalColumn : columns.find((candidate) => candidate.key === columnKey);
-			const node = nodeByKey.get(rowKey);
+			const node = nodeOf(rowKey);
 			if (!column || !node) return null;
 			const shown = series.compute(measure.showAs, node, column, aggregateKey(measure), measure.sameDays);
 			if (!shown || shown.reason || shown.value === undefined || shown.value === null) return null;
@@ -712,7 +769,8 @@
 				}
 				return varianceOf(kind, value, base)?.amount ?? null;
 			}
-			return showAsFraction(kind, value, { grand: grandTotal[key], row: (rowTotals.get(rowKey) ?? parentTotals.get(rowKey))?.[key], column: columnTotals.get(columnKey)?.[key] });
+			const total = rowTotals.get(rowKey) ?? parentTotals.get(rowKey);
+			return fractionOf(kind, key, value, { grand: grandTotal[key], row: total?.[key], column: columnTotals.get(columnKey)?.[key] }, parentsOf(nodeOf(rowKey), columnKey, total, cellAt));
 		}
 		// shownRowTotal is a row's total as its "show values as" setting shows
 		// it, as the row-total column does: a share of the grand total (a row's
@@ -743,7 +801,7 @@
 				const before = kind.endsWith("PreviousRow") ? previousRow.get(rowKey) : null;
 				return before ? (varianceOf(kind, value, (before.children?.length ? parentTotals : rowTotals).get(before.key)?.[key])?.amount ?? null) : null;
 			}
-			return showAsFraction(kind, value, { grand: grandTotal[key], row: value, column: grandTotal[key] });
+			return fractionOf(kind, key, value, { grand: grandTotal[key], row: value, column: grandTotal[key] }, parentsOf(nodeOf(rowKey), null, total));
 		}
 		// shownAsPercent is whether shownValue gives a fraction to show as a percentage.
 		const shownAsPercent = (measure) => {
@@ -770,6 +828,8 @@
 			parentCells,
 			// subtotalCovers says what the subtotals at a level cover (see above).
 			subtotalCovers: covers,
+			// parentsOf is what a cell's shares of its parents divide by (see above).
+			parentsOf,
 			columns,
 			cells,
 			rowTotals,

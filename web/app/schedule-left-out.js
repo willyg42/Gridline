@@ -66,14 +66,15 @@ export function holdLabel(empties) {
 	const said = listed(names);
 	const left = [...new Set(empties.map((each) => each.left))];
 	const why = left.length > 1 ? "nothing useful would be left" : left[0] === "nothing" ? "nothing would be left to send" : `${empties.length === 1 ? "it" : "each"} would be ${left[0]}`;
-	return `${said.charAt(0).toUpperCase()}${said.slice(1)} until the restriction is lifted, as ${why}`;
+	return `${said.charAt(0).toUpperCase()}${said.slice(1)} until the restriction is lifted and you put it back, as ${why}`;
 }
 
-// heldText says it afterwards: "Paused Pay bands until the restriction is lifted".
+// heldText says it afterwards: "Paused Pay bands until the restriction is
+// lifted and you put it back": no schedule begins to send a column by itself.
 export function heldText(parts) {
 	const names = [...new Set(parts.map((part) => (pausedBy(part.schedule, parts) ? `paused ${part.schedule.name}` : `left the sheet ${part.name} out of ${part.schedule.name}`)))];
 	const said = listed(names);
-	return said ? `${said.charAt(0).toUpperCase()}${said.slice(1)} until the restriction is lifted.` : "";
+	return said ? `${said.charAt(0).toUpperCase()}${said.slice(1)} until the restriction is lifted and you put ${parts.length === 1 ? "it" : "them"} back.` : "";
 }
 
 // tookText says which columns went from which schedules, each named only
@@ -157,18 +158,31 @@ export const withoutKeys = (request, source, keys, labelOf) => (request.pivot ? 
 // missingNames names what a part would send again.
 const missingNames = (part, source, keys, nameOf) => sentKeys(part.leftOut.request, source, keys).filter((key) => part.leftOut.whole || !sentKeys(part.request, source, [key]).length).map(nameOf);
 
+// byMissing groups parts, named by `called`, by the columns each lacks, so
+// none is said to lack one it never sent: [["Txn book"], "Transactions"].
+function byMissing(parts, source, keys, nameOf, called) {
+	const each = new Map();
+	for (const part of parts) {
+		const name = called(part);
+		each.set(name, new Set([...(each.get(name) || []), ...missingNames(part, source, keys, nameOf)]));
+	}
+	const groups = new Map();
+	for (const [name, missing] of each) {
+		const columns = listed([...missing]) || nameOf(keys[0]);
+		groups.set(columns, [...(groups.get(columns) || []), name]);
+	}
+	return [...groups].map(([columns, names]) => [names, columns]);
+}
+
 // stillOutText says what schedules go on leaving out once the restriction on
 // keys[0] is gone: "Txn book still leaves Transactions out".
 export function stillOutText(parts, source, keys, nameOf) {
-	const names = [...new Set(parts.map((part) => part.schedule.name))];
-	const missing = [...new Set(parts.flatMap((part) => missingNames(part, source, keys, nameOf)))];
-	return `${listed(names)} still ${names.length === 1 ? "leaves" : "leave"} ${listed(missing) || nameOf(keys[0])} out.`;
+	return `${byMissing(parts, source, keys, nameOf, (part) => part.schedule.name).map(([names, columns]) => `${listed(names)} still ${names.length === 1 ? "leaves" : "leave"} ${columns} out`).join("; ")}.`;
 }
 
 // backText says what was put back: "Txn book sends Transactions again".
 export function backText(parts, source, keys, nameOf) {
-	const missing = [...new Set(parts.flatMap((part) => missingNames(part, source, keys, nameOf)))];
-	return parts.length ? `${listed(parts.map(partName))} ${parts.length === 1 ? "sends" : "send"} ${listed(missing) || nameOf(keys[0])} again, from the next run.` : "";
+	return parts.length ? `${byMissing(parts, source, keys, nameOf, partName).map(([names, columns]) => `${listed(names)} ${names.length === 1 ? "sends" : "send"} ${columns}`).join("; ")} again, from the next run.` : "";
 }
 
 // putBack has parts send a column again as they did before it was restricted,

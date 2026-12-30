@@ -302,7 +302,7 @@ test("the header has a select-all corner, a heading per column and an add-column
 	assert.equal(headerOf(row, "name").className.includes("sortable"), false);
 	assert.equal(find(headerOf(row, "name"), "column-label").title, "Name");
 	assert.equal(row.children.at(-1).classes.has("calculated-add-header"), true);
-	assert.equal(row.children.at(-1).children[0].textContent, "+ Add calculated column");
+	assert.equal(row.children.at(-1).children[0].textContent, "+ Add column");
 });
 
 test("a column named by its own letter shows the letter once", () => {

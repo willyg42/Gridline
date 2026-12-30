@@ -61,7 +61,12 @@ type application struct {
 	// demoPeople are the people to choose from in the hosted demo.
 	demoPeople []DemoPerson
 	// support, when set, serves the support bundle (local runs only).
-	support     *supportInfo
+	support *supportInfo
+	// signIn, when set, starts Gridline when its person signs in to this
+	// computer, at their wish (local runs only), and unattended signs in to
+	// Snowflake after such a start.
+	signIn      *signInStart
+	unattended  *unattendedStart
 	supportMode string
 	// version is the server's own, for the record of the files it writes.
 	version        string
@@ -192,6 +197,10 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("PUT /api/v1/export-schedules/{id}/request", app.scheduleRoute(application.handleUpdateSchedule))
 	mux.HandleFunc("PUT /api/v1/export-schedules/{id}/timing", app.scheduleRoute(application.handleRetimeSchedule))
 	mux.HandleFunc("PUT /api/v1/export-schedules/{id}/paused", app.scheduleRoute(application.handlePauseSchedule))
+	mux.HandleFunc("GET /api/v1/sign-in-start", app.handleGetSignInStart)
+	mux.HandleFunc("PUT /api/v1/sign-in-start", app.handleSetSignInStart)
+	mux.HandleFunc("POST /api/v1/quit", app.handleQuit)
+	mux.HandleFunc("POST /api/v1/connection/stop-reconnecting", app.handleStopReconnecting)
 	mux.HandleFunc("GET /api/v1/mail-server", app.handleGetMailServer)
 	mux.HandleFunc("PUT /api/v1/mail-server", app.handleSaveMailServer)
 	mux.HandleFunc("DELETE /api/v1/mail-server", app.handleRemoveMailServer)

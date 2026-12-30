@@ -139,48 +139,109 @@ func (spread *comparedSpread) values(cells *comparedCells, fields []any) ([]any,
 	return out, true
 }
 
-// spreadTotals makes a laid-out pivot's totals of a compared table shared out
-// over weeks or days add up its lines, as the pivot on screen does: a Sum or
-// Count of a total is the sum of what its weeks were given, so it covers the
-// same days, not the whole months, which can run past the first and last
-// week shown. Any other summary (an Average) keeps the compared table's own.
-type spreadTotals struct {
-	full   *comparedCells
-	leaf   [][]any
-	rows   int
-	fields int
+// months are the months of the days a week or day covers.
+func (spread *comparedSpread) months(value any) []string {
+	text := csvValue(value)
+	if len(text) < 10 {
+		return nil
+	}
+	start, err := time.Parse("2006-01-02", text[:10])
+	if err != nil {
+		return nil
+	}
+	first, last := start.Format("2006-01"), start.AddDate(0, 0, spread.days-1).Format("2006-01")
+	if first == last {
+		return []string{first}
+	}
+	return []string{first, last}
+}
+
+// comparedTotals makes a laid-out pivot's totals of a compared table add up
+// its lines, as the pivot on screen does. Shared out over weeks or days, a
+// Sum or Count of a total is the sum of what its weeks were given, so it
+// covers the same days, not the whole months, which can run past the first
+// and last week shown; any other summary (an Average) keeps the compared
+// table's own. Kept to the pivot's own rows (ownRows), every total covers
+// those rows alone (ownRowsTotals).
+type comparedTotals struct {
+	full     *comparedCells
+	measures []model.AggregateMeasure
+	leaf     [][]any
+	rows     int
+	fields   int
+	ownRows  bool
+	// filters are those the cells were read under besides the compared
+	// table's own, which its totals are read under too.
+	filters []model.Filter
 	// all is, under a Top N, the same for the pivot without it, for the levels
 	// that cover every row: those of up to `whole` row fields. Without it (too
-	// large to read) they keep the compared table's own totals.
-	all   *spreadTotals
+	// large to read) shared-out totals keep the compared table's own, and
+	// those kept to the pivot's rows are blank.
+	all   *comparedTotals
 	whole int
 	ruled bool
 }
 
-// forLevel is how a level's compared cells are made to add up its weeks, or
-// nil when the level has the spread field itself (or there is no spread).
-func (totals *spreadTotals) forLevel(rows int, columns bool) func(*comparedCells) *comparedCells {
+// levelTotals is how one level of a compared table's totals is read and made
+// to add up the lines.
+type levelTotals struct {
+	filters []model.Filter
+	addUp   func(*comparedCells) *comparedCells
+}
+
+// forLevel is how a level's compared cells are made to add up its lines, or
+// nil when they are right as they are read.
+func (totals *comparedTotals) forLevel(rows int, columns bool) *levelTotals {
+	if totals == nil || !columns {
+		return totals.forParts(rows, 0)
+	}
+	return totals.forParts(rows, totals.fields-totals.rows)
+}
+
+// forWhole is forLevel for the total of every row of a level's groups, those a
+// Top N leaves out too: what a share of a parent is of.
+func (totals *comparedTotals) forWhole(rows int, columns bool) *levelTotals {
+	if totals == nil || !totals.ruled {
+		return totals.forLevel(rows, columns)
+	}
+	if totals.all == nil && totals.ownRows {
+		return &levelTotals{addUp: blankTotals}
+	}
+	return totals.all.forLevel(rows, columns)
+}
+
+// forParts is forLevel for a level by the first `columns` column fields.
+func (totals *comparedTotals) forParts(rows, columns int) *levelTotals {
 	if totals == nil {
 		return nil
 	}
 	if totals.ruled && rows <= totals.whole {
-		return totals.all.forLevel(rows, columns)
+		if totals.all == nil && totals.ownRows {
+			return &levelTotals{addUp: blankTotals}
+		}
+		return totals.all.forParts(rows, columns)
 	}
 	var kept []int
 	for index := 0; index < totals.fields; index++ {
-		if index < rows || (columns && index >= totals.rows) {
+		if index < rows || (index >= totals.rows && index < totals.rows+columns) {
 			kept = append(kept, index)
 		}
+	}
+	if totals.ownRows {
+		if len(kept) == totals.fields {
+			return nil
+		}
+		return &levelTotals{filters: totals.filters, addUp: func(level *comparedCells) *comparedCells { return totals.ownRowsTotals(level, kept) }}
 	}
 	for _, index := range kept {
 		if index == totals.full.spread.field {
 			return nil
 		}
 	}
-	return func(level *comparedCells) *comparedCells { return totals.respread(level, kept) }
+	return &levelTotals{addUp: func(level *comparedCells) *comparedCells { return totals.respread(level, kept) }}
 }
 
-func (totals *spreadTotals) respread(level *comparedCells, kept []int) *comparedCells {
+func (totals *comparedTotals) respread(level *comparedCells, kept []int) *comparedCells {
 	if level == nil || level.fields != len(kept) {
 		return level
 	}
@@ -251,9 +312,22 @@ func (totals *spreadTotals) respread(level *comparedCells, kept []int) *compared
 	return out
 }
 
-// spreadTotalsOf is how a laid-out pivot's totals add up its lines when a
-// compared table by month is shared out over its weeks or days, or nil.
-func (app application) spreadTotalsOf(ctx context.Context, provider any, ticket model.ExportTicket, leaf *pivotLines) (*spreadTotals, error) {
+// sharesMonths is whether a compared table by month is shared out over the
+// pivot's weeks or days.
+func sharesMonths(pivot, compare model.PivotSpec) bool {
+	theirs := append(append([]string(nil), compare.Rows...), compare.Columns...)
+	for index, field := range append(append([]string(nil), pivot.Rows...), pivot.Columns...) {
+		if bucket := fieldBucket(field); index < len(theirs) && (bucket == "week" || bucket == "day") && fieldBucket(theirs[index]) == "month" {
+			return true
+		}
+	}
+	return false
+}
+
+// comparedTotalsOf is how a pivot's totals add up its lines beside a compared
+// table by month shared out over its weeks or days, or one kept to its own
+// rows; nil for any other. `leaf` are the pivot's lines read in full.
+func (app application) comparedTotalsOf(ctx context.Context, provider any, ticket model.ExportTicket, leaf *pivotLines) (*comparedTotals, error) {
 	compare := ticket.PivotOptions.Compare
 	if compare == nil || leaf == nil || ticket.Pivot == nil {
 		return nil, nil
@@ -262,28 +336,26 @@ func (app application) spreadTotalsOf(ctx context.Context, provider any, ticket 
 	if len(compare.Rows)+len(compare.Columns) != fields {
 		return nil, nil
 	}
-	spreads := false
-	theirs := append(append([]string(nil), compare.Rows...), compare.Columns...)
-	for index, field := range append(append([]string(nil), ticket.Pivot.Rows...), ticket.Pivot.Columns...) {
-		if bucket := fieldBucket(field); (bucket == "week" || bucket == "day") && fieldBucket(theirs[index]) == "month" {
-			spreads = true
-		}
-	}
-	if !spreads {
+	ownRows := comparedOwnRows(*ticket.Pivot, *compare)
+	if !ownRows && !sharesMonths(*ticket.Pivot, *compare) {
 		return nil, nil
 	}
 	asked, spec := *compare, *ticket.Pivot
 	ruled := keepsSomeRows(spec)
-	var all *spreadTotals
-	if ruled {
-		// The kept rows' weeks add up to their own totals only; the grand total
-		// adds up every row's, as without the rule.
-		_, kept, err := keptRowsFilters(ctx, &model.SliceExportStream{Header: leaf.columns, Rows: leaf.lines}, spec, asked)
-		if err != nil {
+	var all *comparedTotals
+	var kept []model.Filter
+	if ruled || ownRows {
+		var err error
+		if _, kept, err = keptRowsFilters(ctx, &model.SliceExportStream{Header: leaf.columns, Rows: leaf.lines}, spec, asked); err != nil {
 			return nil, err
 		}
 		asked.Filters = append(slices.Clone(asked.Filters), kept...)
-		if all, err = app.spreadTotalsOfAll(ctx, provider, ticket); err != nil {
+	}
+	if ruled {
+		// The kept rows add up to their own totals only; the grand total adds
+		// up every row's, as without the rule.
+		var err error
+		if all, err = app.comparedTotalsOfAll(ctx, provider, ticket); err != nil {
 			return nil, err
 		}
 	}
@@ -292,15 +364,15 @@ func (app application) spreadTotalsOf(ctx context.Context, provider any, ticket 
 		return nil, err
 	}
 	spreadComparedCells(full, *ticket.Pivot, *compare)
-	if full.spread == nil {
+	if full.spread == nil && !ownRows {
 		return nil, nil
 	}
-	return &spreadTotals{full: full, leaf: leaf.lines, rows: len(ticket.Pivot.Rows), fields: fields, all: all, whole: spec.OtherLevel(), ruled: ruled}, nil
+	return &comparedTotals{full: full, measures: compare.Measures, leaf: leaf.lines, rows: len(ticket.Pivot.Rows), fields: fields, ownRows: ownRows, filters: kept, all: all, whole: spec.OtherLevel(), ruled: ruled}, nil
 }
 
-// spreadTotalsOfAll is spreadTotalsOf for a ruled pivot without its rule, or
-// nil when that pivot is too large to add up.
-func (app application) spreadTotalsOfAll(ctx context.Context, provider any, ticket model.ExportTicket) (*spreadTotals, error) {
+// comparedTotalsOfAll is comparedTotalsOf for a ruled pivot without its rule,
+// or nil when that pivot is too large to add up.
+func (app application) comparedTotalsOfAll(ctx context.Context, provider any, ticket model.ExportTicket) (*comparedTotals, error) {
 	spec := *ticket.Pivot
 	spec.RowRule = nil
 	ticket.Pivot = &spec
@@ -308,7 +380,7 @@ func (app application) spreadTotalsOfAll(ctx context.Context, provider any, tick
 	if err != nil || !ok {
 		return nil, err
 	}
-	all, err := app.spreadTotalsOf(ctx, provider, ticket, lines)
+	all, err := app.comparedTotalsOf(ctx, provider, ticket, lines)
 	if err != nil || all == nil || all.full.truncated {
 		return nil, err
 	}

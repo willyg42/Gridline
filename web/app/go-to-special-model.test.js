@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findSpecialCells, isErrorValue, matchesKind, specialSummary } from "./go-to-special-model.js";
+import { findSpecialCells, isErrorValue, joinFound, matchesKind, specialSummary } from "./go-to-special-model.js";
 
 // A 3 by 3 grid: blanks, a typed value, a formula and an error.
 const grid = [
@@ -34,4 +34,12 @@ test("the summary counts what was selected and where", () => {
 	assert.equal(isErrorValue("#VALUE!"), true);
 	assert.equal(isErrorValue("#hashtag"), false);
 	assert.equal(matchesKind("nope", "", null), false);
+});
+
+test("what is found in several areas is put together, up to the same limit", () => {
+	const some = (count, more = false) => ({ cells: Array.from({ length: count }, (_, row) => ({ row, column: 0 })), more });
+	assert.deepEqual([joinFound(some(2), some(3)).cells.length, joinFound(some(2), some(3)).more], [5, false]);
+	const full = joinFound(some(9000), some(9000));
+	assert.equal(full.cells.length < 18000, full.more, "past the limit it says there are more");
+	assert.equal(joinFound(some(1, true), some(1)).more, true);
 });

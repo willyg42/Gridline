@@ -265,7 +265,10 @@ func TestAReviewerHoldsBackASchedule(t *testing.T) {
 	if response := do(two.handler, "ben", http.MethodPost, pause, ""); response.Code != http.StatusForbidden {
 		t.Fatalf("ben: %d", response.Code)
 	}
-	if response := do(two.handler, "carla", http.MethodPost, pause, ""); response.Code != http.StatusNoContent {
+	if response := do(two.handler, "carla", http.MethodPost, pause, `{"reason":"`+strings.Repeat("a", 301)+`"}`); response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "300") {
+		t.Fatalf("a long reason: %d %s", response.Code, response.Body.String())
+	}
+	if response := do(two.handler, "carla", http.MethodPost, pause, `{"reason":" It goes to <b>a vendor</b>\nwe left\u202e "}`); response.Code != http.StatusNoContent {
 		t.Fatalf("carla: %d %s", response.Code, response.Body.String())
 	}
 	if response := do(two.handler, "carla", http.MethodPost, pause, ""); response.Code != http.StatusConflict {
@@ -277,20 +280,24 @@ func TestAReviewerHoldsBackASchedule(t *testing.T) {
 	if len(world.messages()) != 0 {
 		t.Fatal("it was sent although a reviewer paused it")
 	}
-	if got := one.list(t, "ana").Schedules[0]; !got.Paused || got.PausedBy != "carla" {
+	if got := one.list(t, "ana").Schedules[0]; !got.Paused || got.PausedBy != "carla" || got.PauseReason != "It goes to <b>a vendor</b> we left" {
 		t.Fatalf("its owner sees %+v", got)
 	}
 	if response := do(one.handler, "ana", http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/run", ""); response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "carla") {
 		t.Fatalf("run now: %d %s", response.Code, response.Body.String())
 	}
-	if event := latest(t, one, model.AuditSchedulePause); event.Person != "carla" || !strings.Contains(event.Detail, "ana's") {
+	if event := latest(t, one, model.AuditSchedulePause); event.Person != "carla" || !strings.Contains(event.Detail, "ana's") || !strings.HasSuffix(event.Detail, "Reason: It goes to <b>a vendor</b> we left") {
 		t.Fatalf("paused = %+v", event)
 	}
-	change(t, one, schedule.ID, "/paused", `{"paused":false}`, http.StatusOK)
-	if got := one.list(t, "ana").Schedules[0]; got.Paused || got.PausedBy != "" {
+	// A page that does not show the reviewer's pause cannot end it unseen.
+	if text := change(t, one, schedule.ID, "/paused", `{"paused":false}`, http.StatusConflict); !strings.Contains(text, "carla") || !strings.Contains(text, "a vendor") {
+		t.Fatalf("resumed unseen: %s", text)
+	}
+	change(t, one, schedule.ID, "/paused", `{"paused":false,"pausedBy":"carla"}`, http.StatusOK)
+	if got := one.list(t, "ana").Schedules[0]; got.Paused || got.PausedBy != "" || got.PauseReason != "" {
 		t.Fatalf("resumed: %+v", got)
 	}
-	if event := latest(t, one, model.AuditScheduleResume); event.Person != "ana" || !strings.Contains(event.Detail, "carla") {
+	if event := latest(t, one, model.AuditScheduleResume); event.Person != "ana" || !strings.HasPrefix(event.Detail, "Ended a reviewer's pause: carla") || !strings.Contains(event.Detail, "a vendor") {
 		t.Fatalf("resumed = %+v", event)
 	}
 }

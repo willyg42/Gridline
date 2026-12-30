@@ -92,6 +92,9 @@ export const state = {
 	editRedo: [],
 	queryBaseline: null,
 	formulaEditing: false,
+	// The formula being typed while another worksheet's cells are pointed at:
+	// { sheetId } of the worksheet it belongs to (see pointing.js). Never saved.
+	heldFormula: null,
 	// Ctrl+` shows each formula cell's formula instead of its value; a view setting, never saved.
 	showFormulas: false,
 	requestEpoch: 0,
@@ -152,7 +155,7 @@ export let virtualHeaderHeight = 36;
 export function setVirtualHeaderHeight(height) { virtualHeaderHeight = height; }
 export const virtualOverscan = 8;
 export const virtualColumnOverscan = 320;
-export const gridReservedWidth = 202;
+export const gridReservedWidth = 152;
 export const rollingPageLimit = 5;
 export const maximumPinnedColumns = 12;
 export const querySessionClient = createQuerySessionClient({

@@ -33,3 +33,9 @@ test("column references take a colour each and find their place in the grid", ()
 	assert.equal(referenceColourFor(references, 1, 5_000_000), 1, "every row of the column");
 	assert.equal(referenceColourFor(references, 2, 1), null);
 });
+
+test("whole columns and another worksheet's cells are references too, the latter by its name", () => {
+	const references = formulaReferences("=SUM(E:F)+Quotas!B2+SUM('Q4 ''plan'''!A1:A3)+B2");
+	assert.deepEqual(references.map((reference) => [reference.text, reference.sheet, reference.colour]), [["E:F", undefined, 0], ["Quotas!B2", "Quotas", 1], ["'Q4 ''plan'''!A1:A3", "Q4 'plan'", 2], ["B2", undefined, 3]]);
+	assert.deepEqual([references[0].columns, references[0].rows], [{ first: 4, last: 5 }, { first: 1, last: Infinity }]);
+});

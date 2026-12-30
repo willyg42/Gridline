@@ -1206,6 +1206,13 @@ export async function run(page, baseUrl) {
 		assert(await page.eval("$('scheduleHeading').textContent === 'Schedule this pivot' && $('scheduleFormat').value === 'xlsx' && /^No chart: this pivot has none\\.This pivot laid out as it is shown/.test($('scheduleWhat').textContent) && !$('scheduleMore').hidden && !$('scheduleMore').open"), "the form schedules the pivot, as Excel to start with");
 		await page.eval("$('scheduleFormat').value = 'csv'; fire($('scheduleFormat'), 'change'); true");
 		assert(await page.eval("/^No chart: only an Excel file has one\\.Every cell of this pivot/.test($('scheduleWhat').textContent)"), "as CSV, every cell of the pivot");
+		// firstrun (round 35): Schedule before email was set up only said so out of view.
+		await page.eval("$('scheduleName').value = 'Region pack'; $('scheduleEmailTo').value = 'ana@example.com'; $('scheduleAdd').click(); true");
+		await page.until("$('mailSettingsDialog').open && /What you typed there is kept/.test($('mailSettingsStatus').textContent)", "Email settings, saying why");
+		await page.eval("$('mailClose').click(); true");
+		await page.until("!$('mailSettingsDialog').open && document.activeElement.id === 'scheduleAdd' && $('scheduleName').value === 'Region pack' && $('scheduleEmailTo').value === 'ana@example.com' && /Email is not set up yet/.test($('scheduledExportsStatus').textContent)", "the form again, as typed");
+		assert(await page.eval("$('scheduledExportsList').children.length === 0"), "nothing was scheduled");
+		await page.eval("$('scheduleEmailTo').value = ''; true");
 		await page.eval("$('scheduleName').value = 'Region pack'; $('scheduleEvery').value = 'week'; fire($('scheduleEvery'), 'change'); $('scheduleWeekday').value = '1'; $('scheduleAt').value = '06:30'; $('scheduleAdd').click(); true");
 		await page.until("$('scheduledExportsList').children.length === 1", "the new schedule in the list");
 		const line = await page.eval("$('scheduledExportsList').textContent");

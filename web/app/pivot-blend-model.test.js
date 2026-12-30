@@ -251,3 +251,98 @@ test("the read for totals leaves out the row fields, or keeps those of whole gro
 	const answer = withWholeTotals({ leaf: "kept", rowTotals: "kept rows", columnTotals: "x", grandTotal: "x", levelTotals: [{ depth: 1, rows: "x" }] }, all, 1);
 	assert.deepEqual(answer, { leaf: "kept", rowTotals: "kept rows", columnTotals: "months", grandTotal: "all", levelTotals: [{ depth: 1, rows: "regions", cells: "cells by region" }] });
 });
+
+// partsOf is a pivot's answer worked out from plain rows, as the server gives it.
+function partsOf(data, rows, columns, measures) {
+	const summary = { sum: (values) => values.reduce((sum, value) => sum + value, 0), avg: (values) => values.reduce((sum, value) => sum + value, 0) / values.length, max: (values) => Math.max(...values) };
+	const part = (fields) => {
+		const groups = new Map();
+		for (const row of data) {
+			const id = JSON.stringify(fields.map((field) => row[field]));
+			if (!groups.has(id)) groups.set(id, []);
+			groups.get(id).push(row);
+		}
+		return {
+			columns: measures.map(([fn, column]) => ({ key: `__aggregate__${fn}__${column}` })),
+			rows: [...groups.values()].map((group) => ({ ...Object.fromEntries(fields.map((field) => [field, group[0][field]])), ...Object.fromEntries(measures.map(([fn, column]) => [`__aggregate__${fn}__${column}`, summary[fn](group.map((row) => row[column]))])) })),
+		};
+	};
+	return {
+		rows, columns, leaf: part([...rows, ...columns]), rowTotals: part(rows), columnTotals: part(columns), grandTotal: part([]),
+		levelTotals: rows.slice(1).map((_, index) => ({ depth: index + 1, rows: part(rows.slice(0, index + 1)), cells: part([...rows.slice(0, index + 1), ...columns]) })),
+	};
+}
+
+test("kept to the pivot's own rows, every total of the other table adds up the rows shown", () => {
+	const starts = { week: ["2026-01-26", "2026-02-02", "2026-03-30", "2026-05-04"], month: ["2026-01-01", "2026-02-01", "2026-04-01", "2026-05-01"], quarter: ["2026-01-01", "2026-04-01"], year: ["2025-01-01", "2026-01-01"] };
+	const target = otherKey("__aggregate__sum__target");
+	for (const [bucket, days] of Object.entries(starts)) {
+		const theirBucket = bucket === "week" ? "month" : bucket;
+		const day = `day@${bucket}`;
+		const month = `month@${theirBucket}`;
+		// Sales in some of the periods only, and targets in all of them.
+		const sales = [["West", 0], ["West", 1], ["East", 1]].map(([region, at]) => ({ region, [day]: days[at], net: 5 }));
+		const months = bucket === "week" ? ["2026-01-01", "2026-02-01", "2026-03-01", "2026-04-01", "2026-05-01"] : days;
+		const plan = ["West", "East", "North"].flatMap((region, index) => months.map((start, at) => ({ region, [month]: start, target: 100.1 * (index + 1) + at })));
+		const matches = [{ field: "region", other: "region" }, { field: day, other: month, ...(bucket === "week" ? { spread: "week" } : {}) }];
+		for (const [rows, across] of [[["region", day], []], [[day, "region"], []], [["region"], [day]], [[day], ["region"]]]) {
+			const own = partsOf(sales, rows, across, [["sum", "net"]]);
+			const named = (field) => (field === day ? month : field);
+			const other = partsOf(plan, rows.map(named), across.map(named), [["sum", "target"], ["avg", "target"]]);
+			const blended = blendResults(own, other, matches, rows.length, { ownRowsOnly: true });
+			const where = `${bucket}: ${rows} by ${across}`;
+			const near = (left, right, what) => assert.ok(Math.abs(left - right) < 1e-6 && right > 0, `${where}: ${what} is ${left}, its rows add up to ${right}`);
+			const sumOf = (list) => list.reduce((sum, row) => sum + (row[target] || 0), 0);
+			const cells = blended.leaf.rows;
+			assert.equal(cells.length, 3, `${where}: only its own rows`);
+			near(blended.grandTotal.rows[0][target], sumOf(cells), "the grand total");
+			const checks = [[blended.rowTotals, rows], [blended.columnTotals, across], ...blended.levelTotals.flatMap((level) => [[level.rows, rows.slice(0, level.depth)], [level.cells, [...rows.slice(0, level.depth), ...across]]])];
+			for (const [part, fields] of checks) for (const row of part.rows) near(row[target], sumOf(cells.filter((cell) => fields.every((field) => cell[field] === row[field]))), `a total by ${fields}`);
+			assert.equal(blended.grandTotal.rows[0][otherKey("__aggregate__avg__target")], null, "an average over some of its rows is not known");
+		}
+	}
+});
+
+test("kept to the pivot's own rows, a group that has them all keeps the other table's own total", () => {
+	const matches = [{ field: "region", other: "region" }, { field: "month", other: "month" }];
+	const own = partsOf([{ region: "West", month: "a", net: 1 }, { region: "West", month: "b", net: 1 }, { region: "East", month: "a", net: 1 }], ["region"], ["month"], [["sum", "net"]]);
+	const plan = [["West", "a", 1], ["West", "b", 5], ["East", "a", 7], ["East", "b", 9]].map(([region, month, target]) => ({ region, month, target }));
+	const other = partsOf(plan, ["region"], ["month"], [["avg", "target"], ["max", "target"]]);
+	const blended = blendResults(own, other, matches, 1, { ownRowsOnly: true });
+	assert.deepEqual(blended.rowTotals.rows.map((row) => [row[otherKey("__aggregate__avg__target")], row[otherKey("__aggregate__max__target")]]), [[3, 5], [null, 7]]);
+	const cut = blendResults({ ...own, leaf: { ...own.leaf, truncated: true } }, other, matches, 1, { ownRowsOnly: true });
+	assert.equal(cut.grandTotal.rows[0][otherKey("__aggregate__max__target")], null, "cells cut short add up to no total");
+	assert.equal(cut.blendCut, true);
+});
+
+test("kept to the pivot's own rows, a table that matches fewer row fields totals the groups shown", () => {
+	const own = partsOf([{ region: "West", status: "Watch", net: 1 }, { region: "West", status: "On plan", net: 1 }], ["region", "status"], [], [["sum", "net"]]);
+	const other = partsOf([{ region: "West", target: 10 }, { region: "East", target: 20 }], ["region"], [], [["sum", "target"]]);
+	const target = otherKey("__aggregate__sum__target");
+	for (const result of [own, { ...own, levelTotals: [] }]) {
+		const blended = blendResults(result, other, [{ field: "region", other: "region" }], 1, { ownRowsOnly: true });
+		assert.deepEqual(blended.levelTotals.map((level) => level.rows.rows.map((row) => [row.region, row[target]])), [[["West", 10]]]);
+		assert.equal(blended.grandTotal.rows[0][target], 10);
+	}
+});
+
+test("the filters the other table is not narrowed by are named, and nothing when it has them all", async () => {
+	const { notReachedText } = await import("./pivot-blend-model.js");
+	const labels = [...columns, { key: "restaurant", label: "Restaurant" }];
+	const matches = [{ field: "region", other: "region" }];
+	const region = { column: "region", operator: "equals", value: "West" };
+	const restaurant = { column: "restaurant", operator: "equals", value: "R1001" };
+	const text = (request) => notReachedText(request, matches, labels, "SALES_TARGETS");
+	assert.equal(text({ filters: [region] }), "");
+	assert.equal(text({ filters: [region, restaurant] }), "Restaurant is not in SALES_TARGETS, so its figures are for every restaurant");
+	assert.equal(text({ filters: [{ column: "net_sales", operator: "greater_than", value: "5" }] }), "Net sales is not in SALES_TARGETS, so its figures are not filtered by it");
+	assert.equal(text({ filters: [restaurant], pivotFilters: [{ column: "status", operator: "equals", value: "Watch" }] }), "Restaurant and Status are not in SALES_TARGETS, so its figures are not filtered by them");
+	assert.equal(text({ search: "pizza", filters: [region] }), "The search does not reach SALES_TARGETS, so its figures are not narrowed by it");
+	assert.equal(text({ search: "pizza", filters: [restaurant] }), "Restaurant is not in SALES_TARGETS, so its figures are for every restaurant; the search does not reach it either");
+});
+
+test("a filter joined by OR to one the other table lacks does not narrow it", () => {
+	const request = { filters: [{ column: "region", operator: "equals", value: "West", group: "a", groupLogic: "or" }, { column: "status", operator: "equals", value: "Watch", group: "a", groupLogic: "or" }, { column: "region", operator: "equals", value: "East", group: "b", groupLogic: "or" }], rows: ["region"], measures: [] };
+	const asked = otherRequest(request, { source: "T", measures: [] }, [{ field: "region", other: "area" }]);
+	assert.deepEqual(asked.filters.map((filter) => [filter.column, filter.value]), [["area", "East"]]);
+});

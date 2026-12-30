@@ -2,7 +2,10 @@
 // a shared audit log, and, in the hosted demo, the people to choose from. A
 // local run says none of this, and everything here then stays out of sight.
 import { elements } from "./elements.js";
+import { browserScope } from "./globals.js";
+import { invalidateAsyncRequests } from "./page-loading.js";
 import { showToast } from "./toast.js";
+import { flushAutosave } from "./workbook-autosave.js";
 
 let current = { person: "", audit: false, demoPeople: [] };
 export const hosted = () => current;
@@ -25,6 +28,10 @@ function renderPerson() {
 	for (const { name, role } of current.demoPeople) select.append(new Option(`${name} · ${role}`, name, false, name === current.person));
 	select.addEventListener("change", async () => {
 		try {
+			// A change not yet saved is saved as the person who made it.
+			await flushAutosave();
+			// Nor does this page read on as somebody else, whom the server refuses.
+			invalidateAsyncRequests();
 			const response = await post("/api/v1/demo-person", { name: select.value });
 			if (!response.ok) throw new Error((await response.json()).error);
 			location.reload();
@@ -37,6 +44,19 @@ function renderPerson() {
 	box.replaceChildren(label);
 }
 
+// someoneElse is who is signed in now when it is no longer the person this page
+// was opened for (they signed in in another tab), else "".
+export async function someoneElse() {
+	if (!browserScope.person) return "";
+	try {
+		const response = await fetch("/api/v1/connection");
+		const { person = "" } = response.ok ? await response.json() : {};
+		return person && person !== browserScope.person ? person : "";
+	} catch {
+		return "";
+	}
+}
+
 export async function loadHosted() {
 	try {
 		const response = await fetch("/api/v1/connection");
@@ -44,6 +64,8 @@ export async function loadHosted() {
 		current = { person: body.person || "", audit: body.audit === true, demoPeople: body.demoPeople || [] };
 	} catch { /* a local run, or none to ask */ }
 	renderPerson();
+	// The log is on the server, for whoever runs it, not on this computer.
+	if (elements.openLogFolder) elements.openLogFolder.hidden = Boolean(current.person);
 	return current;
 }
 

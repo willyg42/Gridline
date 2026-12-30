@@ -26,7 +26,7 @@ func TestAMonthlyComparedTableIsSharedOutOverWeeksByDays(t *testing.T) {
 		Header: []model.ExportColumn{{Header: "Region"}, {Header: "Week"}, {Header: "Sales", Type: "number"}},
 		Rows:   [][]any{{"West", "2026-09-28", 10.0}, {"West", "2026-10-05", 12.0}, {"East", "2026-10-05", 9.0}},
 	}
-	stream, err := withComparedCells(main, cells, 1, 0)
+	stream, err := withComparedCells(main, cells, 1, 0, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestSpreadTotalsAddUpTheirWeeks(t *testing.T) {
 		used:    make([]bool, 3),
 	}
 	spreadComparedCells(full, pivot, compare)
-	totals := &spreadTotals{full: full, leaf: [][]any{{"West", "2026-09-28", 10.0}, {"West", "2026-10-05", 12.0}, {"East", "2026-10-05", 9.0}}, rows: 2, fields: 2}
+	totals := &comparedTotals{full: full, leaf: [][]any{{"West", "2026-09-28", 10.0}, {"West", "2026-10-05", 12.0}, {"East", "2026-10-05", 9.0}}, rows: 2, fields: 2}
 	if totals.forLevel(2, false) != nil {
 		t.Fatal("the lines themselves are shared out week by week, not added up")
 	}
@@ -82,7 +82,7 @@ func TestSpreadTotalsAddUpTheirWeeks(t *testing.T) {
 	}
 	// A region's total: whole months would be 610.
 	byRegion := &comparedCells{columns: full.columns, fields: 1, lines: [][]any{{"West", 610.0, 46.0}, {"North", 999.0, 1.0}}, byFields: map[string]int{fieldsKey([]any{"West"}): 0, fieldsKey([]any{"North"}): 1}, used: make([]bool, 2)}
-	regions := totals.forLevel(1, false)(byRegion)
+	regions := totals.forLevel(1, false).addUp(byRegion)
 	west := regions.lines[regions.byFields[fieldsKey([]any{"West"})]]
 	if !near(west[1], weeks) || west[2] != 46.0 {
 		t.Fatalf("West's total adds up its weeks, an average stays the table's own: %v", west)
@@ -92,7 +92,7 @@ func TestSpreadTotalsAddUpTheirWeeks(t *testing.T) {
 	}
 	// The grand total: the whole table would be 1609.
 	grand := &comparedCells{columns: full.columns, byFields: map[string]int{fieldsKey(nil): 0}, lines: [][]any{{1609.0, 31.0}}, used: []bool{false}}
-	whole := totals.forLevel(0, false)(grand)
+	whole := totals.forLevel(0, false).addUp(grand)
 	if line := whole.lines[whole.byFields[fieldsKey(nil)]]; !near(line[0], weeks) {
 		t.Fatalf("the grand total covers the weeks shown: %v", line)
 	}

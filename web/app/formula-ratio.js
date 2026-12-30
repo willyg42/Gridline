@@ -9,6 +9,7 @@ const tokenPattern = new RegExp([
 	String.raw`(?<text>"(?:[^"]|"")*")`,
 	String.raw`(?<reference>${sheetPart}\$?(?<first>[A-Za-z]{1,3})(?:\$?(?<row>\d+)(?::\$?[A-Za-z]{1,3}\$?\d+)?|:\$?[A-Za-z]{1,3})(?![\w(.]))`,
 	String.raw`(?<name>[A-Za-z_][\w.]*)(?=\s*\()`,
+	String.raw`(?<word>(?:[Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee])\b)`,
 	String.raw`(?<number>(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)`,
 	String.raw`(?<mark>[-+*/(),%=<>&^])`,
 ].join("|"), "y");
@@ -24,8 +25,8 @@ function tokensOf(source) {
 		if (found.reference) tokens.push({ kind: "reference", sheet: match[4] !== undefined ? match[4].replaceAll("''", "'") : match[5] || "", column: [...found.first.toUpperCase()].reduce((total, letter) => total * 26 + letter.charCodeAt(0) - 64, 0) - 1, row: found.row ? Number(found.row) : null });
 		else if (found.text) tokens.push({ kind: "text", value: found.text.slice(1, -1).replaceAll('""', '"') });
 		else if (found.name) tokens.push({ kind: "name", value: found.name.toUpperCase() });
-		else if (found.number) tokens.push({ kind: "number" });
-		else tokens.push({ kind: found.mark });
+		else if (found.number) tokens.push({ kind: "number", value: Number(found.number) });
+		else tokens.push({ kind: found.word ? "word" : found.mark });
 	}
 	return tokens;
 }
@@ -34,7 +35,7 @@ function tokensOf(source) {
 // or round. A count answers with a plain number.
 const answersWith = {
 	SUM: [0], SUMIFS: [0], AVERAGE: [0], AVERAGEIFS: [0], MEDIAN: [0], MIN: [0], MAX: [0], MINIFS: [0], MAXIFS: [0],
-	SUMIF: [2, 0], AVERAGEIF: [2, 0], ABS: [0], ROUND: [0], ROUNDUP: [0], ROUNDDOWN: [0], IFERROR: [0], IFNA: [0], IF: [1, 2], ALLROWS: [0],
+	SUMIF: [2, 0], AVERAGEIF: [2, 0], ABS: [0], ROUND: [0], ROUNDUP: [0], ROUNDDOWN: [0], IFERROR: [0], IFNA: [0], IF: [1, 2], XLOOKUP: [2], ALLROWS: [0],
 };
 const counts = new Set(["COUNT", "COUNTA", "COUNTUNIQUE", "COUNTBLANK", "COUNTIF", "COUNTIFS", "ROWS", "COLUMNS", "LEN"]);
 
@@ -96,6 +97,12 @@ function parseCall(state, name) {
 	if (state.tokens[state.at++]?.kind !== ")") throw new Error("open");
 	if (counts.has(name)) return { power: 0 };
 	if (name === "GETPIVOTDATA") return { power: state.isMoney({ sheet: parts[1]?.[0]?.sheet || "", value: parts[0]?.[0]?.value || "" }) === false ? 0 : 1 };
+	// VLOOKUP answers with a column of its table, counted from its first.
+	if (name === "VLOOKUP") {
+		const [table, place] = [parts[1]?.[0], parts[2]?.[0]];
+		if (table?.kind !== "reference" || parts[2].length !== 1 || place.kind !== "number") throw new Error("unknown");
+		return { power: state.isMoney({ ...table, column: table.column + place.value - 1 }) === false ? 0 : 1 };
+	}
 	// =IF(B3=0,"",B4/B3) answers with its last argument.
 	const chosen = parts[(answersWith[name] || []).find((index) => parts[index]?.length && parts[index].some((token) => token.kind !== "text"))];
 	if (!chosen) throw new Error("unknown");

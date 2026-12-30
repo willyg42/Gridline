@@ -10,6 +10,7 @@ import { dimensionLabel, splitDimension } from "./field-keys.js";
 import { derivedFromRestricted, partName, requestUses, restrictedFormulaNote, restrictedKeys, restrictedReached, sharedRestrictions, withoutColumns } from "./restricted-columns.js";
 import { mergedTakenOut, takenOutText, withoutPivotFields } from "./pivot-restricted.js";
 import { restrictedExposure } from "./formula-exposure.js";
+import { leftOutParts, sentKeys } from "./schedule-left-out.js";
 import { losesRows } from "./schedule-change-model.js";
 import { viewDifferences } from "./scheduled-exports-model.js";
 import { restrictionsFor, takenOutForFile } from "./pivot-put-back.js";
@@ -176,14 +177,27 @@ export function withTakenOut(definition) {
 }
 
 // takenOutLines are a schedule's lines on what a restriction took out of it.
+// Each names the restricted column too, and a part that lost only that column
+// has a line as well. One held back whole, or whose column is no longer
+// restricted, is told of by leftOutLines.
 export function takenOutLines(schedule, columnName) {
-	return (schedule.restricted || []).filter((part) => part.takenOut).map((part) => {
-		const request = part.sheet ? (schedule.sheets || []).find((sheet) => sheet.name === part.sheet)?.request : schedule.request;
+	const its = (sheet) => (sheet ? `its sheet ${sheet.name}` : schedule.sheets?.length ? "its first sheet" : "it");
+	return [null, ...(schedule.sheets || [])].flatMap((sheet) => {
+		const { request, leftOut } = sheet || schedule;
+		if (leftOut?.whole) return [];
+		const taken = (schedule.restricted || []).find((part) => (part.sheet || "") === (sheet?.name || ""))?.takenOut;
 		const source = sourceOf(request);
-		const calculated = [...(request?.calculatedColumns || []), ...(request?.pivot?.calculatedColumns || [])];
+		const calculated = [request, leftOut?.request].flatMap((each) => [...(each?.calculatedColumns || []), ...(each?.pivot?.calculatedColumns || [])]);
 		const named = (key) => calculated.find((column) => column.key === key)?.name || columnName(key, source);
-		const text = takenOutText(part.takenOut, named);
-		return part.sheet ? `Because of a restriction, its sheet ${part.sheet} ${text}.` : `Because of a restriction, it ${text}.`;
+		const still = leftOutParts({ ...schedule, request, leftOut, sheets: [] }).flatMap((part) => part.still);
+		const own = still.filter((column) => column.source.toLowerCase() === source.toLowerCase()).map(({ column }) => column);
+		// A view's own column; a pivot's values say which went.
+		const went = request?.pivot ? [] : sentKeys(leftOut?.request, source, own).filter((key) => !sentKeys(request, source, [key]).length);
+		const text = takenOutText(went.length || taken ? { ...taken, columns: [...new Set([...went, ...(taken?.columns || [])])] } : null, named);
+		const names = still.map((column) => (column.source.toLowerCase() === source.toLowerCase() ? named(column.column) : columnName(column.column, column.source)));
+		if (!text && !names.length) return [];
+		const why = names.length ? `${list([...new Set(names)])} ${new Set(names).size === 1 ? "is" : "are"} restricted` : "of a restriction";
+		return [`Because ${why}, ${its(sheet)} ${text || "no longer uses it"}.`];
 	});
 }
 

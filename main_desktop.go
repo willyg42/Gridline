@@ -11,5 +11,5 @@ import (
 // port is opened at all. On Windows add -ldflags "-H=windowsgui" to hide the
 // console window.
 func init() {
-	desktopRunner = desktop.Run
+	desktopRunner, desktopHandOver = desktop.Run, desktop.HandOver
 }

@@ -17,6 +17,7 @@ import { sortArrow } from "./sort-model.js";
 import { columnPinnedOffsets, hiddenRuns, rowNumberWidth } from "./column-layout.js";
 import { errorHint } from "./error-hints.js";
 import { applyReferenceColour } from "./formula-highlight.js";
+import { markPointed } from "./point-outline.js";
 import { highlightCell, searchesColumn } from "./search-highlight.js";
 import { applyColumnLayoutToPage, applyPinnedCellStyle, openColumnsPanel, showColumns, showOutlineLevel, startColumnResize, toggleColumnGroup } from "./columns-panel.js";
 import { restrictedKeys, restrictedSourceText } from "./restricted-columns.js";
@@ -31,13 +32,14 @@ import { formatForCell, formulaForCell, getCellValue, errorReason, isEstimate, s
 import { noteMeta, noteOverdue, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
+import { addsToSelection, opensMenu } from "./selection-areas.js";
 import { renderSelection, revealFocusColumn, selectAllCells, selectColumn } from "./grid-selection.js";
 import { conditionalPainter } from "./conditional-format.js";
 import { labelGridRoles } from "./grid-a11y.js";
-import { firstReferencedCell, firstReferencedRangeStart, isMoneyFormat, isScaledCountFormat, inheritedNumberFormat, inheritedPivotFormat, inheritedSheetColumnFormat } from "./formula-format.js";
+import { answeredFrom, firstReferencedCell, firstReferencedRangeStart, isMoneyFormat, isScaledCountFormat, inheritedNumberFormat, inheritedPivotFormat, inheritedSheetColumnFormat } from "./formula-format.js";
 import { ratioFormat } from "./formula-ratio.js";
 import { pivotDataOf, pivotFormatAt, pivotValueFormat } from "./pivot-values.js";
-import { sheetColumnsShown } from "./sheet-cells.js";
+import { sheetColumnTypes } from "./sheet-cells.js";
 import { findWorksheet } from "./sheet-references.js";
 
 // pivotDataForSheet is the drawn data of the pivot sheet of that name, or null.
@@ -85,7 +87,7 @@ function isAmountAt({ sheet, column, row, value }, isAmount, columns, depth, [ow
 		const data = pivotDataForSheet(sheet);
 		const format = data ? (value !== undefined ? pivotValueFormat(data, value) : row && pivotFormatAt(data, row, column)) : null;
 		if (format) return isAmount(format);
-		const type = sheetColumnsShown(sheet)?.[column]?.type;
+		const type = sheetColumnTypes(sheet)?.[column]?.type;
 		return type ? type === "currency" : undefined;
 	}
 	const type = columns[column]?.type;
@@ -97,12 +99,14 @@ function isAmountAt({ sheet, column, row, value }, isAmount, columns, depth, [ow
 }
 
 function readFormat(formula, ownFormat, rowIndex, columnIndex, columns, depth) {
-	const fromPivot = inheritedPivotFormat(formula.expression, pivotDataForSheet, { formatAt: pivotFormatAt, valueFormat: pivotValueFormat });
+	// A lookup answers with a cell of its results, and reads as that does.
+	const expression = answeredFrom(formula.expression);
+	const fromPivot = inheritedPivotFormat(expression, pivotDataForSheet, { formatAt: pivotFormatAt, valueFormat: pivotValueFormat });
 	if (fromPivot) return { ...ownFormat, ...fromPivot };
-	const inherited = inheritedNumberFormat(formula.expression, columns) || inheritedSheetColumnFormat(formula.expression, sheetColumnsShown);
+	const inherited = inheritedNumberFormat(expression, columns) || inheritedSheetColumnFormat(expression, sheetColumnTypes);
 	if (inherited) return { ...ownFormat, numberFormat: inherited };
 	// Followed a few cells deep at most: =C2 over =B2 over GETPIVOTDATA.
-	const start = depth < 4 ? firstReferencedCell(formula.expression) || firstReferencedRangeStart(formula.expression) : null;
+	const start = depth < 4 ? firstReferencedCell(expression) || firstReferencedRangeStart(expression) : null;
 	const row = start ? state.pageRowNumbers.indexOf(start.row) : -1;
 	if (row < 0 || start.column >= columns.length || (row === rowIndex && start.column === columnIndex)) return ownFormat;
 	const theirs = shownCellFormat(row, start.column, columns, depth + 1);
@@ -367,6 +371,7 @@ function buildHeader(window) {
 	const sorted = state.sort === column.key ? state.direction : "";
 	if (sorted) cell.setAttribute("aria-sort", sorted === "desc" ? "descending" : "ascending");
 	applyReferenceColour(cell, columnIndex);
+	markPointed(cell, columnIndex);
     if (column.sortable) cell.classList.add("sortable");
 	if (column.calculated) cell.classList.add("calculated-column");
 	// Number headings line up with the right-aligned values beneath them.
@@ -384,11 +389,10 @@ function buildHeader(window) {
 	// Ctrl+Space and reaches its sort and filter with Shift+F10.
 	selector.tabIndex = -1;
 	selector.addEventListener("mousedown", (event) => {
-		if (event.button > 0) return;
+		if (event.button > 0 || opensMenu(event)) return;
 		event.preventDefault();
 		event.stopPropagation();
-		selectColumn(columnIndex, event.shiftKey);
-		revealFocusColumn();
+		if (selectColumn(columnIndex, event.shiftKey, 0, { add: addsToSelection(event) }) !== false) revealFocusColumn();
 	});
 	const label = document.createElement("span");
 	label.className = "column-label";
@@ -411,13 +415,12 @@ function buildHeader(window) {
 	const source = restrictedSourceText(column, state.calculatedColumns, state.columnLayout, (key) => state.availableColumns.find((each) => each.key === key)?.label || key);
 	label.title = column.calculated ? `${column.expression}${source ? `\n${source}` : ""}` : column.label;
 	// Pressing a heading selects its column, as in other spreadsheets; Shift
-	// extends, and dragging across headings selects each one passed. Sorting is
+	// extends, Ctrl adds or takes out, and dragging across headings selects each one passed. Sorting is
 	// in the column's ⌁ panel and its right-click menu.
 	cell.addEventListener("mousedown", (event) => {
-		if (event.button > 0 || event.target.closest?.("button, .column-resizer")) return;
+		if (event.button > 0 || opensMenu(event) || event.target.closest?.("button, .column-resizer")) return;
 		event.preventDefault();
-		selectColumn(columnIndex, event.shiftKey);
-		state.draggingColumns = true;
+		state.draggingColumns = selectColumn(columnIndex, event.shiftKey, 0, { add: addsToSelection(event) }) !== false;
 	});
 	cell.addEventListener("mouseover", () => {
 		if (state.draggingColumns) selectColumn(columnIndex, true);
@@ -461,7 +464,10 @@ function buildHeader(window) {
 	addColumn.className = "calculated-add-header";
 	const addButton = document.createElement("button");
 	addButton.type = "button";
-	addButton.textContent = "+ Add calculated column";
+	// Short, so it fits beside a usual table; its whole name is said and on hover.
+	addButton.textContent = "+ Add column";
+	addButton.title = "Add calculated column: a formula worked out for every row";
+	addButton.setAttribute("aria-label", "Add calculated column");
 	addButton.addEventListener("click", () => {
 		if (!elements.calculatedColumnDialog.open) openCalculatedColumnDialog();
 	});
@@ -489,6 +495,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
     cell.dataset.row = rowIndex;
     cell.dataset.column = columnIndex;
 	applyReferenceColour(cell, columnIndex, rowIndex);
+	markPointed(cell, columnIndex, state.pageRowNumbers?.[rowIndex] ?? rowIndex + 1);
 	const traced = traceClasses(rowIndex, columnIndex);
 	if (traced.length) cell.classList.add(...traced);
 	cell.setAttribute("aria-colindex", String(columnIndex + 2));

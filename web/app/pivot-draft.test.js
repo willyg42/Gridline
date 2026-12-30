@@ -478,8 +478,10 @@ test("a value's variance settings are read with safe defaults", async () => {
 	assert.deepEqual(varianceChoice({ showAs: "diffFromValue", direction: "lower", flagAbove: "12.5" }), { variance: true, needsValue: true, direction: "lower", letters: true, flagAbove: 12.5, tolerance: null });
 	assert.deepEqual(varianceChoice({ showAs: "percentDiffFromPreviousColumn", direction: "x", flagAbove: "" }), { variance: true, needsValue: false, direction: "higher", letters: true, flagAbove: null, tolerance: null });
 	assert.equal(varianceChoice({ showAs: "diffFromValue", flagAbove: 0 }).flagAbove, 0);
+	const neither = varianceChoice({ showAs: "diffFromPreviousColumn", direction: "neither" });
+	assert.deepEqual([neither.direction, neither.letters], ["neither", false], "a headcount going up is neither good nor bad, and has no letter in a file");
 	assert.equal(varianceChoice(undefined).variance, false);
-	assert.equal(showAsOptions.length, 28, "normal, three shares, four ranks, six variances and a share of another value, running total, three to-dates, six moving averages and three prior-year choices");
+	assert.equal(showAsOptions.length, 30, "normal, five shares, four ranks, six variances and a share of another value, running total, three to-dates, six moving averages and three prior-year choices");
 	assert.deepEqual(varianceChoice({ showAs: "percentOfValue" }), { variance: true, needsValue: true, direction: "higher", letters: true, flagAbove: null, tolerance: null }, "% of another value compares with a value of the same cell");
 });
 
@@ -1113,4 +1115,14 @@ test("columns picked for a chart go where ticking them would, dates grouped, and
 	const many = Array.from({ length: 12 }, (_, index) => ({ key: `t${index}`, type: "text" }));
 	const full = draftOfColumns({ rows: [], columns: [], measures: [] }, many, options);
 	assert.ok(full.placed.length < 12 && full.draft.rows.length + full.draft.columns.length === full.placed.length);
+});
+
+test("a file has the rows a Top N keeps in the order they are shown", async () => {
+	const { exportOrder } = await import("./pivot-draft.js");
+	const sales = { function: "sum", column: "net_sales" };
+	const rule = { measureIndex: 0, direction: "desc", limit: 10, shownDirection: "asc" };
+	const values = [{ measure: 0, name: "Sales" }];
+	assert.deepEqual(exportOrder({ rows: ["region"], measures: [sales], rowRule: rule }, [0], values), { order: { value: 0, direction: "asc" } }, "the warehouse keeps the ten largest; the file writes them smallest first");
+	const shown = { ...sales, showAs: "percentDiffFromValue", compareTo: "x" };
+	assert.deepEqual(exportOrder({ rows: ["region"], measures: [shown], rowRule: rule }, [0], [{ measure: 0, kind: "percentDiffFromValue" }]), { order: { value: 0, direction: "desc", limit: 10, field: "region", shown: "asc" } }, "a file that ranks them itself is told both");
 });
