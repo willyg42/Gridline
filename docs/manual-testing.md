@@ -655,7 +655,7 @@ happen. Anything else is a finding.
   same pivot is one line per cell, without totals.
 - Pivot Region by Business date (month) with Sum of Net sales: right-click a
   Dec 2025 value › Sort largest to smallest. The rows rank by December (West
-  first) and the banner reads "largest Dec 2025 · Sum of Net sales". Write a
+  first) and the banner reads "sorted by Net sales in Dec 2025, largest first". Write a
   note on a Restaurant cell with a past due date: its corner is red, and All
   notes lists it as "Restaurant R1001 · …". Give a calculated column a long
   name and sort by it: the heading stays on one line with its arrow.
@@ -1321,7 +1321,7 @@ the owner and should be run on every release.
 
 - Pivot Restaurant by Sum of Net sales and keep the top 10 (largest): ten
   rows, led by R2912 (about $4.44B), and the summary reads "Pivot:
-  Restaurant · Top 10 · largest Sum of Net sales · totals cover the whole
+  Restaurant · Top 10 by Net sales · totals cover the whole
   table", with no "cell limit reached" note. With a filter on the data sheet
   it ends "totals cover every row the search and filters keep".
 
@@ -1880,11 +1880,11 @@ million rows in your own account; on the demo the same step goes straight on.
 
 ## Comparing with the previous month
 
-1. Pivot Region by Business date (Month) in Columns with Sum of Net sales. Choose **+ Compare with the previous month** on the date, then **Update**: Aug 2026 and Sep 2026 with one % change column, under Sep 2026 only.
+1. Pivot Region by Business date (Month) in Columns with Sum of Net sales. Choose **+ Compare with the previous month** on the date, then **Update**: Aug 2026 and Sep 2026 with one % change column, under Sep 2026 only, and no Total column. **Grand total column** under Layout shows it again.
 2. Right-click the Sep 2026 heading and choose **Stop comparing with the previous month**: every month is back. Ctrl+Z puts the comparison back in one step.
 3. Choose **Chart**: the title offered ends *Aug 2026 and Sep 2026*. Under Show data labels a note says why the bars look the same height.
 4. Click the % change heading, then open **Sort and filter rows**: it says the rows are sorted by Sep 2026.
-5. Open File › Scheduled exports and emails… with no mail server set up: the first line of the form says what to ask IT for.
+5. Open File › Scheduled exports and emails… with no mail server set up: the line under **Email to** says what to ask IT for.
 
 ## Totals and copies of long ranges
 

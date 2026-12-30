@@ -413,6 +413,22 @@ func TestPackSheetNamesAreOnesASpreadsheetAccepts(t *testing.T) {
 	}
 }
 
+// firstrun (round 36): the sheet read "Net sales by Region and Busines".
+func TestALongSheetNameEndsAtAWord(t *testing.T) {
+	for name, want := range map[string]string{
+		"Net sales by region, monthly - Weekly":      "Net sales by region, monthly",
+		"Net sales by Region and Business date":      "Net sales by Region",
+		"Net sales by region - Weekly":               "Net sales by region - Weekly",
+		"Net sales by region and by store, daily":    "Net sales by region",
+		"Extraordinarilylongsinglewordwithoutspaces": "Extraordinarilylongsinglewordwi",
+		"Pay Extraordinarilylongsingleword2026":      "Pay Extraordinarilylongsinglewo",
+	} {
+		if got := xlsxSheetNames([]string{name})[0]; got != want {
+			t.Errorf("%q is named %q, not %q", name, got, want)
+		}
+	}
+}
+
 func TestAScheduledRunCutShortSaysHowManyRowsItWrote(t *testing.T) {
 	dir := t.TempDir()
 	folder := filepath.Join(dir, "Scheduled exports")

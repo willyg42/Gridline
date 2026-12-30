@@ -827,7 +827,8 @@ func (pack *xlsxPack) finish(record [][2]string) error {
 
 // xlsxSheetNames makes names a spreadsheet accepts as sheet names: none of
 // : \ / ? * [ ], at most 31 characters, not blank, not Provenance (the pack's
-// own last sheet), and no two the same ignoring case, which gets " (2)".
+// own last sheet), and no two the same ignoring case, which gets " (2)". A
+// longer one ends at a whole word.
 func xlsxSheetNames(names []string) []string {
 	out := make([]string, len(names))
 	seen := map[string]bool{"provenance": true}
@@ -842,7 +843,7 @@ func xlsxSheetNames(names []string) []string {
 		if clean == "" {
 			clean = fmt.Sprintf("Sheet %d", index+1)
 		}
-		base := truncateRunes(clean, 31)
+		base := cutAtWord(clean, 31)
 		candidate := base
 		for count := 2; seen[strings.ToLower(candidate)]; count++ {
 			suffix := fmt.Sprintf(" (%d)", count)
@@ -865,6 +866,34 @@ func xlsxDataSheetName(sheet string, edits bool) string {
 		names = []string{"Edits", sheet}
 	}
 	return xlsxSheetNames(names)[len(names)-1]
+}
+
+// cutAtWord cuts text to at most limit characters at the end of a word, and
+// not at one that joins ("by") or a dash. A text whose first word is most of it
+// is cut within that.
+func cutAtWord(text string, limit int) string {
+	if utf8.RuneCountInString(text) <= limit {
+		return text
+	}
+	cut := truncateRunes(text, limit)
+	at := strings.LastIndex(string([]rune(text)[:limit+1]), " ")
+	if at < 0 || at > len(cut) {
+		return cut
+	}
+	if utf8.RuneCountInString(cut[:at]) < limit/2 {
+		return cut
+	}
+	words := cut[:at]
+	for {
+		shorter := strings.TrimRight(words, " ,-–·(")
+		for _, joins := range []string{" by", " and", " of"} {
+			shorter = strings.TrimSuffix(shorter, joins)
+		}
+		if shorter == words {
+			return words
+		}
+		words = shorter
+	}
 }
 
 func truncateRunes(text string, limit int) string {

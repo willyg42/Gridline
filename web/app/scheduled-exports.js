@@ -24,7 +24,7 @@ import { dimensionLabel } from "./field-keys.js";
 import { fileRulesNote } from "./conditional-format-model.js";
 import { leavesOutPartials } from "./latest-periods.js";
 import { groupOtherShown, otherShown } from "./pivot-other.js";
-import { addedSheetName, automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, resumeQuestion, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, viewDifferences, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts, shortPivotSubject, setUpEmailFirst, skipNote } from "./scheduled-exports-model.js";
+import { readableSubject, addedSheetName, automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, resumeQuestion, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, viewDifferences, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts, shortPivotSubject, setUpEmailFirst, skipNote } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { showEmailOffer } from "./email-offer.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
@@ -165,8 +165,10 @@ async function updatePart(schedule, part, saved = null) {
 	const asked = await askedAboutRestricted(saved ? saved.definition : await currentExportDefinition(format), partName({ ...part, schedule }), scheduled);
 	if (!asked) return;
 	const { definition } = asked;
-	// A name nobody typed follows what is sent: the server changes no other.
-	const name = !saved && part.sheet === null && schedule.autoName ? freeName(suggestedScheduleName(suggestedBase(), schedule.every), schedules.filter((other) => other.id !== schedule.id).map((other) => other.name)) : "";
+	// A name nobody typed follows what is sent: the server changes no other. One
+	// that says the same in the words used before is kept.
+	const same = automaticBase(schedule.name, schedule.every) === suggestedBase({ former: true });
+	const name = !saved && part.sheet === null && schedule.autoName && !same ? freeName(suggestedScheduleName(suggestedBase(), schedule.every), schedules.filter((other) => other.id !== schedule.id).map((other) => other.name)) : "";
 	const changed = await askedAboutReplacing(partName({ ...part, schedule }), scheduled, definition, name === schedule.name ? "" : name);
 	if (changed === null) return;
 	const fingerprint = await definitionFingerprint(sendable(definition, format));
@@ -1009,11 +1011,12 @@ export function zoneText(date = new Date(), locale = undefined) {
 
 // suggestedName is a new schedule's name: the tab's own name, or for a tab
 // still named as it was made ("Pivot (2)", "Worksheet 3") a pivot's values and
-// fields ("Net sales by Region"), or the saved view showing,
+// fields ("Net sales by region, monthly"), or the saved view showing,
 // and how often it runs: "Worksheet 1 - Daily".
 const suggestedName = () => suggestedScheduleName(suggestedBase(), elements.scheduleEvery?.value);
 
-function suggestedBase() {
+// `former` words a pivot's as schedules were named before, to know one by it.
+function suggestedBase({ former = false } = {}) {
 	const tab = String(state.worksheetName || "").trim();
 	const generic = /^(?:Pivot|Worksheet)(?: \(?\d+\)?)?$/i.test(tab);
 	let base = tab || exportLabel();
@@ -1023,7 +1026,8 @@ function suggestedBase() {
 		const measures = state.pivot.measures || [];
 		const plain = measures.filter((measure) => (measure.showAs || "normal") === "normal");
 		const values = (plain.length ? plain : measures).map((measure) => (measure.function === "sum" && !measure.name && state.availableColumns.find((column) => column.key === measure.column)?.label) || pivotMeasureLabel(measure));
-		base = shortPivotSubject(values, label(state.pivot.rows), label(state.pivot.columns), 60);
+		base = former ? shortPivotSubject(values, label(state.pivot.rows), label(state.pivot.columns), 60)
+			: readableSubject(values, [...(state.pivot.rows || []), ...(state.pivot.columns || [])], (key) => dimensionLabel(state.availableColumns, key), 60);
 	}
 	else if (generic) base = shownViewName() || base;
 	return base;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { shortPivotSubject, cutAtWord, recordNote, addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, restrictedLines, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote, chartFact, chartsText, scheduleFacts } from "./scheduled-exports-model.js";
+import { readableSubject, shortPivotSubject, cutAtWord, recordNote, addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, restrictedLines, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote, chartFact, chartsText, scheduleFacts } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -404,6 +404,21 @@ test("an address without an ending is asked about once, and localhost needs none
 	assert.equal(endingQuestion(["ops@localhost", "Ana <ana@mail.example.com>"], "choose Save"), "");
 	assert.equal(addressesProblem(["me@example"]), "", "it is not refused");
 	assert.equal(addressesProblem(["me@"]), "me@ is not an email address.");
+});
+
+// firstrun (round 36): "Net sales by Region and Business date (month)" named the fields, not the report.
+test("a pivot's own name reads as a person would say it", () => {
+	const labels = { region: "Region", sku: "SKU", store: "Store name" };
+	const name = (keys, most = 60, values = ["Net sales"]) => readableSubject(values, keys, (key) => labels[key] || "Business date (x)", most);
+	assert.equal(name(["region", "date@month"]), "Net sales by region, monthly");
+	assert.equal(name(["date@year", "date@quarter", "sku"]), "Net sales by SKU, quarterly");
+	assert.equal(name(["date@week"]), "Net sales, weekly");
+	assert.equal(name(["region", "date@fq4"]), "Net sales by region, by fiscal quarter");
+	assert.equal(name(["date@fy4"]), "Net sales by fiscal year");
+	assert.equal(name(["region", "date@weekday"]), "Net sales by region and business date (x)", "Mondays together are no period");
+	assert.equal(name(["ordered@month", "shipped@month"]), "Net sales by business date (x) and business date (x)", "two dates are both named");
+	assert.equal(name(["region", "store", "date@month"], 32), "Net sales by region, monthly", "a field that does not fit is left out");
+	assert.equal(name(["region", "date"], 60, ["Net sales", "Labor %"]), "Net sales and Labor % by region and business date (x)");
 });
 
 test("a schedule is named by its values, and Run now says whom it went to", () => {

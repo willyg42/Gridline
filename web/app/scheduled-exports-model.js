@@ -2,6 +2,7 @@
 // list and what is sent to save one. The server owns the timing and the runs;
 // these only say what it reports.
 
+import { isPeriodField, splitDimension } from "./field-keys.js";
 import { describeFilter, hasFixedDates } from "./filter-model.js";
 import { latestPeriodsNote } from "./latest-periods.js";
 
@@ -294,6 +295,24 @@ export function shortPivotSubject(valueLabels, rowLabels, columnLabels, most) {
 		if (text.length <= most) return text;
 	}
 	return cutAtWord(pivotSubject(valueLabels, [], []), most);
+}
+
+const periodWords = [["day", "daily"], ["week", "weekly"], ["month", "monthly"], ["quarter", "quarterly"], ["year", "yearly"], [/^fp/, "by fiscal period"], [/^fq/, "by fiscal quarter"], [/^fy/, "by fiscal year"]];
+
+// midSentence is a field's label as it reads inside a name: "Region" as
+// "region", but "SKU" and "McKinney store" as they are.
+const midSentence = (label) => label.replace(/^\p{Lu}(?=\p{Ll}*(?: |$))/u, (letter) => letter.toLowerCase());
+
+// readableSubject names a pivot as a person would, in at most `most`
+// characters: "Net sales by region, monthly". The one date it runs across by
+// period gives how often, by its shortest period; anything else is named.
+export function readableSubject(valueLabels, keys, labelOf, most) {
+	const dates = keys.filter(isPeriodField);
+	const one = new Set(dates.map((key) => splitDimension(key).column)).size === 1;
+	const often = one ? periodWords.find(([bucket]) => dates.some((key) => (bucket instanceof RegExp ? bucket.test(splitDimension(key).bucket) : bucket === splitDimension(key).bucket)))?.[1] : "";
+	const fields = keys.filter((key) => !often || !dates.includes(key)).map((key) => midSentence(labelOf(key)));
+	const ending = often ? `${fields.length ? "," : often.startsWith("by ") ? "" : ","} ${often}` : "";
+	return `${shortPivotSubject(valueLabels, fields, [], most - ending.length)}${ending}`;
 }
 
 // ranText is what Run now came to: whom the file was sent to first, since

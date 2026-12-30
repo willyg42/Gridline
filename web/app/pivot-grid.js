@@ -24,7 +24,7 @@ import { changePivot, heldPivot } from "./pivot-steps.js";
 import { addsUp, flatGroupOthers, groupOthers, groupOtherShown, otherDrawn, otherLabel as otherRowLabel, otherShown, otherValues, withGroupOthers } from "./pivot-other.js";
 import { shownScope } from "./pivot-scope.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
-import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, previousPeriodHeading, changeHeading, shownInOrder, shownMeasureLabel, shownOrder, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice, rowOrderOf, rowsLeftOut, widerLimit, pivotBannerParts } from "./pivot-draft.js";
+import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, numberedNames, previousPeriodHeading, changeHeading, shownInOrder, shownMeasureLabel, shownOrder, sortedValueText, nextLabelSort, noteShownShareDecimals, forgetShownShareDecimals, pivotLayout, pivotRowHeading, valueFilterText, percentDecimals, showAsLabel, varianceChoice, rowOrderOf, rowsLeftOut, widerLimit, pivotBannerParts } from "./pivot-draft.js";
 import { renderFormulaError } from "./grid-selection.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { noteActiveCellInView, numberPivotRows, renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
@@ -64,8 +64,7 @@ export function sortedText(pivot, columns) {
 	const order = shownOrder(pivot.rowRule);
 	const measure = order ? pivot.measures[pivot.rowRule.measureIndex] : null;
 	if (!measure) return "Rows back in their own order";
-	const under = activeColumnSort(pivot)?.label;
-	return `Rows sorted by ${under ? `${under} · ` : ""}${shownMeasureLabel(measure, pivot.measures, columns)}, ${order === "desc" ? "largest to smallest" : "smallest to largest"}`;
+	return `Rows sorted by ${sortedValueText(pivot, columns)}, ${order === "desc" ? "largest to smallest" : "smallest to largest"}`;
 }
 
 // showSorted draws the rows in their new order, here or, with `ask`, as
@@ -1454,9 +1453,9 @@ function showPivotBanner(about, matrix, comparison) {
 	const marked = pivotCellsWith("pivot-partial-drawn", "pivot-partial-change");
 	const partialNote = partialComparisonNote(state.pivot, marked);
 	parts.push(...bannerPart(partialNote), ...bannerPart(coverageNote(matrix, comparison.partialMonths)));
-	// F and U beside a difference are explained once, where they are shown, and
-	// not folded away: the letters mean nothing to someone new to them.
-	parts.push(...bannerPart(markerLegend(pivotCellsWith("variance-favourable", "variance-unfavourable") - pivotCellsWith("variance-letterless"))));
+	// F and U beside a difference are explained under the heading above them
+	// (marksExplained); here it is folded, for a heading scrolled out of view.
+	parts.push(...bannerPart(markerLegend(pivotCellsWith("variance-favourable", "variance-unfavourable") - pivotCellsWith("variance-letterless")), true));
 	if (elements.pivotWholeOffer) elements.pivotWholeOffer.hidden = !partialNote;
 	// A relative date that keeps fewer whole periods than it asks for offers
 	// the latest whole ones; the pivot stays as it is until one is chosen.

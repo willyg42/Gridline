@@ -1101,7 +1101,7 @@ starts it again.
   share is ranked by what it shows, within each group of rows). On a value
   under a column field, the rows are put in order of that column's values (a
   group by its subtotal there, rows with nothing in it last), and the banner
-  says so: *largest Dec 2025 · Sum of Net sales*. With a Top or Bottom N, the
+  says so: *sorted by Net sales in Dec 2025, largest first*. With a Top or Bottom N, the
   rows are still picked and ordered by their totals. When every row is already
   here (no Top N or value rule, none cut off), a sort is instant, with no new
   query. On a row label, **Sort A to Z** and **Sort Z to A**;
@@ -1431,6 +1431,9 @@ starts it again.
 - **This period against the one before.** **+ Compare with the previous
   month** on a date placed in Rows or Columns (or week, quarter or year, as it is
   grouped) shows the latest two whole months and the % change between them.
+  Across the columns it leaves out the Total column, which would add the two
+  months up, on screen and in files and emails; tick **Grand total column**
+  under Layout to have it back.
   The button stays lit while it is on; choose it again, or press Ctrl+Z, to go
   back. The right-click menu of a month's heading has it too.
 - **A % change for every period.** Open **⋯** on a value in the Pivot
@@ -2020,7 +2023,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   menu and *Email this chart and its pivot…* under ⤓ on a chart open the same
   form. Give it a
   name (it starts as the sheet's name and how often it runs, such as
-  *Worksheet 1 - Weekly*, and follows the **Every** choice until you type
+  *Worksheet 1 - Weekly*, or for a pivot whose sheet was not renamed as what it
+  shows, *Net sales by region, monthly - Weekly*; it follows the **Every** choice until you type
   your own), a file type (Excel to start with for a pivot, laid out with its
   chart), and when it runs: once a week to start with, every day, every weekday
   (Monday to Friday), or once a month on a day you choose (1st to 31st, or

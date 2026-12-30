@@ -220,7 +220,7 @@ test("the banner explains F and U once they are shown", () => {
 test("a sorted pivot says its order in words", () => {
 	const columns = [{ key: "region", label: "Region", type: "text" }, { key: "net", label: "Net sales", type: "currency" }];
 	const pivot = { rows: ["region"], columns: [], measures: [{ function: "sum", column: "net" }], rowRule: { measureIndex: 0, direction: "desc", limit: 0, operator: "", value: 0 } };
-	assert.equal(sortedText(pivot, columns), "Rows sorted by Sum of Net sales, largest to smallest");
+	assert.equal(sortedText(pivot, columns), "Rows sorted by Net sales, largest to smallest");
 	assert.equal(sortedText({ ...pivot, rowRule: null, labelSort: "asc" }, columns), "Rows sorted by Region, A to Z");
 	assert.equal(sortedText({ ...pivot, rowRule: null }, columns), "Rows back in their own order");
 });
