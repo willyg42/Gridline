@@ -75,6 +75,46 @@
 		["TEXT", "TEXT(value, format)", "Writes a value as text in one format: 0, 00 (05), 0.00, #,##0, #,##0.00 (with $ before or % after), commas at the end for thousands, millions or billions ($#,##0.0,, writes $1.2 for 1,234,567), then K, M, B or a text in doubled quotes, or a date made of d, dd, ddd, dddd, m, mm, mmm, mmmm, yy and yyyy, such as mmm d, yyyy or yyyy-mm-dd.", "=TEXT([Amount], \"#,##0.00\")", ["cell", "calculated"]],
 		["LOOKUP", "LOOKUP(value, \"DATABASE.SCHEMA.TABLE\", \"key column\", \"return column\", [value2, \"key column 2\"], ...)", "Returns a column of another table for the row whose key equals the value (an exact match). A table keyed by several columns (location, item and week) takes a value and key column for each, up to four. The key, all its columns together, must be unique in that table; it is checked in the warehouse. Calculated columns only.", "=LOOKUP([Region], \"FINANCE.REF.REGIONS\", \"REGION_CODE\", \"MANAGER\")", ["calculated"]],
 		["SUMPRODUCT", "SUMPRODUCT(range1, [range2], …)", "Multiplies the ranges cell by cell and adds the products. With conditions, as (C:C=\"West\")*E:E, it is worked out as SUMIFS.", "=SUMPRODUCT(D2:D10, E2:E10)", ["cell"]],
+		["HLOOKUP", "HLOOKUP(lookup_value, table, row_number, [approximate])", "Finds a value along a range's first row and returns the value in another row of that column.", "=HLOOKUP(\"Q2\", B1:E3, 2, FALSE)", ["cell"]],
+		["COUNTBLANK", "COUNTBLANK(range)", "Counts the blank cells of a range, or the blank rows of a whole column.", "=COUNTBLANK(E2:E40)", ["cell"]],
+		["IFNA", "IFNA(value, value_if_na)", "Returns another value when the first is #N/A, such as a lookup that finds nothing.", "=IFNA(XLOOKUP(A2, C:C, E:E), 0)", ["cell"]],
+		["ISNA", "ISNA(value)", "Returns true when a value is #N/A.", "=ISNA(MATCH(A2, C:C, 0))", ["cell"]],
+		["ISERROR", "ISERROR(value)", "Returns true when a value is any error.", "=ISERROR(A2/B2)", ["cell"]],
+		["ISERR", "ISERR(value)", "Returns true when a value is an error other than #N/A.", "=ISERR(A2/B2)", ["cell"]],
+		["ISTEXT", "ISTEXT(value)", "Returns true when a value is text.", "=ISTEXT(A2)", ["cell"]],
+		["ISEVEN", "ISEVEN(number)", "Returns true when the whole part of a number is even.", "=ISEVEN(A2)", ["cell"]],
+		["ISODD", "ISODD(number)", "Returns true when the whole part of a number is odd.", "=ISODD(A2)", ["cell"]],
+		["XOR", "XOR(condition, …)", "Returns true when an odd number of conditions are true.", "=XOR(A2>0, B2>0)", ["cell"]],
+		["SQRT", "SQRT(number)", "Returns the square root.", "=SQRT(A2)", ["cell"]],
+		["EXP", "EXP(number)", "Returns e raised to a power.", "=EXP(A2)", ["cell"]],
+		["LN", "LN(number)", "Returns the natural logarithm.", "=LN(A2)", ["cell"]],
+		["LOG", "LOG(number, [base])", "Returns the logarithm to a base, 10 unless given.", "=LOG(A2, 2)", ["cell"]],
+		["LOG10", "LOG10(number)", "Returns the base-10 logarithm.", "=LOG10(A2)", ["cell"]],
+		["NA", "NA()", "Returns #N/A, for a value that is not there.", "=IF(A2=\"\", NA(), A2)", ["cell"]],
+		["PI", "PI()", "Returns the number pi.", "=PI()", ["cell"]],
+		["TRUNC", "TRUNC(number, [digits])", "Cuts a number off at the digits asked for, toward zero.", "=TRUNC(A2, 1)", ["cell"]],
+		["MROUND", "MROUND(number, multiple)", "Rounds a number to the nearest multiple of another.", "=MROUND(A2, 500)", ["cell"]],
+		["PRODUCT", "PRODUCT(number, …)", "Multiplies numbers.", "=PRODUCT(A2:A6)", ["cell"]],
+		["QUOTIENT", "QUOTIENT(number, divisor)", "Returns the whole part of a division.", "=QUOTIENT(A2, 12)", ["cell"]],
+		["GEOMEAN", "GEOMEAN(number, …)", "Returns the geometric mean of positive numbers.", "=GEOMEAN(A2:A6)", ["cell"]],
+		["MODE.SNGL", "MODE.SNGL(number, …)", "Returns the most frequent number. MODE is the same.", "=MODE.SNGL(A2:A20)", ["cell"]],
+		["RANK.AVG", "RANK.AVG(number, range, [order])", "Returns a number's rank, ties given the average of the places they share.", "=RANK.AVG(A2, A2:A20)", ["cell"]],
+		["CORREL", "CORREL(range1, range2)", "Returns how closely two ranges of numbers move together, from -1 to 1.", "=CORREL(A2:A20, B2:B20)", ["cell"]],
+		["SLOPE", "SLOPE(known_y, known_x)", "Returns the slope of the best straight line through pairs of numbers.", "=SLOPE(B2:B20, A2:A20)", ["cell"]],
+		["INTERCEPT", "INTERCEPT(known_y, known_x)", "Returns where the best straight line through pairs of numbers crosses zero.", "=INTERCEPT(B2:B20, A2:A20)", ["cell"]],
+		["FORECAST.LINEAR", "FORECAST.LINEAR(x, known_y, known_x)", "Returns the value the best straight line gives at x. FORECAST is the same.", "=FORECAST.LINEAR(13, B2:B13, A2:A13)", ["cell"]],
+		["NPV", "NPV(rate, value, …)", "Returns the present value of payments at the end of each period.", "=NPV(0.08, B2:B6)", ["cell"]],
+		["IRR", "IRR(values, [guess])", "Returns the rate at which cash flows are worth nothing today.", "=IRR(B1:B6)", ["cell"]],
+		["PMT", "PMT(rate, periods, present, [future], [type])", "Returns the payment each period of a loan.", "=PMT(0.06/12, 60, 25000)", ["cell"]],
+		["PV", "PV(rate, periods, payment, [future], [type])", "Returns the present value of a series of payments.", "=PV(0.06/12, 60, -500)", ["cell"]],
+		["FV", "FV(rate, periods, payment, [present], [type])", "Returns the future value of a series of payments.", "=FV(0.06/12, 60, -500)", ["cell"]],
+		["EXACT", "EXACT(text1, text2)", "Returns true when two texts are the same, case and all.", "=EXACT(A2, B2)", ["cell"]],
+		["CONCATENATE", "CONCATENATE(value, …)", "Joins values as text, one value for each argument.", "=CONCATENATE(A2, \" \", B2)", ["cell"]],
+		["REPT", "REPT(text, times)", "Repeats text.", "=REPT(\"*\", A2)", ["cell"]],
+		["REPLACE", "REPLACE(text, start, count, new_text)", "Replaces count characters from a position with other text.", "=REPLACE(A2, 1, 3, \"X\")", ["cell"]],
+		["SEARCH", "SEARCH(find, within, [start])", "Returns the position of text inside other text, ignoring case; * and ? are wildcards.", "=SEARCH(\"north\", A2)", ["cell"]],
+		["WORKDAY", "WORKDAY(start_date, days, [holidays])", "Returns the date a number of weekdays before or after another.", "=WORKDAY(A2, 10)", ["cell"]],
+		["COLUMNS", "COLUMNS(range)", "Returns how many columns a range has.", "=COLUMNS(A1:F1)", ["cell"]],
 		["ROWS", "ROWS(range)", "Returns how many rows a range or a list has: ROWS(A2:A10) is 9, and ROWS(A1#) counts every row of the list in A1.", "=ROWS(FILTER('Worksheet 1'!A:A, 'Worksheet 1'!E:E>1000))", ["cell"]],
 		["ROW", "ROW([reference])", "Returns the row number of a reference, or of the formula's own cell.", "=ROW()", ["cell"]],
 		["MEDIAN", "MEDIAN(number, …)", "Returns the middle number, or the average of the two middle numbers.", "=MEDIAN(D2:D10)", ["cell"]],
@@ -118,6 +158,7 @@
 		["SUM", "SUM(column)", "The total of the whole column, so [Pay] / SUM([Pay]) is each row's share of the total.", "=[Pay] / SUM([Pay])", ["calculated"]],
 		["SUMIF", "SUMIF(column, criterion, [sum_column])", "The total of sum_column over the rows of the whole table whose column meets the criterion, such as \"Active\" or \">=40\"; 0 when none does.", "=[Pay] / SUMIF([Status], \"Active\", [Pay])", ["calculated"]],
 		["COUNTIF", "COUNTIF(column, criterion)", "How many rows of the whole table have a column value meeting the criterion, such as \"Active\" or \">=40\".", "=COUNTIF([Status], \"Active\")", ["calculated"]],
+		["COUNTIFS", "COUNTIFS(column1, criterion1, [column2, criterion2], …)", "How many rows of the whole table meet every condition. Name a column twice to count among the rows with this row's own value.", "=COUNTIFS([Region], [Region], [Status], \"Open\")", ["calculated"]],
 		["AVERAGEIF", "AVERAGEIF(column, criterion, [average_column])", "The average of average_column over the rows of the whole table whose column meets the criterion.", "=[Pay] - AVERAGEIF([Status], \"Active\", [Pay])", ["calculated"]],
 		["AVERAGE", "AVERAGE(column)", "The average of the whole column.", "=[Pay] - AVERAGE([Pay])", ["calculated"]],
 		["COUNT", "COUNT(column)", "How many rows of the whole table have a value in the column.", "=COUNT([Pay])", ["calculated"]],
@@ -126,7 +167,7 @@
 
 	// What to use instead of the functions that would give a list of rows.
 	const listFunctions = {
-		FILTER: "Filter the table's sheet with its column filters; as a whole formula on a blank sheet, =FILTER('Worksheet 1'!A:C, 'Worksheet 1'!E:E>1000) lists a table's rows. For a figure over the rows that match use SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS or MINIFS; a pivot gives a median.",
+		FILTER: "Filter the table's sheet with its column filters; as a whole formula on a blank sheet, =FILTER('Worksheet 1'!A:C, 'Worksheet 1'!E:E>1000) lists a table's rows. For a figure over the rows that match use SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS or MINIFS, and for a median =MEDIAN(FILTER('Worksheet 1'!E:E, 'Worksheet 1'!C:C=\"West\")).",
 		SORT: "Sort the sheet from a column's heading; on a blank sheet, =SORT(UNIQUE('Worksheet 1'!C:C)) lists a table's values.",
 		SORTBY: "Sort the sheet from a column's heading; on a blank sheet, SORTBY lists a table's rows sorted by another column.",
 		TAKE: "On a blank sheet it lists the first rows of a list, as TAKE(SORT('Worksheet 1'!A:E, 5, -1), 10).",
@@ -137,7 +178,6 @@
 	const perGroup = {
 		SUMIFS: "WITHIN(SUM([Pay]), [Department], [Level])",
 		AVERAGEIFS: "WITHIN(AVERAGE([Pay]), [Department], [Level])",
-		COUNTIFS: "WITHIN(COUNT([Pay]), [Department], [Level])",
 		MAXIFS: "WITHIN(PERCENTILE([Pay], 1), [Department])",
 		MINIFS: "WITHIN(PERCENTILE([Pay], 0), [Department])",
 	};
@@ -264,7 +304,17 @@
 	}
 
 	// The functions that take a list whole (=SUM(TAKE(...)), =ROWS(A1#)).
-	const listAggregates = new Set(["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "ROWS"]);
+	const listAggregates = new Set(["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "ROWS", "MEDIAN", "PERCENTILE", "QUARTILE", "LARGE", "SMALL", "STDEV.S", "STDEV.P", "STDEV", "STDEVP", "VAR.S", "VAR.P", "VAR", "VARP", "PERCENTILE.INC", "QUARTILE.INC"]);
+	// The totals whose criterion may be a whole list, one figure for each value.
+	const eachValue = new Set(["SUMIFS", "COUNTIFS", "AVERAGEIFS", "MAXIFS", "MINIFS", "SUMIF", "COUNTIF", "AVERAGEIF"]);
+	const innermost = (text, index) => {
+		const open = [];
+		for (const match of text.slice(0, index).matchAll(/([A-Za-z][A-Za-z0-9_.]*)?\s*\(|\)/g)) {
+			if (match[0] === ")") open.pop();
+			else open.push((match[1] || "").toUpperCase());
+		}
+		return open.at(-1) || "";
+	};
 	// takesList says whether what stands at `index` of a formula, its quoted
 	// text blanked, is read whole by one of those, through any list functions.
 	function takesList(text, index) {
@@ -278,7 +328,7 @@
 	}
 
 	// The other names spreadsheets also accept, for the functions they name.
-	const otherNames = { "RANK.EQ": "RANK", "PERCENTILE.INC": "PERCENTILE", "QUARTILE.INC": "QUARTILE", "PERCENTRANK.INC": "PERCENTRANK", STDEV: "STDEV.S", STDEVP: "STDEV.P", VAR: "VAR.S", VARP: "VAR.P", REGEXTEST: "REGEXMATCH" };
+	const otherNames = { MODE: "MODE.SNGL", FORECAST: "FORECAST.LINEAR", "RANK.EQ": "RANK", "PERCENTILE.INC": "PERCENTILE", "QUARTILE.INC": "QUARTILE", "PERCENTRANK.INC": "PERCENTRANK", STDEV: "STDEV.S", STDEVP: "STDEV.P", VAR: "VAR.S", VARP: "VAR.P", REGEXTEST: "REGEXMATCH" };
 
 	function formulaDiagnostic(text, mode, columns = [], { lists = false } = {}) {
 		const source = String(text || "");
@@ -328,7 +378,7 @@
 		for (const spilled of blanked.matchAll(/(\$?[A-Za-z]{1,3}\$?\d+)#/g)) {
 			const after = blanked.slice(spilled.index + spilled[0].length);
 			const alone = /[(,]\s*$/.test(blanked.slice(0, spilled.index)) && /^\s*[),]/.test(after);
-			if (mode === "cell" && alone && takesList(blanked, spilled.index)) continue;
+			if (mode === "cell" && alone && (takesList(blanked, spilled.index) || eachValue.has(innermost(blanked, spilled.index)))) continue;
 			return { state: "error", position: spilled.index, message: `${spilled[0]} (a whole list, by its first cell) is read by SUM, AVERAGE, MIN, MAX, COUNT, COUNTA and ROWS only, as =SUM(${spilled[0]}). Elsewhere point at one cell, such as ${spilled[1]}, or at a range of its cells.` };
 		}
 		// A list formula is read in full as it is entered (list-formula.js).
@@ -347,6 +397,8 @@
 				return { state: "error", position: match.index, message: `INDEX at character ${match.index + 1} works only around TEXTSPLIT here, such as INDEX(TEXTSPLIT([Column], "_"), 2).` };
 			}
 			if (mode === "cell" && (name === "UNIQUE" || Object.hasOwn(listFunctions, name)) && unquoted.indexOf("!", match.index) >= 0 && takesList(unquoted, match.index)) continue;
+			// Over a range of cells, FILTER is what an aggregate takes.
+			if (mode === "cell" && name === "FILTER" && takesList(unquoted, match.index)) continue;
 			// UNIQUE gives several values, which a cell does not hold; counted, they are one.
 			if (mode === "cell" && name === "UNIQUE") {
 				if (/\bCOUNTA\s*\(\s*$/i.test(unquoted.slice(0, match.index))) continue;

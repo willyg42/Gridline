@@ -139,6 +139,18 @@ the source table.
   search all run in Snowflake over the whole table.
 - The sort shows as chips beside the filter chips, above the grid: click a chip
   to reverse that column, or its × to remove it from the sort.
+- **Custom order** sorts a text column in the order you give, such as Low, Mid,
+  High. Right-click the heading (or open its filter panel) and choose **Custom
+  order…**, then drag the values, or move them with the arrow buttons or
+  Alt+↑ and Alt+↓, and choose **Sort**. The order is saved with the workbook,
+  is the same on every sheet of that table, and applies to the grid's sort (Z
+  to A reverses it), pivot rows and columns and their charts, the SORT of a
+  list formula, exports and scheduled sends. Values you did not list, and
+  blanks, sort after the listed ones. A column whose values are all days of the
+  week or month names sorts in calendar order on its own; **Sort A to Z
+  instead** puts it back. The dialog lists up to 100 values, the most common
+  ones when there are more. A restricted column's values are never listed, and
+  its order is not saved.
 - Where columns are hidden, a blue notch sits on the edge of the next heading
   (or the last one); hover it to see which, and click it to show them again.
   The column count says how many are hidden. Number headings are right-aligned
@@ -474,12 +486,16 @@ selection.
   pairs and keep only the rows that meet them all:
   `=SUMIFS(E:E, C:C, "West", H:H, "Open")`. The range to add or average comes
   first. The ranges are all whole columns or all the same size.
-- One condition may be several values, as a range of cells (`A10:A15`, such as a
-  spilled list) or typed as `{"West","East"}`: put SUM (or MAX, AVERAGE and the
-  like) around it, as `=SUM(SUMIFS(E:E, C:C, {"West","East"}))`. By itself a cell
-  shows `#VALUE!`, as it holds one value; for one figure each, point each formula
-  at one cell and fill it down. A scheduled sheet takes one value per condition.
-  A range given where one value is taken, such as `=LEN(A1:A3)`, is `#VALUE!` too.
+- One condition may be several values, as a range of cells (`A10:A15`), a
+  spilled list (`C1#`) or typed as `{"West","East"}`. As the whole formula on a
+  blank sheet, `=SUMIFS(E:E, C:C, C1#)` gives one figure for each value, listed
+  down the cells below (across, for a condition typed across a row); SUMIF,
+  COUNTIF, COUNTIFS, AVERAGEIF, AVERAGEIFS, MAXIFS and MINIFS do the same, for
+  up to 500 values. Put SUM (or MAX, AVERAGE and the like) around it for one
+  figure of them all, as `=SUM(SUMIFS(E:E, C:C, {"West","East"}))`. Anywhere
+  else a cell holds one value and shows `#VALUE!`. A scheduled sheet takes one
+  value per condition. A range given where one value is taken, such as
+  `=LEN(A1:A3)`, is `#VALUE!` too.
 - **MAXIFS** and **MINIFS** give the largest or smallest value whose row meets
   every condition, written as for SUMIFS: `=MAXIFS(E:E, C:C, "West")`. With no
   number meeting them they are 0.
@@ -490,10 +506,15 @@ selection.
   every row in the filters and search on screen, in Snowflake, and return the
   first match in the order on screen; sort the table if several rows match and
   the first one matters. Across the whole table VLOOKUP needs FALSE (an exact
-  match), and MATCH and **XMATCH** (which matches exactly unless told
-  otherwise) give a position within ranges, or work inside INDEX (below). Over a
-  whole column neither gives a position of its own: `=COUNTIF(A:A, "West")` says
-  whether a value is there, and XLOOKUP reads another column of its row. XLOOKUP finds exact matches from
+  match). MATCH and **XMATCH** (which matches exactly unless told
+  otherwise) give a position within ranges. Over a whole column,
+  `=MATCH("West", C:C, 0)` or `=XMATCH("West", C:C)` gives the row's place,
+  counted from 1 in the order on screen. A table whose rows are in no fixed
+  order has no places, so the cell says to sort that sheet first;
+  `=ISNUMBER(MATCH("West", C:C, 0))`, which only asks whether the value is
+  there, works either way. The demo numbers its large table only in its own
+  order, unfiltered. **HLOOKUP** searches the first row of a range of cells and
+  returns the value in another row of that column. XLOOKUP finds exact matches from
   the first row down; its match and search modes for the next smaller or larger
   value, wildcards or the last match show `#VALUE!`, and selecting the cell says
   so. No match shows `#N/A`, or XLOOKUP's fourth argument, and only when every
@@ -964,7 +985,12 @@ text, …)`, where a calculated column needs `TRUE` or `FALSE` written out.
 range past the loaded rows, here or on another worksheet, one column at a time:
 Snowflake works them out over every row, as Column statistics does. It gives an
 estimate, so the cell reads *≈ $29,500.20* and its tooltip says so; the demo's
-are exact. `STDEV.S` and `VAR.S` (or `STDEV` and `VAR`) give the standard
+are exact. To take only the rows that meet a condition, give one of them
+`FILTER` or `IF`: `=MEDIAN(FILTER(E:E, C:C="West"))` and
+`=MEDIAN(IF(C:C="West", E:E))` are the same, over every row of the table (blank
+cells are left out). So are PERCENTILE, QUARTILE, LARGE, SMALL, STDEV and VAR.
+A table whose pivot hides small groups refuses these from another sheet, as it
+does any figure of some of its rows. `STDEV.S` and `VAR.S` (or `STDEV` and `VAR`) give the standard
 deviation and variance of a sample, `STDEV.P` and `VAR.P` those of a whole
 population, and `COUNTA` counts the cells that are not blank, text included.
 They too take whole columns and long ranges, here or on another worksheet, and
@@ -972,6 +998,13 @@ are exact. `SUMPRODUCT(range1, range2, …)` works over loaded cells and ranges,
 and over whole columns of one table, as `SUMPRODUCT(E:E, F:F)` or
 `SUM(E:E*F:F)`, which Snowflake multiplies row by row. Other arithmetic on whole
 columns is `#VALUE!`.
+Cells also take `SQRT`, `EXP`, `LN`, `LOG`, `LOG10`, `PI`, `TRUNC`, `MROUND`,
+`PRODUCT`, `QUOTIENT`, `GEOMEAN`, `MODE`, `RANK.AVG`, `CORREL`, `SLOPE`,
+`INTERCEPT`, `FORECAST`; `NPV`, `IRR`, `PMT`, `PV`, `FV`; `NA`, `IFNA`, `ISNA`,
+`ISERR`, `ISERROR`, `ISTEXT`, `ISEVEN`, `ISODD`, `XOR`; `EXACT`,
+`CONCATENATE`, `REPT`, `REPLACE`, `SEARCH`; `WORKDAY`, `COLUMNS` and
+`COUNTBLANK`. Calculated columns do not take them.
+
 So do the ranking functions: `RANK(number, range, [order])` (1 is the
 largest, or the smallest with order 1; ties share a rank), `LARGE(range, k)`
 and `SMALL(range, k)`, which also take a whole column or a long range for k up
@@ -1069,6 +1102,9 @@ starts it again.
   (`"Active"`, matched without case), a number, a comparison (`">=40"`,
   `"<>Closed"`), `""` for blank or `"<>"` for not blank. It matches a whole
   value: `*` and `?` are not wildcards here. A SUMIF that matches no row is 0.
+  `COUNTIFS` counts the rows that meet several conditions, such as
+  `=COUNTIFS([Department], [Department], [Status], "Active")`, the active people
+  in the row's own department.
   These work out over a part of the table without a filter.
   They read every row of the table, whatever the sheet's search and filters (as a
   spreadsheet's formula counts the rows a filter hides), so filtering on a rank keeps
@@ -1603,7 +1639,9 @@ condition or is combined across time by date; count rows for those.
 - Another sheet's formulas read such a table only as a whole. `SUM`,
   `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `MEDIAN` and the 25th and 75th
   percentile of a whole column answer, as the pivot's grand total does, and
-  `UNIQUE` and `SORT` list its text and dates. Everything that is of a row, or
+  `UNIQUE` lists its text and dates, each different row once and in the order
+  of those labels (four columns at most; `SORT` and `TAKE` may wrap it). A list
+  that repeats rows reads **hidden**. Everything that is of a row, or
   of only some rows, reads **hidden**, whatever the size of the group, along
   with anything worked out from it: a cell or range of the table, `XLOOKUP`,
   `VLOOKUP`, `MATCH`, `INDEX`, `LARGE`, `SMALL`, a conditional count, sum,
@@ -2497,36 +2535,51 @@ desktop app, after **File › Save**, it autosaves to that file.
   not built yet, nothing is said). Schedules made before this version say
   nothing until updated.
 - **Scheduling a report sheet.** A blank sheet with your own titles, comments
-  and formulas over table worksheets can be scheduled too: show it, then choose
-  **File › Scheduled exports and emails…** (**Schedule this report**). Each run
-  works the formulas out again on the server over every row of those tables, as
-  they are then; nothing the browser shows is copied, and filters and searches
-  on the table worksheets are not followed. The file (Excel or CSV) has each
-  filled cell where it is on the sheet, and the email shows them as a table.
+  and formulas over table worksheets and pivots can be scheduled too: show it,
+  then choose **File › Scheduled exports and emails…** (**Schedule this
+  report**). Each run works the formulas out again on the server over every row,
+  as the tables are then; no figure the browser shows is copied, and filters and
+  searches on the table worksheets are not followed. The file (Excel or CSV) has
+  each filled cell where it is on the sheet, and the email shows them as a
+  table.
   - What it works out: typed text and numbers; arithmetic, comparisons and `&`;
     the sheet's own cells and ranges; `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`,
-    `COUNTA` (of those, or of a table's whole column such as `Orders!E:E`);
-    `COUNTIF`, `SUMIF`, `AVERAGEIF`, `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`,
-    `MAXIFS`, `MINIFS` over whole columns of one table; `IF`, `IFERROR`, `AND`,
-    `OR`, `NOT`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `ABS`, `INT` and `CONCAT`.
-  - Anything else is refused, naming the cells, as soon as the form opens: a
-    pivot's cells and `GETPIVOTDATA`, other blank sheets, single cells of a
-    table, lookups, other functions, a table worksheet with typed values or on
-    another connection, or a formula that keeps filters it was typed with. At
-    least one formula has to read a table.
+    `COUNTA` and `ROWS`; `MEDIAN`, `PERCENTILE`, `QUARTILE`, `LARGE` and
+    `SMALL`; `COUNTIF`, `SUMIF`, `AVERAGEIF`, `COUNTIFS`, `SUMIFS`,
+    `AVERAGEIFS`, `MAXIFS`, `MINIFS` over whole columns of one table; `IF`,
+    `IFERROR`, `AND`, `OR`, `NOT`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `ABS`,
+    `INT` and `CONCAT`.
+  - Lists: `UNIQUE`, `SORT`, `SORTBY`, `FILTER`, `TAKE` and `CHOOSECOLS` over a
+    table's whole columns spill at each run as they do on the sheet, up to 1,000
+    rows and 20 columns, and a formula can read one by its cells or as `C1#`,
+    totals included. A total over a list that is cut short reads `#CALC!` rather
+    than add up part of it, and the email says which lists were cut.
+  - Pivots: a cell of a pivot (`=Pivot!B2`) and `GETPIVOTDATA`. The pivot sheet
+    has to have been shown once. Each run builds the pivot again and finds the
+    figure by its row and column items, not by its place, so a region that moves
+    keeps its cell; one that is gone reads `#REF!`. Values only: type the
+    labels, or list them with `UNIQUE`.
+  - Refused, naming the cells, as soon as the form opens: a pivot's headings,
+    labels, ranges, **Other** lines and values shown as a percentage, rank or
+    compared table; other blank sheets; single cells of a table; lookups; other
+    functions; a table worksheet or pivot with typed values or on another
+    connection; or a formula that keeps filters it was typed with. At least one
+    formula has to read a table or a pivot.
   - A figure that would use a restricted column is refused when scheduling, and
     reads *restricted* in later runs if the column is restricted afterwards
     (`IFERROR` does not hide that); the email and file name the column. A sheet
     cannot apply a pivot's **Hide groups under**, so conditional counts, sums
     and averages of a table whose pivot hides small groups read *hidden*, on the
     sheet and in the file and email, along with anything worked out from them
-    (see *Hiding small groups* for everything a sheet may not read of it).
+    (see *Hiding small groups* for everything a sheet may not read of it). A
+    figure read from such a pivot is hidden where the pivot hides it.
     This applies as soon as hiding is turned on, to schedules made before it too. It also says when a
     calculated column the sheet reads has changed; runs use it as it was until
     **Use this sheet**.
   - The sheet is sent as it was when scheduled. **Use this sheet** on the
     schedule puts your changes in. It takes no other sheets, and it holds up to
-    500 rows, columns A to AZ, 1,000 filled cells and 5 table worksheets.
+    500 rows, columns A to AZ, 1,000 filled cells, 5 table worksheets, 10 lists
+    and 5 pivots (500 of their cells).
 - **Scheduled packs.** An Excel schedule can write several views and pivots
   into one file, a sheet each, such as a Monday pack of the region pivot and
   the targets behind it. Schedule the first as Excel (.xlsx), then show each

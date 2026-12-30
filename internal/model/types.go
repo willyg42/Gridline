@@ -30,7 +30,9 @@ type QuerySpec struct {
 	// ThenBy lists further sort keys applied, in order, to rows that tie on
 	// Sort. It needs a primary Sort and is limited to MaximumThenBy keys.
 	ThenBy []SortKey `json:"thenBy,omitempty"`
-	Search string    `json:"search"`
+	// SortOrders are the custom orders of columns that are sorted by.
+	SortOrders []ValueOrder `json:"sortOrders,omitempty"`
+	Search     string       `json:"search"`
 	// SearchColumns narrows the search to these columns; empty uses the
 	// table's default search columns.
 	SearchColumns     []string               `json:"searchColumns,omitempty"`

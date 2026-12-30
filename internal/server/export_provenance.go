@@ -640,9 +640,16 @@ func sortText(labels map[string]string, spec model.QuerySpec) string {
 	if spec.Sort == "" {
 		return "source order (sorted by the first column for a repeatable file)"
 	}
-	parts := []string{fieldName(labels, spec.Sort) + " " + firstNonEmpty(spec.Direction, "asc")}
-	for _, key := range spec.ThenBy {
-		parts = append(parts, fieldName(labels, key.Column)+" "+firstNonEmpty(key.Direction, "asc"))
+	key := func(column, direction string) string {
+		text := fieldName(labels, column) + " " + firstNonEmpty(direction, "asc")
+		if order, found := model.FindOrder(spec.SortOrders, column); found && len(order) > 0 {
+			text += " (custom order)"
+		}
+		return text
+	}
+	parts := []string{key(spec.Sort, spec.Direction)}
+	for _, further := range spec.ThenBy {
+		parts = append(parts, key(further.Column, further.Direction))
 	}
 	return strings.Join(parts, ", then ")
 }

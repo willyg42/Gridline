@@ -60,6 +60,37 @@ func TestLookupMatchesNumbersAsNumbersAndReportsNoMatch(t *testing.T) {
 	}
 }
 
+func TestALookupForAPositionNumbersTheRowsInTheOrderOfThePages(t *testing.T) {
+	db, fake := fakesql.New(t, fakesql.Response{
+		Match:   "LIMIT 1",
+		Columns: []string{"C0", "GRIDLINE_ROW"},
+		Rows:    [][]driver.Value{{"West", "7"}},
+	})
+	provider := pivotTestProvider(db)
+	spec := model.QuerySpec{Limit: 250, Sort: "net_sales", Direction: "desc", Filters: []model.Filter{{Column: "status", Operator: "equals", Value: "Open"}}}
+	request := model.LookupRequest{Column: "region", Value: "West", Returns: []string{"region"}, Position: true, Last: true}
+	result, err := provider.Lookup(context.Background(), spec, request)
+	if err != nil || !result.Found || result.Position != 7 || len(result.Values) != 1 {
+		t.Fatalf("%+v %v", result, err)
+	}
+	call := fake.LastCall()
+	for _, want := range []string{"ROW_NUMBER() OVER (ORDER BY ", `"REGION" AS GRIDLINE_KEY`, "WHERE LOWER(TRIM(COALESCE(TO_VARCHAR(GRIDLINE_KEY), ''))) = LOWER(?)", "ORDER BY GRIDLINE_ROW DESC"} {
+		if !strings.Contains(call.Query, want) {
+			t.Fatalf("missing %q in:\n%s", want, call.Query)
+		}
+	}
+	// The filter of the view binds before the value looked up.
+	args := call.ArgValues()
+	if args[len(args)-1] != "West" || args[len(args)-2] != "Open" {
+		t.Fatalf("arguments: %#v", args)
+	}
+	// A table in no order has no places: nothing is read, and it says why.
+	none, err := provider.Lookup(context.Background(), model.QuerySpec{Limit: 250}, model.LookupRequest{Column: "region", Value: "West", Returns: []string{"region"}, Position: true})
+	if err != nil || !none.Unavailable || !strings.Contains(none.Reason, "no fixed order") {
+		t.Fatalf("%+v %v", none, err)
+	}
+}
+
 // Rows with equal sort values come in the order the pages settle them in, so
 // the first match is the first one the grid shows.
 func TestLookupTakesTheFirstMatchInTheOrderOfThePages(t *testing.T) {

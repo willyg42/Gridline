@@ -21,7 +21,11 @@ var wholeColumnArguments = map[string][2]int{
 	"RANK": {1, 3}, "PERCENTRANK": {1, 2}, "MEDIAN": {1, 1}, "PERCENTILE": {2, 2},
 	"QUARTILE": {2, 2}, "SUM": {1, 1}, "AVERAGE": {1, 1}, "COUNT": {1, 1},
 	"NTILE": {2, 2}, "SUMIF": {2, 3}, "COUNTIF": {2, 2}, "AVERAGEIF": {2, 3},
+	"COUNTIFS": {2, 2 * maximumConditions},
 }
+
+// maximumConditions bounds the conditions of COUNTIFS.
+const maximumConditions = 5
 
 // maximumBuckets bounds NTILE's number of groups.
 const maximumBuckets = 1000
@@ -55,6 +59,8 @@ type WholeColumn struct {
 	Buckets  int
 	Groups   []string
 	Criteria *Criteria
+	// And are the further conditions a counted row meets too, as COUNTIFS has.
+	And []Criteria
 }
 
 // Criteria is a SUMIF, COUNTIF or AVERAGEIF condition: rows whose Column
@@ -180,7 +186,11 @@ func (call WholeColumn) Key() string {
 	for index, group := range call.Groups {
 		groups[index] = strings.ToLower(strings.TrimSpace(group))
 	}
-	return strings.Join([]string{call.Function, strings.ToLower(strings.TrimSpace(call.Column)), call.Order, strconv.FormatFloat(call.Fraction, 'g', -1, 64), strconv.Itoa(call.Buckets), call.Criteria.key(), strings.Join(groups, "\x1f")}, "\x1e")
+	and := make([]string, len(call.And))
+	for index := range call.And {
+		and[index] = call.And[index].key()
+	}
+	return strings.Join([]string{call.Function, strings.ToLower(strings.TrimSpace(call.Column)), call.Order, strconv.FormatFloat(call.Fraction, 'g', -1, 64), strconv.Itoa(call.Buckets), call.Criteria.key(), strings.Join(and, "\x1d"), strings.Join(groups, "\x1f")}, "\x1e")
 }
 
 // UsesWholeColumns says whether a formula has a whole-column function or WITHIN.
@@ -271,6 +281,9 @@ func readWholeColumn(node *Node, groups []string) (WholeColumn, error) {
 		return WholeColumn{}, fmt.Errorf("%s in a calculated column reads a column of the table, such as %s", name, example)
 	}
 	call := WholeColumn{Function: name, Column: first.Value, Groups: append([]string(nil), groups...)}
+	if name == "COUNTIFS" {
+		return countIfs(call, node.Children)
+	}
 	if name == "SUMIF" || name == "COUNTIF" || name == "AVERAGEIF" {
 		// SUMIF([Department], [Department], [Pay]) is each row's own
 		// department's total: the same as WITHIN(SUM([Pay]), [Department]).
@@ -365,6 +378,44 @@ func ownGroupColumn(call WholeColumn, rest []*Node) (WholeColumn, error) {
 	return call, nil
 }
 
+// countIfs reads COUNTIFS as a COUNTIF: a pair naming its column twice counts
+// within the rows of each row's own value, as WITHIN does, and every other
+// pair is a condition the counted rows meet. A row whose own value is blank
+// counts 0, as in a spreadsheet.
+func countIfs(call WholeColumn, args []*Node) (WholeColumn, error) {
+	const example = `COUNTIFS([Department], [Department], [Status], "Active")`
+	if len(args)%2 != 0 {
+		return WholeColumn{}, fmt.Errorf("COUNTIFS takes pairs of a column and a criterion, such as %s", example)
+	}
+	call.Function = "COUNTIF"
+	var conditions []Criteria
+	for index := 0; index < len(args); index += 2 {
+		tested, criterion := args[index], args[index+1]
+		if tested.Kind != "reference" {
+			return WholeColumn{}, fmt.Errorf("COUNTIFS in a calculated column reads a column of the table, such as %s", example)
+		}
+		if criterion.Kind == "reference" {
+			if !strings.EqualFold(strings.TrimSpace(tested.Value), strings.TrimSpace(criterion.Value)) {
+				return WholeColumn{}, fmt.Errorf("COUNTIFS's criterion is a value, or the column it tests for each row's own value, such as %s", example)
+			}
+			if len(call.Groups) >= maximumWithinColumns {
+				return WholeColumn{}, fmt.Errorf("COUNTIFS counts within up to %d columns, counting those of a WITHIN around it", maximumWithinColumns)
+			}
+			call.Groups = append(call.Groups, tested.Value)
+			conditions = append(conditions, Criteria{Column: tested.Value, Op: "<>"})
+			continue
+		}
+		condition, err := readCriteria(tested.Value, criterion)
+		if err != nil {
+			return WholeColumn{}, err
+		}
+		conditions = append(conditions, *condition)
+	}
+	call.Column = args[0].Value
+	call.Criteria, call.And = &conditions[0], conditions[1:]
+	return call, nil
+}
+
 // literalNumber is a number written in the formula, negative ones included.
 func literalNumber(node *Node) (float64, error) {
 	if node.Kind == "unary" && node.Value == "-" && len(node.Children) == 1 {
@@ -393,6 +444,8 @@ func wholeColumnExample(name string) string {
 		return "SUMIF([Status], \"Active\", [Pay])"
 	case "COUNTIF":
 		return "COUNTIF([Status], \"Active\")"
+	case "COUNTIFS":
+		return "COUNTIFS([Department], [Department], [Status], \"Active\")"
 	case "AVERAGEIF":
 		return "AVERAGEIF([Status], \"Active\", [Pay])"
 	default:

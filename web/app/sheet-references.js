@@ -13,9 +13,9 @@ import { whileWorkingOut } from "./formula-stop.js";
 import { findName } from "./defined-names.js";
 import { isListFormula } from "./list-formula.js";
 import { listHooks } from "./list-hooks.js";
-import { cutListError, cutListIn, extentOf, pendingAt, placeKey } from "./list-spill.js";
+import { cutListError, cutListIn, extentOf, pendingAt, placeKey, spillValues } from "./list-spill.js";
 import { asShown, asWritten, inSubtotal, isSubtotal } from "./subtotal.js";
-import { hiddenRefusal, noteHidden } from "./sheet-totals.js";
+import { hiddenMet, hiddenRefusal, noteHidden } from "./sheet-totals.js";
 
 // pivotRange is the values of a block of a drawn pivot, row by row; whole
 // columns (B:B) cover the pivot's rows.
@@ -215,7 +215,14 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 		},
 		// lists is where the list formulas of a blank sheet put their rows.
 		lists(sheetName, table, stack) {
-			return listHooks.spillsFor?.(table, reader.written(sheetName, stack));
+			return listHooks.spillsFor?.(table, reader.written(sheetName, stack), (record, row) => {
+				const { resolvers, explained } = reader.resolversFor(sheetName, table, record, row, stack, true);
+				const before = hiddenMet();
+				const worked = asWritten(() => whileWorkingOut(record.expression, () => evaluateFormulaExpression(record.expression, resolvers)));
+				const result = hiddenMet() !== before && worked !== "#BUSY!" ? hiddenRefusal : worked;
+				if (typeof result === "string" && (result.startsWith("#") || result === hiddenRefusal)) throw Object.assign(new Error(result), { reason: explained.reason(result) });
+				return result;
+			});
 		},
 		// written works out a value a list formula on a sheet writes.
 		written: (sheetName, stack) => (text) => {
@@ -239,28 +246,8 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 				return Math.max(lastUsedRowOf(table, letters, letters), spills ? extentOf(spills, column, column).row : 0);
 			}));
 		},
-		cell(sheetName, table, row, letter, stack) {
-			const key = cellKey(row, letter);
-			const formula = table.formulas?.[key];
-			const list = isListFormula(formula?.expression ?? formula);
-			if (!formula || list) {
-				const column = columnNumber(letter);
-				const spills = reader.lists(sheetName, table, stack);
-				const found = spills && (list ? spills.anchors.get(placeKey(row, column)) : spills.at.get(placeKey(row, column)));
-				if (found) {
-					// Waiting and errors are what every formula reading the list gets.
-					if (list && found.reason) throw Object.assign(new Error(found.value), { reason: found.reason });
-					if (list && String(found.value).startsWith("#")) throw new Error(found.value);
-					if (found.value === hiddenRefusal) noteHidden();
-					return found.value;
-				}
-				if (list) return "#VALUE!";
-				if (spills && pendingAt(spills, row, column)) throw new Error("#BUSY!");
-				return Object.prototype.hasOwnProperty.call(table.values || {}, key) ? table.values[key] : "";
-			}
-			if (inSubtotal() && isSubtotal(formula.expression)) return "";
-			const stackKey = `${String(sheetName).toLowerCase()}!${key}`;
-			if (stack.has(stackKey)) return "#CYCLE!";
+		// resolversFor are what the formula of a blank sheet's cell reads with.
+		resolversFor(sheetName, table, formula, row, stack, spill = false) {
 			// A blank sheet's formula reads tables from outside, whoever asks it.
 			const from = reader.as("", formula.shownThen);
 			const resolvers = {
@@ -271,8 +258,11 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 				pivotData: (otherSheet, valueName, pairs) => reader.pivotData(otherSheet, valueName, pairs),
 				subtotal: asShown,
 				row: () => row,
+				isTable: (otherSheet) => !blankSheetTable(findWorksheet(worksheets, otherSheet)),
+				spillValues: (reference) => spillValues(reader.lists(sheetName, table, stack), reference, table.formulas),
+				...(spill ? { spill } : {}),
 				shownThen: (otherSheet) => Boolean(formula.shownThen?.[findWorksheet(worksheets, otherSheet)?.id]),
-				list: (argument) => listHooks.figures(argument, { formulas: table.formulas, record: formula, blank: true, scalar: reader.written(sheetName, stack) }),
+				list: (argument, want) => listHooks.figures(argument, { formulas: table.formulas, record: formula, blank: true, scalar: reader.written(sheetName, stack), spills: () => reader.lists(sheetName, table, stack) }, want),
 			};
 			if (tables) {
 				Object.assign(resolvers, {
@@ -299,6 +289,31 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 				});
 			}
 			const explained = withReasons(resolvers);
+			return { resolvers: explained.resolvers, explained };
+		},
+		cell(sheetName, table, row, letter, stack) {
+			const key = cellKey(row, letter);
+			const formula = table.formulas?.[key];
+			const list = isListFormula(formula?.expression ?? formula);
+			if (!formula || list) {
+				const column = columnNumber(letter);
+				const spills = reader.lists(sheetName, table, stack);
+				const found = spills && (list ? spills.anchors.get(placeKey(row, column)) : spills.at.get(placeKey(row, column)));
+				if (found) {
+					// Waiting and errors are what every formula reading the list gets.
+					if (list && found.reason) throw Object.assign(new Error(found.value), { reason: found.reason });
+					if (list && String(found.value).startsWith("#")) throw new Error(found.value);
+					if (found.value === hiddenRefusal) noteHidden();
+					return found.value;
+				}
+				if (list) return "#VALUE!";
+				if (spills && pendingAt(spills, row, column)) throw new Error("#BUSY!");
+				return Object.prototype.hasOwnProperty.call(table.values || {}, key) ? table.values[key] : "";
+			}
+			if (inSubtotal() && isSubtotal(formula.expression)) return "";
+			const stackKey = `${String(sheetName).toLowerCase()}!${key}`;
+			if (stack.has(stackKey)) return "#CYCLE!";
+			const { resolvers, explained } = reader.resolversFor(sheetName, table, formula, row, stack);
 			stack.add(stackKey);
 			try {
 				const result = asWritten(() => whileWorkingOut(formula.expression, () => evaluateFormulaExpression(formula.expression, explained.resolvers)));

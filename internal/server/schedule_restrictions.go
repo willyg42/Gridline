@@ -169,7 +169,7 @@ func (store *scheduleStore) restrict(connection, source string, restrict, lift [
 
 // hideSmallGroups notes on every report sheet's schedule of a connection that
 // a table's small groups are hidden now. Lifting it changes no schedule.
-func (store *scheduleStore) hideSmallGroups(connection, source string) error {
+func (store *scheduleStore) hideSmallGroups(connection, source string, below int) error {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	before := store.schedules
@@ -180,7 +180,7 @@ func (store *scheduleStore) hideSmallGroups(connection, source string) error {
 		if schedule.Connection != connection || schedule.Request.Report == nil {
 			continue
 		}
-		report, changed := schedule.Request.Report.withSmallGroupsHidden(source)
+		report, changed := schedule.Request.Report.withSmallGroupsHidden(source, below)
 		schedule.Request.Report, any = report, any || changed
 	}
 	if !any {
@@ -206,6 +206,7 @@ func (app application) handleScheduleRestrictions(w http.ResponseWriter, r *http
 		Lift     []string `json:"lift"`
 		// HideSmallGroups says a pivot of the table hides small groups now.
 		HideSmallGroups bool `json:"hideSmallGroups"`
+		HideBelow       int  `json:"hideBelow"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, mailRequestMaxBytes)).Decode(&request); err != nil || strings.TrimSpace(request.Source) == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name the table and the columns restricted"})
@@ -221,7 +222,7 @@ func (app application) handleScheduleRestrictions(w http.ResponseWriter, r *http
 		return
 	}
 	if request.HideSmallGroups {
-		if err := app.schedules.hideSmallGroups(app.scheduleConnection(), request.Source); err != nil {
+		if err := app.schedules.hideSmallGroups(app.scheduleConnection(), request.Source, min(max(request.HideBelow, 0), 1000)); err != nil {
 			app.logger.Error("note small-group hiding on scheduled exports", "error", err)
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "the scheduled exports could not be saved"})
 			return

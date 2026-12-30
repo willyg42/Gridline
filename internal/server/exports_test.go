@@ -951,7 +951,7 @@ func TestARankedRegionThenMonthChartKeepsItsMonthsInDateOrder(t *testing.T) {
 		{name: "East", labels: []any{"2026-09-01", "2026-08-01"}, values: [][]any{{9.0}, {8.0}}},
 		{name: "West", labels: []any{"2026-08-01", "2026-09-01"}, values: [][]any{{1.0}, {2.0}}},
 	}
-	axis := groupedAxis(sink.chartRows.blocks)
+	axis := groupedAxis(sink.chartRows.blocks, nil)
 	if len(axis) != 2 || axis[0] != "2026-08-01" {
 		t.Fatalf("months in date order: %v", axis)
 	}
@@ -965,7 +965,7 @@ func TestARankedRegionThenMonthChartKeepsItsMonthsInDateOrder(t *testing.T) {
 		t.Errorf("East's values follow the date axis, written with the chart: %s", got)
 	}
 	aligned := []xlsxChartRows{{labels: []any{"2026-08-01", "2026-09-01"}}, {labels: []any{"2026-08-01", "2026-09-01"}}}
-	if groupedAxis(aligned) != nil {
+	if groupedAxis(aligned, nil) != nil {
 		t.Error("groups already in date order are drawn from their cells")
 	}
 }

@@ -81,7 +81,7 @@ func (provider *Provider) ReleaseQuerySession(id string) {
 // savedResultKeyFor identifies one sorted query within one session: the same
 // projection, filters, search and order, whatever page or page size.
 func savedResultKeyFor(session string, plan offsetQueryPlan, ties []string) string {
-	sum := sha256.Sum256([]byte(strings.Join([]string{plan.selectSQL, plan.baseSQL, plan.windowOrder, strings.Join(ties, ","), fmt.Sprint(plan.projectionArgs), fmt.Sprint(plan.whereArgs)}, "\x00")))
+	sum := sha256.Sum256([]byte(strings.Join([]string{plan.selectSQL, plan.baseSQL, plan.windowOrder, strings.Join(ties, ","), fmt.Sprint(plan.projectionArgs), fmt.Sprint(plan.whereArgs), fmt.Sprint(plan.windowArgs)}, "\x00")))
 	return session + ":" + hex.EncodeToString(sum[:12])
 }
 

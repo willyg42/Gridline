@@ -295,6 +295,14 @@ func (w Withholding) Query(spec QuerySpec, columns []Column) (QuerySpec, Withhol
 		return spec, w, err
 	}
 	spec.SearchColumns = w.Search(spec.SearchColumns)
+	// A restricted column's values are not carried on, in an order either.
+	var orders []ValueOrder
+	for _, order := range spec.SortOrders {
+		if w.Check(order.Column) == nil {
+			orders = append(orders, order)
+		}
+	}
+	spec.SortOrders = orders
 	return spec, w, nil
 }
 

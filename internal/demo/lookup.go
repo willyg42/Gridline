@@ -29,6 +29,9 @@ func (provider Provider) Lookup(ctx context.Context, spec model.QuerySpec, reque
 	if len(request.Values) > 0 {
 		return provider.lookupEach(ctx, spec, request)
 	}
+	if request.Position {
+		return provider.lookupPosition(ctx, spec, request)
+	}
 	small, err := isSmallTable(spec.Source)
 	if err != nil {
 		return model.LookupResult{}, err
@@ -97,6 +100,86 @@ func (provider Provider) Lookup(ctx context.Context, spec model.QuerySpec, reque
 		return model.LookupResult{}, nil
 	}
 	return firstLookedUp([]map[string]any{t.row(position)}, request), nil
+}
+
+// numberingReason is why the demo does not say where a row of a view is.
+const numberingReason = "the demo numbers the rows of a large table only in its own order, without search, filters or unique rows, and finds the first match"
+
+// lookupPosition is a lookup that says where the row is too, counted from 1 in
+// the order of the view's pages.
+func (provider Provider) lookupPosition(ctx context.Context, spec model.QuerySpec, request model.LookupRequest) (model.LookupResult, error) {
+	small, err := isSmallTable(spec.Source)
+	if err != nil {
+		return model.LookupResult{}, err
+	}
+	plain := request
+	plain.Position, plain.Last = false, false
+	if small {
+		if spec.Unique {
+			return model.LookupResult{Unavailable: true, Reason: numberingReason}, nil
+		}
+		t, err := tableIn(spec.Source, spec.CalculatedColumns)
+		if err != nil {
+			return model.LookupResult{}, err
+		}
+		matching := t.fixedMatching(spec)
+		for step := range matching {
+			index := step
+			if request.Last {
+				index = len(matching) - 1 - step
+			}
+			if model.LookupMatches(matching[index].row[request.Column], request.Value) {
+				result := firstLookedUp([]map[string]any{matching[index].row}, plain)
+				result.Position = int64(index) + 1
+				return result, nil
+			}
+		}
+		return model.LookupResult{}, nil
+	}
+	if request.Last || spec.Unique || spec.Search != "" || len(spec.Filters) > 0 || (spec.Sort != "" && spec.Sort != "order_id") {
+		return model.LookupResult{Unavailable: true, Reason: numberingReason}, nil
+	}
+	t, err := tableIn(spec.Source, spec.CalculatedColumns)
+	if err != nil {
+		return model.LookupResult{}, err
+	}
+	for _, column := range append([]string{request.Column}, request.Returns...) {
+		if !t.has(column) {
+			return model.LookupResult{Unavailable: true}, nil
+		}
+	}
+	var position int64
+	if request.Column == "order_id" {
+		text, _ := request.Value.(string)
+		number, err := strconv.ParseInt(strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(text)), "ORD-"), 10, 64)
+		if err != nil || number < 1 || number > RowCount {
+			return model.LookupResult{}, nil
+		}
+		position = number - 1
+	} else {
+		if t.readsOrderID(request.Column) {
+			return model.LookupResult{Unavailable: true, Reason: lookupFormulaReason}, nil
+		}
+		at, found, placed := t.firstWhere(spec, func(row map[string]any) bool {
+			return model.LookupMatches(row[request.Column], request.Value)
+		})
+		if err := ctx.Err(); err != nil {
+			return model.LookupResult{}, err
+		}
+		if !placed {
+			return model.LookupResult{Unavailable: true, Reason: lookupOrderReason}, nil
+		}
+		if !found {
+			return model.LookupResult{}, nil
+		}
+		position = at
+	}
+	result := firstLookedUp([]map[string]any{t.row(position)}, plain)
+	result.Position = position + 1
+	if spec.Sort == "order_id" && spec.Direction == "desc" {
+		result.Position = RowCount - position
+	}
+	return result, nil
 }
 
 // firstLookedUp is the first of the rows whose column equals the value.

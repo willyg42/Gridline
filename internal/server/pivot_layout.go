@@ -1819,9 +1819,25 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			columnTuples = append(columnTuples, tuple)
 		}
 	}
+	columnOrders := make([][]string, columnCount)
+	for at := range columnOrders {
+		labels := make([]any, len(columnTuples))
+		for index, tuple := range columnTuples {
+			labels[index] = tuple[at]
+		}
+		columnOrders[at] = fieldOrder(ticket.Pivot, columnFields[at], labels)
+	}
+	rowOrders := make([][]string, rowCount)
+	for at := range rowOrders {
+		labels := make([]any, len(leaf.lines))
+		for index, line := range leaf.lines {
+			labels[index] = line[at]
+		}
+		rowOrders[at] = fieldOrder(ticket.Pivot, rowFields[at], labels)
+	}
 	sort.SliceStable(columnTuples, func(i, j int) bool {
 		for index := range columnTuples[i] {
-			if c := compareLabels(columnTuples[i][index], columnTuples[j][index]); c != 0 {
+			if c := compareOrdered(columnOrders[index], columnTuples[i][index], columnTuples[j][index], false); c != 0 {
 				return c < 0
 			}
 		}
@@ -1948,11 +1964,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		if !ranked || orderBy != nil {
 			sort.SliceStable(group.children, func(i, j int) bool {
 				last := len(group.children[i].labels) - 1
-				compared := compareLabels(group.children[i].labels[last], group.children[j].labels[last])
-				if layout.LabelOrder == "desc" {
-					return compared > 0
-				}
-				return compared < 0
+				return compareOrdered(rowOrders[last], group.children[i].labels[last], group.children[j].labels[last], layout.LabelOrder == "desc") < 0
 			})
 		}
 		if orderBy != nil && (rankedDepth == 0 || acrossGroups || len(group.labels) == rankedDepth-1) {
@@ -2618,6 +2630,9 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		laid.Chart.SkipRow = &otherAt
 	}
 	if laid.Chart != nil {
+		if laid.Chart.Grouped {
+			laid.Chart.CategoryOrder = rowOrders[1]
+		}
 		laid.Chart.Partial, laid.Chart.PartialNote = partialChartCells(ticket, laid.Chart, rows, leaves, leafLabels, acrossOf)
 		// A chart draws nothing for a hidden figure, which is not a zero.
 		if ticket.Pivot.HideSmall != nil && chartHidesValues(laid.Chart, rows, leaves) {
@@ -2987,7 +3002,7 @@ func groupedCopied(laid *model.SliceExportStream) bool {
 	if len(blocks) == 0 {
 		return false
 	}
-	return groupedAxis(blocks[:min(len(blocks), max(1, maximumChartSeries/len(laid.Chart.Series)))]) != nil
+	return groupedAxis(blocks[:min(len(blocks), max(1, maximumChartSeries/len(laid.Chart.Series)))], laid.Chart.CategoryOrder) != nil
 }
 
 // joinedNames lists names as a sentence does: "A", "A and B", "A, B and C".

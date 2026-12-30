@@ -11,11 +11,41 @@ import { sheetError } from "./sheet-errors.js";
 export const maximumListRows = 1000;
 export const maximumListColumns = 20;
 const maximumFilters = 24;
-const maximumSorts = 4;
+export const maximumListSorts = 4;
 
 const listStart = /^\s*=\s*(UNIQUE|SORT|SORTBY|FILTER|TAKE|CHOOSECOLS)\s*\(/i;
 
-export const isListFormula = (expression) => listStart.test(String(expression || ""));
+// The conditional totals, whose criterion may be many values.
+const conditionalStart = /^\s*=\s*(SUMIFS|COUNTIFS|AVERAGEIFS|MAXIFS|MINIFS|SUMIF|COUNTIF|AVERAGEIF)\s*\(/i;
+
+// isEachFormula says whether a formula is one conditional total whose criterion
+// is a range, a list (A1#) or an array, as =SUMIFS(E:E, C:C, A2:A7): one figure
+// for each value, which a blank sheet lists beside one another.
+export function isEachFormula(expression) {
+	const source = String(expression || "");
+	if (!conditionalStart.test(source)) return false;
+	const found = call(source.trim().replace(/^=\s*/, ""));
+	if (!found) return false;
+	const { name, args } = found;
+	const criteria = !name.endsWith("S") ? args.slice(1, 2) : args.filter((_, at) => at > 0 && at % 2 === (name === "COUNTIFS" ? 1 : 0));
+	return criteria.some(severalValued);
+}
+
+function severalValued(text) {
+	if (/^\{.*[,;].*\}$/s.test(text) || /^\$?[A-Za-z]{1,3}\$?\d+#$/.test(text)) return true;
+	let tokens;
+	try {
+		tokens = tokenizeFormula(text);
+	} catch {
+		return false;
+	}
+	const one = (first, last) => first.replaceAll("$", "").toUpperCase() === last.replaceAll("$", "").toUpperCase();
+	if (tokens.length === 1) return tokens[0].type === "columns" || (tokens[0].type === "sheetrange" && !one(tokens[0].start, tokens[0].end));
+	return tokens.length === 3 && tokens[0].type === "cell" && tokens[1].value === ":" && tokens[2].type === "cell" && !one(tokens[0].value, tokens[2].value);
+}
+
+// isListFormula says whether a formula's answer goes into several cells.
+export const isListFormula = (expression) => listStart.test(String(expression || "")) || isEachFormula(expression);
 
 const refuse = (summary, detail = "") => sheetError("#VALUE!", { summary, detail });
 const example = "Such as =SORT(UNIQUE('Worksheet 1'!C:C)), with the column of a table on another worksheet.";
@@ -274,8 +304,8 @@ export function listPlan(expression, { scalar, typeOf = () => "", keyOf = (sheet
 	// Unique rows come in no order of their own: by each column, the first first.
 	if (plan.unique) {
 		if (sorts.some((sort) => !plan.columns.includes(sort.column))) throw refuse("sorts unique rows by a column that is not in the list.");
-		for (const column of plan.columns) if (sorts.length < maximumSorts && !sorts.some((each) => each.column === column)) sorts.push({ column, direction: "asc" });
+		for (const column of plan.columns) if (sorts.length < maximumListSorts && !sorts.some((each) => each.column === column)) sorts.push({ column, direction: "asc" });
 	}
-	if (sorts.length > maximumSorts) throw refuse(`sorts by more than ${maximumSorts} columns.`);
+	if (sorts.length > maximumListSorts) throw refuse(`sorts by more than ${maximumListSorts} columns.`);
 	return { ...plan, sorts, sheet };
 }

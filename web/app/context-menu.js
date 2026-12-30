@@ -8,7 +8,9 @@ import { showToast } from "./toast.js";
 import { askToRestrictForEveryone, tableRules } from "./table-rules.js";
 import { contextMenuItems } from "./context-menu-model.js";
 import { addTypeAhead } from "./menu-type-ahead.js";
-import { sortPhrase, sortWith, sortWithout } from "./sort-model.js";
+import { customWords, sortPhrase, sortWith, sortWithout } from "./sort-model.js";
+import { hasCustomOrder, orderableColumn, recogniseCalendar } from "./sort-order.js";
+import { openSortOrder } from "./sort-order-dialog.js";
 import { nextFilterGroup, groupLogic, normalizedFilter } from "./filter-model.js";
 import { loadSelectionFirst } from "./selection-rows.js";
 import { activeCell, revealFocusColumn, selectCell, selectColumn, selectRow, selectedAreas, severalAreas } from "./grid-selection.js";
@@ -97,6 +99,8 @@ function contextFor(target) {
 		sort: state.sort,
 		direction: state.direction,
 		thenBy: state.thenBy || [],
+		orderable: orderableColumn(column) && !isBlankSheetSource(state.source),
+		custom: hasCustomOrder(state.columnLayout, column.key),
 		filtered: state.filters.some((filter) => filter.column === column.key),
 		warehouseFormulas: Boolean(state.page.supportsWarehouseFormulas),
 		filtersFull: state.filters.length >= maximumFilters,
@@ -160,11 +164,18 @@ function filterByValue({ column, value, blank }) {
 	actions.resetPaging("Applying filter in Snowflake…");
 }
 
+// sortSaid is how a column's sort direction is said, calendar order and all.
+function sortSaid(column, direction) {
+	recogniseCalendar(column);
+	return hasCustomOrder(state.columnLayout, column.key) ? customWords(direction) : sortPhrase(column.type, direction);
+}
+
 function sortBy(column, direction) {
+	const words = column ? sortSaid(column, direction) : "";
 	state.sort = column ? column.key : "";
 	state.direction = direction;
 	state.thenBy = [];
-	actions.resetPaging(column ? `Sorting by ${column.label} (${sortPhrase(column.type, direction)})…` : "Clearing the sort…");
+	actions.resetPaging(column ? `Sorting by ${column.label} (${words})…` : "Clearing the sort…");
 }
 
 function applySort(next, message) {
@@ -188,8 +199,9 @@ const runners = {
 	"sort-asc": ({ column }) => sortBy(column, "asc"),
 	"sort-desc": ({ column }) => sortBy(column, "desc"),
 	"sort-clear": () => sortBy(null, "asc"),
-	"sort-then-asc": ({ column }) => applySort(sortWith(state, column.key, "asc"), `Adding ${column.label} to the sort (${sortPhrase(column.type, "asc")})…`),
-	"sort-then-desc": ({ column }) => applySort(sortWith(state, column.key, "desc"), `Adding ${column.label} to the sort (${sortPhrase(column.type, "desc")})…`),
+	"sort-custom": ({ column }) => openSortOrder(column),
+	"sort-then-asc": ({ column }) => applySort(sortWith(state, column.key, "asc"), `Adding ${column.label} to the sort (${sortSaid(column, "asc")})…`),
+	"sort-then-desc": ({ column }) => applySort(sortWith(state, column.key, "desc"), `Adding ${column.label} to the sort (${sortSaid(column, "desc")})…`),
 	"sort-remove": ({ column }) => applySort(sortWithout(state, column.key), `Removing ${column.label} from the sort…`),
 	filter: ({ column }) => openFilterPanel(column.key),
 	"filter-clear": ({ column }) => {

@@ -8,7 +8,8 @@ const maximumTotals = 100;
 // lookupBatch is a lookup's place in a batch. `scope` names everything it
 // depends on but the value, and `ask` sends a question.
 export function lookupBatch(scope, { value, ...question }, ask) {
-	if (typeof value !== "string" && !Number.isFinite(value)) return null;
+	// A row's place is asked one value at a time.
+	if (question.position || (typeof value !== "string" && !Number.isFinite(value))) return null;
 	return {
 		group: JSON.stringify(["lookup", typeof value, question, scope()]),
 		limit: maximumValues,

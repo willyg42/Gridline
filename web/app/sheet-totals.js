@@ -5,6 +5,7 @@
 // view says what it shows. Each such worksheet asks through a query session of its own,
 // which the server expires like any other; answers are kept for the session
 // of the page and asked again when that worksheet's view changes.
+import { sortOrdersEntry } from "./sort-order.js";
 import { withheldKeys } from "./table-rules.js";
 import { state } from "./state.js";
 import { createAnswerCache, tooManyAnswers } from "./answer-cache.js";
@@ -26,7 +27,7 @@ import { sheetColumnsShown } from "./sheet-cells.js";
 import { columnsDescribed, describedColumns, describedSoFar } from "./described-columns.js";
 import { mayNotAsk, stoppedError } from "./formula-stop.js";
 import { lookedUp, missingColumn, notSearched, sheetError } from "./sheet-errors.js";
-import { maximumListRows } from "./list-formula.js";
+import { maximumListRows, maximumListSorts } from "./list-formula.js";
 
 const settleMs = 150;
 const maximumPending = 4;
@@ -130,6 +131,7 @@ export function sheetQuery(table, worksheets, everyRow = false) {
 		columns: (view.unique ? uniqueColumnsOf(table, view, worksheets) : letteredKeys(table)).filter((key) => key !== uniqueRowsColumn),
 		...(view.unique ? { unique: true } : {}),
 		calculatedColumns: calculatedColumnSpecs(table.calculatedColumns, worksheets),
+		...sortOrdersEntry(table.columnLayout, [view.sort, ...(view.thenBy || []).map((entry) => entry.column)]),
 	};
 }
 
@@ -244,10 +246,10 @@ export function otherSheetConditional({ sheet, conditions, sum, through = sum, r
 // otherSheetLookup answers XLOOKUP and VLOOKUP over whole columns of another
 // worksheet: { found, values } of the first row, in that worksheet's order and
 // among the rows it shows, whose column equals the value.
-export function otherSheetLookup({ sheet, column, value, returns, everyRow = false }) {
+export function otherSheetLookup({ sheet, column, value, returns, position = false, last = false, everyRow = false }) {
 	const { worksheet, table, keyOf, calculated, warehouse } = columnsOf(sheet, "looks a value up in a column");
 	if (sheet !== state.activeWorksheetId) refuseRows(table.source);
-	const question = { column: keyOf(column), value: lookedUp(value), returns: returns.map(keyOf) };
+	const question = { column: keyOf(column), value: lookedUp(value), returns: returns.map(keyOf), ...(position ? { position } : {}), ...(last ? { last } : {}) };
 	if (!warehouse && [question.column, ...question.returns].some((key) => calculated.has(key))) throw notSearched("that table's calculated columns are worked out for its loaded rows only", worksheet.name);
 	const query = sheetQuery(table, state.worksheets, everyRow);
 	const key = JSON.stringify(["lookup", sheet, table.connection || "", table.asOf || "", query, question]);
@@ -296,14 +298,16 @@ function listOfSheet(plan) {
 // otherSheetListTotals is the totals of every row of a list that is only
 // chosen, filtered and sorted, worked out by Snowflake over the list's own
 // filters: of all its rows, however many it shows. `rows` ({ from, to }) totals
-// the first rows of a list cut by TAKE, in its order.
-export function otherSheetListTotals(plan, rows = null, wanted = null) {
+// the first rows of a list cut by TAKE, in its order. `want` is as in
+// wholeColumnTotals: a median or an Nth number of the list's one column.
+export function otherSheetListTotals(plan, rows = null, wanted = null, want = null) {
+	if (isPlace(want) && plan.columns.length > 1) throw oneColumnAtATime();
 	const found = listOfSheet(rows ? plan : { ...plan, sorts: [], take: null });
 	const { worksheet, table, override, columns } = found;
 	// Of only some rows: a filtered list, or the first of one.
-	if ((plan.groups.length || rows) && hidesSmallGroups(state.worksheets, table.source)) throw new Error(hiddenRefusal);
+	if (someRowsWanted(plan.groups, rows, want) && hidesSmallGroups(state.worksheets, table.source)) throw new Error(hiddenRefusal);
 	const query = rows ? found.query : unordered(found.query);
-	const key = JSON.stringify(["list-totals", worksheet.id, table.connection || "", table.asOf || "", query, columns, rows]);
+	const key = JSON.stringify(["list-totals", worksheet.id, table.connection || "", table.asOf || "", query, columns, rows, ...(want ? [want] : [])]);
 	wanted?.add(key);
 	const known = remembered.get(key);
 	if (known?.status === "ready") {
@@ -311,13 +315,16 @@ export function otherSheetListTotals(plan, rows = null, wanted = null) {
 		return known.totals;
 	}
 	if (known) throw sheetError("#VALUE!", { summary: `got no total from ${worksheet.name}: ${String(known.error || known.reason || "that view cannot be totalled").replace(/[.!?]$/, "")}.`, detail: "Press F2 then Enter to ask again." });
-	return askOnce(key, worksheet, scanFacts(table, override), action, (client, signal) => client.totals(found.query, columns, signal, 0, null, rows), { everyRow: override });
+	return askOnce(key, worksheet, scanFacts(table, override), action, (client, signal) => client.totals(found.query, columns, signal, 0, null, rows, want), { everyRow: override });
 }
 
-// labelList says whether a list shows only the headings a pivot would: every
-// row's text and dates, narrowed by nothing and ordered by no figure.
+// labelList says whether a list shows only the headings a pivot would: each
+// different row of text and dates once, narrowed by nothing and ordered by
+// those labels alone. A list that repeats them would tell how many rows each
+// has, and one that is not unique comes in its sheet's order, which may be that
+// of a figure. Unique rows of more columns than can be sorted by would tie.
 function labelList(worksheet, table, plan) {
-	if (plan.groups.length) return false;
+	if (!plan.unique || plan.columns.length > maximumListSorts || plan.groups.length) return false;
 	const read = [...plan.columns, ...plan.sorts.map((sort) => sort.column)];
 	const known = [...(describedSoFar(table.source, table.connection || "")?.values() || []), ...(table.calculatedColumns || []), ...(sheetColumnsShown(worksheet.name) || [])];
 	const types = new Map(known.filter((column) => column.type).map((column) => [column.key, column.type]));

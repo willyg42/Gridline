@@ -203,7 +203,7 @@ func chartPlanOf(sink *xlsxSink) *mailChartPlan {
 	plan.left = axisKindOf(header[chart.Series[0].Column])
 	switch {
 	case chart.Grouped:
-		axis := groupedAxis(rows.blocks)
+		axis := groupedAxis(rows.blocks, chart.CategoryOrder)
 		if axis == nil && len(rows.blocks) > 0 {
 			axis = rows.blocks[0].labels
 		}

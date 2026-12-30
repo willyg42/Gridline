@@ -354,7 +354,7 @@ func exportChanges(before, after exportRequest) []string {
 	}
 	if kind && was.Pivot == nil {
 		one, two := was.Spec, now.Spec
-		note(one.Sort != two.Sort || one.Sort != "" && one.Direction != two.Direction || !sameJSON(append([]model.SortKey{}, one.ThenBy...), append([]model.SortKey{}, two.ThenBy...)), "the order of the rows")
+		note(one.Sort != two.Sort || one.Sort != "" && one.Direction != two.Direction || !sameJSON(append([]model.SortKey{}, one.ThenBy...), append([]model.SortKey{}, two.ThenBy...)) || !sameJSON(append([]model.ValueOrder{}, one.SortOrders...), append([]model.ValueOrder{}, two.SortOrders...)), "the order of the rows")
 		note(one.Unique != two.Unique, "whether each row is shown once")
 	}
 	note(!sameJSON(append([]model.ExportRule{}, before.ConditionalFormats...), append([]model.ExportRule{}, after.ConditionalFormats...)), "conditional formatting")

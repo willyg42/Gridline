@@ -4,7 +4,7 @@
 // out from the formula, and other formulas, copies and charts read them as
 // cells. A cell already in use stops the whole list: the formula shows #SPILL!.
 import { columnLetter, maximumBlankSheetColumns, maximumBlankSheetRows, placeOf } from "./blank-sheet-model.js";
-import { isListFormula, listPlan, maximumListRows } from "./list-formula.js";
+import { isEachFormula, isListFormula, listPlan, maximumListRows } from "./list-formula.js";
 import { listHooks } from "./list-hooks.js";
 import { parseCellReference } from "./globals.js";
 import { abandonList, hiddenNote, hiddenRefusal, listSheet, noteHidden, otherSheetList, otherSheetListTotals, typedOnKeys } from "./sheet-totals.js";
@@ -32,9 +32,10 @@ export const placeKey = (row, column) => `${row},${column}`;
 // (by placeKey of row from 1 and column from 0), `anchors` what each formula's
 // own cell shows. `table` holds the sheet's formulas and values, `scalar(text)`
 // works out a value a list formula writes and `typeOf(sheet, letters)` the kind
-// of a column. `owner` is the worksheet on screen, whose replaced questions are
-// cancelled.
-export function spillsOf(table, { scalar, typeOf, owner = "" }) {
+// of a column. `each(record, row, column)` works out a conditional total with
+// many criteria, as an array. `owner` is the worksheet on screen, whose
+// replaced questions are cancelled.
+export function spillsOf(table, { scalar, typeOf, each = null, owner = "" }) {
 	const formulas = table?.formulas;
 	if (!formulas) return none;
 	const found = kept.get(formulas);
@@ -63,11 +64,15 @@ export function spillsOf(table, { scalar, typeOf, owner = "" }) {
 	let result;
 	const wanted = new Set();
 	try {
-		result = place(table, lists, { scalar, typeOf, wanted });
-		// Read again what was read before the list it reads had been placed.
-		if (state.reentered) {
+		result = place(table, lists, { scalar, typeOf, each, wanted });
+		// Read again what was read before the list it reads had been placed,
+		// until nothing moves: a list may read a list that reads another.
+		for (let pass = 0, before = ""; state.reentered && pass < 4; pass += 1) {
 			state.partial = result;
-			result = place(table, lists, { scalar, typeOf, wanted });
+			result = place(table, lists, { scalar, typeOf, each, wanted });
+			const now = JSON.stringify([...result.anchors].map(([key, { value }]) => [key, value]).concat([...result.at].map(([key, { value }]) => [key, value])));
+			if (now === before) break;
+			before = now;
 		}
 	} finally {
 		computing.delete(formulas);
@@ -97,7 +102,23 @@ function planOf(list, { scalar, typeOf }) {
 	return listPlan(list.expression, { scalar, typeOf, span: record.listSpan || null, keyOf: (sheet, letters) => listSheet(sheet).keyOf(letters) });
 }
 
-function answerOf(list, { scalar, typeOf, wanted }) {
+// eachAnswer is the figures of a conditional total with many criteria, laid
+// out as its criteria are.
+function eachAnswer(list, { each }) {
+	if (!each) throw new Error("#VALUE!");
+	const own = `${columnLetter(list.column)}${list.row}#`;
+	if (String(list.expression).replaceAll("$", "").toUpperCase().includes(own)) throw new Error("#CYCLE!");
+	const result = each(typeof list.record === "string" ? { expression: list.record } : list.record, list.row, list.column);
+	const values = Array.isArray(result) ? result : [result];
+	const width = (Array.isArray(result) && result.width) || 1;
+	const rows = [];
+	for (let at = 0; at < values.length; at += width) rows.push(values.slice(at, at + width));
+	const across = { length: width };
+	return { plan: { columns: Array.from(across), take: null, ifEmpty: undefined, each: true }, answer: { rows, columns: Array.from(across, () => ({ type: "" })), more: false } };
+}
+
+function answerOf(list, { scalar, typeOf, each, wanted }) {
+	if (isEachFormula(list.expression)) return eachAnswer(list, { each });
 	return whileWorkingOut(list.expression, () => {
 		const plan = planOf(list, { scalar, typeOf });
 		let answer;
@@ -166,9 +187,9 @@ function place(table, lists, context) {
 		}
 		const notes = [];
 		if (answer.more) notes.push(`This list is cut: it shows the first ${height.toLocaleString("en-US")}${answer.total > height ? ` of ${answer.total.toLocaleString("en-US")}` : ""} rows. Narrow it with FILTER or TAKE (a list shows ${maximumListRows.toLocaleString("en-US")} at most). A formula over a range of these cells shows #CALC!, as it would count only these rows${plan.unique || plan.take !== null ? "" : `; SUM(${columnLetter(list.column)}${list.row}#) totals every row`}.`);
-		const typed = plan.columns.reduce((total, key) => total + typedOnKeys(answer.sheet, key).length, 0);
+		const typed = plan.each ? 0 : plan.columns.reduce((total, key) => total + typedOnKeys(answer.sheet, key).length, 0);
 		if (typed) notes.push("Values typed over the table's cells are not in the list.");
-		const info = { anchor: { row: list.row, column: list.column }, rows: height, columns: width, cut: answer.more, expression: list.expression };
+		const info = { anchor: { row: list.row, column: list.column }, rows: height, columns: width, cut: answer.more, expression: list.expression, ...(plan.each ? { each: true } : {}) };
 		for (let row = 0; row < height; row += 1) {
 			for (let column = 0; column < width; column += 1) {
 				const type = answer.columns[column].type;
@@ -188,9 +209,9 @@ function place(table, lists, context) {
 // { totals } worked out by Snowflake, or the list's own values, with its
 // `height`. A figure that would cover only the rows a cut list shows is not
 // given.
-export function listFigures(list, context) {
+export function listFigures(list, context, want = null) {
 	try {
-		return figuresOfList(list, context);
+		return figuresOfList(list, context, want);
 	} catch (error) {
 		// What is worked out from a refused list is hidden with it.
 		if (error.message === hiddenRefusal) noteHidden();
@@ -198,7 +219,7 @@ export function listFigures(list, context) {
 	}
 }
 
-function figuresOfList({ expression, record = {} }, context) {
+function figuresOfList({ expression, record = {} }, context, want) {
 	const plan = planOf({ expression, record }, context);
 	const none = () => {
 		if (plan.ifEmpty !== undefined) return Object.assign([plan.ifEmpty], { height: 1 });
@@ -207,7 +228,7 @@ function figuresOfList({ expression, record = {} }, context) {
 	// A list that is only chosen, filtered and sorted is totalled over all its
 	// rows; so are the first rows of one in an order, past what a list shows.
 	if (!plan.unique && (plan.take === null || (plan.take > maximumListRows && (plan.sorts.length || plan.groups.length)))) {
-		const totals = otherSheetListTotals(plan, plan.take === null ? null : { from: 1, to: plan.take });
+		const totals = otherSheetListTotals(plan, plan.take === null ? null : { from: 1, to: plan.take }, null, want);
 		return totals.rows ? { totals } : none();
 	}
 	const answer = otherSheetList(plan);
@@ -226,7 +247,7 @@ function figuresOfList({ expression, record = {} }, context) {
 // (`text`), or named by its first cell (`spill`, as A1#), which holds a list
 // formula on a blank sheet. `formulas` are the sheet's own and `record` the
 // formula's that asks.
-function listArgument({ text, spill }, { formulas, record, blank, scalar }) {
+function listArgument({ text, spill }, { formulas, record, blank, scalar, spills = null }, want = null) {
 	let expression = text;
 	let kept = record;
 	if (spill) {
@@ -237,7 +258,37 @@ function listArgument({ text, spill }, { formulas, record, blank, scalar }) {
 			throw sheetError("#REF!", { summary: `asks for the list at ${spill.replaceAll("$", "")}, and no list formula is there.`, detail: "A1# names a list by the cell its formula is in." });
 		}
 	}
-	return listFigures({ expression, record: typeof kept === "string" ? {} : kept }, { scalar, typeOf: listHooks.typeOf });
+	if (spill && isEachFormula(expression)) {
+		const values = spillValues(spills(), spill, formulas);
+		const wrong = values.find((value) => typeof value === "string" && value.startsWith("#"));
+		if (wrong) throw new Error(wrong);
+		return values;
+	}
+	return listFigures({ expression, record: typeof kept === "string" ? {} : kept }, { scalar, typeOf: listHooks.typeOf }, want);
+}
+
+// spillValues are every value of the list at `reference` (A1), row by row,
+// with its width and height, for a criterion (A1#): all of it or nothing.
+export function spillValues(spills, reference, formulas) {
+	const at = parseCellReference(reference);
+	const [row, column] = [at.globalRow, at.column];
+	const found = spills?.anchors.get(placeKey(row, column));
+	if (!found) {
+		const stored = formulas?.[`sheet:${row}\u001f${columnLetter(column)}`];
+		if (isListFormula(stored?.expression ?? stored)) throw new Error("#BUSY!");
+		throw sheetError("#REF!", { summary: `asks for the list at ${reference.replaceAll("$", "")}, and no list formula is there.`, detail: "A1# names a list by the cell its formula is in." });
+	}
+	if (found.value === hiddenRefusal) {
+		noteHidden();
+		throw new Error(hiddenRefusal);
+	}
+	if (found.reason) throw Object.assign(new Error(found.value), { reason: found.reason });
+	if (found.cut) throw cutListError(found);
+	const values = [];
+	for (let down = 0; down < (found.rows || 1); down += 1) {
+		for (let across = 0; across < (found.columns || 1); across += 1) values.push(down || across ? spills.at.get(placeKey(row + down, column + across)).value : found.value);
+	}
+	return Object.assign(values, { width: found.columns || 1, height: found.rows || 1 });
 }
 listHooks.figures = listArgument;
 

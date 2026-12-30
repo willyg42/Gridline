@@ -105,3 +105,37 @@ func TestLookupSaysWhenItCannotLook(t *testing.T) {
 		t.Errorf("%+v %v", result, err)
 	}
 }
+
+func TestAPositionIsCountedInTheOrderOfTheView(t *testing.T) {
+	provider := Provider{}
+	ask := func(spec model.QuerySpec, request model.LookupRequest) model.LookupResult {
+		t.Helper()
+		request.Position = true
+		result, err := provider.Lookup(context.Background(), spec, request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	id := model.LookupRequest{Column: "order_id", Value: "ORD-0000000042", Returns: []string{"order_id"}}
+	if got := ask(model.QuerySpec{}, id); !got.Found || got.Position != 42 {
+		t.Fatalf("%+v", got)
+	}
+	if got := ask(model.QuerySpec{Sort: "order_id", Direction: "desc"}, id); got.Position != RowCount-41 {
+		t.Fatalf("%+v", got)
+	}
+	west := model.LookupRequest{Column: "region", Value: "West", Returns: []string{"region"}}
+	first := ask(model.QuerySpec{}, west)
+	if !first.Found || first.Position < 1 {
+		t.Fatalf("%+v", first)
+	}
+	// The row at that place is the first with that value.
+	page, err := provider.Lookup(context.Background(), model.QuerySpec{}, model.LookupRequest{Column: "region", Value: "West", Returns: []string{"order_id"}})
+	if err != nil || page.Values[0] != fmt.Sprintf("ORD-%010d", first.Position) {
+		t.Fatalf("%+v at %d: %v", page, first.Position, err)
+	}
+	sorted := ask(model.QuerySpec{Sort: "net_sales"}, west)
+	if !sorted.Unavailable || sorted.Reason == "" {
+		t.Fatalf("a view the demo cannot number says so: %+v", sorted)
+	}
+}

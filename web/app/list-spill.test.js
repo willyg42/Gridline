@@ -48,7 +48,7 @@ function serve(t, { total = 3 } = {}) {
 }
 
 function onScreen(formulas, typed = {}, layout) {
-	const page = blankSheetPage({ rows: 30, columns: 8 });
+	const page = blankSheetPage({ rows: 60, columns: 8 });
 	Object.assign(state, {
 		source: "gridline:sheet", page, pageRowNumbers: page.rows.map((_, row) => row + 1), activeWorksheetId: "Report", columnLayout: {}, availableColumns: page.columns,
 		values: typed, formulas, formats: {}, names: [], formulaValueCache: new Map(),
@@ -299,6 +299,20 @@ const hiddenWays = [
 	"=TAKE(SORT(Orders!A:B, 2, -1), 1)",
 	"=SUM(FILTER(Orders!B:B, Orders!B:B>1))",
 	"=ROWS(FILTER(Orders!A:A, Orders!B:B>1))",
+	'=MEDIAN(FILTER(Orders!B:B, Orders!A:A="R2"))',
+	'=PERCENTILE(FILTER(Orders!B:B, Orders!A:A="R2"), 0.5)',
+	'=MEDIAN(IF(Orders!A:A="R2", Orders!B:B))',
+	'=XMATCH("R2", Orders!A:A)',
+	'=ISNUMBER(MATCH("R2", Orders!A:A, 0))',
+	'=HLOOKUP("R2", Orders!A1:B2, 2, FALSE)',
+	"=COUNTBLANK(Orders!B:B)",
+	'=SUMIFS(Orders!B:B, Orders!A:A, {"R1";"R2"})',
+	'=COUNTIFS(Orders!A:A, {"R1";"R2"})',
+	'=AVERAGEIFS(Orders!B:B, Orders!A:A, {"R1";"R2"})',
+	"=IFNA(Orders!B1, 0)",
+	"=ISERROR(Orders!B1)",
+	"=ISNA(Orders!B1)",
+	"=SQRT(Orders!B1)",
 ];
 
 test("a table whose pivot hides small groups gives another sheet none of its rows, lookups or totals of some of them", async (t) => {
@@ -382,4 +396,18 @@ test("a list copied with the cells below it goes as values, so it can be pasted 
 	};
 	assert.equal(copied(0, 0).formula, "=SORT(Orders!A:B)", "the formula alone is copied as itself");
 	assert.deepEqual([copied(2, 0).formula, copied(2, 0).value], [undefined, "R1"]);
+});
+
+test("such a table lists only distinct labels, never its sheet's order or repeats", async (t) => {
+	serveTotals(t);
+	const expressions = ["=TAKE(Orders!A:A, 3)", "=SORT(Orders!A:A)", "=TAKE(SORT(UNIQUE(Orders!A:A)), 1)"];
+	onScreen(Object.fromEntries(expressions.map((expression, at) => [`sheet:${at * 5 + 1}${sep}A`, { expression }])));
+	state.worksheets[1].objects[0].view.pivot = { hideBelow: 5 };
+	state.worksheets[1].objects[0].view.sort = "net";
+	const read = () => expressions.map((_, at) => shown(at * 5 + 1, 0));
+	read();
+	await wait();
+	read();
+	await wait();
+	assert.deepEqual(read(), ["hidden", "hidden", "R1"]);
 });

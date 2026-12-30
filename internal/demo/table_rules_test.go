@@ -73,6 +73,8 @@ func TestARestrictedColumnIsLeftOutAndRefusedEverywhere(t *testing.T) {
 	refused("conditional total", err)
 	_, err = provider.Lookup(ctx, model.QuerySpec{Limit: 5}, model.LookupRequest{Column: "order_id", Value: "ORD-0000000001", Returns: []string{"net_sales"}})
 	refused("lookup", err)
+	_, err = provider.Lookup(ctx, model.QuerySpec{Limit: 5}, model.LookupRequest{Column: "net_sales", Value: 1.0, Returns: []string{"region"}, Position: true})
+	refused("a place by a restricted column", err)
 	refused("export", provider.ValidateExport(ctx, model.QuerySpec{Limit: 5, Filters: over}))
 }
 

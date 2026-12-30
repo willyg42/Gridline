@@ -205,3 +205,23 @@ func TestSumifCountsOnlyTheRowsMeetingItsCriterion(t *testing.T) {
 		t.Fatalf("the average of the rows with 1,000 or more transactions: %v", row["busy"])
 	}
 }
+
+func TestCountifsCountsTheRowsMeetingEveryCondition(t *testing.T) {
+	table, err := tableFor([]model.CalculatedColumnSpec{
+		{Key: "both", Name: "Both", Expression: `=COUNTIFS([Region], [Region], [Transactions], ">=1000")`, Type: "number"},
+		{Key: "peers", Name: "Peers", Expression: `=COUNTIF([Region], [Region])`, Type: "number"},
+		{Key: "strong", Name: "Strong", Expression: `=COUNTIF([Transactions], ">=1000")`, Type: "number"},
+		{Key: "crossed", Name: "Crossed", Expression: `=COUNTIFS([Status], "Strong", [Status], "<>Strong")`, Type: "number"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := table.row(0)
+	both := row["both"].(float64)
+	if both <= 0 || both >= row["peers"].(float64) || both >= row["strong"].(float64) {
+		t.Fatalf("%v of %v in the region and %v strong", both, row["peers"], row["strong"])
+	}
+	if row["crossed"] != 0.0 {
+		t.Fatalf("conditions that cannot both hold count nothing: %v", row["crossed"])
+	}
+}

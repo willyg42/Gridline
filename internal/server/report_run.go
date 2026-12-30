@@ -9,6 +9,7 @@ import (
 	"maps"
 	"math"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -29,8 +30,12 @@ type reportResult struct {
 	cells [][]reportShown
 	// hidden are the worksheets whose small groups left a figure out.
 	hidden []string
-	// cut names the cells that total rows pasted from a cut list.
-	cut string
+	// cut names the cells that total rows pasted from a cut list, and cutLists
+	// the list formulas that show only their first rows. approximate says a
+	// median or percentile is Snowflake's estimate.
+	cut         string
+	cutLists    string
+	approximate bool
 }
 
 // reportShown is one cell as written: its value, its text as the sheet shows
@@ -50,13 +55,24 @@ func (shown reportShown) number() (float64, bool) {
 // showReport lays the worked-out cells on the sheet's rows and columns.
 func showReport(run *reportRun) *reportResult {
 	plan := run.plan
-	result := &reportResult{name: model.PlainName(firstNonEmpty(plan.report.Sheet, "Report")), cells: make([][]reportShown, plan.rows)}
-	for row := range result.cells {
-		result.cells[row] = make([]reportShown, plan.columns)
+	rows, columns := plan.rows, plan.columns
+	places := slices.Clone(plan.order)
+	for place := range run.spills {
+		rows, columns = max(rows, place.row), max(columns, place.column+1)
+		if _, typed := plan.cells[place]; !typed {
+			places = append(places, place)
+		}
 	}
-	for _, place := range plan.order {
+	result := &reportResult{name: model.PlainName(firstNonEmpty(plan.report.Sheet, "Report")), cells: make([][]reportShown, rows)}
+	for row := range result.cells {
+		result.cells[row] = make([]reportShown, columns)
+	}
+	for _, place := range places {
 		cell := plan.cells[place]
 		shown := reportShown{code: cell.Code, bold: cell.Bold, value: run.cell(place)}
+		if spill, known := run.spills[place]; known && shown.code == "" {
+			shown.code = spill.code
+		}
 		switch value := shown.value.(type) {
 		case reportRestricted:
 			shown.value, shown.text = value.mark(), value.mark()
@@ -64,7 +80,7 @@ func showReport(run *reportRun) *reportResult {
 			shown.value, shown.text = string(value), string(value)
 		case float64:
 			value = fifteenDigits(value)
-			shown.value, shown.text = value, reportNumber(value, cell.Code)
+			shown.value, shown.text = value, reportNumber(value, shown.code)
 		case bool:
 			shown.text = strings.ToUpper(textOf(value))
 			shown.value = shown.text
@@ -122,7 +138,7 @@ func (app application) writeScheduledReport(schedule exportSchedule, started tim
 	ctx, cancel := context.WithTimeout(ctx, app.exports.timeout)
 	defer cancel()
 	ticket := app.withRecordContext(ctx, provider, report.ticket(format.Name))
-	worked, err := workOut(ctx, totalled, plan)
+	worked, err := workOutWith(ctx, totalled, plan, app.reportPivotReader(started))
 	if err != nil {
 		app.logger.Error("scheduled report could not be worked out", "schedule", schedule.ID, "error", err)
 		var limit reportLimit
@@ -178,6 +194,8 @@ func (app application) writeScheduledReport(schedule exportSchedule, started tim
 	run := scheduleRun{Outcome: "Written", File: name, RecordFile: recordFile, Rows: rows, QueryID: strings.Join(worked.queryIDs, ", "), Columns: sentColumns(ticket), Report: result}
 	result.hidden = worked.hidden
 	result.cut = plan.cutNote()
+	result.cutLists = worked.listNote()
+	result.approximate = worked.approximate
 	if len(left)+len(everyone) > 0 {
 		restricted := sheetRestricted{Left: left}
 		for _, each := range everyone {
@@ -218,6 +236,11 @@ func (app application) reportLeftOut(ctx context.Context, provider any, report *
 			labels[column.Key] = column.Name
 		}
 	}
+	for _, pivot := range report.Pivots {
+		for _, column := range pivot.Spec.CalculatedColumns {
+			labels[column.Key] = column.Name
+		}
+	}
 	for _, key := range keys {
 		name := firstNonEmpty(labels[key], key)
 		if rules[key] != "" {
@@ -244,6 +267,9 @@ func (app application) reportRecord(ctx context.Context, provider any, schedule 
 	lines = append(lines, [2]string{"Kind", "Report sheet, worked out on the server at this run"}, [2]string{"Table read as of", "the time of export (not pinned)"})
 	for _, table := range run.plan.report.Tables {
 		lines = append(lines, [2]string{"Source", table.Source + " (worksheet " + table.Sheet + ", every row)"})
+	}
+	for _, pivot := range run.plan.report.Pivots {
+		lines = append(lines, [2]string{"Source", pivot.Spec.Source + " (pivot sheet " + pivot.Sheet + ", with its own filters)"})
 	}
 	listed, more := 0, 0
 	for _, place := range run.plan.order {
@@ -275,6 +301,12 @@ func (app application) reportRecord(ctx context.Context, provider any, schedule 
 	}
 	if cut := run.plan.cutNote(); cut != "" {
 		lines = append(lines, [2]string{"Not a total of all rows", cut})
+	}
+	if cut := run.listNote(); cut != "" {
+		lines = append(lines, [2]string{"Lists cut short", cut})
+	}
+	if run.approximate {
+		lines = append(lines, [2]string{"Estimates", "medians and percentiles are Snowflake's estimates over all the rows"})
 	}
 	lines = append(lines, [2]string{"Rows written", strconv.FormatInt(rows, 10)})
 	if len(run.queryIDs) > 0 {
@@ -425,4 +457,41 @@ func reportBlock(result *reportResult) (string, mailTable) {
 // kept whole, up to a cell's own bound.
 func mailCellText(text string) string {
 	return model.PlainName(text)
+}
+
+// listNote names the lists that show only their first rows.
+func (run *reportRun) listNote() string {
+	if len(run.cutLists) == 0 {
+		return ""
+	}
+	return "the list at " + cellList(run.cutLists) + " shows only its first rows"
+}
+
+// reportPivotReader reads a report's pivots as a scheduled pivot file does,
+// from the warehouse as it is at this run.
+func (app application) reportPivotReader(started time.Time) pivotReader {
+	return func(ctx context.Context, spec model.PivotSpec, pivot reportPivot) (model.PivotResult, []model.PivotLevelTotals, error) {
+		ctx = readingAgain(ctx, started)
+		provider, err := app.providerFor(ctx)
+		if err != nil {
+			return model.PivotResult{}, nil, err
+		}
+		if pivot.WholePeriods {
+			ticket := model.ExportTicket{Pivot: &spec, PivotOptions: model.PivotExportOptions{WholePeriods: true, LatestPeriods: pivot.LatestPeriods}}
+			folded, _, err := app.foldWholePeriods(ctx, provider, ticket, false)
+			if err != nil {
+				return model.PivotResult{}, nil, err
+			}
+			spec = *folded.Pivot
+		}
+		if err := model.ValidatePivotSpec(&spec); err != nil {
+			return model.PivotResult{}, nil, err
+		}
+		result, err := app.pivot(ctx, spec)
+		if err != nil {
+			return model.PivotResult{}, nil, err
+		}
+		levels, err := app.pivotLevelTotals(ctx, spec)
+		return result, levels, err
+	}
 }

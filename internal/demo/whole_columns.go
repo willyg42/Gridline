@@ -88,11 +88,26 @@ func wholeColumn(partial table, call formula.WholeColumn, resolve func(string) (
 		if err != nil {
 			return nil, err
 		}
+		further := make([]evaluator, len(call.And))
+		for index, each := range call.And {
+			if column, found := partial.baseColumnNamed(each.Column); found && column.Key == "order_id" {
+				return nil, model.ShownError{Message: fmt.Sprintf("In the demo, %s can't read the order ID, which differs on every row", call.Function)}
+			}
+			if further[index], err = resolve(each.Column); err != nil {
+				return nil, err
+			}
+		}
+		and := call.And
 		own := value
 		counting := call.Function == "COUNTIF"
 		value = func(row map[string]any) any {
 			if !criteria.Match(tested(row)) {
 				return nil
+			}
+			for index, each := range and {
+				if !each.Match(further[index](row)) {
+					return nil
+				}
 			}
 			if counting {
 				return 1.0

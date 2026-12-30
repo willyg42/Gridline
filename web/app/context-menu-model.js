@@ -15,9 +15,9 @@ const when = (condition, reason) => (condition ? reason : "");
 
 const clipboardItems = () => [item("cut", "Cut"), item("copy", "Copy"), item("copy-headers", "Copy with headers"), item("copy-shown", "Copy as shown"), item("copy-shown-headers", "Copy as shown with headers"), item("paste", "Paste"), item("paste-special", "Paste special…"), item("clear", "Clear contents")];
 
-function sortItems({ column, sort, direction, thenBy = [] }) {
+function sortItems({ column, sort, direction, thenBy = [], custom = false, orderable = false }) {
 	if (!column.sortable) return [];
-	const [ascending, descending] = sortLabels(column.type);
+	const [ascending, descending] = custom ? ["Sort in custom order", "Sort in reverse custom order"] : sortLabels(column.type);
 	const sorted = sort === column.key;
 	const further = thenBy.find((key) => key.column === column.key);
 	const canAdd = Boolean(sort) && !sorted;
@@ -28,6 +28,7 @@ function sortItems({ column, sort, direction, thenBy = [] }) {
 		...(canAdd ? [item("sort-then-asc", ascending.replace(/^Sort/, "Then sort"), full ? "Sort by at most four columns" : when(further?.direction === "asc", "Already sorted this way")), item("sort-then-desc", descending.replace(/^Sort/, "Then sort"), full ? "Sort by at most four columns" : when(further?.direction === "desc", "Already sorted this way"))] : []),
 		...(further ? [item("sort-remove", "Remove from sort")] : []),
 		...(sorted ? [item("sort-clear", "Clear sort")] : []),
+		...(orderable ? [item("sort-custom", "Custom order…")] : []),
 	];
 }
 

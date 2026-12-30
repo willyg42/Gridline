@@ -2202,3 +2202,11 @@ td.pivot-value .pivot-covers { margin-left: var(--space-1); color: var(--text-mu
 
 /* A list formula cut at its most rows: an ellipsis at the bottom right of its cell. */
 .covers-part.list-cut { inset: auto 2px 0 auto; line-height: 1; font-size: 12px; font-weight: 700; }
+
+/* A column's values, dragged into the order they sort in. */
+.sort-order-list { margin: 0; padding: 0; list-style: none; max-height: min(320px, 45vh); overflow-y: auto; border: 1px solid var(--line-strong); border-radius: 8px; }
+.sort-order-list li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); cursor: grab; }
+.sort-order-list li + li { border-top: 1px solid var(--line); }
+.sort-order-list li.dragging { opacity: 0.45; }
+.sort-order-list li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sort-order-list li button { padding: 0 var(--space-2); }

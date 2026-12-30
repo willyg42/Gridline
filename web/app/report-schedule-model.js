@@ -39,11 +39,12 @@ export function formatCode(format) {
 }
 
 // reportFacts is what the form says a report's schedule sends.
-export function reportFacts({ format = "xlsx", sheets = [], restricted = false } = {}) {
+export function reportFacts({ format = "xlsx", sheets = [], restricted = false, pivots = false } = {}) {
 	return [
 		`Every filled cell of this sheet, where it is, as ${format === "csv" ? "a CSV file" : "an Excel file"}, and in the email.`,
 		`Each run works the formulas out again on the server, reading every row of ${sheets.join(" and ")} as it is then. Nothing this browser shows is copied.`,
 		"Filters and searches on those worksheets are not followed: a formula on another sheet reads every row.",
+		...(pivots ? ["A figure from a pivot is for the same items each run (the ones its cell shows now, or the ones GETPIVOTDATA names), wherever the pivot puts them; if they are gone it says #REF!."] : []),
 		...(restricted ? ["A cell that would use a restricted column says restricted."] : []),
 	];
 }
@@ -53,6 +54,9 @@ export function reportFacts({ format = "xlsx", sheets = [], restricted = false }
 // workbook has it: { hidesSmallGroups, calculatedColumns }, or null.
 export function reportRuleNotes(report, now) {
 	const notes = [];
+	for (const pivot of report?.pivots || []) {
+		if (pivot.hideBelow) notes.push(`${pivot.sheet} hides small groups: its figures here are hidden as in the pivot.`);
+	}
 	for (const table of report?.tables || []) {
 		const current = now(table);
 		if (table.hidesSmallGroups || current?.hidesSmallGroups) notes.push(`A pivot of ${table.sheet} hides small groups: from this sheet only totals of all its rows are shown; its cells, lookups, lists and totals by a condition read hidden.`);

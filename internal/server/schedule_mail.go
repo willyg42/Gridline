@@ -146,8 +146,14 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		if run.Report.cut != "" {
 			details += "\nNot a total of all rows: " + run.Report.cut + ".\n"
 		}
+		if run.Report.cutLists != "" {
+			details += "\nCut short: " + run.Report.cutLists + ".\n"
+		}
+		if run.Report.approximate {
+			details += "\nMedians and percentiles are Snowflake's estimates.\n"
+		}
 		if len(run.Report.hidden) > 0 {
-			details += fmt.Sprintf("\nA pivot of %s hides small groups, so the figures by a condition on it read hidden.\n", strings.Join(run.Report.hidden, ", "))
+			details += fmt.Sprintf("\nA pivot of %s hides small groups, so figures of its rows or of only some of them read hidden.\n", strings.Join(run.Report.hidden, ", "))
 		}
 		message.Tables = append(message.Tables, table)
 	} else {

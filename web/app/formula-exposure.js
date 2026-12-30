@@ -10,7 +10,7 @@ import { compileCalculatedExpression, evaluateCalculatedExpression, functionAlia
 
 // Whole-column functions answer with one figure for the column or a place in
 // it, never the row's own value, so they stand as a constant here.
-const wholeCall = /\b(?:RANK(?:\.EQ)?|PERCENTRANK(?:\.INC)?|PERCENTILE(?:\.INC)?|QUARTILE(?:\.INC)?|NTILE|MEDIAN|SUMIF|COUNTIF|AVERAGEIF|SUM|AVERAGE|COUNT|WITHIN)\s*\(/i;
+const wholeCall = /\b(?:RANK(?:\.EQ)?|PERCENTRANK(?:\.INC)?|PERCENTILE(?:\.INC)?|QUARTILE(?:\.INC)?|NTILE|MEDIAN|SUMIF|COUNTIFS|COUNTIF|AVERAGEIF|SUM|AVERAGE|COUNT|WITHIN)\s*\(/i;
 const constant = "7.3";
 
 // Values alike to a point, so rounding, a year or a first letter tells some

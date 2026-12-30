@@ -132,7 +132,7 @@ export function wholeColumnTotalKnown(columns) {
 // "unsupported", reason }): the loaded rows alone cannot say a value is not
 // in the table, nor which match comes first.
 export function wholeColumnLookup(question, rerender) {
-	const key = () => JSON.stringify(["lookup", question.value, keyFor([question.column, ...question.returns], null, { ordered: true })]);
+	const key = () => JSON.stringify(["lookup", question.value, Boolean(question.position), Boolean(question.last), keyFor([question.column, ...question.returns], null, { ordered: true })]);
 	const batch = lookupBatch(() => keyFor([question.column, ...question.returns], null, { ordered: true }), question, columnLookup);
 	return askWhole(key, (signal) => columnLookup(question, signal), rerender, { action: "Looking values up across the table", refusals: true, batch });
 }

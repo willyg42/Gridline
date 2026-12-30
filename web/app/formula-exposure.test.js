@@ -71,5 +71,5 @@ test("every function a calculated column accepts warns unless it is known to los
 
 test("functions the app does not have are refused, so no column can be saved with them", async () => {
 	const { compileCalculatedExpression } = await import("./globals.js");
-	for (const formula of ["=SQRT([Pay])", '=LEN(REPT("x",[Pay]))']) assert.throws(() => compileCalculatedExpression(formula, columns), /#NAME\?/, formula);
+	for (const formula of ["=SQRT([Pay])", '=LEN(REPT("x",[Pay]))']) assert.throws(() => compileCalculatedExpression(formula, columns), /#NAME\?|not available in a calculated column/, formula);
 });

@@ -321,6 +321,20 @@ func (app application) ruleReport(report *sheetReport) (*sheetReport, error) {
 		}
 		out.Tables[index] = table
 	}
+	out.Pivots = slices.Clone(report.Pivots)
+	for index, pivot := range out.Pivots {
+		columns, err := app.rules.Withheld(pivot.Spec.Source)
+		if err != nil {
+			return nil, model.ShownError{Message: "the table's rules could not be read"}
+		}
+		pivot.Restricted = slices.Clone(pivot.Restricted)
+		for _, column := range columns {
+			if !slices.Contains(pivot.Restricted, column.Key) {
+				pivot.Restricted = append(pivot.Restricted, column.Key)
+			}
+		}
+		out.Pivots[index] = pivot
+	}
 	return &out, nil
 }
 

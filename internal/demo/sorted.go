@@ -58,7 +58,7 @@ func (t table) sortsAsAWhole(spec model.QuerySpec) bool {
 // last few views, since paging asks again and again.
 func (t table) sortedCycle(spec model.QuerySpec) cycleOrder {
 	keys := append([]model.SortKey{{Column: spec.Sort, Direction: spec.Direction}}, spec.ThenBy...)
-	cacheKey := fmt.Sprintf("%q|%q|%#v|%#v|%s", spec.Search, spec.SearchColumns, spec.Filters, keys, t.signature)
+	cacheKey := fmt.Sprintf("%q|%q|%#v|%#v|%#v|%s", spec.Search, spec.SearchColumns, spec.Filters, keys, spec.SortOrders, t.signature)
 	orderMutex.Lock()
 	cached, found := orderCache[cacheKey]
 	orderMutex.Unlock()
@@ -74,9 +74,9 @@ func (t table) sortedCycle(spec model.QuerySpec) cycleOrder {
 	sort.SliceStable(order.indexes, func(i, j int) bool {
 		left, right := rows[order.indexes[i]], rows[order.indexes[j]]
 		for _, key := range keys {
-			compared := compareValues(left[key.Column], right[key.Column])
+			compared := compareSorted(spec, key, left[key.Column], right[key.Column])
 			if compared != 0 {
-				return (compared < 0) == (key.Direction != "desc")
+				return compared < 0
 			}
 		}
 		return false

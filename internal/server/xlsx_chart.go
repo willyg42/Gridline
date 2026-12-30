@@ -129,15 +129,22 @@ func rankedAxis(rows xlsxChartRows, totals []float64) []any {
 
 // groupedAxis is nil when every group's rows hold the same labels in the
 // same ascending order, as cell ranges can then be drawn as they are; else
-// every label, ascending (months in date order).
-func groupedAxis(blocks []xlsxChartRows) []any {
+// every label, ascending (months in date order). Labels `order` lists (the
+// category field's custom or calendar order) come in that order.
+func groupedAxis(blocks []xlsxChartRows, order []string) []any {
+	compare := func(left, right any) int {
+		if one, two := model.OrderRank(order, orderText(left), false), model.OrderRank(order, orderText(right), false); one != two {
+			return one - two
+		}
+		return compareAxisLabels(left, right)
+	}
 	if len(blocks) == 0 {
 		return nil
 	}
 	first := blocks[0].labels
 	aligned := true
 	for at := 1; at < len(first) && aligned; at++ {
-		aligned = compareAxisLabels(first[at-1], first[at]) < 0
+		aligned = compare(first[at-1], first[at]) < 0
 	}
 	for _, block := range blocks[1:] {
 		if !aligned {
@@ -161,7 +168,7 @@ func groupedAxis(blocks []xlsxChartRows) []any {
 			}
 		}
 	}
-	sort.SliceStable(axis, func(i, j int) bool { return compareAxisLabels(axis[i], axis[j]) < 0 })
+	sort.SliceStable(axis, func(i, j int) bool { return compare(axis[i], axis[j]) < 0 })
 	return axis
 }
 
@@ -427,7 +434,7 @@ func (sink *xlsxSink) chartXML() string {
 	lines := chart.Target != nil || leftTrends
 	if chart.Grouped {
 		// A series for each group and value, named for them, over its own rows.
-		axis := groupedAxis(sink.chartRows.blocks)
+		axis := groupedAxis(sink.chartRows.blocks, chart.CategoryOrder)
 		at := 0
 		for _, block := range sink.chartRows.blocks {
 			block.axis = axis

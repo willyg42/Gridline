@@ -493,11 +493,12 @@ export function holdsShowing(schedule, showing) {
 // notes on a table by itself is no change of the person's.
 function reportDifferences(scheduled, current) {
 	if (!scheduled || !current) return null;
-	const cells = (report) => JSON.stringify((report.cells || []).map((cell) => [cell.cell, cell.text ?? null, cell.number ?? null, cell.formula || "", cell.code || "", Boolean(cell.bold), cell.cutRows || 0]));
+	const cells = (report) => JSON.stringify((report.cells || []).map((cell) => [cell.cell, cell.text ?? null, cell.number ?? null, cell.formula || "", cell.code || "", Boolean(cell.bold), cell.cutRows || 0, cell.span || null]));
 	const tables = (report) => JSON.stringify((report.tables || []).map((table) => [table.sheet, table.source, [...(table.columns || [])].filter((key) => !(table.restricted || []).includes(key))]).sort());
 	const calculated = (report) => JSON.stringify((report.tables || []).map((table) => [table.sheet, (table.calculatedColumns || []).map((column) => [column.key, column.expression, column.ranges || null])]).sort());
 	const hiding = (report) => JSON.stringify((report.tables || []).map((table) => [table.sheet, Boolean(table.hidesSmallGroups)]).sort());
-	return [cells(scheduled) !== cells(current) && "its cells", tables(scheduled) !== tables(current) && "the columns its formulas read", calculated(scheduled) !== calculated(current) && "a calculated column", hiding(scheduled) !== hiding(current) && "which small groups it hides"].filter(Boolean);
+	const pivots = (report) => JSON.stringify((report.pivots || []).map((pivot) => [pivot.sheet, pivot.spec.source, pivot.spec.rows, pivot.spec.columns, pivot.spec.measures, pivot.spec.filters || [], pivot.spec.pivotFilters || [], pivot.cells]).sort());
+	return [cells(scheduled) !== cells(current) && "its cells", pivots(scheduled) !== pivots(current) && "a pivot it reads", tables(scheduled) !== tables(current) && "the columns its formulas read", calculated(scheduled) !== calculated(current) && "a calculated column", hiding(scheduled) !== hiding(current) && "which small groups it hides"].filter(Boolean);
 }
 
 // changedText says what a changed part means for the next run, naming what
@@ -545,7 +546,7 @@ export function viewDifferences(scheduled, current, labelOf = (key) => key) {
 	if (added.length) differences.push(`now shows ${names(added)}`);
 	if (removed.length) differences.push(`no longer shows ${names(removed)}`);
 	if (!added.length && !removed.length && !same(before, after)) differences.push("column order");
-	const sortOf = (request) => ({ sort: request.sort || "", direction: request.sort ? request.direction || "asc" : "", thenBy: listOf(request.thenBy) });
+	const sortOf = (request) => ({ sort: request.sort || "", direction: request.sort ? request.direction || "asc" : "", thenBy: listOf(request.thenBy), orders: listOf(request.sortOrders) });
 	if (!same(sortOf(scheduled), sortOf(current))) differences.push("sort");
 	if (!same(listOf(scheduled.filters), listOf(current.filters))) differences.push("filters");
 	if ((scheduled.search || "") !== (current.search || "")) differences.push("search");
