@@ -7,6 +7,10 @@
 //   node scripts/live-check.mjs                 use ~/.gridline-dev/gridline-test.env
 //   node scripts/live-check.mjs --env PATH      use another env file
 //   node scripts/live-check.mjs --keep          leave the built binary in place
+//   node scripts/live-check.mjs --new           only the newer checks (live-check-new.mjs),
+//                                               about 40 warehouse queries
+//   node scripts/live-check.mjs --demo          the newer checks on the demo data: tries
+//                                               the script itself, proves nothing about SQL
 //
 // Go must be on PATH (it builds the binary).
 //
@@ -23,16 +27,21 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { controlComparison, decimalText, parseDecimal } from "../web/app/control-total.js";
+import { demoTable, newChecks, realTable } from "./live-check-new.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const isWindows = process.platform === "win32";
 const args = process.argv.slice(2);
 const flagValue = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : "");
 const envFile = flagValue("--env") || path.join(os.homedir(), ".gridline-dev", "gridline-test.env");
+const demo = args.includes("--demo");
+const onlyNew = demo || args.includes("--new");
+// Snowflake stops any one statement after two minutes, so a mistake costs little.
+const STATEMENT_TIMEOUT = "120";
 const SOURCE = '"GRIDLINE_TEST"."DATA"."ORDERS_BIG"';
 const ROWS = 5_000_000;
 
-if (!fs.existsSync(envFile)) {
+if (!demo && !fs.existsSync(envFile)) {
 	console.log(`live check skipped: no test connection at ${envFile}`);
 	console.log("(it is kept on the owner's machine; see docs/manual-testing.md)");
 	process.exit(0);
@@ -93,26 +102,66 @@ const build = spawnSync("go", ["build", "-buildvcs=false", "-o", binary, "."], {
 if (build.status !== 0) { console.error("go build failed:\n" + (build.stderr || build.stdout || build.error)); await stop(); process.exit(1); }
 
 const accessToken = randomBytes(18).toString("hex");
-const port = await freePort();
-const base = `http://127.0.0.1:${port}`;
+let base = "";
 let serverLog = "";
-child = spawn(binary, [], {
-	cwd: root, windowsHide: true,
-	env: {
-		...process.env, ...parseEnv(envFile),
-		GRIDLINE_WEB_DIR: path.join(root, "web"), GRIDLINE_OPEN_BROWSER: "false",
-		"GRIDLINE_ACCESS_TOKEN": accessToken, GRIDLINE_LISTEN_ADDR: `127.0.0.1:${port}`,
-	},
-});
-child.stderr.on("data", (chunk) => { serverLog = (serverLog + chunk).slice(-4000); });
-child.stdout.on("data", (chunk) => { serverLog = (serverLog + chunk).slice(-4000); });
+const authorization = { Authorization: `Bearer ${accessToken}` };
+
+// start runs the binary with these settings and waits until it answers.
+async function start(env) {
+	const port = await freePort();
+	base = `http://127.0.0.1:${port}`;
+	serverLog = "";
+	child = spawn(binary, [], {
+		cwd: root, windowsHide: true,
+		env: {
+			...env, GRIDLINE_WEB_DIR: path.join(root, "web"), GRIDLINE_OPEN_BROWSER: "false",
+			GRIDLINE_STATEMENT_TIMEOUT_SECONDS: STATEMENT_TIMEOUT, GRIDLINE_SIGN_IN_FOLDER: path.join(scratch, "sign-in"),
+			"GRIDLINE_ACCESS_TOKEN": accessToken, GRIDLINE_LISTEN_ADDR: `127.0.0.1:${port}`,
+		},
+	});
+	child.stderr.on("data", (chunk) => { serverLog = (serverLog + chunk).slice(-4000); });
+	child.stdout.on("data", (chunk) => { serverLog = (serverLog + chunk).slice(-4000); });
+	for (let waited = 0; ; waited += 250) {
+		try { if ((await fetch(base + "/", { headers: authorization })).ok) break; } catch { /* not up yet */ }
+		if (waited > 20000) throw new Error("the server did not start:\n" + serverLog);
+		await sleep(250);
+	}
+}
+
+// startLocal runs a local-mode server, as on a person's own computer, which is
+// what keeps table rules and scheduled exports. Its folder is this run's own,
+// so no rule, schedule or file of the person's is read or written.
+async function startLocal() {
+	const home = path.join(scratch, "home");
+	fs.mkdirSync(home, { recursive: true });
+	const settings = demo ? {} : parseEnv(envFile);
+	const own = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(SNOWFLAKE_|GRIDLINE_|APP_DATA_MODE$|PORT$)/i.test(name)));
+	await start({ ...own, APP_DATA_MODE: "demo", APPDATA: home, LOCALAPPDATA: home, XDG_CONFIG_HOME: home, HOME: home });
+	if (demo) return home;
+	const passphraseFile = settings.SNOWFLAKE_PRIVATE_KEY_PASSPHRASE_FILE;
+	const connected = await call("POST", "/connection", {
+		authMethod: "key_pair", remember: false, account: settings.SNOWFLAKE_ACCOUNT, user: settings.SNOWFLAKE_USER,
+		privateKeyFile: settings.SNOWFLAKE_PRIVATE_KEY_FILE, privateKey: settings.SNOWFLAKE_PRIVATE_KEY,
+		passphrase: settings.SNOWFLAKE_PRIVATE_KEY_PASSPHRASE || (passphraseFile ? fs.readFileSync(passphraseFile, "utf8").trim() : ""),
+		warehouse: settings.SNOWFLAKE_WAREHOUSE, role: settings.SNOWFLAKE_ROLE, database: settings.SNOWFLAKE_DATABASE, schema: settings.SNOWFLAKE_SCHEMA,
+		countMode: settings.SNOWFLAKE_COUNT_MODE,
+	});
+	assert((connected.connection || connected).state === "connected", "the local-mode server did not connect");
+	return home;
+}
+
+async function runNewChecks() {
+	const home = await startLocal();
+	console.log(`live check: newer checks on ${demo ? "the demo data" : "the test table"}, ${base} (read-only)\n`);
+	await newChecks({ check, assert, call, table: demo ? demoTable : realTable, scheduleRoot: home });
+}
 
 const call = async (method, url, body, extraHeaders = {}) => {
 	const response = await fetch(base + "/api/v1" + url, {
-		method, headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json", ...extraHeaders }, body: body ? JSON.stringify(body) : undefined,
+		method, headers: { ...authorization, "Content-Type": "application/json", ...extraHeaders }, body: body ? JSON.stringify(body) : undefined,
 	});
 	const text = await response.text();
-	let payload; try { payload = JSON.parse(text); } catch { payload = { raw: text }; }
+	let payload; try { payload = text ? JSON.parse(text) : {}; } catch { payload = { raw: text }; }
 	if (!response.ok) throw new Error(`${method} ${url} -> ${response.status}: ${payload.error || text.slice(0, 200)}`);
 	return payload;
 };
@@ -124,12 +173,8 @@ const pageAt = async (spec, row) => {
 };
 const idFor = (row) => `ORD-${String(row - 1).padStart(10, "0")}`;
 
-try {
-	for (let waited = 0; ; waited += 250) {
-		try { if ((await fetch(base + "/", { headers: { Authorization: `Bearer ${accessToken}` } })).ok) break; } catch { /* not up yet */ }
-		if (waited > 20000) throw new Error("the server did not start:\n" + serverLog);
-		await sleep(250);
-	}
+async function runEarlierChecks() {
+	await start({ ...process.env, ...parseEnv(envFile) });
 	console.log(`live check: ${path.basename(binary)} on ${base} (read-only)\n`);
 
 	await check("signs in as the managed test user and lists the test database", async () => {
@@ -523,7 +568,19 @@ try {
 		] }), 1);
 		assert(blank.rows.every((row) => row.__calculated__nf === null && row.__calculated__ne === null), "a missing find and a reversed date range are blank in the warehouse");
 	});
+}
 
+try {
+	if (!onlyNew) {
+		await runEarlierChecks();
+		if (child.exitCode === null) {
+			const exited = new Promise((resolve) => child.once("exit", resolve));
+			child.kill();
+			await Promise.race([exited, sleep(5000)]);
+		}
+		console.log("");
+	}
+	await runNewChecks();
 } catch (error) {
 	results.push(false);
 	console.log(`live check could not run: ${error.message}`);
