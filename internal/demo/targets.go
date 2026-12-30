@@ -111,9 +111,8 @@ func significant(value float64, digits int) float64 {
 var errSmallTable = errors.New("This is not available on the Sales targets demo table")
 
 // fixedQuery is a page of a small table: every matching row, sorted, from the
-// cursor's position. With a handful of rows it is exact, unlike the large
-// table's pages, which sort what they read. Its calculated columns are worked
-// out with each row, so they sort, filter and group like its own.
+// cursor's position. Its calculated columns are worked out with each row, so
+// they sort, filter and group like its own.
 func (t table) fixedQuery(spec model.QuerySpec) (model.QueryPage, error) {
 	if spec.Unique {
 		return model.QueryPage{}, errSmallTable

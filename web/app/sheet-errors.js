@@ -21,7 +21,11 @@ export function missingColumn(sheet, letters, keys, labelOf = (key) => key) {
 }
 
 // missingSheet is a reference to a worksheet the workbook does not have.
-export const missingSheet = (name) => sheetError("#REF!", {
+export const missingSheet = (name) => sheetError("#REF!", name === "#REF!" ? {
+	// What a removed pivot's readers are rewritten to (sheet-rename.js).
+	summary: "read a pivot that has been removed.",
+	detail: "Undo the removal to bring the formula back, or point it at another cell.",
+} : {
 	summary: `reads a worksheet named ${name}, which is not in this workbook.`,
 	detail: "It may have been deleted. Check the name, or point the formula at another worksheet.",
 });
