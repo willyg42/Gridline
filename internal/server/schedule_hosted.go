@@ -211,6 +211,9 @@ func (change *hostedChange) persist(schedules []exportSchedule) error {
 			stored.ID, stored.Owner, stored.Revision, stored.CreatedAt = schedule.ID, change.person, 1, now
 		}
 		event, first := scheduleChangeEvent(before.schedule, schedule, known)
+		if known && onlyMarksKept(before.schedule, schedule) {
+			event.Action = ""
+		}
 		if err := change.write(event, first && !change.holdsBack, stored, schedule, known); err != nil {
 			return err
 		}
@@ -241,7 +244,8 @@ func (change *hostedChange) write(event model.AuditEvent, first bool, stored mod
 	hosted, log := change.hosted, change.hosted.app.audit
 	event.Person = change.person
 	key := event.Action + " " + stored.ID
-	if _, done := change.logged[key]; first && !done {
+	// Without an action there is nothing to tell (onlyMarksKept).
+	if _, done := change.logged[key]; first && !done && event.Action != "" {
 		if err := log.first(change.ctx, event); err != nil {
 			change.unlogged = true
 			return err
@@ -267,7 +271,7 @@ func (change *hostedChange) write(event model.AuditEvent, first bool, stored mod
 		change.conflict = true
 		return errScheduleConflict
 	}
-	if !first {
+	if !first && event.Action != "" {
 		log.later(event)
 	}
 	change.saved = true
@@ -434,6 +438,36 @@ func scheduleTiming(schedule exportSchedule) string {
 		every = fmt.Sprintf("on day %d of each month", schedule.MonthDay)
 	}
 	return strings.TrimSpace(every + " at " + schedule.At + " " + schedule.Zone)
+}
+
+// onlyMarksKept says that all that changed is what the exports kept for Put it
+// back, or those held back, know of restrictions: nothing sent is different,
+// and the change that took a column out is in the log already.
+func onlyMarksKept(before, after exportSchedule) bool {
+	if len(scheduleExportChanges(before, after)) > 0 {
+		return false
+	}
+	bare := func(schedule exportSchedule) exportSchedule {
+		without := func(request *exportRequest, origin *scheduleOrigin) {
+			if origin.LeftOut == nil {
+				return
+			}
+			left := *origin.LeftOut
+			left.Request = exportRequest{}
+			if left.Whole {
+				*request = exportRequest{}
+			}
+			origin.LeftOut = &left
+		}
+		schedule.Next, schedule.Restricted = time.Time{}, nil
+		without(&schedule.Request, &schedule.scheduleOrigin)
+		schedule.Sheets = slices.Clone(schedule.Sheets)
+		for index := range schedule.Sheets {
+			without(&schedule.Sheets[index].Request, &schedule.Sheets[index].scheduleOrigin)
+		}
+		return schedule
+	}
+	return !sameJSON(before, after) && sameJSON(bare(before), bare(after))
 }
 
 // scheduleChangeEvent names a change of a schedule, and whether it may let

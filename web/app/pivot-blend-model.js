@@ -8,6 +8,10 @@ import { bandOf } from "./field-keys.js";
 import { otherInGroups } from "./globals.js";
 import { difference } from "./pivot-other.js";
 
+// cellsToAddUp is the cell limit of a pivot read to add up its cells: the
+// server's bound for any number of values (PivotLeafLimit).
+export const cellsToAddUp = 25_000;
+
 // The groupings at which a monthly table lines up with a date field.
 const alignedBuckets = /^(month|quarter|year|f[yqp](1[0-2]|[1-9]))$/;
 // The finer groupings a monthly table is spread over, by the days of each month.

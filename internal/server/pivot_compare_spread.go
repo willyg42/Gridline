@@ -192,6 +192,26 @@ type levelTotals struct {
 // forLevel is how a level's compared cells are made to add up its lines, or
 // nil when they are right as they are read.
 func (totals *comparedTotals) forLevel(rows int, columns bool) *levelTotals {
+	if totals == nil || !columns {
+		return totals.forParts(rows, 0)
+	}
+	return totals.forParts(rows, totals.fields-totals.rows)
+}
+
+// forWhole is forLevel for the total of every row of a level's groups, those a
+// Top N leaves out too: what a share of a parent is of.
+func (totals *comparedTotals) forWhole(rows int, columns bool) *levelTotals {
+	if totals == nil || !totals.ruled {
+		return totals.forLevel(rows, columns)
+	}
+	if totals.all == nil && totals.ownRows {
+		return &levelTotals{addUp: blankTotals}
+	}
+	return totals.all.forLevel(rows, columns)
+}
+
+// forParts is forLevel for a level by the first `columns` column fields.
+func (totals *comparedTotals) forParts(rows, columns int) *levelTotals {
 	if totals == nil {
 		return nil
 	}
@@ -199,11 +219,11 @@ func (totals *comparedTotals) forLevel(rows int, columns bool) *levelTotals {
 		if totals.all == nil && totals.ownRows {
 			return &levelTotals{addUp: blankTotals}
 		}
-		return totals.all.forLevel(rows, columns)
+		return totals.all.forParts(rows, columns)
 	}
 	var kept []int
 	for index := 0; index < totals.fields; index++ {
-		if index < rows || (columns && index >= totals.rows) {
+		if index < rows || (index >= totals.rows && index < totals.rows+columns) {
 			kept = append(kept, index)
 		}
 	}

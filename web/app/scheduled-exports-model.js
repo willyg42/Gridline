@@ -311,10 +311,11 @@ export function packSheetName(worksheetName, fallback) {
 }
 
 // addedSheetName names a sheet added to a pack: by the saved view it is of
-// when its tab's name says nothing (as made, "Worksheet 2") or is taken.
+// when its tab's name says nothing (as made, "Worksheet 2") or is taken. The
+// first sheet, with no schedule yet, is named the same way.
 export function addedSheetName(name, view, schedule) {
 	const generic = /^Worksheet(?: \(?\d+\)?)?$/i.test(name);
-	return view && (generic || uniqueSheetName(name, schedule) !== name) ? view : name;
+	return view && (generic || (schedule && uniqueSheetName(name, schedule) !== name)) ? view : name;
 }
 
 // uniqueSheetName is a name no sheet of the pack has yet, ignoring case:

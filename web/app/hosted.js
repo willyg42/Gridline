@@ -61,6 +61,8 @@ export async function loadHosted() {
 		current = { person: body.person || "", audit: body.audit === true, demoPeople: body.demoPeople || [] };
 	} catch { /* a local run, or none to ask */ }
 	renderPerson();
+	// The log is on the server, for whoever runs it, not on this computer.
+	if (elements.openLogFolder) elements.openLogFolder.hidden = Boolean(current.person);
 	return current;
 }
 

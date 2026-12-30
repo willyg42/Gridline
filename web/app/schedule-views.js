@@ -81,12 +81,13 @@ export function withUnsaved(part) {
 // askedAboutReplacing asks before `after` takes the place of `before`, the
 // export `name` sends now, and says what changes in plain words. It resolves
 // to the change's words for the history, or null when it is cancelled.
-export async function askedAboutReplacing(name, before, after) {
+// `renamed` is the name a schedule nobody named takes with it.
+export async function askedAboutReplacing(name, before, after, renamed = "") {
 	const options = { ...naming(), differences: differencesSince(before, after, labelOf) };
 	const changes = replacementChanges(before, after, options);
 	const history = replacementHistory(replacementChanges(before, after, { ...options, search: false }));
 	if (!changes.length || !elements.replaceScheduledDialog?.showModal) return history;
-	return (await asked(`Change what ${name} sends?`, replacementLines(changes, name))) ? history : null;
+	return (await asked(`Change what ${name} sends?`, replacementLines(changes, name), renamed ? { note: `From its next run. It is then named ${renamed}, as nobody typed its name. Its times and recipients stay as they are.` } : {})) ? history : null;
 }
 
 // naming is how this sheet's columns are told in words.

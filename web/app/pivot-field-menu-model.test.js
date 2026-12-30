@@ -203,5 +203,7 @@ test("a number in Rows or Columns can be grouped into bands, changed and ungroup
 	assert.ok(ids("pay").includes("bands") && !ids("pay").includes("unband"));
 	assert.ok(ids("pay@by5000$").includes("bands") && ids("pay@by5000$").includes("unband"));
 	assert.ok(!ids("region").includes("bands"));
-	assert.ok(!ids("pay", "list").includes("bands"));
+	assert.ok(ids("pay", "list").includes("bands"), "the field list's ⋯ has it too, as the message says");
+	const named = (rows) => pivotFieldMenu({ rows, columns: [], measures: [] }, "list", "pay", 0, { isNumber: () => true }).find((item) => item.id === "bands").label;
+	assert.deepEqual([named([]), named(["pay"]), named(["pay@by5000$"])], ["Add to Rows in bands…", "Group into bands…", "Change bands…"]);
 });

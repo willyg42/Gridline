@@ -37,7 +37,8 @@ func openFolder(dir string) error {
 // cannot open anything else. It exists only for local runs, where the browser
 // and this process are on the same computer.
 func (app application) handleOpenLogFolder(w http.ResponseWriter, _ *http.Request) {
-	if app.support == nil || app.support.logDir == "" {
+	// Nor on a hosted server, whose log is its operator's.
+	if app.support == nil || app.support.logDir == "" || app.hosted != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "the log folder is not available here"})
 		return
 	}
