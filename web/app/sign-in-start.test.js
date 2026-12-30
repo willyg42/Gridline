@@ -1,14 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { loadBrowserModules } from "./test-env.js";
-import { offerable, signInText, startHint, startProblem } from "./sign-in-start-model.js";
+import { offerable, signInText, runNeeds, startProblem } from "./sign-in-start-model.js";
 
 const [start, { elements }] = await loadBrowserModules(["./sign-in-start.js", "./elements.js"]);
 const on = (connection, more = {}) => ({ connection, ...more });
 
 test("what is still needed is said beside the switch", () => {
-	assert.match(startHint({}), /on and awake at that time, and you signed in to it.*No window opens/);
-	assert.match(startHint({ window: true }), /opens minimized/);
+	assert.match(runNeeds({}).join(" "), /on and awake at that time, with Gridline running.*missed happens once.*no window opens/);
+	assert.match(runNeeds({ window: true }).join(" "), /opens minimized/);
+	assert.equal(runNeeds().length, 2, "where it cannot start by itself, what a run needs is said all the same");
 });
 
 test("a program that moved, another copy, a temporary one and one turned off are named", () => {
@@ -55,7 +56,8 @@ function server(t, answers) {
 test("the switch is hidden where the server does not offer it", async (t) => {
 	server(t, () => [404, { error: "no" }]);
 	await start.loadSignInStart();
-	assert.equal(elements.signInStart.hidden, true);
+	assert.equal(elements.signInStartField.hidden, true);
+	assert.notEqual(elements.signInStart.hidden, true);
 	assert.equal(start.startOffer([1]), "");
 });
 
@@ -71,7 +73,7 @@ test("turning it on asks the server, and a refusal leaves it off and says why", 
 	});
 	await start.loadSignInStart();
 	start.showSignInStart([on("demo data")]);
-	assert.equal(elements.signInStart.hidden, false);
+	assert.equal(elements.signInStartField.hidden, false);
 	assert.equal(elements.signInStartOn.checked, false, "off until it is turned on");
 	elements.signInStartOn.checked = true;
 	await change();

@@ -67,8 +67,13 @@ the source table.
   amount (a number, currency or percent column) it starts on **Greater than**
   with a box for the amount instead; pick **Is one of** to tick values.
 - **Filter** also builds conditions by column type: text, ranges, blanks and
-  relative dates, grouped with All or Any. Dates are filtered by condition, not
-  by ticking. Relative dates are Today, Yesterday, This week or Last calendar week (weeks
+  relative dates, grouped with All or Any. A date column's
+  filter opens on **Years and months**, latest first with their rows: tick a
+  year or some of its months. Months in a row are kept as one *Between*
+  condition, months apart as one each under *Any of*, and opening the filter
+  again shows them ticked. The list holds the latest 480 months, and rows
+  without a date are found with **Is blank**. A pivot's own filters have the
+  conditions, without the ticks. Relative dates are Today, Yesterday, This week or Last calendar week (weeks
   start on Monday), and the same for month, quarter and year, Year to date, and Last N days,
   weeks or months, counted from the warehouse's current date, so a saved
   filter moves on with the calendar. *Last calendar month* is the month before
@@ -1111,7 +1116,7 @@ starts it again.
   share is ranked by what it shows, within each group of rows). On a value
   under a column field, the rows are put in order of that column's values (a
   group by its subtotal there, rows with nothing in it last), and the banner
-  says so: *largest Dec 2025 · Sum of Net sales*. With a Top or Bottom N, the
+  says so: *sorted by Net sales in Dec 2025, largest first*. With a Top or Bottom N, the
   rows are still picked and ordered by their totals. When every row is already
   here (no Top N or value rule, none cut off), a sort is instant, with no new
   query. On a row label, **Sort A to Z** and **Sort Z to A**;
@@ -1188,12 +1193,12 @@ starts it again.
   nothing before them, so the change has no column there, in the grid, in
   charts and in Excel files; where it is the only value, the grid keeps the
   column, headed *Sum of Net sales, % change*, with dashes. Say whether a higher or a lower
-  value is favourable (revenue or cost) and each change is marked **F** or **U**
+  value is better (revenue or cost) and each change is marked **F** or **U**
   and coloured. Choose **Neither (headcount)** where a change is not good or bad
   in itself: it keeps its sign and its highlight, with no colour and no letter.
-  With letters, the bar above the pivot says what they mean, *F = better, U =
-  worse*, and so does the first heading above them. Untick
-  **Mark changes F (favourable) or U (unfavourable)** to leave the letters out:
+  With letters, the first heading above them says what they mean, *F = better,
+  U = worse*, and so does **Details** in the bar above the pivot. Untick
+  **Mark changes F (better) or U (worse)** to leave the letters out:
   the sign stays (or a ▲ or ▼ beside a percentage of another value), so the
   color never carries the meaning alone, and copies, files and emails leave
   the letters out too. A rise reads +20,094.0, or plainly 20,094.0M in a format that
@@ -1228,7 +1233,17 @@ starts it again.
   Count adds up what its weeks were given, so it covers the same days as its
   rows; an Average keeps the other table's own figure. With partial periods
   left out, the month the first whole week starts in is still read, to be
-  shared out over its days. The panel says what was matched. Filters on a field both tables have
+  shared out over its days.
+  A date filter that starts or ends inside a month (on or after 15 September,
+  the last 30 days) shares that month's Sum or Count by the days it covers
+  too, in a pivot by month, quarter or year: 16/30 of September's target
+  stands beside the sales of those 16 days, in the rows and in every total.
+  An Average, a distinct count or a ratio of the other table cannot be shared,
+  so it is blank there. The line above the pivot, a file's record and its email
+  name the months. This is for a table with one date a month; one with more is
+  filtered by its own days, and one with a date a quarter or a year is read
+  under the filter as it is. The panel says what was matched. Filters on a
+  field both tables have
   narrow both, so West's sales sit beside West's target. Each table is
   summarized by its own pivot query, at most the pivot's cell limit, and the
   two are lined up in the browser by their field values, with no join. A
@@ -1238,7 +1253,10 @@ starts it again.
   without a status): then the other table is kept to the rows this pivot has,
   on screen and in every file. Its subtotals and totals add up exactly those
   rows, so a grand total's attainment covers the same regions and months, and a
-  month with a target and no sales that match is left out of both. Where some
+  month with a target and no sales that match is left out of both. The line
+  above the pivot, a file's email and its record say how many are left out, and
+  which when they are few: *2 months (Apr 2026 and Sep 2026) have values in
+  SALES_TARGETS and no rows here, so they are left out*. Where some
   rows are left out, a total of an average, a distinct count or a ratio of the
   other table is blank, as it cannot be added up; so are its totals while the
   pivot is cut short by the cell limit. When a row field has no match (Status in a
@@ -1246,7 +1264,7 @@ starts it again.
   table's values show on the subtotal rows of those fields and are blank on
   the Status rows, and the banner and panel say so; such a pivot's exports
   and scheduled files leave the other table's values out, and the schedule
-  form says so. When the first row field or a column field has no match, the
+  form, the file's record and its email say so and why. When the first row field or a column field has no match, the
   other table's values are left blank and the banner and panel say which
   field. Values from the other table can be compared with
   **Show values as**, for example sales as the % difference from the target.
@@ -1329,7 +1347,8 @@ starts it again.
   column's (*Sep 2026*, to sort by that month), sorts largest first, then
   smallest first, then not at all; **Default row order**
   under Sort and filter rows turns a sort off too. A sort belongs to the row fields it was
-  made on: change them and the new rows come in their own order.
+  made on: change them and the new rows come in their own order. Taking out an
+  inner row field the sort does not use keeps it.
 - Top 10 works on any row field. On an inner field it keeps the top members
   within each member of the field above (the ten largest months in each
   status); on an outer field it keeps the top members with every row beneath
@@ -1433,7 +1452,7 @@ starts it again.
   with a dotted underline, and pointing at it names the period: *Worked out
   from a partial week (Oct 21 – Oct 25, 2026: 5 of 7 days)*. A change over a
   partial period, or from one, is also set in grey and never marked
-  favourable or unfavourable, so October's drop to the 27th is not read as
+  better or worse, so October's drop to the 27th is not read as
   news. Each such change ends in an asterisk (*+650.9%\**), and the banner
   explains it and offers **Leave out partial periods** with one click.
   On a chart of the pivot, a partial period's name gets an asterisk, its bar
@@ -1442,6 +1461,9 @@ starts it again.
 - **This period against the one before.** **+ Compare with the previous
   month** on a date placed in Rows or Columns (or week, quarter or year, as it is
   grouped) shows the latest two whole months and the % change between them.
+  Across the columns it leaves out the Total column, which would add the two
+  months up, on screen and in files and emails; tick **Grand total column**
+  under Layout to have it back.
   The button stays lit while it is on; choose it again, or press Ctrl+Z, to go
   back. The right-click menu of a month's heading has it too.
 - **A % change for every period.** Open **⋯** on a value in the Pivot
@@ -1543,8 +1565,10 @@ When only some rows are loaded, a chart of them would pass for one of the whole
 table, so **Chart** makes a pivot beside the sheet from the columns selected:
 text and dates in Rows (dates by month on a long table), numbers added up in
 Values, or a count of rows when there are none. The message says why and what
-went where. The chart is added once the pivot is built; on a very large table
-that waits for **Update**. More than 1,000 rows, areas over
+went where. The pivot is built at once, over the rows the sheet shows, and the
+chart is added; before a very large read Gridline asks, and if you say no it
+waits for **Update**. A pivot already made from the sheet is left as it is, and
+the message offers to go there. More than 1,000 rows, areas over
 different rows, and cells with no numbers are charted this way too.
 
 With one cell selected, or a whole row of a table not all loaded, there is
@@ -1553,7 +1577,8 @@ the chart is added by itself once the pivot has figures; the panel says so until
 then, with **No chart** to give it up. Closing the panel with nothing chosen,
 cancelling the pivot or going to another sheet gives it up too. If a pivot made
 from that worksheet already has a chart, **Chart** goes to it instead of adding
-another.
+another; with columns selected, only when that pivot is of the same columns and
+rows.
 
 On a **blank sheet**, **Chart** draws the cells selected, or the filled block
 around the selected cell. A first row of text names the series, leading columns
@@ -1904,7 +1929,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   edge (*Top 10 Restaurant by Sum of Transactions; 10 kept of 9,300; the others
   are not in the file; 1 other ties with the 10th, left out by label order*). *All
   matching rows included* is then not a yes: it says that every matching row was
-  read but the rule left some of the pivot's rows out. A scheduled file's email
+  read but the rule left some of the pivot's rows out. When a compared table has
+  values for months or groups the pivot has no rows for, that line says so and
+  **Left out of the comparison** names them. A scheduled file's email
   and its line in the list of runs say it too. A pivot's
   *Source columns* include the ones its filters read. Fields are named as the
   grid names them ("Business date (month)", "Labor %"), not by their column keys;
@@ -2034,10 +2061,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   menu and *Email this chart and its pivot…* under ⤓ on a chart open the same
   form. Give it a
   name (it starts as the sheet's name and how often it runs, such as
-  *Worksheet 1 - Daily*, and follows the **Every** choice until you type
+  *Worksheet 1 - Weekly*, or for a pivot whose sheet was not renamed as what it
+  shows, *Net sales by region, monthly - Weekly*; it follows the **Every** choice until you type
   your own), a file type (Excel to start with for a pivot, laid out with its
-  chart), and when it runs: every day, every weekday (Monday to
-  Friday), once a week, or once a month on a day you choose (1st to 31st, or
+  chart), and when it runs: once a week to start with, every day, every weekday
+  (Monday to Friday), or once a month on a day you choose (1st to 31st, or
   the last day), at a time of day. A monthly schedule on a day a month lacks,
   such as the 31st, runs on that month's last day. Each run reads the table as it is
   then, with the view's filters, search and columns or the pivot's layout, and
@@ -2045,7 +2073,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   as *Region-pack 2026-12-28 0630.csv*, to the *Scheduled exports* folder
   beside your saved connections. **Open folder** shows it. Once saved, the
   schedule is marked in the list and the dialog says *Scheduled: Worksheet 1 -
-  Daily, next run …*. That is all; **Schedule another view…** (or **pivot…**)
+  Weekly, next run …*. That is all; **Schedule another view…** (or **pivot…**)
   opens the form again for one more. The form lists what
   is sent, starting with whether the file has a chart, and **More about this
   file** has the rest. **Schedule** stays in view however many schedules are
@@ -2067,9 +2095,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   Sep 1 and Sep 30*), the form warns that every run covers the same dates; change it
   to one such as Last calendar month or Last N days for dates that move on.
 - **Start Gridline when I sign in to this computer.** Schedules on your own
-  computer run only while Gridline does. This switch, under the schedules in
+  computer run only while Gridline does. This switch, beside that sentence in
   **File › Scheduled exports and emails…**, has the computer start it for you
-  each time you sign in. It is off until you tick it, needs no administrator,
+  each time you sign in; **What a run needs** under it has the rest. It is off until you tick it, needs no administrator,
   and is offered in words once, with your first schedule. Untick it to stop.
   - It is still needed that the computer is on and awake at that time, and that
     you are signed in to it. A run missed otherwise happens once when Gridline
@@ -2101,7 +2129,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   someone in **Email to**, at a domain the operator allows; there are no email
   settings to fill in. Only you see your schedules. Someone who reviews the
   audit log can pause one: its line says who did, with the reason if they gave one, and **Resume** shows
-  both and asks first. The log records that you ended a reviewer's pause. After the server restarts,
+  both and asks first. The log records that you ended a reviewer's pause.
+  Sending the same table to an address that a paused one emailed (with a new
+  schedule, an address added to another, or a sheet added to one) shows who
+  paused it and why, and asks first; if you go on, the log names the paused
+  schedule beside the new one. After the server restarts,
   or when you have not come for 35 days, they say *Waiting for* you *to open
   Gridline*: open it once and they go on.
 - **Emailed schedules.** A schedule can email each file it writes: type the
@@ -2132,7 +2164,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   complete period*), and where the data ends when the run's own read of the
   dates tells: *(the data ends Oct 27, 2026)*. When the data stops so long
   before the run that a whole period is missing, the email opens by saying so:
-  *NOTE: the data ends Oct 27, 2026, 61 days before this run*. With months nested in another row field (Region then
+  *NOTE: the data ends Oct 27, 2026, 61 days before this run*. When a later
+  period the pivot covers has no rows under its filters, the title says that
+  too (*Aug 2026, the latest complete period with rows here; Sep 2026 has
+  none*). When no period is whole, the email warns that the data may be late,
+  unless the pivot's own date filter cuts the period: then it says which days
+  the filter keeps. With months nested in another row field (Region then
   Month), its grand total alone. The grand total names the run it covers and
   any period it holds only part of (*Grand total, Nov 2025 – Oct 2026 (only
   part of Oct 2026)*; by weeks or days, its first and last day: *Nov 3, 2025 – Oct
@@ -2167,7 +2204,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   left out because of a restricted column.*), as the file's Provenance sheet
   does; a filter on a restricted column is named without its
   value. The schedule form warns before you schedule a view or pivot that is
-  filtered or sorted by one. Tick **Don't send an email when the export has no rows, unless its dates have no data at all** (or
+  filtered or sorted by one. Tick **Skip the email when there are no rows** (or
   set it under **Email…**) and a run with no data rows, only its
   totals, is not sent: the run log says *Not emailed: no rows this time, as
   asked*, and the file is still written. Late data is not a clean run: when the
@@ -2301,7 +2338,7 @@ closes open settings.
 - **View as table.** The ▦ button on a chart switches between the chart and its
   numbers. A new chart starts as a line for dates along its axis (a line per
   region for months by region, or for Region then Month down the rows), or
-  bars with the largest first. Two or three dates with several series start as
+  bars in the pivot's order, which follow a sort of the pivot. Two or three dates with several series start as
   bars side by side, with the pivot's rows along the axis; *Order* in the chart's settings changes that.
 - **Chart height.** The charts under a pivot keep a readable height however
   long the pivot is (at least 240 px, or half the space in a short window).

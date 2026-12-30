@@ -16,12 +16,13 @@ import (
 // partlyLoaded names the periods an export found only partly loaded, when it
 // leaves partial periods out and no period is whole: "Business date in
 // DEMO.PUBLIC.SALES is loaded only up to Oct 27, 2026: 2 of the 7 days of the
-// week of Oct 26, 2026". Empty for any other export.
-func partlyLoaded(ticket model.ExportTicket) []string {
+// week of Oct 26, 2026". Empty for any other export. When it is the pivot's
+// own date filter that cuts the period, no data is late: cut says what it
+// keeps instead.
+func partlyLoaded(ticket model.ExportTicket, at time.Time) (parts, cut []string) {
 	if ticket.NoWhole == nil || !ticket.NoWhole.None || ticket.Pivot == nil {
-		return nil
+		return nil, nil
 	}
-	var parts []string
 	for _, period := range ticket.NoWhole.Kept {
 		if period.First <= period.Last {
 			continue
@@ -36,6 +37,14 @@ func partlyLoaded(ticket model.ExportTicket) []string {
 		name := model.PlainName(firstNonEmpty(ticket.Labels[period.Column], period.Column)) + " in " + model.PlainName(ticket.Pivot.Source)
 		days := func(from, to time.Time) int { return int(to.Sub(from).Hours()/24+0.5) + 1 }
 		day := func(at time.Time) string { return at.Format("Jan 2, 2006") }
+		if model.FilterCutsPeriod(ticket.Pivot.Filters, ticket.Pivot.PivotFilters, period, at) {
+			text := fmt.Sprintf("%s for %s to %s only", name, day(from), day(to))
+			if start.Equal(last) {
+				text += fmt.Sprintf(": %d of the %d days of %s", days(from, to), days(start, end), periodTitle(start, period.Period))
+			}
+			cut = append(cut, text)
+			continue
+		}
 		switch {
 		case !start.Equal(last):
 			// A part of two periods or more, and none of them whole.
@@ -46,10 +55,10 @@ func partlyLoaded(ticket model.ExportTicket) []string {
 			parts = append(parts, fmt.Sprintf("%s has data for %s to %s only: %d of the %d days of %s", name, day(from), day(to), days(from, to), days(start, end), periodTitle(start, period.Period)))
 		}
 	}
-	if len(parts) == 0 {
+	if len(parts) == 0 && len(cut) == 0 {
 		parts = append(parts, "The dates in "+model.PlainName(ticket.Pivot.Source)+" hold no whole "+ticket.NoWhole.Period)
 	}
-	return parts
+	return parts, cut
 }
 
 // periodTitle names a period by its first day: "the week of Oct 26, 2026",
@@ -68,8 +77,8 @@ func periodTitle(start time.Time, period string) string {
 
 // partlyOutcome is what a run's outcome adds when its rows are of partial
 // periods alone.
-func partlyOutcome(partly []string) string {
-	if len(partly) == 0 {
+func partlyOutcome(partly, cut []string) string {
+	if len(partly)+len(cut) == 0 {
 		return ""
 	}
 	return ", with partial periods only"
@@ -86,7 +95,7 @@ func failedRunText(schedule exportSchedule, run scheduleRun, at time.Time) strin
 	}
 	return fmt.Sprintf("WARNING: %s was not written, so there is no file this time. This does not mean there was nothing to report.\n\n", mailLine(schedule.Name)) +
 		fmt.Sprintf("Why: %s.\n\n", strings.TrimSuffix(why, ".")) +
-		fmt.Sprintf("Gridline tried at %s, reading %s on %s.\n\n", at.Format("15:04 on Monday 2 January 2006"), scheduleSource(schedule), schedule.Connection) +
+		fmt.Sprintf("Gridline tried at %s, reading %s on %s.\n\n", at.Format("15:04 on Monday, Jan 2, 2006"), scheduleSource(schedule), schedule.Connection) +
 		again + " Otherwise it runs again at its next time.\n"
 }
 
@@ -101,7 +110,7 @@ func (app application) emailFailedRun(schedule exportSchedule, run scheduleRun, 
 		return "Not emailed: email runs only when Gridline runs on your computer"
 	}
 	message := mailMessage{
-		Subject: fmt.Sprintf("Not written: %s · %s", mailLine(schedule.Name), at.Format("Mon 2 Jan 2006")),
+		Subject: fmt.Sprintf("Not written: %s · %s", mailLine(schedule.Name), at.Format("Mon, Jan 2, 2006")),
 		Text:    failedRunText(schedule, run, at),
 	}
 	if err := app.mail.deliver(tellingOfFailure(app.runContext()), schedule.EmailTo, message); err != nil {

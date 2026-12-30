@@ -830,9 +830,9 @@ func (app application) runSchedule(schedule exportSchedule, runNow bool) {
 	run.Outcome, run.RunNow = app.hostedWords(run.Outcome), runNow
 	emails := run.File != "" && len(schedule.EmailTo) > 0
 	if emails && dataRowsOf(run) == 0 {
-		partly := run.Dates.Partly
+		partly, cut := run.Dates.Partly, run.Dates.Cut
 		run.Dates = app.emptyRunDates(schedule, run, started)
-		run.Dates.Partly = partly
+		run.Dates.Partly, run.Dates.Cut = partly, cut
 	}
 	switch {
 	case run.File == "" && len(schedule.EmailTo) > 0:
@@ -969,7 +969,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		return scheduleRun{Outcome: "Failed: " + err.Error()}
 	}
 	ticket := model.ExportTicket{Spec: spec, Pivot: schedule.Request.Pivot, MeasureNames: schedule.Request.MeasureNames, PivotOptions: schedule.Request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: format.Name,
-		NotesLeftOut: leftOutCount(schedule.Request.NotesLeftOut), TypedLeftOut: leftOutCount(schedule.Request.TypedLeftOut), RestrictedLeftOut: leftOutCount(schedule.Request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(schedule.Request.RestrictedColumns), RestrictedCompared: restrictedKeys(schedule.Request.RestrictedCompared), TakenOut: schedule.Request.TakenOut, Rules: exportRules(schedule.Request, spec.Columns)}
+		NotesLeftOut: leftOutCount(schedule.Request.NotesLeftOut), TypedLeftOut: leftOutCount(schedule.Request.TypedLeftOut), RestrictedLeftOut: leftOutCount(schedule.Request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(schedule.Request.RestrictedColumns), RestrictedCompared: restrictedKeys(schedule.Request.RestrictedCompared), TakenOut: schedule.Request.TakenOut, ComparedLeftOut: schedule.Request.ComparedLeftOut.Clean(), Rules: exportRules(schedule.Request, spec.Columns)}
 	ticket.NoWhole = &model.WholePeriods{}
 	ticket = app.withRecordContext(ctx, provider, ticket)
 	stream, notes, err := app.openExportStream(ctx, provider, ticket, format.Name)
@@ -1041,13 +1041,13 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		look.colourKept(laid)
 	}
 	restricted := []sheetRestricted{sheetRestrictedOf(ticket, "")}
-	partly := appendNew(nil, partlyLoaded(ticket))
+	partly, cut := partlyLoaded(ticket, started)
 	if truncated {
 		// The rows written, not the configured limit: a provider may stop
 		// sooner (the demo writes at most a few thousand).
-		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)) + partlyOutcome(partly), File: name, RecordFile: recordFile, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Headlines: headlines, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Kept: rowsKeptText(ticket, stream), Restricted: restricted}
+		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)) + partlyOutcome(partly, cut), File: name, RecordFile: recordFile, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly, Cut: cut}, Headlines: headlines, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Kept: rowsKeptText(ticket, stream), Restricted: restricted}
 	}
-	return scheduleRun{Outcome: "Written" + partlyOutcome(partly), File: name, RecordFile: recordFile, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly}, Headlines: headlines, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Kept: rowsKeptText(ticket, stream), Restricted: restricted}
+	return scheduleRun{Outcome: "Written" + partlyOutcome(partly, cut), File: name, RecordFile: recordFile, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly, Cut: cut}, Headlines: headlines, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Kept: rowsKeptText(ticket, stream), Restricted: restricted}
 }
 
 // writeRunRecord writes a run's record as a text file beside its file, and
@@ -1119,7 +1119,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	}
 	record := append(exportHeaderLines(app.scheduleRunner(schedule, runNow), version, format, started), omittedLines(schedule.omitted)...)
 	var total int64
-	var queries, short, columns, partly []string
+	var queries, short, columns, partly, cut []string
 	var restricted []sheetRestricted
 	var headlines []sheetHeadline
 	var sheets []scheduleRunSheet
@@ -1132,7 +1132,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s: %s", names[index], err), Rows: total}
 		}
 		ticket := model.ExportTicket{Spec: spec, Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: "xlsx",
-			NotesLeftOut: leftOutCount(request.NotesLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), RestrictedCompared: restrictedKeys(request.RestrictedCompared), TakenOut: request.TakenOut, Rules: exportRules(request, spec.Columns)}
+			NotesLeftOut: leftOutCount(request.NotesLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), RestrictedCompared: restrictedKeys(request.RestrictedCompared), TakenOut: request.TakenOut, ComparedLeftOut: request.ComparedLeftOut.Clean(), Rules: exportRules(request, spec.Columns)}
 		ticket.NoWhole = &model.WholePeriods{}
 		ticket = app.withRecordContext(ctx, provider, ticket)
 		stream, notes, err := app.openExportStream(ctx, provider, ticket, "xlsx")
@@ -1154,7 +1154,8 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 		columns = appendNew(columns, sentColumns(ticket))
 		sheets = append(sheets, scheduleRunSheet{Name: names[index], Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Kept: rowsKeptText(ticket, stream)})
 		restricted = append(restricted, sheetRestrictedOf(ticket, names[index]))
-		partly = appendNew(partly, partlyLoaded(ticket))
+		late, narrowed := partlyLoaded(ticket, started)
+		partly, cut = appendNew(partly, late), appendNew(cut, narrowed)
 		headlines = append(headlines, sheetHeadline{sheet: names[index], laid: laid, filtered: narrowedLines(ticket, notes, stream), rows: rows, source: sourcesText(request), look: look})
 		record = append(record, [2]string{"Sheet", names[index]})
 		record = append(record, finishRecord(ticket, append(append(exportSourceLines(ticket), notes...), look.lines("xlsx")...), stream, rows, ticket.Compute, sheetStarted)...)
@@ -1171,7 +1172,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	if closeErr := temp.Close(); err == nil {
 		err = closeErr
 	}
-	run := scheduleRun{Rows: total, QueryID: strings.Join(queries, ", "), Dates: emptyDates{Partly: partly}, Headlines: headlines, Columns: columns, Sheets: sheets, Restricted: restricted}
+	run := scheduleRun{Rows: total, QueryID: strings.Join(queries, ", "), Dates: emptyDates{Partly: partly, Cut: cut}, Headlines: headlines, Columns: columns, Sheets: sheets, Restricted: restricted}
 	if err != nil {
 		app.logger.Error("scheduled pack could not be finished", "schedule", schedule.ID, "error", err)
 		run.Outcome = "Failed: the file could not be written"
@@ -1189,7 +1190,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	if len(short) > 0 {
 		run.Outcome += fmt.Sprintf("; %s cut short at the row limit", strings.Join(short, ", "))
 	}
-	run.Outcome += partlyOutcome(partly)
+	run.Outcome += partlyOutcome(partly, cut)
 	return run
 }
 
@@ -1210,6 +1211,9 @@ type scheduleRequest struct {
 	Zone string `json:"zone"`
 	// AutoName says the name is the one suggested.
 	AutoName bool `json:"autoName"`
+	// SeenPaused are the schedules a reviewer paused, by ID, that the person
+	// was told this one repeats and goes on (asksAboutPaused).
+	SeenPaused []string `json:"seenPaused"`
 	scheduleOrigin
 }
 
@@ -1217,6 +1221,8 @@ type scheduleRequest struct {
 type scheduleSheetRequest struct {
 	Sheet  string        `json:"sheet"`
 	Export exportRequest `json:"export"`
+	// SeenPaused is as in scheduleRequest.
+	SeenPaused []string `json:"seenPaused"`
 	scheduleOrigin
 }
 
@@ -1324,6 +1330,9 @@ func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Reque
 	if len(recipients) > 0 {
 		schedule.Intro = intro
 	}
+	if app.asksAboutPaused(w, exportSchedule{}, schedule, request.SeenPaused) {
+		return
+	}
 	saved, err := app.schedules.add(schedule)
 	if errors.Is(err, errTooManySchedules) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
@@ -1383,6 +1392,13 @@ func (app application) handleAddScheduleSheet(w http.ResponseWriter, r *http.Req
 	if schedule, found := app.schedules.get(r.PathValue("id")); found && schedule.Connection != app.scheduleConnection() {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "this scheduled export runs on " + schedule.Connection + "; connect there to add to it"})
 		return
+	}
+	if schedule, found := app.schedules.get(r.PathValue("id")); found {
+		after := schedule
+		after.Sheets = append(slices.Clone(schedule.Sheets), scheduleSheet{Name: name, Request: export})
+		if app.asksAboutPaused(w, schedule, after, request.SeenPaused) {
+			return
+		}
 	}
 	saved, err := app.schedules.addSheet(r.PathValue("id"), scheduleSheet{Name: name, Request: export, scheduleOrigin: cleanOrigin(request.scheduleOrigin)})
 	app.writeScheduleChange(w, saved, err)

@@ -201,6 +201,10 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 			}
 		}
 	}
+	if compare != nil {
+		covered := app.withDateCover(ctx, provider, spec, *compare, time.Now())
+		compare = &covered
+	}
 	ticket.Pivot = &spec
 	ticket.PivotOptions.Compare = compare
 	ticket.PivotOptions.WholePeriods, ticket.PivotOptions.LatestPeriods = false, 0
@@ -234,6 +238,7 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 			compared = totals.addUp(compared)
 		}
 		notes = append(notes, comparedNote(*compare, compared, ticket.CompareLabels))
+		notes = append(notes, monthsSharedNotes(*compare, compared)...)
 		return nil
 	}
 	// Read before the pivot's own cells, so that one connection is held at a
@@ -264,6 +269,11 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 	// The cells as read, which count the rows a Top N left out: the streams
 	// that rename values or add a compared table's do not pass that on.
 	cells := source
+	leftOut, err := app.comparedLeftOutOf(ctx, provider, ticket, compared, ruled)
+	if err != nil {
+		source.Close()
+		return nil, nil, err
+	}
 	stream = withMeasureHeaders(stream, ticket.MeasureNames, len(spec.Measures))
 	if compared != nil {
 		// Under a Top N or value filter only the rows it keeps are written, as
@@ -275,6 +285,9 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 		if stream, err = withComparedCells(stream, compared, len(spec.Measures), keptBy, ownRows); err != nil {
 			source.Close()
 			return nil, nil, err
+		}
+		if leftOut != nil && !keepsSomeRows(spec) {
+			stream = &leftOutSeen{ExportStream: stream, found: leftOut}
 		}
 	}
 	rowFields := spec.Rows
@@ -288,7 +301,7 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 		}
 		rowFields = spec.Rows[:depth]
 	}
-	return &otherCounting{ExportStream: withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(spec), flagsOf(ticket, append(append([]string(nil), rowFields...), spec.Columns...))), cells: cells, kept: ruledItems(ticket)}, notes, nil
+	return &otherCounting{ExportStream: withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(spec), flagsOf(ticket, append(append([]string(nil), rowFields...), spec.Columns...))), cells: cells, kept: ruledItems(ticket), leftOut: leftOut}, notes, nil
 }
 
 // otherCounting keeps, through the streams that rename and add value
@@ -298,6 +311,8 @@ type otherCounting struct {
 	cells model.ExportStream
 	// kept counts the rows a Top N or value filter keeps, as they are read.
 	kept *keptItems
+	// leftOut finds what the compared table has and these lines do not.
+	leftOut *comparedLeftOut
 }
 
 func (stream *otherCounting) Next() ([]any, bool, error) {
@@ -652,6 +667,8 @@ type comparedCells struct {
 	// spread, for a pivot by week or day compared with a table by month,
 	// shares each month out over its days.
 	spread *comparedSpread
+	// shared is how the months a date filter cuts were shared by days.
+	shared *sharedMonths
 }
 
 func (app application) readComparedCells(ctx context.Context, provider any, spec model.PivotSpec) (*comparedCells, error) {
@@ -680,6 +697,9 @@ func (app application) readComparedCells(ctx context.Context, provider any, spec
 	}
 	cells.used = make([]bool, len(cells.lines))
 	cells.truncated = stream.Truncated()
+	if err := app.shareCoveredMonths(ctx, provider, cells, spec, spec.Rows, spec.Columns); err != nil {
+		return nil, err
+	}
 	return cells, nil
 }
 

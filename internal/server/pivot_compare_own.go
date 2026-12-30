@@ -21,6 +21,8 @@ import (
 // under: those with no counterpart among its own.
 func filtersNotReached(pivot, compare model.PivotSpec) []model.Filter {
 	theirs := append(append([]model.Filter(nil), compare.Filters...), compare.PivotFilters...)
+	// Dates read by whole months stand for the pivot's own (DateCover).
+	theirs = slices.DeleteFunc(theirs, func(filter model.Filter) bool { return strings.HasPrefix(filter.Group, model.MonthsGroup) })
 	fields := append(append([]string(nil), pivot.Rows...), pivot.Columns...)
 	others := append(append([]string(nil), compare.Rows...), compare.Columns...)
 	mapped := map[string]string{}
@@ -32,6 +34,7 @@ func filtersNotReached(pivot, compare model.PivotSpec) []model.Filter {
 		}
 	}
 	left := append(append([]model.Filter(nil), pivot.Filters...), pivot.PivotFilters...)
+	left = slices.DeleteFunc(left, compare.Cover.Holds)
 	// The same column first, then the one its field is matched to, then any
 	// other with the same condition (matched by its label).
 	for _, same := range []func(own, other string) bool{
@@ -241,6 +244,8 @@ func (totals *comparedTotals) ownRowsTotals(level *comparedCells, kept []int) *c
 				line[level.fields+value] = own[value]
 			case adds:
 				line[level.fields+value] = exactSum(found.values, value)
+			case totals.cover != nil && full.spread == nil:
+				// A month the date filter cuts has none, so neither has the group.
 			case function == "min" || function == "max":
 				for _, values := range found.values {
 					line[level.fields+value] = addUp(totals.measures[value], line[level.fields+value], values[value])

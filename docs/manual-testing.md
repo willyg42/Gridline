@@ -655,7 +655,7 @@ happen. Anything else is a finding.
   same pivot is one line per cell, without totals.
 - Pivot Region by Business date (month) with Sum of Net sales: right-click a
   Dec 2025 value › Sort largest to smallest. The rows rank by December (West
-  first) and the banner reads "largest Dec 2025 · Sum of Net sales". Write a
+  first) and the banner reads "sorted by Net sales in Dec 2025, largest first". Write a
   note on a Restaurant cell with a past due date: its corner is red, and All
   notes lists it as "Restaurant R1001 · …". Give a calculated column a long
   name and sort by it: the heading stays on one line with its arrow.
@@ -1321,7 +1321,7 @@ the owner and should be run on every release.
 
 - Pivot Restaurant by Sum of Net sales and keep the top 10 (largest): ten
   rows, led by R2912 (about $4.44B), and the summary reads "Pivot:
-  Restaurant · Top 10 · largest Sum of Net sales · totals cover the whole
+  Restaurant · Top 10 by Net sales · totals cover the whole
   table", with no "cell limit reached" note. With a filter on the data sheet
   it ends "totals cover every row the search and filters keep".
 
@@ -1470,7 +1470,7 @@ the owner and should be run on every release.
 
 ## Highlight changes is not the F or U mark
 
-1. Show a value as % difference from another value, Higher is favourable, and set **Highlight changes of at least (%)** to 2.
+1. Show a value as % difference from another value, Higher is better, and set **Highlight changes of at least (%)** to 2.
 2. A change of 5% is bold with a bar; its tooltip says it is at or over the 2% highlight. A change of -0.1% still reads U, and its tooltip says it is under the 2% highlight.
 3. Set **On plan within (±%)** to 2: the -0.1% change loses its U.
 
@@ -1492,12 +1492,12 @@ the owner and should be run on every release.
 2. Choose it: the pivot keeps the 100 restaurants with the largest Net sales, largest first, with Total of all rows, and the button goes away. Sort and filter rows shows Top/Bottom 100.
 3. With a column field, a ranking already set, or no value, the button is not shown.
 
-## Don't send an email when the export has no rows
+## Skip the email when there are no rows
 
-1. Set up Email settings, then schedule a pivot of Region then Restaurant, Sum of Net sales, with a value filter that keeps nothing, emailed to a test address with **Don't send an email when the export has no rows, unless its dates have no data at all** ticked.
-2. Run now: the file is written and the run log says *Not emailed: no rows this time, as asked*. The schedule's line reads *Emails …, but not when the export has no rows (unless its dates have no data at all)*.
+1. Set up Email settings, then schedule a pivot of Region then Restaurant, Sum of Net sales, with a value filter that keeps nothing, emailed to a test address with **Skip the email when there are no rows** ticked.
+2. Run now: the file is written and the run log says *Not emailed: no rows this time, as asked*. The schedule's line reads *Emails …, but skips a run with no rows*.
 3. Loosen the filter so it keeps a few restaurants and Run now: the message is sent and lists each kept row named by its region and restaurant (*West · R1186*).
-4. Under **Email…**, untick **Don't send an email when the export has no rows, unless its dates have no data at all** and Save: the line no longer says so.
+4. Under **Email…**, untick **Skip the email when there are no rows** and Save: the line no longer says so.
 
 ## Late data is not a clean run
 
@@ -1799,7 +1799,7 @@ the owner and should be run on every release.
 
 1. Pivot the demo by Business date (month): the info bar reads *… · Business date: Oct 28, 2025 – Oct 27, 2026 · latest whole month Sep 2026*. Tick *Leave out partial periods* and Update: it reads *whole months only, Nov 1, 2025 – Sep 30, 2026* once.
 2. Open Connect to Snowflake: the sign-in hint, the private key wording, the line on credits, *Show how many rows a table has* under More options, and the line about passwords not remembered all show.
-3. Open Schedule: *Runs only while Gridline is running.* shows under the time.
+3. Open Schedule: *Schedules run only while Gridline is running.* shows once, with the switch that starts Gridline at sign-in.
 4. In Email settings, send a test to a server that refuses it, then Save: the message says the last test failed and emails may not arrive.
 
 ## Chart footnote, note corner, date Top 10, Run now line
@@ -1880,11 +1880,11 @@ million rows in your own account; on the demo the same step goes straight on.
 
 ## Comparing with the previous month
 
-1. Pivot Region by Business date (Month) in Columns with Sum of Net sales. Choose **+ Compare with the previous month** on the date, then **Update**: Aug 2026 and Sep 2026 with one % change column, under Sep 2026 only.
+1. Pivot Region by Business date (Month) in Columns with Sum of Net sales. Choose **+ Compare with the previous month** on the date, then **Update**: Aug 2026 and Sep 2026 with one % change column, under Sep 2026 only, and no Total column. **Grand total column** under Layout shows it again.
 2. Right-click the Sep 2026 heading and choose **Stop comparing with the previous month**: every month is back. Ctrl+Z puts the comparison back in one step.
 3. Choose **Chart**: the title offered ends *Aug 2026 and Sep 2026*. Under Show data labels a note says why the bars look the same height.
 4. Click the % change heading, then open **Sort and filter rows**: it says the rows are sorted by Sep 2026.
-5. Open File › Scheduled exports and emails… with no mail server set up: the first line of the form says what to ask IT for.
+5. Open File › Scheduled exports and emails… with no mail server set up: the line under **Email to** says what to ask IT for.
 
 ## Totals and copies of long ranges
 
@@ -1919,9 +1919,10 @@ million rows in your own account; on the demo the same step goes straight on.
 ## Charts of a table's cells, and email beside a pivot
 
 1. Open SALES_TARGETS (78 rows), select B1:C4 and choose **Chart**: a bar for each month, named *Target sales*. Select columns B and C: the chart takes every row. Select column A alone: a new pivot counts rows by Region, with a chart, and the message says the cells have no numbers.
-2. On RESTAURANT_PERFORMANCE select Business date to Net sales on a few rows and choose **Chart**: a new pivot has Business date (month), Region and Restaurant in Rows and Net sales in Values, the message says only some rows are loaded, and **Update** builds it and adds the chart.
-3. With a pivot built, choose **Email…** in the bar above it: the schedule form opens for that pivot. ⤓ on its chart lists *Email this chart and its pivot…*.
-4. Open **Connect to Snowflake** in a window 450 px tall: Close and Connect stay in view while the fields scroll. Choose Connect with nothing typed: the message is at the foot of the form, and Account has the keyboard.
+2. On RESTAURANT_PERFORMANCE select Business date to Net sales on a few rows and choose **Chart**: a new pivot has Business date (month), Region and Restaurant in Rows and Net sales in Values, the message says only some rows are loaded, and the pivot is built with its chart, with no **Update** on demo data. Back on the table, filter it to one month, select Region and Net sales and choose **Chart**: a second pivot charts that month, titled with it, and the message offers the first one.
+3. Open the filter on the Business date heading: years and months to tick. Tick Aug and Sep 2026: one chip, *Between 2026-08-01 and 2026-09-30*. Open it again: both are ticked. Tick May as well: two chips under *Any of*.
+4. With a pivot built, choose **Email…** in the bar above it: the schedule form opens for that pivot. ⤓ on its chart lists *Email this chart and its pivot…*.
+5. Open **Connect to Snowflake** in a window 450 px tall: Close and Connect stay in view while the fields scroll. Choose Connect with nothing typed: the message is at the foot of the form, and Account has the keyboard.
 
 ## Starting Gridline at sign-in
 

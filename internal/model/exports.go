@@ -149,6 +149,11 @@ type SliceExportStream struct {
 	// covered: "October 2025: Oct 28 – Oct 31, 2025 only".
 	PartialCells map[[2]int]bool
 	PartialNotes []string
+	// LeftOutOfCompare says what a pivot's compared table has values for and
+	// the pivot no rows, "" when nothing.
+	LeftOutOfCompare string
+	// PeriodNewer is a complete period after Period that has no rows here.
+	PeriodNewer string
 	// Others is, for a pivot's cells under a Top N or value filter ranked in
 	// the warehouse, how many rows it left out, when that was counted.
 	Others *int64

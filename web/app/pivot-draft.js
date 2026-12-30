@@ -5,7 +5,7 @@
 
 import { bannerPart } from "./pivot-banner.js";
 import { largestLeafLimit, leafCap, leafLimitChoices, maximumLeafCells } from "./pivot-limits.js";
-import { dimensionLabel, isCalendarBucket, pivotFieldUsable, splitDimension, timeRuleNames } from "./field-keys.js";
+import { dimensionLabel, isCalendarBucket, isPeriodField, pivotFieldUsable, splitDimension, timeRuleNames } from "./field-keys.js";
 import { decimalsOf, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput, rollingProblem } from "./filter-model.js";
 import { aggregateKey as measureKeyOf, labelFor, subtotalCovers, timeKinds, varianceKinds } from "./globals.js";
@@ -794,7 +794,8 @@ export function shownInOrder(rule, direction) {
 // withoutCarriedSort drops a sort by value that the new layout only carried
 // over: the rows were sorted (by a click on a total's heading, say), then the
 // row fields changed. As in a spreadsheet's pivot, a sort belongs to the rows
-// it was made on, so weeks put in place of regions come back in date order. A
+// it was made on, so weeks put in place of regions come back in date order,
+// while taking an inner field out leaves the outer rows sorted. A
 // Top or Bottom N, a value filter, or a sort chosen in this same draft stays.
 // A Top or Bottom N, or a value filter, newly chosen orders the rows by the
 // value it ranks, so a sort by label or by one column made before it goes:
@@ -808,7 +809,14 @@ export function withoutCarriedSort(shape, applied) {
 	if (!rule || rule.limit > 0 || rule.operator) return shape;
 	const sameRows = JSON.stringify(shape.rows || []) === JSON.stringify(applied?.rows || []);
 	const carried = JSON.stringify(rule) === JSON.stringify(applied?.rowRule || null);
-	return !sameRows && carried ? { ...shape, rowRule: null } : shape;
+	return !sameRows && carried && !onlyTakenOut(shape.rows, applied?.rows, rule.field) ? { ...shape, rowRule: null } : shape;
+}
+
+// onlyTakenOut says row fields only lost inner ones the sort does not name:
+// regions sorted by sales are the same rows once the months in them are gone.
+function onlyTakenOut(rows, before, field) {
+	const [now, then] = [rows || [], before || []];
+	return now.length > 0 && now[0] === then[0] && now.every((key) => then.includes(key)) && (!field || now.includes(field));
 }
 
 // sameRanking says two rules keep and rank the same rows; the order the kept
@@ -855,24 +863,35 @@ export function rowOrderOf(pivot) {
 
 const operatorWords = { greater_than: "greater than", greater_than_or_equal: "at least", less_than: "less than", less_than_or_equal: "at most" };
 
-// ruleDescription is the ranking in words, such as "Top 5 · largest Sum of Net sales".
+// sortedValueText names the value a pivot's rows are sorted by, and the column
+// whose heading was clicked: "Net sales in Sep 2026". A sum is named by its
+// column alone unless the pivot has another summary of that column.
+export function sortedValueText(pivot, columns) {
+	const measure = pivot.measures[pivot.rowRule.measureIndex];
+	const shown = shownMeasureLabel(measure, pivot.measures, columns);
+	const alone = !measureName(measure.name) && measure.function === "sum" && !pivot.measures.some((other) => other.column === measure.column && other.function !== "sum");
+	const name = alone ? shown.replace(/^Sum of /, "") : shown;
+	const under = activeColumnSort(pivot)?.label;
+	return under ? `${name} ${pivot.columns?.length === 1 && isPeriodField(pivot.columns[0]) ? "in" : "under"} ${under}` : name;
+}
+
+// ruleDescription is the ranking as one phrase, such as "sorted by Net sales in
+// Sep 2026, largest first" or "Top 5 by Net sales", then any value filter.
 export function ruleDescription(pivot, columns, formatNumber) {
 	const rule = pivot?.rowRule;
 	if (!rule || !pivot.measures?.[rule.measureIndex]) return "";
-	// Sorted from a value under a column: "largest Dec 2025 · Sum of Net sales".
-	const under = activeColumnSort(pivot)?.label ? `${pivot.columnSort.label} · ` : "";
-	// The value as shown: a share of the target reads "Sum of Net sales (% of
-	// Sum of Target sales)", not as the sales it was worked out from.
-	const parts = [`${rule.direction === "desc" ? "largest" : "smallest"} ${under}${shownMeasureLabel(pivot.measures[rule.measureIndex], pivot.measures, columns)}`];
+	const value = sortedValueText(pivot, columns);
+	const order = shownOrder(rule);
+	const direction = order === "desc" ? "largest first" : "smallest first";
 	const rows = pivot.rows || [];
 	const field = rows.length > 1 ? rankedField(rule, rows) : "";
 	const level = rows.indexOf(field);
 	// "Top 5 Restaurant in each Region" when a field is ranked within its parent.
-	const within = field ? ` ${labelOf(columns, field)}${level > 0 ? ` in each ${labelOf(columns, rows[level - 1])}` : ""}` : "";
-	if (rule.limit) parts.unshift(`${rule.direction === "desc" ? "Top" : "Bottom"} ${rule.limit}${within}`);
-	else if (within) parts.unshift(`Ranked${within}`);
-	if (rule.operator) parts.push(valueFilterWords(pivot, formatNumber));
-	return parts.join(" · ");
+	const within = field ? `${labelOf(columns, field)}${level > 0 ? ` in each ${labelOf(columns, rows[level - 1])}` : ""} ` : "";
+	const ranked = rule.limit
+		? `${rule.direction === "desc" ? "Top" : "Bottom"} ${rule.limit} ${within}by ${value}${order === rule.direction ? "" : `, ${direction}`}`
+		: `${within}sorted by ${value}, ${direction}`;
+	return rule.operator ? `${ranked} · only ${valueFilterText(pivot, columns, formatNumber)}` : ranked;
 }
 
 // valueFilterWords is a value filter's test, worded as the Value filter list
@@ -1069,6 +1088,8 @@ export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty
 		// Which table it is compared with; that some values are blank is not folded.
 		bannerPart(compareText(result), !result.blendProblem && !result.blendMissing && !result.blendCut),
 		bannerPart(result.blendNotReached),
+		bannerPart(result.blendShared),
+		bannerPart(result.blendLeftOut),
 		bannerPart(totalsCover, true),
 	].flat();
 }

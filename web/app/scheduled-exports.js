@@ -15,7 +15,7 @@ import { derivedFromRestricted, partName, restrictedKeys, schedulesUsing, withRe
 import { askedAboutRestricted, builtFromAcross, consequences, differencesSince, keptText, outText, takenOutLines, withChosen } from "./schedule-restricted.js";
 import { plainColumnName } from "./pivot-restricted.js";
 import { keepView, shownViewName } from "./saved-views.js";
-import { exportedChart } from "./charts.js";
+import { exportedChart, exportedCharts } from "./charts.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { pivotActive, pivotMeasureLabel, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
@@ -24,13 +24,13 @@ import { dimensionLabel } from "./field-keys.js";
 import { fileRulesNote } from "./conditional-format-model.js";
 import { leavesOutPartials } from "./latest-periods.js";
 import { groupOtherShown, otherShown } from "./pivot-other.js";
-import { addedSheetName, automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, resumeQuestion, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts, shortPivotSubject, setUpEmailFirst } from "./scheduled-exports-model.js";
+import { readableSubject, addedSheetName, automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, resumeQuestion, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, viewDifferences, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts, shortPivotSubject, setUpEmailFirst, skipNote } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { showEmailOffer } from "./email-offer.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { noteSchedule } from "./change-log.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
-import { askedAboutAdding, askedAboutReplacing, originView, registerScheduleViewEvents, scheduleViews, viewLine, viewShowing, withUnsaved } from "./schedule-views.js";
+import { askedAboutAdding, askedAboutPaused, askedAboutReplacing, originView, registerScheduleViewEvents, scheduleViews, viewLine, viewShowing, withUnsaved } from "./schedule-views.js";
 import { backText, emptied, heldText, isPaused, knownTakenOut, leftOutLines, namedIn, putBack, sendingText, sentKeys, tookText, withoutKeys } from "./schedule-left-out.js";
 import { loadSignInStart, registerSignInStart, showSignInStart, startOffer } from "./sign-in-start.js";
 import { exportRows } from "./large-export-client.js";
@@ -49,8 +49,27 @@ let viewsNow = new Map();
 async function request(url, options = {}) {
 	const response = await scopedFetch(url, options);
 	const body = response.status === 204 || response.status === 202 ? {} : await response.json().catch(() => ({}));
-	if (!response.ok) throw new Error(body.error || "Scheduled exports are not available");
+	if (!response.ok) throw Object.assign(new Error(body.error || "Scheduled exports are not available"), { pausedAlike: body.pausedAlike });
 	return body;
+}
+
+// send saves a schedule, asking first when it would send what a reviewer
+// paused to the same address. It resolves to null when the person says no.
+async function send(url, method, body) {
+	const seenPaused = [];
+	for (;;) {
+		try {
+			return await request(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(seenPaused.length ? { ...body, seenPaused } : body) });
+		} catch (error) {
+			const paused = (error.pausedAlike || []).filter(({ id }) => !seenPaused.includes(id));
+			if (!paused.length) throw error;
+			if (!(await askedAboutPaused(paused))) {
+				setStatus("Nothing was changed: the schedule a reviewer paused stays paused.");
+				return null;
+			}
+			seenPaused.push(...paused.map(({ id }) => id));
+		}
+	}
 }
 
 // setStatus says what happened, read out by a screen reader. An `idle` line
@@ -93,10 +112,15 @@ async function showingNow(list) {
 	for (const format of formats) {
 		if (!format) continue;
 		const definition = await currentExportDefinition(format).catch(() => null);
-		definitions.set(format, definition);
+		// A pivot with several charts sends the one that was selected then.
+		const others = definition?.pivotOptions?.chart ? await Promise.all(exportedCharts().slice(1).map((chart) => currentExportDefinition(format, chart).catch(() => null))) : [];
+		definitions.set(format, [definition, ...others]);
 		prints.set(format, definition ? await definitionFingerprint(sendable(definition, format)) : "");
 	}
-	return { origin, pivot: Boolean(state.pivotResult && pivotActive()), fingerprint: (format) => prints.get(format) || "", definition: (format) => definitions.get(format) || null };
+	const definition = (format) => definitions.get(format)?.[0] || null;
+	// A schedule an earlier version made has a fingerprint of its own, so what it sends is compared too.
+	const sends = (request, format) => Boolean(request) && (definitions.get(format) || []).some((each) => each && viewDifferences({ ...request, format }, each, (key) => key)?.length === 0);
+	return { origin, pivot: Boolean(state.pivotResult && pivotActive()), fingerprint: (format) => prints.get(format) || "", definition, sends };
 }
 
 // sendable is a definition as the schedule is sent it: a sheet of a pack is
@@ -160,8 +184,10 @@ async function updatePart(schedule, part, saved = null) {
 	const asked = await askedAboutRestricted(saved ? saved.definition : await currentExportDefinition(format), partName({ ...part, schedule }), scheduled);
 	if (!asked) return;
 	const { definition } = asked;
-	// A name nobody typed follows what is sent: the server changes no other.
-	const name = !saved && part.sheet === null && schedule.autoName ? freeName(suggestedScheduleName(suggestedBase(), schedule.every), schedules.filter((other) => other.id !== schedule.id).map((other) => other.name)) : "";
+	// A name nobody typed follows what is sent: the server changes no other. One
+	// that says the same in the words used before is kept.
+	const same = automaticBase(schedule.name, schedule.every) === suggestedBase({ former: true });
+	const name = !saved && part.sheet === null && schedule.autoName && !same ? freeName(suggestedScheduleName(suggestedBase(), schedule.every), schedules.filter((other) => other.id !== schedule.id).map((other) => other.name)) : "";
 	const changed = await askedAboutReplacing(partName({ ...part, schedule }), scheduled, definition, name === schedule.name ? "" : name);
 	if (changed === null) return;
 	const fingerprint = await definitionFingerprint(sendable(definition, format));
@@ -220,7 +246,7 @@ function render() {
 	if (status.dataset.error !== "true" && (!status.textContent || status.dataset.idle === "true")) {
 		setStatus(schedules.length
 			? whereText(folderName(folder))
-			: "No scheduled exports yet. Schedule the view or pivot that is showing below.", false, { idle: true });
+			: "No scheduled exports yet.", false, { idle: true });
 	}
 }
 
@@ -246,7 +272,7 @@ function scheduleItem(schedule) {
 	const name = document.createElement("span");
 	name.textContent = `${schedule.name} — ${sourceText(schedule)}`;
 	const line = document.createElement("span");
-	line.className = "detail";
+	line.className = "detail schedule-line";
 	line.textContent = scheduleDetail(schedule, (value) => number.format(value), undefined, { running: running.has(schedule.id) });
 	// For whoever looks the last run up; its Runs below has it in words.
 	line.title = queryIdText(schedule.lastQueryId);
@@ -294,8 +320,6 @@ function scheduleItem(schedule) {
 		info.append(made);
 	}
 	const runs = runLines(schedule, (value) => number.format(value));
-	// One run is listed too: it has its columns and query ID, which the card does not.
-	if (runs.length) info.append(runList(schedule, runs));
 	const sheets = packSheets(schedule);
 	if (sheets.length > 1) info.append(sheetList(schedule, sheets));
 	const deleteButton = rowAction("Delete", `Delete the schedule ${schedule.name}. ${writtenStayText()}`, () => askRemove(schedule, item, line, actions, deleteButton), schedule.name);
@@ -318,6 +342,9 @@ function scheduleItem(schedule) {
 	actions.push(rowAction(schedule.paused ? "Resume" : "Pause", schedule.paused ? `Run ${schedule.name} at its times again` : `Stop ${schedule.name} until you resume it; nothing else about it changes`, () => (schedule.paused && schedule.pausedBy ? askResume(schedule, item, line, actions) : pause(schedule)), schedule.name));
 	actions.push(deleteButton);
 	item.append(info, ...actions);
+	// Under the buttons, which a first run then leaves where they are. One run is
+	// listed too: it has its columns and query ID, which the card does not.
+	if (runs.length) item.append(runList(schedule, runs));
 	return item;
 }
 
@@ -388,7 +415,8 @@ async function addSheet(schedule) {
 	const sheet = uniqueSheetName(wanted, schedule);
 	const rows = definition.pivot || definition.unique ? null : exportRows({ filtered: matchingFiltered(), matching: currentMatching(), tableRows: state.exactCount });
 	if (!(await askedAboutAdding(schedule, sheet, definition, rows))) return;
-	const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/sheets`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sheet, export: withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length)), asked), ...(await originOf(sendable(definition, "xlsx"))) }) });
+	const saved = await send(`${path}/${encodeURIComponent(schedule.id)}/sheets`, "POST", { sheet, export: withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length)), asked), ...(await originOf(sendable(definition, "xlsx"))) });
+	if (!saved) return;
 	noteSchedule(`Added the ${showing?.pivot ? "pivot" : "view"} on ${state.worksheetName} to the schedule ${saved.name}, as its sheet ${sheet}${keptText(asked)}`, saved, state.source);
 	await refresh();
 	// The same worksheet added twice is most often a slip: say so.
@@ -442,9 +470,8 @@ function askInRow(schedule, item, line, actions, { asking, question, back, keepT
 	const restore = () => {
 		delete item.dataset.asking;
 		line.textContent = detail;
-		confirm.remove();
+		confirm.replaceWith(...actions);
 		keep.remove();
-		item.append(...actions);
 		back?.focus();
 	};
 	const confirm = rowAction(...confirmed, schedule.name);
@@ -467,8 +494,8 @@ function askInRow(schedule, item, line, actions, { asking, question, back, keepT
 			restore();
 		});
 	}
+	actions[0].before(keep, confirm);
 	for (const action of actions) action.remove();
-	item.append(keep, confirm);
 	keep.focus();
 }
 
@@ -487,10 +514,11 @@ function editEmail(schedule, item, line, actions) {
 	input.setAttribute("aria-label", `People ${schedule.name} emails its file to`);
 	const only = document.createElement("label");
 	only.className = "check-field schedule-email-only";
+	only.title = skipNote;
 	const onlyBox = document.createElement("input");
 	onlyBox.type = "checkbox";
 	onlyBox.checked = Boolean(schedule.onlyWithRows);
-	only.append(onlyBox, " Don't send an email when the export has no rows, unless its dates have no data at all");
+	only.append(onlyBox, " Skip the email when there are no rows");
 	const intro = document.createElement("input");
 	intro.type = "text";
 	intro.className = "schedule-email-edit schedule-intro-edit";
@@ -511,9 +539,8 @@ function editEmail(schedule, item, line, actions) {
 		input.remove();
 		only.remove();
 		intro.remove();
-		save.remove();
+		save.replaceWith(...actions);
 		cancel.remove();
-		item.append(...actions);
 		// Focus goes back to the Email… button the edit was opened from.
 		actions.find((action) => action.dataset.does === "Email")?.focus();
 	};
@@ -526,14 +553,15 @@ function editEmail(schedule, item, line, actions) {
 			input.focus();
 			return;
 		}
-		const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/email`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to, onlyWithRows: onlyBox.checked, intro: intro.value.trim() }) });
+		const saved = await send(`${path}/${encodeURIComponent(schedule.id)}/email`, "PUT", { to, onlyWithRows: onlyBox.checked, intro: intro.value.trim() });
+		if (!saved) return;
 		noteSchedule(`Changed the email settings of the schedule ${saved.name}`, saved);
 		// Saved: the row is drawn afresh with its new addresses, and the
 		// keyboard goes back to the Email… button the edit was opened from.
 		delete item.dataset.asking;
 		await refresh();
 		focusRowAction(saved.id, "Email");
-		setStatus(to.length ? `${saved.name} emails each file to ${to.join(", ")}${saved.onlyWithRows ? ", except when it has no rows (unless its dates have no data at all)" : ""}.` : `${saved.name} no longer emails its file.`);
+		setStatus(to.length ? `${saved.name} emails each file to ${to.join(", ")}${saved.onlyWithRows ? ", except when there are no rows" : ""}.` : `${saved.name} no longer emails its file.`);
 	}, schedule.name);
 	save.classList.add("primary-action");
 	const cancel = document.createElement("button");
@@ -564,9 +592,9 @@ function editEmail(schedule, item, line, actions) {
 		});
 	}
 	line.textContent = hosting().hosted ? "Email each file to:" : "Email each file to (empty to stop):";
+	actions[0].before(save, cancel);
 	for (const action of actions) action.remove();
 	line.after(input, only, intro);
-	item.append(save, cancel);
 	input.focus();
 }
 
@@ -835,7 +863,7 @@ function syncForm() {
 		const known = pivotShowing ? 0 : exportRows({ filtered, matching: currentMatching(), tableRows: state.exactCount });
 		const estimate = known === null && !filtered ? Number(state.page?.approximateRows) || 0 : 0;
 		const { facts, more } = scheduleFacts({
-			format,
+			format, emails: !mailServer().unavailable,
 			...(pivotShowing ? pivotFacts() : { columns: columnsNote(state.page.columns, state.availableColumns, 8, { restricted: restrictedKeys(state.columnLayout) }) }),
 			size: viewSizeNote(known ?? estimate, { estimated: known === null, formatNumber: (value) => number.format(value) }),
 			// A run reads Snowflake, so values typed on this sheet are not in its file.
@@ -892,7 +920,8 @@ async function add(event) {
 		// The file's record says what stays in the workbook. Kept out of the
 		// origin, so a note added later does not mark the schedule changed.
 		const origin = await originOf(definition);
-		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length)), asked), addedSheetName(sheetLabel(), viewShowing(Boolean(definition.pivot))?.name || "")), ...(lastSuggested && form.name === lastSuggested ? { autoName: true } : {}), ...origin, ...(hosting().hosted ? { zone: browserZone() } : {}) }) });
+		const saved = await send(path, "POST", { ...scheduleBody(form, withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length)), asked), addedSheetName(sheetLabel(), viewShowing(Boolean(definition.pivot))?.name || "")), ...(lastSuggested && form.name === lastSuggested ? { autoName: true } : {}), ...origin, ...(hosting().hosted ? { zone: browserZone() } : {}) });
+		if (!saved) return;
 		justSaved = saved.id;
 		noteSchedule(`Created the schedule ${saved.name}: ${cadenceText(saved)}${keptText(asked)}`, saved);
 		await refresh();
@@ -948,13 +977,12 @@ function syncEmail() {
 		if (element) element.hidden = !offered;
 	}
 	if (server.managed && elements.mailSettingsButton) elements.mailSettingsButton.hidden = true;
-	// Said before the form is filled in: whoever has no mail server set up must ask for it.
-	if (elements.scheduleNeeds) elements.scheduleNeeds.hidden = Boolean(server.configured) || (hosting().hosted ? Boolean(editing) : !offered);
+	if (elements.scheduleNeeds) elements.scheduleNeeds.hidden = !hosting().hosted || Boolean(server.configured) || Boolean(editing);
 	if (!offered || !elements.scheduleEmailHint) return;
 	elements.scheduleEmailHint.classList.remove("schedule-problem");
 	elements.scheduleEmailHint.textContent = server.managed ? managedMailText(server) : server.configured
 		? `Each run's file is emailed, attached, through ${server.host} from ${server.from}.`
-		: "To email each file, set up your mail server first with Email settings.";
+		: "To email it, set up your mail server once in Email settings: ask IT for its name, port, security type and sign-in.";
 }
 
 // savedOne says the form saved a schedule since the dialog opened: it then
@@ -1005,11 +1033,12 @@ export function zoneText(date = new Date(), locale = undefined) {
 
 // suggestedName is a new schedule's name: the tab's own name, or for a tab
 // still named as it was made ("Pivot (2)", "Worksheet 3") a pivot's values and
-// fields ("Net sales by Region"), or the saved view showing,
+// fields ("Net sales by region, monthly"), or the saved view showing,
 // and how often it runs: "Worksheet 1 - Daily".
 const suggestedName = () => suggestedScheduleName(suggestedBase(), elements.scheduleEvery?.value);
 
-function suggestedBase() {
+// `former` words a pivot's as schedules were named before, to know one by it.
+function suggestedBase({ former = false } = {}) {
 	const tab = String(state.worksheetName || "").trim();
 	const generic = /^(?:Pivot|Worksheet)(?: \(?\d+\)?)?$/i.test(tab);
 	let base = tab || exportLabel();
@@ -1019,7 +1048,8 @@ function suggestedBase() {
 		const measures = state.pivot.measures || [];
 		const plain = measures.filter((measure) => (measure.showAs || "normal") === "normal");
 		const values = (plain.length ? plain : measures).map((measure) => (measure.function === "sum" && !measure.name && state.availableColumns.find((column) => column.key === measure.column)?.label) || pivotMeasureLabel(measure));
-		base = shortPivotSubject(values, label(state.pivot.rows), label(state.pivot.columns), 60);
+		base = former ? shortPivotSubject(values, label(state.pivot.rows), label(state.pivot.columns), 60)
+			: readableSubject(values, [...(state.pivot.rows || []), ...(state.pivot.columns || [])], (key) => dimensionLabel(state.availableColumns, key), 60);
 	}
 	else if (generic) base = shownViewName() || base;
 	return base;

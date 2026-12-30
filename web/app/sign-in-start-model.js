@@ -5,10 +5,14 @@
 
 const demoConnection = "demo data";
 
-// startHint says what starting does, and what it cannot do.
-export function startHint(state) {
-	const shown = state.window ? "Its window opens minimized" : "No window opens: start Gridline as usual to see it";
-	return `Schedules then run without you opening Gridline. This computer must be on and awake at that time, and you signed in to it; a run missed otherwise happens once when Gridline next starts. ${shown}.${state.canQuit ? " It started by itself this time and runs in the background." : ""}`;
+// runNeeds says, a line each, what a run needs and what happens to one missed;
+// with `state`, what starting at sign-in does too.
+export function runNeeds(state = null) {
+	return [
+		"This computer on and awake at that time, with Gridline running. Keep it open on a laptop.",
+		"A run missed happens once, when Gridline next starts.",
+		...(state ? [`Started when you sign in to this computer, ${state.window ? "its window opens minimized" : "no window opens: start Gridline as usual to see it"}.${state.canQuit ? " It started by itself this time and runs in the background." : ""}`] : []),
+	];
 }
 
 // startProblem says what is wrong with what is registered, or why it cannot be.
@@ -63,7 +67,7 @@ export function changedStartText(state) {
 }
 
 // offerText is said once, with the first schedule made on this computer.
-export const offerText = "So that you need not remember to open it, tick “Start Gridline when I sign in to this computer”, below.";
+export const offerText = "So that you need not remember to open it, tick “Start Gridline when I sign in to this computer”.";
 
 // offered says whether to say it: only where it would work and is not on.
 export const offerable = (state, schedules) => Boolean(state) && !state.on && !state.blocked && schedules.length === 1;

@@ -191,17 +191,17 @@ test("the controls show the draft's rule only while its value exists", () => {
 
 test("the ranking in words", async () => {
 	const pivot = { measures: [{ function: "sum", column: "net_sales" }], rowRule: { measureIndex: 0, direction: "desc", limit: 5, operator: "", value: 0 } };
-	assert.equal(ruleDescription(pivot, columns, format), "Top 5 · largest Sum of Net sales");
+	assert.equal(ruleDescription(pivot, columns, format), "Top 5 by Net sales");
 	const share = { ...pivot, measures: [...pivot.measures, { function: "sum", column: "net_sales", showAs: "percentOfColumn" }], rowRule: { measureIndex: pivot.measures.length, direction: "desc", limit: 0 } };
-	assert.match(ruleDescription(share, columns, format), /^largest Sum of Net sales \(.+\)$/, "a value shown as a share is named as shown");
+	assert.match(ruleDescription(share, columns, format), /^sorted by Net sales \(.+\), largest first$/, "a value shown as a share is named as shown");
 	pivot.rowRule = { measureIndex: 0, direction: "asc", limit: 0, operator: "greater_than_or_equal", value: 100 };
-	assert.equal(ruleDescription(pivot, columns, format), "smallest Sum of Net sales · at least 100");
+	assert.equal(ruleDescription(pivot, columns, format), "sorted by Net sales, smallest first · only Sum of Net sales at least 100");
 	const { valueFilterText } = await import("./pivot-draft.js");
 	assert.equal(valueFilterText(pivot, columns, format), "Sum of Net sales at least 100");
 	assert.equal(valueFilterText({ ...pivot, rowRule: { ...pivot.rowRule, operator: "" } }, columns, format), "");
 	// supply (round 23): typed as -2 in "Threshold (%)", it read "less than -0.02".
 	const change = { ...pivot, measures: [{ function: "sum", column: "net_sales", showAs: "percentDiffFromPreviousRow" }], rowRule: { measureIndex: 0, direction: "asc", limit: 0, operator: "less_than", value: -0.02 } };
-	assert.match(ruleDescription(change, columns, format), / · less than -2%$/);
+	assert.match(ruleDescription(change, columns, format), / less than -2%$/);
 	pivot.rowRule.limit = 10;
 	assert.match(ruleDescription(pivot, columns, format), /^Bottom 10 /);
 });
@@ -246,7 +246,7 @@ test("the banner lists rows by columns, the ranking, truncation, and an empty re
 	assert.match(pivotBannerText({ ...base, pivot: { ...three, leafLimit: 5000 }, result: { leaf: { truncated: true } } }, columns, format), /\(raise the cell limit in the Pivot panel\)/);
 	assert.match(pivotBannerText({ ...base, empty: true }, columns, format), /· no rows matched · totals/);
 	const ranked = { ...base, pivot: { measures: [{ function: "count", column: "" }], rowRule: { measureIndex: 0, direction: "desc", limit: 3, operator: "", value: 0 } } };
-	assert.match(pivotBannerText(ranked, columns, format), /by Status → Net sales · Top 3 · largest Count of Rows · totals/);
+	assert.match(pivotBannerText(ranked, columns, format), /by Status → Net sales · Top 3 by Count of Rows · totals/);
 });
 
 test("clicking a Total header ranks largest first, then smallest first, then clears", () => {
@@ -428,9 +428,9 @@ test("Top 10 works on any row field, ranking it within the field above", async (
 	assert.ok(topRowsActive(inner, "restaurant") && !topRowsActive(inner, "region"), "only the ranked field's button is on");
 	assert.equal(toggleTopRows(inner, "restaurant").rowRule, null, "a second use on the same field removes it");
 	assert.equal(toggleTopRows(inner, "region").rowRule.field, "region", "using it on another field moves the ranking there");
-	assert.equal(ruleDescription(inner, columns, String), "Top 10 Restaurant in each Region · largest Sum of Net sales");
-	assert.equal(ruleDescription({ ...inner, rowRule: { ...inner.rowRule, field: "region" } }, columns, String), "Top 10 Region · largest Sum of Net sales");
-	assert.equal(ruleDescription({ ...inner, rowRule: { ...inner.rowRule, field: undefined } }, columns, String), "Top 10 · largest Sum of Net sales", "whole rows read as before");
+	assert.equal(ruleDescription(inner, columns, String), "Top 10 Restaurant in each Region by Net sales");
+	assert.equal(ruleDescription({ ...inner, rowRule: { ...inner.rowRule, field: "region" } }, columns, String), "Top 10 Region by Net sales");
+	assert.equal(ruleDescription({ ...inner, rowRule: { ...inner.rowRule, field: undefined } }, columns, String), "Top 10 by Net sales", "whole rows read as before");
 	assert.equal(rankedField({ measureIndex: 0 }, ["region"]), "region", "with one row field, whole rows are that field");
 	assert.equal(rankedField({ measureIndex: 0 }, ["region", "restaurant"]), "");
 	assert.equal(appliedShape({ ...inner, rows: ["region"] }).rowRule, null, "the ranking goes when its field leaves the rows");
@@ -535,6 +535,12 @@ test("a sort by value made on one set of rows is not carried to new row fields",
 	assert.deepEqual(withoutCarriedSort({ rows: ["region"], rowRule: sort }, applied).rowRule, sort, "the same rows keep their sort");
 	const top = { ...sort, limit: 5 };
 	assert.deepEqual(withoutCarriedSort({ rows: ["restaurant"], rowRule: top }, { rows: ["region"], rowRule: top }).rowRule, top, "a Top 5 stays");
+	// steward (round 36): taking the date out of Region → date reset the sort of the regions.
+	const nested = { rows: ["region", "business_date@month"], rowRule: sort };
+	assert.deepEqual(withoutCarriedSort({ rows: ["region"], rowRule: sort }, nested).rowRule, sort, "the regions stay sorted");
+	assert.equal(withoutCarriedSort({ rows: ["business_date@month"], rowRule: sort }, nested).rowRule, null, "months come back in date order");
+	const byMonth = { ...sort, field: "business_date@month" };
+	assert.equal(withoutCarriedSort({ rows: ["region"], rowRule: byMonth }, { ...nested, rowRule: byMonth }).rowRule, null, "a sort of the field taken out goes with it");
 	const chosen = { ...sort, direction: "asc" };
 	assert.deepEqual(withoutCarriedSort({ rows: ["restaurant"], rowRule: chosen }, applied).rowRule, chosen, "a sort chosen with the new rows stays");
 });
@@ -664,10 +670,13 @@ test("a sort from a value under a column ranks by that column while its sort app
 	const columnSort = { key: "2025-12-01", label: "Dec 2025", measureIndex: 0, direction: "desc" };
 	const pivot = { rows: ["region"], measures, rowRule: { measureIndex: 0, direction: "desc", limit: 0 }, columnSort };
 	assert.equal(activeColumnSort(pivot), columnSort);
-	assert.equal(ruleDescription(pivot, columns, String), "largest Dec 2025 · Sum of Net sales");
+	assert.equal(ruleDescription(pivot, columns, String), "sorted by Net sales under Dec 2025, largest first");
+	// firstrun (round 36): the sort read as two facts, parted by the dot that parts them all.
+	assert.equal(ruleDescription({ ...pivot, columns: ["business_date@month"] }, columns, String), "sorted by Net sales in Dec 2025, largest first");
+	assert.equal(ruleDescription({ ...pivot, columnSort: undefined, rowRule: { ...pivot.rowRule, limit: 5, shownDirection: "asc" } }, columns, String), "Top 5 by Net sales, smallest first");
 	assert.equal(activeColumnSort({ ...pivot, rowRule: { ...pivot.rowRule, direction: "asc" } }), null, "another sort ends it");
 	assert.equal(activeColumnSort({ ...pivot, rowRule: { ...pivot.rowRule, limit: 5 } }), null, "a Top 5 picks rows by their totals");
-	assert.equal(ruleDescription({ ...pivot, columnSort: undefined }, columns, String), "largest Sum of Net sales");
+	assert.equal(ruleDescription({ ...pivot, columnSort: undefined }, columns, String), "sorted by Net sales, largest first");
 });
 
 test("an export keeps the rows in the order the pivot shows them", async () => {
@@ -884,7 +893,7 @@ test("a Top N says how many rows left out tie with the last one kept", async () 
 	assert.equal(tieText(pivot, {}), "", "not known, not said");
 	assert.equal(tieText({ ...pivot, rowRule: { ...pivot.rowRule, limit: 0, operator: "greater_than" } }, { tiedPastLimit: 4 }), "", "a value filter has no Nth place");
 	const banner = { rowFields: ["region"], columnFields: [], pivot, result: { leaf: {}, tiedPastLimit: 2 }, empty: false };
-	assert.match(pivotBannerText(banner, columns, format), /· Top 10 · largest Sum of Net sales · 2 more rows tie with the 10th, left out by label order · totals/);
+	assert.match(pivotBannerText(banner, columns, format), /· Top 10 by Net sales · 2 more rows tie with the 10th, left out by label order · totals/);
 });
 
 // first-time (round 26): + Add value added a field unasked; it offers them.

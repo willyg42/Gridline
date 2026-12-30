@@ -211,6 +211,7 @@ func (change *hostedChange) persist(schedules []exportSchedule) error {
 			stored.ID, stored.Owner, stored.Revision, stored.CreatedAt = schedule.ID, change.person, 1, now
 		}
 		event, first := scheduleChangeEvent(before.schedule, schedule, known)
+		event = linkPaused(event, before.schedule, schedule, schedules)
 		if known && onlyMarksKept(before.schedule, schedule) {
 			event.Action = ""
 		}
@@ -505,8 +506,8 @@ func scheduleChangeEvent(before, after exportSchedule, known bool) (model.AuditE
 	}
 	changed = append(changed, scheduleExportChanges(before, after)...)
 	if before.Paused != after.Paused {
-		// Neither sends anything by itself.
-		event.Restricted = nil
+		// Neither sends anything by itself, but what is held back, or let go
+		// again, is what a search for restricted columns is after.
 		event.Action = model.AuditScheduleResume
 		if after.Paused {
 			event.Action = model.AuditSchedulePause

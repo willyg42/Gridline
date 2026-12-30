@@ -188,8 +188,15 @@ test("a placed date compares its latest whole period with the one before in one 
 	assert.equal(find(pivotFieldMenu(on, "columns", "date@month", 0, { isDate }), "compare").label, "Stop comparing with the previous month");
 	assert.deepEqual(comparePeriods(on, "date", isDate), pivot(), "off again, as it was");
 
+	// firstrun (round 36): a Total column added the two months up beside their change.
+	assert.equal(on.grandTotalColumn, false, "no Total of the two");
+	const total = { ...on, grandTotalColumn: undefined };
+	assert.equal(periodComparison(total, "date", isDate).on, true, "it can be turned on again, and the comparison stays");
+	assert.deepEqual(JSON.parse(JSON.stringify(comparePeriods(total, "date", isDate))), pivot());
+
 	const down = comparePeriods({ rows: ["region", "date@week"], columns: [], measures: [sales], rowRule: null }, "date", isDate);
 	assert.deepEqual([down.measures[1].showAs, down.measures[1].name], ["percentDiffFromPreviousRow", "% change"], "down the rows too");
+	assert.equal("grandTotalColumn" in down, false);
 	const sortedByChange = comparePeriods({ ...on, rowRule: { measureIndex: 1, direction: "desc" }, columnSort: { key: "k", measureIndex: 1, direction: "desc" } }, "date", isDate);
 	assert.deepEqual([sortedByChange.rowRule, sortedByChange.columnSort], [null, undefined], "a sort by the change goes with it");
 	const full = pivot({ measures: Array.from({ length: 7 }, (_, index) => ({ function: "sum", column: `c${index}` })) });

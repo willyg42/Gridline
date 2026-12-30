@@ -234,7 +234,10 @@ const textOf = (value) => (value === null || value === undefined ? "\u0000" : St
 //
 // keptRowsOnly, under a Top N, adds combinations only the other table has to
 // the rows it keeps (a month with a target and no sales yet), but no rows.
-export function blendResults(result, other, matches, depth = (result.rows || []).length, { ownRowsOnly = false, keptRowsOnly = false } = {}) {
+//
+// cover is which days a date filter that cuts months keeps (pivot-blend-cover.js):
+// a week takes its share of those days alone.
+export function blendResults(result, other, matches, depth = (result.rows || []).length, { ownRowsOnly = false, keptRowsOnly = false, cover = null } = {}) {
 	const mapped = new Map(matches.map((match) => [match.field, match.other]));
 	const spreadOf = new Map(matches.filter((match) => match.spread).map((match) => [match.field, match.spread]));
 	const tuple = (row, names) => names.map((name) => textOf(row[name])).join("\u001f");
@@ -250,7 +253,7 @@ export function blendResults(result, other, matches, depth = (result.rows || [])
 		const keys = valueKeys(otherPart);
 		const otherFields = fields.map((field) => mapped.get(field));
 		const spreadAt = fields.findIndex((field) => spreadOf.has(field));
-		if (spreadAt >= 0) return { ...part, rows: spreadRows(part.rows || [], otherPart?.rows || [], keys, fields, otherFields, spreadAt, spreadOf.get(fields[spreadAt])), columns: withTheirColumns(part, otherPart) };
+		if (spreadAt >= 0) return { ...part, rows: spreadRows(part.rows || [], otherPart?.rows || [], keys, fields, otherFields, spreadAt, spreadOf.get(fields[spreadAt]), cover), columns: withTheirColumns(part, otherPart) };
 		const byTuple = new Map((otherPart?.rows || []).map((row) => [tuple(row, otherFields), row]));
 		const seen = new Set();
 		const rows = (part.rows || []).map((row) => {
@@ -346,7 +349,7 @@ export function blendResults(result, other, matches, depth = (result.rows || [])
 	if (ownRowsOnly) {
 		const cells = whole ? leaf : levelTotals.find((level) => level.depth === depth)?.cells;
 		const blendCut = Boolean(result.leaf?.truncated || other.leaf?.truncated || result.levelTotals?.some((level) => level.cells?.truncated));
-		const own = ownRowsTotals({ cells: cells?.rows || [], cellFields, theirs: other.leaf?.rows || [], mapped, spreadOf, keys: valueKeys(other.leaf), cut: blendCut });
+		const own = ownRowsTotals({ cells: cells?.rows || [], cellFields, theirs: other.leaf?.rows || [], mapped, spreadOf, keys: valueKeys(other.leaf), cut: blendCut, cover });
 		return {
 			...result,
 			leaf,
@@ -385,7 +388,7 @@ function firstOfEach(rows, fields) {
 // Max is the smallest or largest of them, and an average, distinct count or
 // ratio is blank, as it cannot be worked out from them. So is any total when
 // the cells were cut short. The file does the same (pivot_compare_own.go).
-function ownRowsTotals({ cells, cellFields, theirs, mapped, spreadOf, keys, cut }) {
+function ownRowsTotals({ cells, cellFields, theirs, mapped, spreadOf, keys, cut, cover = null }) {
 	const spreadField = cellFields.find((field) => spreadOf.has(field));
 	const monthsOf = (row) => {
 		if (!spreadField) return [""];
@@ -426,6 +429,8 @@ function ownRowsTotals({ cells, cellFields, theirs, mapped, spreadOf, keys, cut 
 				const values = (group?.cells || []).map((cell) => cell[name]).filter((value) => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)));
 				if (cut || !values.length) covered[name] = null;
 				else if (adds) covered[name] = spreadField ? values.reduce((sum, value) => sum + Number(value), 0) : 0 - difference(0, values);
+				// A month the date filter cuts has none, so neither has the group.
+				else if (cover && !spreadField) covered[name] = null;
 				else if (/^__aggregate__(min|max)__/.test(key)) covered[name] = values.map(Number).reduce((left, right) => (key.startsWith("__aggregate__min") ? Math.min(left, right) : Math.max(left, right)));
 				else covered[name] = null;
 			}
@@ -445,7 +450,7 @@ const additiveKey = (key) => /^__aggregate__(sum|count)__/.test(key);
 // across Sep and Oct takes 3/30 of September's and 4/31 of October's), any
 // other value the average over its days. A month the pivot shows no week of
 // is not added as a row, as it has no week to be shown in.
-function spreadRows(rows, otherRows, keys, fields, otherFields, at, bucket) {
+function spreadRows(rows, otherRows, keys, fields, otherFields, at, bucket, cover = null) {
 	const keyOf = (values) => values.join("\u001f");
 	const byMonth = new Map(otherRows.map((row) => [keyOf(otherFields.map((name, index) => (index === at ? monthOf(row[name]) : textOf(row[name])))), row]));
 	const days = bucket === "week" ? 7 : 1;
@@ -456,6 +461,7 @@ function spreadRows(rows, otherRows, keys, fields, otherFields, at, bucket) {
 		const counts = new Map();
 		for (let offset = 0; offset < days; offset += 1) {
 			const day = new Date(start + offset * dayMs);
+			if (cover && !cover.covers(day.getTime())) continue;
 			const month = day.toISOString().slice(0, 7);
 			const match = byMonth.get(keyOf(fields.map((field, index) => (index === at ? month : textOf(row[field])))));
 			if (!match) continue;

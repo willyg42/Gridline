@@ -226,6 +226,9 @@ type PivotSpec struct {
 	Measures          []AggregateMeasure     `json:"measures"`
 	RowRule           *PivotRowRule          `json:"rowRule,omitempty"`
 	Limit             int                    `json:"limit"`
+	// Cover is, for a compared table by month under a date filter that cuts
+	// months, the days of them it keeps. The server works it out as it reads.
+	Cover *DateCover `json:"-"`
 }
 
 type PivotResult struct {

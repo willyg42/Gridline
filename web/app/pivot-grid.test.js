@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { layoutOf, markerLegend, marksExplained, nothingToSort, cutShortSortNote, keptAcross, flatRowOrder, largeMoney, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { layoutOf, markerLegend, marksExplained, nothingToSort, cutShortSortNote, keptAcross, flatRowOrder, amountsShown, largeMoney, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -214,13 +214,20 @@ test("the banner explains F and U once they are shown", () => {
 	const change = { function: "sum", column: "net", showAs: "percentDiffFromPreviousColumn" };
 	const under = (measure) => { const cell = { dataset: {} }; explain(cell, measure); return cell.dataset.marks; };
 	assert.deepEqual([under({ function: "sum", column: "net" }), under(change), under(change), under({ ...change, letters: false }), under({ ...change })], [undefined, "F = better, U = worse", undefined, undefined, "F = better, U = worse"]);
+	// Whole periods have no partial steps, an empty list: only a partial one is passed over.
+	const cell = { dataset: {} };
+	const once = marksExplained();
+	once(cell, change, ["month"], []);
+	assert.equal(cell.dataset.marks, undefined);
+	once(cell, change, [], undefined);
+	assert.equal(cell.dataset.marks, "F = better, U = worse");
 });
 
 // a11y (round 27): sorting a pivot from its cell menu was silent.
 test("a sorted pivot says its order in words", () => {
 	const columns = [{ key: "region", label: "Region", type: "text" }, { key: "net", label: "Net sales", type: "currency" }];
 	const pivot = { rows: ["region"], columns: [], measures: [{ function: "sum", column: "net" }], rowRule: { measureIndex: 0, direction: "desc", limit: 0, operator: "", value: 0 } };
-	assert.equal(sortedText(pivot, columns), "Rows sorted by Sum of Net sales, largest to smallest");
+	assert.equal(sortedText(pivot, columns), "Rows sorted by Net sales, largest to smallest");
 	assert.equal(sortedText({ ...pivot, rowRule: null, labelSort: "asc" }, columns), "Rows sorted by Region, A to Z");
 	assert.equal(sortedText({ ...pivot, rowRule: null }, columns), "Rows back in their own order");
 });
@@ -233,6 +240,10 @@ test("money in the millions drops its cents only when left on Automatic", () => 
 	assert.equal(largeMoney(sum, "number", [1250000.5]), false);
 	assert.equal(largeMoney({ ...sum, format: "currency" }, "currency", [1250000.5]), false, "a format someone chose stays");
 	assert.equal(largeMoney({ ...sum, decimals: 2 }, "currency", [1250000.5]), false, "so do decimals someone chose");
+	// steward (round 36): a target on the subtotals alone gained ".00".
+	const onSubtotals = { cells: new Map([["a", { target: null }]]), parentTotals: new Map([["West", { target: 6639000000000 }]]), rowTotals: new Map([["a", {}]]) };
+	assert.deepEqual(amountsShown(onSubtotals, "target"), [6639000000000]);
+	assert.deepEqual(amountsShown({ ...onSubtotals, cells: new Map([["a", { target: 12.5 }]]) }, "target"), [12.5], "cells decide when they have any");
 });
 
 test("a pivot that loses the columns in view starts at its first column", () => {

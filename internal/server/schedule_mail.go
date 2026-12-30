@@ -65,6 +65,8 @@ func (app application) handleScheduleEmail(w http.ResponseWriter, r *http.Reques
 		To           []string `json:"to"`
 		OnlyWithRows *bool    `json:"onlyWithRows"`
 		Intro        *string  `json:"intro"`
+		// SeenPaused is as in scheduleRequest.
+		SeenPaused []string `json:"seenPaused"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, mailRequestMaxBytes)).Decode(&request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "give the addresses to email"})
@@ -91,6 +93,13 @@ func (app application) handleScheduleEmail(w http.ResponseWriter, r *http.Reques
 		}
 		intro = &cleaned
 	}
+	if schedule, found := app.schedules.get(r.PathValue("id")); found {
+		after := schedule
+		after.EmailTo = to
+		if app.asksAboutPaused(w, schedule, after, request.SeenPaused) {
+			return
+		}
+	}
 	saved, err := app.schedules.setEmail(r.PathValue("id"), to, request.OnlyWithRows, intro)
 	app.writeScheduleChange(w, saved, err)
 }
@@ -103,7 +112,7 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 	}
 	path := filepath.Join(app.schedules.folder, run.File)
 	message := mailMessage{
-		Subject: fmt.Sprintf("%s · %s", mailLine(schedule.Name), at.Format("Mon 2 Jan 2006")),
+		Subject: fmt.Sprintf("%s · %s", mailLine(schedule.Name), at.Format("Mon, Jan 2, 2006")),
 	}
 	var text strings.Builder
 	// Dates without any data come before everything, in the subject too.
@@ -116,12 +125,16 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		text.WriteString(note + "\n\n")
 		message.ChartsAfter++
 	}
+	if note := run.Dates.note(); note != "" {
+		text.WriteString(note + "\n\n")
+		message.ChartsAfter++
+	}
 	// The schedule's own line first, as a person's note above a report.
 	if intro, err := cleanIntro(schedule.Intro); err == nil && intro != "" {
 		text.WriteString(intro + "\n\n")
 		message.ChartsAfter++
 	}
-	fmt.Fprintf(&text, "%s, written by Gridline at %s.\n\n", mailLine(schedule.Name), at.Format("15:04 on Monday 2 January 2006"))
+	fmt.Fprintf(&text, "%s, written by Gridline at %s.\n\n", mailLine(schedule.Name), at.Format("15:04 on Monday, Jan 2, 2006"))
 	// The charts come next, above the numbers, as a reader opens it for them.
 	message.ChartsAfter++
 	message.Charts = app.mailCharts(schedule, run)
@@ -557,6 +570,9 @@ func headlineParts(laid *model.SliceExportStream, sheet, filtered string, look *
 	}
 	if laid.Period != "" {
 		title := laid.Period + ", the latest complete period"
+		if laid.PeriodNewer != "" {
+			title += " with rows here; " + laid.PeriodNewer + " has none"
+		}
 		if laid.DataEnd != nil {
 			title += " (" + dataEndsText(*laid.DataEnd) + ")"
 		}
@@ -656,7 +672,7 @@ func headlineParts(laid *model.SliceExportStream, sheet, filtered string, look *
 
 // marksText explains the letters beside a change, for a reader who has only the
 // message: the app says it above the pivot.
-const marksText = "F = favourable, U = unfavourable: F marks a change or comparison that is good for that value (higher sales, lower cost), U one that is not."
+const marksText = "F = better, U = worse: F marks a change or comparison that is good for that value (higher sales, lower cost), U one that is not."
 
 // showsMarks says whether what the message says of a pivot has an F or U.
 func showsMarks(laid *model.SliceExportStream) bool {

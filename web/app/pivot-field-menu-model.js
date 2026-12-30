@@ -251,12 +251,18 @@ function compareEntry(draft, column, isDate, fieldLabel) {
 // comparePeriods turns that comparison on (the latest two whole periods, and
 // after each value shown as itself its % change, while there is room) or off
 // again (every period, and no such changes). The rows stay sorted by the value
-// they were, unless it went.
+// they were, unless it went. Across the columns the Total column goes with it,
+// as adding the two periods up answers nothing; the Layout setting shows it.
 export function comparePeriods(draft, column, isDate) {
 	const comparison = periodComparison(draft, column, isDate);
 	if (!comparison || (comparison.reason && !comparison.on)) return draft;
 	const sort = activeColumnSort(draft);
 	let next = keepLatestPeriods(draft, comparison.on ? "everyPeriod" : "latest");
+	if (comparison.showAs.endsWith("Column")) {
+		const { grandTotalColumn, ...rest } = next;
+		void grandTotalColumn;
+		next = comparison.on ? rest : { ...rest, grandTotalColumn: false };
+	}
 	// From the last, so that the places before it stay as they were.
 	for (let index = draft.measures.length - 1; comparison.on && index >= 0; index -= 1) {
 		if (draft.measures[index].showAs === comparison.showAs) next = { ...next, ...withoutMeasure(next, index) };

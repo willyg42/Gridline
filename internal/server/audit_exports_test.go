@@ -85,11 +85,22 @@ func TestTheLogSaysWhichRestrictedColumnsAScheduleSends(t *testing.T) {
 	if event := latest(t, one, model.AuditScheduleChange); !slices.Equal(event.Restricted, []string{want}) || !strings.Contains(event.Detail, "month") {
 		t.Fatalf("changed = %+v", event)
 	}
-	do(one.handler, "ana", http.MethodPut, "/api/v1/export-schedules/"+schedule.ID+"/paused", `{"paused":true}`)
+	// A reviewer's pause of it, and its owner's resuming, are found with them.
+	if response := do(one.handler, "carla", http.MethodPost, "/api/v1/audit/schedules/"+schedule.ID+"/pause", `{"reason":"Not agreed"}`); response.Code != http.StatusNoContent {
+		t.Fatalf("pause: %d %s", response.Code, response.Body.String())
+	}
+	change(t, one, schedule.ID, "/paused", `{"paused":false,"pausedBy":"carla"}`, http.StatusOK)
+	found := map[string]bool{}
 	for _, event := range readAudit(t, one.handler, "carla", "?restricted=1").Events {
-		if len(event.Restricted) == 0 || event.Action == model.AuditSchedulePause {
+		if len(event.Restricted) == 0 {
 			t.Fatalf("filtered = %+v", event)
 		}
+		if event.Action == model.AuditSchedulePause || event.Action == model.AuditScheduleResume {
+			found[event.Action+" "+event.Person] = slices.Equal(event.Restricted, []string{want})
+		}
+	}
+	if !found[model.AuditSchedulePause+" carla"] || !found[model.AuditScheduleResume+" ana"] {
+		t.Fatalf("the pause and the resuming: %v", found)
 	}
 	whole, _ := json.Marshal(readAudit(t, one.handler, "carla", "").Events)
 	for _, secret := range []string{"Zanzibar", "__calculated__", "*1"} {
@@ -299,6 +310,54 @@ func TestAReviewerHoldsBackASchedule(t *testing.T) {
 	}
 	if event := latest(t, one, model.AuditScheduleResume); event.Person != "ana" || !strings.HasPrefix(event.Detail, "Ended a reviewer's pause: carla") || !strings.Contains(event.Detail, "a vendor") {
 		t.Fatalf("resumed = %+v", event)
+	}
+}
+
+// steward (round 36): the schedule a reviewer paused was made again under
+// another name, to the same address, without a word to anybody.
+func TestMakingAPausedScheduleAgainAsksAndIsLinked(t *testing.T) {
+	one := newHostedWorld().instance(t)
+	const export = `{"source":"` + targetsSource + `","format":"csv","columns":["region","month"]}`
+	paused := madeSchedule(t, one, scheduleOf(export))
+	quiet := madeSchedule(t, one, strings.NewReplacer("Morning", "Quiet", "jo@example.com", "kim@example.com").Replace(scheduleOf(export)))
+	if response := do(one.handler, "carla", http.MethodPost, "/api/v1/audit/schedules/"+paused.ID+"/pause", `{"reason":"The vendor left"}`); response.Code != http.StatusNoContent {
+		t.Fatalf("pause: %d %s", response.Code, response.Body.String())
+	}
+	again := strings.NewReplacer("Morning", "Morning again", "jo@example.com", "Jo <JO@example.com>").Replace(scheduleOf(export))
+	response := do(one.handler, "ana", http.MethodPost, "/api/v1/export-schedules", again)
+	var answer struct{ PausedAlike []pausedAlike }
+	if err := json.Unmarshal(response.Body.Bytes(), &answer); err != nil || response.Code != http.StatusConflict || len(answer.PausedAlike) != 1 {
+		t.Fatalf("made again: %d %s", response.Code, response.Body.String())
+	}
+	if each := answer.PausedAlike[0]; each.ID != paused.ID || each.Name != "Morning" || each.PausedBy != "carla" || each.PauseReason != "The vendor left" || !slices.Equal(each.Sources, []string{targetsSource}) || !slices.Equal(each.To, []string{"JO@example.com"}) {
+		t.Fatalf("what is asked: %+v", each)
+	}
+	if got := len(one.list(t, "ana").Schedules); got != 2 {
+		t.Fatalf("%d schedules before the answer", got)
+	}
+	// Agreed to, it is made, and the reviewer reads which one it repeats.
+	madeSchedule(t, one, strings.Replace(again, `{"name"`, `{"seenPaused":["`+paused.ID+`"],"name"`, 1))
+	want := "Sends " + targetsSource + " to JO@example.com, as Morning (schedule ID " + paused.ID + ") did until carla, who reviews the audit log, paused it. Reason they gave: The vendor left. "
+	if event := latest(t, one, model.AuditScheduleCreate); !strings.HasPrefix(event.Detail, want+"Runs every day") {
+		t.Fatalf("created = %+v", event)
+	}
+	// So does an address added to one that went elsewhere.
+	change(t, one, quiet.ID, "/email", `{"to":["kim@example.com","jo@example.com"]}`, http.StatusConflict)
+	change(t, one, quiet.ID, "/email", `{"to":["kim@example.com","jo@example.com"],"seenPaused":["`+paused.ID+`"]}`, http.StatusOK)
+	if event := latest(t, one, model.AuditScheduleChange); !strings.Contains(event.Detail, "as Morning (schedule ID "+paused.ID+") did until carla") {
+		t.Fatalf("changed = %+v", event)
+	}
+	// Known already, a later change says nothing of it.
+	change(t, one, quiet.ID, "/email", `{"to":["jo@example.com"]}`, http.StatusOK)
+	if event := latest(t, one, model.AuditScheduleChange); strings.Contains(event.Detail, "did until") {
+		t.Fatalf("changed again = %+v", event)
+	}
+	// Another address, another table, or an owner's own pause: no question.
+	for _, body := range []string{
+		strings.Replace(scheduleOf(export), "jo@example.com", "lee@example.com", 1),
+		strings.Replace(scheduleOf(`{"source":"`+demoSource+`","format":"csv","columns":["region"]}`), "Morning", "Other table", 1),
+	} {
+		madeSchedule(t, one, body)
 	}
 }
 

@@ -45,7 +45,9 @@ for each: *PAY: its own values are in the file*, *PAY: Pay copy is built from it
 (through other calculated columns too), or that the rows are filtered, sorted or
 matched by it. It also says when the person was asked and chose to send it, and
 when a column was left in a schedule as it was restricted. **Uses restricted
-columns** in the Audit log lists only these events.
+columns** in the Audit log lists only these events, and the pauses and resumes
+of a schedule that uses one: those send nothing, but say what is held back or
+let go again.
 
 The server works out how a column is used from the fields and formulas of the
 request it carries out. It has the browser's word for two things: which columns
@@ -74,6 +76,15 @@ A reviewer can **pause** somebody else's schedule from its newest event. That is
 all: they cannot see what it holds beyond the log, change it, run it or resume
 it. The pause is recorded, the owner's list says who paused it, and Run now is
 refused until the owner resumes it.
+
+The owner can still make another schedule. When one sends a table to an address
+that a schedule paused by a reviewer sent it to, whether it is new, gains the
+address or gains a sheet, the owner is shown who paused which schedule and why,
+and asked before it is saved. It is not blocked. If they go on, the event names
+the paused schedule, its ID and the reason, so the reviewer finds it. Put in
+place of what a schedule sent (**Update**), the same is logged without the
+question. A paused schedule that was deleted or had the address taken out is no
+longer compared.
 
 The log is append-only through Gridline: the service role needs only `SELECT`
 and `INSERT`, and there is no way to change or delete an event in the app. How

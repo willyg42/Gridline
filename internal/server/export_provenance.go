@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -127,7 +128,10 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		}
 		lines = append(lines, searchAndFilterLines(ticket.Labels, restricted, pivot.Search, pivot.SearchColumns, append(append([]model.Filter{}, pivot.Filters...), pivot.PivotFilters...))...)
 		if text := comparedFiltersText(ticket); text != "" {
-			lines = append(lines, [2]string{"Compared table's filters", text})
+			lines = append(lines, [2]string{comparedFiltersItem, text})
+		}
+		if text := notReachedText(ticket); text != "" {
+			lines = append(lines, [2]string{filtersNotReachedItem, text})
 		}
 		if text := notReachedText(ticket); text != "" {
 			lines = append(lines, [2]string{filtersNotReachedItem, text})
@@ -137,6 +141,9 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		}
 		if text := totalsLeftOutText(ticket); text != "" && ticket.Format == "xlsx" {
 			lines = append(lines, [2]string{"Totals not shown", text})
+		}
+		if text := ticket.ComparedLeftOut.Text(); text != "" {
+			lines = append(lines, [2]string{"Compared table", text})
 		}
 		lines = append(lines, calculatedColumnLines(pivotCalculatedColumns(*pivot), restricted)...)
 	} else {
@@ -173,11 +180,17 @@ func finishRecord(ticket model.ExportTicket, lines [][2]string, stream model.Exp
 			// How many it kept is known now.
 			out[index][1] = rowsKeptText(ticket, stream)
 		}
+		if out[index][0] == comparedFiltersItem && slices.ContainsFunc(lines, func(line [2]string) bool { return line[0] == monthsSharedItem }) {
+			out[index][1] += " (read by whole months; see " + monthsSharedItem + ")"
+		}
 	}
 	written := fmt.Sprintf("%d", rows)
 	if laid, ok := stream.(*model.SliceExportStream); ok && laid.DataRows > 0 && rows > laid.DataRows {
 		// A pivot's total lines are counted apart, as the app and the email do.
 		written = rowsText(laid.DataRows, rows-laid.DataRows, laid.OtherLines)
+	}
+	if text := leftOutOf(stream); text != "" {
+		out = append(out, [2]string{leftOutItem, text})
 	}
 	out = append(out, [2]string{"Rows written", written})
 	if stream != nil {
@@ -348,7 +361,7 @@ func previousShowAs(kind string) (label, before string, ok bool) {
 }
 
 // flagsText says how an Excel file's F/U columns are marked: "Attainment
-// F/U: F (favourable) where it is above sum of Target sales by more than
+// F/U: F (better) where it is above sum of Target sales by more than
 // ±1%, U where below; blank on plan, ...".
 func flagsText(values []model.PivotExportValue, named []string) string {
 	parts := []string{}
@@ -373,7 +386,7 @@ func flagsText(values []model.PivotExportValue, named []string) string {
 		if flag.Tolerance > 0 {
 			band = fmt.Sprintf(" by more than ±%s%% (the on-plan band)", strconv.FormatFloat(flag.Tolerance, 'f', -1, 64))
 		}
-		parts = append(parts, fmt.Sprintf("%s F/U: F (favourable) where it is %s %s%s, U (unfavourable) where %s", name, better, against, band, worse))
+		parts = append(parts, fmt.Sprintf("%s F/U: F (better) where it is %s %s%s, U (worse) where %s", name, better, against, band, worse))
 	}
 	if len(parts) == 0 {
 		return ""
@@ -600,6 +613,9 @@ func filterText(labels map[string]string, restricted restrictions, filter model.
 	}
 	return text
 }
+
+// comparedFiltersItem is the record's line for a compared table's filters.
+const comparedFiltersItem = "Compared table's filters"
 
 // comparedFiltersText names the filters a compared table is read under, or "".
 func comparedFiltersText(ticket model.ExportTicket) string {

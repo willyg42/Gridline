@@ -345,12 +345,13 @@ export async function run(page, baseUrl) {
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
-	await step("starts a chart as its pivot suggests, largest first, and shows it as a table", async () => {
+	await step("starts a chart as its pivot suggests, in the pivot's order, and shows it as a table", async () => {
 		await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; $('applyPivotButton').click(); return true; })()`);
 		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Region')", "the pivot");
 		await page.eval("$('chartButton').click(); true");
 		await page.until("$('chartDialog').open", "the chart dialog");
-		assert(await page.eval("$('chartType').value + ':' + $('chartSort').value") === "bar:value", "a category starts as bars, largest first");
+		assert(await page.eval("$('chartType').value + ':' + $('chartSort').value") === "bar:pivot", "a category starts as bars, in the pivot's order");
+		await page.eval("$('chartSort').value = 'value'; $('chartSort').dispatchEvent(new Event('change', { bubbles: true })); true");
 		await page.eval("$('chartTitle').value = 'Table view'; $('chartForm').requestSubmit(); true");
 		const card = "[...document.querySelectorAll('#chartDock .chart-card')].find((item) => item.querySelector('header strong').textContent === 'Table view')";
 		await page.until(`Boolean(${card}?.querySelector('rect.chart-mark'))`, "the bars");

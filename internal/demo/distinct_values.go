@@ -18,8 +18,12 @@ func (Provider) DistinctValues(_ context.Context, spec model.DistinctValueSpec) 
 	if err != nil {
 		return model.DistinctValueResult{}, err
 	}
-	if _, found := t.column(spec.Column); !found {
+	column, found := t.column(spec.Column)
+	if !found {
 		return model.DistinctValueResult{}, fmt.Errorf("unknown distinct-value column %q", spec.Column)
+	}
+	if spec.ByMonth && column.Type != "date" {
+		return model.DistinctValueResult{}, fmt.Errorf("%q is not a date column", spec.Column)
 	}
 	started := time.Now()
 	counts := make(map[string]int64)
@@ -37,6 +41,14 @@ func (Provider) DistinctValues(_ context.Context, spec model.DistinctValueSpec) 
 	matching, err := t.visitView(spec.RowSearch, spec.RowSearchColumns, spec.Filters, byRow, true, func(_ int64, row map[string]any, weight int64) error {
 		value := row[spec.Column]
 		text := fmt.Sprint(value)
+		if spec.ByMonth {
+			if day, dated := model.BucketDateText(text, "month"); dated {
+				text = day[:len("2026-09")]
+				value = text
+			} else {
+				value = nil
+			}
+		}
 		if search != "" && !strings.Contains(strings.ToLower(text), search) {
 			return nil
 		}
@@ -52,6 +64,13 @@ func (Provider) DistinctValues(_ context.Context, spec model.DistinctValueSpec) 
 		keys = append(keys, key)
 	}
 	sort.Slice(keys, func(i, j int) bool {
+		if spec.ByMonth {
+			// Latest first, with rows without a date last.
+			if dated := values[keys[i]] != nil; dated != (values[keys[j]] != nil) {
+				return dated
+			}
+			return keys[i] > keys[j]
+		}
 		if counts[keys[i]] == counts[keys[j]] {
 			return strings.ToLower(keys[i]) < strings.ToLower(keys[j])
 		}
