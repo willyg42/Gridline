@@ -437,3 +437,25 @@ test("a grouped summary asks one pivot of the other sheet, and reads hidden wher
 	assert.equal(shown(1, 0), "hidden");
 	assert.equal(asked.length, 1, "nothing of it is asked");
 });
+
+test("totals by a range of a list's cells are of the listed values, wherever the list is", async (t) => {
+	serve(t);
+	const listed = globalThis.fetch;
+	const sum = ([{ criterion }]) => ({ rows: 1, count: 1, numbers: 1, sum: Number(criterion.slice(1)) * 10 });
+	globalThis.fetch = async (url, init) => {
+		if (!String(url).endsWith("/totals")) return listed(url, init);
+		const body = JSON.parse(init.body);
+		return { ok: true, status: 200, json: async () => (body.each ? { rows: 0, each: body.each.map(sum) } : sum(body.when)) };
+	};
+	const total = (range) => ({ expression: `=SUMIFS(Orders!B:B,Orders!A:A,${range})`, sheetColumns: { orders: { A: "region", B: "net" } } });
+	// One list before the total that reads it, and one after.
+	onScreen({ [`sheet:1${sep}A`]: { expression: "=SORT(Orders!A:A)" }, [`sheet:1${sep}C`]: total("A1:A3"), [`sheet:1${sep}E`]: total("G3:G4"), [`sheet:3${sep}G`]: { expression: "=SORT(Orders!A:A)" } });
+	const figures = () => [1, 2, 3].map((row) => values.getCellValue(row - 1, 2)).concat([1, 2].map((row) => values.getCellValue(row - 1, 4)));
+	// As the grid draws: nothing worked out is thrown away by hand.
+	for (let pass = 0; pass < 5; pass += 1) {
+		figures();
+		await wait();
+		forgetSpills();
+	}
+	assert.deepEqual(figures(), [10, 20, 30, 10, 20]);
+});

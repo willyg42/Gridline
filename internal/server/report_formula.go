@@ -17,7 +17,8 @@ import (
 
 // reportExpr is one part of a formula. Kind is "number", "text", "boolean",
 // "ref", "spill" (A1#, the list a cell's formula spills), "unary", "binary" (Op is the operator) or "call" (Op is the
-// function's name, in capitals).
+// function's name, in capitals). Inside a grouped summary, "name" is a
+// function named alone (SUM) and "omitted" an argument left empty.
 type reportExpr struct {
 	Kind     string
 	Op       string
@@ -192,6 +193,8 @@ type reportParser struct {
 	tokens []reportToken
 	at     int
 	depth  int
+	// summary counts the grouped summaries being read.
+	summary int
 }
 
 // parseReportFormula reads a formula that starts with =.
@@ -307,15 +310,29 @@ func (p *reportParser) primary() (*reportExpr, error) {
 			return &reportExpr{Kind: "boolean", Text: name}, nil
 		}
 		if !p.is("punct", "(") {
+			// A grouped summary names its function alone.
+			if p.summary > 0 && summaryFunctions[name] != "" {
+				return &reportExpr{Kind: "name", Op: name}, nil
+			}
 			return nil, fmt.Errorf("uses the name %s, which a scheduled sheet cannot read", token.text)
 		}
 		p.at++
 		call := &reportExpr{Kind: "call", Op: name}
+		summary := name == "GROUPBY" || name == "PIVOTBY"
+		if summary {
+			p.summary++
+			defer func() { p.summary-- }()
+		}
 		if !p.is("punct", ")") {
 			for {
-				argument, err := p.expression()
-				if err != nil {
-					return nil, err
+				var argument *reportExpr
+				if summary && (p.is("punct", ",") || p.is("punct", ")")) {
+					argument = &reportExpr{Kind: "omitted"}
+				} else {
+					var err error
+					if argument, err = p.expression(); err != nil {
+						return nil, err
+					}
 				}
 				call.Children = append(call.Children, argument)
 				if !p.is("punct", ",") {

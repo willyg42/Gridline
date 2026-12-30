@@ -376,6 +376,7 @@ function screenSpills() {
 	const spills = spillsOf({ formulas: state.formulas, values: state.values }, {
 		owner: state.activeWorksheetId,
 		typeOf: columnTypeOf,
+		again: () => state.formulaValueCache.clear(),
 		each: (record, row, column) => {
 			const value = asWritten(() => holdingRows(() => workedOut(record, new Set(), { spill: true })));
 			if (typeof value === "string" && (value.startsWith("#") || value === hiddenRefusal)) throw Object.assign(new Error(value), { reason: errorReason(value, record) || null });

@@ -66,6 +66,7 @@ type reportRun struct {
 	answers map[string]model.Totals
 	lists   map[string]listRead
 	types   map[string]map[string]string
+	labels  map[string]map[string]string
 	pivots  map[string]*reportPivotRun
 	// placed are the lists spilled, spills the cells they fill, and cuts those
 	// of lists cut to their first rows, named in cutLists.
@@ -99,7 +100,7 @@ func workOut(ctx context.Context, provider model.TotalsProvider, plan *sheetPlan
 
 func workOutWith(ctx context.Context, provider model.TotalsProvider, plan *sheetPlan, readPivot pivotReader) (*reportRun, error) {
 	run := &reportRun{ctx: ctx, found: map[string]model.LookupResult{}, provider: provider, readPivot: readPivot, plan: plan, values: map[reportPlace]any{}, working: map[reportPlace]bool{}, answers: map[string]model.Totals{},
-		lists: map[string]listRead{}, types: map[string]map[string]string{}, pivots: map[string]*reportPivotRun{}, placed: map[reportPlace]*placedList{}, spills: map[reportPlace]spilled{}}
+		lists: map[string]listRead{}, types: map[string]map[string]string{}, labels: map[string]map[string]string{}, pivots: map[string]*reportPivotRun{}, placed: map[reportPlace]*placedList{}, spills: map[reportPlace]spilled{}}
 	run.pages, _ = provider.(model.TableProvider)
 	for _, place := range plan.lists {
 		run.placeList(place)
@@ -690,6 +691,14 @@ func (run *reportRun) aggregate(node *reportExpr) any {
 	for _, child := range node.Children {
 		var values []any
 		switch {
+		case isEachTotal(child):
+			figures, bad := run.eachTotals(child)
+			if bad != nil {
+				spoil = spoiled(spoil, bad)
+				continue
+			}
+			values = figures.values
+			rows += int64(len(values))
 		case child.Kind == "spill" || isListCall(child):
 			totals, listed, height, bad := run.listFigure(child)
 			if bad != nil {
@@ -791,31 +800,12 @@ func (run *reportRun) conditional(node *reportExpr) any {
 	if err != nil {
 		return reportError("#VALUE!")
 	}
-	table, sumKey := run.columnOf(parts.conditions[0][0].Ref)
-	if parts.values != nil {
-		table, sumKey = run.columnOf(parts.values.Ref)
+	table, columns, bad := run.conditionalTable(parts)
+	if bad != nil {
+		return bad
 	}
-	request := model.TotalsRequest{Columns: []string{sumKey}}
-	columns := []string{sumKey}
-	for _, condition := range parts.conditions {
-		_, key := run.columnOf(condition[0].Ref)
-		columns = append(columns, key)
-	}
-	// What may not be read answers before any criterion is worked out, so an
-	// error in one cannot stand in its place.
-	restrictions := table.restrictions()
-	for _, key := range columns {
-		if reached := restrictions.reached(key); len(reached) > 0 {
-			run.left = appendNew(run.left, reached)
-			return reportRestricted{}
-		}
-	}
-	// Where small groups are hidden, a figure by a condition is of some of the
-	// table's rows: none is given.
-	if table.hideLimit() > 0 {
-		return run.hide(table)
-	}
-	var bad any
+	request := model.TotalsRequest{Columns: columns[:1]}
+	bad = nil
 	for at, condition := range parts.conditions {
 		criterion := run.eval(condition[1])
 		bad = spoiled(bad, criterion)
@@ -828,7 +818,41 @@ func (run *reportRun) conditional(node *reportExpr) any {
 	if bad != nil {
 		return bad
 	}
-	switch parts.measure {
+	return conditionalFigure(parts.measure, totals)
+}
+
+// conditionalTable is the table and columns a conditional total reads, the one
+// it adds up first, or what withholds it.
+func (run *reportRun) conditionalTable(parts conditionalParts) (reportTable, []string, any) {
+	table, sumKey := run.columnOf(parts.conditions[0][0].Ref)
+	if parts.values != nil {
+		table, sumKey = run.columnOf(parts.values.Ref)
+	}
+	columns := []string{sumKey}
+	for _, condition := range parts.conditions {
+		_, key := run.columnOf(condition[0].Ref)
+		columns = append(columns, key)
+	}
+	// What may not be read answers before any criterion is worked out, so an
+	// error in one cannot stand in its place.
+	restrictions := table.restrictions()
+	for _, key := range columns {
+		if reached := restrictions.reached(key); len(reached) > 0 {
+			run.left = appendNew(run.left, reached)
+			return table, nil, reportRestricted{}
+		}
+	}
+	// Where small groups are hidden, a figure by a condition is of some of the
+	// table's rows: none is given.
+	if table.hideLimit() > 0 {
+		return table, nil, run.hide(table)
+	}
+	return table, columns, nil
+}
+
+// conditionalFigure is the figure a conditional total takes from its totals.
+func conditionalFigure(measure string, totals model.Totals) any {
+	switch measure {
 	case "count":
 		return float64(totals.Rows)
 	case "sum":

@@ -495,8 +495,8 @@ selection.
   COUNTIF, COUNTIFS, AVERAGEIF, AVERAGEIFS, MAXIFS and MINIFS do the same, for
   up to 500 values. Put SUM (or MAX, AVERAGE and the like) around it for one
   figure of them all, as `=SUM(SUMIFS(E:E, C:C, {"West","East"}))`. Anywhere
-  else a cell holds one value and shows `#VALUE!`. A scheduled sheet takes one
-  value per condition. A range given where one value is taken, such as
+  else a cell holds one value and shows `#VALUE!`. A scheduled sheet takes a
+  range of its cells or `C1#` too, not `{…}`. A range given where one value is taken, such as
   `=LEN(A1:A3)`, is `#VALUE!` too.
 - **MAXIFS** and **MINIFS** give the largest or smallest value whose row meets
   every condition, written as for SUMIFS: `=MAXIFS(E:E, C:C, "West")`. With no
@@ -2076,8 +2076,7 @@ desktop app, after **File › Save**, it autosaves to that file.
     columns than fit in 20 is refused rather than cut. Past 25,000 groups a
     summary cannot be re-ordered.
   - There are no subtotals: use a pivot for those. A table whose pivot hides
-    small groups reads **hidden**, and a scheduled sheet cannot hold a
-    summary.
+    small groups reads **hidden**, and so does a scheduled sheet's summary of it.
 - A whole column of a worksheet whose rows all fit in what is loaded is read
   cell by cell, typed values included; Snowflake's total of a longer one leaves
   them out, and the cell's tooltip and the line beside the formula bar say so,
@@ -2601,6 +2600,15 @@ desktop app, after **File › Save**, it autosaves to that file.
     table's whole columns; `MEDIAN` or `PERCENTILE` of `FILTER` or `IF`; `IF`,
     `IFERROR`, `AND`, `OR`, `NOT`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `ABS`,
     `INT` and `CONCAT`.
+  - Grouped summaries: `GROUPBY` and `PIVOTBY`, and `TAKE` of one, over every
+    row at each run, in the columns' custom sort orders, with the totals
+    Snowflake works out. A cut summary has no total row, and one that can no
+    longer be ordered or laid out reads `#CALC!`.
+  - A total for each value: `SUMIFS`, `COUNTIFS` and the like with a range of
+    the sheet's cells or `C1#` as one condition spill at each run as on the
+    sheet, for up to 500 values, and `SUM` of one takes them together.
+  - `MATCH` and `XMATCH` also find a value in the sheet's own cells or a list
+    (`=MATCH("West",A1:A6,0)`), exact matches only.
   - Lookups find the first exact match in the table sheet's order, custom sort
     orders included, over every row. Approximate or binary matches, searching
     from the last row, stretches of rows and `INDEX` with a typed row number are

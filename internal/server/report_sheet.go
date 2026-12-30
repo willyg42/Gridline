@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -25,9 +26,11 @@ import (
 // whole columns; IF, IFERROR, AND, OR, NOT, ROUND, ROUNDUP, ROUNDDOWN, ABS,
 // INT and CONCAT; the list formulas and totals of them (report_lists.go); the
 // median and percentile of a FILTER or IF; XLOOKUP, VLOOKUP, MATCH, XMATCH and
-// INDEX with a MATCH (report_lookups.go); and the values of pivots, by cell or
-// GETPIVOTDATA (report_pivot.go). A table's single cells are not, so a
-// schedule that needs one is refused, naming the cell.
+// INDEX with a MATCH (report_lookups.go), MATCH and XMATCH over the sheet's
+// own cells; GROUPBY and PIVOTBY (report_summary.go); a conditional total of
+// several criteria, which spills one figure for each (report_each.go); and the
+// values of pivots, by cell or GETPIVOTDATA (report_pivot.go). A table's single
+// cells are not, so a schedule that needs one is refused, naming the cell.
 
 const (
 	maximumReportRows    = 500
@@ -90,6 +93,9 @@ type reportTable struct {
 	// SortOrders are the custom orders of its columns, such as Low, Mid, High,
 	// which a list sorted by one of them follows.
 	SortOrders []model.ValueOrder `json:"sortOrders,omitempty"`
+	// PlainOrders are the columns set to sort as usual, which a grouped summary
+	// does not put in the calendar's order.
+	PlainOrders []string `json:"plainOrders,omitempty"`
 }
 
 // sortOrdersOf are the custom orders of the columns a query sorts by.
@@ -108,7 +114,7 @@ func (table reportTable) sortOrdersOf(sorts []model.SortKey) []model.ValueOrder 
 // checkSortOrders checks a table's custom orders as a request's are. It keeps
 // one for each ordered column, of which there may be more than a request takes.
 func (table reportTable) checkSortOrders() error {
-	if len(table.SortOrders) > maximumReportColumns {
+	if len(table.SortOrders) > maximumReportColumns || len(table.PlainOrders) > maximumReportColumns {
 		return fmt.Errorf("custom sort orders are supported for at most %d columns", maximumReportColumns)
 	}
 	seen := map[string]bool{}
@@ -150,12 +156,16 @@ type sheetPlan struct {
 	formulas map[reportPlace]*reportExpr
 	tables   map[string]reportTable
 	pivots   map[string]*reportPivot
-	// lists are the cells that hold list formulas, in the order they spill.
-	lists   []reportPlace
-	order   []reportPlace
-	rows    int
-	columns int
-	strict  bool
+	// lists are the cells whose formulas spill (list formulas, grouped summaries
+	// and totals of several criteria), in the order they spill; each and
+	// summaries are those of the last two kinds.
+	lists     []reportPlace
+	each      map[reportPlace]bool
+	summaries map[reportPlace]bool
+	order     []reportPlace
+	rows      int
+	columns   int
+	strict    bool
 }
 
 // aggregateFunctions take values, ranges and a table's whole columns.
@@ -185,7 +195,7 @@ func planReport(report *sheetReport, strict bool) (*sheetPlan, error) {
 	if len(report.Pivots) > maximumReportPivots {
 		return nil, fmt.Errorf("a scheduled sheet reads at most %d pivot sheets", maximumReportPivots)
 	}
-	plan := &sheetPlan{strict: strict, report: report, cells: map[reportPlace]reportCell{}, formulas: map[reportPlace]*reportExpr{}, tables: map[string]reportTable{}, pivots: map[string]*reportPivot{}}
+	plan := &sheetPlan{strict: strict, report: report, cells: map[reportPlace]reportCell{}, formulas: map[reportPlace]*reportExpr{}, tables: map[string]reportTable{}, pivots: map[string]*reportPivot{}, each: map[reportPlace]bool{}, summaries: map[reportPlace]bool{}}
 	for index := range report.Pivots {
 		// Checking and running a pivot tidies its settings in place, and these
 		// are shared with the stored schedule: work on a copy.
@@ -198,7 +208,13 @@ func planReport(report *sheetReport, strict bool) (*sheetPlan, error) {
 		}
 		plan.pivots[strings.ToLower(strings.TrimSpace(pivot.Sheet))] = &pivot
 	}
-	for _, table := range report.Tables {
+	for _, stored := range report.Tables {
+		// Checking a table's queries may tidy them in place, and these are shared
+		// with the stored schedule: work on a copy.
+		table, err := copyReportTable(stored)
+		if err != nil {
+			return nil, err
+		}
 		name := strings.ToLower(strings.TrimSpace(table.Sheet))
 		if name == "" || strings.TrimSpace(table.Source) == "" || len(table.Columns) == 0 || len(table.Columns) > maximumReportColumns*20 {
 			return nil, errors.New("a table the sheet reads is not described; open that worksheet and try again")
@@ -245,11 +261,29 @@ func planReport(report *sheetReport, strict bool) (*sheetPlan, error) {
 		return a.column - b.column
 	})
 	questions, reads := 0, 0
-	// The list formulas first, as a total of one names its cell.
+	// The formulas that spill first, as a total of one names its cell.
+	parsed := map[reportPlace]*reportExpr{}
+	unread := map[reportPlace]error{}
 	for _, place := range plan.order {
-		if listStart.MatchString(plan.cells[place].Formula) {
-			plan.lists = append(plan.lists, place)
+		formula := plan.cells[place].Formula
+		if formula == "" {
+			continue
 		}
+		node, err := parseReportFormula(formula)
+		if err != nil {
+			unread[place] = err
+			continue
+		}
+		parsed[place] = node
+		switch {
+		case isEachTotal(node):
+			plan.each[place] = true
+		case isSummaryCall(node):
+			plan.summaries[place] = true
+		case !listStart.MatchString(formula):
+			continue
+		}
+		plan.lists = append(plan.lists, place)
 	}
 	if len(plan.lists) > maximumReportLists {
 		return nil, fmt.Errorf("a scheduled sheet holds at most %d lists", maximumReportLists)
@@ -262,9 +296,11 @@ func planReport(report *sheetReport, strict bool) (*sheetPlan, error) {
 		if cell.Formula == "" {
 			continue
 		}
-		node, err := parseReportFormula(cell.Formula)
+		node, err := parsed[place], unread[place]
 		switch {
 		case err != nil:
+		case plan.each[place]:
+			err = plan.checkEach(node, &questions, &reads)
 		case slices.Contains(plan.lists, place):
 			_, err = plan.checkList(node, cell.Span, &questions, &reads)
 		default:
@@ -292,6 +328,16 @@ func planReport(report *sheetReport, strict bool) (*sheetPlan, error) {
 		return nil, errors.New("no formula here reads a table sheet or a pivot, so there is nothing to work out again at each run; schedule a sheet that totals a table's column")
 	}
 	return plan, nil
+}
+
+func copyReportTable(table reportTable) (reportTable, error) {
+	data, err := json.Marshal(table)
+	if err != nil {
+		return reportTable{}, err
+	}
+	var copied reportTable
+	err = json.Unmarshal(data, &copied)
+	return copied, err
 }
 
 // cellList names cells, the first ten of many.
@@ -349,10 +395,17 @@ func (plan *sheetPlan) checkList(node *reportExpr, span []string, questions, rea
 // there, or named by the cell its formula is in (A1#).
 func (plan *sheetPlan) checkListArgument(node *reportExpr, questions, reads *int) error {
 	if node.Kind == "call" {
-		_, err := plan.checkList(node, nil, questions, reads)
+		spec, err := plan.checkList(node, nil, questions, reads)
+		if err == nil && spec.group != nil {
+			err = errors.New("totals a grouped summary written inside a calculation; put the summary in a cell of its own and total that, as SUM(A1#)")
+		}
 		return err
 	}
 	place := reportPlace{node.Ref.FromRow, node.Ref.FromColumn}
+	// A summary's or a spilled total's cells are checked where it is written.
+	if plan.each[place] || plan.summaries[place] {
+		return nil
+	}
 	cell := plan.cells[place]
 	if !listStart.MatchString(cell.Formula) {
 		return fmt.Errorf("asks for the list at %s, and no list formula is there", place.name())
@@ -420,6 +473,8 @@ func (plan *sheetPlan) checkCall(node *reportExpr, questions, reads *int) error 
 		return plan.check(child, true, questions, reads)
 	}
 	switch {
+	case name == "GROUPBY" || name == "PIVOTBY":
+		return fmt.Errorf("uses %s inside a calculation; a scheduled sheet takes a grouped summary as a formula of its own, or its first rows with TAKE", name)
 	case name == "GETPIVOTDATA":
 		return plan.checkPivotData(node, questions, reads)
 	case listFunctions[name]:
@@ -431,6 +486,8 @@ func (plan *sheetPlan) checkCall(node *reportExpr, questions, reads *int) error 
 		for _, child := range arguments {
 			var err error
 			switch {
+			case name != "ROWS" && isEachTotal(child):
+				err = plan.checkEach(child, questions, reads)
 			case child.Kind == "spill" || isListCall(child):
 				err = plan.checkListArgument(child, questions, reads)
 			case name == "ROWS" && (child.Kind != "ref" || child.Ref.hasSheet):
@@ -485,7 +542,7 @@ func (plan *sheetPlan) checkCall(node *reportExpr, questions, reads *int) error 
 	default:
 		limits, known := scalarFunctions[name]
 		if !known {
-			return fmt.Errorf("uses %s, which a scheduled sheet cannot work out; it takes SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, MEDIAN, PERCENTILE, COUNTIFS, SUMIFS, AVERAGEIFS, XLOOKUP, VLOOKUP, INDEX with MATCH, IF, IFERROR, ROUND, arithmetic, list formulas such as UNIQUE and FILTER, and a pivot's values", name)
+			return fmt.Errorf("uses %s, which a scheduled sheet cannot work out; it takes SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, MEDIAN, PERCENTILE, COUNTIFS, SUMIFS, AVERAGEIFS, XLOOKUP, VLOOKUP, MATCH, INDEX with MATCH, IF, IFERROR, ROUND, arithmetic, list formulas such as UNIQUE, FILTER, GROUPBY and PIVOTBY, and a pivot's values", name)
 		}
 		if len(arguments) < limits[0] || len(arguments) > limits[1] {
 			return fmt.Errorf("gives %s the wrong number of values", name)

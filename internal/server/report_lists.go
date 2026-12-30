@@ -36,7 +36,7 @@ const (
 
 var listFunctions = map[string]bool{"UNIQUE": true, "SORT": true, "SORTBY": true, "FILTER": true, "TAKE": true, "CHOOSECOLS": true}
 
-var listStart = regexp.MustCompile(`(?i)^\s*=\s*(UNIQUE|SORT|SORTBY|FILTER|TAKE|CHOOSECOLS)\s*\(`)
+var listStart = regexp.MustCompile(`(?i)^\s*=\s*(UNIQUE|SORT|SORTBY|FILTER|TAKE|CHOOSECOLS|GROUPBY|PIVOTBY)\s*\(`)
 
 func isListCall(node *reportExpr) bool { return node.Kind == "call" && listFunctions[node.Op] }
 
@@ -56,6 +56,8 @@ type listSpec struct {
 	take       int
 	ifEmpty    any
 	hasIfEmpty bool
+	// group is what a grouped summary makes of the rows.
+	group *summaryGroup
 }
 
 // filterColumns are the columns a list's conditions read.
@@ -473,6 +475,9 @@ func (reader *listReader) walk(node *reportExpr) error {
 // buildList reads a list formula's tree, finishing its sorts as the screen does.
 func (reader *listReader) build(node *reportExpr) (*listSpec, error) {
 	reader.spec = &listSpec{}
+	if isSummaryCall(node) {
+		return reader.spec, reader.summary(node)
+	}
 	if err := reader.walk(node); err != nil {
 		return nil, err
 	}
@@ -507,6 +512,21 @@ func (reader *listReader) build(node *reportExpr) (*listSpec, error) {
 	return spec, nil
 }
 
+// filters are a list's conditions as a query takes them.
+func (spec *listSpec) filters() []model.Filter {
+	var out []model.Filter
+	for at, group := range spec.groups {
+		for _, condition := range group {
+			filter := model.Filter{Column: condition.column, Operator: condition.operator, Value: condition.value.(string), Group: fmt.Sprintf("list-%d", at+1)}
+			if len(group) > 1 {
+				filter.GroupLogic = "or"
+			}
+			out = append(out, filter)
+		}
+	}
+	return out
+}
+
 // query is the structured page query of a list (never SQL): every row of its
 // table, narrowed, made unique and ordered as the formula says. Unless the
 // formula sorts, rows come in the order the table's sheet shows.
@@ -516,15 +536,7 @@ func (spec *listSpec) query() (model.QuerySpec, error) {
 	if spec.take > 0 {
 		query.Limit = max(25, min(listReadRows, spec.take))
 	}
-	for at, group := range spec.groups {
-		for _, condition := range group {
-			filter := model.Filter{Column: condition.column, Operator: condition.operator, Value: condition.value.(string), Group: fmt.Sprintf("list-%d", at+1)}
-			if len(group) > 1 {
-				filter.GroupLogic = "or"
-			}
-			query.Filters = append(query.Filters, filter)
-		}
-	}
+	query.Filters = spec.filters()
 	sorts := spec.sorts
 	if len(sorts) == 0 {
 		restrictions := table.restrictions()
