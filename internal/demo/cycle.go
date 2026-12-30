@@ -50,6 +50,10 @@ func (t table) visitCycle(visit func(index int64, row map[string]any, weight int
 // can read one by one, when only reading them would answer it.
 var errNotCounted = model.ShownError{Message: "The demo can't count this: a column worked out from Order ID differs on every row. Use another column, or filter to fewer rows"}
 
+// errNotSorted is the answer to a sort the demo cannot lay over the whole
+// table.
+var errNotSorted = model.ShownError{Message: "The demo can't sort this: a column worked out from Order ID differs on every row. Sort by another column, or remove the sort or filter on that column"}
+
 // visitView calls visit with the rows of a view: each cycle row with the
 // matching rows it stands for. byRow reads the matching rows themselves, each
 // once, for a question about the order ID or a column worked out from it; past

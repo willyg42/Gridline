@@ -206,6 +206,30 @@ func (t table) firstWhere(spec model.QuerySpec, wanted func(row map[string]any) 
 			return 0, false, false
 		}
 		order := t.sortedCycle(spec)
+		for _, run := range order.ties {
+			// Ties are in order ID order, so the run's first wanted copy, or
+			// its last, is the answer.
+			for _, index := range run.indexes {
+				weight := order.matches.weight(index)
+				if weight == 0 || !wanted(t.row(index)) {
+					continue
+				}
+				copyAt := int64(0)
+				if order.descending {
+					copyAt = weight - 1
+				}
+				at := order.matches.copies(index, copyAt, copyAt+1)[0]
+				if !found || (at > position) == order.descending {
+					position, found = at, true
+				}
+			}
+			if found {
+				return position, true, true
+			}
+		}
+		if order.ties != nil {
+			return 0, false, true
+		}
 		for _, index := range order.indexes {
 			if order.matches.weight(index) > 0 && wanted(t.row(index)) {
 				return order.matches.copies(index, 0, 1)[0], true, true

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -89,6 +88,11 @@ func (Provider) query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 	if t.sortsAsAWhole(spec) {
 		return t.sortedQuery(spec, start, selectedColumns), nil
 	}
+	// Sorting only the rows of a page would show them in an order the table is
+	// not in, so a sort the demo cannot lay over the whole table is refused.
+	if spec.Sort != "order_id" || spec.Direction == "desc" {
+		return model.QueryPage{}, errNotSorted
+	}
 	if start >= RowCount {
 		start = max(0, RowCount-int64(spec.Limit))
 	}
@@ -144,20 +148,6 @@ func (Provider) query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 		next, hasNext = scan, scan < end || (scan < RowCount && len(rows) == spec.Limit)
 	}
 
-	if spec.Sort != "order_id" || spec.Direction == "desc" || len(spec.ThenBy) > 0 {
-		keys := append([]model.SortKey{{Column: spec.Sort, Direction: spec.Direction}}, spec.ThenBy...)
-		sort.SliceStable(rows, func(i, j int) bool {
-			// Numbers compare as numbers (a calculated $9.97 is below $45.32), anything else as text.
-			for _, key := range keys {
-				order := compareSorted(spec, key, rows[i][key.Column], rows[j][key.Column])
-				if order == 0 {
-					continue
-				}
-				return order < 0
-			}
-			return false
-		})
-	}
 	projectedRows := make([]map[string]any, len(rows))
 	rowIDs := make([]string, len(rows))
 	for rowIndex, row := range rows {
