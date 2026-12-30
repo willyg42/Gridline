@@ -1124,6 +1124,16 @@ ones (exact count, deep jump, order across sessions, pivot totals, filtered
 export, the refused search) against the API in about three seconds and prints
 which passed; do that first, then check by hand how each looks:
 
+`node scripts/live-check.mjs --new` runs only the newer ones, in about 40
+warehouse queries: custom sort order with paging, MATCH positions, a median and
+percentile under a condition, several conditional totals at once, grouped
+summaries, a pivot of restaurants by week, the data's first and last dates, a
+scheduled report sheet run now, and a table rule that restricts Net sales. It
+runs a second, local-mode copy of Gridline with a temporary folder of its own,
+so its rule, schedule and file never touch yours. Each statement stops after two
+minutes. `--demo` runs those checks on the demo data with no connection; it
+tries the script itself and proves nothing about the SQL.
+
 - **Exact count.** "Rows available" shows 5,000,000 and says it is exact. A
   filtered count is a separate, explicit "Count matches" that reports its own
   time and the share of the table.

@@ -1996,6 +1996,9 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		const readEarlier = readBeforeAsked(result, updateAsked);
 		result.readAt = new Date(readEarlier ?? Date.now()).toISOString();
 		result.readBefore = heldFromBefore(readEarlier, updateAsked) ? (pivotTiming(result).ms === null ? "all" : "some") : "";
+		// The definition it answers, for a figure shown from it (screen-figure.js).
+		const { heldOnly, ...definition } = asked;
+		result.askedAs = { request: JSON.stringify(definition), whole: JSON.stringify(own.request) === JSON.stringify(asked), asOf: table?.asOf || "" };
 		state.pivotResult = result;
 		state.pivotStale = Boolean(before);
 		state.pivotHeld = null;
