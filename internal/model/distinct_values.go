@@ -9,6 +9,9 @@ import (
 
 const maximumDistinctValues = 100
 
+// maximumDistinctMonths bounds a date column's months: 50 years of them.
+const maximumDistinctMonths = 600
+
 type DistinctValueSpec struct {
 	Source string `json:"source"`
 	Column string `json:"column"`
@@ -23,6 +26,9 @@ type DistinctValueSpec struct {
 	RowSearchColumns  []string               `json:"rowSearchColumns,omitempty"`
 	CalculatedColumns []CalculatedColumnSpec `json:"calculatedColumns,omitempty"`
 	Limit             int                    `json:"limit"`
+	// ByMonth asks a date column for its months ("2026-09"), latest first, for
+	// a filter that ticks years and months.
+	ByMonth bool `json:"byMonth,omitempty"`
 }
 
 type DistinctValue struct {
@@ -52,8 +58,15 @@ func ValidateDistinctValueSpec(spec *DistinctValueSpec) error {
 	if spec.Limit == 0 {
 		spec.Limit = 50
 	}
-	if spec.Limit < 1 || spec.Limit > maximumDistinctValues {
-		return fmt.Errorf("distinct value limit must be between 1 and %d", maximumDistinctValues)
+	most := maximumDistinctValues
+	if spec.ByMonth {
+		most = maximumDistinctMonths
+		if spec.Search != "" {
+			return errors.New("months are listed without a search")
+		}
+	}
+	if spec.Limit < 1 || spec.Limit > most {
+		return fmt.Errorf("distinct value limit must be between 1 and %d", most)
 	}
 	if len(spec.RowSearch) > 500 {
 		return errors.New("search cannot exceed 500 characters")

@@ -221,6 +221,16 @@ export async function openPivotWith(keys, { everyRow = false } = {}) {
 	};
 }
 
+// buildPivotNow builds what the open panel holds, as Update does, the question
+// before a very large read included. The answer says whether it was begun; the
+// figures come after.
+export async function buildPivotNow() {
+	if (!state.pivotDraft || draftProblem(state.pivotDraft)) return false;
+	return new Promise((resolve) => {
+		applyPivot({ keepOpen: true, begun: () => resolve(true) }).then(() => resolve(false));
+	});
+}
+
 // openPivotSettings opens the Pivot panel on the pivot shown, as the Pivot
 // button does there.
 export function openPivotSettings() {
@@ -921,7 +931,7 @@ function compareButton(draft, key) {
 	button.className = comparison.on ? "pivot-compare active" : "pivot-compare";
 	button.textContent = comparison.on ? `Compared with the previous ${comparison.period}` : `+ ${comparisonLabel(comparison)}`;
 	button.setAttribute("aria-pressed", String(comparison.on));
-	button.title = comparison.on ? `Stop comparing: show every ${comparison.period} again, without the % change` : `Show the latest 2 whole ${comparison.period}s and the % change between them`;
+	button.title = comparison.on ? `Stop comparing: show every ${comparison.period} again, without the % change` : `Show the latest 2 whole ${comparison.period}s and the % change between them${comparison.showAs.endsWith("Column") ? ", without the Total column that adds them up (Layout › Grand total column shows it)" : ""}`;
 	button.addEventListener("click", () => {
 		const place = [...elements.pivotPanel.querySelectorAll(".pivot-compare")].indexOf(button);
 		compareInDraft(key);
@@ -2024,7 +2034,7 @@ function sayBuilding(message) {
 	actions.showToast(message);
 }
 
-async function applyPivot({ keepOpen = false, byItself = false } = {}) {
+async function applyPivot({ keepOpen = false, byItself = false, begun = () => {} } = {}) {
 	clearTimeout(liveTimer);
 	const draft = state.pivotDraft;
 	const problem = draftProblem(draft);
@@ -2060,6 +2070,7 @@ async function applyPivot({ keepOpen = false, byItself = false } = {}) {
 	if (!keepOpen) closePivotPanel();
 	// The panel, open beside the pivot, no longer has changes waiting.
 	refreshPivotPanel();
+	begun();
 	await loadPivot();
 }
 

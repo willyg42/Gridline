@@ -176,7 +176,7 @@ func TestAnExportRecordSaysWhichValueColumnsItWrites(t *testing.T) {
 		t.Errorf("a week-over-week value says what it is shown against: %q", wow)
 	}
 	flags := flagsText([]model.PivotExportValue{{Measure: 0, Name: "WoW", Kind: "percentDiffFromPreviousRow", Flag: &model.PivotExportFlag{Direction: "higher"}}}, []string{"sum of Net sales"})
-	if !strings.Contains(flags, "WoW F/U: F (favourable) where it is above the row before") {
+	if !strings.Contains(flags, "WoW F/U: F (better) where it is above the row before") {
 		t.Errorf("its F/U compare with the period before, not itself: %q", flags)
 	}
 	if valueColumnsText(nil, nil) != "" {
@@ -313,7 +313,7 @@ func TestTheRecordNamesValuesSortAndFlagsAsTheGridDoes(t *testing.T) {
 		t.Errorf("sorted by labels: %q", got)
 	}
 	flags := flagsText(values, named)
-	if !strings.Contains(flags, "Attainment F/U: F (favourable) where it is above sum of Target sales from SALES_TARGETS by more than ±1% (the on-plan band), U (unfavourable) where below") || !strings.Contains(flags, "partial period") || !strings.Contains(flags, "rounds to nothing") {
+	if !strings.Contains(flags, "Attainment F/U: F (better) where it is above sum of Target sales from SALES_TARGETS by more than ±1% (the on-plan band), U (worse) where below") || !strings.Contains(flags, "partial period") || !strings.Contains(flags, "rounds to nothing") {
 		t.Errorf("flags: %q", flags)
 	}
 	unbanded := []model.PivotExportValue{{Measure: 0, Name: "Attainment", Kind: "percentOfValue", CompareTo: 1, Flag: &model.PivotExportFlag{Direction: "higher"}}}

@@ -320,6 +320,8 @@ export const elements = {
 	scheduleForm: document.querySelector("#scheduleForm"),
 	scheduleAnother: document.querySelector("#scheduleAnother"),
 	signInStart: document.querySelector("#signInStart"),
+	signInStartField: document.querySelector("#signInStartField"),
+	signInStartMore: document.querySelector("#signInStartMore"),
 	signInStartOn: document.querySelector("#signInStartOn"),
 	signInStartHint: document.querySelector("#signInStartHint"),
 	signInStartProblem: document.querySelector("#signInStartProblem"),

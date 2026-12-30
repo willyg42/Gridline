@@ -767,6 +767,7 @@ kbd { padding: var(--space-half) var(--space-1); border: 1px solid var(--grey-88
 .filter-group-controls label { display: grid; gap: var(--space-1); color: var(--blue-47); font-size: 11px; font-weight: 700; }
 .filter-values { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .filter-values label[hidden] { display: none; }
+.filter-pick-list .filter-pick-month { padding-left: var(--space-6); }
 .filter-values label:only-child { grid-column: 1 / -1; }
 .filter-panel-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-half); }
 .filter-panel-actions small { color: var(--text-muted); font-size: 11px; line-height: 1.35; }
@@ -1872,6 +1873,8 @@ body.blank-sheet .views-menu { display: none; }
 .server-workbook-list .row-action.danger { border-color: var(--danger-fill); color: var(--red-46); }
 .scheduled-exports-dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; overflow: hidden; }
 /* One part scrolls, the schedules and the form together: what happened, and Schedule, stay below it. */
+/* Of one size whatever it says, so no message moves its buttons under the pointer: the part that scrolls gives way. */
+#scheduledExportsDialog { height: min(720px, calc(100vh - 32px)); }
 .scheduled-exports-dialog[open] { display: flex; flex-direction: column; }
 .scheduled-exports-dialog > h2 { margin: var(--space-5) var(--space-6) 0; }
 .scheduled-exports-dialog > :not(.schedule-body) { flex: none; }
@@ -1883,7 +1886,10 @@ body.blank-sheet .views-menu { display: none; }
 /* A schedule's buttons go under its text, which needs the width. */
 #scheduledExportsList > li { flex-wrap: wrap; row-gap: var(--space-1); padding-bottom: var(--space-2); }
 #scheduledExportsList > li > .large-export-info + .row-action { margin-left: var(--space-3); }
-#scheduledExportsList > li > .large-export-info { flex: 1 1 100%; }
+#scheduledExportsList > li > :is(.large-export-info, .schedule-runs) { flex: 1 1 100%; }
+#scheduledExportsList > li > .schedule-runs { padding-inline-start: var(--space-3); }
+/* Room for how the last run went, so that Run now does not move the buttons under it. */
+#scheduledExportsList .large-export-info > .schedule-line { min-height: 3em; line-height: 1.5; }
 .schedule-form { display: grid; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--grey-95); }
 .schedule-form[hidden] { display: none; }
 .schedule-another { margin-top: var(--space-3); }
@@ -1892,6 +1898,8 @@ body.blank-sheet .views-menu { display: none; }
 .schedule-start[hidden], .schedule-start [hidden] { display: none; }
 .schedule-start .check-field { display: flex; align-items: center; gap: var(--space-2); color: var(--ink); font-size: 12px; font-weight: 600; }
 .schedule-start p { margin: 0; color: var(--blue-47); font-size: 12px; overflow-wrap: anywhere; }
+.schedule-start .schedule-more, .schedule-start .schedule-facts { color: var(--blue-47); font-size: 12px; line-height: 1.45; }
+.schedule-start .schedule-facts { padding-left: var(--space-4); }
 .schedule-start p.schedule-problem { color: var(--red-40); font-weight: 600; }
 .schedule-start p.schedule-warning { padding: var(--space-2) var(--space-3); border-inline-start: 4px solid var(--warning); border-radius: 0 6px 6px 0; background: var(--grey-97-5); color: var(--ink); }
 .schedule-form h3 { margin: 0; font-size: 14px; }

@@ -86,7 +86,7 @@ export function replacementChanges(before, after, { labelOf = (key) => key, colu
 		told("columnFields", fields(before, "columns"), fields(after, "columns"));
 		const values = [before, after].map((request) => listed(valueNames(request, labelOf)));
 		if (list(differences).includes("its values")) changes.push({ kind: "values", before: values[0], after: values[1] });
-		for (const text of differences || ["other settings"]) if (!["its row fields", "its column fields", "its values", "its filters", "its search"].includes(text)) changes.push({ kind: "other", text });
+		for (const text of differences || ["how its file is written"]) if (!["its row fields", "its column fields", "its values", "its filters", "its search"].includes(text)) changes.push({ kind: "other", text });
 		return changes;
 	}
 	const added = list(after.columns).filter((key) => !list(before.columns).includes(key));
@@ -95,7 +95,7 @@ export function replacementChanges(before, after, { labelOf = (key) => key, colu
 	if (gone.length) changes.push({ kind: "gone", before: "", after: listed(gone.map(labelOf)) });
 	told("sort", sortText(before, labelOf), sortText(after, labelOf));
 	if (Boolean(before.unique) !== Boolean(after.unique)) changes.push({ kind: "unique", before: Boolean(before.unique), after: Boolean(after.unique) });
-	for (const text of differences || ["other settings"]) if (["column order", "calculated columns", "conditional formatting", "columns searched", "other settings"].includes(text)) changes.push({ kind: "other", text });
+	for (const text of differences || ["how its file is written"]) if (["column order", "calculated columns", "conditional formatting", "columns searched", "how its file is written"].includes(text)) changes.push({ kind: "other", text });
 	return changes;
 }
 
@@ -104,6 +104,8 @@ const start = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 // replacementLines say them before they happen, a sentence each; `name` is
 // what the schedule, or its sheet, is called.
 export function replacementLines(changes, name) {
+	// "Too" only beside a change said in a sentence of its own.
+	const too = changes.some(({ kind }) => kind !== "other") ? " too" : "";
 	return changes.map(({ kind, before, after, text }) => {
 		switch (kind) {
 			case "rows":
@@ -116,7 +118,7 @@ export function replacementLines(changes, name) {
 			case "rowFields": return after ? `Its rows would be ${after}${before ? `, not ${before}` : ""}.` : `It would have no row field: now its rows are ${before}.`;
 			case "columnFields": return after ? `Its columns would be ${after}${before ? `, not ${before}` : ""}.` : `It would have no column field: now its columns are ${before}.`;
 			case "values": return before === after ? `How it shows ${after} would change.` : `It would show ${after}, not ${before}.`;
-			default: return `Changed too: ${start(text)}.`;
+			default: return `Changed${too}: ${start(text)}.`;
 		}
 	});
 }

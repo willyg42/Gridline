@@ -1,10 +1,11 @@
 // "Start Gridline when I sign in to this computer", in Scheduled exports: a
 // local Gridline runs schedules only while it runs. Off until the person turns
 // it on. A hosted server, and a system it is not supported on, answer 404 and
-// the switch stays hidden.
+// the switch stays hidden: what a run needs is said all the same.
 import { scopedFetch } from "./connection-scope.js";
 import { elements } from "./elements.js";
-import { changedStartText, offerable, offerText, signInText, startHint, startProblem } from "./sign-in-start-model.js";
+import { hosting } from "./schedule-hosting.js";
+import { changedStartText, offerable, offerText, signInText, runNeeds, startProblem } from "./sign-in-start-model.js";
 
 const path = "/api/v1/sign-in-start";
 const offeredKey = "gridline:sign-in-start-offered";
@@ -35,10 +36,20 @@ export function showSignInStart(schedules) {
 function render() {
 	const box = elements.signInStart;
 	if (!box) return;
-	box.hidden = !current;
-	if (!current) return;
+	place();
+	// A server runs its schedules with nobody's computer on.
+	if (elements.signInStartMore) elements.signInStartMore.hidden = hosting().hosted;
+	elements.signInStartHint.replaceChildren(...runNeeds(current).map((text) => {
+		const line = document.createElement("li");
+		line.textContent = text;
+		return line;
+	}));
+	if (elements.signInStartField) elements.signInStartField.hidden = !current;
+	if (!current) {
+		for (const part of [elements.signInStartProblem, elements.signInStartAccount, elements.signInStartQuit]) part.hidden = true;
+		return;
+	}
 	elements.signInStartOn.checked = current.on;
-	elements.signInStartHint.textContent = startHint(current);
 	const problem = startProblem(current);
 	elements.signInStartProblem.textContent = problem;
 	elements.signInStartProblem.hidden = !problem;
@@ -47,7 +58,6 @@ function render() {
 	elements.signInStartAccount.hidden = !text;
 	elements.signInStartAccount.classList.toggle("schedule-warning", !alone);
 	elements.signInStartQuit.hidden = !current.canQuit;
-	place();
 }
 
 // place puts it under the schedules there are, or under the form for a first

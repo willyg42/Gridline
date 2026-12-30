@@ -14,7 +14,7 @@ import { onUndoKeydown, undoAction } from "./cell-edits.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
-import { isPivotSheet, openPivotWith, pivotActive, pivotMeasureLabel } from "./pivot-panel.js";
+import { buildPivotNow, isPivotSheet, openPivotWith, pivotActive, pivotMeasureLabel } from "./pivot-panel.js";
 import { renderChartBody } from "./chart-render.js";
 import { openEnlargedChart, refreshEnlargedChart, registerChartEnlargeEvents } from "./chart-enlarge.js";
 import { shownValueOrder } from "./pivot-grid.js";
@@ -23,12 +23,13 @@ import { emailOffered } from "./email-offer.js";
 import { blankSheetActive } from "./blank-sheet.js";
 import { cellTitle, chartDataOf, suggestedCellChart } from "./cell-chart-model.js";
 import { cellsReference, matrixOfCells, selectedCellsLayout, tableSelection, typedCellsLayout } from "./chart-cells.js";
-import { dimensionLabel, splitDimension } from "./field-keys.js";
+import { dimensionLabel } from "./field-keys.js";
 import {
-	axisFields, builtPivotOf, categoryLimitFor, chartPeriods, chartTitleText, closeBarsNote, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, pivotForCellsMessage, rowsNotLoadedMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
+	axisFields, builtPivotOf, isPivotOf, categoryLimitFor, chartPeriods, filteredPeriods, chartTitleText, closeBarsNote, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, pivotForCellsMessage, rowsNotLoadedMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
 } from "./chart-view.js";
 import { contrastHint, paletteLabels, seriesColor, seriesColorLabels } from "./chart-palettes.js";
 import { parseFilterNumber } from "./filter-model.js";
+import { shownScope } from "./pivot-scope.js";
 import { groupOtherShown, otherShown, withGroupOthersCharted, withOther } from "./pivot-other.js";
 import { pivotMatrix } from "./pivot-matrix.js";
 import { isPivotActive } from "./worksheet-state.js";
@@ -117,9 +118,6 @@ function activeCharts() {
 	return (activeWorksheet()?.objects || []).filter((object) => object.type === "chart" && object.sourceObjectId === table?.id && Boolean(object.config?.cells) === chartsCells());
 }
 
-// exportedChart is the chart an Excel file of this worksheet's pivot draws
-// beside it: the one selected, or else the first, by its type, title and the
-// value it plots. null when the worksheet shows no chart.
 // axisFieldLabels name the fields along a chart's axis, for its default
 // title: the pivot's rows, or its columns once rows and columns are switched.
 const axisFieldLabels = (config) => ((config?.switched ? state.pivot?.columns : state.pivot?.rows) || []).map(columnLabel);
@@ -142,12 +140,22 @@ function showAxisFields() {
 	elements.chartSeries.textContent = series;
 }
 
-export function exportedChart() {
+// exportedChart is the chart an Excel file of this worksheet's pivot draws
+// beside it: the one selected, or else the first, by its type, title and the
+// value it plots. null when the worksheet shows no chart.
+export const exportedChart = () => exportedCharts()[0] || null;
+
+// exportedCharts are every chart of the pivot so, that one first: which is
+// selected is not kept with the workbook, so a schedule may have another.
+export function exportedCharts() {
 	// A chart of cells is only on its sheet: no file has it.
-	if (chartsCells()) return null;
+	if (chartsCells()) return [];
 	const charts = activeCharts();
-	const chart = charts.find((item) => item.id === state.selectedChartId) || charts[0];
-	if (!chart) return null;
+	const chosen = charts.find((item) => item.id === state.selectedChartId) || charts[0];
+	return [chosen, ...charts.filter((item) => item !== chosen)].filter(Boolean).map(chartToExport);
+}
+
+function chartToExport(chart) {
 	const config = resolveMeasures(chart.config, state.pivot?.measures);
 	const type = config?.type || "bar";
 	// Values also plotted as lines: over the bars (a combo chart), or beside
@@ -612,16 +620,19 @@ async function chartExistingPivot(sheet, selection) {
 	else if (state.pivotStatus === "building") requestChart();
 }
 
-// pivotHolds says whether a pivot already has every one of these columns.
-const pivotHolds = (pivot, keys) => keys.every((key) => [...(pivot.rows || []), ...(pivot.columns || [])].some((field) => splitDimension(field).column === key) || (pivot.measures || []).some((measure) => measure.column === key));
-
-// chartColumns makes a pivot of the columns selected on a table and charts it:
-// a small table at once, a large one when Update agrees to the read.
-async function chartColumns({ keys, reason }) {
+// chartColumns makes a pivot of the columns selected on a table, over the rows
+// its sheet shows, and charts it. A very large read is asked about first, and
+// said no to, waits for Update. `existing` is a pivot already made from the
+// sheet, of something else: the message offers to go there.
+async function chartColumns({ keys, reason }, existing = null) {
 	const opening = openPivotWith(keys, { everyRow: reason !== "partial" });
 	requestChart();
+	const sheet = state.activeWorksheetId;
 	const placed = await opening;
-	if (placed) actions.showToast(pivotForCellsMessage(reason, placed, placed.waits));
+	if (!placed) return;
+	const building = !placed.waits || (placed.rows.length > 0 && await buildPivotNow());
+	if (state.activeWorksheetId !== sheet) return;
+	actions.showToast(pivotForCellsMessage(reason, placed, !building), ...(existing ? [{ label: `Go to ${existing.name}`, run: () => actions.switchWorksheet(existing.id) }] : []));
 }
 
 function openChartDialog(chart = null) {
@@ -645,16 +656,18 @@ function openChartDialog(chart = null) {
 			showSettings(null, selection.cells);
 			return;
 		}
-		const existing = state.page && !activeConnectedTable()?.pivotSheet ? builtPivotOf(state.worksheets, state.activeWorksheetId, (sheet) => {
+		const made = (wanted = () => true) => (state.page && !activeConnectedTable()?.pivotSheet ? builtPivotOf(state.worksheets, state.activeWorksheetId, (sheet) => {
 			const table = connectedTableForWorksheet(sheet);
-			return { follows: table?.followsWorksheetId, built: isPivotActive(table?.view?.pivot) };
-		}) : null;
-		if (existing && (!selection || pivotHolds(connectedTableForWorksheet(existing).view.pivot, selection.keys))) {
-			chartExistingPivot(existing, selection);
+			return { follows: table?.followsWorksheetId, built: isPivotActive(table?.view?.pivot) && wanted(table.view) };
+		}) : null);
+		const existing = made();
+		const same = selection ? made((view) => isPivotOf(view, selection.keys, state)) : existing;
+		if (same) {
+			chartExistingPivot(same, selection);
 			return;
 		}
 		if (selection) {
-			chartColumns(selection);
+			chartColumns(selection, existing);
 			return;
 		}
 		if (state.page && elements.pivotPanel.hidden) elements.pivotButton.click();
@@ -903,7 +916,7 @@ function showDefaultTitle() {
 		elements.chartTitle.placeholder = measure ? cellTitle({}, plottedLabels(measure, config), matrix.categoryName) : "Chart title";
 		return;
 	}
-	elements.chartTitle.placeholder = measure ? chartTitleText({}, plottedLabels(measure, config), axisFieldLabels(config), matrix ? chartPeriods(drawnData(matrix, config), matrix) : "") : "Chart title";
+	elements.chartTitle.placeholder = measure ? chartTitleText({}, plottedLabels(measure, config), axisFieldLabels(config), matrix ? titlePeriods(drawnData(matrix, config), matrix) : "") : "Chart title";
 }
 
 // shownTitle is the title a chart's card shows: its own, or what it draws.
@@ -913,8 +926,12 @@ function shownTitle(chart, matrix) {
 		const config = resolveMeasures(chart.config, matrix?.measures);
 		return data ? cellTitle(chart, [config.measureIndex, ...(config.alsoMeasures || [])].map((index) => matrix.measures[index]?.name).filter(Boolean), matrix.categoryName) : chart.title || chart.name;
 	}
-	return data ? chartTitleText(chart, plottedLabels(data.measure, chart.config), axisFieldLabels(chart.config), chartPeriods(data, matrix)) : chart.title || chart.name;
+	return data ? chartTitleText(chart, plottedLabels(data.measure, chart.config), axisFieldLabels(chart.config), titlePeriods(data, matrix)) : chart.title || chart.name;
 }
+
+// titlePeriods is what a default title ends with: the periods across the
+// columns, or those the sheet's and the pivot's filters choose.
+const titlePeriods = (data, matrix) => chartPeriods(data, matrix) || filteredPeriods([...(shownScope(state).filters || []), ...(state.pivot?.filters || [])], [...(state.pivot?.rows || []), ...(state.pivot?.columns || [])]);
 
 // plottedLabels names the charted value and the values it also plots.
 function plottedLabels(measure, config) {

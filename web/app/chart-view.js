@@ -4,7 +4,9 @@
 // the SVG and the cards that use them live in chart-render.js and charts.js.
 // (The shaping of pivot data into series is in web/chart-model.js.)
 
-import { isPeriodField } from "./field-keys.js";
+import { isPeriodField, splitDimension } from "./field-keys.js";
+import { normalizedFilter, relativeDateSpan, spanText } from "./filter-model.js";
+import { periodBounds, periodName } from "./partial-periods.js";
 import { decimalsOf, formatWithCode, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { formatNumericValue, noNegativeZero } from "./format.js";
 import { seriesColor } from "./chart-palettes.js";
@@ -42,6 +44,19 @@ export const builtPivotOf = (worksheets, id, pivotOf) => (worksheets || []).find
 	const { follows, built } = pivotOf(sheet) || {};
 	return sheet.id !== id && follows === id && built;
 }) || null;
+
+// isPivotOf says that a pivot sheet's view is what a chart of these columns
+// would make over the rows the sheet shows (`shown`, its search and filters):
+// only those columns, with no filter, ranking or way of showing of its own.
+// Chart then goes to it; any other pivot is of something else.
+export function isPivotOf(view, keys, shown) {
+	const { pivot = {} } = view || {};
+	const used = new Set([...(pivot.rows || []), ...(pivot.columns || [])].map((field) => splitDimension(field).column));
+	for (const measure of pivot.measures || []) if (measure.column) used.add(measure.column);
+	const plain = (pivot.measures || []).every((measure) => !measure.from && !measure.when && (!measure.showAs || measure.showAs === "normal"));
+	const rows = ({ search, filters }) => JSON.stringify([search || "", (filters || []).map(({ column, operator, value, values, valueTo }) => [column, operator, value ?? "", values || [], valueTo || ""])]);
+	return plain && used.size === new Set(keys).size && keys.every((key) => used.has(key)) && !pivot.filters?.length && !pivot.wholePeriods && !(pivot.rowRule?.limit || pivot.rowRule?.operator) && rows(view) === rows(shown);
+}
 
 export const needsPivotMessage = "A chart summarises a pivot. Choose rows and values here, and the chart is added once the pivot has figures.";
 
@@ -182,6 +197,36 @@ export function chartPeriods(data, matrix) {
 	const drawn = !["bar", "horizontal_bar", "stacked_bar", "line", "scatter"].includes(data.config.type) ? matrix.columns : data.config.switched ? data.categories : data.series;
 	const names = [...new Set(drawn.map((item) => item.path?.at(-1)).filter((step) => step?.value).map((step) => matrix.labelFor([step])))];
 	return names.length > 2 ? `${names[0]} – ${names.at(-1)}` : names.join(" and ");
+}
+
+// filteredPeriods names the period a chart covers by its filters on the one
+// date they choose, for a pivot that does not itself run over that date:
+// "Sep 2026", "Aug 2026 and Sep 2026" or "Sep 1 – Sep 15, 2026". "" when there is
+// none, or no last day to name. A file writes the same (filteredPeriods in
+// chart_periods.go).
+export function filteredPeriods(filters, fields, today = new Date()) {
+	const span = ({ operator, value, valueTo }) => {
+		const days = operator === "between" ? [value, valueTo] : operator === "equals" ? [value, value] : relativeDateSpan(operator, today, Number(value))?.map((day) => day.toISOString());
+		return days?.every((day) => /^\d{4}-\d{2}-\d{2}/.test(day)) ? days.map((day) => day.slice(0, 10)) : null;
+	};
+	const dated = (filters || []).filter(span);
+	const [first] = dated;
+	if (!first || dated.some((filter) => filter.column !== first.column) || (fields || []).some((key) => splitDimension(key).column === first.column)) return "";
+	// Several are one choice only as the whole of one "or" group (months ticked).
+	const together = filters.filter((filter) => normalizedFilter(filter).group === normalizedFilter(first).group);
+	const either = normalizedFilter(first).groupLogic === "or" && together.length > 1;
+	if (dated.length > 1 && !either || either && (together.length !== dated.length || together.some((filter) => !dated.includes(filter)))) return "";
+	return dated.length > 3 ? "" : listText(dated.map((filter) => rangeName(...span(filter))));
+}
+
+function rangeName(first, last) {
+	const whole = first.endsWith("-01") && last === periodBounds(`${last.slice(0, 7)}-01`, "month").last;
+	if (!whole) return spanText([first, last].map((day) => new Date(`${day}T00:00:00Z`)));
+	if (first.slice(0, 4) === last.slice(0, 4) && first.slice(5, 7) === "01" && last.slice(5, 7) === "12") return first.slice(0, 4);
+	const ends = [first, last].map((day) => periodName(day, "month"));
+	if (ends[0] === ends[1]) return ends[0];
+	const months = (day) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7));
+	return ends.join(months(last) - months(first) === 1 ? " and " : " – ");
 }
 
 // chartTitleText is the chart's own title, or "<values> by <row fields>, <periods>":

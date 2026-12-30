@@ -29,15 +29,22 @@ func (provider *Provider) DistinctValues(parent context.Context, spec model.Dist
 	if err != nil {
 		return model.DistinctValueResult{}, err
 	}
-	identifier := ""
+	identifier, columnType := "", ""
 	expressionArgs := []any(nil)
 	if column, found := scoped.resolveColumn(spec.Column); found {
-		identifier = quoteSnowflakeIdentifier(column.name)
+		identifier, columnType = quoteSnowflakeIdentifier(column.name), column.ui.Type
 	} else if calculation, found := calculationLookup[strings.ToLower(spec.Column)]; found {
 		identifier = "(" + calculation.expression.SQL + ")"
-		expressionArgs = calculation.expression.Args
+		expressionArgs, columnType = calculation.expression.Args, calculation.column.Type
 	} else {
 		return model.DistinctValueResult{}, fmt.Errorf("unknown distinct-value column %q", spec.Column)
+	}
+	shown, order := fmt.Sprintf("TO_VARCHAR(%s)", identifier), "2 DESC, 1"
+	if spec.ByMonth {
+		if columnType != "date" {
+			return model.DistinctValueResult{}, fmt.Errorf("%q is not a date column", spec.Column)
+		}
+		shown, order = fmt.Sprintf("TO_VARCHAR(TO_DATE(%s), 'YYYY-MM')", identifier), "1 DESC NULLS LAST"
 	}
 	filterSQL, filterArgs, err := scoped.buildFilterPredicatesWithCalculations(spec.Filters, calculationLookup)
 	if err != nil {
@@ -45,7 +52,7 @@ func (provider *Provider) DistinctValues(parent context.Context, spec model.Dist
 	}
 	searchSQL := "(? = '' OR " + ilikePredicate(identifier, "contains") + ")"
 	rowSearchColumns := scoped.searchColumnsFor(spec.RowSearchColumns)
-	query := fmt.Sprintf("SELECT TO_VARCHAR(%s) AS VALUE, COUNT(*) AS VALUE_COUNT\nFROM %s\nWHERE %s AND %s AND %s\nGROUP BY 1\nORDER BY 2 DESC, 1\nLIMIT ?", identifier, scoped.source, searchPredicateSQL(rowSearchColumns), filterSQL, searchSQL)
+	query := fmt.Sprintf("SELECT %s AS VALUE, COUNT(*) AS VALUE_COUNT\nFROM %s\nWHERE %s AND %s AND %s\nGROUP BY 1\nORDER BY %s\nLIMIT ?", shown, scoped.source, searchPredicateSQL(rowSearchColumns), filterSQL, searchSQL, order)
 	// Placeholders appear in this order in the SQL: the projected expression,
 	// the row search, the filters, the search emptiness check, the expression
 	// inside the search predicate, then the escaped search pattern and the limit.

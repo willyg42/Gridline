@@ -736,7 +736,7 @@ export async function run(page, baseUrl) {
 		await page.eval("$('pivotRankLimit').value = '3'; fire($('pivotRankLimit'), 'change'); true");
 		await page.until(`${labels} === 12`, "three months in each status");
 		await page.eval("$('pivotRows').querySelectorAll('.pivot-top')[0].click(); true");
-		await page.until(`/Top 3 Status ·/.test($('pivotBannerText').textContent) && ${labels} === 42`, "ranking the outer field keeps every month of the kept statuses");
+		await page.until(`/Top 3 Status by /.test($('pivotBannerText').textContent) && ${labels} === 42`, "ranking the outer field keeps every month of the kept statuses");
 		assert(await page.eval("!document.querySelector('#gridBody .pivot-covers')"), "whole statuses need no such words");
 		await page.eval("$('pivotRows').querySelectorAll('.pivot-top')[0].click(); true");
 		await page.until(`!/Top/.test($('pivotBannerText').textContent) && ${labels} === 42`, "every row again");
@@ -947,7 +947,7 @@ export async function run(page, baseUrl) {
 			$('pivotRankLimit').value = '5'; fire($('pivotRankLimit'), 'change');
 			$('applyPivotButton').click(); return true;
 		})()`);
-		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region by Status') && $('pivotBannerText').textContent.includes('Top 5') && $('pivotBannerText').textContent.includes('largest Sum of') && !$('pivotPanel').hidden", "the ranked pivot");
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region by Status') && $('pivotBannerText').textContent.includes('Top 5') && $('pivotBannerText').textContent.includes('by Net sales') && !$('pivotPanel').hidden", "the ranked pivot");
 		const rows = "[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')]";
 		assert(await page.eval(`${rows}.length`) === 5, "the ranking keeps the top five rows");
 		assert(await page.eval("document.querySelector('#gridBody tr.pivot-total-row .pivot-row-label').textContent") === "Total of all rows", "the total row says it covers every row because the ranking hides rows");
@@ -1541,7 +1541,7 @@ export async function run(page, baseUrl) {
 	});
 
 	await step("compares the latest whole month with the one before in one step from the date's chip or its heading", async () => {
-		const compared = "(() => { const text = $('gridHead').textContent; return (text.match(/% change/g) || []).length === 1 && document.querySelectorAll('#gridHead .pivot-band-cell').length === 3; })()";
+		const compared = "(() => { const text = $('gridHead').textContent; return (text.match(/% change/g) || []).length === 1 && document.querySelectorAll('#gridHead .pivot-band-cell').length === 2; })()";
 		const chip = "document.querySelector('#pivotColumns .pivot-compare')";
 		await page.eval(`(async () => {
 			if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady();
@@ -1597,7 +1597,7 @@ export async function run(page, baseUrl) {
 		await page.eval("new Promise((resolve) => setTimeout(resolve, 500))").catch(() => {});
 		await page.until("document.readyState === 'complete' && !!window.GridlineApi", "the page to reload");
 		await page.eval(helpers);
-		await page.until("/largest Sep 2026/.test($('pivotBannerText').textContent) && document.querySelector('#gridBody .pivot-total-row')", "the sort by Sep 2026 after the reload", 30000);
+		await page.until("/sorted by Net sales in Sep 2026, largest first/.test($('pivotBannerText').textContent) && document.querySelector('#gridBody .pivot-total-row')", "the sort by Sep 2026 after the reload", 30000);
 		assert((await page.eval(labels)).startsWith("Northeast") && !total.startsWith("Northeast"), "the rows are in September's order");
 		// firstrun (round 31): a month heading's menu sorted by the total of every month, and by a blank change's.
 		const headingMenu = async (month, measure) => {
@@ -1608,10 +1608,10 @@ export async function run(page, baseUrl) {
 		const pick = (label) => page.eval(`[...document.querySelectorAll('[role=menuitem]')].find((item) => item.offsetParent && item.textContent === ${JSON.stringify(label)}).click(); true`);
 		assert((await headingMenu("Sep 2026", 0)).join() === "true,false", "September's order is in place, for its heading too");
 		await pick("Sort smallest to largest");
-		await page.until("/smallest Sep 2026/.test($('pivotBannerText').textContent)", "September's heading sorting by September");
+		await page.until("/sorted by Net sales in Sep 2026, smallest first/.test($('pivotBannerText').textContent)", "September's heading sorting by September");
 		await headingMenu("Sep 2026", 1);
 		await pick("Sort largest to smallest");
-		await page.until("/largest Sep 2026 · % change/.test($('pivotBannerText').textContent)", "the sort by September's change");
+		await page.until("/sorted by % change in Sep 2026, largest first/.test($('pivotBannerText').textContent)", "the sort by September's change");
 		const changes = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')].map((row) => [...row.children].find((cell) => cell.pivotColumn?.label === 'Sep 2026' && cell.dataset.measure === '1')).filter(Boolean).map((cell) => parseFloat(cell.textContent.replace('\u2212', '-')))");
 		assert(changes.length > 2 && changes.every((value, index) => !index || value <= changes[index - 1]), `largest change first: ${changes.join()}`);
 		await page.eval("$('gridWrap').scrollLeft = 5000; if ($('pivotPanel').hidden) $('pivotButton').click(); pivotReady().then(() => wait(500))"); // A scroll closes an open menu: let it settle.

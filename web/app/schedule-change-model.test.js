@@ -39,7 +39,7 @@ test("the question says which rows, columns and order a schedule would send", ()
 	]);
 	assert.deepEqual(said(view(), view({ unique: true }))[1], "each combination once");
 	assert.deepEqual(said(view(), view()), [[], ""]);
-	assert.deepEqual(said(view(), view({ columns: ["pay", "region"] }))[0], ["Changed too: Column order."]);
+	assert.deepEqual(said(view(), view({ columns: ["pay", "region"] }))[0], ["Changed: Column order."]);
 });
 
 test("a condition is told in words, and one on a restricted column without its value", () => {
@@ -52,7 +52,7 @@ test("a condition is told in words, and one on a restricted column without its v
 	assert.equal(rowsText({ search: "ana", searchColumns: ["region"] }, columnOf), "a search finds “ana”");
 	assert.equal(rowsText({ search: "ana" }, columnOf, { search: false }), "a search finds them");
 	const changed = said(view({ filters: [{ column: "pay", operator: "greater_than", value: "1" }] }), view({ filters: [{ column: "pay", operator: "greater_than", value: "2" }] }), { withheld });
-	assert.deepEqual(changed[0], ["Changed too: Its filters or search."], "a change is said though its value is not");
+	assert.deepEqual(changed[0], ["Changed: Its filters or search."], "a change is said though its value is not");
 });
 
 test("a pivot's change is told by its fields and values", () => {

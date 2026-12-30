@@ -4,6 +4,7 @@ import { elements } from "./elements.js";
 import { setUnavailable } from "./availability.js";
 import { number } from "./format.js";
 import { maximumListValues, valueText } from "./filter-model.js";
+import { periodName } from "./partial-periods.js";
 import { matchFrom, plain, typeAheadMs } from "./menu-type-ahead.js";
 
 let picked = new Set();
@@ -84,8 +85,8 @@ function onListKeydown(event) {
 	const to = { ArrowDown: Math.min(at + 1, all.length - 1), ArrowUp: at - 1, Home: 0, End: all.length - 1 }[event.key];
 	if (to === undefined) return;
 	event.preventDefault();
-	// Up from the top goes back to the search box above the list.
-	(all[to] || elements.filterValue).focus();
+	// Up from the top goes back to the box above the list: the search, or the condition.
+	(all[to] || (elements.filterValueLabel?.hidden ? elements.filterOperator : elements.filterValue)).focus();
 }
 
 // renderValueList draws the values the server returned. search is the text
@@ -98,27 +99,66 @@ export function renderValueList(items, columnType, search) {
 	shown = [...extra, ...counts.keys()];
 	shownFor = search || "";
 	elements.filterPickList.replaceChildren();
-	for (const value of shown) {
-		const row = document.createElement("label");
-		const box = document.createElement("input");
-		box.type = "checkbox";
-		box.tabIndex = -1;
-		box.checked = picked.has(value);
-		box.addEventListener("change", () => {
-			tick(value, box.checked);
-			box.checked = picked.has(value);
-			syncSelectAll();
-		});
-		const text = document.createElement("span");
-		text.textContent = valueText(value, columnType);
-		text.title = text.textContent;
-		const count = document.createElement("small");
-		count.textContent = counts.has(value) ? number.format(counts.get(value)) : "";
-		row.append(box, text, count);
-		elements.filterPickList.append(row);
-	}
+	elements.filterPickList.append(...shown.map((value) => pickRow([value], valueText(value, columnType), counts.get(value))));
 	rove(elements.filterPickAll);
+	syncBoxes();
+}
+
+// ticks are the boxes of the list, each with the values it ticks: a value's
+// own, or a year's months.
+const ticks = new WeakMap();
+
+function pickRow(values, name, rows) {
+	const row = document.createElement("label");
+	const box = document.createElement("input");
+	box.type = "checkbox";
+	box.tabIndex = -1;
+	ticks.set(box, values);
+	box.addEventListener("change", () => {
+		const on = box.checked;
+		values.forEach((value) => tick(value, on));
+		syncBoxes();
+	});
+	const text = document.createElement("span");
+	text.textContent = name;
+	text.title = name;
+	const count = document.createElement("small");
+	count.textContent = rows === undefined ? "" : number.format(rows);
+	row.append(box, text, count);
+	return row;
+}
+
+function syncBoxes() {
+	for (const box of elements.filterPickList.querySelectorAll("input")) {
+		const values = ticks.get(box) || [];
+		const on = values.filter((value) => picked.has(value)).length;
+		box.checked = on > 0 && on === values.length;
+		box.indeterminate = on > 0 && on < values.length;
+	}
 	syncSelectAll();
+}
+
+// renderMonthList draws a date column's months ("2026-09") under their years,
+// latest first. A year's box ticks its months, and is half ticked with some.
+// Rows without a date are not listed: Is blank finds those.
+export function renderMonthList(items) {
+	const counts = new Map(items.filter((item) => /^\d{4}-\d{2}$/.test(item.value || "")).map((item) => [item.value, item.count]));
+	// A month ticked before, which other filters leave no rows of now, can be unticked.
+	shown = [...new Set([...counts.keys(), ...picked])].sort().reverse();
+	shownFor = "";
+	const years = new Map();
+	for (const month of shown) years.set(month.slice(0, 4), [...(years.get(month.slice(0, 4)) || []), month]);
+	elements.filterPickList.replaceChildren();
+	elements.filterPickList.append(...[...years].flatMap(([year, months]) => {
+		const rows = months.map((month) => {
+			const row = pickRow([month], periodName(`${month}-01`, "month"), counts.get(month) ?? 0);
+			row.className = "filter-pick-month";
+			return row;
+		});
+		return [pickRow(months, year, months.reduce((sum, month) => sum + (counts.get(month) || 0), 0)), ...rows];
+	}));
+	rove(elements.filterPickAll);
+	syncBoxes();
 }
 
 // pickSearchMatches ticks every value the search lists when none is ticked
@@ -142,8 +182,8 @@ export function registerValueListEvents() {
 	});
 	elements.filterPick.addEventListener("focusin", (event) => { if (boxes().includes(event.target)) rove(event.target); });
 	elements.filterPickAll.addEventListener("change", () => {
-		shown.forEach((value) => tick(value, elements.filterPickAll.checked));
-		[...elements.filterPickList.querySelectorAll("input")].forEach((box, index) => { box.checked = picked.has(shown[index]); });
-		syncSelectAll();
+		const on = elements.filterPickAll.checked;
+		shown.forEach((value) => tick(value, on));
+		syncBoxes();
 	});
 }

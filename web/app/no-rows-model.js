@@ -15,7 +15,7 @@ export function noRowsView({ search = "", filters = [], columns = [], latest = "
 	if (!items.length) return { title: "This table has no rows", detail: "Snowflake returned no rows for this table.", items, canClear: false };
 	const what = [search ? "search" : "", filters.length === 1 ? "filter" : filters.length ? `${filters.length} filters` : ""].filter(Boolean).join(" and ");
 	const ends = dateFilterColumn(filters, columns) ? dataEndsOn(latest) : "";
-	return { title: "No rows match", detail: `No rows meet the ${what}.${ends} ${items.length > 1 ? "Remove one, or clear them all." : "Remove it to see rows."}`, items, canClear: true, clearLabel: items.length > 1 ? "Clear all" : search ? "Clear search" : "Clear filter" };
+	return { title: "No rows match", detail: `No rows meet the ${what}.${ends} ${items.length > 1 ? "Remove one, or clear them all." : `Remove the ${search ? "search" : "filter"} to see rows.`}`, items, canClear: true, clearLabel: items.length > 1 ? "Clear all" : search ? "Clear search" : "Clear filter" };
 }
 
 // dateFilterColumn is the date column of the first date filter, or "".

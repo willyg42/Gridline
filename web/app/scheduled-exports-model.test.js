@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { shortPivotSubject, cutAtWord, recordNote, addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, restrictedLines, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote, chartFact, chartsText, scheduleFacts } from "./scheduled-exports-model.js";
+import { readableSubject, shortPivotSubject, cutAtWord, recordNote, addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, restrictedLines, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote, chartFact, chartsText, scheduleFacts } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -63,6 +63,7 @@ test("the schedule form lists what is sent in a few lines, the chart first, and 
 	assert.deepEqual(pivot.facts, ["With its chart: bar chart, Sum of Net sales by Region.", "This pivot laid out as it is shown, with its filters, totals and order.", "Only the latest two whole periods in the data are kept, worked out again on each run."]);
 	assert.deepEqual(pivot.more.slice(0, 2), ["Running total and % of row total are written as plain values; the headings say so.", "The cell note is not in the file."]);
 	assert.match(pivot.more.at(-1), /^For several sheets in one file/);
+	assert.match(scheduleFacts({ emails: true }).more.at(-2), /^Skip the email when there are no rows: .* an email is still sent, with a warning, when the table has no data at all/);
 	const csv = scheduleFacts({ pivot: true, format: "csv", wholePeriods: true, leftOut: "Values from T are not in the file: T has no Status field.", typed: typedNote(1) });
 	assert.deepEqual(csv.facts, ["No chart: only an Excel file has one.", "Every cell of this pivot, with its filters, one line per row and column.", "Partial periods are left out, worked out again on each run.", "Values from T are not in the file: T has no Status field.", typedNote(1)], "what the file lacks is never folded away");
 	assert.match(scheduleFacts({ pivot: true, format: "csv", other: true }).facts[1], /but not its Other row: only an Excel file has that\.$/);
@@ -149,7 +150,9 @@ test("a definition reads the same whatever its key order or file name", () => {
 	const b = { pivot: { measures: [{ function: "sum", column: "net_sales" }], rows: ["region"] }, fileName: "Renamed tab", format: "csv" };
 	assert.equal(stableText(a), stableText(b));
 	assert.notEqual(stableText(a), stableText({ ...a, pivot: { ...a.pivot, rows: ["month"] } }));
-	assert.equal(stableText({ chart: { type: "bar" } }), stableText({ chart: { type: "bar", titlePeriods: true } }), "a schedule made before titles named their periods is not said to have changed");
+	const charted = (chart) => ({ ...a, format: "xlsx", pivotOptions: { chart: { type: "bar", title: "Net sales by Region", ...chart } } });
+	assert.deepEqual(viewDifferences(charted({}), charted({ titlePeriods: true })), [], "a schedule made before titles named their periods is not said to have changed");
+	assert.deepEqual(viewDifferences(charted({}), charted({ title: "Sales" })), ["its chart was changed"]);
 });
 
 test("a fingerprint is a short hash, and empty without hashing", async () => {
@@ -207,12 +210,12 @@ test("a changed pivot says what changed, once for each thing", () => {
 	assert.deepEqual(viewDifferences(kept, after({}, { wholePeriods: true, latestPeriods: 2 })), ["which periods it keeps"]);
 	assert.deepEqual(viewDifferences(kept, after({}, { layout: { order: { value: 0, direction: "asc" } } })), ["its sort"]);
 	assert.deepEqual(viewDifferences(kept, after({}, { layout: { order: { value: 0, direction: "desc", limit: 10 } } })), ["its Top N or value filter"]);
-	assert.deepEqual(viewDifferences(kept, after({}, { layout: { order: { value: 0, direction: "desc" }, hideSubtotals: true } })), ["its layout or totals"]);
+	assert.deepEqual(viewDifferences(kept, after({}, { layout: { order: { value: 0, direction: "desc" }, hideSubtotals: true } })), ["its subtotals"]);
 	assert.deepEqual(viewDifferences(kept, after({ rows: ["store"] }, { chart: { ...chart, title: "Sales by Store" } })), ["its row fields"], "the chart's own title follows the fields");
 	assert.deepEqual(viewDifferences(kept, after({ measures: [{ function: "avg", column: "sales" }] }, { chart: { ...chart, title: "Average" }, layout: { order: { value: 1, direction: "desc" } } })), ["its values"]);
 	assert.deepEqual(viewDifferences(kept, after({ filters }, { chart: undefined })), ["its filters", "its chart was removed"]);
-	assert.equal(viewDifferences(kept, after({ limit: 5000 })), null, "a change without a name is still a change");
-	assert.deepEqual(viewDifferences(kept, after({ limit: 5000, filters })), ["its filters", "other settings"]);
+	assert.deepEqual(viewDifferences(kept, after({ limit: 5000, filters })), ["its filters", "its cell limit"]);
+	assert.deepEqual(viewDifferences(kept, after({}, { emptyCells: "zero" })), ["its empty cells"], "a setting without a name here is still named");
 	assert.match(changedText({ sheet: null }, { name: "Pack" }, true, ["its chart was removed"]), /since Pack was scheduled \(its chart was removed\); runs still send/);
 });
 
@@ -236,7 +239,7 @@ test("an exceptions report can email only when it has rows", () => {
 	const body = scheduleBody({ name: "Late stores", every: "day", at: "07:00", emailTo: ["ana@example.com"], onlyWithRows: true }, {});
 	assert.equal(body.onlyWithRows, true);
 	assert.equal("onlyWithRows" in scheduleBody({ name: "Late stores", every: "day", at: "07:00", onlyWithRows: true }, {}), false, "no one to email, nothing to hold back");
-	assert.equal(emailToText({ emailTo: ["ana@example.com"], onlyWithRows: true }), "Emails ana@example.com, but not when the export has no rows (unless its dates have no data at all)");
+	assert.equal(emailToText({ emailTo: ["ana@example.com"], onlyWithRows: true }), "Emails ana@example.com, but skips a run with no rows");
 	assert.equal(emailToText({ emailTo: ["ana@example.com"] }), "Emails ana@example.com");
 });
 
@@ -335,8 +338,8 @@ test("a new schedule is named for its sheet and how often it runs", () => {
 test("a saved schedule is named with when it next runs", () => {
 	const next = new Date(2026, 11, 27, 7, 0).toISOString();
 	const text = savedText({ name: "Worksheet 1 - Daily", next, emailTo: ["ana@example.com"], onlyWithRows: true }, "Scheduled exports", "en-US");
-	assert.match(text, /^Scheduled: Worksheet 1 - Daily, next run Sun, Dec 27, 7:00\sAM\. Files are written to the Scheduled exports folder while Gridline is running\. Each one is emailed to ana@example\.com, except when it has no rows \(unless its dates have no data at all\)\.$/);
-	assert.equal(savedText({ name: "A" }, "X"), "Scheduled: A. Files are written to the X folder while Gridline is running.");
+	assert.match(text, /^Scheduled: Worksheet 1 - Daily, next run Sun, Dec 27, 7:00\sAM\. Files go to the Scheduled exports folder\. Each one is emailed to ana@example\.com, except when there are no rows\.$/);
+	assert.equal(savedText({ name: "A" }, "X"), "Scheduled: A. Files go to the X folder.");
 });
 
 // first-time (round 26): Add this pivot stayed on for a schedule already sending it.
@@ -349,6 +352,10 @@ test("a schedule holds the sheet showing when a part came from it unchanged", ()
 	assert.equal(holdsShowing({ origin: "sheet-9", fingerprint: "x", request: { format: "xlsx" }, sheets: [{ origin: "sheet-1", fingerprint: "f-now", request: { pivot: {} } }] }, showing), true, "as an added sheet");
 	assert.equal(holdsShowing({ origin: "sheet-1", fingerprint: "f-now", request: { format: "xlsx" } }, showing), false, "a view from the sheet is not the pivot");
 	assert.equal(holdsShowing({ origin: "sheet-1", fingerprint: "f-now", request: pivotRequest }, null), false);
+	// firstrun (round 36): a schedule an earlier version made has another fingerprint for the same pivot.
+	const sends = { ...showing, sends: (request) => request === pivotRequest };
+	const earlier = { origin: "sheet-1", fingerprint: "f-old", request: pivotRequest };
+	assert.deepEqual([changedParts(earlier, showing).length, changedParts(earlier, sends).length, holdsShowing(earlier, sends)], [1, 0, true]);
 });
 
 test("editing a schedule sends its name and times, not what it exports or whom it emails", () => {
@@ -397,6 +404,21 @@ test("an address without an ending is asked about once, and localhost needs none
 	assert.equal(endingQuestion(["ops@localhost", "Ana <ana@mail.example.com>"], "choose Save"), "");
 	assert.equal(addressesProblem(["me@example"]), "", "it is not refused");
 	assert.equal(addressesProblem(["me@"]), "me@ is not an email address.");
+});
+
+// firstrun (round 36): "Net sales by Region and Business date (month)" named the fields, not the report.
+test("a pivot's own name reads as a person would say it", () => {
+	const labels = { region: "Region", sku: "SKU", store: "Store name" };
+	const name = (keys, most = 60, values = ["Net sales"]) => readableSubject(values, keys, (key) => labels[key] || "Business date (x)", most);
+	assert.equal(name(["region", "date@month"]), "Net sales by region, monthly");
+	assert.equal(name(["date@year", "date@quarter", "sku"]), "Net sales by SKU, quarterly");
+	assert.equal(name(["date@week"]), "Net sales, weekly");
+	assert.equal(name(["region", "date@fq4"]), "Net sales by region, by fiscal quarter");
+	assert.equal(name(["date@fy4"]), "Net sales by fiscal year");
+	assert.equal(name(["region", "date@weekday"]), "Net sales by region and business date (x)", "Mondays together are no period");
+	assert.equal(name(["ordered@month", "shipped@month"]), "Net sales by business date (x) and business date (x)", "two dates are both named");
+	assert.equal(name(["region", "store", "date@month"], 32), "Net sales by region, monthly", "a field that does not fit is left out");
+	assert.equal(name(["region", "date"], 60, ["Net sales", "Labor %"]), "Net sales and Labor % by region and business date (x)");
 });
 
 test("a schedule is named by its values, and Run now says whom it went to", () => {
