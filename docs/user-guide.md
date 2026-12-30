@@ -1600,6 +1600,16 @@ condition or is combined across time by date; count rows for those.
   tables worked out from a hidden figure are hidden. A Top N or value filter
   ranks only the rows that are shown. A formula that reads the pivot, such as
   `GETPIVOTDATA`, gets the mark, not the figure.
+- Another sheet's formulas read such a table only as a whole. `SUM`,
+  `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `MEDIAN` and the 25th and 75th
+  percentile of a whole column answer, as the pivot's grand total does, and
+  `UNIQUE` and `SORT` list its text and dates. Everything that is of a row, or
+  of only some rows, reads **hidden**, whatever the size of the group, along
+  with anything worked out from it: a cell or range of the table, `XLOOKUP`,
+  `VLOOKUP`, `MATCH`, `INDEX`, `LARGE`, `SMALL`, a conditional count, sum,
+  average or extreme (`SUMPRODUCT` too), `SUBTOTAL` under a filter, and lists
+  that filter, take the first rows or show a figure. A large group reads
+  hidden too: a total of all but a few rows would give the few away.
 - The server does the hiding: a hidden figure is not sent to the browser, a
   chart, a highlight, a file or an email. The banner, the file's record and the
   email say the rule and how many values it hid. A schedule made from the pivot
@@ -1617,8 +1627,12 @@ Gridline also offers it, without turning it on, where a pivot uses a restricted
 column, or an average, median, percentile, smallest or largest value of fewer
 than five rows is about to be emailed.
 
-**What it does not protect against.** It hides figures of one pivot, not rows:
+**What it does not protect against.** It hides figures of one pivot and what
+other sheets read of its table, not rows:
 
+- The table's own sheet shows its rows, with its formulas, calculated columns,
+  selection figures, column statistics, copies and exports. A calculated column
+  `LOOKUP` into it from another table is not hidden either.
 - Double-clicking a cell shows the rows you are allowed to read, and says so
   when the cell was hidden. Anyone with access to the table can read them.
 - Two different pivots, filters, searches or files of the same rows can be set
@@ -2499,7 +2513,8 @@ desktop app, after **File › Save**, it autosaves to that file.
     (`IFERROR` does not hide that); the email and file name the column. A sheet
     cannot apply a pivot's **Hide groups under**, so conditional counts, sums
     and averages of a table whose pivot hides small groups read *hidden*, on the
-    sheet and in the file and email, along with anything worked out from them.
+    sheet and in the file and email, along with anything worked out from them
+    (see *Hiding small groups* for everything a sheet may not read of it).
     This applies as soon as hiding is turned on, to schedules made before it too. It also says when a
     calculated column the sheet reads has changed; runs use it as it was until
     **Use this sheet**.

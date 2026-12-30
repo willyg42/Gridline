@@ -7,7 +7,7 @@ import { columnLetter, maximumBlankSheetColumns, maximumBlankSheetRows, placeOf 
 import { isListFormula, listPlan, maximumListRows } from "./list-formula.js";
 import { listHooks } from "./list-hooks.js";
 import { parseCellReference } from "./globals.js";
-import { abandonList, listSheet, otherSheetList, otherSheetListTotals, typedOnKeys } from "./sheet-totals.js";
+import { abandonList, hiddenNote, hiddenRefusal, listSheet, noteHidden, otherSheetList, otherSheetListTotals, typedOnKeys } from "./sheet-totals.js";
 import { whileWorkingOut } from "./formula-stop.js";
 import { sheetError } from "./sheet-errors.js";
 
@@ -137,8 +137,9 @@ function place(table, lists, context) {
 		try {
 			found = answerOf(list, context);
 		} catch (error) {
-			const code = error.message?.startsWith("#") ? error.message : "#VALUE!";
-			anchors.set(anchor, { value: code, reason: error.reason || null, notes: [] });
+			const refused = error.message === hiddenRefusal;
+			const code = refused || error.message?.startsWith("#") ? error.message : "#VALUE!";
+			anchors.set(anchor, { value: code, reason: error.reason || null, notes: refused ? [hiddenNote] : [] });
 			if (code === "#BUSY!") pending.push({ top: list.row, left: list.column, width: error.width || 1 });
 			continue;
 		}
@@ -187,7 +188,17 @@ function place(table, lists, context) {
 // { totals } worked out by Snowflake, or the list's own values, with its
 // `height`. A figure that would cover only the rows a cut list shows is not
 // given.
-export function listFigures({ expression, record = {} }, context) {
+export function listFigures(list, context) {
+	try {
+		return figuresOfList(list, context);
+	} catch (error) {
+		// What is worked out from a refused list is hidden with it.
+		if (error.message === hiddenRefusal) noteHidden();
+		throw error;
+	}
+}
+
+function figuresOfList({ expression, record = {} }, context) {
 	const plan = planOf({ expression, record }, context);
 	const none = () => {
 		if (plan.ifEmpty !== undefined) return Object.assign([plan.ifEmpty], { height: 1 });
