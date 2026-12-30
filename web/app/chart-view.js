@@ -350,10 +350,14 @@ export function leftOutText({ errors = 0, words = 0, busy = 0 } = {}) {
 	].join(" · ");
 }
 
+// hiddenNote says that the gaps of a protected pivot are not zeros; the
+// pivot names its own rule (hiddenRule).
+const hiddenNote = (data) => (data.hasHidden ? `Hidden groups are not drawn: they are not zero${data.hiddenRule ? ` (${data.hiddenRule})` : ""}` : "");
+
 function chartNotes(data) {
 	if (isPie(data.config.type)) {
 		const skipped = data.totals.filter((value) => value === null || value <= 0).length;
-		const parts = [otherLeftOutText(data)].filter(Boolean);
+		const parts = [hiddenNote(data), otherLeftOutText(data)].filter(Boolean);
 		const partial = partialText(data);
 		if (partial) parts.push(partial);
 		if (data.coverage) parts.push(coverageSentence(data));
@@ -362,7 +366,7 @@ function chartNotes(data) {
 		return parts.join(" · ");
 	}
 	// What a * on the chart means comes first: a short card may cut the rest.
-	const parts = [partialText(data), otherLeftOutText(data)].filter(Boolean);
+	const parts = [hiddenNote(data), partialText(data), otherLeftOutText(data)].filter(Boolean);
 	if (data.truncatedCategories || data.truncatedSeries) parts.push(shownText(data));
 	const trend = trendNote(data);
 	if (trend) parts.push(trend);

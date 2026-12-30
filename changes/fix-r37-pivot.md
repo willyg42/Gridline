@@ -4,4 +4,7 @@
 
 ### Fixed
 
+- A chart of a pivot that hides small groups says they are hidden, not zero: a note on the chart (and on the one in an emailed or Excel file), "(hidden)" on a category with nothing shown, and **<5** or **hidden** in its data table.
+- A value named **% change** (or **Var %**) loses that name when it is no longer shown that way.
+- A hosted schedule no longer says you are emailed when it has no address to email; each schedule says whom it tells.
 - Compared with a monthly table such as targets, the month the data ends in is shared by the days the data covers, as a filtered month is: **On or after 15 Sep** and **Between 15 Sep and 27 Oct** now give the same target, and the line above the pivot, the file's record and the email say that the data ends Oct 27.

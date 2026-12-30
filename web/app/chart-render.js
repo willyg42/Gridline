@@ -16,6 +16,7 @@ import {
 	waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle,
 } from "./chart-view.js";
 import { seriesColor } from "./chart-palettes.js";
+import { groupsRule } from "./small-groups.js";
 
 function svgElement(name, attributes = {}) {
 	const element = document.createElementNS("http://www.w3.org/2000/svg", name);
@@ -417,6 +418,7 @@ export function renderChartBody(body, chart, matrix, title) {
 		// A Top N or value filter keeps some of the rows, which are the categories.
 		const rule = state.pivot?.rowRule;
 		data.rowsLeftOut = Boolean(rule && (rule.limit > 0 || rule.operator)) && !data.config.switched && state.pivotResult?.otherGroups !== 0;
+		if (data.hasHidden && state.pivot?.hideBelow) data.hiddenRule = groupsRule(state.pivot.hideBelow, state.pivot.hideOf ? state.availableColumns.find((column) => column.key === state.pivot.hideOf)?.label || state.pivot.hideOf : "");
 		data.coverage = calendarCoverageText({ fields: [...matrix.rowFields, ...matrix.columnFields], measures: plotted, filters: state.pivotResult?.conditions, spans });
 	}
 	const view = chartBodyState(matrix, data);

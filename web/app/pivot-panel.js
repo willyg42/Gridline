@@ -55,7 +55,7 @@ import { otherProblem } from "./pivot-other.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { comparesSameDays, sameDaysRequest } from "./same-days.js";
 import { fieldListMove, samePart } from "./pivot-field-keys.js";
-import { addChange, addDifference, chartMeasuresAfter, comparePeriods, comparisonLabel, keptPeriodOf, moveMeasure, periodComparison, pivotFieldMenu, keepLatestPeriods } from "./pivot-field-menu-model.js";
+import { addChange, addDifference, chartMeasuresAfter, comparePeriods, comparisonLabel, keptPeriodOf, moveMeasure, periodComparison, pivotFieldMenu, keepLatestPeriods, staleChangeName } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
 import { keptCollapsed } from "./pivot-rows.js";
 import { manyValuesWarning, noteDistinct, notePivotGroups, uncheckedField, uncheckedWarning } from "./unique-fields.js";
@@ -1566,6 +1566,7 @@ function openValueSettings(measure) {
 			if (filterUsesRangeInput(operator)) measure.when.valueTo = elements.pivotValueWhenValueTo.value;
 		} else delete measure.when;
 		measure.decimals = decimalsFromInput(elements.pivotValueDecimals.value);
+		if (staleChangeName(elements.pivotValueName.value, measure.showAs)) elements.pivotValueName.value = "";
 		const named = withMeasureName(measure, elements.pivotValueName.value, state.availableColumns);
 		if (named.name) measure.name = named.name;
 		else if (fromOther) measure.name = otherName;

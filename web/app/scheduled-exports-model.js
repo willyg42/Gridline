@@ -95,6 +95,8 @@ export function scheduleDetail(schedule, formatNumber, locale, { running = false
 	} else {
 		parts.push("not run yet");
 	}
+	// Whom a server's schedule tells when it has to wait, or that nobody is.
+	if (schedule.zone) parts.push(schedule.noticeTo ? `${schedule.noticeTo} is emailed if it has to wait` : "add an address under Edit to be told if it has to wait");
 	return parts.join(" · ");
 }
 

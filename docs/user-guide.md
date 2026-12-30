@@ -1548,6 +1548,8 @@ condition or is combined across time by date; count rows for those.
   **<5** for every value, counts included.
 - Where a total less the figures beside it would give such a cell away, the next
   smallest figures that are needed show **hidden** too.
+- A chart draws nothing for a hidden figure and says so: it is not a zero. Its
+  data table shows **<5** or **hidden**.
 - Shares, differences, ranks, running totals, trends, *Other* rows and compared
   tables worked out from a hidden figure are hidden. A Top N or value filter
   ranks only the rows that are shown. A formula that reads the pivot, such as
