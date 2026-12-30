@@ -75,4 +75,19 @@ test("the value list is one Tab stop, with arrows, Home, End, type-ahead and Spa
 	assert.equal(press(" "), false);
 	press("w");
 	assert.equal(focused, boxes[4]);
+
+	// firstrun (round 36): a date's filter offered no years and months to tick.
+	values.resetPickedValues(["2026-08", "2024-12"]);
+	values.renderMonthList([{ value: "2026-09", count: 5 }, { value: "2026-08", count: 4 }, { value: "2025-12", count: 3 }, { value: null, count: 9 }]);
+	const rows = () => elements.filterPickList.children.map((row) => [row.children[1].textContent, row.children[2].textContent, row.children[0].checked ? "on" : row.children[0].indeterminate ? "some" : ""]);
+	assert.deepEqual(rows(), [["2026", "9", "some"], ["Sep 2026", "5", ""], ["Aug 2026", "4", "on"], ["2025", "3", ""], ["Dec 2025", "3", ""], ["2024", "0", "on"], ["Dec 2024", "0", "on"]], "years over their months, latest first, with the ticked one that has no rows now");
+	const box = (at) => elements.filterPickList.children[at].children[0];
+	box(0).checked = true;
+	box(0).listeners.change();
+	assert.deepEqual(values.pickedValues().sort(), ["2024-12", "2026-08", "2026-09"], "a year ticks its months");
+	box(5).checked = false;
+	box(5).listeners.change();
+	elements.filterPickAll.checked = true;
+	elements.filterPickAll.listeners.change();
+	assert.deepEqual(rows().map((row) => row[2]), Array(7).fill("on"));
 });

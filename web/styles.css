@@ -767,6 +767,7 @@ kbd { padding: var(--space-half) var(--space-1); border: 1px solid var(--grey-88
 .filter-group-controls label { display: grid; gap: var(--space-1); color: var(--blue-47); font-size: 11px; font-weight: 700; }
 .filter-values { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .filter-values label[hidden] { display: none; }
+.filter-pick-list .filter-pick-month { padding-left: var(--space-6); }
 .filter-values label:only-child { grid-column: 1 / -1; }
 .filter-panel-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-half); }
 .filter-panel-actions small { color: var(--text-muted); font-size: 11px; line-height: 1.35; }

@@ -1919,9 +1919,10 @@ million rows in your own account; on the demo the same step goes straight on.
 ## Charts of a table's cells, and email beside a pivot
 
 1. Open SALES_TARGETS (78 rows), select B1:C4 and choose **Chart**: a bar for each month, named *Target sales*. Select columns B and C: the chart takes every row. Select column A alone: a new pivot counts rows by Region, with a chart, and the message says the cells have no numbers.
-2. On RESTAURANT_PERFORMANCE select Business date to Net sales on a few rows and choose **Chart**: a new pivot has Business date (month), Region and Restaurant in Rows and Net sales in Values, the message says only some rows are loaded, and **Update** builds it and adds the chart.
-3. With a pivot built, choose **Email…** in the bar above it: the schedule form opens for that pivot. ⤓ on its chart lists *Email this chart and its pivot…*.
-4. Open **Connect to Snowflake** in a window 450 px tall: Close and Connect stay in view while the fields scroll. Choose Connect with nothing typed: the message is at the foot of the form, and Account has the keyboard.
+2. On RESTAURANT_PERFORMANCE select Business date to Net sales on a few rows and choose **Chart**: a new pivot has Business date (month), Region and Restaurant in Rows and Net sales in Values, the message says only some rows are loaded, and the pivot is built with its chart, with no **Update** on demo data. Back on the table, filter it to one month, select Region and Net sales and choose **Chart**: a second pivot charts that month, titled with it, and the message offers the first one.
+3. Open the filter on the Business date heading: years and months to tick. Tick Aug and Sep 2026: one chip, *Between 2026-08-01 and 2026-09-30*. Open it again: both are ticked. Tick May as well: two chips under *Any of*.
+4. With a pivot built, choose **Email…** in the bar above it: the schedule form opens for that pivot. ⤓ on its chart lists *Email this chart and its pivot…*.
+5. Open **Connect to Snowflake** in a window 450 px tall: Close and Connect stay in view while the fields scroll. Choose Connect with nothing typed: the message is at the foot of the form, and Account has the keyboard.
 
 ## Starting Gridline at sign-in
 

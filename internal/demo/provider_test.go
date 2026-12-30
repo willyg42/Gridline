@@ -204,6 +204,28 @@ func TestColumnStatisticsRefuseWhatTheyCannotAnswer(t *testing.T) {
 	}
 }
 
+func TestDistinctMonthsOfADateColumn(t *testing.T) {
+	months, err := Provider{}.DistinctValues(context.Background(), model.DistinctValueSpec{Source: demoSource, Column: "business_date", ByMonth: true, Limit: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var total int64
+	for _, month := range months.Values {
+		total += month.Count
+	}
+	if len(months.Values) != 13 || months.Truncated || total != RowCount || months.Values[0].Value != "2026-10" || months.Values[12].Value != "2025-10" {
+		t.Fatalf("every month of the data, latest first: %+v, %d rows", months, total)
+	}
+	if _, err := (Provider{}).DistinctValues(context.Background(), model.DistinctValueSpec{Source: demoSource, Column: "region", ByMonth: true, Limit: 600}); err == nil {
+		t.Error("a text column has no months")
+	}
+	for _, spec := range []model.DistinctValueSpec{{Column: "business_date", ByMonth: true, Limit: 601}, {Column: "business_date", ByMonth: true, Search: "2026"}, {Column: "business_date", Limit: 101}} {
+		if err := model.ValidateDistinctValueSpec(&spec); err == nil {
+			t.Errorf("refused: %+v", spec)
+		}
+	}
+}
+
 func TestDistinctValuesCountSortAndTruncate(t *testing.T) {
 	provider := Provider{}
 	ctx := context.Background()

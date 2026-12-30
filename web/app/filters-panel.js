@@ -18,7 +18,8 @@ import {
 	describeFilter, firstFilterOperator, listedRowCount, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, filterPanelPlace, suggestsValues, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor, parseFilterNumber, filterValueText,
 	hasSameFilter, isRollingDate, nextFilterGroup, normalizedFilter, operatorsFor, relativeDatesNote, rollingMost, rollingProblem, valueLabelFor,
 } from "./filter-model.js";
-import { enterValueList, pickSearchMatches, pickedValues, registerValueListEvents, renderValueList, resetPickedValues } from "./filter-values.js";
+import { maximumFilters, maximumMonths, monthFilters, monthsLabel, monthsOperator, tickedMonths } from "./filter-months.js";
+import { enterValueList, pickSearchMatches, pickedValues, registerValueListEvents, renderMonthList, renderValueList, resetPickedValues } from "./filter-values.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { activeConnectedTable } from "./workbook-access.js";
@@ -117,12 +118,16 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 	// Opening a column that already has ticked values shows those ticks.
 	if (filterIndex < 0 && columnKey) filterIndex = state.filters.findIndex((filter) => filter.column === columnKey && filter.operator === "in_list");
 	state.editingFilterIndex = filterIndex;
+	// A date column shows the months a filter on it keeps, ticked.
+	const dated = filterIndex < 0 && columnKey && knownColumns().find((column) => column.key === columnKey)?.type === "date";
+	const ticked = dated ? tickedMonths(state.filters, columnKey) : null;
+	replacing = ticked?.indexes || [];
 	const editing = filterIndex >= 0 ? normalizedFilter(state.filters[filterIndex]) : null;
 	if (editing) {
 		elements.filterColumn.value = editing.column;
 		renderFilterGroupOptions(editing.group);
 	} else {
-		renderFilterGroupOptions(state.filters.at(-1)?.group || "group-1");
+		renderFilterGroupOptions(ticked?.group || state.filters.at(-1)?.group || "group-1");
 	}
 	if (columnKey) elements.filterColumn.value = columnKey;
 	else if (!editing) {
@@ -132,11 +137,11 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 	}
 	updateFilterOperators();
 	renderFilterSort();
-	resetPickedValues(editing?.operator === "in_list" ? listValues(editing) : []);
-	// Opened from a column, words are offered to tick and amounts start on Greater than.
-	const first = columnKey && !editing ? firstFilterOperator(chosenColumn()?.type) : "";
-	if (first === "in_list" && picksValues(chosenColumn()?.type)) {
-		elements.filterOperator.value = "in_list";
+	resetPickedValues(editing?.operator === "in_list" ? listValues(editing) : ticked?.months || []);
+	// Opened from a column, words and months are offered to tick and amounts start on Greater than.
+	const first = dated ? monthsOperator : columnKey && !editing ? firstFilterOperator(chosenColumn()?.type) : "";
+	if (first === monthsOperator || (first === "in_list" && picksValues(chosenColumn()?.type))) {
+		elements.filterOperator.value = first;
 		elements.filterValue.value = "";
 		updateSecondFilterValue();
 		elements.filterHint.textContent = hintFor(chosenColumn().type);
@@ -156,8 +161,8 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 		elements.filterValueTo.value = filterValueText(editing.valueTo || "", columnType);
 		elements.filterHint.textContent = hintFor(columnType);
 	}
-	elements.applyFilter.textContent = editing ? "Update filter" : "Apply filter";
-	elements.cancelFilterEdit.hidden = !editing;
+	elements.applyFilter.textContent = editing || ticked ? "Update filter" : "Apply filter";
+	elements.cancelFilterEdit.hidden = !editing && !ticked;
 	// Loaded now, so the load queued while the panel was set up is not run too.
 	// Opened from the toolbar, no column was asked for: the values of the one
 	// it starts on are read only once the person asks for a list (clicks or
@@ -166,8 +171,21 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 	clearTimeout(state.distinctValueTimer);
 	if (columnKey || editing) loadDistinctFilterValues();
 	else deferValueList();
-	elements.filterValue.focus();
+	focusValues();
 }
+
+// replacing are the filters the months ticked replace, by their place, when
+// the panel opened on a column that has some.
+let replacing = [];
+const replaced = () => (replacing.length ? replacing : state.editingFilterIndex >= 0 ? [state.editingFilterIndex] : []);
+
+// focusValues puts the keyboard where the condition is filled in.
+function focusValues() {
+	if (!tickingMonths()) elements.filterValue.focus();
+	else focusableValues().focus();
+}
+
+const focusableValues = () => (elements.filterListValues?.hidden === false ? elements.filterListValues : elements.filterPickAll);
 
 export function closeFilterPanel() {
 	state.distinctValueController?.abort();
@@ -176,10 +194,14 @@ export function closeFilterPanel() {
 	elements.filterButton.classList.remove("active");
 	elements.filterButton.setAttribute?.("aria-expanded", "false");
 	state.editingFilterIndex = -1;
+	replacing = [];
 }
 
 const chosenColumn = () => knownColumns().find((item) => item.key === elements.filterColumn.value);
-const picking = () => elements.filterOperator.value === "in_list";
+const tickingMonths = () => elements.filterOperator.value === monthsOperator;
+const picking = () => elements.filterOperator.value === "in_list" || tickingMonths();
+// The conditions on offer: a date's years and months to tick come first.
+const offeredOperators = (columnType) => (columnType === "date" ? [[monthsOperator, monthsLabel], ...operatorsFor(columnType)] : operatorsFor(columnType));
 
 // The panel's sort buttons act on the column it is open for, named for its type.
 export function renderFilterSort() {
@@ -228,7 +250,7 @@ export function sortColumn(column, direction, addToSort = false) {
 	}
 }
 
-const hintFor = (columnType) => (picking() ? "Tick the values to keep. ↓ goes to the list." : [filterHint(columnType, elements.filterOperator.value), relativeDatesNote(elements.filterOperator.value, elements.filterValue.value)].filter(Boolean).join(" "));
+const hintFor = (columnType) => (tickingMonths() ? "Tick the years and months to keep." : picking() ? "Tick the values to keep. ↓ goes to the list." : [filterHint(columnType, elements.filterOperator.value), relativeDatesNote(elements.filterOperator.value, elements.filterValue.value)].filter(Boolean).join(" "));
 
 // updateFilterOperators fills the condition list for the chosen column and sets
 // the value inputs to suit it, keeping the chosen condition when the new column offers it.
@@ -237,7 +259,7 @@ function updateFilterOperators() {
 	const column = knownColumns().find((item) => item.key === elements.filterColumn.value) || state.availableColumns[0];
 	const previousOperator = elements.filterOperator.value;
 	elements.filterOperator.replaceChildren();
-	operatorsFor(column.type).forEach(([value, label]) => {
+	offeredOperators(column.type).forEach(([value, label]) => {
 		const option = document.createElement("option");
 		option.value = value;
 		option.textContent = label;
@@ -268,7 +290,7 @@ function updateFilterOperators() {
 function updateSecondFilterValue() {
 	const between = filterUsesRangeInput(elements.filterOperator.value);
 	const valueRequired = filterNeedsValue(elements.filterOperator.value);
-	elements.filterValueLabel.hidden = !valueRequired;
+	elements.filterValueLabel.hidden = !valueRequired || tickingMonths();
 	// Ticking replaces typing: the value box then searches the list.
 	elements.filterValue.required = valueRequired && !picking();
 	elements.filterPick.hidden = !picking();
@@ -424,7 +446,11 @@ function deferValueList() {
 	state.distinctValueController = null;
 	elements.filterValueSuggestions.replaceChildren();
 	if (picking()) renderValueList([], chosenColumn()?.type, "");
-	offerValueList(false);
+	offerValueList(tickingMonths());
+	if (tickingMonths()) {
+		setStatus("");
+		return;
+	}
 	const listed = filterNeedsValue(elements.filterOperator.value) && suggestsValues(elements.filterOperator.value);
 	setStatus(!listed ? "" : !picking() && valuesQuestion() ? askForValues : elements.filterValue.type === "date" ? "Type a date, or pick one from the calendar" : "Type in the box, click it or press ↓ to see values");
 }
@@ -433,7 +459,7 @@ function deferValueList() {
 // short the list, so on a very large table it asks first, and only when the
 // list itself is wanted: List values, or the Down arrow. Until then the panel
 // sorts and takes typed conditions with nothing in the way.
-const otherFilters = () => state.filters.filter((_, index) => index !== state.editingFilterIndex);
+const otherFilters = () => state.filters.filter((_, index) => !replaced().includes(index));
 const valuesQuestion = () => largeScanQuestion(valuesRead, { filters: otherFilters() });
 const askForValues = "Type a value, or press ↓ in the box to list them";
 const askToTick = "To type a value instead, choose another condition";
@@ -462,7 +488,7 @@ async function agreedToValues(requested) {
 	const agreed = await askLargeScan(question);
 	if (elements.filterPanel.hidden) return false;
 	if (!agreed) waitForList();
-	elements.filterValue.focus();
+	focusValues();
 	return agreed;
 }
 
@@ -527,7 +553,7 @@ async function loadDistinctFilterValues(requested = false) {
 		deferValueList();
 		return;
 	}
-	const context = JSON.stringify([elements.filterColumn.value, picking(), state.filters, state.editingFilterIndex, state.search, activeConnectedTable()?.asOf || ""]);
+	const context = JSON.stringify([elements.filterColumn.value, picking() && elements.filterOperator.value, state.filters, state.editingFilterIndex, state.search, activeConnectedTable()?.asOf || ""]);
 	const asked = JSON.stringify([context, typed]);
 	// The same values already on their way are not asked for again.
 	if (state.distinctValueController && state.distinctValueAsked === asked) return;
@@ -547,9 +573,10 @@ async function loadDistinctFilterValues(requested = false) {
 	try {
 		const filters = otherFilters();
 		const columnKey = elements.filterColumn.value;
-		const search = elements.filterValue.value.trim();
+		const months = tickingMonths();
+		const search = months ? "" : elements.filterValue.value.trim();
 		const request = {
-			source: state.source, column: columnKey, search, filters, limit: picking() ? 100 : 50,
+			source: state.source, column: columnKey, search, filters, limit: months ? maximumMonths : picking() ? 100 : 50, ...(months ? { byMonth: true } : {}),
 			// The rows the grid shows: its search narrows the values offered too.
 			rowSearch: state.search || undefined, rowSearchColumns: state.search && state.searchColumns?.length ? state.searchColumns : undefined,
 			calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets),
@@ -573,11 +600,19 @@ async function loadDistinctFilterValues(requested = false) {
 				fallbackMessage: "Could not load values",
 			});
 			if (!controller.signal.aborted) valueListCache.remember(key, search, request.limit, result);
-			if (!filters.length && !state.search) noteListedValues(request.source, columnKey, result, { search, rows: state.exactCount ?? state.page?.approximateRows });
+			if (!months && !filters.length && !state.search) noteListedValues(request.source, columnKey, result, { search, rows: state.exactCount ?? state.page?.approximateRows });
 		}
 		// Something was typed meanwhile: that is shown, just below.
 		if (controller.signal.aborted || wanted.again) return;
 		offerValueList(false);
+		if (months) {
+			renderMonthList(result.values || []);
+			// Select all could not hold the keyboard until there was something to tick.
+			if (!elements.filterPanel.contains?.(document.activeElement)) focusValues();
+			const count = (result.values || []).filter((item) => item.value).length;
+			setStatus(result.truncated ? `The latest ${number.format(count)} months · for earlier dates choose another condition` : `${number.format(count)} ${count === 1 ? "month has" : "months have"} rows`);
+			return;
+		}
 		if (picking()) {
 			rememberListedCounts(countContext(columnKey, filters), result.values || []);
 			renderValueList(result.values || [], chosenColumn()?.type, search);
@@ -682,6 +717,21 @@ export function registerFilterEvents() {
 			refuseValue(rolling);
 			return;
 		}
+		// The other filters, as the list of values was read under them.
+		const others = otherFilters();
+		let added = [filter];
+		if (tickingMonths()) {
+			const ticked = pickedValues();
+			if (!ticked.length) {
+				refuseValue(elements.filterListValues?.hidden === false ? "Choose List values to tick some, or another condition to type a date." : "Tick at least one month.", focusableValues());
+				return;
+			}
+			added = monthFilters({ column: filter.column, months: ticked, group, groupLogic: filter.groupLogic, others });
+			if (others.length + added.length > maximumFilters) {
+				refuseValue(`That is ${added.length} separate runs of months, and at most ${maximumFilters} filters apply at once. Tick fewer, or choose Month of year is.`, focusableValues());
+				return;
+			}
+		}
 		if (filter.operator === "in_list") {
 			pickSearchMatches(elements.filterValue.value);
 			filter.value = "";
@@ -691,19 +741,18 @@ export function registerFilterEvents() {
 				return;
 			}
 		}
-		if (state.editingFilterIndex < 0 && hasSameFilter(state.filters, filter)) {
+		const replacedNow = replaced();
+		if (!replacedNow.length && added.length === 1 && hasSameFilter(state.filters, added[0])) {
 			elements.filterForm.reset();
 			closeFilterPanel();
 			showToast("That filter is already applied.");
 			return;
 		}
-		// The other filters, as the list of values was read under them.
-		const otherFilters = state.filters.filter((_, index) => index !== state.editingFilterIndex);
-		state.filters = state.filters.map((existing) => normalizedFilter(existing).group === group ? { ...existing, group, groupLogic: filter.groupLogic } : existing);
-		const wasEditing = state.editingFilterIndex >= 0;
-		if (wasEditing) state.filters[state.editingFilterIndex] = filter;
-		else state.filters.push(filter);
-		noteListedCount(filter, otherFilters, group);
+		const [{ group: into, groupLogic: logic }] = added;
+		const wasEditing = replacedNow.length > 0;
+		state.filters = others.map((existing) => normalizedFilter(existing).group === into ? { ...existing, group: into, groupLogic: logic } : existing);
+		state.filters.splice(wasEditing ? replacedNow[0] : others.length, 0, ...added);
+		noteListedCount(filter, others, group);
 		elements.filterForm.reset();
 		closeFilterPanel();
 		actions.resetPaging(wasEditing ? "Updating filter in Snowflake…" : "Applying filter in Snowflake…");

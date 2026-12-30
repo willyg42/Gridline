@@ -170,6 +170,29 @@ func TestDistinctValuesBindsEscapedSearchInSqlOrder(t *testing.T) {
 	}
 }
 
+func TestDistinctMonthsAreGroupedByTheWarehouse(t *testing.T) {
+	db, fake := fakesql.New(t, fakesql.Response{
+		Match: "VALUE_COUNT", Columns: []string{"VALUE", "VALUE_COUNT"},
+		Rows: [][]driver.Value{{"2026-10", int64(10)}, {"2026-09", int64(5)}},
+	})
+	provider := pivotTestProvider(db)
+	provider.columns = append(provider.columns, snowflakeColumn{name: "BUSINESS_DATE", databaseType: "DATE", ui: model.Column{Key: "business_date", Label: "Business date", Type: "date"}})
+	result, err := provider.DistinctValues(context.Background(), model.DistinctValueSpec{Column: "business_date", ByMonth: true, Limit: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Values) != 2 || result.Truncated || result.Values[0].Value != "2026-10" {
+		t.Fatalf("result = %+v", result)
+	}
+	query := fake.LastCall().Query
+	if !strings.Contains(query, `SELECT TO_VARCHAR(TO_DATE("BUSINESS_DATE"), 'YYYY-MM') AS VALUE`) || !strings.Contains(query, "ORDER BY 1 DESC NULLS LAST") {
+		t.Fatalf("query = %s", query)
+	}
+	if _, err := provider.DistinctValues(context.Background(), model.DistinctValueSpec{Column: "region", ByMonth: true}); err == nil {
+		t.Error("a text column has no months")
+	}
+}
+
 func TestDistinctValuesFollowTheRowSearchAndThePivotFilters(t *testing.T) {
 	db, fake := fakesql.New(t, fakesql.Response{
 		Match: "VALUE_COUNT", Columns: []string{"VALUE", "VALUE_COUNT"},

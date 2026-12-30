@@ -67,8 +67,13 @@ the source table.
   amount (a number, currency or percent column) it starts on **Greater than**
   with a box for the amount instead; pick **Is one of** to tick values.
 - **Filter** also builds conditions by column type: text, ranges, blanks and
-  relative dates, grouped with All or Any. Dates are filtered by condition, not
-  by ticking. Relative dates are Today, Yesterday, This week or Last calendar week (weeks
+  relative dates, grouped with All or Any. A date column's
+  filter opens on **Years and months**, latest first with their rows: tick a
+  year or some of its months. Months in a row are kept as one *Between*
+  condition, months apart as one each under *Any of*, and opening the filter
+  again shows them ticked. The list holds the latest 480 months, and rows
+  without a date are found with **Is blank**. A pivot's own filters have the
+  conditions, without the ticks. Relative dates are Today, Yesterday, This week or Last calendar week (weeks
   start on Monday), and the same for month, quarter and year, Year to date, and Last N days,
   weeks or months, counted from the warehouse's current date, so a saved
   filter moves on with the calendar. *Last calendar month* is the month before

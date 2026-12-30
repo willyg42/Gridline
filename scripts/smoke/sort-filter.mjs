@@ -83,6 +83,28 @@ export async function run(page, baseUrl) {
 		await page.eval("$('closeFilterButton').click(); true");
 	});
 
+	await step("ticks years and months of a date column", async () => {
+		const rows = "[...document.querySelectorAll('#filterPickList label')]";
+		const tick = (name) => page.eval(`${rows}.find((row) => row.querySelector('span').textContent === ${JSON.stringify(name)}).querySelector('input').click(); true`);
+		const open = () => page.eval("document.querySelector('#gridHead th[data-column-key=\"business_date\"] .column-filter-button').click(); true");
+		await open();
+		await page.until(`$('filterOperator').value === 'months' && ${rows}.length === 15 && $('filterValueLabel').hidden`, "13 months under 2 years");
+		assert(await page.eval(`${rows}[0].textContent.startsWith('2026') && ${rows}[1].textContent.startsWith('Oct 2026')`), "the latest first");
+		await tick("Aug 2026");
+		await tick("Sep 2026");
+		assert(await page.eval(`${rows}[0].querySelector('input').indeterminate`), "2026 is half ticked");
+		await page.eval("$('filterForm').requestSubmit(); true");
+		await page.until("/Business date Between 2026-08-01 and 2026-09-30/.test($('filterChips').textContent) && document.querySelectorAll('#filterChips .filter-chip').length === 1", "one condition for two months in a row", 20000);
+		await open();
+		await page.until(`${rows}.filter((row) => row.querySelector('input').checked).map((row) => row.querySelector('span').textContent).join() === 'Sep 2026,Aug 2026' && $('applyFilterButton').textContent === 'Update filter'`, "the months ticked before");
+		await tick("Aug 2026");
+		await tick("May 2026");
+		await page.eval("$('filterForm').requestSubmit(); true");
+		await page.until("document.querySelectorAll('#filterChips .filter-chip').length === 2 && /Any of/.test($('filterChips').textContent)", "either of two months", 20000);
+		await page.eval("$('filterChips').querySelector('.filter-group-clear').click(); true");
+		await page.until("$('filterChips').hidden && cellText(0, 0) === 'ORD-0000000001'", "every row again", 20000);
+	});
+
 	await step("offers operators and inputs that fit each column type", async () => {
 		const describe = (column, operator = "equals") => page.eval(`(async () => {
 			if ($('filterPanel').hidden) { $('filterButton').click(); await wait(100); }
