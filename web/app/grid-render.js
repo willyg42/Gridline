@@ -550,6 +550,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		// In a general column a number lines up on the right, as a typed text stays on the left.
 		if (column.type === "general" && typeof value === "number") cell.classList.add("general-number");
 		if (isFigure(value, cell.textContent, column.type, cellFormat)) noteFigure(columnIndex, cell);
+		else if (formula && typeof value === "string" && value && !value.startsWith("#") && isBlankSheetSource(activeConnectedTable()?.source)) noteFigure(columnIndex, cell, { mayCut: true });
 	}
 	// A NULL in Snowflake reads "null", so it is never mistaken for an empty text.
 	if (showsNullMarker(value, { formula: Boolean(formula), overlay: overlay.found, calculated: Boolean(column.calculated), showingFormula: state.showFormulas && Boolean(formula) })) {

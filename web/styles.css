@@ -1621,11 +1621,11 @@ td.format-color-yellow { color: var(--format-yellow); }
 .delete-sheet-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-5); }
 .button.danger { border-color: var(--danger-fill); background: var(--danger-fill); color: var(--on-accent); }
 .button.danger:hover { background: var(--red-39); }
-/* The figures for the selection take the room the tabs leave, on up to two
-   lines; the ones that do not fit are in the list More opens. */
-.selection-area { flex: 1 1 0; min-width: 250px; display: flex; align-items: center; justify-content: center; gap: var(--space-2); }
+/* The figures for the selection take the room the tabs leave, giving way
+   before a tab is cut, on up to two lines; the ones that do not fit are in the list More opens. */
+.selection-area { flex: 1 1 0; min-width: 150px; display: flex; align-items: center; justify-content: center; gap: var(--space-2); }
 /* With a whole column selected, room for its button beside the figures. */
-.selection-area:has(> #columnStatsButton:not([hidden])) { min-width: 334px; }
+.selection-area:has(> #columnStatsButton:not([hidden])) { min-width: 234px; }
 .selection-figures { flex: 1 1 0; min-width: 0; max-height: 30px; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: center; column-gap: var(--space-1); color: var(--blue-41); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 600; line-height: 15px; }
 .selection-figures > span { flex: none; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .selection-figures > span:has(~ span:not([hidden]))::after { content: " ·"; }
@@ -1651,6 +1651,12 @@ body.panel-docked .toast { right: calc(var(--dock-width) + var(--space-5) + var(
 .toast.has-action { pointer-events: auto; }
 .toast button { margin-left: var(--space-3); padding: var(--space-half) var(--space-2); border: 1px solid var(--on-accent-line); border-radius: 6px; background: transparent; color: var(--on-accent); font: inherit; font-weight: 700; cursor: pointer; }
 .toast button:focus-visible { outline: 2px solid var(--on-accent); outline-offset: 2px; }
+
+/* Where the footer is one line, its word "Rows" makes way for the tabs; the
+   list of page sizes keeps its name for a screen reader. */
+@media (min-width: 1101px) and (max-width: 1500px) {
+  .page-size-label { font-size: 0; }
+}
 
 @media (max-width: 1100px) {
   :root { --toast-right: 48px; }

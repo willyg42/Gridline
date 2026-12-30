@@ -85,10 +85,12 @@ const iconPadding = 20;
 let drawn = new Map();
 let cut = null;
 
-// noteFigure remembers a cell just drawn with a number or a date.
-export function noteFigure(columnIndex, cell) {
+// noteFigure remembers a cell just drawn with a number or a date, or, with
+// `mayCut`, with a formula's text on a blank sheet: its column widens for it
+// too, as it often arrives after the column was fitted, but it is never #####.
+export function noteFigure(columnIndex, cell, { mayCut = false } = {}) {
 	if (!drawn.has(columnIndex)) drawn.set(columnIndex, []);
-	drawn.get(columnIndex).push({ cell, text: cell.textContent });
+	drawn.get(columnIndex).push({ cell, text: cell.textContent, mayCut });
 }
 
 export function forgetFigures() {
@@ -110,12 +112,13 @@ export function fitFigures(columns, geometry, only = null) {
 		if (!column || (only && !only.has(index))) continue;
 		const room = (cell) => column.width - padding - 1 - (cell.classList.contains("cf-icon-cell") ? iconPadding : padding);
 		const beyond = cut?.index === index ? cut.hidden : 0;
-		leaveAtEdge(cells.map(({ cell }) => cell), beyond > 0 && cells.some(({ cell, text }) => textWidth(cell, text, font.font) > room(cell) - beyond + 0.5));
-		for (const { cell, text } of cells) {
+		const figures = cells.filter(({ mayCut }) => !mayCut);
+		leaveAtEdge(figures.map(({ cell }) => cell), beyond > 0 && figures.some(({ cell, text }) => textWidth(cell, text, font.font) > room(cell) - beyond + 0.5));
+		for (const { cell, text, mayCut } of cells) {
 			const width = textWidth(cell, text, font.font);
 			// A rounding of the browser's own is no cut.
 			const fits = width <= room(cell) + 0.5;
-			showFit(cell, fits, text, { room: room(cell), character: font.character });
+			if (!mayCut) showFit(cell, fits, text, { room: room(cell), character: font.character });
 			if (!fits) needs.set(column.key, Math.max(needs.get(column.key) || 0, Math.ceil(width + column.width - room(cell))));
 		}
 	}

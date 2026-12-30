@@ -12,6 +12,8 @@
 ### Fixed
 
 - Filtering or searching a worksheet no longer changes what formulas on other sheets read from it: `='Worksheet 1'!E5`, INDEX, lookups and totals of its columns are of the sheet as if unfiltered, in its sort, as in any spreadsheet. A formula on the filtered sheet itself still covers the rows shown, with "Use every row" beside it.
+- A column on a blank sheet widens for the text a formula puts in it, such as an Order ID looked up later, instead of cutting it until the page is reloaded.
+- A long status bar gives way to the sheet tabs: the last tab is no longer cut off while the selection's figures and the row numbers take room.
 
 ### Removed
 
