@@ -15,6 +15,9 @@ import { compareFromHeading, headingComparison, openPivotSettings, openPivotValu
 import { openConditionalFormatPanel } from "./conditional-format.js";
 import { openNoteEditor } from "./cell-notes.js";
 import { activeColumnSort, shownOrder } from "./pivot-draft.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { openSortOrder } from "./sort-order-dialog.js";
+import { orderableColumn } from "./sort-order.js";
 
 // pivotCellMenu is what the menu offers for a cell: kind is "value", "label"
 // or "other"; measure is the value's index (or -1), drill whether the cell
@@ -130,6 +133,33 @@ export function sortedBy(pivot, measure, column) {
 	return (activeColumnSort(pivot)?.key || "") === (column?.key || "") ? shownOrder(rule) : "";
 }
 
+// orderEntries are the heading menu's "Custom order…", one for each text field
+// among `keys` (a heading over several names each).
+export function orderEntries(keys, columns, restricted = []) {
+	const fields = (keys || []).map((key) => columns.find((column) => column.key === key)).filter((column) => orderableColumn(column) && !restricted.includes(column.key));
+	return fields.map((column) => ({ id: `order:${column.key}`, label: fields.length > 1 ? `Custom order of ${column.label}…` : "Custom order…" }));
+}
+
+// headingFields are the fields a heading's labels come from: a row heading's
+// own, or all of them where one heading stands over several; the column fields
+// for a heading over the columns.
+function headingFields(heading, labels, column) {
+	const { rows = [], columns = [] } = state.pivot;
+	if (!labels) return column || heading.classList.contains("pivot-band-cell") ? columns : [];
+	const headings = [...heading.parentElement.children].filter((cell) => cell.dataset.sortsLabels !== undefined);
+	return headings.length === rows.length ? [rows[headings.indexOf(heading)]] : rows;
+}
+
+// chooseOrder opens the Custom order dialog for a pivot field. Rows ranked by a
+// value would hide the order, so a row field's are put in label order with it.
+function chooseOrder(key, labels) {
+	const field = state.availableColumns.find((column) => column.key === key);
+	const rule = state.pivot.rowRule;
+	const ranked = Boolean(rule) && !rule.limit && !rule.operator;
+	elements.grid.focus({ preventScroll: true });
+	openSortOrder(field, labels && (ranked || state.pivot.labelSort === "desc") ? () => sortPivotLabelsTo("asc") : undefined);
+}
+
 // headingMenu is the menu of a pivot's heading: a row field's heading sorts
 // the rows by label, a value's by it, in the total or under its column (Sep
 // 2026), as clicking them does.
@@ -149,6 +179,7 @@ function headingMenu(heading, event) {
 		: band ? [] : valueSorts(sortedBy(state.pivot, measure, column), sortProblem(measure, column?.key));
 	const comparison = labels || band || column ? headingComparison(labels ? "rows" : "columns") : null;
 	if (comparison) entries.push({ id: "compare", label: comparison.label });
+	if (!isBlankSheetSource(state.source)) entries.push(...orderEntries(headingFields(heading, labels, column), state.availableColumns, state.columnLayout.restricted));
 	entries.push({ id: "settings", label: "Pivot settings…" });
 	const rect = heading.getBoundingClientRect();
 	const x = event.clientX || rect.left + 12;
@@ -156,7 +187,8 @@ function headingMenu(heading, event) {
 	const anchor = { getBoundingClientRect: () => ({ left: x, bottom: y - 2 }), focus: () => elements.grid.focus({ preventScroll: true }) };
 	openPivotFieldMenu(anchor, "", entries, (id) => {
 		if (sorts(id, measure, column)) return;
-		if (id === "compare") {
+		if (id.startsWith("order:")) chooseOrder(id.slice("order:".length), labels);
+		else if (id === "compare") {
 			elements.grid.focus({ preventScroll: true });
 			compareFromHeading(comparison.column);
 		} else if (id === "settings") openPivotSettings();

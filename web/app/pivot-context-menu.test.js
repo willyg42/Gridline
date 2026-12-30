@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ pivotCellMenu, sortedBy, valueSorts }] = await loadBrowserModules(["./pivot-context-menu.js"]);
+const [{ orderEntries, pivotCellMenu, sortedBy, valueSorts }] = await loadBrowserModules(["./pivot-context-menu.js"]);
 
 const ids = (entries) => entries.map((entry) => entry.id);
 
@@ -47,4 +47,12 @@ test("a sort is in place only for the value and the column it was made by", () =
 	assert.deepEqual(valueSorts("desc").map((entry) => entry.disabled), [true, false]);
 	const blank = valueSorts("", "No total");
 	assert.ok(blank.every((entry) => entry.disabled && entry.reason === "No total"), "a blank column says why it cannot sort");
+});
+
+test("a pivot heading offers a custom order for its text fields", () => {
+	const columns = [{ key: "region", label: "Region", type: "text" }, { key: "status", label: "Status", type: "status" }, { key: "net", label: "Net", type: "currency" }];
+	assert.deepEqual(orderEntries(["region"], columns), [{ id: "order:region", label: "Custom order…" }]);
+	assert.deepEqual(orderEntries(["region", "status", "net"], columns).map((entry) => entry.label), ["Custom order of Region…", "Custom order of Status…"]);
+	assert.deepEqual(orderEntries(["net", "business_date@month"], columns), []);
+	assert.deepEqual(orderEntries(["region"], columns, ["region"]), []);
 });
