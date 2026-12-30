@@ -754,7 +754,7 @@ Special can select every cell with a note. A note holds up to 2,000 characters.
 
 ### Calculated columns
 
-**+ Add calculated column**, after the last column of the grid (or *Add
+**+ Add column**, after the last column of the grid (or *Add
 calculated column…* in the command palette, or a formula typed in the empty
 area beside the table, then Enter), applies one formula
 to every row of the table, computed in Snowflake. Typing `=` suggests functions
@@ -762,7 +762,10 @@ and typing `[` searches columns, for example
 `=ROUND([Net sales] / [Transactions], 2)`. A cell named by letter reads that
 column in each row, as a formula filled down a sheet does: `=E2/F2` is saved as
 `=[Net sales]/[Transactions]` when Net sales is E and Transactions is F, and the
-hint says so before you save. Until you pick a Type, a new column's type follows
+hint says so before you save. A total of a whole column, such as `=SUM(E:E)`, is
+one figure, the same on every row: the settings say so, and **Put it on a blank
+sheet** (or **Blank sheet** in the message beside the table) enters it in a new
+sheet's active cell as `=SUM('Worksheet 1'!E:E)`. Until you pick a Type, a new column's type follows
 what the formula returns on the loaded rows: a label such as
 `=IF([Labor %] > 0.3, "Over 30%", "OK")` is Text (left-aligned), a date is
 Date, a number takes Currency or Percentage from the first column the formula
@@ -1146,7 +1149,7 @@ starts it again.
   column, headed *Sum of Net sales, % change*, with dashes. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**
   and coloured; the bar above the pivot then says what the letters mean, *F =
-  better, U = worse*. Untick
+  better, U = worse*, and so does the first heading above them. Untick
   **Mark changes F (favourable) or U (unfavourable)** to leave the letters out:
   the sign stays (or a ▲ or ▼ beside a percentage of another value), so the
   color never carries the meaning alone, and copies, files and emails leave
@@ -1679,6 +1682,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   (`=XLOOKUP(A2, Targets!A:A, Targets!C:C)`). Snowflake works it out over
   the whole table, in that worksheet's own filters and search, without opening
   it; its columns are read by their letters as that worksheet shows them. The
+  result takes the format of the column it is of (currency, percentage), also
+  after a reload and before that worksheet is opened. The
   cell shows *Loading…* while it is worked out, and, as on the table itself, a very
   large table is read only once you agree to it (until then the cell shows
   *Loading…*, and #BLOCKED! if you decline; typing a formula in again asks once
@@ -2027,7 +2032,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   **Save** keeps them (a kept password is used only for the same server and
   user name). The password is
   kept in this computer's password store, never in a file, and **Remove**
-  forgets it. Each message names the schedule, its rows and when it ran; for
+  forgets it, after asking and naming the schedules that email through it.
+  Choosing **Schedule** with addresses typed before email is set up opens
+  Email settings, and saving or closing them comes back to the form as you left
+  it. Each message names the schedule, its rows and when it ran; for
   a pivot laid out in Excel it also gives the grand total of each value
   (*Sum of Net sales: $36,827,864,511,351.40*), so the headline reads without
   opening the file. A pivot with months (or other periods) across, or as its

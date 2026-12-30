@@ -249,7 +249,7 @@ export async function run(page, baseUrl) {
 
 
 	await step("calculated column settings sit beside the grid and colour the columns they use", async () => {
-		await page.eval("(async () => { const add = [...document.querySelectorAll('#gridHead button')].find((b) => b.textContent.includes('Add calculated column')); add.focus(); add.click(); await wait(100); return true; })()");
+		await page.eval("(async () => { const add = [...document.querySelectorAll('#gridHead button')].find((b) => b.getAttribute('aria-label') === 'Add calculated column'); add.focus(); add.click(); await wait(100); return true; })()");
 		assert(await page.eval("(() => { const grid = $('connectedTableFrame').getBoundingClientRect(); const panel = $('calculatedColumnDialog').getBoundingClientRect(); return grid.width > 300 && panel.width > 250 && panel.left >= grid.right && panel.right <= innerWidth && Math.abs(panel.top - grid.top) < 2; })()"), "the settings do not cover the grid");
 		await page.eval("(async () => { const input = $('calculatedColumnFormula'); input.focus(); input.value = '=[Net sales] / [Transactions]'; fire(input, 'input'); await wait(100); return true; })()");
 		const colours = await page.eval("({ marks: [...document.querySelectorAll('.calculated-formula-field .formula-ref')].map((mark) => getComputedStyle(mark).getPropertyValue('--ref').trim()), heads: [4, 5].map((column) => { const head = document.querySelector(`#gridHead th[data-column=\"${column}\"].ref-highlight`); return head && getComputedStyle(head).getPropertyValue('--ref').trim(); }) })");
@@ -610,6 +610,24 @@ export async function run(page, baseUrl) {
 		await page.reload();
 		await page.eval(helpers);
 		await page.until(`${shown(0)} === ${JSON.stringify(before)}`, "the value again after a reload, its worksheet not opened");
+	});
+
+	// firstrun (round 35): a total lost its currency after a reload, and
+	// =SUM(E:E) beside the table had nowhere good to go.
+	await step("a column total typed beside the table goes to a blank sheet and keeps its currency after a reload", async () => {
+		await fresh(page, baseUrl);
+		await page.eval("(async () => { (await import('/app/outside-cells.js')).noteOutsidePress(); $('gridWrap').focus(); for (const key of '=SUM(E:E)') pressKey(key); return true; })()");
+		await page.until("/belongs on a blank sheet/.test($('toast').textContent)", "where a whole column's total belongs");
+		await page.eval("pressKey('Enter'); true");
+		await page.until("$('calculatedColumnFormula').value === '=SUM([Net sales])' && !$('calculatedToBlankSheetButton').hidden", "the formula in this table's own names");
+		await page.eval("$('calculatedToBlankSheetButton').click(); true");
+		const dollars = "/^\\$[\\d,]+\\.\\d\\d$/.test(cell(0, 0)?.firstChild?.textContent)";
+		await page.until(dollars, "the total as currency in the new sheet's A1");
+		assert(await page.eval("(async () => (await import('/app/state.js')).state.formulas && Object.values((await import('/app/state.js')).state.formulas)[0].expression)()") === "=SUM('Worksheet 1'!E:E)", "the formula reads the worksheet it was typed on");
+		await page.eval("(async () => { await (await import('/app/workbook-persistence.js')).workbookWritten(); return true; })()");
+		await page.reload();
+		await page.eval(helpers);
+		await page.until(dollars, "currency again after a reload, the table not opened");
 	});
 
 	await step("a report of more than 50 totals over another worksheet's table asks for each once, and settles", async () => {

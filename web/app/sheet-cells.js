@@ -18,6 +18,7 @@ import { normalizeReference } from "./formula-refs.js";
 import { editScopeHash, isPlaceId, pageReadAs, queryScopeHash } from "./paging.js";
 import { sharedRestrictions } from "./restricted-columns.js";
 import { askWhenIdle } from "./scan-guard.js";
+import { describedColumns } from "./described-columns.js";
 import { describedSource } from "./freshness.js";
 import { missingColumn, sheetError, withReasons } from "./sheet-errors.js";
 import { findWorksheet, isPivotWorksheet } from "./sheet-references.js";
@@ -669,4 +670,18 @@ export function sheetColumnsShown(name) {
 	if (!read) return null;
 	const columns = new Map(read.page.columns.map((column) => [column.key, column]));
 	return (sheetColumnKeys(name) || [...columns.keys()]).map((key) => columns.get(key) || { key });
+}
+
+// sheetColumnTypes is the same for the format a formula takes from them. A
+// worksheet not drawn since the page opened has its columns described by its
+// table, and its calculated columns by the workbook.
+export function sheetColumnTypes(name) {
+	const shown = sheetColumnsShown(name);
+	if (shown) return shown;
+	const table = tableOf(findWorksheet(state.worksheets, name));
+	const keys = table ? sheetColumnKeys(name) : null;
+	if (!keys) return null;
+	const described = describedColumns(table.source, table.connection || "");
+	const calculated = new Map((table.calculatedColumns || []).map((column) => [column.key, column]));
+	return keys.map((key) => described?.get(key) || calculated.get(key) || { key });
 }

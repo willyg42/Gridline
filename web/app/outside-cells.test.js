@@ -86,11 +86,14 @@ test("a formula typed beside the data is offered as a calculated column, and Ent
 	const opened = [];
 	const buttons = pressOutside(t);
 	registerActions({ addCalculatedColumn: (formula) => opened.push(formula), addBlankSheet() {} });
+	const was = { worksheetName: state.worksheetName, page: state.page };
+	t.after(() => Object.assign(state, was));
+	Object.assign(state, { worksheetName: "Worksheet 1", page: { rows: [], columns: ["A", "B", "C", "D", "Net sales"].map((label) => ({ key: label, label, type: "currency" })) } });
 	for (const key of "=SUM(E:Ex") outside.refuseOutside(press(key));
 	outside.refuseOutside(press("Backspace"));
 	outside.refuseOutside(press(")"));
 	assert.equal(buttons.at(-2).textContent, "Add column with =SUM(E:E)");
-	assert.match(elements.toast.textContent, /Press Enter to add it as a calculated column/);
+	assert.match(elements.toast.textContent, /A total of a whole column belongs on a blank sheet: choose Blank sheet.*Enter adds it as a calculated column/);
 	buttons.at(-2).click();
 	assert.equal(outside.refuseOutside(press("Enter")), true);
 	assert.deepEqual(opened, ["=SUM(E:E)", "=SUM(E:E)"]);
@@ -100,4 +103,28 @@ test("a formula typed beside the data is offered as a calculated column, and Ent
 	for (const key of ["a", "b", "Enter"]) outside.refuseOutside(press(key));
 	assert.equal(plain.at(-2).textContent, "Add calculated column");
 	assert.equal(opened.length, 2, "words are not a formula");
+});
+
+// firstrun (round 35): choosing Blank sheet dropped the formula typed.
+test("Blank sheet takes the formula typed beside the data along, reading this worksheet", (t) => {
+	const before = { name: state.worksheetName, page: state.page };
+	t.after(() => Object.assign(state, { worksheetName: before.name, page: before.page }));
+	Object.assign(state, { worksheetName: "Worksheet 1", page: { rows: [], columns: ["A", "B", "C", "D", "Net sales"].map((label) => ({ key: label, label, type: "currency" })) } });
+	const asked = [];
+	const buttons = pressOutside(t);
+	registerActions({ addBlankSheet: (...args) => asked.push(args) });
+	const type = (text) => { for (const key of text) outside.refuseOutside(press(key)); };
+	type("=SUM(E:E)");
+	buttons.at(-1).click();
+	type("*2");
+	buttons.at(-1).click();
+	outside.refuseOutside(press("Delete"));
+	type("=SUM(");
+	buttons.at(-1).click();
+	assert.deepEqual(asked, [["=SUM('Worksheet 1'!E:E)"], ["=SUM('Worksheet 1'!E:E)*2"], []], "one still being written opens an empty sheet");
+	outside.leaveOutside();
+	pressOutside(t);
+	type("=[Net sales]*2");
+	assert.match(elements.toast.textContent, /Press Enter to add it as a calculated column, worked out for every row/);
+	outside.leaveOutside();
 });

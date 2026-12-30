@@ -576,6 +576,8 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .topbar-actions { display: flex; flex: 0 0 auto; gap: var(--space-2); align-items: center; }
 .topbar-actions .button { white-space: nowrap; }
 /* Says, while the demo is explored, that its tables cost nothing. */
+/* Not before the demo is chosen: the welcome screen still asks which data. */
+body:has(#welcome:not([hidden])) .demo-badge { display: none; }
 .demo-badge { padding: var(--space-1) var(--space-3); border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--blue-27); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .button { border: 1px solid var(--line-strong); border-radius: 9px; padding: var(--space-2) var(--space-4); font-size: 13px; font-weight: 600; background: var(--surface); color: var(--blue-27); }
 .button.primary { border-color: var(--accent-edge); background: var(--blue); color: var(--on-accent); box-shadow: 0 4px 10px var(--focus-ring); }
@@ -1301,10 +1303,10 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .calculated-edit-button { width: 25px; color: var(--purple-44) !important; font: 700 9px Georgia, serif !important; opacity: 1 !important; }
 /* The last column, after the table's own: not held at the right edge, where it
    covered the heading and cells of the column under it. */
-.calculated-add-header { width: 150px; min-width: 150px; padding: 0 var(--space-2) !important; background: var(--grey-99) !important; }
+.calculated-add-header { width: 100px; min-width: 100px; padding: 0 var(--space-2) !important; background: var(--grey-99) !important; }
 .calculated-add-header button { width: 100%; height: 27px; border: 1px dashed var(--blue-79); border-radius: 6px; background: var(--surface); color: var(--blue-47); font-size: 11px; font-weight: 700; }
 .calculated-add-header button:hover { border-color: var(--blue-72); background: var(--grey-97-2); color: var(--blue-text); }
-.data-grid td.calculated-add-cell { width: 150px; min-width: 150px; padding: 0; background: var(--grey-99); border-right: 0; }
+.data-grid td.calculated-add-cell { width: 100px; min-width: 100px; padding: 0; background: var(--grey-99); border-right: 0; }
 .data-grid .virtual-column-spacer { padding: 0; border-right: 0; background: var(--surface); pointer-events: none; }
 .data-grid th.virtual-column-spacer { background: var(--grey-98); }
 .data-grid .pivot-row-label { position: sticky; left: var(--row-number-width, 52px); z-index: 3; min-width: 220px; background: var(--surface); font-weight: 600; }
@@ -1601,6 +1603,7 @@ td.format-color-yellow { color: var(--format-yellow); }
 .calculated-column-hint.warning { color: var(--text); border-inline-start: 3px solid var(--warning); }
 .calculated-column-actions { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
 .calculated-column-actions span { flex: 1; }
+.calculated-to-blank-sheet { justify-self: start; align-self: start; padding: var(--space-2) var(--space-3); font-size: 11px; }
 .calculated-column-actions .button { padding: var(--space-2) var(--space-3); font-size: 11px; }
 .calculated-column-actions .calculated-delete { margin-right: auto; }
 .delete-sheet-dialog::backdrop { background: var(--blue-13-a40); backdrop-filter: blur(2px); }
@@ -1751,6 +1754,8 @@ body.panel-docked .toast { right: calc(var(--dock-width) + var(--space-5) + var(
 .value-when { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); }
 .value-when[hidden], .value-when [hidden] { display: none; }
 .value-when select { grid-column: 1 / -1; }
+/* What F and U mean, under the first heading of the values marked so. */
+.data-grid th[data-marks]::after { content: attr(data-marks); display: block; color: var(--text-muted); font-size: 10px; font-weight: 500; line-height: 1.2; white-space: nowrap; }
 td.pivot-value.variance-favourable { color: var(--positive); }
 td.pivot-value.variance-unfavourable { color: var(--negative); }
 td.pivot-value.variance-flag { font-weight: 700; box-shadow: inset 3px 0 0 currentColor; }
@@ -1858,7 +1863,7 @@ body.blank-sheet .views-menu { display: none; }
 .server-workbook-list .row-action[aria-disabled="true"] { color: var(--text-muted); cursor: progress; }
 .server-workbook-list .row-action.danger { border-color: var(--danger-fill); color: var(--red-46); }
 .scheduled-exports-dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; overflow: hidden; }
-/* One part scrolls, the schedules and the form together: what happened stays above it and Schedule below. */
+/* One part scrolls, the schedules and the form together: what happened, and Schedule, stay below it. */
 .scheduled-exports-dialog[open] { display: flex; flex-direction: column; }
 .scheduled-exports-dialog > h2 { margin: var(--space-5) var(--space-6) 0; }
 .scheduled-exports-dialog > :not(.schedule-body) { flex: none; }
@@ -1909,6 +1914,9 @@ body.blank-sheet .views-menu { display: none; }
 /* On a low screen the fields scroll and what happened, and Save, stay in view. */
 .mail-settings-foot { position: sticky; bottom: calc(-1 * var(--space-6)); margin: 0 calc(-1 * var(--space-6)) calc(-1 * var(--space-6)); padding: 0 var(--space-6) var(--space-5); background: Canvas; }
 .mail-settings-foot .delete-sheet-actions { margin-top: var(--space-3); }
+.mail-settings-foot .delete-sheet-actions[hidden] { display: none; }
+#mailRemoveAsk { flex-wrap: wrap; }
+#mailRemoveQuestion { flex: 1 1 100%; margin: 0; }
 .server-workbook-list .stacked { display: flex; flex-direction: column; gap: var(--space-half); }
 .server-workbook-list .detail { color: var(--blue-47); font-size: 12px; }
 .server-workbook-list .detail.schedule-problem { color: var(--red-40); font-weight: 600; }

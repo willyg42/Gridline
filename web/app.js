@@ -36,6 +36,7 @@ import { registerFindBarEvents } from "./app/find-bar.js";
 import { registerQueryInfoEvents } from "./app/query-info.js";
 import { registerRunHistoryEvents } from "./app/run-history.js";
 import { addWorksheet, openAdjacentSheet, registerWorksheetEvents, renameActiveWorksheet, renderWorksheetName, switchWorksheet } from "./app/worksheets.js";
+import { typeOnBlankSheet } from "./app/blank-sheet-formula.js";
 import { openBlankSheet, registerSourceSetupEvents, showSourceSetup } from "./app/source-setup.js";
 import { loadConnections, registerConnectionEvents } from "./app/connections.js";
 import { activeConnectedTable } from "./app/workbook-access.js";
@@ -104,7 +105,7 @@ registerActions({
 	switchWorksheet,
 	openAdjacentSheet,
 	addCalculatedColumn: (formula) => openCalculatedColumnDialog(null, { formula }),
-	addBlankSheet: () => { addWorksheet(); return openBlankSheet(); },
+	addBlankSheet: async (formula = "") => { addWorksheet(); await openBlankSheet(); if (formula) typeOnBlankSheet(formula); },
 	emailPivot,
 	setLoading,
 	setCellContent,

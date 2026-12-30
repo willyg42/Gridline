@@ -747,6 +747,7 @@
         </select>
       </label>
       <div class="calculated-column-hint" id="calculatedColumnHint">Calculated locally for the current build chunk.</div>
+      <button class="button ghost calculated-to-blank-sheet" id="calculatedToBlankSheetButton" type="button" hidden>Put it on a blank sheet</button>
       <div class="calculated-column-actions">
         <button class="button danger calculated-delete" id="deleteCalculatedColumnButton" type="button" hidden>Delete column</button>
         <span></span>
@@ -935,7 +936,6 @@
   </dialog>
   <dialog class="delete-sheet-dialog server-workbook-dialog scheduled-exports-dialog" id="scheduledExportsDialog" aria-labelledby="scheduledExportsTitle">
 	<h2 id="scheduledExportsTitle">Scheduled exports</h2>
-	<p class="server-workbook-status" id="scheduledExportsStatus" role="status"></p>
 	<div class="schedule-body" id="scheduledExportsBody">
 	<ul class="server-workbook-list" id="scheduledExportsList" aria-label="Scheduled exports"></ul>
 	<form class="schedule-form" id="scheduleForm">
@@ -961,7 +961,8 @@
 	</form>
 	<button class="button ghost schedule-another" id="scheduleAnother" type="button" hidden>Schedule another…</button>
 	</div>
-	<!-- Outside the part that scrolls, so Schedule is always in view. -->
+	<!-- Outside the part that scrolls, so Schedule, and what it says, is always in view. -->
+	<p class="server-workbook-status" id="scheduledExportsStatus" role="status"></p>
 	<div class="delete-sheet-actions" id="scheduleActions">
 		<button class="button ghost" id="mailSettingsButton" type="button">Email settings…</button>
 		<button class="button ghost" id="scheduledExportsFolder" type="button">Open folder</button>
@@ -1011,8 +1012,13 @@
 	  </div>
 	  <div class="mail-settings-foot">
 	  <p class="server-workbook-status" id="mailSettingsStatus" role="status"></p>
-	  <div class="delete-sheet-actions">
-		<button class="button ghost" id="mailRemove" type="button">Remove</button>
+	  <div class="delete-sheet-actions" id="mailRemoveAsk" role="group" aria-labelledby="mailRemoveQuestion" hidden>
+		<p id="mailRemoveQuestion"></p>
+		<button class="button ghost" id="mailRemoveKeep" type="button" aria-describedby="mailRemoveQuestion">Keep</button>
+		<button class="button danger" id="mailRemoveConfirm" type="button">Remove settings</button>
+	  </div>
+	  <div class="delete-sheet-actions" id="mailActions">
+		<button class="button ghost" id="mailRemove" type="button">Remove…</button>
 		<button class="button ghost" id="mailTest" type="button">Send test email</button>
 		<button class="button ghost" id="mailClose" type="button">Close</button>
 		<button class="button primary" id="mailSave" type="submit">Save</button>

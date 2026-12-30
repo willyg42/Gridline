@@ -205,8 +205,16 @@ export function recipientsProblem(list, mailConfigured) {
 	if (!list.length) return "";
 	const problem = addressesProblem(list);
 	if (problem) return problem;
-	if (!mailConfigured) return "Set up email first: choose Email settings below.";
+	if (!mailConfigured) return setUpEmailFirst;
 	return "";
+}
+
+export const setUpEmailFirst = "Set up email first: choose Email settings below.";
+
+// namesText lists schedules by name, the first few of a long list.
+export function namesText(names) {
+	const shown = names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names;
+	return shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}` : shown.join("");
 }
 
 // sourceText names what a schedule exports.
