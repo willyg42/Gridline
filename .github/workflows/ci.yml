@@ -86,12 +86,12 @@ jobs:
   # The two slowest checks run as jobs of their own, beside the tests above,
   # so a pull request waits for the slowest one rather than all of them.
   race:
-    # The server package takes as long as all the others together, so it runs
-    # on a machine of its own.
+    # The server package takes longer than all the others together, so its
+    # tests are shared out over three machines.
     strategy:
       fail-fast: false
       matrix:
-        part: [server, others]
+        part: [server-0, server-1, server-2, others]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -103,11 +103,16 @@ jobs:
       - name: Go tests with the race detector
         shell: bash
         run: |
-          if [ "${{ matrix.part }}" = server ]; then
-            go test -race -count=1 -timeout 30m ./internal/server
-          else
+          part='${{ matrix.part }}'
+          if [ "$part" = others ]; then
             go test -race -count=1 -timeout 30m $(go list ./... | grep -v '/internal/server$')
+            exit
           fi
+          # Every third test by name, so each test runs on exactly one machine.
+          tests=$(go test -list . ./internal/server)
+          names=$(echo "$tests" | grep -E '^(Test|Example|Fuzz)' | awk -v part="${part#server-}" 'NR % 3 == part' | paste -sd'|')
+          test -n "$names"
+          go test -race -count=1 -timeout 30m -run "^($names)\$" ./internal/server
 
   smoke:
     runs-on: ubuntu-latest
