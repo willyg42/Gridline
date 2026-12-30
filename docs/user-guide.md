@@ -1666,7 +1666,8 @@ condition or is combined across time by date; count rows for those.
     its limit, and compares with no other table;
   - every pivot of the table that hides small groups is defined alike.
 
-  The pivot has to have been shown since the page was opened: until then, as
+  The pivot and the table it reads have to have been shown since the page was
+  opened: until then, as
   after a reload, the cell reads **hidden**.
 - The server does the hiding: a hidden figure is not sent to the browser, a
   chart, a highlight, a file or an email. The banner, the file's record and the

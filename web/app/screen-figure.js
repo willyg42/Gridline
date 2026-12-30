@@ -126,7 +126,8 @@ function figureIn({ result, pivot, collapsed }, measure, named) {
 			const labels = lines.map((line) => line.path.find((step) => step.dimension === field)?.value ?? null);
 			if (labels.some((label) => label !== null && typeof label !== "string")) return null;
 			const matches = new Set(labels.filter((label) => label !== null && alike(label, named.get(field))));
-			if (matches.size !== 1) return null;
+			// The server matches a criterion as typed, spaces and all.
+			if (matches.size !== 1 || [...matches][0].toLowerCase() !== named.get(field).toLowerCase()) return null;
 			chosen.set(field, [...matches][0]);
 		}
 	}

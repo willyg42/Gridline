@@ -155,6 +155,8 @@ test("a large group the pivot shows is given, a small one is not", () => {
 	assert.equal(ask("COUNTIFS", { region: "West" }), 9);
 	assert.equal(ask("SUMIFS", { region: "=west" }), 45);
 	assert.equal(ask("COUNTIFS", { region: "East" }), null);
+	// Spaces are part of a criterion: the server matches none of these rows.
+	for (const spaced of ["West ", " West"]) assert.equal(ask("COUNTIFS", { region: spaced }), null, spaced);
 });
 
 test("only a plain equality, alone in its cell, is answered", () => {
