@@ -246,6 +246,7 @@ func (app application) ruleExport(ticket model.ExportTicket) (model.ExportTicket
 	if err != nil {
 		return ticket, err
 	}
+	ticket.ForEveryone = app.forEveryone(source)
 	ticket.RestrictedColumns = slices.Clone(ticket.RestrictedColumns)
 	for _, column := range columns {
 		if !slices.Contains(ticket.RestrictedColumns, column.Key) {

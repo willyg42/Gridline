@@ -6,7 +6,7 @@
 import { columnIndexToLetters } from "./globals.js";
 import { state } from "./state.js";
 import { blankSheetActive } from "./blank-sheet.js";
-import { formulaForCell, getCellValue, overlayForCell } from "./cell-values.js";
+import { cutListUnder, formulaForCell, getCellValue, overlayForCell } from "./cell-values.js";
 import { cellShownText, shownFormatAt } from "./grid-render.js";
 import { activeCell, columnsSelected, loadedPart, pickedCells, selectCell, selectedAreas, selectedCellCount, selectionBounds, selectionLinedUp, severalAreas } from "./grid-selection.js";
 import { columnRuns } from "./selection-areas.js";
@@ -156,6 +156,8 @@ export function cellsReference(cells) {
 export function matrixOfCells(cells) {
 	if (!cells || !state.page?.columns?.length || blankSheetActive() === Boolean(cells.named)) return null;
 	const tooMany = state.page.rows.length > maximumChartRows && cells.last >= maximumChartRows;
+	const charted = [...cells.categories, ...cells.values].map(columnAt).filter((index) => index >= 0);
+	if (!cells.named && charted.some((column) => cutListUnder({ top: cells.first, bottom: cells.last, left: column, right: column }))) return { fromCells: true, notLoaded: true, listCut: true, rows: [], columns: [], measures: [], rowTotals: new Map() };
 	if (cells.named && (!everyRowLoaded() || tooMany)) return { fromCells: true, notLoaded: true, rows: [], columns: [], measures: [], rowTotals: new Map() };
 	return cellMatrix(cells, cellReader(), { shown: new Set(state.page.columns.map((column) => column.key)), letterOf, nameOf });
 }

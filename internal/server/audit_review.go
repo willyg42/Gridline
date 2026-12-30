@@ -205,7 +205,7 @@ func (app application) handleReviewerPause(w http.ResponseWriter, r *http.Reques
 		if reason != "" {
 			event.Detail += ". Reason: " + reason
 		}
-		app.audit.later(event)
+		app.audit.later(app.asRuled(event, each.schedule))
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

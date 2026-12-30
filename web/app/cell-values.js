@@ -18,6 +18,7 @@ import { describedSource } from "./freshness.js";
 import { columnKeysFor, indexToLetters, relabelFormula, relabelSheetColumns, sheetColumnKeysFor } from "./formula-columns.js";
 import { noteText } from "./cell-notes-model.js";
 import { restrictedReached, sharedRestrictions } from "./restricted-columns.js";
+import { ruledKeys, ruledLabel } from "./table-rules.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
 import { dropDependents, dropElsewhere } from "./formula-cache.js";
 import { coverageText, typedCountText } from "./column-totals-model.js";
@@ -26,7 +27,7 @@ import { asShown, asWritten, inSubtotal, isSubtotal } from "./subtotal.js";
 import { activeHiddenReads } from "./hidden-reads.js";
 import { isListFormula, listSpan } from "./list-formula.js";
 import { listHooks } from "./list-hooks.js";
-import { forgetSpills, pendingAt, placeKey, spillsOf, extentOf } from "./list-spill.js";
+import { cutListError, cutListIn, forgetSpills, pendingAt, placeKey, spillsOf, extentOf } from "./list-spill.js";
 
 // formulaColumns are the columns formula letters stand for: those on screen,
 // then any hidden one a formula reads (hidden-reads.js), so hiding a column
@@ -63,10 +64,14 @@ export function hiddenColumnReason(formula) {
 	const labelOf = (key) => labelIn(state.availableColumns, key) || key;
 	const hidden = [];
 	const restricted = [];
-	const add = (source, key, name) => (sharedRestrictions(state.worksheets, source).has(key) || (source === state.source && state.columnLayout?.restricted?.includes(key)) ? restricted : hidden).push(name);
+	const everyone = [];
+	const add = (source, key, name, written) => {
+		if (ruledKeys(source).has(key)) everyone.push(`${ruledLabel(source, key) || name} (written ${written})`);
+		else (sharedRestrictions(state.worksheets, source).has(key) || (source === state.source && state.columnLayout?.restricted?.includes(key)) ? restricted : hidden).push(`${name} (written ${written})`);
+	};
 	if (formula.missing) {
 		const keys = new Set(screenColumnKeys() || []);
-		for (const [letters, key] of Object.entries(formula.columns || {})) if (!keys.has(key)) add(state.source, key, `${labelOf(key)} (written ${letters})`);
+		for (const [letters, key] of Object.entries(formula.columns || {})) if (!keys.has(key)) add(state.source, key, labelOf(key), letters);
 	}
 	for (const [sheet, letters] of Object.entries(formula.sheetColumns || {})) {
 		const keys = sheetColumnKeys(sheet);
@@ -74,7 +79,15 @@ export function hiddenColumnReason(formula) {
 		const worksheet = findWorksheet(state.worksheets, sheet);
 		const page = worksheet?.id === state.activeWorksheetId ? state.page : connectedTableForWorksheet(worksheet)?.runtime?.page;
 		const name = worksheet?.name || sheet;
-		for (const [found, key] of Object.entries(letters)) if (!keys.includes(key)) add(connectedTableForWorksheet(worksheet)?.source, key, `${labelIn(page?.availableColumns, key) || labelOf(key)} on ${name} (written ${found})`);
+		for (const [found, key] of Object.entries(letters)) if (!keys.includes(key)) add(connectedTableForWorksheet(worksheet)?.source, key, `${labelIn(page?.availableColumns, key) || labelOf(key)} on ${name}`, found);
+	}
+	// A rule of the table is not lifted from the workbook, and the letters typed
+	// now stand for other columns: say which column this formula still means.
+	if (everyone.length) {
+		return {
+			summary: `points at ${everyone.join(", ")}, restricted for everyone${restricted.length || hidden.length ? `, and at ${[...restricted, ...hidden].join(", ")}, not shown` : ""}.`,
+			detail: "A formula typed now reads whichever column has that letter. This one comes back as it was when a data steward lifts the restriction.",
+		};
 	}
 	// A restricted column is not offered to be shown until that is lifted.
 	if (restricted.length) {
@@ -408,6 +421,10 @@ export function listNote(row, column) {
 
 // cutLists says whether a list on the sheet on screen shows only its first rows.
 export const cutLists = () => isBlankSheetSource(state.source) && Boolean(state.page) && [...screenSpills().anchors.values()].some((list) => list.cut);
+
+// cutListUnder is the cut list the cells selected (rows from 1, columns from 0)
+// take in to its foot, or null: see cutListIn.
+export const cutListUnder = (block) => (isBlankSheetSource(state.source) && state.page ? cutListIn(screenSpills(), block) : null);
 
 export const listExtent = () => (isBlankSheetSource(state.source) && state.page ? extentOf(screenSpills()) : { row: 0, column: -1 });
 
@@ -1143,6 +1160,8 @@ function resolveWholeColumns(startLetters, endLetters, stack, formula, want = nu
 	const page = state.page;
 	const [first, last] = [columnLettersToIndex(startLetters), columnLettersToIndex(endLetters)].sort((left, right) => left - right);
 	if (first < 0 || last >= formulaColumns().length || !page.rows.length) throw new Error("#REF!");
+	const cut = cutListUnder({ top: 1, bottom: Infinity, left: first, right: last });
+	if (cut) throw cutListError(cut);
 	const loaded = () => resolveFormulaRange(`${startLetters}${state.pageRowNumbers[0]}`, `${endLetters}${state.pageRowNumbers.at(-1)}`, stack, formula);
 	if (!(page.nextCursor || page.previousCursor)) return loaded();
 	if (isPlace(want) && first !== last) throw oneColumnAtATime();
@@ -1209,6 +1228,8 @@ function resolveFormulaRange(startReference, endReference, stack, formula) {
 	const [start, end] = [startReference, endReference].map(parseCellReference);
 	const block = { top: Math.min(start.globalRow, end.globalRow) - 1, bottom: Math.max(start.globalRow, end.globalRow) - 1, left: Math.min(start.column, end.column), right: Math.max(start.column, end.column) };
 	reading?.reads.push(block);
+	const cut = cutListUnder({ ...block, top: block.top + 1, bottom: block.bottom + 1 });
+	if (cut) throw cutListError(cut);
 	const kept = state.formulaValueCache.get(key);
 	if (kept) {
 		noteRead(kept);

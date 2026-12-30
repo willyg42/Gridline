@@ -234,6 +234,7 @@ func (change *hostedChange) persist(schedules []exportSchedule) error {
 		stored.Definition, stored.UpdatedAt, stored.DeletedAt = definition, at, &at
 		event := scheduleEvent(model.AuditScheduleDelete, before.schedule)
 		event.Restricted = nil
+		event = change.hosted.app.asRuled(event, before.schedule)
 		if err := change.write(event, true, stored, before.schedule, true); err != nil {
 			return err
 		}
@@ -243,6 +244,9 @@ func (change *hostedChange) persist(schedules []exportSchedule) error {
 
 func (change *hostedChange) write(event model.AuditEvent, first bool, stored model.StoredSchedule, schedule exportSchedule, known bool) error {
 	hosted, log := change.hosted, change.hosted.app.audit
+	if event.Action != model.AuditScheduleDelete {
+		event = hosted.app.asRuled(event, schedule)
+	}
 	event.Person = change.person
 	key := event.Action + " " + stored.ID
 	// Without an action there is nothing to tell (onlyMarksKept).

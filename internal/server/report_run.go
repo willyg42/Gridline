@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"strconv"
@@ -149,8 +150,8 @@ func (app application) writeScheduledReport(schedule exportSchedule, started tim
 		}
 	}()
 	rows := int64(len(result.cells))
-	left := app.reportLeftOut(ctx, provider, report, worked.left)
-	record := app.reportRecord(ctx, provider, schedule, worked, ticket, format, started, runNow, rows, left)
+	left, everyone := app.reportLeftOut(ctx, provider, report, worked.left)
+	record := app.reportRecord(ctx, provider, schedule, worked, ticket, format, started, runNow, rows, left, everyone)
 	if format.Name == "xlsx" {
 		err = writeReportXLSX(temp, result, record)
 	} else {
@@ -174,17 +175,26 @@ func (app application) writeScheduledReport(schedule exportSchedule, started tim
 	}
 	run := scheduleRun{Outcome: "Written", File: name, RecordFile: recordFile, Rows: rows, QueryID: strings.Join(worked.queryIDs, ", "), Columns: sentColumns(ticket), Report: result}
 	result.hidden = worked.hidden
-	if len(left) > 0 {
-		run.Restricted = []sheetRestricted{{Left: left}}
+	if len(left)+len(everyone) > 0 {
+		restricted := sheetRestricted{Left: left}
+		for _, each := range everyone {
+			restricted.Everyone = append(restricted.Everyone, each[0])
+		}
+		run.Restricted = []sheetRestricted{restricted}
 	}
 	return run
 }
 
 // reportLeftOut names the restricted columns that left figures out, as the
-// grid names them.
-func (app application) reportLeftOut(ctx context.Context, provider any, report *sheetReport, keys []string) []string {
+// grid names them: those restricted in the workbook, and apart from them those
+// restricted for everyone, each with its rule.
+func (app application) reportLeftOut(ctx context.Context, provider any, report *sheetReport, keys []string) (own []string, everyone [][2]string) {
 	if len(keys) == 0 {
-		return nil
+		return nil, nil
+	}
+	rules := map[string]string{}
+	for _, source := range report.sources() {
+		maps.Copy(rules, app.forEveryone(source))
 	}
 	labels := map[string]string{}
 	for _, source := range report.sources() {
@@ -205,16 +215,20 @@ func (app application) reportLeftOut(ctx context.Context, provider any, report *
 			labels[column.Key] = column.Name
 		}
 	}
-	var out []string
 	for _, key := range keys {
-		out = appendNew(out, []string{firstNonEmpty(labels[key], key)})
+		name := firstNonEmpty(labels[key], key)
+		if rules[key] != "" {
+			everyone = append(everyone, [2]string{name, rules[key]})
+		} else {
+			own = appendNew(own, []string{name})
+		}
 	}
-	return out
+	return own, everyone
 }
 
 // reportRecord is where the figures came from. A formula whose figure was left
 // out is not repeated: its conditions could name a restricted value.
-func (app application) reportRecord(ctx context.Context, provider any, schedule exportSchedule, run *reportRun, ticket model.ExportTicket, format exportFormat, started time.Time, runNow bool, rows int64, left []string) [][2]string {
+func (app application) reportRecord(ctx context.Context, provider any, schedule exportSchedule, run *reportRun, ticket model.ExportTicket, format exportFormat, started time.Time, runNow bool, rows int64, left []string, everyone [][2]string) [][2]string {
 	lines := exportHeaderLines(app.scheduleRunner(schedule, runNow), app.versionText(), format, started)
 	if identity := ticket.Identity; identity != nil {
 		if identity.User != "" {
@@ -249,6 +263,9 @@ func (app application) reportRecord(ctx context.Context, provider any, schedule 
 	}
 	if len(left) > 0 {
 		lines = append(lines, [2]string{"Restricted columns left out", strings.Join(left, ", ")})
+	}
+	for _, each := range everyone {
+		lines = append(lines, [2]string{"Restricted for everyone, left out", each[0] + ", " + each[1]})
 	}
 	if len(run.hidden) > 0 {
 		lines = append(lines, [2]string{"Hidden for small groups", "figures by a condition on " + strings.Join(run.hidden, ", ")})

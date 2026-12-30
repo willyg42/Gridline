@@ -77,6 +77,7 @@ export function pivotForCellsMessage(reason, { rows = [], values = [] } = {}, wa
 
 // rowsNotLoadedMessage stands for a chart of a table's cells once the sheet
 // shows more rows than can be charted one by one.
+export const cutListMessage = "The cells of this chart take in a list cut to its first rows, so it would pass for a chart of all of them. Narrow the list with FILTER or TAKE, or choose cells above its last row.";
 export const rowsNotLoadedMessage = "This chart draws rows of this sheet one by one, which needs all of its rows loaded, 1,000 at most. Filter the sheet to fewer rows, or choose Pivot to summarize them.";
 
 // chartValueText formats a value the way the pivot value it charts is formatted.
@@ -430,7 +431,7 @@ const shownTarget = (data) => (Number.isFinite(data.config.target) && !targetOut
 
 // chartBodyState decides what a chart card shows: a message, the number tile, or the plot.
 export function chartBodyState(matrix, data) {
-	if (matrix?.notLoaded) return { kind: "empty", message: rowsNotLoadedMessage };
+	if (matrix?.notLoaded) return { kind: "empty", message: matrix.listCut ? cutListMessage : rowsNotLoadedMessage };
 	if (matrix?.fromCells) {
 		if (!data) return { kind: "empty", message: "The columns this chart plots are not on the sheet. Edit it to choose other cells." };
 		if (!matrix.measures.some((measure) => matrix.rows.some((row) => matrix.rowTotals.get(row.key)?.[measure.column] !== null))) return { kind: "empty", message: ["The cells of this chart have no numbers.", leftOutText(data.left)].filter(Boolean).join(" ") };

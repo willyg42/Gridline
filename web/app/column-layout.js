@@ -32,13 +32,16 @@ export function defaultLayout(availableKeys) {
 }
 
 // normalizeLayout reconciles a saved layout with the columns that exist now:
-// drops columns that are gone, appends new ones, keeps at least one column
+// drops columns that are gone, puts new ones (or ones that come back, as when a
+// restriction is lifted) where the table has them, or at the end once the
+// columns have been rearranged, keeps at least one column
 // visible, keeps restricted columns hidden, keeps pins to visible columns (up
 // to the limit), and clamps widths.
 export function normalizeLayout(layout, availableKeys, maximumPinned) {
 	const available = new Set(availableKeys);
 	const kept = layout.order.filter((key, index, keys) => available.has(key) && keys.indexOf(key) === index);
-	const order = [...kept, ...availableKeys.filter((key) => !kept.includes(key))];
+	const asInTable = kept.every((key, index) => index === 0 || availableKeys.indexOf(kept[index - 1]) < availableKeys.indexOf(key));
+	const order = asInTable ? [...availableKeys] : [...kept, ...availableKeys.filter((key) => !kept.includes(key))];
 	const restricted = (layout.restricted || []).filter((key, index, keys) => available.has(key) && keys.indexOf(key) === index);
 	let hidden = [...new Set([...layout.hidden, ...restricted])].filter((key) => available.has(key));
 	// At least one column shows: the last hidden one that is not restricted.

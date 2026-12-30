@@ -13,7 +13,7 @@ import { booleanText, formatNumericValue, formatSummaryNumber, number } from "./
 import { formatWithCode } from "./number-format-code.js";
 import { activeCellOf, activeRowLoaded, activeRowNumber, cellCount, clampIndex, placeSelection, rangeReference, rowSpan, selectionBoundsFor, selectionEnds, spanRows } from "./selection.js";
 import { largeScanQuestion } from "./scan-guard.js";
-import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, errorReason, formulaBarNote, leavesRowsOut, listNote, overlayForCell } from "./cell-values.js";
+import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, errorReason, formulaBarNote, leavesRowsOut, listExtent, listNote, overlayForCell, cutListUnder } from "./cell-values.js";
 import { coversEveryRow } from "./every-row-model.js";
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
@@ -747,7 +747,7 @@ export function renderSelectionSummary(bounds) {
 	let waiting = 0;
 	// Nothing is below the last cell used on a blank sheet, however long it is.
 	// One row needs no looking for: finding the last one reads every cell typed.
-	const lastRow = !picked && bounds.endRow > bounds.startRow && isBlankSheetSource(state.source) ? lastUsedCell(state).row - 1 : Infinity;
+	const lastRow = !picked && bounds.endRow > bounds.startRow && isBlankSheetSource(state.source) ? Math.max(lastUsedCell(state).row, listExtent().row) - 1 : Infinity;
 	const within = { ...bounds, endRow: Math.min(bounds.endRow, lastRow) };
 	for (const { row, column } of !several && within.endRow < within.startRow ? [] : selectedCells(within, lastRow)) {
 		const value = getCellValue(row, column);
@@ -771,11 +771,14 @@ export function renderSelectionSummary(bounds) {
 			}
 		}
 	}
+	// Figures of a list cut to its first rows would pass for those of the whole.
+	const cut = !picked && cutListUnder({ top: state.pageRowNumbers[bounds.startRow], bottom: state.pageRowNumbers[bounds.endRow], left: bounds.startColumn, right: bounds.endColumn });
+	const cutOff = cut && (bounds.startRow !== bounds.endRow || bounds.startColumn !== bounds.endColumn);
 	const formatValue = summaryFormatter(mixed ? null : sample);
-	const parts = [`Count ${number.format(count)}`];
+	const parts = cutOff ? [`No figures: the list from ${columnIndexToLetters(cut.anchor.column)}${cut.anchor.row} is cut to its first ${number.format(cut.rows)} rows`] : [`Count ${number.format(count)}`];
 	if (picked) parts.unshift(picked.length === 1 ? "1 cell" : `${number.format(picked.length)} separate cells`);
 	if (typed && !oneCell()) parts.push(`Includes ${typedCountText(typed)}`);
-	if (numericValues.length) {
+	if (numericValues.length && !cutOff) {
 		const sum = numericValues.reduce((total, value) => total + value, 0);
 		parts.push(`Sum ${formatValue(sum)}`);
 		parts.push(`Average ${formatValue(sum / numericValues.length)}`);

@@ -281,7 +281,10 @@ the source table.
   the data stewards its operator named. It governs Gridline only, not Snowflake:
   anyone Snowflake gives the column can still read it there, views and copies of
   the table are not covered, and files already sent are not recalled. There is no
-  table-wide rule for hiding small groups.
+  table-wide rule for hiding small groups. A lifted column comes back where the
+  table has it (at the end if you have rearranged the columns). The audit log of
+  a scheduled run lists the columns it sent, and apart from them those a rule
+  kept back and who set it.
 - **Unique rows** (at the foot of the Columns panel) shows each combination of
   the visible columns once, with a **Rows** column saying how many rows it
   stands for, most first. Hide columns to choose what to group by: Region and
@@ -1923,8 +1926,14 @@ desktop app, after **File › Save**, it autosaves to that file.
   cell; join conditions with `*` for all of them and `+` for any.
   - A list shows **at most 1,000 rows and 20 columns**. A longer one is cut: a
     **…** marks the formula's cell and its tooltip says so. Narrow it with
-    FILTER or TAKE. A total of the whole table is still SUM or SUMIFS of the
-    column, not of the list.
+    FILTER or TAKE. A figure worked out from a cut list would look complete, so
+    any formula that reads it to its last row (`=SUM(I:I)`, `=COUNTA(A1:A1000)`,
+    COUNTIF, XLOOKUP, and formulas built on those) shows **#CALC!** and says why,
+    on this sheet or another; the status bar gives no sum of it and a chart of it
+    says so. Total the table's own columns instead: SUMIFS, COUNTIFS or
+    `=COUNTA(UNIQUE('Worksheet 1'!A:A))`. A range that stops above the list's
+    last row is just the cells it names.
+  - Query history lists each list's read, as **List formula**.
   - Snowflake works the list out over every row of that worksheet's table,
     whatever its search and filters show, in that worksheet's sort unless the
     formula sorts. Values typed over cells of the table are not in it. It is

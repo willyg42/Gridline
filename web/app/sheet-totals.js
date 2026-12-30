@@ -10,7 +10,7 @@ import { createAnswerCache, tooManyAnswers } from "./answer-cache.js";
 import { actions } from "./actions.js";
 import { connectedTableForWorksheet, createQuerySessionClient } from "./globals.js";
 import { scopedFetchFor } from "./connection-scope.js";
-import { observedFetch } from "./warehouse-questions.js";
+import { observedFetch, questionHooks } from "./warehouse-questions.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
@@ -252,14 +252,34 @@ export function otherSheetList(plan, wanted = null) {
 	if (known?.status === "ready") return { ...known.totals, sheet: worksheet.id };
 	if (known) throw sheetError("#VALUE!", { summary: `got no list from ${worksheet.name}: ${String(known.error || known.reason || "that view cannot be read").replace(/[.!?]$/, "")}.`, detail: "Press F2 then Enter to ask again." });
 	return askOnce(key, worksheet, scanFacts(table, true), listAction, async (client, signal) => {
-		let page = await client.page(query, "", signal);
-		if (!page) return page;
-		const rows = [...page.rows];
-		// A filtered page can come short of its size: read on, a bounded number of times.
-		for (let read = 1; rows.length < cap && page.nextCursor && read < 8; read += 1) {
-			page = await client.page(query, page.nextCursor, signal);
+		// A list is a query like any other, and Query history tells of it.
+		const reads = [];
+		const started = Date.now();
+		const tell = (more) => questionHooks.onQuestion?.({
+			question: "List formula", columns: columns.slice(0, 5), of: readFrom(worksheet.id, override),
+			elapsedMs: Date.now() - started, queryId: [...new Set(reads.map((read) => read.queryId).filter(Boolean))].join(", "), ...(reads.length > 1 ? { pages: reads.length } : {}), ...more,
+		});
+		const readPage = async (cursor) => {
+			const read = await client.page(query, cursor, signal);
+			if (read) reads.push(read);
+			return read;
+		};
+		let page;
+		const rows = [];
+		try {
+			page = await readPage("");
+			if (!page) return page;
 			rows.push(...page.rows);
+			// A filtered page can come short of its size: read on, a bounded number of times.
+			for (let read = 1; rows.length < cap && page.nextCursor && read < 8; read += 1) {
+				page = await readPage(page.nextCursor);
+				rows.push(...page.rows);
+			}
+		} catch (error) {
+			if (error.name !== "AbortError") tell({ failed: error.message });
+			throw error;
 		}
+		tell();
 		const shown = new Map(page.columns.map((column) => [column.key, column]));
 		return {
 			columns: columns.map((column) => ({ key: column, label: shown.get(column)?.label || column, type: shown.get(column)?.type || "" })),

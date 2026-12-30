@@ -25,7 +25,7 @@ import { cellTitle, chartDataOf, suggestedCellChart } from "./cell-chart-model.j
 import { cellsReference, matrixOfCells, selectedCellsLayout, tableSelection, typedCellsLayout } from "./chart-cells.js";
 import { dimensionLabel } from "./field-keys.js";
 import {
-	axisFields, builtPivotOf, isPivotOf, categoryLimitFor, chartPeriods, filteredPeriods, chartTitleText, closeBarsNote, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, pivotForCellsMessage, rowsNotLoadedMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
+	axisFields, builtPivotOf, isPivotOf, categoryLimitFor, chartPeriods, filteredPeriods, chartTitleText, closeBarsNote, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, pivotForCellsMessage, rowsNotLoadedMessage, cutListMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
 } from "./chart-view.js";
 import { contrastHint, paletteLabels, seriesColor, seriesColorLabels } from "./chart-palettes.js";
 import { parseFilterNumber } from "./filter-model.js";
@@ -696,7 +696,8 @@ function openChartDialog(chart = null) {
 // one of the cells selected, saying why when they have nothing to plot.
 function openCellChart(chart) {
 	if (chart) {
-		if (matrixOfCells(chart.config.cells)?.notLoaded) actions.showToast(rowsNotLoadedMessage);
+		const read = matrixOfCells(chart.config.cells);
+		if (read?.notLoaded) actions.showToast(read.listCut ? cutListMessage : rowsNotLoadedMessage);
 		else showSettings(chart, chart.config.cells);
 		return;
 	}

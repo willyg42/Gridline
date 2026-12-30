@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [values, { state }, { sheetReader }, { tableCells, forgetSheetCells }, { forgetSheetTotals }, { blankSheetPage }, { forgetSpills }] = await loadBrowserModules([
-	"./cell-values.js", "./state.js", "./sheet-references.js", "./sheet-cells.js", "./sheet-totals.js", "./blank-sheet-model.js", "./list-spill.js",
+const [values, { state }, { sheetReader }, { tableCells, forgetSheetCells }, { forgetSheetTotals }, { blankSheetPage }, { forgetSpills }, { questionHooks }] = await loadBrowserModules([
+	"./cell-values.js", "./state.js", "./sheet-references.js", "./sheet-cells.js", "./sheet-totals.js", "./blank-sheet-model.js", "./list-spill.js", "./warehouse-questions.js",
 ]);
 const sep = "\u001f";
 const wait = (ms = 400) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -111,4 +111,44 @@ test("a restricted column of the kept list is refused", async (t) => {
 	onScreen({ [`sheet:1${sep}A`]: { expression: "=TAKE(Orders!A:B, 3)", listSpan: ["region", "secret"] } }, {}, layout);
 	assert.equal(shown(1, 0), "#REF!");
 	assert.match(values.listAt(0, 0).reason.summary, /restricted/);
+});
+
+test("no figure is worked out from a list cut to its first rows", async (t) => {
+	serve(t, { total: 2500 });
+	const typed = {};
+	onScreen({
+		[`sheet:1${sep}A`]: { expression: "=UNIQUE(Orders!A:A)" }, [`sheet:1${sep}D`]: { expression: "=COUNTA(A:A)" }, [`sheet:2${sep}D`]: { expression: "=COUNTA(A1:A1000)" },
+		[`sheet:3${sep}D`]: { expression: "=COUNTA(A1:A999)" }, [`sheet:4${sep}D`]: { expression: "=D1*2" }, [`sheet:5${sep}D`]: { expression: "=SUM(D1:D2)" }, [`sheet:6${sep}D`]: { expression: `=COUNTIF(A:A, "R1")` },
+		[`sheet:7${sep}D`]: { expression: "=A1000" },
+	}, typed);
+	shown(1, 0);
+	await wait(900);
+	const page = blankSheetPage({ rows: 1000, columns: 8 });
+	Object.assign(state, { page, pageRowNumbers: page.rows.map((_, row) => row + 1), availableColumns: page.columns });
+	for (const row of [1, 2, 4, 5, 6]) assert.equal(shown(row, 3), "#CALC!", `D${row}`);
+	assert.match(values.errorReason("#CALC!", state.formulas[`sheet:6${sep}D`]).summary, /cut to its first 1,000 rows/);
+	assert.equal(shown(3, 3), 999, "a range that stops above the list's last row is the cells it names");
+	assert.equal(shown(7, 3), "R1000", "one cell of it is that value");
+	const reader = sheetReader(state.worksheets, { tables: tableCells });
+	assert.throws(() => reader.range("Report", "A", "A"), /#CALC!/);
+	assert.throws(() => reader.range("Report", "A1", "B2000"), /#CALC!/);
+	assert.equal(reader.range("Report", "A1", "A3").length, 3);
+	assert.throws(() => reader.reference("Report", "D1"), /#CALC!/, "and so does another sheet that reads the figure");
+	assert.ok(values.cutListUnder({ top: 1, bottom: 1000, left: 0, right: 0 }));
+	assert.equal(values.cutListUnder({ top: 1, bottom: 10, left: 0, right: 0 }), null);
+});
+
+test("a list's read of the table is told to Query history", async (t) => {
+	serve(t);
+	const told = [];
+	const before = questionHooks.onQuestion;
+	questionHooks.onQuestion = (question) => told.push(question);
+	t.after(() => { questionHooks.onQuestion = before; });
+	onScreen({ [`sheet:1${sep}A`]: { expression: "=UNIQUE(Orders!A:A)" } });
+	shown(1, 0);
+	await wait();
+	const listed = told.filter((question) => question.question === "List formula");
+	assert.equal(listed.length, 1);
+	assert.deepEqual(listed[0].columns, ["region"]);
+	assert.equal(listed[0].of.sheet, "Orders");
 });

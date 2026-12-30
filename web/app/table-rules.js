@@ -17,6 +17,9 @@ export const tableRules = () => current;
 // pivot is read without, as it is without a workbook's restricted columns.
 const ruled = new Map();
 export const ruledKeys = (source) => ruled.get(source) || new Set();
+const ruledNames = new Map();
+// ruledLabel is such a column's name, which the table's columns no longer give.
+export const ruledLabel = (source, key) => ruledNames.get(`${source}\u001f${key}`) || "";
 
 const and = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
@@ -46,6 +49,7 @@ function render() {
 
 function take(source, body) {
 	ruled.set(source, new Set((body.restricted || []).map((rule) => rule.column)));
+	for (const rule of body.restricted || []) ruledNames.set(`${source}\u001f${rule.column}`, rule.label);
 	current = { source, available: body.available === true, mayChange: body.mayChange === true, restricted: body.restricted || [], history: body.history || [], at: Date.now() };
 }
 
@@ -62,7 +66,10 @@ export async function noteTableShown() {
 		if (response.ok) {
 			const heard = ruled.has(source);
 			const before = [...ruledKeys(source)].join();
+			const was = known() ? current.restricted : [];
 			take(source, await response.json());
+			const lifted = was.filter((rule) => !ruledKeys(source).has(rule.column)).map((rule) => rule.label);
+			if (lifted.length) showToast(`${and(lifted)} ${lifted.length === 1 ? "is" : "are"} no longer restricted for everyone`);
 			// The server leaves a restricted column out of the grid by itself; a
 			// pivot also has to be told to take it out of what it shows.
 			if (before !== [...ruledKeys(source)].join() && (heard || state.pivot) && state.source === source) reread();
