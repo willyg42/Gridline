@@ -1001,6 +1001,14 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .formula-ref { border-radius: 2px; background: color-mix(in srgb, var(--ref) 20%, transparent); box-shadow: inset 0 -2px var(--ref); }
 .data-grid th.ref-highlight { box-shadow: inset 0 3px var(--ref); color: var(--ref); }
 .data-grid td.ref-highlight { box-shadow: inset 0 0 0 2px var(--ref); }
+/* The cells a formula being typed points at: dashes round the block, where a
+   selection's line is solid. Drawn as backgrounds, so nothing moves. */
+.data-grid .point-cell.point-cell { --dash-x: repeating-linear-gradient(90deg, var(--ink) 0 6px, transparent 6px 10px); --dash-y: repeating-linear-gradient(0deg, var(--ink) 0 6px, transparent 6px 10px); background-image: var(--point-top, linear-gradient(transparent, transparent)), var(--point-bottom, linear-gradient(transparent, transparent)), var(--point-left, linear-gradient(transparent, transparent)), var(--point-right, linear-gradient(transparent, transparent)) !important; background-repeat: no-repeat !important; background-position: top, bottom, left, right !important; background-size: 100% 2px, 100% 2px, 2px 100%, 2px 100% !important; box-shadow: none; }
+.data-grid .point-cell.point-top { --point-top: var(--dash-x); }
+.data-grid .point-cell.point-bottom { --point-bottom: var(--dash-x); }
+.data-grid .point-cell.point-left { --point-left: var(--dash-y); }
+.data-grid .point-cell.point-right { --point-right: var(--dash-y); }
+@media (forced-colors: active) { .data-grid .point-cell { outline: 2px dashed Highlight; outline-offset: -2px; } }
 /* An error cell has a small corner mark; the formula bar explains it when the cell is selected. */
 .data-grid td.waiting-value { color: var(--text-muted); font-style: italic; }
 .data-grid td.error-value { background-image: linear-gradient(135deg, var(--negative) 0 5px, transparent 5px); background-repeat: no-repeat; }

@@ -589,12 +589,30 @@ column. A cell's own format still wins for what it sets; clearing formatting on
 the whole column removes the column's format and its cells' formats.
 
 **Point at cells for a formula.** While you type a formula, where a reference can
-go (after `=`, an operator such as `+`, an opening bracket or a comma), the arrow
-keys pick a cell from the one you are editing and write its reference in:
-`=SUM(` then ↑ writes `=SUM(B5`, and each further arrow moves it. Shift with an
-arrow stretches it to a range (`=SUM(B2:B5`). The picked cells are outlined, and a
-screen reader hears "Pointing at B2:B5". Typing anything else ends pointing, so the
-arrows move the caret again.
+go (after `=`, an operator such as `+`, an opening bracket or a comma), click a
+cell to write its reference in: `=E1+` then a click on F5 writes `=E1+F5`. Another
+click replaces it, and typing an operator or a comma accepts it. Drag, or
+Shift+click, for a range (`=SUM(B2:B5`); Ctrl+click adds another reference after a
+comma; a column's heading gives the whole column (`E:E`), and dragging or
+Shift+clicking headings a run of them. A formula can't read a whole row, so a row's
+number writes nothing and says so. The arrow keys do the same from the cell you are
+editing: `=SUM(` then ↑ writes `=SUM(B5`, each further arrow moves it, and Shift
+stretches it. **F4** fixes the reference just written (`$F$5`), both ends of a
+range together. You can scroll to a cell first, and frozen columns work too.
+
+The cells pointed at have a dashed outline, where the selection's is solid, and a
+screen reader hears "Pointing at B2:B5". The help under the formula bar makes way
+when the mouse comes to the cells, and returns when you type. Typing anything else
+ends pointing, so the arrows move the caret again; Escape cancels the whole edit.
+
+To use **another worksheet's cells**, click its tab while the formula waits for a
+reference, then its cells: `=SUM('Worksheet 1'!E1:E3`. This works for blank sheets,
+tables and pivots. Enter goes back and stores the formula in the cell you began in;
+Escape goes back and drops it. A click where no reference can go finishes the
+formula and selects the cell, as Enter would; a formula with a mistake stays in the
+formula bar, with what is wrong. While you type a **calculated column's** formula in
+its settings beside the grid, a click on a column, or a cell in it, writes the
+column's name: `=[Net sales]/[Transactions]`.
 
 Other spreadsheet shortcuts: **F4** in the formula bar cycles the cell reference at
 the caret through `A1`, `$A$1`, `A$1` and `$A1`. **Alt+=** puts a sum of the

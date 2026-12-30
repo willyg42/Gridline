@@ -108,6 +108,11 @@ export async function run(page, baseUrl) {
 		await enter(8, 5, "not a number");
 		await page.until("/numeric/i.test($('toast').textContent)", "a clear error for text typed into a number column");
 		assert(await page.eval("cellText(8, 5) !== 'not a number'"), "invalid input must not be stored");
+		// It stays in the formula bar to be corrected, a click elsewhere included, until Escape.
+		await page.eval("smokePick(10, 3); true");
+		assert(await page.eval("$('formulaValue').value === 'not a number' && $('cellReference').value === 'F9'"), "typed text that cannot be stored is not dropped by a click");
+		await page.eval("pressKey('Escape'); true");
+		await page.until("document.activeElement === $('gridWrap') && $('formulaValue').value === '1596'", "Escape to give it up");
 	});
 
 	await step("formats a range, fills right and by dragging, and pastes formulas that shift", async () => {

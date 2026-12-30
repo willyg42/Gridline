@@ -67,6 +67,7 @@ import { registerPivotSelection } from "./app/pivot-selection.js";
 import { registerScrollRailEvents } from "./app/scroll-rail.js";
 import { registerContextMenuEvents } from "./app/context-menu.js";
 import { registerPivotContextMenu } from "./app/pivot-context-menu.js";
+import { registerPointing } from "./app/pointing.js";
 import { registerToolbarEvents, restoreTableName } from "./app/toolbar-events.js";
 import { registerShortcutSheet } from "./app/shortcuts.js";
 import { registerNumberBoxes } from "./app/number-boxes.js";
@@ -121,6 +122,7 @@ registerActions({
 
 registerNumberBoxes();
 registerToolbarEvents();
+registerPointing();
 registerFocusKeeper();
 registerGridReveal();
 registerLoadingEvents();

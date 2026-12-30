@@ -477,6 +477,8 @@ export function renderSelection(scroll = false, options = {}) {
 		}
 		return;
 	}
+	// The bar holds another worksheet's formula, which points at this one's cells.
+	if (state.heldFormula) return;
 	renderProtection();
 	// A pivot on screen fills the formula bar from its own active cell.
 	if (state.pivotResult && !elements.pivotBanner.hidden) return;

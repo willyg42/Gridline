@@ -25,10 +25,11 @@ function quotedSpans(text) {
 	return spans;
 }
 
-// formulaReferences finds the cell and range references in a cell formula
-// (=SUM(B2:B10)*C3) and gives each distinct one a colour index. Each entry has
-// the text, where it is, the colour, and the columns and rows it covers
-// (0-based columns, 1-based rows as written).
+// formulaReferences finds the cell, range and whole-column references in a
+// cell formula (=SUM(B2:B10)*C3) and gives each distinct one a colour index.
+// Each entry has the text, where it is, the colour, the columns and rows it
+// covers (0-based columns, 1-based rows as written) and, for another
+// worksheet's cells, that worksheet's name.
 export function formulaReferences(text) {
 	const source = String(text || "");
 	if (!source.startsWith("=")) return [];
@@ -36,10 +37,14 @@ export function formulaReferences(text) {
 	const inQuotes = (at) => quoted.some(([start, end]) => at >= start && at <= end);
 	const colours = new Map();
 	const found = [];
-	const pattern = /(?<![A-Za-z0-9_.$])\$?([A-Za-z]{1,3})\$?(\d+)(?::\$?([A-Za-z]{1,3})\$?(\d+))?(?![A-Za-z0-9_(])/g;
+	const pattern = /(?<![A-Za-z0-9_.$'!])(?:(?:'((?:[^']|'')+)'|([A-Za-z_][\w.]*))!)?(?:\$?([A-Za-z]{1,3})\$?(\d+)(?::\$?([A-Za-z]{1,3})\$?(\d+))?|\$?([A-Za-z]{1,3}):\$?([A-Za-z]{1,3}))(?![A-Za-z0-9_(])/g;
 	for (const match of source.matchAll(pattern)) {
 		if (inQuotes(match.index)) continue;
-		const [whole, startLetters, startRow, endLetters = startLetters, endRow = startRow] = match;
+		const [whole, quotedSheet, plainSheet, firstLetters, startRow = 1, lastLetters, lastRow, wholeFirst, wholeLast] = match;
+		const startLetters = firstLetters ?? wholeFirst;
+		const endLetters = lastLetters ?? wholeLast ?? startLetters;
+		const endRow = lastRow ?? (wholeFirst ? Infinity : startRow);
+		const sheet = quotedSheet?.replaceAll("''", "'") ?? plainSheet;
 		const key = whole.replace(/\$/g, "").toUpperCase();
 		if (!colours.has(key)) colours.set(key, colours.size % referenceColourCount);
 		const first = columnNumber(startLetters);
@@ -51,6 +56,7 @@ export function formulaReferences(text) {
 			colour: colours.get(key),
 			columns: { first: Math.min(first, last), last: Math.max(first, last) },
 			rows: { first: Math.min(Number(startRow), Number(endRow)), last: Math.max(Number(startRow), Number(endRow)) },
+			...(sheet === undefined ? {} : { sheet }),
 		});
 	}
 	return found;

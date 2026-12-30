@@ -30,7 +30,8 @@ export function refuseEdit(kind) {
 // the formula bar can't be typed into while cells are protected, or while a
 // pivot is shown (its cells are worked out; the bar shows the active one).
 export function renderProtection() {
-	if (!elements.formula) return;
+	// A formula of another worksheet goes on being typed, whatever this one allows.
+	if (!elements.formula || state.heldFormula) return;
 	const pivot = Boolean(state.pivotResult) && !elements.pivotBanner.hidden;
 	const locked = Boolean(editRefusal("content"));
 	elements.formula.readOnly = locked || pivot;
