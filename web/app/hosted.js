@@ -2,7 +2,9 @@
 // a shared audit log, and, in the hosted demo, the people to choose from. A
 // local run says none of this, and everything here then stays out of sight.
 import { elements } from "./elements.js";
+import { browserScope } from "./globals.js";
 import { showToast } from "./toast.js";
+import { flushAutosave } from "./workbook-autosave.js";
 
 let current = { person: "", audit: false, demoPeople: [] };
 export const hosted = () => current;
@@ -25,6 +27,8 @@ function renderPerson() {
 	for (const { name, role } of current.demoPeople) select.append(new Option(`${name} · ${role}`, name, false, name === current.person));
 	select.addEventListener("change", async () => {
 		try {
+			// A change not yet saved is saved as the person who made it.
+			await flushAutosave();
 			const response = await post("/api/v1/demo-person", { name: select.value });
 			if (!response.ok) throw new Error((await response.json()).error);
 			location.reload();
@@ -35,6 +39,19 @@ function renderPerson() {
 	});
 	label.append("Hosted demo, as ", select);
 	box.replaceChildren(label);
+}
+
+// someoneElse is who is signed in now when it is no longer the person this page
+// was opened for (they signed in in another tab), else "".
+export async function someoneElse() {
+	if (!browserScope.person) return "";
+	try {
+		const response = await fetch("/api/v1/connection");
+		const { person = "" } = response.ok ? await response.json() : {};
+		return person && person !== browserScope.person ? person : "";
+	} catch {
+		return "";
+	}
 }
 
 export async function loadHosted() {

@@ -13,6 +13,7 @@ import { updateSearchScope } from "./app/search-scope-view.js";
 import { registerSupportBundleEvents } from "./app/support-bundle.js";
 import { registerDailyAlertEvents } from "./app/daily-alert.js";
 import { loadHosted } from "./app/hosted.js";
+import { offerEarlierWorkbook } from "./app/earlier-workbook.js";
 import { registerAuditLogEvents } from "./app/audit-log.js";
 import { registerFrozenPackEvents } from "./app/frozen-pack.js";
 import { registerAsOfEvents } from "./app/as-of.js";
@@ -159,7 +160,7 @@ registerEmailOffer();
 window.addEventListener("pagehide", keepLastChange);
 // A change too large to keep that way is still being stored: leaving asks first.
 window.addEventListener("beforeunload", (event) => { if (changeWouldBeLost()) event.preventDefault(); });
-registerServerWorkbookEvents();
+registerServerWorkbookEvents().then(() => offerEarlierWorkbook());
 registerFreshnessEvents();
 registerStatusDensityEvents();
 registerSelectionFigures();
