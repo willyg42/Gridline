@@ -734,6 +734,17 @@ export function restrictedLines(shown, all, listed = 8, { restricted = new Set()
 	return parts;
 }
 
+// hiddenBuiltLine says which of the columns in the file are worked out from
+// hidden ones (`builtFrom(column)` names those each reads): hiding a column
+// does not take what is made from it out.
+export function hiddenBuiltLine(shown, builtFrom) {
+	const built = (shown || []).map((column) => ({ column, from: builtFrom(column) })).filter(({ from }) => from.length);
+	if (!built.length) return "";
+	const from = [...new Set(built.flatMap((each) => each.from))];
+	const names = someNames(built.map((each) => each.column), 8);
+	return `${names} ${built.length === 1 ? "is" : "are"} built from ${from.length === 1 ? "a hidden column" : "hidden columns"} (${from.join(", ")}) and ${built.length === 1 ? "is" : "are"} in the file.`;
+}
+
 // pivotRestrictedNote says which of a pivot's fields and values are built
 // from a restricted column, as the view's note does for its columns: the file
 // carries what they show. `columns` names them; a field may carry a date

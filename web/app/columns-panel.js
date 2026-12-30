@@ -36,6 +36,7 @@ function assignLayout(layout) {
 	Object.assign(state.columnLayout, layout);
 	if (!layout.groups) delete state.columnLayout.groups;
 	if (!layout.restricted) delete state.columnLayout.restricted;
+	if (!layout.withheld) delete state.columnLayout.withheld;
 }
 
 // normalizeColumnLayout reconciles the saved layout with the columns the source
@@ -632,7 +633,7 @@ export function unfreezeColumns() {
 export function restoreColumnLayout(snapshot) {
 	const hiddenBefore = JSON.stringify([...state.columnLayout.hidden].sort());
 	// A restriction is not undone with the layout: restricted columns stay hidden.
-	const restored = normalizeLayout({ ...layoutSnapshot(snapshot), restricted: state.columnLayout.restricted }, availableKeys(), maximumPinnedColumns);
+	const restored = normalizeLayout({ ...layoutSnapshot(snapshot), restricted: state.columnLayout.restricted, withheld: state.columnLayout.withheld }, availableKeys(), maximumPinnedColumns);
 	const reload = JSON.stringify([...restored.hidden].sort()) !== hiddenBefore;
 	assignLayout(restored);
 	if (reload) {
