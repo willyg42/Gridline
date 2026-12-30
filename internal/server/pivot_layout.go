@@ -2515,7 +2515,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 				covered = append(covered, acrossOf(series.Column))
 			}
 		}
-		if periods := chartPeriods(columnFields, covered); periods != "" && laid.Chart.Title != "" {
+		if periods := firstNonEmpty(chartPeriods(columnFields, covered), filteredPeriods(ticket, time.Now())); periods != "" && laid.Chart.Title != "" {
 			laid.Chart.Title += ", " + periods
 		}
 	}

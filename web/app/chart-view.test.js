@@ -1,7 +1,7 @@
 import test from "node:test";
 import { contrastHint, contrastOf, seriesColor } from "./chart-palettes.js";
 import assert from "node:assert/strict";
-import { axisFields, builtPivotOf, isPivotOf,
+import { axisFields, builtPivotOf, filteredPeriods, isPivotOf,
 	chartSummary,
 	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPeriods, chartTitleText, closeBarsNote, chartValueText, donutCentreTitle, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, pieSlices, pointTitle, resizedDockHeight, keyedDockHeight, dockHeightBounds, resizedWidth,
@@ -955,6 +955,29 @@ test("a Top 10 beside a far taller Other keeps its data labels", () => {
 test("an axis whose bounds are too close for their size still ends", () => {
 	const { ticks } = boundedAxis({ low: 0, high: 1 }, 1e17, 1e17 + 16);
 	assert.ok(ticks.length > 0 && ticks.length <= 21);
+});
+
+// The same cases as TestAChartOfAFilteredPivotNamesItsPeriod in Go.
+test("a chart of a filtered pivot names its period", () => {
+	const today = new Date(2026, 11, 29);
+	const between = (value, valueTo, more = {}) => ({ column: "day", operator: "between", value, valueTo, ...more });
+	const or = { group: "g", groupLogic: "or" };
+	const name = (filters, rows = []) => filteredPeriods(filters, ["region", ...rows], today);
+	assert.equal(name([]), "");
+	assert.equal(name([between("2026-09-01", "2026-09-30")]), "Sep 2026");
+	assert.equal(name([between("2026-08-01", "2026-09-30")]), "Aug 2026 and Sep 2026");
+	assert.equal(name([between("2026-07-01", "2026-09-30")]), "Jul 2026 – Sep 2026");
+	assert.equal(name([between("2026-01-01", "2026-12-31")]), "2026");
+	assert.equal(name([between("2026-09-01", "2026-09-15")]), "Sep 1 – Sep 15, 2026");
+	assert.equal(name([{ column: "day", operator: "equals", value: "2026-09-03" }]), "Sep 3, 2026");
+	assert.equal(name([{ column: "day", operator: "last_month", value: "" }]), "Nov 2026");
+	assert.equal(name([{ column: "day", operator: "last_n_months", value: "2" }]), "Oct 2026 and Nov 2026");
+	assert.equal(name([{ column: "day", operator: "on_or_after", value: "2026-09-01" }]), "", "no last day");
+	assert.equal(name([{ column: "region", operator: "equals", value: "West" }]), "");
+	assert.equal(name([between("2026-05-01", "2026-05-31", or), between("2026-09-01", "2026-09-30", or)]), "May 2026 and Sep 2026");
+	assert.equal(name([between("2026-05-01", "2026-05-31"), between("2026-09-01", "2026-09-30")]), "", "both of two");
+	assert.equal(name([between("2026-05-01", "2026-05-31", or), { column: "region", operator: "equals", value: "West", ...or }]), "");
+	assert.equal(name([between("2026-08-01", "2026-09-30")], ["day@month"]), "", "the axis says the months");
 });
 
 test("a chart asked for on a table's sheet finds the pivot already made from it", () => {

@@ -25,10 +25,11 @@ import { cellTitle, chartDataOf, suggestedCellChart } from "./cell-chart-model.j
 import { cellsReference, matrixOfCells, selectedCellsLayout, tableSelection, typedCellsLayout } from "./chart-cells.js";
 import { dimensionLabel } from "./field-keys.js";
 import {
-	axisFields, builtPivotOf, isPivotOf, categoryLimitFor, chartPeriods, chartTitleText, closeBarsNote, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, pivotForCellsMessage, rowsNotLoadedMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
+	axisFields, builtPivotOf, isPivotOf, categoryLimitFor, chartPeriods, filteredPeriods, chartTitleText, closeBarsNote, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, pivotForCellsMessage, rowsNotLoadedMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
 } from "./chart-view.js";
 import { contrastHint, paletteLabels, seriesColor, seriesColorLabels } from "./chart-palettes.js";
 import { parseFilterNumber } from "./filter-model.js";
+import { shownScope } from "./pivot-scope.js";
 import { groupOtherShown, otherShown, withGroupOthersCharted, withOther } from "./pivot-other.js";
 import { pivotMatrix } from "./pivot-matrix.js";
 import { isPivotActive } from "./worksheet-state.js";
@@ -915,7 +916,7 @@ function showDefaultTitle() {
 		elements.chartTitle.placeholder = measure ? cellTitle({}, plottedLabels(measure, config), matrix.categoryName) : "Chart title";
 		return;
 	}
-	elements.chartTitle.placeholder = measure ? chartTitleText({}, plottedLabels(measure, config), axisFieldLabels(config), matrix ? chartPeriods(drawnData(matrix, config), matrix) : "") : "Chart title";
+	elements.chartTitle.placeholder = measure ? chartTitleText({}, plottedLabels(measure, config), axisFieldLabels(config), matrix ? titlePeriods(drawnData(matrix, config), matrix) : "") : "Chart title";
 }
 
 // shownTitle is the title a chart's card shows: its own, or what it draws.
@@ -925,8 +926,12 @@ function shownTitle(chart, matrix) {
 		const config = resolveMeasures(chart.config, matrix?.measures);
 		return data ? cellTitle(chart, [config.measureIndex, ...(config.alsoMeasures || [])].map((index) => matrix.measures[index]?.name).filter(Boolean), matrix.categoryName) : chart.title || chart.name;
 	}
-	return data ? chartTitleText(chart, plottedLabels(data.measure, chart.config), axisFieldLabels(chart.config), chartPeriods(data, matrix)) : chart.title || chart.name;
+	return data ? chartTitleText(chart, plottedLabels(data.measure, chart.config), axisFieldLabels(chart.config), titlePeriods(data, matrix)) : chart.title || chart.name;
 }
+
+// titlePeriods is what a default title ends with: the periods across the
+// columns, or those the sheet's and the pivot's filters choose.
+const titlePeriods = (data, matrix) => chartPeriods(data, matrix) || filteredPeriods([...(shownScope(state).filters || []), ...(state.pivot?.filters || [])], [...(state.pivot?.rows || []), ...(state.pivot?.columns || [])]);
 
 // plottedLabels names the charted value and the values it also plots.
 function plottedLabels(measure, config) {

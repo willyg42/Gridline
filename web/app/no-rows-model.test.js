@@ -16,7 +16,7 @@ test("an empty result lists the search and each filter that narrowed it", () => 
 // firstrun (round 34): "Remove one, or clear them all" stood over one filter.
 test("one filter is not talked about as several", () => {
 	const view = noRowsView({ filters: [{ column: "a", operator: "is_blank" }] });
-	assert.equal(view.detail, "No rows meet the filter. Remove it to see rows.");
+	assert.equal(view.detail, "No rows meet the filter. Remove the filter to see rows.");
 	assert.deepEqual([view.canClear, view.clearLabel], [true, "Clear filter"]);
 	assert.equal(noRowsView({ search: "zz" }).clearLabel, "Clear search");
 	assert.equal(noRowsView({ search: "zz", filters: [{ column: "a", operator: "is_blank" }] }).clearLabel, "Clear all");

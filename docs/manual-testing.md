@@ -1470,7 +1470,7 @@ the owner and should be run on every release.
 
 ## Highlight changes is not the F or U mark
 
-1. Show a value as % difference from another value, Higher is favourable, and set **Highlight changes of at least (%)** to 2.
+1. Show a value as % difference from another value, Higher is better, and set **Highlight changes of at least (%)** to 2.
 2. A change of 5% is bold with a bar; its tooltip says it is at or over the 2% highlight. A change of -0.1% still reads U, and its tooltip says it is under the 2% highlight.
 3. Set **On plan within (±%)** to 2: the -0.1% change loses its U.
 

@@ -425,7 +425,7 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 		actions.setCellContent(scratch, Number(amount), type, "", format);
 		return scratch.textContent;
 	};
-	const verdict = result.onPlan ? `On plan (within ±${choice.tolerance}%)` : onTarget ? "On target" : unmarked ? "A partial period, not marked favourable or unfavourable" : choice.direction === "neither" && result.amount && !roundsToZero ? "Neither favourable nor unfavourable" : favourable === null ? "No change" : favourable ? "Favourable" : "Unfavourable";
+	const verdict = result.onPlan ? `On plan (within ±${choice.tolerance}%)` : onTarget ? "On target" : unmarked ? "A partial period, not marked better or worse" : choice.direction === "neither" && result.amount && !roundsToZero ? "Neither better nor worse" : favourable === null ? "No change" : favourable ? "Better" : "Worse";
 	if (result.onPlan) cell.classList.add("variance-on-plan");
 	// A change over a partial period (Oct 1–27 against all of September) is
 	// shown muted, so a drop that is only the missing days is not read as news.

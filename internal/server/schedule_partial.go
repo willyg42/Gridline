@@ -86,7 +86,7 @@ func failedRunText(schedule exportSchedule, run scheduleRun, at time.Time) strin
 	}
 	return fmt.Sprintf("WARNING: %s was not written, so there is no file this time. This does not mean there was nothing to report.\n\n", mailLine(schedule.Name)) +
 		fmt.Sprintf("Why: %s.\n\n", strings.TrimSuffix(why, ".")) +
-		fmt.Sprintf("Gridline tried at %s, reading %s on %s.\n\n", at.Format("15:04 on Monday 2 January 2006"), scheduleSource(schedule), schedule.Connection) +
+		fmt.Sprintf("Gridline tried at %s, reading %s on %s.\n\n", at.Format("15:04 on Monday, Jan 2, 2006"), scheduleSource(schedule), schedule.Connection) +
 		again + " Otherwise it runs again at its next time.\n"
 }
 
@@ -101,7 +101,7 @@ func (app application) emailFailedRun(schedule exportSchedule, run scheduleRun, 
 		return "Not emailed: email runs only when Gridline runs on your computer"
 	}
 	message := mailMessage{
-		Subject: fmt.Sprintf("Not written: %s · %s", mailLine(schedule.Name), at.Format("Mon 2 Jan 2006")),
+		Subject: fmt.Sprintf("Not written: %s · %s", mailLine(schedule.Name), at.Format("Mon, Jan 2, 2006")),
 		Text:    failedRunText(schedule, run, at),
 	}
 	if err := app.mail.deliver(tellingOfFailure(app.runContext()), schedule.EmailTo, message); err != nil {

@@ -29,8 +29,8 @@ export function chartTable(data, { rowLabel = "", valueLabel = "Value", yLabel =
 
 // suggestedChart is what a new chart starts as: dates along the category axis
 // are a line, a line per series when there are several (months by region),
-// and anything else bars, largest first unless the pivot has an order of its
-// own. Dates across the columns (Region by Month) go along the axis, rows and
+// and anything else bars, in the pivot's order, so that a chart and the pivot
+// beside it read alike and a sort of one is a sort of both. Dates across the columns (Region by Month) go along the axis, rows and
 // columns switched, so every month is drawn rather than the latest few as
 // series, a line per region. Groups over dates down the rows (Region, then
 // Month) are a line per group too. Two values over dates alone start as bars,
@@ -57,5 +57,5 @@ export function suggestedChart(pivot, columns, { rows = 0, columns: across = 0 }
 	if (single && columnFields.length === 1 && isDate(columnFields[0])) return { type: "line", sort: "pivot", switched: true };
 	// Region then Month, nothing across: the chart draws a line per region.
 	if (pivot.rows.length >= 2 && !columnFields.length && isDate(pivot.rows.at(-1)) && !pivot.rows.slice(0, -1).some(isDate)) return { type: "line", sort: "pivot" };
-	return { type: "bar", sort: single && !splitDimension(field).bucket && !pivot.labelSort && !pivot.rowRule ? "value" : "pivot" };
+	return { type: "bar", sort: "pivot" };
 }

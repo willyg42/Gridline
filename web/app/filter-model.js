@@ -230,7 +230,7 @@ export function relativeDateSpan(operator, today = new Date(), count = 0) {
 }
 
 // spanText reads a span as "Jul 1 – Sep 30, 2026", or one date for one day.
-function spanText([start, end]) {
+export function spanText([start, end]) {
 	const short = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 	const full = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 	if (start.getTime() === end.getTime()) return full.format(start);

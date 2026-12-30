@@ -348,7 +348,7 @@ func previousShowAs(kind string) (label, before string, ok bool) {
 }
 
 // flagsText says how an Excel file's F/U columns are marked: "Attainment
-// F/U: F (favourable) where it is above sum of Target sales by more than
+// F/U: F (better) where it is above sum of Target sales by more than
 // ±1%, U where below; blank on plan, ...".
 func flagsText(values []model.PivotExportValue, named []string) string {
 	parts := []string{}
@@ -373,7 +373,7 @@ func flagsText(values []model.PivotExportValue, named []string) string {
 		if flag.Tolerance > 0 {
 			band = fmt.Sprintf(" by more than ±%s%% (the on-plan band)", strconv.FormatFloat(flag.Tolerance, 'f', -1, 64))
 		}
-		parts = append(parts, fmt.Sprintf("%s F/U: F (favourable) where it is %s %s%s, U (unfavourable) where %s", name, better, against, band, worse))
+		parts = append(parts, fmt.Sprintf("%s F/U: F (better) where it is %s %s%s, U (worse) where %s", name, better, against, band, worse))
 	}
 	if len(parts) == 0 {
 		return ""

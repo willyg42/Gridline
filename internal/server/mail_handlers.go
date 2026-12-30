@@ -101,7 +101,7 @@ func (app application) handleTestMailServer(w http.ResponseWriter, r *http.Reque
 	}
 	message := mailMessage{
 		Subject: "Gridline test email",
-		Text:    "This is a test from Gridline's email settings. Scheduled exports set to email will arrive like this, with their file attached.\n\nSent " + time.Now().Format("Monday 2 January 2006 at 15:04") + ".",
+		Text:    "This is a test from Gridline's email settings. Scheduled exports set to email will arrive like this, with their file attached.\n\nSent " + time.Now().Format("Monday, Jan 2, 2006, at 15:04") + ".",
 	}
 	deliver := func() error { return app.mail.deliver(r.Context(), []string{to}, message) }
 	if typed := request.Settings; typed != nil {

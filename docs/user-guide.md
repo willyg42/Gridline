@@ -1178,12 +1178,12 @@ starts it again.
   nothing before them, so the change has no column there, in the grid, in
   charts and in Excel files; where it is the only value, the grid keeps the
   column, headed *Sum of Net sales, % change*, with dashes. Say whether a higher or a lower
-  value is favourable (revenue or cost) and each change is marked **F** or **U**
+  value is better (revenue or cost) and each change is marked **F** or **U**
   and coloured. Choose **Neither (headcount)** where a change is not good or bad
   in itself: it keeps its sign and its highlight, with no colour and no letter.
-  With letters, the bar above the pivot says what they mean, *F = better, U =
-  worse*, and so does the first heading above them. Untick
-  **Mark changes F (favourable) or U (unfavourable)** to leave the letters out:
+  With letters, the first heading above them says what they mean, *F = better,
+  U = worse*, and so does **Details** in the bar above the pivot. Untick
+  **Mark changes F (better) or U (worse)** to leave the letters out:
   the sign stays (or a ▲ or ▼ beside a percentage of another value), so the
   color never carries the meaning alone, and copies, files and emails leave
   the letters out too. A rise reads +20,094.0, or plainly 20,094.0M in a format that
@@ -1422,7 +1422,7 @@ starts it again.
   with a dotted underline, and pointing at it names the period: *Worked out
   from a partial week (Oct 21 – Oct 25, 2026: 5 of 7 days)*. A change over a
   partial period, or from one, is also set in grey and never marked
-  favourable or unfavourable, so October's drop to the 27th is not read as
+  better or worse, so October's drop to the 27th is not read as
   news. Each such change ends in an asterisk (*+650.9%\**), and the banner
   explains it and offers **Leave out partial periods** with one click.
   On a chart of the pivot, a partial period's name gets an asterisk, its bar
@@ -2291,7 +2291,7 @@ closes open settings.
 - **View as table.** The ▦ button on a chart switches between the chart and its
   numbers. A new chart starts as a line for dates along its axis (a line per
   region for months by region, or for Region then Month down the rows), or
-  bars with the largest first. Two or three dates with several series start as
+  bars in the pivot's order, which follow a sort of the pivot. Two or three dates with several series start as
   bars side by side, with the pivot's rows along the axis; *Order* in the chart's settings changes that.
 - **Chart height.** The charts under a pivot keep a readable height however
   long the pivot is (at least 240 px, or half the space in a short window).

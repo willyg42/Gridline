@@ -43,7 +43,7 @@ test("a new chart starts as the kind its pivot suggests", () => {
 	const pivot = (rows, extra = {}) => ({ rows, columns: [], measures: measures.slice(0, 1), ...extra });
 	assert.deepEqual(suggestedChart(pivot(["day@month"]), columns), { type: "line", sort: "pivot" });
 	assert.equal(suggestedChart(pivot(["day"]), columns).type, "line");
-	assert.deepEqual(suggestedChart(pivot(["region"]), columns), { type: "bar", sort: "value" });
+	assert.deepEqual(suggestedChart(pivot(["region"]), columns), { type: "bar", sort: "pivot" }, "as the pivot lists them (firstrun, round 36)");
 	assert.deepEqual(suggestedChart(pivot(["day@weekday"]), columns), { type: "bar", sort: "pivot" }, "Monday to Sunday, not largest first");
 	assert.deepEqual(suggestedChart(pivot(["day@monthofyear"]), columns), { type: "line", sort: "pivot" });
 	assert.deepEqual(suggestedChart(pivot(["region"], { labelSort: "asc" }), columns), { type: "bar", sort: "pivot" }, "an order chosen in the pivot is kept");
