@@ -669,6 +669,7 @@ export function renderPivotPending(status = state.pivotStatus) {
 	// A formula being typed that points at this sheet stays there.
 	if (!state.heldFormula) {
 		elements.formula.value = "";
+		elements.formula.placeholder = "";
 		elements.formula.classList?.remove?.("has-formula");
 		if (elements.reference) elements.reference.value = "";
 	}

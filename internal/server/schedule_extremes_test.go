@@ -65,10 +65,10 @@ func TestAMessageSaysWhenTheHighestOrLowestAreTied(t *testing.T) {
 		want   []string
 		never  string
 	}{
-		{[]float64{13, 13, 13}, []string{"  Highest and lowest Region by Count of Rows: all 3 are equal, Count of Rows 13\n"}, "Highest Region by"},
-		{[]float64{14, 14, 13}, []string{"  Highest Region by Count of Rows: Central and East (tied), Count of Rows 14\n", "  Lowest Region by Count of Rows: North, Count of Rows 13; its Share 20.0%\n"}, "equal"},
-		{[]float64{20, 5, 5, 5}, []string{"  Highest Region by Count of Rows: Central, Count of Rows 20; its Share 20.0%\n", "  Lowest Region by Count of Rows: East, North and South (tied), Count of Rows 5\n"}, "equal"},
-		{[]float64{20, 5, 5, 5, 5, 5}, []string{"  Lowest Region by Count of Rows: East, North, South and 2 more (tied), Count of Rows 5\n"}, "equal"},
+		{[]float64{13, 13, 13}, []string{"  Highest and lowest Region by Count of Rows: all 3 are equal, 13\n"}, "Highest Region by"},
+		{[]float64{14, 14, 13}, []string{"  Highest Region by Count of Rows: Central and East (tied), 14\n", "  Lowest Region by Count of Rows: North, 13; its Share 20.0%\n"}, "equal"},
+		{[]float64{20, 5, 5, 5}, []string{"  Highest Region by Count of Rows: Central, 20; its Share 20.0%\n", "  Lowest Region by Count of Rows: East, North and South (tied), 5\n"}, "equal"},
+		{[]float64{20, 5, 5, 5, 5, 5}, []string{"  Lowest Region by Count of Rows: East, North, South and 2 more (tied), 5\n"}, "equal"},
 	} {
 		got := message(c.counts...)
 		for _, want := range c.want {
@@ -90,7 +90,7 @@ func TestTheHighestRowIsHighestByOneValueOnly(t *testing.T) {
 	}
 	row := &model.ExportLowest{Item: at("25th percentile", 24), Field: "Region", Label: "West", Of: 6, Also: []model.ExportHeadline{at("90th percentile", 38), at("Headcount", 13)}}
 	label, value := extremeLine("Highest", row, false)
-	if label != "Highest Region by 25th percentile: West" || value != "25th percentile 24; its other values: 90th percentile 38 · Headcount 13" {
+	if label != "Highest Region by 25th percentile: West" || value != "24; its other values: 90th percentile 38 · Headcount 13" {
 		t.Errorf("%q, %q", label, value)
 	}
 }

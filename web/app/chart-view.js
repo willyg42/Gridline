@@ -72,7 +72,7 @@ const cellsReasons = {
 export function pivotForCellsMessage(reason, { rows = [], values = [] } = {}, waits = false) {
 	const placed = [rows.length ? `${listText(rows)} in Rows` : "", values.length ? `${listText(values)} in Values` : ""].filter(Boolean).join(", ");
 	if (!rows.length) return `${cellsReasons[reason]}${placed ? `: ${placed}` : ""}. Choose a field for Rows, and the chart is added.`;
-	return `${cellsReasons[reason]}: ${placed}. ${waits ? "Choose Update to build it, and the chart is added." : "The chart is added once it is built."}`;
+	return `${cellsReasons[reason]}: ${placed}. ${waits ? "Choose Update to build it, and the chart is added." : "The chart appears below it."}`;
 }
 
 // rowsNotLoadedMessage stands for a chart of a table's cells once the sheet

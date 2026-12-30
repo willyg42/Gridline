@@ -632,7 +632,7 @@ async function chartColumns({ keys, reason }, existing = null) {
 	if (!placed) return;
 	const building = !placed.waits || (placed.rows.length > 0 && await buildPivotNow());
 	if (state.activeWorksheetId !== sheet) return;
-	actions.showToast(pivotForCellsMessage(reason, placed, !building), ...(existing ? [{ label: `Go to ${existing.name}`, run: () => actions.switchWorksheet(existing.id) }] : []));
+	actions.showToast(pivotForCellsMessage(reason, placed, !building), ...(existing && existing.id !== sheet ? [{ label: `Go to ${existing.name}`, run: () => actions.switchWorksheet(existing.id) }] : []));
 }
 
 function openChartDialog(chart = null) {

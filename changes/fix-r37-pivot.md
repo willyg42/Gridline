@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Scheduled email is quieter: no leading "Written", no demo query ID, and the highest and lowest lines give the figure without repeating the value's name.
+- Clearer wording in the Connect dialog; an empty pivot no longer hints at typing a formula; the message after **Chart** builds a pivot no longer goes out of date.
 - Chart text is larger, a chart alone under the grid takes its whole width, and **Enlarge** makes the text grow with the chart.
 - **Chart** with one cell selected stays on your sheet and starts a chart there, rather than moving you to the pivot already charted (the message offers to go there).
 - A chart of a pivot that hides small groups says they are hidden, not zero: a note on the chart (and on the one in an emailed or Excel file), "(hidden)" on a category with nothing shown, and **<5** or **hidden** in its data table.
