@@ -133,6 +133,9 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		if text := notReachedText(ticket); text != "" {
 			lines = append(lines, [2]string{filtersNotReachedItem, text})
 		}
+		if text := notReachedText(ticket); text != "" {
+			lines = append(lines, [2]string{filtersNotReachedItem, text})
+		}
 		if text := rowsKeptText(ticket, nil); text != "" {
 			lines = append(lines, [2]string{rowsKeptItem, text})
 		}
