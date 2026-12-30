@@ -1271,7 +1271,7 @@ function renderPivotPanel() {
 	setUnavailable(elements.addPivotMeasure, draft.measures.length >= maximumPivotMeasures ? `A pivot takes at most ${maximumPivotMeasures} values` : "");
 	elements.pivotHint.textContent = pivotHint(draft);
 	elements.pivotLive.checked = liveUpdateEnabled();
-	// 100,000 cells take one or two values (see largestLeafLimit).
+	// 100,000 cells take up to four values (see largestLeafLimit).
 	for (const option of elements.pivotLeafLimit.options || []) {
 		option.disabled = Number(option.value) > largestLeafLimit(draft);
 		option.textContent = `${Number(option.value).toLocaleString("en-US")}${option.disabled ? " (one or two values)" : ""}`;

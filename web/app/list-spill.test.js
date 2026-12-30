@@ -411,3 +411,29 @@ test("such a table lists only distinct labels, never its sheet's order or repeat
 	await wait();
 	assert.deepEqual(read(), ["hidden", "hidden", "R1"]);
 });
+
+test("a grouped summary asks one pivot of the other sheet, and reads hidden where a pivot hides small groups", async (t) => {
+	serve(t);
+	const asked = [];
+	const reading = globalThis.fetch;
+	globalThis.fetch = async (url, init) => {
+		if (!String(url).startsWith("/api/v1/pivot")) return reading(url, init);
+		asked.push(JSON.parse(init.body));
+		const key = "__aggregate__sum__net";
+		const part = (rows) => ({ columns: [{ key: "region", type: "text" }, { key, type: "currency" }], rows });
+		return { ok: true, status: 200, json: async () => ({ leaf: part([{ region: "East", [key]: "2" }]), rowTotals: part([]), columnTotals: part([]), grandTotal: part([{ [key]: "2" }]) }) };
+	};
+	onScreen({ [`sheet:1${sep}A`]: { expression: "=GROUPBY(Orders!A:A, Orders!B:B, SUM)" }, [`sheet:1${sep}D`]: { expression: "=SUM(A1#)" } });
+	assert.equal(shown(1, 0), "#BUSY!");
+	await wait();
+	assert.equal(shown(2, 0), "Total");
+	assert.equal(shown(1, 1), 2);
+	assert.equal(shown(1, 3), 4, "every cell of it, its total too");
+	assert.equal(asked.length, 1);
+	assert.deepEqual([asked[0].filters, asked[0].search, asked[0].rows], [[], "", ["region"]], "every row, whatever that sheet filters");
+
+	state.worksheets[1].objects[0].view.pivot = { hideBelow: 5 };
+	forgetSheetTotals();
+	assert.equal(shown(1, 0), "hidden");
+	assert.equal(asked.length, 1, "nothing of it is asked");
+});

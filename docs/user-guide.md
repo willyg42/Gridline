@@ -1363,7 +1363,7 @@ starts it again.
   export, and is saved with the workbook. Clear it to go back to the default.
 - Snowflake computes the pivot over the whole filtered table and returns at
   most 500 cells by default. Raise it with Cell limit to 25,000, or to 100,000
-  for a pivot of one or two values (with three or more it stops at 25,000, and
+  for a pivot of up to four values (with five or more it stops at 25,000, and
   the banner says so), or press **Read up to … cells** in the
   banner of a pivot that was cut short. Totals always
   cover the whole filtered table. A pivot of row fields only that has more rows
@@ -2029,6 +2029,31 @@ desktop app, after **File › Save**, it autosaves to that file.
     UNIQUE). A list only goes as a whole formula on a blank sheet, or inside
     one of the totals above; `A2#` is read by those only, and TAKE takes first
     rows only.
+- **Grouped summaries** fill the cells from one formula too:
+  `=GROUPBY('Worksheet 1'!C:C, 'Worksheet 1'!E:E, SUM)` lists each region with
+  its total net sales and a **Total** row, and
+  `=PIVOTBY('Worksheet 1'!C:C, 'Worksheet 1'!H:H, 'Worksheet 1'!E:E, SUM)` also
+  gives a column for each status. The function is SUM, AVERAGE, COUNT, COUNTA,
+  MIN, MAX or MEDIAN. Adjacent row fields or value columns are written as one
+  range (`C:D`), others with `HSTACK`.
+  - GROUPBY's further arguments are `field_headers` (3 adds a heading row),
+    `total_depth` (1 total at the end, -1 at the start, 0 none),
+    `sort_order` (which column of the answer, negative for largest first: `-2`
+    with one row field sorts by the first value) and `filter_array`, a
+    condition as FILTER takes. `=TAKE(GROUPBY('Worksheet 1'!D:D,
+    'Worksheet 1'!E:E, SUM, 0, 0, -2), 10)` is the ten largest restaurants.
+    PIVOTBY's are `field_headers`, the row total depth and sort order, the
+    column total depth and sort order, and `filter_array`. It takes one column
+    field and one value column.
+  - They read every row, whatever the table's sheet filters or searches, and
+    follow a column's custom sort order. Totals are Snowflake's own.
+  - A summary shows at most **1,000 groups**. A cut one says so and has **no
+    total row**, and a formula over its cells shows #CALC!. PIVOTBY with more
+    columns than fit in 20 is refused rather than cut. Past 25,000 groups a
+    summary cannot be re-ordered.
+  - There are no subtotals: use a pivot for those. A table whose pivot hides
+    small groups reads **hidden**, and a scheduled sheet cannot hold a
+    summary.
 - A whole column of a worksheet whose rows all fit in what is loaded is read
   cell by cell, typed values included; Snowflake's total of a longer one leaves
   them out, and the cell's tooltip and the line beside the formula bar say so,
