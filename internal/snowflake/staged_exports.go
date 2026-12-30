@@ -166,6 +166,7 @@ func stagedQuery(plan offsetQueryPlan, limit int64, numbered bool) (string, []an
 		selectSQL += ", ROW_NUMBER() OVER (ORDER BY SEQ8()) AS " + quoteSnowflakeIdentifier(stagedRowNumber)
 	}
 	args = append(args, plan.whereArgs...)
+	args = append(args, plan.orderArgs...)
 	args = append(args, limit+1)
 	return "SELECT " + selectSQL + "\n" + plan.whereSQL + "\nLIMIT ?", args
 }

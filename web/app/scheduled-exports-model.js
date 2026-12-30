@@ -546,7 +546,7 @@ export function viewDifferences(scheduled, current, labelOf = (key) => key) {
 	if (added.length) differences.push(`now shows ${names(added)}`);
 	if (removed.length) differences.push(`no longer shows ${names(removed)}`);
 	if (!added.length && !removed.length && !same(before, after)) differences.push("column order");
-	const sortOf = (request) => ({ sort: request.sort || "", direction: request.sort ? request.direction || "asc" : "", thenBy: listOf(request.thenBy) });
+	const sortOf = (request) => ({ sort: request.sort || "", direction: request.sort ? request.direction || "asc" : "", thenBy: listOf(request.thenBy), orders: listOf(request.sortOrders) });
 	if (!same(sortOf(scheduled), sortOf(current))) differences.push("sort");
 	if (!same(listOf(scheduled.filters), listOf(current.filters))) differences.push("filters");
 	if ((scheduled.search || "") !== (current.search || "")) differences.push("search");

@@ -227,6 +227,8 @@ export function withoutColumns(request, keys) {
 	const kept = { ...request, columns: (request.columns || []).filter((key) => !gone.has(key)) };
 	if (request.columns?.length && !kept.columns.length) return null;
 	const sorted = gone.has(kept.sort) || (kept.thenBy || []).some((key) => gone.has(key.column));
+	// Its values are not kept in an order either.
+	if (kept.sortOrders) kept.sortOrders = kept.sortOrders.filter((order) => !gone.has(order.column));
 	if (gone.has(kept.sort)) {
 		delete kept.sort;
 		delete kept.direction;

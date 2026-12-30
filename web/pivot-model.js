@@ -548,6 +548,103 @@
 		};
 	}
 
+	// Custom sort orders. A field's values sort in the order given for it, such
+	// as Low, Mid, High, and values it does not list after them; without one,
+	// days of the week and months of the year sort as the calendar runs.
+	const weekdayOrder = calendarNames.weekday;
+	const monthOrder = calendarNames.monthofyear;
+	const compared = (value) => String(value ?? "").trim().toLowerCase();
+
+	// calendarOrder is the order of the days or months, when every value that is
+	// not blank is one of their names or three-letter forms and there are at
+	// least two; null otherwise.
+	function calendarOrder(values) {
+		for (const names of [weekdayOrder, monthOrder]) {
+			const forms = [names.map(compared), names.map((name) => compared(name.slice(0, 3)))];
+			const seen = new Set();
+			let short = 0;
+			let full = 0;
+			const all = values.every((value) => {
+				const text = compared(value);
+				if (!text) return true;
+				seen.add(text);
+				// "May" reads the same either way, so it says neither.
+				if (text === "may") return forms[0].includes(text);
+				if (forms[0].includes(text)) full += 1;
+				else if (forms[1].includes(text)) short += 1;
+				else return false;
+				return true;
+			});
+			if (all && seen.size >= 2) return short > full ? names.map((name) => name.slice(0, 3)) : [...names];
+		}
+		return null;
+	}
+
+	// orderPlaces maps each listed value to its place.
+	const orderPlaces = (order) => new Map(order.map((value, index) => [compared(value), index]));
+
+	// The page says which order a column was given (sort-order.js): a list, an
+	// empty one for "as usual", or undefined for none.
+	let givenOrder = null;
+	const orderValuesWith = (lookup) => { givenOrder = lookup; };
+
+	// fieldPlaces is how a field's values are placed, or null to leave them as
+	// they come. A date grouped into periods keeps its own order.
+	function fieldPlaces(field, values) {
+		if (String(field).includes("@")) return null;
+		const order = givenOrder?.(field) ?? (values.every((value) => value === null || value === undefined || typeof value === "string") ? calendarOrder(values) : null);
+		return order?.length ? orderPlaces(order) : null;
+	}
+
+	// byPlace puts listed items in their order, ahead of the others, which keep theirs.
+	function byPlace(places, items, valueOf) {
+		const place = (item) => places.get(compared(valueOf(item))) ?? places.size;
+		return [...items].sort((left, right) => place(left) - place(right));
+	}
+
+	// applyFieldOrders puts the rows and columns in their fields' custom orders.
+	// The rows a Top N or value filter ranks stay in the order of their values.
+	function applyFieldOrders(rows, columns, rowFields, columnFields, rule) {
+		const rankedRows = rule?.limit > 0 || rule?.operator || rule?.direction;
+		const ranked = !rankedRows ? -1 : rule.field ? rowFields.indexOf(rule.field) : null;
+		const atLevel = rowFields.map(() => []);
+		const collect = (nodes) => nodes.forEach((node) => { atLevel[node.level]?.push(node.path.at(-1)?.value); collect(node.children); });
+		collect(rows);
+		const places = rowFields.map((field, level) => fieldPlaces(field, atLevel[level]));
+		const order = (nodes) => {
+			const level = nodes[0]?.level;
+			const known = places[level];
+			const value = (node) => node.path.at(-1)?.value;
+			if (known) {
+				for (const node of nodes) {
+					const listed = known.get(compared(value(node)));
+					if (listed !== undefined) node.listed = listed;
+				}
+			}
+			const ordered = known && ranked !== null && ranked !== level ? byPlace(known, nodes, value) : nodes;
+			for (const node of ordered) if (node.children.length) node.children = order(node.children);
+			return ordered;
+		};
+		const across = columnFields.map((field, level) => fieldPlaces(field, columns.map((column) => column.tuple[level])));
+		let sortedColumns = columns;
+		if (across.some(Boolean)) {
+			// Where each group of columns first stands, so a field with no order of
+			// its own keeps the order it came in.
+			const first = columnFields.map(() => new Map());
+			const groupOf = (column, level) => JSON.stringify(column.tuple.slice(0, level + 1));
+			columns.forEach((column, index) => columnFields.forEach((_, level) => { if (!first[level].has(groupOf(column, level))) first[level].set(groupOf(column, level), index); }));
+			const place = (column, level) => across[level]?.get(compared(column.tuple[level])) ?? across[level]?.size ?? 0;
+			sortedColumns = [...columns].sort((left, right) => {
+				for (let level = 0; level < columnFields.length; level += 1) {
+					if (left.tuple[level] === right.tuple[level]) continue;
+					return place(left, level) - place(right, level) || first[level].get(groupOf(left, level)) - first[level].get(groupOf(right, level));
+				}
+				return 0;
+			});
+		}
+		return { rows: rowFields.length ? order(rows) : rows, columns: sortedColumns };
+	}
+
 	// sortRowNodes orders the row hierarchy by label at every level ("asc" or
 	// "desc"); any other direction keeps the server's order. Blank sorts last.
 	function sortRowNodes(nodes, direction) {
@@ -556,6 +653,11 @@
 		const blank = (node) => node.label === "Blank";
 		return [...nodes].sort((a, b) => {
 			if (blank(a) !== blank(b)) return blank(a) ? 1 : -1;
+			// A custom order's values come in it, or the other way round, ahead of the others.
+			if (a.listed !== undefined || b.listed !== undefined) {
+				if (a.listed === undefined || b.listed === undefined) return a.listed === undefined ? 1 : -1;
+				if (a.listed !== b.listed) return sign * (a.listed - b.listed);
+			}
 			// Numbers by their size, those below zero first.
 			const [left, right] = [a, b].map((node) => (/^-?\d+(\.\d+)?$/.test(node.sortLabel ?? "") ? Number(node.sortLabel) : Number.NaN));
 			if (left !== right && Number.isFinite(left) && Number.isFinite(right)) return sign * (left - right);
@@ -616,12 +718,15 @@
 		}
 		const rowTotals = new Map((result?.rowTotals?.rows || []).map((row) => [tupleKey(rowFields.map((field) => row[field] ?? null)), row]));
 		const columnTotals = new Map((result?.columnTotals?.rows || []).map((row) => [tupleKey(columnFields.map((field) => row[field] ?? null)), row]));
-		const columns = [...columnTupleMap.entries()].map(([key, tuple]) => ({ key, tuple, path: columnFields.map((field, index) => ({ dimension: field, value: tuple[index] })), label: columnFields.length ? labelFor(pathFor(columnFields, Object.fromEntries(columnFields.map((field, index) => [field, tuple[index]])))) : "Total" }));
-		const columnPlaces = new Map(columns.map((column, index) => [column.key, index]));
-		const placeOf = (columnKey) => columnPlaces.get(columnKey) ?? -1;
+		let columns = [...columnTupleMap.entries()].map(([key, tuple]) => ({ key, tuple, path: columnFields.map((field, index) => ({ dimension: field, value: tuple[index] })), label: columnFields.length ? labelFor(pathFor(columnFields, Object.fromEntries(columnFields.map((field, index) => [field, tuple[index]])))) : "Total" }));
 		// The last column read of the last row read.
 		let lastReadAt = null;
-		const rows = buildRowTree([...rowTupleMap.values()], rowFields);
+		let rows = buildRowTree([...rowTupleMap.values()], rowFields);
+		// The order the warehouse sent the columns in: where it was cut short.
+		const sentAt = new Map(columns.map((column, index) => [column.key, index]));
+		({ rows, columns } = applyFieldOrders(rows, columns, rowFields, columnFields, config?.rowRule));
+		const columnPlaces = new Map(columns.map((column, index) => [column.key, index]));
+		const placeOf = (columnKey) => columnPlaces.get(columnKey) ?? -1;
 		// Parent rows (the outer levels of an outline) show the rolled-up values of
 		// their children, unless the result was cut short and would add up wrong.
 		// The warehouse's own subtotals of an outer level (levelTotals) are right
@@ -877,8 +982,8 @@
 				if (!result?.leaf?.truncated || cells.has(`${rowKey}\u001f${columnKey}`)) return false;
 				if (!readRows.has(rowKey)) return true;
 				if (rowKey !== lastRead.row) return false;
-				lastReadAt ??= columns.findLastIndex((column) => lastRead.columns.has(column.key));
-				return placeOf(columnKey) > lastReadAt;
+				lastReadAt ??= Math.max(-1, ...[...lastRead.columns].map((key) => sentAt.get(key) ?? -1));
+				return (sentAt.get(columnKey) ?? -1) > lastReadAt;
 			},
 			aggregateKey,
 			labelFor,
@@ -889,5 +994,5 @@
 		return matrix;
 	}
 
-	return { aggregateKey, hiddenFrom, hiddenValue, isHidden, measuresUnder, otherInGroups, previousRows, ruleLeavesOut, subtotalCovers, buildPivotMatrix, buildTimeSeries, labelFor, nameNumbersWith, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
+	return { aggregateKey, hiddenFrom, hiddenValue, isHidden, measuresUnder, otherInGroups, previousRows, ruleLeavesOut, subtotalCovers, buildPivotMatrix, buildTimeSeries, labelFor, nameNumbersWith, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, calendarOrder, orderValuesWith, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
 });

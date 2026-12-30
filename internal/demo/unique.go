@@ -1,6 +1,7 @@
 package demo
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -198,15 +199,39 @@ func uniqueGroups(ctx context.Context, spec model.QuerySpec) ([]map[string]any, 
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
 		for _, key := range sortKeys {
-			order := compareValues(rows[i][key.Column], rows[j][key.Column])
+			order := compareSorted(spec, key, rows[i][key.Column], rows[j][key.Column])
 			if order == 0 {
 				continue
 			}
-			return (order < 0) == (key.Direction != "desc")
+			return order < 0
 		}
 		return false
 	})
 	return rows, append(append([]model.Column{}, selected...), rowsColumn), nil
+}
+
+// compareSorted is below zero when left comes before right under a sort key:
+// by the column's custom order when it has one, then by value in the key's
+// direction.
+func compareSorted(spec model.QuerySpec, key model.SortKey, left, right any) int {
+	descending := key.Direction == "desc"
+	if order, found := model.FindOrder(spec.SortOrders, key.Column); found && len(order) > 0 {
+		one, two := model.OrderRank(order, sortText(left), descending), model.OrderRank(order, sortText(right), descending)
+		if one != two {
+			return cmp.Compare(one, two)
+		}
+	}
+	if descending {
+		return compareValues(right, left)
+	}
+	return compareValues(left, right)
+}
+
+func sortText(value any) string {
+	if value == nil {
+		return ""
+	}
+	return fmt.Sprint(value)
 }
 
 func compareValues(left, right any) int {

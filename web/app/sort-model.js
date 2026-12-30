@@ -48,6 +48,9 @@ export function describeSort(view, labelFor) {
 	return sortKeys(view).map((key, index) => `${index ? "then " : ""}${labelFor(key.column)}${key.direction === "desc" ? " ↓" : ""}`).join(", ");
 }
 
+// customWords is the direction of a column sorted in a custom order.
+export const customWords = (direction) => (direction === "desc" ? "custom order, reversed" : "custom order");
+
 // sortChips lists the sort's keys for the chips above the grid, numbered once
 // there are several, so each can be reversed or removed on its own.
 export function sortChips(view, labelFor) {

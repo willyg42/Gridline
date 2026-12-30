@@ -227,8 +227,11 @@ type PivotSpec struct {
 	Rows              []string               `json:"rows"`
 	Columns           []string               `json:"columns"`
 	Measures          []AggregateMeasure     `json:"measures"`
-	RowRule           *PivotRowRule          `json:"rowRule,omitempty"`
-	Limit             int                    `json:"limit"`
+	// SortOrders are the custom orders of the pivot's fields; one of no values
+	// sorts that field as usual.
+	SortOrders []ValueOrder  `json:"sortOrders,omitempty"`
+	RowRule    *PivotRowRule `json:"rowRule,omitempty"`
+	Limit      int           `json:"limit"`
 	// Cover is, for a compared table by month under a date filter that cuts
 	// months, the days of them it keeps. The server works it out as it reads.
 	Cover *DateCover `json:"-"`
@@ -494,6 +497,11 @@ func FoldPivotFilters(filters, pivotFilters []Filter) ([]Filter, error) {
 }
 
 func ValidatePivotSpec(spec *PivotSpec) error {
+	orders, err := ValidateSortOrders(spec.SortOrders, true)
+	if err != nil {
+		return err
+	}
+	spec.SortOrders = orders
 	if err := foldPivotFilters(spec); err != nil {
 		return err
 	}

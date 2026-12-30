@@ -329,6 +329,9 @@ type ExportChart struct {
 	// CategoryField and GroupField are the pivot's row fields behind Category
 	// and a grouped chart's first column, by which their labels are named.
 	CategoryField, GroupField string
+	// CategoryOrder is a grouped chart's custom or calendar order of the
+	// labels along its axis, nil when they go by value.
+	CategoryOrder []string
 	// Partial are the plotted cells of periods the data covers only in part,
 	// by row under the header and column: they are drawn dashed or paler, and
 	// a trendline leaves them out. PartialNote says which they are.

@@ -36,6 +36,11 @@ func ValidateQuerySpec(spec *QuerySpec) error {
 		return err
 	}
 	spec.SearchColumns = searchColumns
+	orders, err := ValidateSortOrders(spec.SortOrders, false)
+	if err != nil {
+		return err
+	}
+	spec.SortOrders = orders
 	if len(spec.ThenBy) > MaximumThenBy {
 		return fmt.Errorf("a maximum of %d further sort columns is supported", MaximumThenBy)
 	}

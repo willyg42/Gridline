@@ -35,6 +35,9 @@ type offsetQueryPlan struct {
 	baseSQL    string
 	countSQL   string
 	orderTerms []string
+	// orderArgs are the values bound in the ORDER BY of whereSQL and
+	// orderTerms: those of custom sort orders.
+	orderArgs []any
 }
 
 type snowflakeCursor struct {
@@ -213,7 +216,7 @@ func (provider *Provider) queryCurrent(parent context.Context, spec model.QueryS
 	if spec.Search != "" && len(provider.searchColumns) == 0 {
 		return model.QueryPage{}, model.ErrSearchDisabled
 	}
-	if len(provider.cursorColumns) == 0 || len(spec.CalculatedColumns) > 0 || len(spec.ThenBy) > 0 {
+	if len(provider.cursorColumns) == 0 || len(spec.CalculatedColumns) > 0 || len(spec.ThenBy) > 0 || len(spec.SortOrders) > 0 {
 		// Unsorted rows are in the key's order here too, as seek pages and jumps read them.
 		return provider.queryOffsetCurrent(parent, provider.inKeyOrder(spec))
 	}
@@ -482,17 +485,18 @@ func (provider *Provider) buildOffsetQueryPlan(spec model.QuerySpec) (offsetQuer
 	}
 	searchSQL := searchPredicateSQL(provider.searchColumnsFor(spec.SearchColumns))
 	orderSQL, windowOrder := "", ""
-	var windowArgs []any
+	var windowArgs, orderArgs []any
 	var orderTerms []string
 	if spec.Sort != "" {
 		sortKeys := append([]model.SortKey{{Column: spec.Sort, Direction: spec.Direction}}, spec.ThenBy...)
 		var orderParts, windowParts []string
 		for _, key := range sortKeys {
 			sortSQL, sortExpression := "", ""
+			var expressionArgs []any
 			if calculation, found := calculationLookup[strings.ToLower(key.Column)]; found {
 				sortSQL = quoteSnowflakeIdentifier(calculation.spec.Key)
 				sortExpression = "(" + calculation.expression.SQL + ")"
-				windowArgs = append(windowArgs, calculation.expression.Args...)
+				expressionArgs = calculation.expression.Args
 				projections = appendProjectionIfMissing(projections, queryProjection{
 					key: calculation.spec.Key, sql: calculation.expression.SQL + " AS " + quoteSnowflakeIdentifier(calculation.spec.Key),
 					args: calculation.expression.Args, column: calculation.column,
@@ -509,6 +513,15 @@ func (provider *Provider) buildOffsetQueryPlan(spec model.QuerySpec) (offsetQuer
 			if key.Direction == "desc" {
 				direction = "DESC"
 			}
+			if order, found := model.FindOrder(spec.SortOrders, key.Column); found && len(order) > 0 {
+				rankSQL, rankArgs := customOrderSQL(sortSQL, order, key.Direction == "desc")
+				orderParts = append(orderParts, rankSQL+" ASC NULLS LAST")
+				orderArgs = append(orderArgs, rankArgs...)
+				rankSQL, rankArgs = customOrderSQL(sortExpression, order, key.Direction == "desc")
+				windowParts = append(windowParts, rankSQL+" ASC NULLS LAST")
+				windowArgs = append(append(windowArgs, expressionArgs...), rankArgs...)
+			}
+			windowArgs = append(windowArgs, expressionArgs...)
 			orderParts = append(orderParts, fmt.Sprintf("%s %s NULLS LAST", sortSQL, direction))
 			windowParts = append(windowParts, fmt.Sprintf("%s %s NULLS LAST", sortExpression, direction))
 		}
@@ -544,11 +557,26 @@ WHERE %s
 	whereSQL := baseSQL + orderSQL
 	whereArgs := append(append(append([]any{}, provider.sourceArgs...), searchArgs(spec.Search, len(provider.searchColumnsFor(spec.SearchColumns)))...), filterArgs...)
 	query := "SELECT " + selectSQL + "\n" + whereSQL + "\nLIMIT ? OFFSET ?"
-	args := append(append(append([]any{}, projectionArgs...), whereArgs...), spec.Limit+1, cursor.Offset)
+	args := append(append(append(append([]any{}, projectionArgs...), whereArgs...), orderArgs...), spec.Limit+1, cursor.Offset)
 	return offsetQueryPlan{SQL: query, Args: args, Projections: projections, Calculations: calculations, Cursor: cursor,
 		selectSQL: selectSQL, projectionArgs: projectionArgs, whereSQL: whereSQL, whereArgs: whereArgs,
 		windowOrder: windowOrder, windowArgs: windowArgs,
-		baseSQL: baseSQL, countSQL: "SELECT COUNT(*)\n" + baseSQL, orderTerms: orderTerms}, nil
+		baseSQL: baseSQL, countSQL: "SELECT COUNT(*)\n" + baseSQL, orderTerms: orderTerms, orderArgs: orderArgs}, nil
+}
+
+// customOrderSQL is where a value of `expression` stands under a custom sort
+// order, smallest first: a CASE whose listed values are bound, never written.
+// Values that are not listed come after every listed one.
+func customOrderSQL(expression string, order []string, descending bool) (string, []any) {
+	var sql strings.Builder
+	sql.WriteString("CASE LOWER(TRIM(TO_VARCHAR(" + expression + ")))")
+	args := make([]any, len(order))
+	for index, value := range order {
+		args[index] = model.OrderValue(value)
+		fmt.Fprintf(&sql, " WHEN ? THEN %d", model.OrderRank(order, value, descending))
+	}
+	fmt.Fprintf(&sql, " ELSE %d END", len(order))
+	return sql.String(), args
 }
 
 // stablePageSQL finishes the ordering of an offset page so that separate
@@ -654,7 +682,7 @@ func (provider *Provider) planReversedPage(ctx context.Context, plan offsetQuery
 		terms[index] = reverseOrderTerm(term)
 	}
 	query := "SELECT " + plan.selectSQL + "\n" + plan.baseSQL + "\nORDER BY " + strings.Join(terms, ", ") + "\nLIMIT ? OFFSET ?"
-	args := append(append(append([]any{}, plan.projectionArgs...), plan.whereArgs...), rows, total-offset-rows)
+	args := append(append(append(append([]any{}, plan.projectionArgs...), plan.whereArgs...), plan.orderArgs...), rows, total-offset-rows)
 	return reversedPage{SQL: query, Args: args, Rows: int(rows), HasMore: remaining > int64(spec.Limit)}, true
 }
 

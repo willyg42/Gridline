@@ -9,7 +9,7 @@ import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
 import { setLiveText } from "./live-text.js";
-import { sortChips, sortedAs, sortPhrase, sortWith, sortWithout, sortWords } from "./sort-model.js";
+import { customWords, sortChips, sortedAs, sortPhrase, sortWith, sortWithout, sortWords } from "./sort-model.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { setUnavailable } from "./availability.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
@@ -28,6 +28,8 @@ import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { valuesRead } from "./scan-rules.js";
 import { noteListedValues } from "./unique-fields.js";
 import { registerReadNotes, renderSortNote } from "./read-notes.js";
+import { hasCustomOrder, orderableColumn, recogniseCalendar } from "./sort-order.js";
+import { openSortOrder } from "./sort-order-dialog.js";
 
 // A unique-rows view can also be filtered by its count of rows, which only its pages list.
 const countColumn = () => (state.unique ? state.page?.columns.filter((column) => column.key === uniqueRowsColumn) || [] : []);
@@ -203,6 +205,13 @@ const picking = () => elements.filterOperator.value === "in_list" || tickingMont
 // The conditions on offer: a date's years and months to tick come first.
 const offeredOperators = (columnType) => (columnType === "date" ? [[monthsOperator, monthsLabel], ...operatorsFor(columnType)] : operatorsFor(columnType));
 
+// Custom order… closes the panel, as the sort buttons do, and opens its dialog.
+elements.sortCustom?.addEventListener("click", () => {
+	const column = chosenColumn();
+	closeFilterPanel();
+	openSortOrder(column);
+});
+
 // The panel's sort buttons act on the column it is open for, named for its type.
 export function renderFilterSort() {
 	const column = chosenColumn();
@@ -214,6 +223,7 @@ export function renderFilterSort() {
 		button.setAttribute("aria-pressed", String(led === direction));
 		setUnavailable(button, column && column.sortable === false ? `${column.label} cannot be sorted` : "");
 	}
+	if (elements.sortCustom) elements.sortCustom.hidden = !orderableColumn(column) || isBlankSheetSource(state.source);
 	renderSortNote();
 }
 
@@ -235,7 +245,8 @@ export function sortColumn(column, direction, addToSort = false) {
 		showToast(`${column.label} cannot be sorted`);
 		return;
 	}
-	const words = sortPhrase(column.type, direction);
+	recogniseCalendar(column);
+	const words = hasCustomOrder(state.columnLayout, column.key) ? customWords(direction) : sortPhrase(column.type, direction);
 	if (addToSort) {
 		const next = sortWith(state, column.key, direction);
 		if (!next) {
@@ -317,14 +328,15 @@ function renderSortChips() {
 	label.textContent = "Sort";
 	wrapper.append(label);
 	for (const chip of chips) {
+		const ordered = hasCustomOrder(state.columnLayout, chip.column) ? " · custom order" : "";
 		const element = document.createElement("span");
 		element.className = "filter-chip sort-chip";
 		const flip = document.createElement("button");
 		flip.type = "button";
 		flip.className = "filter-edit";
-		flip.textContent = chip.text;
+		flip.textContent = `${chip.text}${ordered}`;
 		flip.title = chip.title;
-		flip.setAttribute("aria-label", `${chip.spoken}. Reverse the sort`);
+		flip.setAttribute("aria-label", `${chip.spoken}${ordered.replace(" ·", ",")}. Reverse the sort`);
 		flip.addEventListener("click", () => {
 			Object.assign(state, sortWith(state, chip.column, chip.direction === "asc" ? "desc" : "asc"));
 			actions.resetPaging("Reversing the sort…");

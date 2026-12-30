@@ -149,11 +149,11 @@ func (Provider) query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 		sort.SliceStable(rows, func(i, j int) bool {
 			// Numbers compare as numbers (a calculated $9.97 is below $45.32), anything else as text.
 			for _, key := range keys {
-				order := compareValues(rows[i][key.Column], rows[j][key.Column])
+				order := compareSorted(spec, key, rows[i][key.Column], rows[j][key.Column])
 				if order == 0 {
 					continue
 				}
-				return (order < 0) == (key.Direction != "desc")
+				return order < 0
 			}
 			return false
 		})

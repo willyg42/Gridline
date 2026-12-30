@@ -2,6 +2,7 @@
 // and loading, applying and clearing a pivot. The rules are in pivot-draft.js
 // and the grid that shows the result is in pivot-grid.js; this file reads and
 // writes the live state and the DOM.
+import { sortOrdersEntry } from "./sort-order.js";
 import { ruledKeys } from "./table-rules.js";
 import { setLiveText } from "./live-text.js";
 import { hideSmallGroups, keepLargestRows, leaveOutPartialPeriods, pivotPendingText } from "./pivot-grid.js";
@@ -1696,6 +1697,7 @@ export function pivotRequest(scope = state, of = state) {
 		calculatedColumns: calculatedColumnSpecs(of.calculatedColumns, of.worksheets),
 		pivotFilters: of.pivot.filters?.length ? pivotFiltersForRequest(of.pivot.filters) : undefined,
 		rows: of.pivot.rows, columns: of.pivot.columns, measures, rowRule: requestRowRule(of.pivot, measures, measureKeyOf), limit: leafCap(of.pivot),
+		...sortOrdersEntry(of.columnLayout, [...of.pivot.rows, ...of.pivot.columns], { plain: true }),
 		// The whole pivot's fields go with it, so that a read of only some of its
 		// totals hides the same groups.
 		...(of.pivot.hideBelow ? { hideSmall: { below: of.pivot.hideBelow, ...(of.pivot.hideOf ? { of: of.pivot.hideOf } : {}), rows: of.pivot.rows, columns: of.pivot.columns } } : {}),

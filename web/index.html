@@ -343,6 +343,7 @@
 			<span>Sort</span>
 			<button class="button ghost" id="sortAscendingButton" type="button" aria-pressed="false">A to Z</button>
 			<button class="button ghost" id="sortDescendingButton" type="button" aria-pressed="false">Z to A</button>
+			<button class="button ghost" id="sortCustomButton" type="button" title="Drag the values into the order they sort in, such as Low, Mid, High" hidden>Custom order…</button>
 			<small class="read-note" id="filterSortNote" hidden></small>
 		  </div>
 		  <form id="filterForm">
@@ -572,6 +573,18 @@
       </section>
     </main>
   </div>
+	<dialog class="value-dialog sort-order-dialog" id="sortOrderDialog" aria-labelledby="sortOrderTitle" aria-describedby="sortOrderNote">
+	  <form method="dialog" class="value-dialog-body" id="sortOrderForm">
+		<h2 id="sortOrderTitle">Custom order</h2>
+		<p id="sortOrderNote"></p>
+		<ol id="sortOrderList" class="sort-order-list" aria-label="Values in the order they sort, first at the top"></ol>
+		<div class="value-dialog-actions">
+			<button class="button ghost" id="sortOrderRemove" type="button">Sort A to Z instead</button>
+			<button class="button ghost" id="sortOrderCancel" type="button">Cancel</button>
+			<button class="button primary" id="sortOrderDone" type="submit">Sort</button>
+		</div>
+	  </form>
+	</dialog>
 	<dialog class="value-dialog" id="pivotValueDialog" aria-labelledby="pivotValueTitle">
 	  <form method="dialog" class="value-dialog-body" id="pivotValueForm">
 		<h2 id="pivotValueTitle">Value settings</h2>

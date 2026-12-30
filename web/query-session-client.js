@@ -22,6 +22,7 @@
 			columns: query.columns,
 			calculatedColumns: query.calculatedColumns,
 			...(query.unique ? { unique: true } : {}),
+			...(query.sortOrders?.length ? { sortOrders: query.sortOrders } : {}),
 		};
 	}
 

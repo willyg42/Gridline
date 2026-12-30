@@ -2,6 +2,7 @@
 // a collapse or expand read the same one until the result or the pivot's
 // settings change.
 import { buildPivotMatrix } from "./globals.js";
+import { orderSignature } from "./sort-order.js";
 
 let last = null;
 
@@ -16,7 +17,7 @@ export function settingsWithoutOrder(pivot) {
 }
 
 export function pivotMatrix(result, pivot) {
-	const key = settingsWithoutOrder(pivot);
+	const key = `${settingsWithoutOrder(pivot)}${orderSignature()}`;
 	// The pivot's own values are found again by identity, so a copy starts afresh.
 	if (last && last.result === result && last.measures === pivot?.measures && last.key === key) return last.matrix;
 	last = { result, measures: pivot?.measures, key, matrix: buildPivotMatrix(result, pivot) };

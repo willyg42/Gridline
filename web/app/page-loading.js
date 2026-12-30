@@ -1,6 +1,7 @@
 // Loading rows: fetching a page (or a rolling window of pages) from the query
 // session, caching and prefetching neighbours, cancelling stale requests, and
 // tracking which page the viewport is on.
+import { sortOrdersEntry } from "./sort-order.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { columnIndexToLetters, updateRollingWindow } from "./globals.js";
 import { elements } from "./elements.js";
@@ -263,6 +264,7 @@ export function createQuerySnapshot() {
 		search: state.search, searchColumns: [...state.searchColumns], filters: structuredClone(state.filters), columns: requestedColumnKeys(),
 		...(state.unique ? { unique: true } : {}),
 		calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets),
+		...sortOrdersEntry(state.columnLayout, forPivot ? [] : [state.sort, ...(state.thenBy || []).map((key) => key.column)]),
 	};
 }
 

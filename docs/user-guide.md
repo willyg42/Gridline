@@ -139,6 +139,18 @@ the source table.
   search all run in Snowflake over the whole table.
 - The sort shows as chips beside the filter chips, above the grid: click a chip
   to reverse that column, or its × to remove it from the sort.
+- **Custom order** sorts a text column in the order you give, such as Low, Mid,
+  High. Right-click the heading (or open its filter panel) and choose **Custom
+  order…**, then drag the values, or move them with the arrow buttons or
+  Alt+↑ and Alt+↓, and choose **Sort**. The order is saved with the workbook,
+  is the same on every sheet of that table, and applies to the grid's sort (Z
+  to A reverses it), pivot rows and columns and their charts, the SORT of a
+  list formula, exports and scheduled sends. Values you did not list, and
+  blanks, sort after the listed ones. A column whose values are all days of the
+  week or month names sorts in calendar order on its own; **Sort A to Z
+  instead** puts it back. The dialog lists up to 100 values, the most common
+  ones when there are more. A restricted column's values are never listed, and
+  its order is not saved.
 - Where columns are hidden, a blue notch sits on the edge of the next heading
   (or the last one); hover it to see which, and click it to show them again.
   The column count says how many are hidden. Number headings are right-aligned

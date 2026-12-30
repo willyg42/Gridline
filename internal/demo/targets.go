@@ -199,8 +199,8 @@ func (t table) fixedMatching(spec model.QuerySpec) []numberedRow {
 	if len(keys) > 0 {
 		sort.SliceStable(matching, func(i, j int) bool {
 			for _, key := range keys {
-				if order := compareValues(matching[i].row[key.Column], matching[j].row[key.Column]); order != 0 {
-					return (order < 0) == (key.Direction != "desc")
+				if order := compareSorted(spec, key, matching[i].row[key.Column], matching[j].row[key.Column]); order != 0 {
+					return order < 0
 				}
 			}
 			return false

@@ -5,6 +5,7 @@
 // view says what it shows. Each such worksheet asks through a query session of its own,
 // which the server expires like any other; answers are kept for the session
 // of the page and asked again when that worksheet's view changes.
+import { sortOrdersEntry } from "./sort-order.js";
 import { withheldKeys } from "./table-rules.js";
 import { state } from "./state.js";
 import { createAnswerCache, tooManyAnswers } from "./answer-cache.js";
@@ -130,6 +131,7 @@ export function sheetQuery(table, worksheets, everyRow = false) {
 		columns: (view.unique ? uniqueColumnsOf(table, view, worksheets) : letteredKeys(table)).filter((key) => key !== uniqueRowsColumn),
 		...(view.unique ? { unique: true } : {}),
 		calculatedColumns: calculatedColumnSpecs(table.calculatedColumns, worksheets),
+		...sortOrdersEntry(table.columnLayout, [view.sort, ...(view.thenBy || []).map((entry) => entry.column)]),
 	};
 }
 

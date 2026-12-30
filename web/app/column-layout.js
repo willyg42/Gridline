@@ -78,7 +78,7 @@ export function normalizeLayout(layout, availableKeys, maximumPinned, withheld =
 		if (available.has(key) && Number.isFinite(Number(width))) widths[key] = clampColumnWidth(width);
 	}
 	const groups = normalizeGroups(layout.groups || [], order);
-	return { order, hidden, pinned, widths, ...(groups.length ? { groups } : {}), ...(restricted.length ? { restricted } : {}), ...(stillOut.length ? { withheld: stillOut } : {}) };
+	return { order, hidden, pinned, widths, ...(groups.length ? { groups } : {}), ...(restricted.length ? { restricted } : {}), ...(stillOut.length ? { withheld: stillOut } : {}), ...(layout.sortOrders ? { sortOrders: layout.sortOrders } : {}) };
 }
 
 // columnNeighbour is the column shown beside `key`, a step to the left (-1)

@@ -148,6 +148,18 @@
 		return kept.length ? { withheld: kept } : {};
 	}
 
+	// sortOrdersKept are the custom sort orders to save: none of a restricted
+	// column's, or of one a table rule keeps out, as they list its values.
+	function sortOrdersKept(source) {
+		if (!source.sortOrders || typeof source.sortOrders !== "object") return {};
+		const out = new Set([...(Array.isArray(source.restricted) ? source.restricted : []), ...(Array.isArray(source.withheld) ? source.withheld : []).map((entry) => entry?.key)]);
+		const kept = Object.entries(source.sortOrders)
+			.filter(([key, values]) => !out.has(key) && Array.isArray(values))
+			.slice(0, 100)
+			.map(([key, values]) => [key, values.filter((value) => typeof value === "string" && value.trim() && value.length <= 200).slice(0, 100)]);
+		return kept.length ? { sortOrders: Object.fromEntries(kept) } : {};
+	}
+
 	function normalizeColumnLayout(layout) {
 		const source = layout && typeof layout === "object" ? layout : {};
 		return {
@@ -165,6 +177,7 @@
 			...(Array.isArray(source.restricted) && source.restricted.some((key) => typeof key === "string") ? { restricted: [...new Set(source.restricted.filter((key) => typeof key === "string"))].slice(0, 1000) } : {}),
 			// Where columns a table rule keeps out were, to come back to.
 			...withheldKept(source),
+			...sortOrdersKept(source),
 		};
 	}
 
