@@ -9,6 +9,12 @@ import { renderAsOf } from "./as-of.js";
 import { renderFrozenBar } from "./frozen-pack.js";
 import { renderAutoRefresh } from "./auto-refresh.js";
 import { noteTableShown } from "./table-rules.js";
+import { agoText } from "./format.js";
+import { latestDataNote } from "./freshness.js";
+import { knownTableSpans } from "./partial-periods.js";
+import { sheetNamesIn } from "./report-schedule-model.js";
+import { findWorksheet, isPivotWorksheet } from "./sheet-references.js";
+import { connectedTableForWorksheet } from "./globals.js";
 
 // connectionBadge says which connection a table is on, when it is not the main
 // one: its name, and whether it is signed in.
@@ -81,7 +87,7 @@ export function renderConnectedTableHeader() {
 	// table too: a screen reader's list of headings says what is open.
 	elements.connectedTableName.closest?.("h1")?.setAttribute("aria-label", chosen ? heading : "No table chosen");
 	// A blank sheet's source is a marker, not a table name; say what it is.
-	const sourceText = isBlankSheetSource(table.source) ? "Typed in, kept with this workbook" : table.source || "";
+	const sourceText = isBlankSheetSource(table.source) ? blankSheetSourceText(sheetReads(state.formulas, state.worksheets), Date.now()) : table.source || "";
 	elements.connectedTableSource.textContent = sourceText;
 	elements.connectedTableSource.title = sourceText;
 	elements.connectedTableSource.hidden = !chosen;
@@ -126,14 +132,38 @@ export function renderConnectedTableHeader() {
 	elements.connectedTableRefreshState.title = title;
 }
 
+// sheetReads are the tables a blank sheet's formulas read, through the
+// worksheets they name: { source, asOf }.
+export function sheetReads(formulas, worksheets) {
+	const found = new Map();
+	for (const formula of Object.values(formulas || {})) {
+		for (const name of sheetNamesIn(formula?.expression)) {
+			const worksheet = findWorksheet(worksheets, name);
+			const table = worksheet && !isPivotWorksheet(worksheet) ? connectedTableForWorksheet(worksheet) : null;
+			if (table?.source && !isBlankSheetSource(table.source)) found.set(table.source, { source: table.source, asOf: table.asOf || "" });
+		}
+	}
+	return [...found.values()];
+}
+
+// blankSheetSourceText says what a blank sheet holds: typed cells, or figures
+// read from tables too, with where the oldest of their data ends when known.
+export function blankSheetSourceText(reads, nowMs) {
+	if (!reads.length) return "Typed in, kept with this workbook";
+	const ends = reads.map(({ source, asOf }) => latestDataNote(knownTableSpans(JSON.stringify([source, asOf])), nowMs)).find(Boolean);
+	return `Formulas read ${reads.map((each) => each.source).join(", ")}${ends ? ` · ${ends}` : ""}`;
+}
+
 // blankSheetReads says how long the latest reads of a blank sheet's formulas
 // took, from the sheet's Query history.
-export function blankSheetReads(runs = []) {
+export function blankSheetReads(runs = [], nowMs = Date.now()) {
 	const timed = (runs || []).filter((run) => run.kind === "question" && Number.isFinite(run.elapsedMs));
 	if (!timed.length) return { text: "Query history", title: "This sheet has read nothing from Snowflake yet" };
-	const [{ elapsedMs, pages }] = timed;
+	const [{ elapsedMs, pages, at, queryId }] = timed;
 	const time = `${elapsedMs.toLocaleString("en-US")} ms`;
-	return { text: `Query ${time}`, title: `The latest read by this sheet's formulas took ${time}${pages > 1 ? ` in ${pages} reads` : ""}. Query history lists every one.` };
+	const read = Date.parse(at || "");
+	const when = Number.isFinite(read) ? `Read ${agoText(nowMs, read)} · ` : "";
+	return { text: `${when}Query ${time}`, title: `The latest read by this sheet's formulas${Number.isFinite(read) ? `, at ${new Date(read).toLocaleString()},` : ""} took ${time}${pages > 1 ? ` in ${pages} reads` : ""}.${queryId ? ` Query ID ${queryId}.` : ""} Query history lists every one.` };
 }
 
 // autoRefreshText is what the refresh time adds while the table refreshes

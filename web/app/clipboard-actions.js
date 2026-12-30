@@ -50,14 +50,19 @@ export function selectionTSVWithHeaders() {
 
 // The last range copied here, so a menu paste, which can only read plain text,
 // still brings its formulas along.
-let lastCopy = { text: "", payload: "" };
+let lastCopy = { text: "", payload: "", cutRows: 0 };
 
 // Line endings are compared plainly: the clipboard may hand back either kind.
 const plainLines = (text) => String(text ?? "").replace(/\r\n?/g, "\n");
 
-export function rememberCopy(text, payload) {
-	lastCopy = { text, payload };
+// `cutRows` is how many rows a cut list's copy holds, for a paste to say that
+// they are not all of them; 0 for any other copy.
+export function rememberCopy(text, payload, cutRows = 0) {
+	lastCopy = { text, payload, cutRows };
 }
+
+// pastedCutRows is that number for a text being pasted.
+const pastedCutRows = (text) => (lastCopy.text && plainLines(text) === plainLines(lastCopy.text) ? lastCopy.cutRows : 0);
 
 // writeShownTexts puts rows of texts, as their cells show them, on a copy's
 // clipboard: plain text, and a table for a message or slides. No block of
@@ -192,7 +197,7 @@ export function preparePaste(text, encodedPayload = "", options = {}) {
 		if (!payload && mode === "all" && content) formatChanges.push(...typedFormatChange(content.value, row, column));
 		if (payload && pastesFormats(mode)) formatChanges.push({ key, previous: ownFormatForCell(row, column), next: cell.format || null });
 	}
-	return { target, dimensions, changes, formatChanges, preview, mode };
+	return { target, dimensions, changes, formatChanges, preview, mode, cutRows: pastedCutRows(text) };
 }
 
 // replacedByPaste counts the cells whose typed value or formula a paste would
@@ -279,5 +284,6 @@ export function applyPreparedPaste(prepared) {
 	state.selection = { mode: "cells", anchorRow: prepared.target.row, anchorColumn: prepared.target.column, focusRow: endRow, focusColumn: endColumn };
 	actions.persistWorkbook();
 	actions.render();
-	showToast(`${cellsText(prepared.dimensions.cells)} pasted${tooLargeToSave(prepared.dimensions.cells)}`);
+	const cut = prepared.cutRows ? `. They come from a list cut to its first ${number.format(prepared.cutRows)} rows: a total of them is not a total of all of it` : "";
+	showToast(`${cellsText(prepared.dimensions.cells)} pasted${cut}${tooLargeToSave(prepared.dimensions.cells)}`);
 }

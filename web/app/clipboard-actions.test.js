@@ -370,3 +370,12 @@ test("over a table a paste asks only when something typed would be replaced", ()
 	assert.equal(clip.replacedText({ cells: 3, formulas: 3 }).split(".")[0], "This replaces formulas in 3 cells");
 	assert.equal(clip.replacedText({ cells: 1, formulas: 1 }).split(".")[0], "This replaces a formula");
 });
+
+// steward (round 41): values copied from a cut list totalled with no warning.
+test("cells copied from a cut list say so when pasted", () => {
+	setUp();
+	clip.rememberCopy("1\r\n2", "", 1000);
+	assert.equal(clip.preparePaste("1\n2").cutRows, 1000);
+	assert.equal(clip.preparePaste("3").cutRows, 0);
+	clip.rememberCopy("", "");
+});

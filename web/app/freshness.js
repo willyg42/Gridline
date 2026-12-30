@@ -9,7 +9,7 @@ import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { agoText, number } from "./format.js";
-import { endSpans } from "./partial-periods.js";
+import { endSpans, knownTableSpans } from "./partial-periods.js";
 import { shownRead } from "./pivot-steps.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
 import { showToast } from "./toast.js";
@@ -347,7 +347,10 @@ export function renderFreshness() {
 	const read = shownRead(table);
 	const fresh = freshnessDisplay({ readAt: read.at, info, nowMs: Date.now(), reused: read.before });
 	// Data that ends well before today says so in place of the change time.
-	const ends = state.pivotResult ? latestDataNote(endSpans(state.pivotResult, tableReadKey(state.pivotResult)), Date.now()) : "";
+	// The rows of the grid go by what a pivot or the column's statistics have
+	// read of the whole table.
+	const spans = state.pivotResult ? endSpans(state.pivotResult, tableReadKey(state.pivotResult)) : knownTableSpans(tableReadKey(null));
+	const ends = isBlankSheetSource(state.source) ? "" : latestDataNote(spans, Date.now());
 	elements.freshness.textContent = fresh.value;
 	elements.freshnessDetail.textContent = ends || fresh.detail;
 	elements.freshnessMetric.title = ends ? `${fresh.title}. The newest date in this table is more than a month before today, so the latest months are not in the data.` : fresh.title;

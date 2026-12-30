@@ -671,11 +671,11 @@ function shownCopy(headers) {
 	return { ...shownTexts(texts), cells };
 }
 
-function putOnClipboard(clipboardData, { text, html, payload }) {
+function putOnClipboard(clipboardData, { text, html, payload }, cut = 0) {
 	clipboardData.setData("text/plain", text);
 	clipboardData.setData("text/html", html);
 	if (payload) clipboardData.setData(gridRangeClipboardType, payload);
-	rememberCopy(text, payload);
+	rememberCopy(text, payload, cut);
 }
 
 function copySelection(event, kind) {
@@ -709,17 +709,21 @@ function copySelection(event, kind) {
 			: `: rows ${number.format(globalRowNumber(startRow))}–${number.format(globalRowNumber(endRow))} only, of the ${all} selected. ${copyLimitText}`;
 	}
 	const copy = copies[kind].build();
-	putOnClipboard(event.clipboardData, copy);
-	showToast(`${cellsText(copy.cells)} ${copies[kind].said}${part}${cutCopied()}`);
+	const cut = cutCopied();
+	putOnClipboard(event.clipboardData, copy, cut);
+	showToast(`${cellsText(copy.cells)} ${copies[kind].said}${part}${cutText(cut)}`);
 }
 
 // cutCopied warns that a copy takes a list to its foot when the list is cut:
 // pasted elsewhere, its rows would pass for all of them.
+// It gives the rows the copy holds of the cut list, or 0.
 function cutCopied() {
 	const { startRow, endRow, startColumn, endColumn } = selectionBounds();
 	const cut = endRow > startRow && cutListUnder({ top: state.pageRowNumbers[startRow], bottom: state.pageRowNumbers[endRow], left: startColumn, right: endColumn });
-	return cut ? `. The list is cut: these are its first ${number.format(cut.rows)} rows only` : "";
+	return cut ? cut.rows : 0;
 }
+
+const cutText = (rows) => (rows ? `. The list is cut: these are its first ${number.format(rows)} rows only` : "");
 
 // The copy whose rows are being read, and one read in full that the browser
 // would not take later than the key press: the next press of it writes it.
@@ -733,8 +737,9 @@ async function copyUnloadedRows(event, kind, rows) {
 	if (readyCopy?.subject === subject) {
 		const { copy } = readyCopy;
 		readyCopy = null;
-		putOnClipboard(event.clipboardData, copy);
-		showToast(`${cellsText(copy.cells)} ${copies[kind].said}`);
+		const cut = cutCopied();
+		putOnClipboard(event.clipboardData, copy, cut);
+		showToast(`${cellsText(copy.cells)} ${copies[kind].said}${cutText(cut)}`);
 		return;
 	}
 	if (copying) {
@@ -747,6 +752,7 @@ async function copyUnloadedRows(event, kind, rows) {
 	const selection = structuredClone(state.selection);
 	const selectionOn = selectionToRead();
 	const all = number.format(rows.to - rows.from + 1);
+	const cut = cutCopied();
 	setLoading(true, `Reading ${all} rows to copy…`, () => controller.abort(), "Copying…");
 	const work = readRowsToCopy(rows, controller.signal, (read) => updateLoading(`Reading rows to copy: ${number.format(read)} of ${all}`))
 		.then((loaded) => withRows(loaded, selectionOn(loaded.rowNumbers), copies[kind].build));
@@ -755,8 +761,8 @@ async function copyUnloadedRows(event, kind, rows) {
 		const copy = await work;
 		updateLoading("Copying…");
 		if (await written) {
-			rememberCopy(copy.text, copy.payload);
-			showToast(`${cellsText(copy.cells)} ${copies[kind].said}`);
+			rememberCopy(copy.text, copy.payload, cut);
+			showToast(`${cellsText(copy.cells)} ${copies[kind].said}${cutText(cut)}`);
 		} else {
 			// Reading may have opened a new query session, which the subject names.
 			const same = JSON.stringify(state.selection) === JSON.stringify(selection);

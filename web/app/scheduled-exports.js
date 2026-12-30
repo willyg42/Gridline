@@ -20,7 +20,7 @@ import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { isReportSheet, reportDefinition, tableNow, tablesHidingSmallGroups } from "./report-schedule.js";
 import { persistHooks } from "./workbook-persistence.js";
 import { reportFacts, reportRuleNotes } from "./report-schedule-model.js";
-import { tableRules } from "./table-rules.js";
+import { noteTableShown, tableRules } from "./table-rules.js";
 import { pivotActive, pivotMeasureLabel, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
@@ -1245,6 +1245,7 @@ async function open({ atForm = false } = {}) {
 	const suggested = elements.scheduleName.value;
 	try {
 		if (!hosting().hosted) await loadSignInStart();
+		await noteTableShown({ again: true });
 		await noteRestrictions();
 		toldHiding.clear();
 		await noteSmallGroups();

@@ -1940,6 +1940,8 @@ desktop app, after **File › Save**, it autosaves to that file.
     bar gives no sum of it and a chart of it says so. Total the table's own
     columns instead: SUMIFS, COUNTIFS or `=COUNTA(UNIQUE('Worksheet 1'!A:A))`.
     A range that stops above the list's last row is just the cells it names.
+    Copying a cut list to its foot says it is cut, and so does pasting those
+    cells: values pasted from it total only the rows that were copied.
   - Query history lists each list's read, as **List formula**.
   - Snowflake works the list out over every row of that worksheet's table,
     whatever its search and filters show, in that worksheet's sort unless the
@@ -2432,6 +2434,14 @@ desktop app, after **File › Save**, it autosaves to that file.
   and saved, or deleted. Renaming the view is no change either. A calculated
   column made since is not in the view, so runs do not send it: the card says so,
   and **Add it to the view and send it** puts it in both, after asking.
+- **Only what is listed is sent.** A file has exactly the columns the form
+  lists. Hidden and restricted columns are never in it, also after a
+  restriction has been lifted. A calculated column worked out from a hidden
+  column is in the file, and the form says which. When a schedule made earlier
+  still sends a column the sheet now hides, its card warns (*Runs of Region
+  daily still send Target sales, hidden on this sheet*), and **Use this view**
+  takes it out. A column restricted for everyone is left out of every run, and
+  the card says so.
 - **Changed since scheduled.** A schedule sends the view or pivot as it was
   when it was scheduled. When the sheet it came from now shows it changed (a
   value added, a filter, other fields), Scheduled exports… says so on the
@@ -2636,7 +2646,10 @@ closes open settings.
   read yet, **Find where the data ends** asks before it reads the table.
 - **Data freshness** shows when the rows on screen were read and when the table
   last changed. Once a pivot by a date has read the dates, it also says where
-  the data ends when that is more than a month ago (*Latest data Oct 27, 2026*).
+  the data ends when that is more than a month ago (*Latest data Oct 27, 2026*),
+  on the table's rows too. A blank sheet whose formulas read a table names the
+  table in its heading (with the same note when known) and says when the latest
+  read was; Query history has each query ID.
 - **As of** (above the grid) reads a table as Snowflake held it at an earlier
   time, up to 90 days back and only as far as the table's history reaches. The
   time is saved with the workbook, and exports from the table say it in their

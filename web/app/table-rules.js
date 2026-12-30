@@ -71,10 +71,10 @@ function take(source, body) {
 // noteTableShown reads the rules of the table on screen when they are not
 // known, or were read a while ago.
 let asking = "";
-export async function noteTableShown() {
+export async function noteTableShown({ again = false } = {}) {
 	const source = state.source;
 	render();
-	if (!source || isBlankSheetSource(source) || asking === source || (known() && Date.now() - current.at < readEvery)) return;
+	if (!source || isBlankSheetSource(source) || asking === source || (!again && known() && Date.now() - current.at < readEvery)) return;
 	asking = source;
 	try {
 		const response = await fetch(`/api/v1/table-rules?source=${encodeURIComponent(source)}`);
