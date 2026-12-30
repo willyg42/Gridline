@@ -211,6 +211,9 @@ type badRowError struct{}
 
 func (badRowError) Error() string { return "row must be between 1 and 1,000,000,000,000" }
 
+// maximumQuestionBytes is room for a list of 500 values to look up.
+const maximumQuestionBytes = 512 * 1024
+
 // sessionQuestion answers a question about a session's whole result (a jump,
 // a find, or totals): it reads and checks the request, then runs it with the
 // requester's own provider under the session, like a page, so cancelling or
@@ -219,7 +222,7 @@ func (badRowError) Error() string { return "row must be between 1 and 1,000,000,
 func sessionQuestion[Request any, Answer any, Capability any](app application, w http.ResponseWriter, r *http.Request, record model.QuerySessionRecord,
 	operation, badRequest string, validate func(*Request) error, answer func(Capability, context.Context, model.QuerySpec, Request) (Answer, error)) {
 	var request Request
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&request); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maximumQuestionBytes)).Decode(&request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": badRequest})
 		return
 	}

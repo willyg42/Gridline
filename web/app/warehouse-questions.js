@@ -55,16 +55,30 @@ export function askedRows(init) {
 
 // askedConditions are a total's conditions ([{ column, criterion }], as SUMIFS
 // has them) and what else it asks of the numbers: the share of them at or below
-// a median or percentile, how spread out they are, or the nth from an end.
+// a median or percentile, how spread out they are, the nth from an end, or how
+// many are different. A request for `several` totals at once names the columns
+// its conditions are on.
 export function askedConditions(init) {
 	try {
-		const { when, percentiles, spread, nth } = JSON.parse(init.body);
+		const { when, percentiles, spread, nth, distinct, each } = JSON.parse(init.body);
 		return {
+			...(Array.isArray(each) && each.length ? { several: each.length, by: [...new Set(each.flat().map((condition) => condition.column))].slice(0, 5) } : {}),
+			...(distinct === true ? { distinct } : {}),
 			...(Array.isArray(when) && when.length ? { when: when.map(({ column, criterion }) => ({ column, criterion })) } : {}),
 			...(Array.isArray(percentiles) && percentiles.length ? { share: percentiles[0] } : {}),
 			...(spread === true ? { spread } : {}),
 			...(Number.isFinite(nth?.count) ? { nth: { count: nth.count, largest: nth.largest === true } } : {}),
 		};
+	} catch {
+		return {};
+	}
+}
+
+// askedValues is how many values one lookup asks for, and in which column.
+export function askedValues(init) {
+	try {
+		const { column, values } = JSON.parse(init.body);
+		return { ...(Array.isArray(values) ? { several: values.length } : {}), ...(typeof column === "string" ? { by: [column] } : {}) };
 	} catch {
 		return {};
 	}
@@ -82,14 +96,15 @@ export function observedFetch(fetchImpl, url, init, readFrom = null) {
 	const columns = question === "Whole-column total" || profile ? askedColumns(init) : [];
 	const asked = profile ? askedScope(init) : null;
 	const range = question === "Whole-column total" ? askedRows(init) : null;
-	const about = { ...(columns.length ? { columns } : {}), ...(range ? { range } : {}), ...(asked ? { asked } : {}), ...(question === "Whole-column total" ? askedConditions(init) : {}), ...(gatheredQuestions.includes(question) ? { gathered: true } : {}), ...(readFrom ? { of: readFrom() } : {}) };
+	const about = { ...(columns.length ? { columns } : {}), ...(range ? { range } : {}), ...(asked ? { asked } : {}), ...(question === "Whole-column total" ? askedConditions(init) : question === "Lookup" ? askedValues(init) : {}), ...(gatheredQuestions.includes(question) ? { gathered: true } : {}), ...(readFrom ? { of: readFrom() } : {}) };
 	const started = now();
 	return Promise.resolve(fetchImpl(url, init)).then((response) => {
 		if (response?.ok && typeof response.clone === "function") {
 			const waited = Math.max(0, Math.round(now() - started));
 			response.clone().json().then((payload) => {
 				// A look in the server's cache that found nothing asked Snowflake nothing.
-				if (payload?.found === false) return;
+				// A lookup that found nothing did read the table.
+				if (payload?.found === false && question !== "Lookup") return;
 				// Nor did a total this view cannot give.
 				if (payload?.unavailable === true) return;
 				// A background count still under way has no answer yet.

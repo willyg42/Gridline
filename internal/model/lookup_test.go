@@ -12,6 +12,9 @@ func TestLookupRequestValidate(t *testing.T) {
 		{Column: "a", Value: true, Returns: []string{"a"}},
 		{Column: "a", Value: "x"},
 		{Column: "a", Value: "x", Returns: []string{" "}},
+		{Column: "a", Value: "x", Values: []any{"y"}, Returns: []string{"a"}},
+		{Column: "a", Values: []any{"y", 1.0}, Returns: []string{"a"}},
+		{Column: "a", Values: make([]any, MaximumLookupValues+1), Returns: []string{"a"}},
 	} {
 		if err := bad.Validate(); err == nil {
 			t.Fatalf("%+v should be refused", bad)

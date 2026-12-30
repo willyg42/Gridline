@@ -60,6 +60,7 @@ func uniqueTotals(ctx context.Context, spec model.QuerySpec, request model.Total
 	}
 	columns := make([]model.ColumnTotals, len(request.Columns))
 	numbers := make([][]weightedNumber, len(request.Columns))
+	different := map[any]bool{}
 	for position, key := range request.Columns {
 		column := &columns[position]
 		for _, row := range rows {
@@ -68,6 +69,7 @@ func uniqueTotals(ctx context.Context, spec model.QuerySpec, request model.Total
 				continue
 			}
 			column.Count++
+			different[value] = true
 			number, ok := demoNumberOK(value)
 			if !ok {
 				continue
@@ -83,7 +85,12 @@ func uniqueTotals(ctx context.Context, spec model.QuerySpec, request model.Total
 			*column.Maximum = max(*column.Maximum, number)
 		}
 	}
-	return combineWithNumbers(int64(len(rows)), columns, request, numbers), nil
+	totals := combineWithNumbers(int64(len(rows)), columns, request, numbers)
+	if request.Distinct {
+		distinct := int64(len(different))
+		totals.Distinct = &distinct
+	}
+	return totals, nil
 }
 
 // uniqueGroups is every group of a unique-rows view, filtered and sorted, and

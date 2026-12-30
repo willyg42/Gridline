@@ -164,7 +164,7 @@ export function recordExport(text, file) {
 // screen, with the search and filters it was asked under.
 // A question that failed carries its message in `failed`; `asked` is the
 // search and filters its own request named, when it named them.
-export function recordQuestion({ question, elapsedMs, queryId, cached, failed, basis, countedAt, columns, range, asked, when, share, spread, nth, of, pages, gathered, cancelled }) {
+export function recordQuestion({ question, elapsedMs, queryId, cached, failed, basis, countedAt, columns, range, asked, when, share, spread, nth, distinct, several, by, of, pages, gathered, cancelled }) {
 	const id = tableId();
 	if (!id || !question) return;
 	// A question with a search and filters of its own (a whole-table total asked
@@ -172,7 +172,7 @@ export function recordQuestion({ question, elapsedMs, queryId, cached, failed, b
 	const view = of ? definitionOf(of.view) : definitionOf(state);
 	const definition = asked ? { ...view, ...asked } : view;
 	const wholeTable = Boolean(asked) && !asked.search && !asked.filters.length && Boolean(view.search || view.filters.length);
-	const run = { kind: "question", question, definition, ...(wholeTable ? { wholeTable } : {}), at: new Date().toISOString(), elapsedMs, queryId: cached ? "" : queryId, cached, ...(basis ? { basis } : {}), ...(countedAt ? { countedAt } : {}), ...(failed ? { failed: String(failed).slice(0, 300) } : {}), ...(columns?.length ? { columns: [...columns] } : {}), ...(range ? { range: of ? range : rangeAsked(range, columns) } : {}), ...(when ? { when } : {}), ...(share === undefined ? {} : { share }), ...(spread ? { spread } : {}), ...(nth ? { nth } : {}), ...(of ? { of } : {}), ...(pages ? { pages } : {}), ...(gathered ? { gathered } : {}), ...(cancelled ? { cancelled } : {}) };
+	const run = { kind: "question", question, definition, ...(wholeTable ? { wholeTable } : {}), at: new Date().toISOString(), elapsedMs, queryId: cached ? "" : queryId, cached, ...(basis ? { basis } : {}), ...(countedAt ? { countedAt } : {}), ...(failed ? { failed: String(failed).slice(0, 300) } : {}), ...(columns?.length ? { columns: [...columns] } : {}), ...(range ? { range: of ? range : rangeAsked(range, columns) } : {}), ...(when ? { when } : {}), ...(share === undefined ? {} : { share }), ...(spread ? { spread } : {}), ...(nth ? { nth } : {}), ...(distinct ? { distinct } : {}), ...(several ? { several } : {}), ...(by?.length ? { by } : {}), ...(of ? { of } : {}), ...(pages ? { pages } : {}), ...(gathered ? { gathered } : {}), ...(cancelled ? { cancelled } : {}) };
 	addRun(id, run);
 }
 

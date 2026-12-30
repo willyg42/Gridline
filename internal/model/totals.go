@@ -28,6 +28,13 @@ type TotalsRequest struct {
 	// Nth asks only for the column's Nth largest or smallest number, as LARGE
 	// and SMALL do: exact, and of one column.
 	Nth *NthNumber `json:"nth,omitempty"`
+	// Distinct asks too how many different values the column holds, blanks left
+	// out, exactly: of one column, as several columns' do not add up.
+	Distinct bool `json:"distinct,omitempty"`
+	// Each asks for the same totals under several sets of conditions at once,
+	// as a report of SUMIFS that differ only in their criteria needs. The
+	// result's Each answers them in this order.
+	Each [][]TotalsCondition `json:"each,omitempty"`
 }
 
 // NthNumber is the Count-th number of a column counted from its largest, or
@@ -45,6 +52,9 @@ type RowRange struct {
 
 // MaximumTotalsConditions is how many criteria one totals request may combine.
 const MaximumTotalsConditions = 20
+
+// MaximumTotalsEach is how many sets of conditions one totals request takes.
+const MaximumTotalsEach = 100
 
 // TotalsCondition is a column and a criterion written the spreadsheet way.
 type TotalsCondition struct {
@@ -75,7 +85,11 @@ type Totals struct {
 	// NthNumber answers the request's Nth, nil where the column holds fewer
 	// numbers. The figures above are then not worked out.
 	NthNumber *float64 `json:"nthNumber,omitempty"`
-	QueryID   string   `json:"queryId,omitempty"`
+	// Distinct is how many different values the column holds, when asked for.
+	Distinct *int64 `json:"distinct,omitempty"`
+	// Each answers the request's Each, one each.
+	Each    []Totals `json:"each,omitempty"`
+	QueryID string   `json:"queryId,omitempty"`
 	// Unavailable is true when this view cannot be totalled beyond the loaded
 	// rows. The browser asks on every column selection, so this is an answer,
 	// not an error. Reason says why in words for the person, and what would
@@ -138,15 +152,35 @@ func (request *TotalsRequest) Validate() error {
 		if request.Nth.Count < 1 || request.Nth.Count > MaximumNth {
 			return fmt.Errorf("the largest and smallest numbers are found up to the 10,000th")
 		}
-		if request.Spread || len(request.Percentiles) > 0 {
+		if request.Spread || request.Distinct || len(request.Percentiles) > 0 {
 			return errors.New("ask for the Nth number by itself")
 		}
 	}
-	if len(request.When) > MaximumTotalsConditions {
+	if request.Distinct && len(request.Columns) != 1 {
+		return errors.New("different values are counted in one column at a time")
+	}
+	if len(request.Each) > 0 {
+		if len(request.When) > 0 || request.Rows != nil || request.Nth != nil || request.Spread || request.Distinct || len(request.Percentiles) > 0 {
+			return errors.New("several totals at once differ only in their conditions")
+		}
+		if len(request.Each) > MaximumTotalsEach {
+			return fmt.Errorf("at most %d totals are worked out at once", MaximumTotalsEach)
+		}
+		for _, when := range request.Each {
+			if err := validateConditions(when); err != nil {
+				return err
+			}
+		}
+	}
+	return validateConditions(request.When)
+}
+
+func validateConditions(conditions []TotalsCondition) error {
+	if len(conditions) > MaximumTotalsConditions {
 		return fmt.Errorf("totals take at most %d conditions", MaximumTotalsConditions)
 	}
-	for index := range request.When {
-		when := &request.When[index]
+	for index := range conditions {
+		when := &conditions[index]
 		when.Column = strings.TrimSpace(when.Column)
 		if when.Column == "" {
 			return errors.New("choose the column a condition applies to")
@@ -156,6 +190,12 @@ func (request *TotalsRequest) Validate() error {
 		}
 	}
 	return nil
+}
+
+// One is the request for one of its Each.
+func (request TotalsRequest) One(when []TotalsCondition) TotalsRequest {
+	request.When, request.Each = when, nil
+	return request
 }
 
 // ColumnTotals is one column's part of a Totals.

@@ -15,6 +15,8 @@ import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
 import { askWhenIdle, largeScanQuestionFor } from "./scan-guard.js";
+import { askingAhead, createQuestionQueue } from "./question-queue.js";
+import { lookupBatch, totalsBatch } from "./question-batches.js";
 import { describedSource, describeSource } from "./freshness.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { sheetColumnsShown } from "./sheet-cells.js";
@@ -28,7 +30,7 @@ const lookupAction = "Looking values up in another worksheet";
 const sessions = new Map();
 const clients = new Map();
 const remembered = createAnswerCache();
-const pending = new Map();
+const queue = createQuestionQueue({ settleMs, maximumPending, rerender });
 const declined = new Set();
 let asking = false;
 
@@ -138,7 +140,8 @@ export function otherSheetConditional({ sheet, conditions, sum, through = sum, r
 	const query = sheetQuery(table, state.worksheets);
 	// The order of the rows changes no total of all of them, so sorting that
 	// worksheet asks nothing again; only a stretch of rows depends on it.
-	const key = JSON.stringify([sheet, table.connection || "", table.asOf || "", rows ? query : unordered(query), when, sums, rows, want]);
+	const asked = [sheet, table.connection || "", table.asOf || "", rows ? query : unordered(query)];
+	const key = JSON.stringify([...asked, when, sums, rows, want]);
 	const known = remembered.get(key);
 	if (known?.status === "ready") return known.totals;
 	if (known?.status === "failed") throw sheetError("#VALUE!", { summary: `got no total from ${worksheet.name}: ${String(known.error).replace(/[.!?]$/, "")}.`, detail: "Press F2 then Enter to ask again." });
@@ -149,7 +152,8 @@ export function otherSheetConditional({ sheet, conditions, sum, through = sum, r
 	// Rows of a table in no order are read down to the last of them, no further.
 	const inOrder = query.sort || query.thenBy.length || query.search || query.filters.length || query.unique;
 	const facts = rows && !inOrder ? { ...scanFacts(table), rows: rows.to } : scanFacts(table);
-	return askOnce(key, worksheet, facts, action, (client, signal) => client.totals(query, sums, signal, 0, rows ? null : when, rows, want));
+	return askOnce(key, worksheet, facts, action, (client, signal) => client.totals(query, sums, signal, 0, rows ? null : when, rows, want),
+		when.length && !rows && !want ? totalsBatch(() => JSON.stringify([asked, sums]), when, (each, signal) => sheetClient(sheet).totals(query, sums, signal, 0, null, null, { each })) : null);
 }
 
 // otherSheetLookup answers XLOOKUP and VLOOKUP over whole columns of another
@@ -164,7 +168,8 @@ export function otherSheetLookup({ sheet, column, value, returns }) {
 	const known = remembered.get(key);
 	if (known?.status === "ready") return known.totals;
 	if (known) throw notSearched(known.reason || known.error, worksheet.name);
-	return askOnce(key, worksheet, scanFacts(table), lookupAction, (client, signal) => client.lookup(query, question, signal, 0));
+	return askOnce(key, worksheet, scanFacts(table), lookupAction, (client, signal) => client.lookup(query, question, signal, 0),
+		lookupBatch(() => JSON.stringify([sheet, table.connection || "", table.asOf || "", query]), question, (batch, signal) => sheetClient(sheet).lookup(query, batch, signal, 0)));
 }
 
 // unordered is a worksheet's query as far as a total of all its rows depends
@@ -194,21 +199,29 @@ function columnsOf(sheet, reads) {
 // askOnce asks Snowflake a question of another worksheet unless it is being
 // asked, after the large-table question when that is due. It always throws:
 // #BUSY! until the answer is remembered, or #BLOCKED! when it was declined.
-function askOnce(key, worksheet, facts, what, run) {
+function askOnce(key, worksheet, facts, what, run, batch = null) {
 	if (declined.has(facts.source)) throw new Error("#BLOCKED!");
-	const question = sheetScanQuestion(facts, what, rerender);
-	if (question === "waiting") throw new Error("#BUSY!");
-	if (question) {
+	const scan = sheetScanQuestion(facts, what, rerender);
+	if (scan === "waiting") throw new Error("#BUSY!");
+	if (scan) {
 		if (!asking) {
 			asking = true;
-			queueMicrotask(() => askWhenIdle(question)
+			queueMicrotask(() => askWhenIdle(scan)
 				.then((agreed) => { if (!agreed) declined.add(facts.source); })
 				.finally(() => { asking = false; rerender(); }));
 		}
 		throw new Error("#BUSY!");
 	}
 	if (remembered.isFull()) throw sheetError("#VALUE!", { summary: `asks nothing more of ${worksheet.name}: ${tooManyAnswers}.`, detail: "A pivot answers many totals in one query. Or keep fewer of these formulas on one sheet." });
-	if (!pending.has(key) && pending.size < maximumPending) ask(key, worksheet.id, run);
+	if (!queue.has(key)) {
+		const question = {
+			batch,
+			ask: (signal) => run(sheetClient(worksheet.id), signal),
+			answered: (totals) => remembered.set(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported", reason: totals?.reason || "" }),
+			failed: (error) => remembered.set(key, { status: "failed", error: error.message }),
+		};
+		if (!queue.join(key, question) && !askingAhead() && !queue.isFull()) queue.ask(key, question);
+	}
 	throw new Error("#BUSY!");
 }
 
@@ -244,21 +257,6 @@ export function sheetScanQuestion(facts, what, again) {
 	return "waiting";
 }
 
-function ask(key, sheetId, run) {
-	const controller = new AbortController();
-	const timer = setTimeout(() => {
-		run(sheetClient(sheetId), controller.signal)
-			.then((totals) => remembered.set(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported", reason: totals?.reason || "" }))
-			.catch((error) => { if (error.name !== "AbortError") remembered.set(key, { status: "failed", error: error.message }); })
-			.finally(() => {
-				if (!pending.has(key)) return;
-				pending.delete(key);
-				rerender();
-			});
-	}, settleMs);
-	pending.set(key, { cancel: () => { clearTimeout(timer); controller.abort(); pending.delete(key); } });
-}
-
 function rerender() {
 	state.formulaValueCache?.clear();
 	actions.renderVirtualRows?.(true);
@@ -276,7 +274,7 @@ export function allowSheetScanQuestion() {
 // forgetSheetTotals drops what is known and the sessions asked through, when
 // the connection changes and for tests.
 export function forgetSheetTotals() {
-	for (const request of [...pending.values()]) request.cancel();
+	queue.cancelAll();
 	remembered.clear();
 	declined.clear();
 	sessions.clear();

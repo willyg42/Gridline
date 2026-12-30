@@ -612,7 +612,7 @@ export async function run(page, baseUrl) {
 		await page.until(`${shown(0)} === ${JSON.stringify(before)}`, "the value again after a reload, its worksheet not opened");
 	});
 
-	await step("a report of more than 50 totals over another worksheet's table asks for each once, and settles", async () => {
+	await step("a report of more than 50 totals over another worksheet's table asks for them together, once, and settles", async () => {
 		await fresh(page, baseUrl);
 		await page.eval("$('addSheetButton').click(); true");
 		await page.until("!$('sourceSetup').hidden && !$('blankSheetButton').hidden", "the new worksheet's picker");
@@ -632,8 +632,8 @@ export async function run(page, baseUrl) {
 		await page.until("window.smokeTotals.length > 0", "the totals to be asked for");
 		await page.until("Array.from({ length: 60 }, (_, at) => cellText(Math.floor(at / 10), at % 10)).filter((text) => /^\\$?[\\d,.]+$/.test(text)).length === 60", "all 60 totals", 60000);
 		await page.eval("wait(2000).then(() => true)");
-		const [asked, different] = JSON.parse(await page.eval("JSON.stringify([window.smokeTotals.length, new Set(window.smokeTotals).size])"));
-		assert(asked === 60 && different === 60, `${asked} requests for ${different} different questions`);
+		const asked = JSON.parse(await page.eval("JSON.stringify(window.smokeTotals.map((body) => JSON.parse(body).each?.length || 1))"));
+		assert(asked.length <= 2 && asked.reduce((sum, count) => sum + count, 0) === 60, `60 totals should go in one query or two, not ${asked.join(", ")}`);
 	});
 }
 

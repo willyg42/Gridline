@@ -139,3 +139,23 @@ test("a range of thousands of typed cells names its rows once, not once a cell",
 	state.formulaValueCache.clear();
 	assert.equal(values.getCellValue(0, 1), sum + 1000);
 });
+
+// Round 35: a filled column of lookups asked one query for each cell.
+for (const on of ["Orders", "Report"]) {
+	test(`a filled column of lookups and totals is one request each on ${on === "Orders" ? "the table's own sheet" : "a sheet beside it"}`, async (t) => {
+		const { asked } = setUp(t, {
+			on, answer: (kind, body) => (kind === "lookup"
+				? { each: body.values.map((value) => (value === "K3" ? { found: false } : { found: true, values: [`net of ${value}`] })) }
+				: { each: body.each.map(([{ criterion }]) => ({ rows: 1, count: 1, numbers: 1, sum: Number(criterion.slice(1)) })) }),
+		});
+		const from = on === "Orders" ? "" : "Orders!";
+		const formula = (row, column) => (column === 0 ? `=XLOOKUP("K${row + 1}", ${from}A:A, ${from}B:B)` : `=SUMIFS(${from}B:B, ${from}A:A, ">${row + 1}")`);
+		for (let row = 0; row < 90; row += 1) for (const column of [0, 1]) state.formulas[values.formulaCellKey(row, column)] = values.createFormulaRecord(formula(row, column));
+		// Only the first rows are on screen; the rest of the column is asked for with them.
+		const read = (rows) => { state.formulaValueCache.clear(); return rows.flatMap((row) => [0, 1].map((column) => values.getCellValue(row, column))); };
+		for (let turn = 0; turn < 8 && read([0, 1, 2]).includes("#BUSY!"); turn += 1) await wait();
+		assert.deepEqual(read([0, 1, 2]), ["net of K1", 1, "net of K2", 2, "#N/A", 3]);
+		assert.deepEqual(read([50, 89]), ["net of K51", 51, "net of K90", 90]);
+		assert.deepEqual(asked.map(([kind, body]) => [kind, (body.values || body.each).length]).sort(), [["lookup", 90], ["totals", 90]]);
+	});
+}

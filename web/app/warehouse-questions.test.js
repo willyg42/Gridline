@@ -78,3 +78,22 @@ test("a total is reported with its conditions, and with the table another sheet'
 	questionHooks.onQuestion = null;
 	assert.deepEqual([seen[0].when, seen[0].of.sheet, seen[1].share, seen[1].when, seen[1].of], [[{ column: "region", criterion: "West" }], "Orders", 0.5, undefined, undefined]);
 });
+
+test("a request for several values is one entry that says how many, and a lookup that found nothing is listed", async (t) => {
+	const seen = [];
+	const before = questionHooks.onQuestion;
+	questionHooks.onQuestion = (question) => seen.push(question);
+	t.after(() => { questionHooks.onQuestion = before; });
+	const ask = async (path, body, payload) => {
+		await observedFetch(async () => new Response(JSON.stringify(payload)), `/api/v1/query-sessions/s/${path}`, { body: JSON.stringify(body) });
+		await new Promise((resolve) => setTimeout(resolve, 5));
+	};
+	await ask("lookup", { column: "id", values: ["a", "b"], returns: ["net"] }, { each: [], queryId: "q1" });
+	await ask("lookup", { column: "id", value: "a", returns: ["net"] }, { found: false, queryId: "q2" });
+	await ask("totals", { columns: ["net"], each: [[{ column: "region", criterion: "W" }], [{ column: "region", criterion: "E" }]] }, { each: [], queryId: "q3" });
+	const { describeRun } = await import("./run-history-model.js");
+	assert.deepEqual(seen.map((run) => [run.queryId, describeRun({ kind: "question", ...run }, (key) => key.toUpperCase())]), [
+		["q1", "Lookup of 2 values in ID"], ["q2", "Lookup in ID"], ["q3", "2 totals of NET in one query, by REGION"],
+	]);
+	assert.ok(!JSON.stringify(seen).includes('"a"'), "the values themselves are not kept");
+});

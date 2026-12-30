@@ -128,12 +128,14 @@
 				// want asks too for the value that part of the column's numbers
 				// are at or below (0.5 is the median), for how spread out they
 				// are ({ spread }), or for the nth of them from an end alone
-				// ({ nth, largest }).
-				const wanted = want === null ? {} : typeof want === "number" ? { percentiles: [want] } : want.spread ? { spread: true } : { nth: { count: want.nth, largest: want.largest === true } };
+				// ({ nth, largest }). `each` asks for the totals under several
+				// sets of conditions at once, answered in `each`.
+				const wanted = want === null ? {} : typeof want === "number" ? { percentiles: [want] } : want.each ? { each: want.each } : want.distinct ? { distinct: true } : want.spread ? { spread: true } : { nth: { count: want.nth, largest: want.largest === true } };
 				return askSession(query, "totals", { columns, ...(when ? { when } : {}), ...(rows ? { rows } : {}), ...wanted }, signal, epoch, "Could not total the whole column");
 			},
 			// lookup finds the first row whose column equals a value, for XLOOKUP
-			// and VLOOKUP over whole columns.
+			// and VLOOKUP over whole columns; with `values`, for each of them,
+			// answered in `each`.
 			lookup(query, question, signal, epoch) {
 				return askSession(query, "lookup", question, signal, epoch, "Could not look the value up");
 			},

@@ -97,6 +97,7 @@ import { editScopeHash as scopeHash, isCalculatedColumnKey, isPlaceId, queryScop
 import { coordinatesForBinding as bindingCoordinates, localCoordinates, normalizeReference, referenceCoordinates, resolveRange, resolveReference } from "./formula-refs.js";
 import { calculatedColumnDefinition } from "./calculated-columns.js";
 import { wholeColumnLookup, wholeColumnTotals } from "./column-totals.js";
+import { askingAhead, queueHooks } from "./question-queue.js";
 import { totalsColumns } from "./column-totals-model.js";
 
 export function formulaCellKey(row, column) {
@@ -366,9 +367,34 @@ export function getCellValue(row, column, stack = new Set()) {
 	// A whole-column answer still on its way is not kept: the cell asks again when it arrives.
 	if (result === "#BUSY!") {
 		if (held) (held.busy ||= new Set()).add(key);
+		if (stack.size === 0 && !askingAhead()) waiting.set(column, row);
 	} else if (stack.size === 0 || frame.clean) state.formulaValueCache.set(key, { ...frame, value: result });
 	return result;
 }
+
+// The last cell of each column that waits for Snowflake's answer.
+const waiting = new Map();
+
+// askAheadFrom works out the formulas filled down from the ones that wait,
+// loaded but off screen, so that their questions go in the same request while
+// it has room (see question-queue.js). It stops at a formula of another shape,
+// and after a moment, as it runs between two drawings.
+const aheadMs = 100;
+queueHooks.askAhead = (room) => {
+	const cells = [...waiting];
+	waiting.clear();
+	const until = Date.now() + aheadMs;
+	const shape = (row, column) => formulaForCell(row, column)?.expression.replace(/\d+/g, "");
+	holdingRows(() => {
+		for (const [column, start] of cells) {
+			if (!state.page?.columns[column] || start >= state.page.rows.length) continue;
+			const filled = shape(start, column);
+			for (const step of filled ? [1, -1] : []) {
+				for (let row = start + step; row >= 0 && row < state.page.rows.length && room() && Date.now() < until && shape(row, column) === filled; row += step) getCellValue(row, column);
+			}
+		}
+	});
+};
 
 // What the formula being worked out has read so far (see formula-cache.js),
 // and how many cycles any has met: a value that met one depends on where the
