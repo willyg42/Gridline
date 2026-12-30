@@ -214,7 +214,7 @@ func TestOneSmallCellHidesTheNextSmallestWithIt(t *testing.T) {
 		return SmallGroupCell{Rows: []any{row}, Supports: []int64{rows}}
 	}
 	mask := NewSmallGroupMask(5, []string{"all"}, []SmallGroupCell{cell("HR", 2), cell("IT", 9), cell("Law", 7), cell("Ops", 40)})
-	for row, want := range map[string]HiddenCell{"HR": "<5", "Law": "hidden", "IT": "", "Ops": ""} {
+	for row, want := range map[string]HiddenCell{"HR": "hidden", "Law": "hidden", "IT": "", "Ops": ""} {
 		if got := mask.Hidden([]any{row}, nil); got != want {
 			t.Errorf("%s shows %q, want %q", row, got, want)
 		}
@@ -223,10 +223,10 @@ func TestOneSmallCellHidesTheNextSmallestWithIt(t *testing.T) {
 		t.Errorf("the total is hidden (%q), and need not be", got)
 	}
 	alone := NewSmallGroupMask(5, []string{"all"}, []SmallGroupCell{cell("HR", 2)})
-	if alone.Hidden(nil, nil) != "<5" {
+	if alone.Hidden(nil, nil) != HiddenMark {
 		t.Error("the total of one small group shows it")
 	}
-	if got := mask.Hidden([]any{"New"}, nil); got != HiddenAlso {
+	if got := mask.Hidden([]any{"New"}, nil); got != HiddenMark {
 		t.Errorf("a group the mask was not worked out over shows %q", got)
 	}
 }

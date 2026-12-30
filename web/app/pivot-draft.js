@@ -10,8 +10,8 @@ import { decimalsOf, inDollars, presetCodes, withDecimals } from "./number-forma
 import { describeFilter, filterNeedsValue, filterUsesRangeInput, rollingProblem } from "./filter-model.js";
 import { aggregateKey as measureKeyOf, labelFor, subtotalCovers, timeKinds, varianceKinds } from "./globals.js";
 import { narrowedText } from "./pivot-scope.js";
-import { keptPeriodsText } from "./latest-periods.js";
-import { dataEndsText, dataRangeText, latestWholeText } from "./partial-periods.js";
+import { keptPeriodsText, leftOutLatestText } from "./latest-periods.js";
+import { coveredSpans, dataEndsText, dataRangeText, latestWholeText } from "./partial-periods.js";
 
 export { largestLeafLimit, leafCap, leafLimitChoices, maximumLeafCells };
 
@@ -928,7 +928,8 @@ export function pivotRowHeading(rowFields, columns) {
 function wholeText(whole) {
 	if (!whole) return "";
 	if (whole.none) return ` · no ${whole.period} is covered in full, so partial ones are shown`;
-	return whole.kept?.length ? ` · ${keptPeriodsText(whole.kept)}` : "";
+	const left = leftOutLatestText(whole);
+	return whole.kept?.length ? ` · ${keptPeriodsText(whole.kept)}${left ? ` · ${left}` : ""}` : "";
 }
 
 // compareText says which other table a pivot takes values from, or why it
@@ -1072,7 +1073,7 @@ export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty
 	const kept = new Set((result.wholePeriods?.kept || []).map((range) => range.column));
 	const range = dataRangeText((result.grandTotal?.spans || []).filter((span) => !kept.has(span?.column)), (key) => labelOf(columns, key));
 	// It decides what "last month" means, so it is not folded.
-	const latest = result.wholePeriods ? "" : latestWholeText([...rowFields, ...columnFields], result.grandTotal?.spans);
+	const latest = result.wholePeriods ? "" : latestWholeText([...rowFields, ...columnFields], coveredSpans(result));
 	const ends = dataEndsText([...rowFields, ...columnFields], dataSpans, today);
 	const covers = `totals cover ${filtered ? "every row the search and filters keep" : kept.size ? "every row" : "the whole table"}${kept.size ? " in those periods" : ""}`;
 	// Subtotals of groups the rule leaves rows out of do not cover those.

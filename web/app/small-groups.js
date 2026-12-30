@@ -21,25 +21,17 @@ const counted = (count, one, many) => `${Number(count).toLocaleString("en-US")} 
 // `also` is a compared table that hid some of its own, or "".
 export function hiddenGroupsText(hidden, also = "", of = "") {
 	if (!hidden?.below) return "";
-	const small = hidden.small || 0;
-	const more = hidden.also || 0;
-	const what = [
-		small ? `${counted(small, "value shows", "values show")} <${hidden.below}` : "",
-		more ? `${counted(more, small ? "more shows" : "value shows", small ? "more show" : "values show")} "hidden", as ${more === 1 ? "it" : "they"} would give a small group away` : "",
-	].filter(Boolean).join(", and ");
-	return `${groupsRule(hidden.below, of)} are hidden: ${what || "there are none"}${also ? `. ${also} hides its own small groups too` : ""}`;
+	const count = hidden.values || 0;
+	const what = count ? `${counted(count, "value shows", "values show")} "hidden", counting any that the others and a total would give away` : "there are none";
+	return `${groupsRule(hidden.below, of)} are hidden: ${what}${also ? `. ${also} hides its own small groups too` : ""}`;
 }
 
 // groupsRule names what counts as a small group; `of` is the label of a column
 // whose different values are counted instead of rows.
 export const groupsRule = (below, of = "") => (of ? `groups of fewer than ${below} different values of ${of}` : `groups of fewer than ${below} rows`);
 
-// hiddenTitle says what a mark in a cell stands for.
-export function hiddenTitle(mark, below = defaultHideBelow, of = "") {
-	if (mark === "hidden") return "Hidden: with the other figures shown, it would give a small group away";
-	const limit = String(mark).slice(1) || below;
-	return `Hidden: worked out from fewer than ${limit} ${of ? `different values of ${of}` : "rows"}`;
-}
+// hiddenTitle says what "hidden" in a cell stands for.
+export const hiddenTitle = (below = defaultHideBelow, of = "") => `Hidden: a group of fewer than ${below} ${of ? `different values of ${of}` : "rows"}, or one that with the other figures shown would give such a group away`;
 
 // hiddenRowsText is said as the rows behind a hidden figure open: hiding is of
 // the pivot's figures, not of the rows a person may read.

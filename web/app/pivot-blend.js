@@ -178,7 +178,7 @@ export async function blendPivot(result, request, signal, fresh = false, shape =
 		blendedWith: compared.source,
 		...(sharedText ? { blendShared: sharedText } : {}),
 		...(leftOut ? { blendLeftOut: leftOut } : {}),
-		...(reads.some((answer) => answer?.hidden?.small) ? { comparedHides: compared.name } : {}),
+		...(reads.some((answer) => answer?.hidden?.values) ? { comparedHides: compared.name } : {}),
 		...(compared.notReached ? { blendNotReached: compared.notReached } : {}),
 		...(compared.missing ? { blendMissing: { problem: compared.missing, label: compared.missingLabel } } : {}),
 		...(compared.matches.some((match) => match.spread) ? { blendSpread: compared.matches.find((match) => match.spread).spread, blendSpreadField: compared.matches.find((match) => match.spread).field } : {}),

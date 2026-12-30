@@ -36,3 +36,12 @@ test("a ratio worked out under LET names is a ratio too", () => {
 	assert.equal(ratioFormat("=LET(a,B2,b,C2,a/b*100)"), "number");
 	assert.equal(ratioFormat("=LET(a,B2,a/12)"), "", "money over a typed number stays money");
 });
+
+test("a weighted percentage is a percentage, and a weighted sum of money stays money", () => {
+	const isMoney = ({ column }) => column === 4;
+	assert.equal(ratioFormat("=SUMPRODUCT(E:E,G:G)/SUM(E:E)", isMoney), "percent");
+	assert.equal(ratioFormat("=SUMPRODUCT('Worksheet 1'!E:E,'Worksheet 1'!G:G)/SUM('Worksheet 1'!E:E)", isMoney), "percent");
+	assert.equal(ratioFormat("=SUMPRODUCT(E:E*G:G)/SUM(E:E)", isMoney), "percent");
+	assert.equal(ratioFormat("=SUMPRODUCT(E2:E9,F2:F9)/SUM(F2:F9)", isMoney), "", "a price weighted by a count stays money");
+	assert.equal(ratioFormat("=SUMPRODUCT(E:E,G:G)", isMoney), "");
+});

@@ -139,7 +139,7 @@ func (spread *comparedSpread) values(cells *comparedCells, fields []any) ([]any,
 	for value := range out {
 		switch {
 		case hidden[value]:
-			out[value] = model.HiddenAlso
+			out[value] = model.HiddenMark
 		case counts[value] == 0:
 			out[value] = nil
 		case value < len(spread.additive) && spread.additive[value]:
@@ -310,7 +310,7 @@ func (totals *comparedTotals) respread(level *comparedCells, kept []int) *compar
 					line[level.fields+value] = group.values[value]
 				}
 				if group.hidden[value] {
-					line[level.fields+value] = model.HiddenAlso
+					line[level.fields+value] = model.HiddenMark
 				}
 			}
 		}

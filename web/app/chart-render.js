@@ -9,7 +9,7 @@ import { chartTable } from "./chart-table.js";
 import { pivotRowHeading } from "./pivot-draft.js";
 import { state } from "./state.js";
 import { calendarCoverageText } from "./calendar-coverage.js";
-import { chartPartialNote, monthsWithYears } from "./partial-periods.js";
+import { chartPartialNote, coveredSpans, monthsWithYears } from "./partial-periods.js";
 import {
 	axisTicks, axisTickTexts, partialAt, chartSummary, denseMarkers, secondaryTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, chartBodyState, chartDrillPath, chartValueText, donutCentreTitle, legendItems, legendLayout, legendVisible, linePoints, markTitle, categoryLimitFor, barColor,
 	maximumChartSeries, noteLines, trendLines, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
@@ -408,7 +408,7 @@ function renderChartTable(body, data, title) {
 // (null when there is no pivot). `title` is the chart's accessible name.
 export function renderChartBody(body, chart, matrix, title) {
 	body.replaceChildren();
-	const spans = state.pivotResult?.grandTotal?.spans;
+	const spans = coveredSpans(state.pivotResult);
 	// Months of the year beside their years are judged a month at a time.
 	const partialPoint = (path) => (monthsWithYears(path) === path ? null : partialOf(path));
 	const partialOf = (path) => chartPartialNote(path, spans, (steps) => matrix?.labelFor?.(steps) || String(steps[0]?.value ?? ""));

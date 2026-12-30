@@ -122,6 +122,15 @@
 		SORT: "Sort the sheet from a column's heading.",
 		SORTBY: "Sort the sheet from a column's heading.",
 	};
+	// What a calculated column writes for a figure per group, in place of the
+	// conditional functions it does not take.
+	const perGroup = {
+		SUMIFS: "WITHIN(SUM([Pay]), [Department], [Level])",
+		AVERAGEIFS: "WITHIN(AVERAGE([Pay]), [Department], [Level])",
+		COUNTIFS: "WITHIN(COUNT([Pay]), [Department], [Level])",
+		MAXIFS: "WITHIN(PERCENTILE([Pay], 1), [Department])",
+		MINIFS: "WITHIN(PERCENTILE([Pay], 0), [Department])",
+	};
 
 	function formulaFunctions(mode) {
 		return functions.filter((item) => item.modes.includes(mode));
@@ -307,10 +316,11 @@
 			// UNIQUE gives several values, which a cell does not hold; counted, they are one.
 			if (mode === "cell" && name === "UNIQUE") {
 				if (/\bCOUNTA\s*\(\s*$/i.test(unquoted.slice(0, match.index))) continue;
-				return { state: "error", position: match.index, message: `UNIQUE at character ${match.index + 1} works only inside COUNTA here, as COUNTA(UNIQUE(C:C)) or COUNTUNIQUE(C:C). To list a column's different values, use Unique rows.` };
+				return { state: "error", position: match.index, message: `UNIQUE at character ${match.index + 1} works only inside COUNTA here, as COUNTA(UNIQUE(C:C)) or COUNTUNIQUE(C:C). To list a column's different values, open the Columns panel on the table's sheet, hide the other columns and tick Unique rows at the bottom.` };
 			}
 			// Lists of rows do not spill into cells: the grid's own tools make them.
 			if (mode === "cell" && Object.hasOwn(listFunctions, name)) return { state: "error", position: match.index, message: `${name} at character ${match.index + 1} gives a list of rows, which a cell does not hold. ${listFunctions[name]}` };
+			if (mode === "calculated" && Object.hasOwn(perGroup, name) && !allowed.has(name)) return { state: "error", position: match.index, message: `${name} at character ${match.index + 1} is not used in calculated columns. For a figure per group, use WITHIN, such as ${perGroup[name]}.` };
 			if (!allowed.has(name)) {
 				const suggestion = nearestName(name, [...allowed]);
 				return { state: "error", position: match.index, suggestion, message: `Unsupported function ${name} at character ${match.index + 1}.${didYouMean(suggestion)}` };

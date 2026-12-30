@@ -38,7 +38,7 @@ import { defaultHideBelow, hiddenAt, hiddenGroupsText, hiddenRowsText, hiddenTit
 import { normalizeSavedViews, pivotViewNote } from "./saved-views-model.js";
 import { pickedSoFar } from "./pivot-picked.js";
 import { offerButton, periodOffers } from "./period-offers.js";
-import { crossesMonths, drawnPartialText, drawnPartials, partialSteps, earlierPeriodOffer, noBaseText, nothingToCompareText, tableSpans } from "./partial-periods.js";
+import { coveredSpans, crossesMonths, drawnPartialText, drawnPartials, partialSteps, earlierPeriodOffer, noBaseText, nothingToCompareText, tableSpans } from "./partial-periods.js";
 
 // sortPivotRows ranks the pivot's rows by one value's totals, cycling largest
 // first, smallest first, and off, and asks Snowflake for the new order.
@@ -280,13 +280,13 @@ function markUnread(cell) {
 	cell.setAttribute("aria-label", "Not read");
 }
 
-// markHidden shows a value the pivot hides by its mark ("<5"), which is not a
+// markHidden shows a value the pivot hides by its mark ("hidden"), which is not a
 // number, so no selection, sort or colour rule counts it. The value itself was
 // never sent.
 function markHidden(cell, mark) {
 	cell.textContent = mark;
 	cell.classList.add("pivot-small-hidden");
-	cell.title = hiddenTitle(mark, state.pivot?.hideBelow, hideOfLabel());
+	cell.title = hiddenTitle(state.pivot?.hideBelow, hideOfLabel());
 	cell.setAttribute?.("aria-description", cell.title);
 }
 
@@ -686,7 +686,7 @@ export function renderPivotPending(status = state.pivotStatus) {
 // coverageNote says in the banner that a pivot by day of week or month of year
 // compares unequal amounts of time, or which of its months are partial.
 function coverageNote(matrix, months) {
-	const spans = state.pivotResult?.grandTotal?.spans || [];
+	const spans = coveredSpans(state.pivotResult);
 	const text = calendarCoverageText({ fields: [...matrix.rowFields, ...matrix.columnFields], measures: state.pivot.measures, filters: state.pivotResult?.conditions, spans });
 	if (text) return ` \u00b7 ${text}${coverageAdvice}`;
 	if (!crossesMonths(matrix.rowFields, matrix.columnFields)) return "";
@@ -928,7 +928,7 @@ export function renderPivotGrid() {
 	drawnSheet = state.activeWorksheetId;
 	const matrix = pivotMatrix(state.pivotResult, state.pivot);
 	// The first and last dates under the pivot's filters, for partial periods.
-	const spans = state.pivotResult?.grandTotal?.spans || [];
+	const spans = coveredSpans(state.pivotResult);
 	const measureMetadata = new Map(state.pivotResult.leaf.columns.map((column) => [column.key, column]));
 	const typeOf = (key) => measureMetadata.get(key)?.type || "number";
 	const layout = pivotLayout(state.pivot);

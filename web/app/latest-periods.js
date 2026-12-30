@@ -3,7 +3,7 @@
 // and the one before, for a comparison). They are counted back from where the
 // data ends, not from today, and worked out from the dates the pivot has read
 // already, each time it is built, so a late feed never empties the report.
-import { periodName, periodStartOf, wholePeriodFilters, wholePeriodText } from "./partial-periods.js";
+import { coveredSpan, periodBounds, periodName, periodStartOf, shortDate, wholePeriodFilters, wholePeriodText } from "./partial-periods.js";
 
 // The most periods to keep; the server has the same limit (MaximumLatestPeriods).
 export const maximumLatestPeriods = 120;
@@ -85,6 +85,21 @@ export function keptPeriodsText(kept) {
 			: range.latest === 1 ? `the latest whole ${range.period}` : `the latest ${countWord(range.latest)} whole ${range.period}s`;
 		return `${namedPeriods(range)}, ${which}`;
 	}).join("; ");
+}
+
+// leftOutLatestText names the period left out because the data ends part way
+// through it ("Oct 2026 is left out, as it is covered only to Oct 27, 2026"),
+// so the last period shown is not taken for the latest there is. "" when the
+// data ends with a period.
+export function leftOutLatestText(whole) {
+	return (whole?.kept || []).map((range) => {
+		const span = coveredSpan((whole.dataSpans || []).find((item) => item?.column === range.column));
+		const end = String(span?.last || "").slice(0, 10);
+		const start = periodStartOf(end, range.period);
+		if (!start || start <= range.last || periodBounds(start, range.period).last <= end) return "";
+		const name = periodName(start, range.period);
+		return `${range.period === "week" ? `the ${name}` : name} is left out, as it is covered only to ${shortDate(end, true)}`;
+	}).filter(Boolean).join("; ");
 }
 
 // latestPeriodsNote is what a scheduled pivot's file note adds.

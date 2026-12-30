@@ -44,7 +44,7 @@
 	// What a function needs written in the formula itself: [argument, whether
 	// it will do, what to write].
 	const step = (name) => [1, (text) => !(numberIn(text) <= 0 && numberIn(text) !== null), `${name}'s step is a number above 0, such as ${name}([Pay], 5000)`];
-	const criterion = (name, example) => [1, (text) => numberIn(text) !== null || (literal(text) !== undefined && !(/[*?~]/.test(literal(text)))), `${name}'s criterion is a value in quotes or a number, without * or ? as wildcards, such as ${example}`];
+	const criterion = (name, example) => [1, (text) => numberIn(text) !== null || (literal(text) !== undefined && !(/[*?~]/.test(literal(text)))), `${name}'s criterion is a value in quotes or a number, without * or ? as wildcards, such as ${example}. For a figure per group, use WITHIN, such as WITHIN(${name.replace("IF", "")}([Pay]), [Department])`];
 	const pattern = (name) => [1, (text) => literal(text) !== undefined && !patternRefused(literal(text)), `${name} expects a pattern it can read as text in quotes, such as "[0-9]+"`];
 	const splitting = (name) => [[3, oneOf(["0"]), `${name} respects case in a calculated column; use match mode 0`], [4, oneOf(["0", "1"]), `${name} expects its match end as 0 or 1`]];
 	const written = {

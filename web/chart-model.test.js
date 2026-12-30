@@ -520,14 +520,14 @@ test("a hidden figure is not drawn as zero: its category and the table say it is
 	const measures = [{ function: "sum", column: "sales" }];
 	const key = aggregateKey(measures[0]);
 	const matrix = buildPivotMatrix({
-		leaf: { rows: [{ region: "Central", [key]: "<5" }, { region: "West", [key]: 12 }] },
-		rowTotals: { rows: [{ region: "Central", [key]: "<5" }, { region: "West", [key]: 12 }] },
+		leaf: { rows: [{ region: "Central", [key]: "hidden" }, { region: "West", [key]: 12 }] },
+		rowTotals: { rows: [{ region: "Central", [key]: "hidden" }, { region: "West", [key]: 12 }] },
 		columnTotals: { rows: [] },
 		grandTotal: { rows: [{ [key]: "hidden" }] },
 	}, { rows: ["region"], columns: [], measures });
 	const data = buildChartData(matrix, {});
-	assert.deepEqual([data.series[0].values, data.series[0].hidden, data.hasHidden], [[null, 12], ["<5", ""], true]);
+	assert.deepEqual([data.series[0].values, data.series[0].hidden, data.hasHidden], [[null, 12], ["hidden", ""], true]);
 	assert.deepEqual(data.categories.map((category) => category.label), ["Central (hidden)", "West"]);
 	const { chartTable } = await import("./app/chart-table.js");
-	assert.deepEqual(chartTable(data).rows.map((row) => row[1]), ["<5", "12.00"]);
+	assert.deepEqual(chartTable(data).rows.map((row) => row[1]), ["hidden", "12.00"]);
 });

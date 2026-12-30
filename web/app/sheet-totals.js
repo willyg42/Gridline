@@ -19,6 +19,7 @@ import { askingAhead, createQuestionQueue } from "./question-queue.js";
 import { lookupBatch, totalsBatch } from "./question-batches.js";
 import { describedSource, describeSource } from "./freshness.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
+import { withHiddenReads } from "./hidden-reads.js";
 import { sheetColumnsShown } from "./sheet-cells.js";
 import { mayNotAsk, stoppedError } from "./formula-stop.js";
 import { lookedUp, missingColumn, notSearched, sheetError } from "./sheet-errors.js";
@@ -84,9 +85,15 @@ export function visibleColumnKeys(table) {
 	return layout.order.filter((key) => !hidden.has(key));
 }
 
+// letteredKeys are the columns a formula's letters stand for on another
+// worksheet: those it shows, then any hidden one a formula reads.
+export function letteredKeys(table) {
+	return withHiddenReads(table, visibleColumnKeys(table));
+}
+
 // labelIn gives a column's heading on a worksheet, or its key while unknown.
 // `read` are its columns as read elsewhere, when it has not been opened.
-export const labelIn = (table, read = []) => (key) => [...(table.runtime?.page?.columns || []), ...read].find((column) => column.key === key)?.label || (table.calculatedColumns || []).find((column) => column.key === key)?.name || key;
+export const labelIn = (table, read = []) => (key) => [...(table.runtime?.page?.columns || []), ...read, ...(table.runtime?.availableColumns || [])].find((column) => column.key === key)?.label || (table.calculatedColumns || []).find((column) => column.key === key)?.name || key;
 
 const columnIndex = (letters) => [...String(letters).replaceAll("$", "").toUpperCase()].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
 
@@ -96,7 +103,10 @@ const columnIndex = (letters) => [...String(letters).replaceAll("$", "").toUpper
 // (shown-then.js) narrows them by those instead.
 export function sheetQuery(table, worksheets, everyRow = false) {
 	const shown = table.runtime || table.view || {};
-	const view = everyRow ? { ...shown, search: "", searchColumns: [], filters: [], unique: false, ...(everyRow === true ? {} : everyRow) } : shown;
+	let view = everyRow ? { ...shown, search: "", searchColumns: [], filters: [], unique: false, ...(everyRow === true ? {} : everyRow) } : shown;
+	// The count of a unique row is a column only while the rows are unique: a
+	// read of every row is not sorted by it.
+	if (!view.unique) view = { ...view, sort: view.sort === uniqueRowsColumn ? "" : view.sort, thenBy: (view.thenBy || []).filter((entry) => entry.column !== uniqueRowsColumn) };
 	return {
 		source: table.source,
 		pageSize: view.pageSize || 100,
@@ -107,7 +117,8 @@ export function sheetQuery(table, worksheets, everyRow = false) {
 		searchColumns: [...(view.searchColumns || [])],
 		filters: structuredClone(view.filters || []),
 		// The count of a unique row comes with it; it is not asked for.
-		columns: visibleColumnKeys(table).filter((key) => key !== uniqueRowsColumn),
+		// Unique rows are of the columns shown, so no other is read with them.
+		columns: (view.unique ? visibleColumnKeys(table) : letteredKeys(table)).filter((key) => key !== uniqueRowsColumn),
 		...(view.unique ? { unique: true } : {}),
 		calculatedColumns: calculatedColumnSpecs(table.calculatedColumns, worksheets),
 	};
@@ -125,7 +136,7 @@ export function tableWorksheet(worksheets, sheetId) {
 // formula, in a column (by its letters) of another worksheet's table.
 export function typedOnSheet(sheetId, letters) {
 	const table = tableWorksheet(state.worksheets, sheetId)?.table;
-	const key = visibleColumnKeys(table)[columnIndex(letters)];
+	const key = letteredKeys(table)[columnIndex(letters)];
 	if (!key) return [];
 	return [table.runtime?.values || table.values, table.runtime?.formulas || table.formulas].flatMap((store) => overlayKeysOfColumn(store || {}, key));
 }
@@ -194,7 +205,7 @@ function columnsOf(sheet, reads) {
 	const found = tableWorksheet(state.worksheets, sheet);
 	if (!found) throw new Error("#REF!");
 	const { worksheet, table } = found;
-	const keys = visibleColumnKeys(table);
+	const keys = letteredKeys(table);
 	// A worksheet never shown has no columns yet: open it once.
 	if (!keys.length) throw sheetError("#REF!", { summary: `${reads} of ${worksheet.name}, which has not been opened yet.`, detail: "Open that worksheet once, so its columns are known." });
 	const keyOf = (letters) => {

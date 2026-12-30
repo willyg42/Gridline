@@ -13,6 +13,7 @@ import {
 composeRollingPage as composeRollingSegments, getCachedPage, keptCell, keptRange, newCursorHistory, pageCacheKey, projectedColumnKeys,
 	pageReadAs, rememberPage as rememberPageInCache, rowNumberFor,
 } from "./paging.js";
+import { activeHiddenReads } from "./hidden-reads.js";
 import { placeSelection, selectionEnds, visibleRowIndex as firstVisibleRow } from "./selection.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { showSourceSetup } from "./source-setup.js";
@@ -265,13 +266,16 @@ export function createRequestContext() {
 	return { epoch: state.requestEpoch, cache: state.pageCache, prefetches: state.prefetches, query: createQuerySnapshot() };
 }
 
+// requestedColumnKeys are the columns asked for: those shown, and what their
+// calculated columns and formulas read of the others.
 function requestedColumnKeys() {
-	return projectedColumnKeys({
+	const keys = projectedColumnKeys({
 		layoutReady: state.layoutReady,
 		columnLayout: state.columnLayout,
 		calculatedColumns: state.calculatedColumns,
 		supportsWarehouseFormulas: state.page?.supportsWarehouseFormulas === true,
 	});
+	return keys.length ? [...keys, ...activeHiddenReads().filter((key) => !keys.includes(key))] : keys;
 }
 
 export function rememberPage(cache, key, page) {

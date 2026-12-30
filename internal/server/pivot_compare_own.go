@@ -264,7 +264,7 @@ func exactSum(lines [][]any, value int) any {
 	sum, found := new(big.Rat), false
 	for _, line := range lines {
 		if model.IsHidden(line[value]) {
-			return model.HiddenAlso
+			return model.HiddenMark
 		}
 		if number, ok := exactNumber(line[value]); ok {
 			sum.Add(sum, number)

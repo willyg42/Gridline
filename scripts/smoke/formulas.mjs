@@ -401,7 +401,7 @@ export async function run(page, baseUrl) {
 		await page.until(`document.querySelectorAll('#gridHead th[data-column]').length === ${columns}`, "both columns gone with one undo", 20000);
 	});
 
-	await step("formulas follow their columns when a column is hidden before them, and show #REF! while theirs is hidden", async () => {
+	await step("formulas follow their columns when a column is hidden before them, and keep working while theirs is hidden", async () => {
 		// menu opens a column's menu and picks an item, as a right-click would.
 		const menu = async (key, label) => {
 			await page.eval(`document.querySelector('#gridHead th[data-column-key="${key}"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 220 })); true`);
@@ -424,9 +424,11 @@ export async function run(page, baseUrl) {
 		assert((await formulaAt(4, 3)) === "=E1*2", `the cell reference followed Transactions to E: ${await formulaAt(4, 3)}`);
 		assert((await formulaAt(5, 3)) === "=SUM(E1:E3)", `the range followed it too: ${await formulaAt(5, 3)}`);
 		await page.until(`cellText(4, 3).replace(/[$,]/g, '').replace(/\\.00$/, '') === '${twice}' && cellText(5, 3).replace(/[$,]/g, '').replace(/\\.00$/, '') === '${three}'`, "the same answers");
-		// Hiding Transactions itself leaves the formulas without their column.
+		// Hiding Transactions itself only moves its letter past the last column.
 		await menu("transactions", "Hide column");
-		await page.until("cellText(4, 3) === '#REF!' && cellText(5, 3) === '#REF!'", "#REF! while Transactions is hidden", 20000);
+		await page.until("!document.querySelector('#gridHead th[data-column-key=\"transactions\"]')", "Transactions hidden", 20000);
+		await page.until(`cellText(4, 3).replace(/[$,]/g, '').replace(/\\.00$/, '') === '${twice}' && cellText(5, 3).replace(/[$,]/g, '').replace(/\\.00$/, '') === '${three}'`, "the same answers while Transactions is hidden", 20000);
+		assert((await formulaAt(4, 3)) === "=G1*2", `the hidden column took the letter after the last: ${await formulaAt(4, 3)}`);
 		await page.eval("$('gridWrap').focus(); true");
 		await page.press("Z", { ctrl: true });
 		await page.until(`cellText(4, 3).replace(/[$,]/g, '').replace(/\\.00$/, '') === '${twice}'`, "back when it is shown again", 20000);

@@ -1520,7 +1520,7 @@ func otherLine(ticket model.ExportTicket, root *rowGroup, rowCount, width, value
 			return nil
 		}
 		if _, hidden := hiddenOf(total[index]); hidden {
-			return model.HiddenAlso
+			return model.HiddenMark
 		}
 		left, ok := exactNumber(total[index])
 		if !ok {
@@ -1529,7 +1529,7 @@ func otherLine(ticket model.ExportTicket, root *rowGroup, rowCount, width, value
 		for _, leaf := range kept {
 			if cells := part(leaf); index < len(cells) {
 				if _, hidden := hiddenOf(cells[index]); hidden {
-					return model.HiddenAlso
+					return model.HiddenMark
 				}
 				if value, ok := exactNumber(cells[index]); ok {
 					left.Sub(left, value)
@@ -1625,7 +1625,7 @@ func groupOthers(ticket model.ExportTicket, root *rowGroup, depth, values int, c
 				continue
 			}
 			if _, hidden := hiddenOf(total[index]); hidden {
-				row[index] = model.HiddenAlso
+				row[index] = model.HiddenMark
 				continue
 			}
 			sum, ok := exactNumber(total[index])
@@ -1645,7 +1645,7 @@ func groupOthers(ticket model.ExportTicket, root *rowGroup, depth, values int, c
 			}
 			row[index], _ = sum.Float64()
 			if hidden {
-				row[index] = model.HiddenAlso
+				row[index] = model.HiddenMark
 			}
 		}
 		cells[depth+1][cellsKey{labelKey(otherLabels(group.labels)), columns}] = row
