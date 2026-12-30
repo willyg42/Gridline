@@ -12,7 +12,7 @@ import { showToast } from "./toast.js";
 import { columnFormatFor, columnFormatKey, formatForCell, formulaCellKey, getCellValue, ownFormatForCell } from "./cell-values.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
 import { activeFormulaTarget, commitEditAction } from "./cell-edits.js";
-import { selectedCellCount, selectedCells, selectionBounds } from "./grid-selection.js";
+import { selectedCellCount, selectedCells, selectionBounds, severalAreas, wholeColumnsSelected } from "./grid-selection.js";
 import { refuseEdit } from "./protection.js";
 import { loadSelectionFirst } from "./selection-rows.js";
 import { formatPivotValues } from "./pivot-value-format.js";
@@ -109,7 +109,12 @@ export function applyFormatCode(text) {
 
 // wholeColumnKeys lists the columns a whole-column or select-all selection
 // covers; a format chosen for them covers every row of the table, loaded or not.
+// Of several areas it is those that are whole columns.
 function wholeColumnKeys(bounds) {
+	if (severalAreas()) {
+		const whole = wholeColumnsSelected();
+		return whole.length ? whole.map((column) => state.page.columns[column].key) : null;
+	}
 	if (state.selection?.mode !== "columns" && state.selection?.mode !== "all") return null;
 	const keys = [];
 	for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
@@ -137,35 +142,54 @@ function columnFormatChanges(columnKeys, patch) {
 	return changes;
 }
 
-function columnsToast(columnKeys, verb) {
-	return `${columnKeys.length === 1 ? "Column" : `${number.format(columnKeys.length)} columns`} ${verb}`;
+function columnsToast(columnKeys, verb, cells = 0) {
+	return `${columnKeys.length === 1 ? "Column" : `${number.format(columnKeys.length)} columns`}${cells ? ` and ${cellsText(cells)}` : ""} ${verb}`;
 }
+
+// cellsBesideColumns is the selected cells outside the whole columns selected,
+// when several areas hold both.
+function cellsBesideColumns(columnKeys) {
+	if (!severalAreas()) return [];
+	const whole = new Set(columnKeys);
+	return selectedCells().filter(({ column }) => !whole.has(state.page.columns[column].key));
+}
+
+// ownFormatChanges sets each cell's own format with the patch, or clears it.
+// Each cell records only the format of its own; its column's shows through the rest.
+const ownFormatChanges = (cells, patch) => cells.map(({ row, column }) => {
+	const previous = ownFormatForCell(row, column);
+	return { key: formulaCellKey(row, column), previous, next: patch ? mergeCellFormat(previous, patch) : null };
+});
+
+const formatLimit = "Formatting is limited to 10,000 cells at a time";
 
 export function applySelectionFormat(patch, label = "Format range") {
 	if (state.pivotResult || !state.page?.rows.length || refuseEdit("format")) return false;
 	const bounds = selectionBounds();
 	const columnKeys = wholeColumnKeys(bounds);
 	if (columnKeys) {
-		if (!commitEditAction(label, columnFormatChanges(columnKeys, patch), "format")) {
+		if (severalAreas() && loadSelectionFirst("Formatting", () => applySelectionFormat(patch, label))) return false;
+		const beside = cellsBesideColumns(columnKeys);
+		if (beside.length > 10000) {
+			showToast(formatLimit);
+			return false;
+		}
+		if (!commitEditAction(label, [...columnFormatChanges(columnKeys, patch), ...ownFormatChanges(beside, patch)], "format")) {
 			showToast("Formatting is already applied");
 			return false;
 		}
 		actions.persistWorkbook();
 		actions.render();
-		showToast(columnsToast(columnKeys, "formatted"));
+		showToast(columnsToast(columnKeys, "formatted", beside.length));
 		return true;
 	}
 	if (loadSelectionFirst("Formatting", () => applySelectionFormat(patch, label))) return false;
 	const cells = selectedCellCount(bounds);
 	if (cells > 10000) {
-		showToast("Formatting is limited to 10,000 cells at a time");
+		showToast(formatLimit);
 		return false;
 	}
-	// Each cell records only the format of its own; its column's shows through the rest.
-	const changes = selectedCells(bounds).map(({ row, column }) => {
-		const previous = ownFormatForCell(row, column);
-		return { key: formulaCellKey(row, column), previous, next: mergeCellFormat(previous, patch) };
-	});
+	const changes = ownFormatChanges(selectedCells(bounds), patch);
 	if (!commitEditAction(label, changes, "format")) {
 		showToast("Formatting is already applied");
 		return false;
@@ -181,21 +205,24 @@ export function clearSelectionFormatting() {
 	const bounds = selectionBounds();
 	const columnKeys = wholeColumnKeys(bounds);
 	if (columnKeys) {
-		if (!commitEditAction("Clear formatting", columnFormatChanges(columnKeys, null), "format")) {
+		if (severalAreas() && loadSelectionFirst("Clear formatting", clearSelectionFormatting)) return;
+		const beside = cellsBesideColumns(columnKeys);
+		if (beside.length > 10000) return void showToast(formatLimit);
+		if (!commitEditAction("Clear formatting", [...columnFormatChanges(columnKeys, null), ...ownFormatChanges(beside, null)], "format")) {
 			showToast("The selection already uses source defaults");
 			return;
 		}
 		actions.persistWorkbook();
 		actions.render();
-		showToast(columnsToast(columnKeys, "restored to source defaults"));
+		showToast(columnsToast(columnKeys, "restored to source defaults", beside.length));
 		return;
 	}
 	if (loadSelectionFirst("Clear formatting", clearSelectionFormatting)) return;
 	if (selectedCellCount(bounds) > 10000) {
-		showToast("Formatting is limited to 10,000 cells at a time");
+		showToast(formatLimit);
 		return;
 	}
-	const changes = selectedCells(bounds).map(({ row, column }) => ({ key: formulaCellKey(row, column), previous: ownFormatForCell(row, column), next: null }));
+	const changes = ownFormatChanges(selectedCells(bounds), null);
 	if (!commitEditAction("Clear formatting", changes, "format")) {
 		showToast("The selection already uses source defaults");
 		return;

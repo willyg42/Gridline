@@ -25,6 +25,8 @@ export const shortcutGroups = [
 			{ keys: ["Shift", "Enter"], label: "Move up", handler: "grid", combos: ["Shift+Enter"] },
 			{ keys: ["Ctrl", "Space"], label: "Select the column", handler: "grid", combos: ["Ctrl+Space"] },
 			{ keys: ["Shift", "Space"], label: "Select the row", handler: "grid", combos: ["Shift+Space"] },
+			{ keys: ["Ctrl", "Click"], label: "Add a cell, a dragged range, a row or a column to the selection, or take it out", handler: "mouse" },
+			{ keys: ["Shift", "F8"], label: "Add to the selection from the keyboard: the next cells you move to are added. Press it before each further area, Esc to finish", handler: "grid", combos: ["Shift+F8"] },
 			{ keys: ["Ctrl", "A"], label: "Select all loaded cells", handler: "grid", combos: ["Ctrl+A"] },
 			{ keys: ["Ctrl", "F"], label: "Find in the loaded rows (Enter for next, Shift+Enter for previous)", handler: "document", combos: ["Ctrl+F"] },
 			{ keys: ["Ctrl", "G"], label: "Go to a row or cell", handler: "document", combos: ["Ctrl+G"] },

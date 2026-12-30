@@ -8,8 +8,8 @@ import { pageCacheKey, composeRollingPage } from "./paging.js";
 import { createRequestContext, getPageAtRow, readPageForCopy } from "./page-loading.js";
 import { currentResultSize } from "./row-count.js";
 import { recordCopy } from "./run-history.js";
-import { rowSpan } from "./selection.js";
-import { selectionBounds } from "./grid-selection.js";
+import { placeSelection, rowSpan, selectionEnds } from "./selection.js";
+import { missingRows, selectionBounds, selectionLinedUp, severalAreas } from "./grid-selection.js";
 
 export const maximumCopyRows = 10_000;
 export const maximumCopyCells = 100_000;
@@ -26,7 +26,8 @@ export function rowsToCopy() {
 		const size = currentResultSize();
 		return { from: 1, to: size?.exact ? size.rows : null, whole: true };
 	}
-	const span = rowSpan(state.selection);
+	// Areas are read from the first of their rows to the last.
+	const span = severalAreas() ? missingRows() : rowSpan(state.selection);
 	return span ? { from: span.from, to: span.to, whole: false } : null;
 }
 
@@ -35,7 +36,8 @@ export function copyFits({ from, to }) {
 	if (to === null) return false;
 	const { startColumn, endColumn } = selectionBounds();
 	const rows = to - from + 1;
-	return rows <= maximumCopyRows && rows * (endColumn - startColumn + 1) <= maximumCopyCells;
+	const columns = severalAreas() ? selectionLinedUp().columns.length : endColumn - startColumn + 1;
+	return rows <= maximumCopyRows && rows * columns <= maximumCopyCells;
 }
 
 // readRowsToCopy reads the pages that hold the rows from and to and returns
@@ -85,6 +87,15 @@ async function readPagesToCopy({ from, to }, signal, progress, reads) {
 	}
 	if (!segments.some((segment) => segment.page.rows.length)) throw new Error("the selected rows could not be read");
 	return composeRollingPage({ segments, pageSize, latestPage: shown, columns: shown.columns, availableColumns: shown.availableColumns, cursorForPage: () => "" });
+}
+
+// selectionToRead is the selection as it stands now, for withRows: with several
+// areas the last one is put on the rows read, wherever they begin.
+export function selectionToRead() {
+	const selection = structuredClone(state.selection);
+	if (!severalAreas()) return () => selection;
+	const ends = selectionEnds(selection, state.pageRowNumbers);
+	return (rowNumbers) => placeSelection(selection, ends, rowNumbers);
 }
 
 // withRows runs `work` with these rows in place of the loaded ones, so a copy
