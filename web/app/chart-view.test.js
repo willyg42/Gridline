@@ -436,6 +436,13 @@ test("a card is drawn at its saved width, as tall as the dock allows", () => {
 	assert.deepEqual(dockCardSize({ size: { width: 500, height: 300 } }, { width: 1200, height: 300 }), { width: 500, height: 290 });
 });
 
+test("a chart alone in the dock that was never sized takes its width", () => {
+	const area = { width: 1340, height: 300, alone: true };
+	assert.equal(dockCardSize({ size: { ...defaultChartSize } }, area).width, 1320);
+	assert.equal(dockCardSize({ size: { width: 500, height: 300 } }, area).width, 500, "a width set by hand is kept");
+	assert.equal(dockCardSize({ size: { ...defaultChartSize } }, { ...area, alone: false }).width, defaultChartSize.width);
+});
+
 test("a card is never wider than the dock or narrower than the minimum", () => {
 	assert.deepEqual(dockCardSize({ size: { width: 900, height: 300 } }, { width: 600, height: 300 }), { width: 580, height: 290 });
 	assert.deepEqual(dockCardSize({ size: { width: 400, height: 300 } }, { width: 200, height: 300 }), { width: 320, height: 290 }, "the minimum wins in a very narrow dock");

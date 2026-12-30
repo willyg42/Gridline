@@ -469,7 +469,7 @@ export function horizontalBarLayout(size, data) {
 	const width = Math.max(280, size.width - 24);
 	const height = plotHeightFor(size);
 	const longest = Math.max(0, ...data.categories.map((category) => String(category.label).length));
-	const labelRoom = Math.min(Math.round(width * .32), Math.max(40, Math.min(22, longest) * 5 + 10));
+	const labelRoom = Math.min(Math.round(width * .32), Math.max(40, Math.min(22, longest) * 6 + 10));
 	const widest = data.config.showLabels ? Math.max(0, ...data.series.flatMap((series) => series.values.filter((value) => value !== null).map((value) => dataLabelWidth(chartLabelText(value, series.measure || data.measure, series.values))))) : 0;
 	const plot = { left: labelRoom, top: data.config.showLegend ? legendRoom(data, width, size, height, 14) : 14, right: data.config.showLabels ? Math.max(40, Math.min(width * .25, widest + 6)) : 16, bottom: 24 + noteRoom(data, width, size.height) };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
@@ -502,7 +502,7 @@ export function horizontalBarLayout(size, data) {
 	});
 	// A name every band when they fit (about 11px each), otherwise every few.
 	const step = Math.max(1, Math.ceil(11 / Math.max(1, bandHeight)));
-	const room = Math.max(3, Math.floor((labelRoom - 8) / 5));
+	const room = Math.max(3, Math.floor((labelRoom - 8) / 6));
 	const categoryLabels = data.categories.flatMap((category, index) => (index % step ? [] : [{
 		x: plot.left - 6, y: plot.top + bandHeight * (index + .5) + 3,
 		text: String(category.label).length > room ? `${String(category.label).slice(0, room - 1)}…` : String(category.label),
@@ -853,8 +853,8 @@ export function barMarks(data, scale) {
 // half of them would read as a mistake, so then none is drawn; the chart
 // settings say so (dataLabelsDrawn).
 function fitBarLabels(marks, scale) {
-	const meets = (left, right) => (left.width + right.width) / 2 > Math.abs(right.x - left.x) && Math.abs(left.y - right.y) < 9;
-	const covers = (label, mark) => label !== mark.label && label.y > mark.y + 1 && label.y - 8 < mark.y + mark.height
+	const meets = (left, right) => (left.width + right.width) / 2 > Math.abs(right.x - left.x) && Math.abs(left.y - right.y) < 11;
+	const covers = (label, mark) => label !== mark.label && label.y > mark.y + 1 && label.y - 10 < mark.y + mark.height
 		&& Math.min(label.x + label.width / 2, mark.x + mark.width) - Math.max(label.x - label.width / 2, mark.x) > 5;
 	const inside = (label) => label.x - label.width / 2 >= 0 && label.x + label.width / 2 <= scale.width;
 	// Each label only meets those near it, so a wide chart is not compared all with all.
@@ -862,7 +862,7 @@ function fitBarLabels(marks, scale) {
 	const fits = (label, index, others) => inside(label) && !others.some((other) => other && other !== label && meets(label, other)) && !near(index).some((mark) => covers(label, mark));
 	const settled = (labels) => labels.every((label, index) => fits(label, index, labels.slice(Math.max(0, index - 12), index + 13)));
 	const level = marks.map((mark) => mark.label);
-	const lifted = level.map((label, index) => (index % 2 ? { ...label, y: label.y + (marks[index].value >= 0 ? -10 : 10) } : label));
+	const lifted = level.map((label, index) => (index % 2 ? { ...label, y: label.y + (marks[index].value >= 0 ? -12 : 12) } : label));
 	let chosen = level;
 	if (!settled(level)) {
 		if (settled(lifted) && lifted.every((label) => label.y >= scale.plot.top - 2)) chosen = lifted;
@@ -903,8 +903,8 @@ export function dataLabelsNote(size, data) {
 	return `${why} Make the chart larger, or choose ${data.config.type === "horizontal_bar" ? "fewer rows" : "Horizontal bar or fewer categories"}.`;
 }
 
-// dataLabelWidth is about how wide a data label is: 8px monospaced text.
-export const dataLabelWidth = (text) => String(text).length * 4.9;
+// dataLabelWidth is about how wide a data label is: 10px monospaced text.
+export const dataLabelWidth = (text) => String(text).length * 6.1;
 
 // stackedBarMarks places one bar per category made of one segment per series,
 // positives stacked up from zero and negatives down. A segment is labelled only
@@ -1276,8 +1276,10 @@ export const dockPadding = 10;
 // tall as the area allows.
 export function dockCardSize(chart, area) {
 	const room = (area.width || chart.size.width + dockPadding * 2) - dockPadding * 2;
+	// A chart alone in the dock that nobody has sized takes its whole width.
+	const wanted = area.alone && chart.size.width === defaultChartSize.width ? Math.min(maximumChartSize.width, room) : chart.size.width;
 	return {
-		width: Math.max(minimumChartSize.width, Math.min(chart.size.width, room)),
+		width: Math.max(minimumChartSize.width, Math.min(wanted, room)),
 		height: Math.max(minimumChartSize.height - 60, (area.height || minimumChartSize.height) - dockPadding),
 	};
 }
