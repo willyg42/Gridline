@@ -191,7 +191,7 @@ func TestATextFileKeepsToThePivotsOwnRows(t *testing.T) {
 	for _, line := range lines(`,"kind":"percentOfGrand"`) {
 		var share float64
 		cells := strings.Split(strings.TrimSpace(line), ",")
-		if _, err := fmt.Sscanf(cells[len(cells)-1], "%g", &share); err != nil {
+		if _, err := fmt.Sscanf(cells[2], "%g", &share); err != nil {
 			t.Fatalf("no share in %q", line)
 		}
 		sum += share

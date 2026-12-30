@@ -7,6 +7,9 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { formatBytes } from "./large-export-client.js";
 import { scopedFetch } from "./connection-scope.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { activeConnectedTable } from "./workbook-access.js";
+import { describeRead } from "./run-history.js";
 
 // queryInfo describes the result on screen: a group, a pivot's detail query,
 // or the current page of rows.
@@ -40,6 +43,21 @@ export function queryHistoryLink(account, queryId) {
 	return path ? `https://app.snowflake.com/${path}/#/compute/history/queries/${queryId}/detail` : "";
 }
 
+// formulaReadsInfo is what SQL says of a blank sheet: its figures come from
+// formulas, whose questions are answered with a query ID and no statement
+// text, so the IDs are listed rather than any SQL made up to look like theirs.
+export function formulaReadsInfo(runs, describe) {
+	const reads = (runs || []).filter((run) => run.kind === "question");
+	if (!reads.length) return { sql: "", note: "This sheet's formulas have read nothing from Snowflake yet." };
+	const lines = reads.slice(0, 20).map((run) => `${describe(run)}\n    ${run.failed ? "Failed" : run.queryId ? `Query ID ${run.queryId}` : run.cached ? "Answered from an earlier read" : "No query ID"}`);
+	return {
+		sql: "",
+		queryId: reads.find((run) => run.queryId && !run.queryId.includes(","))?.queryId || "",
+		elapsedMs: null,
+		note: `This sheet's figures are worked out by formulas. Gridline has no statement text for them; each query ID finds its statement in Snowflake's query history. Latest first:\n\n${lines.join("\n")}${reads.length > lines.length ? `\n\nQuery history lists the other ${reads.length - lines.length}.` : ""}`,
+	};
+}
+
 export function activeResult() {
 	return state.pivotResult?.leaf || state.page;
 }
@@ -53,8 +71,14 @@ export function describeQuery(info, stats = null) {
 	return parts.join(" · ");
 }
 
+// shownInfo is what the dialog says of the sheet on screen.
+function shownInfo() {
+	if (!isBlankSheetSource(state.source)) return queryInfo(activeResult());
+	return formulaReadsInfo(state.runHistory.get(activeConnectedTable()?.id), describeRead);
+}
+
 function renderQueryDialog() {
-	const info = queryInfo(activeResult());
+	const info = shownInfo();
 	elements.sqlText.textContent = info.sql || info.note;
 	elements.sqlText.classList.toggle("empty", !info.sql);
 	elements.sqlMeta.textContent = describeQuery(info);
@@ -88,7 +112,7 @@ async function showHistoryLink(info) {
 		const payload = await (await fetch("/api/v1/connection")).json();
 		const connection = payload.connection || payload;
 		const link = connection.state === "connected" ? queryHistoryLink(connection.account, info.queryId) : "";
-		if (link && queryInfo(activeResult()).queryId === info.queryId) {
+		if (link && shownInfo().queryId === info.queryId) {
 			elements.sqlHistoryLink.href = link;
 			elements.sqlHistoryLink.hidden = false;
 		}

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
-const [{ state }, { blankSheetPage }, { reportDefinition, tablesHidingSmallGroups }, { reportRuleNotes }, { forgetDescribedColumns }, { rememberPivotData, forgetPivotValues }] = await loadBrowserModules(["./state.js", "./blank-sheet-model.js", "./report-schedule.js", "./report-schedule-model.js", "./described-columns.js", "./pivot-values.js"]);
+const [{ state }, { blankSheetPage }, { reportDefinition, tablesHidingSmallGroups }, { reportRuleNotes }, { forgetDescribedColumns }, { rememberPivotData, forgetPivotValues }, { forgetSpills }, { forgetSheetTotals }] = await loadBrowserModules(["./state.js", "./blank-sheet-model.js", "./report-schedule.js", "./report-schedule-model.js", "./described-columns.js", "./pivot-values.js", "./list-spill.js", "./sheet-totals.js"]);
 
 const table = (layout, view = {}) => ({ id: "Orders", name: "Orders", activeObjectId: "t", objects: [{ id: "t", type: "connectedTable", source: "DB.S.ORDERS", columnLayout: layout, view, values: {}, formulas: {} }] });
 const summary = { id: "Summary", name: "Summary", activeObjectId: "s", objects: [{ id: "s", type: "connectedTable", source: "gridline:sheet", values: {}, formulas: {} }] };
@@ -62,4 +62,24 @@ test("a report names the pivot it reads and which items each cell held", (t) => 
 test("a report sends the custom sort orders of a table's columns, but none of a restricted one", (t) => {
 	setup(t, { order: ["region", "salary", "units"], hidden: ["salary"], restricted: ["salary"], sortOrders: { region: ["West", "East"], units: [], salary: ["High"] } }, { "sheet:1\u001fA": { expression: "=SUM(Orders!A:A)", columns: {} } });
 	assert.deepEqual(reportDefinition().report.tables[0].sortOrders, [{ column: "region", values: ["West", "East"] }]);
+});
+
+test("a report sends grouped summaries, spilled totals and the columns sorted as usual", async (t) => {
+	const fetched = globalThis.fetch;
+	globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ columns: [] }) });
+	// What was asked of the table is answered before the next test.
+	t.after(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		forgetDescribedColumns();
+		forgetSpills();
+		forgetSheetTotals();
+		globalThis.fetch = fetched;
+	});
+	setup(t, { order: ["region", "salary", "units"], sortOrders: { region: [] } }, {
+		"sheet:1\u001fA": { expression: "=GROUPBY(Orders!A:A,Orders!B:B,SUM)", columns: {} },
+		"sheet:1\u001fE": { expression: "=SUMIFS(Orders!B:B,Orders!A:A,A1:A3)", columns: {} },
+	});
+	const { report } = reportDefinition();
+	assert.deepEqual(report.cells.map(({ formula }) => formula), ["=GROUPBY(Orders!A:A,Orders!B:B,SUM)", "=SUMIFS(Orders!B:B,Orders!A:A,A1:A3)"]);
+	assert.deepEqual(report.tables[0].plainOrders, ["region"]);
 });

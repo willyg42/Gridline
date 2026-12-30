@@ -21,7 +21,9 @@ import (
 type placedList struct {
 	value         any
 	rows, columns int
-	cut           bool
+	// cut says the list shows only its first rows, short that a read of it
+	// stopped before its end.
+	cut, short bool
 }
 
 // reportExtent is a block of cells a cut list fills.
@@ -122,14 +124,15 @@ func (run *reportRun) columnTypes(table reportTable) (map[string]string, error) 
 		return nil, err
 	}
 	run.noteQuery(page.QueryID)
-	types := map[string]string{}
+	types, labels := map[string]string{}, map[string]string{}
 	for _, column := range append(slices.Clone(page.AvailableColumns), page.Columns...) {
-		types[column.Key] = column.Type
+		types[column.Key], labels[column.Key] = column.Type, column.Label
 	}
 	for _, column := range table.CalculatedColumns {
 		types[column.Key] = firstNonEmpty(types[column.Key], column.Type)
+		labels[column.Key] = firstNonEmpty(labels[column.Key], column.Name)
 	}
-	run.types[name] = types
+	run.types[name], run.labels[name] = types, labels
 	return types, nil
 }
 
@@ -271,21 +274,31 @@ func (run *reportRun) placeList(place reportPlace) *placedList {
 		return placed
 	}
 	cell := run.plan.cells[place]
-	spec, bad := run.listOfFormula(run.plan.formulas[place], cell.Span)
-	if bad != nil {
-		return finish(bad)
+	var read listRead
+	if run.plan.each[place] {
+		figures, bad := run.eachTotals(run.plan.formulas[place])
+		if bad != nil {
+			return finish(bad)
+		}
+		read = figures.read()
+	} else {
+		spec, bad := run.listOfFormula(run.plan.formulas[place], cell.Span)
+		if bad != nil {
+			return finish(bad)
+		}
+		if spec.group != nil {
+			read, bad = run.summarize(spec)
+		} else if bad = run.hiddenList(spec); bad == nil {
+			read, bad = run.readList(spec)
+		}
+		if bad != nil {
+			return finish(bad)
+		}
+		if len(read.rows) == 0 {
+			return finish(emptyList(spec))
+		}
 	}
-	if bad := run.hiddenList(spec); bad != nil {
-		return finish(bad)
-	}
-	read, bad := run.readList(spec)
-	if bad != nil {
-		return finish(bad)
-	}
-	if len(read.rows) == 0 {
-		return finish(emptyList(spec))
-	}
-	width, height := len(spec.columns), len(read.rows)
+	width, height := len(read.columns), len(read.rows)
 	if place.column+width > maximumSpillColumns || place.row+height-1 > maximumSpillRows {
 		return finish(reportError("#SPILL!"))
 	}
@@ -311,12 +324,21 @@ func (run *reportRun) placeList(place reportPlace) *placedList {
 				code = cell.SpillCodes[column]
 			}
 			if code == "" {
-				code = typeCode(read.columns[column].Type)
+				// A spilled total's figures are all of one kind, as its own cell is.
+				if run.plan.each[place] {
+					code = cell.Code
+				} else {
+					code = typeCode(read.columns[column].Type)
+				}
+			}
+			// The last row of spilled totals may be short of the range's width.
+			if column >= len(read.rows[row]) {
+				continue
 			}
 			run.spills[at] = spilled{value: read.rows[row][column], code: code}
 		}
 	}
-	placed.rows, placed.columns, placed.cut = height, width, read.more
+	placed.rows, placed.columns, placed.cut, placed.short = height, width, read.more, read.short
 	if read.more {
 		run.cuts = append(run.cuts, reportExtent{place.row, place.row + height - 1, place.column, place.column + width - 1})
 		run.cutLists = append(run.cutLists, place.name())
@@ -342,6 +364,13 @@ func (run *reportRun) listFigure(node *reportExpr) (totals *model.Totals, values
 	var span []string
 	if node.Kind == "spill" {
 		place := reportPlace{node.Ref.FromRow, node.Ref.FromColumn}
+		if run.plan.each[place] || run.plan.summaries[place] {
+			values, width, bad := run.spillValues(place)
+			if bad != nil {
+				return nil, nil, 0, bad
+			}
+			return nil, values, len(values) / max(1, width), nil
+		}
 		cell := run.plan.cells[place]
 		node, span = run.plan.formulas[place], cell.Span
 		if node == nil {

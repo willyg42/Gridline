@@ -353,8 +353,8 @@ export function commitEditAction(label, changes, domain = "content", formatChang
 	if (refuseEdit(protectedKind(domain))) return false;
 	const effective = effectiveChanges(changes);
 	// A cell typed over or cleared is no longer what was pasted from a cut list.
-	const unmarked = domain !== "content" ? [] : effective.filter((change) => state.formats?.[change.key]?.cutList && !formatChanges.some((each) => each.key === change.key))
-		.map(({ key }) => ({ key, previous: state.formats[key], next: { ...state.formats[key], cutList: undefined } }));
+	const unmarked = domain !== "content" ? [] : effective.filter((change) => (state.formats?.[change.key]?.cutList || state.formats?.[change.key]?.partial) && !formatChanges.some((each) => each.key === change.key))
+		.map(({ key }) => ({ key, previous: state.formats[key], next: { ...state.formats[key], cutList: undefined, partial: undefined } }));
 	const formats = domain === "content" ? effectiveChanges([...formatChanges, ...unmarked]) : [];
 	if (!effective.length && !formats.length) return false;
 	growForCells([...effective, ...formats]);

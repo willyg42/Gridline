@@ -28,6 +28,9 @@ type reportLookup struct {
 	value            *reportExpr
 	missing          *reportExpr
 	position, last   bool
+	// local is the range of the sheet's own cells, or the list (A1#), that
+	// MATCH and XMATCH look through; the table is then none.
+	local *reportExpr
 }
 
 // literalNumber is a number written in the formula, or a fallback where the
@@ -144,7 +147,9 @@ func (plan *sheetPlan) lookupOf(node *reportExpr) (*reportLookup, error) {
 			return nil, wrong
 		}
 		out.value, out.position = args[0], true
-		if out.table, out.column, err = plan.oneColumn(name, args[1]); err != nil {
+		if own := args[1]; own.Kind == "spill" || own.Kind == "ref" && !own.Ref.hasSheet {
+			out.local = own
+		} else if out.table, out.column, err = plan.oneColumn(name, own); err != nil {
 			return nil, err
 		}
 		fallback := 0.0
@@ -174,6 +179,9 @@ func (plan *sheetPlan) lookupOf(node *reportExpr) (*reportLookup, error) {
 		if err != nil {
 			return nil, err
 		}
+		if inner.local != nil {
+			return nil, errors.New("takes INDEX with a MATCH over the sheet's own cells; its MATCH looks in a table's whole column")
+		}
 		out.table, out.column, out.value = inner.table, inner.column, inner.value
 		if err := same(table); err != nil {
 			return nil, err
@@ -190,6 +198,19 @@ func (plan *sheetPlan) checkLookup(node *reportExpr, questions, reads *int) erro
 	lookup, err := plan.lookupOf(node)
 	if err != nil {
 		return err
+	}
+	if lookup.local != nil {
+		if err := plan.check(lookup.value, false, questions, reads); err != nil {
+			return err
+		}
+		if lookup.local.Kind == "ref" {
+			return plan.check(lookup.local, true, questions, reads)
+		}
+		place := reportPlace{lookup.local.Ref.FromRow, lookup.local.Ref.FromColumn}
+		if !listStart.MatchString(plan.cells[place].Formula) && !plan.each[place] {
+			return fmt.Errorf("asks for the list at %s, and no list formula is there", place.name())
+		}
+		return nil
 	}
 	if plan.strict {
 		restrictions := lookup.table.restrictions()
@@ -216,6 +237,9 @@ func (run *reportRun) lookup(node *reportExpr) any {
 	lookup, err := run.plan.lookupOf(node)
 	if err != nil {
 		return reportError("#VALUE!")
+	}
+	if lookup.local != nil {
+		return run.matchCells(lookup)
 	}
 	if bad := run.reached(lookup.table, []string{lookup.column, lookup.returned}); bad != nil {
 		return bad

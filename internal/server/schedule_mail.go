@@ -309,7 +309,7 @@ func (headline sheetHeadline) figures() *model.SliceExportStream {
 	return headline.told
 }
 
-// leftOutText is the message's lines on the restricted columns: those the
+// leftOutText is the message's lines on hidden columns, and on the restricted ones: those the
 // file uses, "Uses restricted columns: Pay (shown as Sum of Pay).", and those
 // it left out, "Left out: Bonus (restricted).", or "" with none. A pack whose
 // sheets differ says it sheet by sheet. Names only: whoever restricted them
@@ -371,6 +371,13 @@ func (restricted sheetRestricted) sentences() []string {
 			everyone[index] = mailLine(name)
 		}
 		out = append(out, fmt.Sprintf("Left out: %s (restricted for everyone).", strings.Join(everyone, ", ")))
+	}
+	if len(restricted.Hidden) > 0 {
+		hidden := make([]string, len(restricted.Hidden))
+		for index, name := range restricted.Hidden {
+			hidden[index] = mailLine(name)
+		}
+		out = append(out, fmt.Sprintf("Left out: %s (hidden on the sheet).", strings.Join(hidden, ", ")))
 	}
 	if restricted.TakenOut != "" {
 		out = append(out, "Because of a restriction, it "+restricted.TakenOut+".")

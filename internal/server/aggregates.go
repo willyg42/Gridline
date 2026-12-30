@@ -458,7 +458,10 @@ func (app application) pivotLevelTotals(ctx context.Context, spec model.PivotSpe
 		group.Add(1)
 		go func() {
 			defer group.Done()
-			results[index], failures[index] = app.aggregate(ctx, request)
+			// A fault here would end the program: nothing above can catch it.
+			if !app.survives("", func() { results[index], failures[index] = app.aggregate(ctx, request) }) {
+				failures[index] = errors.New("the figures could not be worked out")
+			}
 			if failures[index] != nil {
 				cancel()
 			}

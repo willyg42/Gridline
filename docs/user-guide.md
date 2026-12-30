@@ -294,7 +294,8 @@ the source table.
   lifts a rule. On your own computer you may set these; on a hosted Gridline only
   the data stewards its operator named. Before you confirm, the dialog names the
   scheduled exports that use the column (everybody's, with who made each), and
-  takes an optional reason, which the audit log keeps. It governs Gridline only, not Snowflake:
+  takes an optional reason: with an audit log it is kept there, and on your own
+  computer it is shown beside the rule. It governs Gridline only, not Snowflake:
   anyone Snowflake gives the column can still read it there, views and copies of
   the table are not covered, a calculated column built from it is left out with
   it (and a formula that reads that column shows #REF!) until the rule is lifted,
@@ -495,8 +496,8 @@ selection.
   COUNTIF, COUNTIFS, AVERAGEIF, AVERAGEIFS, MAXIFS and MINIFS do the same, for
   up to 500 values. Put SUM (or MAX, AVERAGE and the like) around it for one
   figure of them all, as `=SUM(SUMIFS(E:E, C:C, {"West","East"}))`. Anywhere
-  else a cell holds one value and shows `#VALUE!`. A scheduled sheet takes one
-  value per condition. A range given where one value is taken, such as
+  else a cell holds one value and shows `#VALUE!`. A scheduled sheet takes a
+  range of its cells or `C1#` too, not `{…}`. A range given where one value is taken, such as
   `=LEN(A1:A3)`, is `#VALUE!` too.
 - **MAXIFS** and **MINIFS** give the largest or smallest value whose row meets
   every condition, written as for SUMIFS: `=MAXIFS(E:E, C:C, "West")`. With no
@@ -2030,6 +2031,9 @@ desktop app, after **File › Save**, it autosaves to that file.
     sheet's file record and email. Typing over a cell takes its mark off.
     A list copied together with the cells it fills, such as a whole column of
     it, is pasted as values, the formula's own cell too.
+    Figures of a partial period keep their mark the same way: copy a pivot
+    value of a month labelled **partial**, or paste a marked total as values,
+    and the cells keep the amber edge and say which days they cover.
   - **Totals over a whole list.** SUM, AVERAGE, MIN, MAX, COUNT, COUNTA and
     ROWS take a list written inside them, as in
     `=SUM(FILTER('Worksheet 1'!E:E, 'Worksheet 1'!C:C="West"))`,
@@ -2076,8 +2080,7 @@ desktop app, after **File › Save**, it autosaves to that file.
     columns than fit in 20 is refused rather than cut. Past 25,000 groups a
     summary cannot be re-ordered.
   - There are no subtotals: use a pivot for those. A table whose pivot hides
-    small groups reads **hidden**, and a scheduled sheet cannot hold a
-    summary.
+    small groups reads **hidden**, and so does a scheduled sheet's summary of it.
 - A whole column of a worksheet whose rows all fit in what is loaded is read
   cell by cell, typed values included; Snowflake's total of a longer one leaves
   them out, and the cell's tooltip and the line beside the formula bar say so,
@@ -2226,7 +2229,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   else went: *Shows Count of Rows instead of Sum of Pay*. A filter on a
   restricted column, or on one built from it, is named without its value (*Pay
   filter (value not kept)*). Calculated columns that the file does not have or
-  read are not listed. **Rows kept** gives a pivot's Top N or value filter in
+  read are not listed. Columns you hid on the sheet are listed as *Hidden
+  columns not in the file*, and a scheduled email says the same. **Rows kept** gives a pivot's Top N or value filter in
   words, how many it kept of how many, where the rest went and any tie at the
   edge (*Top 10 Restaurant by Sum of Transactions; 10 kept of 9,300; the others
   are not in the file; 1 other ties with the 10th, left out by label order*). *All
@@ -2292,7 +2296,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   a heading, and its Provenance sheet says which periods are partial. A month
   covered only in part in a pivot of months of the year by years (October of
   2025) has no heading of its own: its cells are in italics, and Provenance gives
-  the days covered. Its chart draws partial periods dashed or paler, with a note
+  the days covered. A CSV or TSV keeps its labels and numbers as they are and
+  adds a last column, **Partial period**, reading "yes" on the rows of a partial
+  period; a partial column is headed "… (partial)". Its chart draws partial periods dashed or paler, with a note
   under it. A value
   shown against another (attainment, a variance to target) is followed in an
   Excel file by its better/worse column, marked as the pivot marks it: by the value's
@@ -2452,15 +2458,21 @@ desktop app, after **File › Save**, it autosaves to that file.
   or change them later with **Email…** on the schedule (empty stops it). On
   leaving the field, any that are not addresses are named in red under it,
   all at once, until they are fixed. Set up
-  the mail server once with **Email settings…**: its name, STARTTLS (port 587)
-  or TLS (port 465), the address files are sent from, and the user name and
-  password if it asks for a sign-in (a mail relay inside a company often does
-  not, and both stay empty). An account that also asks for a code or an
-  approval when you sign in needs an app password, made in the account's
-  security settings, or a mail relay from your IT team. **Send test email**, or Enter in the address
+  email once with **Email settings…**. Type your address under **Send from**,
+  or choose your **Email provider**: for Gmail, Outlook.com, Yahoo and iCloud
+  the server, port, security and user name are filled in. Gmail, Yahoo and
+  iCloud do not take your usual password from an app like this; each needs an
+  **app password**, which the dialog links to where you make it (Gmail asks
+  for 2-Step Verification first, and work or school accounts may not offer
+  one). Outlook.com accounts take only a sign-in Gridline does not have, so
+  send from one of the others or a company server. For a company mail server,
+  ask IT for its name, port (STARTTLS on 587, or TLS on 465) and sign-in; a
+  mail relay inside a company often needs none, and both stay empty. A refused
+  password or a blocked port says what to do about it.
+  **Send test email**, or Enter in the address
   beside it, checks them as typed, before
-  **Save** keeps them (a kept password is used only for the same server and
-  user name). The password is
+  **Save** keeps them. A kept password is used only for the server and user
+  name it was saved with: for any other, type it again. The password is
   kept in this computer's password store, never in a file, and **Remove**
   forgets it, after asking and naming the schedules that email through it.
   Choosing **Schedule** with addresses typed before email is set up opens
@@ -2601,6 +2613,15 @@ desktop app, after **File › Save**, it autosaves to that file.
     table's whole columns; `MEDIAN` or `PERCENTILE` of `FILTER` or `IF`; `IF`,
     `IFERROR`, `AND`, `OR`, `NOT`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `ABS`,
     `INT` and `CONCAT`.
+  - Grouped summaries: `GROUPBY` and `PIVOTBY`, and `TAKE` of one, over every
+    row at each run, in the columns' custom sort orders, with the totals
+    Snowflake works out. A cut summary has no total row, and one that can no
+    longer be ordered or laid out reads `#CALC!`.
+  - A total for each value: `SUMIFS`, `COUNTIFS` and the like with a range of
+    the sheet's cells or `C1#` as one condition spill at each run as on the
+    sheet, for up to 500 values, and `SUM` of one takes them together.
+  - `MATCH` and `XMATCH` also find a value in the sheet's own cells or a list
+    (`=MATCH("West",A1:A6,0)`), exact matches only.
   - Lookups find the first exact match in the table sheet's order, custom sort
     orders included, over every row. Approximate or binary matches, searching
     from the last row, stretches of rows and `INDEX` with a typed row number are
@@ -2827,7 +2848,8 @@ closes open settings.
   same note stays on the list's tooltip. A table pinned with As of never
   refreshes.
 - **SQL** shows the statement Snowflake ran for the current view, its query ID
-  and timing, with Copy. The app builds that SQL itself; the browser never sends
+  and timing, with Copy. On a blank sheet of formulas it lists what the formulas
+  read, each with its query ID, to look up in Snowflake's query history. The app builds that SQL itself; the browser never sends
   SQL.
 - **Query history** opens from **History**, beside SQL, and lists this
   session's views of the table, newest first: what ran (sort, filters, search

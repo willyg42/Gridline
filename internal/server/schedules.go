@@ -14,6 +14,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -854,27 +856,56 @@ func (app application) runSchedule(schedule exportSchedule, runNow bool) {
 		store.wait(schedule.ID, started, "Waiting for Gridline to connect to "+schedule.Connection+app.unattended.whyWaiting(schedule.Connection))
 		return
 	}
-	run := app.writeScheduledExport(schedule, started, runNow)
+	var run scheduleRun
+	if !app.survives(schedule.ID, func() { run = app.writeScheduledExport(schedule, started, runNow) }) {
+		run = scheduleRun{Outcome: "Failed: Gridline hit a problem while writing it; File › Download support bundle has the details"}
+	}
 	run.Omitted = schedule.omitted
 	run.Outcome, run.RunNow = app.hostedWords(run.Outcome), runNow
-	emails := run.File != "" && len(schedule.EmailTo) > 0
-	if emails && dataRowsOf(run) == 0 {
-		partly, cut := run.Dates.Partly, run.Dates.Cut
-		run.Dates = app.emptyRunDates(schedule, run, started)
-		run.Dates.Partly, run.Dates.Cut = partly, cut
-	}
-	switch {
-	case run.File == "" && len(schedule.EmailTo) > 0:
-		run.Emailed = app.emailFailedRun(schedule, run, started)
-	case !emails:
-	case schedule.OnlyWithRows && dataRowsOf(run) == 0 && run.Dates.warning() == "":
-		run.Emailed = "Not emailed: no rows this time, as asked"
-	default:
-		run.Emailed = app.emailScheduledFile(schedule, run, started)
+	if !app.survives(schedule.ID, func() {
+		emails := run.File != "" && len(schedule.EmailTo) > 0
+		if emails && dataRowsOf(run) == 0 {
+			partly, cut := run.Dates.Partly, run.Dates.Cut
+			run.Dates = app.emptyRunDates(schedule, run, started)
+			run.Dates.Partly, run.Dates.Cut = partly, cut
+		}
+		switch {
+		case run.File == "" && len(schedule.EmailTo) > 0:
+			run.Emailed = app.emailFailedRun(schedule, run, started)
+		case !emails:
+		case schedule.OnlyWithRows && dataRowsOf(run) == 0 && run.Dates.warning() == "":
+			run.Emailed = "Not emailed: no rows this time, as asked"
+		default:
+			run.Emailed = app.emailScheduledFile(schedule, run, started)
+		}
+	}) {
+		run.Emailed = "Not known: Gridline hit a problem while emailing, so the email may not have arrived"
 	}
 	run.Emailed = app.hostedWords(run.Emailed)
 	store.finish(schedule.ID, started, store.now().Sub(started), run)
 	app.logger.Info("scheduled export", "schedule", schedule.ID, "source", scheduleSource(schedule), "outcome", run.Outcome, "rows", run.Rows, "queryId", run.QueryID, "duration", time.Since(started))
+}
+
+// survives does one part of a background run, and says whether it got through:
+// a fault in it fails that run, not the program. The log has where it was, and
+// never the value panicked with, which could hold data or a secret.
+func (app application) survives(id string, work func()) (finished bool) {
+	defer func() {
+		if fault := recover(); fault != nil {
+			app.logger.Error("scheduled run panicked", "schedule", id, "panic", faultText(fault), "stack", string(debug.Stack()))
+		}
+	}()
+	work()
+	return true
+}
+
+// faultText is what may be logged of a panic: a runtime error's own words,
+// which name types and indexes, else only the kind of value.
+func faultText(fault any) string {
+	if err, ok := fault.(runtime.Error); ok {
+		return err.Error()
+	}
+	return fmt.Sprintf("%T", fault)
 }
 
 // dataRowsOf is how many data rows a run's file holds: a pivot's innermost
@@ -1012,10 +1043,13 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		return scheduleRun{Outcome: "Failed: " + err.Error()}
 	}
 	ticket := model.ExportTicket{Spec: spec, Pivot: schedule.Request.Pivot, MeasureNames: schedule.Request.MeasureNames, PivotOptions: schedule.Request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: format.Name,
-		NotesLeftOut: leftOutCount(schedule.Request.NotesLeftOut), TypedLeftOut: leftOutCount(schedule.Request.TypedLeftOut), RestrictedLeftOut: leftOutCount(schedule.Request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(schedule.Request.RestrictedColumns), RestrictedCompared: restrictedKeys(schedule.Request.RestrictedCompared), TakenOut: schedule.Request.TakenOut, ComparedLeftOut: schedule.Request.ComparedLeftOut.Clean(), Rules: exportRules(schedule.Request, spec.Columns)}
+		NotesLeftOut: leftOutCount(schedule.Request.NotesLeftOut), TypedLeftOut: leftOutCount(schedule.Request.TypedLeftOut), HiddenColumns: restrictedKeys(schedule.Request.HiddenColumns), RestrictedLeftOut: leftOutCount(schedule.Request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(schedule.Request.RestrictedColumns), RestrictedCompared: restrictedKeys(schedule.Request.RestrictedCompared), TakenOut: schedule.Request.TakenOut, ComparedLeftOut: schedule.Request.ComparedLeftOut.Clean(), Rules: exportRules(schedule.Request, spec.Columns)}
 	ticket.NoWhole = &model.WholePeriods{}
 	ticket = app.withRecordContext(ctx, provider, ticket)
 	ticket.DataEnd = app.rowsDataEnd(ctx, provider, ticket)
+	if wantsPartialColumn(format.Name) {
+		ticket.TextPartial = &model.WholePeriods{}
+	}
 	stream, notes, err := app.openExportStream(ctx, provider, ticket, format.Name)
 	if err != nil {
 		app.logger.Error("scheduled export could not start", "schedule", schedule.ID, "error", err)
@@ -1041,6 +1075,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 			_ = os.Remove(temp.Name())
 		}
 	}()
+	format = withPartialColumn(format, ticket, stream, notes)
 	version := app.versionText()
 	look := sheetLookOf(ticket, stream)
 	recordLines := append(append(append(exportRecordLines(ticket, app.scheduleRunner(schedule, runNow), version, format, started), omittedLines(schedule.omitted)...), notes...), look.lines(format.Name)...)
@@ -1214,7 +1249,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s: %s", names[index], err), Rows: total}
 		}
 		ticket := model.ExportTicket{Spec: spec, Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: "xlsx",
-			NotesLeftOut: leftOutCount(request.NotesLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), RestrictedCompared: restrictedKeys(request.RestrictedCompared), TakenOut: request.TakenOut, ComparedLeftOut: request.ComparedLeftOut.Clean(), Rules: exportRules(request, spec.Columns)}
+			NotesLeftOut: leftOutCount(request.NotesLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut), HiddenColumns: restrictedKeys(request.HiddenColumns), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), RestrictedCompared: restrictedKeys(request.RestrictedCompared), TakenOut: request.TakenOut, ComparedLeftOut: request.ComparedLeftOut.Clean(), Rules: exportRules(request, spec.Columns)}
 		ticket.NoWhole = &model.WholePeriods{}
 		ticket = app.withRecordContext(ctx, provider, ticket)
 		ticket.DataEnd = app.rowsDataEnd(ctx, provider, ticket)

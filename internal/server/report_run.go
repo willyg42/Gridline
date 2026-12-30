@@ -491,6 +491,9 @@ func (app application) reportPivotReader(started time.Time) pivotReader {
 		if err != nil {
 			return model.PivotResult{}, nil, err
 		}
+		if pivot.noLevels {
+			return result, nil, nil
+		}
 		levels, err := app.pivotLevelTotals(ctx, spec)
 		return result, levels, err
 	}

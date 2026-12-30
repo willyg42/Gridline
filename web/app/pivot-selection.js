@@ -79,9 +79,11 @@ export function copiedCell(cell) {
 	const text = cellText(cell);
 	const raw = cell?.dataset?.value;
 	const value = raw === undefined || raw === "" ? Number.NaN : Number(raw);
-	if (!Number.isFinite(value)) return { value: text === "—" ? "" : text };
+	// A value of a period the data covers only in part stays marked when pasted.
+	const partial = text !== "—" && cell?.dataset?.partial ? { partial: cell.dataset.partial } : {};
+	if (!Number.isFinite(value)) return { value: text === "—" ? "" : text, ...partial };
 	const format = cell.dataset.format ? shownCellFormat(cell.dataset.format) : null;
-	return format ? { value, format } : { value };
+	return format ? { value, format, ...partial } : { value, ...partial };
 }
 
 // summaryParts describes the picked values for the status bar: how many

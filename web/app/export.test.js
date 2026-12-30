@@ -171,3 +171,19 @@ test("an export says which totals its file lacks", () => {
 	const body = { fileName: "a.csv", rowLimit: 1000, record: [{ item: "Totals not in the file", value: "Subtotals are not in this file" }] };
 	assert.match(exportStartedText(body, true, String), /downloads as a\.csv Subtotals are not in this file\./);
 });
+
+test("a file of a pivot says which rows and columns are partial periods, in a column of its own", async () => {
+	const { withPartialMarks } = await import("./export.js");
+	const cell = (className, textContent, partial) => ({ classList: { contains: (name) => name === className }, textContent, dataset: partial ? { partial } : {} });
+	const lines = [[cell("pivot-row-label", "Sep 2026"), cell("pivot-value", "1")], [cell("pivot-row-label", "Oct 2026", "a partial month"), cell("pivot-value", "2")]];
+	const file = withPartialMarks([cell("pivot-row-label", "Month"), cell("", "Sales", "a partial month")], lines, (each) => each.textContent);
+	assert.deepEqual(file, { headers: ["Month", "Sales (partial)", "Partial period"], rows: [["Sep 2026", "1", ""], ["Oct 2026", "2", "yes"]] });
+	assert.equal(withPartialMarks([], [lines[0]], (each) => each.textContent).headers.length, 0, "no column when every row is whole");
+});
+
+test("a file of rows names the hidden columns it is without, but not restricted ones", async () => {
+	const { withHidden } = await import("./export.js");
+	const layout = { hidden: ["a", "b", "c"], restricted: ["b"] };
+	assert.deepEqual(withHidden({ columns: ["c", "d"] }, layout), { columns: ["c", "d"], hiddenColumns: ["a"] });
+	assert.deepEqual(withHidden({ pivot: {} }, layout), { pivot: {} });
+});

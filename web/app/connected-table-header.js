@@ -90,6 +90,9 @@ export function renderConnectedTableHeader() {
 	const sourceText = isBlankSheetSource(table.source) ? blankSheetSourceText(sheetReads(state.formulas, state.worksheets), Date.now()) : table.source || "";
 	elements.connectedTableSource.textContent = sourceText;
 	elements.connectedTableSource.title = sourceText;
+	// A blank sheet's line names where its figures come from and how old they
+	// are, so it wraps rather than being cut off.
+	elements.connectedTableSource.classList?.toggle("wraps", isBlankSheetSource(table.source));
 	elements.connectedTableSource.hidden = !chosen;
 	const badge = connectionBadge(chosen ? table.connection : "", isOpen(table.connection));
 	elements.connectedTableConnection.hidden = badge.hidden;
@@ -115,6 +118,8 @@ export function renderConnectedTableHeader() {
 		// A blank sheet has no table to query: its formulas may read others.
 		const { text, title } = blankSheetReads(state.runHistory.get(table.id));
 		elements.connectedTableRefreshState.textContent = text;
+		// As on a table's sheet, a wide window shows the button by its name.
+		elements.connectedTableRefreshState.className = "resting";
 		elements.connectedTableRefreshState.title = title;
 		return;
 	}

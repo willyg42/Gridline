@@ -23,10 +23,13 @@ type TableRuleChange struct {
 	Source string `json:"source"`
 	Column string `json:"column"`
 	// Label is the column's name as people see it when the rule was made.
-	Label      string    `json:"label,omitempty"`
-	Restricted bool      `json:"restricted"`
-	By         string    `json:"by"`
-	At         time.Time `json:"at"`
+	Label      string `json:"label,omitempty"`
+	Restricted bool   `json:"restricted"`
+	// Reason is why, when whoever restricted it gave one. A repository that
+	// keeps none (the audit log has it there) reads it back empty.
+	Reason string    `json:"reason,omitempty"`
+	By     string    `json:"by"`
+	At     time.Time `json:"at"`
 }
 
 // TableRuleRepository keeps the changes, and gives them in the order it took

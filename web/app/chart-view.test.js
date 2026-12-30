@@ -1100,3 +1100,14 @@ test("two periods side by side write the change above each pair, without cutting
 	assert.equal(periodChanges({ ...data, series: data.series.map((series) => ({ ...series, path: [{ dimension: "region", value: series.path[0].value }] })) }), null);
 	assert.equal(periodChanges({ ...data, measure: { format: "percent" } }), null);
 });
+
+// firstrun (round 45): Chart with one cell selected only asked for columns.
+test("a chart of a table with one cell selected is offered a text column and an amount", async () => {
+	const { suggestedColumns } = await import("./chart-view.js");
+	const columns = [{ key: "order_id", type: "text" }, { key: "business_date", type: "date" }, { key: "region", type: "text" }, { key: "restaurant", type: "text" }, { key: "transactions", type: "number" }, { key: "net_sales", type: "currency" }];
+	const keys = (active) => { const found = suggestedColumns(columns, active); return found && [found.category.key, found.measure.key]; };
+	assert.deepEqual(keys("order_id"), ["region", "net_sales"]);
+	assert.deepEqual(keys("restaurant"), ["restaurant", "net_sales"]);
+	assert.deepEqual(keys("transactions"), ["region", "transactions"]);
+	assert.equal(suggestedColumns([{ key: "business_date", type: "date" }], ""), null);
+});

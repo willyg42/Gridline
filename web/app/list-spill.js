@@ -35,7 +35,7 @@ export const placeKey = (row, column) => `${row},${column}`;
 // of a column. `each(record, row, column)` works out a conditional total with
 // many criteria, as an array. `owner` is the worksheet on screen, whose
 // replaced questions are cancelled.
-export function spillsOf(table, { scalar, typeOf, each = null, owner = "" }) {
+export function spillsOf(table, { scalar, typeOf, each = null, owner = "", again = null }) {
 	const formulas = table?.formulas;
 	if (!formulas) return none;
 	const found = kept.get(formulas);
@@ -63,13 +63,17 @@ export function spillsOf(table, { scalar, typeOf, each = null, owner = "" }) {
 	computing.set(formulas, state);
 	let result;
 	const wanted = new Set();
+	// What is placed so far is what a later list reads of an earlier one.
+	const context = { scalar, typeOf, each, wanted, placing: (partial) => { state.partial = partial; } };
 	try {
-		result = place(table, lists, { scalar, typeOf, each, wanted });
+		result = place(table, lists, context);
 		// Read again what was read before the list it reads had been placed,
 		// until nothing moves: a list may read a list that reads another.
 		for (let pass = 0, before = ""; state.reentered && pass < 4; pass += 1) {
-			state.partial = result;
-			result = place(table, lists, { scalar, typeOf, each, wanted });
+			// What was worked out from cells not yet filled is worked out again.
+			again?.();
+			const placed = result;
+			result = place(table, lists, { ...context, placing: () => { state.partial = placed; } });
 			const now = JSON.stringify([...result.anchors].map(([key, { value }]) => [key, value]).concat([...result.at].map(([key, { value }]) => [key, value])));
 			if (now === before) break;
 			before = now;
@@ -148,6 +152,7 @@ function place(table, lists, context) {
 	// reading every cell of them: that is asked for each cell drawn.
 	const boxes = [];
 	const result = { at, anchors, pending, keys, boxes };
+	context.placing(result);
 	const used = (row, column) => {
 		const key = `sheet:${row}\u001f${columnLetter(column)}`;
 		return Boolean(table.formulas?.[key]) || (table.values?.[key] !== undefined && table.values[key] !== "");

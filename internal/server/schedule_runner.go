@@ -158,7 +158,7 @@ func (hosted *hostedSchedules) run(id, owner string, runNow bool) bool {
 			<-hosted.slots
 			hosted.work.Done()
 		}()
-		hosted.runOne(id, owner, runNow)
+		hosted.app.survives(id, func() { hosted.runOne(id, owner, runNow) })
 	}()
 	return true
 }

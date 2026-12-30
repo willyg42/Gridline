@@ -409,6 +409,7 @@ type tableRuleView struct {
 	By         string    `json:"by,omitempty"`
 	At         time.Time `json:"at"`
 	Restricted bool      `json:"restricted"`
+	Reason     string    `json:"reason,omitempty"`
 }
 
 type tableRulesPage struct {
@@ -418,6 +419,8 @@ type tableRulesPage struct {
 	Restricted []tableRuleView `json:"restricted"`
 	// History is every change to the table's rules, newest first.
 	History []tableRuleView `json:"history,omitempty"`
+	// ShowsReasons is set where a reason given is read here.
+	ShowsReasons bool `json:"showsReasons,omitempty"`
 }
 
 const maximumRuleHistory = 100
@@ -427,7 +430,7 @@ func ruleView(change model.TableRuleChange) tableRuleView {
 	if label == "" {
 		label = change.Column
 	}
-	return tableRuleView{Column: change.Column, Label: label, By: change.By, At: change.At, Restricted: change.Restricted}
+	return tableRuleView{Column: change.Column, Label: label, By: change.By, At: change.At, Restricted: change.Restricted, Reason: change.Reason}
 }
 
 func (app application) writeTableRules(w http.ResponseWriter, r *http.Request, source string) {
@@ -449,6 +452,16 @@ func (app application) writeTableRules(w http.ResponseWriter, r *http.Request, s
 		}
 	}
 	page.Available, page.MayChange = app.rules != nil, app.mayChangeRules(r.Context())
+	// With no audit log the app is the one place a reason can be read; with one,
+	// it is for whoever reviews that.
+	page.ShowsReasons = app.audit == nil
+	if !page.ShowsReasons {
+		for _, views := range [][]tableRuleView{page.Restricted, page.History} {
+			for index := range views {
+				views[index].Reason = ""
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, page)
 }
 
@@ -530,7 +543,8 @@ func (app application) handleSetTableRule(w http.ResponseWriter, r *http.Request
 	}
 	event := model.AuditEvent{Action: model.AuditRestrict, Source: change.Source, Columns: []string{change.Column}, Detail: "For everyone, in every workbook (table rule)", Person: change.By}
 	if reason := model.PlainName(strings.TrimSpace(request.Reason)); request.Restricted && reason != "" {
-		event.Detail += ". Reason given: " + string([]rune(reason)[:min(len([]rune(reason)), maximumRuleReason)])
+		change.Reason = string([]rune(reason)[:min(len([]rune(reason)), maximumRuleReason)])
+		event.Detail += ". Reason given: " + change.Reason
 	}
 	if !request.Restricted {
 		// Lifting gives data out, so it is not done unless it can be logged.

@@ -21,7 +21,7 @@ import { describeEdits, editsCsv, editsFileName, editsNote, maxSheetEdits, notes
 import { saveDownload } from "./download-file.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
 import { columnLetter, isBlankSheetSource, placeOf } from "./blank-sheet-model.js";
-import { pastedCutNote, pastedCutRead } from "./cut-pasted.js";
+import { pastedCutNote, pastedCutRead, pastedPartialNote, pastedPartialRead } from "./cut-pasted.js";
 import { leavesOutPartials } from "./latest-periods.js";
 import { otherShown } from "./pivot-other.js";
 import { cellText as shownText, pivotLines } from "./pivot-selection.js";
@@ -55,10 +55,14 @@ function collectView() {
 	if (state.pivotResult) {
 		// The pivot is laid out from several levels of totals, so export it as shown,
 		// leaving out the trend charts, which are drawings of the numbers beside them.
-		return {
-			headers: headingCells().filter((cell) => !cell.classList.contains("pivot-trend-cell")).slice(1).map((cell) => cell.textContent),
-			rows: windowedPivot() ? pivotLines().map((line) => line.filter((cell) => !cell.classList.contains("pivot-trend-cell")).map(shownText)) : [...elements.body.querySelectorAll("tr")].map((row) => [...row.querySelectorAll("td:not(.pivot-trend-cell)")].slice(1).map(cellText)),
-		};
+		const lines = windowedPivot()
+			? pivotLines().map((line) => line.filter((cell) => !cell.classList.contains("pivot-trend-cell")))
+			: [...elements.body.querySelectorAll("tr")].map((row) => [...row.querySelectorAll("td:not(.pivot-trend-cell)")].slice(1));
+		return withPartialMarks(
+			headingCells().filter((cell) => !cell.classList.contains("pivot-trend-cell")).slice(1),
+			lines,
+			(cell) => (windowedPivot() ? shownText(cell) : cellText(cell)),
+		);
 	}
 	const { columns, rows } = state.page;
 	return {
@@ -67,15 +71,28 @@ function collectView() {
 	};
 }
 
+// withPartialMarks keeps a file of a pivot saying which periods are partial,
+// though the screen's tags are drawn and no part of the words: such a column's
+// heading ends " (partial)", and where rows are partial periods a last column,
+// Partial period, says which, so every other column still reads as it did.
+export function withPartialMarks(heading, lines, textOf) {
+	const headers = heading.map((cell) => `${cell.textContent}${cell.dataset?.partial ? " (partial)" : ""}`);
+	const rows = lines.map((line) => line.map(textOf));
+	const partial = lines.map((line) => line.some((cell) => (cell.classList?.contains("pivot-row-label") || cell.classList?.contains("pivot-field-label")) && cell.dataset?.partial));
+	if (!partial.includes(true)) return { headers, rows };
+	return { headers: [...headers, "Partial period"], rows: rows.map((row, index) => [...row, partial[index] ? "yes" : ""]) };
+}
+
 // pastedCutLines are a line for each formula that reads cells pasted from a cut
 // list.
 export function pastedCutLines() {
 	return Object.keys(state.formulas || {}).flatMap((key) => {
 		const rows = pastedCutRead(key);
-		const place = rows && placeOf(key);
-		return place ? [{ place, rows }] : [];
+		const partial = pastedPartialRead(key);
+		const place = (rows || partial) && placeOf(key);
+		return place ? [{ place, note: [rows ? pastedCutNote(rows) : "", partial ? pastedPartialNote(partial) : ""].filter(Boolean).join(". ") }] : [];
 	}).sort((a, b) => a.place.row - b.place.row || a.place.column - b.place.column)
-		.map(({ place, rows }) => `${columnLetter(place.column)}${place.row}: ${pastedCutNote(rows)}`);
+		.map(({ place, note }) => `${columnLetter(place.column)}${place.row}: ${note}`);
 }
 
 function exportCSV() {
@@ -90,7 +107,7 @@ function exportCSV() {
 	link.download = csvFileName(exportLabel());
 	link.click();
 	URL.revokeObjectURL(link.href);
-	const qualifier = exportQualifier({ pivotTruncated: state.pivotResult?.leaf?.truncated }) + (!state.pivotResult && actions.cutLists() ? `. A list on this sheet shows only its first rows` : "") + (notes.length ? `. The file notes the cells that total rows pasted from a cut list` : "");
+	const qualifier = exportQualifier({ pivotTruncated: state.pivotResult?.leaf?.truncated }) + (!state.pivotResult && actions.cutLists() ? `. A list on this sheet shows only its first rows` : "") + (notes.length ? `. The file notes the cells that total marked pasted figures` : "");
 	recordExport(`Exported ${number.format(rows.length)} current-view ${rows.length === 1 ? "row" : "rows"} as CSV`, link.download);
 	actions.showToast(`${number.format(rows.length)} current-view rows exported${qualifier}`);
 }
@@ -329,11 +346,20 @@ export function withLeftOut(definition, notes, typed, restricted = 0) {
 	return out;
 }
 
+// withHidden names the hidden columns a file of rows is without, for its
+// record and a scheduled run's email to say so. Restricted ones are told as
+// restricted, and a pivot's file has its fields, hidden or not.
+export function withHidden(definition, layout) {
+	const hidden = definition.pivot ? [] : (layout?.hidden || []).filter((key) => !layout.restricted?.includes(key) && !definition.columns?.includes(key));
+	const { hiddenColumns, ...rest } = definition;
+	return hidden.length ? { ...rest, hiddenColumns: hidden } : rest;
+}
+
 // withSheetLeftOut is an export's definition with what the open sheet keeps
 // from it: its notes, `typed` typed cells, and the columns restricted in its
 // table and in one its pivot is compared with.
 export function withSheetLeftOut(definition, typed) {
-	const out = withLeftOut(withTakenOut(definition), sheetNoteCount(), typed, restrictedColumnKeys());
+	const out = withHidden(withLeftOut(withTakenOut(definition), sheetNoteCount(), typed, restrictedColumnKeys()), state.columnLayout);
 	const compared = definition.pivotOptions?.compare?.source;
 	const keys = compared ? [...sharedRestrictions(state.worksheets, compared)] : [];
 	return keys.length ? { ...out, restrictedCompared: keys } : out;

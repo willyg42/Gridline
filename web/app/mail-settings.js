@@ -1,11 +1,13 @@
 // File › Scheduled exports › Email settings: the mail server scheduled files
 // are emailed through. The server keeps the settings; the password goes to
 // this computer's password store and is never sent back, so the field is
-// left empty to keep the one saved.
+// left empty to keep the one saved. That one is only for the server and user
+// name it was saved with: for any other it is typed again.
 import { scopedFetch } from "./connection-scope.js";
 import { elements } from "./elements.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
 import { endingQuestion, namesText } from "./scheduled-exports-model.js";
+import { appPassword, mailProviders, providerOfAddress, providerOfHost } from "./mail-providers.js";
 
 const path = "/api/v1/mail-server";
 let current = { configured: false };
@@ -53,7 +55,10 @@ function fill() {
 	elements.mailFrom.value = current.from || "";
 	elements.mailUsername.value = current.username || "";
 	elements.mailPassword.value = "";
-	elements.mailPassword.placeholder = current.passwordSaved ? "Saved; type to change it" : "";
+	// A user name that is the saved address, at a known provider, was filled
+	// in with it, and goes on following the address.
+	offeredUser = providerOfHost(current.host) && current.username === current.from ? current.username || "" : "";
+	movedSaid = false;
 	elements.mailPasswordNote.textContent = current.sessionOnly
 		? "This computer has no password store Gridline can use, so the password is kept only until Gridline closes."
 		: "The password is kept in this computer's password store, not in a file.";
@@ -63,7 +68,109 @@ function fill() {
 		offeredTestTo = firstAddress(elements.scheduleEmailTo?.value) || current.from || "";
 		elements.mailTestTo.value = offeredTestTo;
 	}
+	filledFor = "";
+	showProvider();
 	syncPort();
+}
+
+// filledFor is the provider whose server was filled in from the address typed,
+// so an address changed to another's takes its server out again.
+let filledFor = "";
+
+// offeredUser is the user name filled in from the address, and movedSaid that
+// the status says the address changed the saved server.
+let offeredUser = "";
+let movedSaid = false;
+
+const hostName = (host) => String(host || "").trim().replace(/^\[|\]$/g, "").toLowerCase();
+
+// needsPassword says the server or user in the form is not the one the saved
+// password was typed for.
+const needsPassword = () => Boolean(current.configured && current.passwordSaved) &&
+	(hostName(elements.mailHost.value) !== hostName(current.host) || elements.mailUsername.value.trim() !== (current.username || ""));
+
+function showPassword() {
+	elements.mailPassword.placeholder = !current.passwordSaved ? "" : needsPassword() ? "Type the password for this server" : "Saved; type to change it";
+}
+
+// showProvider says which provider the server is, and what its password is.
+function showProvider() {
+	showPassword();
+	if (!elements.mailProvider) return;
+	const provider = providerOfHost(elements.mailHost.value);
+	elements.mailProvider.value = provider?.id || "";
+	elements.mailProviderNote.hidden = !provider;
+	elements.mailProviderText.textContent = provider?.note || "";
+	elements.mailProviderLink.hidden = !provider?.link;
+	if (provider?.link) Object.assign(elements.mailProviderLink, { href: provider.link.href, textContent: provider.link.text });
+	// Said for every other server, in general.
+	elements.mailSignInHint.hidden = Boolean(provider);
+	elements.mailSecurityHint.hidden = Boolean(provider) || elements.mailSecurity.value === "none";
+}
+
+// useProvider fills in a provider's server, and the user name it signs in
+// with: the address sent from.
+function useProvider(provider) {
+	elements.mailHost.value = provider.host;
+	elements.mailPort.value = String(provider.port);
+	elements.mailSecurity.value = provider.security;
+	const from = elements.mailFrom.value.trim();
+	const filled = offeredUser && elements.mailUsername.value === offeredUser;
+	if (from && (filled || !elements.mailUsername.value.trim() && providerOfAddress(from) === provider)) {
+		elements.mailUsername.value = offeredUser = from;
+	}
+	syncPort();
+	showProvider();
+}
+
+// addressTyped fills the server in from the address sent from. A server typed
+// by hand, such as a company's, is left as it is.
+function addressTyped() {
+	const host = elements.mailHost.value.trim();
+	const from = elements.mailFrom.value.trim();
+	const provider = providerOfAddress(from);
+	if (provider && (!host || providerOfHost(host))) {
+		useProvider(provider);
+		filledFor = provider.id;
+	} else if (!provider && filledFor && providerOfHost(host)?.id === filledFor) {
+		// Gone to another address: what was filled in for the last one goes,
+		// and the saved server, if any, comes back.
+		elements.mailHost.value = current.host || "";
+		elements.mailPort.value = current.port || "";
+		elements.mailSecurity.value = current.security || "starttls";
+		if (elements.mailUsername.value === offeredUser) {
+			elements.mailUsername.value = offeredUser = current.configured && firstAddress(from) ? from : "";
+		}
+		filledFor = "";
+		syncPort();
+		showProvider();
+	} else if (offeredUser && elements.mailUsername.value === offeredUser && firstAddress(from)) {
+		elements.mailUsername.value = offeredUser = from;
+		showProvider();
+	}
+	sayMoved();
+}
+
+// sayMoved says that the address changed a server already saved, so that is
+// never done unnoticed.
+function sayMoved() {
+	const host = elements.mailHost.value.trim();
+	const moved = Boolean(current.configured && current.host && filledFor && host && hostName(host) !== hostName(current.host));
+	if (moved) setStatus(`The server is now ${host}, filled in for this address; ${current.host} was saved. Close keeps what was saved.`);
+	else if (movedSaid) setStatus("");
+	movedSaid = moved;
+}
+
+function providerChosen() {
+	const provider = mailProviders.find((each) => each.id === elements.mailProvider.value);
+	filledFor = "";
+	if (provider) return useProvider(provider);
+	// "Another": the server is typed by hand.
+	for (const field of [elements.mailHost, elements.mailPort]) field.value = "";
+	elements.mailSecurity.value = "starttls";
+	syncPort();
+	showProvider();
+	elements.mailHost.focus();
 }
 
 // syncPort shows the usual port for the security chosen.
@@ -81,7 +188,7 @@ function formBody() {
 		...(Number.isInteger(port) && port > 0 ? { port } : {}),
 		from: elements.mailFrom.value.trim(),
 		username: elements.mailUsername.value.trim(),
-		...(elements.mailPassword.value ? { password: elements.mailPassword.value } : {}),
+		...(elements.mailPassword.value ? { password: appPassword(elements.mailPassword.value, elements.mailHost.value) } : {}),
 	};
 }
 
@@ -94,7 +201,18 @@ const serverOf = (body) => JSON.stringify([body.host, body.port || 0, body.secur
 // dots too, but no space after them.
 const firstSentence = (text) => String(text).split(/\.(?:\s|$)/)[0];
 
+// askPassword says the password is wanted for a server or user the saved one
+// is not for, and takes the keyboard to it. A server signed in to with no user
+// name needs none.
+function askPassword() {
+	if (elements.mailPassword.value || !elements.mailHost.value.trim() || !elements.mailUsername.value.trim() || !needsPassword()) return false;
+	setStatus(`Type the password for ${elements.mailHost.value.trim()}. The saved one is only used with ${current.username ? `${current.username} on ` : ""}${current.host}.`, true);
+	elements.mailPassword.focus();
+	return true;
+}
+
 async function store() {
+	if (askPassword()) return false;
 	try {
 		const body = formBody();
 		current = await request(path, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -139,6 +257,7 @@ async function test() {
 		elements.mailTestTo.focus();
 		return;
 	}
+	if (askPassword()) return;
 	await whileBusy(elements.mailTest, async () => {
 		// The test uses the settings as typed, without saving them: Save
 		// (or Close, to leave them as they were) is still the choice.
@@ -191,8 +310,8 @@ async function remove() {
 		fill();
 		setStatus("Removed, with its password. Schedules keep their people but send nothing until email is set up again.");
 		changed();
-		// The Remove button is gone with the settings: the keyboard starts again at the server.
-		keepFocus(elements.mailHost);
+		// The Remove button is gone with the settings: the keyboard starts again at the address.
+		keepFocus(elements.mailFrom);
 	} catch (error) {
 		setStatus(error.message, true);
 		elements.mailRemove.focus();
@@ -209,7 +328,7 @@ export async function openMailSettings({ why = "", back = null } = {}) {
 	await loadMailServer();
 	fill();
 	elements.mailSettingsDialog.showModal();
-	(current.configured ? elements.mailTestTo : elements.mailHost).focus();
+	(current.configured ? elements.mailTestTo : elements.mailFrom).focus();
 }
 
 // registerMailSettingsEvents wires the dialog; onChange runs after a save or a
@@ -220,7 +339,18 @@ export function registerMailSettingsEvents(onChange = () => {}, emailingNow = ()
 	changed = onChange;
 	emailing = emailingNow;
 	elements.mailSettingsForm.addEventListener("submit", save);
-	elements.mailSecurity.addEventListener("change", syncPort);
+	elements.mailSecurity.addEventListener("change", () => {
+		syncPort();
+		showProvider();
+	});
+	elements.mailProvider?.addEventListener("change", () => { providerChosen(); sayMoved(); });
+	elements.mailFrom.addEventListener("input", addressTyped);
+	elements.mailHost.addEventListener("input", () => {
+		filledFor = "";
+		showProvider();
+		sayMoved();
+	});
+	elements.mailUsername.addEventListener("input", showPassword);
 	elements.mailTest.addEventListener("click", test);
 	// Enter in the test's address sends the test, not Save, which closes the dialog.
 	elements.mailTestTo.addEventListener("keydown", (event) => {

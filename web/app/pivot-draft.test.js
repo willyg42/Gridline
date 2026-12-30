@@ -223,27 +223,27 @@ test("the banner lists rows by columns, the ranking, truncation, and an empty re
 	assert.match(pivotBannerText({ ...base, filtered: true }, columns, format), /· totals cover every row the search and filters keep$/, "with a search or filter the totals cover the rows they keep");
 	assert.equal(pivotBannerText({ ...base, result: { leaf: {}, grandTotal: { spans: [{ column: "region", first: "2025-10-01", last: "2026-10-27" }] } } }, columns, format), "Pivot: Region by Status → Net sales · Region: Oct 1, 2025 – Oct 27, 2026 · totals cover the whole table", "the dates the data covers, so last month is read against them");
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, grandTotal: { spans: [{ column: "region", first: "", last: "" }] } } }, columns, format), /→ Net sales · totals/, "no dates, no range");
-	assert.match(pivotBannerText({ ...base, result: { leaf: { truncated: true } } }, columns, format), /· cell limit reached: only the first 500 cells were read, the rest show … \(raise the cell limit in the Pivot panel\) · totals/);
+	assert.match(pivotBannerText({ ...base, result: { leaf: { truncated: true } } }, columns, format), /· cell limit reached: only the first 500 cells were read, the rest show … · totals/);
 	// scale (round 25): a cut pivot sorted by a column or its labels says the sort covers only what was read.
 	const columnSorted = { ...base, pivot: { measures: [{ function: "sum", column: "net_sales" }], rowRule: { measureIndex: 0, direction: "desc", limit: 0, operator: "", value: 0 }, columnSort: { key: JSON.stringify(["2025-12-01"]), label: "Dec 2025", measureIndex: 0, direction: "desc" } }, result: { leaf: { truncated: true } } };
-	assert.match(pivotBannerText(columnSorted, columns, format), /the rest show … \(raise the cell limit in the Pivot panel\); the sort by Dec 2025 orders only the cells read · /);
-	assert.match(pivotBannerText({ ...base, pivot: { measures: [], labelSort: "asc" }, result: { leaf: { truncated: true } } }, columns, format), /\); the sort orders only the rows read · /);
+	assert.match(pivotBannerText(columnSorted, columns, format), /the rest show …; the sort by Dec 2025 orders only the cells read · /);
+	assert.match(pivotBannerText({ ...base, pivot: { measures: [], labelSort: "asc" }, result: { leaf: { truncated: true } } }, columns, format), /show …; the sort orders only the rows read · /);
 	const totalSorted = { ...columnSorted, pivot: { ...columnSorted.pivot, columnSort: undefined } };
 	assert.doesNotMatch(pivotBannerText(totalSorted, columns, format), /the sort/, "a sort by the totals ranks every row Snowflake read");
 	assert.match(pivotBannerText({ ...totalSorted, result: { leaf: { truncated: true }, rowTotals: { truncated: true } } }, columns, format), /the sort orders only the rows read/, "unless there were more rows than could be ranked");
 	const rankedCut = { ...base, pivot: { ...base.pivot, measures: [{ function: "sum", column: "net_sales", showAs: "rankLargest" }] }, result: { leaf: { truncated: true } } };
-	assert.match(pivotBannerText(rankedCut, columns, format), /Pivot panel\), and ranks count only these · totals/, "a rank on a cut pivot says it counts only the rows shown");
+	assert.match(pivotBannerText(rankedCut, columns, format), /show …, and ranks count only these · totals/, "a rank on a cut pivot says it counts only the rows shown");
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, wholePeriods: { kept: [{ period: "month", first: "2025-11-01", last: "2026-09-30" }] } } }, columns, format), /^Whole months only, Nov 1, 2025 – Sep 30, 2026 · Pivot: Region .*→ Net sales · totals/);
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, wholePeriods: { none: true, period: "year" } } }, columns, format), /^No year is covered in full, so partial ones are shown · Pivot: .+ · totals/);
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, blendedWith: "DEMO.PUBLIC.SALES_TARGETS" } }, columns, format), /→ Net sales · compared with SALES_TARGETS · totals/);
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, blendedWith: "DEMO.PUBLIC.SALES_TARGETS", blendMissing: { problem: "has no Status field", label: "Status" } } }, columns, format), /· compared with SALES_TARGETS; it has no Status field, so its values show on the subtotals above Status · totals/);
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, blendProblem: "SALES_TARGETS has no Status field" } }, columns, format), /· SALES_TARGETS has no Status field, so its values are blank · totals/);
-	assert.match(pivotBannerText({ ...base, pivot: { ...base.pivot, leafLimit: 5000 }, result: { leaf: { truncated: true } } }, columns, format), /first 5000 cells were read, the rest show … \(raise the cell limit in the Pivot panel\)/);
+	assert.match(pivotBannerText({ ...base, pivot: { ...base.pivot, leafLimit: 5000 }, result: { leaf: { truncated: true } } }, columns, format), /first 5000 cells were read, the rest show …/);
 	assert.match(pivotBannerText({ ...base, pivot: { ...base.pivot, leafLimit: 100_000 }, result: { leaf: { truncated: true } } }, columns, format), /first 100000 cells were read, the rest show … \(add a filter to narrow it\)/, "at the highest limit there is no higher one to offer");
 	// scale (round 35): many values stop at 25,000 cells whatever limit was chosen.
 	const three = { ...base.pivot, leafLimit: 100_000, measures: ["sum", "avg", "max", "min", "count"].map((name) => ({ function: name, column: "net_sales" })) };
 	assert.match(pivotBannerText({ ...base, pivot: three, result: { leaf: { truncated: true } } }, columns, format), /first 25000 cells were read, the rest show … \(a pivot with 5 values reads at most 25000 cells, and one with up to four values 100000: take a value away, or add a filter to narrow it\)/);
-	assert.match(pivotBannerText({ ...base, pivot: { ...three, leafLimit: 5000 }, result: { leaf: { truncated: true } } }, columns, format), /\(raise the cell limit in the Pivot panel\)/);
+	assert.match(pivotBannerText({ ...base, pivot: { ...three, leafLimit: 5000 }, result: { leaf: { truncated: true } } }, columns, format), /the rest show … · totals/);
 	assert.match(pivotBannerText({ ...base, empty: true }, columns, format), /· no rows matched · totals/);
 	const ranked = { ...base, pivot: { measures: [{ function: "count", column: "" }], rowRule: { measureIndex: 0, direction: "desc", limit: 3, operator: "", value: 0 } } };
 	assert.match(pivotBannerText(ranked, columns, format), /by Status → Net sales · Top 3 by Count of Rows · totals/);
@@ -986,11 +986,11 @@ test("a cut pivot says how many of its rows are missing", () => {
 	assert.equal(rowsLeftOut(pivot, { ...cut(), rowTotals: { rows: [{}], truncated: false } }), null, "every row is listed");
 	assert.equal(rowsLeftOut(pivot, { leaf: {}, rowTotals: totals(500) }), null, "nothing was cut");
 	const text = (result, of = pivot) => pivotBannerText({ rowFields: ["region", "restaurant"], columnFields: of.columns, pivot: of, result }, [], String);
-	assert.match(text(cut({ groups: 1550 })), /cell limit reached: 1050 of 1550 rows are missing; only the first 500 .*cells were read \(raise/);
+	assert.match(text(cut({ groups: 1550 })), /cell limit reached: 1050 of 1550 rows are missing; only the first 500 .*cells were read/);
 	assert.match(text(cut()), /only 500 rows are listed and more are missing;/);
-	assert.match(text(cut({ groups: 1550 }), { ...pivot, columns: ["status"] }), /cells were read, others in these rows show … \(raise/);
+	assert.match(text(cut({ groups: 1550 }), { ...pivot, columns: ["status"] }), /cells were read, others in these rows show …/);
 	const read = { ...cut({ groups: 1550 }), leaf: { truncated: true, rows: [{ region: "West", restaurant: "R1", status: "a" }, { region: "West", restaurant: "R1", status: "b" }] } };
-	assert.match(text(read, { ...pivot, columns: ["status"] }), /cells were read, enough for 1 of the 500 rows listed, other cells show … \(raise/);
+	assert.match(text(read, { ...pivot, columns: ["status"] }), /cells were read.*The cells read are enough for 1 of the 500 rows listed; other cells show …/);
 });
 
 test("a step of decimals starts from what the value shows on Automatic", async () => {

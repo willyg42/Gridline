@@ -205,3 +205,9 @@ test("the formula bar keeps the cents a very large amount leaves out", () => {
 	assert.equal(formulaBarText(value), "$503,214,914,823.55");
 	assert.equal(copiedText(value), "503214914823.55");
 });
+
+test("a pivot value of a partial period is copied saying so", () => {
+	const value = { ...cell("pivot-value pivot-partial", "$2,724.4B"), dataset: { value: "2724400000000", partial: "a partial month" } };
+	assert.equal(copiedCell(value).partial, "a partial month");
+	assert.equal(copiedCell({ ...cell("pivot-value", "—"), dataset: { value: "", partial: "a partial month" } }).partial, undefined);
+});

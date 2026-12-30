@@ -1141,7 +1141,7 @@ function syncEmail() {
 	elements.scheduleEmailHint.classList.remove("schedule-problem");
 	elements.scheduleEmailHint.textContent = server.managed ? managedMailText(server) : server.configured
 		? `Each run's file is emailed, attached, through ${server.host} from ${server.from}.`
-		: "To email it, set up your mail server once in Email settings: ask IT for its name, port, security type and sign-in.";
+		: "To email it, set up your email once in Email settings: your address and an app password, or for a company mail server ask IT for its name and port.";
 }
 
 // savedOne says the form saved a schedule since the dialog opened: it then

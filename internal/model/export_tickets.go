@@ -33,6 +33,8 @@ type ExportTicket struct {
 	// TypedLeftOut counts the cells typed over on that sheet that the file
 	// does not list (a file type with no Edits sheet, or a pivot).
 	TypedLeftOut int `json:"typedLeftOut,omitempty"`
+	// HiddenColumns are the columns hidden on that sheet.
+	HiddenColumns []string `json:"hiddenColumns,omitempty"`
 	// ComparedLeftOut says that the values of the table the pivot is compared
 	// with are not in the file, and why.
 	ComparedLeftOut *ComparedLeftOut `json:"comparedLeftOut,omitempty"`
@@ -80,6 +82,10 @@ type ExportTicket struct {
 	// file then has the pivot's F and U beside the values that ask for them.
 	// The server fills it.
 	FlagFields []string `json:"-"`
+	// TextPartial is set for a CSV or TSV file of a pivot: the periods it keeps
+	// that the data covers only in part are written here, for its Partial
+	// period column.
+	TextPartial *WholePeriods `json:"-"`
 	// AddUpRows, for a level of subtotals over the rows a Top N keeps, is how
 	// many row fields its lines are added up by. The server fills it.
 	AddUpRows int `json:"-"`

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/textproto"
+	"strings"
 	"syscall"
 )
 
@@ -41,6 +42,7 @@ func (settings mailSettings) where() string {
 // Windows' own numbers for a refused connection and one that timed out, which
 // the syscall package does not name.
 const (
+	windowsAccessDenied      syscall.Errno = 10013
 	windowsConnectionRefused syscall.Errno = 10061
 	windowsTimedOut          syscall.Errno = 10060
 )
@@ -57,6 +59,43 @@ func timedOut(err error) bool {
 	}
 	var network net.Error
 	return errors.Is(err, context.DeadlineExceeded) || errors.As(err, &network) && network.Timeout()
+}
+
+// blocked says this computer itself would not let the connection out, as a
+// firewall or security program does.
+func blocked(err error) bool {
+	var number syscall.Errno
+	return errors.As(err, &number) && (number == syscall.EACCES || number == windowsAccessDenied)
+}
+
+// otherPort is what else to try when a port does not get through: home and
+// guest networks often block one of the two that mail is sent on.
+func (settings mailSettings) otherPort() string {
+	switch {
+	case loopbackHost(settings.Host):
+		return ""
+	case settings.Security == "starttls" && settings.Port == 587:
+		return ". Your network may block port 587: try TLS on port 465 if the server takes it, or another network"
+	case settings.Security == "tls" && settings.Port == 465:
+		return ". Your network may block port 465: try STARTTLS on port 587 if the server takes it, or another network"
+	}
+	return ""
+}
+
+// appPasswordFix is what a common provider wants in place of the password
+// signed in with, or "" for any other server.
+func appPasswordFix(host string) string {
+	switch strings.ToLower(host) {
+	case "smtp.gmail.com":
+		return "Gmail does not take your usual password here. Turn on 2-Step Verification, make an app password at myaccount.google.com/apppasswords, and enter it as Password with your full address as User name"
+	case "smtp.mail.yahoo.com":
+		return "Yahoo does not take your usual password here. Make an app password in your account's security page (login.yahoo.com/account/security), and enter it as Password with your full address as User name"
+	case "smtp.mail.me.com":
+		return "iCloud does not take your usual password here. Make an app-specific password at account.apple.com, and enter it as Password with your full address as User name"
+	case "smtp-mail.outlook.com", "smtp.office365.com":
+		return "Microsoft accounts often take no password from apps such as this, only a sign-in Gridline does not have. Send from a Gmail, Yahoo or iCloud account, or ask your IT team for a mail relay"
+	}
+	return ""
 }
 
 // replyCode is the mail server's own answer when that is what err is, else 0.
@@ -77,9 +116,11 @@ func (settings mailSettings) unreachable(err error) error {
 	case errors.As(err, &name):
 		return &mailFailure{fmt.Sprintf("the name %s could not be looked up (tried port %d)", settings.Host, settings.Port), "Check that this computer is online, then try again", err}
 	case connectionRefused(err):
-		return &mailFailure{settings.where() + " refused the connection", "Check the port, and that the mail server is running and takes mail from this computer", err}
+		return &mailFailure{settings.where() + " refused the connection", "Check the port, and that the mail server is running and takes mail from this computer" + settings.otherPort(), err}
+	case blocked(err):
+		return &mailFailure{"this computer would not let a connection out to " + settings.where(), "Allow Gridline in your firewall or security program" + settings.otherPort(), err}
 	case timedOut(err):
-		return &mailFailure{settings.where() + " did not answer in time", "Check the server's name and port. A firewall can block the port, or the server may need your company's network or VPN", err}
+		return &mailFailure{settings.where() + " did not answer in time", "Check the server's name and port. A firewall can block the port, or the server may need your company's network or VPN" + settings.otherPort(), err}
 	}
 	return &mailFailure{settings.where() + " could not be reached", "Check the server's name and port, and that this computer is online", err}
 }
@@ -130,6 +171,8 @@ func (settings mailSettings) notSignedIn(password string, err error) error {
 		return &mailFailure{settings.where() + " could not sign you in just now", "Try again in a few minutes", err}
 	case password == "":
 		return &mailFailure{settings.where() + " refused the sign-in, and no password was given", "Enter the password, or clear User name if the server needs no sign-in", err}
+	case appPasswordFix(settings.Host) != "":
+		return &mailFailure{settings.where() + " refused the user name or password", appPasswordFix(settings.Host), err}
 	}
 	return &mailFailure{settings.where() + " refused the user name or password", "Check both. If the account asks for a code or an approval when you sign in, use an app password, or ask your IT team for a mail relay", err}
 }
@@ -141,7 +184,11 @@ func (settings mailSettings) refused(what, fix string, err error) error {
 	case code == 0:
 		return settings.lost(err)
 	case code == 530:
-		return &mailFailure{settings.where() + " wants a sign-in before it takes mail", "Enter User name and Password", err}
+		fix := "Enter User name and Password"
+		if advice := appPasswordFix(settings.Host); advice != "" {
+			fix = advice
+		}
+		return &mailFailure{settings.where() + " wants a sign-in before it takes mail", fix, err}
 	case code < 500:
 		return &mailFailure{settings.where() + " put off " + what, "Try again in a few minutes", err}
 	}

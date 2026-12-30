@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/mail"
+	"net/textproto"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -204,5 +205,34 @@ func TestTheMessageExplainsFAndUOnlyWhenItHasThem(t *testing.T) {
 		if marked != (flag != "") {
 			t.Errorf("words %v: %q", marked, text)
 		}
+	}
+}
+
+// A personal account's usual password is the commonest failure: each provider
+// is answered with what it wants instead, and a port that does not get through
+// with the other to try.
+func TestMailFailuresNameTheProvidersAppPassword(t *testing.T) {
+	rejected := &textproto.Error{Code: 535, Msg: "5.7.8 Username and Password not accepted"}
+	for host, want := range map[string]string{
+		"smtp.gmail.com":        "myaccount.google.com/apppasswords",
+		"smtp.mail.yahoo.com":   "login.yahoo.com/account/security",
+		"smtp.mail.me.com":      "account.apple.com",
+		"smtp-mail.outlook.com": "a sign-in Gridline does not have",
+		"smtp.example.com":      "ask your IT team for a mail relay",
+	} {
+		settings := mailSettings{Host: host, Port: 587, Security: "starttls"}
+		if got := mailProblem(settings.notSignedIn("secret", rejected)); !strings.Contains(got, want) || strings.Contains(got, "secret") {
+			t.Errorf("%s: %q, want it to say %q", host, got, want)
+		}
+	}
+	settings := mailSettings{Host: "smtp.gmail.com", Port: 587, Security: "starttls"}
+	for _, err := range []error{context.DeadlineExceeded, windowsConnectionRefused, windowsAccessDenied} {
+		if got := mailProblem(settings.unreachable(err)); !strings.Contains(got, "try TLS on port 465") {
+			t.Errorf("%v: %q", err, got)
+		}
+	}
+	local := mailSettings{Host: "127.0.0.1", Port: 587, Security: "starttls"}
+	if got := mailProblem(local.unreachable(windowsConnectionRefused)); strings.Contains(got, "465") {
+		t.Errorf("a server on this computer: %q", got)
 	}
 }

@@ -40,6 +40,8 @@ type reportPivot struct {
 	// its table, this one's included. A pivot that hides small groups is read
 	// with its own limit only; where this is stricter, none of it is given.
 	HideBelow int `json:"hideBelow,omitempty"`
+	// noLevels is set for a grouped summary's pivot, which shows no subtotals.
+	noLevels bool
 }
 
 type reportPivotField struct {

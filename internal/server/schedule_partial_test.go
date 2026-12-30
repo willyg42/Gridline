@@ -217,7 +217,7 @@ func TestAnExportKeepsTheLatestWholePeriods(t *testing.T) {
 	if strings.Join(months, " ") != "2026-08 2026-09" {
 		t.Errorf("the months kept: %v", months)
 	}
-	if len(notes) != 1 || notes[0][1] != "left out: the latest 2 whole months only, 2026-08-01 to 2026-09-30" {
+	if len(notes) != 1 || notes[0][1] != "left out: only the latest 2 whole months are included, Aug 2026 to Sep 2026" {
 		t.Errorf("the record: %v", notes)
 	}
 	// The date field taken out since: the setting means nothing and is not told.

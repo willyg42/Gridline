@@ -24,8 +24,9 @@ import { blankSheetActive } from "./blank-sheet.js";
 import { cellTitle, chartDataOf, suggestedCellChart } from "./cell-chart-model.js";
 import { cellsReference, matrixOfCells, selectedCellsLayout, tableSelection, typedCellsLayout } from "./chart-cells.js";
 import { dimensionLabel } from "./field-keys.js";
+import { activeCell } from "./grid-selection.js";
 import {
-	axisFields, builtPivotOf, isPivotOf, categoryLimitFor, chartPeriods, filteredPeriods, chartTitleText, closeBarsNote, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, chooseColumnsMessage, pivotForCellsMessage, rowsNotLoadedMessage, cutListMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
+	axisFields, builtPivotOf, isPivotOf, categoryLimitFor, chartPeriods, filteredPeriods, chartTitleText, closeBarsNote, clampedMeasureIndex, defaultChartSize, dialogOptions, dataLabelsNote, dockCardSize, dockHeightBounds, dockPadding, dockToggleLabel, grownDockHeight, horizontalBarsHeight, keyedDockHeight, labelsSuggested, maximumChartSeries, minimumDockHeight, needsPivotMessage, chooseColumnsMessage, startChartMessage, suggestedColumns, pivotForCellsMessage, rowsNotLoadedMessage, cutListMessage, resizedDockHeight, resizedWidth, secondaryAxisSuits, targetColoured,
 } from "./chart-view.js";
 import { contrastHint, paletteLabels, seriesColor, seriesColorLabels } from "./chart-palettes.js";
 import { parseFilterNumber } from "./filter-model.js";
@@ -684,7 +685,9 @@ function openChartDialog(chart = null) {
 		// Beside a table's rows nothing says which columns to chart, so no pivot
 		// sheet is made until it is asked for: one left empty only gets in the way.
 		if (state.page && !activeConnectedTable()?.pivotSheet && !pivotActive()) {
-			actions.showToast(chooseColumnsMessage, [{ label: "Build a pivot", run: () => { buildOne(); actions.showToast(needsPivotMessage, goTo()); } }, ...goTo()]);
+			const start = suggestedColumns(state.page.columns, state.page.columns[activeCell().column]?.key);
+			const chartThem = start ? [{ label: `Chart ${start.measure.label} by ${start.category.label}`, run: () => chartColumns({ keys: [start.category.key, start.measure.key], reason: "suggested" }, existing) }] : [];
+			actions.showToast(start ? startChartMessage : chooseColumnsMessage, [...chartThem, { label: "Build a pivot", run: () => { buildOne(); actions.showToast(needsPivotMessage, goTo()); } }, ...goTo()]);
 			return;
 		}
 		buildOne();

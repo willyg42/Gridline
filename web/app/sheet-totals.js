@@ -184,7 +184,7 @@ export function refuseRows(source) {
 	throw new Error("hidden");
 }
 export const hiddenRefusal = "hidden";
-export const hiddenNote = "Hidden: a pivot of the table this reads hides small groups, so another sheet gets only totals of all its rows, not its rows, lookups or totals of some of them";
+export const hiddenNote = "Hidden: a pivot of the table this reads hides small groups, so another sheet gets only totals of all its rows, not its rows, lookups or totals of some of them. A reference to a cell of that pivot (such as =Pivot!B2), or GETPIVOTDATA, shows what the pivot shows";
 
 // The places (shares of the way up a column) a pivot offers over a group.
 const groupPlaces = [0.25, 0.5, 0.75];

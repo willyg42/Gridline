@@ -64,7 +64,7 @@ export const startHere = [
 		question: "How do I send a report every week?",
 		steps: [
 			"With the view or pivot showing, open File › Scheduled exports and emails…, or choose Email… above a pivot.",
-			"Choose Email settings… once to enter your mail server. Your IT team can tell you its name, port and sign-in; Send test email says what to check if it does not work.",
+			"Choose Email settings… once and type your address: for Gmail, Yahoo or iCloud the mail server is filled in, and you add an app password. For a company mail server, ask IT. Send test email checks it.",
 			"Give the schedule a name, a file type and a time, type the addresses in Email to, and choose Schedule. Run now sends one straight away.",
 			"On your own computer it runs only while Gridline does: tick Start Gridline when I sign in to this computer, in the same window, so you need not remember to open it.",
 		],
