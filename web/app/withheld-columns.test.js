@@ -63,3 +63,9 @@ test("a saved workbook with entries left over from a lifted restriction is clean
 	// Even unread by the model, the stale entry adds nothing to a file.
 	assert.deepEqual(paging.shownColumnKeys({ layoutReady: true, columnLayout: saved.worksheets[0].objects[0].columnLayout }), ["region", "count"]);
 });
+
+test("a saved view that shows no column is not sent as every column", (t) => {
+	open(t);
+	const hidden = state.columnLayout.order.slice();
+	assert.equal(savedViewDefinition({ filters: [], searchColumns: [], hidden }, "csv"), null);
+});

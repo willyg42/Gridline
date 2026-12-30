@@ -223,6 +223,10 @@ function changedNotes(schedule) {
 // it is now, or with `columnsAdded`, which the view then keeps too. What
 // changes is asked about first.
 async function updatePart(schedule, part, saved = null) {
+	if (saved && !saved.definition) {
+		setStatus("That view shows no column that can be sent, so the schedule is unchanged.", true);
+		return;
+	}
 	const format = part.sheet === null ? schedule.request?.format : "xlsx";
 	const scheduled = part.sheet === null ? schedule.request : schedule.sheets?.[part.sheet]?.request;
 	const view = saved ? saved.view : viewShowing(Boolean(showing?.pivot));
