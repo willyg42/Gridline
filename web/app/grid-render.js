@@ -31,6 +31,7 @@ import { formatForCell, formulaForCell, getCellValue, errorReason, isEstimate, s
 import { noteMeta, noteOverdue, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
+import { addsToSelection, opensMenu } from "./selection-areas.js";
 import { renderSelection, revealFocusColumn, selectAllCells, selectColumn } from "./grid-selection.js";
 import { conditionalPainter } from "./conditional-format.js";
 import { labelGridRoles } from "./grid-a11y.js";
@@ -386,11 +387,10 @@ function buildHeader(window) {
 	// Ctrl+Space and reaches its sort and filter with Shift+F10.
 	selector.tabIndex = -1;
 	selector.addEventListener("mousedown", (event) => {
-		if (event.button > 0) return;
+		if (event.button > 0 || opensMenu(event)) return;
 		event.preventDefault();
 		event.stopPropagation();
-		selectColumn(columnIndex, event.shiftKey);
-		revealFocusColumn();
+		if (selectColumn(columnIndex, event.shiftKey, 0, { add: addsToSelection(event) }) !== false) revealFocusColumn();
 	});
 	const label = document.createElement("span");
 	label.className = "column-label";
@@ -413,13 +413,12 @@ function buildHeader(window) {
 	const source = restrictedSourceText(column, state.calculatedColumns, state.columnLayout, (key) => state.availableColumns.find((each) => each.key === key)?.label || key);
 	label.title = column.calculated ? `${column.expression}${source ? `\n${source}` : ""}` : column.label;
 	// Pressing a heading selects its column, as in other spreadsheets; Shift
-	// extends, and dragging across headings selects each one passed. Sorting is
+	// extends, Ctrl adds or takes out, and dragging across headings selects each one passed. Sorting is
 	// in the column's ⌁ panel and its right-click menu.
 	cell.addEventListener("mousedown", (event) => {
-		if (event.button > 0 || event.target.closest?.("button, .column-resizer")) return;
+		if (event.button > 0 || opensMenu(event) || event.target.closest?.("button, .column-resizer")) return;
 		event.preventDefault();
-		selectColumn(columnIndex, event.shiftKey);
-		state.draggingColumns = true;
+		state.draggingColumns = selectColumn(columnIndex, event.shiftKey, 0, { add: addsToSelection(event) }) !== false;
 	});
 	cell.addEventListener("mouseover", () => {
 		if (state.draggingColumns) selectColumn(columnIndex, true);

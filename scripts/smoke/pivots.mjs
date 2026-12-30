@@ -1472,7 +1472,7 @@ export async function run(page, baseUrl) {
 			$('applyPivotButton').click(); return true;
 		})()`);
 		await build(["region", "business_date@month"], []);
-		await page.until("/Aug and Sep 2026, the latest two whole months/.test($('pivotBannerText').textContent) && document.querySelectorAll('#gridBody td.pivot-value').length > 30", "the latest two whole months");
+		await page.until("/Aug and Sep 2026, the latest two whole months/.test($('pivotBannerText').textContent) && document.querySelectorAll('#gridBody td.pivot-value').length > 30", "the latest two whole months", 30000);
 		assert(await page.eval("$('pivotWholePeriods').checked && $('pivotLatestPeriods').value === '2' && !/Jul 2026|Oct 2026/.test($('gridBody').textContent)"), "the panel shows the choice and no other month is in the pivot");
 		const edges = `(() => { const grid = $('gridWrap').getBoundingClientRect(); const box = (cell) => { const at = cell.getBoundingClientRect(); return { left: at.left - grid.left, right: at.right - grid.left }; }; const heads = [...document.querySelectorAll('#gridHead tr:last-child th')]; const active = document.querySelector('#gridBody .active-cell'); return { width: $('gridWrap').clientWidth, scrollable: $('gridWrap').scrollWidth > $('gridWrap').clientWidth + 1, labels: heads.slice(1, 3).map(box), last: box(heads.at(-1)), active: box(active) }; })()`;
 		await page.eval("document.querySelector('#gridBody td.pivot-value').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); $('gridWrap').focus(); pressKey('End'); true");

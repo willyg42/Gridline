@@ -96,7 +96,9 @@ test("one cell takes the filled block around it, and a typed reference its own",
 	assert.equal(filledBlock({ row: 20, column: 9 }, size), null);
 	assert.deepEqual(parseCells("$b$2:C4", size), block);
 	assert.deepEqual(parseCells("A:C", size), { startRow: 0, endRow: 999, startColumn: 0, endColumn: 2 });
-	for (const text of ["", "A", "A1:B", "A1:AB4", "A0", "Sheet!A1"]) assert.equal(parseCells(text, size), null, text);
+	assert.deepEqual(parseCells("C2:C4, A2:A4", size), { startRow: 1, endRow: 3, startColumn: 0, endColumn: 2, columns: [0, 2] }, "columns apart over the same rows");
+	assert.deepEqual(parseCells("A:A,C:C", size).columns, [0, 2]);
+	for (const text of ["", "A", "A1:B", "A1:AB4", "A0", "Sheet!A1", "A1:A5, C1:C6", "A:A,"]) assert.equal(parseCells(text, size), null, text);
 });
 
 test("a chart waiting for its pivot is dropped when the build is cancelled or its sheet is left", (t) => {

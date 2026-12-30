@@ -691,6 +691,13 @@ export async function run(page, baseUrl) {
 		await page.reload();
 		await page.eval(helpers);
 		await page.until(`${titles} === 'West · Sales: 3,000,East · Sales: 1,500' && document.querySelector('#chartDock strong').textContent === 'Sales by Region'`, "the chart after a reload");
+		// Columns apart: the words in A and the numbers in D, not what is between.
+		await enter(0, 3, "Cost");
+		await enter(1, 3, "7");
+		await enter(2, 3, "9");
+		await page.eval("(async () => { const { selectCell, extendCellSelection } = await import('/app/grid-selection.js'); selectCell(0, 0); extendCellSelection(2, 0); selectCell(0, 3, { add: true }); extendCellSelection(2, 3); $('chartButton').click(); })(); true");
+		await page.until(`$('chartDialog').open && $('chartCells').value === 'A1:A3, D1:D3' && ${titles}.includes('West · Cost: 7,East · Cost: 9')`, "a chart of two columns apart");
+		await page.eval("$('chartForm').requestSubmit(); true");
 	});
 
 }

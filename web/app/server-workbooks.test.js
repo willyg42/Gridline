@@ -78,7 +78,7 @@ test("a workbook deleted elsewhere unbinds the window and keeps the browser copy
 	await serverWorkbooks.registerServerWorkbookEvents();
 	assert.equal(autosave.serverBound(), false);
 	assert.equal(globalThis.localStorage.getItem(bindingKey), null);
-	assert.deepEqual(calls.find(([name]) => name === "showToast"), ["showToast", "Plan is no longer on the server. This copy is kept in this browser."]);
+	assert.deepEqual(calls.find(([name]) => name === "showToast"), ["showToast", "Plan is no longer among your workbooks on the server. This copy is kept in this browser."]);
 });
 
 test("unsaved changes made before a reload are saved when the page loads", async () => {
@@ -177,4 +177,20 @@ test("without server workbooks the items stay hidden and an old binding is dropp
 	assert.equal(elements.openServerWorkbook.hidden, true);
 	assert.equal(autosave.serverBound(), false);
 	assert.equal(globalThis.localStorage.getItem(bindingKey), null);
+});
+
+test("a page left open while somebody else signs in keeps its workbook's place on the server", async (t) => {
+	fakeActions();
+	freshWorkbook();
+	const { browserScope } = await import("./globals.js");
+	browserScope.person = "ANA";
+	t.after(() => { browserScope.person = ""; autosave.noteServerTarget(null); });
+	const server = workbookServer({ revision: 1 });
+	globalThis.localStorage = memoryStorage({ [bindingKey]: JSON.stringify({ id: "w1", name: "Plan", revision: 1 }) });
+	autosave.noteWrittenToFile();
+	await serverWorkbooks.registerServerWorkbookEvents();
+	server.respond = (path) => (path.startsWith("/api/v1/workbooks/") ? { status: 404, body: {} } : path === "/api/v1/connection" ? { status: 200, body: { person: "BEN" } } : null);
+	assert.equal(await autosave.saveToServerNow(), false);
+	assert.match(autosave.autosaveProblem(), /BEN is signed in now/);
+	assert.equal(JSON.parse(globalThis.localStorage.getItem(bindingKey)).id, "w1");
 });

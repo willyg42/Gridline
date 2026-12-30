@@ -9,7 +9,8 @@ import { effectiveChanges, lastStepOf, pushAction, sameOverlay } from "./edit-hi
 import { typedFormat, valueOverlayFromText } from "./cell-input.js";
 import { calculatedFormulaForCell, createFormulaRecord, formatForCell, formulaCellKey, getCellValue, noteLocation, overlayForCell, ownFormatForCell, traceLocator } from "./cell-values.js";
 import { applyQueryDefinition, restoreFollowing } from "./query-history.js";
-import { activeCell, activeCellAway, renderSelection, revealFocusColumn, selectedCells } from "./grid-selection.js";
+import { activeCell, activeCellAway, renderSelection, revealFocusColumn, selectedCells, selectionOfAreas } from "./grid-selection.js";
+import { areasText, columnRuns } from "./selection-areas.js";
 import { announce } from "./announce.js";
 import { applyNoteChanges } from "./cell-notes-model.js";
 import { validateEntry } from "./validation.js";
@@ -321,6 +322,9 @@ export function changedPlace(action) {
 	const range = (list) => ({ first: list.reduce((least, value) => Math.min(least, value), Infinity), last: list.reduce((most, value) => Math.max(most, value), -Infinity) });
 	if (wholeColumns.size) {
 		const { first, last } = range([...wholeColumns]);
+		const runs = columnRuns([...wholeColumns]);
+		// Columns selected apart: those between them were left alone.
+		if (runs.length > 1) return { name: `columns ${areasText(runs.map(({ from, to }) => ({ startColumn: from, endColumn: to, from: 1, to: Infinity })), (index) => columnIndexToLetters(index)).replaceAll(/([A-Z]+):\1(?![A-Z])/g, "$1")}`, columns: { first, last }, runs };
 		const letters = [first, last].map(columnIndexToLetters);
 		return { name: first === last ? `column ${letters[0]}` : `columns ${letters.join(" to ")}`, columns: { first, last } };
 	}
@@ -351,7 +355,8 @@ function showChangedPlace(place) {
 		Promise.resolve(actions.goToReference?.(place.goTo)).catch(() => {});
 		return;
 	}
-	if (place.columns) state.selection = { mode: "columns", anchorRow: state.page.rows.length - 1, anchorColumn: place.columns.last, focusRow: activeCell().row, focusColumn: place.columns.first };
+	if (place.runs) state.selection = selectionOfAreas(place.runs.map(({ from, to }) => ({ from: 1, to: Infinity, startColumn: from, endColumn: to })));
+	else if (place.columns) state.selection = { mode: "columns", anchorRow: state.page.rows.length - 1, anchorColumn: place.columns.last, focusRow: activeCell().row, focusColumn: place.columns.first };
 	else if (place.from) state.selection = { mode: "cells", anchorRow: place.from.row, anchorColumn: place.from.column, focusRow: place.to.row, focusColumn: place.to.column };
 	else return;
 	renderSelection(!place.columns);

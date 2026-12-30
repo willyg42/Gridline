@@ -6,6 +6,11 @@ const [restrict, { state }, { elements }] = await loadBrowserModules(["./restric
 
 // hr (round 31): columns built from another restricted column went as well,
 // though the dialog named only this one's.
+// until waits for what a click starts, however busy the computer is.
+async function until(done) {
+	for (let tries = 0; tries < 500 && !done(); tries += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+}
+
 test("taking a restricted column out of a schedule leaves what another restricted column's formulas give", async () => {
 	const calls = fakeActions();
 	for (const box of [elements.columnSearch, elements.columnPanelSearch]) if (box) box.value = "";
@@ -28,12 +33,12 @@ test("taking a restricted column out of a schedule leaves what another restricte
 		columnLayout: { order: ["region", "sales", "txns", "share", "band"], hidden: ["sales"], pinned: [], widths: {}, restricted: ["sales"] },
 	});
 	restrict.askToRestrict("txns");
-	await new Promise((resolve) => setTimeout(resolve, 20));
+	await until(() => /Repro/.test(elements.restrictSchedulesLabel.textContent));
 	assert.match(elements.restrictSchedulesLabel.textContent, /^Take it, and Txn band, which is built from it, out of Repro too/);
 	assert.match(elements.restrictSchedulesText.textContent, /Its sort by Transactions goes with it\.$/);
 	elements.restrictSchedulesCheck.checked = true;
 	listeners.confirm();
-	await new Promise((resolve) => setTimeout(resolve, 20));
+	await until(() => sent.length > 1 && calls.some(([name]) => name === "showToast"));
 	const [[, { export: changed }], [path, told]] = sent;
 	assert.deepEqual([changed.columns, changed.restrictedColumns], [["region", "share"], ["sales", "txns"]]);
 	assert.equal(path, "/api/v1/export-schedules/restrictions");

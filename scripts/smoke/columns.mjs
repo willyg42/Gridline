@@ -41,6 +41,37 @@ export async function run(page, baseUrl) {
 		assert(numeric === "right", `a number heading is right-aligned: ${numeric}`);
 	});
 
+	await step("Ctrl+click selects columns and cells apart, and hiding and Delete take all of them", async () => {
+		const press = (target, ctrl = true) => page.eval(`document.querySelector(${JSON.stringify(target)}).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, ctrlKey: ${ctrl} })); document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); true`);
+		const heading = (key) => `#gridHead th[data-column-key=${key}] .column-select-handle`;
+		const cell = (row, key) => `#gridBody td[data-row="${row}"][data-column-key=${key}]`;
+		const selectedHeads = "[...document.querySelectorAll('#gridHead th.header-selected[data-column-key]')].map((th) => th.dataset.columnKey).join()";
+		await press(heading("region"), false);
+		await press(heading("net_sales"));
+		await page.until(`${selectedHeads} === 'region,net_sales' && /^2 areas/.test($('selectionSummary').textContent)`, "both headings selected and counted");
+		const marked = await page.eval("[...new Set([...document.querySelectorAll('#gridBody td[aria-selected=true]')].map((td) => td.dataset.columnKey))].join()");
+		assert(marked === "region,net_sales", `a screen reader hears both columns selected: ${marked}`);
+		await page.eval("(async () => { const { hideColumns, selectedTogether } = await import('/app/columns-panel.js'); hideColumns(selectedTogether('region')); })(); true");
+		await page.until("!document.querySelector('#gridHead th[data-column-key=region]') && !document.querySelector('#gridHead th[data-column-key=net_sales]') && document.querySelector('#gridHead th[data-column-key=restaurant]')", "both hidden, not the one between");
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("Z", { ctrl: true });
+		await page.until("document.querySelector('#gridHead th[data-column-key=region]') && document.querySelector('#gridHead th[data-column-key=net_sales]')", "both back with one undo");
+		await press(cell(1, "region"), false);
+		await press(cell(3, "net_sales"));
+		await page.press("Delete");
+		await page.until("cellText(1, 2) === '' && cellText(3, 4) === '' && cellText(2, 3) !== ''", "both cells cleared");
+		await page.press("Z", { ctrl: true });
+		await page.until("cellText(1, 2) !== '' && cellText(3, 4) !== ''", "both restored");
+		await page.eval("smokePick(1, 2); $('gridWrap').focus(); true");
+		await page.press("F8", { shift: true });
+		await page.press("ArrowRight");
+		await page.press("ArrowRight");
+		await page.until("$('cellReference').value === 'E2' && document.querySelectorAll('#gridBody td[aria-selected=true]').length === 2", "Shift+F8 adds a cell from the keyboard");
+		await page.press("Escape");
+		await page.press("ArrowDown");
+		await page.until("$('cellReference').value === 'E3' && document.querySelectorAll('#gridBody td[aria-selected=true]').length === 1", "an arrow key goes back to one cell");
+	});
+
 	await step("groups columns with Alt+Shift+Right, collapses and expands them from the outline, and keeps the groups after a reload", async () => {
 		const heads = "[...document.querySelectorAll('#gridHead th[data-column-key]')].map((th) => th.dataset.columnKey).join()";
 		const select = (key, shift) => page.eval(`document.querySelector('#gridHead th[data-column-key=${key}] .column-select-handle').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, shiftKey: ${shift} })); document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); true`);

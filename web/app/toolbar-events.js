@@ -23,7 +23,7 @@ import { moveSelection } from "./grid-events.js";
 import { closeFormulaAssistant, handleFormulaAssistantKey, overrideDiagnostic, renderFormulaAssistant } from "./formula-assistant.js";
 import { pointStep } from "./point-mode.js";
 import { announce } from "./announce.js";
-import { activeCell, activeCellAway, currentSelectionReference, renderSelection } from "./grid-selection.js";
+import { activeCell, activeCellAway, currentSelectionReference, nameBoxReference, renderSelection } from "./grid-selection.js";
 import { adjustSelectionDecimals, applyFormatCode, chooseNumberFormat, clearSelectionFormatting, applySelectionFormat } from "./format-toolbar.js";
 import { resetPaging } from "./page-loading.js";
 import { countOrStop } from "./row-count.js";
@@ -68,7 +68,7 @@ export async function onReferenceKeydown(event) {
 		}
 	}
 	if (event.key === "Escape") {
-		elements.reference.value = pivotReference() ?? currentSelectionReference();
+		elements.reference.value = pivotReference() ?? nameBoxReference();
 		elements.grid.focus({ preventScroll: true });
 	}
 }
@@ -332,12 +332,21 @@ export async function onRefreshClick({
 	goTo = (place) => goToReference(place, { recordHistory: false }),
 } = {}) {
 	const place = state.page?.rows.length ? current() : "";
+	const { others } = state.selection || {};
+	const kept = place && others ? { sheet: state.activeWorksheetId, others, selection: JSON.stringify([state.selection.mode, place]) } : null;
 	await reset();
+	// The other areas selected stay too, by their rows and columns.
+	const again = () => {
+		if (!kept || kept.sheet !== state.activeWorksheetId || state.selection.others || JSON.stringify([state.selection.mode, current()]) !== kept.selection) return;
+		state.selection.others = kept.others;
+		renderSelection(false);
+	};
 	if (!automatic && ["outdated", "unheld"].includes(state.pivotStatus) && isPivotActive(state.pivot)) await updatePivot();
 	if (!place || !state.page?.rows.length || state.connectedTableError) return;
-	if (place === current()) return;
+	if (place === current()) return again();
 	try {
 		await goTo(place);
+		again();
 	} catch {
 		// The new result no longer has that place; stay at the top.
 	}

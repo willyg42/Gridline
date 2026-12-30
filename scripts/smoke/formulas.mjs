@@ -629,6 +629,30 @@ export async function run(page, baseUrl) {
 		await page.eval(helpers);
 		await page.until(dollars, "currency again after a reload, the table not opened");
 	});
+
+	await step("a report of more than 50 totals over another worksheet's table asks for each once, and settles", async () => {
+		await fresh(page, baseUrl);
+		await page.eval("$('addSheetButton').click(); true");
+		await page.until("!$('sourceSetup').hidden && !$('blankSheetButton').hidden", "the new worksheet's picker");
+		await page.eval("$('blankSheetButton').click(); true");
+		await page.until("$('sourceSetup').hidden && document.activeElement === $('gridWrap')", "the blank sheet");
+		// Six rows of ten columns, each with a question of its own.
+		const formulas = Array.from({ length: 6 }, (_, row) => Array.from({ length: 10 }, (_, column) => `=SUMIFS('Worksheet 1'!F:F,'Worksheet 1'!F:F,">${row * 10 + column}")`).join("\t")).join("\n");
+		await page.eval(`(() => {
+			window.smokeTotals = [];
+			const read = window.fetch;
+			window.fetch = (url, init) => { if (String(url).includes("totals")) window.smokeTotals.push(String(init?.body)); return read(url, init); };
+			smokePick(0, 0);
+			const data = new DataTransfer(); data.setData("text/plain", ${JSON.stringify(formulas)});
+			cell(0, 0).dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+			return true;
+		})()`);
+		await page.until("window.smokeTotals.length > 0", "the totals to be asked for");
+		await page.until("Array.from({ length: 60 }, (_, at) => cellText(Math.floor(at / 10), at % 10)).filter((text) => /^\\$?[\\d,.]+$/.test(text)).length === 60", "all 60 totals", 60000);
+		await page.eval("wait(2000).then(() => true)");
+		const [asked, different] = JSON.parse(await page.eval("JSON.stringify([window.smokeTotals.length, new Set(window.smokeTotals).size])"));
+		assert(asked === 60 && different === 60, `${asked} requests for ${different} different questions`);
+	});
 }
 
 runFeature(import.meta.url, { name, run });

@@ -1,8 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"html"
 	"io/fs"
 	"net/http"
 	"os"
@@ -89,6 +91,20 @@ func (assets *webAssets) versionedIndex() ([]byte, error) {
 	}), nil
 }
 
+// pageHead is where the page's own facts go, before anything that reads them.
+var pageHead = []byte("<head>")
+
+// personInPage names the person the page is for, so the browser keeps what it
+// remembers apart for each one (web/browser-scope.js). A page for everybody, as
+// a local run or a deployment with one identity serves, names nobody.
+func personInPage(index []byte, person string) []byte {
+	if person == "" || person == localPrincipalID {
+		return index
+	}
+	meta := `<head><meta name="gridline-person" content="` + html.EscapeString(person) + `">`
+	return bytes.Replace(index, pageHead, []byte(meta), 1)
+}
+
 func (assets *webAssets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	cleaned := path.Clean(r.URL.Path)
 	if cleaned == "/" || cleaned == "/index.html" {
@@ -101,7 +117,10 @@ func (assets *webAssets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// The page must always be revalidated: it is what points at the current
 		// asset hashes.
 		w.Header().Set("Cache-Control", "no-cache")
-		if assets.develop {
+		person := principalFrom(r.Context()).ID
+		index = personInPage(index, person)
+		if assets.develop || person != localPrincipalID {
+			// One person's page is never kept to be shown to the next.
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		if r.Method != http.MethodHead {
