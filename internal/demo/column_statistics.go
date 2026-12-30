@@ -15,10 +15,15 @@ import (
 // table, each row counted as the rows it stands for (see cycle.go). The order
 // ID, different on every row, is counted from where its matching rows fall. A
 // small table is read whole.
-func (Provider) ColumnStatistics(_ context.Context, spec model.ColumnStatisticsSpec) (model.ColumnStatistics, error) {
+func (provider Provider) ColumnStatistics(_ context.Context, spec model.ColumnStatisticsSpec) (model.ColumnStatistics, error) {
 	if err := model.ValidateColumnStatisticsSpec(&spec); err != nil {
 		return model.ColumnStatistics{}, err
 	}
+	calculated, searchColumns, _, err := provider.ruledSummary(spec.Source, spec.CalculatedColumns, spec.Search, spec.SearchColumns, spec.Filters, spec.Column)
+	if err != nil {
+		return model.ColumnStatistics{}, err
+	}
+	spec.CalculatedColumns, spec.SearchColumns = calculated, searchColumns
 	t, err := tableIn(spec.Source, spec.CalculatedColumns)
 	if err != nil {
 		return model.ColumnStatistics{}, err

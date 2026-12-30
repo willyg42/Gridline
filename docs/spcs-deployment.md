@@ -142,6 +142,13 @@ at once across everyone.
 
 ### A shared audit log
 
+With caller identity on, set `GRIDLINE_RULES_TABLE` (for example
+`GRIDLINE_APP.APP.TABLE_RULES`, created by `deploy/spcs/bootstrap.sql`) and
+`GRIDLINE_STEWARDS` (a comma-separated list of Snowflake user names) together to
+let those people restrict a column of a table for everyone who reads it through
+Gridline. Nobody else can set or lift a rule. It does not change anything in
+Snowflake; use masking policies there to protect data everywhere.
+
 With caller identity on, set `GRIDLINE_AUDIT_TABLE` (for example
 `GRIDLINE_APP.APP.AUDIT_LOG`, created by `bootstrap.sql`) to keep one audit log
 of everybody's exports, restrictions, shares and deletions, and

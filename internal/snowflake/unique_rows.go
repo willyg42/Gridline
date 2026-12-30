@@ -14,6 +14,9 @@ import (
 func (provider *Provider) providerForSpec(parent context.Context, spec model.QuerySpec) (*Provider, model.QuerySpec, error) {
 	scoped, err := provider.providerForSource(parent, spec.Source)
 	if err == nil {
+		spec, err = scoped.ruledSpec(spec)
+	}
+	if err == nil {
 		scoped, err = scoped.withWholeColumns(spec.CalculatedColumns)
 	}
 	if err != nil || !spec.Unique {
@@ -97,6 +100,7 @@ func (provider *Provider) uniqueRows(spec model.QuerySpec) (*Provider, model.Que
 		columns: columns, searchColumns: nil, queries: provider.queries, grouped: true,
 		available: append(provider.uiColumns(), calculatedUIColumns(calculations)...),
 	}
+	provider.inherit(grouped)
 	keys := make([]string, len(columns))
 	for index, column := range columns {
 		keys[index] = column.name

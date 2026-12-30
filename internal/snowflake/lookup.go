@@ -117,7 +117,7 @@ func (provider *Provider) lookupTable(ctx context.Context, parts []string) (*Pro
 	entry := lookupTables.entries[cacheKey]
 	if entry != nil && time.Since(entry.loaded) < lookupLifetime {
 		lookupTables.Unlock()
-		return entry.table, nil
+		return provider.governed(entry.table)
 	}
 	lookupTables.Unlock()
 	sources, err := provider.SourcesIn(ctx, strings.Trim(parts[0], `"`))
@@ -147,7 +147,8 @@ func (provider *Provider) lookupTable(ctx context.Context, parts []string) (*Pro
 	lookupTables.entries[cacheKey] = made
 	// The key check finds the table by the name the catalog gives it.
 	lookupTables.entries[lookupCacheKey{db: provider.db, identifier: strings.ToUpper(table.sourceMetadata.Identifier)}] = made
-	return table, nil
+	// Its own lock is held until here, and governed takes only the table's.
+	return provider.governed(table)
 }
 
 // checkLookupKey refuses a lookup whose key (all its columns together) is not

@@ -464,6 +464,11 @@ func fieldNames(labels map[string]string, keys []string) []string {
 // source whose columns cannot be listed keeps its keys in the record; a
 // provider that cannot say who it runs as leaves those lines out.
 func (app application) withRecordContext(ctx context.Context, provider any, ticket model.ExportTicket) model.ExportTicket {
+	// Every file passes here. Rules that cannot be read change nothing now:
+	// the providers then refuse to read at all.
+	if ruled, err := app.ruleExport(ticket); err == nil {
+		ticket = ruled
+	}
 	if identifier, ok := provider.(model.WarehouseIdentifier); ok {
 		lookup, cancel := context.WithTimeout(ctx, 10*time.Second)
 		identity, err := identifier.WarehouseIdentity(lookup)
@@ -495,6 +500,14 @@ func (app application) withRecordContext(ctx context.Context, provider any, tick
 	for _, column := range calculated {
 		if column.Name != "" {
 			labels[column.Key] = column.Name
+		}
+	}
+	if app.rules != nil {
+		withheld, _ := app.rules.Withheld(source)
+		for _, column := range withheld {
+			if column.Label != "" {
+				labels[column.Key] = column.Label
+			}
 		}
 	}
 	ticket.Labels = labels

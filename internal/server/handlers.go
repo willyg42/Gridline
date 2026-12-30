@@ -41,6 +41,8 @@ type application struct {
 	// audit, when set, is the log shared by everyone who uses a hosted
 	// deployment (caller identity only).
 	audit *auditLog
+	// rules, when set, restrict columns of a table for everyone (table_rules.go).
+	rules *tableRules
 	// spend, when set, keeps each person's estimated warehouse use.
 	spend *spendLedger
 	// history, when set, keeps each person's query history and the changes a
@@ -76,7 +78,16 @@ type application struct {
 // providerFor returns the data provider for whoever made the request. With
 // per-person connections that is their own provider; otherwise a connection
 // manager owns the provider so the browser can switch accounts at runtime.
+// Every read goes through it, so the provider it gives keeps to the table rules.
 func (app application) providerFor(ctx context.Context) (model.TableProvider, error) {
+	provider, err := app.rawProviderFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return app.governed(provider)
+}
+
+func (app application) rawProviderFor(ctx context.Context) (model.TableProvider, error) {
 	if app.people != nil {
 		return app.people.For(ctx, principalFrom(ctx))
 	}
@@ -138,6 +149,9 @@ func (app application) routes() http.Handler {
 		if app.staged != nil {
 			app.staged.onFinish = app.auditStagedExport
 		}
+	}
+	if app.rules != nil {
+		app.rules.logger = app.logger
 	}
 	if app.workbooks != nil {
 		app.workbooks.logger = app.logger
@@ -210,6 +224,8 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/audit/file", app.handleAuditFile)
 	mux.HandleFunc("POST /api/v1/audit/schedules/{id}/pause", app.handleReviewerPause)
 	mux.HandleFunc("POST /api/v1/audit/restrictions", app.handleAuditRestriction)
+	mux.HandleFunc("GET /api/v1/table-rules", app.handleGetTableRules)
+	mux.HandleFunc("POST /api/v1/table-rules", app.handleSetTableRule)
 	mux.HandleFunc("GET /api/v1/export-jobs", app.handleListStagedExports)
 	mux.HandleFunc("GET /api/v1/export-jobs/{id}", app.handleGetStagedExport)
 	mux.HandleFunc("DELETE /api/v1/export-jobs/{id}", app.handleDeleteStagedExport)
@@ -478,6 +494,7 @@ func (app application) withMiddleware(next http.Handler) http.Handler {
 			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": message, "code": "spend-cap"})
 			return
 		}
+		ctx = app.stamped(ctx)
 		next.ServeHTTP(w, r.WithContext(ctx))
 		app.logger.Info("request", "method", r.Method, "path", r.URL.Path, "duration", time.Since(started))
 	})

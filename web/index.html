@@ -59,6 +59,7 @@
               <div class="menu-separator" role="separator"></div>
               <button class="menu-item" id="freezeWorkbookButton" type="button" role="menuitem" title="Read every table in this workbook as it is at this moment, and keep reading it that way, so the numbers stop changing while you work. Read current data undoes it.">Freeze all tables at this moment</button>
               <div class="menu-separator" role="separator"></div>
+              <button class="menu-item" id="tableRulesButton" type="button" role="menuitem" hidden>Restricted for everyone…</button>
               <button class="menu-item" id="auditLogButton" type="button" role="menuitem" hidden>Audit log…</button>
               <button class="menu-item" id="dailyAlertButton" type="button" role="menuitem">Daily credit alert…</button>
               <button class="menu-item" id="openLogFolderButton" type="button" role="menuitem">Open log folder</button>
@@ -75,6 +76,10 @@
         <span id="serverConflictText"></span>
         <button class="button ghost" id="serverConflictCopy" type="button">Save as a copy…</button>
         <button class="button ghost" id="serverConflictReload" type="button">Discard my changes and reload</button>
+      </div>
+      <div class="change-notice table-rules-notice" id="tableRulesNotice" hidden>
+        <span id="tableRulesNoticeText"></span>
+        <button class="metric-link" id="tableRulesNoticeOpen" type="button" aria-haspopup="dialog">Details</button>
       </div>
       <span class="visually-hidden" id="scheduleNoticeLive" role="status"></span>
       <div class="change-notice schedule-notice" id="scheduleNotice" hidden>
@@ -849,6 +854,25 @@
 	<div class="delete-sheet-actions">
 	  <button class="button ghost" id="cancelRestrictColumnButton" type="button">Cancel</button>
 	  <button class="button primary" id="confirmRestrictColumnButton" type="button">Restrict column</button>
+	</div>
+  </dialog>
+  <dialog class="delete-sheet-dialog" id="restrictEveryoneDialog" aria-labelledby="restrictEveryoneTitle" aria-describedby="restrictEveryoneText restrictEveryoneNote">
+	<h2 id="restrictEveryoneTitle">Restrict column for everyone?</h2>
+	<p id="restrictEveryoneText">Nobody will be able to read this column of this table through Gridline, you included: not in the grid, a pivot, a filter, a formula, a file or a scheduled email, in any workbook. It takes effect at once, and a data steward can lift it.</p>
+	<p class="restrict-column-note" id="restrictEveryoneNote">This governs Gridline only, not Snowflake: anyone Snowflake gives the column can still read it there, and views or copies of the table are not covered. Files already sent or saved are not recalled.</p>
+	<div class="delete-sheet-actions">
+	  <button class="button ghost" id="cancelRestrictEveryoneButton" type="button">Cancel</button>
+	  <button class="button primary" id="confirmRestrictEveryoneButton" type="button">Restrict for everyone</button>
+	</div>
+  </dialog>
+  <dialog class="delete-sheet-dialog" id="tableRulesDialog" aria-labelledby="tableRulesTitle">
+	<h2 id="tableRulesTitle">Restricted for everyone on this table</h2>
+	<ul class="restrict-pivots" id="tableRulesList"></ul>
+	<p id="tableRulesWho"></p>
+	<ul class="restrict-pivots" id="tableRulesHistory" aria-label="Changes"></ul>
+	<p class="restrict-column-note">This governs Gridline only, not Snowflake itself. To protect data everywhere, use the table's policies in Snowflake.</p>
+	<div class="delete-sheet-actions">
+	  <button class="button primary" id="tableRulesCloseButton" type="button">Close</button>
 	</div>
   </dialog>
   <dialog class="delete-sheet-dialog" id="keepOutDialog" aria-labelledby="keepOutTitle" aria-describedby="keepOutText keepOutList keepOutEffect">

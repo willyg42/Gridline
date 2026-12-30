@@ -25,10 +25,8 @@ func (provider *Provider) Aggregate(parent context.Context, spec model.Aggregate
 	if err := model.ValidateAggregateSpec(&spec); err != nil {
 		return model.AggregateResult{}, err
 	}
-	scoped, err := provider.providerForSource(parent, spec.Source)
-	if err == nil {
-		scoped, err = scoped.withWholeColumns(spec.CalculatedColumns)
-	}
+	fields, conditions := aggregateReads(spec)
+	scoped, err := provider.summarySource(parent, spec.Source, &spec.CalculatedColumns, conditions, fields...)
 	if err != nil {
 		return model.AggregateResult{}, err
 	}

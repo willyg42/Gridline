@@ -43,8 +43,9 @@ func (provider *Provider) asOfProvider(at time.Time) *Provider {
 		approximateRows: provider.approximateRows, warehouse: provider.warehouse, countMode: provider.countMode,
 		database: provider.database, schema: provider.schema, cursorConfig: provider.cursorConfig, searchConfig: provider.searchConfig,
 		columns: provider.columns, cursorColumns: provider.cursorColumns, searchColumns: provider.searchColumns,
-		queries: provider.queries,
+		queries: provider.queries, withholding: provider.withholding,
 	}
+	provider.inherit(pinned)
 	if provider.asOfProviders == nil || len(provider.asOfProviders) >= maxAsOfProviders {
 		provider.asOfProviders = map[string]*Provider{}
 	}

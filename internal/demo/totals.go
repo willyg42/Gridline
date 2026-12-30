@@ -89,6 +89,19 @@ func loadCycles() {
 // Totals answers as Snowflake would, with a query ID, so the Query history can
 // trace a demo whole-column total like any other question.
 func (provider Provider) Totals(ctx context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
+	spec, w, err := provider.ruled(spec)
+	if err != nil {
+		return model.Totals{}, err
+	}
+	named := append(append([]string{}, request.Columns...), request.Times...)
+	for _, conditions := range append([][]model.TotalsCondition{request.When}, request.Each...) {
+		for _, condition := range conditions {
+			named = append(named, condition.Column)
+		}
+	}
+	if err := w.Check(named...); err != nil {
+		return model.Totals{}, err
+	}
 	if len(request.Each) > 0 {
 		return provider.totalsEach(ctx, spec, request)
 	}
@@ -157,7 +170,16 @@ func (Provider) totals(ctx context.Context, spec model.QuerySpec, request model.
 // Rank answers ranking rules over every demo row of a number column, from its
 // repeating cycle. A filtered or searched view, or another column, is not
 // ranked beyond the loaded rows.
-func (Provider) Rank(_ context.Context, spec model.QuerySpec, request model.RankRequest) (model.RankResult, error) {
+func (provider Provider) Rank(_ context.Context, spec model.QuerySpec, request model.RankRequest) (model.RankResult, error) {
+	spec, w, err := provider.ruled(spec)
+	for _, rule := range request.Rules {
+		if err == nil {
+			err = w.Check(rule.Column)
+		}
+	}
+	if err != nil {
+		return model.RankResult{}, err
+	}
 	if small, err := isSmallTable(spec.Source); err != nil || small {
 		return model.RankResult{}, smallTableError(err)
 	}

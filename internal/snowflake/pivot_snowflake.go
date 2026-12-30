@@ -44,10 +44,8 @@ func (provider *Provider) Pivot(parent context.Context, spec model.PivotSpec) (m
 	if err := model.ValidatePivotSpec(&spec); err != nil {
 		return model.PivotResult{}, err
 	}
-	scoped, err := provider.providerForSource(parent, spec.Source)
-	if err == nil {
-		scoped, err = scoped.withWholeColumns(spec.CalculatedColumns)
-	}
+	fields, conditions := pivotReads(spec)
+	scoped, err := provider.summarySource(parent, spec.Source, &spec.CalculatedColumns, conditions, fields...)
 	if err != nil {
 		return model.PivotResult{}, err
 	}

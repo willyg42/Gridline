@@ -101,15 +101,15 @@ func (provider *Provider) withWholeColumns(specs []model.CalculatedColumnSpec) (
 		projections = append(projections, windowSQL+" AS "+quoteSnowflakeIdentifier(name))
 		projectionArgs = append(projectionArgs, args...)
 	}
-	return &Provider{
+	return provider.inherit(&Provider{
 		db: provider.db, source: fmt.Sprintf("(SELECT *, %s\nFROM %s)", strings.Join(projections, ", "), provider.source),
 		sourceArgs: append(projectionArgs, provider.sourceArgs...), sourceMetadata: provider.sourceMetadata, asOf: provider.asOf,
 		approximateRows: provider.approximateRows, warehouse: provider.warehouse, countMode: provider.countMode,
 		database: provider.database, schema: provider.schema, cursorConfig: provider.cursorConfig, searchConfig: provider.searchConfig,
 		columns: provider.columns, cursorColumns: provider.cursorColumns, searchColumns: provider.searchColumns,
 		queries: provider.queries, lookupInfoFor: provider.lookupInfoFor, runSaved: provider.runSaved,
-		grouped: provider.grouped, available: provider.available, wholeColumns: names,
-	}, nil
+		grouped: provider.grouped, available: provider.available, wholeColumns: names, withholding: provider.withholding,
+	}), nil
 }
 
 // replaceWholeColumns puts the provider's whole columns in place of a

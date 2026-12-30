@@ -81,6 +81,11 @@ func newRuntime(logger *slog.Logger, local ...server.RuntimeOption) (server.Runt
 		} else {
 			options = append(options, server.WithQueryHistory(path))
 		}
+		if path, err := server.DefaultTableRulesPath(); err != nil {
+			logger.Warn("table rules are off: no user config directory", "error", err)
+		} else {
+			options = append(options, server.WithLocalTableRules(path))
+		}
 		if path, folder, err := server.DefaultSchedulePaths(); err != nil {
 			logger.Warn("scheduled exports are off: no user config directory", "error", err)
 		} else {

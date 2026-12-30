@@ -11,7 +11,12 @@ import (
 // FindNext finds the next demo row with a cell that contains the text. The
 // demo's rows are worked out from their number, so only its default order can
 // be searched beyond the loaded rows; other views stay with the loaded rows.
-func (Provider) FindNext(ctx context.Context, spec model.QuerySpec, request model.FindRequest) (model.FindResult, error) {
+func (provider Provider) FindNext(ctx context.Context, spec model.QuerySpec, request model.FindRequest) (model.FindResult, error) {
+	spec, w, err := provider.ruled(spec)
+	if err != nil {
+		return model.FindResult{}, err
+	}
+	request.Columns = w.Keep(request.Columns)
 	if small, err := isSmallTable(spec.Source); err != nil || small {
 		return model.FindResult{}, smallTableError(err)
 	}

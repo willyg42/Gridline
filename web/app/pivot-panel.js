@@ -2,6 +2,7 @@
 // and loading, applying and clearing a pivot. The rules are in pivot-draft.js
 // and the grid that shows the result is in pivot-grid.js; this file reads and
 // writes the live state and the DOM.
+import { ruledKeys } from "./table-rules.js";
 import { setLiveText } from "./live-text.js";
 import { hideSmallGroups, keepLargestRows, leaveOutPartialPeriods, pivotPendingText } from "./pivot-grid.js";
 import { api, measureIdentity, measureKeysFor, resolveMeasures } from "./globals.js";
@@ -1821,7 +1822,9 @@ function noteBuiltOver(table, scope) {
 
 // restrictedOf is the Set of the columns restricted in a table: this
 // worksheet's ("") or one the pivot is compared with.
-const restrictedOf = (source) => (source ? sharedRestrictions(state.worksheets, source) : new Set([...restrictedKeys(state.columnLayout), ...sharedRestrictions(state.worksheets, state.source)]));
+const restrictedOf = (source) => (source
+	? new Set([...ruledKeys(source), ...sharedRestrictions(state.worksheets, source)])
+	: new Set([...ruledKeys(state.source), ...restrictedKeys(state.columnLayout), ...sharedRestrictions(state.worksheets, state.source)]));
 
 // restrictedNames name restricted fields as the grid does; another table's by
 // its key in words, with the table.

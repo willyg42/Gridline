@@ -209,6 +209,15 @@ func (provider *Provider) providerForSource(parent context.Context, source strin
 }
 
 func (provider *Provider) liveProviderForSource(parent context.Context, source string) (*Provider, error) {
+	scoped, err := provider.wholeProviderForSource(parent, source)
+	if err != nil {
+		return nil, err
+	}
+	return provider.governed(scoped)
+}
+
+// wholeProviderForSource is the provider for one source with all its columns.
+func (provider *Provider) wholeProviderForSource(parent context.Context, source string) (*Provider, error) {
 	if source == "" {
 		if provider.source != "" {
 			return provider, nil
@@ -247,6 +256,7 @@ func (provider *Provider) liveProviderForSource(parent context.Context, source s
 		countCoordinator: provider.countCoordinator, personCounts: provider.personCounts,
 		database: provider.database, schema: provider.schema, cursorConfig: provider.cursorConfig, searchConfig: provider.searchConfig,
 	}
+	provider.inherit(scoped)
 	if err := scoped.discoverSchema(parent, provider.cursorConfig, provider.searchConfig); err != nil {
 		return nil, err
 	}

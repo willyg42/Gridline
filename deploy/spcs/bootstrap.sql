@@ -105,6 +105,19 @@ CREATE TABLE IF NOT EXISTS GRIDLINE_APP.APP.AUDIT_LOG (
   ROW_COUNT NUMBER(38, 0),
   QUERY_ID VARCHAR
 );
+-- Table rules: columns a steward restricts for everyone (used only when the
+-- service sets GRIDLINE_RULES_TABLE and GRIDLINE_STEWARDS, which need
+-- GRIDLINE_IDENTITY=caller). Gridline only adds to it and reads it, so its role
+-- gets neither UPDATE nor DELETE. The latest change to a column stands.
+CREATE TABLE IF NOT EXISTS GRIDLINE_APP.APP.TABLE_RULES (
+  CHANGE_ID VARCHAR NOT NULL,
+  CHANGED_AT TIMESTAMP_NTZ NOT NULL,
+  PERSON VARCHAR NOT NULL,
+  SOURCE VARCHAR NOT NULL,
+  COLUMN_NAME VARCHAR NOT NULL,
+  COLUMN_LABEL VARCHAR,
+  RESTRICTED BOOLEAN NOT NULL
+);
 -- Scheduled exports the service runs (used only when the service sets
 -- GRIDLINE_SCHEDULE_TABLE, which needs GRIDLINE_IDENTITY=caller and a mail
 -- server). DEFINITION is JSON: what is exported, when, and to whom. Times are UTC.

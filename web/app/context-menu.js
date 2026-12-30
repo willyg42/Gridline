@@ -5,6 +5,7 @@ import { setUnavailable } from "./availability.js";
 import { maximumPinnedColumns, state } from "./state.js";
 import { actions } from "./actions.js";
 import { showToast } from "./toast.js";
+import { askToRestrictForEveryone, tableRules } from "./table-rules.js";
 import { contextMenuItems } from "./context-menu-model.js";
 import { addTypeAhead } from "./menu-type-ahead.js";
 import { sortPhrase, sortWith, sortWithout } from "./sort-model.js";
@@ -101,6 +102,7 @@ function contextFor(target) {
 		filtersFull: state.filters.length >= maximumFilters,
 		alreadyFiltered: state.filters.some((filter) => filter.column === column.key && (filter.operator === "is_blank" ? value === null || value === undefined || value === "" : filter.operator === "equals" && filter.value === String(value))),
 		visibleColumns: state.page.columns.length,
+		mayRestrictForAll: tableRules().mayChange && tableRules().source === state.source,
 		// The columns selected with this one, which hiding and fitting take too.
 		together: target.kind === "header" ? selectedTogether(column.key).length : 1,
 		several: severalAreas(),
@@ -197,6 +199,7 @@ const runners = {
 	"move-left": ({ column, index }) => { if (moveColumnBeside(column.key, -1)) selectColumn(index - 1); },
 	"move-right": ({ column, index }) => { if (moveColumnBeside(column.key, 1)) selectColumn(index + 1); },
 	restrict: ({ column }) => actions.askToRestrict(column.key),
+	"restrict-all": ({ column }) => askToRestrictForEveryone(column),
 	// As a double-click on the column's border does.
 	fit: ({ column }) => autoFitColumn({ preventDefault() {}, stopPropagation() {} }, state.page.columns.find((item) => item.key === column.key) || column),
 	freeze: ({ index }) => freezeThroughColumn(index),

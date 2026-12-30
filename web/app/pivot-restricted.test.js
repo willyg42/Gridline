@@ -26,7 +26,7 @@ test("a pivot of only a restricted value counts instead, and one of only a restr
 	assert.deepEqual(withoutRestrictedFields(field, restricted(["pay"])), { pivot: field, left: [{ key: "pay", from: "" }], stuck: true });
 	assert.equal(restrictedPivotText(["Pay"], true).action, "Choose fields");
 	assert.equal(restrictedPivotText(["Pay"], false).text, "Pay is restricted since this pivot was built, so it is out of date. Choose Update (Alt+F5) to build it again without it.");
-	assert.equal(leftOutOfPivotText(["Pay", "Bonus"]), "Left Pay and Bonus out of this pivot: they are restricted in this workbook");
+	assert.equal(leftOutOfPivotText(["Pay", "Bonus"]), "Left Pay and Bonus out of this pivot: they are restricted");
 	assert.equal(restrictedNote([]), "");
 });
 
@@ -52,7 +52,7 @@ test("an Update leaves out a column restricted since, asks for nothing else, and
 	assert.deepEqual(state.pivot.measures, [sum("sales")]);
 	assert.ok(asked.length > 0, "the pivot is read");
 	assert.ok(asked.every((body) => !body.includes('"pay"')), "without the column");
-	assert.ok(calls.some(([name, text]) => name === "showToast" && text === "Left Pay out of this pivot: it is restricted in this workbook"));
+	assert.ok(calls.some(([name, text]) => name === "showToast" && text === "Left Pay out of this pivot: it is restricted"));
 });
 
 test("a pivot waiting for Update says a restriction is why, and shows no old figures", async () => {

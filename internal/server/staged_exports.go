@@ -117,14 +117,14 @@ func viewStagedExport(job model.StagedExport) stagedExportView {
 }
 
 // start records a job and submits its query.
-func (store *stagedExportStore) start(ctx context.Context, exporter model.StagedExporter, owner, connection, asOf string, spec model.QuerySpec, restricted []string, fileName, format string) (model.StagedExport, error) {
+func (store *stagedExportStore) start(ctx context.Context, exporter model.StagedExporter, owner, connection, asOf string, spec model.QuerySpec, restricted, rules []string, fileName, format string) (model.StagedExport, error) {
 	id, err := newOpaqueID()
 	if err != nil {
 		return model.StagedExport{}, err
 	}
 	now := store.now().UTC()
 	job := model.StagedExport{
-		ID: id, Owner: owner, Connection: connection, AsOf: asOf, Spec: spec, RestrictedColumns: restricted, FileName: fileName, Format: format, RowLimit: store.rowLimit,
+		ID: id, Owner: owner, Connection: connection, AsOf: asOf, Spec: spec, RestrictedColumns: restricted, RulesAtStart: rules, FileName: fileName, Format: format, RowLimit: store.rowLimit,
 		Phase: model.StagedQuerying, CreatedAt: now, ExpiresAt: now.Add(stagedKeepFor),
 	}
 	if err := store.repository.Create(ctx, job, store.limits); err != nil {
@@ -435,11 +435,24 @@ func (app application) startStagedExport(w http.ResponseWriter, r *http.Request,
 	if !ok {
 		return
 	}
+	ruled, err := app.ruleExport(model.ExportTicket{Spec: spec, RestrictedColumns: restrictedKeys(request.RestrictedColumns)})
+	if err != nil {
+		app.writeProviderError(w, "start staged export", err)
+		return
+	}
+	spec, request.RestrictedColumns = ruled.Spec, ruled.RestrictedColumns
 	asked := exportEvent(model.AuditExportAsk, model.ExportTicket{Spec: spec, FileName: fileName, Format: format.Name, AsOf: asOfText(r.Context()), RestrictedColumns: restrictedKeys(request.RestrictedColumns), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut)})
 	if !app.auditFirst(w, r, asked) {
 		return
 	}
-	job, err := app.staged.start(r.Context(), exporter, principalFrom(r.Context()).ID, connectionFrom(r.Context()), asOfText(r.Context()), spec, restrictedKeys(request.RestrictedColumns), fileName, format.Name)
+	// Before the query is sent: a rule made meanwhile holds the file back.
+	inForce, err := app.rulesInForce()
+	if err != nil {
+		app.auditNotDone(r, asked)
+		app.writeProviderError(w, "start staged export", err)
+		return
+	}
+	job, err := app.staged.start(r.Context(), exporter, principalFrom(r.Context()).ID, connectionFrom(r.Context()), asOfText(r.Context()), spec, restrictedKeys(request.RestrictedColumns), inForce, fileName, format.Name)
 	if err != nil {
 		app.auditNotDone(r, asked)
 	}
@@ -595,6 +608,10 @@ func (app application) handleDownloadStagedExport(w http.ResponseWriter, r *http
 	}
 	if job.Phase != model.StagedReady || file == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "export file not found"})
+		return
+	}
+	if err := app.stagedStillAllowed(job); err != nil {
+		app.writeProviderError(w, "download staged export", err)
 		return
 	}
 	select {

@@ -93,7 +93,11 @@ func reportNumber(value float64, code string) string {
 // writeScheduledReport is writeScheduledExport for a report sheet.
 func (app application) writeScheduledReport(schedule exportSchedule, started time.Time, runNow bool) scheduleRun {
 	format := exportFormats[schedule.Request.Format]
-	report := schedule.Request.Report
+	report, err := app.ruleReport(schedule.Request.Report)
+	if err != nil {
+		return scheduleRun{Outcome: "Failed: " + err.Error()}
+	}
+	schedule.Request.Report = report
 	plan, err := planReport(report, false)
 	if err != nil {
 		return scheduleRun{Outcome: "Failed: " + err.Error()}
@@ -186,6 +190,14 @@ func (app application) reportLeftOut(ctx context.Context, provider any, report *
 	for _, source := range report.sources() {
 		for key, label := range app.sourceLabels(ctx, provider, source) {
 			labels[key] = label
+		}
+	}
+	if app.rules != nil {
+		for _, source := range report.sources() {
+			withheld, _ := app.rules.Withheld(source)
+			for _, column := range withheld {
+				labels[column.Key] = firstNonEmpty(column.Label, column.Key)
+			}
 		}
 	}
 	for _, table := range report.Tables {

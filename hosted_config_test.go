@@ -22,6 +22,21 @@ func TestTheAuditLogNeedsCallerIdentity(t *testing.T) {
 	}
 }
 
+func TestTableRulesNeedStewardsAndVerifiedPeople(t *testing.T) {
+	for _, name := range []string{"GRIDLINE_SESSION_TABLE", "GRIDLINE_EXPORT_TABLE", "GRIDLINE_WORKBOOK_TABLE", "GRIDLINE_EXPORT_STAGED", "GRIDLINE_AUDIT_TABLE", "GRIDLINE_AUDIT_REVIEWERS", "GRIDLINE_SCHEDULE_TABLE", "GRIDLINE_STEWARDS"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("APP_DATA_MODE", "snowflake")
+	t.Setenv("GRIDLINE_RULES_TABLE", "GRIDLINE_APP.APP.TABLE_RULES")
+	if _, err := sharedStateOptionsFromEnv(true); err == nil || !strings.Contains(err.Error(), "GRIDLINE_STEWARDS") {
+		t.Fatalf("rules nobody may set: %v", err)
+	}
+	t.Setenv("GRIDLINE_STEWARDS", "carla")
+	if _, err := sharedStateOptionsFromEnv(false); err == nil || !strings.Contains(err.Error(), "GRIDLINE_IDENTITY=caller") {
+		t.Fatalf("stewards nobody is verified as: %v", err)
+	}
+}
+
 func TestTheHostedDemoIsRefusedWithRealData(t *testing.T) {
 	isolateUserFolders(t)
 	t.Setenv("GRIDLINE_DEMO_HOSTED", "on")

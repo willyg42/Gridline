@@ -19,6 +19,13 @@ const (
 // of their copies; an order ID names its one row. The answer is exact, or says
 // why there is none: never "not found" for rows that were not looked at.
 func (provider Provider) Lookup(ctx context.Context, spec model.QuerySpec, request model.LookupRequest) (model.LookupResult, error) {
+	spec, w, err := provider.ruled(spec)
+	if err == nil {
+		err = w.Check(append([]string{request.Column}, request.Returns...)...)
+	}
+	if err != nil {
+		return model.LookupResult{}, err
+	}
 	if len(request.Values) > 0 {
 		return provider.lookupEach(ctx, spec, request)
 	}

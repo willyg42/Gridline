@@ -133,13 +133,13 @@ const list = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -
 export function restrictedPivotText(names, stuck, becomes = "") {
 	const are = names.length === 1 ? "is" : "are";
 	return stuck
-		? { text: `${list(names)} ${are} restricted, and this pivot has no other row or column field. Choose another field, or lift the restriction in the Columns panel.`, action: "Choose fields" }
+		? { text: `${list(names)} ${are} restricted, and this pivot has no other row or column field. Choose another field, or lift the restriction.`, action: "Choose fields" }
 		: { text: `${list(names)} ${are} restricted since this pivot was built, so it is out of date. Choose Update (Alt+F5) to build it again without ${names.length === 1 ? "it" : "them"}.${becomes ? ` It ${becomes}.` : ""}`, action: "Update" };
 }
 
 // leftOutOfPivotText is the toast once they are left out, and restrictedNote
 // the banner's part.
-export const leftOutOfPivotText = (names) => `Left ${list(names)} out of this pivot: ${names.length === 1 ? "it is" : "they are"} restricted in this workbook`;
+export const leftOutOfPivotText = (names) => `Left ${list(names)} out of this pivot: ${names.length === 1 ? "it is" : "they are"} restricted`;
 // (`instead`, what a count stands in for, stays said while it does).
 // restrictedBrief is the few words of it that stay in the bar; the rest, when
 // there is more to say, is behind Details.

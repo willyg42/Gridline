@@ -264,6 +264,9 @@ func finishRuntime(app application, mode string, managed bool, options []Runtime
 		hosted.start()
 		runtime.close = append(runtime.close, hosted.Close, func() { closeIfCloser(hosted.repository) })
 	}
+	if rules := app.rules; rules != nil {
+		runtime.close = append(runtime.close, func() { closeIfCloser(rules.repository) })
+	}
 	if audit := app.audit; audit != nil {
 		runtime.close = append(runtime.close, audit.Close, func() { closeIfCloser(audit.repository) })
 	}

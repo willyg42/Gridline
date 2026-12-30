@@ -79,7 +79,8 @@ func DemoHostedOptions(dir string) ([]RuntimeOption, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []RuntimeOption{WithAuditLog(audit, []string{DemoReviewer}), WithWorkbooks(workbooks), WithHostedSchedules(schedules)}, nil
+	return []RuntimeOption{WithAuditLog(audit, []string{DemoReviewer}), WithWorkbooks(workbooks), WithHostedSchedules(schedules),
+		WithTableRules(&fileRuleRepository{path: filepath.Join(dir, "table-rules.jsonl")}, []string{DemoReviewer})}, nil
 }
 
 // DefaultDemoHostedDir is where the hosted demo keeps its files; deleting the

@@ -558,6 +558,7 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .change-notice { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); padding: var(--space-1) var(--space-2); border-radius: 8px; background: var(--blue-soft); color: var(--text); font-size: 12px; }
 .change-notice[hidden] { display: none; }
 .change-notice > span { flex: 1; min-width: 0; }
+.table-rules-notice { border: 1px solid var(--line-strong); background: var(--grey-97-5); }
 .schedule-notice { border: 1px solid var(--amber-81); background: var(--grey-97-5); }
 .change-notice-close { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 16px; line-height: 1; }
 .auto-refresh { height: 26px; border: 1px solid var(--line-strong); border-radius: 6px; background: transparent; color: inherit; font-size: 11px; }
