@@ -23,11 +23,29 @@ import { dropDependents, dropElsewhere } from "./formula-cache.js";
 import { coverageText, typedCountText } from "./column-totals-model.js";
 import { isBlankSheetSource, placeOf } from "./blank-sheet-model.js";
 import { asShown, asWritten, inSubtotal, isSubtotal } from "./subtotal.js";
+import { activeHiddenReads } from "./hidden-reads.js";
 
-// The column keys on screen, in order, which formula letters stand for. A
-// pivot shows its own columns, and its formulas are left as they are.
+// formulaColumns are the columns formula letters stand for: those on screen,
+// then any hidden one a formula reads (hidden-reads.js), so hiding a column
+// only moves its letter. Worked out once until the code at hand is done.
+let lettered = null;
+
+export function formulaColumns() {
+	const shown = state.page?.columns || [];
+	if (!state.columnLayout?.hidden?.length) return shown;
+	if (lettered?.shown !== shown || lettered.hidden !== state.columnLayout.hidden) {
+		const metadata = new Map((state.availableColumns || []).map((column) => [column.key, column]));
+		const extras = activeHiddenReads().map((key) => metadata.get(key) || { key });
+		lettered = { shown, hidden: state.columnLayout.hidden, columns: extras.length ? [...shown, ...extras] : shown };
+		queueMicrotask(() => { lettered = null; });
+	}
+	return lettered.columns;
+}
+
+// The keys of those columns. A pivot shows its own, and its formulas are left
+// as they are.
 function screenColumnKeys() {
-	return state.pivotResult ? null : state.page?.columns?.map((column) => column.key) || null;
+	return state.pivotResult || !state.page?.columns ? null : formulaColumns().map((column) => column.key);
 }
 
 // currentFormula is a saved formula brought up to date with the columns on
@@ -80,6 +98,7 @@ function currentFormula(key, formula) {
 // after the columns on screen changed, so the formula bar, exports and saved
 // workbook all show the letters as they are now.
 export function relabelWorksheetFormulas() {
+	lettered = null;
 	const keys = screenColumnKeys();
 	if (!keys) return;
 	let changed = false;
@@ -105,14 +124,14 @@ import { askingAhead, queueHooks } from "./question-queue.js";
 import { totalsColumns } from "./column-totals-model.js";
 
 export function formulaCellKey(row, column) {
-	return `${rowIdentity(row)}\u001f${state.page.columns[column].key}`;
+	return `${rowIdentity(row)}\u001f${formulaColumns()[column].key}`;
 }
 
 // priorKeys are the keys a cell's overlay may have been saved under before:
 // the row's identity without its view and, for a table without row keys, its
 // row number and the view as it was when it also counted the columns shown.
 function priorKeys(row, column) {
-	const columnKey = state.page.columns[column].key;
+	const columnKey = formulaColumns()[column].key;
 	const raw = rawRowIdentity(row);
 	const keys = [`${raw}\u001f${columnKey}`];
 	// Only a row with no key of its own was ever kept by its number: a row
@@ -341,12 +360,12 @@ export function getCellValue(row, column, stack = new Set()) {
 	const overlay = valueForCell(row, column);
 	if (!formula && overlay.found) return overlay.value;
 	if (formula && inSubtotal() && isSubtotal(formula.expression)) return "";
-	if (!formula && state.page.columns[column].calculated) {
-		const columnKey = state.page.columns[column].key;
+	if (!formula && formulaColumns()[column].calculated) {
+		const columnKey = formulaColumns()[column].key;
 		if (Object.prototype.hasOwnProperty.call(state.page.rows[row] || {}, columnKey)) return state.page.rows[row][columnKey];
 		return getCalculatedColumnValue(row, columnKey, stack);
 	}
-	if (!formula) return state.page.rows[row][state.page.columns[column].key];
+	if (!formula) return state.page.rows[row][formulaColumns()[column].key];
 	const kept = state.formulaValueCache.get(key);
 	if (kept && (stack.size === 0 || kept.clean)) {
 		noteRead(kept);
@@ -552,7 +571,7 @@ function formulaRecord(expression, from, copied) {
 		const reference = normalizeReference(tokens[index].value);
 		try {
 			const coordinates = localFormulaCoordinates(reference);
-			bindings[reference] = { rowId: rowIdentity(coordinates.row), columnKey: state.page.columns[coordinates.column].key };
+			bindings[reference] = { rowId: rowIdentity(coordinates.row), columnKey: formulaColumns()[coordinates.column].key };
 		} catch { /* evaluator will return #REF! */ }
 		if (tokens[index + 1]?.value !== ":" || tokens[index + 2]?.type !== "cell") continue;
 		const endReference = normalizeReference(tokens[index + 2].value);
@@ -588,7 +607,7 @@ function rangeBindings(reference, endReference) {
 	const cells = [];
 	for (let row = Math.min(start.row, end.row); row <= Math.max(start.row, end.row); row += 1) {
 		for (let column = Math.min(start.column, end.column); column <= Math.max(start.column, end.column); column += 1) {
-			cells.push({ rowId: rowIdentity(row), columnKey: state.page.columns[column].key });
+			cells.push({ rowId: rowIdentity(row), columnKey: formulaColumns()[column].key });
 		}
 	}
 	boundRanges.lists.set(key, cells);
@@ -720,7 +739,25 @@ export const heldNote = (formula) => (formula?.shownThen ? Object.entries(formul
 export function formulaBarNote(formula) {
 	if (!formula) return "";
 	const whole = (totalledRanges.get(formula) || []).some((range) => !/\d/.test(range.start));
-	return [heldNote(formula), coveredNote(formula), typedTotalNote(formula).split("\n").filter((line) => whole || line.endsWith("not included")).join("\n"), restrictedUseNote(formula)].filter(Boolean).join("\n");
+	return [hiddenReadNote(formula), heldNote(formula), coveredNote(formula), typedTotalNote(formula).split("\n").filter((line) => whole || line.endsWith("not included")).join("\n"), restrictedUseNote(formula)].filter(Boolean).join("\n");
+}
+
+// hiddenReadNote says which letters of a formula stand for hidden columns:
+// "Reads Net sales, hidden on Worksheet 1 (written H)".
+export function hiddenReadNote(formula) {
+	const lines = [];
+	const add = (table, columns, where, read = []) => {
+		const hidden = new Set(table.source === state.source ? state.columnLayout?.hidden : table.columnLayout?.hidden);
+		const label = labelIn(table, table.source === state.source ? state.availableColumns || [] : read);
+		for (const [letters, key] of Object.entries(columns || {})) if (hidden.has(key)) lines.push(`Reads ${label(key)}, hidden${where} (written ${letters})`);
+	};
+	if (formula?.columns && !state.pivotResult) add({ source: state.source, columnLayout: state.columnLayout, calculatedColumns: state.calculatedColumns, runtime: state }, formula.columns, "");
+	for (const [sheet, letters] of Object.entries(formula?.sheetColumns || {})) {
+		const worksheet = findWorksheet(state.worksheets, sheet);
+		const table = liveTable(worksheet);
+		if (table) add(table, letters, ` on ${worksheet.name}`, sheetColumnsShown(worksheet.name) || []);
+	}
+	return lines.join("\n");
 }
 
 // restrictedUseNote says that a formula reads a calculated column built from a
@@ -761,7 +798,7 @@ function typedHereNote(formula, ranges) {
 	let rows = null;
 	for (const { start, end, whole } of ranges) {
 		const [first, last] = [start, end].map((reference) => columnLettersToIndex(reference.replace(/\d+$/, "").toUpperCase())).sort((left, right) => left - right);
-		const keys = state.page.columns.slice(Math.max(0, first), last + 1).flatMap((column) => stores.flatMap((store) => overlayKeysOfColumn(store, column.key)));
+		const keys = formulaColumns().slice(Math.max(0, first), last + 1).flatMap((column) => stores.flatMap((store) => overlayKeysOfColumn(store, column.key)));
 		if (whole) {
 			for (const key of keys) excluded.add(key);
 			continue;
@@ -904,16 +941,16 @@ export function errorReason(value, formula) {
 function resolveLookupColumns({ column, value, returns }, stack, formula) {
 	const page = state.page;
 	const indexes = [column, ...returns].map(columnLettersToIndex);
-	if (indexes.some((index) => index < 0 || index >= page.columns.length) || !page.rows.length) throw new Error("#REF!");
+	if (indexes.some((index) => index < 0 || index >= formulaColumns().length) || !page.rows.length) throw new Error("#REF!");
 	const loaded = () => {
 		const read = (letters) => resolveFormulaRange(`${letters}${state.pageRowNumbers[0]}`, `${letters}${state.pageRowNumbers.at(-1)}`, stack, formula);
 		return { cells: read(column), returns: returns.map(read) };
 	};
 	if (!(page.nextCursor || page.previousCursor)) return loaded();
 	const warehouse = page.supportsWarehouseFormulas === true;
-	if (indexes.some((index) => page.columns[index].calculated && !warehouse)) throw notSearched("this table's calculated columns are worked out for the loaded rows only");
+	if (indexes.some((index) => formulaColumns()[index].calculated && !warehouse)) throw notSearched("this table's calculated columns are worked out for the loaded rows only");
 	// A number is looked for as a number, as the loaded cells compare it.
-	const question = { column: page.columns[indexes[0]].key, value: lookedUp(value), returns: indexes.slice(1).map((index) => page.columns[index].key) };
+	const question = { column: formulaColumns()[indexes[0]].key, value: lookedUp(value), returns: indexes.slice(1).map((index) => formulaColumns()[index].key) };
 	const whole = wholeColumnLookup(question, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); });
 	unanswered(whole);
 	if (whole?.status === "ready") return whole.totals;
@@ -940,7 +977,7 @@ function resolveConditionalColumns({ conditions, sum, sheet, want = null }, stac
 	const times = want?.times || [];
 	const letters = [...conditions.map((condition) => condition.column), sum, ...times];
 	const indexes = letters.map(columnLettersToIndex);
-	if (indexes.some((index) => index < 0 || index >= page.columns.length) || !page.rows.length) throw new Error("#REF!");
+	if (indexes.some((index) => index < 0 || index >= formulaColumns().length) || !page.rows.length) throw new Error("#REF!");
 	const sumIndex = indexes[conditions.length];
 	const loaded = () => {
 		const read = (column) => resolveFormulaRange(`${column}${state.pageRowNumbers[0]}`, `${column}${state.pageRowNumbers.at(-1)}`, stack, formula);
@@ -948,10 +985,10 @@ function resolveConditionalColumns({ conditions, sum, sheet, want = null }, stac
 	};
 	if (!(page.nextCursor || page.previousCursor)) return loaded();
 	const warehouse = page.supportsWarehouseFormulas === true;
-	if (indexes.some((index) => page.columns[index].calculated && !warehouse)) return loaded();
-	const when = conditions.map((condition, position) => ({ column: page.columns[indexes[position]].key, criterion: condition.criterion }));
-	const asked = times.length ? { times: indexes.slice(-times.length).map((index) => page.columns[index].key) } : want;
-	const whole = wholeColumnTotals([page.columns[sumIndex].key], () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, when, want: asked });
+	if (indexes.some((index) => formulaColumns()[index].calculated && !warehouse)) return loaded();
+	const when = conditions.map((condition, position) => ({ column: formulaColumns()[indexes[position]].key, criterion: condition.criterion }));
+	const asked = times.length ? { times: indexes.slice(-times.length).map((index) => formulaColumns()[index].key) } : want;
+	const whole = wholeColumnTotals([formulaColumns()[sumIndex].key], () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, when, want: asked });
 	unanswered(whole);
 	if (whole?.status === "ready") return whole.totals;
 	// A count of 0 among the loaded rows would read as "not in the table".
@@ -984,9 +1021,9 @@ function resolveFormulaRows(startReference, endReference, stack, formula, want =
 	const page = state.page;
 	if (formula.ranges?.[rangeKey] || loaded || !(page.nextCursor || page.previousCursor)) return resolveFormulaRange(startReference, endReference, stack, formula);
 	const [first, last] = [start.column, end.column].sort((left, right) => left - right);
-	if (first < 0 || last >= page.columns.length) throw new Error("#REF!");
+	if (first < 0 || last >= formulaColumns().length) throw new Error("#REF!");
 	if (isPlace(want) && first !== last) throw oneColumnAtATime();
-	const columns = totalsColumns({ mode: "columns", startColumn: first, endColumn: last, columns: page.columns, supportsWarehouseFormulas: page.supportsWarehouseFormulas === true });
+	const columns = totalsColumns({ mode: "columns", startColumn: first, endColumn: last, columns: formulaColumns(), supportsWarehouseFormulas: page.supportsWarehouseFormulas === true });
 	const whole = columns ? wholeColumnTotals(columns, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, rows: { from, to }, want }) : null;
 	unanswered(whole);
 	if (whole?.status === "ready") return { totals: whole.totals };
@@ -1003,11 +1040,11 @@ function resolveFormulaRows(startReference, endReference, stack, formula, want =
 function resolveWholeColumns(startLetters, endLetters, stack, formula, want = null) {
 	const page = state.page;
 	const [first, last] = [columnLettersToIndex(startLetters), columnLettersToIndex(endLetters)].sort((left, right) => left - right);
-	if (first < 0 || last >= page.columns.length || !page.rows.length) throw new Error("#REF!");
+	if (first < 0 || last >= formulaColumns().length || !page.rows.length) throw new Error("#REF!");
 	const loaded = () => resolveFormulaRange(`${startLetters}${state.pageRowNumbers[0]}`, `${endLetters}${state.pageRowNumbers.at(-1)}`, stack, formula);
 	if (!(page.nextCursor || page.previousCursor)) return loaded();
 	if (isPlace(want) && first !== last) throw oneColumnAtATime();
-	const columns = totalsColumns({ mode: "columns", startColumn: first, endColumn: last, columns: page.columns, supportsWarehouseFormulas: page.supportsWarehouseFormulas === true });
+	const columns = totalsColumns({ mode: "columns", startColumn: first, endColumn: last, columns: formulaColumns(), supportsWarehouseFormulas: page.supportsWarehouseFormulas === true });
 	const whole = columns ? wholeColumnTotals(columns, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, want }) : null;
 	unanswered(whole);
 	if (whole?.status === "ready") return { totals: whole.totals };
@@ -1021,7 +1058,7 @@ function formulaReferenceContext() {
 	return {
 		parseCellReference,
 		pageRowNumbers: state.pageRowNumbers,
-		columnCount: state.page.columns.length,
+		columnCount: formulaColumns().length,
 		rowCount: state.page.rows.length,
 		boundRow,
 		getCellValue,
@@ -1033,7 +1070,7 @@ export function localFormulaCoordinates(reference) {
 }
 
 export function coordinatesForBinding(binding) {
-	return bindingCoordinates(binding, formulaReferenceContext(), state.page.columns);
+	return bindingCoordinates(binding, formulaReferenceContext(), formulaColumns());
 }
 
 // cellHoldsNumber answers ISNUMBER for one cell. The warehouse sends numbers as
@@ -1048,8 +1085,8 @@ function cellHoldsNumber(reference, stack, formula) {
 	}
 	if (typeof value === "number") return Number.isFinite(value);
 	if (typeof value !== "string" || value.trim() === "" || !Number.isFinite(Number(value))) return false;
-	const { row, column } = referenceCoordinates(reference, formula, formulaReferenceContext(), state.page.columns);
-	return ["number", "currency", "percent"].includes(state.page.columns[column]?.type) && !overlayForCell(row, column) && !formulaForCell(row, column);
+	const { row, column } = referenceCoordinates(reference, formula, formulaReferenceContext(), formulaColumns());
+	return ["number", "currency", "percent"].includes(formulaColumns()[column]?.type) && !overlayForCell(row, column) && !formulaForCell(row, column);
 }
 
 function resolveFormulaReference(reference, stack, formula) {
@@ -1057,7 +1094,7 @@ function resolveFormulaReference(reference, stack, formula) {
 		const { column, globalRow } = parseCellReference(reference);
 		reading.reads.push({ top: globalRow - 1, bottom: globalRow - 1, left: column, right: column });
 	}
-	return resolveReference(reference, stack, formula, formulaReferenceContext(), state.page.columns);
+	return resolveReference(reference, stack, formula, formulaReferenceContext(), formulaColumns());
 }
 
 // resolveFormulaRange is the values of a range, read once for all the formulas
@@ -1079,7 +1116,7 @@ function resolveFormulaRange(startReference, endReference, stack, formula) {
 	const [outer, cyclesBefore] = [reading, cyclesMet];
 	reading = frame;
 	try {
-		frame.values = resolveRange(startReference, endReference, stack, formula, formulaReferenceContext(), state.page.columns);
+		frame.values = resolveRange(startReference, endReference, stack, formula, formulaReferenceContext(), formulaColumns());
 	} finally {
 		reading = outer;
 		if (frame.elsewhere) readElsewhere();

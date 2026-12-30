@@ -95,9 +95,12 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 			}
 		}
 		named := append([]string(nil), measures...)
-		if len(measures) > 1 {
-			for index := range measures {
-				measures[index] = fmt.Sprintf("%d. %s", index+1, measures[index])
+		// Listed in the order the pivot shows them: a target may be first.
+		listed := shownOrder(ticket.PivotOptions.Values, len(measures))
+		for position, index := range listed {
+			measures[position] = named[index]
+			if len(listed) > 1 {
+				measures[position] = fmt.Sprintf("%d. %s", position+1, named[index])
 			}
 		}
 		lines = append(lines, [2]string{"Pivot values", listOrNone(measures)})
@@ -172,6 +175,24 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		lines = append(lines, [2]string{"Typed values not in the file", fmt.Sprintf("%d, kept in the workbook: the file has the values from Snowflake", ticket.TypedLeftOut)})
 	}
 	return lines
+}
+
+// shownOrder is the order a pivot's `count` values are first shown in, by
+// their numbers, with any that no column shows after them.
+func shownOrder(columns []model.PivotExportValue, count int) []int {
+	order := make([]int, 0, count)
+	add := func(index int) {
+		if index >= 0 && index < count && !slices.Contains(order, index) {
+			order = append(order, index)
+		}
+	}
+	for _, column := range columns {
+		add(column.Measure)
+	}
+	for index := range count {
+		add(index)
+	}
+	return order
 }
 
 // finishRecord adds what is only known when the file is done: its rows, the

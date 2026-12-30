@@ -92,7 +92,7 @@ func (totals shareTotals) overColumns(at int, labels, group []any) any {
 		}
 		cell := cellAt(totals.byColumns[len(labels)][cellsKey{row, labelKey(tuple)}], at)
 		if model.IsHidden(cell) {
-			return model.HiddenAlso
+			return model.HiddenMark
 		}
 		if value, ok := numericValue(cell); ok {
 			sum, found = sum+value, true

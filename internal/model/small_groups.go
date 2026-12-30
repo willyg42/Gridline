@@ -40,15 +40,13 @@ type PivotSmallGroups struct {
 	Columns []string `json:"columns,omitempty"`
 }
 
-// HiddenCell stands in for a value of a small group ("<5") or of one hidden
-// with it. It is text, never a number, so nothing is worked out from it.
+// HiddenCell stands in for a value of a small group, or of one hidden with
+// it. It is text, never a number, so nothing is worked out from it.
 type HiddenCell string
 
-// HiddenAlso marks a value hidden only because it would give a small one away.
-const HiddenAlso HiddenCell = "hidden"
-
-// HiddenBelow marks a value worked out from fewer rows than the limit.
-func HiddenBelow(limit int) HiddenCell { return HiddenCell("<" + strconv.Itoa(limit)) }
+// HiddenMark is the one mark of every hidden value. It does not say the limit:
+// "<5" in a column of pay would read as a figure under 5.
+const HiddenMark HiddenCell = "hidden"
 
 // IsHidden says whether a value is hidden.
 func IsHidden(value any) bool {
@@ -600,12 +598,8 @@ func (mask *SmallGroupMask) at(rows, columns []any) *maskCell {
 func (mask *SmallGroupMask) Hidden(rows, columns []any) HiddenCell {
 	cell := mask.at(rows, columns)
 	switch {
-	case cell == nil:
-		return HiddenAlso
-	case cell.state == smallGroup:
-		return HiddenBelow(int(mask.below))
-	case cell.state == alsoHidden:
-		return HiddenAlso
+	case cell == nil || cell.state == smallGroup || cell.state == alsoHidden:
+		return HiddenMark
 	}
 	return ""
 }
@@ -639,36 +633,24 @@ func (hidden *PivotHidden) Rule() string {
 
 // Add counts one value written or shown, if it is hidden.
 func (hidden *PivotHidden) Add(value any) {
-	switch mark, ok := value.(HiddenCell); {
-	case !ok:
-	case mark == HiddenAlso:
-		hidden.Also++
-	default:
-		hidden.Small++
+	if _, ok := value.(HiddenCell); ok {
+		hidden.Values++
 	}
 }
 
-// Text says what was hidden: "groups of fewer than 5 rows: 3 values show <5,
-// and 2 more show \"hidden\", as a total less the others would give one away".
+// Text says what was hidden: "groups of fewer than 5 rows: 3 values show
+// \"hidden\", including any a total less the others would give away".
 func (hidden *PivotHidden) Text() string {
 	text := hidden.Rule()
-	if hidden.Small+hidden.Also == 0 {
+	switch hidden.Values {
+	case 0:
 		return text + ": there were none"
+	case 1:
+		text += ": 1 value shows "
+	default:
+		text += ": " + strconv.Itoa(hidden.Values) + " values show "
 	}
-	show := func(count int, what, mark string) string {
-		if count == 1 {
-			return "1 " + what + " shows " + mark
-		}
-		if what == "value" {
-			what = "values"
-		}
-		return strconv.Itoa(count) + " " + what + " show " + mark
-	}
-	text += ": " + show(hidden.Small, "value", string(HiddenBelow(hidden.Below)))
-	if hidden.Also > 0 {
-		text += ", and " + show(hidden.Also, "more", "\""+string(HiddenAlso)+"\"") + ", as the others and a total would give a small group away"
-	}
-	return text
+	return text + "\"" + string(HiddenMark) + "\", counting any that the others and a total would give away"
 }
 
 // HiddenCounter is an export stream that knows how many of the values written

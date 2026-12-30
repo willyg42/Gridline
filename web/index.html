@@ -150,8 +150,8 @@
 			<div class="source-setup-intro">
 			  <span class="setup-step">NEW WORKSHEET</span>
 			  <h2>Choose data for this worksheet</h2>
-			  <p>Select an accessible Snowflake table or view, then choose the columns to load. A schema is a folder of tables inside a database. You can change visibility and ordering later.</p>
-			  <p class="source-blank">Or start a <button class="button" id="blankSheetButton" type="button">Blank sheet</button> to type into, such as quotas or a budget. It is kept with this workbook, not in Snowflake.</p>
+			  <p>Select a table or view, then choose the columns to load. A schema is a folder of tables inside a database. You can change visibility and ordering later.</p>
+			  <p class="source-blank">Or type your own figures, such as quotas or a budget, in a blank sheet. It is kept with this workbook, not in Snowflake. <button class="button" id="blankSheetButton" type="button">Blank sheet</button></p>
 			</div>
 			<div class="source-search">
 			  <label class="source-column-search"><span aria-hidden="true">⌕</span><input id="sourceSearchInput" type="search" aria-label="Search tables and views" placeholder="Search every table and view you can see…" autocomplete="off" aria-controls="sourceSearchResults"></label>
@@ -773,7 +773,7 @@
 		</div>
 		<p class="connect-hint" id="conn_accountHint" role="status" hidden></p>
 		<p class="connect-hint">Not sure what to enter? Ask your Snowflake admin for your account, warehouse and role, or see <button class="metric-link" id="conn_help" type="button">Help › Words used here</button>.</p>
-		<p class="connect-hint" id="conn_creditsNote"><b>Queries on your own account use Snowflake credits.</b> Gridline asks before a pivot, a total or a count of matching rows over 100 million rows or more, and estimates the credits used under Details when it can see the warehouse's size. File › Daily credit alert can warn you, or stop queries for the day, at a number you set.</p>
+		<p class="connect-hint" id="conn_creditsNote"><b>Queries on your own account use Snowflake credits.</b> Gridline asks before a pivot, a total or a count of matching rows of 100 million rows or more, and estimates the credits used under Details when it can see the warehouse's size. File › Daily credit alert can warn you, or stop queries for the day, at a number you set.</p>
 		<label>Sign in with
 		  <select id="conn_authMethod">
 			<option value="external_browser">Single sign-on (opens your browser)</option>

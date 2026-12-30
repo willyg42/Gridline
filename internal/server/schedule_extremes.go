@@ -52,7 +52,7 @@ func equalFigures(a, b float64) bool {
 // filter, or the most rows a file has, leaves the others out, whether or not
 // they are added up as Other, or hides the values of small groups.
 func rowsLeftOut(laid *model.SliceExportStream) bool {
-	return laid.Cut || laid.Hidden != nil && laid.Hidden.Small+laid.Hidden.Also > 0 || laid.AllRowsTotal || laid.OtherLines > 0 || laid.Rule != nil && (laid.Rule.Left == nil || *laid.Rule.Left > 0)
+	return laid.Cut || laid.Hidden != nil && laid.Hidden.Values > 0 || laid.AllRowsTotal || laid.OtherLines > 0 || laid.Rule != nil && (laid.Rule.Left == nil || *laid.Rule.Left > 0)
 }
 
 // extremeLine names the row or rows with the highest or lowest value, and by

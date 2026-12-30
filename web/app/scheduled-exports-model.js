@@ -639,9 +639,12 @@ export function runProblem(schedule) {
 // view's) name and how often it runs, "Worksheet 1 - Daily", so several
 // schedules of one table can be told apart.
 const cadenceNames = { day: "Daily", weekday: "Weekdays", week: "Weekly", month: "Monthly" };
+const groupedBy = { daily: "day", weekly: "week", monthly: "month", quarterly: "quarter", yearly: "year" };
 export function suggestedScheduleName(base, every) {
 	const often = cadenceNames[every] || "";
-	const name = String(base || "").trim() || "Export";
+	// A title that ends in how its date is grouped ("by region, monthly") would
+	// read against how often it runs ("monthly - Weekly").
+	const name = String(base || "").trim().replace(/, (daily|weekly|monthly|quarterly|yearly)$/i, (_, grouped) => `, by ${groupedBy[grouped.toLowerCase()]}`) || "Export";
 	return often ? `${name} - ${often}` : name;
 }
 

@@ -63,6 +63,7 @@ import { statisticsDefinition } from "./column-stats-model.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { registerHideSmall, syncHideSmall } from "./small-groups.js";
 import { cleanLatestPeriods, latestPeriodFilters, registerLatestPeriods } from "./latest-periods.js";
+import { coveredSpans } from "./partial-periods.js";
 import { onSettledChange } from "./typed-select.js";
 import { number } from "./format.js";
 import { knownSpans } from "./data-end.js";
@@ -1744,12 +1745,12 @@ async function pivotLeavingOutPartials(request, signal, fresh) {
 	const first = await fetchPivot(request.hideSmall ? { ...request, spansOnly: true } : request, signal, fresh);
 	// The dates the whole data covers stay with it, so the header's "Latest
 	// data" is where the data ends, not where the last whole period does.
-	const whole = { ...latestPeriodFilters(fields, first.grandTotal?.spans, latest), dataSpans: first.grandTotal?.spans || [] };
+	const whole = { ...latestPeriodFilters(fields, coveredSpans(first), latest), dataSpans: coveredSpans(first) };
 	if (whole.none && request.hideSmall) return { result: { ...(await fetchPivot(request, signal, fresh)), wholePeriods: whole }, request };
 	if (whole.none) return { result: { ...first, wholePeriods: whole }, request };
 	wholeRanges.set(key, whole);
 	while (wholeRanges.size > maximumWholeRanges) wholeRanges.delete(wholeRanges.keys().next().value);
-	const spans = first.grandTotal?.spans || [];
+	const spans = coveredSpans(first);
 	const alreadyWhole = whole.kept.every((range) => spans.some((span) => span.column === range.column && span.first?.slice(0, 10) === range.first && span.last?.slice(0, 10) === range.last));
 	if (alreadyWhole && !request.hideSmall) return { result: { ...first, wholePeriods: whole }, request: narrowed(whole) };
 	return build(whole);
@@ -1951,7 +1952,7 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		const asked = { ...pivotRequest(scope), ...(before && largeSource() ? { heldOnly: true } : {}) };
 		const own = await pivotLeavingOutPartials(asked, controller.signal, fresh);
 		// The same days last year as a partial latest period, when a value asks.
-		const sameDays = sameDaysRequest(own.request, state.pivot, own.result.grandTotal?.spans);
+		const sameDays = sameDaysRequest(own.request, state.pivot, coveredSpans(own.result));
 		if (sameDays) own.result = { ...own.result, sameDays: { ...sameDays, request: undefined, result: sameDays.request && await fetchPivot(sameDays.request, controller.signal, fresh) } };
 		// Values from a table the pivot is compared with join its cells by field
 		// values, over the same periods.

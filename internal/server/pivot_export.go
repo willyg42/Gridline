@@ -153,7 +153,8 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 	}
 	var notes [][2]string
 	// The filters the dates are read under, before any of its own are added.
-	asked := spec.Filters
+	coverage, _ := model.CoverageSpec(spec)
+	asked := coverage.Filters
 	if len(model.PivotSpans(spec)) == 0 {
 		// No date field is grouped into periods (it was taken out since): the
 		// setting means nothing, and the record does not mention it.
@@ -179,7 +180,7 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 		}
 		spec.PivotFilters = append(append([]model.Filter(nil), spec.PivotFilters...), periods.Filters()...)
 		ticket.Covered = &periods
-		ticket.DataEnd = model.DataEndOf(periods, asked, spec.Search, time.Now())
+		ticket.DataEnd = model.DataEndOf(periods, asked, "", time.Now())
 		if err := model.ValidatePivotSpec(&spec); err != nil {
 			return ticket, nil, err
 		}
@@ -203,7 +204,7 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 			// none is called the latest complete one.
 			ticket.Partial = &periods
 			ticket.Covered = dataSpan(periods)
-			ticket.DataEnd = model.DataEndOf(periods, asked, spec.Search, time.Now())
+			ticket.DataEnd = model.DataEndOf(periods, asked, "", time.Now())
 			if text := partialPeriodsText(periods); text != "" {
 				notes = append(notes, [2]string{"Partial periods", text})
 			}
@@ -212,6 +213,20 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 	if compare != nil {
 		covered := app.withDateCover(ctx, provider, spec, *compare, time.Now())
 		compare = &covered
+		against := " cover part of their period"
+		for index := range notes {
+			if notes[index][0] != partialPeriodsItem {
+				continue
+			}
+			text, marked := strings.CutSuffix(notes[index][1], partialAlone)
+			switch {
+			case !marked:
+			case covered.Cover != nil && !covered.Cover.Mixed:
+				notes[index][1] = text + against + ", so they are not comparable with a whole period; " + strings.Replace(partialShared, "%s", monthsSharedItem, 1)
+			default:
+				notes[index][1] = text + against + ", so they are not comparable with a whole period's target"
+			}
+		}
 	}
 	ticket.Pivot = &spec
 	ticket.PivotOptions.Compare = compare
@@ -434,8 +449,8 @@ func dataSpan(periods model.WholePeriods) *model.WholePeriods {
 	return &covered
 }
 
-// wholePeriodsOf works out, from the first and last date of the rows the
-// pivot reads, which of its weeks, months, quarters or years are whole. It
+// wholePeriodsOf works out, from the first and last date the data has under
+// the pivot's date filters (model.CoverageSpec), which of its weeks, months, quarters or years are whole. It
 // asks the warehouse for the dates with a one-row total, as the pivot on
 // screen learns them from its grand total. latest, when not 0, keeps only that
 // many of the latest whole ones.
@@ -448,8 +463,9 @@ func wholePeriodsOf(ctx context.Context, provider any, spec model.PivotSpec, lat
 	if !ok {
 		return model.WholePeriods{}, errExportUnsupported
 	}
+	coverage, _ := model.CoverageSpec(spec)
 	result, err := aggregator.Aggregate(ctx, model.AggregateSpec{
-		Source: spec.Source, Search: spec.Search, SearchColumns: spec.SearchColumns, Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns,
+		Source: spec.Source, Filters: coverage.Filters, CalculatedColumns: spec.CalculatedColumns,
 		Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 1, Spans: spans,
 	})
 	if err != nil {
@@ -478,6 +494,13 @@ func wholePeriodsText(periods model.WholePeriods) string {
 	return "left out: " + strings.Join(parts, "; ")
 }
 
+// partialAlone ends the record of partial periods kept; with a compared table
+// it says how that table's figures stand against them.
+const (
+	partialAlone  = " cover part of their period, so they are not comparable with a whole period"
+	partialShared = "the compared table's figures for them are shared by the same days, so those are like for like (see %s)"
+)
+
 // partialPeriodsText says which periods a file keeps that the data covers
 // only in part: "kept and marked (partial): months before 2025-11-01 or after
 // 2026-09-30". Empty when every period is whole.
@@ -496,7 +519,7 @@ func partialPeriodsText(periods model.WholePeriods) string {
 	if len(parts) == 0 {
 		return ""
 	}
-	return "kept and marked (partial), as the pivot marks them: " + strings.Join(parts, "; ") + " cover part of their period, so they are not comparable with a whole period's target"
+	return "kept and marked (partial), as the pivot marks them: " + strings.Join(parts, "; ") + partialAlone
 }
 
 // valueColumnsExport writes the value columns a pivot shows instead of the

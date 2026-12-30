@@ -99,6 +99,9 @@ function parseCall(state, name) {
 	}
 	if (state.tokens[state.at++]?.kind !== ")") throw new Error("open");
 	if (counts.has(name)) return { power: 0 };
+	// SUMPRODUCT multiplies its ranges row by row: a weighted sum of a
+	// percentage is money, and over that money a percentage again.
+	if (name === "SUMPRODUCT") return { power: parts.reduce((total, part) => total + (parseAll(part, state.isMoney, state.named).power || 0), 0) };
 	// LET(x, value, …, calculation) is measured as its calculation, each name
 	// as its value; one whose value cannot be told is unknown where used.
 	if (name === "LET") {

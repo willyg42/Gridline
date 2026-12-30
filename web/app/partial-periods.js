@@ -38,10 +38,15 @@ export function coveredSpan(span) {
 	return { ...span, last: periodBounds(String(span.last).slice(0, 10), "month")?.last || span.last };
 }
 
-const shortDate = (text, withYear) => {
+export const shortDate = (text, withYear) => {
 	const [year, month, day] = text.split("-").map(Number);
 	return `${monthNames[month - 1]} ${day}${withYear ? `, ${year}` : ""}`;
 };
+
+// coveredSpans are the dates a pivot's periods are whole or partial by: those
+// of the data under its date filters alone. The grand total's spans are only
+// those of the rows found, which other filters or a search may leave thin.
+export const coveredSpans = (result) => result?.coverage || result?.grandTotal?.spans || [];
 
 // partialPeriod says whether the value of a bucketed field ("business_date@week")
 // is a period the data covers only in part, given the reported spans:
@@ -233,7 +238,7 @@ const maximumTableEnds = 100;
 // them, and otherwise nothing is claimed.
 export function tableSpans(result, key) {
 	if (!result) return [];
-	const read = (result.wholePeriods?.dataSpans || result.grandTotal?.spans || []).filter((span) => span?.column);
+	const read = (result.wholePeriods?.dataSpans || coveredSpans(result)).filter((span) => span?.column);
 	const known = tableEnds.get(key) || new Map();
 	// One that has no date field of its own (Region alone, under Last month)
 	// goes by what the others read.

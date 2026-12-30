@@ -28,7 +28,7 @@ import { showCutColumn } from "./cut-column.js";
 import { fitFigures, forgetFigures, isFigure, noteFigure, refitCutColumn } from "./number-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
-import { formatForCell, formulaForCell, getCellValue, errorReason, isEstimate, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell, coveredNote, holdingRows, restrictedUseNote, heldNote } from "./cell-values.js";
+import { formatForCell, formulaForCell, getCellValue, errorReason, isEstimate, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell, formulaColumns, coveredNote, hiddenReadNote, holdingRows, restrictedUseNote, heldNote } from "./cell-values.js";
 import { noteMeta, noteOverdue, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
@@ -38,6 +38,7 @@ import { conditionalPainter } from "./conditional-format.js";
 import { labelGridRoles } from "./grid-a11y.js";
 import { answeredFrom, firstReferencedCell, firstReferencedRangeStart, isMoneyFormat, isScaledCountFormat, inheritedNumberFormat, inheritedPivotFormat, inheritedSheetColumnFormat } from "./formula-format.js";
 import { ratioFormat } from "./formula-ratio.js";
+import { spillText } from "./text-spill.js";
 import { pivotDataOf, pivotFormatAt, pivotValueFormat } from "./pivot-values.js";
 import { sheetColumnTypes } from "./sheet-cells.js";
 import { findWorksheet } from "./sheet-references.js";
@@ -70,6 +71,8 @@ function withOwnDecimals(format, ownFormat) {
 }
 
 function formulaFormat(formula, ownFormat, rowIndex, columnIndex, columns, depth) {
+	// A hidden column the formula reads keeps its format (see formulaColumns).
+	if (columns === state.page.columns) columns = formulaColumns();
 	const shown = readFormat(formula, ownFormat, rowIndex, columnIndex, columns, depth);
 	// Money divided by money is a ratio (attainment, growth), shown as a
 	// percentage; multiplied up (=B4/B3*100) it is a plain number.
@@ -181,6 +184,7 @@ export function renderVirtualRows(force = false) {
 	// blank sheet its column widens, as a spreadsheet's does.
 	const needs = fitFigures(state.page.columns, geometry);
 	if (needs.size && isBlankSheetSource(activeConnectedTable()?.source)) growColumns(needs, relayout);
+	if (isBlankSheetSource(activeConnectedTable()?.source)) spillText(elements.body);
 }
 
 export function renderColumnStatus() {
@@ -511,7 +515,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.classList.add("formula-cell");
 		// Worked out first: its total then knows which typed values are in it.
 		getCellValue(rowIndex, columnIndex);
-		cell.title = [formula.expression, coveredNote(formula), typedTotalNote(formula), restrictedUseNote(formula), sheetCellNotes(formula)].filter(Boolean).join("\n");
+		cell.title = [formula.expression, hiddenReadNote(formula), coveredNote(formula), typedTotalNote(formula), restrictedUseNote(formula), sheetCellNotes(formula)].filter(Boolean).join("\n");
 	} else if (overlay.found) {
 		cell.classList.add("overlay-cell");
 		// A blank sheet's cells are its own: only a value typed over a table's needs saying.

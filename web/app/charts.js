@@ -452,15 +452,18 @@ function followRenamedValues(charts) {
 	}
 }
 
-// growDock makes room for the bars of a chart across, when nobody has sized
-// the dock: a Top 10 is read with all its names and labels as it opens.
+// growDock makes room for the charts when nobody has sized the dock: they take
+// the space a short pivot leaves blank under it, and a Top 10 of bars across
+// is read with all its names and labels as it opens.
 function growDock(charts, matrixOf) {
 	if (!elements.chartDock.getBoundingClientRect) return;
 	const cards = elements.chartCards.clientHeight;
 	const wanted = Math.max(0, ...charts.map((chart) => (chart.config?.type === "horizontal_bar" ? horizontalBarsHeight(dockCardSize(chart, { width: elements.chartCards.clientWidth, height: cards, alone: charts.length === 1 }).width, drawnData(matrixOf(chart), chart.config)) : 0)));
-	if (!wanted || !cards) return;
+	const table = pivotActive() ? elements.grid?.firstElementChild : null;
+	const spare = table?.offsetHeight ? Math.max(0, elements.grid.clientHeight - table.offsetHeight - dockPadding) : 0;
+	if (!cards || (!wanted && !spare)) return;
 	const available = elements.chartDock.parentElement?.getBoundingClientRect().height || window.innerHeight;
-	const height = grownDockHeight(elements.chartDock.getBoundingClientRect().height, cards, wanted + dockPadding, available);
+	const height = grownDockHeight(elements.chartDock.getBoundingClientRect().height, cards, Math.max(wanted ? wanted + dockPadding : 0, cards + spare), available);
 	if (height) elements.chartDock.style.height = `${height}px`;
 }
 

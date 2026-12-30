@@ -88,8 +88,28 @@ function revealActiveTab() {
 	const tab = strip.querySelector?.('[aria-selected="true"]');
 	const [box, at] = [strip.getBoundingClientRect?.(), tab?.getBoundingClientRect?.()];
 	if (!box?.width || !at?.width) return;
-	if (at.left < box.left || at.width > box.width) strip.scrollLeft += at.left - box.left;
-	else if (at.right > box.right) strip.scrollLeft += at.right - box.right;
+	const actions = [elements.renameSheet, elements.deleteSheet];
+	const room = actions.reduce((total, button) => total + (button.offsetWidth || 0), 0);
+	if (tab.style) tab.style.marginRight = `${room}px`;
+	if (at.left < box.left || at.width + room > box.width) strip.scrollLeft += at.left - box.left;
+	else if (at.right + room > box.right) strip.scrollLeft += at.right + room - box.right;
+	placeTabActions();
+}
+
+// placeTabActions puts rename and delete, which act on the open sheet, beside
+// its tab, in the room left after it. They stay outside the list of tabs.
+function placeTabActions() {
+	const strip = elements.sheetTabs;
+	const tab = strip.querySelector?.('[aria-selected="true"]');
+	const parent = strip.parentElement?.getBoundingClientRect?.();
+	const [box, at] = [strip.getBoundingClientRect?.(), tab?.getBoundingClientRect?.()];
+	if (!parent || !box?.width || !at?.width) return;
+	let left = at.right - parent.left;
+	for (const button of [elements.renameSheet, elements.deleteSheet]) {
+		button.style.left = `${left}px`;
+		button.style.visibility = at.right < box.left || at.right > box.right ? "hidden" : "";
+		left += button.offsetWidth;
+	}
 }
 
 function beginWorksheetRename() {
@@ -447,6 +467,7 @@ export function openAdjacentSheet(step) {
 
 export function registerWorksheetEvents() {
 	elements.sheetTabs.addEventListener("keydown", onSheetTabKeydown);
+	elements.sheetTabs.addEventListener("scroll", placeTabActions);
 	// The strip gives way to what is beside it, which is drawn later.
 	if (globalThis.ResizeObserver) new ResizeObserver(revealActiveTab).observe(elements.sheetTabs);
 	elements.renameSheet.addEventListener("click", beginWorksheetRename);

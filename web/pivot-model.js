@@ -132,10 +132,9 @@
 	}
 
 	// A pivot that hides small groups is sent marks in their place, never the
-	// values: "<5" for a group of too few rows, and "hidden" for one hidden with
-	// it. Whatever is worked out from a hidden value is hidden, not zero or blank.
+	// values: "hidden", for a group of too few rows and for one hidden with it. Whatever is worked out from a hidden value is hidden, not zero or blank.
 	const hiddenValue = "hidden";
-	const isHidden = (value) => typeof value === "string" && (value === hiddenValue || /^<\d+$/.test(value));
+	const isHidden = (value) => value === hiddenValue;
 
 	// hiddenFrom is the mark of a value worked out from others, the first its
 	// own, or "" when none of them is hidden.

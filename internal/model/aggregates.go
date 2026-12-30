@@ -264,6 +264,10 @@ type PivotResult struct {
 	// largest), is how many of its cells have fewer than SmallGroupRows.
 	Hidden      *PivotHidden `json:"hidden,omitempty"`
 	SmallGroups int          `json:"smallGroups,omitempty"`
+	// Coverage is the first and last date of each date grouped into periods,
+	// under its date filters alone, when other filters or a search narrow the
+	// pivot: the grand total's spans are then only those of the rows found.
+	Coverage []DateSpan `json:"coverage,omitempty"`
 }
 
 // SmallGroupRows is the size below which a group is called small when the
@@ -275,9 +279,8 @@ const SmallGroupRows = 5
 type PivotHidden struct {
 	Below int `json:"below"`
 	// Of names the column whose different values were counted, "" for rows.
-	Of    string `json:"of,omitempty"`
-	Small int    `json:"small"`
-	Also  int    `json:"also"`
+	Of     string `json:"of,omitempty"`
+	Values int    `json:"values"`
 }
 
 // PivotGroupOther is a group of a pivot's rows, by its values of the row
@@ -853,6 +856,36 @@ func PivotAggregateRequests(spec PivotSpec) []AggregateSpec {
 		{Source: base.Source, Search: base.Search, SearchColumns: base.SearchColumns, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: spec.Columns, Measures: base.Measures, Limit: PivotCap(spec.Limit)},
 		{Source: base.Source, Search: base.Search, SearchColumns: base.SearchColumns, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: nil, Measures: base.Measures, Limit: 1, Spans: PivotDateSpans(spec)},
 	}
+}
+
+// CoverageSpec is a pivot narrowed by nothing but its filters on the dates it
+// groups into periods: which periods the data covers, whole or in part, is a
+// matter of the table's dates, not of which days the other filters or a search
+// happen to find rows on (a restaurant that sells now and then has no partial
+// months for it). narrowed says anything else was taken off. A group joined by
+// OR to another column does not keep to any dates, so it goes whole.
+func CoverageSpec(spec PivotSpec) (coverage PivotSpec, narrowed bool) {
+	dates := map[string]bool{}
+	for _, column := range PivotSpans(spec) {
+		dates[strings.ToLower(column)] = true
+	}
+	other := func(filter Filter) bool { return !dates[strings.ToLower(filter.Column)] }
+	loose := map[string]bool{}
+	for _, filter := range spec.Filters {
+		if other(filter) && strings.EqualFold(filter.GroupLogic, "or") {
+			loose[filter.Group] = true
+		}
+	}
+	kept := []Filter{}
+	for _, filter := range spec.Filters {
+		if other(filter) || (strings.EqualFold(filter.GroupLogic, "or") && loose[filter.Group]) {
+			continue
+		}
+		kept = append(kept, filter)
+	}
+	narrowed = spec.Search != "" || len(kept) != len(spec.Filters)
+	spec.Filters, spec.Search, spec.SearchColumns = kept, "", nil
+	return spec, narrowed
 }
 
 // PivotSpans are the date columns a pivot groups by week, month, quarter or

@@ -331,6 +331,18 @@ func (app application) handlePivot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result.LevelTotals = levels
+	if _, narrowed := model.CoverageSpec(spec); narrowed && len(model.PivotSpans(spec)) > 0 {
+		dates, err := app.pivotDates(ctx, spec)
+		if errors.Is(err, errNotHeld) {
+			writeJSON(w, http.StatusOK, map[string]bool{"notHeld": true})
+			return
+		}
+		if err != nil {
+			app.writeProviderError(w, "find the pivot's dates", err)
+			return
+		}
+		result.Coverage = dates.GrandTotal.Spans
+	}
 	if rowsKey != "" {
 		withoutSupport(&result, spec, rowsKey)
 	}
@@ -341,14 +353,16 @@ func (app application) handlePivot(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
-// pivotDates is a pivot's result with the dates its rows cover and nothing
-// else, not even how many rows there are.
+// pivotDates is a pivot's result with the dates the data covers under its date
+// filters (model.CoverageSpec) and nothing else, not even how many rows there
+// are.
 func (app application) pivotDates(ctx context.Context, spec model.PivotSpec) (model.PivotResult, error) {
 	result := model.PivotResult{Rows: spec.Rows, Columns: spec.Columns}
 	spans := model.PivotSpans(spec)
 	if len(spans) == 0 {
 		return result, nil
 	}
+	spec, _ = model.CoverageSpec(spec)
 	read, err := app.aggregate(ctx, model.AggregateSpec{
 		Source: spec.Source, Search: spec.Search, SearchColumns: spec.SearchColumns, Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns,
 		Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 1, Spans: spans,

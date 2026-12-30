@@ -271,11 +271,11 @@ func (pivot *protectedPivot) masked(row map[string]any, rows, columns []string, 
 		}
 		// A balance on the last date may be of a few rows in a large total.
 		if count, ok := numericValue(row[model.AggregateColumnKey(pivot.whole.Measures[pivot.own[index]])]); ok && count < below && (count > 0 || (pivot.people >= 0 && line[key] != nil)) {
-			line[key] = model.HiddenBelow(int(below))
+			line[key] = model.HiddenMark
 			continue
 		}
 		if at := pivot.extremes[index]; at != addsUpOverParts && pivot.mask.GivesAway(atRows, atColumns, at) {
-			line[key] = model.HiddenAlso
+			line[key] = model.HiddenMark
 		}
 	}
 	return line
@@ -516,7 +516,7 @@ func hiddenOf(own any, others ...any) (model.HiddenCell, bool) {
 			other = total.value
 		}
 		if model.IsHidden(other) {
-			return model.HiddenAlso, true
+			return model.HiddenMark, true
 		}
 	}
 	return "", false

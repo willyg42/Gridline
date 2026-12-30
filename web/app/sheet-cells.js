@@ -28,6 +28,7 @@ import { formulaQuestionsChanged, mayNotAsk, registerFormulaQuestions, stoppedEr
 import { questionHooks } from "./warehouse-questions.js";
 import { everyRowResolvers } from "./every-row.js";
 import { labelIn, liveTable, otherSheetConditional, otherSheetLookup, readFrom, scanFacts, sheetClient, sheetQuery, sheetScanQuestion, visibleColumnKeys } from "./sheet-totals.js";
+import { hiddenReadKeys, withHiddenReads } from "./hidden-reads.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { shownThenNote } from "./shown-then.js";
 import { asShown, asWritten, inSubtotal, isSubtotal } from "./subtotal.js";
@@ -97,7 +98,9 @@ function shownKeys(table) {
 	const drawn = table.runtime?.page?.columns?.length;
 	if (!drawn && keys.length && (table.runtime || table.view)?.unique && !keys.includes(uniqueRowsColumn)) keys.push(uniqueRowsColumn);
 	const restricted = sharedRestrictions(state.worksheets, table.source);
-	return keys.filter((key) => !restricted.has(key));
+	const columns = keys.filter((key) => !restricted.has(key));
+	// A hidden column a formula reads takes a letter after those shown.
+	return withHiddenReads(table, columns);
 }
 
 // viewOf is a worksheet's rows as they are read: its query, its columns and the
@@ -122,8 +125,11 @@ function viewOf(worksheet, unfiltered = false) {
 		held: new Map(), end: null, rowsById: null,
 	};
 	const calculated = query.calculatedColumns.length > 0;
+	const lateColumns = hiddenReadKeys(table, visibleColumnKeys(table)).filter((key) => query.columns.includes(key) && !key.startsWith("__calculated__"));
 	for (const { pageIndex, page } of table.runtime?.pageSegments || []) {
 		if (page?.readAs?.rows !== readAs.rows || (calculated && page.readAs.calculated !== readAs.calculated)) continue;
+		// A page read before a column was hidden and then read by a formula may lack it.
+		if (page.rows.length && lateColumns.some((key) => !Object.prototype.hasOwnProperty.call(page.rows[0], key))) continue;
 		view.held.set(pageIndex, page);
 		noteEnd(view, pageIndex, page);
 	}
@@ -356,7 +362,7 @@ function numberFrom(value, type) {
 	return value.replace(/^-?0*|\.|0+$/g, "").length <= 15 ? Number(value) : value;
 }
 
-const typeOf = (view, page, key) => (page.columns.find((column) => column.key === key) || (view.table.runtime?.page?.columns || []).find((column) => column.key === key))?.type || "";
+const typeOf = (view, page, key) => [page.columns, view.table.runtime?.page?.columns, view.table.runtime?.availableColumns].map((columns) => (columns || []).find((column) => column.key === key)).find(Boolean)?.type || "";
 
 function cellAt(view, row, key, stack, reader) {
 	const index = Math.floor((row - 1) / view.size) + 1;
@@ -732,8 +738,16 @@ export function sheetColumnKeys(name) {
 // sheetColumnsShown is the same as columns, with their types and labels.
 export function sheetColumnsShown(name) {
 	const worksheet = findWorksheet(state.worksheets, name);
-	const drawn = worksheet ? connectedTableForWorksheet(worksheet)?.runtime?.page?.columns : null;
-	if (Array.isArray(drawn)) return drawn;
+	const table = worksheet ? connectedTableForWorksheet(worksheet) : null;
+	const drawn = table?.runtime?.page?.columns;
+	// Hidden columns a formula reads follow those drawn, as their letters do.
+	if (Array.isArray(drawn)) {
+		const hidden = tableOf(worksheet) ? hiddenReadKeys(liveTable(worksheet), drawn.map((column) => column.key)) : [];
+		if (!hidden.length) return drawn;
+		const known = new Map((liveTable(worksheet).runtime?.availableColumns || []).map((column) => [column.key, column]));
+		const described = describedColumns(table.source, table.connection || "");
+		return [...drawn, ...hidden.map((key) => known.get(key) || described?.get(key) || { key })];
+	}
 	if (!worksheet || !tableOf(worksheet)) return null;
 	const read = [...entries.values()].find((entry) => entry.view.id === worksheet.id && entry.status === "ready" && entry.page.columns.length);
 	if (!read) return null;

@@ -124,3 +124,7 @@ test("FILTER, SORT and UNIQUE say what to use instead", () => {
 	assert.match(formulaDiagnostic("=SORT(A1:A9)", "cell").message, /Sort the sheet from a column's heading/);
 	assert.match(formulaDiagnostic("=UNIQUE(A1:A9)", "cell").message, /Unique rows/);
 });
+
+test("conditional functions a calculated column does not take say to use WITHIN", () => {
+	for (const name of ["AVERAGEIFS", "COUNTIFS", "SUMIFS"]) assert.match(formulaDiagnostic(`=${name}([Net Sales],[Net Sales],">1")`, "calculated", columns).message, /use WITHIN, such as WITHIN\(/, name);
+});

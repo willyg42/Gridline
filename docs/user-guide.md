@@ -53,7 +53,8 @@ the source table.
   heading › **Fit column width**. Ctrl+Z undoes either. A number or date that
   does not fit its column shows as `#####`, never cut short; hover the cell or
   look at the formula bar for its value. A column the window's edge cuts is not
-  marked: scroll to read it. Text that does not fit ends in "…". A
+  marked: scroll to read it. Text that does not fit ends in "…"; on a blank
+  sheet it runs on over the empty cells to its right. A
   blank sheet's column widens by itself for a number typed or worked out in it,
   unless you have set its width.
 - A column's filter button, or Alt+Down on one of its cells, lists its values
@@ -432,12 +433,13 @@ selection.
   Names belong to their worksheet and are saved with the workbook.
 - Formulas and names keep to their columns. Hide, show or move a column and
   the letters in your formulas change to match: `=SUM(F:F)` becomes
-  `=SUM(E:E)` when a column before it is hidden. While a formula's own column
-  is hidden it shows `#REF!`; show the column again and it comes back as it
-  was. References to another worksheet's columns follow that sheet's columns
+  `=SUM(E:E)` when a column before it is hidden. A hidden column still counts:
+  a formula or name that reads it goes on working, the column takes a letter
+  after the last one shown (`=SUM(H:H)`), and the formula's note says so. Show
+  the column again and the letters come back as they were. A **restricted**
+  column is the exception: a formula that reads it shows `#REF!`. References to another worksheet's columns follow that sheet's columns
   the same way: hide Order ID on Worksheet 1 and `=SUM('Worksheet 1'!E:E)`
-  (Net sales) becomes `=SUM('Worksheet 1'!D:D)`, still Net sales; while the
-  column it totals is hidden there, it shows `#REF!`. A formula learns the other
+  (Net sales) becomes `=SUM('Worksheet 1'!D:D)`, still Net sales. A formula learns the other
   sheet's columns once that sheet has been opened this session.
 - The Name Manager (Ctrl+F3, or Name Manager in the command palette) lists the
   worksheet's names: add one, change what it refers to, rename it (formulas
@@ -567,8 +569,7 @@ When a table has a verified row key, typed values follow their row through
 sorts and filters. Otherwise they belong to a row's position under the current
 sort and filter: if the table's data changes, or Snowflake returns an unsorted,
 unfiltered table in another order, a typed value can end up beside a different
-row. A formula that refers to a row that is not loaded, or a hidden column,
-shows `#REF!`.
+row. A formula that refers to a row that is not loaded shows `#REF!`.
 
 ### Formatting
 
@@ -1513,8 +1514,11 @@ starts it again.
   dates the data covers and what the totals cover.
 - **Leave out partial periods** (in Layout) keeps only the weeks, months,
   quarters or years the data covers in full. The pivot first reads which dates
-  its search and filters leave, then, if a period at either end is partial,
-  runs again with a date filter to the whole periods. The banner names the
+  the data has under its date filters, then, if a period at either end is
+  partial, runs again with a date filter to the whole periods. Other filters
+  and a search do not make a period partial: a restaurant that sells now and
+  then still has whole months. The banner also names a latest period left out
+  because the data ends part way through it. The banner names the
   range kept, such as *whole months only, Nov 1, 2025 – Sep 30, 2026*.
   Totals cover only those dates too. A date grouped two ways (weeks and months)
   keeps the days whole in both. When no period is whole (a year of data that
@@ -1547,11 +1551,12 @@ as nobody, so their group is hidden. It does not work with a value that has a
 condition or is combined across time by date; count rows for those.
 
 - Any cell, subtotal or total worked out from fewer rows than that shows
-  **<5** for every value, counts included.
+  **hidden** for every value, counts included. The line above the pivot says
+  what the limit is and what is counted.
 - Where a total less the figures beside it would give such a cell away, the next
   smallest figures that are needed show **hidden** too.
 - A chart draws nothing for a hidden figure and says so: it is not a zero. Its
-  data table shows **<5** or **hidden**.
+  data table shows **hidden**.
 - Shares, differences, ranks, running totals, trends, *Other* rows and compared
   tables worked out from a hidden figure are hidden. A Top N or value filter
   ranks only the rows that are shown. A formula that reads the pivot, such as
@@ -2454,7 +2459,8 @@ closes open settings.
   bars in the pivot's order, which follow a sort of the pivot. Two or three dates with several series start as
   bars side by side, with the pivot's rows along the axis; *Order* in the chart's settings changes that.
 - **Chart height.** The charts under a pivot keep a readable height however
-  long the pivot is (at least 240 px, or half the space in a short window).
+  long the pivot is (at least 240 px, or half the space in a short window), and
+  take the space a short pivot leaves blank below its table.
   Drag the line above them, or Tab to it and press the Up and Down arrows
   (Home and End for the smallest and largest), to resize them;
   double-click it for the default height.
