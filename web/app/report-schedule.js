@@ -7,6 +7,7 @@ import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { isBlankSheetSource, placeOf } from "./blank-sheet-model.js";
 import { findWorksheet, isPivotWorksheet } from "./sheet-references.js";
 import { sheetColumnKeys, shownKeys } from "./sheet-cells.js";
+import { hidesSmallGroups } from "./sheet-totals.js";
 import { relabelSheetColumns } from "./formula-columns.js";
 import { sharedRestrictions } from "./restricted-columns.js";
 import { shownFormatAt } from "./grid-render.js";
@@ -21,12 +22,7 @@ function typedOver(table) {
 	return Object.keys(table?.formulas || {}).length || Object.values(table?.values || {}).some((value) => value !== "");
 }
 
-// hidesSmallGroups says whether a pivot of this table, on any worksheet, hides
-// small groups.
-export const hidesSmallGroups = (worksheets, source) => worksheets.some((worksheet) => {
-	const table = connectedTableForWorksheet(worksheet);
-	return table?.source === source && Boolean(table.view?.pivot?.hideBelow);
-});
+export { hidesSmallGroups };
 
 function tableOf(name, cell) {
 	const worksheet = findWorksheet(state.worksheets, name);

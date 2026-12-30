@@ -5,12 +5,13 @@
 // view says what it shows. Each such worksheet asks through a query session of its own,
 // which the server expires like any other; answers are kept for the session
 // of the page and asked again when that worksheet's view changes.
+import { withheldKeys } from "./table-rules.js";
 import { state } from "./state.js";
 import { createAnswerCache, tooManyAnswers } from "./answer-cache.js";
 import { actions } from "./actions.js";
 import { connectedTableForWorksheet, createQuerySessionClient } from "./globals.js";
 import { scopedFetchFor } from "./connection-scope.js";
-import { observedFetch } from "./warehouse-questions.js";
+import { observedFetch, questionHooks } from "./warehouse-questions.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
@@ -86,7 +87,7 @@ export function visibleColumnKeys(table) {
 	if (Array.isArray(drawn) && drawn.length) return drawn.map((column) => column.key);
 	const layout = table?.columnLayout;
 	if (!layout?.order?.length) return [];
-	const hidden = new Set(layout.hidden || []);
+	const hidden = new Set([...(layout.hidden || []), ...withheldKeys(table.source, table.calculatedColumns, table.runtime?.page)]);
 	return layout.order.filter((key) => !hidden.has(key));
 }
 
@@ -159,6 +160,20 @@ export function typedOnKeys(sheetId, key) {
 	return [table.runtime?.values || table.values, table.runtime?.formulas || table.formulas].flatMap((store) => overlayKeysOfColumn(store || {}, key));
 }
 
+// hidesSmallGroups says whether a pivot of this table, on any worksheet, hides
+// small groups.
+export const hidesSmallGroups = (worksheets, source) => (worksheets || []).some((worksheet) => {
+	const table = connectedTableForWorksheet(worksheet);
+	return table?.source === source && Boolean(table.view?.pivot?.hideBelow);
+});
+
+// How many figures small-group hiding has withheld from formulas so far: one
+// that met any, itself or through a cell it reads, is hidden too, as a
+// scheduled report sends it.
+let withheld = 0;
+export const hiddenMet = () => withheld;
+export const noteHidden = () => { withheld += 1; };
+
 // otherSheetConditional answers a conditional aggregate whose columns are on
 // another worksheet: { rows, numbers, sum, maximum, minimum } once Snowflake
 // has worked it out. While it is being asked it throws #BUSY!, and #BLOCKED!
@@ -168,6 +183,12 @@ export function typedOnKeys(sheetId, key) {
 // `everyRow` leaves that worksheet's search and filters out of it (every-row.js).
 export function otherSheetConditional({ sheet, conditions, sum, through = sum, rows = null, want = null, everyRow = false }) {
 	const { worksheet, table, keys, keyOf, calculated, warehouse } = columnsOf(sheet, "totals a column");
+	// A count or average by a condition cannot apply a pivot's hiding, so
+	// from another sheet it reads hidden.
+	if (conditions.length && sheet !== state.activeWorksheetId && hidesSmallGroups(state.worksheets, table.source)) {
+		noteHidden();
+		throw new Error("hidden");
+	}
 	const when = conditions.map((condition) => ({ column: keyOf(condition.column), criterion: condition.criterion }));
 	const sumKey = keyOf(sum);
 	const sums = keys.slice(keys.indexOf(sumKey), keys.indexOf(keyOf(through)) + 1);
@@ -252,22 +273,63 @@ export function otherSheetList(plan, wanted = null) {
 	if (known?.status === "ready") return { ...known.totals, sheet: worksheet.id };
 	if (known) throw sheetError("#VALUE!", { summary: `got no list from ${worksheet.name}: ${String(known.error || known.reason || "that view cannot be read").replace(/[.!?]$/, "")}.`, detail: "Press F2 then Enter to ask again." });
 	return askOnce(key, worksheet, scanFacts(table, true), listAction, async (client, signal) => {
-		let page = await client.page(query, "", signal);
-		if (!page) return page;
-		const rows = [...page.rows];
-		// A filtered page can come short of its size: read on, a bounded number of times.
-		for (let read = 1; rows.length < cap && page.nextCursor && read < 8; read += 1) {
-			page = await client.page(query, page.nextCursor, signal);
+		// A list is a query like any other, and Query history tells of it.
+		const reads = [];
+		const started = Date.now();
+		const tell = (more) => questionHooks.onQuestion?.({
+			question: "List formula", columns: columns.slice(0, 5), of: readFrom(worksheet.id, override),
+			elapsedMs: Date.now() - started, queryId: [...new Set(reads.map((read) => read.queryId).filter(Boolean))].join(", "), ...(reads.length > 1 ? { pages: reads.length } : {}), ...more,
+		});
+		const readPage = async (cursor) => {
+			const read = await client.page(query, cursor, signal);
+			if (read) reads.push(read);
+			return read;
+		};
+		let page;
+		const rows = [];
+		try {
+			page = await readPage("");
+			if (!page) return page;
 			rows.push(...page.rows);
+			// A filtered page can come short of its size: read on, a bounded number of times.
+			for (let read = 1; rows.length < cap && page.nextCursor && read < 8; read += 1) {
+				page = await readPage(page.nextCursor);
+				rows.push(...page.rows);
+			}
+		} catch (error) {
+			if (error.name !== "AbortError") tell({ failed: error.message });
+			throw error;
 		}
+		tell();
 		const shown = new Map(page.columns.map((column) => [column.key, column]));
+		// A list cut by TAKE shows all it asked for.
+		const more = plan.take === null || plan.take > cap ? rows.length > cap || Boolean(page.nextCursor) : false;
+		const total = more && !plan.unique ? await rowsInAll(worksheet, table, query, signal) : null;
 		return {
+			total: total !== null && plan.take !== null ? Math.min(total, plan.take) : total,
 			columns: columns.map((column) => ({ key: column, label: shown.get(column)?.label || column, type: shown.get(column)?.type || "" })),
 			rows: rows.slice(0, cap).map((row) => columns.map((column) => row[column])),
-			// A list cut by TAKE shows all it asked for.
-			more: plan.take === null || plan.take > cap ? rows.length > cap || Boolean(page.nextCursor) : false,
+			more,
 		};
 	}, { everyRow: override });
+}
+
+// rowsInAll is how many rows a cut list's query has: the table's count when
+// nothing narrows it, else one count of the rows that match. null when that is
+// not known; the list is shown without it.
+async function rowsInAll(worksheet, table, { source, search, searchColumns, filters, calculatedColumns }, signal) {
+	if (!search && !filters.length) return table.runtime?.exactCount ?? table.runtime?.page?.approximateRows ?? null;
+	try {
+		const send = (url, init) => observedFetch(scopedFetchFor(table), url, init, () => readFrom(worksheet.id, true));
+		const response = await send("/api/v1/matching-count", {
+			method: "POST", headers: { "Content-Type": "application/json" }, signal,
+			body: JSON.stringify({ source, search, searchColumns, filters, calculatedColumns }),
+		});
+		return response.ok ? (await response.json()).rows ?? null : null;
+	} catch (error) {
+		if (error.name === "AbortError") throw error;
+		return null;
+	}
 }
 
 // abandonList cancels a list no formula asks for any more.

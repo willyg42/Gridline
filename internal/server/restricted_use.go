@@ -397,6 +397,21 @@ func (use restrictedUse) leftNames(ticket model.ExportTicket) (names []string, u
 	return names, unnamed
 }
 
+// splitLeft parts the columns left out into those restricted in the workbook
+// and those the table's rules restrict for everyone.
+func (use restrictedUse) splitLeft(ticket model.ExportTicket) (own restrictedUse, everyone []string) {
+	own = use
+	own.Left = nil
+	for _, key := range use.Left {
+		if ticket.ForEveryone[key] != "" {
+			everyone = append(everyone, key)
+		} else {
+			own.Left = append(own.Left, key)
+		}
+	}
+	return own, everyone
+}
+
 // restrictedLines are the record's lines on the restricted columns.
 func restrictedLines(ticket model.ExportTicket) [][2]string {
 	var lines [][2]string
@@ -404,7 +419,11 @@ func restrictedLines(ticket model.ExportTicket) [][2]string {
 	if text := use.usesText(ticket); text != "" {
 		lines = append(lines, [2]string{"Uses restricted columns", text})
 	}
-	if names, unnamed := use.leftNames(ticket); len(names)+unnamed > 0 {
+	own, everyone := use.splitLeft(ticket)
+	for _, key := range everyone {
+		lines = append(lines, [2]string{"Restricted for everyone, left out", firstNonEmpty(ticket.Labels[key], key) + ", " + ticket.ForEveryone[key] + ": the file does not have its values"})
+	}
+	if names, unnamed := own.leftNames(ticket); len(names)+unnamed > 0 {
 		text := fmt.Sprintf("%d", len(names)+unnamed)
 		if len(names) > 0 {
 			text += ": " + strings.Join(names, ", ")
@@ -431,6 +450,8 @@ type sheetRestricted struct {
 	Left      []string
 	Unnamed   int
 	Unchecked int
+	// Everyone are the columns left out because they are restricted for everyone.
+	Everyone []string
 	// TakenOut is what a restriction took out besides the columns.
 	TakenOut string
 	// StillOut are columns no longer restricted that the schedule goes on
@@ -460,7 +481,11 @@ func stillOut(left *scheduleLeftOut, ticket model.ExportTicket) []string {
 func sheetRestrictedOf(ticket model.ExportTicket, sheet string) sheetRestricted {
 	use := restrictedUseOf(ticket)
 	out := sheetRestricted{Sheet: sheet, Uses: use.usesText(ticket), Unchecked: use.Unchecked, TakenOut: takenOutText(ticket)}
-	out.Left, out.Unnamed = use.leftNames(ticket)
+	own, everyone := use.splitLeft(ticket)
+	out.Left, out.Unnamed = own.leftNames(ticket)
+	for _, key := range everyone {
+		out.Everyone = append(out.Everyone, firstNonEmpty(ticket.Labels[key], key))
+	}
 	return out
 }
 

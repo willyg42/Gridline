@@ -151,7 +151,7 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		text.WriteString(runSummary(run, sourcesText(schedule.Request), schedule.Connection))
 	}
 	for _, headline := range run.Headlines {
-		block, tables := headlineParts(headline.laid, headline.sheet, headline.filtered, headline.look)
+		block, tables := headlineParts(headline.figures(), headline.sheet, headline.filtered, headline.look)
 		details += block
 		message.Tables = append(message.Tables, tables...)
 	}
@@ -217,10 +217,10 @@ func dataEndsText(end model.DataEnd) string {
 func dataAgeText(run scheduleRun, at time.Time) string {
 	var notes []string
 	for _, headline := range run.Headlines {
-		if headline.laid == nil || headline.laid.DataEnd == nil {
+		if headline.figures() == nil || headline.figures().DataEnd == nil {
 			continue
 		}
-		end := *headline.laid.DataEnd
+		end := *headline.figures().DataEnd
 		if days := end.Late(at); days > 0 {
 			if note := fmt.Sprintf("%s, %d days before this run", dataEndsText(end), days); !slices.Contains(notes, note) {
 				notes = append(notes, note)
@@ -281,6 +281,16 @@ type sheetHeadline struct {
 	source string
 	// look has the sheet's conditional formatting, for the rows listed.
 	look *sheetLook
+	// told is the pivot laid out only to be read, of a file that is not.
+	told *model.SliceExportStream
+}
+
+// figures is what a message says of the sheet's pivot.
+func (headline sheetHeadline) figures() *model.SliceExportStream {
+	if headline.laid != nil {
+		return headline.laid
+	}
+	return headline.told
 }
 
 // leftOutText is the message's lines on the restricted columns: those the
@@ -338,6 +348,13 @@ func (restricted sheetRestricted) sentences() []string {
 		out = append(out, fmt.Sprintf("Left out: %s and %d more (restricted).", strings.Join(names, ", "), restricted.Unnamed))
 	default:
 		out = append(out, fmt.Sprintf("Left out: %s (restricted).", strings.Join(names, ", ")))
+	}
+	if len(restricted.Everyone) > 0 {
+		everyone := make([]string, len(restricted.Everyone))
+		for index, name := range restricted.Everyone {
+			everyone[index] = mailLine(name)
+		}
+		out = append(out, fmt.Sprintf("Left out: %s (restricted for everyone).", strings.Join(everyone, ", ")))
 	}
 	if restricted.TakenOut != "" {
 		out = append(out, "Because of a restriction, it "+restricted.TakenOut+".")

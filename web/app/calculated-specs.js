@@ -3,6 +3,7 @@
 // Quotas!B2:B20)), the values in those ranges now. The server binds them as
 // parameters; the sheet itself is never sent. Because the values are part of
 // the definition, changing the sheet makes a new query. Pure functions.
+import { cutListIn } from "./list-spill.js";
 import { blankSheetTable, boundedColumns, findWorksheet, lastUsedRowOf, sheetReader } from "./sheet-references.js";
 
 export const maximumRangeCells = 1000;
@@ -84,8 +85,27 @@ export function boundedSheetExpression(expression, worksheets) {
 	return text;
 }
 
+// cutListRead is why a range cannot be sent because it takes in a list cut to
+// its first rows: the values sent would pass for all of them.
+function cutListRead(expression, worksheets) {
+	const reader = sheetReader(worksheets);
+	for (const range of sheetRangesIn(expression)) {
+		const table = blankSheetTable(findWorksheet(worksheets, range.sheet));
+		if (!table) continue;
+		const [from, to] = [range.start, range.end].map((text) => {
+			const [, letters, row] = text.replaceAll("$", "").toUpperCase().match(/^([A-Z]+)(\d*)$/);
+			return { column: [...letters].reduce((total, letter) => total * 26 + letter.charCodeAt(0) - 64, 0) - 1, row: Number(row) };
+		});
+		const list = cutListIn(reader.lists(range.sheet, table, new Set()), { left: Math.min(from.column, to.column), right: Math.max(from.column, to.column), top: range.whole ? 1 : Math.min(from.row, to.row), bottom: range.whole ? Infinity : Math.max(from.row, to.row) });
+		if (list) return `${range.sheet} has a list cut to its first ${list.rows.toLocaleString("en-US")} rows in the range this reads; narrow it with FILTER or TAKE`;
+	}
+	return "";
+}
+
 // sheetRangeProblem is why a formula's sheet ranges cannot be sent, or "".
 export function sheetRangeProblem(expression, worksheets) {
+	const cut = cutListRead(expression, worksheets);
+	if (cut) return cut;
 	expression = boundedSheetExpression(expression, worksheets);
 	for (const range of sheetRangesIn(expression)) {
 		const worksheet = findWorksheet(worksheets, range.sheet);

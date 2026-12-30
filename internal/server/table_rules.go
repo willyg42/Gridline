@@ -246,6 +246,7 @@ func (app application) ruleExport(ticket model.ExportTicket) (model.ExportTicket
 	if err != nil {
 		return ticket, err
 	}
+	ticket.ForEveryone = app.forEveryone(source)
 	ticket.RestrictedColumns = slices.Clone(ticket.RestrictedColumns)
 	for _, column := range columns {
 		if !slices.Contains(ticket.RestrictedColumns, column.Key) {
@@ -261,6 +262,43 @@ func (app application) ruleExport(ticket model.ExportTicket) (model.ExportTicket
 		ticket.Spec.CalculatedColumns, _ = w.Calculated(ticket.Spec.CalculatedColumns)
 	}
 	return ticket, err
+}
+
+// ruledOut are the keys a view of spec goes without: the restricted columns
+// of its table and the calculated columns built from them. The browser shows
+// none of them, rather than work one out from values it was not given.
+func (app application) ruledOut(spec model.QuerySpec) ([]string, error) {
+	if app.rules == nil {
+		return nil, nil
+	}
+	columns, err := app.rules.Withheld(spec.Source)
+	if err != nil || len(columns) == 0 {
+		return nil, err
+	}
+	out := make([]string, 0, len(columns))
+	for _, column := range columns {
+		out = append(out, column.Key)
+	}
+	kept, _ := model.NewWithholding(columns).Calculated(spec.CalculatedColumns)
+	for _, column := range spec.CalculatedColumns {
+		if !slices.ContainsFunc(kept, func(each model.CalculatedColumnSpec) bool { return each.Key == column.Key }) {
+			out = append(out, column.Key)
+		}
+	}
+	return out, nil
+}
+
+// sayRuledOut names on a page what ruledOut takes out of it. A page whose
+// rules cannot be read is not given.
+func (app application) sayRuledOut(page model.QueryPage, spec model.QuerySpec, err error) (model.QueryPage, error) {
+	if err != nil {
+		return page, err
+	}
+	page.Restricted, err = app.ruledOut(spec)
+	if err != nil {
+		return model.QueryPage{}, model.ShownError{Message: "The table's rules could not be read; try again shortly"}
+	}
+	return page, nil
 }
 
 // ruleReport restricts, in a report sheet, the columns its tables' rules do.

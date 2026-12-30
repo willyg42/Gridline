@@ -135,3 +135,10 @@ test("on a blank sheet a list function is a whole formula to enter", () => {
 	assert.equal(formulaDiagnostic("=SORT(Orders!A:A)", "cell").state, "error");
 	assert.equal(formulaDiagnostic("=FILTER(Orders!A:A", "cell", [], { lists: true }).state, "incomplete");
 });
+
+test("a whole list named by its first cell (A5#) is refused, saying why", () => {
+	const found = formulaDiagnostic("=COUNTIF(Orders!A:A, A5#)", "cell", [], { lists: true });
+	assert.equal(found.state, "error");
+	assert.match(found.message, /A5# .*not supported.*A5/);
+	assert.equal(formulaDiagnostic('=COUNTIF(A1:A4, "A5#")', "cell").state, "ready");
+});

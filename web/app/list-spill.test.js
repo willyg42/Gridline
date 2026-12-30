@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [values, { state }, { sheetReader }, { tableCells, forgetSheetCells }, { forgetSheetTotals }, { blankSheetPage }, { forgetSpills }] = await loadBrowserModules([
-	"./cell-values.js", "./state.js", "./sheet-references.js", "./sheet-cells.js", "./sheet-totals.js", "./blank-sheet-model.js", "./list-spill.js",
+const [values, { state }, { sheetReader }, { tableCells, forgetSheetCells }, { forgetSheetTotals }, { blankSheetPage }, { forgetSpills, extentOf }, { questionHooks }] = await loadBrowserModules([
+	"./cell-values.js", "./state.js", "./sheet-references.js", "./sheet-cells.js", "./sheet-totals.js", "./blank-sheet-model.js", "./list-spill.js", "./warehouse-questions.js",
 ]);
 const sep = "\u001f";
 const wait = (ms = 400) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -105,10 +105,104 @@ test("a list past its most rows is cut and says so; TAKE is not", async (t) => {
 	assert.ok(seen.pages <= 3, "two pages of 500 and one of 25, no more");
 });
 
+test("a cut list says of how many rows: the table's count, or a count of those that match", async (t) => {
+	serve(t, { total: 2500 });
+	const counted = [];
+	const reading = globalThis.fetch;
+	globalThis.fetch = async (url, init) => {
+		if (!String(url).startsWith("/api/v1/matching-count")) return reading(url, init);
+		counted.push(JSON.parse(init.body));
+		return { ok: true, status: 200, json: async () => ({ rows: 38_791_941 }) };
+	};
+	onScreen({ [`sheet:1${sep}A`]: { expression: "=SORT(FILTER(Orders!A:A, Orders!B:B>1), 1)" }, [`sheet:1${sep}C`]: { expression: "=SORT(Orders!A:A)" } });
+	state.worksheets[1].objects[0].runtime = { page: { approximateRows: 1_248_395_172 } };
+	shown(1, 0);
+	shown(1, 2);
+	await wait(900);
+	shown(1, 0);
+	assert.match(values.listNote(0, 0), /first 1,000 of 38,791,941 rows/);
+	assert.match(values.listNote(0, 2), /first 1,000 of 1,248,395,172 rows/);
+	assert.equal(counted.length, 1, "only the filtered list is counted");
+	assert.equal(counted[0].filters[0].column, "net");
+});
+
+test("how far the lists reach leaves out each formula's own cell", () => {
+	const spills = { boxes: [{ top: 1, left: 1, height: 1, width: 3 }, { top: 5, left: 0, height: 10, width: 1 }] };
+	assert.deepEqual(extentOf(spills), { row: 14, column: 3 });
+	assert.deepEqual(extentOf(spills, 1, 1), { row: 0, column: -1 });
+	assert.deepEqual(extentOf(spills, 0, 0), { row: 14, column: 0 });
+});
+
 test("a restricted column of the kept list is refused", async (t) => {
 	serve(t);
 	const layout = { order: ["region", "net", "secret"], hidden: ["secret"], restricted: ["secret"] };
 	onScreen({ [`sheet:1${sep}A`]: { expression: "=TAKE(Orders!A:B, 3)", listSpan: ["region", "secret"] } }, {}, layout);
 	assert.equal(shown(1, 0), "#REF!");
 	assert.match(values.listAt(0, 0).reason.summary, /restricted/);
+});
+
+test("no figure is worked out from a list cut to its first rows", async (t) => {
+	serve(t, { total: 2500 });
+	const typed = {};
+	onScreen({
+		[`sheet:1${sep}A`]: { expression: "=UNIQUE(Orders!A:A)" }, [`sheet:1${sep}D`]: { expression: "=COUNTA(A:A)" }, [`sheet:2${sep}D`]: { expression: "=COUNTA(A1:A1000)" },
+		[`sheet:3${sep}D`]: { expression: "=COUNTA(A1:A999)" }, [`sheet:4${sep}D`]: { expression: "=D1*2" }, [`sheet:5${sep}D`]: { expression: "=SUM(D1:D2)" }, [`sheet:6${sep}D`]: { expression: `=COUNTIF(A:A, "R1")` },
+		[`sheet:7${sep}D`]: { expression: "=A1000" },
+	}, typed);
+	shown(1, 0);
+	await wait(900);
+	const page = blankSheetPage({ rows: 1000, columns: 8 });
+	Object.assign(state, { page, pageRowNumbers: page.rows.map((_, row) => row + 1), availableColumns: page.columns });
+	for (const row of [1, 2, 4, 5, 6]) assert.equal(shown(row, 3), "#CALC!", `D${row}`);
+	assert.match(values.errorReason("#CALC!", state.formulas[`sheet:6${sep}D`]).summary, /cut to its first 1,000 rows/);
+	assert.equal(shown(3, 3), 999, "a range that stops above the list's last row is the cells it names");
+	assert.equal(shown(7, 3), "R1000", "one cell of it is that value");
+	const reader = sheetReader(state.worksheets, { tables: tableCells });
+	assert.throws(() => reader.range("Report", "A", "A"), /#CALC!/);
+	assert.throws(() => reader.range("Report", "A1", "B2000"), /#CALC!/);
+	assert.equal(reader.range("Report", "A1", "A3").length, 3);
+	assert.throws(() => reader.reference("Report", "D1"), /#CALC!/, "and so does another sheet that reads the figure");
+	assert.ok(values.cutListUnder({ top: 1, bottom: 1000, left: 0, right: 0 }));
+	assert.equal(values.cutListUnder({ top: 1, bottom: 10, left: 0, right: 0 }), null);
+});
+
+test("a list's read of the table is told to Query history", async (t) => {
+	serve(t);
+	const told = [];
+	const before = questionHooks.onQuestion;
+	questionHooks.onQuestion = (question) => told.push(question);
+	t.after(() => { questionHooks.onQuestion = before; });
+	onScreen({ [`sheet:1${sep}A`]: { expression: "=UNIQUE(Orders!A:A)" } });
+	shown(1, 0);
+	await wait();
+	const listed = told.filter((question) => question.question === "List formula");
+	assert.equal(listed.length, 1);
+	assert.deepEqual(listed[0].columns, ["region"]);
+	assert.equal(listed[0].of.sheet, "Orders");
+});
+
+test("a count by a condition on a table whose pivot hides small groups reads hidden, and so does what reads it", async (t) => {
+	serve(t);
+	onScreen({
+		[`sheet:1${sep}A`]: { expression: '=COUNTIF(Orders!A:A, "R1")' },
+		[`sheet:2${sep}A`]: { expression: "=IFERROR(A1*2, 0)" },
+		[`sheet:3${sep}A`]: { expression: "=SUM(A1:A2)" },
+	});
+	state.worksheets[1].objects[0].view.pivot = { hideBelow: 20 };
+	assert.equal(shown(1, 0), "hidden");
+	assert.equal(shown(2, 0), "hidden");
+	assert.equal(shown(3, 0), "hidden");
+});
+
+test("a count by a condition reads hidden though every row of the table is here", async (t) => {
+	serve(t);
+	const typed = { [`sheet:1${sep}A`]: { expression: "=Orders!A1" }, [`sheet:2${sep}A`]: { expression: '=COUNTIF(Orders!A:A, "R1")' } };
+	onScreen(typed);
+	shown(1, 0);
+	shown(2, 0);
+	await wait();
+	assert.equal(shown(1, 0), "R1");
+	assert.equal(shown(2, 0), 1);
+	state.worksheets[1].objects[0].view.pivot = { hideBelow: 5 };
+	assert.equal(shown(2, 0), "hidden");
 });

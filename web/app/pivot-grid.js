@@ -362,6 +362,17 @@ export function largeMoney(measure, type, amounts) {
 	return sizes.length > 0 && sizes.every((size) => size >= largeMoneyFrom);
 }
 
+// compactMoney is the format an amount of billions is shown with on Automatic,
+// as a spreadsheet's number formats shorten one, or null: billions when every
+// amount is at least ten of them ($520.5B), else millions ($1,240.3M) when one
+// reaches a billion. The exact amount stays in the formula bar, copies and files.
+export function compactMoney(measure, type, amounts) {
+	if (!largeMoney(measure, type, amounts)) return null;
+	const sizes = amounts.filter((amount) => amount !== null && amount !== undefined && amount !== "").map((amount) => Math.abs(Number(amount))).filter((size) => size > 0);
+	if (sizes.every((size) => size >= 1e10)) return '"$"#,##0.0,,,"B"';
+	return sizes.some((size) => size >= 1e9) ? '"$"#,##0.0,,"M"' : null;
+}
+
 // amountsShown are a value's amounts in the cells, or, for one that only the
 // subtotals have (a target by region, under regions and statuses), in those.
 export function amountsShown(matrix, key) {
@@ -372,7 +383,8 @@ export function amountsShown(matrix, key) {
 
 // drawnFormat is the cell format a value is drawn with: the one it asks for,
 // or on Automatic whole dollars for large amounts of money.
-const drawnFormat = (measure, type) => (wholeMoney.has(measure) ? { decimals: 0 } : measureFormat(measure, type));
+const drawnFormat = (measure, type) => (compactCodes.has(measure) ? { numberFormat: "custom", code: compactCodes.get(measure) } : wholeMoney.has(measure) ? { decimals: 0 } : measureFormat(measure, type));
+let compactCodes = new Map();
 
 // exactText is an amount as Automatic writes a small one, cents and all.
 function exactText(value, type) {
@@ -469,7 +481,8 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	// A difference keeps one decimal: only a share of a total is given more,
 	// since a difference near zero is just that.
 	if (measure.showAs.startsWith("percent")) show(cell, result.amount, "percent", "", { numberFormat: "percent", decimals: percentDecimals(measure) });
-	else show(cell, result.amount, type, "", format);
+	// A difference too small to read in billions is written in whole dollars.
+	else show(cell, result.amount, type, "", compactCodes.has(measure) && Math.abs(result.amount) < 1e8 ? { decimals: 0 } : format);
 	const bracketed = !measure.showAs.startsWith("percent") && format?.numberFormat === "custom" && bracketsNegatives(format.code);
 	// A partial period (a month with only some of its days) compared with
 	// anything, a whole month's target or last year's month, is shown but not
@@ -1118,6 +1131,7 @@ export function renderPivotGrid() {
 	const sortedRows = shownValueOrder(sortRowNodes(matrix.rows, labelSort), matrix, labelSort);
 	const anyPartialRow = sortedRows.some(partialWithin);
 	wholeMoney = new Set(matrix.measures.filter((measure) => largeMoney(measure, typeOf(matrix.aggregateKey(measure)), amountsShown(matrix, matrix.aggregateKey(measure)))));
+	compactCodes = new Map(matrix.measures.map((measure) => [measure, compactMoney(measure, typeOf(matrix.aggregateKey(measure)), amountsShown(matrix, matrix.aggregateKey(measure)))]).filter(([, code]) => code));
 	alikeDecimals = new Map(matrix.measures.filter((measure) => typeOf(matrix.aggregateKey(measure)) === "number" && !drawnFormat(measure, "number"))
 		.map((measure) => [measure, evenDecimals([...matrix.cells.values(), matrix.grandTotal].map((source) => Math.round(Number(source?.[matrix.aggregateKey(measure)]) * 1e6) / 1e6))]));
 	// "Difference from the previous row" compares with the period before, or, for

@@ -31,6 +31,9 @@ export function projectedColumnKeys({ layoutReady, columnLayout, calculatedColum
 	if (!layoutReady || columnLayout.order.length === 0) return [];
 	const hidden = new Set(columnLayout.hidden);
 	const projected = columnLayout.order.filter((key) => !hidden.has(key));
+	// A column a table rule keeps out is asked for still: the server leaves it
+	// out, until the rule is lifted and it comes back to its place.
+	for (const { key } of columnLayout.withheld || []) if (!projected.includes(key)) projected.push(key);
 	const calculatedByKey = new Map(calculatedColumns.map((column) => [column.key, column]));
 	const visited = new Set();
 	const includeDependencies = (key) => {

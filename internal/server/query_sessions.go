@@ -323,10 +323,11 @@ func (app application) sessionPage(r *http.Request, record model.QuerySessionRec
 		if !ok {
 			return model.QueryPage{}, errors.New("direct row navigation is not supported by this data provider")
 		}
-		return rows.QueryAt(ctx, spec, offset)
+		page, err := rows.QueryAt(ctx, spec, offset)
+		return app.sayRuledOut(page, record.Spec, err)
 	}
 	spec.Cursor = r.URL.Query().Get("cursor")
 	page, err := provider.Query(ctx, spec)
 	page.CurrentCursor = spec.Cursor
-	return page, err
+	return app.sayRuledOut(page, record.Spec, err)
 }

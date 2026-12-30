@@ -97,6 +97,9 @@ type QueryPage struct {
 	// DefaultSearchColumns are the columns a search reads when the request
 	// names none, by key, so the page can say what its search covers.
 	DefaultSearchColumns []string `json:"defaultSearchColumns,omitempty"`
+	// Restricted are the keys of the columns the table's rules keep out of this
+	// view: the restricted ones and the calculated columns built from them.
+	Restricted []string `json:"restricted,omitempty"`
 }
 
 type DataSource struct {

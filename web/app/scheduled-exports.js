@@ -930,7 +930,8 @@ function syncForm() {
 		if (!["xlsx", "csv"].includes(elements.scheduleFormat.value)) elements.scheduleFormat.value = "xlsx";
 		try {
 			const { report: definition } = reportDefinition(elements.scheduleFormat.value);
-			showFacts(reportFacts({ format: elements.scheduleFormat.value, sheets: definition.tables.map((table) => table.sheet), restricted: definition.tables.some((table) => table.restricted) }));
+			refused = checkReport(definition);
+			showFacts(refused ? [refused] : reportFacts({ format: elements.scheduleFormat.value, sheets: definition.tables.map((table) => table.sheet), restricted: definition.tables.some((table) => table.restricted) }));
 		} catch (error) {
 			refused = error.message;
 			showFacts([refused]);
@@ -964,6 +965,28 @@ function syncForm() {
 		elements.scheduleFixedDates.hidden = !fixed;
 	}
 	elements.scheduleAdd.disabled = report ? Boolean(refused) : blank;
+}
+
+// reportChecked is the last report sheet asked about, and why the server
+// would refuse it ("" for none, or not answered yet).
+let reportChecked = { key: "", refused: "" };
+
+// checkReport is what the server would refuse this report sheet for, asked as
+// the form opens so it is not first heard on Schedule. When the answer comes
+// and it is a refusal, the form is filled again.
+function checkReport(report) {
+	const key = JSON.stringify(report);
+	if (reportChecked.key === key) return reportChecked.refused;
+	const asked = { key, refused: "" };
+	reportChecked = asked;
+	request("/api/v1/report-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ report }) }).then((answer) => {
+		asked.refused = answer.refused || "";
+		if (asked.refused && reportChecked === asked && !editing) syncForm();
+	}, () => {
+		// Not answered: asked again next time, and Schedule still checks.
+		if (reportChecked === asked) reportChecked = { key: "", refused: "" };
+	});
+	return "";
 }
 
 // formReached says whether the list above the form has been scrolled past, or
@@ -1199,6 +1222,7 @@ async function open({ atForm = false } = {}) {
 	try {
 		if (!hosting().hosted) await loadSignInStart();
 		await noteRestrictions();
+		toldHiding.clear();
 		await noteSmallGroups();
 		await refresh();
 		// Unless it was already changed, the name is one no schedule has.
@@ -1260,17 +1284,20 @@ export async function tellRestrictions(source, { restrict = [], lift = [] }) {
 	await request(`${path}/restrictions`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source, restrict, lift }) });
 }
 
-// Small-group hiding the schedules have been told of, so each is told once.
-const toldHiding = new Set();
+// Small-group hiding the schedules are being or have been told of, by table, so
+// each is told once while it lasts. A schedule saved since, or hiding taken off
+// and on again, has them told anew.
+const toldHiding = new Map();
 
 // noteSmallGroups tells the schedules of each table a pivot hides small groups
 // of, so a report sheet scheduled before sends none of what that forbids.
 export async function noteSmallGroups() {
 	if (elements.scheduledExportsButton?.hidden) return;
-	for (const source of tablesHidingSmallGroups()) {
-		if (toldHiding.has(source)) continue;
-		toldHiding.add(source);
-		await request(`${path}/restrictions`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source, hideSmallGroups: true }) }).catch(() => toldHiding.delete(source));
+	const hiding = tablesHidingSmallGroups();
+	for (const source of [...toldHiding.keys()]) if (!hiding.includes(source)) toldHiding.delete(source);
+	for (const source of hiding) {
+		if (!toldHiding.has(source)) toldHiding.set(source, request(`${path}/restrictions`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source, hideSmallGroups: true }) }).catch(() => toldHiding.delete(source)));
+		await toldHiding.get(source);
 	}
 }
 

@@ -117,3 +117,12 @@ test("SUMIF and AVERAGEIF read as the range they add up", () => {
 	assert.equal(answeredFrom("=SUMIF('Worksheet 1'!C:C,\"West\",'Worksheet 1'!E:E)"), "='Worksheet 1'!E:E");
 	assert.equal(answeredFrom("=AVERAGEIF(E:E,\">5\")"), "=AVERAGEIF(E:E,\">5\")");
 });
+
+test("a formula over a range of pivot cells takes the format of its first figure", () => {
+	const money = { numberFormat: "currency" };
+	const read = { formatAt: (data, row, column) => (row >= 2 && column === 2 ? money : null), valueFormat: () => null };
+	for (const formula of ["=MAX(Pivot!C2:C7)", "=SUM(Pivot!C1:C7)", "=Pivot!C3"]) {
+		assert.equal(inheritedPivotFormat(formula, () => ({}), read), money, formula);
+	}
+	assert.equal(inheritedPivotFormat("=COUNT(Pivot!C2:C7)", () => ({}), read), null);
+});

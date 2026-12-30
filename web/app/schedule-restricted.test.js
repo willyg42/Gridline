@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [restricted, columnsOf, { state }, { elements }, restrict, { changeHooks }] = await loadBrowserModules(["./schedule-restricted.js", "./restricted-columns.js", "./state.js", "./elements.js", "./restrict-column.js", "./change-log.js"]);
+const [restricted, columnsOf, { state }, { elements }, restrict, { changeHooks }, rules] = await loadBrowserModules(["./schedule-restricted.js", "./restricted-columns.js", "./state.js", "./elements.js", "./restrict-column.js", "./change-log.js", "./table-rules.js"]);
 
 // The files share one state: each test leaves it as it was.
 const initial = { ...state };
@@ -146,4 +146,23 @@ test("a schedule's card names the restricted column and every sheet that lost it
 	assert.deepEqual(restricted.takenOutLines(alone, named), ["Because Pay is restricted, it no longer has Pay and Twice."]);
 	assert.deepEqual(restricted.takenOutLines({ ...alone, leftOut: undefined }, named), ["Because of a restriction, it no longer has Twice."]);
 	assert.deepEqual(restricted.takenOutLines({ id: "c", name: "Plain", request: rows, sheets: [] }, named), []);
+});
+
+// steward (round 40): a column restricted for everyone was said to be "no
+// longer shown", with runs still sending it as it was then; no run can.
+test("a column restricted for everyone is no change of the sheet", async (t) => {
+	open(t);
+	const before = { fetch: globalThis.fetch, source: state.source };
+	t.after(async () => {
+		globalThis.fetch = async () => ({ ok: true, json: async () => ({ restricted: [] }) });
+		state.source = "S-none";
+		await rules.noteTableShown();
+		Object.assign(state, { source: before.source });
+		globalThis.fetch = before.fetch;
+	});
+	globalThis.fetch = async () => ({ ok: true, json: async () => ({ available: true, restricted: [{ column: "target", label: "Target" }] }) });
+	state.source = "S";
+	await rules.noteTableShown();
+	const shown = { source: "S", format: "xlsx", columns: ["region", "sales"], filters: [], search: "" };
+	assert.deepEqual(restricted.differencesSince({ ...shown, columns: ["region", "target", "sales"] }, shown), []);
 });

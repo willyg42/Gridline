@@ -36,7 +36,7 @@ import { registerThemeEvents } from "./app/theme.js";
 import { registerFindBarEvents } from "./app/find-bar.js";
 import { registerQueryInfoEvents } from "./app/query-info.js";
 import { registerRunHistoryEvents } from "./app/run-history.js";
-import { addWorksheet, openAdjacentSheet, registerWorksheetEvents, renameActiveWorksheet, renderWorksheetName, switchWorksheet } from "./app/worksheets.js";
+import { addWorksheet, followActiveDataColumns, openAdjacentSheet, registerWorksheetEvents, renameActiveWorksheet, renderWorksheetName, switchWorksheet } from "./app/worksheets.js";
 import { typeOnBlankSheet } from "./app/blank-sheet-formula.js";
 import { openBlankSheet, registerSourceSetupEvents, showSourceSetup } from "./app/source-setup.js";
 import { loadConnections, registerConnectionEvents } from "./app/connections.js";
@@ -193,5 +193,7 @@ persistWorkbook();
 // first request; any other table starts at once and the list follows.
 const connectionsReady = loadConnections();
 if (activeConnectedTable()?.connection) await connectionsReady;
+// A pivot sheet open at a reload takes its data sheet's new columns too.
+followActiveDataColumns();
 if (state.source) loadPage();
 else showSourceSetup();

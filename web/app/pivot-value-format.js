@@ -63,7 +63,9 @@ export function shownFormats(indexes, body = elements.body) {
 		if (!cell) continue;
 		const [type, format] = JSON.parse(cell.dataset.format || "[]");
 		// The letters F and U after a change have no digits, so its own are the last.
-		shown.set(index, { decimals: shownDecimals(cell.textContent), percent: type === "percent" && format?.numberFormat === "percent" && state.pivot.measures[index].showAs !== undefined && !["", "normal"].includes(state.pivot.measures[index].showAs) });
+		// Automatic shortens billions; a step of decimals keeps them short.
+		const short = /,,,"B"/.test(format?.code || "") ? "billions" : /,,"M"/.test(format?.code || "") ? "millions" : "";
+		shown.set(index, { ...(short ? { preset: short } : {}), decimals: shownDecimals(cell.textContent), percent: type === "percent" && format?.numberFormat === "percent" && state.pivot.measures[index].showAs !== undefined && !["", "normal"].includes(state.pivot.measures[index].showAs) });
 	}
 	return shown;
 }

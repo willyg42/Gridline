@@ -13,6 +13,7 @@ import { restrictedExposure } from "./formula-exposure.js";
 import { leftOutParts, sentKeys } from "./schedule-left-out.js";
 import { losesRows } from "./schedule-change-model.js";
 import { asKept, viewDifferences } from "./scheduled-exports-model.js";
+import { ruledKeys } from "./table-rules.js";
 import { restrictionsFor, takenOutForFile } from "./pivot-put-back.js";
 import { activeConnectedTable } from "./workbook-access.js";
 
@@ -85,10 +86,12 @@ function comparable(request, keys) {
 export function differencesSince(scheduled, current, named = labelOf) {
 	if (!scheduled || !current) return viewDifferences(scheduled, current, named);
 	const compared = current.pivotOptions?.compare?.source;
-	const keys = [...restrictedNow(), ...(compared ? sharedRestrictions(state.worksheets, compared) : [])];
+	const ruled = [...ruledKeys(sourceOf(current))];
+	const keys = [...restrictedNow(), ...(compared ? [...sharedRestrictions(state.worksheets, compared), ...ruledKeys(compared)] : []), ...ruled];
 	if (!keys.length && !scheduled.takenOut) return viewDifferences(scheduled, current, named);
 	const now = comparable(leftOutOf(current, restrictedNow(), scheduled) || current, keys);
-	const then = comparable(scheduled, keys);
+	// Columns restricted for everyone are left out of every run by the server.
+	const then = comparable(ruled.length && !scheduled.pivot ? withoutColumns(scheduled, ["", ...ruled]) || scheduled : scheduled, keys);
 	// Searched columns are compared only when both name them.
 	for (const [one, other] of [[now, then], [now.pivot, then.pivot], [now.pivotOptions?.compare, then.pivotOptions?.compare]]) {
 		if (one && other && !(one.searchColumns && other.searchColumns)) for (const part of [one, other]) delete part.searchColumns;

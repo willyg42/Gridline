@@ -267,6 +267,7 @@ func (hosted *hostedSchedules) write(ctx context.Context, each hostedSchedule, p
 				event.Columns, event.Restricted, event.Detail = nil, nil, runReason(schedule, runNow)+". A message that the file was not written; no data in it"
 			}
 			event.Person, event.People = person, to
+			event = app.asRuled(event, schedule)
 			if err := app.audit.first(ctx, event); err != nil {
 				return err
 			}
@@ -436,7 +437,7 @@ func (hosted *hostedSchedules) logRun(person string, ran exportSchedule, sent []
 	if ran.LastEmailed != "" && !strings.HasPrefix(ran.LastEmailed, "Emailed to") {
 		event.Outcome += ". " + ran.LastEmailed
 	}
-	hosted.app.audit.later(event)
+	hosted.app.audit.later(hosted.app.asRuled(event, ran))
 }
 
 // known are a person's schedules as this instance has them.
@@ -480,7 +481,7 @@ func (hosted *hostedSchedules) wait(each hostedSchedule) (hostedSchedule, bool) 
 	hosted.logger.Warn("a scheduled export waits for its owner to open Gridline", "schedule", each.stored.ID, "person", each.stored.Owner)
 	event := scheduleEvent(model.AuditScheduleRun, each.schedule)
 	event.Person, event.People, event.Restricted, event.Outcome = each.stored.Owner, nil, nil, reason
-	hosted.app.audit.later(event)
+	hosted.app.audit.later(hosted.app.asRuled(event, each.schedule))
 	return each, true
 }
 

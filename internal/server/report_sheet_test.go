@@ -37,18 +37,17 @@ func TestAReportRefusesWhatTheServerCannotWorkOutNamingTheCell(t *testing.T) {
 	hides := `{"sheet":"Staff","source":"` + targetsSource + `","columns":["region","target_sales"],"hidesSmallGroups":true}`
 	restricted := `{"sheet":"Pay","source":"` + targetsSource + `","columns":["region","target_sales"],"restricted":["target_sales"]}`
 	for formula, want := range map[string]string{
-		`=Pivot!C2`:                           "not a pivot",
-		`=GETPIVOTDATA("Sales",Pivot!A1)`:     "GETPIVOTDATA",
-		`=VLOOKUP("a",A2:B3,2,FALSE)`:         "VLOOKUP",
-		`=Targets!C2`:                         "whole columns only",
-		`=SUM(Targets!C2:C9)`:                 "whole columns only",
-		`=SUM(Targets!Z:Z)`:                   "shows no column Z",
-		`=Targets!C:C`:                        "on its own",
-		`=COUNTIFS(A:A,"x")`:                  "whole columns only",
-		`=SUMIFS(Staff!B:B,Staff!A:A,"East")`: "hides small groups",
-		`=SUM(Pay!B:B)`:                       "restricted column",
-		`=SUMIFS(Pay!B:B,Pay!A:A,"East")`:     "restricted column",
-		`=TODAY()`:                            "TODAY",
+		`=Pivot!C2`:                       "not a pivot",
+		`=GETPIVOTDATA("Sales",Pivot!A1)`: "GETPIVOTDATA",
+		`=VLOOKUP("a",A2:B3,2,FALSE)`:     "VLOOKUP",
+		`=Targets!C2`:                     "whole columns only",
+		`=SUM(Targets!C2:C9)`:             "whole columns only",
+		`=SUM(Targets!Z:Z)`:               "shows no column Z",
+		`=Targets!C:C`:                    "on its own",
+		`=COUNTIFS(A:A,"x")`:              "whole columns only",
+		`=SUM(Pay!B:B)`:                   "restricted column",
+		`=SUMIFS(Pay!B:B,Pay!A:A,"East")`: "restricted column",
+		`=TODAY()`:                        "TODAY",
 	} {
 		report := reportOfCells(formulaCell("A1", `=SUM(Targets!C:C)`)+","+formulaCell("B3", formula), targetsTable, hides, restricted)
 		_, err := planReport(report, true)
@@ -60,6 +59,11 @@ func TestAReportRefusesWhatTheServerCannotWorkOutNamingTheCell(t *testing.T) {
 	// table's figure, which hides nothing.
 	if _, err := planReport(reportOfCells(formulaCell("A1", `=SUM(Staff!B:B)`), hides), true); err != nil {
 		t.Errorf("a plain total: %v", err)
+	}
+	// A condition on such a table is scheduled as the sheet shows it, hidden:
+	// a new schedule behaves as one made before the hiding does.
+	if _, err := planReport(reportOfCells(formulaCell("A1", `=SUMIFS(Staff!B:B,Staff!A:A,"East")`), hides), true); err != nil {
+		t.Errorf("a condition on hidden groups: %v", err)
 	}
 	if _, err := planReport(reportOfCells(`{"cell":"A1","text":"Title"}`, targetsTable), true); err == nil || !strings.Contains(err.Error(), "no formula") {
 		t.Errorf("a sheet that reads no table: %v", err)
@@ -324,5 +328,23 @@ func TestAReportsMessageShowsItsCellsEscaped(t *testing.T) {
 	page := chartPage(text, 0, nil, nil, []mailTable{table})
 	if !strings.Contains(page, "Targets &lt;monthly&gt;") || strings.Contains(page, "<monthly>") || !strings.Contains(page, "$1,200.00") {
 		t.Errorf("page: %s", page)
+	}
+}
+
+// The form asks as it opens, and hears of every cell that cannot be sent.
+func TestAReportCheckNamesEveryCellThatCannotBeWorkedOut(t *testing.T) {
+	cells := formulaCell("A1", `=SUM(Targets!C:C)`) + "," + formulaCell("A2", `=SUMPRODUCT(Targets!C:C,Targets!D:D)`) + "," + formulaCell("B5", `=TAKE(Targets!A:A,3)`)
+	_, err := planReport(reportOfCells(cells, targetsTable), true)
+	if err == nil || !strings.HasPrefix(err.Error(), "cell A2 uses SUMPRODUCT") || !strings.HasSuffix(err.Error(), ". Also not possible: B5") {
+		t.Fatalf("%v, want A2's reason and B5 named", err)
+	}
+	for body, want := range map[string]string{
+		cells:                                  "Cell A2 uses SUMPRODUCT",
+		formulaCell("A1", `=SUM(Targets!C:C)`): "{}",
+	} {
+		response := do(http.HandlerFunc(application{}.handleReportCheck), "ana", http.MethodPost, "/api/v1/report-check", `{"report":{"cells":[`+body+`],"tables":[`+targetsTable+`]}}`)
+		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), want) {
+			t.Errorf("%d %s, want %q", response.Code, response.Body.String(), want)
+		}
 	}
 }

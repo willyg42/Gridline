@@ -10,7 +10,7 @@ import { whileWorkingOut } from "./formula-stop.js";
 import { sheetError } from "./sheet-errors.js";
 
 const numeric = new Set(["number", "currency", "percent"]);
-const none = { at: new Map(), anchors: new Map(), pending: [], keys: [] };
+const none = { at: new Map(), anchors: new Map(), pending: [], keys: [], boxes: [] };
 
 // Worked out once for the code at hand, per sheet (its formulas), and again
 // after anything changed (forgetSpills).
@@ -116,7 +116,10 @@ function place(table, lists, context) {
 	const anchors = new Map();
 	const pending = [];
 	const keys = [];
-	const result = { at, anchors, pending, keys };
+	// The rectangle each list fills, so how far they reach is known without
+	// reading every cell of them: that is asked for each cell drawn.
+	const boxes = [];
+	const result = { at, anchors, pending, keys, boxes };
 	const used = (row, column) => {
 		const key = `sheet:${row}\u001f${columnLetter(column)}`;
 		return Boolean(table.formulas?.[key]) || (table.values?.[key] !== undefined && table.values[key] !== "");
@@ -154,7 +157,7 @@ function place(table, lists, context) {
 			continue;
 		}
 		const notes = [];
-		if (answer.more) notes.push(`This list is cut: it shows the first ${height.toLocaleString("en-US")} rows, the most a list shows (${maximumListRows.toLocaleString("en-US")}). Narrow it with FILTER or TAKE.`);
+		if (answer.more) notes.push(`This list is cut: it shows the first ${height.toLocaleString("en-US")}${answer.total > height ? ` of ${answer.total.toLocaleString("en-US")}` : ""} rows. Narrow it with FILTER or TAKE (a list shows ${maximumListRows.toLocaleString("en-US")} at most). A formula over the whole list shows #CALC!, as it would count only these rows.`);
 		const typed = plan.columns.reduce((total, key) => total + typedOnKeys(answer.sheet, key).length, 0);
 		if (typed) notes.push("Values typed over the table's cells are not in the list.");
 		const info = { anchor: { row: list.row, column: list.column }, rows: height, columns: width, cut: answer.more, expression: list.expression };
@@ -167,8 +170,30 @@ function place(table, lists, context) {
 			}
 		}
 		keys.push(`sheet:${list.row + height - 1}\u001f${columnLetter(list.column + width - 1)}`);
+		boxes.push({ top: list.row, left: list.column, height, width });
 	}
 	return result;
+}
+
+// cutListIn is the cut list a block of cells (rows from 1, columns from 0)
+// takes in down to the last row it shows, or null. A figure worked out from
+// such a block would pass for one of the whole list. A block that stops above
+// that row is the stretch of cells it names, and is whole.
+export function cutListIn(spills, { top, bottom, left, right }) {
+	for (const list of spills?.anchors.values() || []) {
+		if (!list.cut) continue;
+		const last = list.anchor.row + list.rows - 1;
+		if (left < list.anchor.column + list.columns && right >= list.anchor.column && top <= last && bottom >= last) return list;
+	}
+	return null;
+}
+
+// cutListError is what a formula that reads such a block shows instead of a figure.
+export function cutListError({ anchor, rows }) {
+	return sheetError("#CALC!", {
+		summary: `reads the list from ${columnLetter(anchor.column)}${anchor.row}, which is cut to its first ${rows.toLocaleString("en-US")} rows, so a figure from it would be partial.`,
+		detail: "To total or count every row, use SUMIFS, COUNTIFS or COUNTA(UNIQUE(...)) over the table's own columns. Or narrow the list with FILTER or TAKE until it shows all it finds.",
+	});
 }
 
 // pendingAt says whether a cell may yet be filled by a list still on its way:
@@ -176,14 +201,17 @@ function place(table, lists, context) {
 export const pendingAt = (spills, row, column) => spills.pending.some((list) => row >= list.top && row < list.top + maximumListRows && column >= list.left && column < list.left + list.width);
 
 // extentOf is the last row and column the lists reach, from (row from 1,
-// column from 0); { row: 0, column: -1 } for none.
+// column from 0); { row: 0, column: -1 } for none. A formula's own cell is not
+// counted: it is typed.
 export function extentOf(spills, first = 0, last = maximumBlankSheetColumns) {
 	const extent = { row: 0, column: -1 };
-	for (const [key, cell] of spills.at) {
-		const [row, column] = key.split(",").map(Number);
-		if (column < first || column > last || cell.value === undefined) continue;
-		if (row > extent.row) extent.row = row;
-		if (column > extent.column) extent.column = column;
+	for (const { top, left, height, width } of spills.boxes) {
+		// A list one row long fills nothing in its formula's own column.
+		const from = Math.max(first, height > 1 ? left : left + 1);
+		const to = Math.min(last, left + width - 1);
+		if (from > to) continue;
+		extent.row = Math.max(extent.row, top + height - 1);
+		extent.column = Math.max(extent.column, to);
 	}
 	return extent;
 }

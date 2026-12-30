@@ -1037,6 +1037,14 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	version := app.versionText()
 	look := sheetLookOf(ticket, stream)
 	recordLines := append(append(append(exportRecordLines(ticket, app.scheduleRunner(schedule, runNow), version, format, started), omittedLines(schedule.omitted)...), notes...), look.lines(format.Name)...)
+	told := app.toldOfPivot(ctx, provider, ticket, stream)
+	if told != stream {
+		// What an Excel file's record says of the data is said of this one too.
+		recordLines = append(recordLines, dataAgeLines(told, started)...)
+		if text := periodGapsOf(told); text != "" {
+			recordLines = append(recordLines, [2]string{periodGapsItem, strings.TrimPrefix(text, "no rows ")})
+		}
+	}
 	open := format.Open
 	if format.Name == "xlsx" {
 		open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
@@ -1072,10 +1080,12 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	if !holdsRecord {
 		recordFile = app.writeRunRecord(name, finishRecord(ticket, recordLines, stream, rows, ticket.Compute, started))
 	}
-	headlines := []sheetHeadline{{filtered: narrowedLines(ticket, notes, stream), look: look}}
+	headlines := []sheetHeadline{{filtered: narrowedLines(ticket, notes, told), look: look}}
 	if laid, ok := stream.(*model.SliceExportStream); ok {
 		headlines[0].laid = laid
 		look.colourKept(laid)
+	} else if laid, ok := told.(*model.SliceExportStream); ok {
+		headlines[0].told = laid
 	}
 	restricted := []sheetRestricted{sheetRestrictedOf(ticket, "")}
 	restricted[0].StillOut = stillOut(schedule.LeftOut, ticket)
@@ -1086,6 +1096,28 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)) + partlyOutcome(partly, cut), File: name, RecordFile: recordFile, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly, Cut: cut}, Headlines: headlines, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Kept: rowsKeptText(ticket, stream), Restricted: restricted}
 	}
 	return scheduleRun{Outcome: "Written" + partlyOutcome(partly, cut), File: name, RecordFile: recordFile, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly, Cut: cut}, Headlines: headlines, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Kept: rowsKeptText(ticket, stream), Restricted: restricted}
+}
+
+// toldOfPivot is what a run says of its pivot's data: how old it is, which
+// months have no rows, and its headline figures. A file of one line per cell
+// (CSV) does not work these out, so the pivot is laid out as an Excel file
+// has it, only to be read; the file's own stream stands where that cannot be.
+func (app application) toldOfPivot(ctx context.Context, provider any, ticket model.ExportTicket, stream model.ExportStream) model.ExportStream {
+	if _, laid := stream.(*model.SliceExportStream); laid || ticket.Pivot == nil {
+		return stream
+	}
+	ticket.Format, ticket.NoWhole = "xlsx", &model.WholePeriods{}
+	ticket.RowLimit = app.exports.limitFor(exportFormats["xlsx"])
+	other, _, err := app.openExportStream(ctx, provider, ticket, "xlsx")
+	if err != nil {
+		app.logger.Warn("scheduled export says nothing of its data's age", "error", err)
+		return stream
+	}
+	if _, laid := other.(*model.SliceExportStream); !laid {
+		_ = other.Close()
+		return stream
+	}
+	return other
 }
 
 // writeRunRecord writes a run's record as a text file beside its file, and

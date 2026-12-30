@@ -1981,6 +1981,8 @@ body.blank-sheet .views-menu { display: none; }
 .find-bar.no-match input { border-color: var(--negative); }
 .find-bar .find-status { min-width: 130px; color: var(--muted); font-size: 11px; }
 .find-bar button { width: 26px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
+.find-bar button.find-whole { width: auto; padding: 0 var(--space-2); white-space: nowrap; font-size: 11px; }
+.find-bar button.find-whole[hidden] { display: none; }
 .find-bar button:is(:disabled, [aria-disabled="true"]) { opacity: .4; cursor: default; }
 .data-grid td.on-pale-fill { color: var(--on-pale-fill); }
 .sql-history-link { color: var(--blue-text); font-size: 11px; font-weight: 700; }

@@ -195,6 +195,20 @@ func shownOrder(columns []model.PivotExportValue, count int) []int {
 	return order
 }
 
+// dataAgeLines say in a file's record that a pivot's data ends well before it
+// was written, so that a forwarded file keeps the warning its email had.
+func dataAgeLines(stream model.ExportStream, at time.Time) [][2]string {
+	laid, ok := stream.(*model.SliceExportStream)
+	if !ok || laid.DataEnd == nil {
+		return nil
+	}
+	days := laid.DataEnd.Late(at)
+	if days <= 0 {
+		return nil
+	}
+	return [][2]string{{"Data age", fmt.Sprintf("%s, %d days before this file was written", dataEndsText(*laid.DataEnd), days)}}
+}
+
 // finishRecord adds what is only known when the file is done: its rows, the
 // query, and the warehouse with an estimate of the credits since `started`.
 func finishRecord(ticket model.ExportTicket, lines [][2]string, stream model.ExportStream, rows int64, compute *model.ExportCompute, started time.Time) [][2]string {
@@ -216,6 +230,7 @@ func finishRecord(ticket model.ExportTicket, lines [][2]string, stream model.Exp
 		// A pivot's total lines are counted apart, as the app and the email do.
 		written = rowsText(laid.DataRows, rows-laid.DataRows, laid.OtherLines)
 	}
+	out = append(out, dataAgeLines(stream, started)...)
 	if text := periodGapsOf(stream); text != "" {
 		out = append(out, [2]string{periodGapsItem, strings.TrimPrefix(text, "no rows ")})
 	}

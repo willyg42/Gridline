@@ -30,7 +30,7 @@ import { openColumnFilter } from "./filters-panel.js";
 import { removeTrace, selectTrace } from "./trace.js";
 import { applySelectionFormat } from "./format-toolbar.js";
 import { dataEdge, navigationTarget, screenRowCount } from "./grid-navigation.js";
-import { getCellValue, listExtent } from "./cell-values.js";
+import { cutListUnder, getCellValue, listExtent } from "./cell-values.js";
 import { isBlankSheetSource, lastUsedCell } from "./blank-sheet-model.js";
 import { goToReference } from "./navigation.js";
 import { autosumSelection } from "./autosum.js";
@@ -710,7 +710,15 @@ function copySelection(event, kind) {
 	}
 	const copy = copies[kind].build();
 	putOnClipboard(event.clipboardData, copy);
-	showToast(`${cellsText(copy.cells)} ${copies[kind].said}${part}`);
+	showToast(`${cellsText(copy.cells)} ${copies[kind].said}${part}${cutCopied()}`);
+}
+
+// cutCopied warns that a copy takes a list to its foot when the list is cut:
+// pasted elsewhere, its rows would pass for all of them.
+function cutCopied() {
+	const { startRow, endRow, startColumn, endColumn } = selectionBounds();
+	const cut = endRow > startRow && cutListUnder({ top: state.pageRowNumbers[startRow], bottom: state.pageRowNumbers[endRow], left: startColumn, right: endColumn });
+	return cut ? `. The list is cut: these are its first ${number.format(cut.rows)} rows only` : "";
 }
 
 // The copy whose rows are being read, and one read in full that the browser

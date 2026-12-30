@@ -13,7 +13,7 @@ import { whileWorkingOut } from "./formula-stop.js";
 import { findName } from "./defined-names.js";
 import { isListFormula } from "./list-formula.js";
 import { listHooks } from "./list-hooks.js";
-import { extentOf, pendingAt, placeKey } from "./list-spill.js";
+import { cutListError, cutListIn, extentOf, pendingAt, placeKey } from "./list-spill.js";
 import { asShown, asWritten, inSubtotal, isSubtotal } from "./subtotal.js";
 
 // pivotRange is the values of a block of a drawn pivot, row by row; whole
@@ -151,6 +151,14 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 				if (!pivot.grid) throw new Error("#N/A");
 				return pivotRange(pivot.grid, start, end);
 			}
+			// A figure from a cut list read to its foot would pass for the whole.
+			const whole = !/\d/.test(start) && !/\d/.test(end);
+			{
+				const spills = reader.lists(sheetName, table, stack);
+				const [first, second] = whole ? [start, end].map((letters) => ({ column: columnNumber(letters), globalRow: null })) : [start, end].map(parseCellReference);
+				const cut = cutListIn(spills, { left: Math.min(first.column, second.column), right: Math.max(first.column, second.column), top: whole ? 1 : Math.min(first.globalRow, second.globalRow), bottom: whole ? Infinity : Math.max(first.globalRow, second.globalRow) });
+				if (cut) throw cutListError(cut);
+			}
 			// Whole columns (A:B) read from row 1 down to the last row used in them.
 			if (!/\d/.test(start) && !/\d/.test(end)) {
 				const [left, right] = [start, end].map(columnNumber).sort((first, second) => first - second);
@@ -217,6 +225,17 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 				return value;
 			});
 		},
+		// lastRow is where whole columns read together end: the last row used in
+		// any of them, lists included.
+		lastRow(sheetName, table, columns, stack) {
+			const spills = reader.lists(sheetName, table, stack);
+			return Math.max(...columns.map((letters) => {
+				const column = columnNumber(letters);
+				const cut = cutListIn(spills, { top: 1, bottom: Infinity, left: column, right: column });
+				if (cut) throw cutListError(cut);
+				return Math.max(lastUsedRowOf(table, letters, letters), spills ? extentOf(spills, column, column).row : 0);
+			}));
+		},
 		cell(sheetName, table, row, letter, stack) {
 			const key = cellKey(row, letter);
 			const formula = table.formulas?.[key];
@@ -262,13 +281,13 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 					conditional: ({ conditions, sum, sheet, want = null }) => {
 						if (sheet) return tables.conditional({ conditions, sum, sheet, want });
 						const times = want?.times || [];
-						const last = Math.max(...[...conditions.map((condition) => condition.column), sum, ...times].map((letters) => lastUsedRowOf(table, letters, letters)));
+						const last = reader.lastRow(sheetName, table, [...conditions.map((condition) => condition.column), sum, ...times], stack);
 						const cells = (letters) => reader.range(sheetName, `${letters}1`, `${letters}${last}`, stack);
 						return { cells: conditions.map((condition) => cells(condition.column)), sums: cells(sum), ...(times.length ? { factors: times.map(cells) } : {}) };
 					},
 					lookup: ({ column: within, value, returns, sheet }) => {
 						if (sheet) return tables.lookup({ sheet, column: within, value, returns });
-						const last = Math.max(...[within, ...returns].map((letters) => lastUsedRowOf(table, letters, letters)));
+						const last = reader.lastRow(sheetName, table, [within, ...returns], stack);
 						const cells = (letters) => reader.range(sheetName, `${letters}1`, `${letters}${last}`, stack);
 						return { cells: cells(within), returns: returns.map(cells) };
 					},

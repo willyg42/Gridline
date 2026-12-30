@@ -510,6 +510,7 @@ export function formattedMeasures(measures, indexes, { format, decimalsStep = 0,
 				// A share or a % change takes its decimals from Percentage only
 				// (percentDecimals), which is how it is shown already.
 				if (seen?.percent) updated.format = "percent";
+				else if (seen?.preset && (updated.format || "automatic") === "automatic") updated.format = seen.preset;
 			}
 		}
 		if ((updated.format || "automatic") !== (measure.format || "automatic") || (updated.decimals ?? null) !== (measure.decimals ?? null)) changed = true;
