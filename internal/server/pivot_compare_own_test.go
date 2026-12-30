@@ -234,3 +234,39 @@ func TestFiltersTheComparedTableIsNotReadUnder(t *testing.T) {
 		t.Error("a search reads only the pivot's own table")
 	}
 }
+
+// The record and the email say which filters the other table was not read
+// under, and nothing when it has them all.
+func TestTheRecordSaysWhichFiltersDidNotReachTheComparedTable(t *testing.T) {
+	compare := &model.PivotSpec{Source: "DEMO.PUBLIC.SALES_TARGETS", Rows: []string{"region"}, Filters: []model.Filter{{Column: "region", Operator: "equals", Value: "West"}}}
+	region := model.Filter{Column: "region", Operator: "equals", Value: "West"}
+	restaurant := model.Filter{Column: "restaurant", Operator: "equals", Value: "R1001"}
+	for _, each := range []struct {
+		search  string
+		filters []model.Filter
+		want    string
+	}{
+		{"", []model.Filter{region}, ""},
+		{"", []model.Filter{region, restaurant}, "Restaurant is not in SALES_TARGETS, so its figures are for every restaurant"},
+		{"", []model.Filter{{Column: "net_sales", Operator: "greater_than", Value: "5"}}, "Net sales is not in SALES_TARGETS, so its figures are not filtered by it"},
+		{"", []model.Filter{restaurant, {Column: "status", Operator: "equals", Value: "Watch"}}, "Restaurant and Status are not in SALES_TARGETS, so its figures are not filtered by them"},
+		{"pizza", []model.Filter{region}, "The search does not reach SALES_TARGETS, so its figures are not narrowed by it"},
+		{"pizza", []model.Filter{restaurant}, "Restaurant is not in SALES_TARGETS, so its figures are for every restaurant; the search does not reach it either"},
+		{"", []model.Filter{{Column: "region", Operator: "equals", Value: "East", GroupLogic: "or"}, restaurant}, "Restaurant is not in SALES_TARGETS, so its figures are for every restaurant"},
+	} {
+		ticket := model.ExportTicket{Pivot: &model.PivotSpec{Source: demoSource, Rows: []string{"region"}, Search: each.search, Filters: each.filters},
+			Labels:        map[string]string{"region": "Region", "restaurant": "Restaurant", "status": "Status", "net_sales": "Net sales"},
+			CompareLabels: map[string]string{"region": "Region", "month": "Month", "target_sales": "Target sales"}}
+		ticket.PivotOptions.Compare = compare
+		if got := notReachedText(ticket); got != each.want {
+			t.Errorf("got %q, want %q", got, each.want)
+		}
+		if text := narrowedLines(ticket, nil, &model.SliceExportStream{}); each.want != "" && !strings.Contains(text, each.want) {
+			t.Errorf("the message leaves it out: %q", text)
+		}
+	}
+	_, record := comparedFile(t, `"rows":["region"],"columns":[]`, `"rows":["region"],"columns":[]`, oneRestaurant, "", false)
+	if record[filtersNotReachedItem] != "Restaurant is not in SALES_TARGETS, so its figures are for every restaurant" {
+		t.Errorf("record = %v", record)
+	}
+}

@@ -479,7 +479,10 @@ func scheduleChangeEvent(before, after exportSchedule, known bool) (model.AuditE
 			return event, len(changed) > 0
 		}
 		if before.PausedBy != "" {
-			event.Detail = "It had been paused by " + before.PausedBy + ", who reviews the audit log"
+			event.Detail = "Ended a reviewer's pause: " + before.PausedBy + ", who reviews the audit log, had paused it"
+			if before.PauseReason != "" {
+				event.Detail += ". Reason they gave: " + before.PauseReason
+			}
 		}
 		return event, true
 	}

@@ -1186,8 +1186,11 @@ starts it again.
   other table's values are left blank and the banner and panel say which
   field. Values from the other table can be compared with
   **Show values as**, for example sales as the % difference from the target.
-  They cannot be ranked by, or limited with **Only rows where**. Search applies
-  only to this table, which keeps the other to its rows as above. One other table at a time; choosing **No other table**
+  Rows can be ranked by them, or limited with **Only rows where**, too. Search
+  applies only to this table, which keeps the other to its rows as above. When a
+  filter or the search does not reach the other table, the line above the pivot
+  says so, and so do a file's record and its email: *Restaurant is not in
+  SALES_TARGETS, so its figures are for every restaurant*. One other table at a time; choosing **No other table**
   takes its values off. A partial first or last month is not like for like
   with a whole month's target.
 - Drag a field onto **Values** to summarize it: a number becomes a Sum, any
@@ -1296,6 +1299,9 @@ starts it again.
 - When rows tie with the last one a Top N keeps, the tie is broken by label
   order, and the banner says how many were left out: *3 more rows tie with
   the 10th, left out by label order*.
+- An Excel file has the rows in the order they are on screen. With the Top 2
+  regions, the regions are in order of their value and the months under each
+  follow the calendar.
 - Rank or filter by a value as it is shown, such as a Var % (% difference from
   a compared target) under -2%, to list only the exceptions. The threshold of
   a value shown as a percentage is typed in percent (the box reads
@@ -1306,8 +1312,9 @@ starts it again.
   covers every row, as with any Top N or value filter, and so do **Other** and
   the total of a table the pivot is compared with. So it is headed
   **Total of all rows** in the grid and in an Excel file, and an emailed
-  file's message heads it "Total of all rows, including those the filter
-  leaves out". When rows are left out inside each group (the Top 10 restaurants
+  file's message heads it "Total of all rows, including those the Top 10
+  leaves out" (or "the value filter leaves out"). A rule that leaves nothing out
+  leaves the total named **Grand total**. When rows are left out inside each group (the Top 10 restaurants
   in each region), the group's subtotal adds up only the rows kept and is
   headed **total of rows shown**, in the grid and in an Excel file; an average,
   distinct count or ratio cannot be added up, so it is blank there. *Show the
@@ -1988,7 +1995,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   access you have at that time. Files are emailed, not kept, so each needs
   someone in **Email to**, at a domain the operator allows; there are no email
   settings to fill in. Only you see your schedules. Someone who reviews the
-  audit log can pause one: its line says who did, and you can resume it. After the server restarts,
+  audit log can pause one: its line says who did, with the reason if they gave one, and **Resume** shows
+  both and asks first. The log records that you ended a reviewer's pause. After the server restarts,
   or when you have not come for 35 days, they say *Waiting for* you *to open
   Gridline*: open it once and they go on.
 - **Emailed schedules.** A schedule can email each file it writes: type the

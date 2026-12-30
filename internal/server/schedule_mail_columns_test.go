@@ -121,7 +121,7 @@ func TestTheValueAMessageRanksBy(t *testing.T) {
 		"the value ranked by":               {values: []model.PivotExportValue{sales, target}, rule: &model.PivotRowRule{MeasureIndex: 1}, value: 1, column: 1},
 		"the variance":                      {values: []model.PivotExportValue{sales, target, difference, variance}, value: 3, column: 4},
 		"the variance, sorted by an amount": {values: []model.PivotExportValue{sales, variance}, order: &model.PivotExportOrder{Value: 0}, value: 1, column: 1},
-		"the variance sorted by":            {values: []model.PivotExportValue{sales, variance, difference}, order: &model.PivotExportOrder{Value: 3}, value: 2, column: 3},
+		"the variance sorted by":            {values: []model.PivotExportValue{sales, variance, difference}, order: &model.PivotExportOrder{Value: 2}, value: 2, column: 3},
 	} {
 		ticket := model.ExportTicket{Pivot: &model.PivotSpec{RowRule: test.rule}}
 		ticket.PivotOptions.Values = test.values

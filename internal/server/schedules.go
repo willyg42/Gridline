@@ -83,8 +83,11 @@ type exportSchedule struct {
 	Paused bool `json:"paused,omitempty"`
 	// PausedBy is the reviewer of the audit log who paused it, on a hosted
 	// deployment; empty when its owner did.
-	PausedBy string    `json:"pausedBy,omitempty"`
-	Created  time.Time `json:"created"`
+	PausedBy string `json:"pausedBy,omitempty"`
+	// PauseReason is what the reviewer wrote for its owner, plain text; empty
+	// when they gave no reason.
+	PauseReason string    `json:"pauseReason,omitempty"`
+	Created     time.Time `json:"created"`
 	// Retimed is when its day or time was last changed: it is next due at the
 	// new time after that, not at one already past.
 	Retimed time.Time `json:"retimed,omitzero"`
@@ -1497,7 +1500,7 @@ func (app application) handleRunSchedule(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if schedule.PausedBy != "" {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "this scheduled export was paused by " + schedule.PausedBy + ", who reviews the audit log; talk to them, then resume it to run it"})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "this scheduled export was paused by " + schedule.PausedBy + ", who reviews the audit log" + pauseReasonText(schedule) + "; talk to them, then resume it to run it"})
 		return
 	}
 	if app.hosted != nil {

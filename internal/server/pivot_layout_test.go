@@ -253,9 +253,9 @@ func TestFlagsComeBesideTheirValuesAndSkipPartialLines(t *testing.T) {
 	if plain := withValueColumns(&model.SliceExportStream{Header: columns, Rows: nil}, values, 2, nil); len(plain.Columns()) != 3 {
 		t.Errorf("text files have no flags: %v", plain.Columns())
 	}
-	moved := withFlagColumns(&model.PivotExportOrder{Value: 2, Direction: "desc"}, append(values, model.PivotExportValue{Measure: 1}))
-	if moved.Value != 3 {
-		t.Errorf("a sort by the third value moves past the F/U column: %d", moved.Value)
+	// A sort by the value after a marked one reads that value's own column.
+	if at, _ := valueCell(append(values, model.PivotExportValue{Measure: 1}), 2); at != 3 {
+		t.Errorf("a sort by the third value reads past the F/U column: %d", at)
 	}
 }
 
@@ -1010,7 +1010,7 @@ func TestAValueFilterOnAComparisonKeepsOnlyItsRowsInTheFile(t *testing.T) {
 	if label, ok := regions[1].(totalCell); !ok || label.value != allRowsTotalLabel || !laid.AllRowsTotal {
 		t.Errorf("the total of every row is headed so: %#v %v", regions[1], laid.AllRowsTotal)
 	}
-	if text := headlineText(laid, "", ""); !strings.Contains(text, "Total of all rows, including those the filter leaves out") {
+	if text := headlineText(laid, "", ""); !strings.Contains(text, "Total of all rows, including those the value filter leaves out") {
 		t.Errorf("the message says so too: %q", text)
 	}
 	// The row the filter keeps is listed in the message, with its values.
@@ -1432,7 +1432,7 @@ func TestATotalOfAllWeeksNamesTheWeeksItCovers(t *testing.T) {
 	if !laid.AllRowsTotal {
 		t.Fatalf("the total is of all rows: %+v", laid.Rows)
 	}
-	if text := headlineText(laid, "", ""); !strings.Contains(text, "Total of all rows, including those the filter leaves out, Nov 3, 2025 – Oct 25, 2026") {
+	if text := headlineText(laid, "", ""); !strings.Contains(text, "Total of all rows, including those the Bottom 2 leaves out, Nov 3, 2025 – Oct 25, 2026") {
 		t.Errorf("named for every week, not the listed ones: %q", text)
 	}
 }

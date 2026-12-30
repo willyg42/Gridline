@@ -287,7 +287,12 @@ export function exportOrder(pivot, positions, values = []) {
 		column = undefined;
 	}
 	const keep = keptInFile(pivot, positions, values) ? { ...(rule.limit > 0 ? { limit: rule.limit } : {}), ...(rule.operator ? { operator: rule.operator, threshold: Number(rule.value) || 0 } : {}), ...(rankedField(rule, pivot.rows || []) ? { field: rankedField(rule, pivot.rows || []) } : {}) } : {};
-	return { order: { value, direction: rule.direction === "asc" ? "asc" : "desc", ...(Array.isArray(column) ? { column } : {}), ...keep } };
+	// Rows a Top N keeps may be shown the other way round from their ranking;
+	// ranked here, both go with them, and otherwise only the order shown.
+	const shown = Array.isArray(column) ? rule.direction : shownOrder(rule);
+	const direction = Object.keys(keep).length ? rule.direction : shown;
+	if (direction !== shown) keep.shown = shown;
+	return { order: { value, direction: direction === "asc" ? "asc" : "desc", ...(Array.isArray(column) ? { column } : {}), ...keep } };
 }
 
 // rankedInBrowser says the pivot's Top N or value filter is on a value
@@ -1061,7 +1066,8 @@ export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty
 		bannerPart(wholeText(result.wholePeriods)),
 		bannerPart(result.sameDays?.text),
 		// Which table it is compared with; that some values are blank is not folded.
-		bannerPart(compareText(result), !result.blendProblem && !result.blendMissing),
+		bannerPart(compareText(result), !result.blendProblem && !result.blendMissing && !result.blendCut),
+		bannerPart(result.blendNotReached),
 		bannerPart(totalsCover, true),
 	].flat();
 }

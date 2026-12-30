@@ -490,3 +490,11 @@ test("a sheet added to a pack is named by its view when its tab says nothing", a
 	assert.equal(addedSheetName("Regions", "West", pack), "Regions");
 	assert.equal(addedSheetName("Worksheet 2", "", pack), "Worksheet 2");
 });
+
+test("a schedule a reviewer paused says who and why, and asks before it runs again", async () => {
+	const { resumeQuestion, scheduleDetail } = await import("./scheduled-exports-model.js");
+	const schedule = { name: "Vendor feed", every: "day", at: "07:30", paused: true, pausedBy: "CARLA_DIAZ", pauseReason: "The vendor left", request: { format: "csv" } };
+	assert.match(scheduleDetail(schedule, String, "en-US"), /paused by CARLA_DIAZ, who reviews the audit log \(“The vendor left”\): it does not run until you resume it/);
+	assert.equal(resumeQuestion(schedule), "CARLA_DIAZ, who reviews the audit log, paused this schedule, giving this reason: “The vendor left”. Resume it? The audit log records that you did.");
+	assert.match(resumeQuestion({ ...schedule, pauseReason: "" }), /paused this schedule and gave no reason\. Resume it\?/);
+});

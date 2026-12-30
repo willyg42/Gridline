@@ -108,12 +108,27 @@ async function hostedSteps(page, startServer, mail) {
 	await step("a reviewer pauses a schedule from the log, and its owner sees who did", async () => {
 		const press = (label) => page.eval(`[...$('auditList').querySelectorAll('button')].find((b) => b.textContent === '${label}').click(); true`);
 		await press("Pause schedule…");
+		assert(await page.eval("document.activeElement === document.querySelector('.audit-pause-reason input')"), "the reason is asked for first");
+		await page.eval("document.querySelector('.audit-pause-reason input').value = 'Sent to <b>a vendor</b> we left'; true");
 		await press("Pause");
 		await page.until("/^Paused Regions of ANA_RUIZ/.test($('auditStatus').textContent)", "the schedule paused");
 		assert(await page.eval("![...$('auditList').querySelectorAll('button')].some((b) => /Pause/.test(b.textContent))"), "it is not offered again");
 		await become("ANA_RUIZ");
 		await page.eval("$('scheduledExportsButton').click(); true");
 		await page.until("/paused by CARLA_DIAZ/.test($('scheduledExportsList').textContent)", "who paused it");
+		assert(await page.eval("$('scheduledExportsList').textContent.includes('Sent to <b>a vendor</b> we left') && !$('scheduledExportsList').querySelector('b')"), "and why, as text");
+		const own = (label) => page.eval(`[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === '${label}').click(); true`);
+		await own("Resume");
+		await page.until("/CARLA_DIAZ.*paused this schedule, giving this reason.*Resume it\\?/.test($('scheduledExportsList').textContent)", "the question before it runs again");
+		await own("Keep paused");
+		assert(await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].some((b) => b.textContent === 'Resume')"), "it stays paused");
+		await own("Resume");
+		await own("Resume anyway");
+		await page.until("[...$('scheduledExportsList').querySelectorAll('button')].some((b) => b.textContent === 'Pause')", "the schedule resumed");
+		await page.eval("$('scheduledExportsClose').click(); true");
+		await openLog();
+		const ended = await page.eval(events);
+		assert(ended.some((text) => /Ended a reviewer's pause: CARLA_DIAZ/.test(text)), `the log says whose pause ended: ${JSON.stringify(ended)}`);
 	});
 
 	// What a hosted deployment leaves to its operator answers "not here".

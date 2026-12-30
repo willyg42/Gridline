@@ -576,20 +576,20 @@ func TestPausingOnALocalRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.pause(saved.ID, true); err != nil {
+	if _, err := store.pause(saved.ID, true, ""); err != nil {
 		t.Fatal(err)
 	}
 	at = at.Add(3 * time.Hour)
 	if due := store.due(); len(due) != 0 || !store.list()[0].Next.IsZero() {
 		t.Fatalf("due = %+v", due)
 	}
-	if _, err := store.pause(saved.ID, false); err != nil {
+	if _, err := store.pause(saved.ID, false, ""); err != nil {
 		t.Fatal(err)
 	}
 	if next := store.list()[0].Next; len(store.due()) != 0 || next.Day() != 29 {
 		t.Fatalf("next = %v", next)
 	}
-	if _, err := store.pause("gone", true); !errors.Is(err, errScheduleGone) {
+	if _, err := store.pause("gone", true, ""); !errors.Is(err, errScheduleGone) {
 		t.Fatal(fmt.Sprint(err))
 	}
 }

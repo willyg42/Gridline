@@ -84,7 +84,6 @@ func (app application) openExportStream(ctx context.Context, provider any, ticke
 		return withCalendarNames(stream, fields), notes, nil
 	}
 	ticket.FlagFields = append(append([]string(nil), ticket.Pivot.Rows...), ticket.Pivot.Columns...)
-	ticket.PivotOptions.Layout.Order = withFlagColumns(ticket.PivotOptions.Layout.Order, ticket.PivotOptions.Values)
 	ticket, notes, err := app.foldWholePeriods(ctx, provider, ticket, true)
 	if err != nil {
 		return nil, nil, err
@@ -524,21 +523,6 @@ func leftOutShares(values []model.PivotExportValue) ([]model.PivotExportValue, b
 		out[index].Kind, out[index].Flag, out[index].Code = model.LeftOutKind, nil, ""
 	}
 	return out, left
-}
-
-// withFlagColumns moves a sort by a value to that value's column once the F/U
-// columns of the values before it are in the file.
-func withFlagColumns(order *model.PivotExportOrder, values []model.PivotExportValue) *model.PivotExportOrder {
-	if order == nil {
-		return nil
-	}
-	moved := *order
-	for index := 0; index < order.Value && index < len(values); index++ {
-		if values[index].Flag != nil && values[index].Kind != "" {
-			moved.Value++
-		}
-	}
-	return &moved
 }
 
 // levelTicket is the ticket of the pivot by its first `rows` row fields and,
@@ -1748,6 +1732,21 @@ func exactNumber(value any) (*big.Rat, bool) {
 	return nil, false
 }
 
+// keepsWarehouseRank is whether a file's rows are in the order the warehouse
+// ranked them in: its Top N or value filter ranks the value they are sorted
+// by, in total and that way round.
+func keepsWarehouseRank(ticket model.ExportTicket) bool {
+	rule, order := ticket.Pivot.RowRule, ticket.PivotOptions.Layout.Order
+	if order == nil || !keepsSomeRows(*ticket.Pivot) || order.Keeps() || len(order.Column) > 0 || order.Written() != rule.Direction {
+		return false
+	}
+	measure, kind := order.Value, ""
+	if values := ticket.PivotOptions.Values; order.Value < len(values) {
+		measure, kind = values[order.Value].Measure, values[order.Value].Kind
+	}
+	return kind == "" && measure == rule.MeasureIndex
+}
+
 // allRowsTotalLabel heads the grand total of a pivot whose Top N or value
 // filter hides rows: the total still covers them.
 const allRowsTotalLabel = "Total of all rows"
@@ -1899,8 +1898,22 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		}
 		return value, ok
 	}
+	// Ranked by the warehouse's own Top N or value filter, only the rows of the
+	// field it ranks are in order of their values, as on screen: the months
+	// under the Top 2 regions follow the calendar.
+	rankedDepth := 0
+	if keepsWarehouseRank(ticket) {
+		rankedDepth = ruledDepth(rowFields, rule.Field) + 1
+	}
+	// Whole rows ranked across the pivot bring their groups in that order too.
+	acrossGroups := rankedDepth == rowCount && rule != nil && rule.Field == ""
 	var order func(group *rowGroup)
 	order = func(group *rowGroup) {
+		if rankedDepth > 0 && acrossGroups {
+			for _, child := range group.children {
+				order(child)
+			}
+		}
 		if !ranked || orderBy != nil {
 			sort.SliceStable(group.children, func(i, j int) bool {
 				last := len(group.children[i].labels) - 1
@@ -1911,18 +1924,31 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 				return compared < 0
 			})
 		}
-		if orderBy != nil {
+		if orderBy != nil && (rankedDepth == 0 || acrossGroups || len(group.labels) == rankedDepth-1) {
+			valueOf := orderValue
+			if acrossGroups && rankedDepth > 0 {
+				// A group stands where its first row does.
+				valueOf = func(group *rowGroup) (float64, bool) {
+					for len(group.children) > 0 {
+						group = group.children[0]
+					}
+					return orderValue(group)
+				}
+			}
 			sort.SliceStable(group.children, func(i, j int) bool {
-				left, leftOK := orderValue(group.children[i])
-				right, rightOK := orderValue(group.children[j])
+				left, leftOK := valueOf(group.children[i])
+				right, rightOK := valueOf(group.children[j])
 				if !leftOK || !rightOK {
 					return leftOK && !rightOK
 				}
-				if orderBy.Direction == "asc" {
+				if orderBy.Written() == "asc" {
 					return left < right
 				}
 				return left > right
 			})
+		}
+		if rankedDepth > 0 && acrossGroups {
+			return
 		}
 		for _, child := range group.children {
 			order(child)
@@ -1952,6 +1978,9 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			ruled.Left = &left
 		}
 	}
+	// A rule that left nothing out leaves the grand total what it is.
+	noneLeft := func() bool { return ruled != nil && ruled.Left != nil && *ruled.Left == 0 }
+	allRowsTotal = allRowsTotal && !noneLeft()
 	// Every row, before a Top N or value filter on a value as written hides some.
 	siblings := siblingRows(root, rowCount)
 	if orderBy.Keeps() && rowCount > 0 {
@@ -1968,6 +1997,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		otherItems = before - leafCount(root, rowCount)
 		left := int64(items - leafCount(root, ruledAt))
 		ruled = &model.RuleCount{Left: &left, Tied: &tied}
+		allRowsTotal = allRowsTotal && !noneLeft()
 		stay := map[string]bool{}
 		var walk func(group *rowGroup)
 		walk = func(group *rowGroup) {
@@ -2005,7 +2035,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			if !leftOK || !rightOK {
 				return leftOK && !rightOK
 			}
-			if orderBy.Direction == "asc" {
+			if orderBy.Written() == "asc" {
 				return leftValue < rightValue
 			}
 			return leftValue > rightValue
@@ -2489,7 +2519,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			slots[at] = chartSlot{value: -1}
 		}
 	}
-	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: totalItems, AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore, KeptColumns: ofColumns, DataRows: int64(len(leaves)), DataEnd: ticket.DataEnd,
+	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: totalItems, AllRowsTotal: allRowsTotal, AllRowsBy: ruleLeavesOut(ticket), Kept: kept, KeptMore: keptMore, KeptColumns: ofColumns, DataRows: int64(len(leaves)), DataEnd: ticket.DataEnd,
 		OtherLines: len(otherLines), Rule: ruled, Labels: rowCount, Leaves: leaves, ValueColumns: valueColumnsOf}
 	if otherAt >= 0 {
 		laid.OtherLines++
@@ -2876,9 +2906,8 @@ func rankedValue(ticket model.ExportTicket) (value, column int) {
 		}
 	}
 	ranked := -1
-	if order := ticket.PivotOptions.Layout.Order; order != nil {
-		// Its value is counted in columns by now (withFlagColumns).
-		ranked = slices.Index(columns, order.Value)
+	if order := ticket.PivotOptions.Layout.Order; order != nil && order.Value < len(values) {
+		ranked = order.Value
 	}
 	if rule := ticket.Pivot.RowRule; ranked < 0 && rule != nil {
 		ranked = slices.IndexFunc(values, func(value model.PivotExportValue) bool { return value.Measure == rule.MeasureIndex })

@@ -255,13 +255,24 @@ type PivotExportLayout struct {
 // which the warehouse cannot rank: whole rows across the pivot, or with Field
 // the items of that row field within each item above it.
 type PivotExportOrder struct {
-	Value     int     `json:"value"`
-	Direction string  `json:"direction"`
+	Value     int    `json:"value"`
+	Direction string `json:"direction"`
+	// Shown is the order the rows Limit keeps are written in, when that is not
+	// the one they are ranked in: a Top 10, smallest first.
+	Shown     string  `json:"shown,omitempty"`
 	Column    []any   `json:"column,omitempty"`
 	Limit     int     `json:"limit,omitempty"`
 	Operator  string  `json:"operator,omitempty"`
 	Threshold float64 `json:"threshold,omitempty"`
 	Field     string  `json:"field,omitempty"`
+}
+
+// Written is the direction the rows are written in.
+func (order PivotExportOrder) Written() string {
+	if order.Shown != "" {
+		return order.Shown
+	}
+	return order.Direction
 }
 
 // Keeps says whether the order keeps only some rows.
@@ -369,6 +380,9 @@ func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error
 		}
 		if order.Value < 0 || order.Value >= written || (order.Direction != "asc" && order.Direction != "desc") {
 			return errors.New("rows sort by one of the values written, largest or smallest first")
+		}
+		if order.Shown != "" && order.Shown != "asc" && order.Shown != "desc" {
+			return errors.New("the rows kept are written largest or smallest first")
 		}
 		if len(order.Column) > maximumOrderColumnLabels {
 			return errors.New("rows sort under one column of the pivot")

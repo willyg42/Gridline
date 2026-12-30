@@ -325,3 +325,24 @@ test("kept to the pivot's own rows, a table that matches fewer row fields totals
 		assert.equal(blended.grandTotal.rows[0][target], 10);
 	}
 });
+
+test("the filters the other table is not narrowed by are named, and nothing when it has them all", async () => {
+	const { notReachedText } = await import("./pivot-blend-model.js");
+	const labels = [...columns, { key: "restaurant", label: "Restaurant" }];
+	const matches = [{ field: "region", other: "region" }];
+	const region = { column: "region", operator: "equals", value: "West" };
+	const restaurant = { column: "restaurant", operator: "equals", value: "R1001" };
+	const text = (request) => notReachedText(request, matches, labels, "SALES_TARGETS");
+	assert.equal(text({ filters: [region] }), "");
+	assert.equal(text({ filters: [region, restaurant] }), "Restaurant is not in SALES_TARGETS, so its figures are for every restaurant");
+	assert.equal(text({ filters: [{ column: "net_sales", operator: "greater_than", value: "5" }] }), "Net sales is not in SALES_TARGETS, so its figures are not filtered by it");
+	assert.equal(text({ filters: [restaurant], pivotFilters: [{ column: "status", operator: "equals", value: "Watch" }] }), "Restaurant and Status are not in SALES_TARGETS, so its figures are not filtered by them");
+	assert.equal(text({ search: "pizza", filters: [region] }), "The search does not reach SALES_TARGETS, so its figures are not narrowed by it");
+	assert.equal(text({ search: "pizza", filters: [restaurant] }), "Restaurant is not in SALES_TARGETS, so its figures are for every restaurant; the search does not reach it either");
+});
+
+test("a filter joined by OR to one the other table lacks does not narrow it", () => {
+	const request = { filters: [{ column: "region", operator: "equals", value: "West", group: "a", groupLogic: "or" }, { column: "status", operator: "equals", value: "Watch", group: "a", groupLogic: "or" }, { column: "region", operator: "equals", value: "East", group: "b", groupLogic: "or" }], rows: ["region"], measures: [] };
+	const asked = otherRequest(request, { source: "T", measures: [] }, [{ field: "region", other: "area" }]);
+	assert.deepEqual(asked.filters.map((filter) => [filter.column, filter.value]), [["area", "East"]]);
+});

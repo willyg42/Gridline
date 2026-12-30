@@ -1269,7 +1269,7 @@ export function renderPivotGrid() {
 	const rule = state.pivot.rowRule;
 	// With Other drawn, the rows shown and Other make up the total again.
 	const whole = groupOtherShown(state.pivot) && Array.isArray(state.pivotResult?.groupOthers) && !matrix.cutShort && !state.pivotResult.rowTotals?.truncated;
-	const rowsHidden = Boolean(rule && (rule.limit > 0 || rule.operator)) && !other && !whole;
+	const rowsHidden = Boolean(rule && (rule.limit > 0 || rule.operator)) && !other && !whole && state.pivotResult?.otherGroups !== 0;
 	totalLabel.textContent = rowsHidden ? "Total of all rows" : "Grand total";
 	if (rowsHidden) totalLabel.title = "This total includes the rows the Top or value filter hides, not only those shown";
 	totalRow.append(totalNumber, totalLabel);

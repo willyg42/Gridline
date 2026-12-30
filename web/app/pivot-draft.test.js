@@ -1110,3 +1110,13 @@ test("columns picked for a chart go where ticking them would, dates grouped, and
 	const full = draftOfColumns({ rows: [], columns: [], measures: [] }, many, options);
 	assert.ok(full.placed.length < 12 && full.draft.rows.length + full.draft.columns.length === full.placed.length);
 });
+
+test("a file has the rows a Top N keeps in the order they are shown", async () => {
+	const { exportOrder } = await import("./pivot-draft.js");
+	const sales = { function: "sum", column: "net_sales" };
+	const rule = { measureIndex: 0, direction: "desc", limit: 10, shownDirection: "asc" };
+	const values = [{ measure: 0, name: "Sales" }];
+	assert.deepEqual(exportOrder({ rows: ["region"], measures: [sales], rowRule: rule }, [0], values), { order: { value: 0, direction: "asc" } }, "the warehouse keeps the ten largest; the file writes them smallest first");
+	const shown = { ...sales, showAs: "percentDiffFromValue", compareTo: "x" };
+	assert.deepEqual(exportOrder({ rows: ["region"], measures: [shown], rowRule: rule }, [0], [{ measure: 0, kind: "percentDiffFromValue" }]), { order: { value: 0, direction: "desc", limit: 10, field: "region", shown: "asc" } }, "a file that ranks them itself is told both");
+});

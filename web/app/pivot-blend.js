@@ -5,7 +5,7 @@ import { state } from "./state.js";
 import { aggregateKey, api } from "./globals.js";
 import { heldAnswer } from "./pivot-scope.js";
 import { oldestRead, stampReads } from "./pivot-timing.js";
-import { blendResults, keepsSomeRows, keptToOwnRows, matchFields, narrowedOnlyHere, otherRequest, totalsRequest, wholeGroupsDepth, withTotalsOf, withWholeTotals } from "./pivot-blend-model.js";
+import { blendResults, keepsSomeRows, keptToOwnRows, matchFields, narrowedOnlyHere, notReachedText, otherRequest, totalsRequest, wholeGroupsDepth, withTotalsOf, withWholeTotals } from "./pivot-blend-model.js";
 
 const columnCache = new Map();
 
@@ -62,7 +62,7 @@ export async function comparedPivot(request, signal, own = null, readAll = null)
 		ownRows = own.ownRows ?? keptToOwnRows(keepsSomeRows(request) && readAll ? await readAll() : own, request, matches);
 		asked.filters = [...asked.filters, ...ownRows];
 	}
-	return { source, name, columns, matches, depth, missing, missingLabel, ownRowsOnly, ownRows, request: asked };
+	return { source, name, columns, matches, depth, missing, missingLabel, ownRowsOnly, ownRows, notReached: notReachedText(request, filterMatches, state.availableColumns, name), request: asked };
 }
 
 // blendPivot adds the compared table's values to a pivot's result. When a
@@ -111,6 +111,7 @@ export async function blendPivot(result, request, signal, fresh = false) {
 		...(ownRowsOnly ? { ownRows: compared.ownRows } : {}),
 		comparedRead: { name: compared.name, elapsedMs: parts.length ? parts.reduce((total, part) => total + part.elapsedMs, 0) : undefined, queryId: other?.leaf?.queryId || "", cached: !parts.length && Boolean(other?.leaf?.cached), readAt: Math.min(...reads.map((answer) => oldestRead(answer) ?? Infinity)) },
 		blendedWith: compared.source,
+		...(compared.notReached ? { blendNotReached: compared.notReached } : {}),
 		...(compared.missing ? { blendMissing: { problem: compared.missing, label: compared.missingLabel } } : {}),
 		...(compared.matches.some((match) => match.spread) ? { blendSpread: compared.matches.find((match) => match.spread).spread } : {}),
 	};

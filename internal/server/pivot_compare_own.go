@@ -4,6 +4,8 @@ import (
 	"math/big"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/willyg42/gridline/internal/model"
 )
@@ -62,6 +64,79 @@ func sameCondition(own, other model.Filter) bool {
 // the pivot has.
 func comparedOwnRows(pivot, compare model.PivotSpec) bool {
 	return strings.TrimSpace(pivot.Search) != "" || len(filtersNotReached(pivot, compare)) > 0
+}
+
+// filtersNotReachedItem is the record's line for them.
+const filtersNotReachedItem = "Filters the compared table lacks"
+
+// notReachedText says which filters did not reach the compared table, as the
+// page does (notReachedText in web/app/pivot-blend-model.js), or "" when all
+// did: "Restaurant is not in SALES_TARGETS, so its figures are for every
+// restaurant".
+func notReachedText(ticket model.ExportTicket) string {
+	compare := ticket.PivotOptions.Compare
+	if ticket.Pivot == nil || compare == nil {
+		return ""
+	}
+	table := compare.Source[strings.LastIndex(compare.Source, ".")+1:]
+	left := filtersNotReached(*ticket.Pivot, *compare)
+	// A filter joined by OR to one the table lacks does not reach it either;
+	// the one it lacks is named.
+	theirs := map[string]bool{}
+	for key, label := range ticket.CompareLabels {
+		theirs[strings.ToLower(key)], theirs[strings.ToLower(label)] = true, true
+	}
+	lacking := slices.DeleteFunc(slices.Clone(left), func(filter model.Filter) bool {
+		return theirs[strings.ToLower(filter.Column)] || theirs[strings.ToLower(fieldName(ticket.Labels, filter.Column))]
+	})
+	if len(lacking) == 0 {
+		lacking = left
+	}
+	var names []string
+	for _, filter := range lacking {
+		if name := model.PlainName(fieldName(ticket.Labels, filter.Column)); !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	searched := strings.TrimSpace(ticket.Pivot.Search) != ""
+	text := ""
+	switch {
+	case len(names) == 0 && !searched:
+		return ""
+	case len(names) == 0:
+		return "The search does not reach " + table + ", so its figures are not narrowed by it"
+	case len(names) == 1 && filtersByName(lacking[0]):
+		text = names[0] + " is not in " + table + ", so its figures are for every " + lowerFirst(names[0])
+	case len(names) == 1:
+		text = names[0] + " is not in " + table + ", so its figures are not filtered by it"
+	default:
+		text = andList(names) + " are not in " + table + ", so its figures are not filtered by them"
+	}
+	if searched {
+		text += "; the search does not reach it either"
+	}
+	return text
+}
+
+// filtersByName is whether a filter picks things by their names (Restaurant
+// is R1001), so that without it the figures are for every one of them.
+func filtersByName(filter model.Filter) bool {
+	switch filter.Operator {
+	case "equals", "in_list", "contains", "starts_with", "ends_with":
+	default:
+		return false
+	}
+	return strings.ContainsFunc(filter.Value+strings.Join(filter.Values, ""), unicode.IsLetter)
+}
+
+// lowerFirst writes a label inside a sentence: "restaurant" for Restaurant,
+// and SKU as it is.
+func lowerFirst(label string) string {
+	first, size := utf8.DecodeRuneInString(label)
+	if strings.ContainsFunc(label[size:], unicode.IsUpper) {
+		return label
+	}
+	return string(unicode.ToLower(first)) + label[size:]
 }
 
 // ownRowsTotals makes a level of the compared table's totals cover the
