@@ -274,14 +274,14 @@ export function exportLabel() {
 
 // shownPivotDefinition is the export of the pivot as it is shown, with the
 // values of a table it is compared with, when its fields match there.
-async function shownPivotDefinition(format) {
+async function shownPivotDefinition(format, chart = exportedChart()) {
 	// Of the figures shown: a pivot out of date is not built again for its file.
 	const request = pivotRequest(shownScope(state));
 	const compared = await comparedPivot(request, undefined, state.pivotResult);
 	// The file joins a compared table on every field; one that matches only the
 	// outer row fields is left out of it (the schedule form says so).
 	const usable = compared && !compared.problem && !compared.missing ? compared : null;
-	return pivotExportDefinition(request, exportLabel(), format, state.pivot, [...state.availableColumns, ...(usable?.columns || [])], usable?.request || null, format === "xlsx" ? exportedChart() : null);
+	return pivotExportDefinition(request, exportLabel(), format, state.pivot, [...state.availableColumns, ...(usable?.columns || [])], usable?.request || null, format === "xlsx" ? chart : null);
 }
 
 // currentExportDefinition is what Export all rows would send for the view or
@@ -318,11 +318,11 @@ export const restrictedCount = () => state.columnLayout?.restricted?.length || 0
 // restrictedColumnKeys are the sheet's restricted columns, by key.
 export const restrictedColumnKeys = () => [...(state.columnLayout?.restricted || [])];
 
-export async function currentExportDefinition(format = "csv") {
+export async function currentExportDefinition(format = "csv", chart = undefined) {
 	if (!state.page || isBlankSheetSource(state.source)) return null;
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
 	return withShownRules(withFormulasLeftOut(pivotShowing
-		? await shownPivotDefinition(format)
+		? await shownPivotDefinition(format, chart)
 		: shownRowsDefinition(format), formulasToLeaveOut()));
 }
 

@@ -12,7 +12,7 @@ import { mergedTakenOut, takenOutText, withoutPivotFields } from "./pivot-restri
 import { restrictedExposure } from "./formula-exposure.js";
 import { leftOutParts, sentKeys } from "./schedule-left-out.js";
 import { losesRows } from "./schedule-change-model.js";
-import { viewDifferences } from "./scheduled-exports-model.js";
+import { asKept, viewDifferences } from "./scheduled-exports-model.js";
 import { restrictionsFor, takenOutForFile } from "./pivot-put-back.js";
 import { activeConnectedTable } from "./workbook-access.js";
 
@@ -51,11 +51,6 @@ export function leftOutOf(definition, keys, scheduled = null) {
 	return gone.length ? withoutColumns(definition, ["", ...gone]) : definition;
 }
 
-// withoutZeros drops what the server does not keep of a saved request, or fills
-// in: a 0 that means none. Decimals, a chart's target and its bounds may well be 0.
-const zeroMeans = new Set(["decimals", "target", "axisMin", "axisMax", "rightMin", "rightMax"]);
-const withoutZeros = (value) => (Array.isArray(value) ? value.map(withoutZeros) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).filter(([key, part]) => part !== 0 || zeroMeans.has(key)).map(([key, part]) => [key, withoutZeros(part)])) : value);
-
 // comparable is a definition with what a restriction changes by itself left
 // out of the comparison: which columns a search may read, the formulas marked
 // as left out, rules and formulas of the restricted columns, and the title a
@@ -79,11 +74,10 @@ function comparable(request, keys) {
 	out.pivot = query({ ...out.pivot, ...(out.pivot.calculatedColumns ? { calculatedColumns: calculated(out.pivot.calculatedColumns) } : {}) });
 	const options = { ...(out.pivotOptions || {}) };
 	if (options.compare) options.compare = query({ ...options.compare });
-	if (options.chart?.titlePeriods) options.chart = { ...options.chart, title: "" };
 	out.pivotOptions = options;
 	// A pivot's own request has these; the rows' are only filled in.
 	for (const part of ["source", "limit", "direction"]) delete out[part];
-	return withoutZeros(out);
+	return asKept(out);
 }
 
 // differencesSince is viewDifferences without what the restriction itself

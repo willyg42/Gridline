@@ -386,16 +386,18 @@ export function scheduleFacts({ pivot = false, format = "csv", chart = null, cha
 // stableText writes a definition with its keys in order, so the same view
 // or pivot always reads the same. The file name is left out: a run names its
 // file for the schedule, so a renamed tab is no change to what it sends. So is
-// the conditional formatting for a file that holds values only, and a chart
-// title ending with its periods, which schedules made before that lack.
+// the conditional formatting for a file that holds values only. A pivot is
+// written as the server keeps it (sentPivot), so one read back from the
+// workbook, without the settings that say nothing, reads as it did.
 export function stableText(definition) {
 	const write = (value) => {
 		if (Array.isArray(value)) return `[${value.map(write).join(",")}]`;
 		if (value && typeof value === "object") {
-			return `{${Object.keys(value).filter((key) => value[key] !== undefined && key !== "titlePeriods").sort().map((key) => `${JSON.stringify(key)}:${write(value[key])}`).join(",")}}`;
+			return `{${Object.keys(value).filter((key) => value[key] !== undefined).sort().map((key) => `${JSON.stringify(key)}:${write(value[key])}`).join(",")}}`;
 		}
 		return JSON.stringify(value ?? null);
 	};
+	if (definition?.pivot) return write(asKept(sentPivot(definition)));
 	const { fileName, conditionalFormats, ...rest } = definition || {};
 	void fileName;
 	return write(rest.format === "xlsx" && conditionalFormats ? { ...rest, conditionalFormats } : rest);
@@ -415,20 +417,21 @@ export async function definitionFingerprint(definition, subtle = globalThis.cryp
 // kept before origins were, or from another sheet, is never flagged, nor is
 // a pivot while the sheet shows rows (a pivot not built yet, or one that
 // failed) or rows while it shows a pivot: Use this would swap one for the
-// other.
+// other. `showing.sends(request, format)` says that a request is what the sheet
+// shows, whatever its fingerprint: an earlier version made it another way.
 export function changedParts(schedule, showing) {
 	if (!showing?.origin) return [];
 	const kind = (request) => Boolean(request?.pivot);
 	// A part made from a saved view is compared with that view (schedule-views.js),
 	// and one held back sends nothing.
 	const settled = (part) => Boolean(part.view || part.leftOut?.whole);
-	const parts = settled(schedule) ? [] : [{ sheet: null, name: schedule.sheet || schedule.name, origin: schedule.origin, fingerprint: schedule.fingerprint, format: schedule.request?.format, pivot: kind(schedule.request) }];
-	(schedule.sheets || []).forEach((sheet, index) => settled(sheet) || parts.push({ sheet: index, name: sheet.name, origin: sheet.origin, fingerprint: sheet.fingerprint, format: "xlsx", pivot: kind(sheet.request) }));
+	const parts = settled(schedule) ? [] : [{ sheet: null, name: schedule.sheet || schedule.name, origin: schedule.origin, fingerprint: schedule.fingerprint, format: schedule.request?.format, pivot: kind(schedule.request), request: schedule.request }];
+	(schedule.sheets || []).forEach((sheet, index) => settled(sheet) || parts.push({ sheet: index, name: sheet.name, origin: sheet.origin, fingerprint: sheet.fingerprint, format: "xlsx", pivot: kind(sheet.request), request: sheet.request }));
 	return parts.filter((part) => {
 		if (part.origin !== showing.origin || !part.fingerprint || part.pivot !== Boolean(showing.pivot)) return false;
 		const now = showing.fingerprint(part.format);
-		return Boolean(now) && now !== part.fingerprint;
-	});
+		return Boolean(now) && now !== part.fingerprint && !showing.sends?.(part.request, part.format);
+	}).map(({ request, ...part }) => (void request, part));
 }
 
 // holdsShowing says whether a schedule already sends the sheet showing, as
@@ -436,9 +439,9 @@ export function changedParts(schedule, showing) {
 // since. Adding it again would only write the same sheet twice.
 export function holdsShowing(schedule, showing) {
 	if (!showing?.origin) return false;
-	const parts = [{ origin: schedule.leftOut?.whole ? "" : schedule.origin, fingerprint: schedule.fingerprint, format: schedule.request?.format, pivot: Boolean(schedule.request?.pivot) }];
-	for (const sheet of schedule.sheets || []) if (!sheet.leftOut?.whole) parts.push({ origin: sheet.origin, fingerprint: sheet.fingerprint, format: "xlsx", pivot: Boolean(sheet.request?.pivot) });
-	return parts.some((part) => part.origin === showing.origin && part.fingerprint && part.pivot === Boolean(showing.pivot) && part.fingerprint === showing.fingerprint(part.format));
+	const parts = [{ origin: schedule.leftOut?.whole ? "" : schedule.origin, fingerprint: schedule.fingerprint, format: schedule.request?.format, pivot: Boolean(schedule.request?.pivot), request: schedule.request }];
+	for (const sheet of schedule.sheets || []) if (!sheet.leftOut?.whole) parts.push({ origin: sheet.origin, fingerprint: sheet.fingerprint, format: "xlsx", pivot: Boolean(sheet.request?.pivot), request: sheet.request });
+	return parts.some((part) => part.origin === showing.origin && part.fingerprint && part.pivot === Boolean(showing.pivot) && (part.fingerprint === showing.fingerprint(part.format) || Boolean(showing.sends?.(part.request, part.format))));
 }
 
 // changedText says what a changed part means for the next run, naming what
@@ -452,17 +455,19 @@ export function changedText(part, schedule, pivot, differences = []) {
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
 
-// compact is a setting as the server keeps it: without its empty parts, and
-// with `zeros` left out too, which the server drops from some of them.
-function compact(value, zeros = false) {
-	if (Array.isArray(value)) return value.map((part) => compact(part, zeros));
+// asKept is a setting as the server keeps it, and as the workbook does: without
+// its empty parts, or a 0 that means none. Decimals, a chart's target and the
+// bounds of its axes may well be 0.
+const zeroMeans = new Set(["decimals", "target", "axisMin", "axisMax", "rightMin", "rightMax"]);
+export function asKept(value) {
+	if (Array.isArray(value)) return value.map(asKept);
 	if (!value || typeof value !== "object") return value;
-	return Object.fromEntries(Object.entries(value).map(([key, part]) => [key, compact(part, zeros)]).filter(([, part]) => part !== "" && part !== false && part !== null && part !== undefined && !(zeros && part === 0) && !(Array.isArray(part) && !part.length) && !(typeof part === "object" && !Array.isArray(part) && !Object.keys(part).length)));
+	return Object.fromEntries(Object.entries(value).map(([key, part]) => [key, asKept(part)]).filter(([key, part]) => part !== "" && part !== false && part !== null && part !== undefined && !(part === 0 && !zeroMeans.has(key)) && !(typeof part === "object" && !Object.keys(part).length)));
 }
 // Parts are compared as one object, so a part the server dropped and an empty
 // one are the same whether it is asked for alone or among others.
 const parts = (value) => (Array.isArray(value) ? { ...value } : { value });
-const same = (a, b, zeros = false) => stableText(compact(parts(a), zeros)) === stableText(compact(parts(b), zeros));
+const same = (a, b) => stableText(asKept(parts(a))) === stableText(asKept(parts(b)));
 const formulasOf = (request) => listOf(request.calculatedColumns).map(({ formulaLeftOut, ...column }) => (void formulaLeftOut, column));
 
 // viewDifferences names how the view or pivot showing (`current`, its
@@ -498,20 +503,26 @@ export function viewDifferences(scheduled, current, labelOf = (key) => key) {
 }
 
 // measureSent is a value as the server keeps it. How it is shown (% of row
-// total, its name) is in the pivot options instead; no decimals is not 0.
-const measureSent = ({ column, function: summary, format, decimals, when, denominator, timeRule, timeColumn }) => ({ column, function: summary, format, decimals: Number.isFinite(decimals) ? String(decimals) : "", when, denominator, timeRule, timeColumn });
+// total, its name) is in the pivot options instead.
+const measureSent = ({ column, function: summary, format, decimals, when, denominator, timeRule, timeColumn }) => ({ column, function: summary, format, decimals: decimals === "" || decimals === null || !Number.isFinite(Number(decimals)) ? null : Number(decimals), when, denominator, timeRule, timeColumn });
 // Which columns a search reads says nothing without a search: a restriction
 // lifted leaves them named one by one.
 const specSent = ({ searchColumns, ...spec }) => ({ ...spec, ...(spec.search ? { searchColumns } : {}), measures: listOf(spec.measures).map(measureSent), calculatedColumns: formulasOf(spec) });
+// chartSent is a chart without what is worked out for it each time it is drawn:
+// the title it gives itself, and which colour of the palette each series has.
+const chartSent = ({ title, titlePeriods, seriesColors, ...chart }) => ({ ...chart, ...(titlePeriods ? { titlePeriods } : { title }), seriesColors: listOf(seriesColors).filter((series) => series?.color) });
 
 // sentPivot is the part of a pivot's definition that its runs send: not the
 // view fields the server fills in beside it, nor which columns are restricted.
 function sentPivot({ format, measureNames, conditionalFormats, pivot, pivotOptions }) {
-	const compare = pivotOptions?.compare;
-	// A value compared with the first one (a % of a total) is kept without its 0.
-	const values = listOf(pivotOptions?.values).map(({ compareTo, ...value }) => (compareTo ? { ...value, compareTo } : value));
-	return { format, measureNames, conditionalFormats, pivot: pivot && specSent(pivot), pivotOptions: { ...pivotOptions, values, compare: compare && specSent(compare) } };
+	const { compare, chart } = pivotOptions || {};
+	return { format, measureNames, ...(format === "xlsx" ? { conditionalFormats } : {}), pivot: pivot && specSent(pivot), pivotOptions: { ...pivotOptions, compare: compare && specSent(compare), chart: chart && chartSent(chart) } };
 }
+
+// layoutNames are a pivot's layout switches, as a change to one is named.
+const layoutNames = { hideSubtotals: "its subtotals", subtotalsAt: "where its subtotals are", hideGrandTotalRow: "its grand total row", hideGrandTotalColumn: "its Total column", flat: "whether its rows are one list" };
+// plainSetting is a setting with no name of its own here, in plain words.
+const plainSetting = (key) => `its ${key.replace(/([A-Z])/g, " $1").toLowerCase()}`;
 
 // pivotDifferences is viewDifferences for a pivot. Settings that follow from
 // others (a chart's automatic title from the fields, a sort's place among the
@@ -519,9 +530,13 @@ function sentPivot({ format, measureNames, conditionalFormats, pivot, pivotOptio
 // told as three.
 function pivotDifferences(scheduled, current) {
 	if (!scheduled.pivot || !current.pivot) return null;
-	const [before, after] = [sentPivot(scheduled), sentPivot(current)];
+	// A chart scheduled before its title could end with its periods says only the title.
+	const [charted, charts] = [scheduled, current].map((request) => request.pivotOptions?.chart);
+	const titled = Boolean(charted?.titlePeriods) !== Boolean(charts?.titlePeriods) && charted?.title === charts?.title;
+	const plainTitle = (request) => (titled && request.pivotOptions?.chart ? { ...request, pivotOptions: { ...request.pivotOptions, chart: { ...request.pivotOptions.chart, titlePeriods: false } } } : request);
+	const [before, after] = [scheduled, current].map((request) => asKept(sentPivot(plainTitle(request))));
 	if (same(before, after)) return [];
-	const differ = (pick) => !same(pick(before), pick(after), true);
+	const differ = (pick) => !same(pick(before), pick(after));
 	const options = (request) => request.pivotOptions || {};
 	const layout = (request) => options(request).layout || {};
 	const differences = [];
@@ -540,32 +555,31 @@ function pivotDifferences(scheduled, current) {
 	if (differ((request) => [options(request).wholePeriods, options(request).latestPeriods])) differences.push("which periods it keeps");
 	const kept = (request) => {
 		const { limit, operator, threshold, field } = layout(request).order || {};
-		return [request.pivot.rowRule, limit, operator, threshold, field, layout(request).other];
+		const { limit: most, operator: test, value, field: within } = request.pivot.rowRule || {};
+		return [limit, operator, threshold, field, layout(request).other, most, test, value, within];
 	};
 	const fieldsSame = !rows && !columns && !values;
-	if (fieldsSame && differ(kept)) differences.push("its Top N or value filter");
-	else if (fieldsSame && differ((request) => [layout(request).order, layout(request).labelOrder])) differences.push("its sort");
-	const look = (request) => {
-		const { order, labelOrder, other, ...rest } = layout(request);
-		void [order, labelOrder, other];
-		return rest;
-	};
-	if (differ(look)) differences.push("its layout or totals");
+	const ranked = fieldsSame && differ(kept);
+	if (ranked) differences.push("its Top N or value filter");
+	else if (fieldsSame && differ((request) => [layout(request).order, layout(request).labelOrder, request.pivot.rowRule])) differences.push("its sort");
+	for (const key of new Set([before, after].flatMap((request) => Object.keys(layout(request))))) {
+		if (!["order", "labelOrder", "other"].includes(key) && differ((request) => [layout(request)[key]])) differences.push(layoutNames[key] || plainSetting(key));
+	}
 	const [compared, compares] = [options(before).compare, options(after).compare];
 	if (Boolean(compared) !== Boolean(compares)) differences.push(compares ? "a compared table was added" : "its compared table was removed");
-	else if (compared?.source !== compares?.source || (fieldsSame && !filters && !search && !formulas && !same(compared, compares, true))) differences.push("its compared table");
-	const [charted, charts] = [options(before).chart, options(after).chart];
+	else if (compared?.source !== compares?.source || (fieldsSame && !filters && !search && !formulas && !same(compared, compares))) differences.push("its compared table");
 	if (Boolean(charted) !== Boolean(charts)) differences.push(charts ? "a chart was added" : "its chart was removed");
-	else if (fieldsSame && !same(charted, charts, true)) differences.push("its chart was changed");
-	if (after.format === "xlsx" && !values && differ((request) => listOf(request.conditionalFormats))) differences.push("its conditional formatting");
-	// Anything else is not named: said as a change without a name, never as none.
-	const rest = ({ pivot, pivotOptions, measureNames, conditionalFormats, ...request }) => {
-		const { rows: r, columns: c, measures, filters: f, pivotFilters, search: s, searchColumns, calculatedColumns, rowRule, ...other } = pivot;
-		const { values: v, wholePeriods, latestPeriods, layout: l, compare, chart, ...more } = pivotOptions || {};
-		void [measureNames, conditionalFormats, r, c, measures, f, pivotFilters, s, searchColumns, calculatedColumns, rowRule, v, wholePeriods, latestPeriods, l, compare, chart];
-		return { ...request, other, more };
-	};
-	if (!same(rest(before), rest(after), true)) return differences.length ? [...differences, "other settings"] : null;
+	else if (fieldsSame && differ((request) => [options(request).chart])) differences.push("its chart was changed");
+	if (!values && differ((request) => [request.conditionalFormats])) differences.push("its conditional formatting");
+	if (differ(({ pivot }) => [pivot.source])) differences.push("the table it reads");
+	if (differ(({ pivot }) => [pivot.limit])) differences.push("its cell limit");
+	// A setting added since is named by its own word, never passed over.
+	const known = new Set(["source", "limit", "rows", "columns", "measures", "filters", "pivotFilters", "search", "searchColumns", "calculatedColumns", "rowRule", "values", "wholePeriods", "latestPeriods", "layout", "compare", "chart"]);
+	for (const pick of [({ pivot }) => pivot, options]) {
+		for (const key of new Set([before, after].flatMap((request) => Object.keys(pick(request))))) {
+			if (!known.has(key) && differ((request) => [pick(request)[key]])) differences.push(plainSetting(key));
+		}
+	}
 	return differences.length ? differences : null;
 }
 

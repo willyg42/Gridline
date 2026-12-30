@@ -86,7 +86,7 @@ export function replacementChanges(before, after, { labelOf = (key) => key, colu
 		told("columnFields", fields(before, "columns"), fields(after, "columns"));
 		const values = [before, after].map((request) => listed(valueNames(request, labelOf)));
 		if (list(differences).includes("its values")) changes.push({ kind: "values", before: values[0], after: values[1] });
-		for (const text of differences || ["other settings"]) if (!["its row fields", "its column fields", "its values", "its filters", "its search"].includes(text)) changes.push({ kind: "other", text });
+		for (const text of differences || ["how its file is written"]) if (!["its row fields", "its column fields", "its values", "its filters", "its search"].includes(text)) changes.push({ kind: "other", text });
 		return changes;
 	}
 	const added = list(after.columns).filter((key) => !list(before.columns).includes(key));
@@ -95,7 +95,7 @@ export function replacementChanges(before, after, { labelOf = (key) => key, colu
 	if (gone.length) changes.push({ kind: "gone", before: "", after: listed(gone.map(labelOf)) });
 	told("sort", sortText(before, labelOf), sortText(after, labelOf));
 	if (Boolean(before.unique) !== Boolean(after.unique)) changes.push({ kind: "unique", before: Boolean(before.unique), after: Boolean(after.unique) });
-	for (const text of differences || ["other settings"]) if (["column order", "calculated columns", "conditional formatting", "columns searched", "other settings"].includes(text)) changes.push({ kind: "other", text });
+	for (const text of differences || ["how its file is written"]) if (["column order", "calculated columns", "conditional formatting", "columns searched", "how its file is written"].includes(text)) changes.push({ kind: "other", text });
 	return changes;
 }
 

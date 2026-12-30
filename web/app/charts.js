@@ -117,9 +117,6 @@ function activeCharts() {
 	return (activeWorksheet()?.objects || []).filter((object) => object.type === "chart" && object.sourceObjectId === table?.id && Boolean(object.config?.cells) === chartsCells());
 }
 
-// exportedChart is the chart an Excel file of this worksheet's pivot draws
-// beside it: the one selected, or else the first, by its type, title and the
-// value it plots. null when the worksheet shows no chart.
 // axisFieldLabels name the fields along a chart's axis, for its default
 // title: the pivot's rows, or its columns once rows and columns are switched.
 const axisFieldLabels = (config) => ((config?.switched ? state.pivot?.columns : state.pivot?.rows) || []).map(columnLabel);
@@ -142,12 +139,22 @@ function showAxisFields() {
 	elements.chartSeries.textContent = series;
 }
 
-export function exportedChart() {
+// exportedChart is the chart an Excel file of this worksheet's pivot draws
+// beside it: the one selected, or else the first, by its type, title and the
+// value it plots. null when the worksheet shows no chart.
+export const exportedChart = () => exportedCharts()[0] || null;
+
+// exportedCharts are every chart of the pivot so, that one first: which is
+// selected is not kept with the workbook, so a schedule may have another.
+export function exportedCharts() {
 	// A chart of cells is only on its sheet: no file has it.
-	if (chartsCells()) return null;
+	if (chartsCells()) return [];
 	const charts = activeCharts();
-	const chart = charts.find((item) => item.id === state.selectedChartId) || charts[0];
-	if (!chart) return null;
+	const chosen = charts.find((item) => item.id === state.selectedChartId) || charts[0];
+	return [chosen, ...charts.filter((item) => item !== chosen)].filter(Boolean).map(chartToExport);
+}
+
+function chartToExport(chart) {
 	const config = resolveMeasures(chart.config, state.pivot?.measures);
 	const type = config?.type || "bar";
 	// Values also plotted as lines: over the bars (a combo chart), or beside

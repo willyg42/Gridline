@@ -15,7 +15,7 @@ import { derivedFromRestricted, partName, restrictedKeys, schedulesUsing, withRe
 import { askedAboutRestricted, builtFromAcross, consequences, differencesSince, keptText, outText, takenOutLines, withChosen } from "./schedule-restricted.js";
 import { plainColumnName } from "./pivot-restricted.js";
 import { keepView, shownViewName } from "./saved-views.js";
-import { exportedChart } from "./charts.js";
+import { exportedChart, exportedCharts } from "./charts.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { pivotActive, pivotMeasureLabel, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
@@ -24,7 +24,7 @@ import { dimensionLabel } from "./field-keys.js";
 import { fileRulesNote } from "./conditional-format-model.js";
 import { leavesOutPartials } from "./latest-periods.js";
 import { groupOtherShown, otherShown } from "./pivot-other.js";
-import { addedSheetName, automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, resumeQuestion, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts, shortPivotSubject, setUpEmailFirst } from "./scheduled-exports-model.js";
+import { addedSheetName, automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, resumeQuestion, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, viewDifferences, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts, shortPivotSubject, setUpEmailFirst } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { showEmailOffer } from "./email-offer.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
@@ -93,10 +93,15 @@ async function showingNow(list) {
 	for (const format of formats) {
 		if (!format) continue;
 		const definition = await currentExportDefinition(format).catch(() => null);
-		definitions.set(format, definition);
+		// A pivot with several charts sends the one that was selected then.
+		const others = definition?.pivotOptions?.chart ? await Promise.all(exportedCharts().slice(1).map((chart) => currentExportDefinition(format, chart).catch(() => null))) : [];
+		definitions.set(format, [definition, ...others]);
 		prints.set(format, definition ? await definitionFingerprint(sendable(definition, format)) : "");
 	}
-	return { origin, pivot: Boolean(state.pivotResult && pivotActive()), fingerprint: (format) => prints.get(format) || "", definition: (format) => definitions.get(format) || null };
+	const definition = (format) => definitions.get(format)?.[0] || null;
+	// A schedule an earlier version made has a fingerprint of its own, so what it sends is compared too.
+	const sends = (request, format) => Boolean(request) && (definitions.get(format) || []).some((each) => each && viewDifferences({ ...request, format }, each, (key) => key)?.length === 0);
+	return { origin, pivot: Boolean(state.pivotResult && pivotActive()), fingerprint: (format) => prints.get(format) || "", definition, sends };
 }
 
 // sendable is a definition as the schedule is sent it: a sheet of a pack is

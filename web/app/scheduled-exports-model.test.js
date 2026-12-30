@@ -149,7 +149,9 @@ test("a definition reads the same whatever its key order or file name", () => {
 	const b = { pivot: { measures: [{ function: "sum", column: "net_sales" }], rows: ["region"] }, fileName: "Renamed tab", format: "csv" };
 	assert.equal(stableText(a), stableText(b));
 	assert.notEqual(stableText(a), stableText({ ...a, pivot: { ...a.pivot, rows: ["month"] } }));
-	assert.equal(stableText({ chart: { type: "bar" } }), stableText({ chart: { type: "bar", titlePeriods: true } }), "a schedule made before titles named their periods is not said to have changed");
+	const charted = (chart) => ({ ...a, format: "xlsx", pivotOptions: { chart: { type: "bar", title: "Net sales by Region", ...chart } } });
+	assert.deepEqual(viewDifferences(charted({}), charted({ titlePeriods: true })), [], "a schedule made before titles named their periods is not said to have changed");
+	assert.deepEqual(viewDifferences(charted({}), charted({ title: "Sales" })), ["its chart was changed"]);
 });
 
 test("a fingerprint is a short hash, and empty without hashing", async () => {
@@ -207,12 +209,12 @@ test("a changed pivot says what changed, once for each thing", () => {
 	assert.deepEqual(viewDifferences(kept, after({}, { wholePeriods: true, latestPeriods: 2 })), ["which periods it keeps"]);
 	assert.deepEqual(viewDifferences(kept, after({}, { layout: { order: { value: 0, direction: "asc" } } })), ["its sort"]);
 	assert.deepEqual(viewDifferences(kept, after({}, { layout: { order: { value: 0, direction: "desc", limit: 10 } } })), ["its Top N or value filter"]);
-	assert.deepEqual(viewDifferences(kept, after({}, { layout: { order: { value: 0, direction: "desc" }, hideSubtotals: true } })), ["its layout or totals"]);
+	assert.deepEqual(viewDifferences(kept, after({}, { layout: { order: { value: 0, direction: "desc" }, hideSubtotals: true } })), ["its subtotals"]);
 	assert.deepEqual(viewDifferences(kept, after({ rows: ["store"] }, { chart: { ...chart, title: "Sales by Store" } })), ["its row fields"], "the chart's own title follows the fields");
 	assert.deepEqual(viewDifferences(kept, after({ measures: [{ function: "avg", column: "sales" }] }, { chart: { ...chart, title: "Average" }, layout: { order: { value: 1, direction: "desc" } } })), ["its values"]);
 	assert.deepEqual(viewDifferences(kept, after({ filters }, { chart: undefined })), ["its filters", "its chart was removed"]);
-	assert.equal(viewDifferences(kept, after({ limit: 5000 })), null, "a change without a name is still a change");
-	assert.deepEqual(viewDifferences(kept, after({ limit: 5000, filters })), ["its filters", "other settings"]);
+	assert.deepEqual(viewDifferences(kept, after({ limit: 5000, filters })), ["its filters", "its cell limit"]);
+	assert.deepEqual(viewDifferences(kept, after({}, { emptyCells: "zero" })), ["its empty cells"], "a setting without a name here is still named");
 	assert.match(changedText({ sheet: null }, { name: "Pack" }, true, ["its chart was removed"]), /since Pack was scheduled \(its chart was removed\); runs still send/);
 });
 
@@ -349,6 +351,10 @@ test("a schedule holds the sheet showing when a part came from it unchanged", ()
 	assert.equal(holdsShowing({ origin: "sheet-9", fingerprint: "x", request: { format: "xlsx" }, sheets: [{ origin: "sheet-1", fingerprint: "f-now", request: { pivot: {} } }] }, showing), true, "as an added sheet");
 	assert.equal(holdsShowing({ origin: "sheet-1", fingerprint: "f-now", request: { format: "xlsx" } }, showing), false, "a view from the sheet is not the pivot");
 	assert.equal(holdsShowing({ origin: "sheet-1", fingerprint: "f-now", request: pivotRequest }, null), false);
+	// firstrun (round 36): a schedule an earlier version made has another fingerprint for the same pivot.
+	const sends = { ...showing, sends: (request) => request === pivotRequest };
+	const earlier = { origin: "sheet-1", fingerprint: "f-old", request: pivotRequest };
+	assert.deepEqual([changedParts(earlier, showing).length, changedParts(earlier, sends).length, holdsShowing(earlier, sends)], [1, 0, true]);
 });
 
 test("editing a schedule sends its name and times, not what it exports or whom it emails", () => {
