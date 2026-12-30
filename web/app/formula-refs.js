@@ -51,23 +51,37 @@ export function resolveReference(reference, stack, formula, context, columns) {
 	return readCell(context, coordinates.row, coordinates.column, stack);
 }
 
+// resolveRange is a range's values, row by row. A value still on its way
+// does not end the reading: every other cell is read first, so all that the
+// range waits for is asked for together.
 export function resolveRange(startReference, endReference, stack, formula, context, columns) {
 	const rangeKey = `${normalizeReference(startReference)}:${normalizeReference(endReference)}`;
 	const boundCells = formula.ranges?.[rangeKey];
 	const values = [];
+	let waiting = null;
+	const read = (row, column) => {
+		try {
+			values.push(readCell(context, row, column, stack));
+		} catch (error) {
+			if (error.message === "#BUSY!") waiting ||= error;
+			else if (!waiting) throw error;
+		}
+	};
 	if (boundCells) {
+		const positions = new Map(columns.map((column, index) => [column.key, index]));
 		for (const binding of boundCells) {
-			const { row, column } = coordinatesForBinding(binding, context, columns);
-			values.push(readCell(context, row, column, stack));
+			const row = context.boundRow(binding.rowId);
+			const column = positions.get(binding.columnKey) ?? -1;
+			if (row < 0 || column < 0) throw new Error("#REF!");
+			read(row, column);
 		}
-		return values;
-	}
-	const start = localCoordinates(startReference, context);
-	const end = localCoordinates(endReference, context);
-	for (let row = Math.min(start.row, end.row); row <= Math.max(start.row, end.row); row += 1) {
-		for (let column = Math.min(start.column, end.column); column <= Math.max(start.column, end.column); column += 1) {
-			values.push(readCell(context, row, column, stack));
+	} else {
+		const start = localCoordinates(startReference, context);
+		const end = localCoordinates(endReference, context);
+		for (let row = Math.min(start.row, end.row); row <= Math.max(start.row, end.row); row += 1) {
+			for (let column = Math.min(start.column, end.column); column <= Math.max(start.column, end.column); column += 1) read(row, column);
 		}
 	}
+	if (waiting) throw waiting;
 	return values;
 }

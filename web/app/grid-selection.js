@@ -497,7 +497,7 @@ export function renderSelectionSummary(bounds) {
 	const anyTyped = !isBlankSheetSource(state.source) && [state.values, state.formulas].some((store) => Object.keys(store || {}).length);
 	let typed = 0;
 	// Nothing is below the last cell used on a blank sheet, however long it is.
-	const within = !picked && isBlankSheetSource(state.source) ? { ...bounds, endRow: Math.min(bounds.endRow, lastUsedCell(state).row - 1) } : bounds;
+	const within = !picked && isBlankSheetSource(state.source) && bounds.endRow - bounds.startRow > 100 ? { ...bounds, endRow: Math.min(bounds.endRow, lastUsedCell(state).row - 1) } : bounds;
 	for (const { row, column } of within.endRow < within.startRow ? [] : selectedCells(within)) {
 		const value = getCellValue(row, column);
 		if (anyTyped && overlayForCell(row, column)) typed += 1;

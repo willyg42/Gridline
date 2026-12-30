@@ -632,3 +632,28 @@ test("a lookup in whole columns of another sheet asks there, and what lookups do
 	assert.match(refused[0], /finds exact matches only/);
 	assert.equal(asked.length, 3);
 });
+
+// A long range is searched through an index; it must find what reading it
+// through finds, whatever mix of values it holds.
+test("a long range searched many times gives the answers of one read through", () => {
+	const odd = ["", null, undefined, " ", "0", 0, "west", "West ", "WEST", "1", 1, "1.0", "01", "1e0", true, "true", false, "ß", "SS", "ſ", "s", "İ", "a*", "a?b", "#N/A", "2024-01-05", -0, "-0", "0x1", 12.5, "12.50"];
+	const long = Array.from({ length: 400 }, (_, index) => odd[(index * 7) % odd.length]);
+	const short = long.slice(0, 90);
+	const sums = long.map((_, index) => index);
+	const both = (expression, cells) => {
+		const ranges = { A: cells, B: sums.slice(0, cells.length) };
+		const table = cells.flatMap((cell, index) => [cell, index]);
+		return evaluateFormulaExpression(expression, { reference: () => "", range: (start, end) => (start[0] === end[0] ? ranges[start[0]] : table) });
+	};
+	for (const value of [...odd, "gone", "=west", "<>1", ">1", "=", "<>", "a~*", "s*", "=0"]) {
+		const text = typeof value === "string" ? `"${value}"` : value === null || value === undefined ? '""' : typeof value === "boolean" ? String(value).toUpperCase() : `(${value})`;
+		for (const form of [`=XLOOKUP(${text},A1:A9,B1:B9,"none")`, `=XLOOKUP(${text},A1:A9,B1:B9,"none",0,-1)`, `=MATCH(${text},A1:A9,0)`, `=VLOOKUP(${text},A1:B9,2,FALSE)`, `=COUNTIF(A1:A9,${text})`, `=SUMIFS(B1:B9,A1:A9,${text},B1:B9,"<300")`]) {
+			// Fresh lists are read through; the second and third time through them, indexed.
+			for (const cells of [long, short]) {
+				const plain = both(form, [...cells]);
+				both(form, cells);
+				assert.equal(both(form, cells), plain, `${form} over ${cells.length}`);
+			}
+		}
+	}
+});

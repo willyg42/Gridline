@@ -126,7 +126,7 @@ test("a range of thousands of typed cells names its rows once, not once a cell",
 	fakeActions({ globalRowNumber: (row) => row + 1, createQuerySnapshot: () => { named += 1; return { source: "gridline:sheet", sort: "", filters: [], columns: [], calculatedColumns: [] }; } });
 	for (let row = 0; row < size; row += 1) state.values[`position:${row + 1}${sep}${state.page.columns[0].key}`] = row + 1;
 	const formula = values.createFormulaRecord(`=SUM(A1:A${size})`);
-	assert.equal(formula.ranges[`A1:A${size}`].length, size);
+	assert.deepEqual(formula.ranges, {}, "a blank sheet keeps no list of a range's cells: its rows never move");
 	state.formulas = { [values.formulaCellKey(0, 1)]: formula };
 	const sum = (size * (size + 1)) / 2;
 	assert.equal(values.getCellValue(0, 1), sum);

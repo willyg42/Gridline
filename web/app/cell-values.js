@@ -8,7 +8,7 @@ import {
 import { findName, relabelName } from "./defined-names.js";
 import { blankSheetTable, findWorksheet, isPivotWorksheet, sheetReader } from "./sheet-references.js";
 import { isPlace, oneColumnAtATime, otherSheetConditional, otherSheetLookup, typedOnSheet, liveTable, labelIn } from "./sheet-totals.js";
-import { isErrorValue, noting, sheetColumnKeys, tableCells } from "./sheet-cells.js";
+import { addNotes, isErrorValue, noting, sheetColumnKeys, tableCells } from "./sheet-cells.js";
 import { lookedUp, missingSheet, notSearched, sheetError, withReasons } from "./sheet-errors.js";
 import { formulaProblem } from "./error-hints.js";
 import { describedSource } from "./freshness.js";
@@ -17,8 +17,9 @@ import { columnKeysFor, indexToLetters, relabelFormula, relabelSheetColumns, she
 import { noteText } from "./cell-notes-model.js";
 import { restrictedReached, sharedRestrictions } from "./restricted-columns.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
+import { dropDependents, dropElsewhere } from "./formula-cache.js";
 import { coverageText, typedCountText } from "./column-totals-model.js";
-import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { isBlankSheetSource, placeOf } from "./blank-sheet-model.js";
 
 // The column keys on screen, in order, which formula letters stand for. A
 // pivot shows its own columns, and its formulas are left as they are.
@@ -339,14 +340,82 @@ export function getCellValue(row, column, stack = new Set()) {
 		return getCalculatedColumnValue(row, columnKey, stack);
 	}
 	if (!formula) return state.page.rows[row][state.page.columns[column].key];
-	if (stack.size === 0 && state.formulaValueCache.has(key)) return state.formulaValueCache.get(key);
-	if (stack.has(key)) return "#CYCLE!";
+	const kept = state.formulaValueCache.get(key);
+	if (kept && (stack.size === 0 || kept.clean)) {
+		noteRead(kept);
+		return kept.value;
+	}
+	if (stack.has(key)) {
+		cyclesMet += 1;
+		return "#CYCLE!";
+	}
+	if (held?.busy?.has(key)) return "#BUSY!";
 	stack.add(key);
-	const result = evaluateFormula(formula, stack);
-	stack.delete(key);
+	const frame = { at: { row, column }, reads: [], elsewhere: /\bTODAY\s*\(/i.test(formula.expression), notes: [], clean: true };
+	const [outer, cyclesBefore] = [reading, cyclesMet];
+	reading = frame;
+	let result;
+	try {
+		result = evaluateFormula(formula, stack);
+	} finally {
+		reading = outer;
+		stack.delete(key);
+	}
+	frame.clean = cyclesMet === cyclesBefore;
+	noteRead(frame);
 	// A whole-column answer still on its way is not kept: the cell asks again when it arrives.
-	if (stack.size === 0 && result !== "#BUSY!") state.formulaValueCache.set(key, result);
+	if (result === "#BUSY!") {
+		if (held) (held.busy ||= new Set()).add(key);
+	} else if (stack.size === 0 || frame.clean) state.formulaValueCache.set(key, { ...frame, value: result });
 	return result;
+}
+
+// What the formula being worked out has read so far (see formula-cache.js),
+// and how many cycles any has met: a value that met one depends on where the
+// working out began, so it is not kept for other formulas.
+let reading = null;
+let cyclesMet = 0;
+
+// noteRead tells the formula being worked out that it read a value kept, or
+// just worked out, by another.
+function noteRead(entry) {
+	if (!reading) return;
+	if (entry.elsewhere) reading.elsewhere = true;
+	if (!entry.notes.length) return;
+	reading.notes.push(...entry.notes);
+	addNotes(entry.notes);
+}
+
+// readElsewhere marks it as reading more than this sheet's cells.
+function readElsewhere() {
+	if (reading) reading.elsewhere = true;
+}
+
+// cellsEdited forgets what formulas worked out from cells that were edited. On
+// a blank sheet nothing else can have changed, so the rest is kept.
+export function cellsEdited(keys) {
+	const cache = state.formulaValueCache;
+	if (!cache?.size) return;
+	const cells = sameSheet() ? keys.map(placeOf) : [null];
+	if (cells.includes(null)) cache.clear();
+	else dropDependents(cache, cells.map((place) => ({ row: place.row - 1, column: place.column })));
+}
+
+// The sheet the values kept were worked out on.
+let keptOf = [];
+function sameSheet() {
+	const now = [state.formulaValueCache, state.page, state.values, state.formulas, state.names, state.worksheets];
+	const same = isBlankSheetSource(state.source) && now.every((part, index) => part === keptOf[index]);
+	keptOf = now;
+	return same;
+}
+
+// renewFormulaValues is for a sheet drawn again: a table's rows, columns or
+// view may be others, so everything is worked out again. A blank sheet keeps
+// what only its own cells decide, as each edit has said which changed.
+export function renewFormulaValues() {
+	if (sameSheet()) dropElsewhere(state.formulaValueCache);
+	else state.formulaValueCache.clear();
 }
 
 function compiledCalculatedColumn(column) {
@@ -365,7 +434,7 @@ function getCalculatedColumnValue(row, columnKey, stack = new Set()) {
 	const definition = calculatedColumnDefinition(columnKey);
 	if (!definition) return "#REF!";
 	const key = `${rowIdentity(row)}\u001f${columnKey}`;
-	if (stack.size === 0 && state.formulaValueCache.has(key)) return state.formulaValueCache.get(key);
+	if (stack.size === 0 && state.formulaValueCache.has(key)) return state.formulaValueCache.get(key).value;
 	if (stack.has(key)) return "#CYCLE!";
 	stack.add(key);
 	let result;
@@ -381,7 +450,7 @@ function getCalculatedColumnValue(row, columnKey, stack = new Set()) {
 		result = error.message?.startsWith("#") ? error.message : "#FORMULA!";
 	}
 	stack.delete(key);
-	if (stack.size === 0) state.formulaValueCache.set(key, result);
+	if (stack.size === 0) state.formulaValueCache.set(key, { value: result, reads: [], elsewhere: true, notes: [], clean: true });
 	return result;
 }
 
@@ -455,20 +524,34 @@ function formulaRecord(expression) {
 		if (tokens[index + 1]?.value !== ":" || tokens[index + 2]?.type !== "cell") continue;
 		const endReference = normalizeReference(tokens[index + 2].value);
 		try {
-			const start = localFormulaCoordinates(reference);
-			const end = localFormulaCoordinates(endReference);
-			const cells = [];
-			for (let row = Math.min(start.row, end.row); row <= Math.max(start.row, end.row); row += 1) {
-				for (let column = Math.min(start.column, end.column); column <= Math.max(start.column, end.column); column += 1) {
-					cells.push({ rowId: rowIdentity(row), columnKey: state.page.columns[column].key });
-				}
-			}
-			ranges[`${reference}:${endReference}`] = cells;
+			// A blank sheet's rows never move, so its ranges are where they say. Listing
+			// their cells would make a sheet of lookups too large to keep.
+			if (!isBlankSheetSource(state.source)) ranges[`${reference}:${endReference}`] = rangeBindings(reference, endReference);
 		} catch { /* evaluator will return #REF! */ }
 	}
 	const keys = screenColumnKeys();
 	const sheetColumns = sheetColumnKeysFor(expression, sheetColumnKeys);
 	return { expression, bindings, ranges, ...(keys ? { columns: columnKeysFor(expression, keys) } : {}), ...(Object.keys(sheetColumns).length ? { sheetColumns } : {}) };
+}
+
+// The cells of ranges typed on the rows on screen, one list for all the
+// formulas that name the same range.
+let boundRanges = { page: null, scope: "", lists: new Map() };
+
+function rangeBindings(reference, endReference) {
+	const [start, end] = [reference, endReference].map(localFormulaCoordinates);
+	if (boundRanges.page !== state.page || boundRanges.scope !== editScopeHash()) boundRanges = { page: state.page, scope: editScopeHash(), lists: new Map() };
+	const key = `${reference}:${endReference}`;
+	const known = boundRanges.lists.get(key);
+	if (known) return known;
+	const cells = [];
+	for (let row = Math.min(start.row, end.row); row <= Math.max(start.row, end.row); row += 1) {
+		for (let column = Math.min(start.column, end.column); column <= Math.max(start.column, end.column); column += 1) {
+			cells.push({ rowId: rowIdentity(row), columnKey: state.page.columns[column].key });
+		}
+	}
+	boundRanges.lists.set(key, cells);
+	return cells;
 }
 
 // nameReference is what a defined name of this worksheet stands for, or null.
@@ -487,6 +570,7 @@ const cellSheetReader = () => sheetReader(state.worksheets, { pivotValues: (work
 // readSheet reads another sheet through `read`; an error there is this
 // formula's error, and a sheet the workbook does not have is said to be missing.
 function readSheet(name, read) {
+	readElsewhere();
 	if (!findWorksheet(state.worksheets, name)) throw missingSheet(name);
 	const value = read(cellSheetReader());
 	if (isErrorValue(value)) throw new Error(value);
@@ -675,6 +759,7 @@ function workedOut(formula, stack = new Set()) {
 		conditional: (question) => {
 			const letters = new Set([...question.conditions.map((condition) => condition.column), question.sum]);
 			const elsewhere = question.sheet && question.sheet !== state.activeWorksheetId ? question.sheet : "";
+			if (elsewhere) readElsewhere();
 			if (elsewhere) for (const column of letters) noteTotalled(formula, column, column, true, elsewhere);
 			const answer = resolveConditionalColumns(question, stack, formula);
 			if (!elsewhere) for (const column of letters) noteTotalled(formula, column, column, !answer.cells);
@@ -686,6 +771,7 @@ function workedOut(formula, stack = new Set()) {
 			const elsewhere = question.sheet && question.sheet !== state.activeWorksheetId ? question.sheet : "";
 			// Only the rows its worksheet shows are searched.
 			if (elsewhere) {
+				readElsewhere();
 				noteCovered(formula, elsewhere, null);
 				for (const column of [question.column, ...question.returns]) noteTotalled(formula, column, column, true, elsewhere);
 			}
@@ -714,9 +800,13 @@ function workedOut(formula, stack = new Set()) {
 			return readSheet(sheet, (reader) => reader.lookupColumns(sheet, start, end, stack));
 		},
 		sheetRows: (sheet, start, end, want) => (loadedHere(sheet, start, end) ? resolveFormulaRange(start, end, stack, formula) : sheetRowsTotal(formula, sheet, start, end, stack, want)),
-		pivotData: (sheet, valueName, pairs) => cellSheetReader().pivotData(sheet, valueName, pairs),
+		pivotData: (sheet, valueName, pairs) => {
+			readElsewhere();
+			return cellSheetReader().pivotData(sheet, valueName, pairs);
+		},
 	});
 	const { result, notes } = noting(() => evaluateFormulaExpression(formula.expression, resolvers));
+	if (reading) reading.notes = notes;
 	sheetNotes.set(formula, { result, reason: reason(result), notes: approximate ? [estimateNote, ...notes] : notes, approximate });
 	return result;
 }
@@ -894,9 +984,37 @@ function cellHoldsNumber(reference, stack, formula) {
 }
 
 function resolveFormulaReference(reference, stack, formula) {
+	if (reading && isBlankSheetSource(state.source)) {
+		const { column, globalRow } = parseCellReference(reference);
+		reading.reads.push({ top: globalRow - 1, bottom: globalRow - 1, left: column, right: column });
+	}
 	return resolveReference(reference, stack, formula, formulaReferenceContext(), state.page.columns);
 }
 
+// resolveFormulaRange is the values of a range, read once for all the formulas
+// that name it until one of its cells changes. They are shared: not to be changed.
 function resolveFormulaRange(startReference, endReference, stack, formula) {
-	return resolveRange(startReference, endReference, stack, formula, formulaReferenceContext(), state.page.columns);
+	const text = `${normalizeReference(startReference)}:${normalizeReference(endReference)}`;
+	// Cells typed on rows since sorted are pinned to them, whatever the range says now.
+	const pinned = formula.ranges?.[text];
+	const key = pinned || `range\u001f${text}`;
+	const [start, end] = [startReference, endReference].map(parseCellReference);
+	const block = { top: Math.min(start.globalRow, end.globalRow) - 1, bottom: Math.max(start.globalRow, end.globalRow) - 1, left: Math.min(start.column, end.column), right: Math.max(start.column, end.column) };
+	reading?.reads.push(block);
+	const kept = state.formulaValueCache.get(key);
+	if (kept) {
+		noteRead(kept);
+		return kept.values;
+	}
+	const frame = { reads: [block], elsewhere: false, notes: [] };
+	const [outer, cyclesBefore] = [reading, cyclesMet];
+	reading = frame;
+	try {
+		frame.values = resolveRange(startReference, endReference, stack, formula, formulaReferenceContext(), state.page.columns);
+	} finally {
+		reading = outer;
+		if (frame.elsewhere) readElsewhere();
+	}
+	if (cyclesMet === cyclesBefore) state.formulaValueCache.set(key, frame);
+	return frame.values;
 }

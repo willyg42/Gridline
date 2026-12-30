@@ -71,6 +71,12 @@ export function noting(run) {
 	}
 }
 
+// addNotes adds what was said of cells already read, by a formula whose value
+// is kept, to the notes of the one reading it.
+export function addNotes(list) {
+	for (const note of list || []) notes?.add(note);
+}
+
 // tableOf is a worksheet's table when its cells can be read from here.
 function tableOf(worksheet) {
 	const table = worksheet && !isPivotWorksheet(worksheet) ? connectedTableForWorksheet(worksheet) : null;

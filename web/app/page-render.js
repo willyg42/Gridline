@@ -1,5 +1,6 @@
 // Whole-page render: the connected table header, the grid in its detail
 // or pivot form, the row count, query stats and side panels.
+import { renewFormulaValues } from "./cell-values.js";
 import { renderColumnStatsButton } from "./column-stats.js";
 import { renderViewsMenu } from "./saved-views.js";
 import { applyOutlineDepth } from "./row-density.js";
@@ -120,7 +121,7 @@ export function render() {
 	// loads, say); the page renders when it comes.
 	if (!state.page) return;
 	const { rows } = state.page;
-	state.formulaValueCache.clear();
+	renewFormulaValues();
 	renderConnectedTableHeader();
 	updateFollowBar();
 	renderBlankSheetControls();

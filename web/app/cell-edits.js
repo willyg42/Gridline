@@ -7,7 +7,7 @@ import { actions } from "./actions.js";
 import { cellsText, number } from "./format.js";
 import { effectiveChanges, lastStepOf, pushAction, sameOverlay } from "./edit-history.js";
 import { typedFormat, valueOverlayFromText } from "./cell-input.js";
-import { calculatedFormulaForCell, createFormulaRecord, formatForCell, formulaCellKey, getCellValue, noteLocation, overlayForCell, ownFormatForCell, traceLocator } from "./cell-values.js";
+import { calculatedFormulaForCell, cellsEdited, createFormulaRecord, formatForCell, formulaCellKey, getCellValue, noteLocation, overlayForCell, ownFormatForCell, traceLocator } from "./cell-values.js";
 import { applyQueryDefinition, restoreFollowing } from "./query-history.js";
 import { activeCell, activeCellAway, renderSelection, revealFocusColumn, selectedCells } from "./grid-selection.js";
 import { announce } from "./announce.js";
@@ -269,7 +269,7 @@ export function commitEditAction(label, changes, domain = "content", formatChang
 	pushAction(state.editUndo, { label, domain, changes: effective, ...(formats.length ? { formatChanges: formats } : {}) });
 	forgetTrace();
 	state.editRedo = [];
-	state.formulaValueCache.clear();
+	forgetWorkedOut(state.editUndo.at(-1));
 	releaseSheetCells();
 	logCellChange(state.editUndo.at(-1));
 	return true;
@@ -294,8 +294,14 @@ function applyEditAction(action, property) {
 	else applyOverlayChanges(state.formulas, state.values, action.changes, property);
 	if (action.formatChanges) applyFormatChanges(state.formats, action.formatChanges, property);
 	forgetTrace();
-	state.formulaValueCache.clear();
+	forgetWorkedOut(action);
 	releaseSheetCells();
+}
+
+// forgetWorkedOut has the formulas that read the cells an action changed
+// worked out again. A format or a note changes no value.
+function forgetWorkedOut(action) {
+	if (action.domain === "content") cellsEdited(action.changes.map((change) => change.key));
 }
 
 // changedPlace is where an action's cells are on this sheet: the block they
