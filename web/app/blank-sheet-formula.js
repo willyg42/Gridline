@@ -15,7 +15,7 @@ export function blankSheetFormula(formula) {
 	const columns = state.page?.columns || [];
 	if (columnLettersOf(formula).some((letters) => lettersToIndex(letters) >= columns.length)) return "";
 	const moved = onWorksheet(formula, state.worksheetName, columns);
-	return moved && formulaDiagnostic(moved, "cell").state === "ready" ? moved : "";
+	return moved && formulaDiagnostic(moved, "cell", [], { lists: true }).state === "ready" ? moved : "";
 }
 
 // typeOnBlankSheet enters it in the active cell of the blank sheet just made.

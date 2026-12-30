@@ -2196,3 +2196,6 @@ body:has(#welcome:not([hidden])) #savedState { display: none; }
 
 /* A subtotal value over every row of its group, beside sums of those shown. */
 td.pivot-value .pivot-covers { margin-left: var(--space-1); color: var(--text-muted); font-size: 10px; font-weight: 500; }
+
+/* A list formula cut at its most rows: an ellipsis at the bottom right of its cell. */
+.covers-part.list-cut { inset: auto 2px 0 auto; line-height: 1; font-size: 12px; font-weight: 700; }

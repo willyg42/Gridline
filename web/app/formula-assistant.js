@@ -4,6 +4,7 @@
 // formula-assistant-model.js and the formula parsing in formula-authoring.js.
 import { formulaDiagnostic, formulaFunctions, formulaSuggestions, helpForMode, insertFormulaSuggestion } from "./globals.js";
 import { state } from "./state.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { activeFunctionName, coversPointing, movedSuggestionIndex, selectedSuggestionIndex, shouldShowAssistant, suggestionsAnnouncement } from "./formula-assistant-model.js";
 import { announce, cancelAnnouncement } from "./announce.js";
 import { columnByNameProblem } from "./column-by-name.js";
@@ -32,7 +33,7 @@ function activeFunctionHelp(value, mode) {
 // diagnostic for its current formula.
 export function renderFormulaAssistant(input, panel, mode, selectedIndexOverride = null) {
 	const columns = mode === "calculated" ? authoringColumns() : [];
-	const typed = formulaDiagnostic(input.value, mode, columns);
+	const typed = formulaDiagnostic(input.value, mode, columns, { lists: isBlankSheetSource(state.source) });
 	// A cell names columns by letter: one in brackets is not ready to apply.
 	const byName = mode === "cell" && typed.state === "ready" ? columnByNameProblem(input.value) : null;
 	const diagnostic = byName ? { state: "error", ...byName } : typed;

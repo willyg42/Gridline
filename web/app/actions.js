@@ -25,6 +25,7 @@ const known = [
 	"restoreRestriction",
 	"insertPivotWorksheet",
 	"growBlankSheet",
+	"cutLists",
 	"globalRowNumber",
 	"createQuerySnapshot",
 	"renderFormattingToolbar",
