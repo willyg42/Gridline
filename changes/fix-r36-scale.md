@@ -12,6 +12,7 @@
 ### Fixed
 
 - Filtering or searching a worksheet no longer changes what formulas on other sheets read from it: `='Worksheet 1'!E5`, INDEX, lookups and totals of its columns are of the sheet as if unfiltered, in its sort, as in any spreadsheet. A formula on the filtered sheet itself still covers the rows shown, with "Use every row" beside it.
+- An address you point at or type while the other sheet is filtered, searched or showing unique rows (E14, B2:B9, INDEX(E:E,14)) is the row you see as 14 there, not another one. The formula keeps that filter, so filtering later does not change its answer. It has a small funnel, says which filter in its note, and offers "Use every row". Copying, filling and saving keep it.
 - A column on a blank sheet widens for the text a formula puts in it, such as an Order ID looked up later, instead of cutting it until the page is reloaded.
 - A long status bar gives way to the sheet tabs: the last tab is no longer cut off while the selection's figures and the row numbers take room.
 - Editing a blank sheet that holds tens of thousands of pasted cells pauses for less time.

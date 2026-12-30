@@ -46,7 +46,7 @@ export function liveTable(worksheet) {
 // sheetClient reads one worksheet through a query session of its own, and every
 // row of its table, whatever it is filtered to, through another.
 export function sheetClient(sheetId, everyRow = false) {
-	const id = everyRow ? `${sheetId}\u001fevery row` : sheetId;
+	const id = everyRow ? `${sheetId}\u001f${JSON.stringify(everyRow)}` : sheetId;
 	if (!clients.has(id)) {
 		clients.set(id, createQuerySessionClient({
 			// On that worksheet's own connection, as of its own time.
@@ -92,10 +92,11 @@ const columnIndex = (letters) => [...String(letters).replaceAll("$", "").toUpper
 
 // sheetQuery is the structured query a worksheet's table shows (never SQL):
 // its source, sort, search and filters, and the columns it shows. `everyRow`
-// leaves out what narrows its rows.
+// leaves out what narrows its rows, or given the filters a formula keeps of it
+// (shown-then.js) narrows them by those instead.
 export function sheetQuery(table, worksheets, everyRow = false) {
 	const shown = table.runtime || table.view || {};
-	const view = everyRow ? { ...shown, search: "", searchColumns: [], filters: [], unique: false } : shown;
+	const view = everyRow ? { ...shown, search: "", searchColumns: [], filters: [], unique: false, ...(everyRow === true ? {} : everyRow) } : shown;
 	return {
 		source: table.source,
 		pageSize: view.pageSize || 100,
@@ -243,7 +244,7 @@ export const oneColumnAtATime = () => sheetError("#VALUE!", { summary: "takes th
 
 // scanFacts is what the large-table question needs to know of another sheet.
 export function scanFacts(table, everyRow = false) {
-	const view = everyRow ? {} : table.runtime || table.view || {};
+	const view = everyRow ? (everyRow === true ? {} : everyRow) : table.runtime || table.view || {};
 	return {
 		source: table.source,
 		rows: table.runtime?.exactCount ?? table.runtime?.page?.approximateRows ?? null,

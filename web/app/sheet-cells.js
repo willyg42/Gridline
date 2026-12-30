@@ -29,6 +29,7 @@ import { questionHooks } from "./warehouse-questions.js";
 import { everyRowResolvers } from "./every-row.js";
 import { labelIn, liveTable, otherSheetConditional, otherSheetLookup, readFrom, scanFacts, sheetClient, sheetQuery, sheetScanQuestion, visibleColumnKeys } from "./sheet-totals.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
+import { shownThenNote } from "./shown-then.js";
 import { asShown, asWritten, inSubtotal, isSubtotal } from "./subtotal.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 
@@ -101,19 +102,20 @@ function shownKeys(table) {
 
 // viewOf is a worksheet's rows as they are read: its query, its columns and the
 // pages of it already held by its grid. `unfiltered` leaves out what its search,
-// filters and unique rows hide, as every read from another worksheet does.
+// filters and unique rows hide, as every read from another worksheet does, but
+// for one that keeps what they were (shown-then.js), given in its place.
 function viewOf(worksheet, unfiltered = false) {
 	const table = tableOf(worksheet);
 	const shown = table.runtime || table.view || {};
-	const everyRow = unfiltered && Boolean(shown.search || shown.filters?.length || shown.unique);
-	const memo = everyRow ? `${worksheet.id}\u001fevery row` : worksheet.id;
+	const everyRow = typeof unfiltered === "object" ? unfiltered : unfiltered && Boolean(shown.search || shown.filters?.length || shown.unique);
+	const memo = everyRow ? `${worksheet.id}\u001f${JSON.stringify(everyRow)}` : worksheet.id;
 	const known = views.get(memo);
 	if (known) return known;
 	const query = sheetQuery(table, state.worksheets, everyRow);
 	const readAs = pageReadAs(query, table);
 	const view = {
 		id: worksheet.id, name: worksheet.name, worksheet, everyRow, table, query, size: query.pageSize,
-		keys: shownKeys(table).filter((key) => !everyRow || key !== uniqueRowsColumn),
+		keys: shownKeys(table).filter((key) => !everyRow || everyRow.unique || key !== uniqueRowsColumn),
 		key: JSON.stringify([table.connection || "", table.asOf || "", query]),
 		scope: editScopeHash(query), legacyScope: queryScopeHash(query),
 		ordered: Boolean(query.sort || query.thenBy.length || query.search || query.filters.length || query.unique),
@@ -561,7 +563,7 @@ function rowsTotal(view, start, end, stack, reader, want = null) {
 // `view` is the rows it was found in; its own whole columns are what that
 // worksheet shows, as they are when it is open.
 function formulaValue(view, stored, cell, stack, outer, row) {
-	const reader = outer.as(view.id);
+	const reader = outer.as(view.id, stored?.shownThen);
 	const shown = view.everyRow ? viewOf(view.worksheet) : view;
 	const stackKey = `${view.id}!${cell}`;
 	if (values.has(stackKey)) return values.get(stackKey);
@@ -618,6 +620,7 @@ function formulaValue(view, stored, cell, stack, outer, row) {
 		refused: (why) => { throw sheetError("#VALUE!", why); },
 		subtotal: asShown,
 		row: () => row,
+		shownThen: (sheet) => Boolean(reader.shownThen?.[findWorksheet(state.worksheets, sheet)?.id]),
 		everyRow: (set) => everyRowResolvers(set, view.id),
 		sheetReference: (sheet, reference) => reader.reference(sheet, reference, stack),
 		sheetRange: (sheet, start, end) => reader.range(sheet, start, end, stack),
@@ -648,21 +651,28 @@ export function nameOn(names, name) {
 const errorValues = new Set(["#REF!", "#NAME?", "#DIV/0!", "#VALUE!", "#CYCLE!", "#NUM!", "#LOOKUP!", "#N/A", "#BUSY!", "#BLOCKED!", "#STOPPED!", "#FORMULA!"]);
 export const isErrorValue = (value) => typeof value === "string" && errorValues.has(value);
 
-// readView is a worksheet's rows as `reader`'s formula sees them.
-const readView = (worksheet, reader) => viewOf(worksheet, worksheet.id !== reader.own && !inSubtotal());
+// readView is a worksheet's rows as `reader`'s formula sees them. By an
+// address (`addressed`), a formula written while that sheet was filtered counts
+// the rows shown then.
+function readView(worksheet, reader, addressed = false) {
+	const elsewhere = worksheet.id !== reader.own && !inSubtotal();
+	const then = elsewhere && addressed ? reader.shownThen?.[worksheet.id] : null;
+	if (then) notes?.add(shownThenNote(worksheet.name, then, sheetColumnsShown(worksheet.name) || []));
+	return viewOf(worksheet, then || elsewhere);
+}
 
 // tableCells is how sheetReader reads the worksheets that show a table.
 export const tableCells = {
 	shows: (worksheet) => Boolean(tableOf(worksheet)),
 	reference(worksheet, reference, stack, reader) {
-		const view = readView(worksheet, reader);
+		const view = readView(worksheet, reader, true);
 		const { row, key } = addressOf(view, reference);
 		const value = cellAt(view, row, key, stack, reader);
 		if (isErrorValue(value)) throw new Error(value);
 		return value;
 	},
 	range(worksheet, start, end, stack, reader) {
-		const view = readView(worksheet, reader);
+		const view = readView(worksheet, reader, !isWhole(start, end));
 		const read = (isWhole(start, end) ? wholeCells : rangeCells)(view, start, end, stack, reader);
 		const wrong = read.find(isErrorValue);
 		if (wrong) throw new Error(wrong);
@@ -705,7 +715,7 @@ export const tableCells = {
 		const [first, last] = [start, end].map((letters) => addressOf(view, `${letters.replaceAll("$", "")}1`).column);
 		return (Math.abs(last - first) + 1) * view.end > maximumRangeCells ? null : tableCells.range(worksheet, start, end, stack, reader);
 	},
-	rows: (worksheet, start, end, stack, reader, want) => rowsTotal(readView(worksheet, reader), start, end, stack, reader, want),
+	rows: (worksheet, start, end, stack, reader, want) => rowsTotal(readView(worksheet, reader, true), start, end, stack, reader, want),
 };
 
 // sheetColumnKeys is another table worksheet's column keys, A first: as last

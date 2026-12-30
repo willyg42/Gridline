@@ -115,13 +115,15 @@ export function rangeNumberFormat(worksheets, sheetName, start, end) {
 // being worked out, so a loop between sheets is #CYCLE!. `own` is the id of the
 // worksheet whose formula is reading: a table read from any other is read as if
 // unfiltered (see sheet-cells.js).
-export function sheetReader(worksheets, { pivotValues = null, pivotData = null, tables = null, own = "" } = {}) {
+export function sheetReader(worksheets, { pivotValues = null, pivotData = null, tables = null, own = "", shownThen = null } = {}) {
 	const showsTable = (worksheet) => Boolean(worksheet && tables?.shows(worksheet));
 	const pivotGrid = (worksheet) => (pivotValues && isPivotWorksheet(worksheet) ? { grid: pivotValues(worksheet) } : null);
 	const reader = {
 		own,
-		// as is the same reader for a formula typed on another worksheet.
-		as: (other) => (other === own ? reader : sheetReader(worksheets, { pivotValues, pivotData, tables, own: other })),
+		shownThen,
+		// as is the same reader for a formula typed on another worksheet, with
+		// what that formula keeps of other sheets' filters (shown-then.js).
+		as: (other, then = null) => (other === own && then === shownThen ? reader : sheetReader(worksheets, { pivotValues, pivotData, tables, own: other, shownThen: then })),
 		reference(sheetName, reference, stack = new Set()) {
 			const worksheet = findWorksheet(worksheets, sheetName);
 			const table = blankSheetTable(worksheet);
@@ -201,7 +203,7 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 			const stackKey = `${String(sheetName).toLowerCase()}!${key}`;
 			if (stack.has(stackKey)) return "#CYCLE!";
 			// A blank sheet's formula reads tables from outside, whoever asks it.
-			const from = reader.as("");
+			const from = reader.as("", formula.shownThen);
 			const resolvers = {
 				reference: (reference) => reader.reference(sheetName, reference, stack),
 				range: (start, end) => reader.range(sheetName, start, end, stack),
@@ -210,6 +212,7 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 				pivotData: (otherSheet, valueName, pairs) => reader.pivotData(otherSheet, valueName, pairs),
 				subtotal: asShown,
 				row: () => row,
+				shownThen: (otherSheet) => Boolean(formula.shownThen?.[findWorksheet(worksheets, otherSheet)?.id]),
 			};
 			if (tables) {
 				Object.assign(resolvers, {

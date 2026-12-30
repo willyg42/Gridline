@@ -1836,6 +1836,17 @@ desktop app, after **File › Save**, it autosaves to that file.
   the formula (SUMIFS, COUNTIFS), or work it out on the filtered sheet itself. A
   formula typed on the filtered worksheet still covers the rows it shows, and is
   read from other sheets as it shows there.
+- **An address written while the other sheet is filtered is the row you see.**
+  A filtered view numbers its rows 1, 2, 3, so when you click or type
+  `'Worksheet 1'!C14` while Worksheet 1 is filtered, searched or showing unique
+  rows, the formula gives what row 14 shows then. It keeps that filter with it:
+  filtering differently, or clearing the filter, does not change its answer.
+  A small funnel marks the cell, its note says which filter it keeps, and **Use
+  every row** reads the address in the unfiltered sheet instead. This covers
+  cells, ranges (`B2:B9`) and a row number given to INDEX over whole columns;
+  whole columns, totals of them and lookups still cover every row. Copying or
+  filling the formula keeps the filter; typing other addresses in it takes the
+  filter the sheet has then.
 - **SUBTOTAL totals only what the sheets show**: `=SUBTOTAL(9,
   'Worksheet 1'!E:E)` adds the rows that worksheet's search and filters keep,
   where `SUM` of the same column adds every row. 9 sums, 1 averages, 2 counts

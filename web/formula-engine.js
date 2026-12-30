@@ -1499,6 +1499,9 @@ function formatISODate(year, month, day) {
 							const placed = placeFunctions.includes(name) && (wholeLetters ? resolvers.sheetColumns : resolvers.sheetRows);
 							let values = placed ? { at: (want) => placed(token.sheet, token.start, token.end, want), cells: () => read(token.sheet, token.start, token.end) } : read(token.sheet, token.start, token.end);
 							if (looked && isWhole(values)) values = { ...values, sheetName: token.sheet };
+							// A row number given to INDEX is an address: in a formula that keeps
+							// that sheet's filter it is read as one, however few rows there are.
+							else if (name === "INDEX" && !args.length && wholeLetters && resolvers.shownThen?.(token.sheet) && at(",") && tokens[position + 1]?.type === "number") values = { wholeColumns: { start: token.start, end: token.end }, sheetName: token.sheet };
 							// Whole columns (Quotas!A:B) name no rows; their width comes from the letters.
 							const columnOf = (reference) => (/\d/.test(reference) ? parseCellReference(reference).column : parseCellReference(`${reference}1`).column);
 							if ((lookupFunctions.includes(name) || name === "SUMPRODUCT") && Array.isArray(values)) values.width = Math.abs(columnOf(token.end) - columnOf(token.start)) + 1;

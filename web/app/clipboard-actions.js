@@ -104,7 +104,7 @@ export function selectionClipboardPayload({ withHeaders = false } = {}) {
 			const format = copiedFormat(row, column);
 			const value = getCellValue(row, column);
 			// A formula keeps what it shows too, for pasting values only.
-			const cell = overlay?.kind === "formula" ? { formula: overlay.value.expression, value } : { value };
+			const cell = overlay?.kind === "formula" ? { formula: overlay.value.expression, value, ...(overlay.value.shownThen ? { shownThen: overlay.value.shownThen } : {}) } : { value };
 			values.push(format ? { ...cell, format } : cell);
 		}
 		matrix.push(values);
@@ -176,13 +176,15 @@ export function preparePaste(text, encodedPayload = "", options = {}) {
 		const content = pasteContent(cell, mode);
 		if (content) {
 			let input;
+			let record;
 			if (typeof content.formula === "string") {
 				const sourceGlobalRow = payload.rows?.[sourceRow] ?? Number(payload.startGlobalRow) + sourceRow;
+				record = { from: { expression: content.formula, shownThen: cell.shownThen }, copied: true };
 				input = translateFormula(content.formula, actions.globalRowNumber(row) - sourceGlobalRow, column - (payload.columns?.[sourceColumn] ?? Number(payload.startColumn) + sourceColumn));
 			} else input = content.value;
 			// Pasting values keeps a text that starts with = as text, never a formula.
 			const literal = mode === "values" && String(input).startsWith("=");
-			const next = typeof input === "number" || literal ? { kind: "value", value: input } : overlayFromInput(String(input), state.page.columns[column], true);
+			const next = typeof input === "number" || literal ? { kind: "value", value: input } : overlayFromInput(String(input), state.page.columns[column], true, record);
 			changes.push({ key, previous: overlayForCell(row, column), next });
 			preview[rowOffset][columnOffset] = next.kind === "formula" ? next.value.expression : String(next.value ?? "");
 		} else preview[rowOffset][columnOffset] = String(getCellValue(row, column) ?? "");

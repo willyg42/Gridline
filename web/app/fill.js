@@ -50,7 +50,7 @@ export function prepareFillChanges(plan) {
 					actions.globalRowNumber(row) - actions.globalRowNumber(source.row),
 					column - source.column,
 				);
-				next = overlayFromInput(expression, state.page.columns[column], true);
+				next = overlayFromInput(expression, state.page.columns[column], true, { from: sourceOverlay.value, copied: true });
 			} else {
 				const series = seriesForFill(sourceBounds, direction, row, column, seriesCache);
 				const value = series === null ? getCellValue(source.row, source.column) : series;

@@ -1459,6 +1459,10 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
    and a formula or typed value bottom-left. */
 .data-grid td.formula-cell::before { content: ""; position: absolute; bottom: 0; left: 0; width: 0; height: 0; border-bottom: 7px solid var(--purple-49); border-right: 7px solid transparent; }
 .data-grid td.formula-cell { position: relative; }
+/* A formula that counts another worksheet's rows as they were filtered when it
+   was written: a small funnel top-left, clear of the figure and of a note. */
+.covers-part { position: absolute; top: 1px; left: 2px; line-height: 0; color: var(--amber-text, var(--text-muted)); pointer-events: none; }
+.covers-part .funnel-icon { width: 9px; height: 9px; }
 .data-grid td.showing-formula { font-family: "JetBrains Mono", monospace; text-align: left; }
 .data-grid td.overlay-cell { position: relative; }
 /* A calculated cell whose row has a typed input: worked out from Snowflake's

@@ -100,7 +100,7 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 	let beside = [];
 	try {
 		const columns = isBlankSheetSource(state.source) ? oneColumnEach(next) : null;
-		({ overlay: nextOverlay, warning } = validateEntry(state.page.columns[column], overlayFromInput(columns?.[0] ?? next, state.page.columns[column], true)));
+		({ overlay: nextOverlay, warning } = validateEntry(state.page.columns[column], overlayFromInput(columns?.[0] ?? next, state.page.columns[column], true, { from: formulaForCell(row, column) })));
 		if (columns) beside = cellsBeside(row, column, columns);
 	} catch (error) {
 		actions.showToast(error.message);
@@ -217,6 +217,8 @@ export function commitFormulaToSelection() {
 	const changes = [];
 	const formats = [];
 	const warnings = new Set();
+	const held = formulaForCell(activeRow, activeColumn);
+	const record = held && closedFormula(text, "cell") === held.expression ? { from: held, copied: true } : {};
 	try {
 		for (const { row, column } of cells) {
 			// The active cell showing its own table value keeps it as it is.
@@ -224,7 +226,7 @@ export function commitFormulaToSelection() {
 			const input = text.startsWith("=")
 				? translateFormula(text, actions.globalRowNumber(row) - actions.globalRowNumber(activeRow), column - activeColumn)
 				: text;
-			const { overlay: next, warning } = validateEntry(state.page.columns[column], overlayFromInput(input, state.page.columns[column], true));
+			const { overlay: next, warning } = validateEntry(state.page.columns[column], overlayFromInput(input, state.page.columns[column], true, record));
 			if (warning) warnings.add(warning);
 			changes.push({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next });
 			formats.push(...typedFormatChange(input, row, column));
@@ -275,7 +277,8 @@ export function typedFormatChange(text, row, column) {
 	return [{ key: formulaCellKey(row, column), previous, next: { ...previous, ...format } }];
 }
 
-export function overlayFromInput(input, column, blankAsValue = true) {
+// `record` is { from, copied } as createFormulaRecord takes them.
+export function overlayFromInput(input, column, blankAsValue = true, record = {}) {
 	// Parentheses left open are closed, as on Enter in a spreadsheet.
 	const text = String(input ?? "").startsWith("=") ? closedFormula(String(input), "cell") : String(input ?? "");
 	if (text.startsWith("=")) {
@@ -295,7 +298,7 @@ export function overlayFromInput(input, column, blankAsValue = true) {
 			state.formulaValueCache?.clear();
 			queueMicrotask(() => actions.renderVirtualRows(true));
 		}
-		return { kind: "formula", value: createFormulaRecord(text) };
+		return { kind: "formula", value: createFormulaRecord(text, record.from, record) };
 	}
 	return valueOverlayFromText(text, column, blankAsValue);
 }
