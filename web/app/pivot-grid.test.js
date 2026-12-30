@@ -214,6 +214,13 @@ test("the banner explains F and U once they are shown", () => {
 	const change = { function: "sum", column: "net", showAs: "percentDiffFromPreviousColumn" };
 	const under = (measure) => { const cell = { dataset: {} }; explain(cell, measure); return cell.dataset.marks; };
 	assert.deepEqual([under({ function: "sum", column: "net" }), under(change), under(change), under({ ...change, letters: false }), under({ ...change })], [undefined, "F = better, U = worse", undefined, undefined, "F = better, U = worse"]);
+	// Whole periods have no partial steps, an empty list: only a partial one is passed over.
+	const cell = { dataset: {} };
+	const once = marksExplained();
+	once(cell, change, ["month"], []);
+	assert.equal(cell.dataset.marks, undefined);
+	once(cell, change, [], undefined);
+	assert.equal(cell.dataset.marks, "F = better, U = worse");
 });
 
 // a11y (round 27): sorting a pivot from its cell menu was silent.

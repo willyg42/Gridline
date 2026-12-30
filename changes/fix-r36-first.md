@@ -19,3 +19,4 @@
 - Messages in the schedule window no longer say *below* for something above them.
 - The chart of a pivot filtered to a period names it in its title, on screen, in Excel files and in emails.
 - Under an empty table, the message says to remove the filter or the search, not *it*.
+- What F and U mean is shown under the first change heading of a pivot with periods across its columns, where it was missing.

@@ -1015,8 +1015,7 @@ export function renderPivotGrid() {
 			cell.pivotColumn = { key: column.key, label: column.label };
 			sortsBy(cell, measure, columnIndex, column.key, `${full}: Sort rows by this column`, (index) => sortPivotColumn(index, cell.pivotColumn));
 			markPartial(cell, partialColumns.get(column.key), !banded);
-			// A change in or from a partial period has no letter to explain.
-			if (!partialColumns.get(column.key) && !partialColumns.get(valueColumns[columnIndex - 1]?.key)) explain(cell, measure);
+			explain(cell, measure, partialColumns.get(column.key), partialColumns.get(valueColumns[columnIndex - 1]?.key));
 			header.append(cell);
 		}
 	}
@@ -1486,9 +1485,10 @@ function localDay(now = new Date()) {
 // drawn by the styles, so it is no part of the heading that is copied.
 export function marksExplained() {
 	const said = new Set();
-	return (cell, measure) => {
+	return (cell, measure, ...partials) => {
 		const { variance, letters } = varianceChoice(measure);
-		if (!variance || !letters || said.has(measure)) return;
+		// A change in or from a partial period has no letter to explain.
+		if (!variance || !letters || said.has(measure) || partials.some((steps) => steps?.length)) return;
 		said.add(measure);
 		cell.dataset.marks = "F = better, U = worse";
 	};

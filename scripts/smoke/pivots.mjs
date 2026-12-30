@@ -736,7 +736,7 @@ export async function run(page, baseUrl) {
 		await page.eval("$('pivotRankLimit').value = '3'; fire($('pivotRankLimit'), 'change'); true");
 		await page.until(`${labels} === 12`, "three months in each status");
 		await page.eval("$('pivotRows').querySelectorAll('.pivot-top')[0].click(); true");
-		await page.until(`/Top 3 Status ·/.test($('pivotBannerText').textContent) && ${labels} === 42`, "ranking the outer field keeps every month of the kept statuses");
+		await page.until(`/Top 3 Status by /.test($('pivotBannerText').textContent) && ${labels} === 42`, "ranking the outer field keeps every month of the kept statuses");
 		assert(await page.eval("!document.querySelector('#gridBody .pivot-covers')"), "whole statuses need no such words");
 		await page.eval("$('pivotRows').querySelectorAll('.pivot-top')[0].click(); true");
 		await page.until(`!/Top/.test($('pivotBannerText').textContent) && ${labels} === 42`, "every row again");
@@ -947,7 +947,7 @@ export async function run(page, baseUrl) {
 			$('pivotRankLimit').value = '5'; fire($('pivotRankLimit'), 'change');
 			$('applyPivotButton').click(); return true;
 		})()`);
-		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region by Status') && $('pivotBannerText').textContent.includes('Top 5') && $('pivotBannerText').textContent.includes('largest Sum of') && !$('pivotPanel').hidden", "the ranked pivot");
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region by Status') && $('pivotBannerText').textContent.includes('Top 5') && $('pivotBannerText').textContent.includes('by Net sales') && !$('pivotPanel').hidden", "the ranked pivot");
 		const rows = "[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')]";
 		assert(await page.eval(`${rows}.length`) === 5, "the ranking keeps the top five rows");
 		assert(await page.eval("document.querySelector('#gridBody tr.pivot-total-row .pivot-row-label').textContent") === "Total of all rows", "the total row says it covers every row because the ranking hides rows");

@@ -104,6 +104,8 @@ const start = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 // replacementLines say them before they happen, a sentence each; `name` is
 // what the schedule, or its sheet, is called.
 export function replacementLines(changes, name) {
+	// "Too" only beside a change said in a sentence of its own.
+	const too = changes.some(({ kind }) => kind !== "other") ? " too" : "";
 	return changes.map(({ kind, before, after, text }) => {
 		switch (kind) {
 			case "rows":
@@ -116,7 +118,7 @@ export function replacementLines(changes, name) {
 			case "rowFields": return after ? `Its rows would be ${after}${before ? `, not ${before}` : ""}.` : `It would have no row field: now its rows are ${before}.`;
 			case "columnFields": return after ? `Its columns would be ${after}${before ? `, not ${before}` : ""}.` : `It would have no column field: now its columns are ${before}.`;
 			case "values": return before === after ? `How it shows ${after} would change.` : `It would show ${after}, not ${before}.`;
-			default: return `Changed too: ${start(text)}.`;
+			default: return `Changed${too}: ${start(text)}.`;
 		}
 	});
 }
