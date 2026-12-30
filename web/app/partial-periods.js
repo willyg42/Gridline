@@ -38,6 +38,16 @@ export function coveredSpan(span) {
 	return { ...span, last: periodBounds(String(span.last).slice(0, 10), "month")?.last || span.last };
 }
 
+// Where a table's data ends is said the same way everywhere (the header, the
+// bar over a pivot, an empty result, and in Go the emails and files): monthly
+// figures end with a month ("Oct 2026"), and count as old from its last day;
+// other dates end on a day. endDay is that month (YYYY-MM) or day, "" when
+// not known.
+export function endDay(span) {
+	const last = String(span?.last || "").slice(0, 10);
+	return span?.monthStarts ? last.slice(0, 7) : last;
+}
+
 export const shortDate = (text, withYear) => {
 	const [year, month, day] = text.split("-").map(Number);
 	return `${monthNames[month - 1]} ${day}${withYear ? `, ${year}` : ""}`;
@@ -304,7 +314,7 @@ export function dataEndsText(fields, spans, today) {
 		else {
 			names = periodList(missing, bucket);
 		}
-		return `Data ends ${shortDate(lastDay, true)}: there is no data for ${names}`;
+		return `Data ends ${span.monthStarts ? `with ${periodName(lastDay, "month")}` : shortDate(lastDay, true)}: there is no data for ${names}`;
 	}
 	return "";
 }

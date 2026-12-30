@@ -58,13 +58,15 @@ type reportRun struct {
 	// pages reads list formulas' rows, and readPivot the pivots.
 	pages     model.TableProvider
 	readPivot pivotReader
-	plan      *sheetPlan
-	values    map[reportPlace]any
-	working   map[reportPlace]bool
-	answers   map[string]model.Totals
-	lists     map[string]listRead
-	types     map[string]map[string]string
-	pivots    map[string]*reportPivotRun
+	// found holds what lookups answered.
+	found   map[string]model.LookupResult
+	plan    *sheetPlan
+	values  map[reportPlace]any
+	working map[reportPlace]bool
+	answers map[string]model.Totals
+	lists   map[string]listRead
+	types   map[string]map[string]string
+	pivots  map[string]*reportPivotRun
 	// placed are the lists spilled, spills the cells they fill, and cuts those
 	// of lists cut to their first rows, named in cutLists.
 	placed      map[reportPlace]*placedList
@@ -96,7 +98,7 @@ func workOut(ctx context.Context, provider model.TotalsProvider, plan *sheetPlan
 }
 
 func workOutWith(ctx context.Context, provider model.TotalsProvider, plan *sheetPlan, readPivot pivotReader) (*reportRun, error) {
-	run := &reportRun{ctx: ctx, provider: provider, readPivot: readPivot, plan: plan, values: map[reportPlace]any{}, working: map[reportPlace]bool{}, answers: map[string]model.Totals{},
+	run := &reportRun{ctx: ctx, found: map[string]model.LookupResult{}, provider: provider, readPivot: readPivot, plan: plan, values: map[reportPlace]any{}, working: map[reportPlace]bool{}, answers: map[string]model.Totals{},
 		lists: map[string]listRead{}, types: map[string]map[string]string{}, pivots: map[string]*reportPivotRun{}, placed: map[reportPlace]*placedList{}, spills: map[reportPlace]spilled{}}
 	run.pages, _ = provider.(model.TableProvider)
 	for _, place := range plan.lists {
@@ -453,6 +455,8 @@ func (run *reportRun) eval(node *reportExpr) any {
 		return run.aggregate(node)
 	case placeFunctions[node.Op]:
 		return run.place(node)
+	case lookupReportFunctions[node.Op]:
+		return run.lookup(node)
 	case conditionalReportFunctions[node.Op]:
 		return run.conditional(node)
 	}
@@ -806,9 +810,10 @@ func (run *reportRun) conditional(node *reportExpr) any {
 			return reportRestricted{}
 		}
 	}
-	if table.HidesSmallGroups {
-		run.hidden = appendNew(run.hidden, []string{table.Sheet})
-		return reportRestricted{hidden: true}
+	// Where small groups are hidden, a figure by a condition is of some of the
+	// table's rows: none is given.
+	if table.hideLimit() > 0 {
+		return run.hide(table)
 	}
 	var bad any
 	for at, condition := range parts.conditions {

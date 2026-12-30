@@ -121,6 +121,7 @@ export function renderConnectedTableHeader() {
 	const read = shownRead(table);
 	if (!read.at) {
 		elements.connectedTableRefreshState.textContent = "Not queried yet";
+		elements.connectedTableRefreshState.className = "resting";
 		elements.connectedTableRefreshState.title = "";
 		return;
 	}
@@ -128,6 +129,9 @@ export function renderConnectedTableHeader() {
 	const every = table.asOf ? 0 : Number(table.autoRefreshMinutes) || 0;
 	const { text, title } = readLabel(read, table.lastQueryId, every);
 	elements.connectedTableRefreshState.textContent = text;
+	// A plain read time is already said by Data freshness above the grid, so a
+	// wide window shows the button by its name alone.
+	if (!read.before && !every) elements.connectedTableRefreshState.className = "resting";
 	// The line may be cut short in the toolbar; its tooltip has all of it.
 	elements.connectedTableRefreshState.title = title;
 }
@@ -147,23 +151,25 @@ export function sheetReads(formulas, worksheets) {
 }
 
 // blankSheetSourceText says what a blank sheet holds: typed cells, or figures
-// read from tables too, with where the oldest of their data ends when known.
+// read from tables too, after where the oldest of their data ends when that is
+// long ago: first, so that a narrow window cuts the table names and not it.
 export function blankSheetSourceText(reads, nowMs) {
 	if (!reads.length) return "Typed in, kept with this workbook";
 	const ends = reads.map(({ source, asOf }) => latestDataNote(knownTableSpans(JSON.stringify([source, asOf])), nowMs)).find(Boolean);
-	return `Formulas read ${reads.map((each) => each.source).join(", ")}${ends ? ` · ${ends}` : ""}`;
+	return `${ends ? `${ends} · ` : ""}Formulas read ${reads.map((each) => each.source).join(", ")}`;
 }
 
 // blankSheetReads says how long the latest reads of a blank sheet's formulas
 // took, from the sheet's Query history.
 export function blankSheetReads(runs = [], nowMs = Date.now()) {
 	const timed = (runs || []).filter((run) => run.kind === "question" && Number.isFinite(run.elapsedMs));
-	if (!timed.length) return { text: "Query history", title: "This sheet has read nothing from Snowflake yet" };
+	if (!timed.length) return { text: "", title: "This sheet has read nothing from Snowflake yet" };
 	const [{ elapsedMs, pages, at, queryId }] = timed;
 	const time = `${elapsedMs.toLocaleString("en-US")} ms`;
 	const read = Date.parse(at || "");
-	const when = Number.isFinite(read) ? `Read ${agoText(nowMs, read)} · ` : "";
-	return { text: `${when}Query ${time}`, title: `The latest read by this sheet's formulas${Number.isFinite(read) ? `, at ${new Date(read).toLocaleString()},` : ""} took ${time}${pages > 1 ? ` in ${pages} reads` : ""}.${queryId ? ` Query ID ${queryId}.` : ""} Query history lists every one.` };
+	// The line is short: when it was read is what fits; the time is in the tooltip.
+	const when = Number.isFinite(read) ? `Read ${agoText(nowMs, read)}` : "";
+	return { text: when || `Query ${time}`, title: `The latest read by this sheet's formulas${Number.isFinite(read) ? `, at ${new Date(read).toLocaleString()},` : ""} took ${time}${pages > 1 ? ` in ${pages} reads` : ""}.${queryId ? ` Query ID ${queryId}.` : ""} Query history lists every one.` };
 }
 
 // autoRefreshText is what the refresh time adds while the table refreshes

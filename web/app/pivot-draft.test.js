@@ -240,9 +240,9 @@ test("the banner lists rows by columns, the ranking, truncation, and an empty re
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, blendProblem: "SALES_TARGETS has no Status field" } }, columns, format), /· SALES_TARGETS has no Status field, so its values are blank · totals/);
 	assert.match(pivotBannerText({ ...base, pivot: { ...base.pivot, leafLimit: 5000 }, result: { leaf: { truncated: true } } }, columns, format), /first 5000 cells were read, the rest show … \(raise the cell limit in the Pivot panel\)/);
 	assert.match(pivotBannerText({ ...base, pivot: { ...base.pivot, leafLimit: 100_000 }, result: { leaf: { truncated: true } } }, columns, format), /first 100000 cells were read, the rest show … \(add a filter to narrow it\)/, "at the highest limit there is no higher one to offer");
-	// scale (round 35): three values stop at 25,000 cells whatever limit was chosen.
-	const three = { ...base.pivot, leafLimit: 100_000, measures: ["sum", "avg", "max"].map((name) => ({ function: name, column: "net_sales" })) };
-	assert.match(pivotBannerText({ ...base, pivot: three, result: { leaf: { truncated: true } } }, columns, format), /first 25000 cells were read, the rest show … \(a pivot with 3 values reads at most 25000 cells, and one with one or two values 100000: take a value away, or add a filter to narrow it\)/);
+	// scale (round 35): many values stop at 25,000 cells whatever limit was chosen.
+	const three = { ...base.pivot, leafLimit: 100_000, measures: ["sum", "avg", "max", "min", "count"].map((name) => ({ function: name, column: "net_sales" })) };
+	assert.match(pivotBannerText({ ...base, pivot: three, result: { leaf: { truncated: true } } }, columns, format), /first 25000 cells were read, the rest show … \(a pivot with 5 values reads at most 25000 cells, and one with up to four values 100000: take a value away, or add a filter to narrow it\)/);
 	assert.match(pivotBannerText({ ...base, pivot: { ...three, leafLimit: 5000 }, result: { leaf: { truncated: true } } }, columns, format), /\(raise the cell limit in the Pivot panel\)/);
 	assert.match(pivotBannerText({ ...base, empty: true }, columns, format), /· no rows matched · totals/);
 	const ranked = { ...base, pivot: { measures: [{ function: "count", column: "" }], rowRule: { measureIndex: 0, direction: "desc", limit: 3, operator: "", value: 0 } } };
@@ -949,11 +949,11 @@ test("a ratio column is offered as an average, after the amounts", async () => {
 });
 
 // scale (round 29): 5,000 cells was the most, and a cut pivot offered nothing to press.
-test("the cell limit goes to 25,000, or 100,000 for one or two values, and a cut pivot is offered more", async () => {
+test("the cell limit goes to 25,000, or 100,000 for up to four values, and a cut pivot is offered more", async () => {
 	const { largestLeafLimit, leafCap, widerLimit } = await import("./pivot-draft.js");
 	const pivot = (values, leafLimit) => ({ rows: ["a"], columns: ["b"], measures: Array.from({ length: values }, () => ({ function: "count", column: "" })), leafLimit });
-	assert.deepEqual([1, 2, 3, 8].map((values) => largestLeafLimit(pivot(values))), [100_000, 100_000, 25_000, 25_000]);
-	assert.equal(leafCap(pivot(3, 100_000)), 25_000, "a third value brings the limit down, as the server's");
+	assert.deepEqual([1, 3, 4, 5, 8].map((values) => largestLeafLimit(pivot(values))), [100_000, 100_000, 100_000, 25_000, 25_000]);
+	assert.equal(leafCap(pivot(5, 100_000)), 25_000, "a fifth value brings the limit down");
 	const cut = (groups) => ({ leaf: { truncated: true, groups } });
 	assert.equal(widerLimit(pivot(1, 5000), cut(7_000)), 10_000, "the first that holds it all");
 	assert.equal(widerLimit(pivot(1, 5000), cut(80_604)), 100_000);
@@ -986,8 +986,8 @@ test("a cut pivot says how many of its rows are missing", () => {
 	assert.equal(rowsLeftOut(pivot, { ...cut(), rowTotals: { rows: [{}], truncated: false } }), null, "every row is listed");
 	assert.equal(rowsLeftOut(pivot, { leaf: {}, rowTotals: totals(500) }), null, "nothing was cut");
 	const text = (result, of = pivot) => pivotBannerText({ rowFields: ["region", "restaurant"], columnFields: of.columns, pivot: of, result }, [], String);
-	assert.match(text(cut({ groups: 1550 })), /cell limit reached: 1050 of 1550 rows are missing, though the grand total counts them; only the first 500 .*cells were read \(raise/);
-	assert.match(text(cut()), /only 500 rows are listed and more are missing, though the grand total counts them/);
+	assert.match(text(cut({ groups: 1550 })), /cell limit reached: 1050 of 1550 rows are missing; only the first 500 .*cells were read \(raise/);
+	assert.match(text(cut()), /only 500 rows are listed and more are missing;/);
 	assert.match(text(cut({ groups: 1550 }), { ...pivot, columns: ["status"] }), /cells were read, others in these rows show … \(raise/);
 	const read = { ...cut({ groups: 1550 }), leaf: { truncated: true, rows: [{ region: "West", restaurant: "R1", status: "a" }, { region: "West", restaurant: "R1", status: "b" }] } };
 	assert.match(text(read, { ...pivot, columns: ["status"] }), /cells were read, enough for 1 of the 500 rows listed, other cells show … \(raise/);

@@ -245,7 +245,7 @@
             <span id="formattingStatus" class="formatting-status" aria-live="polite">Source defaults</span>
           </div>
           <div class="toolbar-right">
-            <button class="refresh-state-button" id="runHistoryButton" type="button" title="Query history: this session's views of this table, and a way back to each"><span class="visually-hidden">Query history: </span><span id="connectedTableRefreshState">Not queried yet</span></button>
+            <button class="refresh-state-button" id="runHistoryButton" type="button" title="Query history: this session's views of this table, and a way back to each"><span class="visually-hidden">Query </span><span class="history-word">History</span><span class="visually-hidden">: </span><span id="connectedTableRefreshState">Not queried yet</span></button>
             <button class="tool-button" id="asOfButton" type="button" title="Read this table as it was at an earlier time" hidden><span aria-hidden="true">◷</span> <span id="asOfButtonText">As of</span></button>
             <button class="tool-button" id="sqlButton" type="button" title="See how Snowflake worked out what is on screen: the query it ran (in SQL, the language databases use) and its query ID, for whoever looks after your data"><span aria-hidden="true">⌘</span> SQL</button>
             <button class="icon-button" id="densityButton" type="button" title="Row density: Standard (click for Comfortable)" aria-label="Row density: Standard">⇕</button>
@@ -874,6 +874,7 @@
 	<p id="restrictEveryoneText">Nobody will be able to read this column of this table through Gridline, you included: not in the grid, a pivot, a filter, a formula, a file or a scheduled email, in any workbook. It takes effect at once, and a data steward can lift it.</p>
 	<p class="restrict-column-note" id="restrictEveryoneNote">This governs Gridline only, not Snowflake: anyone Snowflake gives the column can still read it there, and views or copies of the table are not covered. Files already sent or saved are not recalled.</p>
 	<p class="restrict-column-note" id="restrictEveryoneSchedules" hidden></p>
+	<label class="restrict-reason">Reason (optional, kept in the audit log)<input id="restrictEveryoneReason" maxlength="200" autocomplete="off"></label>
 	<div class="delete-sheet-actions">
 	  <button class="button ghost" id="cancelRestrictEveryoneButton" type="button">Cancel</button>
 	  <button class="button primary" id="confirmRestrictEveryoneButton" type="button">Restrict for everyone</button>

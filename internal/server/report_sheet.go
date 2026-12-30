@@ -23,10 +23,11 @@ import (
 // LARGE and SMALL of them and of a table sheet's whole column; COUNTIF, SUMIF,
 // AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MAXIFS and MINIFS of a table's
 // whole columns; IF, IFERROR, AND, OR, NOT, ROUND, ROUNDUP, ROUNDDOWN, ABS,
-// INT and CONCAT; the list formulas and totals of them (report_lists.go); and
-// the values of pivots, by cell or GETPIVOTDATA (report_pivot.go). A table's
-// single cells, and lookups, are not, so a schedule that needs one is refused,
-// naming the cell.
+// INT and CONCAT; the list formulas and totals of them (report_lists.go); the
+// median and percentile of a FILTER or IF; XLOOKUP, VLOOKUP, MATCH, XMATCH and
+// INDEX with a MATCH (report_lookups.go); and the values of pivots, by cell or
+// GETPIVOTDATA (report_pivot.go). A table's single cells are not, so a
+// schedule that needs one is refused, naming the cell.
 
 const (
 	maximumReportRows    = 500
@@ -265,7 +266,7 @@ func planReport(report *sheetReport, strict bool) (*sheetPlan, error) {
 		switch {
 		case err != nil:
 		case slices.Contains(plan.lists, place):
-			err = plan.checkList(node, cell.Span, &questions, &reads)
+			_, err = plan.checkList(node, cell.Span, &questions, &reads)
 		default:
 			err = plan.check(node, false, &questions, &reads)
 		}
@@ -326,29 +327,30 @@ func (plan *sheetPlan) tableColumn(ref *reportRef) (reportTable, string, error) 
 }
 
 // checkList checks a list formula, or a list named in an aggregate.
-func (plan *sheetPlan) checkList(node *reportExpr, span []string, questions, reads *int) error {
+func (plan *sheetPlan) checkList(node *reportExpr, span []string, questions, reads *int) (*listSpec, error) {
 	spec, err := (&listReader{plan: plan, span: span, questions: questions, reads: reads}).build(node)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if plan.strict {
 		restrictions := spec.table.restrictions()
 		for _, key := range spec.read() {
 			if reached := restrictions.reached(key); len(reached) > 0 {
-				return fmt.Errorf("lists a restricted column (%s)", strings.Join(reached, ", "))
+				return nil, fmt.Errorf("lists a restricted column (%s)", strings.Join(reached, ", "))
 			}
 		}
 	}
 	*questions++
 	*reads++
-	return nil
+	return spec, nil
 }
 
 // checkListArgument checks a list standing as an aggregate's argument: written
 // there, or named by the cell its formula is in (A1#).
 func (plan *sheetPlan) checkListArgument(node *reportExpr, questions, reads *int) error {
 	if node.Kind == "call" {
-		return plan.checkList(node, nil, questions, reads)
+		_, err := plan.checkList(node, nil, questions, reads)
+		return err
 	}
 	place := reportPlace{node.Ref.FromRow, node.Ref.FromColumn}
 	cell := plan.cells[place]
@@ -359,7 +361,8 @@ func (plan *sheetPlan) checkListArgument(node *reportExpr, questions, reads *int
 	if err != nil {
 		return err
 	}
-	return plan.checkList(list, cell.Span, questions, reads)
+	_, err = plan.checkList(list, cell.Span, questions, reads)
+	return err
 }
 
 // check walks a formula, refusing what the server cannot work out as the
@@ -447,10 +450,26 @@ func (plan *sheetPlan) checkCall(node *reportExpr, questions, reads *int) error 
 		if len(arguments) == 0 || len(arguments) > 30 || len(arguments) != want {
 			return fmt.Errorf("gives %s the wrong number of values", name)
 		}
-		for index, child := range arguments {
+		if err := plan.filterOfIf(node); err != nil {
+			return err
+		}
+		for index, child := range node.Children {
 			ranged := index == 0 || name == "MEDIAN"
-			if child.Kind == "spill" || isListCall(child) {
-				return fmt.Errorf("gives %s a list, which it does not read; read the column itself, or the list's cells", name)
+			if child.Kind == "spill" {
+				return fmt.Errorf("gives %s a list by its cell, which it does not read; read the column itself, or write FILTER there", name)
+			}
+			if isListCall(child) {
+				if index != 0 || name == "MEDIAN" && len(arguments) != 1 {
+					return fmt.Errorf("gives %s more than one list", name)
+				}
+				spec, err := plan.checkList(child, nil, questions, reads)
+				if err != nil {
+					return err
+				}
+				if len(spec.columns) != 1 {
+					return fmt.Errorf("gives %s a list of several columns; it takes one", name)
+				}
+				continue
 			}
 			if ranged && child.Kind == "ref" && child.Ref.hasSheet && plan.pivotOf(child.Ref) == nil && len(arguments) > 1 && name == "MEDIAN" {
 				return errors.New("takes the median of one whole column of a table at a time")
@@ -459,12 +478,14 @@ func (plan *sheetPlan) checkCall(node *reportExpr, questions, reads *int) error 
 				return err
 			}
 		}
+	case lookupReportFunctions[name]:
+		return plan.checkLookup(node, questions, reads)
 	case conditionalReportFunctions[name]:
 		return plan.checkConditional(node, questions, reads)
 	default:
 		limits, known := scalarFunctions[name]
 		if !known {
-			return fmt.Errorf("uses %s, which a scheduled sheet cannot work out; it takes SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, MEDIAN, PERCENTILE, COUNTIFS, SUMIFS, AVERAGEIFS, IF, IFERROR, ROUND, arithmetic, list formulas such as UNIQUE and FILTER, and a pivot's values", name)
+			return fmt.Errorf("uses %s, which a scheduled sheet cannot work out; it takes SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, MEDIAN, PERCENTILE, COUNTIFS, SUMIFS, AVERAGEIFS, XLOOKUP, VLOOKUP, INDEX with MATCH, IF, IFERROR, ROUND, arithmetic, list formulas such as UNIQUE and FILTER, and a pivot's values", name)
 		}
 		if len(arguments) < limits[0] || len(arguments) > limits[1] {
 			return fmt.Errorf("gives %s the wrong number of values", name)
@@ -695,8 +716,18 @@ func (report *sheetReport) withSmallGroupsHidden(source string, below int) (*she
 		}
 	}
 	for index := range next.Pivots {
-		if pivot := &next.Pivots[index]; strings.EqualFold(pivot.Spec.Source, source) && max(below, model.SmallGroupRows) > pivot.HideBelow {
-			pivot.HideBelow, changed = max(below, model.SmallGroupRows), true
+		pivot := &next.Pivots[index]
+		if !strings.EqualFold(pivot.Spec.Source, source) {
+			continue
+		}
+		// A pivot that hides its own is noted by the limit the sheets have: a
+		// raised one would read as a stricter limit than its own.
+		noted := max(below, model.SmallGroupRows)
+		if pivot.Spec.HideSmall != nil {
+			noted = below
+		}
+		if noted > pivot.HideBelow {
+			pivot.HideBelow, changed = noted, true
 		}
 	}
 	return &next, changed

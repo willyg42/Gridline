@@ -962,7 +962,7 @@ export function missingText(labels, formatNumber = String) {
 export function valuesLimitText(pivot, formatNumber = String) {
 	const [largest, highest] = [largestLeafLimit(pivot), leafLimitChoices.at(-1)];
 	if (largest === highest) return "";
-	return `a pivot with ${pivot.measures.length} values reads at most ${formatNumber(largest)} cells, and one with one or two values ${formatNumber(highest)}: take a value away, or `;
+	return `a pivot with ${pivot.measures.length} values reads at most ${formatNumber(largest)} cells, and one with up to four values ${formatNumber(highest)}: take a value away, or `;
 }
 
 // cutText says, for a pivot cut off at its cell limit, how many cells were
@@ -1003,8 +1003,8 @@ export function rowsLeftOut(pivot, result) {
 }
 
 const missingRowsText = ({ shown, all, left }, formatNumber) => (all
-	? `${formatNumber(left)} of ${formatNumber(all)} rows are missing, though the grand total counts them`
-	: `only ${formatNumber(shown)} rows are listed and more are missing, though the grand total counts them`);
+	? `${formatNumber(left)} of ${formatNumber(all)} rows are missing`
+	: `only ${formatNumber(shown)} rows are listed and more are missing`);
 
 // cellsInAll is how many cells the whole pivot has: as the warehouse counted
 // them, or else from its totals, exactly with fields on one axis only and at

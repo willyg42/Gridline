@@ -4,7 +4,7 @@
 // out from the formula, and other formulas, copies and charts read them as
 // cells. A cell already in use stops the whole list: the formula shows #SPILL!.
 import { columnLetter, maximumBlankSheetColumns, maximumBlankSheetRows, placeOf } from "./blank-sheet-model.js";
-import { isEachFormula, isListFormula, listPlan, maximumListRows } from "./list-formula.js";
+import { isEachFormula, isListFormula, isSummaryFormula, listPlan, maximumListRows } from "./list-formula.js";
 import { listHooks } from "./list-hooks.js";
 import { parseCellReference } from "./globals.js";
 import { abandonList, hiddenNote, hiddenRefusal, listSheet, noteHidden, otherSheetList, otherSheetListTotals, typedOnKeys } from "./sheet-totals.js";
@@ -186,10 +186,11 @@ function place(table, lists, context) {
 			continue;
 		}
 		const notes = [];
-		if (answer.more) notes.push(`This list is cut: it shows the first ${height.toLocaleString("en-US")}${answer.total > height ? ` of ${answer.total.toLocaleString("en-US")}` : ""} rows. Narrow it with FILTER or TAKE (a list shows ${maximumListRows.toLocaleString("en-US")} at most). A formula over a range of these cells shows #CALC!, as it would count only these rows${plan.unique || plan.take !== null ? "" : `; SUM(${columnLetter(list.column)}${list.row}#) totals every row`}.`);
+		if (answer.more && plan.group) notes.push(`This summary is cut: it shows the first ${(answer.shown ?? height).toLocaleString("en-US")}${answer.total > answer.shown ? ` of ${answer.total.toLocaleString("en-US")}` : ""} groups, and no total row. Narrow it with its filter_array, or sort it by a figure to see the largest. A formula over a range of these cells shows #CALC!, as it would count only these groups.`);
+		else if (answer.more) notes.push(`This list is cut: it shows the first ${height.toLocaleString("en-US")}${answer.total > height ? ` of ${answer.total.toLocaleString("en-US")}` : ""} rows. Narrow it with FILTER or TAKE (a list shows ${maximumListRows.toLocaleString("en-US")} at most). A formula over a range of these cells shows #CALC!, as it would count only these rows${plan.unique || plan.take !== null ? "" : `; SUM(${columnLetter(list.column)}${list.row}#) totals every row`}.`);
 		const typed = plan.each ? 0 : plan.columns.reduce((total, key) => total + typedOnKeys(answer.sheet, key).length, 0);
 		if (typed) notes.push("Values typed over the table's cells are not in the list.");
-		const info = { anchor: { row: list.row, column: list.column }, rows: height, columns: width, cut: answer.more, expression: list.expression, ...(plan.each ? { each: true } : {}) };
+		const info = { anchor: { row: list.row, column: list.column }, rows: height, columns: width, cut: answer.more, expression: list.expression, ...(plan.each ? { each: true } : {}), ...(plan.group ? { summary: true } : {}) };
 		for (let row = 0; row < height; row += 1) {
 			for (let column = 0; column < width; column += 1) {
 				const type = answer.columns[column].type;
@@ -258,7 +259,7 @@ function listArgument({ text, spill }, { formulas, record, blank, scalar, spills
 			throw sheetError("#REF!", { summary: `asks for the list at ${spill.replaceAll("$", "")}, and no list formula is there.`, detail: "A1# names a list by the cell its formula is in." });
 		}
 	}
-	if (spill && isEachFormula(expression)) {
+	if (spill && (isEachFormula(expression) || isSummaryFormula(expression))) {
 		const values = spillValues(spills(), spill, formulas);
 		const wrong = values.find((value) => typeof value === "string" && value.startsWith("#"));
 		if (wrong) throw new Error(wrong);
@@ -306,7 +307,13 @@ export function cutListIn(spills, { top, bottom, left, right }) {
 }
 
 // cutListError is what a formula that reads such a block shows instead of a figure.
-export function cutListError({ anchor, rows }) {
+export function cutListError({ anchor, rows, summary }) {
+	if (summary) {
+		return sheetError("#CALC!", {
+			summary: `reads the summary from ${columnLetter(anchor.column)}${anchor.row}, which does not show every group, so a figure from it would be partial.`,
+			detail: "Total with SUMIFS or COUNTIFS over the table's own columns, or narrow the summary with its filter_array until it shows all it finds.",
+		});
+	}
 	return sheetError("#CALC!", {
 		summary: `reads the list from ${columnLetter(anchor.column)}${anchor.row}, which is cut to its first ${rows.toLocaleString("en-US")} rows, so a figure from it would be partial.`,
 		detail: `To total or count every row of it, name the list by its first cell, as SUM(${columnLetter(anchor.column)}${anchor.row}#), or use SUMIFS or COUNTIFS over the table's own columns. Or narrow the list with FILTER or TAKE until it shows all it finds.`,

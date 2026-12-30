@@ -38,7 +38,7 @@ import { defaultHideBelow, hiddenAt, hiddenGroupsText, hiddenRowsText, hiddenTit
 import { normalizeSavedViews, pivotViewNote } from "./saved-views-model.js";
 import { pickedSoFar } from "./pivot-picked.js";
 import { offerButton, periodOffers } from "./period-offers.js";
-import { coveredSpans, crossesMonths, drawnPartialText, drawnPartials, partialSteps, earlierPeriodOffer, endSpans, noBaseText, nothingToCompareText, tableSpans } from "./partial-periods.js";
+import { coveredSpans, crossesMonths, drawnPartialText, drawnPartials, partialSteps, earlierPeriodOffer, endDay, endSpans, noBaseText, nothingToCompareText, tableSpans } from "./partial-periods.js";
 
 // sortPivotRows ranks the pivot's rows by one value's totals, cycling largest
 // first, smallest first, and off, and asks Snowflake for the new order.
@@ -902,7 +902,7 @@ function reorderHere(nextRule) {
 function dataEnd(result, filters) {
 	const spans = tableSpans(result, tableReadKey(result));
 	const span = spans.find((each) => filters.some((filter) => filter.column === each.column)) || spans[0];
-	return String(span?.last || "").slice(0, 10);
+	return endDay(span);
 }
 
 // keptScroll is where the grid was scrolled before a pivot is drawn again on

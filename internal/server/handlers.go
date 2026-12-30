@@ -226,6 +226,7 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/audit/schedules/{id}/pause", app.handleReviewerPause)
 	mux.HandleFunc("POST /api/v1/audit/restrictions", app.handleAuditRestriction)
 	mux.HandleFunc("GET /api/v1/table-rules", app.handleGetTableRules)
+	mux.HandleFunc("GET /api/v1/table-rules/schedules", app.handleRuleSchedules)
 	mux.HandleFunc("POST /api/v1/table-rules", app.handleSetTableRule)
 	mux.HandleFunc("GET /api/v1/export-jobs", app.handleListStagedExports)
 	mux.HandleFunc("GET /api/v1/export-jobs/{id}", app.handleGetStagedExport)

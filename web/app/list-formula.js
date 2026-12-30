@@ -1,6 +1,7 @@
 // A list formula is one that gives rows, not one value: UNIQUE, SORT, SORTBY,
 // FILTER, TAKE and CHOOSECOLS over whole columns of another worksheet's table
-// ('Orders'!C:C), on a blank sheet. This reads its text into what is asked of
+// ('Orders'!C:C), on a blank sheet; so are the grouped summaries GROUPBY and
+// PIVOTBY (list-group.js shapes their answers). This reads its text into what is asked of
 // the table: columns, conditions, order and how many rows. It asks nothing
 // itself (see list-spill.js), and never writes SQL. Pure functions.
 import { tokenizeFormula } from "./globals.js";
@@ -13,7 +14,15 @@ export const maximumListColumns = 20;
 const maximumFilters = 24;
 export const maximumListSorts = 4;
 
-const listStart = /^\s*=\s*(UNIQUE|SORT|SORTBY|FILTER|TAKE|CHOOSECOLS)\s*\(/i;
+const listStart = /^\s*=\s*(UNIQUE|SORT|SORTBY|FILTER|TAKE|CHOOSECOLS|GROUPBY|PIVOTBY)\s*\(/i;
+
+// A grouped summary is the whole formula, or its first rows.
+const summaryStart = /^(?:TAKE\s*\(\s*)?(GROUPBY|PIVOTBY)\s*\(/i;
+
+// The functions a summary may name, as the warehouse's aggregates.
+export const summaryFunctions = { SUM: "sum", AVERAGE: "average", COUNT: "count", COUNTA: "count", MIN: "min", MAX: "max", MEDIAN: "median" };
+export const maximumGroupFields = 4;
+export const maximumSummaryValues = 8;
 
 // The conditional totals, whose criterion may be many values.
 const conditionalStart = /^\s*=\s*(SUMIFS|COUNTIFS|AVERAGEIFS|MAXIFS|MINIFS|SUMIF|COUNTIF|AVERAGEIF)\s*\(/i;
@@ -46,6 +55,9 @@ function severalValued(text) {
 
 // isListFormula says whether a formula's answer goes into several cells.
 export const isListFormula = (expression) => listStart.test(String(expression || "")) || isEachFormula(expression);
+
+// isSummaryFormula says whether a list is a grouped summary.
+export const isSummaryFormula = (expression) => summaryStart.test(String(expression || "").trim().replace(/^=\s*/, ""));
 
 const refuse = (summary, detail = "") => sheetError("#VALUE!", { summary, detail });
 const example = "Such as =SORT(UNIQUE('Worksheet 1'!C:C)), with the column of a table on another worksheet.";
@@ -229,6 +241,67 @@ export function listPlan(expression, { scalar, typeOf = () => "", keyOf = (sheet
 		return number === 1 ? "asc" : "desc";
 	};
 
+	// The whole columns of one summary argument: a range, or HSTACK of ranges.
+	const fieldsOf = (text, what) => {
+		const found = call(text);
+		const parts = found?.name === "HSTACK" ? found.args : [text];
+		return parts.flatMap((part) => {
+			const range = columnRange(part);
+			if (!range) throw refuse(`needs ${what} as whole columns of the table, such as 'Worksheet 1'!C:C, or HSTACK of several.`);
+			onSheet(range);
+			const kept = range.start !== range.end && span;
+			return kept || lettersOf(range).map((letters) => keyOf(range.sheet, letters));
+		});
+	};
+	// GROUPBY(row_fields, values, function, [field_headers], [total_depth],
+	// [sort_order], [filter_array]) and PIVOTBY(row_fields, col_fields, values,
+	// function, [field_headers], [row_total_depth], [row_sort_order],
+	// [col_total_depth], [col_sort_order], [filter_array]).
+	const summary = (name, args) => {
+		const pivot = name === "PIVOTBY";
+		const [least, most] = pivot ? [4, 10] : [3, 7];
+		if (args.length < least || args.length > most) throw refuse(`gives ${name} ${args.length} arguments, and it takes ${least} to ${most}.`);
+		const rows = fieldsOf(args[0], "the row fields");
+		const columns = pivot ? fieldsOf(args[1], "the column field") : [];
+		const values = fieldsOf(args[pivot ? 2 : 1], "the values");
+		const asked = String(args[pivot ? 3 : 2]).trim().toUpperCase();
+		const summarize = Object.hasOwn(summaryFunctions, asked) ? summaryFunctions[asked] : "";
+		if (!summarize) throw refuse(`takes SUM, AVERAGE, COUNT, COUNTA, MIN, MAX or MEDIAN as ${name}'s function.`, "Write the name alone, as =GROUPBY('Worksheet 1'!C:C, 'Worksheet 1'!E:E, SUM).");
+		if (rows.length > maximumGroupFields) throw refuse(`groups by more than ${maximumGroupFields} columns.`);
+		if (pivot && columns.length !== 1) throw refuse("takes one column as PIVOTBY's column field.");
+		if (pivot && values.length !== 1) throw refuse("takes one column of values in PIVOTBY.", "GROUPBY takes several.");
+		if (values.length > maximumSummaryValues) throw refuse(`summarizes more than ${maximumSummaryValues} columns.`);
+		if (new Set([...rows, ...columns]).size !== rows.length + columns.length) throw refuse("groups by one column twice.");
+		if (new Set(values).size !== values.length) throw refuse("lists one column of values twice.");
+		const option = (at, fallback, allowed, what) => {
+			const text = args[at];
+			if (text === undefined || text === "") return fallback;
+			const number = Number(scalar(text));
+			if (!allowed.includes(number)) throw refuse(what);
+			return number;
+		};
+		const depth = (at) => option(at, 1, [-1, 0, 1], "takes 0 (no totals), 1 (a total at the end) or -1 (a total at the start) as the total depth; subtotals are in a pivot of the table.");
+		const sortBy = (at, allowed) => {
+			const text = args[at];
+			if (text === undefined || text === "") return 1;
+			const number = Number(scalar(text));
+			if (!Number.isInteger(number) || !allowed(Math.abs(number))) throw refuse(pivot ? "sorts PIVOTBY by 1 (the first label) or, for rows, the column after the row fields (the row total); a minus sorts the other way." : "sorts GROUPBY by 1 (the first row field) or a values column, counted from the row fields; a minus sorts the other way.");
+			return number;
+		};
+		const headers = option(pivot ? 4 : 3, 0, [0, 1, 2, 3], "takes 0 to 3 as field_headers.");
+		const filterAt = pivot ? 9 : 6;
+		const groups = args[filterAt] === undefined || args[filterAt] === "" ? [] : conditions(args[filterAt], read);
+		const group = {
+			rows, columns, values, function: summarize, counted: asked,
+			headers: headers >= 2,
+			rowTotals: depth(pivot ? 5 : 4),
+			rowSort: sortBy(pivot ? 6 : 5, (at) => at === 1 || (pivot ? at === rows.length + 1 : at > rows.length && at <= rows.length + values.length)),
+			columnTotals: pivot ? depth(7) : 0,
+			columnSort: pivot ? sortBy(8, (at) => at === 1) : 1,
+		};
+		return { columns: [...rows, ...columns, ...values], unique: false, groups, sorts: [], take: null, ifEmpty: undefined, group };
+	};
+
 	const walk = (text) => {
 		const range = columnRange(text);
 		if (range) {
@@ -237,6 +310,7 @@ export function listPlan(expression, { scalar, typeOf = () => "", keyOf = (sheet
 			return { columns: kept || lettersOf(range).map((letters) => keyOf(range.sheet, letters)), unique: false, groups: [], sorts: [], take: null, ifEmpty: undefined };
 		}
 		const found = call(text);
+		if (found && (found.name === "GROUPBY" || found.name === "PIVOTBY")) return summary(found.name, found.args);
 		if (!found || !["UNIQUE", "SORT", "SORTBY", "FILTER", "TAKE", "CHOOSECOLS"].includes(found.name)) {
 			throw refuse("needs the list function to be the whole formula, over whole columns of a table's worksheet.", example);
 		}
@@ -298,6 +372,10 @@ export function listPlan(expression, { scalar, typeOf = () => "", keyOf = (sheet
 	};
 
 	const plan = walk(source);
+	if (plan.group) {
+		if (!summaryStart.test(source)) throw refuse("takes a GROUPBY or PIVOTBY by itself, or its first rows with TAKE.", "Order it with its sort_order and narrow it with its filter_array.");
+		return { ...plan, sheet };
+	}
 	if (new Set(plan.columns).size !== plan.columns.length) throw refuse("lists one column twice.");
 	const sorts = [];
 	for (const sort of plan.sorts) if (!sorts.some((each) => each.column === sort.column)) sorts.push(sort);

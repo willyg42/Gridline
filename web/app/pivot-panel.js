@@ -22,7 +22,7 @@ import { blendPivot, comparedSource, otherTableColumns, otherTableName } from ".
 import { matchFields, requestRowRule } from "./pivot-blend-model.js";
 import { agreedScanNoted, askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { prepareMatrix } from "./pivot-matrix.js";
-import { noteWait, pivotTiming, readBeforeAsked, stampReads } from "./pivot-timing.js";
+import { heldFromBefore, noteWait, pivotTiming, readBeforeAsked, stampReads } from "./pivot-timing.js";
 import { leftOutOfPivotText, plainColumnName, restrictedLiftedText, restrictedPivotFields, restrictedPivotText, takenOutText } from "./pivot-restricted.js";
 import { fieldName as restrictedFieldName, leaveOut, leftOutNow, pivotTables, setPivot } from "./pivot-put-back.js";
 import { restrictedKeys, sharedRestrictions, searchScopeWithout } from "./restricted-columns.js";
@@ -1271,7 +1271,7 @@ function renderPivotPanel() {
 	setUnavailable(elements.addPivotMeasure, draft.measures.length >= maximumPivotMeasures ? `A pivot takes at most ${maximumPivotMeasures} values` : "");
 	elements.pivotHint.textContent = pivotHint(draft);
 	elements.pivotLive.checked = liveUpdateEnabled();
-	// 100,000 cells take one or two values (see largestLeafLimit).
+	// 100,000 cells take up to four values (see largestLeafLimit).
 	for (const option of elements.pivotLeafLimit.options || []) {
 		option.disabled = Number(option.value) > largestLeafLimit(draft);
 		option.textContent = `${Number(option.value).toLocaleString("en-US")}${option.disabled ? " (one or two values)" : ""}`;
@@ -1994,7 +1994,7 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		// When its figures were read: a while ago for an answer the server held.
 		const readEarlier = readBeforeAsked(result, updateAsked);
 		result.readAt = new Date(readEarlier ?? Date.now()).toISOString();
-		result.readBefore = readEarlier !== null ? (pivotTiming(result).ms === null ? "all" : "some") : "";
+		result.readBefore = heldFromBefore(readEarlier, updateAsked) ? (pivotTiming(result).ms === null ? "all" : "some") : "";
 		state.pivotResult = result;
 		state.pivotStale = Boolean(before);
 		state.pivotHeld = null;

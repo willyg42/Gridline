@@ -523,6 +523,9 @@ func (run *reportRun) place(node *reportExpr) any {
 		}
 		return *value
 	}
+	if isListCall(args[0]) {
+		return run.placeOfList(args[0], share, nth)
+	}
 	var values []any
 	over := args[:1]
 	if name == "MEDIAN" {
@@ -538,7 +541,11 @@ func (run *reportRun) place(node *reportExpr) any {
 	if spoil != nil {
 		return spoil
 	}
-	numbers := numbersAmong(values)
+	return placeAmong(numbersAmong(values), share, nth)
+}
+
+// placeAmong is the number at a place among numbers, sorted.
+func placeAmong(numbers []float64, share float64, nth *model.NthNumber) any {
 	switch {
 	case len(numbers) == 0:
 		return reportError("#NUM!")
@@ -550,6 +557,59 @@ func (run *reportRun) place(node *reportExpr) any {
 		return numbers[len(numbers)-int(nth.Count)]
 	}
 	return numbers[nth.Count-1]
+}
+
+// placeOfList is the median, a percentile or the Nth number of one column of a
+// list, such as MEDIAN(FILTER(...)): of every row it lists.
+func (run *reportRun) placeOfList(node *reportExpr, share float64, nth *model.NthNumber) any {
+	spec, bad := run.listOfFormula(node, nil)
+	if bad != nil {
+		return bad
+	}
+	if len(spec.columns) != 1 {
+		return reportError("#VALUE!")
+	}
+	// Where small groups are hidden, a list's figure is of some of the rows.
+	if spec.table.hideLimit() > 0 {
+		return run.hide(spec.table)
+	}
+	whole := !spec.unique && spec.take == 0
+	if !whole {
+		_, values, _, bad := run.listFigure(node)
+		if bad != nil {
+			return bad
+		}
+		return placeAmong(numbersAmong(values), share, nth)
+	}
+	query, err := spec.query()
+	if err != nil {
+		return reportError("#VALUE!")
+	}
+	request := model.TotalsRequest{Columns: spec.columns}
+	if nth != nil {
+		request.Nth = nth
+	} else {
+		request.Percentiles = []float64{share}
+	}
+	totals, bad := run.ask(query, request)
+	if bad != nil {
+		return bad
+	}
+	value := totals.NthNumber
+	if nth == nil && len(totals.Percentiles) > 0 {
+		value = totals.Percentiles[0]
+	}
+	if value != nil {
+		return *value
+	}
+	if nth == nil && totals.Rows == 0 {
+		empty := emptyList(spec)
+		if failed, ok := empty.(reportError); ok {
+			return failed
+		}
+		return placeAmong(numbersAmong([]any{empty}), share, nth)
+	}
+	return reportError("#NUM!")
 }
 
 // distinctArgument is the range of COUNTA(UNIQUE(range)) or COUNTUNIQUE(range),

@@ -41,6 +41,12 @@ export function readBeforeAsked(result, asked) {
 	return reads.length ? Math.min(...reads) : null;
 }
 
+// heldFromBefore says whether reused figures are old enough to be called
+// cached: those read in the last minute, as when a pivot just built is read
+// again with more cells, are simply just read (under the same read time).
+const justRead = 60_000;
+export const heldFromBefore = (readAt, asked) => readAt !== null && asked - readAt >= justRead;
+
 // noteWait keeps, with a result, how long it took from asking until it was on
 // screen, so the header does not pass the queries' time off as the whole wait.
 const waits = new WeakMap();

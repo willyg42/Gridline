@@ -146,6 +146,8 @@
 		["FILTER", "FILTER(list, condition, [if_empty])", "On a blank sheet, lists the rows of a table that meet a condition on whole columns. Join conditions in brackets with * for both and + for either. Up to 1,000 rows.", "=FILTER('Worksheet 1'!A:C, ('Worksheet 1'!C:C=\"West\")*('Worksheet 1'!E:E>1000))", ["cell"]],
 		["TAKE", "TAKE(list, rows)", "On a blank sheet, keeps the first rows of a list.", "=TAKE(SORT('Worksheet 1'!C:E, 3, -1), 10)", ["cell"]],
 		["CHOOSECOLS", "CHOOSECOLS(list, column_number, …)", "On a blank sheet, keeps the chosen columns of a list.", "=CHOOSECOLS('Worksheet 1'!A:E, 1, 5)", ["cell"]],
+		["GROUPBY", "GROUPBY(row_fields, values, function, [field_headers], [total_depth], [sort_order], [filter_array])", "On a blank sheet, a grouped summary of a table: one row for each value of the row fields with SUM, AVERAGE, COUNT, COUNTA, MIN, MAX or MEDIAN of the value columns, and a total row. Up to 1,000 groups.", "=GROUPBY('Worksheet 1'!C:C, 'Worksheet 1'!E:E, SUM)", ["cell"]],
+		["PIVOTBY", "PIVOTBY(row_fields, col_fields, values, function, [field_headers], [row_total_depth], [row_sort_order], [col_total_depth], [col_sort_order], [filter_array])", "On a blank sheet, the same summary with one column for each value of the column field, and totals both ways.", "=PIVOTBY('Worksheet 1'!C:C, 'Worksheet 1'!H:H, 'Worksheet 1'!E:E, SUM)", ["cell"]],
 		["SUBTOTAL", "SUBTOTAL(function_number, range, …)", "Totals only the rows their sheet shows, leaving out those a search or filter hides: 9 sums, 1 averages, 2 counts numbers, 3 counts what is filled, 4 is the largest, 5 the smallest, 7, 8, 10 and 11 measure spread.", "=SUBTOTAL(9, E2:E40)", ["cell"]],
 		// Whole-column functions in a calculated column read a column of the whole
 		// table, as a formula in a spreadsheet's table reads a column by name.
@@ -382,7 +384,7 @@
 			return { state: "error", position: spilled.index, message: `${spilled[0]} (a whole list, by its first cell) is read by SUM, AVERAGE, MIN, MAX, COUNT, COUNTA and ROWS only, as =SUM(${spilled[0]}). Elsewhere point at one cell, such as ${spilled[1]}, or at a range of its cells.` };
 		}
 		// A list formula is read in full as it is entered (list-formula.js).
-		if (mode === "cell" && lists && /^=\s*(UNIQUE|SORT|SORTBY|FILTER|TAKE|CHOOSECOLS)\s*\(/i.test(source)) return { state: "ready", message: "Press Enter to list the results down from this cell." };
+		if (mode === "cell" && lists && /^=\s*(UNIQUE|SORT|SORTBY|FILTER|TAKE|CHOOSECOLS|GROUPBY|PIVOTBY)\s*\(/i.test(source)) return { state: "ready", message: "Press Enter to list the results down from this cell." };
 		const allowed = new Set(formulaFunctions(mode).map((item) => item.name));
 		// Function names outside quoted text; a dotted name (RANK.EQ) is read as
 		// the function it is another name for.
@@ -397,6 +399,7 @@
 				return { state: "error", position: match.index, message: `INDEX at character ${match.index + 1} works only around TEXTSPLIT here, such as INDEX(TEXTSPLIT([Column], "_"), 2).` };
 			}
 			if (mode === "cell" && (name === "UNIQUE" || Object.hasOwn(listFunctions, name)) && unquoted.indexOf("!", match.index) >= 0 && takesList(unquoted, match.index)) continue;
+			if (mode === "cell" && (name === "GROUPBY" || name === "PIVOTBY")) return { state: "error", position: match.index, message: `${name} at character ${match.index + 1} works only as the whole formula on a blank sheet (or inside TAKE), over whole columns of a table's sheet, as =${name}(${name === "GROUPBY" ? "'Worksheet 1'!C:C, 'Worksheet 1'!E:E, SUM" : "'Worksheet 1'!C:C, 'Worksheet 1'!H:H, 'Worksheet 1'!E:E, SUM"}).` };
 			// Over a range of cells, FILTER is what an aggregate takes.
 			if (mode === "cell" && name === "FILTER" && takesList(unquoted, match.index)) continue;
 			// UNIQUE gives several values, which a cell does not hold; counted, they are one.

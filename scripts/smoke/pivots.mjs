@@ -1343,7 +1343,7 @@ export async function run(page, baseUrl) {
 		const rowsBefore = await page.eval(all);
 		await page.press("ArrowUp");
 		const left = await page.eval("document.querySelector('#gridBody td.active-cell').parentElement.textContent");
-		assert(/[\d,]+ more rows not shown$/.test(left) && /[\d,]+ of [\d,]+ rows are missing, though the grand total counts them/.test(await page.eval("$('pivotBannerText').textContent")), `the rows past the cell limit are said to be missing: ${left}`);
+		assert(/[\d,]+ more rows not shown$/.test(left) && /[\d,]+ of [\d,]+ rows are missing;/.test(await page.eval("$('pivotBannerText').textContent")), `the rows past the cell limit are said to be missing: ${left}`);
 		await page.press("ArrowUp");
 		await page.press("ArrowLeft", { alt: true, shift: true });
 		await page.until(`${all} < ${rowsBefore} - 50 && document.querySelector('#gridBody td.active-cell')?.parentElement.querySelector('button[data-group]')?.getAttribute('aria-expanded') === 'false'`, "the group closed, its own row the active one");

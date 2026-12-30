@@ -5,7 +5,8 @@
 // view says what it shows. Each such worksheet asks through a query session of its own,
 // which the server expires like any other; answers are kept for the session
 // of the page and asked again when that worksheet's view changes.
-import { sortOrdersEntry } from "./sort-order.js";
+import { orderOf, sortOrdersEntry } from "./sort-order.js";
+import { SummaryRefusal, summaryAnswer, summaryRequest } from "./list-group.js";
 import { withheldKeys } from "./table-rules.js";
 import { state } from "./state.js";
 import { createAnswerCache, tooManyAnswers } from "./answer-cache.js";
@@ -339,7 +340,9 @@ function labelList(worksheet, table, plan) {
 // list does not show. It throws #BUSY! while Snowflake reads them. `wanted`
 // collects the keys asked for, for abandonLists.
 export function otherSheetList(plan, wanted = null) {
-	const { worksheet, table, query, override, columns } = listOfSheet(plan);
+	const found = listOfSheet(plan);
+	if (plan.group) return otherSheetSummary(plan, found, wanted);
+	const { worksheet, table, query, override, columns } = found;
 	if (hidesSmallGroups(state.worksheets, table.source) && !labelList(worksheet, table, plan)) throw new Error(hiddenRefusal);
 	const cap = Math.min(plan.take ?? maximumListRows, maximumListRows);
 	const key = JSON.stringify(["list", worksheet.id, table.connection || "", table.asOf || "", query, cap]);
@@ -390,6 +393,51 @@ export function otherSheetList(plan, wanted = null) {
 			// A filtered read that stopped short of the rows asked for.
 			short: rows.length < cap && Boolean(page.nextCursor),
 		};
+	}, { everyRow: override });
+}
+
+// otherSheetSummary answers GROUPBY and PIVOTBY (list-group.js) with the pivot
+// the warehouse makes of that table. It reads every row, as a list does.
+function otherSheetSummary(plan, { worksheet, table, query, override }, wanted) {
+	// Its groups are not the ones a pivot that hides small groups chose what to
+	// hide over, so their figures could give a hidden one away.
+	if (hidesSmallGroups(state.worksheets, table.source)) throw new Error(hiddenRefusal);
+	const request = summaryRequest(query, plan);
+	const fields = [...request.rows, ...request.columns];
+	const orders = fields.map((field) => orderOf(table.columnLayout, field) ?? null);
+	const key = JSON.stringify(["summary", worksheet.id, table.connection || "", table.asOf || "", request, plan.group, plan.take, orders]);
+	wanted?.add(key);
+	const known = remembered.get(key);
+	if (known?.status === "ready") {
+		const { refused } = known.totals;
+		if (refused) throw sheetError("#CALC!", refused);
+		return { ...known.totals, sheet: worksheet.id };
+	}
+	if (known) throw sheetError("#VALUE!", { summary: `got no summary from ${worksheet.name}: ${String(known.error || known.reason || "that view cannot be summarized").replace(/[.!?]$/, "")}.`, detail: "Press F2 then Enter to ask again." });
+	return askOnce(key, worksheet, scanFacts(table, true), listAction, async (client, signal) => {
+		const started = Date.now();
+		const tell = (more) => questionHooks.onQuestion?.({
+			question: "Grouped summary formula", columns: [...fields, ...plan.group.values].slice(0, 5), of: readFrom(worksheet.id, override),
+			elapsedMs: Date.now() - started, ...more,
+		});
+		let result;
+		try {
+			const response = await scopedFetchFor(table)("/api/v1/pivot", { method: "POST", headers: { "Content-Type": "application/json" }, signal, body: JSON.stringify(request) });
+			result = await response.json();
+			if (!response.ok) throw new Error(result.error || "The summary could not be read");
+		} catch (error) {
+			if (error.name !== "AbortError") tell({ failed: error.message });
+			throw error;
+		}
+		if (!table.runtime?.page) await columnsDescribed(table.source, table.connection || "");
+		tell({ queryId: [...new Set([result.leaf, result.rowTotals, result.columnTotals, result.grandTotal].map((part) => part?.queryId).filter(Boolean))].join(", ") });
+		const known = [...(table.runtime?.availableColumns || []), ...(sheetColumnsShown(worksheet.name) || []), ...(describedSoFar(table.source, table.connection || "")?.values() || [])];
+		try {
+			return summaryAnswer(plan, result, { labelOf: labelIn(table, known), orderOf: (field) => orderOf(table.columnLayout, field) });
+		} catch (error) {
+			if (!(error instanceof SummaryRefusal)) throw error;
+			return { refused: { summary: error.message, detail: error.detail } };
+		}
 	}, { everyRow: override });
 }
 

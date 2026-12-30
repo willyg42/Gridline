@@ -129,6 +129,9 @@ async function loadColumnStats(column) {
 	renderColumnStatsPanel();
 }
 
+// The most characters a figure fits half the panel with.
+const longestCardValue = 20;
+
 function summaryRow({ label, value, title }) {
 	const row = document.createElement("div");
 	const name = document.createElement("dt");
@@ -136,6 +139,8 @@ function summaryRow({ label, value, title }) {
 	name.textContent = label;
 	amount.textContent = value;
 	if (title) amount.title = title;
+	// A large total takes the panel's width rather than wrap onto two lines.
+	if (String(value).length > longestCardValue) row.className = "wide";
 	row.append(name, amount);
 	return row;
 }

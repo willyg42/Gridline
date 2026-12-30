@@ -35,7 +35,7 @@ const MaximumRankedGroups = 20_000
 const (
 	maximumPivotLeafCells    = 100_000
 	pivotLeafCellsAnyValues  = 25_000
-	maximumPivotLeafValues   = 200_000
+	maximumPivotLeafValues   = 400_000
 	maximumAggregateMeasures = 8
 )
 

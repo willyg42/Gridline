@@ -8,7 +8,8 @@ import { cellsText, number } from "./format.js";
 import { showToast } from "./toast.js";
 import { formatTSVValue, selectionToTSV } from "./clipboard.js";
 import { blockHtml } from "./clipboard-html.js";
-import { formatForCell, formulaCellKey, getCellValue, listAt, overlayForCell, ownFormatForCell } from "./cell-values.js";
+import { formatForCell, formulaCellKey, getCellValue, listAt, overlayForCell, ownFormatForCell, spilledAt } from "./cell-values.js";
+import { shownFormatAt } from "./grid-render.js";
 import { arrangePaste, pasteContent, pastesFormats, transposeMatrix, validPasteMode } from "./paste-special-model.js";
 import { activeFormulaTarget, commitEditAction, overlayFromInput, typedFormatChange } from "./cell-edits.js";
 import { sameOverlay } from "./edit-history.js";
@@ -90,7 +91,12 @@ export function lastCopiedPayload(text) {
 // and, for a table's money or percentage column, that number format, so the
 // cells pasted into a blank sheet still read $1,200.00 or 12.0%.
 function copiedFormat(row, column) {
-	const format = formatForCell(row, column);
+	let format = formatForCell(row, column);
+	// A list's values take their money or percentage along, as they show it.
+	if (!format?.numberFormat && isBlankSheetSource(state.source) && (spilledAt(row, column) || listAt(row, column))) {
+		const listed = shownFormatAt(row, column);
+		if (listed?.numberFormat) return listed;
+	}
 	const shown = state.page.columns[column];
 	if (format?.numberFormat || !["currency", "percent"].includes(shown?.type) || shown?.format === "plain") return format;
 	return { ...format, numberFormat: shown.type };

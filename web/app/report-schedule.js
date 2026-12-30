@@ -13,7 +13,7 @@ import { pivotDataOf } from "./pivot-values.js";
 import { showAsLabel } from "./pivot-draft.js";
 import { scopeOf } from "./pivot-scope.js";
 import { leavesOutPartials } from "./latest-periods.js";
-import { isListFormula, maximumListColumns } from "./list-formula.js";
+import { isListFormula, isSummaryFormula, maximumListColumns } from "./list-formula.js";
 import { relabelSheetColumns } from "./formula-columns.js";
 import { sharedRestrictions } from "./restricted-columns.js";
 import { shownFormatAt } from "./grid-render.js";
@@ -159,6 +159,7 @@ export function reportDefinition(format = "xlsx") {
 		const entry = { cell };
 		if (formula) {
 			if (formula.missing || formula.sheetMissing) throw new Error(`Cell ${cell} points at a column that is not shown there now (#REF!). Show it again, once any restriction on it is lifted, or change the formula.`);
+			if (isSummaryFormula(formula.expression)) throw new Error(`Cell ${cell} is a grouped summary (GROUPBY or PIVOTBY), which a scheduled sheet cannot work out. Schedule a pivot of the table instead, or total with SUMIFS over a list.`);
 			entry.formula = formula.expression;
 			for (const name of sheetNamesIn(formula.expression)) {
 				const worksheet = findWorksheet(state.worksheets, name);

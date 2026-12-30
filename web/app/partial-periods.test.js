@@ -220,3 +220,8 @@ test("a filtered pivot still says where its data ends, unless a date filter cut 
 	assert.deepEqual(endSpans(result, "k-end"), spans);
 	assert.deepEqual(endSpans({ ...result, conditions: [{ column: "d", operator: "on_or_before" }] }, "k-end"), []);
 });
+
+test("monthly data ends with a month, said the same everywhere", () => {
+	const spans = [{ column: "business_date", first: "2025-01-01", last: "2026-10-01", monthStarts: true }];
+	assert.equal(dataEndsText(["business_date@month"], spans, "2026-12-30"), "Data ends with Oct 2026: there is no data for Nov or Dec 2026");
+});

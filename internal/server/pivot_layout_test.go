@@ -1592,3 +1592,14 @@ func TestADefaultChartTitleNamesThePeriodsItCovers(t *testing.T) {
 		t.Errorf("the title typed: %s", laid.Chart.Title)
 	}
 }
+
+func TestMonthlyDataEndsWithAMonthInTheEmail(t *testing.T) {
+	end := model.DataEnd{Day: "2026-10-31", Period: "month", Monthly: true}
+	if got := dataEndsText(end); got != "the data ends with Oct 2026" {
+		t.Fatalf("got %q", got)
+	}
+	end.Filtered = true
+	if got := dataEndsText(end); got != "the data under its filters ends with Oct 2026" {
+		t.Fatalf("got %q", got)
+	}
+}

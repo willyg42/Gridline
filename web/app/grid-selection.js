@@ -1,6 +1,7 @@
 // Selecting cells, rows and columns: moving the selection, painting it onto the
 // rendered grid, and the count/sum/average summary under the grid.
 import { shownFormatAt } from "./grid-render.js";
+import { pastedCutRead, pastedSummaryNote } from "./cut-pasted.js";
 import { elements } from "./elements.js";
 import { isBlankSheetSource, lastUsedCell } from "./blank-sheet-model.js";
 import { keepListPickerAt, renderListButton } from "./validation.js";
@@ -14,7 +15,7 @@ import { booleanText, formatNumericValue, formatSummaryNumber, number } from "./
 import { formatWithCode } from "./number-format-code.js";
 import { activeCellOf, activeRowLoaded, activeRowNumber, cellCount, clampIndex, placeSelection, rangeReference, rowSpan, selectionBoundsFor, selectionEnds, spanRows } from "./selection.js";
 import { largeScanQuestion } from "./scan-guard.js";
-import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, errorReason, formulaBarNote, leavesRowsOut, listExtent, listNote, overlayForCell, cutListUnder } from "./cell-values.js";
+import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaCellKey, formulaForCell, getCellValue, errorReason, formulaBarNote, leavesRowsOut, listExtent, listNote, overlayForCell, cutListUnder } from "./cell-values.js";
 import { coversEveryRow } from "./every-row-model.js";
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
@@ -745,6 +746,7 @@ export function renderSelectionSummary(bounds) {
 	// Typed values in a sum of loaded cells are in it, and it says so.
 	const anyTyped = !isBlankSheetSource(state.source) && [state.values, state.formulas].some((store) => Object.keys(store || {}).length);
 	let typed = 0;
+	let fromCut = false;
 	let waiting = 0;
 	// Nothing is below the last cell used on a blank sheet, however long it is.
 	// One row needs no looking for: finding the last one reads every cell typed.
@@ -758,6 +760,8 @@ export function renderSelectionSummary(bounds) {
 			continue;
 		}
 		if (anyTyped && overlayForCell(row, column)) typed += 1;
+		// Pasted from a cut list, or a formula that reads such cells.
+		if (isBlankSheetSource(state.source)) fromCut ||= Boolean(formatForCell(row, column)?.cutList || (formulaForCell(row, column) && pastedCutRead(formulaCellKey(row, column))));
 		if (value !== null && value !== undefined && value !== "") count += 1;
 		const type = state.page.columns[column].type;
 		// A blank sheet's general cells add up when they hold a number.
@@ -780,6 +784,7 @@ export function renderSelectionSummary(bounds) {
 	const parts = cutOff ? [`No figures: the list from ${columnIndexToLetters(cut.anchor.column)}${cut.anchor.row} is cut to its first ${number.format(cut.rows)} rows`] : [`Count ${number.format(count)}`];
 	if (picked) parts.unshift(picked.length === 1 ? "1 cell" : `${number.format(picked.length)} separate cells`);
 	if (typed && !oneCell()) parts.push(`Includes ${typedCountText(typed)}`);
+	if (fromCut && numericValues.length && !cutOff) parts.push(pastedSummaryNote);
 	if (numericValues.length && !cutOff) {
 		const sum = numericValues.reduce((total, value) => total + value, 0);
 		parts.push(`Sum ${formatValue(sum)}`);

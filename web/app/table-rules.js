@@ -106,10 +106,10 @@ function reread() {
 	actions.resetPaging("Reading the table again…", { clearCache: true, recordHistory: false });
 }
 
-async function change(column, restricted) {
+async function change(column, restricted, reason = "") {
 	const source = state.source;
 	try {
-		const response = await fetch("/api/v1/table-rules", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source, column, restricted }) });
+		const response = await fetch("/api/v1/table-rules", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source, column, restricted, ...(reason ? { reason } : {}) }) });
 		const body = await response.json();
 		if (!response.ok) throw new Error(body.error);
 		take(source, body);
@@ -127,18 +127,24 @@ export function askToRestrictForEveryone(column) {
 	const dialog = elements.restrictEveryoneDialog;
 	elements.restrictEveryoneTitle.textContent = `Restrict ${column.label} for everyone?`;
 	dialog.dataset.column = column.key;
+	elements.restrictEveryoneReason.value = "";
 	elements.restrictEveryoneSchedules.hidden = true;
 	dialog.showModal();
 	listSchedules(column);
 }
 
 // listSchedules names, before the confirmation, the scheduled exports that use
-// the column: their next runs go without it.
+// the column, everybody's and not only one's own: their next runs go without it.
 async function listSchedules(column) {
 	const source = state.source;
-	const { schedulesUsingColumns } = await import("./scheduled-exports.js");
-	const built = derivedFromRestricted(state.calculatedColumns, { restricted: [column.key] }).map((each) => each.key);
-	const names = [...new Set((await schedulesUsingColumns(source, [column.key, ...built])).map((part) => part.schedule.name))];
+	let found = [];
+	try {
+		const response = await fetch(`/api/v1/table-rules/schedules?${new URLSearchParams({ source, column: column.key })}`);
+		if (response.ok) found = (await response.json()).schedules || [];
+	} catch {
+		// The list is a help: the restriction can be made without it.
+	}
+	const names = [...new Set(found.map((each) => (each.owner ? `${each.name} (${each.owner})` : each.name)))];
 	const dialog = elements.restrictEveryoneDialog;
 	if (!names.length || !dialog.open || dialog.dataset.column !== column.key || state.source !== source) return;
 	const note = elements.restrictEveryoneSchedules;
@@ -190,6 +196,6 @@ export function registerTableRuleEvents() {
 		const dialog = elements.restrictEveryoneDialog;
 		const column = dialog.dataset.column;
 		dialog.close();
-		if (await change(column, true)) showToast("Restricted for everyone");
+		if (await change(column, true, elements.restrictEveryoneReason.value.trim())) showToast("Restricted for everyone");
 	});
 }

@@ -180,7 +180,7 @@ test("pivots of the same fields are told apart by their Top N, Other and cell li
 	assert.equal(pivot({ rowRule: { measureIndex: 0, direction: "asc", limit: 5 }, leafLimit: 2000 }), "Pivot by Region across Status · 1 value · Bottom 5 · 2,000-cell limit");
 	const values = (count) => Array.from({ length: count }, () => ({ function: "sum", column: "net_sales" }));
 	assert.match(pivot({ leafLimit: 100_000, measures: values(2) }), /100,000-cell limit/);
-	assert.match(pivot({ leafLimit: 100_000, measures: values(3) }), /25,000-cell limit/, "three values are read to 25,000 cells whatever was chosen");
+	assert.match(pivot({ leafLimit: 100_000, measures: values(5) }), /25,000-cell limit/, "five values are read to 25,000 cells whatever was chosen");
 	assert.equal(pivot({ rows: ["region", "status"], rowRule: { measureIndex: 0, direction: "desc", limit: 3, field: "status" } }), "Pivot by Region, Status across Status · 1 value · Top 3 Status · 500-cell limit");
 	assert.equal(pivot({ rowRule: { measureIndex: 0, direction: "desc", operator: "greater_than", value: 5, other: true } }), "Pivot by Region across Status · 1 value · value filter · with Other · 500-cell limit");
 	assert.equal(pivot({ rowRule: { measureIndex: 0, direction: "desc", other: true } }), "Pivot by Region across Status · 1 value · 500-cell limit", "a sort alone leaves nothing out");

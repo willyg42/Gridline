@@ -3,7 +3,7 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { dateFilterColumn, noRowsView } from "./no-rows-model.js";
 import { dataEndState, knownSpans, readDataEnd } from "./data-end.js";
-import { coveredSpan } from "./partial-periods.js";
+import { endDay } from "./partial-periods.js";
 import { offerButton, periodOffers } from "./period-offers.js";
 
 // clearSearch empties the search box and the search it applies.
@@ -23,7 +23,7 @@ export function renderNoRows() {
 	const columns = [...state.availableColumns, ...(state.page?.columns || [])];
 	const dateColumn = dateFilterColumn(state.filters, columns);
 	const spans = dateColumn ? knownSpans() : [];
-	const view = noRowsView({ search: state.search, filters: state.filters, columns, latest: coveredSpan(spans.find((span) => span.column === dateColumn))?.last || "" });
+	const view = noRowsView({ search: state.search, filters: state.filters, columns, latest: endDay(spans.find((span) => span.column === dateColumn)) });
 	renderDataEnd(dateColumn, spans);
 	elements.noRowsTitle.textContent = view.title;
 	elements.noRowsDetail.textContent = view.detail;
