@@ -14,6 +14,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/willyg42/gridline/internal/demo"
@@ -28,13 +29,15 @@ type peopleProvider struct {
 	rows []map[string]any
 	// asked are the requests it was sent.
 	asked *[]model.AggregateSpec
+	// A pivot's levels are read at once.
+	mu *sync.Mutex
 }
 
 const peopleSource = "HR.PUBLIC.PEOPLE"
 
 // people has these many in each department, site and grade.
 func people(sizes map[[3]string]int) peopleProvider {
-	provider := peopleProvider{asked: &[]model.AggregateSpec{}}
+	provider := peopleProvider{asked: &[]model.AggregateSpec{}, mu: &sync.Mutex{}}
 	keys := make([][3]string, 0, len(sizes))
 	for key := range sizes {
 		keys = append(keys, key)
@@ -51,7 +54,9 @@ func people(sizes map[[3]string]int) peopleProvider {
 }
 
 func (provider peopleProvider) Aggregate(_ context.Context, spec model.AggregateSpec) (model.AggregateResult, error) {
+	provider.mu.Lock()
 	*provider.asked = append(*provider.asked, spec)
+	provider.mu.Unlock()
 	result := model.AggregateResult{Dimensions: spec.Dimensions, Measures: spec.Measures, QueryID: "q", Rows: []map[string]any{}}
 	for _, field := range spec.Dimensions {
 		result.Columns = append(result.Columns, model.Column{Key: field, Label: field, Type: "text"})
