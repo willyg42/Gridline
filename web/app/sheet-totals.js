@@ -5,6 +5,7 @@
 // view says what it shows. Each such worksheet asks through a query session of its own,
 // which the server expires like any other; answers are kept for the session
 // of the page and asked again when that worksheet's view changes.
+import { withheldKeys } from "./table-rules.js";
 import { state } from "./state.js";
 import { createAnswerCache, tooManyAnswers } from "./answer-cache.js";
 import { actions } from "./actions.js";
@@ -86,7 +87,7 @@ export function visibleColumnKeys(table) {
 	if (Array.isArray(drawn) && drawn.length) return drawn.map((column) => column.key);
 	const layout = table?.columnLayout;
 	if (!layout?.order?.length) return [];
-	const hidden = new Set(layout.hidden || []);
+	const hidden = new Set([...(layout.hidden || []), ...withheldKeys(table.source, table.calculatedColumns, table.runtime?.page)]);
 	return layout.order.filter((key) => !hidden.has(key));
 }
 
@@ -159,6 +160,20 @@ export function typedOnKeys(sheetId, key) {
 	return [table.runtime?.values || table.values, table.runtime?.formulas || table.formulas].flatMap((store) => overlayKeysOfColumn(store || {}, key));
 }
 
+// hidesSmallGroups says whether a pivot of this table, on any worksheet, hides
+// small groups.
+export const hidesSmallGroups = (worksheets, source) => (worksheets || []).some((worksheet) => {
+	const table = connectedTableForWorksheet(worksheet);
+	return table?.source === source && Boolean(table.view?.pivot?.hideBelow);
+});
+
+// How many figures small-group hiding has withheld from formulas so far: one
+// that met any, itself or through a cell it reads, is hidden too, as a
+// scheduled report sends it.
+let withheld = 0;
+export const hiddenMet = () => withheld;
+export const noteHidden = () => { withheld += 1; };
+
 // otherSheetConditional answers a conditional aggregate whose columns are on
 // another worksheet: { rows, numbers, sum, maximum, minimum } once Snowflake
 // has worked it out. While it is being asked it throws #BUSY!, and #BLOCKED!
@@ -168,6 +183,12 @@ export function typedOnKeys(sheetId, key) {
 // `everyRow` leaves that worksheet's search and filters out of it (every-row.js).
 export function otherSheetConditional({ sheet, conditions, sum, through = sum, rows = null, want = null, everyRow = false }) {
 	const { worksheet, table, keys, keyOf, calculated, warehouse } = columnsOf(sheet, "totals a column");
+	// A count or average by a condition cannot apply a pivot's hiding, so
+	// from another sheet it reads hidden.
+	if (conditions.length && sheet !== state.activeWorksheetId && hidesSmallGroups(state.worksheets, table.source)) {
+		noteHidden();
+		throw new Error("hidden");
+	}
 	const when = conditions.map((condition) => ({ column: keyOf(condition.column), criterion: condition.criterion }));
 	const sumKey = keyOf(sum);
 	const sums = keys.slice(keys.indexOf(sumKey), keys.indexOf(keyOf(through)) + 1);

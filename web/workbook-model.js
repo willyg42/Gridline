@@ -154,6 +154,10 @@
 			} : {}),
 			// Restricted columns, kept only when there are some.
 			...(Array.isArray(source.restricted) && source.restricted.some((key) => typeof key === "string") ? { restricted: [...new Set(source.restricted.filter((key) => typeof key === "string"))].slice(0, 1000) } : {}),
+			// Where columns a table rule keeps out were, to come back to.
+			...(Array.isArray(source.withheld) && source.withheld.length ? {
+				withheld: source.withheld.filter((entry) => typeof entry?.key === "string").slice(0, 100).map((entry) => ({ key: entry.key, after: typeof entry.after === "string" ? entry.after : "", ...(Number.isFinite(entry.width) ? { width: entry.width } : {}) })),
+			} : {}),
 		};
 	}
 

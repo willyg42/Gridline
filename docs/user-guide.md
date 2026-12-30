@@ -280,7 +280,9 @@ the source table.
   lifts a rule. On your own computer you may set these; on a hosted Gridline only
   the data stewards its operator named. It governs Gridline only, not Snowflake:
   anyone Snowflake gives the column can still read it there, views and copies of
-  the table are not covered, and files already sent are not recalled. There is no
+  the table are not covered, a calculated column built from it is left out with
+  it (and a formula that reads that column shows #REF!) until the rule is lifted,
+  when both come back where they were, and files already sent are not recalled. There is no
   table-wide rule for hiding small groups.
 - **Unique rows** (at the foot of the Columns panel) shows each combination of
   the visible columns once, with a **Rows** column saying how many rows it
@@ -2455,9 +2457,9 @@ desktop app, after **File › Save**, it autosaves to that file.
     reads *restricted* in later runs if the column is restricted afterwards
     (`IFERROR` does not hide that); the email and file name the column. A sheet
     cannot apply a pivot's **Hide groups under**, so conditional counts, sums
-    and averages of a table whose pivot hides small groups are refused: schedule
-    the pivot. Where hiding is turned on after scheduling, those figures read
-    *hidden* in later runs, and the schedule says so. It also says when a
+    and averages of a table whose pivot hides small groups read *hidden*, on the
+    sheet and in the file and email, along with anything worked out from them.
+    This applies as soon as hiding is turned on, to schedules made before it too. It also says when a
     calculated column the sheet reads has changed; runs use it as it was until
     **Use this sheet**.
   - The sheet is sent as it was when scheduled. **Use this sheet** on the

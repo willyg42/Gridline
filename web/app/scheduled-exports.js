@@ -1199,6 +1199,7 @@ async function open({ atForm = false } = {}) {
 	try {
 		if (!hosting().hosted) await loadSignInStart();
 		await noteRestrictions();
+		toldHiding.clear();
 		await noteSmallGroups();
 		await refresh();
 		// Unless it was already changed, the name is one no schedule has.
@@ -1260,17 +1261,20 @@ export async function tellRestrictions(source, { restrict = [], lift = [] }) {
 	await request(`${path}/restrictions`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source, restrict, lift }) });
 }
 
-// Small-group hiding the schedules have been told of, so each is told once.
-const toldHiding = new Set();
+// Small-group hiding the schedules are being or have been told of, by table, so
+// each is told once while it lasts. A schedule saved since, or hiding taken off
+// and on again, has them told anew.
+const toldHiding = new Map();
 
 // noteSmallGroups tells the schedules of each table a pivot hides small groups
 // of, so a report sheet scheduled before sends none of what that forbids.
 export async function noteSmallGroups() {
 	if (elements.scheduledExportsButton?.hidden) return;
-	for (const source of tablesHidingSmallGroups()) {
-		if (toldHiding.has(source)) continue;
-		toldHiding.add(source);
-		await request(`${path}/restrictions`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source, hideSmallGroups: true }) }).catch(() => toldHiding.delete(source));
+	const hiding = tablesHidingSmallGroups();
+	for (const source of [...toldHiding.keys()]) if (!hiding.includes(source)) toldHiding.delete(source);
+	for (const source of hiding) {
+		if (!toldHiding.has(source)) toldHiding.set(source, request(`${path}/restrictions`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source, hideSmallGroups: true }) }).catch(() => toldHiding.delete(source)));
+		await toldHiding.get(source);
 	}
 }
 

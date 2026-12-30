@@ -309,6 +309,8 @@
 			const mismatch = arithmeticOnText(scanned, columns);
 			if (mismatch) return { state: "error", position: mismatch.position, message: mismatch.message };
 		}
+		const spilled = /(\$?[A-Za-z]{1,3}\$?\d+)#/.exec(withoutQuotedText(source));
+		if (spilled) return { state: "error", position: source.indexOf(spilled[0]), message: `${spilled[0]} (a whole list, by its first cell) is not supported. Point at one cell, such as ${spilled[1]}, and fill down, or at a range of its cells.` };
 		// A list formula is read in full as it is entered (list-formula.js).
 		if (mode === "cell" && lists && /^=\s*(UNIQUE|SORT|SORTBY|FILTER|TAKE|CHOOSECOLS)\s*\(/i.test(source)) return { state: "ready", message: "Press Enter to list the results down from this cell." };
 		const allowed = new Set(formulaFunctions(mode).map((item) => item.name));

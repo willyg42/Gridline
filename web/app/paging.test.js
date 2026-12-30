@@ -202,3 +202,8 @@ test("a page is named by the view it was read under, on its connection and as of
 	assert.notEqual(pageReadAs({ ...baseQuery, calculatedColumns: [calculated] }).calculated, pageReadAs(baseQuery).calculated);
 	assert.deepEqual(["offset:4", "position:2", "ORD-1"].map(isPlaceId), [true, true, false]);
 });
+
+test("a column a table rule keeps out is still asked for, to come back when the rule is lifted", () => {
+	const keys = projectedColumnKeys({ layoutReady: true, columnLayout: { order: ["a"], hidden: [], withheld: [{ key: "b", after: "a" }] }, calculatedColumns: [], supportsWarehouseFormulas: true });
+	assert.deepEqual(keys, ["a", "b"]);
+});

@@ -6,6 +6,10 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { showToast } from "./toast.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { derivedFromRestricted } from "./restricted-columns.js";
+import { forgetSheetCells } from "./sheet-cells.js";
+import { forgetSheetTotals } from "./sheet-totals.js";
+import { forgetColumnTotals } from "./column-totals.js";
 
 // How long what the server last said of a table's rules is used.
 const readEvery = 30_000;
@@ -18,13 +22,23 @@ export const tableRules = () => current;
 const ruled = new Map();
 export const ruledKeys = (source) => ruled.get(source) || new Set();
 
+// withheldKeys are the columns a view of `source` goes without: the restricted
+// ones and the calculated columns built from them. `page`, read by the server,
+// names them too, so this holds before the rules are heard of.
+export function withheldKeys(source, calculatedColumns, page) {
+	const restricted = [...ruledKeys(source), ...(page?.restricted || [])];
+	if (!restricted.length) return new Set();
+	return new Set([...restricted, ...derivedFromRestricted(calculatedColumns, { restricted }).map((column) => column.key)]);
+}
+
 const and = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
-// noticeText says which columns everyone is without.
-export function noticeText(restricted) {
+// noticeText says which columns everyone is without, and which calculated
+// columns (`built`, their names) go with them.
+export function noticeText(restricted, built = []) {
 	const names = restricted.map((rule) => rule.label);
 	if (!names.length) return "";
-	return `Restricted for everyone on this table: ${and(names)}. ${names.length === 1 ? "It is" : "They are"} left out of every sheet, pivot, file and email.`;
+	return `Restricted for everyone on this table: ${and(names)}. ${names.length === 1 ? "It is" : "They are"} left out of every sheet, pivot, file and email.${built.length ? ` So ${built.length === 1 ? `is ${built[0]}, which is` : `are ${and(built)}, which are`} built from ${names.length === 1 ? "it" : "them"}.` : ""}`;
 }
 
 // historyLine is one change, as the dialog lists it.
@@ -38,7 +52,8 @@ function render() {
 	const restricted = known() ? current.restricted : [];
 	if (elements.tableRulesNotice) {
 		elements.tableRulesNotice.hidden = !restricted.length;
-		elements.tableRulesNoticeText.textContent = noticeText(restricted);
+		const built = derivedFromRestricted(state.calculatedColumns, { restricted: restricted.map((rule) => rule.column) });
+		elements.tableRulesNoticeText.textContent = noticeText(restricted, built.map((column) => column.name || column.key));
 	}
 	if (elements.tableRulesButton) elements.tableRulesButton.hidden = !(known() && current.available && (current.mayChange || restricted.length || current.history.length));
 	if (elements.tableRulesDialog?.open) renderDialog();
@@ -72,8 +87,15 @@ export async function noteTableShown() {
 	render();
 }
 
-// reread reads the sheet again, as the rules now leave it.
+// reread reads the sheet again, as the rules now leave it. What other sheets
+// of the table had read, and what was worked out from it, is read again too.
 function reread() {
+	for (const sheet of state.worksheets || []) {
+		for (const table of sheet.objects || []) if (table.type === "connectedTable" && table.source === state.source && sheet.id !== state.activeWorksheetId) table.runtime = null;
+	}
+	forgetSheetCells();
+	forgetSheetTotals();
+	forgetColumnTotals();
 	actions.resetPaging("Reading the table again…", { clearCache: true, recordHistory: false });
 }
 

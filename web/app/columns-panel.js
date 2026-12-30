@@ -1,6 +1,7 @@
 // The Columns panel (order, visibility, pinning) and how a column layout is
 // applied to the grid. The rules are in column-layout.js; this file reads and
 // writes the live state and the DOM.
+import { withheldKeys } from "./table-rules.js";
 import { announce } from "./announce.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { columnIndexToLetters } from "./globals.js";
@@ -40,7 +41,7 @@ function assignLayout(layout) {
 // normalizeColumnLayout reconciles the saved layout with the columns the source
 // reports now. It updates the layout in place, so other references stay valid.
 export function normalizeColumnLayout() {
-	assignLayout(normalizeLayout(state.columnLayout, availableKeys(), maximumPinnedColumns));
+	assignLayout(normalizeLayout(state.columnLayout, availableKeys(), maximumPinnedColumns, [...withheldKeys(state.source, state.calculatedColumns, state.page)]));
 	state.layoutReady = true;
 	actions.persistWorkbook();
 }

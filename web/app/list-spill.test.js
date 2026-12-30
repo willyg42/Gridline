@@ -112,3 +112,29 @@ test("a restricted column of the kept list is refused", async (t) => {
 	assert.equal(shown(1, 0), "#REF!");
 	assert.match(values.listAt(0, 0).reason.summary, /restricted/);
 });
+
+test("a count by a condition on a table whose pivot hides small groups reads hidden, and so does what reads it", async (t) => {
+	serve(t);
+	onScreen({
+		[`sheet:1${sep}A`]: { expression: '=COUNTIF(Orders!A:A, "R1")' },
+		[`sheet:2${sep}A`]: { expression: "=IFERROR(A1*2, 0)" },
+		[`sheet:3${sep}A`]: { expression: "=SUM(A1:A2)" },
+	});
+	state.worksheets[1].objects[0].view.pivot = { hideBelow: 20 };
+	assert.equal(shown(1, 0), "hidden");
+	assert.equal(shown(2, 0), "hidden");
+	assert.equal(shown(3, 0), "hidden");
+});
+
+test("a count by a condition reads hidden though every row of the table is here", async (t) => {
+	serve(t);
+	const typed = { [`sheet:1${sep}A`]: { expression: "=Orders!A1" }, [`sheet:2${sep}A`]: { expression: '=COUNTIF(Orders!A:A, "R1")' } };
+	onScreen(typed);
+	shown(1, 0);
+	shown(2, 0);
+	await wait();
+	assert.equal(shown(1, 0), "R1");
+	assert.equal(shown(2, 0), 1);
+	state.worksheets[1].objects[0].view.pivot = { hideBelow: 5 };
+	assert.equal(shown(2, 0), "hidden");
+});

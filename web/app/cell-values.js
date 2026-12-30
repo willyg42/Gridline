@@ -9,7 +9,7 @@ import { findName, relabelName } from "./defined-names.js";
 import { shownThenFor, shownThenNote } from "./shown-then.js";
 import { blankSheetTable, findWorksheet, isPivotWorksheet, sheetReader } from "./sheet-references.js";
 import { everyRowResolvers } from "./every-row.js";
-import { isPlace, oneColumnAtATime, otherSheetConditional, otherSheetLookup, typedOnSheet, liveTable, labelIn, tableWorksheet } from "./sheet-totals.js";
+import { hiddenMet, isPlace, noteHidden, oneColumnAtATime, otherSheetConditional, otherSheetLookup, typedOnSheet, liveTable, labelIn, tableWorksheet } from "./sheet-totals.js";
 import { addNotes, isErrorValue, noting, sheetColumnKeys, sheetColumnsShown, sheetColumnTypes, tableCells } from "./sheet-cells.js";
 import { lookedUp, missingSheet, notSearched, sheetError, withReasons } from "./sheet-errors.js";
 import { formulaProblem } from "./error-hints.js";
@@ -18,6 +18,7 @@ import { describedSource } from "./freshness.js";
 import { columnKeysFor, indexToLetters, relabelFormula, relabelSheetColumns, sheetColumnKeysFor } from "./formula-columns.js";
 import { noteText } from "./cell-notes-model.js";
 import { restrictedReached, sharedRestrictions } from "./restricted-columns.js";
+import { withheldKeys } from "./table-rules.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
 import { dropDependents, dropElsewhere } from "./formula-cache.js";
 import { coverageText, typedCountText } from "./column-totals-model.js";
@@ -60,10 +61,10 @@ function screenColumnKeys() {
 export function hiddenColumnReason(formula) {
 	if (!formula?.missing && !formula?.sheetMissing) return "";
 	const labelIn = (columns, key) => (columns || []).find((column) => column.key === key)?.label;
-	const labelOf = (key) => labelIn(state.availableColumns, key) || key;
+	const labelOf = (key) => labelIn(state.availableColumns, key) || state.calculatedColumns.find((column) => column.key === key)?.name || key;
 	const hidden = [];
 	const restricted = [];
-	const add = (source, key, name) => (sharedRestrictions(state.worksheets, source).has(key) || (source === state.source && state.columnLayout?.restricted?.includes(key)) ? restricted : hidden).push(name);
+	const add = (source, key, name) => (sharedRestrictions(state.worksheets, source).has(key) || withheldKeys(source, state.calculatedColumns, source === state.source ? state.page : null).has(key) || (source === state.source && state.columnLayout?.restricted?.includes(key)) ? restricted : hidden).push(name);
 	if (formula.missing) {
 		const keys = new Set(screenColumnKeys() || []);
 		for (const [letters, key] of Object.entries(formula.columns || {})) if (!keys.has(key)) add(state.source, key, `${labelOf(key)} (written ${letters})`);
@@ -437,6 +438,7 @@ export function getCellValue(row, column, stack = new Set()) {
 	const kept = state.formulaValueCache.get(key);
 	if (kept && (stack.size === 0 || kept.clean)) {
 		noteRead(kept);
+		if (stack.size > 0 && kept.hidden) noteHidden();
 		return kept.value;
 	}
 	if (stack.has(key)) {
@@ -446,7 +448,7 @@ export function getCellValue(row, column, stack = new Set()) {
 	if (held?.busy?.has(key)) return "#BUSY!";
 	stack.add(key);
 	const frame = { at: { row, column }, reads: [], elsewhere: /\bTODAY\s*\(/i.test(formula.expression), notes: [], clean: true };
-	const [outer, cyclesBefore] = [reading, cyclesMet];
+	const [outer, cyclesBefore, hiddenBefore] = [reading, cyclesMet, hiddenMet()];
 	reading = frame;
 	let result;
 	try {
@@ -456,6 +458,11 @@ export function getCellValue(row, column, stack = new Set()) {
 		stack.delete(key);
 	}
 	frame.clean = cyclesMet === cyclesBefore;
+	// Worked out from a hidden figure, itself or through a cell it reads.
+	if (hiddenMet() !== hiddenBefore) {
+		frame.hidden = true;
+		if (result !== "#BUSY!") result = "hidden";
+	}
 	noteRead(frame);
 	// A whole-column answer still on its way is not kept: the cell asks again when it arrives.
 	if (result === "#BUSY!") {
@@ -567,7 +574,11 @@ function getCalculatedColumnValue(row, columnKey, stack = new Set()) {
 		result = evaluateCalculatedExpression(compiledCalculatedColumn(definition), (dependencyKey) => {
 			let value;
 			if (isCalculatedColumnKey(dependencyKey)) value = getCalculatedColumnValue(row, dependencyKey, stack);
-			else value = state.page.rows[row]?.[dependencyKey];
+			else {
+				// A column the rows were read without is not a blank one.
+				if (state.page.restricted?.includes(dependencyKey)) throw new Error("#N/A");
+				value = state.page.rows[row]?.[dependencyKey];
+			}
 			if (typeof value === "string" && value.startsWith("#")) throw new Error(value);
 			return value;
 		}, (sheet, start, end) => sheetReader(state.worksheets).range(sheet, start, end));
@@ -993,7 +1004,11 @@ function workedOut(formula, stack = new Set()) {
 			return cellSheetReader().pivotData(sheet, valueName, pairs);
 		},
 	});
-	const { result, notes } = noting(() => whileWorkingOut(formula.expression, () => evaluateFormulaExpression(formula.expression, resolvers)));
+	const before = hiddenMet();
+	const worked = noting(() => whileWorkingOut(formula.expression, () => evaluateFormulaExpression(formula.expression, resolvers)));
+	const hidden = hiddenMet() !== before;
+	const result = hidden && worked.result !== "#BUSY!" ? "hidden" : worked.result;
+	const notes = hidden ? [...worked.notes, hiddenNote] : worked.notes;
 	if (reading) reading.notes = notes;
 	sheetNotes.set(formula, { result, reason: reason(result), notes: approximate ? [estimateNote, ...notes] : notes, approximate });
 	return result;
@@ -1016,6 +1031,7 @@ function listValue(formula) {
 // What each formula's last working out had to say of the other sheets it read,
 // and whether its answer is an estimate.
 const sheetNotes = new WeakMap();
+const hiddenNote = "Hidden: a pivot of the table this reads hides small groups, which a count or average by a condition cannot apply";
 const estimateNote = "Approximate: Snowflake's estimate over all the rows, without sorting the whole column. Column statistics gives the same kind of figure";
 
 // isEstimate says whether a formula's answer is Snowflake's estimate, which

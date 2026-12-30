@@ -10,6 +10,7 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { announce } from "./announce.js";
 import { normalizeColumnLayout } from "./columns-panel.js";
+import { withheldKeys } from "./table-rules.js";
 import { authoringColumns, handleFormulaAssistantKey, onSuggestionAccepted, overrideDiagnostic, renderFormulaAssistant } from "./formula-assistant.js";
 import { calculatedFormulaHint, splitAloneProblem, textFormatProblem, wholeTableNote } from "./formula-assistant-model.js";
 import { calculatedState, collectOverlays, recordCalculatedChange } from "./calculated-history.js";
@@ -83,6 +84,14 @@ function alwaysText(expression) {
 // calculatedColumnDefinition finds a saved column by its key or id.
 export function calculatedColumnDefinition(identifier) {
 	return state.calculatedColumns.find((column) => column.key === identifier || column.id === identifier);
+}
+
+// calculatedMetadata describes the calculated columns a view has: none that
+// reads a column its table's rules keep out, which would be worked out from
+// nothing.
+export function calculatedMetadata(columns, source, page) {
+	const out = withheldKeys(source, columns, page);
+	return (columns || []).filter((column) => !out.has(column.key)).map(warehouseCalculatedColumnMetadata);
 }
 
 // warehouseCalculatedColumnMetadata describes a calculated column to the grid;
@@ -315,7 +324,7 @@ function refreshCalculatedColumnMetadata() {
 	const sourceColumns = state.page?.availableColumns?.length
 		? state.page.availableColumns.filter((column) => !column.calculated)
 		: state.availableColumns.filter((column) => !column.calculated);
-	state.availableColumns = [...sourceColumns, ...state.calculatedColumns.map(warehouseCalculatedColumnMetadata)];
+	state.availableColumns = [...sourceColumns, ...calculatedMetadata(state.calculatedColumns, state.source, state.page)];
 	state.calculatedColumnCache.clear();
 	normalizeColumnLayout();
 }
