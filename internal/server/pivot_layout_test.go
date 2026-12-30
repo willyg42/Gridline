@@ -253,9 +253,9 @@ func TestFlagsComeBesideTheirValuesAndSkipPartialLines(t *testing.T) {
 	if plain := withValueColumns(&model.SliceExportStream{Header: columns, Rows: nil}, values, 2, nil); len(plain.Columns()) != 3 {
 		t.Errorf("text files have no flags: %v", plain.Columns())
 	}
-	moved := withFlagColumns(&model.PivotExportOrder{Value: 2, Direction: "desc"}, append(values, model.PivotExportValue{Measure: 1}))
-	if moved.Value != 3 {
-		t.Errorf("a sort by the third value moves past the F/U column: %d", moved.Value)
+	// A sort by the value after a marked one reads that value's own column.
+	if at, _ := valueCell(append(values, model.PivotExportValue{Measure: 1}), 2); at != 3 {
+		t.Errorf("a sort by the third value reads past the F/U column: %d", at)
 	}
 }
 
@@ -656,7 +656,7 @@ func TestTheLatestMonthNamesItsLowestRegionByAttainment(t *testing.T) {
 		}
 		return grand
 	}, 2)
-	if got := headlineText(laid, "", ""); !strings.Contains(got, "Sep 2026, the latest complete period\n  Sum of Net sales: $16.00\n  Attainment: 99.0%\n  Highest Region: East, Attainment ") || !strings.Contains(got, "\n  Lowest Region: West, Attainment 96.0%\n") {
+	if got := headlineText(laid, "", ""); !strings.Contains(got, "Sep 2026, the latest complete period\n  Sum of Net sales: $16.00\n  Attainment: 99.0%\n  Highest Region by Attainment: East, Attainment ") || !strings.Contains(got, "\n  Lowest Region by Attainment: West, Attainment 96.0%\n") {
 		t.Errorf("the highest, then the lowest region by attainment in the latest month: %q", got)
 	}
 	columns[3].Header = "Sum of Net sales (% of Sum of Target sales)"
@@ -677,7 +677,7 @@ func TestAWarehouseLabelIsOnePlainLineInTheMessage(t *testing.T) {
 	}
 	laid := &model.SliceExportStream{Headline: []model.ExportHeadline{{Column: model.ExportColumn{Header: "Sales", Type: "currency"}, Value: 1}}, Period: "Sep 2026", PeriodHeadline: []model.ExportHeadline{{Column: model.ExportColumn{Header: "Sales", Type: "currency"}, Value: 1}},
 		Lowest: &model.ExportLowest{Field: "Region", Label: "West\nBcc: x", Item: model.ExportHeadline{Column: model.ExportColumn{Header: "Attainment", Type: "number", Format: "0.0%"}, Value: 0.962}, Mark: "U"}}
-	if got := headlineText(laid, "", ""); !strings.Contains(got, "  Lowest Region: West Bcc: x, Attainment 96.2% U\n") {
+	if got := headlineText(laid, "", ""); !strings.Contains(got, "  Lowest Region by Attainment: West Bcc: x, Attainment 96.2% U\n") {
 		t.Errorf("the lowest region on one line, with its mark: %q", got)
 	}
 }
@@ -1010,7 +1010,7 @@ func TestAValueFilterOnAComparisonKeepsOnlyItsRowsInTheFile(t *testing.T) {
 	if label, ok := regions[1].(totalCell); !ok || label.value != allRowsTotalLabel || !laid.AllRowsTotal {
 		t.Errorf("the total of every row is headed so: %#v %v", regions[1], laid.AllRowsTotal)
 	}
-	if text := headlineText(laid, "", ""); !strings.Contains(text, "Total of all rows, including those the filter leaves out") {
+	if text := headlineText(laid, "", ""); !strings.Contains(text, "Total of all rows, including those the value filter leaves out") {
 		t.Errorf("the message says so too: %q", text)
 	}
 	// The row the filter keeps is listed in the message, with its values.
@@ -1270,7 +1270,7 @@ func TestAMessageNamesAListsHighestAndLowestRows(t *testing.T) {
 		return grand
 	}, 2)
 	text := headlineText(laid, "Top restaurants", "")
-	for _, want := range []string{"Top restaurants · Grand total\n  Sum of Net sales: $100.00\n", "  Highest Restaurant: R2, Sum of Net sales $50.00 · Share of revenue 50.0%\n", "  Lowest Restaurant: R3, Sum of Net sales $20.00 · Share of revenue 20.0%\n"} {
+	for _, want := range []string{"Top restaurants · Grand total\n  Sum of Net sales: $100.00\n", "  Highest Restaurant by Sum of Net sales: R2, Sum of Net sales $50.00; its Share of revenue 50.0%\n", "  Lowest Restaurant by Sum of Net sales: R3, Sum of Net sales $20.00; its Share of revenue 20.0%\n"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("message lacks %q:\n%s", want, text)
 		}
@@ -1432,7 +1432,7 @@ func TestATotalOfAllWeeksNamesTheWeeksItCovers(t *testing.T) {
 	if !laid.AllRowsTotal {
 		t.Fatalf("the total is of all rows: %+v", laid.Rows)
 	}
-	if text := headlineText(laid, "", ""); !strings.Contains(text, "Total of all rows, including those the filter leaves out, Nov 3, 2025 – Oct 25, 2026") {
+	if text := headlineText(laid, "", ""); !strings.Contains(text, "Total of all rows, including those the Bottom 2 leaves out, Nov 3, 2025 – Oct 25, 2026") {
 		t.Errorf("named for every week, not the listed ones: %q", text)
 	}
 }

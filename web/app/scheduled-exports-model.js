@@ -71,7 +71,7 @@ export function scheduleDetail(schedule, formatNumber, locale, { running = false
 	const format = String(schedule.request?.format || "csv").toUpperCase();
 	const parts = [`${cadenceText(schedule, locale)}${schedule.zone ? ` (${schedule.zone})` : ""}`, sheets > 1 ? `${format}, ${sheets} sheets, ${chartsText(schedule)}` : `${format}, ${chartsText(schedule)}`];
 	const next = whenText(schedule.next, locale);
-	if (schedule.paused) parts.push(schedule.pausedBy ? `paused by ${schedule.pausedBy}, who reviews the audit log: it does not run until you resume it` : "paused: it does not run until it is resumed");
+	if (schedule.paused) parts.push(schedule.pausedBy ? `paused by ${schedule.pausedBy}, who reviews the audit log${schedule.pauseReason ? ` (“${schedule.pauseReason}”)` : ""}: it does not run until you resume it` : "paused: it does not run until it is resumed");
 	else if (next) parts.push(`next ${next}`);
 	else if (schedule.leftOut?.whole) parts.push("paused");
 	if (running) {
@@ -92,6 +92,13 @@ export function scheduleDetail(schedule, formatNumber, locale, { running = false
 		parts.push("not run yet");
 	}
 	return parts.join(" · ");
+}
+
+// resumeQuestion asks the owner of a schedule a reviewer paused, with the
+// reviewer's reason, whether it is to run again.
+export function resumeQuestion(schedule) {
+	const why = schedule.pauseReason ? `, giving this reason: “${schedule.pauseReason}”` : " and gave no reason";
+	return `${schedule.pausedBy}, who reviews the audit log, paused this schedule${why}. Resume it? The audit log records that you did.`;
 }
 
 // ownerText says who made a schedule and when: "Made by ANA on Dec 1, 2026",
@@ -304,10 +311,11 @@ export function packSheetName(worksheetName, fallback) {
 }
 
 // addedSheetName names a sheet added to a pack: by the saved view it is of
-// when its tab's name says nothing (as made, "Worksheet 2") or is taken.
+// when its tab's name says nothing (as made, "Worksheet 2") or is taken. The
+// first sheet, with no schedule yet, is named the same way.
 export function addedSheetName(name, view, schedule) {
 	const generic = /^Worksheet(?: \(?\d+\)?)?$/i.test(name);
-	return view && (generic || uniqueSheetName(name, schedule) !== name) ? view : name;
+	return view && (generic || (schedule && uniqueSheetName(name, schedule) !== name)) ? view : name;
 }
 
 // uniqueSheetName is a name no sheet of the pack has yet, ignoring case:

@@ -8,6 +8,10 @@ import { bandOf } from "./field-keys.js";
 import { otherInGroups } from "./globals.js";
 import { difference } from "./pivot-other.js";
 
+// cellsToAddUp is the cell limit of a pivot read to add up its cells: the
+// server's bound for any number of values (PivotLeafLimit).
+export const cellsToAddUp = 25_000;
+
 // The groupings at which a monthly table lines up with a date field.
 const alignedBuckets = /^(month|quarter|year|f[yqp](1[0-2]|[1-9]))$/;
 // The finer groupings a monthly table is spread over, by the days of each month.
@@ -80,7 +84,7 @@ export function otherRequest(request, compare, matches) {
 	const spreadColumns = new Set(matches.filter((match) => match.spread).map((match) => splitField(match.field).key));
 	const monthStart = (value) => (/^\d{4}-\d{2}-\d{2}/.test(String(value ?? "")) ? `${String(value).slice(0, 7)}-01` : value);
 	const widened = (filter) => (spreadColumns.has(filter.column) && ["between", "greater_than", "greater_than_or_equal", "after", "on_or_after"].includes(filter.operator) ? { ...filter, value: monthStart(filter.value) } : filter);
-	const carry = (filters) => (filters || []).filter((filter) => plainColumn.has(filter.column)).map((filter) => ({ ...widened(filter), column: plainColumn.get(filter.column) }));
+	const carry = (filters) => reaching(filters, plainColumn).map((filter) => ({ ...widened(filter), column: plainColumn.get(filter.column) }));
 	const filters = carry(request.filters);
 	const pivotFilters = carry(request.pivotFilters);
 	return {
@@ -93,6 +97,35 @@ export function otherRequest(request, compare, matches) {
 		measures: compare.measures.map(({ function: fn, column }) => ({ function: fn, column })),
 		limit: request.limit,
 	};
+}
+
+// reaching are the filters that can narrow the other table: those on a column
+// it has. One joined by OR to another it lacks cannot: Region is West or
+// Restaurant is R1001 keeps rows of every region.
+function reaching(filters, columns) {
+	const groupOf = (filter) => String(filter.group || "").trim() || "group-1";
+	const either = new Set((filters || []).filter((filter) => String(filter.groupLogic || "").toLowerCase() === "or").map(groupOf));
+	const broken = new Set((filters || []).filter((filter) => either.has(groupOf(filter)) && !columns.has(filter.column)).map(groupOf));
+	return (filters || []).filter((filter) => columns.has(filter.column) && !broken.has(groupOf(filter)));
+}
+
+// notReachedText says which of the pivot's filters the other table is not
+// narrowed by, or "" when it has them all: "Restaurant is not in
+// SALES_TARGETS, so its figures are for every restaurant". A file and its
+// email say the same (notReachedText in internal/server/pivot_compare_own.go).
+export function notReachedText(request, matches, columns, table) {
+	const carried = new Set(matches.map((match) => splitField(match.field).key));
+	const lacking = [...(request?.filters || []), ...(request?.pivotFilters || [])].filter((filter) => !carried.has(filter.column));
+	const names = [...new Set(lacking.map((filter) => columns.find((column) => column.key === filter.column)?.label || filter.column))];
+	const searched = Boolean(String(request?.search || "").trim());
+	if (!names.length) return searched ? `The search does not reach ${table}, so its figures are not narrowed by it` : "";
+	const { operator, value = "", values = [] } = lacking[0];
+	const byName = ["equals", "in_list", "contains", "starts_with", "ends_with"].includes(operator) && /\p{L}/u.test(`${value}${(values || []).join("")}`);
+	const inSentence = /\p{Lu}/u.test(names[0].slice(1)) ? names[0] : `${names[0].slice(0, 1).toLowerCase()}${names[0].slice(1)}`;
+	const text = names.length > 1
+		? `${names.slice(0, -1).join(", ")} and ${names.at(-1)} are not in ${table}, so its figures are not filtered by them`
+		: `${names[0]} is not in ${table}, so its figures are ${byName ? `for every ${inSentence}` : "not filtered by it"}`;
+	return `${text}${searched ? "; the search does not reach it either" : ""}`;
 }
 
 // narrowedOnlyHere says whether the pivot's own table is narrowed by more

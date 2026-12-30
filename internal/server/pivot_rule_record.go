@@ -170,6 +170,41 @@ func (rule pivotRule) text() string {
 	return text
 }
 
+// rankedFieldText says which of a file's row fields is in the order of the
+// value its Top N or value filter ranks, when the others follow their labels.
+func rankedFieldText(ticket model.ExportTicket) string {
+	rows := ticket.Pivot.Rows
+	if len(rows) < 2 || !keepsWarehouseRank(ticket) {
+		return ""
+	}
+	if ticket.Pivot.RowRule.Field == "" {
+		return "across all groups"
+	}
+	at := ruledDepth(rows, ticket.Pivot.RowRule.Field)
+	return fieldNames(ticket.Labels, rows[at:at+1])[0] + " only; the other fields A to Z"
+}
+
+// ruleLeavesOut says what of a pivot's own rule leaves rows out, to end a
+// sentence: "the Top 2 leaves out". A filter on the source's rows is none: the
+// total does not cover what that leaves out.
+func ruleLeavesOut(ticket model.ExportTicket) string {
+	rule, ok := pivotRuleOf(ticket)
+	if !ok {
+		return ""
+	}
+	end := "Top"
+	if rule.bottom {
+		end = "Bottom"
+	}
+	switch {
+	case rule.limit == 0:
+		return "the value filter leaves out"
+	case rule.operator == "":
+		return fmt.Sprintf("the %s %d leaves out", end, rule.limit)
+	}
+	return fmt.Sprintf("the %s %d and the value filter leave out", end, rule.limit)
+}
+
 // ruleCountOf is what a file's stream knows of its rule once it is read.
 func ruleCountOf(stream model.ExportStream) (model.RuleCount, bool) {
 	if counter, ok := stream.(model.RuleCounter); ok {
@@ -294,6 +329,9 @@ func allIncludedText(ticket model.ExportTicket, lines [][2]string, stream model.
 func narrowedLines(ticket model.ExportTicket, notes [][2]string, stream model.ExportStream) string {
 	var lines []string
 	if text := filteredText(ticket); text != "" {
+		lines = append(lines, text)
+	}
+	if text := notReachedText(ticket); text != "" {
 		lines = append(lines, text)
 	}
 	if text := rowsKeptText(ticket, stream); text != "" {

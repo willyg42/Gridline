@@ -286,6 +286,9 @@ func leftOutText(run scheduleRun) string {
 		}
 		out.WriteString(text + "\n")
 	}
+	if text := omittedText(run.Omitted); text != "" {
+		out.WriteString(mailLine(text) + "\n")
+	}
 	return out.String()
 }
 
@@ -563,8 +566,8 @@ func headlineParts(laid *model.SliceExportStream, sheet, filtered string, look *
 	// Named for the periods it covers, so it is not taken for the table's.
 	title := "Grand total"
 	if laid.AllRowsTotal {
-		// The rows listed are only those the filter keeps; the total is not theirs.
-		title = "Total of all rows, including those the filter leaves out"
+		// The rows listed are only those the rule keeps; the total is not theirs.
+		title = "Total of all rows, including those " + firstNonEmpty(laid.AllRowsBy, "its own rule leaves out")
 	}
 	if laid.Periods != "" {
 		title += ", " + laid.Periods
@@ -913,6 +916,12 @@ func signedText(text string, value float64, signed bool) string {
 
 // groupedDecimal writes a non-negative number with thousands separators.
 func groupedDecimal(value float64, decimals int) string {
+	// A half rounds up, as the page rounds it: $550.50 is $551 in both.
+	if scale := math.Pow10(decimals); value*scale < 1<<52 {
+		if whole, half := math.Modf(value * scale); half == 0.5 {
+			value = (whole + 1) / scale
+		}
+	}
 	whole, fraction, _ := strings.Cut(strconv.FormatFloat(value, 'f', decimals, 64), ".")
 	var out strings.Builder
 	for index, digit := range whole {

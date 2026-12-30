@@ -45,7 +45,7 @@
 		};
 	}
 
-	const showAsKinds = ["normal", "rankLargest", "rankSmallest", "rankLargestAll", "rankSmallestAll", "percentOfGrand", "percentOfRow", "percentOfColumn", "diffFromValue", "percentDiffFromValue", "percentOfValue", "diffFromPreviousColumn", "percentDiffFromPreviousColumn", "diffFromPreviousRow", "percentDiffFromPreviousRow", "diffFromPriorYear", "percentDiffFromPriorYear", "runningTotal", "yearToDate", "quarterToDate", "trailingTwelveMonths", "movingAverage3", "movingAverage4", "movingAverage6", "movingAverage7", "movingAverage12", "movingAverage13", "priorYear"];
+	const showAsKinds = ["normal", "rankLargest", "rankSmallest", "rankLargestAll", "rankSmallestAll", "percentOfGrand", "percentOfRow", "percentOfColumn", "percentOfParentRow", "percentOfParentColumn", "diffFromValue", "percentDiffFromValue", "percentOfValue", "diffFromPreviousColumn", "percentDiffFromPreviousColumn", "diffFromPreviousRow", "percentDiffFromPreviousRow", "diffFromPriorYear", "percentDiffFromPriorYear", "runningTotal", "yearToDate", "quarterToDate", "trailingTwelveMonths", "movingAverage3", "movingAverage4", "movingAverage6", "movingAverage7", "movingAverage12", "movingAverage13", "priorYear"];
 
 	function normalizePivot(pivot) {
 		const source = pivot && typeof pivot === "object" ? pivot : {};
@@ -72,7 +72,7 @@
 				// Variance settings: the value compared with, which direction is favourable, and a flag threshold (percent).
 				if (normalized.showAs && (normalized.showAs.includes("iffFrom") || normalized.showAs === "percentOfValue")) {
 					if (typeof measure.compareTo === "string" && measure.compareTo && measure.compareTo.length <= 200) normalized.compareTo = measure.compareTo;
-					if (measure.direction === "lower") normalized.direction = "lower";
+					if (["lower", "neither"].includes(measure.direction)) normalized.direction = measure.direction;
 					if (measure.letters === false) normalized.letters = false;
 					const flag = Number(measure.flagAbove);
 					if (measure.flagAbove !== null && measure.flagAbove !== "" && measure.flagAbove !== undefined && Number.isFinite(flag) && flag >= 0 && flag <= 100000) normalized.flagAbove = flag;

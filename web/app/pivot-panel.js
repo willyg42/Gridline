@@ -43,12 +43,14 @@ import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, groupingWord
 // so a pivot can group by and summarize them.
 const warehouseFormulas = () => state.page?.supportsWarehouseFormulas === true;
 import {
-	pivotCellCount, decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, addValueChoices, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
+	pivotCellCount, decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, addValueChoices, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, isStartingCount, pivotFields, pivotHint,
 	appliedShape, draftIsApplied, restyledPivot, keepsRows, rankedField, toggleTopRows, topRowsActive, leafCap, largestLeafLimit, widerLimit, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, shownAsPercentage, thresholdText, tickField, draftOfColumns, untickField, withoutMeasure,
 	addedKey, fieldGrouping, regroupField, regroupPlace, summaryForNewField, summaryType,
 	ratioFields, timeShowAsNote, asFlatList, exactDateToGroup, fieldsNote, flatProblem, flatRows, sortBasisText,
 } from "./pivot-draft.js";
 import { keepShownRows, rankedHere } from "./pivot-shown-rule.js";
+import { gaveWay, keptValues, noteBuilt, noteCountChosen } from "./pivot-starting-count.js";
+import { changesParents, parentRequests } from "./pivot-parents.js";
 import { otherProblem } from "./pivot-other.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { comparesSameDays, sameDaysRequest } from "./same-days.js";
@@ -155,7 +157,8 @@ function focusAfterRemoving(zone, index, message, { field = "", axis = "", fallb
 function draftChanged() {
 	// A format, decimals or name shows at once: the numbers are already here.
 	const restyled = restyledPivot(state.pivotDraft, state.pivot);
-	if (restyled) {
+	// A share of a parent whose totals were not read is an update like any other.
+	if (restyled && !(state.pivotResult && changesParents(restyled, state.pivot, state.pivotResult))) {
 		// Undone with Ctrl+Z, as a format chosen from the toolbar is.
 		pushAction(state.editUndo, { label: "Format pivot value", domain: "pivotStyle", previous: structuredClone(state.pivot.measures), next: structuredClone(restyled.measures) }, editHistoryLimit);
 		state.editRedo = [];
@@ -170,7 +173,7 @@ function draftChanged() {
 	liveTimer = setTimeout(() => {
 		const draft = state.pivotDraft;
 		if (!draft || draftProblem(draft) || draftIsApplied(draft, state.pivot)) return;
-		applyPivot({ keepOpen: true });
+		applyPivot({ keepOpen: true, byItself: true });
 	}, liveUpdateDelayMs);
 }
 
@@ -376,8 +379,30 @@ function addPivotField(axis, key, targetIndex = null) {
 	}
 }
 
-// builtMeasures are the values of the pivot on screen, if there is one.
-const builtMeasures = () => (state.pivotResult ? state.pivot?.measures || [] : []);
+// builtMeasures are the values of the pivot on screen that adding one leaves,
+// if there is one: a count nobody asked for gives way.
+const builtMeasures = () => (state.pivotResult ? keptValues(state.activeWorksheetId, state.pivot?.measures) : []);
+
+// afterAddedValue follows a value added to `before`: a count of rows chosen is
+// the person's own, and one that was on screen and gave way is named, with a
+// way to have it back.
+function afterAddedValue(before) {
+	const { measures } = state.pivotDraft;
+	const sheet = state.activeWorksheetId;
+	if (measures.length === 1 && isStartingCount(measures[0]) && measures[0] !== before[0]) noteCountChosen(sheet);
+	if (!gaveWay(before, measures, state.pivotResult ? state.pivot?.measures : [])) return;
+	const [count] = before;
+	actions.showToast(`${pivotMeasureLabel(measures[0], measures)} took the place of Count of Rows, which the pivot started with`, { label: "Keep the count", run: () => {
+		const draft = state.pivotDraft;
+		if (!draft || state.activeWorksheetId !== sheet || draft.measures.some(isStartingCount) || draft.measures.length >= maximumPivotMeasures) return;
+		noteCountChosen(sheet);
+		draft.measures = [{ ...count }, ...draft.measures];
+		// A Top N or sort by a value goes on being by the same one.
+		if (Number.isInteger(draft.rowRule?.measureIndex)) draft.rowRule = { ...draft.rowRule, measureIndex: draft.rowRule.measureIndex + 1 };
+		draftChanged();
+		announce("Count of Rows added to values");
+	} });
+}
 
 // addValueFromField is a field dropped on Values: the sum of a number field or
 // a count of anything else. A field dragged out of Rows or Columns moves.
@@ -398,9 +423,11 @@ function addValueFromField(key) {
 	const measure = measureForField(columnKey, numericColumns([column], warehouseFormulas()).length > 0, summaryType(column));
 	draft.rows = draft.rows.filter((item) => item !== key);
 	draft.columns = draft.columns.filter((item) => item !== key);
-	draft.measures = withAddedMeasure(draft.measures, measure, builtMeasures());
+	const before = draft.measures;
+	draft.measures = withAddedMeasure(before, measure, builtMeasures());
 	draftChanged();
 	announce(`${column.label} added to values`);
+	afterAddedValue(before);
 }
 
 const isDateColumn = (key) => state.availableColumns.find((column) => column.key === key)?.type === "date";
@@ -459,6 +486,16 @@ function runFieldMove(id, place, key, index) {
 		return;
 	} else if (id === "compare") {
 		compareInDraft(key);
+	} else if (id === "bands" && place === "list") {
+		// Where it is placed already, or into Rows once the bands are chosen.
+		const { column } = splitDimension(key);
+		const axis = ["rows", "columns"].find((each) => draft[each].some((item) => splitDimension(item).column === column));
+		const at = axis ? draft[axis].findIndex((item) => splitDimension(item).column === column) : -1;
+		openNumberBands(axis ? draft[axis][at] : column, (bucket) => {
+			if (axis) groupNumber(axis, at, bucket);
+			else if (bucket) addPivotField("rows", keyWithBucket(column, bucket));
+		});
+		return;
 	} else if (id === "bands") {
 		openNumberBands(key, (bucket) => groupNumber(place, index, bucket));
 		return;
@@ -605,9 +642,11 @@ function toggleFieldUse(column, key, checked) {
 		return;
 	}
 	const before = { rows: draft.rows.length, columns: draft.columns.length, measures: draft.measures.length };
+	const values = draft.measures;
 	Object.assign(draft, next);
 	draftChanged();
 	if (checked) saySuggestedGrouping(key);
+	if (checked) afterAddedValue(values);
 	// The tick says where the field went, as the drop zones show it.
 	const went = draft.measures.length > before.measures ? "values" : draft.rows.length > before.rows ? "rows" : draft.columns.length > before.columns ? "columns" : "";
 	announce(checked ? `${column.label} added${went ? ` to ${went}` : ""}` : `${column.label} removed from the pivot`);
@@ -1389,7 +1428,7 @@ function openValueSettings(measure) {
 	}
 	elements.pivotValueSameDays.checked = measure.sameDays === true;
 	elements.pivotValueDirection.value = varianceChoice(measure).direction;
-	elements.pivotValueLetters.checked = varianceChoice(measure).letters;
+	elements.pivotValueLetters.checked = measure.letters !== false;
 	elements.pivotValueFlag.value = varianceChoice(measure).flagAbove ?? "";
 	elements.pivotValueTolerance.value = varianceChoice(measure).tolerance ?? "";
 	elements.pivotValueFormat.replaceChildren(...pivotMeasureFormats.map(([value, label]) => new Option(label, value)));
@@ -1467,7 +1506,7 @@ function openValueSettings(measure) {
 		const variance = varianceChoice(measure);
 		elements.pivotValueCompareLabel.hidden = !variance.needsValue;
 		elements.pivotValueDirectionLabel.hidden = !variance.variance;
-		elements.pivotValueLettersLabel.hidden = !variance.variance;
+		elements.pivotValueLettersLabel.hidden = !variance.variance || elements.pivotValueDirection.value === "neither";
 		elements.pivotValueFlagLabel.hidden = !variance.variance;
 		elements.pivotValueToleranceLabel.hidden = !variance.variance;
 		if (variance.variance) {
@@ -1695,6 +1734,22 @@ async function pivotLeavingOutPartials(request, signal, fresh) {
 	return build(whole);
 }
 
+// withParents adds the totals a share of a parent divides by, where the pivot
+// does not have them (pivot-parents.js), a compared table's values included.
+async function withParents(result, request, ranked, signal, fresh) {
+	const spread = result.blendSpreadField || "";
+	const ownRows = Boolean(result.ownRows);
+	const parents = {};
+	await Promise.all(Object.entries(parentRequests(request, state.pivot, { ranked, spread, ownRows })).map(async ([axis, asked]) => {
+		const read = await fetchPivot(asked, signal, fresh);
+		// Months shared out over the innermost columns add up from the cells
+		// instead, as do those of a table kept to the pivot's own rows.
+		const joins = axis === "rows" || (!ownRows && spread !== request.columns.at(-1));
+		parents[axis] = joins ? await blendPivot(read, asked, signal, fresh, { ...state.pivot, rows: asked.rows, columns: asked.columns }) : read;
+	}));
+	return Object.keys(parents).length ? { ...result, parents } : result;
+}
+
 // It says whether the person cancelled it.
 // readRows remembers, by worksheet, which rows (search and filters) its pivot
 // was last built over, so a build over changed rows says why it runs.
@@ -1882,7 +1937,9 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		const blended = await blendPivot(own.result, own.request, controller.signal, fresh);
 		// A Top N or value filter on a value as it is shown (a % difference from
 		// the target) keeps its rows here, once the other table's values are in.
-		const result = rankedHere(state.pivot, own.request.rowRule) ? keepShownRows(blended, state.pivot) : blended;
+		const ranked = rankedHere(state.pivot, own.request.rowRule);
+		const whole = await withParents(blended, own.request, ranked, controller.signal, fresh);
+		const result = ranked ? keepShownRows(whole, state.pivot) : whole;
 		if (!controller.signal.aborted && epoch === state.requestEpoch) await prepareMatrix(result, state.pivot);
 		if (controller.signal.aborted || epoch !== state.requestEpoch) return;
 		state.pivotStatus = before ? "outdated" : "";
@@ -1917,6 +1974,7 @@ export async function loadPivot({ automatic = false, fresh = false } = {}) {
 		// What was read with it was read over the same rows.
 		const readOver = { search: asked.search || "", searchColumns: asked.searchColumns || [], filters: asked.filters || [] };
 		if (result.sameDays?.result) recordQuestion({ asked: readOver, question: "Same days last year", elapsedMs: pivotTiming(result.sameDays.result).ms ?? undefined, queryId: result.sameDays.result.leaf?.queryId || "", cached: Boolean(result.sameDays.result.leaf?.cached) });
+		for (const parent of Object.values(result.parents || {})) recordQuestion({ asked: readOver, question: "Totals of the groups a % of parent divides by", elapsedMs: pivotTiming(parent).ms ?? undefined, queryId: parent.leaf?.queryId || "", cached: Boolean(parent.leaf?.cached) });
 		if (result.comparedRead) recordQuestion({ asked: readOver, question: `Compare with ${result.comparedRead.name}`, ...result.comparedRead });
 		announce(before ? pivotPendingText("outdated").text : `Pivot ready: ${elements.visibleRows.textContent}`);
 	} catch (error) {
@@ -1966,7 +2024,7 @@ function sayBuilding(message) {
 	actions.showToast(message);
 }
 
-async function applyPivot({ keepOpen = false } = {}) {
+async function applyPivot({ keepOpen = false, byItself = false } = {}) {
 	clearTimeout(liveTimer);
 	const draft = state.pivotDraft;
 	const problem = draftProblem(draft);
@@ -1994,6 +2052,7 @@ async function applyPivot({ keepOpen = false } = {}) {
 	for (const key of ["labelSort", "columnSort"]) if (!(key in shape)) delete draft[key];
 	state.pivotDraft = shape.rowRule || !draft.rowRule ? draft : { ...draft, rowRule: null };
 	const before = pivotSnapshot();
+	noteBuilt(sheetId, shape.measures, state.pivotResult ? state.pivot?.measures : [], byItself);
 	holdPivot();
 	adoptPivot(shape);
 	recordPivotStep("Pivot update", before);
@@ -2205,6 +2264,7 @@ export function registerPivotEvents() {
 			const before = state.pivotDraft.measures;
 			state.pivotDraft.measures = withAddedMeasure(state.pivotDraft.measures, choice.measure, builtMeasures());
 			draftChanged();
+			afterAddedValue(before);
 			// Said, as removing one is: the new value appears below the button.
 			// The first one takes the place of the row count a new pivot starts with.
 			const last = state.pivotDraft.measures.at(-1);

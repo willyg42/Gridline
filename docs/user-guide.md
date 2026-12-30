@@ -252,7 +252,8 @@ the source table.
   showing and also after a reload. When a sheet of a schedule would lose its only
   row or column field, the dialog says which and offers to leave that sheet out
   (or to pause a schedule that has nothing else) until the restriction is
-  lifted. A view or
+  lifted and you put it back: lifting alone sends nothing again. The card says
+  what each sheet lost, naming the restricted column. A view or
   pivot that you schedule, add to a schedule or put in place of the scheduled
   one asks first when it would begin to send a restricted column or one built
   from it: **Leave it out** or **Send it too**. The restriction is saved with the workbook and covers the table on every sheet:
@@ -953,8 +954,10 @@ starts it again.
   a sum of rates means nothing. A new pivot
   shows a Count of rows until you choose a value: the first value you add, by
   ticking, dragging to Values or **+ Add value**, takes its place. A count you
-  have changed (its name, format or Show as) stays, and so does one the pivot
-  on screen already shows: a value added then sits beside it.
+  have changed (its name, format or Show as) or chosen stays, and so does one
+  you pressed **Update** to see: a value added then sits beside it. A small table
+  updates by itself; the count it showed by itself still gives way, and a message
+  offers **Keep the count**.
   Count distinct counts the different values of any field, such as how many
   restaurants sold in a region; Median is the middle value of a number field,
   and a percentile the value that share of rows is at or below (the 90th
@@ -1121,6 +1124,16 @@ starts it again.
   of row-level ratios. Collapsed rows leave these values blank rather than add
   them up in the browser. A last or first date reads each row's date once per
   total, so these pivots cost more warehouse time than a plain sum.
+- **Shares of a parent.** **Show values as** › **% of parent row total** shows
+  each value against the subtotal of the group one level above it: a status
+  against its region, and a region against the grand total. **% of parent column
+  total** does the same across: with quarters under years, each quarter against
+  its year; with one column field, against the row's total. The parent's total is
+  its true one, over every row, also when a Top N, a value filter or the row
+  limit leaves some out, so the lines shown can add up to less than 100%. *Other*
+  is a share of the same parent. An average or a median is divided by the
+  parent's own average or median, so those do not add up to 100%. Sorting, value
+  filters, colour rules, charts, files and emails use the shares as shown.
 - **Ranks.** **Show values as** › **Rank largest to smallest** (or smallest to
   largest) shows each row's place among the rows beside it: each employee
   within their department, and the departments among themselves by their
@@ -1148,8 +1161,10 @@ starts it again.
   charts and in Excel files; where it is the only value, the grid keeps the
   column, headed *Sum of Net sales, % change*, with dashes. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**
-  and coloured; the bar above the pivot then says what the letters mean, *F =
-  better, U = worse*, and so does the first heading above them. Untick
+  and coloured. Choose **Neither (headcount)** where a change is not good or bad
+  in itself: it keeps its sign and its highlight, with no colour and no letter.
+  With letters, the bar above the pivot says what they mean, *F = better, U =
+  worse*, and so does the first heading above them. Untick
   **Mark changes F (favourable) or U (unfavourable)** to leave the letters out:
   the sign stays (or a ▲ or ▼ beside a percentage of another value), so the
   color never carries the meaning alone, and copies, files and emails leave
@@ -1207,8 +1222,11 @@ starts it again.
   other table's values are left blank and the banner and panel say which
   field. Values from the other table can be compared with
   **Show values as**, for example sales as the % difference from the target.
-  They cannot be ranked by, or limited with **Only rows where**. Search applies
-  only to this table, which keeps the other to its rows as above. One other table at a time; choosing **No other table**
+  Rows can be ranked by them, or limited with **Only rows where**, too. Search
+  applies only to this table, which keeps the other to its rows as above. When a
+  filter or the search does not reach the other table, the line above the pivot
+  says so, and so do a file's record and its email: *Restaurant is not in
+  SALES_TARGETS, so its figures are for every restaurant*. One other table at a time; choosing **No other table**
   takes its values off. A partial first or last month is not like for like
   with a whole month's target.
 - Drag a field onto **Values** to summarize it: a number becomes a Sum, any
@@ -1317,6 +1335,9 @@ starts it again.
 - When rows tie with the last one a Top N keeps, the tie is broken by label
   order, and the banner says how many were left out: *3 more rows tie with
   the 10th, left out by label order*.
+- An Excel file has the rows in the order they are on screen. With the Top 2
+  regions, the regions are in order of their value and the months under each
+  follow the calendar.
 - Rank or filter by a value as it is shown, such as a Var % (% difference from
   a compared target) under -2%, to list only the exceptions. The threshold of
   a value shown as a percentage is typed in percent (the box reads
@@ -1327,8 +1348,9 @@ starts it again.
   covers every row, as with any Top N or value filter, and so do **Other** and
   the total of a table the pivot is compared with. So it is headed
   **Total of all rows** in the grid and in an Excel file, and an emailed
-  file's message heads it "Total of all rows, including those the filter
-  leaves out". When rows are left out inside each group (the Top 10 restaurants
+  file's message heads it "Total of all rows, including those the Top 10
+  leaves out" (or "the value filter leaves out"). A rule that leaves nothing out
+  leaves the total named **Grand total**. When rows are left out inside each group (the Top 10 restaurants
   in each region), the group's subtotal adds up only the rows kept and is
   headed **total of rows shown**, in the grid and in an Excel file; an average,
   distinct count or ratio cannot be added up, so it is blank there. *Show the
@@ -1345,7 +1367,8 @@ starts it again.
   and an end there is one band under the first and one from the last on. Rows
   with no number are in *Blank*. Bands are in the order of their numbers, open
   their own rows, and work in charts, shares of a total, files and schedules.
-  **Change bands…** and **Ungroup** are in the same menu. At most 1,000 bands:
+  **Change bands…** and **Ungroup** are in the same menu, and a number's **⋯** in
+  the field list offers **Add to Rows in bands…**. At most 1,000 bands:
   past that it names a step that fits. Bands of a restricted column count as
   that column. A calculated column of your own bands keeps its number format
   in the pivot's labels.
@@ -2042,7 +2065,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   access you have at that time. Files are emailed, not kept, so each needs
   someone in **Email to**, at a domain the operator allows; there are no email
   settings to fill in. Only you see your schedules. Someone who reviews the
-  audit log can pause one: its line says who did, and you can resume it. After the server restarts,
+  audit log can pause one: its line says who did, with the reason if they gave one, and **Resume** shows
+  both and asks first. The log records that you ended a reviewer's pause. After the server restarts,
   or when you have not come for 35 days, they say *Waiting for* you *to open
   Gridline*: open it once and they go on.
 - **Emailed schedules.** A schedule can email each file it writes: type the
@@ -2080,14 +2104,15 @@ desktop app, after **File › Save**, it autosaves to that file.
   25, 2026*), and a rise in a difference reads with its "+". With one
   row field, the latest period also names its highest and lowest rows by
   their variance or attainment, when the pivot has one, else by the value the
-  rows are ranked by: *Highest Region: West, Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A list
+  rows are ranked by: *Highest Region by Attainment: West, Attainment 103.2%* and *Lowest Region by Attainment: Southwest, Attainment 96.1%*. A list
   of one row field without periods (restaurants, regions) names its highest and
   lowest rows by the first value, with their other values beside it: *Highest
-  Restaurant: R1186, Sum of Net sales $3.1M · Share of revenue 2.4%*. Rows that
-  tie are named together (*Lowest Region: East and North (tied)*), and when every
-  row is the same one line says so: *Highest and lowest Region: all 6 are equal*.
+  Restaurant by Sum of Net sales: R1186, Sum of Net sales $3.1M; its Share of
+  revenue 2.4%*. It is the highest by that value only. Rows that
+  tie are named together (*Lowest Region by Sum of Net sales: East and North (tied)*), and when every
+  row is the same one line says so: *Highest and lowest Region by Sum of Net sales: all 6 are equal*.
   When a Top N, a value filter or the row limit leaves rows out, both say so:
-  *Lowest Region of the 7 shown: East*.
+  *Lowest Region of the 7 shown by Sum of Net sales: East*.
   A pivot without column fields cut by a Top N or value filter (the regions
   under target, or the stores under target in each region) lists the rows it
   shows with their values, up to 25, each named by all its row fields (*West ·
@@ -2103,7 +2128,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   columns: Pay (shown as Sum of Pay).* A line after them says what else a
   restriction changed: *Because of a restriction, it shows Count of Rows
   instead of Sum of Pay.* A pack says it sheet by sheet where its
-  sheets differ, and a filter on a restricted column is named without its
+  sheets differ, and names a sheet that was held back (*The sheet Pay bands was
+  left out because of a restricted column.*), as the file's Provenance sheet
+  does; a filter on a restricted column is named without its
   value. The schedule form warns before you schedule a view or pivot that is
   filtered or sorted by one. Tick **Don't send an email when the export has no rows, unless its dates have no data at all** (or
   set it under **Email…**) and a run with no data rows, only its
@@ -2156,7 +2183,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   schedule: *The pivot on this sheet has changed since Region daily was
   scheduled (its chart was removed); runs still send it as it was then.* **Use this pivot** (or
   **Use this view**) sends it as it is now from the next run, keeping the
-  name, times and recipients. When that changes its rows, columns or sort it asks
+  times, the recipients and a name you typed. A name Gridline suggested follows
+  what is sent, and the question says the new one. When that changes its rows, columns or sort it asks
   first and says what changes (*Leaders - Monthly would send only rows where
   Region is West*); the change history keeps the same words. For a view it names what differs (*now shows
   Net sales*, *no longer shows Status*, *sort*, *filters*, *search*, *conditional formatting*); for a pivot, *its row

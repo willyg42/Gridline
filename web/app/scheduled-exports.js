@@ -24,7 +24,7 @@ import { dimensionLabel } from "./field-keys.js";
 import { fileRulesNote } from "./conditional-format-model.js";
 import { leavesOutPartials } from "./latest-periods.js";
 import { groupOtherShown, otherShown } from "./pivot-other.js";
-import { addedSheetName, automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts, setUpEmailFirst, shortPivotSubject } from "./scheduled-exports-model.js";
+import { addedSheetName, automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, resumeQuestion, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts, shortPivotSubject, setUpEmailFirst } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { showEmailOffer } from "./email-offer.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
@@ -160,18 +160,20 @@ async function updatePart(schedule, part, saved = null) {
 	const asked = await askedAboutRestricted(saved ? saved.definition : await currentExportDefinition(format), partName({ ...part, schedule }), scheduled);
 	if (!asked) return;
 	const { definition } = asked;
-	const changed = await askedAboutReplacing(partName({ ...part, schedule }), scheduled, definition);
+	// A name nobody typed follows what is sent: the server changes no other.
+	const name = !saved && part.sheet === null && schedule.autoName ? freeName(suggestedScheduleName(suggestedBase(), schedule.every), schedules.filter((other) => other.id !== schedule.id).map((other) => other.name)) : "";
+	const changed = await askedAboutReplacing(partName({ ...part, schedule }), scheduled, definition, name === schedule.name ? "" : name);
 	if (changed === null) return;
 	const fingerprint = await definitionFingerprint(sendable(definition, format));
 	try {
-		const body = { export: withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length), scheduled), asked), fingerprint, view: await originView(view), ...(part.sheet === null ? {} : { sheet: part.sheet }) };
+		const body = { ...(name ? { name } : {}), export: withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length), scheduled), asked), fingerprint, view: await originView(view), ...(part.sheet === null ? {} : { sheet: part.sheet }) };
 		const changedNow = await request(`${path}/${encodeURIComponent(schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 		if (saved?.columnsAdded) keepView(view.id, view.definition);
 		const what = saved ? `the view ${view.name} as saved then` : `the ${showing?.pivot ? "pivot" : "view"} on ${state.worksheetName} as it was then`;
 		noteSchedule(`Changed ${part.sheet === null ? "" : `the sheet ${part.name} of `}the schedule ${changedNow.name} to send ${what}${keptText(asked)}${changed ? `: ${changed}` : ""}`, changedNow, state.source);
 		await refresh();
 		const where = part.sheet === null ? "" : `'s sheet ${part.name}`;
-		setStatus(`${changedNow.name}${where} now sends ${saved ? `the view ${view.name} as it is saved now` : "this sheet as it is now"}, from its next run. Its name, times and recipients are unchanged.${outText(asked)}`);
+		setStatus(`${changedNow.name}${where} now sends ${saved ? `the view ${view.name} as it is saved now` : "this sheet as it is now"}, from its next run. ${changedNow.name === schedule.name ? "Its name, times and recipients are unchanged." : `It was named ${schedule.name}, which nobody had typed; its times and recipients are unchanged.`}${outText(asked)}`);
 		// The list was drawn again: keep the keyboard on the same schedule.
 		focusRowAction(changedNow.id, "Edit");
 	} catch (error) {
@@ -313,7 +315,7 @@ function scheduleItem(schedule) {
 	actions.push(rowAction("Edit…", `Change the name, day and time of ${schedule.name}`, () => startEdit(schedule), schedule.name));
 	// Away from Run now: a slip of the hand sends nothing and adds nothing.
 	if (schedule.request?.format === "xlsx") actions.push(addSheetAction(schedule));
-	actions.push(rowAction(schedule.paused ? "Resume" : "Pause", schedule.paused ? `Run ${schedule.name} at its times again` : `Stop ${schedule.name} until you resume it; nothing else about it changes`, () => pause(schedule), schedule.name));
+	actions.push(rowAction(schedule.paused ? "Resume" : "Pause", schedule.paused ? `Run ${schedule.name} at its times again` : `Stop ${schedule.name} until you resume it; nothing else about it changes`, () => (schedule.paused && schedule.pausedBy ? askResume(schedule, item, line, actions) : pause(schedule)), schedule.name));
 	actions.push(deleteButton);
 	item.append(info, ...actions);
 	return item;
@@ -405,24 +407,53 @@ async function removeSheet(schedule, sheet) {
 // what goes and what stays, with Keep (focused, as the safe choice) and then
 // Delete schedule, so Tab from Keep reaches Delete, not the form below. Keep, or Escape, puts the row back as it was.
 function askRemove(schedule, item, line, actions, deleteButton) {
+	askInRow(schedule, item, line, actions, {
+		asking: "delete",
+		question: `Delete this schedule? ${writtenStayText()}`,
+		back: deleteButton,
+		keepLabel: `Keep: ${schedule.name}`,
+		confirmed: ["Delete schedule", `Delete the schedule ${schedule.name}`, () => remove(schedule)],
+		danger: true,
+	});
+}
+
+// askResume asks before a schedule a reviewer paused runs again: its owner
+// sees who paused it and why, and the log records that they ended the pause.
+function askResume(schedule, item, line, actions) {
+	askInRow(schedule, item, line, actions, {
+		asking: "resume",
+		question: resumeQuestion(schedule),
+		back: actions.find((action) => action.textContent === "Resume"),
+		keepText: "Keep paused",
+		keepLabel: `Keep paused: ${schedule.name}`,
+		confirmed: ["Resume anyway", `Resume ${schedule.name}, which ${schedule.pausedBy} paused`, () => {
+			delete item.dataset.asking;
+			return pause(schedule);
+		}],
+	});
+}
+
+// askInRow puts a question in a schedule's row, with the button that does it
+// and one that leaves the schedule as it is, which has the focus.
+function askInRow(schedule, item, line, actions, { asking, question, back, keepText = "Keep", keepLabel, confirmed, danger = false }) {
 	const detail = line.textContent;
-	line.textContent = `Delete this schedule? ${writtenStayText()}`;
-	item.dataset.asking = "delete";
+	line.textContent = question;
+	item.dataset.asking = asking;
 	const restore = () => {
 		delete item.dataset.asking;
 		line.textContent = detail;
 		confirm.remove();
 		keep.remove();
 		item.append(...actions);
-		deleteButton.focus();
+		back?.focus();
 	};
-	const confirm = rowAction("Delete schedule", `Delete the schedule ${schedule.name}`, () => remove(schedule), schedule.name);
-	confirm.classList.add("danger");
+	const confirm = rowAction(...confirmed, schedule.name);
+	if (danger) confirm.classList.add("danger");
 	const keep = document.createElement("button");
 	keep.type = "button";
 	keep.className = "row-action";
-	keep.textContent = "Keep";
-	keep.setAttribute("aria-label", `Keep: ${schedule.name}`);
+	keep.textContent = keepText;
+	keep.setAttribute("aria-label", keepLabel);
 	keep.addEventListener("click", restore);
 	// The question is read with the focused button, not only seen beside it.
 	line.id ||= `schedule-question-${String(schedule.id).replace(/[^\w-]/g, "")}`;
@@ -619,7 +650,14 @@ function watchRun(id, before) {
 
 async function pause(schedule) {
 	const paused = !schedule.paused;
-	const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/paused`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paused }) });
+	let saved;
+	try {
+		saved = await request(`${path}/${encodeURIComponent(schedule.id)}/paused`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paused, ...(!paused && schedule.pausedBy ? { pausedBy: schedule.pausedBy } : {}) }) });
+	} catch (error) {
+		// A reviewer paused it since the list was read: the list says so now.
+		await refresh().catch(() => {});
+		throw error;
+	}
 	noteSchedule(`${paused ? "Paused" : "Resumed"} the schedule ${saved.name}`, saved);
 	await refresh();
 	setStatus(paused ? `${saved.name} is paused: it sends nothing until you resume it.` : `${saved.name} runs again: ${cadenceText(saved)}. A time that passed while it was paused is not made up for.`);
@@ -751,7 +789,7 @@ async function saveEdit(form) {
 	const { id } = editing;
 	await whileBusy(elements.scheduleAdd, async () => {
 		try {
-			const saved = await request(`${path}/${encodeURIComponent(id)}/timing`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(timingBody(form)) });
+			const saved = await request(`${path}/${encodeURIComponent(id)}/timing`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...timingBody(form), ...(editing.autoName && form.name === lastSuggested ? { autoName: true } : {}) }) });
 			justSaved = saved.id;
 			noteSchedule(`Changed the schedule ${saved.name}: ${cadenceText(saved)}`, saved);
 			await refresh();
@@ -854,7 +892,7 @@ async function add(event) {
 		// The file's record says what stays in the workbook. Kept out of the
 		// origin, so a note added later does not mark the schedule changed.
 		const origin = await originOf(definition);
-		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length)), asked), sheetLabel()), ...origin, ...(hosting().hosted ? { zone: browserZone() } : {}) }) });
+		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length)), asked), addedSheetName(sheetLabel(), viewShowing(Boolean(definition.pivot))?.name || "")), ...(lastSuggested && form.name === lastSuggested ? { autoName: true } : {}), ...origin, ...(hosting().hosted ? { zone: browserZone() } : {}) }) });
 		justSaved = saved.id;
 		noteSchedule(`Created the schedule ${saved.name}: ${cadenceText(saved)}${keptText(asked)}`, saved);
 		await refresh();
@@ -969,7 +1007,9 @@ export function zoneText(date = new Date(), locale = undefined) {
 // still named as it was made ("Pivot (2)", "Worksheet 3") a pivot's values and
 // fields ("Net sales by Region"), or the saved view showing,
 // and how often it runs: "Worksheet 1 - Daily".
-function suggestedName() {
+const suggestedName = () => suggestedScheduleName(suggestedBase(), elements.scheduleEvery?.value);
+
+function suggestedBase() {
 	const tab = String(state.worksheetName || "").trim();
 	const generic = /^(?:Pivot|Worksheet)(?: \(?\d+\)?)?$/i.test(tab);
 	let base = tab || exportLabel();
@@ -982,7 +1022,7 @@ function suggestedName() {
 		base = shortPivotSubject(values, label(state.pivot.rows), label(state.pivot.columns), 60);
 	}
 	else if (generic) base = shownViewName() || base;
-	return suggestedScheduleName(base, elements.scheduleEvery?.value);
+	return base;
 }
 
 // lastSuggested is the name the form last suggested: while the name is
@@ -1023,7 +1063,7 @@ async function open({ atForm = false } = {}) {
 	running.clear();
 	// A question left open (Delete this schedule?) is asked afresh, not waiting
 	// for a stray Enter.
-	for (const item of elements.scheduledExportsList.children || []) if (item.dataset.asking === "delete") delete item.dataset.asking;
+	for (const item of elements.scheduledExportsList.children || []) if (["delete", "resume"].includes(item.dataset.asking)) delete item.dataset.asking;
 	if (elements.scheduleAtZone) {
 		elements.scheduleAtZone.textContent = zoneText();
 		elements.scheduleAtZone.title = hosting().hosted ? "Your time zone, as this browser has it" : "This computer's time: schedules run while Gridline runs here";
@@ -1146,7 +1186,7 @@ export async function takeOutOfSchedules(parts, source, keys, nameOf, toast, { h
 			await request(`${path}/${encodeURIComponent(part.schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ export: changed, fingerprint, leftOut: { source, column: keys[0] }, ...(whole ? { whole } : {}), ...(part.sheet === null ? {} : { sheet: part.sheet }) }) });
 			if (whole) {
 				held.push(part);
-				noteSchedule(`Held back ${of} until the restriction on ${label} is lifted`, part.schedule);
+				noteSchedule(`Held back ${of} until the restriction on ${label} is lifted and it is put back`, part.schedule);
 				continue;
 			}
 			const effect = consequences([{ part, request: changed }], { plain: true });

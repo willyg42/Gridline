@@ -3,6 +3,7 @@
 // local run says none of this, and everything here then stays out of sight.
 import { elements } from "./elements.js";
 import { browserScope } from "./globals.js";
+import { invalidateAsyncRequests } from "./page-loading.js";
 import { showToast } from "./toast.js";
 import { flushAutosave } from "./workbook-autosave.js";
 
@@ -29,6 +30,8 @@ function renderPerson() {
 		try {
 			// A change not yet saved is saved as the person who made it.
 			await flushAutosave();
+			// Nor does this page read on as somebody else, whom the server refuses.
+			invalidateAsyncRequests();
 			const response = await post("/api/v1/demo-person", { name: select.value });
 			if (!response.ok) throw new Error((await response.json()).error);
 			location.reload();
@@ -61,6 +64,8 @@ export async function loadHosted() {
 		current = { person: body.person || "", audit: body.audit === true, demoPeople: body.demoPeople || [] };
 	} catch { /* a local run, or none to ask */ }
 	renderPerson();
+	// The log is on the server, for whoever runs it, not on this computer.
+	if (elements.openLogFolder) elements.openLogFolder.hidden = Boolean(current.person);
 	return current;
 }
 

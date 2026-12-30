@@ -66,6 +66,9 @@ type scheduleChange struct {
 	LeftOut *leftOutColumn
 	Whole   bool
 	PutBack *leftOutColumn
+	// Name is the name suggested for the new export, for a schedule still
+	// named as it was suggested.
+	Name string
 }
 
 func (column leftOutColumn) same(other leftOutColumn) bool {
@@ -115,8 +118,17 @@ func changedPart(request exportRequest, origin scheduleOrigin, change scheduleCh
 }
 
 // sending is the schedule as a run writes it: without the parts held back.
-// Its first sheet is then the first one left.
+// Its first sheet is then the first one left, and omitted names the others.
 func (schedule exportSchedule) sending() exportSchedule {
+	if !schedule.heldBack() {
+		names := schedule.sheetNames()
+		schedule.omitted = nil
+		for index, part := range scheduleParts(schedule) {
+			if part.leftOut.held() {
+				schedule.omitted = append(schedule.omitted, names[index])
+			}
+		}
+	}
 	kept := slices.DeleteFunc(slices.Clone(schedule.Sheets), func(sheet scheduleSheet) bool { return sheet.LeftOut.held() })
 	if schedule.LeftOut.held() && len(kept) > 0 {
 		schedule.Request, schedule.Sheet, schedule.scheduleOrigin = kept[0].Request, kept[0].Name, kept[0].scheduleOrigin
@@ -124,6 +136,26 @@ func (schedule exportSchedule) sending() exportSchedule {
 	}
 	schedule.Sheets = kept
 	return schedule
+}
+
+// omittedText is a message's line on the sheets a restriction holds back, by
+// name only, or "" with none.
+func omittedText(sheets []string) string {
+	switch len(sheets) {
+	case 0:
+		return ""
+	case 1:
+		return "The sheet " + sheets[0] + " was left out because of a restricted column."
+	}
+	return "The sheets " + andList(sheets) + " were left out because of a restricted column."
+}
+
+// omittedLines are the same for the file's record.
+func omittedLines(sheets []string) [][2]string {
+	if len(sheets) == 0 {
+		return nil
+	}
+	return [][2]string{{"Sheets left out", strings.Join(sheets, ", ") + ": because of a column restricted in the workbook"}}
 }
 
 // heldBack says that a restriction holds back every part: the schedule does not

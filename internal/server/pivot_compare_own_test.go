@@ -234,3 +234,87 @@ func TestFiltersTheComparedTableIsNotReadUnder(t *testing.T) {
 		t.Error("a search reads only the pivot's own table")
 	}
 }
+
+// The record and the email say which filters the other table was not read
+// under, and nothing when it has them all.
+func TestTheRecordSaysWhichFiltersDidNotReachTheComparedTable(t *testing.T) {
+	compare := &model.PivotSpec{Source: "DEMO.PUBLIC.SALES_TARGETS", Rows: []string{"region"}, Filters: []model.Filter{{Column: "region", Operator: "equals", Value: "West"}}}
+	region := model.Filter{Column: "region", Operator: "equals", Value: "West"}
+	restaurant := model.Filter{Column: "restaurant", Operator: "equals", Value: "R1001"}
+	for _, each := range []struct {
+		search  string
+		filters []model.Filter
+		want    string
+	}{
+		{"", []model.Filter{region}, ""},
+		{"", []model.Filter{region, restaurant}, "Restaurant is not in SALES_TARGETS, so its figures are for every restaurant"},
+		{"", []model.Filter{{Column: "net_sales", Operator: "greater_than", Value: "5"}}, "Net sales is not in SALES_TARGETS, so its figures are not filtered by it"},
+		{"", []model.Filter{restaurant, {Column: "status", Operator: "equals", Value: "Watch"}}, "Restaurant and Status are not in SALES_TARGETS, so its figures are not filtered by them"},
+		{"pizza", []model.Filter{region}, "The search does not reach SALES_TARGETS, so its figures are not narrowed by it"},
+		{"pizza", []model.Filter{restaurant}, "Restaurant is not in SALES_TARGETS, so its figures are for every restaurant; the search does not reach it either"},
+		{"", []model.Filter{{Column: "region", Operator: "equals", Value: "East", GroupLogic: "or"}, restaurant}, "Restaurant is not in SALES_TARGETS, so its figures are for every restaurant"},
+	} {
+		ticket := model.ExportTicket{Pivot: &model.PivotSpec{Source: demoSource, Rows: []string{"region"}, Search: each.search, Filters: each.filters},
+			Labels:        map[string]string{"region": "Region", "restaurant": "Restaurant", "status": "Status", "net_sales": "Net sales"},
+			CompareLabels: map[string]string{"region": "Region", "month": "Month", "target_sales": "Target sales"}}
+		ticket.PivotOptions.Compare = compare
+		if got := notReachedText(ticket); got != each.want {
+			t.Errorf("got %q, want %q", got, each.want)
+		}
+		if text := narrowedLines(ticket, nil, &model.SliceExportStream{}); each.want != "" && !strings.Contains(text, each.want) {
+			t.Errorf("the message leaves it out: %q", text)
+		}
+	}
+	_, record := comparedFile(t, `"rows":["region"],"columns":[]`, `"rows":["region"],"columns":[]`, oneRestaurant, "", false)
+	if record[filtersNotReachedItem] != "Restaurant is not in SALES_TARGETS, so its figures are for every restaurant" {
+		t.Errorf("record = %v", record)
+	}
+}
+
+// A share of a parent of the other table's value is of its group's total over
+// the rows the pivot has, those a Top N leaves out too.
+func TestAShareOfAParentIsOfTheRowsThePivotHas(t *testing.T) {
+	const two = `,"filters":[{"column":"restaurant","operator":"in_list","values":["R1001","R1002","R1003"]}]`
+	pivot := func(rule, kind string) []map[string]any {
+		body := fmt.Sprintf(`{"fileName":"F","format":"xlsx","pivot":{"source":"%s","rows":["region","business_date@month"],"columns":[],"measures":[{"function":"sum","column":"net_sales"}],"limit":5000%s},"pivotOptions":{"compare":{"source":"DEMO.PUBLIC.SALES_TARGETS","rows":["region","month@month"],"columns":[],"filters":[],"measures":[{"function":"sum","column":"target_sales"}],"limit":5000},"values":[{"measure":0,"name":"Sales"},{"measure":1,"name":"Target","kind":"%s"}],"layout":{}}}`, demoSource, two+rule, kind)
+		handler := identityApp().routes()
+		code, created, text := createExport(handler, "ana", body)
+		if code != http.StatusCreated {
+			t.Fatalf("create: %d %s", code, text)
+		}
+		response := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+created.ID+"/download", "")
+		if response.Code != http.StatusOK {
+			t.Fatalf("download: %d %s", response.Code, response.Body)
+		}
+		return sheetLines(sheetsOf(t, response.Body.Bytes())["xl/worksheets/sheet1.xml"])
+	}
+	// byMonth is column D by region and month, and each region's sum.
+	byMonth := func(lines []map[string]any) (map[string]float64, map[string]float64) {
+		cells, sums, region := map[string]float64{}, map[string]float64{}, ""
+		for _, line := range lines[1:] {
+			if name, ok := line["A"].(string); ok && name != "" {
+				region = name
+			}
+			month := fmt.Sprint(line["B"])
+			if line["B"] == nil || strings.HasPrefix(month, "Total") || strings.Contains(region, "total") || strings.Contains(region, "Total") {
+				continue
+			}
+			cells[region+" "+month] = number(line["D"])
+			sums[region] += number(line["D"])
+		}
+		return cells, sums
+	}
+	targets, regions := byMonth(pivot("", ""))
+	for name, rule := range map[string]string{"every row": "", "top 2 months": `,"rowRule":{"measureIndex":0,"direction":"desc","limit":2,"field":"business_date@month"}`} {
+		shares, _ := byMonth(pivot(rule, "percentOfParentRow"))
+		if len(shares) == 0 || (rule != "" && len(shares) >= len(targets)) {
+			t.Fatalf("%s: %d rows of %d", name, len(shares), len(targets))
+		}
+		for at, share := range shares {
+			region, _, _ := strings.Cut(at, " ")
+			if want := targets[at] / regions[region]; targets[at] == 0 || math.Abs(share-want) > 1e-9 {
+				t.Errorf("%s: %s is %v, want %v", name, at, share, want)
+			}
+		}
+	}
+}
