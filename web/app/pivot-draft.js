@@ -920,7 +920,9 @@ function compareText(result) {
 	const short = result.blendMissing;
 	// A monthly table on a pivot by week or day is shared out by days.
 	const spread = result.blendSpread ? `; its months are shared out over each ${result.blendSpread} by days` : "";
-	return short ? ` · compared with ${name}${spread}; it ${short.problem}, so its values show on the subtotals above ${short.label}` : ` · compared with ${name}${spread}`;
+	// Kept to this pivot's rows, its totals add up cells, which were not all read.
+	const cut = result.blendCut ? "; its totals are blank until every cell is read" : "";
+	return short ? ` · compared with ${name}${spread}; it ${short.problem}, so its values show on the subtotals above ${short.label}${cut}` : ` · compared with ${name}${spread}${cut}`;
 }
 
 // missingText names the outer groups a cut-short pivot has no rows for, though
