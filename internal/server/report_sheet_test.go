@@ -326,3 +326,21 @@ func TestAReportsMessageShowsItsCellsEscaped(t *testing.T) {
 		t.Errorf("page: %s", page)
 	}
 }
+
+// The form asks as it opens, and hears of every cell that cannot be sent.
+func TestAReportCheckNamesEveryCellThatCannotBeWorkedOut(t *testing.T) {
+	cells := formulaCell("A1", `=SUM(Targets!C:C)`) + "," + formulaCell("A2", `=SUMPRODUCT(Targets!C:C,Targets!D:D)`) + "," + formulaCell("B5", `=TAKE(Targets!A:A,3)`)
+	_, err := planReport(reportOfCells(cells, targetsTable), true)
+	if err == nil || !strings.HasPrefix(err.Error(), "cell A2 uses SUMPRODUCT") || !strings.HasSuffix(err.Error(), ". Also not possible: B5") {
+		t.Fatalf("%v, want A2's reason and B5 named", err)
+	}
+	for body, want := range map[string]string{
+		cells: "Cell A2 uses SUMPRODUCT",
+		formulaCell("A1", `=SUM(Targets!C:C)`): "{}",
+	} {
+		response := do(http.HandlerFunc(application{}.handleReportCheck), "ana", http.MethodPost, "/api/v1/report-check", `{"report":{"cells":[`+body+`],"tables":[`+targetsTable+`]}}`)
+		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), want) {
+			t.Errorf("%d %s, want %q", response.Code, response.Body.String(), want)
+		}
+	}
+}

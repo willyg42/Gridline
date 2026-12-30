@@ -261,13 +261,34 @@ export function otherSheetList(plan, wanted = null) {
 			rows.push(...page.rows);
 		}
 		const shown = new Map(page.columns.map((column) => [column.key, column]));
+		// A list cut by TAKE shows all it asked for.
+		const more = plan.take === null || plan.take > cap ? rows.length > cap || Boolean(page.nextCursor) : false;
+		const total = more && !plan.unique ? await rowsInAll(worksheet, table, query, signal) : null;
 		return {
+			total: total !== null && plan.take !== null ? Math.min(total, plan.take) : total,
 			columns: columns.map((column) => ({ key: column, label: shown.get(column)?.label || column, type: shown.get(column)?.type || "" })),
 			rows: rows.slice(0, cap).map((row) => columns.map((column) => row[column])),
-			// A list cut by TAKE shows all it asked for.
-			more: plan.take === null || plan.take > cap ? rows.length > cap || Boolean(page.nextCursor) : false,
+			more,
 		};
 	}, { everyRow: override });
+}
+
+// rowsInAll is how many rows a cut list's query has: the table's count when
+// nothing narrows it, else one count of the rows that match. null when that is
+// not known; the list is shown without it.
+async function rowsInAll(worksheet, table, { source, search, searchColumns, filters, calculatedColumns }, signal) {
+	if (!search && !filters.length) return table.runtime?.exactCount ?? table.runtime?.page?.approximateRows ?? null;
+	try {
+		const send = (url, init) => observedFetch(scopedFetchFor(table), url, init, () => readFrom(worksheet.id, true));
+		const response = await send("/api/v1/matching-count", {
+			method: "POST", headers: { "Content-Type": "application/json" }, signal,
+			body: JSON.stringify({ source, search, searchColumns, filters, calculatedColumns }),
+		});
+		return response.ok ? (await response.json()).rows ?? null : null;
+	} catch (error) {
+		if (error.name === "AbortError") throw error;
+		return null;
+	}
 }
 
 // abandonList cancels a list no formula asks for any more.

@@ -1922,8 +1922,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   `=SORT(UNIQUE(FILTER(…)))`. A condition compares a column with a value or a
   cell; join conditions with `*` for all of them and `+` for any.
   - A list shows **at most 1,000 rows and 20 columns**. A longer one is cut: a
-    **…** marks the formula's cell and its tooltip says so. Narrow it with
-    FILTER or TAKE. A total of the whole table is still SUM or SUMIFS of the
+    **…** marks the formula's cell, and its tooltip and the line beside the
+    formula bar say so, with how many rows there are in all (not for a list of
+    unique values). Narrow it with FILTER or TAKE. A total of the whole table is still SUM or SUMIFS of the
     column, not of the list.
   - Snowflake works the list out over every row of that worksheet's table,
     whatever its search and filters show, in that worksheet's sort unless the
@@ -2446,7 +2447,7 @@ desktop app, after **File › Save**, it autosaves to that file.
     `COUNTIF`, `SUMIF`, `AVERAGEIF`, `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`,
     `MAXIFS`, `MINIFS` over whole columns of one table; `IF`, `IFERROR`, `AND`,
     `OR`, `NOT`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `ABS`, `INT` and `CONCAT`.
-  - Anything else is refused when you choose **Schedule**, naming the cell: a
+  - Anything else is refused, naming the cells, as soon as the form opens: a
     pivot's cells and `GETPIVOTDATA`, other blank sheets, single cells of a
     table, lookups, other functions, a table worksheet with typed values or on
     another connection, or a formula that keeps filters it was typed with. At
