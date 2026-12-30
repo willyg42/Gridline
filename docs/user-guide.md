@@ -2458,12 +2458,18 @@ desktop app, after **File › Save**, it autosaves to that file.
   or change them later with **Email…** on the schedule (empty stops it). On
   leaving the field, any that are not addresses are named in red under it,
   all at once, until they are fixed. Set up
-  the mail server once with **Email settings…**: its name, STARTTLS (port 587)
-  or TLS (port 465), the address files are sent from, and the user name and
-  password if it asks for a sign-in (a mail relay inside a company often does
-  not, and both stay empty). An account that also asks for a code or an
-  approval when you sign in needs an app password, made in the account's
-  security settings, or a mail relay from your IT team. **Send test email**, or Enter in the address
+  email once with **Email settings…**. Type your address under **Send from**,
+  or choose your **Email provider**: for Gmail, Outlook.com, Yahoo and iCloud
+  the server, port, security and user name are filled in. Gmail, Yahoo and
+  iCloud do not take your usual password from an app like this; each needs an
+  **app password**, which the dialog links to where you make it (Gmail asks
+  for 2-Step Verification first, and work or school accounts may not offer
+  one). Outlook.com accounts take only a sign-in Gridline does not have, so
+  send from one of the others or a company server. For a company mail server,
+  ask IT for its name, port (STARTTLS on 587, or TLS on 465) and sign-in; a
+  mail relay inside a company often needs none, and both stay empty. A refused
+  password or a blocked port says what to do about it.
+  **Send test email**, or Enter in the address
   beside it, checks them as typed, before
   **Save** keeps them (a kept password is used only for the same server and
   user name). The password is

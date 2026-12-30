@@ -58,6 +58,20 @@ export function isPivotOf(view, keys, shown) {
 	return plain && used.size === new Set(keys).size && keys.every((key) => used.has(key)) && !pivot.filters?.length && !pivot.wholePeriods && !(pivot.rowRule?.limit || pivot.rowRule?.operator) && rows(view) === rows(shown);
 }
 
+// suggestedColumns are the columns a chart of a table starts from when only a
+// cell is selected: a text column along the axis and an amount to add up, the
+// selected column (`active`) first where it is one of those. Identifiers are
+// neither. Null when the table has no such pair.
+export function suggestedColumns(columns, active = "") {
+	const named = (column) => !/(^|_)(id|key|number|no|code|zip|year)$/i.test(column.key);
+	const categories = columns.filter((column) => ["text", "status"].includes(column.type) && named(column));
+	const amounts = columns.filter((column) => ["currency", "number"].includes(column.type) && named(column));
+	const category = categories.find((column) => column.key === active) || categories[0];
+	const measure = amounts.find((column) => column.key === active) || amounts.find((column) => column.type === "currency") || amounts[0];
+	return category && measure ? { category, measure } : null;
+}
+
+export const startChartMessage = "Chart which columns? Select them by their letters and choose Chart again, or start here.";
 export const chooseColumnsMessage = "Select the columns to chart, by their letters, and choose Chart again, or build a pivot first.";
 export const needsPivotMessage = "A chart summarises a pivot. Choose rows and values here, and the chart is added once the pivot has figures.";
 
@@ -65,6 +79,7 @@ export const needsPivotMessage = "A chart summarises a pivot. Choose rows and va
 // table, what it put where (`placed`, the names in Rows and in Values), and
 // what is left to do: nothing, or Update where a large read waits for it.
 const cellsReasons = {
+	suggested: "A chart summarises a pivot of the whole table",
 	partial: "Only some of the table's rows are loaded, so the chart draws a pivot of all of them",
 	long: "A chart draws up to 1,000 rows of cells, and this selection has more, so it draws a pivot",
 	separate: "A chart of cells reads one block, and these are separate, so it draws a pivot of their columns",

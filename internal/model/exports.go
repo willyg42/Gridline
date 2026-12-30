@@ -337,6 +337,9 @@ type ExportChart struct {
 	// a trendline leaves them out. PartialNote says which they are.
 	Partial     map[[2]int]bool
 	PartialNote string
+	// Changes says the chart sets two periods side by side, so the picture
+	// in an email writes the change between each pair, as on screen.
+	Changes bool
 	ChartLook
 }
 

@@ -118,6 +118,8 @@ export function renderConnectedTableHeader() {
 		// A blank sheet has no table to query: its formulas may read others.
 		const { text, title } = blankSheetReads(state.runHistory.get(table.id));
 		elements.connectedTableRefreshState.textContent = text;
+		// As on a table's sheet, a wide window shows the button by its name.
+		elements.connectedTableRefreshState.className = "resting";
 		elements.connectedTableRefreshState.title = title;
 		return;
 	}

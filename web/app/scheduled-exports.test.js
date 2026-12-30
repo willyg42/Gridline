@@ -188,7 +188,7 @@ test("before an email is scheduled, the form says what to ask IT for until the m
 		const button = listen(elements.scheduledExportsButton);
 		await scheduled.registerScheduledExportEvents();
 		await button.click();
-		return elements.scheduleEmailHint.hidden || !/ask IT for its name, port/.test(elements.scheduleEmailHint.textContent);
+		return elements.scheduleEmailHint.hidden || !/ask IT for its name and port/.test(elements.scheduleEmailHint.textContent);
 	};
 	assert.equal(await open({ configured: false }), false);
 	assert.equal(await open({ configured: true }), true);

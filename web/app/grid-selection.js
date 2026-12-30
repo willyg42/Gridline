@@ -772,8 +772,9 @@ export function renderSelectionSummary(bounds) {
 			const numeric = typeof value === "number" ? value : Number(value);
 			if (Number.isFinite(numeric)) {
 				numericValues.push(numeric);
-				// A formula shows the format of what it reads, and so does its total.
-				const shown = { column: state.page.columns[column], cellFormat: formulaForCell(row, column) ? shownFormatAt(row, column) : formatForCell(row, column) };
+				// A formula, and each cell of a list it spills, shows the format of
+				// what it reads, and so does its total.
+				const shown = { column: state.page.columns[column], cellFormat: shownFormatAt(row, column) };
 				if (!sample) sample = shown;
 				else if (!mixed && shownFormatKey(sample.column, sample.cellFormat) !== shownFormatKey(shown.column, shown.cellFormat)) mixed = true;
 			}

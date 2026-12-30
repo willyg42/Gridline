@@ -62,7 +62,7 @@ func TestAPivotExportLeavesOutThePartialPeriodsTheDataHasWhenItIsWritten(t *test
 	if len(kept) >= len(every) || len(kept) == 0 {
 		t.Fatalf("the partial weeks at the ends are left out: %d of %d lines", len(kept), len(every))
 	}
-	if len(notes) != 1 || notes[0][0] != "Partial periods" || notes[0][1] != "left out: whole weeks only, "+first+" to "+last {
+	if len(notes) != 1 || notes[0][0] != "Partial periods" || notes[0][1] != "left out: only whole weeks are included, "+wholeSpanText(periods.Kept[0]) {
 		t.Fatalf("the record says what was kept: %v", notes)
 	}
 	if spec.PivotFilters != nil || len(ticket.Pivot.Filters) != len(spec.Filters) {

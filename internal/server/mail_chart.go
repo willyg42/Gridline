@@ -130,6 +130,8 @@ type mailChartPlan struct {
 	colours []color.RGBA
 	// note is the line under the chart, naming its partial periods.
 	note string
+	// changes writes the change between each pair of two periods' bars.
+	changes bool
 }
 
 // mailChartOf plans the chart a laid-out pivot draws in its Excel file, or
@@ -304,7 +306,51 @@ func chartPlanOf(sink *xlsxSink) *mailChartPlan {
 	if len(plan.series) == 0 || len(plan.categories) == 0 {
 		return nil
 	}
+	plan.changes = chart.Changes
 	return plan
+}
+
+// changeTexts are the change from the first series to the second at each
+// category, "+1.5%", or "" where there is nothing to compare. None at all for
+// a chart that does not set two whole periods side by side: a month so far is
+// not a fall, and a percentage's change is not a percentage of it.
+func (plan *mailChartPlan) changeTexts() []string {
+	if !plan.changes {
+		return nil
+	}
+	var pair []mailChartSeries
+	for _, series := range plan.series {
+		if !series.line {
+			pair = append(pair, series)
+		}
+	}
+	if len(pair) != 2 || axisKindOf(pair[0].column).percent {
+		return nil
+	}
+	for _, series := range pair {
+		if slices.Contains(series.partial, true) {
+			return nil
+		}
+	}
+	out, found := make([]string, len(plan.categories)), false
+	for at := range out {
+		from, to := pair[0].values[at], pair[1].values[at]
+		if math.IsNaN(from) || math.IsNaN(to) || from == 0 {
+			continue
+		}
+		change := (to - from) / math.Abs(from)
+		sign := ""
+		if rounded := math.Round(change*1000) / 1000; rounded > 0 {
+			sign = "+"
+		} else if rounded < 0 {
+			sign = "−"
+		}
+		out[at], found = sign+strconv.FormatFloat(math.Abs(change)*100, 'f', 1, 64)+"%", true
+	}
+	if !found {
+		return nil
+	}
+	return out
 }
 
 // seriesPlace is a chart series' place on screen: where it is in the list,
@@ -877,6 +923,10 @@ func drawStandingChart(canvas *chartCanvas, plan *mailChartPlan, top, bottom flo
 	if plan.labels {
 		y0 += 2 * chartLabelText
 	}
+	changes := plan.changeTexts()
+	if changes != nil {
+		y0 += chartLabelText + 4
+	}
 	if x1-x0 < 40 || y1-y0 < 40 {
 		return
 	}
@@ -923,6 +973,24 @@ func drawStandingChart(canvas *chartCanvas, plan *mailChartPlan, top, bottom flo
 	}
 	labels := &chartLabels{left: 2, right: width - 2, top: top - 4, bottom: y1 + 6}
 	drawStandingBars(canvas, plan, axisOf, labels, x0, slot, y0, y1)
+	// Each pair's change stands over its taller bar and that bar's label.
+	for at, text := range changes {
+		if text == "" || textWidth(text, chartLabelText)+4 > slot {
+			continue
+		}
+		center, highest := x0+(float64(at)+0.5)*slot, y1
+		for _, series := range plan.series {
+			if value := series.values[at]; !series.line && !math.IsNaN(value) {
+				highest = min(highest, axisOf(series).at(max(value, 0), y1, y0))
+			}
+		}
+		for _, label := range labels.placed {
+			if math.Abs(label.x-center) < slot/2 {
+				highest = min(highest, label.y)
+			}
+		}
+		labels.placed = append(labels.placed, dataLabel{x: center, y: highest - chartLabelText - 4, text: text})
+	}
 	// A line's label keeps clear of every line's points.
 	for _, series := range plan.series {
 		for at, value := range series.values {
@@ -1177,6 +1245,16 @@ func drawLyingBars(canvas *chartCanvas, plan *mailChartPlan, top, bottom float64
 	if labelled {
 		end = max(end, widest+6)
 	}
+	changes := plan.changeTexts()
+	changeRoom := 0.0
+	if changes != nil && each*2 >= chartLabelText+2 {
+		changeRoom = widestText(changes, chartLabelText) + 8
+		if labelled {
+			end = max(end, widest+6+changeRoom)
+		} else {
+			end = max(end, changeRoom)
+		}
+	}
 	x0, x1 := chartMargin+room+10, width-chartMargin-end
 	if labelled && axis.low < 0 {
 		// Room for the label of a bar to the left of zero.
@@ -1226,6 +1304,22 @@ func drawLyingBars(canvas *chartCanvas, plan *mailChartPlan, top, bottom float64
 				canvas.text(place, y+(each-gap-chartLabelText)/2, texts[at], textStyle{size: chartLabelText, ink: chartInk, halo: true})
 			}
 		}
+	}
+	// Each pair's change stands past its longer bar, and that bar's label.
+	for at, text := range changes {
+		if changeRoom == 0 || text == "" {
+			continue
+		}
+		reach := zero
+		for _, series := range bars {
+			if value := series.values[at]; !math.IsNaN(value) {
+				reach = max(reach, axis.at(value, x0, x1))
+			}
+		}
+		if labelled {
+			reach += widest + 6
+		}
+		canvas.text(reach+6, y0+(float64(at)+0.5)*slot-chartLabelText/2, text, textStyle{size: chartLabelText, ink: chartInk, halo: true})
 	}
 	for _, series := range plan.series {
 		if series.dashed {

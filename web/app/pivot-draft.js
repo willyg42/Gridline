@@ -971,7 +971,8 @@ export function valuesLimitText(pivot, formatNumber = String) {
 function cutText(pivot, result, formatNumber, missing = []) {
 	if (!result.leaf?.truncated) return "";
 	const cap = leafCap(pivot);
-	const widen = cap < largestLeafLimit(pivot) ? "raise the cell limit in the Pivot panel" : `${valuesLimitText(pivot, formatNumber)}add a filter to narrow it`;
+	// A limit that can be raised has its button beside the bar, which says so.
+	const widen = widerLimit(pivot, result) ? "" : ` (${valuesLimitText(pivot, formatNumber)}add a filter to narrow it)`;
 	const column = activeColumnSort(pivot);
 	const rule = pivot?.rowRule;
 	const sorted = column ? `; the sort by ${column.label || "that column"} orders only the cells read`
@@ -983,9 +984,18 @@ function cutText(pivot, result, formatNumber, missing = []) {
 	// A cell is one row under one column, so the cells run out long before the
 	// rows listed do: say how many of those they reach.
 	const reached = rows && pivot.columns?.length ? new Set((result.leaf.rows || []).map((row) => JSON.stringify(pivot.rows.map((field) => row[field] ?? null)))).size : 0;
-	const covered = reached && reached < rows.shown ? `, enough for ${formatNumber(reached)} of the ${formatNumber(rows.shown)} rows listed` : "";
-	const unread = pivot?.columns?.length || !rows ? `${covered}, ${covered ? "other cells" : rows ? "others in these rows" : "the rest"} show …` : "";
-	return ` · cell limit reached: ${rows ? `${missingRowsText(rows, formatNumber)}; ` : ""}only the first ${formatNumber(cap)}${of ? ` of ${of.upTo ? "up to " : ""}${formatNumber(of.count)}` : ""} cells were read${unread} (${widen})${missingText(missing, formatNumber)}${sorted}${ranks}`;
+	// Said behind Details (reachedText), to keep the bar short.
+	const unread = reached && reached < rows.shown ? "" : pivot?.columns?.length || !rows ? `, ${rows ? "others in these rows" : "the rest"} show …` : "";
+	return ` · cell limit reached: ${rows ? `${missingRowsText(rows, formatNumber)}; ` : ""}only the first ${formatNumber(cap)}${of ? ` of ${of.upTo ? "up to " : ""}${formatNumber(of.count)}` : ""} cells were read${unread}${widen}${missingText(missing, formatNumber)}${sorted}${ranks}`;
+}
+
+// reachedText says how far down a cut pivot's listed rows its cells go, where
+// that is not all of them.
+function reachedText(pivot, result, formatNumber) {
+	const rows = result?.leaf?.truncated && pivot?.columns?.length ? rowsLeftOut(pivot, result) : null;
+	if (!rows) return "";
+	const reached = new Set((result.leaf.rows || []).map((row) => JSON.stringify(pivot.rows.map((field) => row[field] ?? null)))).size;
+	return reached && reached < rows.shown ? `The cells read are enough for ${formatNumber(reached)} of the ${formatNumber(rows.shown)} rows listed; other cells show …` : "";
 }
 
 // rowsLeftOut is the rows a pivot cut short does not list at all, as
@@ -1100,6 +1110,7 @@ export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty
 		bannerPart(rule),
 		bannerPart(tieText(pivot, result, formatNumber)),
 		bannerPart(cutText(pivot, result, formatNumber, missing)),
+		bannerPart(reachedText(pivot, result, formatNumber), true),
 		bannerPart(empty ? "no rows matched" : ""),
 		bannerPart(result.sameDays?.text),
 		// Which table it is compared with; that some values are blank is not folded.

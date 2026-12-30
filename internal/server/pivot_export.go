@@ -486,23 +486,44 @@ func wholePeriodsOf(ctx context.Context, provider any, spec model.PivotSpec, lat
 }
 
 // wholePeriodsText says what an export that leaves partial periods out
-// covers: "left out: whole months only, 2025-11-01 to 2026-09-30".
+// covers: "left out: only whole months are included, Nov 2025 to Sep 2026".
 func wholePeriodsText(periods model.WholePeriods) string {
 	if len(periods.Kept) == 0 {
 		return "left out (there were none)"
 	}
 	parts := make([]string, 0, len(periods.Kept))
 	for _, period := range periods.Kept {
-		which := "whole " + period.Period + "s only"
+		which := "only whole " + period.Period + "s are included"
 		switch {
 		case period.Latest == 1:
-			which = "the latest whole " + period.Period + " only"
+			which = "only the latest whole " + period.Period + " is included"
 		case period.Latest > 1:
-			which = fmt.Sprintf("the latest %d whole %ss only", period.Latest, period.Period)
+			which = fmt.Sprintf("only the latest %d whole %ss are included", period.Latest, period.Period)
 		}
-		parts = append(parts, fmt.Sprintf("%s, %s to %s", which, period.First, period.Last))
+		if span := wholeSpanText(period); span != "" {
+			which += ", " + span
+		}
+		parts = append(parts, which)
 	}
 	return "left out: " + strings.Join(parts, "; ")
+}
+
+// wholeSpanText is the periods a kept range runs over, named as the pivot
+// names them ("Aug 2026 to Sep 2026"); weeks, by their first and last days.
+func wholeSpanText(period model.WholePeriod) string {
+	name := func(day string) string {
+		if period.Period == "week" {
+			if at, err := time.Parse(time.DateOnly, day); err == nil {
+				return at.Format("Jan 2, 2006")
+			}
+		}
+		return periodLabel(day, "date@"+period.Period)
+	}
+	first, last := name(period.First), name(period.Last)
+	if first == last {
+		return first
+	}
+	return first + " to " + last
 }
 
 // partialAlone ends the record of partial periods kept; with a compared table

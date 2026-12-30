@@ -1115,6 +1115,28 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 	return plan
 }
 
+// comparesPeriods says a bar chart sets an earlier period beside a later one
+// of the same value, which is written with the change between each pair
+// (periodChanges in web/app/chart-view.js).
+func comparesPeriods(ticket model.ExportTicket, chart *model.ExportChart, fields []string, acrossOf func(int) []any) bool {
+	if chart.Type != "bar" && chart.Type != "horizontal_bar" || chart.Grouped || chart.Switched || len(chart.Series) != 2 || len(fields) != 1 {
+		return false
+	}
+	if _, bucket := model.SplitDimension(fields[0]); !slices.Contains([]string{"day", "week", "month", "quarter", "year"}, bucket) {
+		return false
+	}
+	options := ticket.PivotOptions
+	if value := options.Chart.Value; value >= 0 && value < len(options.Values) && options.Values[value].Kind != "" {
+		return false
+	}
+	before, after := chart.Series[0], chart.Series[1]
+	if before.Line || after.Line {
+		return false
+	}
+	from, to := acrossOf(before.Column), acrossOf(after.Column)
+	return len(from) == 1 && len(to) == 1 && from[0] != nil && to[0] != nil && csvValue(from[0]) < csvValue(to[0])
+}
+
 // chartPeriods names the periods across the columns that a chart covers, for
 // its default title, as on screen (chartPeriods in web/app/chart-view.js).
 func chartPeriods(fields []string, tuples [][]any) string {
@@ -2634,6 +2656,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			laid.Chart.CategoryOrder = rowOrders[1]
 		}
 		laid.Chart.Partial, laid.Chart.PartialNote = partialChartCells(ticket, laid.Chart, rows, leaves, leafLabels, acrossOf)
+		laid.Chart.Changes = comparesPeriods(ticket, laid.Chart, columnFields, acrossOf)
 		// A chart draws nothing for a hidden figure, which is not a zero.
 		if ticket.Pivot.HideSmall != nil && chartHidesValues(laid.Chart, rows, leaves) {
 			laid.Chart.PartialNote = strings.TrimPrefix(laid.Chart.PartialNote+" · Hidden groups are not drawn: they are not zero", " · ")

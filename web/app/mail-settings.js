@@ -6,6 +6,7 @@ import { scopedFetch } from "./connection-scope.js";
 import { elements } from "./elements.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
 import { endingQuestion, namesText } from "./scheduled-exports-model.js";
+import { appPassword, mailProviders, providerOfAddress, providerOfHost } from "./mail-providers.js";
 
 const path = "/api/v1/mail-server";
 let current = { configured: false };
@@ -63,7 +64,73 @@ function fill() {
 		offeredTestTo = firstAddress(elements.scheduleEmailTo?.value) || current.from || "";
 		elements.mailTestTo.value = offeredTestTo;
 	}
+	filledFor = "";
+	showProvider();
 	syncPort();
+}
+
+// filledFor is the provider whose server was filled in from the address typed,
+// so an address changed to another's takes its server out again.
+let filledFor = "";
+
+// showProvider says which provider the server is, and what its password is.
+function showProvider() {
+	if (!elements.mailProvider) return;
+	const provider = providerOfHost(elements.mailHost.value);
+	elements.mailProvider.value = provider?.id || "";
+	elements.mailProviderNote.hidden = !provider;
+	elements.mailProviderText.textContent = provider?.note || "";
+	elements.mailProviderLink.hidden = !provider?.link;
+	if (provider?.link) Object.assign(elements.mailProviderLink, { href: provider.link.href, textContent: provider.link.text });
+	// Said for every other server, in general.
+	elements.mailSignInHint.hidden = Boolean(provider);
+	elements.mailSecurityHint.hidden = Boolean(provider) || elements.mailSecurity.value === "none";
+}
+
+// useProvider fills in a provider's server, and the user name it signs in
+// with: the address sent from.
+function useProvider(provider) {
+	elements.mailHost.value = provider.host;
+	elements.mailPort.value = String(provider.port);
+	elements.mailSecurity.value = provider.security;
+	const from = elements.mailFrom.value.trim();
+	if (providerOfAddress(from) === provider && (!elements.mailUsername.value.trim() || elements.mailUsername.value === offeredUser)) {
+		elements.mailUsername.value = offeredUser = from;
+	}
+	syncPort();
+	showProvider();
+}
+let offeredUser = "";
+
+// addressTyped fills the server in from the address sent from. A server typed
+// by hand, such as a company's, is left as it is.
+function addressTyped() {
+	const host = elements.mailHost.value.trim();
+	const provider = providerOfAddress(elements.mailFrom.value);
+	if (provider && (!host || providerOfHost(host))) {
+		useProvider(provider);
+		filledFor = provider.id;
+	} else if (!provider && filledFor && providerOfHost(host)?.id === filledFor) {
+		// Gone to another address: what was filled in for the last one goes.
+		for (const field of [elements.mailHost, elements.mailPort]) field.value = "";
+		if (elements.mailUsername.value === offeredUser) elements.mailUsername.value = "";
+		elements.mailSecurity.value = "starttls";
+		filledFor = "";
+		syncPort();
+		showProvider();
+	}
+}
+
+function providerChosen() {
+	const provider = mailProviders.find((each) => each.id === elements.mailProvider.value);
+	filledFor = "";
+	if (provider) return useProvider(provider);
+	// "Another": the server is typed by hand.
+	for (const field of [elements.mailHost, elements.mailPort]) field.value = "";
+	elements.mailSecurity.value = "starttls";
+	syncPort();
+	showProvider();
+	elements.mailHost.focus();
 }
 
 // syncPort shows the usual port for the security chosen.
@@ -81,7 +148,7 @@ function formBody() {
 		...(Number.isInteger(port) && port > 0 ? { port } : {}),
 		from: elements.mailFrom.value.trim(),
 		username: elements.mailUsername.value.trim(),
-		...(elements.mailPassword.value ? { password: elements.mailPassword.value } : {}),
+		...(elements.mailPassword.value ? { password: appPassword(elements.mailPassword.value, elements.mailHost.value) } : {}),
 	};
 }
 
@@ -191,8 +258,8 @@ async function remove() {
 		fill();
 		setStatus("Removed, with its password. Schedules keep their people but send nothing until email is set up again.");
 		changed();
-		// The Remove button is gone with the settings: the keyboard starts again at the server.
-		keepFocus(elements.mailHost);
+		// The Remove button is gone with the settings: the keyboard starts again at the address.
+		keepFocus(elements.mailFrom);
 	} catch (error) {
 		setStatus(error.message, true);
 		elements.mailRemove.focus();
@@ -209,7 +276,7 @@ export async function openMailSettings({ why = "", back = null } = {}) {
 	await loadMailServer();
 	fill();
 	elements.mailSettingsDialog.showModal();
-	(current.configured ? elements.mailTestTo : elements.mailHost).focus();
+	(current.configured ? elements.mailTestTo : elements.mailFrom).focus();
 }
 
 // registerMailSettingsEvents wires the dialog; onChange runs after a save or a
@@ -220,7 +287,16 @@ export function registerMailSettingsEvents(onChange = () => {}, emailingNow = ()
 	changed = onChange;
 	emailing = emailingNow;
 	elements.mailSettingsForm.addEventListener("submit", save);
-	elements.mailSecurity.addEventListener("change", syncPort);
+	elements.mailSecurity.addEventListener("change", () => {
+		syncPort();
+		showProvider();
+	});
+	elements.mailProvider?.addEventListener("change", providerChosen);
+	elements.mailFrom.addEventListener("input", addressTyped);
+	elements.mailHost.addEventListener("input", () => {
+		filledFor = "";
+		showProvider();
+	});
 	elements.mailTest.addEventListener("click", test);
 	// Enter in the test's address sends the test, not Save, which closes the dialog.
 	elements.mailTestTo.addEventListener("keydown", (event) => {
