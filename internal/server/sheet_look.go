@@ -276,6 +276,10 @@ func (sink *xlsxSink) viewXML() string {
 			frozen++
 		}
 	}
+	// A report sheet has no headings to keep in view.
+	if frozen == 0 && sink.headerRows == 0 {
+		return `<sheetViews><sheetView workbookViewId="0"/></sheetViews>`
+	}
 	across, pane := "", "bottomLeft"
 	if frozen > 0 {
 		across, pane = fmt.Sprintf(` xSplit="%d"`, frozen), "bottomRight"

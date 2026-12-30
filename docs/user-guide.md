@@ -2400,6 +2400,33 @@ desktop app, after **File › Save**, it autosaves to that file.
   restriction itself took out of the sheet or the schedule, and a pivot is never swapped for the rows (while a pivot is
   not built yet, nothing is said). Schedules made before this version say
   nothing until updated.
+- **Scheduling a report sheet.** A blank sheet with your own titles, comments
+  and formulas over table worksheets can be scheduled too: show it, then choose
+  **File › Scheduled exports and emails…** (**Schedule this report**). Each run
+  works the formulas out again on the server over every row of those tables, as
+  they are then; nothing the browser shows is copied, and filters and searches
+  on the table worksheets are not followed. The file (Excel or CSV) has each
+  filled cell where it is on the sheet, and the email shows them as a table.
+  - What it works out: typed text and numbers; arithmetic, comparisons and `&`;
+    the sheet's own cells and ranges; `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`,
+    `COUNTA` (of those, or of a table's whole column such as `Orders!E:E`);
+    `COUNTIF`, `SUMIF`, `AVERAGEIF`, `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`,
+    `MAXIFS`, `MINIFS` over whole columns of one table; `IF`, `IFERROR`, `AND`,
+    `OR`, `NOT`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `ABS`, `INT` and `CONCAT`.
+  - Anything else is refused when you choose **Schedule**, naming the cell: a
+    pivot's cells and `GETPIVOTDATA`, other blank sheets, single cells of a
+    table, lookups, other functions, a table worksheet with typed values or on
+    another connection, or a formula that keeps filters it was typed with. At
+    least one formula has to read a table.
+  - A figure that would use a restricted column is refused when scheduling, and
+    reads *restricted* in later runs if the column is restricted afterwards
+    (`IFERROR` does not hide that); the email and file name the column. A sheet
+    cannot apply a pivot's **Hide groups under**, so conditional counts, sums
+    and averages of a table whose pivot hides small groups are refused: schedule
+    the pivot.
+  - The sheet is sent as it was when scheduled. **Use this sheet** on the
+    schedule puts your changes in. It takes no other sheets, and it holds up to
+    500 rows, columns A to AZ, 1,000 filled cells and 5 table worksheets.
 - **Scheduled packs.** An Excel schedule can write several views and pivots
   into one file, a sheet each, such as a Monday pack of the region pivot and
   the targets behind it. Schedule the first as Excel (.xlsx), then show each

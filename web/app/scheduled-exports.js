@@ -17,6 +17,8 @@ import { plainColumnName } from "./pivot-restricted.js";
 import { keepView, shownViewName } from "./saved-views.js";
 import { exportedChart, exportedCharts } from "./charts.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { isReportSheet, reportDefinition } from "./report-schedule.js";
+import { reportFacts } from "./report-schedule-model.js";
 import { pivotActive, pivotMeasureLabel, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
@@ -133,7 +135,7 @@ async function showingNow(list) {
 	const definitions = new Map();
 	for (const format of formats) {
 		if (!format) continue;
-		const definition = await currentExportDefinition(format).catch(() => null);
+		const definition = await scheduleDefinition(format).catch(() => null);
 		// A pivot with several charts sends the one that was selected then.
 		const others = definition?.pivotOptions?.chart ? await Promise.all(exportedCharts().slice(1).map((chart) => currentExportDefinition(format, chart).catch(() => null))) : [];
 		definitions.set(format, [definition, ...others]);
@@ -144,6 +146,22 @@ async function showingNow(list) {
 	const sends = (request, format) => Boolean(request) && (definitions.get(format) || []).some((each) => each && viewDifferences({ ...request, format }, each, (key) => key)?.length === 0);
 	return { origin, pivot: Boolean(state.pivotResult && pivotActive()), fingerprint: (format) => prints.get(format) || "", definition, sends };
 }
+
+// scheduleDefinition is what the sheet showing would be scheduled as: a blank
+// sheet as a report of its cells and formulas, which throws to say why not.
+async function scheduleDefinition(format) {
+	return isReportSheet() ? reportDefinition(format) : currentExportDefinition(format);
+}
+
+// askedFor is askedAboutRestricted for a definition about to be sent. A report
+// is never rewritten: the server says restricted in its cells.
+async function askedFor(format, name, scheduled, saved = null) {
+	const definition = saved ? saved.definition : await scheduleDefinition(format);
+	return definition?.report ? { definition, out: [], kept: [], chosen: [] } : askedAboutRestricted(definition, name, scheduled);
+}
+
+// exportToSend is the definition as the request carries it.
+const exportToSend = (definition, asked, scheduled = null) => (definition.report ? definition : withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length), ...(scheduled ? [scheduled] : [])), asked));
 
 // sendable is a definition as the schedule is sent it: a sheet of a pack is
 // always Excel.
@@ -189,7 +207,8 @@ function changedNotes(schedule) {
 		if (differences && !differences.length) return [];
 		// A chart changed to a kind only the screen draws was not removed.
 		const named = (differences || []).map((text) => (text === "its chart was removed" && exportedChart() ? "its chart is now of a kind the file cannot have" : text));
-		const update = rowAction(pivot ? "Use this pivot" : "Use this view", `Send the ${pivot ? "pivot" : "view"} as it is now from the next run of ${schedule.name}`, () => updatePart(schedule, part), schedule.name);
+		const what = schedule.request?.report ? "sheet" : pivot ? "pivot" : "view";
+		const update = rowAction(`Use this ${what}`, `Send the ${what} as it is now from the next run of ${schedule.name}`, () => updatePart(schedule, part), schedule.name);
 		return noted(changedText(part, schedule, pivot, named), update);
 	})];
 }
@@ -203,7 +222,13 @@ async function updatePart(schedule, part, saved = null) {
 	const scheduled = part.sheet === null ? schedule.request : schedule.sheets?.[part.sheet]?.request;
 	const view = saved ? saved.view : viewShowing(Boolean(showing?.pivot));
 	// What a restriction keeps out of it stays out, unless the person says otherwise.
-	const asked = await askedAboutRestricted(saved ? saved.definition : await currentExportDefinition(format), partName({ ...part, schedule }), scheduled);
+	let asked;
+	try {
+		asked = await askedFor(format, partName({ ...part, schedule }), scheduled, saved);
+	} catch (error) {
+		setStatus(error.message, true);
+		return;
+	}
 	if (!asked) return;
 	const { definition } = asked;
 	// A name nobody typed follows what is sent: the server changes no other. One
@@ -214,7 +239,7 @@ async function updatePart(schedule, part, saved = null) {
 	if (changed === null) return;
 	const fingerprint = await definitionFingerprint(sendable(definition, format));
 	try {
-		const body = { ...(name ? { name } : {}), export: withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length), scheduled), asked), fingerprint, view: await originView(view), ...(part.sheet === null ? {} : { sheet: part.sheet }) };
+		const body = { ...(name ? { name } : {}), export: exportToSend(definition, asked, scheduled), fingerprint, view: await originView(view), ...(part.sheet === null ? {} : { sheet: part.sheet }) };
 		const changedNow = await request(`${path}/${encodeURIComponent(schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 		if (saved?.columnsAdded) keepView(view.id, view.definition);
 		const what = saved ? `the view ${view.name} as saved then` : `the ${showing?.pivot ? "pivot" : "view"} on ${state.worksheetName} as it was then`;
@@ -331,7 +356,7 @@ function scheduleItem(schedule) {
 	if (schedule.request?.format === "xlsx" && state.page && holdsShowing(schedule, showing)) {
 		const held = document.createElement("span");
 		held.className = "detail schedule-held";
-		held.textContent = `Already in this schedule: it sends this ${state.pivotResult && pivotActive() ? "pivot" : "view"} as it is now.`;
+		held.textContent = `Already in this schedule: it sends this ${isReportSheet() ? "report" : state.pivotResult && pivotActive() ? "pivot" : "view"} as it is now.`;
 		info.append(held);
 	}
 	const owner = ownerText(schedule);
@@ -360,7 +385,8 @@ function scheduleItem(schedule) {
 	if (!mailServer().unavailable) actions.push(rowAction("Email…", `Choose whom ${schedule.name} emails its file to`, () => editEmail(schedule, item, line, actions), schedule.name));
 	actions.push(rowAction("Edit…", `Change the name, day and time of ${schedule.name}`, () => startEdit(schedule), schedule.name));
 	// Away from Run now: a slip of the hand sends nothing and adds nothing.
-	if (schedule.request?.format === "xlsx") actions.push(addSheetAction(schedule));
+	// A report sheet is sent on its own, without other sheets.
+	if (schedule.request?.format === "xlsx" && !schedule.request.report && !isReportSheet()) actions.push(addSheetAction(schedule));
 	actions.push(rowAction(schedule.paused ? "Resume" : "Pause", schedule.paused ? `Run ${schedule.name} at its times again` : `Stop ${schedule.name} until you resume it; nothing else about it changes`, () => (schedule.paused && schedule.pausedBy ? askResume(schedule, item, line, actions) : pause(schedule)), schedule.name));
 	actions.push(deleteButton);
 	item.append(info, ...actions);
@@ -875,7 +901,7 @@ function syncForm() {
 	elements.scheduleAdd.hidden = folded;
 	if (elements.scheduleAnother) {
 		elements.scheduleAnother.hidden = !folded;
-		elements.scheduleAnother.textContent = `Schedule another ${state.pivotResult && pivotActive() ? "pivot" : "view"}…`;
+		elements.scheduleAnother.textContent = `Schedule another ${isReportSheet() ? "report" : state.pivotResult && pivotActive() ? "pivot" : "view"}…`;
 	}
 	elements.scheduleWeekdayField.hidden = elements.scheduleEvery.value !== "week";
 	elements.scheduleMonthDayField.hidden = elements.scheduleEvery.value !== "month";
@@ -891,10 +917,24 @@ function syncForm() {
 		return;
 	}
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
+	const report = isReportSheet();
 	const blank = !state.page || isBlankSheetSource(state.source);
-	elements.scheduleHeading.textContent = `Schedule ${savedOne ? "another" : "this"} ${pivotShowing ? "pivot" : "view"}`;
+	elements.scheduleHeading.textContent = `Schedule ${savedOne ? "another" : "this"} ${report ? "report" : pivotShowing ? "pivot" : "view"}`;
 	showRestricted(pivotShowing, blank);
-	if (blank) showFacts(["Open a Snowflake table to schedule its export."]);
+	// A report sheet is sent as Excel or CSV only.
+	for (const option of elements.scheduleFormat.options || []) option.disabled = report && !["xlsx", "csv"].includes(option.value);
+	// What keeps this sheet from being scheduled, said where its facts are.
+	let refused = "";
+	if (report) {
+		if (!["xlsx", "csv"].includes(elements.scheduleFormat.value)) elements.scheduleFormat.value = "xlsx";
+		try {
+			const { report: definition } = reportDefinition(elements.scheduleFormat.value);
+			showFacts(reportFacts({ format: elements.scheduleFormat.value, sheets: definition.tables.map((table) => table.sheet), restricted: definition.tables.some((table) => table.restricted) }));
+		} catch (error) {
+			refused = error.message;
+			showFacts([refused]);
+		}
+	} else if (blank) showFacts(["Open a Snowflake table to schedule its export."]);
 	else {
 		const format = elements.scheduleFormat.value;
 		// A view of millions of rows makes a file no one can open: said before it is scheduled.
@@ -922,7 +962,7 @@ function syncForm() {
 		elements.scheduleFixedDates.replaceChildren(...(fixed ? [strong, `: ${rest.join(": ")}`] : []));
 		elements.scheduleFixedDates.hidden = !fixed;
 	}
-	elements.scheduleAdd.disabled = blank;
+	elements.scheduleAdd.disabled = report ? Boolean(refused) : blank;
 }
 
 // formReached says whether the list above the form has been scrolled past, or
@@ -951,7 +991,13 @@ async function add(event) {
 		return;
 	}
 	if (editing) return saveEdit(form);
-	const asked = await askedAboutRestricted(await currentExportDefinition(elements.scheduleFormat.value), form.name.trim());
+	let asked;
+	try {
+		asked = await askedFor(elements.scheduleFormat.value, form.name.trim(), null);
+	} catch (error) {
+		setStatus(error.message, true);
+		return;
+	}
 	if (!asked) return;
 	const { definition } = asked;
 	await whileBusy(elements.scheduleAdd, async () => {
@@ -959,7 +1005,7 @@ async function add(event) {
 		// The file's record says what stays in the workbook. Kept out of the
 		// origin, so a note added later does not mark the schedule changed.
 		const origin = await originOf(definition);
-		const saved = await send(path, "POST", { ...scheduleBody(form, withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length)), asked), addedSheetName(sheetLabel(), viewShowing(Boolean(definition.pivot))?.name || "")), ...(lastSuggested && form.name === lastSuggested ? { autoName: true } : {}), ...origin, ...(hosting().hosted ? { zone: browserZone() } : {}), ...typedNotice() });
+		const saved = await send(path, "POST", { ...scheduleBody(form, exportToSend(definition, asked), addedSheetName(sheetLabel(), viewShowing(Boolean(definition.pivot))?.name || "")), ...(lastSuggested && form.name === lastSuggested ? { autoName: true } : {}), ...origin, ...(hosting().hosted ? { zone: browserZone() } : {}), ...typedNotice() });
 		if (!saved) return;
 		justSaved = saved.id;
 		noteSchedule(`Created the schedule ${saved.name}: ${cadenceText(saved)}${keptText(asked)}`, saved);
@@ -1016,6 +1062,9 @@ function syncEmail() {
 	for (const element of [elements.scheduleEmailTo?.parentElement, elements.scheduleOnlyWithRows?.parentElement, elements.scheduleIntro?.parentElement, elements.scheduleEmailHint, elements.mailSettingsButton]) {
 		if (element) element.hidden = !offered;
 	}
+	// A report sends its figures whatever they are: there are no rows to lack.
+	const onlyWithRows = elements.scheduleOnlyWithRows?.parentElement;
+	if (onlyWithRows && isReportSheet()) onlyWithRows.hidden = true;
 	if (server.managed && elements.mailSettingsButton) elements.mailSettingsButton.hidden = true;
 	if (elements.scheduleNeeds) elements.scheduleNeeds.hidden = !hosting().hosted || Boolean(server.configured) || Boolean(editing);
 	if (!offered || !elements.scheduleEmailHint) return;
@@ -1044,7 +1093,7 @@ function resetForm() {
 	elements.scheduleForm.reset?.();
 	// A pivot is sent as Excel by default: laid out as it is shown, with its
 	// chart beside it, which no other file type keeps.
-	if (state.pivotResult && pivotActive()) elements.scheduleFormat.value = "xlsx";
+	if ((state.pivotResult && pivotActive()) || isReportSheet()) elements.scheduleFormat.value = "xlsx";
 	noticeField(editing, schedules);
 }
 

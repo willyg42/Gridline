@@ -29,6 +29,10 @@ type scheduleRestricted struct {
 func restrictedParts(schedule exportSchedule) []scheduleRestricted {
 	var out []scheduleRestricted
 	add := func(name string, request exportRequest) {
+		// A report leaves a restricted column's figures out instead of using it.
+		if request.Report != nil {
+			return
+		}
 		spec, err := scheduledSpec(request)
 		if err != nil {
 			return
@@ -70,6 +74,11 @@ func restrictedParts(schedule exportSchedule) []scheduleRestricted {
 // of them goes on writing it, and is known to (RestrictedKept).
 func (request exportRequest) withRestriction(source string, restrict, lift []string) (exportRequest, bool) {
 	changed := false
+	if request.Report != nil {
+		report, reportChanged := request.Report.withRestriction(source, restrict, lift)
+		request.Report = report
+		return request, reportChanged
+	}
 	if strings.EqualFold(requestSource(request), source) {
 		// A view saved with a column it already leaves out does not begin to
 		// send it when the restriction goes.

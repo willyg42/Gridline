@@ -17,6 +17,9 @@ import (
 
 // auditTicket is a schedule's part as the log describes it.
 func auditTicket(request exportRequest) model.ExportTicket {
+	if request.Report != nil {
+		return request.Report.ticket(request.Format)
+	}
 	spec, err := scheduledSpec(request)
 	if err != nil {
 		spec = request.QuerySpec
