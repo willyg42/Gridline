@@ -405,7 +405,7 @@ export function renderCharts() {
 		elements.chartCards.querySelector(`[data-chart-id="${CSS.escape(focusedChart)}"] .chart-card-header`)?.children[headerPlace]?.focus({ preventScroll: true });
 	}
 	refreshEnlargedChart(charts, matrixOf, (chart) => shownTitle(chart, matrixOf(chart)));
-	elements.chartButton.classList.toggle("active", allCharts.length > 0);
+	elements.chartButton.classList.toggle("active", allCharts.length > 0 && Boolean(matrix || onCells));
 	// Its highlight says the sheet has charts; its name says so too.
 	elements.chartButton.setAttribute("aria-label", allCharts.length ? `Chart: ${allCharts.length} on this sheet` : "Chart");
 	elements.chartButton.title = allCharts.length && !matrix && !onCells ? "Charts are shown while the pivot is open" : "";

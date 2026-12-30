@@ -74,7 +74,7 @@
 			}
 			const character = expression[index];
 			if ("+-*/^&=<>".includes(character)) tokens.push({ type: "operator", value: character });
-			else if ("(),:".includes(character)) tokens.push({ type: "punctuation", value: character });
+			else if ("(),:{};".includes(character)) tokens.push({ type: "punctuation", value: character });
 			else throw new Error("#FORMULA!");
 			index += 1;
 		}
@@ -411,6 +411,78 @@ function formatISODate(year, month, day) {
 		const conditions = [];
 		for (let index = first; index < args.length; index += 2) conditions.push({ range: args[index], criterion: args[index + 1] });
 		return { measure, values: measure === "count" ? null : args[0], conditions };
+	}
+
+	// The most criteria one range or array may hold: each is a total of its own.
+	const maximumCriteria = 100;
+
+	// severalValues refuses a range or array where one value is taken or shown.
+	// IFERROR does not swallow it: its other value would look like the answer.
+	function severalValues(resolvers, summary, detail) {
+		try {
+			refuse(resolvers, summary, detail);
+		} catch (error) {
+			error.several = true;
+			throw error;
+		}
+	}
+
+	// single is a value where one is taken: a range of one cell is that cell.
+	function single(value, resolvers, name = "") {
+		if (!Array.isArray(value) && !isWhole(value)) return value;
+		if (Array.isArray(value) && value.length === 1) return value[0];
+		return severalValues(resolvers, name ? `gives ${name} a range or list of values where it takes one value.` : "calculates with a range or list of values where one value is taken.",
+			"Point at one cell, such as A2, or fill the formula down with one value in each row. To total them use SUM, or SUMIFS, COUNTIFS or SUMPRODUCT for conditions.");
+	}
+
+	// The functions that take single values only.
+	const scalarOnly = new Set(["ROUND", "ROUNDUP", "ROUNDDOWN", "INT", "ABS", "MOD", "SIGN", "FLOOR", "CEILING", "POWER", "VALUE", "ISNUMBER", "ISBLANK", "NOT", "TEXT", "LEFT", "RIGHT", "MID", "LEN", "UPPER", "LOWER", "PROPER", "TRIM", "SUBSTITUTE", "TEXTBEFORE", "TEXTAFTER", "TEXTSPLIT", "FIND", "CONTAINS", "REGEXMATCH", "REGEXEXTRACT", "REGEXREPLACE", "YEAR", "MONTH", "DAY", "QUARTER", "DATE", "WEEKDAY", "WEEKNUM", "ISOWEEKNUM", "DAYS", "DATEDIF", "EOMONTH", "EDATE", "COALESCE"]);
+	// And, of the others, whether the argument in a place takes one value.
+	const scalarPlaces = {
+		IF: (index) => index === 0,
+		IFS: (index) => index % 2 === 0,
+		SWITCH: (index, count) => index === 0 || (index % 2 === 1 && index < count - 1),
+		CHOOSE: (index) => index === 0,
+		TEXTJOIN: (index) => index < 2,
+		NETWORKDAYS: (index) => index < 2,
+		XLOOKUP: (index) => index !== 1 && index !== 2,
+		VLOOKUP: (index) => index !== 1,
+		MATCH: (index) => index !== 1,
+		XMATCH: (index) => index !== 1,
+		INDEX: (index) => index !== 0,
+		LARGE: (index) => index !== 0,
+		SMALL: (index) => index !== 0,
+		PERCENTILE: (index) => index !== 0,
+		QUARTILE: (index) => index !== 0,
+		PERCENTRANK: (index) => index !== 0,
+		RANK: (index) => index !== 1,
+	};
+	const takesOne = (name, index, count) => scalarOnly.has(name) || Boolean(scalarPlaces[name]?.(index, count));
+
+	// eachCriterion is a conditional aggregate whose criterion is a range or an
+	// array, as SUMIFS(E:E, C:C, A2:A7) or {"West","East"}: one figure for each
+	// value, for SUM and the like to take together. Every figure is asked for
+	// before any wait, so they are read at once.
+	function conditionalEach(name, args, resolvers, times) {
+		const { conditions } = conditionalShape(name, args);
+		const several = conditions.map((condition) => condition.criterion).filter((criterion) => Array.isArray(criterion) || isWhole(criterion));
+		if (!several.length) return conditionalAggregate(name, args, resolvers, times);
+		const [criteria] = several;
+		if (several.length > 1) severalValues(resolvers, `gives ${name} more than one criterion that is a range or list of values.`, "Give it one, and each other criterion a single value or cell.");
+		if (isWhole(criteria) || criteria.length > maximumCriteria) severalValues(resolvers, `gives ${name} a criterion of more than ${maximumCriteria} values.`, "Name the cells that hold the values wanted, or a single cell and fill the formula down.");
+		const at = args.indexOf(criteria);
+		let waitingFor = null;
+		const figures = Array.from(criteria, (criterion) => {
+			try {
+				return conditionalAggregate(name, args.with(at, criterion), resolvers, times);
+			} catch (error) {
+				if (error.message !== "#BUSY!") throw error;
+				waitingFor = error;
+				return null;
+			}
+		});
+		if (waitingFor) throw waitingFor;
+		return figures.length === 1 ? figures[0] : figures;
 	}
 
 	// conditionalAggregate is COUNTIF, SUMIF, AVERAGEIF and their several-
@@ -1101,7 +1173,9 @@ function formatISODate(year, month, day) {
 		}
 		if (name === "AND" || name === "OR") {
 			if (!args.length) throw new Error("#FORMULA!");
-			return name === "AND" ? args.every(Boolean) : args.some(Boolean);
+			// A range or array counts value by value, its blank cells left out.
+			const values = args.flatMap((arg) => (Array.isArray(arg) ? arg.flat(Infinity).filter((value) => !isBlank(value)).map((value) => String(value).toUpperCase() !== "FALSE" && value !== "0" && Boolean(value)) : [arg]));
+			return name === "AND" ? values.every(Boolean) : values.some(Boolean);
 		}
 		if (name === "NOT") {
 			if (args.length !== 1) throw new Error("#FORMULA!");
@@ -1338,7 +1412,7 @@ function formatISODate(year, month, day) {
 				let value = parseConcat();
 				while (["=", "<>", "<", "<=", ">", ">="].some(at)) {
 					const operator = consume("operator").value;
-					value = compare(value, parseConcat(), operator);
+					value = compare(single(value, resolvers), single(parseConcat(), resolvers), operator);
 				}
 				return value;
 			};
@@ -1346,7 +1420,7 @@ function formatISODate(year, month, day) {
 				let value = parseAdd();
 				while (at("&")) {
 					consume("operator", "&");
-					value = String(value ?? "") + String(parseAdd() ?? "");
+					value = String(single(value, resolvers) ?? "") + String(single(parseAdd(), resolvers) ?? "");
 				}
 				return value;
 			};
@@ -1354,7 +1428,7 @@ function formatISODate(year, month, day) {
 				let value = parseTerm();
 				while (at("+") || at("-")) {
 					const operator = consume("operator").value;
-					value = binary(value, parseTerm(), operator);
+					value = binary(single(value, resolvers), single(parseTerm(), resolvers), operator);
 				}
 				return value;
 			};
@@ -1362,24 +1436,25 @@ function formatISODate(year, month, day) {
 				let value = parsePower();
 				while (at("*") || at("/")) {
 					const operator = consume("operator").value;
-					value = binary(value, parsePower(), operator);
+					value = binary(single(value, resolvers), single(parsePower(), resolvers), operator);
 				}
 				return value;
 			};
 			const parsePower = () => {
 				let value = parseUnary();
-				if (at("^")) { consume("operator", "^"); value = binary(value, parsePower(), "^"); }
+				if (at("^")) { consume("operator", "^"); value = binary(single(value, resolvers), single(parsePower(), resolvers), "^"); }
 				return value;
 			};
 			const parseUnary = () => {
-				if (at("+")) { consume("operator", "+"); return toNumber(parseUnary()); }
-				if (at("-")) { consume("operator", "-"); return -toNumber(parseUnary()); }
+				if (at("+")) { consume("operator", "+"); return toNumber(single(parseUnary(), resolvers)); }
+				if (at("-")) { consume("operator", "-"); return -toNumber(single(parseUnary(), resolvers)); }
 				return parsePrimary();
 			};
 			const parsePrimary = () => {
 				const token = current();
 				if (!token) throw new Error("#FORMULA!");
 				if (token.type === "number" || token.type === "string") { position += 1; return token.value; }
+				if (token.type === "punctuation" && token.value === "{") return parseArray();
 				// A range or whole columns are not a value by themselves.
 				if (token.type === "columns" || (token.type === "cell" && tokens[position + 1]?.value === ":")) throw new Error("#VALUE!");
 				if (token.type === "cell") { position += 1; return resolvers.reference(token.value); }
@@ -1406,6 +1481,23 @@ function formatISODate(year, month, day) {
 				if (token.type === "punctuation" && token.value === "(") { consume("punctuation", "("); const value = parseExpression(); consume("punctuation", ")"); return value; }
 				throw new Error("#FORMULA!");
 			};
+			// parseArray reads an array of constants, {"West","East"} or {1;2;3}.
+			const parseArray = () => {
+				consume("punctuation", "{");
+				const values = [];
+				for (;;) {
+					const minus = at("-") && Boolean(consume("operator", "-"));
+					const token = current();
+					const truth = token?.type === "identifier" && ["TRUE", "FALSE"].includes(token.value.toUpperCase());
+					if (!(token?.type === "number" || (!minus && (token?.type === "string" || truth)))) throw new Error("#FORMULA!");
+					position += 1;
+					values.push(truth ? token.value.toUpperCase() === "TRUE" : minus ? -token.value : token.value);
+					if (!at(",") && !at(";")) break;
+					position += 1;
+				}
+				consume("punctuation", "}");
+				return values;
+			};
 			// parseGuarded evaluates an argument whose errors are the caller's to handle. After an
 			// error it skips the rest of that argument so the next one still parses.
 			const parseGuarded = () => {
@@ -1416,7 +1508,7 @@ function formatISODate(year, month, day) {
 					return parseExpression();
 				} catch (error) {
 					// A value still on its way is not an error to replace with another.
-					if (["#FORMULA!", "#NAME?", "#BUSY!", "#STOPPED!"].includes(error.message)) throw error;
+					if (["#FORMULA!", "#NAME?", "#BUSY!", "#STOPPED!"].includes(error.message) || error.several) throw error;
 					position = start;
 					skipArgument();
 					return errorValue;
@@ -1426,7 +1518,7 @@ function formatISODate(year, month, day) {
 			// the pivot on another sheet by its field items, not by where it sits.
 			// Only the sheet of the second argument is used, as in other spreadsheets.
 			const parsePivotData = () => {
-				const valueName = parseExpression();
+				const valueName = single(parseExpression(), resolvers, "GETPIVOTDATA");
 				consume("punctuation", ",");
 				const token = current();
 				if (token?.type !== "sheetcell" && token?.type !== "sheetrange") throw new Error("#REF!");
@@ -1434,7 +1526,7 @@ function formatISODate(year, month, day) {
 				const items = [];
 				while (at(",")) {
 					consume("punctuation", ",");
-					items.push(parseExpression());
+					items.push(single(parseExpression(), resolvers, "GETPIVOTDATA"));
 				}
 				consume("punctuation", ")");
 				if (items.length % 2) throw new Error("#VALUE!");
@@ -1615,7 +1707,8 @@ function formatISODate(year, month, day) {
 					if (args.length !== 1) refuse(resolvers, "gives UNIQUE more than one range; COUNTA(UNIQUE(range)) counts the different values of one range.");
 					consume("punctuation", ")");
 				}
-				if (conditionalFunctions.includes(name)) return conditionalAggregate(name, args, resolvers);
+				args.forEach((value, index) => { if (takesOne(name, index, args.length)) args[index] = single(value, resolvers, name); });
+				if (conditionalFunctions.includes(name)) return conditionalEach(name, args, resolvers);
 				if (lookupFunctions.includes(name)) return lookupFunction(name, args, resolvers, startedAt === matchAt && (at(",") || at(")")));
 				if (placeFunctions.includes(name) && args.some(waiting)) return placeFunction(name, args, resolvers);
 				if (wholeAggregates.includes(name) && args.some(isWhole)) return wholeSheetAggregate(name, args, resolvers);
@@ -1754,7 +1847,9 @@ function formatISODate(year, month, day) {
 			};
 			const result = parseExpression();
 			if (position !== tokens.length) throw new Error("#FORMULA!");
-			return result;
+			if (!Array.isArray(result)) return result;
+			if (result.length === 1) return result[0];
+			return severalValues(resolvers, "gives several values, one for each criterion or item, and a cell holds one.", "To total them put SUM( ) around it, as in =SUM(SUMIFS(…)). For each figure by itself, give one value or cell to a formula and fill it down.");
 		} catch (error) {
 			return error.message?.startsWith("#") ? error.message : "#FORMULA!";
 		}

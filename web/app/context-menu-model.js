@@ -70,7 +70,7 @@ export function contextMenuItems(context) {
 			item("move-right", alone ? `Move ${column.label} right` : "Move column right", when(context.canMoveRight === false, "It is the last column here")),
 		],
 		[item("group", "Group columns"), ...(context.grouped ? [item("ungroup", "Ungroup columns")] : [])],
-		[item("statistics", alone ? `Statistics of ${column.label}` : context.partial && numericTypes.includes(column.type) ? "Total all rows" : "Column statistics")],
+		context.blankSheet ? [] : [item("statistics", alone ? `Statistics of ${column.label}` : context.partial && numericTypes.includes(column.type) ? "Total all rows" : "Column statistics")],
 		[
 			...(calculated ? [item("calculated-edit", "Edit calculated column…")] : []),
 			item("calculated-add", "Add calculated column…"),

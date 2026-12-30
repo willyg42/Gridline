@@ -1660,7 +1660,7 @@ func (app application) handleRunSchedule(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if schedule.PausedBy != "" {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "this scheduled export was paused by " + schedule.PausedBy + ", who reviews the audit log" + pauseReasonText(schedule) + "; talk to them, then resume it to run it"})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "This scheduled export was paused by " + schedule.PausedBy + ", who reviews the audit log" + pauseReasonText(schedule) + "; talk to them, then resume it to run it"})
 		return
 	}
 	if app.hosted != nil {

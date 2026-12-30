@@ -36,7 +36,8 @@ func TestAPivotExportLeavesOutThePartialPeriodsTheDataHasWhenItIsWritten(t *test
 	}
 	ticket := model.ExportTicket{Pivot: &spec, RowLimit: 1000}
 	all, notes, err := app.openTicketStream(context.Background(), demo.Provider{}, ticket)
-	if err != nil || len(notes) != 0 {
+	// The record names the partial weeks kept: this file cannot mark them.
+	if err != nil || len(notes) != 1 || notes[0][0] != partialPeriodsItem || !strings.HasPrefix(notes[0][1], partialUnmarked+"weeks before ") {
 		t.Fatalf("%v %v", err, notes)
 	}
 	every := drain(t, all)

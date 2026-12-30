@@ -111,6 +111,8 @@ function contextFor(target) {
 		maximumPinned: maximumPinnedColumns,
 		anyFrozen: state.columnLayout.pinned.length > 0,
 		grouped: selectionIsGrouped(),
+		// A blank sheet's columns have no statistics to ask a warehouse for.
+		blankSheet: isBlankSheetSource(state.source),
 		partial: Boolean(state.page.nextCursor || state.page.previousCursor),
 	};
 }

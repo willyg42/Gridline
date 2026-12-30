@@ -474,6 +474,12 @@ selection.
   pairs and keep only the rows that meet them all:
   `=SUMIFS(E:E, C:C, "West", H:H, "Open")`. The range to add or average comes
   first. The ranges are all whole columns or all the same size.
+- One condition may be several values, as a range of cells (`A10:A15`, such as a
+  spilled list) or typed as `{"West","East"}`: put SUM (or MAX, AVERAGE and the
+  like) around it, as `=SUM(SUMIFS(E:E, C:C, {"West","East"}))`. By itself a cell
+  shows `#VALUE!`, as it holds one value; for one figure each, point each formula
+  at one cell and fill it down. A scheduled sheet takes one value per condition.
+  A range given where one value is taken, such as `=LEN(A1:A3)`, is `#VALUE!` too.
 - **MAXIFS** and **MINIFS** give the largest or smallest value whose row meets
   every condition, written as for SUMIFS: `=MAXIFS(E:E, C:C, "West")`. With no
   number meeting them they are 0.
@@ -1378,8 +1384,9 @@ starts it again.
   first time, so they stay as you left them.
   Very large tables start with it off.
 - **Clear pivot** in the panel, or Remove pivot in the bar above it, takes the
-  pivot away at once; Ctrl+Z puts it back as it was, fields, settings and
-  collapsed groups included, and Ctrl+Shift+Z takes it away again.
+  pivot away at once; Ctrl+Z puts it back as it was, fields, settings, charts and
+  collapsed groups included, and Ctrl+Shift+Z takes it away again. A sheet still
+  named *Pivot* is renamed *Worksheet N* while it shows rows.
 - Sort rows by a value, keep the Top or Bottom of any number of rows up to
   100 (**Rows to keep**, empty for all), or Top 10 with one click, and filter rows by a threshold. Clicking a total's heading, or a
   column's (*Sep 2026*, to sort by that month), sorts largest first, then
@@ -2655,9 +2662,10 @@ closes open settings.
   offers the latest periods that have data; on a very large table no pivot has
   read yet, **Find where the data ends** asks before it reads the table.
 - **Data freshness** shows when the rows on screen were read and when the table
-  last changed. Once a pivot by a date has read the dates, it also says where
-  the data ends when that is more than a month ago (*Latest data Oct 27, 2026*),
-  on the table's rows too. A blank sheet whose formulas read a table names the
+  last changed. It also says where the data ends when that is more than a month
+  ago (*Latest data Oct 27, 2026*): for a table this is read with its first rows,
+  from its first date column; a very large view says it once a pivot by a date
+  has read the dates. A blank sheet whose formulas read a table names the
   table in its heading (with the same note when known) and says when the latest
   read was; Query history has each query ID.
 - **As of** (above the grid) reads a table as Snowflake held it at an earlier

@@ -126,7 +126,7 @@
 
 	// What to use instead of the functions that would give a list of rows.
 	const listFunctions = {
-		FILTER: "Filter the table's sheet with its column filters; on a blank sheet, =FILTER('Worksheet 1'!A:C, 'Worksheet 1'!E:E>1000) lists a table's rows.",
+		FILTER: "Filter the table's sheet with its column filters; as a whole formula on a blank sheet, =FILTER('Worksheet 1'!A:C, 'Worksheet 1'!E:E>1000) lists a table's rows. For a figure over the rows that match use SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS or MINIFS; a pivot gives a median.",
 		SORT: "Sort the sheet from a column's heading; on a blank sheet, =SORT(UNIQUE('Worksheet 1'!C:C)) lists a table's values.",
 		SORTBY: "Sort the sheet from a column's heading; on a blank sheet, SORTBY lists a table's rows sorted by another column.",
 		TAKE: "On a blank sheet it lists the first rows of a list, as TAKE(SORT('Worksheet 1'!A:E, 5, -1), 10).",

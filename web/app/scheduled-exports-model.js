@@ -406,7 +406,7 @@ export function scheduleFacts({ pivot = false, format = "csv", chart = null, cha
 	const what = !pivot
 		? "Every row of this view, with its filters, search, sort and columns."
 		: excel || asShown ? `This pivot laid out as it is shown${leftOut ? ", but for the values named below" : ""}, with its filters, totals and order.`
-			: `Every cell of this pivot, with its filters, one line per row and column${other ? ", but not its Other row: only an Excel file has that" : ""}.`;
+			: `Every cell of this pivot, with its filters, one line per row and column, without total lines${other ? ", but not its Other row: only an Excel file has that" : ""}.`;
 	const periods = !pivot || !wholePeriods ? "Each run reads the table as it is then."
 		: latestPeriods ? latestPeriodsNote(latestPeriods) : "Partial periods are left out, worked out again on each run.";
 	// The file switches rows and columns as the screen does, except for a
