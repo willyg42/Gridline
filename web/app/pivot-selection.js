@@ -828,7 +828,9 @@ function onMouseOver(event) {
 }
 
 function onKeyDown(event) {
-	if (!pivotShown() || event.target?.closest?.("button, input, select, textarea")) return;
+	// A key the rows' grid already answered is not answered twice: its Ctrl+Z
+	// may just have brought this pivot back.
+	if (event.defaultPrevented || !pivotShown() || event.target?.closest?.("button, input, select, textarea")) return;
 	const modifier = event.ctrlKey || event.metaKey;
 	const cells = currentGrid();
 	const size = sizeOf(cells);

@@ -57,3 +57,34 @@ export async function readDataEnd(column, done) {
 	}
 	done();
 }
+
+// readTableEnd reads where a table's data ends as its rows are first shown, so
+// an old table says so before any pivot is built, and again after a reload or
+// once the table has changed. It is one aggregate of one date column with no
+// search or filter, which a warehouse answers from what it keeps about a
+// table; a view, or a source of unknown kind, has to be read for it, so a very
+// large one is left until something else has read it.
+const ends = new Set();
+export async function readTableEnd(info, done) {
+	const column = state.page?.columns?.find((item) => item.type === "date" && !item.calculated)?.key;
+	if (!column || !info || knownSpans().some((span) => span.column === column)) return;
+	const table = tableReadKey(null);
+	const key = `${readKey(column)}\u001f${info.lastChangedAt || ""}`;
+	if (ends.has(key)) return;
+	if (!/^(BASE )?TABLE$/i.test(String(info.type || "")) && largeScanQuestion(what, { wholeTable: true })) return;
+	ends.add(key);
+	try {
+		const result = await api("/api/v1/pivot", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ source: state.source, filters: [], rows: [`${column}@month`], columns: [], measures: [{ function: "count" }], limit: 1, spansOnly: true }),
+			fallbackMessage: "Could not find where the data ends",
+		});
+		const span = result?.grandTotal?.spans?.find((item) => item.column === column);
+		if (!span?.last) return;
+		noteTableSpan(table, span);
+		done();
+	} catch {
+		// The stamp is a courtesy: the grid works without it.
+	}
+}

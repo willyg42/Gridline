@@ -66,7 +66,7 @@ test("the schedule form lists what is sent in a few lines, the chart first, and 
 	assert.match(pivot.more.at(-1), /^For several sheets in one file/);
 	assert.match(scheduleFacts({ emails: true }).more.at(-2), /^Skip the email when there are no rows: .* an email is still sent, with a warning, when the table has no data at all/);
 	const csv = scheduleFacts({ pivot: true, format: "csv", wholePeriods: true, leftOut: "Values from T are not in the file: T has no Status field.", typed: typedNote(1) });
-	assert.deepEqual(csv.facts, ["No chart: only an Excel file has one.", "Every cell of this pivot, with its filters, one line per row and column.", "Partial periods are left out, worked out again on each run.", "Values from T are not in the file: T has no Status field.", typedNote(1)], "what the file lacks is never folded away");
+	assert.deepEqual(csv.facts, ["No chart: only an Excel file has one.", "Every cell of this pivot, with its filters, one line per row and column, without total lines.", "Partial periods are left out, worked out again on each run.", "Values from T are not in the file: T has no Status field.", typedNote(1)], "what the file lacks is never folded away");
 	assert.match(scheduleFacts({ pivot: true, format: "csv", other: true }).facts[1], /but not its Other row: only an Excel file has that\.$/);
 	const view = scheduleFacts({ format: "csv", columns: "Column: Region.", size: "This view has 2,000,000 rows." });
 	assert.deepEqual(view.facts, ["No chart: a chart goes with a pivot.", "Every row of this view, with its filters, search, sort and columns.", "Each run reads the table as it is then.", "Column: Region.", "This view has 2,000,000 rows."]);

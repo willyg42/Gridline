@@ -29,7 +29,7 @@ export async function run(page, baseUrl) {
 		const cardText = (index) => page.eval(`${cards}[${index}].querySelector('.chart-card-body').textContent`);
 		// The chart from the earlier step outlived its pivot: it is kept but not drawn.
 		assert(await page.eval(`${cards}.length`) === 0, "a chart is hidden while its pivot is not showing");
-		assert(await page.eval("$('chartButton').classList.contains('active')"), "the Chart button is lit while charts exist");
+		assert(!await page.eval("$('chartButton').classList.contains('active')"), "the Chart button is not lit while the charts are not shown");
 		assert(/pivot is open/.test(await page.eval("$('chartButton').title")), "the Chart button says when the charts will show");
 		// A new chart needs a pivot.
 		await page.eval("$('chartButton').click(); true");

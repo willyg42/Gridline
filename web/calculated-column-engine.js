@@ -161,6 +161,7 @@
 			transformed += reference;
 			index = end + 1;
 		}
+		if (formulaEngine.tokenizeFormula(transformed.replace(/^\s*=/, "")).some((token) => token.type === "punctuation" && "{};".includes(token.value))) throw new Error("A calculated column takes no {…} lists: compare the column with each value, such as OR([Region]=\"West\", [Region]=\"East\").");
 		const whole = usesWholeColumns(transformed);
 		const sample = {};
 		for (const [reference, binding] of Object.entries(references)) {

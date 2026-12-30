@@ -34,6 +34,7 @@ import { renderPivotCost } from "./freshness.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { firstBadNumber, numberBoxProblem } from "./number-boxes.js";
 import { isPivotActive } from "./worksheet-state.js";
+import { nextWorksheetNumber, uniqueWorksheetName } from "./worksheet-names.js";
 import { describeFilter, filterHint, filterNeedsValue, filterUsesRangeInput, hasSameFilter, inputTypeFor, isRollingDate, operatorsFor, relativeDatesNote, rollingMost, typedFilter, valueLabelFor } from "./filter-model.js";
 import { aggregateKey as measureKeyOf } from "./globals.js";
 import { openNumberBands, registerNumberBands } from "./number-bands.js";
@@ -2105,14 +2106,30 @@ async function applyPivot({ keepOpen = false, byItself = false, begun = () => {}
 // back as it was.
 function clearPivot() {
 	const before = pivotSnapshot();
+	const names = sheetNames();
 	removePivot();
 	if (!pivotHasFields(before.pivot)) return;
-	pushAction(state.editUndo, { label: "Remove pivot", domain: "pivot", previous: before, next: pivotSnapshot() }, editHistoryLimit);
+	// A sheet still named for its pivot shows rows now: it is named as one.
+	if (before.pivotSheet && /^Pivot( \(\d+\))?$/.test(names.tab)) giveSheetNames({ tab: `Worksheet ${nextWorksheetNumber(state.worksheets)}`, heading: names.heading.replace(/\s+pivot$/i, "") });
+	pushAction(state.editUndo, { label: "Remove pivot", domain: "pivot", previous: { ...before, names }, next: { ...pivotSnapshot(), names: sheetNames() } }, editHistoryLimit);
 	state.editRedo = [];
 	actions.showToast("Pivot removed · Ctrl+Z puts it back");
 	// The button that removed it is gone with the pivot: the grid keeps the
 	// keyboard, so Ctrl+Z works at once.
 	elements.grid.focus({ preventScroll: true });
+}
+
+// sheetNames are the open worksheet's tab and the heading over it.
+const sheetNames = () => ({ tab: state.worksheetName, heading: activeConnectedTable()?.name || "" });
+
+function giveSheetNames({ tab, heading }) {
+	const table = activeConnectedTable();
+	if (tab !== state.worksheetName) actions.renameActiveWorksheet(uniqueWorksheetName(tab, state.worksheets.filter((sheet) => sheet.id !== state.activeWorksheetId).map((sheet) => sheet.name)));
+	if (!table || !heading || table.name === heading) return;
+	table.name = heading;
+	elements.connectedTableName.value = heading;
+	elements.connectedTableName.closest?.("h1")?.setAttribute("aria-label", heading);
+	actions.persistWorkbook();
 }
 
 const pivotHasFields = (pivot) => Boolean(pivot?.rows?.length || pivot?.columns?.length || pivot?.measures?.length);
@@ -2121,6 +2138,7 @@ const pivotHasFields = (pivot) => Boolean(pivot?.rows?.length || pivot?.columns?
 // an update and of a sort. One whose result is still kept is drawn at once;
 // another is read, with the one that was showing in view meanwhile.
 export function restorePivot(snapshot) {
+	if (snapshot.names) giveSheetNames(snapshot.names);
 	if (!pivotHasFields(snapshot.pivot)) {
 		removePivot({ keepSheet: snapshot.pivotSheet });
 		return;

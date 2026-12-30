@@ -142,8 +142,8 @@ func (app application) openTicketStream(ctx context.Context, provider any, ticke
 // foldWholePeriods turns "leave out partial periods" into filters on the
 // pivot (and on a compared table, by its own date), worked out from the data
 // as it is now, so every summary of one file covers the same periods.
-// With markPartial (an Excel file, which marks them), the partial periods a
-// pivot keeps are found too.
+// The partial periods a pivot keeps are found too, for the file's record to
+// name; with markPartial (an Excel file) the file marks them as well.
 func (app application) foldWholePeriods(ctx context.Context, provider any, ticket model.ExportTicket, markPartial bool) (model.ExportTicket, [][2]string, error) {
 	spec := *ticket.Pivot
 	var compare *model.PivotSpec
@@ -173,7 +173,7 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 			}
 			ticket.PivotOptions.WholePeriods, ticket.PivotOptions.LatestPeriods = false, 0
 			ticket, notes, err := app.foldWholePeriods(ctx, provider, ticket, markPartial)
-			if !markPartial {
+			if !markPartial && !slices.ContainsFunc(notes, func(note [2]string) bool { return note[0] == partialPeriodsItem }) {
 				notes = append(notes, [2]string{"Partial periods", fmt.Sprintf("kept: the data covers no whole %s", periods.Period)})
 			}
 			return ticket, notes, err
@@ -193,12 +193,16 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 			}
 		}
 	}
-	if markPartial && !ticket.PivotOptions.WholePeriods && len(model.PivotSpans(spec)) > 0 {
+	if !ticket.PivotOptions.WholePeriods && len(model.PivotSpans(spec)) > 0 {
 		// Partial periods kept are marked as the pivot marks them.
 		periods, err := wholePeriodsOf(ctx, provider, spec, 0)
 		switch {
 		case err != nil:
 			app.logger.Debug("export leaves partial periods unmarked", "error", err)
+		case len(periods.Kept) > 0 && !markPartial:
+			if text := partialPeriodsText(periods); text != "" {
+				notes = append(notes, [2]string{partialPeriodsItem, strings.Replace(text, partialMarked, partialUnmarked, 1)})
+			}
 		case len(periods.Kept) > 0:
 			// With no whole period at all every period is marked partial, so
 			// none is called the latest complete one.
@@ -497,8 +501,12 @@ func wholePeriodsText(periods model.WholePeriods) string {
 // partialAlone ends the record of partial periods kept; with a compared table
 // it says how that table's figures stand against them.
 const (
-	partialAlone  = " cover part of their period, so they are not comparable with a whole period"
-	partialShared = "the compared table's figures for them are shared by the same days, so those are like for like (see %s)"
+	// How a record begins the partial periods of a file that marks them, and
+	// of one that cannot.
+	partialMarked   = "kept and marked (partial), as the pivot marks them: "
+	partialUnmarked = "kept, with no mark in this file: "
+	partialAlone    = " cover part of their period, so they are not comparable with a whole period"
+	partialShared   = "the compared table's figures for them are shared by the same days, so those are like for like (see %s)"
 )
 
 // partialPeriodsText says which periods a file keeps that the data covers
@@ -519,7 +527,7 @@ func partialPeriodsText(periods model.WholePeriods) string {
 	if len(parts) == 0 {
 		return ""
 	}
-	return "kept and marked (partial), as the pivot marks them: " + strings.Join(parts, "; ") + partialAlone
+	return partialMarked + strings.Join(parts, "; ") + partialAlone
 }
 
 // flagHeading ends the heading of the column beside a value that says whether

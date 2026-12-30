@@ -759,3 +759,24 @@ test("XMATCH matches exactly, and a whole column's position says what to use ins
 	assert.equal(evaluateFormulaExpression('=XMATCH("b", A1:A3)', { range: () => cells }), 1);
 	assert.equal(evaluateFormulaExpression('=XMATCH("b", A1:A3, 0, -1)', { range: () => cells }), 3);
 });
+
+test("a range or array as a criterion gives a figure for each value, never 0", () => {
+	const data = { A: ["West", "East", "North"], B: [1, 2, 4] };
+	const cells = (from, to) => data[from[0]].slice(Number(from.slice(1)) - 1, Number(to.slice(1)));
+	const run = (formula) => evaluateFormulaExpression(formula, { range: cells, reference: (at) => cells(at, at)[0] });
+	assert.equal(run("=SUM(SUMIFS(B1:B3,A1:A3,A1:A2))"), 3);
+	assert.equal(run('=SUM(SUMIFS(B1:B3,A1:A3,{"West","North"}))'), 5);
+	assert.equal(run('=SUM(COUNTIF(A1:A3,{"West";"East"}))'), 2);
+	assert.equal(run("=MAX(SUMIFS(B1:B3,A1:A3,A1:A3))"), 4);
+	assert.equal(run("=SUMIFS(B1:B3,A1:A3,A2:A2)"), 2, "a range of one cell is that cell");
+	// A cell holds one value.
+	for (const formula of ["=SUMIFS(B1:B3,A1:A3,A1:A2)", '=COUNTIF(A1:A3,{"West","East"})', "=COUNTIFS(A1:A3,A1:A2,B1:B3,B1:B2)", "={1,2}"]) assert.equal(run(formula), "#VALUE!", formula);
+});
+
+test("a range where one value is taken is refused, not read as one text", () => {
+	const run = (formula) => evaluateFormulaExpression(formula, { range: () => ["ab", "cd"], reference: () => "ab" });
+	for (const formula of ["=LEN(A1:A2)", "=UPPER(A1:A2)", "=IF(A1:A2,1,2)", "=ISBLANK(A1:A2)", "=NOT(A1:A2)", '={"a","b"}&"x"', '={"a","b"}="a"', "=XLOOKUP(A1:A2,A1:A2,A1:A2)", "=IFERROR(LEN(A1:A2),0)"]) assert.equal(run(formula), "#VALUE!", formula);
+	assert.equal(evaluateFormulaExpression("=AND(A1:A2)", { range: () => [1, 0] }), false);
+	assert.equal(evaluateFormulaExpression("=SUM({1,2,-3;4})"), 4);
+	assert.equal(evaluateFormulaExpression("=INDEX({5,6,7},2)"), 6);
+});
