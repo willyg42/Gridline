@@ -126,3 +126,13 @@ test("the number alone turns nothing on, and unticking turns it off", () => {
 	assert.equal("hideBelow" in draft, false);
 	assert.equal(cleanHideBelow("5000"), 1000);
 });
+
+test("groups can be sized by the different values of a column, sent with the pivot", (t) => {
+	const before = { pivot: state.pivot, source: state.source };
+	t.after(() => Object.assign(state, before));
+	state.source = "S";
+	state.pivot = { rows: ["region"], columns: [], hideBelow: 5, hideOf: "employee_id", measures: [pay] };
+	assert.deepEqual(pivotRequest({ search: "", searchColumns: [], filters: [] }).hideSmall, { below: 5, of: "employee_id", rows: ["region"], columns: [] });
+	assert.equal(hiddenGroupsText({ below: 5, small: 0, also: 0 }, "", "Employee ID"), "groups of fewer than 5 different values of Employee ID are hidden: there are none");
+	assert.equal(hiddenTitle("<5", 5, "Employee ID"), "Hidden: worked out from fewer than 5 different values of Employee ID");
+});

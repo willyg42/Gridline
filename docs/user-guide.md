@@ -1536,6 +1536,14 @@ panel's **Layout**, tick **Hide groups of fewer than 5 rows** (the number can be
 2 to 1,000). It is off until you tick it, it is saved with the workbook, and
 Ctrl+Z undoes it.
 
+A table often has several rows per person, such as one a month, and then a
+count of rows lets one person's pay through. Choose **different Employee ID**
+(any column) instead of **rows** beside the number: groups of fewer than 5
+different values of it are hidden, on screen, in files and in emails, with the
+server counting them at every subtotal and total. Rows with no value there count
+as nobody, so their group is hidden. It does not work with a value that has a
+condition or is combined across time by date; count rows for those.
+
 - Any cell, subtotal or total worked out from fewer rows than that shows
   **<5** for every value, counts included.
 - Where a total less the figures beside it would give such a cell away, the next

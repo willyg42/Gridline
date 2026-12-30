@@ -1252,7 +1252,7 @@ function renderPivotPanel() {
 	elements.pivotFiscalStart.value = String(draft.fiscalStart || 1);
 	elements.pivotWholePeriods.checked = draft.wholePeriods === true;
 	syncLatestPeriods(draft);
-	syncHideSmall(elements.pivotHideSmall, elements.pivotHideBelow, draft);
+	syncHideSmall(elements.pivotHideSmall, elements.pivotHideBelow, draft, elements.pivotHideOf, offered(draft.hideOf ? [draft.hideOf] : []));
 	setUnavailable(elements.addPivotMeasure, draft.measures.length >= maximumPivotMeasures ? `A pivot takes at most ${maximumPivotMeasures} values` : "");
 	elements.pivotHint.textContent = pivotHint(draft);
 	elements.pivotLive.checked = liveUpdateEnabled();
@@ -1683,7 +1683,7 @@ export function pivotRequest(scope = state) {
 		rows: state.pivot.rows, columns: state.pivot.columns, measures, rowRule: requestRowRule(state.pivot, measures, measureKeyOf), limit: leafCap(state.pivot),
 		// The whole pivot's fields go with it, so that a read of only some of its
 		// totals hides the same groups.
-		...(state.pivot.hideBelow ? { hideSmall: { below: state.pivot.hideBelow, rows: state.pivot.rows, columns: state.pivot.columns } } : {}),
+		...(state.pivot.hideBelow ? { hideSmall: { below: state.pivot.hideBelow, ...(state.pivot.hideOf ? { of: state.pivot.hideOf } : {}), rows: state.pivot.rows, columns: state.pivot.columns } } : {}),
 	};
 }
 
@@ -2336,7 +2336,7 @@ export function registerPivotEvents() {
 		}
 		draftChanged();
 	});
-	registerHideSmall(elements.pivotHideSmall, elements.pivotHideBelow, () => state.pivotDraft, draftChanged);
+	registerHideSmall(elements.pivotHideSmall, elements.pivotHideBelow, () => state.pivotDraft, draftChanged, elements.pivotHideOf);
 	registerLatestPeriods(elements.pivotLatestPeriods, () => state.pivotDraft, draftChanged, () => {
 		latestChanged = true;
 		if (state.pivotDraft) syncLatestPeriods(state.pivotDraft);

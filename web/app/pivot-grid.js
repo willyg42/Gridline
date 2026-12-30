@@ -203,6 +203,9 @@ export function restrictedNow(pivot) {
 	return Boolean(state.pivotResult?.restrictedOut?.names?.length || (pivot?.filters || []).some((filter) => restricted.has(filter.column)));
 }
 
+// hideOfLabel names the column whose different values size a small group.
+const hideOfLabel = () => (state.pivot?.hideOf ? state.availableColumns.find((column) => column.key === state.pivot.hideOf)?.label || state.pivot.hideOf : "");
+
 // hideSmallGroups takes an offer to hide small groups: one step for Ctrl+Z, as
 // ticking it in the panel's Layout is.
 export function hideSmallGroups() {
@@ -283,7 +286,7 @@ function markUnread(cell) {
 function markHidden(cell, mark) {
 	cell.textContent = mark;
 	cell.classList.add("pivot-small-hidden");
-	cell.title = hiddenTitle(mark, state.pivot?.hideBelow);
+	cell.title = hiddenTitle(mark, state.pivot?.hideBelow, hideOfLabel());
 	cell.setAttribute?.("aria-description", cell.title);
 }
 
@@ -500,7 +503,7 @@ export function drillThroughPivot(path) {
 	}
 	// A period is named as the pivot shows it ("Nov 2025"), not by its first day.
 	const hidden = state.pivot?.hideBelow ? hiddenAt(pivotMatrix(state.pivotResult, state.pivot), path) : "";
-	if (hidden) showToast(hiddenRowsText(state.pivot.hideBelow));
+	if (hidden) showToast(hiddenRowsText(state.pivot.hideBelow, hideOfLabel()));
 	const named = (path || []).map((step) => ({ ...step, label: periodText(step.value, step.dimension) || undefined }));
 	actions.drillThroughPath(named, { truncated: state.pivotResult?.leaf?.truncated });
 }
@@ -1523,7 +1526,7 @@ function showPivotBanner(about, matrix, comparison) {
 	const { names: leftOut, instead } = state.pivotResult.restrictedOut || {};
 	parts.push(...bannerPart(restrictedBrief(leftOut, instead)));
 	if (leftOut?.length > 2 || instead) parts.push(...bannerPart(restrictedNote(leftOut, instead), true));
-	parts.push(...bannerPart(hiddenGroupsText(state.pivotResult.hidden, state.pivotResult.comparedHides)));
+	parts.push(...bannerPart(hiddenGroupsText(state.pivotResult.hidden, state.pivotResult.comparedHides, hideOfLabel())));
 	const offer = smallGroupsOffer({ pivot: state.pivot, restricted: restrictedNow(state.pivot) });
 	parts.push(...bannerPart(offer));
 	if (elements.pivotHideSmallOffer) elements.pivotHideSmallOffer.hidden = !offer;
