@@ -236,7 +236,7 @@ func TestAPivotExportJoinsTheComparedTablesValuesByTheFieldsBothHave(t *testing.
 func TestAComparedTableOnlyCombinationFollowsAsALineOfItsOwn(t *testing.T) {
 	main := &model.SliceExportStream{Header: []model.ExportColumn{{Header: "Region"}, {Header: "Sales", Type: "number"}}, Rows: [][]any{{"East", 10.0}, {"West", 20.0}}}
 	cells := &comparedCells{columns: []model.ExportColumn{{Header: "Target", Type: "number"}}, fields: 1, lines: [][]any{{"West", 25.0}, {"North", 5.0}}, byFields: map[string]int{"West": 0, "North": 1}, used: make([]bool, 2)}
-	stream, err := withComparedCells(main, cells, 1, 0)
+	stream, err := withComparedCells(main, cells, 1, 0, false)
 	if err != nil {
 		t.Fatal(err)
 	}

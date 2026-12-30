@@ -6,6 +6,7 @@
 
 import { bandOf } from "./field-keys.js";
 import { otherInGroups } from "./globals.js";
+import { difference } from "./pivot-other.js";
 
 // The groupings at which a monthly table lines up with a date field.
 const alignedBuckets = /^(month|quarter|year|f[yqp](1[0-2]|[1-9]))$/;
@@ -141,7 +142,8 @@ export function withWholeTotals(kept, all, groups = 0, depth = Infinity) {
 }
 
 // withTotalsOf is a blended Top N with the totals of the same pivot without
-// it: for months shared out over weeks, whose totals add up the weeks shown.
+// it: for totals that add up its cells (months shared out over weeks, or the
+// pivot's own rows under a search or filter the other table lacks).
 export function withTotalsOf(result, all, groups = 0) {
 	const rowsOf = (part, other) => (part && other ? { ...part, rows: other.rows } : part);
 	const levels = new Map((all.levelTotals || []).map((level) => [level.depth, level]));
@@ -149,6 +151,7 @@ export function withTotalsOf(result, all, groups = 0) {
 		...result,
 		columnTotals: rowsOf(result.columnTotals, all.columnTotals),
 		grandTotal: rowsOf(result.grandTotal, all.grandTotal),
+		...(all.blendCut ? { blendCut: true } : {}),
 		...(result.levelTotals ? { levelTotals: result.levelTotals.map((level) => (level.depth <= groups && levels.has(level.depth) ? { ...level, rows: rowsOf(level.rows, levels.get(level.depth).rows), cells: rowsOf(level.cells, levels.get(level.depth).cells) } : level)) } : {}),
 	};
 }
@@ -247,12 +250,20 @@ export function blendResults(result, other, matches, depth = (result.rows || [])
 	const rows = result.rows || [];
 	const columns = result.columns || [];
 	const whole = depth >= rows.length;
+	// The pivot's own cells by the fields both tables have, read or found from
+	// its deeper cells when it has no such level.
+	const cellFields = [...rows.slice(0, depth), ...columns];
+	const ownCells = whole ? result.leaf?.rows || [] : (result.levelTotals || []).find((level) => level.depth === depth)?.cells?.rows || firstOfEach(result.leaf?.rows || [], cellFields);
 	// Each subtotal level the other table has: its own level totals, and, when
 	// it matches fewer row fields, its cells and row totals at that depth.
 	const otherLevels = new Map((other.levelTotals || []).map((level) => [level.depth, level]));
 	if (!whole) otherLevels.set(depth, { depth, rows: other.rowTotals, cells: other.leaf });
 	const levels = new Map((result.levelTotals || []).map((level) => [level.depth, level]));
 	const empty = { columns: [], rows: [] };
+	if (!whole && ownRowsOnly && !levels.has(depth)) {
+		const fields = rows.slice(0, depth);
+		levels.set(depth, { depth, rows: { columns: [], rows: firstOfEach(ownCells, fields) }, cells: { columns: [], rows: ownCells } });
+	}
 	const levelTotals = [];
 	for (let level = 1; level < rows.length; level += 1) {
 		const own = levels.get(level);
@@ -299,6 +310,20 @@ export function blendResults(result, other, matches, depth = (result.rows || [])
 			}) };
 		}
 		: (part) => part;
+	if (ownRowsOnly) {
+		const cells = whole ? leaf : levelTotals.find((level) => level.depth === depth)?.cells;
+		const blendCut = Boolean(result.leaf?.truncated || other.leaf?.truncated || result.levelTotals?.some((level) => level.cells?.truncated));
+		const own = ownRowsTotals({ cells: cells?.rows || [], cellFields, theirs: other.leaf?.rows || [], mapped, spreadOf, keys: valueKeys(other.leaf), cut: blendCut });
+		return {
+			...result,
+			leaf,
+			rowTotals: whole ? own(blendPart(result.rowTotals, other.rowTotals, rows), rows) : namedOnly(result.rowTotals, other.rowTotals),
+			columnTotals: own(blendPart(result.columnTotals, other.columnTotals, columns), columns),
+			grandTotal: own(blendPart(result.grandTotal, other.grandTotal, []), []),
+			...(levelTotals.length ? { levelTotals: levelTotals.map((level) => (level.depth > depth ? level : { ...level, rows: own(level.rows, rows.slice(0, level.depth)), cells: own(level.cells, [...rows.slice(0, level.depth), ...columns]) })) } : {}),
+			...(blendCut ? { blendCut } : {}),
+		};
+	}
 	return {
 		...result,
 		leaf,
@@ -306,6 +331,73 @@ export function blendResults(result, other, matches, depth = (result.rows || [])
 		columnTotals: fromWeeks(blendPart(result.columnTotals, other.columnTotals, columns), columns),
 		grandTotal: fromWeeks(blendPart(result.grandTotal, other.grandTotal, []), []),
 		...(levelTotals.length ? { levelTotals: levelTotals.map((level) => ({ ...level, rows: fromWeeks(level.rows, rows.slice(0, level.depth)), cells: fromWeeks(level.cells, [...rows.slice(0, level.depth), ...columns]) })) } : {}),
+	};
+}
+
+// firstOfEach is the values of some fields in rows, each combination once.
+function firstOfEach(rows, fields) {
+	const seen = new Map();
+	for (const row of rows) {
+		const id = fields.map((name) => textOf(row[name])).join("\u001f");
+		if (!seen.has(id)) seen.set(id, Object.fromEntries(fields.map((name) => [name, row[name]])));
+	}
+	return [...seen.values()];
+}
+
+// ownRowsTotals makes the other table's totals cover the pivot's own rows
+// alone, where a search or a filter that table lacks leaves some out: a month
+// with a target and no sales of the restaurant is no row, so no total has its
+// target. A group whose every row of the other table has a cell keeps that
+// table's own total. In any other a Sum or Count adds up its cells, a Min or
+// Max is the smallest or largest of them, and an average, distinct count or
+// ratio is blank, as it cannot be worked out from them. So is any total when
+// the cells were cut short. The file does the same (pivot_compare_own.go).
+function ownRowsTotals({ cells, cellFields, theirs, mapped, spreadOf, keys, cut }) {
+	const spreadField = cellFields.find((field) => spreadOf.has(field));
+	const monthsOf = (row) => {
+		if (!spreadField) return [""];
+		const start = Date.parse(`${String(row[spreadField] ?? "").slice(0, 10)}T00:00:00Z`);
+		if (!Number.isFinite(start)) return [];
+		const last = new Date(start + (spreadOf.get(spreadField) === "week" ? 6 : 0) * dayMs);
+		return [...new Set([new Date(start), last].map((day) => day.toISOString().slice(0, 7)))];
+	};
+	const ownId = (row, fields, month) => fields.map((field) => (field === spreadField ? month : textOf(row[field]))).join("\u001f");
+	const theirId = (row, fields) => fields.map((field) => (field === spreadField ? monthOf(row[mapped.get(field)]) : textOf(row[mapped.get(field)]))).join("\u001f");
+	return (part, fields) => {
+		if (!part || fields.length === cellFields.length) return part;
+		const expected = new Map();
+		for (const row of theirs) {
+			const id = theirId(row, fields);
+			if (!expected.has(id)) expected.set(id, []);
+			expected.get(id).push(theirId(row, cellFields));
+		}
+		const groups = new Map();
+		for (const cell of cells) {
+			const id = ownId(cell, fields, textOf(cell[spreadField]));
+			const group = groups.get(id) || { cells: [], covered: new Set(), months: new Set() };
+			group.cells.push(cell);
+			for (const month of monthsOf(cell)) {
+				group.months.add(month);
+				group.covered.add(ownId(cell, cellFields, month));
+			}
+			groups.set(id, group);
+		}
+		return { ...part, rows: (part.rows || []).map((row) => {
+			const group = groups.get(ownId(row, fields, textOf(row[spreadField])));
+			const complete = !cut && group && [...group.months].every((month) => (expected.get(ownId(row, fields, month)) || []).every((id) => group.covered.has(id)));
+			const covered = { ...row };
+			for (const key of keys) {
+				const name = otherKey(key);
+				const adds = additiveKey(key);
+				if (complete && (!spreadField || !adds)) continue;
+				const values = (group?.cells || []).map((cell) => cell[name]).filter((value) => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)));
+				if (cut || !values.length) covered[name] = null;
+				else if (adds) covered[name] = spreadField ? values.reduce((sum, value) => sum + Number(value), 0) : 0 - difference(0, values);
+				else if (/^__aggregate__(min|max)__/.test(key)) covered[name] = values.map(Number).reduce((left, right) => (key.startsWith("__aggregate__min") ? Math.min(left, right) : Math.max(left, right)));
+				else covered[name] = null;
+			}
+			return covered;
+		}) };
 	};
 }
 
