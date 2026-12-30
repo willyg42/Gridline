@@ -82,7 +82,12 @@ func (Provider) lookupTogether(spec model.QuerySpec, request model.LookupRequest
 		if !t.sortsAsAWhole(spec) {
 			return nil, false, nil
 		}
-		indexes = t.sortedCycle(spec).indexes
+		order := t.sortedCycle(spec)
+		if order.ties != nil {
+			// The order ID settles ties, so each value is looked up by itself.
+			return nil, false, nil
+		}
+		indexes = order.indexes
 	}
 	wanted := map[any][]int{}
 	for at, value := range request.Values {

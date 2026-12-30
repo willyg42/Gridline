@@ -48,6 +48,10 @@ func (t table) orderOf(spec model.QuerySpec) (viewOrder, bool) {
 	}
 	order := t.sortedCycle(spec)
 	return viewOrder{rows: order.rows, walk: order.walk, visitCycle: func(from, to int64, visit func(index, copies int64)) {
+		if order.ties != nil {
+			order.visitTies(from, to, visit)
+			return
+		}
 		for at, index := range order.indexes {
 			start := order.before[at]
 			end := start + matches.weight(index)

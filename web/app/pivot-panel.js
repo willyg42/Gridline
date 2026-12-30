@@ -60,6 +60,7 @@ import { comparesSameDays, sameDaysRequest } from "./same-days.js";
 import { fieldListMove, samePart } from "./pivot-field-keys.js";
 import { addChange, addDifference, chartMeasuresAfter, comparePeriods, comparisonLabel, withoutDates, keptPeriodOf, moveMeasure, periodComparison, pivotFieldMenu, keepLatestPeriods, staleChangeName } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
+import { breakSheetReferences, restoreSheetReferences } from "./sheet-rename.js";
 import { keptCollapsed } from "./pivot-rows.js";
 import { manyValuesWarning, noteDistinct, notePivotGroups, uncheckedField, uncheckedWarning } from "./unique-fields.js";
 import { statisticsDefinition } from "./column-stats-model.js";
@@ -2164,6 +2165,7 @@ export function restorePivot(snapshot) {
 	state.pivotCollapsed = new Set(snapshot.collapsed || []);
 	const table = activeConnectedTable();
 	if (table) table.pivotSheet = snapshot.pivotSheet;
+	restoreSheetReferences(state.activeWorksheetId, state.worksheetName);
 	if (!shown) clearPivotSelection();
 	actions.persistWorkbook();
 	refreshPivotPanel();
@@ -2246,6 +2248,8 @@ export function restorePivotView(snapshot, message) {
 // `keepSheet` leaves the empty pivot sheet it was built on: undoing its first
 // Update, not removing it.
 function removePivot({ keepSheet = false } = {}) {
+	// The sheet goes back to its rows: what read the pivot's cells is #REF!.
+	if (!keepSheet && pivotHasFields(state.pivot)) breakSheetReferences(state.activeWorksheetId, state.worksheetName);
 	keepResult();
 	// Chart settings describe the pivot that is going away.
 	closeOtherPanels("pivot");

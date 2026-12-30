@@ -15,6 +15,7 @@ import { showToast } from "./toast.js";
 import { isPivotActive } from "./worksheet-state.js";
 
 let column = null; // the column the dialog is open for
+let applied; // what else to do once an order is chosen
 let source = "";
 let values = [];
 let calendar = false; // its values are all weekdays or months
@@ -94,11 +95,12 @@ function ready(yes) {
 	elements.sortOrderDone.disabled = !yes;
 }
 
-export async function openSortOrder(chosen) {
+export async function openSortOrder(chosen, then) {
 	if (!orderableColumn(chosen) || isBlankSheetSource(state.source) || state.columnLayout.restricted?.includes(chosen.key)) return;
 	const question = largeScanQuestion(valuesRead);
 	if (question && !(await askLargeScan(question))) return;
 	column = chosen;
+	applied = then;
 	source = state.source;
 	values = [];
 	calendar = false;
@@ -142,6 +144,7 @@ function apply(order, message) {
 		actions.persistWorkbook();
 		actions.render();
 		showToast(`${column.label} is in ${order?.length ? "your order" : "A to Z order"}`);
+		if (order?.length) applied?.();
 		return;
 	}
 	Object.assign(state, { sort: column.key, direction: "asc", thenBy: [] });
