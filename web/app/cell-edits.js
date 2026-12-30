@@ -7,7 +7,8 @@ import { actions } from "./actions.js";
 import { cellsText, number } from "./format.js";
 import { effectiveChanges, lastStepOf, pushAction, sameOverlay } from "./edit-history.js";
 import { typedFormat, valueOverlayFromText } from "./cell-input.js";
-import { calculatedFormulaForCell, cellsEdited, createFormulaRecord, formatForCell, formulaCellKey, getCellValue, noteLocation, overlayForCell, ownFormatForCell, traceLocator } from "./cell-values.js";
+import { coversEveryRow, withEveryRow, withoutEveryRow } from "./every-row-model.js";
+import { calculatedFormulaForCell, cellsEdited, createFormulaRecord, formatForCell, formulaCellKey, formulaForCell, getCellValue, leavesRowsOut, noteLocation, overlayForCell, ownFormatForCell, traceLocator } from "./cell-values.js";
 import { applyQueryDefinition, restoreFollowing } from "./query-history.js";
 import { activeCell, activeCellAway, renderSelection, revealFocusColumn, selectedCells } from "./grid-selection.js";
 import { announce } from "./announce.js";
@@ -201,6 +202,27 @@ export function commitFormulaToSelection() {
 	const warned = [...warnings][0];
 	if (cells.length > 1) actions.showToast(`${cellsText(cells.length)} filled${warned ? `. ${warned}` : ""}`);
 	else if (warned) actions.showToast(warned);
+	return true;
+}
+
+// setEveryRow puts the selected formulas that a filter narrows in ALLROWS, or
+// takes it away from those that are in one, as one undoable change.
+export function setEveryRow(on) {
+	if (!state.page?.rows.length || refuseEdit("content")) return false;
+	const cells = selectedCells();
+	const changes = [];
+	for (const { row, column } of cells.slice(0, 10000)) {
+		const formula = formulaForCell(row, column);
+		if (!formula) continue;
+		// What it covers is known once it has been worked out.
+		getCellValue(row, column);
+		if (on ? !leavesRowsOut(formula) : !coversEveryRow(formula.expression)) continue;
+		changes.push({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next: overlayFromInput((on ? withEveryRow : withoutEveryRow)(formula.expression), state.page.columns[column], true) });
+	}
+	if (!commitEditAction(on ? "Use every row" : "Follow the filter", changes)) return false;
+	actions.persistWorkbook();
+	actions.render();
+	if (changes.length > 1) actions.showToast(`${changes.length.toLocaleString("en-US")} formulas now ${on ? "cover every row, whatever the filter" : "follow the filter"}`);
 	return true;
 }
 

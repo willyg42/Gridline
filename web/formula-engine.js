@@ -1399,6 +1399,18 @@ function formatISODate(year, month, day) {
 				if (name === "LET") return parseLet();
 				consume("punctuation", "(");
 				if (name === "GETPIVOTDATA") return parsePivotData();
+				if (name === "ALLROWS") {
+					// Whole columns read inside it are every row, whatever the filters.
+					const outside = resolvers;
+					if (resolvers.everyRow) resolvers = resolvers.everyRow(resolvers);
+					try {
+						const value = parseExpression();
+						consume("punctuation", ")");
+						return value;
+					} finally {
+						resolvers = outside;
+					}
+				}
 				// ISNUMBER of one cell asks the grid, which knows the columns that hold numbers.
 				// A LET name for one cell, and brackets around the cell, are looked through.
 				if (name === "ISNUMBER" && resolvers.isNumber) {

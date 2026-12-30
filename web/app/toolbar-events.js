@@ -18,7 +18,7 @@ import { closeFilterPanel, filterPanelOpener } from "./filters-panel.js";
 import { closeColumnStats } from "./column-stats.js";
 import { closeConditionalFormatPanel } from "./conditional-format.js";
 import { closeOtherPanels, escapeClosesList, pageBlocked } from "./panels.js";
-import { columnFormulaTyped, commitFormulaInput, commitFormulaToSelection, onUndoKeydown } from "./cell-edits.js";
+import { columnFormulaTyped, commitFormulaInput, commitFormulaToSelection, onUndoKeydown, setEveryRow } from "./cell-edits.js";
 import { moveSelection } from "./grid-events.js";
 import { closeFormulaAssistant, handleFormulaAssistantKey, overrideDiagnostic, renderFormulaAssistant } from "./formula-assistant.js";
 import { pointStep } from "./point-mode.js";
@@ -489,6 +489,12 @@ export function registerToolbarEvents() {
 	elements.formula.addEventListener("keydown", onFormulaKeydown);
 	// "Ask again" on a #BLOCKED! cell enters its formula again, which asks again.
 	elements.formulaError?.addEventListener("click", (event) => {
+		const everyRow = event.target.closest?.("[data-every-row]");
+		if (everyRow) {
+			setEveryRow(everyRow.dataset.everyRow === "on");
+			elements.grid.focus({ preventScroll: true });
+			return;
+		}
 		if (!event.target.closest?.("[data-ask-again]")) return;
 		state.formulaEditing = true;
 		if (commitFormulaInput() === false) return;

@@ -22,6 +22,7 @@ import { describedSource } from "./freshness.js";
 import { missingColumn, sheetError, withReasons } from "./sheet-errors.js";
 import { findWorksheet, isPivotWorksheet } from "./sheet-references.js";
 import { questionHooks } from "./warehouse-questions.js";
+import { everyRowResolvers } from "./every-row.js";
 import { labelIn, liveTable, otherSheetConditional, otherSheetLookup, readFrom, scanFacts, sheetClient, sheetQuery, sheetScanQuestion, visibleColumnKeys } from "./sheet-totals.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
@@ -570,6 +571,7 @@ function formulaValue(view, stored, cell, stack, reader) {
 			return cells.includes(null) ? otherSheetLookup({ ...question, sheet: view.id }) : { cells: cells[0], returns: cells.slice(1) };
 		},
 		refused: (why) => { throw sheetError("#VALUE!", why); },
+		everyRow: (set) => everyRowResolvers(set, view.id),
 		sheetReference: (sheet, reference) => reader.reference(sheet, reference, stack),
 		sheetRange: (sheet, start, end) => reader.range(sheet, start, end, stack),
 		sheetColumns: (sheet, start, end) => reader.columns(sheet, start, end, stack),
@@ -618,6 +620,7 @@ export const tableCells = {
 	},
 	conditional: otherSheetConditional,
 	lookup: otherSheetLookup,
+	everyRow: (set) => everyRowResolvers(set, ""),
 	lookupColumns(worksheet, start, end, stack, reader) {
 		const read = lookupCells(viewOf(worksheet), start, end, stack, reader);
 		const wrong = read?.find(isErrorValue);

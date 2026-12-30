@@ -1682,7 +1682,13 @@ desktop app, after **File › Save**, it autosaves to that file.
   typed values were read. A cell
   whose figure leaves rows out because the other worksheet is filtered or
   searched has a small funnel in its corner, so a report shows it without
-  selecting each cell. Sorting the other worksheet reads again only what depends
+  selecting each cell. Select such a cell and choose **Use every row** beside the
+  formula bar to total the whole table instead, whatever its filter: the formula
+  goes into **ALLROWS**, as in `=ALLROWS(SUM('Worksheet 1'!E:E))`, which you can
+  also type, and **Follow the filter** takes it out again. Inside ALLROWS every
+  whole column is every row of its table, by Snowflake's own values; a range or a
+  single cell is still what its sheet shows. As it is part of the formula, it
+  goes with a copy of the cell or the workbook. Sorting the other worksheet reads again only what depends
   on the order: lookups, single cells and ranges of rows, not totals of whole
   columns. It
   follows the other worksheet: sort or filter it and the value changes. Sort

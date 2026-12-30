@@ -64,7 +64,7 @@ function setUp(t, { on = "Report", view = {}, answer }) {
 		};
 		for (let turn = 0; turn < 6 && read() === "#BUSY!"; turn += 1) await wait();
 		const formula = values.formulaForCell(0, 1);
-		return { value: values.getCellValue(0, 1), note: values.coveredNote(formula), marked: values.coveredElsewhere(formula), reason: values.errorReason(values.getCellValue(0, 1), formula)?.summary || "" };
+		return { value: values.getCellValue(0, 1), note: values.coveredNote(formula), marked: values.coveredElsewhere(formula), offered: values.leavesRowsOut(formula), reason: values.errorReason(values.getCellValue(0, 1), formula)?.summary || "" };
 	};
 	return { asked, sheet, show };
 }
@@ -175,3 +175,27 @@ test("INDEX with MATCH and COUNTUNIQUE ask Snowflake one structured question eac
 		forgetColumnTotals();
 	}
 });
+
+// scale (round 35): a fixed total of the whole table needed a second copy of it.
+for (const on of ["Orders", "Report"]) {
+	test(`ALLROWS leaves the table's filter out of whole columns, from ${on === "Orders" ? "its own sheet" : "another"}`, async (t) => {
+		const sessions = [];
+		const filters = [{ column: "id", operator: "contains", value: "K1" }];
+		const { asked, show } = setUp(t, { on, view: { filters }, answer: (kind, body) => (kind === "lookup" ? { found: true, values: ["7"] } : { rows: 9, count: 9, numbers: 9, sum: 90, distinct: 4, ...(body.when?.length ? { sum: 5 } : {}) }) });
+		if (on === "Orders") state.filters = filters;
+		const read = globalThis.fetch;
+		globalThis.fetch = (url, init) => { if (/query-sessions$/.test(String(url))) sessions.push(JSON.parse(init.body)); return read(url, init); };
+		const from = on === "Orders" ? "" : "Orders!";
+		const plain = await show(`=SUM(${from}B:B)`);
+		assert.equal(plain.offered, true, "the filter is offered to be left out");
+		sessions.length = 0;
+		const all = await show(`=ALLROWS(SUM(${from}B:B) + SUMIFS(${from}B:B, ${from}A:A, "K1") + COUNTUNIQUE(${from}A:A))`);
+		assert.deepEqual([all.value, all.offered, all.marked], [99, false, false]);
+		assert.equal(all.note, `Every row of ${on === "Orders" ? "this sheet" : "Orders"}, whatever its filters`);
+		assert.equal((await show(`=ALLROWS(INDEX(${from}B:B, MATCH("K9", ${from}A:A, 0)))`)).value, "7");
+		assert.ok(sessions.length > 0 && sessions.every((session) => session.filters.length === 0), JSON.stringify(sessions));
+		const both = await show(`=SUM(${from}B:B) / ALLROWS(SUM(${from}B:B))`);
+		assert.deepEqual([both.value, both.offered, both.marked], [1, true, on === "Report"], "only what is inside covers every row");
+		assert.ok(asked.length >= 5);
+	});
+}

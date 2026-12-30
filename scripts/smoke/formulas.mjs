@@ -616,6 +616,27 @@ export async function run(page, baseUrl) {
 		await page.until(`${shown(0)} === ${JSON.stringify(before)}`, "the value again after a reload, its worksheet not opened");
 	});
 
+	await step("a total of a filtered worksheet offers every row, keeps it in the formula, and goes back", async () => {
+		await fresh(page, baseUrl);
+		await page.eval("(async () => { const { state } = await import('/app/state.js'); const { actions } = await import('/app/actions.js'); state.filters = [{ column: 'region', operator: 'equals', value: 'West' }]; actions.resetPaging('filtering'); return true; })()");
+		await page.until("(async () => { const { state } = await import('/app/state.js'); await wait(300); return !state.loading && dataRows().length > 5 && dataRows().every((row) => row.cells[3].textContent === 'West'); })()", "only the West rows");
+		await page.eval("$('addSheetButton').click(); true");
+		await page.until("!$('sourceSetup').hidden && !$('blankSheetButton').hidden", "the new worksheet's picker");
+		await page.eval("$('blankSheetButton').click(); true");
+		await page.until("$('sourceSetup').hidden && document.activeElement === $('gridWrap')", "the blank sheet");
+		await typeFormula(0, 0, "=COUNTA('Worksheet 1'!C:C)");
+		await page.eval("pressKey('Enter'); true");
+		await page.until("cellText(0, 0).replace(/,/g, '') === '208065862' && cell(0, 0).querySelector('.covers-part')", "the West rows, marked as part of the table", 20000);
+		await page.eval("smokePick(0, 0); true");
+		await page.until("/^Use every row/.test($('formulaError').textContent)", "every row offered beside the formula bar");
+		await page.eval("$('formulaError').querySelector('[data-every-row]').click(); true");
+		await page.until("cellText(0, 0).replace(/,/g, '') === '1248395172' && !cell(0, 0).querySelector('.covers-part')", "every row of the table, without the mark", 20000);
+		assert(await page.eval("$('formulaValue').value") === "=ALLROWS(COUNTA('Worksheet 1'!C:C))", "the formula says that it covers every row");
+		await page.until("/Every row of Worksheet 1, whatever its filters/.test($('formulaError').textContent)", "the formula bar to say so");
+		await page.eval("$('formulaError').querySelector('[data-every-row]').click(); true");
+		await page.until("cellText(0, 0).replace(/,/g, '') === '208065862' && $('formulaValue').value === \"=COUNTA('Worksheet 1'!C:C)\"", "the filter followed again", 20000);
+	});
+
 	await step("a report of more than 50 totals over another worksheet's table asks for them together, once, and settles", async () => {
 		await fresh(page, baseUrl);
 		await page.eval("$('addSheetButton').click(); true");

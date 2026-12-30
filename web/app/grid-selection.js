@@ -13,7 +13,8 @@ import { booleanText, formatNumericValue, formatSummaryNumber, number } from "./
 import { formatWithCode } from "./number-format-code.js";
 import { activeCellOf, activeRowLoaded, activeRowNumber, cellCount, clampIndex, placeSelection, rangeReference, rowSpan, selectionBoundsFor, selectionEnds } from "./selection.js";
 import { largeScanQuestion } from "./scan-guard.js";
-import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, errorReason, formulaBarNote, overlayForCell } from "./cell-values.js";
+import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, errorReason, formulaBarNote, leavesRowsOut, overlayForCell } from "./cell-values.js";
+import { coversEveryRow } from "./every-row-model.js";
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
 import { whyNoTotal, wholeColumnTotals } from "./column-totals.js";
@@ -311,7 +312,7 @@ export function renderSelection(scroll = false, options = {}) {
 		if (!away && !(state.pivotResult && !elements.pivotBanner.hidden)) {
 			const value = getCellValue(activeRow, activeColumn);
 			const shown = formulaForCell(activeRow, activeColumn);
-			renderFormulaError(value, errorReason(value, shown), formulaBarNote(shown));
+			renderFormulaError(value, errorReason(value, shown), formulaBarNote(shown), shown);
 		}
 		return;
 	}
@@ -335,7 +336,7 @@ export function renderSelection(scroll = false, options = {}) {
 	if (barShown.size > 10) barShown.delete(barShown.keys().next().value);
 	elements.formula.value = shownInBar.text;
 	elements.formula.classList.toggle("has-formula", shownInBar.formula);
-	renderFormulaError(value, errorReason(value, formula), formulaBarNote(formula));
+	renderFormulaError(value, errorReason(value, formula), formulaBarNote(formula), formula);
 	state.formulaEditing = false;
 	refreshFormulaHighlight();
 	// The first summary of a sheet that loads or comes back is written
@@ -380,7 +381,21 @@ function renderPickedCells(cells) {
 // renderFormulaError explains an error in the active cell at the end of the
 // formula bar, so the reason is on screen without hovering. A formula with a
 // value has there what is to be known of it (`note`): the rows it covers.
-export function renderFormulaError(value, reason = "", note = "") {
+// everyRowButton offers a formula whose rows a filter narrows every row of the
+// table (ALLROWS), or gives one that has them back to the filter.
+function everyRowButton(formula) {
+	const covers = coversEveryRow(formula?.expression);
+	if (!covers && !(formula && leavesRowsOut(formula))) return null;
+	const button = document.createElement("button");
+	button.type = "button";
+	button.className = "formula-error-action";
+	button.dataset.everyRow = covers ? "off" : "on";
+	button.textContent = covers ? "Follow the filter" : "Use every row";
+	button.title = covers ? "Take ALLROWS away, so the formula covers the rows its table's search and filters keep" : "Put the formula in ALLROWS, so it covers every row of the table, whatever its search and filters";
+	return button;
+}
+
+export function renderFormulaError(value, reason = "", note = "", formula = null) {
 	const target = elements.formulaError;
 	if (!target) return;
 	const explanation = errorExplanation(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, reason);
@@ -394,6 +409,8 @@ export function renderFormulaError(value, reason = "", note = "") {
 			const text = document.createElement("span");
 			text.textContent = said.replaceAll("\n", " · ");
 			target.append(text);
+			const button = everyRowButton(formula);
+			if (button) target.prepend(button);
 		}
 		return void (target.title = said);
 	}
@@ -408,7 +425,10 @@ export function renderFormulaError(value, reason = "", note = "") {
 		target.append(ask);
 	}
 	const text = document.createElement("span");
-	text.textContent = waiting ? `This cell ${explanation.summary}` : `${explanation.code} ${explanation.summary}`;
+	// A value the filter hides reads as not there.
+	const button = explanation.code === "#N/A" ? everyRowButton(formula) : null;
+	if (button) target.append(button);
+	text.textContent = waiting ? explanation.summary : `${explanation.code} ${explanation.summary}`;
 	target.append(text);
 	target.title = explanation?.full || "";
 }

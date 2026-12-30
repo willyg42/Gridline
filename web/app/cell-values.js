@@ -7,7 +7,8 @@ import {
 } from "./globals.js";
 import { findName, relabelName } from "./defined-names.js";
 import { blankSheetTable, findWorksheet, isPivotWorksheet, sheetReader } from "./sheet-references.js";
-import { isPlace, oneColumnAtATime, otherSheetConditional, otherSheetLookup, typedOnSheet, liveTable, labelIn } from "./sheet-totals.js";
+import { everyRowResolvers } from "./every-row.js";
+import { isPlace, oneColumnAtATime, otherSheetConditional, otherSheetLookup, typedOnSheet, liveTable, labelIn, tableWorksheet } from "./sheet-totals.js";
 import { addNotes, isErrorValue, noting, sheetColumnKeys, tableCells } from "./sheet-cells.js";
 import { lookedUp, missingSheet, notSearched, sheetError, withReasons } from "./sheet-errors.js";
 import { formulaProblem } from "./error-hints.js";
@@ -653,27 +654,29 @@ export function typedTotalNote(formula) {
 }
 
 // The sheets whose whole columns each formula read, with how many of their
-// rows that came to (null when not known).
+// rows that came to (null when not known), or that they were every row of a
+// table inside ALLROWS.
 const coveredSheets = new WeakMap();
 
 function noteCovered(formula, sheet, rows, loadedOnly = false, typed = 0) {
-	coveredSheets.get(formula)?.set(sheet, { rows: Number.isFinite(rows) ? rows : null, loadedOnly, typed: Math.max(typed, coveredSheets.get(formula).get(sheet)?.typed || 0) });
+	coveredSheets.get(formula)?.set(sheet, { sheet, rows: Number.isFinite(rows) ? rows : null, loadedOnly, typed: Math.max(typed, coveredSheets.get(formula).get(sheet)?.typed || 0) });
 }
 
 // coveredNote says which rows a formula's whole columns cover, a line for each
 // sheet whose view leaves some out: "42 of 78 rows: filtered on Worksheet 2".
 export function coveredNote(formula) {
-	return [...(coveredSheets.get(formula) || [])].map(([sheet, covered]) => [
+	return [...(coveredSheets.get(formula) || [])].map(([, { sheet, ...covered }]) => [
 		coveredSheetNote(sheet, covered),
 		covered.typed ? `Reads ${typedCountText(covered.typed)} on ${(sheet && state.worksheets.find((each) => each.id === sheet)?.name) || "this sheet"}` : "",
 	].filter(Boolean).join("\n")).filter(Boolean).join("\n");
 }
 
-function coveredSheetNote(sheet, { rows, loadedOnly }) {
+function coveredSheetNote(sheet, { rows, loadedOnly, everyRow }) {
 	const worksheet = sheet ? state.worksheets.find((each) => each.id === sheet) : null;
 	const table = worksheet ? liveTable(worksheet) : null;
 	if (sheet && !table) return "";
 	const view = sheet ? table.runtime || table.view || {} : state;
+	if (everyRow) return narrowed(view) ? `Every row of ${worksheet?.name || "this sheet"}, whatever its filters` : "";
 	return coverageText({
 		rows, loadedOnly, total: view.exactCount ?? null, approximate: view.page?.approximateRows ?? (table ? describedSource(table.source, table.connection || "")?.approximateRows : null) ?? null,
 		filtered: Boolean(view.filters?.length), searched: Boolean(view.search), unique: view.unique === true, sheet: worksheet?.name || "this sheet",
@@ -683,7 +686,17 @@ function coveredSheetNote(sheet, { rows, loadedOnly }) {
 // coveredElsewhere says whether a formula's whole columns are of another
 // worksheet whose filter, search or unique rows leave some out: its cell is
 // marked, as nothing else on its own sheet shows it.
-export const coveredElsewhere = (formula) => [...(coveredSheets.get(formula) || [])].some(([sheet, covered]) => sheet && coveredSheetNote(sheet, covered));
+export const coveredElsewhere = (formula) => [...(coveredSheets.get(formula) || [])].some(([, { sheet, ...covered }]) => sheet && !covered.everyRow && coveredSheetNote(sheet, covered));
+
+const narrowed = (view) => Boolean(view.search || view.filters?.length || view.unique);
+
+// leavesRowsOut says whether a filter, search or unique rows, on this
+// worksheet or another, leave rows out of the whole columns a formula reads,
+// which ALLROWS would take in.
+export const leavesRowsOut = (formula) => [...(coveredSheets.get(formula)?.values() || [])].some(({ sheet, everyRow }) => {
+	const table = sheet ? tableWorksheet(state.worksheets, sheet)?.table : null;
+	return !everyRow && (sheet ? Boolean(table) && narrowed(table.runtime || table.view || {}) : !isBlankSheetSource(state.source) && narrowed(state));
+});
 
 // formulaBarNote is what is said beside the formula bar of a formula that has
 // a value: the rows it covers, typed values that are not in it or, in a total
@@ -780,6 +793,12 @@ function workedOut(formula, stack = new Set()) {
 			noteCovered(formula, "", want?.nth && answer.totals ? null : answer.totals ? answer.totals.rows : state.page.rows.length, !answer.totals && partial());
 			return answer;
 		},
+		everyRow: (set) => everyRowResolvers(set, state.activeWorksheetId, (id, letters) => {
+			const sheet = id === state.activeWorksheetId ? "" : id;
+			if (sheet) readElsewhere();
+			for (const column of new Set(letters)) noteTotalled(formula, column, column, true, sheet);
+			coveredSheets.get(formula)?.set(`${sheet}\u001fevery row`, { sheet, everyRow: true });
+		}),
 		approximate: () => { approximate = true; },
 		refused: (why) => { throw sheetError("#VALUE!", why); },
 		conditional: (question) => {
