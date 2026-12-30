@@ -2386,7 +2386,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   complete period*), and where the data ends when the run's own read of the
   dates tells: *(the data ends Oct 27, 2026)*. When the data stops so long
   before the run that a whole period is missing, the email opens by saying so:
-  *NOTE: the data ends Oct 27, 2026, 61 days before this run*. When a later
+  *NOTE: the data ends Oct 27, 2026, 61 days before this run*. A file of rows
+  says the same in its email and record. When a later
   period the pivot covers has no rows under its filters, the title says that
   too (*Aug 2026, the latest complete period with rows here; Sep 2026 has
   none*). When no period is whole, the email warns that the data may be late,

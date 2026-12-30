@@ -395,6 +395,7 @@ export const elements = {
 	tableRulesHistory: document.querySelector("#tableRulesHistory"),
 	tableRulesClose: document.querySelector("#tableRulesCloseButton"),
 	restrictEveryoneDialog: document.querySelector("#restrictEveryoneDialog"),
+	restrictEveryoneSchedules: document.querySelector("#restrictEveryoneSchedules"),
 	restrictEveryoneTitle: document.querySelector("#restrictEveryoneTitle"),
 	cancelRestrictEveryone: document.querySelector("#cancelRestrictEveryoneButton"),
 	confirmRestrictEveryone: document.querySelector("#confirmRestrictEveryoneButton"),

@@ -664,6 +664,8 @@ type scheduleRun struct {
 	Sheets     []scheduleRunSheet
 	// Kept says which rows a pivot's Top N or value filter kept.
 	Kept string
+	// RowEnds are where the data of the sheets of rows ends.
+	RowEnds []model.DataEnd
 	// Headlines are the laid-out pivots written, whose grand totals and
 	// latest period go in the message's text; not kept in the run log.
 	Headlines []sheetHeadline
@@ -1013,6 +1015,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		NotesLeftOut: leftOutCount(schedule.Request.NotesLeftOut), TypedLeftOut: leftOutCount(schedule.Request.TypedLeftOut), RestrictedLeftOut: leftOutCount(schedule.Request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(schedule.Request.RestrictedColumns), RestrictedCompared: restrictedKeys(schedule.Request.RestrictedCompared), TakenOut: schedule.Request.TakenOut, ComparedLeftOut: schedule.Request.ComparedLeftOut.Clean(), Rules: exportRules(schedule.Request, spec.Columns)}
 	ticket.NoWhole = &model.WholePeriods{}
 	ticket = app.withRecordContext(ctx, provider, ticket)
+	ticket.DataEnd = app.rowsDataEnd(ctx, provider, ticket)
 	stream, notes, err := app.openExportStream(ctx, provider, ticket, format.Name)
 	if err != nil {
 		app.logger.Error("scheduled export could not start", "schedule", schedule.ID, "error", err)
@@ -1091,15 +1094,19 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	} else if laid, ok := told.(*model.SliceExportStream); ok {
 		headlines[0].told = laid
 	}
+	var rowEnds []model.DataEnd
+	if ticket.Pivot == nil && ticket.DataEnd != nil {
+		rowEnds = []model.DataEnd{*ticket.DataEnd}
+	}
 	restricted := []sheetRestricted{sheetRestrictedOf(ticket, "")}
 	restricted[0].StillOut = stillOut(schedule.LeftOut, ticket)
 	partly, cut := partlyLoaded(ticket, started)
 	if truncated {
 		// The rows written, not the configured limit: a provider may stop
 		// sooner (the demo writes at most a few thousand).
-		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)) + partlyOutcome(partly, cut), File: name, RecordFile: recordFile, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly, Cut: cut}, Headlines: headlines, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Kept: rowsKeptText(ticket, stream), Restricted: restricted}
+		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)) + partlyOutcome(partly, cut), File: name, RecordFile: recordFile, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly, Cut: cut}, RowEnds: rowEnds, Headlines: headlines, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Kept: rowsKeptText(ticket, stream), Restricted: restricted}
 	}
-	return scheduleRun{Outcome: "Written" + partlyOutcome(partly, cut), File: name, RecordFile: recordFile, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly, Cut: cut}, Headlines: headlines, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Kept: rowsKeptText(ticket, stream), Restricted: restricted}
+	return scheduleRun{Outcome: "Written" + partlyOutcome(partly, cut), File: name, RecordFile: recordFile, Rows: rows, QueryID: stream.QueryID(), Dates: emptyDates{Partly: partly, Cut: cut}, RowEnds: rowEnds, Headlines: headlines, Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Kept: rowsKeptText(ticket, stream), Restricted: restricted}
 }
 
 // toldOfPivot is what a run says of its pivot's data: how old it is, which
@@ -1197,6 +1204,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	var restricted []sheetRestricted
 	var headlines []sheetHeadline
 	var sheets []scheduleRunSheet
+	var rowEnds []model.DataEnd
 	for index, request := range requests {
 		// Timed from before its queries: a laid-out pivot reads all it needs
 		// while opening.
@@ -1209,6 +1217,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 			NotesLeftOut: leftOutCount(request.NotesLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), RestrictedCompared: restrictedKeys(request.RestrictedCompared), TakenOut: request.TakenOut, ComparedLeftOut: request.ComparedLeftOut.Clean(), Rules: exportRules(request, spec.Columns)}
 		ticket.NoWhole = &model.WholePeriods{}
 		ticket = app.withRecordContext(ctx, provider, ticket)
+		ticket.DataEnd = app.rowsDataEnd(ctx, provider, ticket)
 		stream, notes, err := app.openExportStream(ctx, provider, ticket, "xlsx")
 		if err != nil {
 			app.logger.Error("scheduled pack sheet could not start", "schedule", schedule.ID, "sheet", index+1, "error", err)
@@ -1225,6 +1234,9 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 		}
 		laid, _ := stream.(*model.SliceExportStream)
 		look.colourKept(laid)
+		if ticket.Pivot == nil && ticket.DataEnd != nil {
+			rowEnds = append(rowEnds, *ticket.DataEnd)
+		}
 		columns = appendNew(columns, sentColumns(ticket))
 		sheets = append(sheets, scheduleRunSheet{Name: names[index], Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Kept: rowsKeptText(ticket, stream)})
 		restricted = append(restricted, sheetRestrictedOf(ticket, names[index]))
@@ -1249,7 +1261,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	if closeErr := temp.Close(); err == nil {
 		err = closeErr
 	}
-	run := scheduleRun{Rows: total, QueryID: strings.Join(queries, ", "), Dates: emptyDates{Partly: partly, Cut: cut}, Headlines: headlines, Columns: columns, Sheets: sheets, Restricted: restricted}
+	run := scheduleRun{RowEnds: rowEnds, Rows: total, QueryID: strings.Join(queries, ", "), Dates: emptyDates{Partly: partly, Cut: cut}, Headlines: headlines, Columns: columns, Sheets: sheets, Restricted: restricted}
 	if err != nil {
 		app.logger.Error("scheduled pack could not be finished", "schedule", schedule.ID, "error", err)
 		run.Outcome = "Failed: the file could not be written"

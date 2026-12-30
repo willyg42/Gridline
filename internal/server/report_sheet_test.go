@@ -358,3 +358,29 @@ func TestAReportNamesTheCellsThatTotalRowsOfACutList(t *testing.T) {
 		t.Fatalf("note = %q", note)
 	}
 }
+
+// steward (round 43): a file of rows carries how old its data is, as a pivot's
+// does. The sample targets end in 2026.
+func TestAScheduledFileOfRowsSaysHowOldItsDataIs(t *testing.T) {
+	folder, send, done := reportClient(t)
+	defer done()
+	body, status := send(http.MethodPost, "", `{"name":"Targets","every":"day","at":"07:00","export":{"format":"csv","source":"`+targetsSource+`","columns":["region","month","target_sales"]}}`)
+	if status != http.StatusCreated {
+		t.Fatalf("%d %s", status, body)
+	}
+	var made exportSchedule
+	_ = json.Unmarshal([]byte(body), &made)
+	ran := ranReport(t, send, made.ID)
+	record, err := os.ReadFile(filepath.Join(folder, recordFileName(ran.LastFile)))
+	if err != nil {
+		t.Fatalf("%v (%+v)", err, ran)
+	}
+	ends := model.DataEnd{Day: "2026-10-01", Period: "month"}
+	if ends.Late(time.Now()) > 0 && !strings.Contains(string(record), "Data age") {
+		t.Fatalf("the record leaves out the data's age: %s", record)
+	}
+	note := dataAgeText(scheduleRun{RowEnds: []model.DataEnd{ends}}, time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC))
+	if !strings.HasPrefix(note, "NOTE: the data ends Oct 1, 2026") {
+		t.Fatalf("the message's note = %q", note)
+	}
+}

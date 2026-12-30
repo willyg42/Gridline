@@ -653,6 +653,7 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	defer cancel()
 	started := time.Now()
 	ticket = app.withRecordContext(ctx, provider, ticket)
+	ticket.DataEnd = app.rowsDataEnd(ctx, provider, ticket)
 	stream, notes, err := app.openExportStream(ctx, provider, ticket, format.Name)
 	if errors.Is(err, errExportUnsupported) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
