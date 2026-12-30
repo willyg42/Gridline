@@ -6,7 +6,7 @@
 import { closingAt } from "./every-row-model.js";
 import { indexToLetters } from "./formula-columns.js";
 
-const counting = /^=\s*(?:ALLROWS\s*\(\s*)?(COUNT|COUNTA|COUNTUNIQUE|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COLUMNS|LEN|ROW|COLUMN|RANK|RANK\.EQ|PERCENTRANK|PERCENTRANK\.INC|MATCH|DAYS|NETWORKDAYS|YEAR|MONTH|DAY|WEEKDAY|WEEKNUM|ISOWEEKNUM)\s*\(/i;
+const counting = /^=\s*(?:ALLROWS\s*\(\s*)?(COUNT|COUNTA|COUNTUNIQUE|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COLUMNS|LEN|ROW|COLUMN|RANK|RANK\.EQ|PERCENTRANK|PERCENTRANK\.INC|MATCH|XMATCH|DAYS|NETWORKDAYS|YEAR|MONTH|DAY|WEEKDAY|WEEKNUM|ISOWEEKNUM)\s*\(/i;
 // SUBTOTAL counts too when its function number says so.
 const countingSubtotal = /^=\s*SUBTOTAL\s*\(\s*(?:10)?[23]\s*,/i;
 const counts = (source) => counting.test(source) || countingSubtotal.test(source);

@@ -103,6 +103,13 @@ function shownKeys(table) {
 	return withHiddenReads(table, columns);
 }
 
+// viewKeys are a view's columns, A first. A formula that keeps unique rows
+// reads their count though the sheet may show every row again.
+function viewKeys(table, everyRow) {
+	const keys = shownKeys(table).filter((key) => !everyRow || everyRow.unique || key !== uniqueRowsColumn);
+	return everyRow?.unique && keys.length && !keys.includes(uniqueRowsColumn) ? [...keys, uniqueRowsColumn] : keys;
+}
+
 // viewOf is a worksheet's rows as they are read: its query, its columns and the
 // pages of it already held by its grid. `unfiltered` leaves out what its search,
 // filters and unique rows hide, as every read from another worksheet does, but
@@ -118,7 +125,7 @@ function viewOf(worksheet, unfiltered = false) {
 	const readAs = pageReadAs(query, table);
 	const view = {
 		id: worksheet.id, name: worksheet.name, worksheet, everyRow, table, query, size: query.pageSize,
-		keys: shownKeys(table).filter((key) => !everyRow || everyRow.unique || key !== uniqueRowsColumn),
+		keys: viewKeys(table, everyRow),
 		key: JSON.stringify([table.connection || "", table.asOf || "", query]),
 		scope: editScopeHash(query), legacyScope: queryScopeHash(query),
 		ordered: Boolean(query.sort || query.thenBy.length || query.search || query.filters.length || query.unique),
@@ -746,7 +753,9 @@ export function sheetColumnsShown(name) {
 		if (!hidden.length) return drawn;
 		const known = new Map((liveTable(worksheet).runtime?.availableColumns || []).map((column) => [column.key, column]));
 		const described = describedColumns(table.source, table.connection || "");
-		return [...drawn, ...hidden.map((key) => known.get(key) || described?.get(key) || { key })];
+		const all = [...drawn, ...hidden.map((key) => known.get(key) || described?.get(key) || { key })];
+		// The count of unique rows is lettered after them all (withHiddenReads).
+		return [...all.filter((column) => column.key !== uniqueRowsColumn), ...all.filter((column) => column.key === uniqueRowsColumn)];
 	}
 	if (!worksheet || !tableOf(worksheet)) return null;
 	const read = [...entries.values()].find((entry) => entry.view.id === worksheet.id && entry.status === "ready" && entry.page.columns.length);

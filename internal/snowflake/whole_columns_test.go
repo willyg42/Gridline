@@ -127,7 +127,7 @@ func TestSumifAddsUpOnlyTheRowsThatMeetItsCriterionWithTheValueBound(t *testing.
 func TestSumifCriteriaSayWhatTheyTake(t *testing.T) {
 	provider := pivotTestProvider(nil)
 	for expression, want := range map[string]string{
-		`=SUMIF([REGION], [REGION], [NET_SALES])`: "use WITHIN(SUM([...]), [REGION])",
+		`=SUMIF([REGION], [STATUS], [NET_SALES])`: "the column it tests",
 		`=SUMIF([REGION], "W*", [NET_SALES])`:     "not wildcards",
 		`=SUMIF([REGION], "West", 3)`:             "adds up a column of the table",
 		`=COUNTIF([REGION])`:                      "expects 2 arguments",

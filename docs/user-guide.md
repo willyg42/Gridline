@@ -382,7 +382,8 @@ selection.
   Values you typed over in the grid are not included, and the line beside the
   formula bar and the cell's tooltip say so. When a filter or a search leaves
   rows out, they also say which rows the total covers: *42 of 78 rows:
-  filtered on this sheet*. (The status bar's summary
+  filtered on this sheet*. The status bar says the same beside a selected
+  column's total (*Excludes 1 typed value*). (The status bar's summary
   of loaded cells does include them, and says how many: *Includes 1 typed
   value*; so does the tooltip of a formula that totals a range.) On a table of more than
   100 million rows the formula asks before the first whole-table read
@@ -467,7 +468,10 @@ selection.
   every row in the filters and search on screen, in Snowflake, and return the
   first match in the order on screen; sort the table if several rows match and
   the first one matters. Across the whole table VLOOKUP needs FALSE (an exact
-  match), and MATCH works within ranges, or inside INDEX (below). XLOOKUP finds exact matches from
+  match), and MATCH and **XMATCH** (which matches exactly unless told
+  otherwise) give a position within ranges, or work inside INDEX (below). Over a
+  whole column neither gives a position of its own: `=COUNTIF(A:A, "West")` says
+  whether a value is there, and XLOOKUP reads another column of its row. XLOOKUP finds exact matches from
   the first row down; its match and search modes for the next smaller or larger
   value, wildcards or the last match show `#VALUE!`, and selecting the cell says
   so. No match shows `#N/A`, or XLOOKUP's fourth argument, and only when every
@@ -1051,6 +1055,10 @@ starts it again.
   once before saving such a column. They read a table column, or a calculated column
   with no text or number in its own formula. In the demo they cover all 1.2 billion
   rows, but can't read the order ID.
+  For a figure of each row's own group, name the column tested twice, as a
+  spreadsheet does: `=COUNTIF([Department], [Department])` is how many rows
+  share the row's department, and `=AVERAGEIF([Department], [Department], [Pay])`
+  that department's average pay.
 - **Time calculations.** With a date field grouped by day, week, month, quarter,
   year or a fiscal period last in Rows (or in Columns), a value's **Show values
   as** can be **Running total** (every period of the pivot up to this one),

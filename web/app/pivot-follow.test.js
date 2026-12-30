@@ -65,3 +65,13 @@ test("a filter on the count of unique rows stays with its worksheet", () => {
 	assert.deepEqual(followedScope({ followsWorksheetId: "data", source: "DB.S.T" }, unique, tableOf).filters, west);
 	assert.equal(otherFilters({ followsWorksheetId: "data", source: "DB.S.T" }, { filters: west }, unique, tableOf), null);
 });
+
+test("a pivot takes the calculated columns its data worksheet has gained", async () => {
+	const { addedCalculatedColumns } = await import("./pivot-follow.js");
+	const grade = { id: "g", key: "__calculated__g", name: "Grade" };
+	const data = [{ id: "data", t: { source: "DB.S.T", calculatedColumns: [{ id: "a", key: "__calculated__a", name: "Band" }, grade] } }];
+	const pivot = { followsWorksheetId: "data", source: "DB.S.T", calculatedColumns: [{ id: "a", key: "__calculated__a", name: "Band" }] };
+	assert.deepEqual(addedCalculatedColumns(pivot, data, tableOf), [grade]);
+	assert.deepEqual(addedCalculatedColumns({ ...pivot, calculatedColumns: [grade, ...pivot.calculatedColumns] }, data, tableOf), []);
+	assert.deepEqual(addedCalculatedColumns({ ...pivot, followsWorksheetId: "" }, data, tableOf), []);
+});

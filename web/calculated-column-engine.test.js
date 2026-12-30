@@ -118,3 +118,9 @@ test("the live check says of each formula what saving it does", () => {
 	assert.throws(() => compileCalculatedExpression("=LARGE([Pay], 1)", columns), /LARGE is not available in a calculated column/);
 	assert.throws(() => compileCalculatedExpression("=XLOOKUP([Region], [Region], [Pay])", columns), /looks up in a range of a blank sheet/);
 });
+
+test("a criterion naming the tested column twice is each row's own group", () => {
+	assert.ok(compileCalculatedExpression("=COUNTIF([Status],[Status])", columns));
+	assert.ok(compileCalculatedExpression("=AVERAGEIF([Status],[Status],[Net sales])", columns));
+	assert.throws(() => compileCalculatedExpression("=SUMIF([Status],[Net sales],[Net sales])", columns), /name the column tested twice/);
+});

@@ -19,6 +19,7 @@ import { askingAhead, createQuestionQueue } from "./question-queue.js";
 import { lookupBatch, totalsBatch } from "./question-batches.js";
 import { describedSource, describeSource } from "./freshness.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
+import { sharedRestrictions } from "./restricted-columns.js";
 import { withHiddenReads } from "./hidden-reads.js";
 import { sheetColumnsShown } from "./sheet-cells.js";
 import { mayNotAsk, stoppedError } from "./formula-stop.js";
@@ -118,10 +119,18 @@ export function sheetQuery(table, worksheets, everyRow = false) {
 		filters: structuredClone(view.filters || []),
 		// The count of a unique row comes with it; it is not asked for.
 		// Unique rows are of the columns shown, so no other is read with them.
-		columns: (view.unique ? visibleColumnKeys(table) : letteredKeys(table)).filter((key) => key !== uniqueRowsColumn),
+		columns: (view.unique ? uniqueColumnsOf(table, view, worksheets) : letteredKeys(table)).filter((key) => key !== uniqueRowsColumn),
 		...(view.unique ? { unique: true } : {}),
 		calculatedColumns: calculatedColumnSpecs(table.calculatedColumns, worksheets),
 	};
+}
+
+// uniqueColumnsOf are the columns unique rows are taken over: those shown, or
+// those a formula kept (shown-then.js), less any restricted since.
+function uniqueColumnsOf(table, view, worksheets) {
+	if (!view.uniqueColumns?.length) return visibleColumnKeys(table);
+	const restricted = sharedRestrictions(worksheets, table.source);
+	return view.uniqueColumns.filter((key) => !restricted.has(key));
 }
 
 // tableWorksheet is the worksheet with this id when it shows a Snowflake table

@@ -445,3 +445,14 @@ test("an address written while a sheet is filtered counts the rows shown then, w
 	// Saved and opened again, it says the same.
 	assert.equal(await worked(JSON.parse(JSON.stringify(cell))), "R3 Central");
 });
+
+test("the columns of a sheet showing unique rows are typed in the order of their letters", (t) => {
+	serve(t);
+	const orders = tableSheet("Orders", { layout: { order: ["region", "net", "pay"], hidden: ["net", "pay"] }, view: { unique: true } });
+	orders.objects[0].runtime = { columnLayout: orders.objects[0].columnLayout, unique: true, page: { columns: [{ key: "region", type: "text" }, { key: "GRIDLINE_ROWS", type: "number" }], rows: [] } };
+	const report = blankSheet("Report", {});
+	report.objects[0].formulas = { "1\u001fA": { expression: "=SUM(Orders!B:B)", sheetColumns: { orders: { B: "net" } } } };
+	Object.assign(state, { worksheets: [report, orders], activeWorksheetId: "none" });
+	assert.deepEqual(sheetColumnKeys("Orders"), ["region", "net", "GRIDLINE_ROWS"]);
+	assert.deepEqual(sheetColumnsShown("Orders").map((column) => column.key), ["region", "net", "GRIDLINE_ROWS"]);
+});

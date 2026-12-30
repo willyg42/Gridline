@@ -14,7 +14,8 @@ import { elements } from "./elements.js";
 import { applyZoom, validZoom } from "./zoom.js";
 import { closeOtherPanels } from "./panels.js";
 import { updateSearchScope } from "./search-scope-view.js";
-import { followedScope, otherFilters, scopeDiffers } from "./pivot-follow.js";
+import { addedCalculatedColumns, followedScope, otherFilters, scopeDiffers } from "./pivot-follow.js";
+import { warehouseCalculatedColumnMetadata } from "./calculated-columns.js";
 import { updateFollowBar } from "./follow-bar.js";
 import { state } from "./state.js";
 import { recallSourceInfo } from "./freshness.js";
@@ -218,6 +219,16 @@ function followDataWorksheet(table) {
 	table.runtime = null;
 }
 
+// followDataColumns adds to a pivot worksheet the calculated columns its data
+// worksheet has gained since, so its field list offers them.
+function followDataColumns(table) {
+	const added = addedCalculatedColumns(table, state.worksheets, connectedTableForWorksheet);
+	if (!added.length) return;
+	table.calculatedColumns = [...(table.calculatedColumns || []), ...added.map((column) => ({ ...column }))];
+	const columns = table.runtime?.availableColumns;
+	if (columns?.length) table.runtime = { ...table.runtime, availableColumns: [...columns, ...added.map(warehouseCalculatedColumnMetadata)] };
+}
+
 // showWorksheet makes `sheet` the active worksheet: loads its saved state (or a
 // fresh one the first time) and then shows its data, or the source picker if it
 // has no source yet. Adding and switching differ only in how the sheet arrives.
@@ -239,6 +250,7 @@ function showWorksheet(sheet) {
 	elements.chartDock.hidden = true;
 	const table = connectedTableForWorksheet(sheet);
 	followDataWorksheet(table);
+	followDataColumns(table);
 	state.worksheetName = sheet.name;
 	state.activeConnectedTableId = table.id;
 	state.source = table.source;

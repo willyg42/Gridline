@@ -22,14 +22,16 @@ function linesNeeded(widths, room, gap) {
 }
 
 // What is looked for first is kept longest: which rows the figures are of,
-// then the sum. The count of a whole column mostly repeats its rows.
-const keptFirst = ["", "Sum", "Average", "Count", "Snowflake", "Min", "Max"];
+// then the sum, then that typed values are not in it, which changes what the
+// sum says. The count of a whole column mostly repeats its rows.
+const keptFirst = ["", "Sum", "Snowflake", "Average", "Count", "Min", "Max"];
 const rankOf = (part) => Math.max(0, keptFirst.indexOf(part.split(" ")[0]));
 
 // shortFigure is a figure as the status bar words it: the note about typed
-// values is long, and would push the figures out. The More list and a screen
+// values is long, and would push the figures out. It says the figures exclude
+// them. The More list and a screen
 // reader have it in full.
-export const shortFigure = (part) => part.replace(/^Snowflake values: (.+) on this sheet not included$/, "$1 not included");
+export const shortFigure = (part) => part.replace(/^Snowflake values: (.+) on this sheet not included$/, "Excludes $1");
 
 // figuresThatFit picks the figures that fit on `lines` lines of `room` pixels,
 // as their indexes in order: the first in rank at least, cut short if need be.

@@ -7,6 +7,8 @@
 import { connectedTableForWorksheet, tokenizeFormula } from "./globals.js";
 import { coversEveryRow } from "./every-row-model.js";
 import { describeFilter } from "./filter-model.js";
+import { visibleColumnKeys } from "./sheet-totals.js";
+import { uniqueRowsColumn } from "./unique-rows-model.js";
 
 const isAt = (token, value) => token?.type === "punctuation" && token.value === value;
 
@@ -36,7 +38,12 @@ function filtersShown(worksheet, live) {
 	const table = live ? live(worksheet) : connectedTableForWorksheet(worksheet);
 	const shown = table?.runtime || table?.view || {};
 	if (!shown.search && !shown.filters?.length && !shown.unique) return null;
-	return { search: shown.search || "", searchColumns: [...(shown.searchColumns || [])], filters: structuredClone(shown.filters || []), unique: shown.unique === true };
+	return {
+		search: shown.search || "", searchColumns: [...(shown.searchColumns || [])], filters: structuredClone(shown.filters || []), unique: shown.unique === true,
+		// Unique rows are of the columns shown, so those are kept too: showing
+		// more of them later must not change which row is which.
+		...(shown.unique ? { uniqueColumns: visibleColumnKeys(table).filter((key) => key !== uniqueRowsColumn) } : {}),
+	};
 }
 
 // shownThenFor is what a new formula keeps of the other sheets' filters.
