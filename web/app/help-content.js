@@ -58,6 +58,7 @@ export const startHere = [
 			"With the view or pivot showing, open File › Scheduled exports and emails…, or choose Email… above a pivot.",
 			"Choose Email settings… once to enter your mail server. Your IT team can tell you its name, port and sign-in; Send test email says what to check if it does not work.",
 			"Give the schedule a name, a file type and a time, type the addresses in Email to, and choose Schedule. Run now sends one straight away.",
+			"On your own computer it runs only while Gridline does: tick Start Gridline when I sign in to this computer, in the same window, so you need not remember to open it.",
 		],
 	},
 	{

@@ -61,7 +61,7 @@ const runners = {
 	copyAsShown: () => copyShown(false),
 	copyAsShownWithHeaders: () => copyShown(true),
 	cellNote: () => openNoteEditor(),
-	// As the + Add calculated column heading does, on a table's rows.
+	// As the + Add column heading does, on a table's rows.
 	addCalculatedColumn: () => {
 		const button = document.querySelector(".calculated-add-header button");
 		if (!button || !state.page || state.pivotResult || getComputedStyle(button).display === "none") showToast("Calculated columns go on the rows of a connected table");

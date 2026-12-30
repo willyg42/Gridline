@@ -38,7 +38,11 @@ export function contextMenuItems(context) {
 	const { kind, column } = context;
 	if (kind === "row") return clipboardItems();
 	const calculated = Boolean(column.calculated);
-	const hide = item("hide", "Hide column", when(context.visibleColumns <= 1, "At least one column must stay visible"));
+	// What acts on every column selected says how many; with more than this one
+	// selected, what acts on it alone names it.
+	const { together = 1 } = context;
+	const alone = together > 1 || context.several;
+	const hide = item("hide", together > 1 ? `Hide ${together} columns` : context.several ? `Hide ${column.label}` : "Hide column", when(context.visibleColumns <= together, "At least one column must stay visible"));
 	if (kind === "cell") {
 		const filter = calculated || context.edited ? [] : [item("filter-value", context.blank ? "Filter to blank cells" : "Filter by this value", context.filtersFull ? "The table has as many filters as it can take" : when(context.alreadyFiltered, "Already filtered to this value"))];
 		const layout = [hide, item("freeze", "Freeze up to this column", when(context.index >= context.maximumPinned, `Freeze at most ${context.maximumPinned} columns`)), ...(context.anyFrozen ? [item("unfreeze", "Unfreeze columns")] : [])];
@@ -60,13 +64,13 @@ export function contextMenuItems(context) {
 		[item("copy", "Copy")],
 		sortItems(context),
 		filtering,
-		[item("fit", "Fit column width"), hide, item("restrict", "Restrict column…", when(context.visibleColumns <= 1, "At least one column must stay visible")), item("freeze", "Freeze up to this column", when(context.index >= context.maximumPinned, `Freeze at most ${context.maximumPinned} columns`)), ...(context.anyFrozen ? [item("unfreeze", "Unfreeze columns")] : [])],
+		[item("fit", together > 1 ? `Fit ${together} column widths` : "Fit column width"), hide, item("restrict", alone ? `Restrict ${column.label} only…` : "Restrict column…", when(context.visibleColumns <= 1, "At least one column must stay visible")), item("freeze", "Freeze up to this column", when(context.index >= context.maximumPinned, `Freeze at most ${context.maximumPinned} columns`)), ...(context.anyFrozen ? [item("unfreeze", "Unfreeze columns")] : [])],
 		[
-			item("move-left", "Move column left", when(context.canMoveLeft === false, "It is the first column here")),
-			item("move-right", "Move column right", when(context.canMoveRight === false, "It is the last column here")),
+			item("move-left", alone ? `Move ${column.label} left` : "Move column left", when(context.canMoveLeft === false, "It is the first column here")),
+			item("move-right", alone ? `Move ${column.label} right` : "Move column right", when(context.canMoveRight === false, "It is the last column here")),
 		],
 		[item("group", "Group columns"), ...(context.grouped ? [item("ungroup", "Ungroup columns")] : [])],
-		[item("statistics", context.partial && numericTypes.includes(column.type) ? "Total all rows" : "Column statistics")],
+		[item("statistics", alone ? `Statistics of ${column.label}` : context.partial && numericTypes.includes(column.type) ? "Total all rows" : "Column statistics")],
 		[
 			...(calculated ? [item("calculated-edit", "Edit calculated column…")] : []),
 			item("calculated-add", "Add calculated column…"),

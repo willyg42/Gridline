@@ -50,6 +50,12 @@ export function findSpecialCells(kind, bounds, cell, limit = specialCellLimit) {
 	return { cells: found, more };
 }
 
+// joinFound puts what was found in two parts of the selection together.
+export function joinFound(one, other) {
+	const cells = [...one.cells, ...other.cells];
+	return { cells: cells.slice(0, specialCellLimit), more: one.more || other.more || cells.length > specialCellLimit };
+}
+
 // specialSummary says what was selected, or why nothing was.
 export function specialSummary(kind, found, withinSelection) {
 	const label = specialKinds.find((entry) => entry.id === kind)?.label.toLowerCase() || "cells";

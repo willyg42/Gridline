@@ -998,6 +998,7 @@ export function renderPivotGrid() {
 		cell.classList.add("sortable");
 		cell.addEventListener("click", () => sort(measureIndex));
 	};
+	const explain = marksExplained();
 	for (const [columnIndex, column] of valueColumns.entries()) {
 		for (const measure of matrix.measuresAt(columnIndex)) {
 			const key = matrix.aggregateKey(measure);
@@ -1012,6 +1013,8 @@ export function renderPivotGrid() {
 			cell.pivotColumn = { key: column.key, label: column.label };
 			sortsBy(cell, measure, columnIndex, column.key, `${full}: Sort rows by this column`, (index) => sortPivotColumn(index, cell.pivotColumn));
 			markPartial(cell, partialColumns.get(column.key), !banded);
+			// A change in or from a partial period has no letter to explain.
+			if (!partialColumns.get(column.key) && !partialColumns.get(valueColumns[columnIndex - 1]?.key)) explain(cell, measure);
 			header.append(cell);
 		}
 	}
@@ -1023,6 +1026,7 @@ export function renderPivotGrid() {
 			setHeading(cell, banded ? "Total" : "", `${rowsOnly || banded ? "" : "Total · "}${alone(measure, key)}${markFor(measure, "")}`);
 			sayOrder(cell, markFor(measure, ""));
 			sortsBy(cell, measure, -1, "", "Sort rows by this total", sortPivotRows);
+			explain(cell, measure);
 			header.append(cell);
 		}
 	}
@@ -1473,6 +1477,19 @@ function showPivotBanner(about, matrix, comparison) {
 // localDay is today's date where the person is, as YYYY-MM-DD.
 function localDay(now = new Date()) {
 	return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+// marksExplained says under the first heading a value has its F or U below what
+// the letters mean, right above them: they are an accountant's words. It is
+// drawn by the styles, so it is no part of the heading that is copied.
+export function marksExplained() {
+	const said = new Set();
+	return (cell, measure) => {
+		const { variance, letters } = varianceChoice(measure);
+		if (!variance || !letters || said.has(measure)) return;
+		said.add(measure);
+		cell.dataset.marks = "F = better, U = worse";
+	};
 }
 
 // markerLegend explains the F and U marks beside differences, when any show.

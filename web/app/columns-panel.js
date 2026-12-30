@@ -12,6 +12,8 @@ import { number } from "./format.js";
 import { isCalculatedColumnKey } from "./paging.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { clampIndex } from "./selection.js";
+import { columnRuns } from "./selection-areas.js";
+import { columnsSelected, selectedAreas, severalAreas, wholeColumnsSelected } from "./grid-selection.js";
 import { closeOtherPanels, keyboardOnGrid, registerPanel } from "./panels.js";
 import { currentFittedWidths, widthToFit } from "./column-fit.js";
 import { gridScale } from "./zoom.js";
@@ -74,6 +76,15 @@ export function applyPinnedCellStyle(cell, column, offsets) {
 	cell.style.left = `${offsets.get(column.key)}px`;
 }
 
+// selectedTogether is the keys of the columns selected whole along with this
+// one, itself among them: hiding or resizing one of them does the same to all,
+// as in a spreadsheet. Only itself when it is not selected with others.
+export function selectedTogether(key) {
+	if (state.selection?.mode === "all" || !state.page?.rows?.length || !state.selection) return [key];
+	const keys = wholeColumnsSelected().map((index) => state.page.columns[index].key);
+	return keys.includes(key) ? keys : [key];
+}
+
 // startColumnResize follows a drag on a column's edge, resizing live and saving on release.
 // The second press of a double-click fits the column: the browser's dblclick
 // does not reach the edge when the header has been drawn again between the clicks.
@@ -110,12 +121,15 @@ export function startColumnResize(event, column) {
 			});
 		});
 	};
+	const together = selectedTogether(column.key);
 	const onUp = () => {
 		document.body.classList.remove("resizing-column");
 		document.removeEventListener("mousemove", onMove);
 		document.removeEventListener("mouseup", onUp);
 		// A press that did not drag changes nothing (and keeps the edge for a second click).
 		if (!moved) return;
+		// Every column selected with it takes its width.
+		for (const key of together) state.columnLayout.widths[key] = column.width;
 		recordLayoutChange(before);
 		actions.persistWorkbook();
 		applyColumnLayoutToPage();
@@ -131,13 +145,19 @@ export function startColumnResize(event, column) {
 export function autoFitColumn(event, column) {
 	event.preventDefault();
 	event.stopPropagation();
-	const need = widthToFit(elements.grid, column.key);
-	if (!need) return;
-	const width = clampColumnWidth(need);
-	if (width === column.width) return;
+	// Only drawn columns can be measured; the others selected are told of.
+	const chosen = new Set(selectedTogether(column.key));
+	const columns = chosen.size > 1 ? state.page.columns.filter((item) => chosen.has(item.key)) : [column];
+	const needs = columns.map((item) => ({ item, need: widthToFit(elements.grid, item.key) }));
+	const unseen = needs.filter(({ need }) => !need).length;
+	if (unseen && columns.length > 1) actions.showToast(`${unseen} of the ${columns.length} selected columns ${unseen === 1 ? "is" : "are"} out of view and kept ${unseen === 1 ? "its" : "their"} width. Scroll there and fit again.`);
+	const changed = needs.filter(({ item, need }) => need && clampColumnWidth(need) !== item.width);
+	if (!changed.length) return;
 	const before = layoutSnapshot(state.columnLayout);
-	state.columnLayout.widths[column.key] = width;
-	column.width = width;
+	for (const { item, need } of changed) {
+		item.width = clampColumnWidth(need);
+		state.columnLayout.widths[item.key] = item.width;
+	}
 	recordLayoutChange(before);
 	actions.persistWorkbook();
 	applyColumnLayoutToPage();
@@ -419,6 +439,26 @@ export function hideColumn(key) {
 	toggleColumnVisibility(key, false);
 }
 
+// hideColumns hides several columns as one step, with one read for them all.
+export function hideColumns(keys) {
+	if (keys.length === 1) return hideColumn(keys[0]);
+	const before = layoutSnapshot(state.columnLayout);
+	let layout = { ...state.columnLayout };
+	for (const key of keys) {
+		const change = withVisibility(layout, key, false);
+		if (!change) return actions.showToast("At least one column must remain visible");
+		layout = { ...layout, ...change };
+	}
+	Object.assign(state.columnLayout, { hidden: layout.hidden, pinned: layout.pinned });
+	recordLayoutChange(before);
+	actions.persistWorkbook();
+	renderColumnPanel();
+	if (keys.every(isCalculatedColumnKey) && !state.page?.supportsWarehouseFormulas) {
+		applyColumnLayoutToPage();
+		actions.render();
+	} else actions.resetPaging("Updating Snowflake projection…");
+}
+
 // The selected columns as layout keys, with any hidden columns between them in
 // the layout's order, as grouping a range of columns takes them too. Row and
 // whole-sheet selections have no columns of their own to group (null).
@@ -426,8 +466,17 @@ function selectedColumnKeys() {
 	const columns = state.page?.columns || [];
 	if (!columns.length) return [];
 	const { anchorColumn, focusColumn, mode } = state.selection;
-	if (mode === "rows" || mode === "all") return null;
 	const order = state.columnLayout.order;
+	if (severalAreas()) {
+		const areas = selectedAreas();
+		if (areas.some((area) => area.wholeRows)) return null;
+		const chosen = new Set(columnRuns(columnsSelected()).flatMap(({ from, to }) => {
+			const [first, last] = [from, to].map((index) => order.indexOf(columns[index].key));
+			return first < 0 || last < 0 ? [] : order.slice(Math.min(first, last), Math.max(first, last) + 1);
+		}));
+		return order.filter((key) => chosen.has(key));
+	}
+	if (mode === "rows" || mode === "all") return null;
 	const from = order.indexOf(columns[clampIndex(Math.min(anchorColumn, focusColumn), columns.length)].key);
 	const to = order.indexOf(columns[clampIndex(Math.max(anchorColumn, focusColumn), columns.length)].key);
 	return from < 0 || to < 0 ? [] : order.slice(Math.min(from, to), Math.max(from, to) + 1);
@@ -474,6 +523,11 @@ function applyGroups(groups, message, { states = false } = {}) {
 export function groupSelectedColumns() {
 	if (!state.page?.columns.length || state.pivotResult) return false;
 	const keys = selectedColumnKeys();
+	const order = state.columnLayout.order;
+	if (keys?.length && order.indexOf(keys.at(-1)) - order.indexOf(keys[0]) !== keys.length - 1) {
+		actions.showToast("A group is of columns side by side. Select neighbouring columns, or group each set on its own.");
+		return false;
+	}
 	const result = keys ? groupColumns(state.columnLayout.groups || [], keys, state.columnLayout.order) : { error: onlyColumns };
 	if (result.error) {
 		actions.showToast(result.error);

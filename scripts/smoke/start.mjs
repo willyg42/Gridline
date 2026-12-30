@@ -19,6 +19,8 @@ export async function run(page, baseUrl) {
 		await page.until("!$('welcome').hidden && $('welcome').dataset.mode === 'first'", "the welcome card on first run");
 		assert(await page.eval("getComputedStyle(document.querySelector('.sheet-card')).display") === "none", "the grid area should wait behind the welcome card");
 		assert((await page.eval("$('welcomeConnect').textContent")).includes("Connect"), "the card should offer to connect");
+		// firstrun (round 35): the demo badge showed before the demo was chosen.
+		assert(await page.eval("getComputedStyle($('demoBadge')).display") === "none", "no demo badge before the demo is chosen");
 		await page.eval("$('welcomeDemo').click(); true");
 		await page.until("$('welcome').hidden && !$('sourceSetup').hidden && getComputedStyle(document.querySelector('.sheet-card')).display !== 'none'", "the demo picker after dismissing the welcome card");
 	});

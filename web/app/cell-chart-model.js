@@ -263,7 +263,17 @@ const lettersToIndex = (letters) => [...letters.toUpperCase()].reduce((total, le
 
 // parseCells reads A1:B5, or whole columns A:B, as a block on a sheet of
 // `rows` rows and `columns` columns; null when it is not one of its cells.
-export function parseCells(text, { rows, columns }) {
+// Several over the same rows (A1:A5, C1:C5) are one block with `columns`, the
+// indexes of the columns in it.
+export function parseCells(text, size) {
+	const blocks = String(text || "").split(",").map((part) => parseRange(part, size));
+	const [first] = blocks;
+	if (blocks.length === 1 || blocks.some((block) => !block || block.startRow !== first.startRow || block.endRow !== first.endRow)) return blocks.length === 1 ? first : null;
+	const across = [...new Set(blocks.flatMap(({ startColumn, endColumn }) => Array.from({ length: endColumn - startColumn + 1 }, (_, index) => startColumn + index)))].sort((a, b) => a - b);
+	return { ...first, startColumn: across[0], endColumn: across.at(-1), columns: across };
+}
+
+function parseRange(text, { rows, columns }) {
 	const match = /^\s*\$?([A-Z]{1,2})(?:\$?(\d+))?(?:\s*:\s*\$?([A-Z]{1,2})(?:\$?(\d+))?)?\s*$/i.exec(String(text || ""));
 	if (!match || Boolean(match[2]) !== Boolean(match[3] ? match[4] : match[2]) || (!match[2] && !match[3])) return null;
 	const across = [lettersToIndex(match[1]), lettersToIndex(match[3] || match[1])].sort((a, b) => a - b);

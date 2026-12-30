@@ -6,15 +6,22 @@
 // to local storage. IndexedDB writes take a moment, and a page that is closed
 // or reloaded meanwhile does not finish them: the last change is then kept in
 // local storage, written at once (keepUnfinished), and read back first.
+// On a hosted server each person has workbooks of their own (browser-scope.js):
+// prefix goes before their names here, and local storage is already theirs.
 (function (root, factory) {
 	const api = factory();
 	if (typeof module === "object" && module.exports) module.exports = api;
-	else root.GridlineWorkbookStore = api.createWorkbookStore({ indexedDB: root.indexedDB, localStorage: root.localStorage });
+	else {
+		const scope = root.GridlineBrowserScope;
+		root.GridlineWorkbookStore = api.createWorkbookStore({ indexedDB: root.indexedDB, localStorage: root.localStorage, prefix: scope?.prefix });
+		// What a version before this kept for everybody (app/earlier-workbook.js).
+		if (scope?.prefix) root.GridlineSharedWorkbookStore = api.createWorkbookStore({ indexedDB: root.indexedDB, localStorage: scope.shared });
+	}
 })(typeof window !== "undefined" ? window : globalThis, function () {
 	const databaseName = "gridline";
 	const storeName = "workbooks";
 
-	function createWorkbookStore({ indexedDB, localStorage }) {
+	function createWorkbookStore({ indexedDB, localStorage, prefix = "" }) {
 		let opening = null;
 
 		function open() {
@@ -70,11 +77,11 @@
 					return late;
 				}
 				if (!database) return legacy.get(key);
-				const stored = await run(database, "readonly", (store) => store.get(key));
+				const stored = await run(database, "readonly", (store) => store.get(prefix + key));
 				if (stored !== undefined) return stored;
 				const old = legacy.get(key);
 				if (old === null) return null;
-				await run(database, "readwrite", (store) => store.put(old, key));
+				await run(database, "readwrite", (store) => store.put(old, prefix + key));
 				legacy.remove(key);
 				return old;
 			},
@@ -85,7 +92,7 @@
 					finished(key, value);
 					return;
 				}
-				await run(database, "readwrite", (store) => store.put(String(value), key));
+				await run(database, "readwrite", (store) => store.put(String(value), prefix + key));
 				finished(key, value);
 			},
 			// keepUnfinished keeps a value whose write has not finished as the page
@@ -106,7 +113,7 @@
 				legacy.remove(key);
 				legacy.remove(unfinished(key));
 				const database = await open();
-				if (database) await run(database, "readwrite", (store) => store.delete(key));
+				if (database) await run(database, "readwrite", (store) => store.delete(prefix + key));
 			},
 			// clear removes every stored workbook; used by tests that need a fresh start.
 			async clear() {

@@ -1,10 +1,11 @@
 // Smoke test: row counts, matching counts, exports and the freshness stamp.
 // Run on its own with: node scripts/smoke/counts-exports.mjs
+import fs from "node:fs";
 import { agreeToPivots, assert, billReads, fresh, helpers, runFeature, step } from "./harness.mjs";
 
 export const name = "counts-exports";
 
-export async function run(page, baseUrl) {
+export async function run(page, baseUrl, startServer) {
 	await fresh(page, baseUrl);
 	await billReads(page);
 
@@ -273,6 +274,33 @@ export async function run(page, baseUrl) {
 			await page.eval("$('exitPivotButton').click(); true");
 			await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 		}
+	});
+
+	// The harness has the server keep this in a temporary folder: nothing is
+	// registered to start on this computer.
+	await step("offers to start Gridline at sign-in with the first schedule, off until it is ticked", async () => {
+		const folder = startServer.signInFolder;
+		const files = () => (fs.existsSync(folder) ? fs.readdirSync(folder) : []);
+		await page.eval("localStorage.removeItem('gridline:sign-in-start-offered'); fileMenu('#scheduledExportsButton'); true");
+		await page.until("$('scheduledExportsDialog').open && !$('signInStart').hidden", "the switch");
+		assert(await page.eval("!$('signInStartOn').checked && /on and awake/.test($('signInStartHint').textContent) && $('signInStartQuit').hidden"), "it is off, and says what is still needed");
+		assert(files().length === 0, "nothing is registered before it is ticked");
+		await page.eval("$('scheduleName').value = 'Smoke start'; $('scheduleFormat').value = 'csv'; $('scheduleAdd').click(); true");
+		await page.until("$('scheduledExportsList').children.length === 1 && /tick “Start Gridline when I sign in/.test($('scheduledExportsStatus').textContent)", "the offer in words");
+		assert(await page.eval("$('scheduledExportsList').nextElementSibling === $('signInStart')"), "the switch is under the schedule");
+		await page.eval("$('signInStartOn').click(); true");
+		await page.until("/starts by itself from the next time/.test($('scheduledExportsStatus').textContent) && $('signInStartOn').checked", "it turned on");
+		assert(files().length === 1 && /-background/.test(fs.readFileSync(`${folder}/${files()[0]}`, "utf8")), `one entry, which starts it in the background: ${files()}`);
+		await page.eval("$('scheduledExportsClose').click(); fileMenu('#scheduledExportsButton'); true");
+		await page.until("$('scheduledExportsDialog').open && $('signInStartOn').checked", "it is still on");
+		await page.eval("$('signInStartOn').click(); true");
+		await page.until("/no longer starts/.test($('scheduledExportsStatus').textContent)", "it turned off");
+		assert(files().length === 0, "the entry is gone");
+		const press = (label) => page.eval(`[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === '${label}').click(); true`);
+		await press("Delete");
+		await press("Delete schedule");
+		await page.until("$('scheduledExportsList').children.length === 0", "the schedule deleted");
+		await page.eval("$('scheduledExportsClose').click(); true");
 	});
 }
 

@@ -10,7 +10,7 @@ import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { state, workbookStorageKey } from "./state.js";
 import { actions } from "./actions.js";
-import { hosted, noteWorkbook } from "./hosted.js";
+import { hosted, noteWorkbook, someoneElse } from "./hosted.js";
 import { plainColumnName } from "./pivot-restricted.js";
 import { confirmReplace, replaceWorkbook } from "./workbook-files.js";
 import { flushAutosave, matchesLastSave, noteServerTarget, noteWrittenToFile, scheduleAutosave, workbookFileText, workbookFingerprint } from "./workbook-autosave.js";
@@ -70,7 +70,7 @@ function bind(summary) {
 function goneMessage(name, role) {
 	return role === "viewer"
 		? `${name} is no longer shared with you. This copy is kept in this browser.`
-		: `${name} is no longer on the server. This copy is kept in this browser.`;
+		: `${name} is no longer among your workbooks on the server. This copy is kept in this browser.`;
 }
 
 function unbind(message) {
@@ -96,7 +96,12 @@ function write(text, kind) {
 			writeServerBinding(localStorage, bindingKey, binding);
 		} catch (error) {
 			if (error instanceof WorkbookConflict) showConflict(error.latest);
-			else if (error instanceof WorkbookGone) unbind(goneMessage(binding.name, binding.role));
+			else if (error instanceof WorkbookGone) {
+				// Not theirs to save: the workbook is still there for its owner.
+				const other = await someoneElse();
+				if (other) throw new Error(`${other} is signed in now. Reload this page to go on.`);
+				unbind(goneMessage(binding.name, binding.role));
+			}
 			throw error;
 		}
 	});

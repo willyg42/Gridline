@@ -649,6 +649,13 @@ export async function run(page, baseUrl) {
 		await page.eval("$('chartButton').click(); true");
 		await page.until("!$('pivotBanner').hidden && document.querySelector('#chartDock .chart-card.selected')?.contains(document.activeElement)", "the chart the pivot already has");
 		assert(await page.eval("document.querySelectorAll('#chartDock .chart-card').length === 1 && !$('chartDialog').open"), "no second chart like it");
+		// firstrun (round 35): "New pivot instead" forgot the column selected.
+		await page.eval("document.querySelector('#sheetTabs .sheet-tab').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the data sheet again");
+		await page.eval("(async () => { const { state } = await import('/app/state.js'); const at = state.page.columns.findIndex((column) => column.key === 'region'); state.selection = { mode: 'columns', anchorRow: 0, focusRow: 0, anchorColumn: at, focusColumn: at }; $('chartButton').click(); return true; })()");
+		await page.until("[...$('toast').querySelectorAll('button')].some((button) => button.textContent === 'New pivot instead')", "the pivot that holds the column");
+		await page.eval("[...$('toast').querySelectorAll('button')].find((button) => button.textContent === 'New pivot instead').click(); true");
+		await page.until("(async () => { const { state } = await import('/app/state.js'); const pivot = state.pivotDraft || state.pivot; return document.querySelectorAll('#sheetTabs .sheet-tab').length >= 3 && [...(pivot?.rows || []), ...(pivot?.columns || [])].some((field) => /^region/.test(field.column || field)); })()", "a new pivot with the selected column placed");
 	});
 
 	// firstrun (round 33): Chart did nothing on a blank sheet.
@@ -684,6 +691,13 @@ export async function run(page, baseUrl) {
 		await page.reload();
 		await page.eval(helpers);
 		await page.until(`${titles} === 'West · Sales: 3,000,East · Sales: 1,500' && document.querySelector('#chartDock strong').textContent === 'Sales by Region'`, "the chart after a reload");
+		// Columns apart: the words in A and the numbers in D, not what is between.
+		await enter(0, 3, "Cost");
+		await enter(1, 3, "7");
+		await enter(2, 3, "9");
+		await page.eval("(async () => { const { selectCell, extendCellSelection } = await import('/app/grid-selection.js'); selectCell(0, 0); extendCellSelection(2, 0); selectCell(0, 3, { add: true }); extendCellSelection(2, 3); $('chartButton').click(); })(); true");
+		await page.until(`$('chartDialog').open && $('chartCells').value === 'A1:A3, D1:D3' && ${titles}.includes('West · Cost: 7,East · Cost: 9')`, "a chart of two columns apart");
+		await page.eval("$('chartForm').requestSubmit(); true");
 	});
 
 }

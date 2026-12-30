@@ -13,6 +13,7 @@ import { updateSearchScope } from "./app/search-scope-view.js";
 import { registerSupportBundleEvents } from "./app/support-bundle.js";
 import { registerDailyAlertEvents } from "./app/daily-alert.js";
 import { loadHosted } from "./app/hosted.js";
+import { offerEarlierWorkbook } from "./app/earlier-workbook.js";
 import { registerAuditLogEvents } from "./app/audit-log.js";
 import { registerFrozenPackEvents } from "./app/frozen-pack.js";
 import { registerAsOfEvents } from "./app/as-of.js";
@@ -35,6 +36,7 @@ import { registerFindBarEvents } from "./app/find-bar.js";
 import { registerQueryInfoEvents } from "./app/query-info.js";
 import { registerRunHistoryEvents } from "./app/run-history.js";
 import { addWorksheet, openAdjacentSheet, registerWorksheetEvents, renameActiveWorksheet, renderWorksheetName, switchWorksheet } from "./app/worksheets.js";
+import { typeOnBlankSheet } from "./app/blank-sheet-formula.js";
 import { openBlankSheet, registerSourceSetupEvents, showSourceSetup } from "./app/source-setup.js";
 import { loadConnections, registerConnectionEvents } from "./app/connections.js";
 import { activeConnectedTable } from "./app/workbook-access.js";
@@ -103,7 +105,7 @@ registerActions({
 	switchWorksheet,
 	openAdjacentSheet,
 	addCalculatedColumn: (formula) => openCalculatedColumnDialog(null, { formula }),
-	addBlankSheet: () => { addWorksheet(); return openBlankSheet(); },
+	addBlankSheet: async (formula = "") => { addWorksheet(); await openBlankSheet(); if (formula) typeOnBlankSheet(formula); },
 	emailPivot,
 	setLoading,
 	setCellContent,
@@ -159,7 +161,7 @@ registerEmailOffer();
 window.addEventListener("pagehide", keepLastChange);
 // A change too large to keep that way is still being stored: leaving asks first.
 window.addEventListener("beforeunload", (event) => { if (changeWouldBeLost()) event.preventDefault(); });
-registerServerWorkbookEvents();
+registerServerWorkbookEvents().then(() => offerEarlierWorkbook());
 registerFreshnessEvents();
 registerStatusDensityEvents();
 registerSelectionFigures();

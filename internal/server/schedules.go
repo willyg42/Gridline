@@ -610,6 +610,13 @@ func (store *scheduleStore) begin(id string) bool {
 	return true
 }
 
+// busy says whether a run is under way.
+func (store *scheduleStore) busy() bool {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	return len(store.running) > 0
+}
+
 // finish records how a run went and ends it.
 // scheduleRun is how a run of a schedule ended.
 type scheduleRun struct {
@@ -812,7 +819,7 @@ func (app application) runSchedule(schedule exportSchedule, runNow bool) {
 	schedule = schedule.sending()
 	started := store.now()
 	if current := app.scheduleConnection(); current != schedule.Connection {
-		store.wait(schedule.ID, started, "Waiting for Gridline to connect to "+schedule.Connection)
+		store.wait(schedule.ID, started, "Waiting for Gridline to connect to "+schedule.Connection+app.unattended.whyWaiting(schedule.Connection))
 		return
 	}
 	run := app.writeScheduledExport(schedule, started, runNow)
@@ -893,7 +900,7 @@ func (app application) scheduleConnection() string {
 	if info.State != "connected" {
 		return "demo data"
 	}
-	return info.Account + " as " + info.User
+	return connectionName(info.Account, info.User)
 }
 
 func scheduleSource(schedule exportSchedule) string {
