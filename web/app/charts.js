@@ -663,7 +663,7 @@ function openChartDialog(chart = null) {
 		const existing = made();
 		const same = selection ? made((view) => isPivotOf(view, selection.keys, state)) : existing;
 		// One cell chooses no columns, and that pivot has its chart: rather than
-		// leave this sheet for it, start another here and offer the way there.
+		// go to that one, start another and offer the way there.
 		const charted = !selection && existing && (existing.objects || []).some((object) => object.type === "chart");
 		if (same && !charted) {
 			chartExistingPivot(same, selection);

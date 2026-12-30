@@ -1648,8 +1648,8 @@ nothing to say which columns to chart: **Chart** opens the Pivot panel and
 the chart is added by itself once the pivot has figures; the panel says so until
 then, with **No chart** to give it up. Closing the panel with nothing chosen,
 cancelling the pivot or going to another sheet gives it up too. If a pivot made
-from that worksheet already has a chart, you stay on your sheet with the Pivot
-panel open for a new one, and the message offers to go to the chart there. With
+from that worksheet already has a chart, **Chart** starts another the same way
+rather than taking you to that one, and the message offers to go there. With
 columns selected, **Chart** goes to that pivot only when it is of the same
 columns and rows.
 
