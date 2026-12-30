@@ -2,10 +2,9 @@ package server
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -56,11 +55,24 @@ type reportBlank struct{}
 type reportRun struct {
 	ctx      context.Context
 	provider model.TotalsProvider
-	plan     *sheetPlan
-	values   map[reportPlace]any
-	working  map[reportPlace]bool
-	answers  map[string]model.Totals
-	queryIDs []string
+	// pages reads list formulas' rows, and readPivot the pivots.
+	pages     model.TableProvider
+	readPivot pivotReader
+	plan      *sheetPlan
+	values    map[reportPlace]any
+	working   map[reportPlace]bool
+	answers   map[string]model.Totals
+	lists     map[string]listRead
+	types     map[string]map[string]string
+	pivots    map[string]*reportPivotRun
+	// placed are the lists spilled, spills the cells they fill, and cuts those
+	// of lists cut to their first rows, named in cutLists.
+	placed      map[reportPlace]*placedList
+	spills      map[reportPlace]spilled
+	cuts        []reportExtent
+	cutLists    []string
+	approximate bool
+	queryIDs    []string
 	// left names the restricted columns that left a figure out.
 	left []string
 	// hidden are the worksheets whose small groups left a figure out.
@@ -72,9 +84,33 @@ type reportRun struct {
 	failedPlace reportPlace
 }
 
+// spilled is a cell a list fills: its value and number format.
+type spilled struct {
+	value any
+	code  string
+}
+
 // workOut works out every filled cell of the plan.
 func workOut(ctx context.Context, provider model.TotalsProvider, plan *sheetPlan) (*reportRun, error) {
-	run := &reportRun{ctx: ctx, provider: provider, plan: plan, values: map[reportPlace]any{}, working: map[reportPlace]bool{}, answers: map[string]model.Totals{}}
+	return workOutWith(ctx, provider, plan, nil)
+}
+
+func workOutWith(ctx context.Context, provider model.TotalsProvider, plan *sheetPlan, readPivot pivotReader) (*reportRun, error) {
+	run := &reportRun{ctx: ctx, provider: provider, readPivot: readPivot, plan: plan, values: map[reportPlace]any{}, working: map[reportPlace]bool{}, answers: map[string]model.Totals{},
+		lists: map[string]listRead{}, types: map[string]map[string]string{}, pivots: map[string]*reportPivotRun{}, placed: map[reportPlace]*placedList{}, spills: map[reportPlace]spilled{}}
+	run.pages, _ = provider.(model.TableProvider)
+	for _, place := range plan.lists {
+		run.placeList(place)
+		if run.failed != nil {
+			return run, fmt.Errorf("cell %s: %w", run.failedPlace.name(), run.failed)
+		}
+	}
+	// A formula worked out on the way may have read cells before a list filled them.
+	for place := range run.values {
+		if _, list := run.placed[place]; !list {
+			delete(run.values, place)
+		}
+	}
 	for _, place := range plan.order {
 		run.cell(place)
 		if run.failed != nil {
@@ -91,6 +127,9 @@ func (run *reportRun) cell(place reportPlace) any {
 	cell, filled := run.plan.cells[place]
 	switch {
 	case !filled:
+		if spill, known := run.spills[place]; known {
+			return spill.value
+		}
 		return reportBlank{}
 	case cell.Text != nil:
 		// The sheet reads text beginning # as an error, as it does its own.
@@ -100,6 +139,9 @@ func (run *reportRun) cell(place reportPlace) any {
 		return *cell.Text
 	case cell.Number != nil:
 		return *cell.Number
+	}
+	if slices.Contains(run.plan.lists, place) {
+		return run.placeList(place).value
 	}
 	if run.working[place] {
 		return reportError("#CYCLE!")
@@ -361,7 +403,19 @@ func (run *reportRun) eval(node *reportExpr) any {
 		return node.Text == "TRUE"
 	case "ref":
 		ref := node.Ref
+		if pivot := run.plan.pivotOf(ref); pivot != nil {
+			cell := pivot.Cells[reportPlace{ref.FromRow, ref.FromColumn}.name()]
+			var asked []string
+			wanted := map[string]any{}
+			for _, key := range cell.Path {
+				asked = append(asked, key.Dimension)
+				wanted[key.Dimension] = key.Value
+			}
+			return run.pivotData(pivot, cell.Value, asked, func(dimension string, label any) bool { return labelMatches(label, wanted[dimension]) })
+		}
 		return run.cell(reportPlace{row: ref.FromRow, column: ref.FromColumn})
+	case "spill":
+		return reportError("#VALUE!")
 	case "unary":
 		value := run.eval(node.Children[0])
 		number, bad := numberOf(value)
@@ -389,13 +443,48 @@ func (run *reportRun) eval(node *reportExpr) any {
 		}
 		return compareValues(node.Op, left, right)
 	}
+	if child := distinctArgument(node); child != nil {
+		return run.distinct(child)
+	}
 	switch {
+	case node.Op == "GETPIVOTDATA":
+		return run.getPivotData(node)
 	case aggregateFunctions[node.Op]:
 		return run.aggregate(node)
+	case placeFunctions[node.Op]:
+		return run.place(node)
 	case conditionalReportFunctions[node.Op]:
 		return run.conditional(node)
 	}
 	return run.scalar(node)
+}
+
+func (run *reportRun) getPivotData(node *reportExpr) any {
+	pivot := run.plan.pivotOf(node.Children[1].Ref)
+	var written []any
+	for index, child := range node.Children {
+		if index != 1 {
+			written = append(written, run.eval(child))
+		}
+	}
+	if bad := spoiled(written...); bad != nil {
+		return bad
+	}
+	at := pivot.valueNamed(textOf(written[0]))
+	if at < 0 {
+		return reportError("#REF!")
+	}
+	var asked []string
+	items := map[string]string{}
+	for index := 1; index+1 < len(written); index += 2 {
+		dimension := pivot.dimensionNamed(textOf(written[index]))
+		if _, twice := items[dimension]; twice || dimension == "" {
+			return reportError("#REF!")
+		}
+		asked = append(asked, dimension)
+		items[dimension] = textOf(written[index+1])
+	}
+	return run.pivotData(pivot, at, asked, func(dimension string, label any) bool { return itemMatches(label, dimension, items[dimension]) })
 }
 
 func (run *reportRun) scalar(node *reportExpr) any {
@@ -520,13 +609,21 @@ func roundReport(name string, number float64, digits int) any {
 
 // listOf is the values of a node that may be a range of the sheet's own cells.
 func (run *reportRun) listOf(node *reportExpr) []any {
-	if node.Kind != "ref" || !node.Ref.isRange {
+	if node.Kind != "ref" || !node.Ref.isRange || run.plan.pivotOf(node.Ref) != nil {
 		return []any{run.eval(node)}
 	}
 	ref := node.Ref
 	from, to := ref.FromRow, ref.ToRow
 	if ref.Whole {
-		from, to = 1, run.plan.rows
+		from, to = 1, run.lastRow()
+	}
+	bottom := to
+	if ref.Whole {
+		bottom = math.MaxInt32
+	}
+	// A figure from a cut list read to its foot would pass for the whole.
+	if run.cutRead(from, bottom, ref.FromColumn, ref.ToColumn) {
+		return []any{reportError("#CALC!")}
 	}
 	var out []any
 	if !run.visit(max(0, to-from+1) * max(0, ref.ToColumn-ref.FromColumn+1)) {
@@ -544,47 +641,13 @@ func (run *reportRun) listOf(node *reportExpr) []any {
 	return out
 }
 
-// totals asks Snowflake for one set of totals of a table, once however many
-// cells ask it. A restriction answers before any question is asked.
+// totals asks Snowflake for one set of totals of a table. A restriction
+// answers before any question is asked.
 func (run *reportRun) totals(table reportTable, request model.TotalsRequest, columns ...string) (model.Totals, any) {
-	restrictions := table.restrictions()
-	for _, key := range columns {
-		if reached := restrictions.reached(key); len(reached) > 0 {
-			run.left = appendNew(run.left, reached)
-			return model.Totals{}, reportRestricted{}
-		}
+	if bad := run.reached(table, columns); bad != nil {
+		return model.Totals{}, bad
 	}
-	asked, err := json.Marshal([]any{strings.ToLower(table.Sheet), request})
-	if err != nil {
-		run.failed = err
-		return model.Totals{}, reportError("#REF!")
-	}
-	if answer, known := run.answers[string(asked)]; known {
-		return answer, nil
-	}
-	spec := table.spec()
-	if err := model.ValidateQuerySpec(&spec); err != nil {
-		run.failed = err
-		return model.Totals{}, reportError("#REF!")
-	}
-	if err := request.Validate(); err != nil {
-		// A criterion the warehouse would not take, as the browser shows it.
-		return model.Totals{}, reportError("#VALUE!")
-	}
-	totalled, request := request.Product(spec)
-	answer, err := run.provider.Totals(run.ctx, totalled, request)
-	if err == nil && answer.Unavailable {
-		err = errors.New("these rows cannot be totalled on the server")
-	}
-	if err != nil {
-		run.failed = err
-		return model.Totals{}, reportError("#REF!")
-	}
-	if answer.QueryID != "" {
-		run.queryIDs = appendNew(run.queryIDs, []string{answer.QueryID})
-	}
-	run.answers[string(asked)] = answer
-	return answer, nil
+	return run.ask(table.spec(), request)
 }
 
 func (run *reportRun) columnOf(ref *reportRef) (reportTable, string) {
@@ -595,7 +658,7 @@ func (run *reportRun) columnOf(ref *reportRef) (reportTable, string) {
 func (run *reportRun) aggregate(node *reportExpr) any {
 	name := node.Op
 	var numbers []float64
-	var filled, counted int64
+	var filled, counted, rows int64
 	var sum float64
 	var low, high *float64
 	note := func(value float64) {
@@ -608,26 +671,58 @@ func (run *reportRun) aggregate(node *reportExpr) any {
 	}
 	// The first error, or a withheld value, is the answer, once all are read.
 	var spoil any
+	take := func(totals model.Totals) {
+		filled += totals.Count
+		counted += totals.Numbers
+		rows += totals.Rows
+		if totals.Sum != nil {
+			sum += *totals.Sum
+		}
+		if totals.Numbers > 0 && totals.Minimum != nil && totals.Maximum != nil {
+			note(*totals.Minimum)
+			note(*totals.Maximum)
+		}
+	}
 	for _, child := range node.Children {
-		if child.Kind == "ref" && child.Ref.hasSheet {
-			table, key := run.columnOf(child.Ref)
-			totals, bad := run.totals(table, model.TotalsRequest{Columns: []string{key}}, key)
+		var values []any
+		switch {
+		case child.Kind == "spill" || isListCall(child):
+			totals, listed, height, bad := run.listFigure(child)
 			if bad != nil {
 				spoil = spoiled(spoil, bad)
 				continue
 			}
-			filled += totals.Count
-			counted += totals.Numbers
-			if totals.Sum != nil {
-				sum += *totals.Sum
+			if totals != nil {
+				take(*totals)
+				continue
 			}
-			if totals.Numbers > 0 && totals.Minimum != nil && totals.Maximum != nil {
-				note(*totals.Minimum)
-				note(*totals.Maximum)
+			values = listed
+			rows += int64(height)
+		case child.Kind == "ref" && child.Ref.hasSheet && run.plan.pivotOf(child.Ref) == nil:
+			table, key := run.columnOf(child.Ref)
+			totals, bad := run.totals(table, model.TotalsRequest{Columns: []string{key}}, key)
+			if bad == nil && tooSmall(table, totals) {
+				bad = run.hide(table)
 			}
+			if bad != nil {
+				spoil = spoiled(spoil, bad)
+				continue
+			}
+			take(totals)
 			continue
+		default:
+			values = run.listOf(child)
+			if child.Kind == "ref" {
+				from, to := child.Ref.FromRow, child.Ref.ToRow
+				if child.Ref.Whole {
+					from, to = 1, run.lastRow()
+				}
+				rows += int64(to - from + 1)
+			} else {
+				rows++
+			}
 		}
-		for _, value := range run.listOf(child) {
+		for _, value := range values {
 			// An error in a range is the answer, COUNT's and COUNTA's too, as on screen.
 			if bad := spoiled(value); bad != nil {
 				spoil = spoiled(spoil, bad)
@@ -663,6 +758,8 @@ func (run *reportRun) aggregate(node *reportExpr) any {
 	}
 	counted += int64(len(numbers))
 	switch name {
+	case "ROWS":
+		return float64(rows)
 	case "COUNTA":
 		return float64(filled)
 	case "COUNT":

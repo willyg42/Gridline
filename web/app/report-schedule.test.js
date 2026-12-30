@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
-const [{ state }, { blankSheetPage }, { reportDefinition, tablesHidingSmallGroups }, { reportRuleNotes }, { forgetDescribedColumns }] = await loadBrowserModules(["./state.js", "./blank-sheet-model.js", "./report-schedule.js", "./report-schedule-model.js", "./described-columns.js"]);
+const [{ state }, { blankSheetPage }, { reportDefinition, tablesHidingSmallGroups }, { reportRuleNotes }, { forgetDescribedColumns }, { rememberPivotData, forgetPivotValues }] = await loadBrowserModules(["./state.js", "./blank-sheet-model.js", "./report-schedule.js", "./report-schedule-model.js", "./described-columns.js", "./pivot-values.js"]);
 
 const table = (layout, view = {}) => ({ id: "Orders", name: "Orders", activeObjectId: "t", objects: [{ id: "t", type: "connectedTable", source: "DB.S.ORDERS", columnLayout: layout, view, values: {}, formulas: {} }] });
 const summary = { id: "Summary", name: "Summary", activeObjectId: "s", objects: [{ id: "s", type: "connectedTable", source: "gridline:sheet", values: {}, formulas: {} }] };
@@ -40,4 +40,21 @@ test("small-group hiding and changed calculated columns are noted on a report's 
 	assert.match(notes[0], /hides small groups/);
 	assert.match(notes[1], /Bonus on Orders has changed/);
 	assert.deepEqual(reportRuleNotes(report, () => ({ calculatedColumns: report.tables[0].calculatedColumns })), []);
+});
+
+test("a report names the pivot it reads and which items each cell held", (t) => {
+	setup(t, { order: ["region", "salary"] }, { "sheet:1\u001fA": { expression: "=Pivot!B2", columns: {} } });
+	const measures = [{ function: "sum", column: "salary", format: "automatic", showAs: "normal" }];
+	const pivot = { id: "Pivot", name: "Pivot", activeObjectId: "p", objects: [{ id: "p", type: "connectedTable", source: "DB.S.ORDERS", columnLayout: { order: ["region", "salary"] }, pivotSheet: true, view: { pivot: { rows: ["region"], columns: [], measures } }, values: {}, formulas: {} }] };
+	state.worksheets = [...state.worksheets, pivot];
+	assert.throws(() => reportDefinition(), /has not been shown yet/);
+	const path = [{ dimension: "region", value: "East" }];
+	t.after(() => forgetPivotValues("Pivot"));
+	rememberPivotData("Pivot", { report: { fields: [{ dimension: "region", names: ["region"] }], values: [{ measure: measures[0], names: ["Sum of salary"] }], places: [[], [null, { value: 0, path }]] } });
+	const { report } = reportDefinition();
+	assert.deepEqual(report.tables, []);
+	assert.equal(report.pivots[0].spec.source, "DB.S.ORDERS");
+	assert.deepEqual(report.pivots[0].cells, { B2: { value: 0, path } });
+	state.formulas = { "sheet:1\u001fA": { expression: "=Pivot!A2", columns: {} } };
+	assert.throws(() => reportDefinition(), /holds no value of that pivot/);
 });

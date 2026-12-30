@@ -37,7 +37,7 @@ func TestAReportRefusesWhatTheServerCannotWorkOutNamingTheCell(t *testing.T) {
 	hides := `{"sheet":"Staff","source":"` + targetsSource + `","columns":["region","target_sales"],"hidesSmallGroups":true}`
 	restricted := `{"sheet":"Pay","source":"` + targetsSource + `","columns":["region","target_sales"],"restricted":["target_sales"]}`
 	for formula, want := range map[string]string{
-		`=Pivot!C2`:                       "not a pivot",
+		`=Pivot!C2`:                       "another blank sheet",
 		`=GETPIVOTDATA("Sales",Pivot!A1)`: "GETPIVOTDATA",
 		`=VLOOKUP("a",A2:B3,2,FALSE)`:     "VLOOKUP",
 		`=Targets!C2`:                     "whole columns only",
@@ -333,7 +333,7 @@ func TestAReportsMessageShowsItsCellsEscaped(t *testing.T) {
 
 // The form asks as it opens, and hears of every cell that cannot be sent.
 func TestAReportCheckNamesEveryCellThatCannotBeWorkedOut(t *testing.T) {
-	cells := formulaCell("A1", `=SUM(Targets!C:C)`) + "," + formulaCell("A2", `=SUMPRODUCT(Targets!C:C,Targets!D:D)`) + "," + formulaCell("B5", `=TAKE(Targets!A:A,3)`)
+	cells := formulaCell("A1", `=SUM(Targets!C:C)`) + "," + formulaCell("A2", `=SUMPRODUCT(Targets!C:C,Targets!D:D)`) + "," + formulaCell("B5", `=Targets!C2`)
 	_, err := planReport(reportOfCells(cells, targetsTable), true)
 	if err == nil || !strings.HasPrefix(err.Error(), "cell A2 uses SUMPRODUCT") || !strings.HasSuffix(err.Error(), ". Also not possible: B5") {
 		t.Fatalf("%v, want A2's reason and B5 named", err)

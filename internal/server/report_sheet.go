@@ -19,11 +19,13 @@ import (
 //
 // Only what the server works out as the browser does is taken (report_formula.go
 // reads it): arithmetic, comparisons and text joining; the sheet's own cells and
-// ranges; SUM, AVERAGE, MIN, MAX, COUNT and COUNTA of them and of a table
-// sheet's whole column; COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS,
-// AVERAGEIFS, MAXIFS and MINIFS of a table's whole columns; IF, IFERROR, AND,
-// OR, NOT, ROUND, ROUNDUP, ROUNDDOWN, ABS, INT and CONCAT. A pivot's cells and
-// a table's single cells are not, so a schedule that needs one is refused,
+// ranges; SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, MEDIAN, PERCENTILE, QUARTILE,
+// LARGE and SMALL of them and of a table sheet's whole column; COUNTIF, SUMIF,
+// AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MAXIFS and MINIFS of a table's
+// whole columns; IF, IFERROR, AND, OR, NOT, ROUND, ROUNDUP, ROUNDDOWN, ABS,
+// INT and CONCAT; the list formulas and totals of them (report_lists.go); and
+// the values of pivots, by cell or GETPIVOTDATA (report_pivot.go). A table's
+// single cells, and lookups, are not, so a schedule that needs one is refused,
 // naming the cell.
 
 const (
@@ -40,8 +42,9 @@ type sheetReport struct {
 	// Sheet is the report sheet's tab name.
 	Sheet string       `json:"sheet,omitempty"`
 	Cells []reportCell `json:"cells"`
-	// Tables are the table sheets its formulas read.
+	// Tables are the table sheets its formulas read, and Pivots the pivot sheets.
 	Tables []reportTable `json:"tables"`
+	Pivots []reportPivot `json:"pivots,omitempty"`
 }
 
 // reportCell is one filled cell: typed Text or Number, or a Formula.
@@ -57,6 +60,11 @@ type reportCell struct {
 	// CutRows says a formula reads cells pasted from a list cut to its first
 	// rows, so that its total is not one of all of it.
 	CutRows int `json:"cutRows,omitempty"`
+	// Span are the columns a list formula's range of several columns was
+	// written over, kept though one is hidden since, and SpillCodes the number
+	// format of each column of its list.
+	Span       []string `json:"span,omitempty"`
+	SpillCodes []string `json:"spillCodes,omitempty"`
 }
 
 // reportTable is a table sheet as the formulas read it: its columns in the
@@ -71,6 +79,13 @@ type reportTable struct {
 	// HidesSmallGroups says a pivot of the table hides small groups, so its
 	// rows may not be counted or averaged by a condition here.
 	HidesSmallGroups bool `json:"hidesSmallGroups,omitempty"`
+	// HideBelow is that pivot's "Hide groups of fewer than".
+	HideBelow int `json:"hideBelow,omitempty"`
+	// Sort, Direction and ThenBy are the order its sheet shows, which a list
+	// its formula does not sort comes in.
+	Sort      string          `json:"sort,omitempty"`
+	Direction string          `json:"direction,omitempty"`
+	ThenBy    []model.SortKey `json:"thenBy,omitempty"`
 }
 
 func (table reportTable) restrictions() restrictions {
@@ -97,14 +112,17 @@ type sheetPlan struct {
 	cells    map[reportPlace]reportCell
 	formulas map[reportPlace]*reportExpr
 	tables   map[string]reportTable
-	order    []reportPlace
-	rows     int
-	columns  int
-	strict   bool
+	pivots   map[string]*reportPivot
+	// lists are the cells that hold list formulas, in the order they spill.
+	lists   []reportPlace
+	order   []reportPlace
+	rows    int
+	columns int
+	strict  bool
 }
 
 // aggregateFunctions take values, ranges and a table's whole columns.
-var aggregateFunctions = map[string]bool{"SUM": true, "AVERAGE": true, "MIN": true, "MAX": true, "COUNT": true, "COUNTA": true}
+var aggregateFunctions = map[string]bool{"SUM": true, "AVERAGE": true, "MIN": true, "MAX": true, "COUNT": true, "COUNTA": true, "ROWS": true}
 
 // conditionalFunctions take a table's whole columns and criteria.
 var conditionalReportFunctions = map[string]bool{"COUNTIF": true, "SUMIF": true, "AVERAGEIF": true, "COUNTIFS": true, "SUMIFS": true, "AVERAGEIFS": true, "MAXIFS": true, "MINIFS": true}
@@ -127,7 +145,17 @@ func planReport(report *sheetReport, strict bool) (*sheetPlan, error) {
 	if len(report.Tables) > maximumReportTables {
 		return nil, fmt.Errorf("a scheduled sheet reads at most %d table sheets", maximumReportTables)
 	}
-	plan := &sheetPlan{strict: strict, report: report, cells: map[reportPlace]reportCell{}, formulas: map[reportPlace]*reportExpr{}, tables: map[string]reportTable{}}
+	if len(report.Pivots) > maximumReportPivots {
+		return nil, fmt.Errorf("a scheduled sheet reads at most %d pivot sheets", maximumReportPivots)
+	}
+	plan := &sheetPlan{strict: strict, report: report, cells: map[reportPlace]reportCell{}, formulas: map[reportPlace]*reportExpr{}, tables: map[string]reportTable{}, pivots: map[string]*reportPivot{}}
+	for index := range report.Pivots {
+		pivot := report.Pivots[index]
+		if err := checkReportPivot(&pivot); err != nil {
+			return nil, err
+		}
+		plan.pivots[strings.ToLower(strings.TrimSpace(pivot.Sheet))] = &pivot
+	}
 	for _, table := range report.Tables {
 		name := strings.ToLower(strings.TrimSpace(table.Sheet))
 		if name == "" || strings.TrimSpace(table.Source) == "" || len(table.Columns) == 0 || len(table.Columns) > maximumReportColumns*20 {
@@ -158,7 +186,7 @@ func planReport(report *sheetReport, strict bool) (*sheetPlan, error) {
 				filled++
 			}
 		}
-		if filled != 1 || (cell.Text != nil && utf8.RuneCountInString(*cell.Text) > maximumReportText) || len(cell.Code) > 100 {
+		if filled != 1 || (cell.Text != nil && utf8.RuneCountInString(*cell.Text) > maximumReportText) || len(cell.Code) > 100 || len(cell.Span) > maximumListColumns || len(cell.SpillCodes) > maximumListColumns || slices.ContainsFunc(cell.SpillCodes, func(code string) bool { return len(code) > 100 }) {
 			return nil, fmt.Errorf("cell %s cannot be sent: give it shorter text or a shorter format", cell.Cell)
 		}
 		plan.cells[place] = cell
@@ -172,6 +200,15 @@ func planReport(report *sheetReport, strict bool) (*sheetPlan, error) {
 		return a.column - b.column
 	})
 	questions, reads := 0, 0
+	// The list formulas first, as a total of one names its cell.
+	for _, place := range plan.order {
+		if listStart.MatchString(plan.cells[place].Formula) {
+			plan.lists = append(plan.lists, place)
+		}
+	}
+	if len(plan.lists) > maximumReportLists {
+		return nil, fmt.Errorf("a scheduled sheet holds at most %d lists", maximumReportLists)
+	}
 	// Every cell that cannot be worked out is named, with the first one's reason.
 	var refused error
 	var more []string
@@ -181,7 +218,11 @@ func planReport(report *sheetReport, strict bool) (*sheetPlan, error) {
 			continue
 		}
 		node, err := parseReportFormula(cell.Formula)
-		if err == nil {
+		switch {
+		case err != nil:
+		case slices.Contains(plan.lists, place):
+			err = plan.checkList(node, cell.Span, &questions, &reads)
+		default:
 			err = plan.check(node, false, &questions, &reads)
 		}
 		switch {
@@ -203,7 +244,7 @@ func planReport(report *sheetReport, strict bool) (*sheetPlan, error) {
 		return nil, fmt.Errorf("a scheduled sheet asks for at most %d totals", maximumReportQuestions)
 	}
 	if reads == 0 {
-		return nil, errors.New("no formula here reads a table sheet, so there is nothing to work out again at each run; schedule a sheet that totals a table's column")
+		return nil, errors.New("no formula here reads a table sheet or a pivot, so there is nothing to work out again at each run; schedule a sheet that totals a table's column")
 	}
 	return plan, nil
 }
@@ -222,7 +263,7 @@ func cellList(cells []string) string {
 func (plan *sheetPlan) tableColumn(ref *reportRef) (reportTable, string, error) {
 	table, known := plan.tables[strings.ToLower(ref.Sheet)]
 	if !known {
-		return table, "", fmt.Errorf("reads %s: a scheduled sheet can read its own cells and a table worksheet's whole columns (such as Orders!E:E), not a pivot, another blank sheet or one that no longer exists", ref.written)
+		return table, "", fmt.Errorf("reads %s: a scheduled sheet can read its own cells, a table worksheet's whole columns (such as Orders!E:E) and a pivot's values, not another blank sheet or one that no longer exists", ref.written)
 	}
 	if !ref.Whole {
 		return table, "", fmt.Errorf("reads %s: a scheduled sheet reads a table's whole columns only, such as %s!%s:%s, not single cells or rows", ref.written, table.Sheet, columnName(ref.FromColumn), columnName(ref.FromColumn))
@@ -240,6 +281,43 @@ func (plan *sheetPlan) tableColumn(ref *reportRef) (reportTable, string, error) 
 	return table, key, nil
 }
 
+// checkList checks a list formula, or a list named in an aggregate.
+func (plan *sheetPlan) checkList(node *reportExpr, span []string, questions, reads *int) error {
+	spec, err := (&listReader{plan: plan, span: span}).build(node)
+	if err != nil {
+		return err
+	}
+	if plan.strict {
+		restrictions := spec.table.restrictions()
+		for _, key := range spec.read() {
+			if reached := restrictions.reached(key); len(reached) > 0 {
+				return fmt.Errorf("lists a restricted column (%s)", strings.Join(reached, ", "))
+			}
+		}
+	}
+	*questions++
+	*reads++
+	return nil
+}
+
+// checkListArgument checks a list standing as an aggregate's argument: written
+// there, or named by the cell its formula is in (A1#).
+func (plan *sheetPlan) checkListArgument(node *reportExpr, questions, reads *int) error {
+	if node.Kind == "call" {
+		return plan.checkList(node, nil, questions, reads)
+	}
+	place := reportPlace{node.Ref.FromRow, node.Ref.FromColumn}
+	cell := plan.cells[place]
+	if !listStart.MatchString(cell.Formula) {
+		return fmt.Errorf("asks for the list at %s, and no list formula is there", place.name())
+	}
+	list, err := parseReportFormula(cell.Formula)
+	if err != nil {
+		return err
+	}
+	return plan.checkList(list, cell.Span, questions, reads)
+}
+
 // check walks a formula, refusing what the server cannot work out as the
 // browser does. ranged says the node is a function's argument that may be a
 // range.
@@ -247,13 +325,18 @@ func (plan *sheetPlan) check(node *reportExpr, ranged bool, questions, reads *in
 	switch node.Kind {
 	case "ref":
 		ref := node.Ref
+		if pivot := plan.pivotOf(ref); pivot != nil {
+			*questions++
+			*reads++
+			return plan.checkPivotRef(pivot, ref)
+		}
 		if ref.hasSheet {
 			if !ranged {
-				// A pivot or a sheet that cannot be read is the first thing to say.
+				// A sheet that cannot be read is the first thing to say.
 				if _, _, err := plan.tableColumn(ref); err != nil {
 					return err
 				}
-				return fmt.Errorf("reads %s on its own: a scheduled sheet takes a table's column inside SUM, AVERAGE, COUNT and the like", ref.written)
+				return fmt.Errorf("reads %s on its own: a scheduled sheet takes a table's column inside SUM, AVERAGE, COUNT, MEDIAN and the like", ref.written)
 			}
 			_, _, err := plan.tableColumn(ref)
 			*questions++
@@ -263,10 +346,12 @@ func (plan *sheetPlan) check(node *reportExpr, ranged bool, questions, reads *in
 		if ref.isRange && !ranged {
 			return fmt.Errorf("uses the range %s where one value is needed", ref.written)
 		}
-		if ref.ToColumn >= maximumReportColumns || ref.ToRow > maximumReportRows {
+		if ref.ToColumn >= maximumSpillColumns || ref.ToRow > maximumSpillRows {
 			return fmt.Errorf("reads %s, past the end of a scheduled sheet", ref.written)
 		}
 		return nil
+	case "spill":
+		return fmt.Errorf("uses %s where one value is needed; a list is totalled with SUM, AVERAGE, MIN, MAX, COUNT, COUNTA or ROWS", node.Ref.written)
 	case "unary", "binary":
 		for _, child := range node.Children {
 			if err := plan.check(child, false, questions, reads); err != nil {
@@ -274,34 +359,78 @@ func (plan *sheetPlan) check(node *reportExpr, ranged bool, questions, reads *in
 			}
 		}
 	case "call":
-		name, arguments := node.Op, node.Children
-		switch {
-		case aggregateFunctions[name]:
-			if len(arguments) == 0 || len(arguments) > 30 {
-				return fmt.Errorf("gives %s the wrong number of values", name)
+		return plan.checkCall(node, questions, reads)
+	}
+	return nil
+}
+
+func (plan *sheetPlan) checkCall(node *reportExpr, questions, reads *int) error {
+	name, arguments := node.Op, node.Children
+	if alias := functionAliases[name]; alias != "" {
+		node.Op, name = alias, alias
+	}
+	if child := distinctArgument(node); child != nil {
+		return plan.check(child, true, questions, reads)
+	}
+	switch {
+	case name == "GETPIVOTDATA":
+		return plan.checkPivotData(node, questions, reads)
+	case listFunctions[name]:
+		return fmt.Errorf("uses %s inside a calculation; a scheduled sheet takes a list as a formula of its own, or inside SUM, AVERAGE, MIN, MAX, COUNT, COUNTA or ROWS", name)
+	case aggregateFunctions[name]:
+		if len(arguments) == 0 || len(arguments) > 30 || name == "ROWS" && len(arguments) != 1 {
+			return fmt.Errorf("gives %s the wrong number of values", name)
+		}
+		for _, child := range arguments {
+			var err error
+			switch {
+			case child.Kind == "spill" || isListCall(child):
+				err = plan.checkListArgument(child, questions, reads)
+			case name == "ROWS" && (child.Kind != "ref" || child.Ref.hasSheet):
+				err = errors.New("counts the rows of something other than a list or this sheet's cells; use COUNTA or COUNTIFS over the table's column")
+			default:
+				err = plan.check(child, true, questions, reads)
 			}
-			for _, child := range arguments {
-				if err := plan.check(child, true, questions, reads); err != nil {
-					return err
-				}
+			if err != nil {
+				return err
 			}
-		case conditionalReportFunctions[name]:
-			return plan.checkConditional(node, questions, reads)
-		default:
-			limits, known := scalarFunctions[name]
-			if !known {
-				return fmt.Errorf("uses %s, which a scheduled sheet cannot work out; it takes SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTIFS, SUMIFS, AVERAGEIFS, IF, IFERROR, ROUND and arithmetic", name)
+		}
+	case placeFunctions[name]:
+		want := 2
+		if name == "MEDIAN" {
+			want = len(arguments)
+		}
+		if len(arguments) == 0 || len(arguments) > 30 || len(arguments) != want {
+			return fmt.Errorf("gives %s the wrong number of values", name)
+		}
+		for index, child := range arguments {
+			ranged := index == 0 || name == "MEDIAN"
+			if child.Kind == "spill" || isListCall(child) {
+				return fmt.Errorf("gives %s a list, which it does not read; read the column itself, or the list's cells", name)
 			}
-			if len(arguments) < limits[0] || len(arguments) > limits[1] {
-				return fmt.Errorf("gives %s the wrong number of values", name)
+			if ranged && child.Kind == "ref" && child.Ref.hasSheet && plan.pivotOf(child.Ref) == nil && len(arguments) > 1 && name == "MEDIAN" {
+				return errors.New("takes the median of one whole column of a table at a time")
 			}
-			for _, child := range arguments {
-				if err := plan.check(child, name == "CONCAT", questions, reads); err != nil {
-					return err
-				}
-				if name == "CONCAT" && child.Kind == "ref" && child.Ref.hasSheet {
-					return errors.New("joins a table's column with CONCAT, which a scheduled sheet cannot work out")
-				}
+			if err := plan.check(child, ranged, questions, reads); err != nil {
+				return err
+			}
+		}
+	case conditionalReportFunctions[name]:
+		return plan.checkConditional(node, questions, reads)
+	default:
+		limits, known := scalarFunctions[name]
+		if !known {
+			return fmt.Errorf("uses %s, which a scheduled sheet cannot work out; it takes SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, MEDIAN, PERCENTILE, COUNTIFS, SUMIFS, AVERAGEIFS, IF, IFERROR, ROUND, arithmetic, list formulas such as UNIQUE and FILTER, and a pivot's values", name)
+		}
+		if len(arguments) < limits[0] || len(arguments) > limits[1] {
+			return fmt.Errorf("gives %s the wrong number of values", name)
+		}
+		for _, child := range arguments {
+			if err := plan.check(child, name == "CONCAT", questions, reads); err != nil {
+				return err
+			}
+			if name == "CONCAT" && child.Kind == "ref" && child.Ref.hasSheet && plan.pivotOf(child.Ref) == nil {
+				return errors.New("joins a table's column with CONCAT, which a scheduled sheet cannot work out")
 			}
 		}
 	}
@@ -393,11 +522,15 @@ func (plan *sheetPlan) checkConditional(node *reportExpr, questions, reads *int)
 	return nil
 }
 
-// sources are the tables a report reads, each once.
+// sources are the tables a report reads, each once: its table sheets' and its
+// pivots'.
 func (report *sheetReport) sources() []string {
 	var out []string
 	for _, table := range report.Tables {
 		out = appendNew(out, []string{table.Source})
+	}
+	for _, pivot := range report.Pivots {
+		out = appendNew(out, []string{pivot.Spec.Source})
 	}
 	return out
 }
@@ -406,13 +539,16 @@ func (report *sheetReport) sources() []string {
 // export: its first table and the columns its formulas read.
 func (report *sheetReport) ticket(format string) model.ExportTicket {
 	ticket := model.ExportTicket{Format: format}
-	for index, table := range report.Tables {
-		if index == 0 {
-			ticket.Spec = model.QuerySpec{Source: table.Source, CalculatedColumns: table.CalculatedColumns}
-		} else {
-			ticket.Spec.CalculatedColumns = append(ticket.Spec.CalculatedColumns, table.CalculatedColumns...)
-		}
-		ticket.RestrictedColumns = append(ticket.RestrictedColumns, table.Restricted...)
+	if sources := report.sources(); len(sources) > 0 {
+		ticket.Spec.Source = sources[0]
+	}
+	for _, table := range report.Tables {
+		ticket.Spec.CalculatedColumns = append(ticket.Spec.CalculatedColumns, table.CalculatedColumns...)
+		ticket.RestrictedColumns = appendNew(ticket.RestrictedColumns, table.Restricted)
+	}
+	for _, pivot := range report.Pivots {
+		ticket.Spec.CalculatedColumns = append(ticket.Spec.CalculatedColumns, pivot.Spec.CalculatedColumns...)
+		ticket.RestrictedColumns = appendNew(ticket.RestrictedColumns, pivot.Restricted)
 	}
 	ticket.Spec.Columns = report.columnsRead()
 	return ticket
@@ -420,69 +556,103 @@ func (report *sheetReport) ticket(format string) model.ExportTicket {
 
 // columnsRead are the table columns the formulas name, each once.
 func (report *sheetReport) columnsRead() []string {
+	var pivoted []string
+	for _, pivot := range report.Pivots {
+		fields := append(append(slices.Clone(pivot.Spec.Rows), pivot.Spec.Columns...), "")
+		for _, filter := range append(slices.Clone(pivot.Spec.Filters), pivot.Spec.PivotFilters...) {
+			fields = append(fields, filter.Column)
+		}
+		for _, measure := range pivot.Spec.Measures {
+			fields = append(fields, measureReads(measure)...)
+		}
+		for _, field := range fields {
+			if column, _ := model.SplitDimension(field); column != "" {
+				pivoted = appendNew(pivoted, []string{column})
+			}
+		}
+	}
 	plan, err := planReport(report, false)
 	if err != nil {
-		var out []string
+		out := pivoted
 		for _, table := range report.Tables {
 			out = appendNew(out, table.Columns)
 		}
 		return out
 	}
 	var out []string
-	var walk func(*reportExpr)
-	walk = func(node *reportExpr) {
+	var walk func(*reportExpr, []string)
+	walk = func(node *reportExpr, span []string) {
 		if node.Kind == "ref" && node.Ref.hasSheet {
-			if table, known := plan.tables[strings.ToLower(node.Ref.Sheet)]; known && node.Ref.FromColumn < len(table.Columns) {
-				out = appendNew(out, []string{table.Columns[node.Ref.FromColumn]})
+			if table, known := plan.tables[strings.ToLower(node.Ref.Sheet)]; known {
+				if node.Ref.ToColumn > node.Ref.FromColumn && len(span) > 0 {
+					out = appendNew(out, span)
+				} else {
+					for column := node.Ref.FromColumn; column <= node.Ref.ToColumn && column < len(table.Columns); column++ {
+						out = appendNew(out, []string{table.Columns[column]})
+					}
+				}
 			}
 		}
 		for _, child := range node.Children {
-			walk(child)
+			walk(child, span)
 		}
 	}
 	for _, place := range plan.order {
 		if node := plan.formulas[place]; node != nil {
-			walk(node)
+			walk(node, plan.cells[place].Span)
 		}
 	}
-	return out
+	return appendNew(out, pivoted)
 }
 
 // withRestriction notes columns of a table restricted, or no longer, on the
 // report that reads it, and whether that changes it.
 func (report *sheetReport) withRestriction(source string, restrict, lift []string) (*sheetReport, bool) {
 	next := *report
-	next.Tables = slices.Clone(report.Tables)
+	next.Tables, next.Pivots = slices.Clone(report.Tables), slices.Clone(report.Pivots)
 	changed := false
-	for index := range next.Tables {
-		table := &next.Tables[index]
-		if !strings.EqualFold(table.Source, source) {
-			continue
-		}
+	note := func(restricted []string) []string {
 		for _, key := range restrict {
-			if !slices.Contains(table.Restricted, key) && len(table.Restricted) < maximumRestrictedNamed {
-				table.Restricted = append(slices.Clone(table.Restricted), key)
+			if !slices.Contains(restricted, key) && len(restricted) < maximumRestrictedNamed {
+				restricted = append(slices.Clone(restricted), key)
 				changed = true
 			}
 		}
 		for _, key := range lift {
-			if slices.Contains(table.Restricted, key) {
-				table.Restricted = without(table.Restricted, key)
+			if slices.Contains(restricted, key) {
+				restricted = without(restricted, key)
 				changed = true
 			}
+		}
+		return restricted
+	}
+	for index := range next.Tables {
+		if table := &next.Tables[index]; strings.EqualFold(table.Source, source) {
+			table.Restricted = note(table.Restricted)
+		}
+	}
+	for index := range next.Pivots {
+		if pivot := &next.Pivots[index]; strings.EqualFold(pivot.Spec.Source, source) {
+			pivot.Restricted = note(pivot.Restricted)
 		}
 	}
 	return &next, changed
 }
 
-// withSmallGroupsHidden notes that a table's small groups are hidden now.
-func (report *sheetReport) withSmallGroupsHidden(source string) (*sheetReport, bool) {
+// withSmallGroupsHidden notes that a table's small groups, of fewer than below
+// rows, are hidden now.
+func (report *sheetReport) withSmallGroupsHidden(source string, below int) (*sheetReport, bool) {
 	next := *report
-	next.Tables = slices.Clone(report.Tables)
+	next.Tables, next.Pivots = slices.Clone(report.Tables), slices.Clone(report.Pivots)
 	changed := false
 	for index := range next.Tables {
-		if table := &next.Tables[index]; strings.EqualFold(table.Source, source) && !table.HidesSmallGroups {
-			table.HidesSmallGroups, changed = true, true
+		if table := &next.Tables[index]; strings.EqualFold(table.Source, source) && (!table.HidesSmallGroups || below > table.HideBelow) {
+			table.HidesSmallGroups, table.HideBelow, changed = true, max(table.HideBelow, below), true
+		}
+	}
+	for index := range next.Pivots {
+		if pivot := &next.Pivots[index]; strings.EqualFold(pivot.Spec.Source, source) && max(below, model.SmallGroupRows) > pivot.HideBelow {
+			pivot.HideBelow, changed = max(below, model.SmallGroupRows), true
 		}
 	}
 	return &next, changed

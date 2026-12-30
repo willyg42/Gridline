@@ -18,6 +18,7 @@ import { keepView, shownViewName } from "./saved-views.js";
 import { exportedChart, exportedCharts } from "./charts.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { isReportSheet, reportDefinition, tableNow, tablesHidingSmallGroups } from "./report-schedule.js";
+import { hideLimit } from "./sheet-totals.js";
 import { persistHooks } from "./workbook-persistence.js";
 import { reportFacts, reportRuleNotes } from "./report-schedule-model.js";
 import { noteTableShown, tableRules } from "./table-rules.js";
@@ -961,7 +962,7 @@ function syncForm() {
 		try {
 			const { report: definition } = reportDefinition(elements.scheduleFormat.value);
 			refused = checkReport(definition);
-			showFacts(refused ? [refused] : reportFacts({ format: elements.scheduleFormat.value, sheets: definition.tables.map((table) => table.sheet), restricted: definition.tables.some((table) => table.restricted) }));
+			showFacts(refused ? [refused] : reportFacts({ format: elements.scheduleFormat.value, sheets: [...definition.tables, ...(definition.pivots || [])].map((each) => each.sheet), pivots: Boolean(definition.pivots), restricted: [...definition.tables, ...(definition.pivots || [])].some((each) => each.restricted) }));
 		} catch (error) {
 			refused = error.message;
 			showFacts([refused]);
@@ -1325,10 +1326,12 @@ const toldHiding = new Map();
 export async function noteSmallGroups() {
 	if (elements.scheduledExportsButton?.hidden) return;
 	const hiding = tablesHidingSmallGroups();
-	for (const source of [...toldHiding.keys()]) if (!hiding.includes(source)) toldHiding.delete(source);
+	for (const told of [...toldHiding.keys()]) if (!hiding.includes(told.split("\u001f")[0])) toldHiding.delete(told);
 	for (const source of hiding) {
-		if (!toldHiding.has(source)) toldHiding.set(source, request(`${path}/restrictions`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source, hideSmallGroups: true }) }).catch(() => toldHiding.delete(source)));
-		await toldHiding.get(source);
+		const hideBelow = hideLimit(state.worksheets, source);
+		const told = `${source}\u001f${hideBelow}`;
+		if (!toldHiding.has(told)) toldHiding.set(told, request(`${path}/restrictions`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source, hideSmallGroups: true, hideBelow }) }).catch(() => toldHiding.delete(told)));
+		await toldHiding.get(told);
 	}
 }
 

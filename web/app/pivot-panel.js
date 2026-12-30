@@ -1688,17 +1688,17 @@ export function adoptPivot(next) {
 // takes it for the grid and for "Export full pivot".
 // `scope` is the search and filters of the rows it reads: the sheet's, unless
 // the pivot shown is out of date and what it was built over is asked for.
-export function pivotRequest(scope = state) {
+export function pivotRequest(scope = state, of = state) {
 	// Values from a table the pivot is compared with come from that table's own request.
-	const measures = distinctAggregates(state.pivot.measures.filter((measure) => !measure.from));
+	const measures = distinctAggregates(of.pivot.measures.filter((measure) => !measure.from));
 	return {
-		source: state.source, search: scope.search, searchColumns: scope.searchColumns.length ? scope.searchColumns : undefined, filters: scope.filters,
-		calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets),
-		pivotFilters: state.pivot.filters?.length ? pivotFiltersForRequest(state.pivot.filters) : undefined,
-		rows: state.pivot.rows, columns: state.pivot.columns, measures, rowRule: requestRowRule(state.pivot, measures, measureKeyOf), limit: leafCap(state.pivot),
+		source: of.source, search: scope.search, searchColumns: scope.searchColumns.length ? scope.searchColumns : undefined, filters: scope.filters,
+		calculatedColumns: calculatedColumnSpecs(of.calculatedColumns, of.worksheets),
+		pivotFilters: of.pivot.filters?.length ? pivotFiltersForRequest(of.pivot.filters) : undefined,
+		rows: of.pivot.rows, columns: of.pivot.columns, measures, rowRule: requestRowRule(of.pivot, measures, measureKeyOf), limit: leafCap(of.pivot),
 		// The whole pivot's fields go with it, so that a read of only some of its
 		// totals hides the same groups.
-		...(state.pivot.hideBelow ? { hideSmall: { below: state.pivot.hideBelow, ...(state.pivot.hideOf ? { of: state.pivot.hideOf } : {}), rows: state.pivot.rows, columns: state.pivot.columns } } : {}),
+		...(of.pivot.hideBelow ? { hideSmall: { below: of.pivot.hideBelow, ...(of.pivot.hideOf ? { of: of.pivot.hideOf } : {}), rows: of.pivot.rows, columns: of.pivot.columns } } : {}),
 	};
 }
 

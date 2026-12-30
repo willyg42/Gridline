@@ -683,12 +683,20 @@ function rememberDrawnPivot(cells) {
 }
 
 // drawnPivotData is what GETPIVOTDATA reads: each value cell shown, by its
-// value's names and the field items it is for.
+// value's names and the field items it is for. `report` is what a scheduled
+// report sheet keeps of it: the names, and which value and items are at each
+// place, so a run can work the figure out again.
 function drawnPivotData(cells, formats = [], pivot = state.pivot, columns = state.availableColumns) {
 	const measures = (pivot?.measures || []).map((measure) => [shownMeasureLabel(measure, pivot.measures, columns), measureLabel(measure, columns)]);
 	const fieldNames = (dimension) => [dimensionLabel(columns, dimension), columns.find((column) => column.key === splitDimension(dimension).column)?.label, dimension];
-	const valueCells = cells.flat().filter((cell) => Array.isArray(cell.pivotPath) && cell.dataset?.measure !== undefined);
-	return pivotDataFrom(measures, valueCells.map((cell) => {
+	const isValue = (cell) => Array.isArray(cell.pivotPath) && cell.dataset?.measure !== undefined;
+	const valueCells = cells.flat().filter(isValue);
+	const report = {
+		fields: [...(pivot?.rows || []), ...(pivot?.columns || [])].map((dimension) => ({ dimension, names: [...new Set(fieldNames(dimension).filter(Boolean))] })),
+		values: (pivot?.measures || []).map((measure, index) => ({ measure, names: [...new Set(measures[index].filter(Boolean))] })),
+		places: [...formats.slice(0, formats.length - cells.length).map(() => []), ...cells.map((line) => line.map((cell) => (isValue(cell) ? { value: Number(cell.dataset.measure), path: cell.pivotPath.map(({ dimension, value }) => ({ dimension, value })) } : null)))],
+	};
+	const data = pivotDataFrom(measures, valueCells.map((cell) => {
 		const raw = cell.dataset.value;
 		const number = raw === undefined || raw === "" ? Number.NaN : Number(raw);
 		return {
@@ -698,6 +706,7 @@ function drawnPivotData(cells, formats = [], pivot = state.pivot, columns = stat
 			format: cell.dataset.format ? shownCellFormat(cell.dataset.format) : null,
 		};
 	}), formats);
+	return { ...data, report };
 }
 
 // selectPivotCellElement makes a drawn pivot cell the active cell, as a click

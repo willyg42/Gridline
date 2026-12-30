@@ -2497,36 +2497,51 @@ desktop app, after **File › Save**, it autosaves to that file.
   not built yet, nothing is said). Schedules made before this version say
   nothing until updated.
 - **Scheduling a report sheet.** A blank sheet with your own titles, comments
-  and formulas over table worksheets can be scheduled too: show it, then choose
-  **File › Scheduled exports and emails…** (**Schedule this report**). Each run
-  works the formulas out again on the server over every row of those tables, as
-  they are then; nothing the browser shows is copied, and filters and searches
-  on the table worksheets are not followed. The file (Excel or CSV) has each
-  filled cell where it is on the sheet, and the email shows them as a table.
+  and formulas over table worksheets and pivots can be scheduled too: show it,
+  then choose **File › Scheduled exports and emails…** (**Schedule this
+  report**). Each run works the formulas out again on the server over every row,
+  as the tables are then; no figure the browser shows is copied, and filters and
+  searches on the table worksheets are not followed. The file (Excel or CSV) has
+  each filled cell where it is on the sheet, and the email shows them as a
+  table.
   - What it works out: typed text and numbers; arithmetic, comparisons and `&`;
     the sheet's own cells and ranges; `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`,
-    `COUNTA` (of those, or of a table's whole column such as `Orders!E:E`);
-    `COUNTIF`, `SUMIF`, `AVERAGEIF`, `COUNTIFS`, `SUMIFS`, `AVERAGEIFS`,
-    `MAXIFS`, `MINIFS` over whole columns of one table; `IF`, `IFERROR`, `AND`,
-    `OR`, `NOT`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `ABS`, `INT` and `CONCAT`.
-  - Anything else is refused, naming the cells, as soon as the form opens: a
-    pivot's cells and `GETPIVOTDATA`, other blank sheets, single cells of a
-    table, lookups, other functions, a table worksheet with typed values or on
-    another connection, or a formula that keeps filters it was typed with. At
-    least one formula has to read a table.
+    `COUNTA` and `ROWS`; `MEDIAN`, `PERCENTILE`, `QUARTILE`, `LARGE` and
+    `SMALL`; `COUNTIF`, `SUMIF`, `AVERAGEIF`, `COUNTIFS`, `SUMIFS`,
+    `AVERAGEIFS`, `MAXIFS`, `MINIFS` over whole columns of one table; `IF`,
+    `IFERROR`, `AND`, `OR`, `NOT`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `ABS`,
+    `INT` and `CONCAT`.
+  - Lists: `UNIQUE`, `SORT`, `SORTBY`, `FILTER`, `TAKE` and `CHOOSECOLS` over a
+    table's whole columns spill at each run as they do on the sheet, up to 1,000
+    rows and 20 columns, and a formula can read one by its cells or as `C1#`,
+    totals included. A total over a list that is cut short reads `#CALC!` rather
+    than add up part of it, and the email says which lists were cut.
+  - Pivots: a cell of a pivot (`=Pivot!B2`) and `GETPIVOTDATA`. The pivot sheet
+    has to have been shown once. Each run builds the pivot again and finds the
+    figure by its row and column items, not by its place, so a region that moves
+    keeps its cell; one that is gone reads `#REF!`. Values only: type the
+    labels, or list them with `UNIQUE`.
+  - Refused, naming the cells, as soon as the form opens: a pivot's headings,
+    labels, ranges, **Other** lines and values shown as a percentage, rank or
+    compared table; other blank sheets; single cells of a table; lookups; other
+    functions; a table worksheet or pivot with typed values or on another
+    connection; or a formula that keeps filters it was typed with. At least one
+    formula has to read a table or a pivot.
   - A figure that would use a restricted column is refused when scheduling, and
     reads *restricted* in later runs if the column is restricted afterwards
     (`IFERROR` does not hide that); the email and file name the column. A sheet
     cannot apply a pivot's **Hide groups under**, so conditional counts, sums
     and averages of a table whose pivot hides small groups read *hidden*, on the
     sheet and in the file and email, along with anything worked out from them
-    (see *Hiding small groups* for everything a sheet may not read of it).
+    (see *Hiding small groups* for everything a sheet may not read of it). A
+    figure read from such a pivot is hidden where the pivot hides it.
     This applies as soon as hiding is turned on, to schedules made before it too. It also says when a
     calculated column the sheet reads has changed; runs use it as it was until
     **Use this sheet**.
   - The sheet is sent as it was when scheduled. **Use this sheet** on the
     schedule puts your changes in. It takes no other sheets, and it holds up to
-    500 rows, columns A to AZ, 1,000 filled cells and 5 table worksheets.
+    500 rows, columns A to AZ, 1,000 filled cells, 5 table worksheets, 10 lists
+    and 5 pivots (500 of their cells).
 - **Scheduled packs.** An Excel schedule can write several views and pivots
   into one file, a sheet each, such as a Monday pack of the region pivot and
   the targets behind it. Schedule the first as Excel (.xlsx), then show each

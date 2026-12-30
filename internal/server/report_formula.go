@@ -16,7 +16,7 @@ import (
 // one formula into a tree; it works nothing out.
 
 // reportExpr is one part of a formula. Kind is "number", "text", "boolean",
-// "ref", "unary", "binary" (Op is the operator) or "call" (Op is the
+// "ref", "spill" (A1#, the list a cell's formula spills), "unary", "binary" (Op is the operator) or "call" (Op is the
 // function's name, in capitals).
 type reportExpr struct {
 	Kind     string
@@ -130,7 +130,12 @@ func tokenizeReport(source string) ([]reportToken, error) {
 				if ref.FromRow > ref.ToRow {
 					ref.FromRow, ref.ToRow = ref.ToRow, ref.FromRow
 				}
-				tokens = append(tokens, reportToken{kind: "ref", ref: ref})
+				kind := "ref"
+				if after < len(source) && source[after] == '#' && !ref.hasSheet && !ref.isRange {
+					kind, ref.written = "spill", ref.written+"#"
+					length++
+				}
+				tokens = append(tokens, reportToken{kind: kind, ref: ref})
 				index += length
 				continue
 			}
@@ -292,9 +297,9 @@ func (p *reportParser) primary() (*reportExpr, error) {
 	case "text":
 		p.at++
 		return &reportExpr{Kind: "text", Text: token.text}, nil
-	case "ref":
+	case "ref", "spill":
 		p.at++
-		return &reportExpr{Kind: "ref", Ref: token.ref}, nil
+		return &reportExpr{Kind: token.kind, Ref: token.ref}, nil
 	case "name":
 		p.at++
 		name := strings.ToUpper(token.text)
