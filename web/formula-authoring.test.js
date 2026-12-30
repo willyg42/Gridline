@@ -139,6 +139,15 @@ test("on a blank sheet a list function is a whole formula to enter", () => {
 test("a whole list named by its first cell (A5#) is refused, saying why", () => {
 	const found = formulaDiagnostic("=COUNTIF(Orders!A:A, A5#)", "cell", [], { lists: true });
 	assert.equal(found.state, "error");
-	assert.match(found.message, /A5# .*not supported.*A5/);
+	assert.match(found.message, /A5# .*read by SUM.*only.*such as A5/);
 	assert.equal(formulaDiagnostic('=COUNTIF(A1:A4, "A5#")', "cell").state, "ready");
+});
+
+test("SUM, ROWS and the like take a list of another worksheet, written in them or by its first cell", () => {
+	for (const formula of ["=SUM(TAKE(SORT(FILTER('Worksheet 1'!E:E,'Worksheet 1'!C:C=\"West\"),1,-1),10))", "=ROWS(UNIQUE(Orders!C:C))", "=COUNTA(FILTER(Orders!A:A, Orders!E:E>1))", "=AVERAGE(A1#)", "=ROUND(SUM(C1#), 2)"]) {
+		assert.equal(formulaDiagnostic(formula, "cell", [], { lists: true }).state, "ready", formula);
+	}
+	for (const formula of ["=A1#+1", "=SUM(A1#*2)", "=LEN(FILTER(Orders!A:A, Orders!E:E>1))", "=SUM(FILTER(A1:A9, B1:B9>1))"]) {
+		assert.equal(formulaDiagnostic(formula, "cell", [], { lists: true }).state, "error", formula);
+	}
 });

@@ -389,7 +389,7 @@
 			const automatic = !item.format || item.format === "automatic";
 			// Money in Thousands or Millions keeps its dollar sign too ($600B, $503,214.9M).
 			const money = matrix.valueType?.(key) === "currency";
-			const plain = automatic && money ? { ...item, format: "currency" } : money ? { ...item, money: true } : item;
+			const plain = automatic && money ? { ...item, format: "currency", automatic: true } : money ? { ...item, money: true } : item;
 			return matrix.shownAsPercent?.(item) ? { ...item, format: "percent", decimals: percentDecimals } : plain;
 		};
 		const maxCategories = Math.floor(clamp(limits.maxCategories, 1, 400, 30));

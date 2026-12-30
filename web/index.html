@@ -57,7 +57,7 @@
               <button class="menu-item" id="largeExportsButton" type="button" role="menuitem" hidden>Exports…</button>
               <button class="menu-item" id="scheduledExportsButton" type="button" role="menuitem" hidden>Scheduled exports and emails…</button>
               <div class="menu-separator" role="separator"></div>
-              <button class="menu-item" id="freezeWorkbookButton" type="button" role="menuitem" title="Read every table in this workbook as it is at this moment, and keep reading it that way, so the numbers stop changing while you work. Read current data undoes it.">Freeze all tables at this moment</button>
+              <button class="menu-item" id="freezeWorkbookButton" type="button" role="menuitem" title="Read every table in this workbook as it is at this moment, and keep reading it that way, so the numbers stop changing while you work. Read current data undoes it.">Snapshot all tables at this moment</button>
               <div class="menu-separator" role="separator"></div>
               <button class="menu-item" id="tableRulesButton" type="button" role="menuitem" hidden>Restricted for everyone…</button>
               <button class="menu-item" id="auditLogButton" type="button" role="menuitem" hidden>Audit log…</button>
@@ -742,7 +742,7 @@
 		<label>Formula<textarea id="calculatedColumnFormula" rows="3" required aria-describedby="calculatedColumnHint" autocomplete="off" spellcheck="false" placeholder="e.g. =[Amount] / [Quantity]"></textarea></label>
 		<div class="formula-assistant calculated-formula-assistant" id="calculatedFormulaAssistant" hidden></div>
 	  </div>
-      <div class="calculated-column-help">Type = for functions or [ for searchable source columns. These formulas execute in Snowflake across the full dataset.</div>
+      <div class="calculated-column-help">Type = for functions or [ for searchable source columns.</div>
       <label>Display format
         <select id="calculatedColumnType">
           <option value="number">Number</option>

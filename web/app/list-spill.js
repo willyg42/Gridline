@@ -5,7 +5,9 @@
 // cells. A cell already in use stops the whole list: the formula shows #SPILL!.
 import { columnLetter, maximumBlankSheetColumns, maximumBlankSheetRows, placeOf } from "./blank-sheet-model.js";
 import { isListFormula, listPlan, maximumListRows } from "./list-formula.js";
-import { abandonList, listSheet, otherSheetList, typedOnKeys } from "./sheet-totals.js";
+import { listHooks } from "./list-hooks.js";
+import { parseCellReference } from "./globals.js";
+import { abandonList, listSheet, otherSheetList, otherSheetListTotals, typedOnKeys } from "./sheet-totals.js";
 import { whileWorkingOut } from "./formula-stop.js";
 import { sheetError } from "./sheet-errors.js";
 
@@ -88,11 +90,16 @@ function cancelReplaced(owner, wanted) {
 	asked.set(owner, wanted);
 }
 
-function answerOf(list, { scalar, typeOf, wanted }) {
+// planOf reads a list formula with the columns its worksheet gives its letters.
+function planOf(list, { scalar, typeOf }) {
 	const record = typeof list.record === "string" ? {} : list.record;
 	if (record.missing || record.sheetMissing) throw new Error("#REF!");
+	return listPlan(list.expression, { scalar, typeOf, span: record.listSpan || null, keyOf: (sheet, letters) => listSheet(sheet).keyOf(letters) });
+}
+
+function answerOf(list, { scalar, typeOf, wanted }) {
 	return whileWorkingOut(list.expression, () => {
-		const plan = listPlan(list.expression, { scalar, typeOf, span: record.listSpan || null, keyOf: (sheet, letters) => listSheet(sheet).keyOf(letters) });
+		const plan = planOf(list, { scalar, typeOf });
 		let answer;
 		try {
 			answer = otherSheetList(plan, wanted);
@@ -157,7 +164,7 @@ function place(table, lists, context) {
 			continue;
 		}
 		const notes = [];
-		if (answer.more) notes.push(`This list is cut: it shows the first ${height.toLocaleString("en-US")}${answer.total > height ? ` of ${answer.total.toLocaleString("en-US")}` : ""} rows. Narrow it with FILTER or TAKE (a list shows ${maximumListRows.toLocaleString("en-US")} at most). A formula over the whole list shows #CALC!, as it would count only these rows.`);
+		if (answer.more) notes.push(`This list is cut: it shows the first ${height.toLocaleString("en-US")}${answer.total > height ? ` of ${answer.total.toLocaleString("en-US")}` : ""} rows. Narrow it with FILTER or TAKE (a list shows ${maximumListRows.toLocaleString("en-US")} at most). A formula over a range of these cells shows #CALC!, as it would count only these rows${plan.unique || plan.take !== null ? "" : `; SUM(${columnLetter(list.column)}${list.row}#) totals every row`}.`);
 		const typed = plan.columns.reduce((total, key) => total + typedOnKeys(answer.sheet, key).length, 0);
 		if (typed) notes.push("Values typed over the table's cells are not in the list.");
 		const info = { anchor: { row: list.row, column: list.column }, rows: height, columns: width, cut: answer.more, expression: list.expression };
@@ -174,6 +181,54 @@ function place(table, lists, context) {
 	}
 	return result;
 }
+
+// listFigures is what SUM, COUNTA, ROWS and the like have of a list standing
+// as their argument (`expression`), for every row it lists: either
+// { totals } worked out by Snowflake, or the list's own values, with its
+// `height`. A figure that would cover only the rows a cut list shows is not
+// given.
+export function listFigures({ expression, record = {} }, context) {
+	const plan = planOf({ expression, record }, context);
+	const none = () => {
+		if (plan.ifEmpty !== undefined) return Object.assign([plan.ifEmpty], { height: 1 });
+		throw sheetError("#CALC!", { summary: "reads a list that found no rows.", detail: "FILTER's third argument gives a value to use instead." });
+	};
+	// A list that is only chosen, filtered and sorted is totalled over all its
+	// rows; so are the first rows of one in an order, past what a list shows.
+	if (!plan.unique && (plan.take === null || (plan.take > maximumListRows && (plan.sorts.length || plan.groups.length)))) {
+		const totals = otherSheetListTotals(plan, plan.take === null ? null : { from: 1, to: plan.take });
+		return totals.rows ? { totals } : none();
+	}
+	const answer = otherSheetList(plan);
+	if (answer.more || answer.short) {
+		throw sheetError("#CALC!", {
+			summary: `reads a list cut to its first ${answer.rows.length.toLocaleString("en-US")} rows, so a figure from it would be partial.`,
+			detail: "To count different values, use COUNTA(UNIQUE(...)) over the table's own column; to total rows by a condition, use SUMIFS. Or narrow the list with FILTER or TAKE.",
+		});
+	}
+	if (!answer.rows.length) return none();
+	const values = answer.rows.flatMap((row) => row.map((value, column) => valueOf(value, answer.columns[column].type)));
+	return Object.assign(values, { height: answer.rows.length });
+}
+
+// listArgument is a list standing in a formula as an argument: written there
+// (`text`), or named by its first cell (`spill`, as A1#), which holds a list
+// formula on a blank sheet. `formulas` are the sheet's own and `record` the
+// formula's that asks.
+function listArgument({ text, spill }, { formulas, record, blank, scalar }) {
+	let expression = text;
+	let kept = record;
+	if (spill) {
+		const at = parseCellReference(spill);
+		kept = formulas?.[`sheet:${at.globalRow}\u001f${columnLetter(at.column)}`];
+		expression = typeof kept === "string" ? kept : kept?.expression;
+		if (!blank || !isListFormula(expression)) {
+			throw sheetError("#REF!", { summary: `asks for the list at ${spill.replaceAll("$", "")}, and no list formula is there.`, detail: "A1# names a list by the cell its formula is in." });
+		}
+	}
+	return listFigures({ expression, record: typeof kept === "string" ? {} : kept }, { scalar, typeOf: listHooks.typeOf });
+}
+listHooks.figures = listArgument;
 
 // cutListIn is the cut list a block of cells (rows from 1, columns from 0)
 // takes in down to the last row it shows, or null. A figure worked out from
@@ -192,7 +247,7 @@ export function cutListIn(spills, { top, bottom, left, right }) {
 export function cutListError({ anchor, rows }) {
 	return sheetError("#CALC!", {
 		summary: `reads the list from ${columnLetter(anchor.column)}${anchor.row}, which is cut to its first ${rows.toLocaleString("en-US")} rows, so a figure from it would be partial.`,
-		detail: "To total or count every row, use SUMIFS, COUNTIFS or COUNTA(UNIQUE(...)) over the table's own columns. Or narrow the list with FILTER or TAKE until it shows all it finds.",
+		detail: `To total or count every row of it, name the list by its first cell, as SUM(${columnLetter(anchor.column)}${anchor.row}#), or use SUMIFS or COUNTIFS over the table's own columns. Or narrow the list with FILTER or TAKE until it shows all it finds.`,
 	});
 }
 
