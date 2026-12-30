@@ -24,11 +24,15 @@ import { withHiddenReads } from "./hidden-reads.js";
 import { sheetColumnsShown } from "./sheet-cells.js";
 import { mayNotAsk, stoppedError } from "./formula-stop.js";
 import { lookedUp, missingColumn, notSearched, sheetError } from "./sheet-errors.js";
+import { maximumListRows } from "./list-formula.js";
 
 const settleMs = 150;
 const maximumPending = 4;
 const action = "Totalling another worksheet's columns";
 const lookupAction = "Looking values up in another worksheet";
+const listAction = "Listing another worksheet's rows";
+// The server's largest page; a list is read in pages of it up to its cap.
+const listPage = 500;
 
 const sessions = new Map();
 const clients = new Map();
@@ -144,9 +148,14 @@ export function tableWorksheet(worksheets, sheetId) {
 // typedOnSheet are the keys of the cells typed over, with a value or a
 // formula, in a column (by its letters) of another worksheet's table.
 export function typedOnSheet(sheetId, letters) {
+	const key = letteredKeys(tableWorksheet(state.worksheets, sheetId)?.table)[columnIndex(letters)];
+	return key ? typedOnKeys(sheetId, key) : [];
+}
+
+// typedOnKeys are the same for a column by its key.
+export function typedOnKeys(sheetId, key) {
 	const table = tableWorksheet(state.worksheets, sheetId)?.table;
-	const key = letteredKeys(table)[columnIndex(letters)];
-	if (!key) return [];
+	if (!table) return [];
 	return [table.runtime?.values || table.values, table.runtime?.formulas || table.formulas].flatMap((store) => overlayKeysOfColumn(store || {}, key));
 }
 
@@ -200,6 +209,69 @@ export function otherSheetLookup({ sheet, column, value, returns, everyRow = fal
 	return askOnce(key, worksheet, scanFacts(table, everyRow), lookupAction, (client, signal) => client.lookup(query, question, signal, 0),
 		{ everyRow, batch: lookupBatch(() => JSON.stringify([sheet, table.connection || "", table.asOf || "", query]), question, (batch, signal) => sheetClient(sheet, everyRow).lookup(query, batch, signal, 0)) });
 }
+
+// listQuery is the structured query a list formula asks of a worksheet's table
+// (never SQL): every row of it, whatever its sheet's search and filters show,
+// narrowed, grouped and ordered as the formula says, with only its columns.
+function listQuery(table, plan) {
+	const groups = plan.groups.flatMap((group, at) => group.map((filter) => ({ ...filter, group: `list-${at + 1}`, ...(group.length > 1 ? { groupLogic: "or" } : {}) })));
+	const columns = plan.columns;
+	const [first, ...rest] = plan.sorts;
+	const override = { filters: groups, ...(plan.unique ? { unique: true, uniqueColumns: columns } : {}), ...(first ? { sort: first.column, direction: first.direction, thenBy: rest } : {}), list: columns };
+	const query = sheetQuery(table, state.worksheets, override);
+	// Unless the formula sorts, the rows come in the order that sheet shows.
+	const limit = plan.take === null ? listPage : Math.max(25, Math.min(listPage, plan.take));
+	return { override, query: { ...query, columns, pageSize: limit }, columns };
+}
+
+// listSheet is what a list formula needs of the worksheet it names (see
+// columnsOf), found by its name.
+export function listSheet(name) {
+	const found = (state.worksheets || []).find((worksheet) => String(worksheet.name || "").toLowerCase() === String(name).toLowerCase());
+	return columnsOf(found?.id, "lists a column");
+}
+
+// otherSheetList answers a list formula (list-formula.js) over another
+// worksheet's table: { columns: [{ key, label, type }], rows: [[value]], more }
+// with at most maximumListRows rows; `more` says the table has further rows the
+// list does not show. It throws #BUSY! while Snowflake reads them. `wanted`
+// collects the keys asked for, for abandonLists.
+export function otherSheetList(plan, wanted = null) {
+	const { worksheet, table, calculated, warehouse } = listSheet(plan.sheet);
+	const restricted = sharedRestrictions(state.worksheets, table.source);
+	const gone = plan.columns.find((key) => restricted.has(key) || (table.columnLayout?.restricted || []).includes(key));
+	if (gone) throw sheetError("#REF!", { summary: `lists ${labelIn(table)(gone)} of ${worksheet.name}, which is restricted.`, detail: "Lift the restriction in the Columns panel, or list other columns." });
+	const { query, override, columns } = listQuery(table, plan);
+	if (!warehouse && [...columns, ...query.filters.map((filter) => filter.column), query.sort, ...query.thenBy.map((entry) => entry.column)].some((key) => calculated.has(key))) {
+		throw sheetError("#VALUE!", { summary: `gets no list from ${worksheet.name}: that table's calculated columns are worked out for its loaded rows only.` });
+	}
+	const cap = Math.min(plan.take ?? maximumListRows, maximumListRows);
+	const key = JSON.stringify(["list", worksheet.id, table.connection || "", table.asOf || "", query, cap]);
+	wanted?.add(key);
+	const known = remembered.get(key);
+	if (known?.status === "ready") return { ...known.totals, sheet: worksheet.id };
+	if (known) throw sheetError("#VALUE!", { summary: `got no list from ${worksheet.name}: ${String(known.error || known.reason || "that view cannot be read").replace(/[.!?]$/, "")}.`, detail: "Press F2 then Enter to ask again." });
+	return askOnce(key, worksheet, scanFacts(table, true), listAction, async (client, signal) => {
+		let page = await client.page(query, "", signal);
+		if (!page) return page;
+		const rows = [...page.rows];
+		// A filtered page can come short of its size: read on, a bounded number of times.
+		for (let read = 1; rows.length < cap && page.nextCursor && read < 8; read += 1) {
+			page = await client.page(query, page.nextCursor, signal);
+			rows.push(...page.rows);
+		}
+		const shown = new Map(page.columns.map((column) => [column.key, column]));
+		return {
+			columns: columns.map((column) => ({ key: column, label: shown.get(column)?.label || column, type: shown.get(column)?.type || "" })),
+			rows: rows.slice(0, cap).map((row) => columns.map((column) => row[column])),
+			// A list cut by TAKE shows all it asked for.
+			more: plan.take === null || plan.take > cap ? rows.length > cap || Boolean(page.nextCursor) : false,
+		};
+	}, { everyRow: override });
+}
+
+// abandonList cancels a list no formula asks for any more.
+export const abandonList = (key) => queue.cancel(key);
 
 // unordered is a worksheet's query as far as a total of all its rows depends
 // on it: not on their order, how many are read at a time, or, unless unique

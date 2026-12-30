@@ -1,0 +1,189 @@
+// Where the lists of a blank sheet's list formulas go. A list formula
+// (list-formula.js) shows its first value in its own cell and the rest in the
+// cells below and to the right. Those are not typed or kept: they are worked
+// out from the formula, and other formulas, copies and charts read them as
+// cells. A cell already in use stops the whole list: the formula shows #SPILL!.
+import { columnLetter, maximumBlankSheetColumns, maximumBlankSheetRows, placeOf } from "./blank-sheet-model.js";
+import { isListFormula, listPlan, maximumListRows } from "./list-formula.js";
+import { abandonList, listSheet, otherSheetList, typedOnKeys } from "./sheet-totals.js";
+import { whileWorkingOut } from "./formula-stop.js";
+import { sheetError } from "./sheet-errors.js";
+
+const numeric = new Set(["number", "currency", "percent"]);
+const none = { at: new Map(), anchors: new Map(), pending: [], keys: [] };
+
+// Worked out once for the code at hand, per sheet (its formulas), and again
+// after anything changed (forgetSpills).
+let kept = new WeakMap();
+const computing = new Map();
+// The questions each sheet's lists last asked, to cancel those replaced.
+const asked = new Map();
+let expiring = false;
+
+export function forgetSpills() {
+	kept = new WeakMap();
+}
+
+export const placeKey = (row, column) => `${row},${column}`;
+
+// spillsOf is where the lists of a blank sheet go: `at` the cells they fill
+// (by placeKey of row from 1 and column from 0), `anchors` what each formula's
+// own cell shows. `table` holds the sheet's formulas and values, `scalar(text)`
+// works out a value a list formula writes and `typeOf(sheet, letters)` the kind
+// of a column. `owner` is the worksheet on screen, whose replaced questions are
+// cancelled.
+export function spillsOf(table, { scalar, typeOf, owner = "" }) {
+	const formulas = table?.formulas;
+	if (!formulas) return none;
+	const found = kept.get(formulas);
+	if (found) return found;
+	// A list's own condition may read a cell of a list: what is known so far.
+	const running = computing.get(formulas);
+	if (running) {
+		running.reentered = true;
+		return running.partial;
+	}
+	const lists = [];
+	for (const [key, record] of Object.entries(formulas)) {
+		const expression = typeof record === "string" ? record : record?.expression;
+		const place = isListFormula(expression) ? placeOf(key) : null;
+		if (place) lists.push({ ...place, record, expression });
+	}
+	if (!lists.length) {
+		cancelReplaced(owner, new Set());
+		kept.set(formulas, none);
+		expire();
+		return none;
+	}
+	lists.sort((left, right) => left.row - right.row || left.column - right.column);
+	const state = { partial: none, reentered: false };
+	computing.set(formulas, state);
+	let result;
+	const wanted = new Set();
+	try {
+		result = place(table, lists, { scalar, typeOf, wanted });
+		// Read again what was read before the list it reads had been placed.
+		if (state.reentered) {
+			state.partial = result;
+			result = place(table, lists, { scalar, typeOf, wanted });
+		}
+	} finally {
+		computing.delete(formulas);
+	}
+	cancelReplaced(owner, wanted);
+	kept.set(formulas, result);
+	expire();
+	return result;
+}
+
+function expire() {
+	if (expiring) return;
+	expiring = true;
+	queueMicrotask(() => { expiring = false; forgetSpills(); });
+}
+
+function cancelReplaced(owner, wanted) {
+	if (!owner) return;
+	for (const key of asked.get(owner) || []) if (!wanted.has(key)) abandonList(key);
+	asked.set(owner, wanted);
+}
+
+function answerOf(list, { scalar, typeOf, wanted }) {
+	const record = typeof list.record === "string" ? {} : list.record;
+	if (record.missing || record.sheetMissing) throw new Error("#REF!");
+	return whileWorkingOut(list.expression, () => {
+		const plan = listPlan(list.expression, { scalar, typeOf, span: record.listSpan || null, keyOf: (sheet, letters) => listSheet(sheet).keyOf(letters) });
+		let answer;
+		try {
+			answer = otherSheetList(plan, wanted);
+		} catch (error) {
+			// How wide a list is shows before it arrives.
+			if (error.message === "#BUSY!") error.width = plan.columns.length;
+			throw error;
+		}
+		return { plan, answer };
+	});
+}
+
+const valueOf = (value, type) => {
+	if (value === null || value === undefined) return "";
+	if (numeric.has(type) && typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) return Number(value);
+	return value;
+};
+
+function place(table, lists, context) {
+	const at = new Map();
+	const anchors = new Map();
+	const pending = [];
+	const keys = [];
+	const result = { at, anchors, pending, keys };
+	const used = (row, column) => {
+		const key = `sheet:${row}\u001f${columnLetter(column)}`;
+		return Boolean(table.formulas?.[key]) || (table.values?.[key] !== undefined && table.values[key] !== "");
+	};
+	for (const list of lists) {
+		const anchor = placeKey(list.row, list.column);
+		let found;
+		try {
+			found = answerOf(list, context);
+		} catch (error) {
+			const code = error.message?.startsWith("#") ? error.message : "#VALUE!";
+			anchors.set(anchor, { value: code, reason: error.reason || null, notes: [] });
+			if (code === "#BUSY!") pending.push({ top: list.row, left: list.column, width: error.width || 1 });
+			continue;
+		}
+		const { plan, answer } = found;
+		if (!answer.rows.length) {
+			anchors.set(anchor, plan.ifEmpty !== undefined
+				? { value: plan.ifEmpty, reason: null, notes: [] }
+				: { value: "#CALC!", reason: sheetError("#CALC!", { summary: "found no rows to list.", detail: "FILTER's third argument gives a value to show instead." }).reason, notes: [] });
+			continue;
+		}
+		const width = answer.columns.length;
+		const height = answer.rows.length;
+		let blocker = "";
+		if (list.column + width > maximumBlankSheetColumns || list.row + height - 1 > maximumBlankSheetRows) blocker = "the edge of the sheet";
+		for (let row = 0; row < height && !blocker; row += 1) {
+			for (let column = 0; column < width; column += 1) {
+				const [r, c] = [list.row + row, list.column + column];
+				if ((row || column) && (used(r, c) || at.has(placeKey(r, c)))) { blocker = `${columnLetter(c)}${r}`; break; }
+			}
+		}
+		if (blocker) {
+			anchors.set(anchor, { value: "#SPILL!", notes: [], reason: sheetError("#SPILL!", { summary: `lists ${height.toLocaleString("en-US")} rows and ${width} ${width === 1 ? "column" : "columns"}, and ${blocker} is in the way.`, detail: "Clear the cells the list needs, or move the formula." }).reason });
+			continue;
+		}
+		const notes = [];
+		if (answer.more) notes.push(`This list is cut: it shows the first ${height.toLocaleString("en-US")} rows, the most a list shows (${maximumListRows.toLocaleString("en-US")}). Narrow it with FILTER or TAKE.`);
+		const typed = plan.columns.reduce((total, key) => total + typedOnKeys(answer.sheet, key).length, 0);
+		if (typed) notes.push("Values typed over the table's cells are not in the list.");
+		const info = { anchor: { row: list.row, column: list.column }, rows: height, columns: width, cut: answer.more, expression: list.expression };
+		for (let row = 0; row < height; row += 1) {
+			for (let column = 0; column < width; column += 1) {
+				const type = answer.columns[column].type;
+				const value = valueOf(answer.rows[row][column], type);
+				if (row || column) at.set(placeKey(list.row + row, list.column + column), { ...info, value, type });
+				else anchors.set(anchor, { ...info, value, type, reason: null, notes });
+			}
+		}
+		keys.push(`sheet:${list.row + height - 1}\u001f${columnLetter(list.column + width - 1)}`);
+	}
+	return result;
+}
+
+// pendingAt says whether a cell may yet be filled by a list still on its way:
+// a formula that reads it waits rather than taking it as empty.
+export const pendingAt = (spills, row, column) => spills.pending.some((list) => row >= list.top && row < list.top + maximumListRows && column >= list.left && column < list.left + list.width);
+
+// extentOf is the last row and column the lists reach, from (row from 1,
+// column from 0); { row: 0, column: -1 } for none.
+export function extentOf(spills, first = 0, last = maximumBlankSheetColumns) {
+	const extent = { row: 0, column: -1 };
+	for (const [key, cell] of spills.at) {
+		const [row, column] = key.split(",").map(Number);
+		if (column < first || column > last || cell.value === undefined) continue;
+		if (row > extent.row) extent.row = row;
+		if (column > extent.column) extent.column = column;
+	}
+	return extent;
+}

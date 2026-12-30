@@ -9,7 +9,7 @@ import { effectiveChanges, lastStepOf, pushAction, sameOverlay } from "./edit-hi
 import { typedFormat, valueOverlayFromText } from "./cell-input.js";
 import { coversEveryRow, withEveryRow, withoutEveryRow } from "./every-row-model.js";
 import { oneColumnEach } from "./formula-format.js";
-import { calculatedFormulaForCell, cellsEdited, createFormulaRecord, formatForCell, formulaCellKey, formulaForCell, getCellValue, leavesRowsOut, noteLocation, overlayForCell, ownFormatForCell, traceLocator } from "./cell-values.js";
+import { calculatedFormulaForCell, cellsEdited, createFormulaRecord, formatForCell, formulaCellKey, formulaForCell, getCellValue, leavesRowsOut, noteLocation, overlayForCell, ownFormatForCell, spilledAt, traceLocator } from "./cell-values.js";
 import { applyQueryDefinition, restoreFollowing } from "./query-history.js";
 import { activeCell, activeCellAway, renderSelection, revealFocusColumn, selectedCells, selectionOfAreas } from "./grid-selection.js";
 import { areasText, columnRuns } from "./selection-areas.js";
@@ -28,6 +28,7 @@ import { isPivotActive } from "./worksheet-state.js";
 import { pageBlocked } from "./panels.js";
 import { cellChange, changeHooks, noteChange, viewWords } from "./change-log.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { isListFormula, listPlan } from "./list-formula.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
 
 // protectedKind is what a recorded action changes, as sheet protection asks;
@@ -85,6 +86,9 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 	const next = elements.formula.value.trim();
 	const previous = overlayForCell(row, column);
 	state.formulaEditing = false;
+	// Enter over a list's own value leaves the list, rather than typing over it.
+	const listed = !previous && spilledAt(row, column);
+	if (listed && next === String(listed.value)) return true;
 	const typed = columnFormulaTyped(next, row, column);
 	if (typed === "same") return true;
 	if (typed === "changed") {
@@ -281,6 +285,17 @@ export function typedFormatChange(text, row, column) {
 export function overlayFromInput(input, column, blankAsValue = true, record = {}) {
 	// Parentheses left open are closed, as on Enter in a spreadsheet.
 	const text = String(input ?? "").startsWith("=") ? closedFormula(String(input), "cell") : String(input ?? "");
+	if (text.startsWith("=") && isListFormula(text) && isBlankSheetSource(state.source)) {
+		const diagnostic = formulaDiagnostic(text, "cell", [], { lists: true });
+		if (diagnostic.state !== "ready") throw Object.assign(new Error(diagnostic.message), { position: diagnostic.position });
+		try {
+			listPlan(text, { scalar: () => 1 });
+		} catch (error) {
+			throw new Error(error.reason ? `This formula ${error.reason.summary} ${error.reason.detail}`.trim() : error.message);
+		}
+		allowAgain(text);
+		return { kind: "formula", value: createFormulaRecord(text, record.from, record) };
+	}
 	if (text.startsWith("=")) {
 		const diagnostic = formulaDiagnostic(text, "cell");
 		if (diagnostic.state !== "ready") throw Object.assign(new Error(diagnostic.message), { position: diagnostic.position });
@@ -290,17 +305,22 @@ export function overlayFromInput(input, column, blankAsValue = true, record = {}
 		// A name not defined yet is allowed: the cell shows #NAME? until it is.
 		const validation = evaluateFormulaExpression(text, { name: () => "A1", reference: () => 0, range: () => [0], columns: () => [0], conditional: () => ({ rows: 0, numbers: 0, sum: 0 }), lookup: () => ({ found: true, values: [0] }), sheetReference: () => 0, sheetRange: () => [0], pivotData: () => 0 });
 		if (validation === "#FORMULA!" || validation === "#NAME?") throw new Error(`Invalid or unsupported formula: ${validation}`);
-		// A formula typed in may ask about reading the whole table again.
-		allowScanQuestion(() => actions.renderVirtualRows(true));
-		// Or about another worksheet's table, or read rows of it that failed.
-		const [totals, cells, stopped] = [allowSheetScanQuestion(), allowSheetCellReads(), letFormulaGoOn(text)];
-		if (totals || cells || stopped) {
-			state.formulaValueCache?.clear();
-			queueMicrotask(() => actions.renderVirtualRows(true));
-		}
+		allowAgain(text);
 		return { kind: "formula", value: createFormulaRecord(text, record.from, record) };
 	}
 	return valueOverlayFromText(text, column, blankAsValue);
+}
+
+// allowAgain lets a formula typed in ask again what was declined or failed.
+function allowAgain(text) {
+	// About reading the whole table.
+	allowScanQuestion(() => actions.renderVirtualRows(true));
+	// Or about another worksheet's table, or rows of it that could not be read.
+	const [totals, cells, stopped] = [allowSheetScanQuestion(), allowSheetCellReads(), letFormulaGoOn(text)];
+	if (totals || cells || stopped) {
+		state.formulaValueCache?.clear();
+		queueMicrotask(() => actions.renderVirtualRows(true));
+	}
 }
 
 function applyOverlay(key, overlay) {

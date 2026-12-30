@@ -128,3 +128,10 @@ test("FILTER, SORT and UNIQUE say what to use instead", () => {
 test("conditional functions a calculated column does not take say to use WITHIN", () => {
 	for (const name of ["AVERAGEIFS", "COUNTIFS", "SUMIFS"]) assert.match(formulaDiagnostic(`=${name}([Net Sales],[Net Sales],">1")`, "calculated", columns).message, /use WITHIN, such as WITHIN\(/, name);
 });
+
+test("on a blank sheet a list function is a whole formula to enter", () => {
+	assert.equal(formulaDiagnostic("=SORT(UNIQUE('Worksheet 1'!C:C))", "cell", [], { lists: true }).state, "ready");
+	assert.equal(formulaDiagnostic("=TAKE(SORT(Orders!A:B, 2, -1), 5)", "cell", [], { lists: true }).state, "ready");
+	assert.equal(formulaDiagnostic("=SORT(Orders!A:A)", "cell").state, "error");
+	assert.equal(formulaDiagnostic("=FILTER(Orders!A:A", "cell", [], { lists: true }).state, "incomplete");
+});
