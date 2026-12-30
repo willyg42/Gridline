@@ -1070,6 +1070,7 @@ export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty
 		// Which table it is compared with; that some values are blank is not folded.
 		bannerPart(compareText(result), !result.blendProblem && !result.blendMissing && !result.blendCut),
 		bannerPart(result.blendNotReached),
+		bannerPart(result.blendShared),
 		bannerPart(totalsCover, true),
 	].flat();
 }

@@ -343,6 +343,12 @@ func narrowedLines(ticket model.ExportTicket, notes [][2]string, stream model.Ex
 			break
 		}
 	}
+	for _, note := range notes {
+		if note[0] == monthsSharedItem {
+			lines = append(lines, note[1])
+			break
+		}
+	}
 	return strings.Join(lines, "\n")
 }
 

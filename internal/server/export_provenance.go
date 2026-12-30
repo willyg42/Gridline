@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -127,7 +128,7 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		}
 		lines = append(lines, searchAndFilterLines(ticket.Labels, restricted, pivot.Search, pivot.SearchColumns, append(append([]model.Filter{}, pivot.Filters...), pivot.PivotFilters...))...)
 		if text := comparedFiltersText(ticket); text != "" {
-			lines = append(lines, [2]string{"Compared table's filters", text})
+			lines = append(lines, [2]string{comparedFiltersItem, text})
 		}
 		if text := notReachedText(ticket); text != "" {
 			lines = append(lines, [2]string{filtersNotReachedItem, text})
@@ -172,6 +173,9 @@ func finishRecord(ticket model.ExportTicket, lines [][2]string, stream model.Exp
 		if out[index][0] == rowsKeptItem {
 			// How many it kept is known now.
 			out[index][1] = rowsKeptText(ticket, stream)
+		}
+		if out[index][0] == comparedFiltersItem && slices.ContainsFunc(lines, func(line [2]string) bool { return line[0] == monthsSharedItem }) {
+			out[index][1] += " (read by whole months; see " + monthsSharedItem + ")"
 		}
 	}
 	written := fmt.Sprintf("%d", rows)
@@ -600,6 +604,9 @@ func filterText(labels map[string]string, restricted restrictions, filter model.
 	}
 	return text
 }
+
+// comparedFiltersItem is the record's line for a compared table's filters.
+const comparedFiltersItem = "Compared table's filters"
 
 // comparedFiltersText names the filters a compared table is read under, or "".
 func comparedFiltersText(ticket model.ExportTicket) string {

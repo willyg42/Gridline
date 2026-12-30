@@ -1218,7 +1218,15 @@ starts it again.
   Count adds up what its weeks were given, so it covers the same days as its
   rows; an Average keeps the other table's own figure. With partial periods
   left out, the month the first whole week starts in is still read, to be
-  shared out over its days. The panel says what was matched. Filters on a field both tables have
+  shared out over its days.
+  A date filter that starts or ends inside a month (on or after 15 September,
+  the last 30 days) shares that month's Sum or Count by the days it covers
+  too, in a pivot by month, quarter or year: 16/30 of September's target
+  stands beside the sales of those 16 days, in the rows and in every total.
+  An Average, a distinct count or a ratio of the other table cannot be shared,
+  so it is blank there. The line above the pivot, a file's record and its email
+  name the months. This is for a table with one date a month; one with more is
+  filtered by its own days. The panel says what was matched. Filters on a field both tables have
   narrow both, so West's sales sit beside West's target. Each table is
   summarized by its own pivot query, at most the pivot's cell limit, and the
   two are lined up in the browser by their field values, with no join. A

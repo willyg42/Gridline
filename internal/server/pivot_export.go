@@ -201,6 +201,10 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 			}
 		}
 	}
+	if compare != nil {
+		covered := app.withDateCover(ctx, provider, spec, *compare, time.Now())
+		compare = &covered
+	}
 	ticket.Pivot = &spec
 	ticket.PivotOptions.Compare = compare
 	ticket.PivotOptions.WholePeriods, ticket.PivotOptions.LatestPeriods = false, 0
@@ -234,6 +238,7 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 			compared = totals.addUp(compared)
 		}
 		notes = append(notes, comparedNote(*compare, compared, ticket.CompareLabels))
+		notes = append(notes, monthsSharedNotes(*compare, compared)...)
 		return nil
 	}
 	// Read before the pivot's own cells, so that one connection is held at a
@@ -652,6 +657,8 @@ type comparedCells struct {
 	// spread, for a pivot by week or day compared with a table by month,
 	// shares each month out over its days.
 	spread *comparedSpread
+	// shared is how the months a date filter cuts were shared by days.
+	shared *sharedMonths
 }
 
 func (app application) readComparedCells(ctx context.Context, provider any, spec model.PivotSpec) (*comparedCells, error) {
@@ -680,6 +687,9 @@ func (app application) readComparedCells(ctx context.Context, provider any, spec
 	}
 	cells.used = make([]bool, len(cells.lines))
 	cells.truncated = stream.Truncated()
+	if err := app.shareCoveredMonths(ctx, provider, cells, spec, spec.Rows, spec.Columns); err != nil {
+		return nil, err
+	}
 	return cells, nil
 }
 

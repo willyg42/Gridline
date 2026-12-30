@@ -461,7 +461,7 @@ func levelTicket(ticket model.ExportTicket, rows int, columns bool) model.Export
 // own grand total, since a pivot needs a field.
 func (app application) readLevel(ctx context.Context, provider any, ticket model.ExportTicket, grand model.ExportTicket, totals *levelTotals) (*pivotLines, [][2]string, string, bool, error) {
 	if len(ticket.Pivot.Rows)+len(ticket.Pivot.Columns) == 0 {
-		lines, err := app.readGrandLine(ctx, grand, totals)
+		lines, err := app.readGrandLine(ctx, provider, grand, totals)
 		return lines, nil, "", err == nil, err
 	}
 	stream, notes, err := app.openPivotLines(ctx, provider, ticket, totals)
@@ -1277,7 +1277,7 @@ type chartSlot struct {
 
 // readGrandLine is the pivot's grand total as one line of its value columns,
 // with a compared table's grand total beside it, shown as the pivot shows it.
-func (app application) readGrandLine(ctx context.Context, ticket model.ExportTicket, totals *levelTotals) (*pivotLines, error) {
+func (app application) readGrandLine(ctx context.Context, provider any, ticket model.ExportTicket, totals *levelTotals) (*pivotLines, error) {
 	grandOf := func(spec model.PivotSpec) ([]model.ExportColumn, []any, error) {
 		spec.Limit = 1
 		result, err := app.pivot(ctx, spec)
@@ -1311,6 +1311,9 @@ func (app application) readGrandLine(ctx context.Context, ticket model.ExportTic
 			return nil, err
 		}
 		cells := &comparedCells{columns: comparedColumns, byFields: map[string]int{fieldsKey(nil): 0}, lines: [][]any{comparedValues}, used: []bool{false}}
+		if err := app.shareCoveredMonths(ctx, provider, cells, asked, nil, nil); err != nil {
+			return nil, err
+		}
 		if totals != nil {
 			cells = totals.addUp(cells)
 		}
