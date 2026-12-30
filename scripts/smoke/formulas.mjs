@@ -637,6 +637,35 @@ export async function run(page, baseUrl) {
 		await page.until("cellText(0, 0).replace(/,/g, '') === '208065862' && $('formulaValue').value === \"=COUNTA('Worksheet 1'!C:C)\"", "the filter followed again", 20000);
 	});
 
+	await step("Escape in the grid stops the formulas being worked out, and Go on asks again", async () => {
+		await fresh(page, baseUrl);
+		await page.eval("$('addSheetButton').click(); true");
+		await page.until("!$('sourceSetup').hidden && !$('blankSheetButton').hidden", "the new worksheet's picker");
+		await page.eval("$('blankSheetButton').click(); true");
+		await page.until("$('sourceSetup').hidden && document.activeElement === $('gridWrap')", "the blank sheet");
+		// Totals hang until they are cancelled.
+		await page.eval(`(() => {
+			window.__realFetch = window.fetch;
+			window.__asked = 0;
+			window.fetch = (url, init) => {
+				if (!String(url).endsWith("/totals")) return window.__realFetch(url, init);
+				window.__asked += 1;
+				return new Promise((resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))));
+			};
+			return true;
+		})()`);
+		await typeFormula(0, 0, "=SUM('Worksheet 1'!E:E)");
+		await page.eval("pressKey('Enter'); true");
+		await page.until("/Working out formulas/.test($('loadingLabel').textContent) && !$('loadingState').classList.contains('quiet') && !$('loadingState').classList.contains('hidden') && !$('loadingCancel').hidden", "the status with its Cancel", 8000);
+		assert(await page.eval("window.__asked === 1 && !$('gridWrap').parentElement.classList.contains('is-loading')"), "the grid stays usable meanwhile");
+		await page.eval("$('gridWrap').focus(); pressKey('Escape'); true");
+		await page.until("cellText(0, 0) === '#STOPPED!' && $('loadingState').classList.contains('hidden')", "the cell to say it was stopped");
+		await page.eval("window.fetch = window.__realFetch; smokePick(0, 0); true");
+		await page.until("$('formulaError').querySelector('[data-go-on]')", "Go on beside the formula bar");
+		await page.eval("$('formulaError').querySelector('[data-go-on]').click(); true");
+		await page.until("/^\\$?[\\d,.]+$/.test(cellText(0, 0))", "the total", 20000);
+	});
+
 	await step("a report of more than 50 totals over another worksheet's table asks for them together, once, and settles", async () => {
 		await fresh(page, baseUrl);
 		await page.eval("$('addSheetButton').click(); true");

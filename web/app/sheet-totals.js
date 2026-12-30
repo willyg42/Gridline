@@ -20,6 +20,7 @@ import { lookupBatch, totalsBatch } from "./question-batches.js";
 import { describedSource, describeSource } from "./freshness.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { sheetColumnsShown } from "./sheet-cells.js";
+import { mayNotAsk, stoppedError } from "./formula-stop.js";
 import { lookedUp, missingColumn, notSearched, sheetError } from "./sheet-errors.js";
 
 const settleMs = 150;
@@ -205,6 +206,7 @@ function columnsOf(sheet, reads) {
 // asked, after the large-table question when that is due. It always throws:
 // #BUSY! until the answer is remembered, or #BLOCKED! when it was declined.
 function askOnce(key, worksheet, facts, what, run, { batch = null, everyRow = false } = {}) {
+	if (mayNotAsk()) throw stoppedError();
 	if (declined.has(facts.source)) throw new Error("#BLOCKED!");
 	const scan = sheetScanQuestion(facts, what, rerender);
 	if (scan === "waiting") throw new Error("#BUSY!");

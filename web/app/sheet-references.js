@@ -9,6 +9,7 @@ import { connectedTableForWorksheet, evaluateFormulaExpression, parseCellReferen
 import { columnLetter, isBlankSheetSource, maximumBlankSheetColumns, placeOf } from "./blank-sheet-model.js";
 import { getPivotData, pivotGridValue } from "./pivot-values.js";
 import { sheetError, withReasons } from "./sheet-errors.js";
+import { whileWorkingOut } from "./formula-stop.js";
 import { findName } from "./defined-names.js";
 
 // pivotRange is the values of a block of a drawn pivot, row by row; whole
@@ -225,7 +226,7 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 			const explained = withReasons(resolvers);
 			stack.add(stackKey);
 			try {
-				const result = evaluateFormulaExpression(formula.expression, explained.resolvers);
+				const result = whileWorkingOut(formula.expression, () => evaluateFormulaExpression(formula.expression, explained.resolvers));
 				// Rows still on their way, or an error with a reason to say, are the
 				// answer of every formula that reads this cell.
 				const reason = explained.reason(result);

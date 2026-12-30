@@ -3,13 +3,18 @@
 // filled column of XLOOKUP, the SUMIFS of a report) wait a moment together
 // and go as one request, a batch, with a bounded list of values: each cell's
 // answer is still its own.
+import { formulaQuestionsChanged, registerFormulaQuestions } from "./formula-stop.js";
 
 // Whether formulas off screen are being worked out only to add their
 // questions to a batch about to go: they start no request of their own.
 let ahead = false;
 export const askingAhead = () => ahead;
 
-export const queueHooks = { askAhead: null };
+export const queueHooks = { askAhead: null, aheadMs: 100 };
+
+// Everything asked for formulas can be stopped together (formula-stop.js); a
+// question marked `summary` is the selection's own.
+const forFormula = (question) => !question.summary;
 
 // createQuestionQueue makes one of its own for a kind of question: requests
 // wait `settleMs`, and at most `maximumPending` are open at once.
@@ -33,7 +38,9 @@ export function createQuestionQueue({ settleMs, maximumPending, rerender }) {
 	const finish = (request) => {
 		for (const key of [...request.questions.keys()]) drop(request, key);
 		requests.delete(request);
+		formulaQuestionsChanged();
 	};
+	const count = () => [...pending].filter(([key, request]) => forFormula(request.questions.get(key))).length;
 	const redraw = (questions) => {
 		for (const each of new Set([rerender, ...questions.map((question) => question.rerender)])) each?.();
 	};
@@ -75,7 +82,7 @@ export function createQuestionQueue({ settleMs, maximumPending, rerender }) {
 			});
 	}
 
-	return {
+	const queue = {
 		has: (key) => pending.has(key),
 		get size() { return requests.size; },
 		get questions() { return pending.size; },
@@ -95,12 +102,13 @@ export function createQuestionQueue({ settleMs, maximumPending, rerender }) {
 			request.timer = setTimeout(() => send(request), settleMs);
 			requests.add(request);
 			add(request, key, question);
+			formulaQuestionsChanged();
 		},
 		// hold marks a question another read is about to answer.
 		hold(key, cancelled) {
 			const request = { questions: new Map(), open: false, controller: new AbortController(), cancelled };
 			requests.add(request);
-			add(request, key, {});
+			add(request, key, { summary: true });
 			return () => finish(request);
 		},
 		// cancel gives up one question, and its request when nothing else waits for it.
@@ -112,13 +120,19 @@ export function createQuestionQueue({ settleMs, maximumPending, rerender }) {
 			clearTimeout(request.timer);
 			requests.delete(request);
 			request.controller.abort();
+			formulaQuestionsChanged();
 			request.cancelled?.();
 		},
 		// cancelAll gives up every one, and says which they were.
 		cancelAll() {
 			const keys = [...pending.keys()];
-			for (const key of keys) this.cancel(key);
+			for (const key of keys) queue.cancel(key);
 			return keys;
 		},
 	};
+	registerFormulaQuestions({
+		count,
+		stop: () => { for (const [key, request] of [...pending]) if (forFormula(request.questions.get(key))) queue.cancel(key); },
+	});
+	return queue;
 }

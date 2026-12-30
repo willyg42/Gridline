@@ -48,6 +48,10 @@ const explanations = {
 		detail: "A whole-column reference such as F:F covers every row, and on a table this large Snowflake reads them all, which uses warehouse credits. A filter or search narrows it.",
 		action: "To read it, press F2 then Enter, and choose Continue.",
 	},
+	"#STOPPED!": {
+		summary: "was stopped before Snowflake answered.",
+		detail: "It asks nothing more until you choose Go on.",
+	},
 	"#FORMULA!": {
 		summary: "could not be read.",
 		detail: "A function may have the wrong number of arguments, or a bracket or operator is out of place. Edit the cell to see where.",

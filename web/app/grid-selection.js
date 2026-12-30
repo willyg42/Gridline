@@ -314,6 +314,8 @@ export function renderSelection(scroll = false, options = {}) {
 			const shown = formulaForCell(activeRow, activeColumn);
 			renderFormulaError(value, errorReason(value, shown), formulaBarNote(shown), shown);
 		}
+		// Figures that left out cells still loading follow as those arrive.
+		if (summaryWaits) renderSelectionSummary(bounds);
 		return;
 	}
 	renderProtection();
@@ -424,6 +426,15 @@ export function renderFormulaError(value, reason = "", note = "", formula = null
 		ask.title = "Ask again whether to read the whole table for this formula";
 		target.append(ask);
 	}
+	if (explanation.code === "#STOPPED!") {
+		const goOn = document.createElement("button");
+		goOn.type = "button";
+		goOn.className = "formula-error-action";
+		goOn.dataset.goOn = "";
+		goOn.textContent = "Go on";
+		goOn.title = "Go on working out every formula that was stopped";
+		target.append(goOn);
+	}
 	const text = document.createElement("span");
 	// A value the filter hides reads as not there.
 	const button = explanation.code === "#N/A" ? everyRowButton(formula) : null;
@@ -478,6 +489,7 @@ export function renderSelectionSummary(bounds) {
 	// A whole-column total can finish after the grid's page has gone (a pivot
 	// or another worksheet is shown); there is nothing to describe then.
 	if (!state.page) return;
+	summaryWaits = false;
 	// The rows asked for could not be read: the ones behind the message are the
 	// view before, and their figures are not this search's or these filters'.
 	if (state.connectedTableError) {
@@ -558,12 +570,16 @@ export function renderSelectionSummary(bounds) {
 	}
 	else if (partial) parts.unshift(`Loaded rows only (${number.format(state.page.rows.length)})${whole?.status === "loading" ? ", totalling all rows…" : ""}`);
 	if (whole?.status === "failed") parts.push(whole.error);
+	summaryWaits = waiting > 0;
 	if (waiting) parts.unshift(`${number.format(waiting)} ${waiting === 1 ? "cell" : "cells"} still loading, not in these figures`);
 	const text = parts.join("  ·  ");
 	if (!partial && !picked && !waiting) completeSummary = { about, text };
 	writeSummary(text);
 	renderColumnStatsButton();
 }
+
+// Whether the summary shown says that cells are still loading.
+let summaryWaits = false;
 
 // The last summary worked out over all of the selection, and what it was of.
 let completeSummary = { about: "", text: "" };

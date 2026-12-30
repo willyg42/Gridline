@@ -3,6 +3,7 @@
 - `INDEX` with `MATCH` works over whole columns of a large table, on its own sheet or another: `=INDEX(Orders!E:E, MATCH(A2, Orders!A:A, 0))` answers as `XLOOKUP` does. `=INDEX(Orders!E:E, 5000000)` reads that one cell.
 - `COUNTUNIQUE` counts the different values of a range or a whole column, exactly and over every row; `COUNTA(UNIQUE(C:C))` is the same.
 - A formula whose total leaves rows out because its table is filtered or searched offers **Use every row** beside the formula bar. It puts the formula in the new `ALLROWS`, as in `=ALLROWS(SUM(Orders!E:E))`, which covers the whole table whatever its filters; **Follow the filter** takes it away again.
+- Formulas being worked out in Snowflake can be stopped: a status under the grid says that they are, and its **Cancel**, or Escape in the grid, stops them. The cells without an answer show `#STOPPED!` and ask nothing more until you choose **Go on**.
 
 ### Changed
 

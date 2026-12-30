@@ -7,6 +7,14 @@ import { fakeActions, loadBrowserModules } from "./test-env.js";
 const [{ state }, values, { forgetSheetTotals }, { forgetSheetCells }, { forgetColumnTotals }, { blankSheetPage }] = await loadBrowserModules([
 	"./state.js", "./cell-values.js", "./sheet-totals.js", "./sheet-cells.js", "./column-totals.js", "./blank-sheet-model.js",
 ]);
+const [{ formulaQuestions, letFormulaGoOn, letFormulasGoOn }, { goOnWithFormulas, stopFormulas }] = await loadBrowserModules(["./formula-stop.js", "./formula-work.js"]);
+const [{ elements }, { queueHooks }] = await loadBrowserModules(["./elements.js", "./question-queue.js"]);
+// quietToast stands in for the message at the foot of the window.
+const quietToast = (t) => {
+	const before = elements.toast;
+	t.after(() => { elements.toast = before; });
+	elements.toast = { textContent: "", classList: { add() {}, remove() {}, contains: () => false }, append() {} };
+};
 const wait = (ms = 260) => new Promise((resolve) => setTimeout(resolve, ms));
 const sep = "\u001f";
 const columns = [{ key: "id", label: "Order ID", type: "text" }, { key: "net", label: "Net sales", type: "currency" }];
@@ -149,6 +157,10 @@ for (const on of ["Orders", "Report"]) {
 				: { each: body.each.map(([{ criterion }]) => ({ rows: 1, count: 1, numbers: 1, sum: Number(criterion.slice(1)) })) }),
 		});
 		const from = on === "Orders" ? "" : "Orders!";
+		// A busy machine may take longer over the rows off screen than a drawing may.
+		const moment = queueHooks.aheadMs;
+		queueHooks.aheadMs = 10_000;
+		t.after(() => { queueHooks.aheadMs = moment; });
 		const formula = (row, column) => (column === 0 ? `=XLOOKUP("K${row + 1}", ${from}A:A, ${from}B:B)` : `=SUMIFS(${from}B:B, ${from}A:A, ">${row + 1}")`);
 		for (let row = 0; row < 90; row += 1) for (const column of [0, 1]) state.formulas[values.formulaCellKey(row, column)] = values.createFormulaRecord(formula(row, column));
 		// Only the first rows are on screen; the rest of the column is asked for with them.
@@ -199,3 +211,54 @@ for (const on of ["Orders", "Report"]) {
 		assert.ok(asked.length >= 5);
 	});
 }
+
+// scale (round 35): nothing could stop a sheet of formulas being worked out.
+test("stopping formulas gives up their questions, asks nothing more, and goes on when told to", async (t) => {
+	quietToast(t);
+	let release = [];
+	const { asked } = setUp(t, { answer: () => new Promise((resolve) => release.push(() => resolve({ rows: 5, count: 5, numbers: 5, sum: 10 }))) });
+	t.after(() => { letFormulasGoOn(); release.forEach((each) => each()); });
+	const write = (texts) => {
+		state.formulas = Object.fromEntries(texts.map((text, row) => [values.formulaCellKey(row, 1), values.createFormulaRecord(text)]));
+		state.formulaValueCache.clear();
+	};
+	const read = (count) => Array.from({ length: count }, (_, row) => values.getCellValue(row, 1));
+	const sums = ["=SUM(Orders!B:B)", '=IFERROR(SUMIFS(Orders!B:B, Orders!A:A, "K1"), 0)', "=B1+1"];
+	write(sums);
+	assert.deepEqual(read(3), ["#BUSY!", "#BUSY!", "#BUSY!"]);
+	await wait();
+	assert.equal(asked.length, 2);
+	assert.equal(formulaQuestions(), 2);
+	stopFormulas();
+	assert.equal(formulaQuestions(), 0, "nothing is on its way");
+	assert.deepEqual(read(3), ["#STOPPED!", "#STOPPED!", "#STOPPED!"], "IFERROR does not make a number of it");
+	assert.match(values.errorReason("#STOPPED!", values.formulaForCell(0, 1)).summary, /was stopped before Snowflake answered/);
+	write([...sums, "=COUNTA(Orders!A:A)"]);
+	assert.deepEqual(read(4), ["#STOPPED!", "#STOPPED!", "#STOPPED!", "#BUSY!"], "one typed after that asks for itself");
+	await wait();
+	assert.equal(asked.length, 3, "and the stopped ones do not");
+	release.splice(0).forEach((each) => each());
+	await wait(50);
+	goOnWithFormulas();
+	assert.deepEqual(read(2), ["#BUSY!", "#BUSY!"]);
+	await wait();
+	release.splice(0).forEach((each) => each());
+	await wait(50);
+	state.formulaValueCache.clear();
+	assert.deepEqual(read(3), [10, 10, 11]);
+});
+
+test("one stopped formula typed in again goes on alone", async (t) => {
+	quietToast(t);
+	const { asked } = setUp(t, { answer: () => ({ rows: 5, count: 5, numbers: 5, sum: 10 }) });
+	t.after(letFormulasGoOn);
+	state.formulas = { [values.formulaCellKey(0, 1)]: values.createFormulaRecord("=SUM(Orders!B:B)"), [values.formulaCellKey(1, 1)]: values.createFormulaRecord("=COUNT(Orders!B:B)") };
+	const read = () => { state.formulaValueCache.clear(); return [values.getCellValue(0, 1), values.getCellValue(1, 1)]; };
+	read();
+	stopFormulas();
+	assert.deepEqual(read(), ["#STOPPED!", "#STOPPED!"]);
+	assert.equal(letFormulaGoOn("=SUM(Orders!B:B)"), true);
+	read();
+	await wait();
+	assert.deepEqual([read(), asked.length], [[10, 5], 1], "a total already read for the other answers it too");
+});

@@ -2262,7 +2262,12 @@ closes open settings.
   and cannot be changed. After a second a status at the foot of the grid counts
   the elapsed time, and after ten seconds says the query is still running.
   **Cancel**, or Escape, stops it and keeps the rows you had; with the keyboard
-  in a panel such as Query history, Escape closes the panel first. No percentage or
+  in a panel such as Query history, Escape closes the panel first. Formulas
+  being worked out show the same status without holding up the grid: **Cancel**,
+  or Escape in the grid, stops them. Cells without an answer show `#STOPPED!`
+  and ask nothing more until you choose **Go on**, in the message or beside the
+  formula bar, or **Refresh**. A formula you type meanwhile is worked out as
+  usual, and F2 then Enter goes on with one stopped cell. No percentage or
   time remaining is shown, because a query's progress cannot be predicted
   reliably. With nothing loaded yet, the status covers the grid instead.
 - **No rows match.** When a search or filters leave no rows, the grid says so

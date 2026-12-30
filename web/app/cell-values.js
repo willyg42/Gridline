@@ -98,6 +98,7 @@ import { editScopeHash as scopeHash, isCalculatedColumnKey, isPlaceId, queryScop
 import { coordinatesForBinding as bindingCoordinates, localCoordinates, normalizeReference, referenceCoordinates, resolveRange, resolveReference } from "./formula-refs.js";
 import { calculatedColumnDefinition } from "./calculated-columns.js";
 import { wholeColumnLookup, wholeColumnTotals } from "./column-totals.js";
+import { stoppedError, whileWorkingOut } from "./formula-stop.js";
 import { askingAhead, queueHooks } from "./question-queue.js";
 import { totalsColumns } from "./column-totals-model.js";
 
@@ -380,11 +381,10 @@ const waiting = new Map();
 // loaded but off screen, so that their questions go in the same request while
 // it has room (see question-queue.js). It stops at a formula of another shape,
 // and after a moment, as it runs between two drawings.
-const aheadMs = 100;
 queueHooks.askAhead = (room) => {
 	const cells = [...waiting];
 	waiting.clear();
-	const until = Date.now() + aheadMs;
+	const until = Date.now() + queueHooks.aheadMs;
 	const shape = (row, column) => formulaForCell(row, column)?.expression.replace(/\d+/g, "");
 	holdingRows(() => {
 		for (const [column, start] of cells) {
@@ -850,7 +850,7 @@ function workedOut(formula, stack = new Set()) {
 			return cellSheetReader().pivotData(sheet, valueName, pairs);
 		},
 	});
-	const { result, notes } = noting(() => evaluateFormulaExpression(formula.expression, resolvers));
+	const { result, notes } = noting(() => whileWorkingOut(formula.expression, () => evaluateFormulaExpression(formula.expression, resolvers)));
 	if (reading) reading.notes = notes;
 	sheetNotes.set(formula, { result, reason: reason(result), notes: approximate ? [estimateNote, ...notes] : notes, approximate });
 	return result;
@@ -897,10 +897,17 @@ function resolveLookupColumns({ column, value, returns }, stack, formula) {
 	// A number is looked for as a number, as the loaded cells compare it.
 	const question = { column: page.columns[indexes[0]].key, value: lookedUp(value), returns: indexes.slice(1).map((index) => page.columns[index].key) };
 	const whole = wholeColumnLookup(question, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); });
-	if (whole?.status === "loading") throw new Error("#BUSY!");
-	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
+	unanswered(whole);
 	if (whole?.status === "ready") return whole.totals;
 	throw notSearched(whole?.reason || whole?.error);
+}
+
+// unanswered throws what a formula shows while a whole-column question has no
+// answer: it is on its way, was not agreed to, or was stopped.
+function unanswered(whole) {
+	if (whole?.status === "loading") throw new Error("#BUSY!");
+	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
+	if (whole?.status === "stopped") throw stoppedError();
 }
 
 // resolveConditionalColumns answers COUNTIF, SUMIFS and the rest over whole
@@ -925,8 +932,7 @@ function resolveConditionalColumns({ conditions, sum, sheet, want = null }, stac
 	if (indexes.some((index) => page.columns[index].calculated && !warehouse)) return loaded();
 	const when = conditions.map((condition, position) => ({ column: page.columns[indexes[position]].key, criterion: condition.criterion }));
 	const whole = wholeColumnTotals([page.columns[sumIndex].key], () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, when, want });
-	if (whole?.status === "loading") throw new Error("#BUSY!");
-	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
+	unanswered(whole);
 	if (whole?.status === "ready") return whole.totals;
 	// A count of 0 among the loaded rows would read as "not in the table".
 	if (whole?.status === "failed") throw notTotalled(whole.error);
@@ -962,8 +968,7 @@ function resolveFormulaRows(startReference, endReference, stack, formula, want =
 	if (isPlace(want) && first !== last) throw oneColumnAtATime();
 	const columns = totalsColumns({ mode: "columns", startColumn: first, endColumn: last, columns: page.columns, supportsWarehouseFormulas: page.supportsWarehouseFormulas === true });
 	const whole = columns ? wholeColumnTotals(columns, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, rows: { from, to }, want }) : null;
-	if (whole?.status === "loading") throw new Error("#BUSY!");
-	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
+	unanswered(whole);
 	if (whole?.status === "ready") return { totals: whole.totals };
 	// The loaded rows alone would read as the whole total.
 	if (whole?.status === "failed") throw notTotalled(whole.error);
@@ -984,8 +989,7 @@ function resolveWholeColumns(startLetters, endLetters, stack, formula, want = nu
 	if (isPlace(want) && first !== last) throw oneColumnAtATime();
 	const columns = totalsColumns({ mode: "columns", startColumn: first, endColumn: last, columns: page.columns, supportsWarehouseFormulas: page.supportsWarehouseFormulas === true });
 	const whole = columns ? wholeColumnTotals(columns, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, want }) : null;
-	if (whole?.status === "loading") throw new Error("#BUSY!");
-	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
+	unanswered(whole);
 	if (whole?.status === "ready") return { totals: whole.totals };
 	// The loaded rows alone would read as the whole total.
 	if (whole?.status === "failed") throw notTotalled(whole.error);

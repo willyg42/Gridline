@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
 const [{ state, querySessionClient, setVirtualRowHeight, setVirtualHeaderHeight }, { elements }, nav] = await loadBrowserModules(["./state.js", "./elements.js", "./navigation.js"]);
+// Formulas other tests left waiting are no work of these.
+const [{ setFormulaWork }] = await loadBrowserModules(["./page-loading.js"]);
 // These tests work out scroll positions from a 43 px row, whatever the app's default density is.
 setVirtualRowHeight(43);
 setVirtualHeaderHeight(38);
@@ -29,6 +31,7 @@ let calls;
 let requests;
 let focused;
 function setUp({ pageSize = 4 } = {}) {
+	setFormulaWork(null);
 	calls = fakeActions({ globalRowNumber: (row) => row + 1, renderFormattingToolbar: () => {}, updateLocationHistoryControls: () => {}, renderVirtualRows: () => {}, resetPaging: () => {} });
 	toasts.length = 0;
 	requests = [];

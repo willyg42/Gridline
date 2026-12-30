@@ -10,6 +10,7 @@ import { createAnswerCache, tooManyAnswers } from "./answer-cache.js";
 import { columnLookup, columnTotals } from "./page-loading.js";
 import { askingAhead, createQuestionQueue } from "./question-queue.js";
 import { lookupBatch, totalsBatch } from "./question-batches.js";
+import { mayNotAsk } from "./formula-stop.js";
 import { agreedLargeScan, agreedScanNoted, askWhenIdle, largeScanQuestion } from "./scan-guard.js";
 import { showToast } from "./toast.js";
 import { scanStep } from "./column-totals-model.js";
@@ -140,6 +141,7 @@ function askWhole(currentKey, ask, rerender, { summary = false, action = "Totall
 	const key = currentKey();
 	const known = knownAnswer(key);
 	if (known) return known.status === "unsupported" && !refusals ? null : known;
+	if (!summary && mayNotAsk()) return { status: "stopped" };
 	// A selection's summary is a read of the selected columns, not a formula.
 	const question = largeScanQuestion(summary ? "Totalling the selection" : action);
 	if (question) return scanAnswer(question, rerender, summary);
@@ -150,7 +152,7 @@ function askWhole(currentKey, ask, rerender, { summary = false, action = "Totall
 	}
 	if (!summary && remembered.isFull()) return { status: "failed", error: `${tooManyAnswers}. A pivot answers many totals in one query` };
 	const asked = {
-		ask, rerender, batch,
+		ask, rerender, batch, summary,
 		moved: () => currentKey() !== key,
 		answered: (totals) => remember(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported", reason: totals?.reason || "" }),
 		failed: (error) => remember(key, { status: "failed", error: error.message }),

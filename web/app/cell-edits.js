@@ -18,6 +18,7 @@ import { forgetTrace } from "./trace.js";
 import { columnByNameProblem } from "./column-by-name.js";
 import { allowScanQuestion } from "./column-totals.js";
 import { allowSheetScanQuestion } from "./sheet-totals.js";
+import { letFormulaGoOn } from "./formula-stop.js";
 import { allowSheetCellReads, releaseSheetCells } from "./sheet-cells.js";
 import { editRefusal, refuseEdit } from "./protection.js";
 import { bringBack, loadSelectionFirst } from "./selection-rows.js";
@@ -251,8 +252,8 @@ export function overlayFromInput(input, column, blankAsValue = true) {
 		// A formula typed in may ask about reading the whole table again.
 		allowScanQuestion(() => actions.renderVirtualRows(true));
 		// Or about another worksheet's table, or read rows of it that failed.
-		const [totals, cells] = [allowSheetScanQuestion(), allowSheetCellReads()];
-		if (totals || cells) {
+		const [totals, cells, stopped] = [allowSheetScanQuestion(), allowSheetCellReads(), letFormulaGoOn(text)];
+		if (totals || cells || stopped) {
 			state.formulaValueCache?.clear();
 			queueMicrotask(() => actions.renderVirtualRows(true));
 		}

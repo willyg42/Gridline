@@ -1332,7 +1332,7 @@ function formatISODate(year, month, day) {
 					return parseExpression();
 				} catch (error) {
 					// A value still on its way is not an error to replace with another.
-					if (["#FORMULA!", "#NAME?", "#BUSY!"].includes(error.message)) throw error;
+					if (["#FORMULA!", "#NAME?", "#BUSY!", "#STOPPED!"].includes(error.message)) throw error;
 					position = start;
 					skipArgument();
 					return errorValue;

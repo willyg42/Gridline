@@ -45,6 +45,8 @@ import { nameGrid } from "./grid-a11y.js";
 import { sheetStep } from "./sheet-tab-keys.js";
 import { updatePivotNow } from "./pivot-panel.js";
 import { isPivotActive } from "./worksheet-state.js";
+import { letFormulasGoOn } from "./formula-stop.js";
+import { goOnWithFormulas } from "./formula-work.js";
 
 let searchTimer;
 
@@ -332,6 +334,7 @@ export async function onRefreshClick({
 	goTo = (place) => goToReference(place, { recordHistory: false }),
 } = {}) {
 	const place = state.page?.rows.length ? current() : "";
+	if (!automatic) letFormulasGoOn();
 	await reset();
 	if (!automatic && ["outdated", "unheld"].includes(state.pivotStatus) && isPivotActive(state.pivot)) await updatePivot();
 	if (!place || !state.page?.rows.length || state.connectedTableError) return;
@@ -492,6 +495,11 @@ export function registerToolbarEvents() {
 		const everyRow = event.target.closest?.("[data-every-row]");
 		if (everyRow) {
 			setEveryRow(everyRow.dataset.everyRow === "on");
+			elements.grid.focus({ preventScroll: true });
+			return;
+		}
+		if (event.target.closest?.("[data-go-on]")) {
+			goOnWithFormulas();
 			elements.grid.focus({ preventScroll: true });
 			return;
 		}
