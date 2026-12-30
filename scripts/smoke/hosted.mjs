@@ -156,6 +156,13 @@ async function hostedSteps(page, startServer, mail) {
 		await page.until("/CARLA_DIAZ.*paused this schedule, giving this reason.*Resume it\\?/.test($('scheduledExportsList').textContent)", "the question before it runs again");
 		await own("Keep paused");
 		assert(await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].some((b) => b.textContent === 'Resume')"), "it stays paused");
+		// The same pivot to the same address under another name: asked first.
+		await page.eval("$('scheduleName').value = 'Regions again'; $('scheduleEmailTo').value = 'jo@example.com'; $('scheduleAdd').click(); true");
+		await page.until("$('replaceScheduledDialog').open", "the question about what a reviewer paused");
+		assert(await page.eval("/Regions sent RESTAURANT_PERFORMANCE to jo@example.com until CARLA_DIAZ.*a vendor/.test($('replaceScheduledList').textContent) && document.activeElement === $('replaceScheduledCancelButton')"), "who paused what and why, with the safe answer focused");
+		await page.eval("$('replaceScheduledCancelButton').click(); true");
+		await page.until("/stays paused/.test($('scheduledExportsStatus').textContent)", "nothing scheduled");
+		assert(await page.eval("$('scheduledExportsList').children.length === 1"), "no second schedule");
 		await own("Resume");
 		await own("Resume anyway");
 		await page.until("[...$('scheduledExportsList').querySelectorAll('button')].some((b) => b.textContent === 'Pause')", "the schedule resumed");
@@ -166,8 +173,9 @@ async function hostedSteps(page, startServer, mail) {
 	});
 
 	// What a hosted deployment leaves to its operator answers "not here".
-	// The address outside the domains is refused by the server, and recorded.
-	page.problems = page.problems.filter((text) => !/\/api\/v1\/(spend|connections|query-history)|400.*\/api\/v1\/export-schedules$/.test(text));
+	// The address outside the domains is refused by the server, and recorded; so
+	// is a schedule that repeats a paused one, until the person agrees.
+	page.problems = page.problems.filter((text) => !/\/api\/v1\/(spend|connections|query-history)|(400|409).*\/api\/v1\/export-schedules$/.test(text));
 }
 
 runFeature(import.meta.url, { name, run });

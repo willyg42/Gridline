@@ -13,7 +13,7 @@ import { activeConnectedTable } from "./workbook-access.js";
 import { madeFor, shownView, viewsOf } from "./saved-views.js";
 import { printedView, withColumnsAdded } from "./saved-views-model.js";
 import { savedViewDefinition } from "./export.js";
-import { definitionFingerprint } from "./scheduled-exports-model.js";
+import { definitionFingerprint, pausedAlikeLines } from "./scheduled-exports-model.js";
 import { differencesSince, restrictedNow } from "./schedule-restricted.js";
 import { changedFormulas, listed, replacementChanges, replacementHistory, replacementLines, viewStanding } from "./schedule-change-model.js";
 
@@ -108,6 +108,13 @@ export async function askedAboutAdding(schedule, sheet, after, rows = null) {
 	const to = list(schedule.emailTo);
 	const note = `As its sheet ${sheet}, from its next run${to.length ? `, emailed to ${listed(to)}` : ""}. Its other sheets stay as they are.`;
 	return asked(`Add more to what ${schedule.name} sends?`, lines, { note, confirm: "Add it", cancel: "Do not add it" });
+}
+
+// askedAboutPaused asks before what a reviewer of the audit log paused is sent
+// to the same address by another schedule. It resolves to whether to go on.
+export async function askedAboutPaused(paused) {
+	if (!elements.replaceScheduledDialog?.showModal) return false;
+	return asked("Send what a reviewer paused?", pausedAlikeLines(paused), { note: "Ask them first if you are not sure. If you go on, the audit log names the paused schedule beside this one, for them to see.", confirm: "Send it anyway", cancel: "Do not send it" });
 }
 
 const list = (value) => (Array.isArray(value) ? value : []);

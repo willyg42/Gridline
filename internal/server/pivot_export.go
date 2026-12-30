@@ -269,6 +269,11 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 	// The cells as read, which count the rows a Top N left out: the streams
 	// that rename values or add a compared table's do not pass that on.
 	cells := source
+	leftOut, err := app.comparedLeftOutOf(ctx, provider, ticket, compared, ruled)
+	if err != nil {
+		source.Close()
+		return nil, nil, err
+	}
 	stream = withMeasureHeaders(stream, ticket.MeasureNames, len(spec.Measures))
 	if compared != nil {
 		// Under a Top N or value filter only the rows it keeps are written, as
@@ -280,6 +285,9 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 		if stream, err = withComparedCells(stream, compared, len(spec.Measures), keptBy, ownRows); err != nil {
 			source.Close()
 			return nil, nil, err
+		}
+		if leftOut != nil && !keepsSomeRows(spec) {
+			stream = &leftOutSeen{ExportStream: stream, found: leftOut}
 		}
 	}
 	rowFields := spec.Rows
@@ -293,7 +301,7 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 		}
 		rowFields = spec.Rows[:depth]
 	}
-	return &otherCounting{ExportStream: withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(spec), flagsOf(ticket, append(append([]string(nil), rowFields...), spec.Columns...))), cells: cells, kept: ruledItems(ticket)}, notes, nil
+	return &otherCounting{ExportStream: withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(spec), flagsOf(ticket, append(append([]string(nil), rowFields...), spec.Columns...))), cells: cells, kept: ruledItems(ticket), leftOut: leftOut}, notes, nil
 }
 
 // otherCounting keeps, through the streams that rename and add value
@@ -303,6 +311,8 @@ type otherCounting struct {
 	cells model.ExportStream
 	// kept counts the rows a Top N or value filter keeps, as they are read.
 	kept *keptItems
+	// leftOut finds what the compared table has and these lines do not.
+	leftOut *comparedLeftOut
 }
 
 func (stream *otherCounting) Next() ([]any, bool, error) {

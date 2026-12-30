@@ -139,6 +139,9 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		if text := totalsLeftOutText(ticket); text != "" && ticket.Format == "xlsx" {
 			lines = append(lines, [2]string{"Totals not shown", text})
 		}
+		if text := ticket.ComparedLeftOut.Text(); text != "" {
+			lines = append(lines, [2]string{"Compared table", text})
+		}
 		lines = append(lines, calculatedColumnLines(pivotCalculatedColumns(*pivot), restricted)...)
 	} else {
 		spec := ticket.Spec
@@ -182,6 +185,9 @@ func finishRecord(ticket model.ExportTicket, lines [][2]string, stream model.Exp
 	if laid, ok := stream.(*model.SliceExportStream); ok && laid.DataRows > 0 && rows > laid.DataRows {
 		// A pivot's total lines are counted apart, as the app and the email do.
 		written = rowsText(laid.DataRows, rows-laid.DataRows, laid.OtherLines)
+	}
+	if text := leftOutOf(stream); text != "" {
+		out = append(out, [2]string{leftOutItem, text})
 	}
 	out = append(out, [2]string{"Rows written", written})
 	if stream != nil {

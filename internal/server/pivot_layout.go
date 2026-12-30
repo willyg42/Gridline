@@ -49,6 +49,8 @@ type pivotLines struct {
 	// groupOthers is the same for each group, when the pivot has an Other row
 	// in each.
 	groupOthers []model.PivotGroupOther
+	// leftOut is what a compared table has and these lines do not (leftOutOf).
+	leftOut string
 }
 
 // openExportStream opens what a ticket exports, in the shape its format
@@ -453,6 +455,7 @@ func levelTicket(ticket model.ExportTicket, rows int, columns bool) model.Export
 		level.PivotOptions.Compare = &compare
 	}
 	level.RowLimit = maximumLaidOutCells + 1
+	level.TotalsLevel = rows < len(ticket.Pivot.Rows) || (!columns && len(ticket.Pivot.Columns) > 0)
 	return level
 }
 
@@ -499,6 +502,7 @@ func (app application) readLevel(ctx context.Context, provider any, ticket model
 	if counter, ok := stream.(model.GroupOtherCounter); ok {
 		read.groupOthers = counter.OthersByGroup()
 	}
+	read.leftOut = leftOutOf(stream)
 	return read, notes, stream.QueryID(), true, nil
 }
 
@@ -631,6 +635,7 @@ func (app application) layOutPivot(ctx context.Context, provider any, ticket mod
 	}
 	laid := buildLayout(ticket, levels[wanted[0]], func(rows int, columns bool) *pivotLines { return levels[levelKey{rows, columns}] }, values, parents)
 	laid.QueryText = queryID
+	laid.LeftOutOfCompare = leaf.leftOut
 	return laid, notes, nil
 }
 
@@ -2624,8 +2629,41 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		}
 		periods(labels, rowFields[at], totals)
 	}
+	if latest != nil && !keepsSomeRows(*ticket.Pivot) {
+		field := ""
+		if columnCount == 1 && model.IsPeriodField(columnFields[0]) {
+			field = columnFields[0]
+		} else {
+			field = rowFields[0]
+		}
+		if newest := latestWholeLabel(ticket, field); newest != "" && newest > csvValue(latest) {
+			laid.PeriodNewer = periodLabel(newest, field)
+		}
+	}
 	leaveOutColumns(laid, blank)
 	return laid
+}
+
+// latestWholeLabel is the start of the latest period of a field that the data
+// covers in full, "2026-09-01", which the pivot names too, or "".
+func latestWholeLabel(ticket model.ExportTicket, field string) string {
+	periods := ticket.Covered
+	if ticket.Partial != nil {
+		periods = ticket.Partial
+	}
+	if periods == nil {
+		return ""
+	}
+	column, bucket := model.SplitDimension(field)
+	for _, period := range periods.Kept {
+		if !strings.EqualFold(period.Column, column) || period.Period != bucket || period.First > period.Last {
+			continue
+		}
+		if start, _, ok := model.PeriodBounds(period.Last, bucket); ok {
+			return start.Format("2006-01-02")
+		}
+	}
+	return ""
 }
 
 // partialChartCells are the chart's cells of a period the data covers only in

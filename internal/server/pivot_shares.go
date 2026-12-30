@@ -299,6 +299,7 @@ func (app application) readParents(ctx context.Context, provider any, ticket mod
 	if columnCount > 1 && slices.Contains(kinds, "percentOfParentColumn") {
 		for _, depth := range depths {
 			level := levelTicket(ticket, depth, true)
+			level.TotalsLevel = true
 			spec := *level.Pivot
 			spec.Columns = spec.Columns[:columnCount-1]
 			level.Pivot = &spec

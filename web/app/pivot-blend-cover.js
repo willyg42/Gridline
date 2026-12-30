@@ -12,6 +12,7 @@ import { relativeDateSpan } from "./filter-model.js";
 const dayMs = 86400000;
 const iso = (time) => new Date(time).toISOString().slice(0, 10);
 const timeOf = (text) => (/^\d{4}-\d{2}-\d{2}/.test(String(text ?? "").trim()) ? Date.parse(`${String(text).trim().slice(0, 10)}T00:00:00Z`) : Number.NaN);
+const yearBefore = (time) => { const day = new Date(time); return Date.UTC(day.getUTCFullYear() - 1, day.getUTCMonth(), 1); };
 const monthStart = (time) => { const day = new Date(time); return Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 1); };
 const monthEnd = (time) => { const day = new Date(time); return Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0); };
 const names = {
@@ -178,22 +179,25 @@ export function underCover(asked, cover) {
 	return { ...rest, filters: [...without(asked.filters), ...cover.widened], ...(kept.length ? { pivotFilters: kept } : {}) };
 }
 
-// probeRequest reads the compared table's dates in the cut months and the one
-// before them: a table by day has several in one of these at least.
+// probeRequest reads the compared table's dates in the cut months and the year
+// before them: a table by day has several in one of these, and one by quarter
+// or year has its dates months apart.
 export function probeRequest(asked, cover) {
-	const filters = cover.every || !cover.cut.length ? [] : [{ column: cover.other, operator: "between", value: iso(monthStart(timeOf(`${cover.cut[0]}-01`) - dayMs)), valueTo: iso(monthEnd(timeOf(`${cover.cut.at(-1)}-01`))) }];
+	const filters = cover.every || !cover.cut.length ? [] : [{ column: cover.other, operator: "between", value: iso(yearBefore(timeOf(`${cover.cut[0]}-01`))), valueTo: iso(monthEnd(timeOf(`${cover.cut.at(-1)}-01`))) }];
 	return { source: asked.source, filters, rows: [`${cover.other}@day`], columns: [], measures: [{ function: "count" }], limit: 100 };
 }
 
-// byMonth is whether dates have at most one a month: a table by month.
+// byMonth is whether dates are those of a table by month: at most one a month,
+// and, with more than one month, some a month apart (a figure for a quarter or
+// a year cannot be shared by one month's days).
 export function byMonth(dates) {
 	const seen = new Map();
 	for (const date of dates.map((value) => String(value ?? "").slice(0, 10)).filter((text) => text.length === 10)) {
-		const month = date.slice(0, 7);
+		const month = Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
 		if (seen.has(month) && seen.get(month) !== date) return false;
 		seen.set(month, date);
 	}
-	return seen.size > 0;
+	return seen.size === 1 || [...seen.keys()].some((month) => seen.has(month + 1));
 }
 
 // The most fields a pivot has: one with them all has no room for the month

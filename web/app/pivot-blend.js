@@ -3,6 +3,7 @@
 // pivot's result. The rules are in pivot-blend-model.js.
 import { state } from "./state.js";
 import { aggregateKey, api } from "./globals.js";
+import { leftOutText } from "./pivot-left-out.js";
 import { heldAnswer } from "./pivot-scope.js";
 import { oldestRead, stampReads } from "./pivot-timing.js";
 import { byItsMonth, byMonth, coverText, cutMonthsRequest, dateCover, probeRequest, shareAnswer, underCover } from "./pivot-blend-cover.js";
@@ -136,6 +137,18 @@ export async function blendPivot(result, request, signal, fresh = false, shape =
 			: blendResults(result, withWholeTotals(reads[0], reads[1], groups, depth), matches, depth, options);
 	}
 	const [other] = reads;
+	// What that table has and the pivot no row for: read for every row, not
+	// only the pivot's own.
+	const leavesOut = shape === state.pivot && (ownRowsOnly || spread);
+	const everyOne = !leavesOut ? null : ownRowsOnly && compared.ownRows.length
+		? await readOther({ ...compared.request, filters: compared.request.filters.filter((filter) => !compared.ownRows.includes(filter)), limit: Math.max(compared.request.limit || 0, cellsToAddUp) })
+		: reads.at(-1);
+	const ownCells = leavesOut && keepsSomeRows(request) ? (await readAll()).leaf : result.leaf;
+	const leftOut = leavesOut ? leftOutText({
+		own: ownCells, theirs: everyOne.leaf, matches, table: compared.name, cover,
+		keys: (everyOne.leaf?.columns || []).map((column) => column.key).filter((key) => key.startsWith("__aggregate__")),
+		labelOf: (key) => state.availableColumns.find((column) => column.key === key)?.label || key,
+	}) : "";
 	const sharedText = cover && (!spread || cover.mixed || other.shared?.tooMany) ? coverText(cover, compared.name, other.shared) : "";
 	// The read of the other table is a query of its own, for the Query history.
 	const parts = reads.flatMap((answer) => [answer?.leaf, answer?.rowTotals, answer?.columnTotals, answer?.grandTotal]).filter((part) => part && !part.cached && Number.isFinite(part.elapsedMs));
@@ -145,6 +158,7 @@ export async function blendPivot(result, request, signal, fresh = false, shape =
 		comparedRead: { name: compared.name, elapsedMs: parts.length ? parts.reduce((total, part) => total + part.elapsedMs, 0) : undefined, queryId: other?.leaf?.queryId || "", cached: !parts.length && Boolean(other?.leaf?.cached), readAt: Math.min(...reads.map((answer) => oldestRead(answer) ?? Infinity)) },
 		blendedWith: compared.source,
 		...(sharedText ? { blendShared: sharedText } : {}),
+		...(leftOut ? { blendLeftOut: leftOut } : {}),
 		...(compared.notReached ? { blendNotReached: compared.notReached } : {}),
 		...(compared.missing ? { blendMissing: { problem: compared.missing, label: compared.missingLabel } } : {}),
 		...(compared.matches.some((match) => match.spread) ? { blendSpread: compared.matches.find((match) => match.spread).spread, blendSpreadField: compared.matches.find((match) => match.spread).field } : {}),

@@ -347,33 +347,45 @@ func (cover *DateCover) CutFilters() []Filter {
 }
 
 // ProbeFilters keep the read that finds whether the compared table is by month
-// to the cut months and the one before them: a table by day has several dates
-// in one of these at least.
+// to the cut months and the year before them: a table by day has several dates
+// in one of these, and one by quarter or year has its dates months apart.
 func (cover *DateCover) ProbeFilters() []Filter {
 	if cover.Every || len(cover.Cut) == 0 {
 		return nil
 	}
 	first, _ := time.Parse(dayText, slices.MinFunc(cover.Cut, cmp.Compare[string])+"-01")
 	last, _ := time.Parse(dayText, slices.MaxFunc(cover.Cut, cmp.Compare[string])+"-01")
-	return []Filter{{Column: cover.Other, Operator: "between", Value: first.AddDate(0, -1, 0).Format(dayText), ValueTo: monthEnd(last).Format(dayText)}}
+	return []Filter{{Column: cover.Other, Operator: "between", Value: first.AddDate(-1, 0, 0).Format(dayText), ValueTo: monthEnd(last).Format(dayText)}}
 }
 
 // ProbeLimit is how many dates that read lists.
 const ProbeLimit = 100
 
-// ByMonth is whether dates have at most one a month: a table by month.
+// ByMonth is whether dates are those of a table by month: at most one a month,
+// and, with more than one month, some a month apart (a figure for a quarter or
+// a year cannot be shared by one month's days).
 func ByMonth(dates []string) bool {
-	seen := map[string]string{}
+	seen := map[int]string{}
 	for _, date := range dates {
 		if len(date) < 10 {
 			continue
 		}
-		if before, ok := seen[date[:7]]; ok && before != date[:10] {
+		day, err := time.Parse(dayText, date[:10])
+		if err != nil {
+			continue
+		}
+		month := day.Year()*12 + int(day.Month())
+		if before, ok := seen[month]; ok && before != date[:10] {
 			return false
 		}
-		seen[date[:7]] = date[:10]
+		seen[month] = date[:10]
 	}
-	return len(seen) > 0
+	for month := range seen {
+		if _, ok := seen[month+1]; ok {
+			return true
+		}
+	}
+	return len(seen) == 1
 }
 
 // Text says how the cut months were shared, given those the compared table
@@ -418,4 +430,48 @@ func (cover *DateCover) Text(table string, months []string, blanks, tooMany bool
 		text += "; a value that does not add up over days (an average, a distinct count) is blank there"
 	}
 	return text
+}
+
+// FilterCutsPeriod is whether a pivot's own date filters, on the day `today`,
+// keep only part of the period its data starts or ends in: that part is what
+// was asked for, not data that is late.
+func FilterCutsPeriod(filters, pivotFilters []Filter, period WholePeriod, today time.Time) bool {
+	first, _, firstOK := PeriodBounds(period.DataFirst, period.Period)
+	_, end, lastOK := PeriodBounds(period.DataLast, period.Period)
+	from, fromErr := time.Parse(dayText, prefix10(period.DataFirst))
+	to, toErr := time.Parse(dayText, prefix10(period.DataLast))
+	if !firstOK || !lastOK || fromErr != nil || toErr != nil {
+		return false
+	}
+	cover := &DateCover{}
+	for _, list := range [][]Filter{filters, pivotFilters} {
+		groups := map[string]*coverGroup{}
+		for _, filter := range list {
+			name := NormalizedFilterGroup(filter)
+			if groups[name] == nil {
+				groups[name] = &coverGroup{name: name, or: NormalizedFilterGroupLogic(filter) == "or"}
+			}
+			read, ok := readCoverFilter(filter, today)
+			switch {
+			case strings.EqualFold(filter.Column, period.Column) && ok:
+				groups[name].filters = append(groups[name].filters, read)
+			case groups[name].or:
+				// Joined by OR to something else, the dates decide nothing.
+				groups[name].mixed = true
+			}
+		}
+		for _, group := range groups {
+			if !group.mixed && len(group.filters) > 0 {
+				cover.groups = append(cover.groups, *group)
+			}
+		}
+	}
+	for day := first; day.Before(from); day = day.AddDate(0, 0, 1) {
+		if !cover.Covers(day) {
+			return true
+		}
+	}
+	// Data that ends before the filter does is short all the same.
+	next := to.AddDate(0, 0, 1)
+	return !next.After(end) && !cover.Covers(next)
 }

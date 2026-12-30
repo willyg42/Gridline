@@ -298,6 +298,17 @@ func ordinalText(number int) string {
 // allIncludedText answers "All matching rows included": a plain yes only when
 // the file has a line for every row that matched.
 func allIncludedText(ticket model.ExportTicket, lines [][2]string, stream model.ExportStream) string {
+	text := ownRowsIncluded(ticket, lines, stream)
+	if leftOutOf(stream) == "" {
+		return text
+	}
+	// Every row of its own table: what only the other one has is not here.
+	table := ticket.Pivot.Source[strings.LastIndex(ticket.Pivot.Source, ".")+1:]
+	return text + map[bool]string{true: " for " + table, false: ""}[text == "yes"] + "; not what only the compared table has (see " + leftOutItem + ")"
+}
+
+// ownRowsIncluded is that answer for the pivot's own table.
+func ownRowsIncluded(ticket model.ExportTicket, lines [][2]string, stream model.ExportStream) string {
 	if stream.Truncated() {
 		return "no: stopped at the row limit"
 	}
@@ -332,6 +343,12 @@ func narrowedLines(ticket model.ExportTicket, notes [][2]string, stream model.Ex
 		lines = append(lines, text)
 	}
 	if text := notReachedText(ticket); text != "" {
+		lines = append(lines, text)
+	}
+	if text := leftOutOf(stream); text != "" {
+		lines = append(lines, text)
+	}
+	if text := ticket.ComparedLeftOut.Text(); text != "" && ticket.Pivot != nil {
 		lines = append(lines, text)
 	}
 	if text := rowsKeptText(ticket, stream); text != "" {

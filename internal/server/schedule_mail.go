@@ -65,6 +65,8 @@ func (app application) handleScheduleEmail(w http.ResponseWriter, r *http.Reques
 		To           []string `json:"to"`
 		OnlyWithRows *bool    `json:"onlyWithRows"`
 		Intro        *string  `json:"intro"`
+		// SeenPaused is as in scheduleRequest.
+		SeenPaused []string `json:"seenPaused"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, mailRequestMaxBytes)).Decode(&request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "give the addresses to email"})
@@ -91,6 +93,13 @@ func (app application) handleScheduleEmail(w http.ResponseWriter, r *http.Reques
 		}
 		intro = &cleaned
 	}
+	if schedule, found := app.schedules.get(r.PathValue("id")); found {
+		after := schedule
+		after.EmailTo = to
+		if app.asksAboutPaused(w, schedule, after, request.SeenPaused) {
+			return
+		}
+	}
 	saved, err := app.schedules.setEmail(r.PathValue("id"), to, request.OnlyWithRows, intro)
 	app.writeScheduleChange(w, saved, err)
 }
@@ -113,6 +122,10 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		message.ChartsAfter++
 	} else if note := dataAgeText(run, at); note != "" {
 		// Old data next, above the numbers it is behind.
+		text.WriteString(note + "\n\n")
+		message.ChartsAfter++
+	}
+	if note := run.Dates.note(); note != "" {
 		text.WriteString(note + "\n\n")
 		message.ChartsAfter++
 	}
@@ -557,6 +570,9 @@ func headlineParts(laid *model.SliceExportStream, sheet, filtered string, look *
 	}
 	if laid.Period != "" {
 		title := laid.Period + ", the latest complete period"
+		if laid.PeriodNewer != "" {
+			title += " with rows here; " + laid.PeriodNewer + " has none"
+		}
 		if laid.DataEnd != nil {
 			title += " (" + dataEndsText(*laid.DataEnd) + ")"
 		}

@@ -67,6 +67,9 @@ type exportRequest struct {
 	NotesLeftOut int `json:"notesLeftOut,omitempty"`
 	// TypedLeftOut counts the sheet's typed cells the file does not list.
 	TypedLeftOut int `json:"typedLeftOut,omitempty"`
+	// ComparedLeftOut says that the values of the table the pivot is compared
+	// with are not in the file, and why.
+	ComparedLeftOut *model.ComparedLeftOut `json:"comparedLeftOut,omitempty"`
 	// RestrictedLeftOut counts the sheet's restricted columns. Whether the
 	// file is without them is worked out from the file (restricted_use.go).
 	RestrictedLeftOut int `json:"restrictedLeftOut,omitempty"`
@@ -499,7 +502,7 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 	}
 	ticket := model.ExportTicket{
 		Owner: principalFrom(r.Context()).ID, Connection: connectionFrom(r.Context()), AsOf: asOfText(r.Context()), Spec: spec,
-		Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Edits: request.Edits, NotesLeftOut: leftOutCount(request.NotesLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), RestrictedCompared: restrictedKeys(request.RestrictedCompared), TakenOut: request.TakenOut, TypedLeftOut: leftOutCount(request.TypedLeftOut), FileName: fileName,
+		Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Edits: request.Edits, NotesLeftOut: leftOutCount(request.NotesLeftOut), RestrictedLeftOut: leftOutCount(request.RestrictedLeftOut), RestrictedColumns: restrictedKeys(request.RestrictedColumns), RestrictedCompared: restrictedKeys(request.RestrictedCompared), TakenOut: request.TakenOut, TypedLeftOut: leftOutCount(request.TypedLeftOut), ComparedLeftOut: request.ComparedLeftOut.Clean(), FileName: fileName,
 		Sheet: truncateRunes(strings.TrimSpace(request.Sheet), maximumScheduleNameSize), Rules: request.ConditionalFormats,
 	}
 	ticket.Format = format.Name

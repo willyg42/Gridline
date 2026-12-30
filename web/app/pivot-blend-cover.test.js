@@ -85,8 +85,10 @@ test("the compared table is read by whole months, and asked whether it is by mon
 	assert.deepEqual([cut.rows, cut.columns, cut.limit, cut.filters.at(-1).value, cut.filters.at(-1).valueTo], [["region"], ["month@quarter", "month@month"], 100, "2026-09-01", "2026-09-30"]);
 	assert.equal(cutMonthsRequest({ ...whole, rows: ["a", "b", "c", "d"], columns: ["e", "f"] }, cover, 100), null, "no room for the month");
 	const probe = probeRequest(asked, cover);
-	assert.deepEqual([probe.rows, probe.filters[0].value, probe.filters[0].valueTo], [["month@day"], "2026-08-01", "2026-09-30"]);
+	assert.deepEqual([probe.rows, probe.filters[0].value, probe.filters[0].valueTo], [["month@day"], "2025-09-01", "2026-09-30"]);
 	assert.equal(byMonth(["2026-08-01", "2026-09-01"]), true);
 	assert.equal(byMonth(["2026-09-01", "2026-09-02"]), false, "a table by day is filtered by its days");
 	assert.equal(byMonth([]), false);
+	assert.equal(byMonth(["2026-04-01", "2026-07-01"]), false, "a quarter's figure is not shared by one month's days");
+	assert.equal(byMonth(["2025-01-01", "2026-01-01"]), false);
 });

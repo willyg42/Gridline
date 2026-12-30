@@ -1226,7 +1226,9 @@ starts it again.
   An Average, a distinct count or a ratio of the other table cannot be shared,
   so it is blank there. The line above the pivot, a file's record and its email
   name the months. This is for a table with one date a month; one with more is
-  filtered by its own days. The panel says what was matched. Filters on a field both tables have
+  filtered by its own days, and one with a date a quarter or a year is read
+  under the filter as it is. The panel says what was matched. Filters on a
+  field both tables have
   narrow both, so West's sales sit beside West's target. Each table is
   summarized by its own pivot query, at most the pivot's cell limit, and the
   two are lined up in the browser by their field values, with no join. A
@@ -1236,7 +1238,10 @@ starts it again.
   without a status): then the other table is kept to the rows this pivot has,
   on screen and in every file. Its subtotals and totals add up exactly those
   rows, so a grand total's attainment covers the same regions and months, and a
-  month with a target and no sales that match is left out of both. Where some
+  month with a target and no sales that match is left out of both. The line
+  above the pivot, a file's email and its record say how many are left out, and
+  which when they are few: *2 months (Apr 2026 and Sep 2026) have values in
+  SALES_TARGETS and no rows here, so they are left out*. Where some
   rows are left out, a total of an average, a distinct count or a ratio of the
   other table is blank, as it cannot be added up; so are its totals while the
   pivot is cut short by the cell limit. When a row field has no match (Status in a
@@ -1244,7 +1249,7 @@ starts it again.
   table's values show on the subtotal rows of those fields and are blank on
   the Status rows, and the banner and panel say so; such a pivot's exports
   and scheduled files leave the other table's values out, and the schedule
-  form says so. When the first row field or a column field has no match, the
+  form, the file's record and its email say so and why. When the first row field or a column field has no match, the
   other table's values are left blank and the banner and panel say which
   field. Values from the other table can be compared with
   **Show values as**, for example sales as the % difference from the target.
@@ -1326,7 +1331,8 @@ starts it again.
   column's (*Sep 2026*, to sort by that month), sorts largest first, then
   smallest first, then not at all; **Default row order**
   under Sort and filter rows turns a sort off too. A sort belongs to the row fields it was
-  made on: change them and the new rows come in their own order.
+  made on: change them and the new rows come in their own order. Taking out an
+  inner row field the sort does not use keeps it.
 - Top 10 works on any row field. On an inner field it keeps the top members
   within each member of the field above (the ten largest months in each
   status); on an outer field it keeps the top members with every row beneath
@@ -1895,7 +1901,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   edge (*Top 10 Restaurant by Sum of Transactions; 10 kept of 9,300; the others
   are not in the file; 1 other ties with the 10th, left out by label order*). *All
   matching rows included* is then not a yes: it says that every matching row was
-  read but the rule left some of the pivot's rows out. A scheduled file's email
+  read but the rule left some of the pivot's rows out. When a compared table has
+  values for months or groups the pivot has no rows for, that line says so and
+  **Left out of the comparison** names them. A scheduled file's email
   and its line in the list of runs say it too. A pivot's
   *Source columns* include the ones its filters read. Fields are named as the
   grid names them ("Business date (month)", "Labor %"), not by their column keys;
@@ -2092,7 +2100,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   someone in **Email to**, at a domain the operator allows; there are no email
   settings to fill in. Only you see your schedules. Someone who reviews the
   audit log can pause one: its line says who did, with the reason if they gave one, and **Resume** shows
-  both and asks first. The log records that you ended a reviewer's pause. After the server restarts,
+  both and asks first. The log records that you ended a reviewer's pause.
+  Sending the same table to an address that a paused one emailed (with a new
+  schedule, an address added to another, or a sheet added to one) shows who
+  paused it and why, and asks first; if you go on, the log names the paused
+  schedule beside the new one. After the server restarts,
   or when you have not come for 35 days, they say *Waiting for* you *to open
   Gridline*: open it once and they go on.
 - **Emailed schedules.** A schedule can email each file it writes: type the
@@ -2123,7 +2135,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   complete period*), and where the data ends when the run's own read of the
   dates tells: *(the data ends Oct 27, 2026)*. When the data stops so long
   before the run that a whole period is missing, the email opens by saying so:
-  *NOTE: the data ends Oct 27, 2026, 61 days before this run*. With months nested in another row field (Region then
+  *NOTE: the data ends Oct 27, 2026, 61 days before this run*. When a later
+  period the pivot covers has no rows under its filters, the title says that
+  too (*Aug 2026, the latest complete period with rows here; Sep 2026 has
+  none*). When no period is whole, the email warns that the data may be late,
+  unless the pivot's own date filter cuts the period: then it says which days
+  the filter keeps. With months nested in another row field (Region then
   Month), its grand total alone. The grand total names the run it covers and
   any period it holds only part of (*Grand total, Nov 2025 – Oct 2026 (only
   part of Oct 2026)*; by weeks or days, its first and last day: *Nov 3, 2025 – Oct

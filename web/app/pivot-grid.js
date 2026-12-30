@@ -315,6 +315,14 @@ export function largeMoney(measure, type, amounts) {
 	return sizes.length > 0 && sizes.every((size) => size >= largeMoneyFrom);
 }
 
+// amountsShown are a value's amounts in the cells, or, for one that only the
+// subtotals have (a target by region, under regions and statuses), in those.
+export function amountsShown(matrix, key) {
+	const of = (lists) => lists.flatMap((list) => [...(list?.values() || [])]).map((source) => source?.[key]).filter((amount) => amount !== null && amount !== undefined && amount !== "");
+	const cells = of([matrix.cells]);
+	return cells.length ? cells : of([matrix.parentTotals, matrix.rowTotals]);
+}
+
 // drawnFormat is the cell format a value is drawn with: the one it asks for,
 // or on Automatic whole dollars for large amounts of money.
 const drawnFormat = (measure, type) => (wholeMoney.has(measure) ? { decimals: 0 } : measureFormat(measure, type));
@@ -1055,7 +1063,7 @@ export function renderPivotGrid() {
 	let visibleIndex = 0;
 	const sortedRows = shownValueOrder(sortRowNodes(matrix.rows, labelSort), matrix, labelSort);
 	const anyPartialRow = sortedRows.some(partialWithin);
-	wholeMoney = new Set(matrix.measures.filter((measure) => largeMoney(measure, typeOf(matrix.aggregateKey(measure)), [...matrix.cells.values()].map((source) => source?.[matrix.aggregateKey(measure)]))));
+	wholeMoney = new Set(matrix.measures.filter((measure) => largeMoney(measure, typeOf(matrix.aggregateKey(measure)), amountsShown(matrix, matrix.aggregateKey(measure)))));
 	alikeDecimals = new Map(matrix.measures.filter((measure) => typeOf(matrix.aggregateKey(measure)) === "number" && !drawnFormat(measure, "number"))
 		.map((measure) => [measure, evenDecimals([...matrix.cells.values(), matrix.grandTotal].map((source) => Math.round(Number(source?.[matrix.aggregateKey(measure)]) * 1e6) / 1e6))]));
 	// "Difference from the previous row" compares with the period before, or, for

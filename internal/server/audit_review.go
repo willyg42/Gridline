@@ -200,7 +200,7 @@ func (app application) handleReviewerPause(w http.ResponseWriter, r *http.Reques
 		each.stored.Revision++
 		hosted.keep(each, false)
 		event := scheduleEvent(model.AuditSchedulePause, each.schedule)
-		event.Person, event.Restricted = reviewer, nil
+		event.Person = reviewer
 		event.Detail = "Paused by a reviewer of the audit log. The schedule is " + stored.Owner + "'s, who can resume it"
 		if reason != "" {
 			event.Detail += ". Reason: " + reason

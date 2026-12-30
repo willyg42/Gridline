@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/willyg42/gridline/internal/demo"
 	"github.com/willyg42/gridline/internal/model"
@@ -102,6 +103,44 @@ func TestAPartlyLoadedWeekIsEmailedWithAWarning(t *testing.T) {
 	}
 }
 
+// steward (round 36): a pivot whose own filter cut the range warned that the
+// data may be late.
+func TestAFilterThatCutsAPeriodIsNoLateData(t *testing.T) {
+	pivot := `{"source":"` + demoSource + `","rows":["business_date@month"],"columns":[],"measures":[{"function":"count"}],"filters":[{"column":"business_date","operator":"on_or_after","value":"2026-09-15"}],"limit":500}`
+	after, subject, text := emailedRun(t, demo.Provider{}, pivot, `{"wholePeriods":true}`, false)
+	if !strings.Contains(text, "This report's own date filter leaves no whole period: it keeps Business date in "+demoSource+" for Sep 15, 2026 to Oct 27, 2026 only.") {
+		t.Errorf("the message: %s", text)
+	}
+	if strings.Contains(text, "may be late") || strings.HasPrefix(subject, "Check the data") || strings.Contains(after.LastEmailed, "warning") {
+		t.Errorf("no data is late: %q, %q, %s", subject, after.LastEmailed, text)
+	}
+}
+
+// steward (round 36): a pivot compared on screen with a table that lacks one
+// of its fields was emailed without those values and without a word.
+func TestAComparedTableNotInTheFileIsNamed(t *testing.T) {
+	left := (&model.ComparedLeftOut{Table: "SALES_TARGETS", Reason: "SALES_TARGETS has no\nStatus field"}).Clean()
+	const want = "Values from SALES_TARGETS are not in the file: SALES_TARGETS has no Status field"
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Source: "DB.S.T", Rows: []string{"region", "status"}}, Format: "csv", ComparedLeftOut: left}
+	if got := recordMapOf(exportSourceLines(ticket))["Compared table"]; got != want {
+		t.Errorf("the record: %q", got)
+	}
+	if got := narrowedLines(ticket, nil, &model.SliceExportStream{}); !strings.Contains(got, want) {
+		t.Errorf("the message: %q", got)
+	}
+	if (&model.ComparedLeftOut{Table: "T"}).Clean() != nil || (*model.ComparedLeftOut)(nil).Clean() != nil {
+		t.Error("without a reason there is nothing to say")
+	}
+}
+
+func recordMapOf(lines [][2]string) map[string]string {
+	out := map[string]string{}
+	for _, line := range lines {
+		out[line[0]] = line[1]
+	}
+	return out
+}
+
 // Run at its time, a schedule that writes no file tells the people who
 // expected one, without the provider's details.
 func TestAFailedRunIsEmailed(t *testing.T) {
@@ -123,9 +162,13 @@ func TestAFailedRunIsEmailed(t *testing.T) {
 }
 
 func TestPartlyLoadedPeriodsAreNamed(t *testing.T) {
-	label := func(fields []string, first, last string) string {
+	label := func(fields []string, first, last string, filters ...model.Filter) string {
 		periods := model.WholePeriodsOf(fields, []model.DateSpan{{Column: "d", First: first, Last: last}})
-		return strings.Join(partlyLoaded(model.ExportTicket{Pivot: &model.PivotSpec{Source: "DB.S.T"}, NoWhole: &periods, Labels: map[string]string{"d": "Sold"}}), "; ")
+		late, cut := partlyLoaded(model.ExportTicket{Pivot: &model.PivotSpec{Source: "DB.S.T", Filters: filters}, NoWhole: &periods, Labels: map[string]string{"d": "Sold"}}, time.Date(2026, 10, 29, 9, 0, 0, 0, time.UTC))
+		if len(cut) > 0 {
+			return "cut: " + strings.Join(cut, "; ")
+		}
+		return strings.Join(late, "; ")
 	}
 	for _, check := range [][4]string{
 		{"d@month", "2026-10-01", "2026-10-27", "Sold in DB.S.T has data only up to Oct 27, 2026: 27 of the 31 days of Oct 2026"},
@@ -135,6 +178,24 @@ func TestPartlyLoadedPeriodsAreNamed(t *testing.T) {
 	} {
 		if got := label([]string{check[0]}, check[1], check[2]); got != check[3] {
 			t.Errorf("%s: %q, want %q", check[0], got, check[3])
+		}
+	}
+	// steward (round 36): the pivot's own filter set the start; no data is late.
+	const twoParts = "cut: Sold in DB.S.T for Sep 15, 2026 to Oct 27, 2026 only"
+	if got := label([]string{"d@month"}, "2026-09-15", "2026-10-27", model.Filter{Column: "d", Operator: "on_or_after", Value: "2026-09-15"}); got != twoParts {
+		t.Errorf("a filter that cuts: %q", got)
+	}
+	if got := label([]string{"d@month"}, "2026-10-01", "2026-10-27", model.Filter{Column: "d", Operator: "between", Value: "2026-10-01", ValueTo: "2026-10-27"}); got != "cut: Sold in DB.S.T for Oct 1, 2026 to Oct 27, 2026 only: 27 of the 31 days of Oct 2026" {
+		t.Errorf("a filter that ends it: %q", got)
+	}
+	// Data that stops before its filter does may still be late.
+	for name, filter := range map[string]model.Filter{
+		"this month":     {Column: "d", Operator: "this_month"},
+		"another column": {Column: "e", Operator: "on_or_after", Value: "2026-10-15"},
+		"from the 1st":   {Column: "d", Operator: "on_or_after", Value: "2026-10-01"},
+	} {
+		if got := label([]string{"d@month"}, "2026-10-01", "2026-10-27", filter); !strings.HasPrefix(got, "Sold in DB.S.T has data only up to Oct 27, 2026") {
+			t.Errorf("%s: %q", name, got)
 		}
 	}
 }

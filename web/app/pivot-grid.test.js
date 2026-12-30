@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { layoutOf, markerLegend, marksExplained, nothingToSort, cutShortSortNote, keptAcross, flatRowOrder, largeMoney, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { layoutOf, markerLegend, marksExplained, nothingToSort, cutShortSortNote, keptAcross, flatRowOrder, amountsShown, largeMoney, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -233,6 +233,10 @@ test("money in the millions drops its cents only when left on Automatic", () => 
 	assert.equal(largeMoney(sum, "number", [1250000.5]), false);
 	assert.equal(largeMoney({ ...sum, format: "currency" }, "currency", [1250000.5]), false, "a format someone chose stays");
 	assert.equal(largeMoney({ ...sum, decimals: 2 }, "currency", [1250000.5]), false, "so do decimals someone chose");
+	// steward (round 36): a target on the subtotals alone gained ".00".
+	const onSubtotals = { cells: new Map([["a", { target: null }]]), parentTotals: new Map([["West", { target: 6639000000000 }]]), rowTotals: new Map([["a", {}]]) };
+	assert.deepEqual(amountsShown(onSubtotals, "target"), [6639000000000]);
+	assert.deepEqual(amountsShown({ ...onSubtotals, cells: new Map([["a", { target: 12.5 }]]) }, "target"), [12.5], "cells decide when they have any");
 });
 
 test("a pivot that loses the columns in view starts at its first column", () => {

@@ -174,7 +174,8 @@ func TestCutMonthsAreSharedByDaysAtEveryLevel(t *testing.T) {
 }
 
 func TestATableByDayIsNotSharedByMonth(t *testing.T) {
-	if !model.ByMonth([]string{"2026-08-01", "2026-09-01T00:00:00Z", "2026-09-01"}) || model.ByMonth([]string{"2026-09-01", "2026-09-02"}) || model.ByMonth(nil) {
+	if !model.ByMonth([]string{"2026-08-01", "2026-09-01T00:00:00Z", "2026-09-01"}) || model.ByMonth([]string{"2026-09-01", "2026-09-02"}) || model.ByMonth(nil) ||
+		model.ByMonth([]string{"2026-04-01", "2026-07-01"}) || model.ByMonth([]string{"2025-01-01", "2026-01-01"}) {
 		t.Error("a table by month has one date a month at most")
 	}
 }

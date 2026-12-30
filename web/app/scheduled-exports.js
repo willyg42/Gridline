@@ -30,7 +30,7 @@ import { showEmailOffer } from "./email-offer.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { noteSchedule } from "./change-log.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
-import { askedAboutAdding, askedAboutReplacing, originView, registerScheduleViewEvents, scheduleViews, viewLine, viewShowing, withUnsaved } from "./schedule-views.js";
+import { askedAboutAdding, askedAboutPaused, askedAboutReplacing, originView, registerScheduleViewEvents, scheduleViews, viewLine, viewShowing, withUnsaved } from "./schedule-views.js";
 import { backText, emptied, heldText, isPaused, knownTakenOut, leftOutLines, namedIn, putBack, sendingText, sentKeys, tookText, withoutKeys } from "./schedule-left-out.js";
 import { loadSignInStart, registerSignInStart, showSignInStart, startOffer } from "./sign-in-start.js";
 import { exportRows } from "./large-export-client.js";
@@ -49,8 +49,27 @@ let viewsNow = new Map();
 async function request(url, options = {}) {
 	const response = await scopedFetch(url, options);
 	const body = response.status === 204 || response.status === 202 ? {} : await response.json().catch(() => ({}));
-	if (!response.ok) throw new Error(body.error || "Scheduled exports are not available");
+	if (!response.ok) throw Object.assign(new Error(body.error || "Scheduled exports are not available"), { pausedAlike: body.pausedAlike });
 	return body;
+}
+
+// send saves a schedule, asking first when it would send what a reviewer
+// paused to the same address. It resolves to null when the person says no.
+async function send(url, method, body) {
+	const seenPaused = [];
+	for (;;) {
+		try {
+			return await request(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(seenPaused.length ? { ...body, seenPaused } : body) });
+		} catch (error) {
+			const paused = (error.pausedAlike || []).filter(({ id }) => !seenPaused.includes(id));
+			if (!paused.length) throw error;
+			if (!(await askedAboutPaused(paused))) {
+				setStatus("Nothing was changed: the schedule a reviewer paused stays paused.");
+				return null;
+			}
+			seenPaused.push(...paused.map(({ id }) => id));
+		}
+	}
 }
 
 // setStatus says what happened, read out by a screen reader. An `idle` line
@@ -388,7 +407,8 @@ async function addSheet(schedule) {
 	const sheet = uniqueSheetName(wanted, schedule);
 	const rows = definition.pivot || definition.unique ? null : exportRows({ filtered: matchingFiltered(), matching: currentMatching(), tableRows: state.exactCount });
 	if (!(await askedAboutAdding(schedule, sheet, definition, rows))) return;
-	const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/sheets`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sheet, export: withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length)), asked), ...(await originOf(sendable(definition, "xlsx"))) }) });
+	const saved = await send(`${path}/${encodeURIComponent(schedule.id)}/sheets`, "POST", { sheet, export: withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length)), asked), ...(await originOf(sendable(definition, "xlsx"))) });
+	if (!saved) return;
 	noteSchedule(`Added the ${showing?.pivot ? "pivot" : "view"} on ${state.worksheetName} to the schedule ${saved.name}, as its sheet ${sheet}${keptText(asked)}`, saved, state.source);
 	await refresh();
 	// The same worksheet added twice is most often a slip: say so.
@@ -526,7 +546,8 @@ function editEmail(schedule, item, line, actions) {
 			input.focus();
 			return;
 		}
-		const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/email`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to, onlyWithRows: onlyBox.checked, intro: intro.value.trim() }) });
+		const saved = await send(`${path}/${encodeURIComponent(schedule.id)}/email`, "PUT", { to, onlyWithRows: onlyBox.checked, intro: intro.value.trim() });
+		if (!saved) return;
 		noteSchedule(`Changed the email settings of the schedule ${saved.name}`, saved);
 		// Saved: the row is drawn afresh with its new addresses, and the
 		// keyboard goes back to the Email… button the edit was opened from.
@@ -892,7 +913,8 @@ async function add(event) {
 		// The file's record says what stays in the workbook. Kept out of the
 		// origin, so a note added later does not mark the schedule changed.
 		const origin = await originOf(definition);
-		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length)), asked), addedSheetName(sheetLabel(), viewShowing(Boolean(definition.pivot))?.name || "")), ...(lastSuggested && form.name === lastSuggested ? { autoName: true } : {}), ...origin, ...(hosting().hosted ? { zone: browserZone() } : {}) }) });
+		const saved = await send(path, "POST", { ...scheduleBody(form, withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length)), asked), addedSheetName(sheetLabel(), viewShowing(Boolean(definition.pivot))?.name || "")), ...(lastSuggested && form.name === lastSuggested ? { autoName: true } : {}), ...origin, ...(hosting().hosted ? { zone: browserZone() } : {}) });
+		if (!saved) return;
 		justSaved = saved.id;
 		noteSchedule(`Created the schedule ${saved.name}: ${cadenceText(saved)}${keptText(asked)}`, saved);
 		await refresh();

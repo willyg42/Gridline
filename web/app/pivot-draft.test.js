@@ -531,6 +531,12 @@ test("a sort by value made on one set of rows is not carried to new row fields",
 	assert.deepEqual(withoutCarriedSort({ rows: ["region"], rowRule: sort }, applied).rowRule, sort, "the same rows keep their sort");
 	const top = { ...sort, limit: 5 };
 	assert.deepEqual(withoutCarriedSort({ rows: ["restaurant"], rowRule: top }, { rows: ["region"], rowRule: top }).rowRule, top, "a Top 5 stays");
+	// steward (round 36): taking the date out of Region → date reset the sort of the regions.
+	const nested = { rows: ["region", "business_date@month"], rowRule: sort };
+	assert.deepEqual(withoutCarriedSort({ rows: ["region"], rowRule: sort }, nested).rowRule, sort, "the regions stay sorted");
+	assert.equal(withoutCarriedSort({ rows: ["business_date@month"], rowRule: sort }, nested).rowRule, null, "months come back in date order");
+	const byMonth = { ...sort, field: "business_date@month" };
+	assert.equal(withoutCarriedSort({ rows: ["region"], rowRule: byMonth }, { ...nested, rowRule: byMonth }).rowRule, null, "a sort of the field taken out goes with it");
 	const chosen = { ...sort, direction: "asc" };
 	assert.deepEqual(withoutCarriedSort({ rows: ["restaurant"], rowRule: chosen }, applied).rowRule, chosen, "a sort chosen with the new rows stays");
 });

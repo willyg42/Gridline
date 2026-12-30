@@ -803,7 +803,8 @@ export function shownInOrder(rule, direction) {
 // withoutCarriedSort drops a sort by value that the new layout only carried
 // over: the rows were sorted (by a click on a total's heading, say), then the
 // row fields changed. As in a spreadsheet's pivot, a sort belongs to the rows
-// it was made on, so weeks put in place of regions come back in date order. A
+// it was made on, so weeks put in place of regions come back in date order,
+// while taking an inner field out leaves the outer rows sorted. A
 // Top or Bottom N, a value filter, or a sort chosen in this same draft stays.
 // A Top or Bottom N, or a value filter, newly chosen orders the rows by the
 // value it ranks, so a sort by label or by one column made before it goes:
@@ -817,7 +818,14 @@ export function withoutCarriedSort(shape, applied) {
 	if (!rule || rule.limit > 0 || rule.operator) return shape;
 	const sameRows = JSON.stringify(shape.rows || []) === JSON.stringify(applied?.rows || []);
 	const carried = JSON.stringify(rule) === JSON.stringify(applied?.rowRule || null);
-	return !sameRows && carried ? { ...shape, rowRule: null } : shape;
+	return !sameRows && carried && !onlyTakenOut(shape.rows, applied?.rows, rule.field) ? { ...shape, rowRule: null } : shape;
+}
+
+// onlyTakenOut says row fields only lost inner ones the sort does not name:
+// regions sorted by sales are the same rows once the months in them are gone.
+function onlyTakenOut(rows, before, field) {
+	const [now, then] = [rows || [], before || []];
+	return now.length > 0 && now[0] === then[0] && now.every((key) => then.includes(key)) && (!field || now.includes(field));
 }
 
 // sameRanking says two rules keep and rank the same rows; the order the kept
@@ -1071,6 +1079,7 @@ export function pivotBannerParts({ rowFields, columnFields, pivot, result, empty
 		bannerPart(compareText(result), !result.blendProblem && !result.blendMissing && !result.blendCut),
 		bannerPart(result.blendNotReached),
 		bannerPart(result.blendShared),
+		bannerPart(result.blendLeftOut),
 		bannerPart(totalsCover, true),
 	].flat();
 }

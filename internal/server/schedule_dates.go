@@ -30,6 +30,18 @@ type emptyDates struct {
 	// partial periods out and found no whole one: its rows are of a part of
 	// one (partlyLoaded).
 	Partly []string
+	// Cut names those the export's own date filter cuts, which says nothing
+	// of the data.
+	Cut []string
+}
+
+// note is the message's paragraph about periods a date filter cuts: worth
+// knowing, but nothing to check.
+func (dates emptyDates) note() string {
+	if len(dates.Cut) == 0 {
+		return ""
+	}
+	return "This report's own date filter leaves no whole period: it keeps " + strings.Join(dates.Cut, "; ") + ". Do not compare it with a whole period."
 }
 
 // narrowingDates are the date filters that choose a period. "Is blank" and
