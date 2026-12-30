@@ -5,8 +5,169 @@ tags.
 
 ## Unreleased
 
+## 0.114.0 - 2026-12-29
+
 ### Added
 
+- A hosted deployment that runs queries as each person can keep a shared audit log in a table of its own (`GRIDLINE_AUDIT_TABLE`): who restricted a column or lifted it, asked for and finished an export, or shared, deleted or restored a workbook, with the table, columns, rows and query ID, and never a value. File › Audit log lists it with filters. People named in `GRIDLINE_AUDIT_REVIEWERS` see everybody's events, anyone else their own.
+- When the audit log cannot be written, exports, lifting a restriction, sharing with someone new and deleting a workbook are refused with a message, and reviewers see since when.
+- `GRIDLINE_DEMO_HOSTED=on` shows the hosted experience on demo data on your own computer, with several people to choose from.
+- A hosted deployment that runs queries as each person can run scheduled exports itself and email them, with nobody's computer on (`GRIDLINE_SCHEDULE_TABLE`). A schedule reads as the person who made it, only they see it, and it is sent at most once however many servers run. After the server restarts it waits until its owner opens Gridline once.
+- The operator of a hosted deployment sets the mail server, its password and the domains that may be emailed through the environment. People choose only recipients and a message.
+- A scheduled export can be paused and resumed.
+- A pivot change worked out from a partial period (a month's % difference from a first month with 4 of 31 days) ends in an asterisk, and the pivot banner says what the asterisk means and offers **Leave out partial periods** with one click.
+- A new bar chart starts with data labels on when it has up to 12 bars, or bars within 5% of each other, so bars of nearly the same height can be told apart; labels of close values take up to four decimals ($6.1383T, $6.1382T).
+- When a chart plots percentages beside amounts (Sum of Net sales and its % of grand total), a new chart puts the percentages on a secondary axis, and a note under that box says why when it is unticked.
+- **Copy with headers** in the right-click menu of cells and rows copies the selection with a first line of the columns' names.
+- A pivot cell's right-click menu has **Copy with headers**, which copies the picked cells with the pivot's heading row and their row labels.
+- The resize line above the charts under a pivot works from the keyboard: Tab to it and press the Up and Down arrows, or Home and End for the smallest and largest height. A screen reader hears its height.
+- A pivot by week, month or quarter whose data stops a whole period or more before today says so in its banner: *Data ends Oct 27, 2026: there is no data for Nov or Dec*.
+- When pivot cells are marked F or U, the banner explains them: *F favourable · U unfavourable*.
+- The ⋯ menu of a date in the Pivot panel's field list offers **Add to Columns by month** and **Add to Rows by month**, in one step.
+- While the demo is explored, the header says *Demo data · no charge*, and the welcome screen says the demo can be explored at no charge.
+- `TEXT` takes `dddd` for the full weekday (`Monday`), in cells, in calculated columns run in Snowflake and in the demo. The user guide shows how to write a quarter label (`="Q" & QUARTER([Business date])`), as `TEXT` has no quarter format.
+- XLOOKUP can match on two columns of a blank sheet by joining them with `&` on both sides, such as `XLOOKUP([Region] & "|" & TEXT([Business date], "yyyy-mm"), Targets!A:A & "|" & Targets!B:B, Targets!C:C)`, so a key column no longer has to be built by hand.
+- A scheduled email of an Excel file with a bar, horizontal bar, stacked bar or line chart now shows that chart as a picture in the message, under its opening lines, with the same rows, series, target and axis as the chart in the file (up to four charts for a pack). Mail apps that show only plain text still get the text, and the file stays attached.
+- Date filters have **Last N weeks** and **Last N months** beside Last N days, on a sheet, in a pivot and so in a schedule, worked out again at every run. Weeks and months are whole ones before this one, as Last week and Last month are, and the filter says which dates it covers today.
+- A pivot left empty by a relative date (*Last month* on data that ended in October) offers the latest month that has data, in one click.
+- The schedule form says when a date filter uses fixed dates, so every run would cover the same ones, and suggests a filter that moves on.
+- The chart settings say when data labels do not fit, and what to change.
+- Pivot dates can be grouped by day of the week (Monday first) and month of the year, in calendar order, in the grid, charts and files. With months of the year in Rows, the field list's menu adds the same date to Columns by year.
+- Date filters can keep one day of the week or one month of the year, whatever the year.
+- A value compared with last year can compare a partial latest period with the same days last year (October 1 to 27 with October 1 to 27) instead of the whole period. It is a tick box in the value's settings.
+- TEXT writes more everyday formats, such as `mmm d`, `mmm d, yyyy` and `$#,##0`, and says which formats it knows when it is given another.
+- **Edit…** on a scheduled export changes its name, day and time. What it exports and whom it emails stay as they are.
+- Pivot groups collapse and expand from the keyboard: Alt+Shift+Left and
+  Alt+Shift+Right on a cell of the group, its right-click menu, or the command
+  palette. The result is announced.
+- Alt+Down on a cell opens its column's filter. In a column with a list of
+  allowed values it still opens that list.
+- A value's ⋯ menu in the Pivot panel offers **Add % change from the previous month** (or week, quarter, year or column, as the pivot is laid out) in one step.
+- A pivot by month whose date filter finds no data also offers the latest two whole months (*Use Aug and Sep 2026, the latest two whole months*), first when the pivot compares each month with the one before. A filter such as Last 4 months that reaches past the end of the data offers the latest whole months beside the pivot.
+- When a change from the previous column or row is blank throughout, the pivot's info bar says why and how to fix it, with a button where one filter change is enough.
+- A scheduled pivot's email says where the data ends, and opens with it when a whole month (or other period) is missing before the run: *NOTE: the data ends Oct 27, 2026, 61 days before this run*.
+- A chart's colors can be chosen: a palette (Standard, Cool, Warm or Blues, each checked for color-blind readers) and a color for any one series or slice. They are saved with the chart and used in the emailed picture and an Excel file's chart.
+- A chart's right axis takes a title, a minimum and a maximum of its own, as the left one does.
+- Bar and line charts can show a trendline (a straight line through each series' values), on screen, in the emailed picture and in an Excel file's chart.
+- "Copy as shown", in the right-click menu of sheets and pivots and in the command palette, copies the text the cells show ($704.9M) for a message or slides. Copy still copies the plain numbers.
+- Adding a field with very many different values (an order number) to a pivot
+  is warned about in the Pivot panel, before Update, when column statistics, a
+  filter's list or an earlier pivot already showed how many it has.
+- Beside the sort buttons and under the search box, one line says about how
+  many rows a sort or search of a very large table can read.
+- Keep only the latest whole periods: beside Leave out partial periods in the Pivot panel, enter 1 for the latest whole week, month, quarter or year the data has, or 2 for it and the one before. The periods are worked out again on every update, export and scheduled run, and the bar above the pivot names them ("Aug and Sep 2026, the latest two whole months").
+- A scheduled export that fails emails its recipients that no file was written, and why. A Run now that fails is shown only in the Scheduled exports list, where a last run that wrote no file now stands out.
+- Alt+F5 updates a pivot that is out of date, and on a table refreshes its
+  data. **Update pivot** is also in the pivot's right-click menu and the command
+  palette, and F6 stops at the **Update** button.
+- Type the start of an item's name in any right-click or drop-down menu to go to
+  it (`sort l` for **Sort largest to smallest**). A space typed as part of the
+  name no longer presses the item the keyboard is on.
+- Alt+Down on a pivot opens the Pivot panel at a filter on the cell's field.
+- **New blank sheet** in the command palette, first when you type "blank".
+- The menu (⋯) on a pivot's date field has **Latest 2 whole months** (or weeks, quarters, years, as the field is grouped), and **Show every month again** to undo it. Help names it.
+- When a date filter such as Last month finds no rows because the data ends earlier, the grid says where the data ends and offers periods that have data as buttons, as an empty pivot does. On a very large table that needs one read, so **Find where the data ends** asks first.
+- A formula typed in the empty area beside a table is offered as a calculated column: press Enter, or the button that names it, and only a column name is missing.
+- `REGEXMATCH`, `REGEXEXTRACT` and `REGEXREPLACE` in cells and calculated columns, and `INDEX(TEXTSPLIT([Campaign], "_"), 2)` for one part of a name split at a separator.
+- A chart series can take any color, typed as a hex code, with a note when it is hard to see.
+- **Copy as shown with headers** in the right-click menus and the command palette copies the text the cells show with their headings.
+- A value's settings can leave out the F and U letters; changes keep their sign or an arrow, and copies, files and emails follow.
+- A pivot's **Cell limit** goes up to 25,000 cells, or 100,000 for a pivot of
+  one or two values (it was 5,000). A pivot cut short offers a higher limit as
+  a button in its banner.
+- The Pivot panel says when a field looks nearly unique, such as an order
+  number, before anything has been counted: on a very large table, when every
+  loaded value is different. **Count … values** checks it in Snowflake, after
+  asking.
+- A scheduled export that wrote no file, or whose email did not go out, is named in a line above the sheet that opens Scheduled exports, where the reason is. It is read out by screen readers and stays after a reload, until you open that list or dismiss it, or a later run succeeds.
+- A value's ⋯ menu in the Pivot panel adds its difference or % difference from any other value in one click, named Var or Var %.
+- The command palette also finds Help's answers: "last month" offers "How do I compare this month with last month?" and opens Help there.
+- A More button in the status bar lists every figure for the selection when they do not all fit, by mouse or keyboard. The tooltip has them too.
+- `TEXT` takes formats in thousands, millions and billions: each comma after the
+  digits divides by 1,000, as in `"$#,##0.0,,,"`, and K, M, B or a text in quotes
+  can follow (`"$#,##0.0,,,B"` writes $705.6B).
+- `REGEXTEST` works as another name for `REGEXMATCH`.
+- Column statistics show the median of a number column. On Snowflake it is an
+  estimate, marked ≈, from the query already made.
+- Saving a calculated column built from a restricted column now offers **Save and restrict**, which adds it hidden and left out of files like the column it reads. **Save anyway** is still there.
+- Query history lists columns restricted or their restriction lifted, values typed over cells, and notes, each with who, when and which cell or column, but never what was typed. **Changes only** shows just those.
+- **Clear history…** in Query history deletes your queries, from the session and from the file kept on your computer, after asking. Restrictions, typed values and notes stay.
+- Query history lists a jump to a row far down a table, with how long it took.
+- Conditional formatting goes with an Excel export, a scheduled Excel file and
+  each sheet of a pack, as the sheet's own rules: comparisons, text, blanks, top
+  and bottom N, color scales, data bars and icon sets. The email of a pivot
+  shows the same colors and icons in its table of rows, with text that reads on
+  each fill. A formula rule, or one on a column the file does not have, is left
+  out, and the Provenance sheet says so. What a rule on a restricted column
+  compares with is never sent or written.
+- A run's log says which columns each sheet of a pack held, and which columns a
+  view or pivot was filtered by.
+- Before its first Update, a pivot sheet names the fields picked so far and has an **Update** button of its own. A date that keeps only its latest periods says so on its chip in the panel (*latest 2 whole months*).
+- A value against last year, or year to date, on exact dates shows only dashes: the Pivot panel now says why under the value, and **Group Business date by month** puts it right.
+- Searching the pivot fields for a restricted column says that it is restricted, and a search that matches nothing says so.
+- On the demo data, calculated columns of Sales targets can be grouped by, summarized and filtered in its pivot, and column statistics work on that table.
+- Ctrl+Z and Ctrl+Y step back and forward through a pivot's updates, sorts,
+  rankings and layout changes. The last few results are kept, so stepping back
+  usually asks Snowflake nothing.
+- **+ Compare with the previous month** (or week, quarter or year) on a date placed in a pivot shows the latest two whole months and the % change between them, in one step. It stays lit while it is on, and turns off the same way. Right-clicking a month's heading offers it too.
+- A chart you give no title says which periods it covers: *Sum of Net sales by Region, Aug 2026 and Sep 2026*. A scheduled file names its own.
+- When a chart's bars are too close in value to tell apart, its settings say why and what helps: data labels, or a minimum for the axis.
+- The form for a scheduled export starts with what sending it by email needs, and what to ask IT for.
+- Type a range of any length in the name box, such as `E40000000:E40001000`: it is selected from its first row and highlighted, and **Total selected rows** gives its exact figures.
+- **Changes only** in Query history also lists a column built from a restricted one that was saved with **Save anyway**; a scheduled export created, changed (**Use this view** and **Add this view** too) or deleted; and the history being cleared, with how many queries were deleted.
+- The name box and Go To select whole columns: `C:C` or `C:E`.
+- The Snowflake connection form says that queries on your own account use Snowflake credits, and how Gridline asks before very large reads, estimates what was used and can warn or stop at a daily number you set.
+- A scheduled email whose figures are marked F or U explains the letters in its text.
+- Each scheduled export's row says whether its file has a chart.
+- A formula can read single cells and short ranges of another table worksheet, such as `='Worksheet 2'!C3` or `=SUM('Worksheet 2'!C3:C20)`. It gives the value that worksheet shows there, in its own sort, filters, search and columns, whether or not it is open, and reads only the pages it needs. Where the row at an address can change, the cell's tooltip says so.
+- A scheduled CSV, TSV or JSON Lines file comes with a small text file beside it, and in its email, that says where it came from: table, filters, time and query. After a direct export the message offers Save its record.
+- Restricting a column, and lifting the restriction, are steps for Ctrl+Z, in order with cell edits. Undoing or lifting a restriction gives pivots back the values, fields, sort and chart settings it took out, unless they were changed since. Schedules stay as they are: the message names those that still leave the column out and offers to put it back.
+- The Restrict dialog names the pivots that use the column, by sheet, with what each will show, and the schedules that only filter, sort, search or match two tables by it.
+- Scheduling a view or pivot, adding it to a schedule, or using it in place of the scheduled one asks before a restricted column, or one built from it, begins to be sent. It stays out unless you choose to send it.
+- A pivot that shows Count of Rows because its value was restricted says so above the pivot, and so do the schedule, its email and the Provenance sheet, which also name a Top N, sort or built column that went.
+- The heading of a calculated column built from a restricted column is marked "fx·R", with the restricted column in its tooltip and for screen readers.
+- The query history records when a restricted column is left in a schedule.
+- Column statistics gives the 25th and 75th percentiles beside the median.
+- Ctrl+C on a selection longer than the rows on hand reads the rest and copies it all, up to 10,000 rows and 100,000 cells, with progress and Escape to cancel. It used to copy the 250 or so rows that were loaded. Past the limit it says what to do instead.
+- When a calculated column with WITHIN, RANK or another whole-column function is typed on a filtered sheet, the panel says that it covers the whole table, not only the filtered rows.
+- "Show the rest as Other" also works for a Top or Bottom number of rows inside another field, such as the Top 10 restaurants in each region. Each region then ends with its own Other row, and its subtotal is the region's whole total, on screen, in charts and in Excel files. Where Other cannot be used, the reason is shown beside the box.
+- A number in a pivot's Rows or Columns can be grouped into bands (**Group into
+  bands…** in its menu): a step, with a start and an end if you like. Net sales
+  by 5,000 reads *$15,000 to under $20,000*, in the pivot, its charts, files and
+  schedules, and a band opens its own rows.
+- `FLOOR` and `CEILING` take a step in calculated columns and in cells, as in
+  `FLOOR([Pay], 5000)`.
+- A schedule made from a saved view remembers it and says so on its card.
+- A schedule that still leaves a column out after its restriction was lifted
+  says so on its card, with **Put it back**, on any sheet and after a reload.
+- Chart works on a blank sheet. It draws the selected cells, or the filled block around the selected cell: text in the first row names the series, text or dates in the first column are the categories, and each column of numbers is a series. Formulas are drawn as the value they show, and the chart follows its cells as they change. **Cells** in its settings points it at another range. When the cells have no numbers, a message says why.
+- MEDIAN, QUARTILE and PERCENTILE of a whole column or a long range of a table
+  sheet are worked out in Snowflake over every row, instead of showing #REF! or
+  #VALUE!. Snowflake's answer is an estimate, as in Column statistics, and the
+  cell marks it with ≈.
+- A blank sheet whose formulas read tables shows their query time and has its
+  own Query history.
+- A large copy is listed in Query history as one entry, with its reads, time and
+  estimated credits. Repeated finds, and the pages formulas read from another
+  sheet, are added up the same way.
+- **Email…** in the bar above a pivot, *Email this pivot…* in its right-click menu and *Email this chart and its pivot…* on a chart open the schedule form for that pivot.
+- The connection form and the table picker say what a schema is.
+- Sharing a workbook on a hosted deployment asks first when the server has no record of a user name, so a misspelt one is noticed, and says what the people it is shared with can do with a restricted column.
+- The audit log records who opened a workbook shared with them, and names the workbook in which a column was restricted or its restriction lifted.
+- A schedule's card says when the sheet shows a calculated column that its saved view does not have, and offers to add it to the view and send it.
+- STDEV.S, STDEV.P, VAR.S and VAR.P (and STDEV and VAR), and COUNTA, over cells,
+  whole columns and long ranges, on the table's own sheet or from another one.
+  Snowflake works them out over every row.
+- LARGE and SMALL of a whole column or a long range, for the first 10,000 places.
+- XLOOKUP and VLOOKUP over whole columns of a very large table on another sheet,
+  instead of #REF!.
+- A cell whose total or lookup leaves rows out because another sheet is filtered
+  or searched has a small funnel in its corner. Its tooltip says how many rows it
+  covers and which sheet is filtered.
+- The audit log says how a run, an export or a schedule change uses a restricted column: that its own values are in the file, or which calculated column is built from it, by the name people see. It also says when the person was asked and chose to send it, and when a column was left in a schedule as it was restricted. **Uses restricted columns** lists only those events.
+- The audit log can be saved as a CSV file: the events that match the filters, the newest 10,000. Taking it is itself in the log.
+- An email refused because an address is outside the allowed domains is in the audit log.
+- A reviewer of the audit log can pause somebody else's schedule from the log. The log records it, the owner's list says who paused it, and only the owner can resume it.
 - A scheduled export's **Runs** list names the columns each run sent (*Columns: Region, Net sales*), so a column restricted after a run shows when it stopped being sent.
 - **Include Other** in a pivot chart's settings: clear it to chart the top rows without the Other row, on screen and in the Excel file's chart.
 - A column heading's menu has **Move column left** and **Move column right**, which move it past the column shown beside it (hidden columns aside, frozen columns among themselves) and keep it selected.
@@ -212,9 +373,6 @@ tags.
 - The demo data has a second table, SALES_TARGETS: each region's monthly target
   sales and transactions, set near what the region sold. It is small, so its
   pages are sorted and filtered exactly.
-- The demo data has a second table, SALES_TARGETS: each region's monthly target
-  sales and transactions, set near what the region sold. It is small, so its
-  pages are sorted and filtered exactly.
 - On a table of more than 100 million rows, the first pivot asks **Read the
   whole table?**, as whole-column totals, column statistics and unique rows
   already do. One Continue covers that table's pivots and changes to them
@@ -228,9 +386,6 @@ tags.
 - Pivot values worked out from a partial period (a change from a partial
   week, a moving average or running total over one, last year's partial week)
   are flagged in italics with a dotted underline and say which period.
-- **Waterfall charts**: each pivot row's total steps up or down from the last,
-  joined by connectors, to a Total bar, with signed labels. **First value is
-  the starting balance** draws a bridge, such as budget to actual.
 - **Note owners and status**: a note can name who follows it up and be marked
   Open or Done (a done note's corner is grey). **All notes…** lists the table's
   notes with their cells, filtered by status and owner, to go to or mark done.
@@ -452,6 +607,236 @@ tags.
 
 ### Changed
 
+- Unreleased changelog entries are kept as one file per change in `changes/`, which a release folds into `CHANGELOG.md`, so pull requests no longer conflict over it.
+- Connect to Snowflake: the row-count setting is under More options at the end of the form, opened by itself when a saved connection counts rows another way.
+- A pivot's row label shows the rows behind it with Enter (or its context menu); its ↗ button is no longer a Tab stop of its own.
+- Small buttons (a filter chip's ×, a header's filter button, a pivot label's buttons) take a click over at least 24 by 24 pixels, with the same look.
+- Pivot value settings for a balance read **Across dates** with *Sum all dates*, *Latest date only*, *Earliest date only* and *Average per date*.
+- A bar chart names every bar when the bars are wide enough, wrapping a two-word name onto a second line, instead of every other bar.
+- A pivot cut off at its cell limit says the same thing above and below the grid: the bar reads "cell limit reached: only the first 500 cells were read, the rest show –" and the footer gives the cells drawn and "only the first 500 read". Sorted by a column or by its labels, the bar also says the sort orders only the cells (or rows) read, and stays on screen rather than flashing past.
+- The pivot bar says its totals cover "the whole table" when no search or filter applies, and "every row the search and filters keep" when one does.
+- When a pivot sheet's rows change (on its data sheet, or by its own search and filters), the pivot from before stays on screen, dimmed and marked "Updating…" or "Out of date", with an Update button, until the new one arrives, instead of going blank.
+- Opening the Filter panel from the toolbar no longer reads a list of values from Snowflake straight away; values load when you click or type in the value box, or choose a column or condition. Opening it from a column's heading still lists that column's values at once.
+- A new scheduled export is named for its sheet and how often it runs (*Worksheet 1 - Daily*), and the name follows the **Every** choice until you type your own, so several schedules of one table can be told apart.
+- After **Schedule**, the saved schedule is marked in the list and the dialog says *Scheduled: <name>, next run …*, so the form starting afresh is not taken for nothing saved.
+- The schedule option **Email only when there are rows** now reads **Don't send an email when the export has no rows** (same meaning).
+- A scheduled view that has changed since it was scheduled now says what differs (*now shows Net sales*, *no longer shows Status*, *sort*, *filters*, *search*).
+- A file's Provenance sheet names the restricted columns it leaves out (*Restricted columns left out: 2: Pay, Bonus*), and a scheduled email says *Left out: Pay, Bonus (restricted).* Names only, never their values.
+- A pivot value shown as the same period last year says under **Show values as** which period it is compared with (the same month a year before, or 52 weeks back along days and weeks), not only in the cells' titles.
+- The user guide says that WITHIN in a calculated column works over the whole table, whatever the sheet's search and filters.
+- Copying pivot cells (Ctrl+C or Copy) now copies the numbers themselves, unformatted, as a sheet's cells copy, so a paste into another spreadsheet adds up instead of arriving as text such as "$4,439.3M".
+- The charts under a pivot keep a readable height however long the pivot is (at least 240 px, or half the space in a short window), instead of shrinking to their titles under a long pivot.
+- Data labels of a value shown in thousands, millions or billions read in the same units as the pivot's cells ($4,439.3M, not $4.4393B), with a decimal more only where neighbouring values would read alike.
+- A new chart of months by region, or of Region then Month down the rows, starts as a line per region instead of dozens of grouped bars.
+- The formula bar shows a pivot cell as the pivot shows it ($4,439.3M, or the row's label) instead of its raw number.
+- On the demo data, the question before a large read says *This is demo data: nothing is charged* instead of naming warehouse credits, and the Compute tile, pivot panel, wide-search and automatic-refresh notes show no credit estimate.
+- **Connect to Snowflake** in the header is no longer the highlighted button; the welcome screen's Connect stays the first choice.
+- The Compute tile reads in plain words: *X-Small · last query about 0.0010 credits · today about 1.50 credits*.
+- Under Query time, **Query details** opens what Snowflake ran and the query's ID, which no longer fills the header; the SQL button's tooltip says what it shows.
+- File › **Pin every table to now** is now **Freeze all tables at this moment**, with a tooltip saying what it does.
+- After **Schedule**, the form starts afresh as *Schedule another …* with an empty name, rather than a ready-made *… (2)* inviting the same schedule twice.
+- Help's month-on-month steps name the Pivot panel's buttons rather than dragging.
+- A pivot cut off at its cell limit now shows the cells it did not read as "…" on a hatched grey background, with the tip "Not read: past the cell limit", so they no longer look like cells with no rows (—). The bar and the footer say how many cells there are in all when that is known: "only the first 500 of 80,604 cells were read".
+- "+ Add value" in the Pivot panel opens a list of the fields to add (the suggested one first, then every number field, then Count of rows) instead of adding one unasked.
+- A second value with the same name is numbered "Sum of Net sales (2)" rather than "Sum of Net sales2".
+- A number field added to the pivot's Rows stays there, and a message offers "Use as a value instead".
+- Query history names a pivot's Top N, Other and raised cell limit, so two runs of the same fields can be told apart ("Pivot by Restaurant across Business date · 1 value · Top 10 · with Other").
+- When rows tie with the last one a Top N keeps, the pivot bar says so: "3 more rows tie with the 10th, left out by label order".
+- With Equals, Contains and other typed conditions, the Filter panel reads the column's list of values only once you click, press Down or type in the value box; "Is one of" still lists them at once.
+- Once the status bar shows a column's total over every row, its button reads "Column statistics" instead of offering "Total all rows" again.
+- When a sort, filter, search or column change finishes, a screen reader hears what was done ("Sorted by Net sales: Rows 1–21") rather than "Sorting by Net sales".
+- Running a panel's command from the command palette while the panel is open goes to the panel instead of closing it.
+- **Last N days** covers N days ending today, counting today; it used to cover one day more.
+- The chart picture in a scheduled email has smooth lettering and is sharp on dense screens. Long names are written whole, over several lines or slanted, instead of cut ("Northea…"); the chart's data labels are drawn when it shows them, and the legend says *(right axis)* as the app does. Schedules made before this version show data labels once updated with **Use this pivot**.
+- File › **Scheduled exports and emails…** is the new name of Scheduled exports…, since a schedule can also email its file.
+- The Account box of the connection form says where to find the account in a web address such as `app.snowflake.com/myorg/account123`, and the form links to **Help › Words used here**.
+- Copied numbers keep the format they are shown in (dollars, percent, decimals) when pasted into a spreadsheet, from sheets and pivots, and are still numbers.
+- With dollars, percentages and plain numbers selected together in a pivot, the status bar shows the Count and leaves out a Sum or Average that would mix them.
+- Count matches (and Ctrl+End, when it counts for you) and a filter's list of values now ask "Read the whole table?" on a very large table, as column totals and pivots do, once for the browser tab. "Is one of" asks when you choose it; with Equals or Contains you can type a value without being asked, and Down arrow in the box asks for the list. Sorting and searching still never ask.
+- A whole-column total is kept when you sort or come back from another sheet, instead of reading the table again. A new search, filter or Refresh works it out afresh.
+- Query history names the column in "Column statistics of Net sales", and lists a whole-table total asked for beside a search as "whole table", on its own, not as a second run of the search's.
+- The numbers in a scheduled export's email are laid out as small tables. A reader whose mail shows only plain text gets the same numbers as lines.
+- The formula box in **Add calculated column** is a few lines tall and grows with a long formula. Enter still saves.
+- Pivots scroll sideways by whole columns, as tables do, and a value cut by the right edge is drawn in the part that shows.
+- Collapsed pivot groups stay collapsed after Update while the row fields they
+  belong to are unchanged.
+- Escape in a pivot keeps the active cell, as it does in a sheet; it only
+  gives up a wider selection.
+- Announcements after a sort say its direction, and the number of matching
+  rows is read out when it is known.
+- Changing the theme is announced.
+- The Pivot panel fits more on screen: a shorter field list, one line for a date field, and **Compare with another table** folded until it is used, so Values and Filters show without scrolling at common window sizes.
+- A pivot value on Automatic leaves the cents off when all its amounts are a million or more. The formula bar, copied cells and exported files keep them, and a format or decimals you chose are not changed.
+- Filter buttons show a funnel, and the default-alignment button no longer looks like undo.
+- The schedule form's note that every run covers the same dates stands out as a warning.
+- Clearer words: the sample email message, the delete-worksheet question, *Snowflake query ID* in the email, and *Ready to open the demo data* on the demo.
+- A pivot by day of the week or month of the year says when its dates hold more of one day than another (53 Tuesdays but 52 of every other day) or only part of a month, marks the short months as partial, and points to an average per date. Charts of it say so too.
+- Adding a date from the field list to Columns while it is in Rows by month of the year adds its years beside it instead of moving it; the message offers to move it.
+- "+ Add value" suggests amounts before ratios, and an average for a ratio such as sales per order.
+- Data labels on charts use the pivot's own decimals ($4.4B, not $4.4393B), and the ticks of an axis all have the same number of decimals.
+- A pivot of thousands of rows appears, scrolls, collapses and takes a click
+  at once: only the rows near the view are drawn. Selecting, copying, totals,
+  formulas and files still cover the whole pivot.
+- A text column's filter menu opens without asking to read the table. Sort or
+  type a condition right away; **List values…** asks when you want the list.
+- Once you agree to counts of a very large table, each new search or filter on
+  it is counted by itself until the tab is closed.
+- Query history shows more entries at a time, and closing it brings back the
+  Pivot panel it replaced.
+- The question before a count or a list of values says, under Details, what is
+  read and what follows.
+- With several values, a pivot's column labels (such as weeks) stand once above their values, with each value's name below, so more columns fit. Copies, addresses such as =Pivot!B2 and screen readers still get each column's whole name.
+- A tabular pivot keeps all its row label columns in view when scrolled sideways, as long as they leave enough room for the values.
+- The email of a scheduled pivot with up to 25 rows and no column fields lists the rows whatever their order.
+- An out-of-date pivot keeps its full contrast. A dashed frame and the bar above
+  it say it is out of date, instead of faded figures.
+- **Refresh data** on an out-of-date pivot updates it.
+- Undo and redo say which cells they changed (**Cell edit undone in E3**) and
+  select them.
+- In a formula, Tab takes the first suggestion and Enter commits what you typed,
+  as the hint says. Enter takes a suggestion only once you picked it with the
+  arrow keys.
+- After a search or filter, a screen reader hears how many rows match, or that
+  they are not counted yet and how to count them.
+- The bar above a pivot is short: what the pivot is of, and anything that changes how its numbers read (the cell limit, partial periods, where the data ends). **Details** shows the rest.
+- A new chart of two or three periods with several series starts as bars side by side, with the pivot's rows along the axis, instead of lines. Charts already set up stay as they are.
+- **Chart** on a worksheet that already has a pivot goes to that pivot and opens the chart settings there. **New pivot instead** makes another.
+- On the demo data, agreeing once to read a whole table covers every kind of read of it until the tab is closed. On a Snowflake account each kind still asks.
+- An email address with no ending, such as me@example, is asked about before it is used. Choose the button again if it is right, as a name on a company network can be.
+- **Run now** says whom the file was sent to, and a schedule's suggested name starts with the pivot's values (*Net sales by Region - Weekly*).
+- The welcome text says that scheduled emails leave through your mail server, and Help says where a formula can be typed.
+- A chart's trendline leaves partial periods out, on screen, in the emailed picture and in an Excel file's chart. The legend names the line and the note under the chart says what it leaves out.
+- A chart's series colors belong to the series' names, so a filter or a new series no longer moves them. Colors chosen before are carried over.
+- In a pivot, the first Escape after a copy keeps the selection.
+- An email's summary of a pivot shown as % of row total names the largest column and its share, instead of always 100.0%.
+- Sorting a pivot or changing its ranking opens it at the top, on the first
+  row in the same column, so the largest or smallest are what you see.
+- Selecting all of a very large pivot adds it up in the background instead of holding
+  up the page.
+- A pivot cut short shows one count of cells in the footer: how many were read,
+  of how many.
+- Excel files and scheduled emails lay out pivots of up to 25,000 cells as shown
+  (it was 5,000).
+- The email of a scheduled pivot with weeks or another field across the top lists its rows, with the latest columns that fit and the total, and says how many are left to the file. With a variance, its highest and lowest rows go by that value.
+- On a pivot, Tab goes to the next cell and Shift+Tab to the one before, as on a table, instead of stopping at every group's collapse button. Space on a group's cell collapses or expands it.
+- A filter's list of values is one Tab stop. Down goes into it from the search box, the arrows, Home, End or a value's first letters move through it, and Space ticks.
+- Pasting several cells over a table goes straight in, and one undo takes it back. It asks first only when it would replace something you typed, and says how many cells.
+- Selecting a calculated column's cell shows the column's formula in the formula bar, not its value. Changing it there opens the column's settings with the new formula.
+- Pasting several cells into a blank sheet pastes them at once; undo takes them back.
+- The note in the sign-in dialog says what is kept for the way you sign in (password, key or access token), and that single sign-on never shows Gridline your password.
+- Messages appear above the status bar and beside a docked panel, so they no longer cover the row counts and page buttons.
+- In a window up to 1,100 pixels wide, the sheet tabs have a line of their own.
+- A horizontal bar chart opens tall enough for the names and labels of its bars,
+  until you size the charts area yourself. Month and weekday names too long for
+  their bars are shortened to Jan, Feb, Mon instead of cut off.
+- Number boxes select what they hold when you go into them, so typing replaces
+  it, and say so when what you typed is not a number they can take.
+- A `#VALUE!` from an unknown `TEXT` format, or from `TEXTSPLIT` on its own, says
+  what to change.
+- A cell can show up to 15 decimals.
+- When Gridline runs on your own computer, Query history is kept after the page closes: up to 90 days, for the account and user signed in, without rows, typed values, search text or the values of filters on hidden or restricted columns.
+- The warning on a formula that reads a restricted column tells a formula that gives back the column's own values from one that shows only a rank, a band or a total.
+- The Restrict dialog's tick box names the calculated columns built from the column that are taken out of scheduled exports with it.
+- The email's table of a pivot with weeks or months across has two heading rows,
+  the week once over its values, shows F and U beside a variance, and is kept to
+  about 900 pixels wide; weeks that do not fit are in the file.
+- Money left on the automatic format has no cents in an Excel file or an email
+  when every amount is a million or more, as in the pivot. The cells still hold
+  the exact amounts.
+- An Excel file of a pivot keeps its row labels in view when scrolled across,
+  as well as its headings.
+- A schedule of a sheet with conditional formatting says its sheet has changed
+  since, until **Use this view** (or **Use this pivot**) sends the colors too.
+- A date ticked for a pivot goes in by month when its dates are known to cover more than two months, instead of listing every day. **Use exact dates** in the message, or *Exact date* in its grouping, lists the days. Nothing extra is read to decide, and saved pivots stay as they are.
+- **Sort as one list** and **Keep only the latest** can be chosen at once: they set Tabular row labels, Subtotals off or Leave out partial periods as needed, and say so. When they cannot apply, the reason is written under them.
+- The bar above a pivot says what F and U mean, and names the latest whole month, without opening **Details**.
+- While a new pivot is built, the one before stays on screen, greyed and marked
+  as updating, instead of going blank. **Cancel** goes back to it.
+- A pivot that is filtered, laid out or ranked another way opens at its top
+  left. Sorted from a heading, it opens on the first row with that column still
+  in view; refreshed, it stays where you were.
+- A pivot value shown as a change from the previous column no longer adds empty columns under the first period and the total, on screen, in charts and in Excel files. A cell formula that reads a pivot by address, such as *=Pivot!E3*, may now point one or more columns too far right.
+- The demo data, which costs nothing, no longer asks *Read the whole table?*. Your own Snowflake account still asks.
+- The pivot's *Row ranking and filter* is now **Sort and filter rows**, in plainer words, and says whether each row's total or one column sorts the rows.
+- One filter alone no longer reads *Group 1 · All*. Several read *All of* or *Any of*.
+- Under a pivot, the status bar and Query history count its *values, not counting totals* instead of *pivot cells*.
+- The warehouse's size (X-Small) is explained where it is shown, and left out on demo data.
+- After a page reload, the Pivot panel no longer says *Changes not applied yet* on a pivot nobody changed.
+- Restricting a column now reaches pivots that already use it. The pivot leaves
+  the column out the next time it is read, keeps its other fields and values,
+  and says so. A pivot waiting for Update says the restriction is why.
+- **Take it out of … too**, when you restrict a column, now covers scheduled
+  pivots as well as views.
+- Scheduled exports says on each schedule which restricted columns it still
+  uses, and the form warns when a view or pivot is filtered or sorted by one.
+- A new schedule of a sheet still called Worksheet 1 or the like is named after
+  the saved view on screen.
+- A selection longer than the rows held in the browser says how many of its rows the figures cover ("Loaded rows only: 1,237 of the 1,988 selected"), and **Total selected rows** works out the exact ones in Snowflake.
+- Copy, paste, fill, formats, notes and Delete no longer act on part of a selection without saying so: they load it first, or say which rows were copied or that nothing changed.
+- A pivot's footer and Query history give its size in the same words, naming both the cells shown and those with rows, and Query history lists the usual 500-cell limit too.
+- A typed value or note in Query history comes with the sort and the filtered columns at the time, so its cell can be found after the rows are sorted another way.
+- The question asked when restricting a column names the scheduled exports that still send it, not only how many there are.
+- The schedule form lists what will be sent in a few short lines, starting with whether a chart is included; the rest is under **More about this file**. The **Schedule** button and the last message stay in view however many schedules there are, and only one part of the dialog scrolls.
+- **User name** and **Password** in Email settings are marked optional, with when they are needed and what to do for an account that also asks for a code when you sign in.
+- A scheduled pivot that has changed since it was scheduled now says what changed, such as *its chart was removed* or *its filters*.
+- A schedule's last run reads *File saved, 6 rows*. The ID of the query it read is under **Runs** and in the line's tooltip.
+- The place passwords are kept is called *this computer's password store* everywhere, and Help explains it.
+- **Counting all rows** in the connection form is now **Show how many rows a table has**, and its choices say what they do. The usual choice counts each time a table opens; it used to read *When you ask*, which was not so.
+- A chart belongs to its pivot as soon as it is drawn: closing its settings, switching worksheets or reloading keeps it, and files and scheduled emails include it. Its settings apply as you change them, **Done** replaces Save chart and Cancel, and Ctrl+Z takes back the chart or the last visit to its settings.
+- Searching a data sheet no longer changes a pivot made from it, nor marks it out of date. A pivot made while its data sheet is searched keeps that search as its own. Filters are followed as before.
+- The bar above a pivot names the search and filters that narrow its rows, and **Clear search** there takes the pivot's own search away.
+- The control that removes a chart reads **Delete** instead of ×. Undo still brings the chart back.
+- Renaming a worksheet changes the formulas that read it.
+- Credit estimates read "about 0.0008 credits" or "less than 0.0001 credits" everywhere.
+- A long selected range on a sorted, filtered or searched demo table now gets its exact total.
+- When a range has no exact total, the status bar says why and what would make it possible, such as sorting a table whose rows have no fixed order.
+- The numbers of a column or pivot value left on Automatic show the same number of decimals (0.90 and 1.00 beside 0.92), without rounding any of them further.
+- The Name box shows a selected whole column as F:F rather than F1:F250.
+- Each tab of a scheduled Excel pack is named after its own sheet, as the schedule's card lists them. The first tab used to take the schedule's name.
+- Five sheet tabs fit beside the figures of a selected cell on a laptop screen.
+- **Use this view** and **Use this pivot** on a schedule ask first when the rows,
+  columns or sort it sends would change, and say how. The change history says
+  what changed.
+- A change from the previous column is headed by that period, *% change from
+  Aug 2026*. Names you gave stay, and formulas that read the value by name work
+  as before.
+- When a restriction takes the only row field from a sheet of a schedule, the
+  Restrict dialog says so and offers to leave that sheet out, or pause a
+  schedule that has nothing else, until the restriction is lifted.
+- Choosing Chart on a table's worksheet with several cells selected says why the chart draws a pivot of the whole table rather than the rows loaded.
+- On a blank sheet, typing or pasting an amount such as $1,200 or a percentage such as 10% keeps it shown that way. A cell or column with a number format of its own keeps that format.
+- A finished pivot keeps the filters it was built with. Filtering its data sheet no longer changes it or marks it out of date, and Update and a reload keep its figures. A line above it says when the data sheet is filtered differently, and **Use Worksheet 1's filters** takes those filters in one step that Ctrl+Z takes back. A new pivot still starts with the data sheet's filters. Pivots in workbooks you already have keep their figures.
+- The date filters Last week, Last month, Last quarter and Last year are now called **Last calendar week**, month, quarter and year, so they are not taken for a pivot's latest whole month. What they mean is unchanged.
+- After you save a schedule its form folds away, and **Schedule another view…** or **Schedule another pivot…** opens it again.
+- Help › Words used here explains key pair, programmatic access token, MFA passcode, single sign-on, STARTTLS, last calendar month and latest whole month.
+- The connection form says what happens to your demo sheets when you connect: they are kept, and **Use demo data** brings them back.
+- A whole-column formula says which rows it covers when a filter or a search leaves some out ("42 of 78 rows: filtered on Worksheet 2"), beside the formula bar and in the cell's tooltip. Values typed over cells that are not in Snowflake's total are now said beside the formula bar too.
+- The Restrict dialog lists the formulas, on any sheet, that read the column and become #REF!, and says how many earlier files of a schedule still hold it.
+- A formula that points at a restricted column says that it is restricted and how to bring it back, not only that it is hidden.
+- A file's record names the condition, denominator and time rule of a pivot's values, the filters of a compared table, and the totals an Excel pivot is laid out without.
+- A blank sheet grows to hold a paste, up to the 100,000 cells one copy takes, as
+  one step to undo. Clearing a range takes as many. A paste that makes the
+  workbook too large to save says so, and one that does not fit a table says why.
+- Ctrl+End on a blank sheet goes to its last cell in use.
+- A new chart of a Top N pivot leaves Other out, and says so, when Other is more
+  than five times the largest row shown. Include Other brings it back; charts
+  already made are not changed.
+- **Rows to keep** in a pivot's sorting takes any number up to 100, such as the
+  Top 3, instead of only 5, 10, 25 or 100. Empty keeps all rows.
+- **Chart** draws the cells selected on a table's worksheet when all of its rows are loaded. When they are not, it makes a pivot with the selected columns already placed, and says why.
+- The status bar counts a pivot's values plainly (*18 values*); how many have rows is in its tooltip. The bar above a pivot explains its letters as *F = better, U = worse*.
+- A formula waiting for Snowflake shows *Loading…* rather than an error.
+- **Send a test to** starts with the first address in **Email to**.
+- A date filter asks for a date rather than offering a list of values, and one search or filter that keeps no rows is no longer described as several.
+- **Add this view** and **Add this pivot** say what would be added to a schedule and to whom it goes, and ask first, when that sends rows, columns or a table the schedule does not send now. The button is no longer beside **Run now**.
+- A new calculated column is left out of the views saved before it, until **Update** adds it. The message says so when the column is made.
+- CSV and TSV files are headed with the names the grid shows, for table columns as for calculated ones; columns shown under the same name keep the table's own names. JSON Lines and Parquet keep the table's column names.
+- Sorting a sheet no longer works out again the whole-column totals that other
+  sheets read from it. Lookups, single cells and ranges of rows are read again,
+  since they depend on the order.
+- The audit log says whether a run was due or started with Run now, and what a changed schedule went from and to: its name, time, recipients, table, format, columns and filtered columns, never a value.
+- A total of a whole column on another sheet says how many typed values it reads.
+- The Restrict dialog also names the formulas that read a column built from the one you restrict, as they keep their figures, and those cells say so.
 - A schedule made from a pivot starts as an Excel file, which keeps the pivot's layout and chart.
 - Selecting pivot cells of two values (actual and target) shows their Sum, Average, Min and Max in the status bar, as a sheet does, instead of *No sum: the cells hold 2 different values*.
 - A compared value's "Flag changes of at least" is now **Highlight changes of at least**, and says that smaller changes still read F or U unless they are within **On plan within**; a cell's tooltip says whether it is over or under the highlight.
@@ -459,6 +844,384 @@ tags.
 
 ### Fixed
 
+- **Privacy:** a file no longer has a hidden or restricted column that a visible
+  calculated column reads. On the demo's small tables, exports of all rows and
+  scheduled files included it while saying it was left out.
+- **Privacy:** taking a restricted column out of a schedule that sent nothing
+  else left it with no columns, which was read as every column. It is refused
+  now, and a run of such a schedule fails instead of sending the table.
+- The server leaves restricted columns out of every file of rows itself,
+  including those of schedules saved earlier.
+- A schedule no longer says its view "now shows" a restricted column.
+- A screen reader hears each event once: a sheet that loads says its rows once, a pivot says when it is ready once, and saving the email settings is said once, not again from the status bar or the toolbar.
+- The "Save changes?" question reads its message with its title and opens on Save, without moving from Cancel first.
+- Escape in the Pivot panel goes back to the Pivot button; F6 into the panel lands in its field search.
+- The table picker starts in its search box each time it opens, also after Explore the demo data.
+- Column pin buttons say whether they are on, and Cut, Copy, Paste, Paste special and Clear contents in the right-click menu say their keys.
+- After Go to a deep row (such as row 500,000,000), the first turn of the mouse wheel scrolls a full step at once; before, it stopped at the edge of the loaded rows while the next rows were read. The row you went to now sits a third of the way down the grid rather than against its bottom edge.
+- Sorting or filtering keeps the grid scrolled across where it was, so the column you just sorted stays in view instead of the grid jumping back to column A.
+- Pressing or right-clicking a column heading that is cut off at the grid's edge scrolls the whole column into view, past any frozen columns, and the column menu stays open while it does.
+- On a short chart card the plot no longer runs up under the legend, and the chart area can no longer be dragged shorter than a card, which cut the card's foot off.
+- Side-by-side bars no longer draw data labels that run into each other.
+- An Excel file of a pivot whose Top N runs in Snowflake names its Other row with how many items it holds, *Other (9,290 items)*, as the pivot does.
+- After sorting a pivot's rows A to Z, turning on Top 10 now shows the kept rows by the value they are ranked by, with the sort arrow on that value instead of on the row label.
+- Clearing the filters on a newly made pivot sheet now gives it its own filters, as the bar then says; switching sheets no longer brings the data sheet's filters back.
+- A filter ticked from the list of values shows its matching-row count straight away, from the counts the list showed, instead of "Not counted".
+- A schedule that a restricted column was taken out of no longer says the view on the sheet has changed since it was scheduled.
+- After **Total all rows**, the status bar shows the whole-column figures as soon as they arrive instead of "Loaded rows only", and selecting the same column again reuses them rather than totalling the table a second time.
+- Whole-column totals in the status bar follow the format set on the selected columns (currency, decimals, a format code), and a selection of columns that all show numbers alike keeps that format, as the loaded rows' summary does.
+- A new pivot sheet starts with its first cell selected, instead of carrying over the block picked on another sheet and adding it up in the status bar; each pivot sheet keeps its own selection.
+- Renaming a pivot sheet's tab renames the heading above the grid too, while the heading still has the name it was made with ("RESTAURANT_PERFORMANCE pivot").
+- After a pivot is built again (a value added, Update), the selected cell stays on the same row and column labels, and the view keeps its scroll, instead of landing on another cell; the toolbar's number format then shows that cell's format.
+- **Add this pivot** is unavailable, with *Already in this schedule*, on a schedule that already sends the pivot as it is now.
+- Escape in the Pivot panel, once a pivot is built, closes the panel and puts the keyboard on the pivot, so Ctrl+End and the arrow keys work there at once.
+- The formula panel no longer says "Ready to validate" while the line under it shows an error, such as a `TEXT` format that is not supported.
+- A new calculated column whose XLOOKUP returns money (a currency column, or blank-sheet cells formatted as currency) starts as Currency, not Number.
+- Cells copied from a table's money or percentage column keep that format when pasted into a blank sheet, and cells copied with **Copy with headers** paste with the column names as their first row, keeping their formats.
+- With frozen columns, the arrow keys, Tab, End, Ctrl+Arrow and Go to now scroll the active cell wholly into view, calculated columns included, and the grid stops at a column's start so the column beside the frozen ones is never cut.
+- A column partly in view at the right edge now shows its values in the part that shows, rather than blank cells or only a conditional-format fill.
+- Switching back to a sheet brings it back scrolled across where you left it, so its active cell stays in view.
+- In the Columns panel, clicking a column's name or drag handle focuses its row, so Alt+Up and Alt+Down move it from there.
+- An Excel file of a Top N pivot whose value has its own name (*Revenue*) now names its Other row *Other (9,290 items)*, as the pivot does, instead of *Other*.
+- A scheduled email's grand total over weeks or days names its dates as the rest of the email does (*Grand total, Nov 3, 2025 – Oct 25, 2026*), not as 2025-11-03.
+- A Top 10 of a field with thousands of items across column fields (Restaurant by month) is no longer cut short at the cell limit: it reads the cells of the rows it keeps, so it no longer says "cell limit reached" when it has only about 130 cells, and "Show the rest as Other" now adds its Other row.
+- Ctrl+Z now undoes adding, changing, moving, deleting or clearing conditional formatting rules, deleting a chart, and renaming the connected table, each as one step in order with your other changes. Before, it passed over them and undid something older.
+- The pivot panel's Update button no longer covers the control the keyboard is on, nor do the buttons at the foot of the chart, calculated column and value settings. In a short window they scroll with the rest.
+- After "+ Add value", the keyboard goes to the new value.
+- Collapsing or expanding a pivot group from the keyboard stays on its button, and a screen reader hears "West collapsed".
+- Sorting a pivot is announced, and the sorted heading says so to a screen reader.
+- Moving from cell to cell no longer reads out the count, sum and average of that one cell. Selecting several cells still does.
+- Escape on a dropdown that is not open closes its panel. An open list closes first.
+- F6 reaches the Conditional formatting, Insert chart and Add calculated column panels.
+- The same value added twice to a pivot is told apart in the grid, laid-out files and scheduled emails: "Sum of Net sales" and "Sum of Net sales (2)".
+- Ctrl+Page Up and Ctrl+Page Down from the charts keep the keyboard on the page when the next worksheet has no charts.
+- A screen reader hears selected pivot cells as selected, and "Charts (1)" without its arrow.
+- In the pivot panel, Row and Column look pressed when the field is there.
+- On a phone-wide window, or zoomed to 400%, the pivot panel, its Update button and "Connect to Snowflake" stay on the screen.
+- The pivot's "Data ends …" note and Data freshness say where the table's data ends. With partial periods left out, or a date filter, they gave the last day the pivot read instead (Sep 30 for data that runs to Oct 27).
+- **Update** in the Pivot panel applies a filter that was filled in but not added; one that is not complete says what is missing beside it.
+- The pivot filter's **Add** button keeps its size and place whichever condition is chosen.
+- Side-by-side bars, such as two months by region or a Top 10 with Other, show their data labels: the bars widen to hold them, or every second label sits a line higher.
+- Editing a Last N days filter keeps its number.
+- **Add this pivot** and other row buttons in the scheduled exports list look unavailable when they are.
+- The Account and User boxes of the connection form line up.
+- Excel files, including emailed and scheduled ones, open with columns wide enough for their headings and values.
+- A pivot's row numbers agree with the name box, and a reference typed in the name box or Go To selects that cell of the pivot.
+- "Leave out partial periods" no longer stays on the banner of an empty pivot.
+- "Color bars by target" no longer runs off the side of the Create chart panel.
+- Clearing the search or filters on a new pivot sheet before building anything now gives the pivot its own, as it does once a pivot is built. The bar no longer says "Search and filters follow Worksheet 1" over a pivot of the whole table, and the old search no longer comes back.
+- A pivot cut off at its cell limit names the outer groups it has no rows for, such as "Southwest and West not shown"; the grand total still includes them.
+- "Return to this" on an earlier pivot in Query history can be undone with Ctrl+Z, in one step that also puts back the search and filters.
+- On an out-of-date pivot, the rows no longer show through the column headings as you scroll.
+- When a search or filter could not be read, for example because the daily credit cap was reached, the status bar no longer keeps the row range and totals of the view before.
+- In the demo, a column's total is the same to the cent however it is asked for.
+- Late data no longer looks like a clean week. A pivot whose dates have no data at all says so, and where the data ends, instead of blaming its value filter. A scheduled export set not to email when it has no rows is emailed with a warning when its dates have no data at all.
+- An email about a pivot with no rows no longer counts its total line as a row.
+- Typing into a selected range fills the cell the selection began at, not its far end.
+- Home and Ctrl+Home bring the first column after the frozen ones into view.
+- The line above a pivot shows its whole text instead of cutting it off.
+- The message of an empty pivot stays within the part of the sheet that shows.
+- Adding a calculated column no longer narrows the other columns.
+- Typing a grouping's name (Week) in the pivot panel's date list lands on it.
+- Enter in the table search chooses the table found, and **Open worksheet** no longer opens a table the search has hidden.
+- In a short window, or zoomed to 200%, the page scrolls and the grid keeps a
+  usable number of rows instead of shrinking to one or two.
+- At 320 pixels wide the toolbar, its menus and the bars above a pivot wrap, so
+  every control can be seen and reached.
+- Links in the bars above a pivot are easier to read in the dark theme.
+- Leaving the chart settings with Shift+F6 after typing a title, or updating a
+  pivot from a value's Settings button, no longer loses the keyboard's place.
+- Closing the chart settings after typing a title no longer risks leaving a
+  dashed preview behind.
+- Chart bars that open their rows are named as buttons to a screen reader.
+- The number of formula suggestions is no longer read out after the list has
+  closed, and undoing a filter is announced once.
+- The grid's name follows a renamed table.
+- Ctrl+Page Up and Ctrl+Page Down change sheets from the toolbar's and status
+  bar's dropdowns too.
+- Emails with tables state their language and mark row and column headings.
+- The formula bar and the Pivot panel's field search are no longer grey boxes
+  in the dark theme.
+- Clicking the empty ruled area beside the last column or below the last row and then typing, pasting or deleting no longer changes the cell selected before. A message offers a calculated column or a blank sheet instead.
+- *At* and its time zone stay on one line in the schedule form.
+- After the last schedule is deleted, the form is again *Schedule this pivot* with a suggested name.
+- The search boxes in the table picker and the Pivot panel show one focus outline, not two.
+- With "Compare a partial latest period with the same days last year" ticked, a pivot whose dates do not reach those days shows a dash with the reason, not a percentage against the whole period.
+- Square brackets inside quoted text in a formula, as in `=[Region]&" [new]"`, are text, not a column.
+- In a sheet, one amount divided by another (`=B4/B3-1`) shows as a percentage instead of "$0.0M".
+- An Excel file's chart has the data labels the chart on screen shows, and its right axis is in dollars when its values are.
+- The note under a small chart no longer runs past the card, and the bar below the grid stays on one line with many sheets.
+- The header says how long a pivot took in all when that was much longer than
+  its queries.
+- After a pivot is built again with more rows, the selected cell stays in view.
+- Color rules stay on a pivot's cells when a group is collapsed or expanded.
+- A calculated column such as `=E*G` says how to write a column and gives the
+  formula that works, rather than only `#NAME?`.
+- A pivot reused from the cache is listed in Query history as such, with no
+  time or credits.
+- The status bar's Max, "Query details" and "Refresh failed" are no longer cut
+  off.
+- Ctrl+F on a pivot finds text in the pivot's own cells, instead of the rows of
+  the table behind it.
+- A scheduled pivot that leaves partial periods out, when only part of its one week has loaded, no longer fails without an email. It sends the same rows the grid shows, marked partial, in an email that starts "Check the data:" and says how far the data goes.
+- End in a wide pivot stops with the last column at the right edge, without empty space beside it or a hidden row label. Moving a field between Rows and Columns keeps the active cell in view.
+- Leave out partial periods in the bar above a pivot ticks the box in the open Pivot panel at once.
+- A schedule whose name was suggested ("… - Monthly") follows its frequency when that is edited; a name you gave stays.
+- The bar above a pivot that leaves periods out says its totals cover those periods, not the whole table.
+- The box for a custom number format stays open while you type in it, also when the grid scrolls or loads.
+- The Filter panel's messages, such as why a value was refused, are read out and
+  tied to the box they are about.
+- A calculated column you were typing is kept when another panel opens, and
+  comes back when you open it again. The warning that Escape discards it is
+  read out.
+- In **Scheduled exports**, saving a schedule's email goes back to its
+  **Email…** button, and deleting one goes to the next schedule's **Edit…**
+  button, never to **Run now**.
+- Ctrl+Z works from the header and toolbar, not only from the grid.
+- Escape on "Read the whole table?" no longer closes the Filter panel under it.
+- Renaming the table with Enter or Escape goes back to the grid, and Escape from
+  renaming a sheet goes back to its tab.
+- Undoing a pivot sheet's own search or filter makes it follow its data sheet
+  again.
+- An out-of-date pivot no longer says the data sheet changed when the pivot
+  itself was filtered.
+- The calculated column formula's hint is read once, not twice.
+- F6 reaches the table picker of a new worksheet.
+- The first heading of the pivot table in a scheduled email names its field
+  instead of being empty.
+- A pivot sorted by one column (Sep 2026) stays sorted by it after a reload, and so do its chart, a Top 100, *Sort as one list*, ranks, and a fourth row field or third column field.
+- A change made just before a reload or before the tab is closed is no longer lost.
+- The grand total's % change from or to a partial period is marked \* and not coloured, as the rows above it are.
+- A pivot that loses most of its columns shows its first ones, instead of staying scrolled past them.
+- A new pivot no longer starts with the date grouping and filter field chosen for the last one.
+- The filter panel no longer says to type a value for a condition that takes none, such as Last month.
+- A stacked chart of shares adding up to 100% no longer gets an axis to 150% after a filter.
+- A week-over-week change stays a comparison with the week before when the pivot is sorted by a value; it compared each row with the row above.
+- A horizontal bar chart in an Excel file lists its bars top to bottom as on screen, with the values along the bottom, and a chart of shares has a percentage axis.
+- A small chart card gives the plot more room by shortening its notes to a line.
+- The selection's summary stays on one line beside many worksheet tabs.
+- Values under a pivot's half-visible last column were cut to "$3,93…" after
+  an Update.
+- **Update** in the banner applies the changes waiting in the Pivot panel,
+  instead of building the old pivot again.
+- The active cell of a pivot stays in view when an Update moves it, or a side
+  panel opens or closes. A pivot of other fields opens at its top left.
+- The status bar no longer cuts off Max on a pivot that was cut short.
+- With a filter or search on, the message shown while a pivot updates says it
+  reads the matching rows, not the whole table.
+- **Column statistics** no longer stays in the footer of a pivot worksheet.
+- Adding a date field to a pivot no longer moves the fields below it in the
+  list.
+- In the demo, a pivot by Order ID says how many orders there are in all.
+- The details of an Excel export of a pivot sorted as one list say so, not "within each group".
+- Opening the Pivot panel beside a pivot no longer widens its value columns so that the last one is pushed out of view.
+- A number that rounds to zero has no minus sign: "0.0%" in the status bar, not "-0.0%".
+- Error messages, and a calculated column's name and formula, are easier to read in the dark theme: all meet the 4.5:1 contrast guideline.
+- Adding a filter in the Pivot panel is read out, as removing one is.
+- Escape from Filter or Columns opened from the command palette goes back to the cell you were on.
+- Entering a formula with several cells selected says which one cell it filled, not the whole selection.
+- F6 from the line of figures above the toolbar goes to the toolbar, not past it to the grid.
+- Enter in **Send a test to** sends the test instead of saving and closing the email settings.
+- The Filter panel's hint says how to list the values with the keyboard too.
+- **Unique rows** on a table that cannot show them no longer uses up an undo step.
+- A "Delete this schedule?" question left open is gone when you open **Scheduled exports** again.
+- Undoing a search or filter that matched no rows goes back to the cell you were on, not to A1.
+- Undoing a new calculated column says so, instead of "Restored calculated columns".
+- Selecting a column or range no longer shrinks the sheet tabs. The figures use up to two lines, and the sum is kept longest when they do not fit.
+- After Go to (Ctrl+G) from the Pivot panel, the arrow keys move in the grid.
+- Count values in the Pivot panel no longer shows "number is not defined".
+- An error explained beside the formula bar goes when you open another sheet.
+- The Pivot panel no longer gives the large-table warning that Update is about to ask.
+- On a phone-width window the page buttons no longer run past the edge.
+- **Decrease decimal** and **Increase decimal** change what you see by exactly one
+  place on Automatic, in a sheet and on a pivot: 0.63 becomes 0.6 or 0.627.
+- A calculated column that gives text, such as `=TEXT(MONTH([Date]),"00")`, starts
+  as Text and keeps its leading zeros. A text such as 03 in a Number column keeps
+  them too, on screen and in Excel and JSON Lines files.
+- Renaming a pivot value keeps the colour chosen for it in charts.
+- On a pivot, a new conditional formatting rule starts on the value you selected,
+  not on the first one.
+- A calculated column that answers yes or no shows TRUE or FALSE, not 1 or 0.
+- The status bar's summary of loaded cells, and the tooltip of a formula that totals a range, say how many typed values they include, or that a total worked out in Snowflake leaves them out.
+- A pivot marked out of date after its worksheet switched to another saved view says which view it was built from and which one Update will use.
+- A month the data covers only in part, such as October 2025 in a pivot of
+  months by years, is marked in a scheduled email and its Excel file as it is in
+  the app: a dashed line or a paler bar in both charts, a star in the email's
+  table and italics on the sheet, each with the days covered.
+- The email of a Top 10 + Other pivot lists the Other line.
+- The Provenance sheet counts a pivot's rows as the app and the email do: *6
+  rows and a total line*, not 7 rows.
+- The restricted columns a file leaves out, and the columns built from one, are
+  on lines of their own in the email and the Scheduled exports form.
+- **Add % change from the previous month** no longer vanishes from a value's menu when the month is above another row field: it stays, with what to move first written under it.
+- Sorting a pivot from a heading updates **Order** in the open Pivot panel at once.
+- A pivot answered from results read in the last 5 minutes says when they were
+  read, not that they were read just now. **Refresh data** always reads the
+  pivot again.
+- An empty pivot sheet no longer shows the query time and cell count of the
+  pivot shown before it.
+- A pivot cut short at its cell limit says how many of its rows are missing
+  though the grand total counts them, in the banner and in a line above the
+  grand total.
+- Values in a pivot's last column were still cut to "$3,93…" after the bar
+  above the pivot changed height.
+- Going back to a pivot after the search or filters of its data sheet changed
+  no longer loses the place it was scrolled to.
+- A formula on another sheet that read a pivot's values no longer keeps showing a column's figures once the column is restricted.
+- A file, its Provenance sheet and a scheduled email no longer say a restricted
+  column was left out when the file uses it: as a pivot's field or value, from
+  a compared table, in a copy or a formula, or to filter or sort. They say *Uses
+  restricted columns* and how, sheet by sheet in a pack, for schedules made
+  before a column was restricted too.
+- A filter on a restricted column no longer shows its value in an email,
+  Provenance, a file's record or the history of a deleted schedule.
+- Provenance no longer prints a formula built from a restricted column after
+  the column was taken out of a schedule, and lists only the calculated
+  columns that the file has or reads.
+- Restricting a column no longer takes columns built from another restricted
+  column out of schedules.
+- **Add this view** keeps the sheet's restricted columns on record, so a pack
+  names what that sheet left out.
+- A pivot no longer says the search or filters changed when a column was
+  restricted.
+- A view saved before a column was restricted shows as the view on screen again.
+- Shift+click after a long scroll selects from the cell first clicked. It used to start from the first row still loaded, with a wrong sum and no warning. The active cell no longer moves by itself while scrolling.
+- Shift+Page Down and Shift+Down go on past row 250 after a jump back to row 1.
+- The subtotals of a "Top 10 in each region" pivot are headed **total of rows shown**, and Details says so. An Excel file of it had each region's full total there; it now has the same figures as the screen.
+- The message about updating a pivot no longer covers the Cancel button, and goes when the build ends.
+- Pivot groups you closed stay closed after a reload, and "This worksheet has its own search and filters" shows straight after one.
+- Counts of a hundred million and more fit inside the column statistics panel.
+- Adding a calculated column keeps you on the row you were on.
+- **Sort largest to smallest** on a pivot column's heading (Sep 2026) sorts by that column, as a click on the heading does, not by the total of every column.
+- A pivot value shown as a change from the column before no longer offers to sort by its total or its first column, which are blank. It says why.
+- Groups sorted by a column's change or share are in order of what they show, as the rows in them are.
+- An Excel file or scheduled email of a pivot sorted by a change, by a share of its row, or by a value after one marked F or U lists the rows in the order on screen.
+- Restricting a table's only text column keeps it out of the search. The search still matched it, so typing a value showed which rows had it.
+- A pivot without column fields reads *Refreshed* after it is built or refreshed. It said *Cached*, because one of its queries answered two of its parts. Figures that were read earlier still say so, with the time they were read.
+- The warning under a formula on a restricted column no longer says the values stay hidden when some can come back as they are, as with `TEXT`, `FLOOR`, `ROUND`, `LEFT` or an `IF` that returns the column.
+- A formula that totals another sheet's column says in its tooltip when values typed over that column are not included.
+- Restricting a column no longer adds a *Search* step to undo, and undoing an earlier step no longer brings the column back into the search.
+- A very small cost estimate reads *under 0.0001 credits*, not *at most ≈<0.0001 credits*.
+- An email that could not be sent, as a test or from a schedule, says which server and port were tried, what went wrong and what to check, instead of only that the server could not be reached.
+- An email the server had accepted is no longer reported as not sent when the server then closes the connection badly.
+- Reloading the page no longer rebuilds a pivot whose search or filters have changed: it comes back with the rows it was built on, still marked out of date, until you choose **Update**. On a very large table a reload reads nothing for it: when its figures are no longer held, the sheet says so and waits for Update.
+- Detail rows and files of a pivot marked out of date cover the rows its figures show, not the ones Update would read.
+- The arrow beside the search box says which columns a search reads: every column in the demo data, or the table's own default columns by name. Only those are highlighted, and a number that matches as it is stored ($18,500.70 for 18500) is marked too.
+- A pivot narrowed by a search is no longer told to widen its filters.
+- A line chart with a single, partial point shows it as a ring instead of drawing nothing.
+- The chart settings name what is drawn: with Region and Business date in rows, a line chart says its series are the regions.
+- The dash in a grand total's change from the previous row or column says why, in its tooltip and to a screen reader.
+- A column named in brackets in a cell formula, such as `=SUM('Worksheet 2'![Sales])`, is answered with the letter to write instead before it is applied.
+- A formula that reads a column or worksheet that does not exist says which one is missing, and what the last column is.
+- A value still being read is no longer replaced by the IFERROR alternative.
+- Restricting the column that matches a compared table no longer drops the other table's figures from a scheduled pivot.
+- A schedule no longer says that its view or pivot has changed when only a restriction changed it.
+- The pivot panel no longer offers a compared table's restricted columns, or lists its fields twice after Update.
+- Files and emails name a restricted column left out of a compared table.
+- On Snowflake, the exact total of a selected range in a sorted table covers the very rows on screen where several rows share the same sort value.
+- On an unsorted Snowflake table with no row key, a range's total could be of other rows than those shown. The status bar now says that the rows have no fixed order instead.
+- The demo no longer asks about warehouse credits after switching back to a sheet.
+- Query history names the range a total was for, with its rows ("Total of Transactions, F5000:F6987 (1,988 rows)"), instead of calling it a whole-column total.
+- Distribution labels in Column statistics show both ends of each band.
+- A scheduled email says when regions tie for highest or lowest, or when all are equal, instead of naming the same region as both.
+- The formula check in the calculated column panel no longer calls a formula valid that saving then refuses, such as SUM([Pay] WITHIN [Region]). It shows the form that works: WITHIN(SUM([Pay]), [Region]).
+- A pivot with thousands of rows and hundreds of columns (restaurants by day) no longer freezes the page for seconds each time it is updated, and scrolls smoothly in every direction. Only the columns near the view are drawn; the selection, copying, Go to, find and files still cover the whole pivot. Colour rules on a pivot of millions of cells are applied a few seconds after it is shown, without stopping the page.
+- Sorting a pivot's kept rows by another value or by one column keeps its Other row, which was dropped before.
+- A schedule of one saved view was said to have changed as soon as another view
+  of the sheet was showing.
+- The formula check no longer says *Valid* for a formula that saving refuses.
+- Pivot labels of a money or percentage column, or one with a number format of
+  its own, read as on the sheet: *$15,000.00*, not *15000*.
+- A calculated column that counts or ranks, `WITHIN(NTILE(4, …), …)` among them,
+  starts as Number, not Currency.
+- A calculated column's name that is already used is refused beside the name,
+  and stays so until the name changes.
+- A restricted column taken out of a schedule gives the same file whichever way
+  it is taken out, and the pivot is no longer said to have changed.
+- Emails, cards and the Restrict dialog name a restricted column as taken out
+  only for schedules that had it.
+- The bar above a pivot says in a few words that a restriction changed it; it
+  was behind Details.
+- Choosing Chart before there is a pivot now adds the chart by itself as soon as the pivot has figures. The Pivot panel says so until then, with a button to give it up.
+- Choosing Chart on a worksheet whose pivot already has a chart goes to that chart instead of adding a second one like it. A second chart added on the pivot's own sheet says that it is like the first.
+- Restricting a column that a pivot groups by also removes its values from the colors that pivot's charts remember, so the workbook file no longer keeps those names. Colors chosen for them by hand go too.
+- A number or date that does not fit its column shows as ##### instead of cut short, on sheets, in pivots and in print; its tooltip and the formula bar have the whole value. On a blank sheet the column widens for it, unless you have set its width.
+- After **Add Aug 2026**, or another offer to widen a date filter, the bar above the pivot no longer goes on advising it.
+- Ctrl+Z on a sheet with nothing to undo says which sheet the last change was on, and **Undo it** goes there and undoes it.
+- Messages at the bottom right stay inside the grid's frame.
+- A pivot's Top N or value filter is now stated wherever a file is described (the Provenance sheet, the record beside a CSV or JSON Lines file, Parquet metadata, the email and the list of runs): the rule, how many rows it kept of how many, where the rest went and any tie left out. "All matching rows included" no longer says yes when the rule left rows out.
+- A Top N pivot compared with another table no longer has, in its file, the rows only the other table has.
+- A schedule of an unsorted view no longer says it lost its sort when a column built from a restricted one is left out, and a pivot's count of rows is kept.
+- A whole-column formula on another worksheet includes values typed over that worksheet when all its rows are loaded, as a range with row numbers does.
+- The email of a pivot compared with a second table names both tables.
+- The change history says which restricted columns were left out when a schedule was made.
+- A suggested schedule name is no longer cut in the middle of a word.
+- "Read the whole table?" no longer opens over a formula being typed: it waits until the edit is finished.
+- In the demo, searching or filtering by part of an order ID counts every
+  matching row, so pages, counts, totals, statistics and pivots agree.
+- A count smaller than the rows already on screen is never shown as the count: it
+  reads as not counted, with the rows seen so far and a way to count again.
+- Query history names calculated columns and other sheets' columns as people see
+  them, states the conditions of SUMIFS and COUNTIFS, and labels a pivot that
+  comes back out of date with the search and filters it was built over.
+- The toolbar's progress text for a copy or a pivot is no longer cut off.
+- A pivot that keeps its Top N (or filters rows by a value) and is compared with
+  another table showed that table's total, and its Other row, for the rows kept
+  only, under the label "Total of all rows". A Top 3 of six regions showed about
+  half of the target. They now cover every row, on screen, in files and in
+  emails. If you sent such a pivot, send it again: schedules are right from
+  their next run.
+- A scheduled Top N compared with another table finds its rows at each run. It
+  kept those of the day it was made, so a region new to the top had no target.
+- A number column partly past the window's right edge no longer shows ##### when the column is wide enough.
+- The Snowflake connection form keeps **Close** and **Connect** in view while its fields scroll, and says itself which box is still empty.
+- The formula bar no longer keeps its formula colour when a pivot cell is selected.
+- Selecting a cell no longer cuts a number that just fits its column.
+- A chart's note, such as what the * after a part month means, is no longer cut off, and is in the picture copied or saved.
+- Adding a value to a pivot no longer removes the Count of Rows it already shows.
+- The open sheet's tab is scrolled into view when there are more tabs than fit.
+- Restricting a column names the right sheet of a scheduled pack.
+- The first column and the total of a change from the previous column have a short heading, such as *Sum of Net sales, % change*.
+- XLOOKUP and VLOOKUP over whole columns no longer say #N/A for a value that is
+  in the table. In the demo this happened on any sorted, filtered or searched
+  sheet; on Snowflake, when the lookup's query failed. A lookup that could not go
+  through every row now shows #VALUE! and says why.
+- When several rows match, a lookup returns the first in the order shown, on
+  Snowflake too.
+- XLOOKUP's match and search modes that are not supported say so when the cell is
+  selected, as does MATCH over a whole column.
+- A conditional total whose query failed shows #VALUE! with the reason, not a
+  figure from the loaded rows.
+- Editing a sheet is quick again when a formula covers thousands of pasted rows:
+  about 0.1 seconds an edit, from several seconds with 10,000 rows.
+- After a reload, a Top N or value-filtered pivot that is out of date comes back
+  on screen while its figures are held (about 5 minutes), as other pivots do.
+- The question before reading a very large table gives its size after a reload,
+  and is not asked for the demo's tables, which cost nothing.
+- Query history names the columns a search was limited to.
+- With a search that matches nothing, the row counts read 0 of the table's rows.
+- An email of a pivot cut by a Top N, a value filter or the row limit no longer calls the lowest row shown the lowest of all: it says *Lowest Region of the 7 shown*. The description of a chart for screen readers does the same, and never names Other as the lowest.
+- A file's record no longer has a line about partial periods when the pivot has no date field.
+- The form for a CSV of a pivot with an Other row says that the file does not have that row.
+- On a hosted server, a file's record names the person who ran it and the version, the Email… box no longer offers to be left empty, and deleting a schedule no longer speaks of files left in a folder.
+- A schedule's suggested name leaves out a field that does not fit instead of cutting its name in half.
+- A sheet with more than about 50 different totals or lookups over whole
+  tables, such as a SUMIFS report of regions by month, never finished loading
+  and went on querying Snowflake for as long as it was open. Each question is
+  now asked once.
+- When Snowflake could not answer a whole-column formula such as `=SUM(E:E)`,
+  the cell showed the total of the loaded rows as if it were the whole one. It
+  now shows an error that says why.
+- On a hosted server that runs each person's queries as themselves, the browser
+  keeps each person's workbook, typed cells, recent tables and settings apart.
+  Whoever signed in next on the same browser used to see the last person's open
+  workbook, and coming back left it no longer saving to the server. A workbook
+  an earlier version kept in the browser is opened only when the person says it
+  is theirs.
+- When somebody else has signed in in another tab, a page left open says so
+  instead of saying its workbook is no longer on the server.
+- A pivot compared with another table, and filtered by a field that table does not have (one restaurant beside targets by region), had a target total larger than the rows on screen, and its files had more rows. The other table's subtotals and totals now add up exactly the rows shown, on screen and in every file, copy and scheduled email, however the dates are grouped and under a Top N.
+- A text file of a pivot that leaves partial periods out and shows shares of a total now divides by the total of the periods in the file.
 - The status bar adds up pivot cells of a value and its share as plain numbers, not as a percentage such as 7,365,572,902,270,480.0%.
 - A chart in an Excel file plots as many rows as the same chart on screen (a year of days on a line, 100 bars along an axis, 30 bars across or slices), so a 51-week chart no longer drops its first week.
 - Clear all rules in Conditional formatting says how many rules it cleared, aloud too, and offers Undo.
