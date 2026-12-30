@@ -10,7 +10,7 @@ import { shownThenFor, shownThenNote } from "./shown-then.js";
 import { blankSheetTable, findWorksheet, isPivotWorksheet, sheetReader } from "./sheet-references.js";
 import { everyRowResolvers } from "./every-row.js";
 import { isPlace, oneColumnAtATime, otherSheetConditional, otherSheetLookup, typedOnSheet, liveTable, labelIn, tableWorksheet } from "./sheet-totals.js";
-import { addNotes, isErrorValue, noting, sheetColumnKeys, sheetColumnsShown, tableCells } from "./sheet-cells.js";
+import { addNotes, isErrorValue, noting, sheetColumnKeys, sheetColumnsShown, sheetColumnTypes, tableCells } from "./sheet-cells.js";
 import { lookedUp, missingSheet, notSearched, sheetError, withReasons } from "./sheet-errors.js";
 import { formulaProblem } from "./error-hints.js";
 import { pivotDataOf, pivotValuesOf } from "./pivot-values.js";
@@ -24,6 +24,9 @@ import { coverageText, typedCountText } from "./column-totals-model.js";
 import { isBlankSheetSource, placeOf } from "./blank-sheet-model.js";
 import { asShown, asWritten, inSubtotal, isSubtotal } from "./subtotal.js";
 import { activeHiddenReads } from "./hidden-reads.js";
+import { isListFormula, listSpan } from "./list-formula.js";
+import { listHooks } from "./list-hooks.js";
+import { forgetSpills, pendingAt, placeKey, spillsOf, extentOf } from "./list-spill.js";
 
 // formulaColumns are the columns formula letters stand for: those on screen,
 // then any hidden one a formula reads (hidden-reads.js), so hiding a column
@@ -354,11 +357,76 @@ export function formulaReads(row, column, locator = traceLocator(), limit = 1000
 	return { formula, cells: [...found.values()], unloaded };
 }
 
+// screenSpills is where the lists of the blank sheet on screen go (list-spill.js).
+function screenSpills() {
+	const spills = spillsOf({ formulas: state.formulas, values: state.values }, {
+		owner: state.activeWorksheetId,
+		typeOf: columnTypeOf,
+		scalar: (text) => {
+			const value = asWritten(() => holdingRows(() => workedOut({ expression: `=${text}` }, new Set())));
+			if (typeof value === "string" && value.startsWith("#")) throw new Error(value);
+			return value;
+		},
+	});
+	growForSpills(spills);
+	return spills;
+}
+
+const columnTypeOf = (sheet, letters) => sheetColumnTypes(sheet)?.[columnLettersToIndex(letters)]?.type || "";
+// A blank sheet read from another worksheet has its lists too.
+listHooks.spillsFor = (table, scalar) => spillsOf(table, { scalar, typeOf: columnTypeOf });
+
+// growForSpills makes the sheet long and wide enough for the lists on it.
+function growForSpills(spills) {
+	if (!spills.keys.length || !state.page) return;
+	const extent = extentOf(spills);
+	if (extent.row <= state.page.rows.length && extent.column < state.page.columns.length) return;
+	queueMicrotask(() => actions.growBlankSheet?.(spills.keys));
+}
+
+// spilledAt is the cell of a list shown in a loaded cell of a blank sheet
+// (never its formula's own), or null.
+export function spilledAt(row, column) {
+	if (!isBlankSheetSource(state.source) || !state.page) return null;
+	const spills = screenSpills();
+	return spills.at.get(placeKey(state.pageRowNumbers[row] ?? row + 1, column)) || null;
+}
+
+// listAt is what a list formula's own cell shows of it, or null.
+export function listAt(row, column) {
+	if (!isBlankSheetSource(state.source) || !state.page) return null;
+	return screenSpills().anchors.get(placeKey(state.pageRowNumbers[row] ?? row + 1, column)) || null;
+}
+
+// listNote says of a cell of a list where it comes from, or that it is cut.
+export function listNote(row, column) {
+	const own = listAt(row, column);
+	if (own) return own.notes.join(" ");
+	const cell = spilledAt(row, column);
+	return cell ? `Part of the list from ${indexToLetters(cell.anchor.column)}${cell.anchor.row}: ${cell.expression}` : "";
+}
+
+// cutLists says whether a list on the sheet on screen shows only its first rows.
+export const cutLists = () => isBlankSheetSource(state.source) && Boolean(state.page) && [...screenSpills().anchors.values()].some((list) => list.cut);
+
+export const listExtent = () => (isBlankSheetSource(state.source) && state.page ? extentOf(screenSpills()) : { row: 0, column: -1 });
+
 export function getCellValue(row, column, stack = new Set()) {
 	const key = formulaCellKey(row, column);
 	const formula = formulaForCell(row, column);
 	const overlay = valueForCell(row, column);
 	if (!formula && overlay.found) return overlay.value;
+	if (!formula && isBlankSheetSource(state.source) && state.page) {
+		const spills = screenSpills();
+		const at = state.pageRowNumbers[row] ?? row + 1;
+		const filled = spills.at.get(placeKey(at, column));
+		if (filled) {
+			readElsewhere();
+			return filled.value;
+		}
+		// A formula reading where a list is still to arrive waits for it.
+		if (reading && pendingAt(spills, at, column)) return "#BUSY!";
+	}
 	if (formula && inSubtotal() && isSubtotal(formula.expression)) return "";
 	if (!formula && formulaColumns()[column].calculated) {
 		const columnKey = formulaColumns()[column].key;
@@ -444,8 +512,14 @@ function readElsewhere() {
 // cellsEdited forgets what formulas worked out from cells that were edited. On
 // a blank sheet nothing else can have changed, so the rest is kept.
 export function cellsEdited(keys) {
+	forgetSpills();
 	const cache = state.formulaValueCache;
 	if (!cache?.size) return;
+	// An edit may move a list, or clear its way: what read its cells is redone.
+	if (Object.values(state.formulas || {}).some((record) => isListFormula(record?.expression ?? record))) {
+		cache.clear();
+		return;
+	}
 	const cells = sameSheet() ? keys.map(placeOf) : [null];
 	if (cells.includes(null)) cache.clear();
 	else dropDependents(cache, cells.map((place) => ({ row: place.row - 1, column: place.column })));
@@ -464,6 +538,7 @@ function sameSheet() {
 // view may be others, so everything is worked out again. A blank sheet keeps
 // what only its own cells decide, as each edit has said which changed.
 export function renewFormulaValues() {
+	forgetSpills();
 	if (sameSheet()) dropElsewhere(state.formulaValueCache);
 	else state.formulaValueCache.clear();
 }
@@ -591,7 +666,19 @@ function formulaRecord(expression, from, copied) {
 			return worksheet && worksheet.id !== state.activeWorksheetId && tableCells.shows(worksheet) ? worksheet : null;
 		},
 	});
-	return { expression, bindings, ranges, ...(keys ? { columns: columnKeysFor(expression, keys) } : {}), ...(Object.keys(sheetColumns).length ? { sheetColumns } : {}), ...(shownThen ? { shownThen } : {}) };
+	const span = isListFormula(expression) ? keptSpan(expression, from) : null;
+	return { expression, bindings, ranges, ...(span ? { listSpan: span } : {}), ...(keys ? { columns: columnKeysFor(expression, keys) } : {}), ...(Object.keys(sheetColumns).length ? { sheetColumns } : {}), ...(shownThen ? { shownThen } : {}) };
+}
+
+// keptSpan is the columns a list formula's range of several names (listSpan),
+// kept with it: hiding one of them on that worksheet does not drop it. The same
+// text entered again keeps those it had.
+function keptSpan(expression, from) {
+	if (from?.listSpan && from.expression === expression) return from.listSpan;
+	const span = listSpan(expression);
+	const keys = span ? sheetColumnKeys(span.sheet) : null;
+	const found = keys ? span.letters.map((letters) => keys[columnLettersToIndex(letters)]) : [];
+	return found.length && found.every(Boolean) ? found : null;
 }
 
 // The cells of ranges typed on the rows on screen, one list for all the
@@ -833,6 +920,7 @@ function workedOut(formula, stack = new Set()) {
 	// A column the formula refers to is not on screen (hidden or removed),
 	// here or on the other sheet it reads.
 	if (formula.missing || formula.sheetMissing) return "#REF!";
+	if (isListFormula(formula.expression)) return listValue(formula);
 	let approximate = false;
 	const { resolvers, reason } = withReasons({
 		name: nameReference,
@@ -909,6 +997,20 @@ function workedOut(formula, stack = new Set()) {
 	if (reading) reading.notes = notes;
 	sheetNotes.set(formula, { result, reason: reason(result), notes: approximate ? [estimateNote, ...notes] : notes, approximate });
 	return result;
+}
+
+// listValue is what a list formula's own cell shows: the first value of its
+// list, or why there is none.
+function listValue(formula) {
+	const own = reading?.at ? listAt(reading.at.row, reading.at.column) : null;
+	readElsewhere();
+	if (!own) {
+		const reason = { code: "#VALUE!", summary: "gives a list, which goes on a blank sheet.", detail: "Add a sheet and type it there." };
+		sheetNotes.set(formula, { result: "#VALUE!", reason, notes: [] });
+		return "#VALUE!";
+	}
+	sheetNotes.set(formula, { result: own.value, reason: own.reason, notes: own.notes });
+	return own.value;
 }
 
 // What each formula's last working out had to say of the other sheets it read,

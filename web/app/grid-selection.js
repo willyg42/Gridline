@@ -13,7 +13,7 @@ import { booleanText, formatNumericValue, formatSummaryNumber, number } from "./
 import { formatWithCode } from "./number-format-code.js";
 import { activeCellOf, activeRowLoaded, activeRowNumber, cellCount, clampIndex, placeSelection, rangeReference, rowSpan, selectionBoundsFor, selectionEnds, spanRows } from "./selection.js";
 import { largeScanQuestion } from "./scan-guard.js";
-import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, errorReason, formulaBarNote, leavesRowsOut, overlayForCell } from "./cell-values.js";
+import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, errorReason, formulaBarNote, leavesRowsOut, listNote, overlayForCell } from "./cell-values.js";
 import { coversEveryRow } from "./every-row-model.js";
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
@@ -503,7 +503,7 @@ export function renderSelection(scroll = false, options = {}) {
 	if (barShown.size > 10) barShown.delete(barShown.keys().next().value);
 	elements.formula.value = shownInBar.text;
 	elements.formula.classList.toggle("has-formula", shownInBar.formula);
-	renderFormulaError(value, errorReason(value, formula), formulaBarNote(formula), formula);
+	renderFormulaError(value, errorReason(value, formula), [away ? "" : listNote(activeRow, activeColumn), formulaBarNote(formula)].filter(Boolean).join(" "), formula);
 	state.formulaEditing = false;
 	refreshFormulaHighlight();
 	// The first summary of a sheet that loads or comes back is written

@@ -50,7 +50,7 @@ import { restorePivotStyle } from "./app/pivot-value-format.js";
 import { redrawCellCharts, registerChartEvents, restoreChartStep } from "./app/charts.js";
 import { registerSavedViews } from "./app/saved-views.js";
 import { openCalculatedColumnDialog, registerCalculatedColumnEvents, restoreCalculatedColumns } from "./app/calculated-columns.js";
-import { getCellValue } from "./app/cell-values.js";
+import { cutLists, getCellValue } from "./app/cell-values.js";
 import { renderFormattingToolbar } from "./app/format-toolbar.js";
 import { registerNoRowsEvents } from "./app/no-rows.js";
 import { createQuerySnapshot, globalRowNumber, growBlankSheet, invalidateAsyncRequests, loadPage, registerLoadingEvents, resetPaging, setLoading } from "./app/page-loading.js";
@@ -79,6 +79,7 @@ registerActions({
 	persistWorkbook,
 	showToast,
 	getCellValue,
+	cutLists,
 	invalidateAsyncRequests,
 	// Charts of a blank sheet's cells follow what was typed, pasted or worked out.
 	renderVirtualRows: (force) => {

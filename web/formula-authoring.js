@@ -99,6 +99,12 @@
 		["TODAY", "TODAY()", "Returns today's date.", "=DAYS(TODAY(), [Invoice Date])", ["cell", "calculated"]],
 		["NETWORKDAYS", "NETWORKDAYS(start_date, end_date, [holidays])", "Counts the weekdays (Monday to Friday) from the start date to the end date, both included, less any holidays.", "=NETWORKDAYS([Invoice Date], [Paid Date])", ["cell", "calculated"]],
 		["SUBSTITUTE", "SUBSTITUTE(text, old, new)", "Replaces every occurrence of one piece of text with another.", "=SUBSTITUTE([Account], \"-\", \"\")", ["cell", "calculated"]],
+		["UNIQUE", "UNIQUE(column)", "On a blank sheet, lists the different values (or rows) of whole columns of a table's sheet, down and right from the cell, in ascending order. Up to 1,000 rows.", "=UNIQUE('Worksheet 1'!C:C)", ["cell"]],
+		["SORT", "SORT(list, [column_number], [order])", "On a blank sheet, lists a table's columns sorted by one of them, 1 smallest first or -1 largest first. Up to 1,000 rows.", "=SORT(UNIQUE('Worksheet 1'!C:C))", ["cell"]],
+		["SORTBY", "SORTBY(list, column, [order], …)", "On a blank sheet, lists a table's columns sorted by other whole columns of it.", "=SORTBY('Worksheet 1'!C:D, 'Worksheet 1'!E:E, -1)", ["cell"]],
+		["FILTER", "FILTER(list, condition, [if_empty])", "On a blank sheet, lists the rows of a table that meet a condition on whole columns. Join conditions in brackets with * for both and + for either. Up to 1,000 rows.", "=FILTER('Worksheet 1'!A:C, ('Worksheet 1'!C:C=\"West\")*('Worksheet 1'!E:E>1000))", ["cell"]],
+		["TAKE", "TAKE(list, rows)", "On a blank sheet, keeps the first rows of a list.", "=TAKE(SORT('Worksheet 1'!C:E, 3, -1), 10)", ["cell"]],
+		["CHOOSECOLS", "CHOOSECOLS(list, column_number, …)", "On a blank sheet, keeps the chosen columns of a list.", "=CHOOSECOLS('Worksheet 1'!A:E, 1, 5)", ["cell"]],
 		["SUBTOTAL", "SUBTOTAL(function_number, range, …)", "Totals only the rows their sheet shows, leaving out those a search or filter hides: 9 sums, 1 averages, 2 counts numbers, 3 counts what is filled, 4 is the largest, 5 the smallest, 7, 8, 10 and 11 measure spread.", "=SUBTOTAL(9, E2:E40)", ["cell"]],
 		// Whole-column functions in a calculated column read a column of the whole
 		// table, as a formula in a spreadsheet's table reads a column by name.
@@ -119,9 +125,11 @@
 
 	// What to use instead of the functions that would give a list of rows.
 	const listFunctions = {
-		FILTER: "Filter the table's sheet with its column filters; other sheets total it with SUMIFS, COUNTIFS and XLOOKUP.",
-		SORT: "Sort the sheet from a column's heading.",
-		SORTBY: "Sort the sheet from a column's heading.",
+		FILTER: "Filter the table's sheet with its column filters; on a blank sheet, =FILTER('Worksheet 1'!A:C, 'Worksheet 1'!E:E>1000) lists a table's rows.",
+		SORT: "Sort the sheet from a column's heading; on a blank sheet, =SORT(UNIQUE('Worksheet 1'!C:C)) lists a table's values.",
+		SORTBY: "Sort the sheet from a column's heading; on a blank sheet, SORTBY lists a table's rows sorted by another column.",
+		TAKE: "On a blank sheet it lists the first rows of a list, as TAKE(SORT('Worksheet 1'!A:E, 5, -1), 10).",
+		CHOOSECOLS: "On a blank sheet it lists chosen columns of a list.",
 	};
 	// What a calculated column writes for a figure per group, in place of the
 	// conditional functions it does not take.
@@ -257,7 +265,7 @@
 	// The other names spreadsheets also accept, for the functions they name.
 	const otherNames = { "RANK.EQ": "RANK", "PERCENTILE.INC": "PERCENTILE", "QUARTILE.INC": "QUARTILE", "PERCENTRANK.INC": "PERCENTRANK", STDEV: "STDEV.S", STDEVP: "STDEV.P", VAR: "VAR.S", VARP: "VAR.P", REGEXTEST: "REGEXMATCH" };
 
-	function formulaDiagnostic(text, mode, columns = []) {
+	function formulaDiagnostic(text, mode, columns = [], { lists = false } = {}) {
 		const source = String(text || "");
 		if (!source) return { state: "idle", message: mode === "calculated" ? "Enter = to build a full-dataset calculated column." : "Enter = to create a formula for loaded worksheet cells." };
 		if (!source.startsWith("=")) return { state: "error", position: 0, message: "Formulas must start with =" };
@@ -301,6 +309,8 @@
 			const mismatch = arithmeticOnText(scanned, columns);
 			if (mismatch) return { state: "error", position: mismatch.position, message: mismatch.message };
 		}
+		// A list formula is read in full as it is entered (list-formula.js).
+		if (mode === "cell" && lists && /^=\s*(UNIQUE|SORT|SORTBY|FILTER|TAKE|CHOOSECOLS)\s*\(/i.test(source)) return { state: "ready", message: "Press Enter to list the results down from this cell." };
 		const allowed = new Set(formulaFunctions(mode).map((item) => item.name));
 		// Function names outside quoted text; a dotted name (RANK.EQ) is read as
 		// the function it is another name for.
@@ -317,7 +327,7 @@
 			// UNIQUE gives several values, which a cell does not hold; counted, they are one.
 			if (mode === "cell" && name === "UNIQUE") {
 				if (/\bCOUNTA\s*\(\s*$/i.test(unquoted.slice(0, match.index))) continue;
-				return { state: "error", position: match.index, message: `UNIQUE at character ${match.index + 1} works only inside COUNTA here, as COUNTA(UNIQUE(C:C)) or COUNTUNIQUE(C:C). To list a column's different values, open the Columns panel on the table's sheet, hide the other columns and tick Unique rows at the bottom.` };
+				return { state: "error", position: match.index, message: `UNIQUE at character ${match.index + 1} works only inside COUNTA here, as COUNTA(UNIQUE(C:C)) or COUNTUNIQUE(C:C). To list a column's different values, type =UNIQUE('Worksheet 1'!C:C) on a blank sheet, or tick Unique rows in the Columns panel of the table's sheet.` };
 			}
 			// Lists of rows do not spill into cells: the grid's own tools make them.
 			if (mode === "cell" && Object.hasOwn(listFunctions, name)) return { state: "error", position: match.index, message: `${name} at character ${match.index + 1} gives a list of rows, which a cell does not hold. ${listFunctions[name]}` };
@@ -342,7 +352,7 @@
 		if (mode === "calculated" && (scanned.match(/\[/g) || []).length !== (scanned.match(/\]/g) || []).length) return source;
 		const open = (scanned.match(/\(/g) || []).length - (scanned.match(/\)/g) || []).length;
 		const closed = source.replace(/\s+$/, "") + ")".repeat(Math.max(0, open));
-		return formulaDiagnostic(closed, mode).state === "ready" ? closed : source;
+		return formulaDiagnostic(closed, mode, [], { lists: true }).state === "ready" ? closed : source;
 	}
 
 	return { closedFormula, formulaDiagnostic, nearestName, formulaFunctions, formulaSuggestions, helpForMode, insertFormulaSuggestion };

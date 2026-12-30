@@ -11,6 +11,9 @@ import { getPivotData, pivotGridValue } from "./pivot-values.js";
 import { sheetError, withReasons } from "./sheet-errors.js";
 import { whileWorkingOut } from "./formula-stop.js";
 import { findName } from "./defined-names.js";
+import { isListFormula } from "./list-formula.js";
+import { listHooks } from "./list-hooks.js";
+import { extentOf, pendingAt, placeKey } from "./list-spill.js";
 import { asShown, asWritten, inSubtotal, isSubtotal } from "./subtotal.js";
 
 // pivotRange is the values of a block of a drawn pivot, row by row; whole
@@ -28,6 +31,7 @@ function pivotRange(grid, start, end) {
 }
 
 const cellKey = (row, letter) => `sheet:${row}\u001f${letter}`;
+
 
 // findWorksheet is the worksheet with this name, matched as a spreadsheet
 // matches sheet names: ignoring case.
@@ -148,7 +152,12 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 				return pivotRange(pivot.grid, start, end);
 			}
 			// Whole columns (A:B) read from row 1 down to the last row used in them.
-			if (!/\d/.test(start) && !/\d/.test(end)) [start, end] = boundedColumns(table, start, end);
+			if (!/\d/.test(start) && !/\d/.test(end)) {
+				const [left, right] = [start, end].map(columnNumber).sort((first, second) => first - second);
+				const spills = reader.lists(sheetName, table, stack);
+				const listed = spills ? extentOf(spills, left, right).row : 0;
+				[start, end] = boundedColumns(table, start, end, listed ? Math.max(listed, lastUsedRow(table, left, right)) : null);
+			}
 			const from = parseCellReference(start);
 			const to = parseCellReference(end);
 			const values = [];
@@ -195,10 +204,37 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 			const drawn = pivotData(worksheet);
 			return drawn ? getPivotData(drawn, valueName, pairs) : "#N/A";
 		},
+		// lists is where the list formulas of a blank sheet put their rows.
+		lists(sheetName, table, stack) {
+			return listHooks.spillsFor?.(table, (text) => {
+				const value = evaluateFormulaExpression(`=${text}`, {
+					reference: (reference) => reader.reference(sheetName, reference, stack),
+					range: (start, end) => reader.range(sheetName, start, end, stack),
+					sheetReference: (otherSheet, reference) => reader.as("").reference(otherSheet, reference, stack),
+					sheetRange: (otherSheet, start, end) => reader.as("").range(otherSheet, start, end, stack),
+				});
+				if (typeof value === "string" && value.startsWith("#")) throw new Error(value);
+				return value;
+			});
+		},
 		cell(sheetName, table, row, letter, stack) {
 			const key = cellKey(row, letter);
 			const formula = table.formulas?.[key];
-			if (!formula) return Object.prototype.hasOwnProperty.call(table.values || {}, key) ? table.values[key] : "";
+			const list = isListFormula(formula?.expression ?? formula);
+			if (!formula || list) {
+				const column = columnNumber(letter);
+				const spills = reader.lists(sheetName, table, stack);
+				const found = spills && (list ? spills.anchors.get(placeKey(row, column)) : spills.at.get(placeKey(row, column)));
+				if (found) {
+					// Waiting and errors are what every formula reading the list gets.
+					if (list && found.reason) throw Object.assign(new Error(found.value), { reason: found.reason });
+					if (list && String(found.value).startsWith("#")) throw new Error(found.value);
+					return found.value;
+				}
+				if (list) return "#VALUE!";
+				if (spills && pendingAt(spills, row, column)) throw new Error("#BUSY!");
+				return Object.prototype.hasOwnProperty.call(table.values || {}, key) ? table.values[key] : "";
+			}
 			if (inSubtotal() && isSubtotal(formula.expression)) return "";
 			const stackKey = `${String(sheetName).toLowerCase()}!${key}`;
 			if (stack.has(stackKey)) return "#CYCLE!";

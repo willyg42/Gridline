@@ -1901,9 +1901,32 @@ desktop app, after **File › Save**, it autosaves to that file.
   whole formula on a blank sheet, fills the cells to the right with one XLOOKUP
   each, so those cells must be empty. Change the value looked up in each, or
   type the first again.
-- FILTER, SORT and UNIQUE would give a list of rows, which a cell does not
-  hold. Use the column filters, sorting from a column's heading, and **Unique
-  rows** in the Columns panel.
+- **Lists** fill the cells below and to the right of one formula on a blank
+  sheet, read from a table worksheet's whole columns:
+  `=UNIQUE('Worksheet 1'!C:C)` (each value once, A to Z),
+  `=SORT('Worksheet 1'!A:E, 5, -1)` (by the list's 5th column, largest first),
+  `=SORTBY('Worksheet 1'!A:A, 'Worksheet 1'!E:E, -1)`,
+  `=FILTER('Worksheet 1'!A:E, 'Worksheet 1'!E:E>10000, "none")`,
+  `=TAKE(SORT('Worksheet 1'!A:E, 5, -1), 10)` (the top 10) and
+  `=CHOOSECOLS('Worksheet 1'!A:E, 1, 5)`. They combine, as in
+  `=SORT(UNIQUE(FILTER(…)))`. A condition compares a column with a value or a
+  cell; join conditions with `*` for all of them and `+` for any.
+  - A list shows **at most 1,000 rows and 20 columns**. A longer one is cut: a
+    **…** marks the formula's cell and its tooltip says so. Narrow it with
+    FILTER or TAKE. A total of the whole table is still SUM or SUMIFS of the
+    column, not of the list.
+  - Snowflake works the list out over every row of that worksheet's table,
+    whatever its search and filters show, in that worksheet's sort unless the
+    formula sorts. Values typed over cells of the table are not in it. It is
+    read again when the formula, a cell it reads, or the table is refreshed.
+  - The cells it fills must be empty, or the formula shows **#SPILL!** and
+    names the cell in the way. A list with nothing in it shows **#CALC!**
+    unless FILTER says what to show instead. A restricted column can't be
+    listed.
+  - Other formulas read the list's cells, by address or as whole columns
+    (`=SUMIFS('Worksheet 1'!E:E, 'Worksheet 1'!C:C, A2)` beside each value of a
+    UNIQUE). A list only goes as a whole formula on a blank sheet; there is no
+    `A2#` reference to all of it, and TAKE takes first rows only.
 - A whole column of a worksheet whose rows all fit in what is loaded is read
   cell by cell, typed values included; Snowflake's total of a longer one leaves
   them out, and the cell's tooltip and the line beside the formula bar say so,

@@ -30,7 +30,7 @@ import { openColumnFilter } from "./filters-panel.js";
 import { removeTrace, selectTrace } from "./trace.js";
 import { applySelectionFormat } from "./format-toolbar.js";
 import { dataEdge, navigationTarget, screenRowCount } from "./grid-navigation.js";
-import { getCellValue } from "./cell-values.js";
+import { getCellValue, listExtent } from "./cell-values.js";
 import { isBlankSheetSource, lastUsedCell } from "./blank-sheet-model.js";
 import { goToReference } from "./navigation.js";
 import { autosumSelection } from "./autosum.js";
@@ -372,7 +372,9 @@ function jumpSelection(event, modifier) {
 	if (!target) return false;
 	if (modifier && event.key === "End" && isBlankSheetSource(state.source)) {
 		// A blank sheet ends where its typing does, not at its last empty row.
-		const used = lastUsedCell(state);
+		const typed = lastUsedCell(state);
+		const listed = listExtent();
+		const used = { row: Math.max(typed.row, listed.row), column: Math.max(typed.column, listed.column) };
 		target = { row: Math.min(size.rows, Math.max(1, used.row)) - 1, column: Math.min(size.columns - 1, Math.max(0, used.column)) };
 	}
 	event.preventDefault();

@@ -1,5 +1,6 @@
 // Drawing the grid: the virtualized header and body rows, spacers for the rows
 // and columns that are not rendered, and how one cell's value is shown.
+import { isListFormula } from "./list-formula.js";
 import { typedInputLabels, typedInputNote } from "./calculated-typed-inputs.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { activeConnectedTable } from "./workbook-access.js";
@@ -28,7 +29,7 @@ import { showCutColumn } from "./cut-column.js";
 import { fitFigures, forgetFigures, isFigure, noteFigure, refitCutColumn } from "./number-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
-import { formatForCell, formulaForCell, getCellValue, errorReason, isEstimate, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell, formulaColumns, coveredNote, hiddenReadNote, holdingRows, restrictedUseNote, heldNote } from "./cell-values.js";
+import { formatForCell, formulaForCell, getCellValue, errorReason, isEstimate, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell, formulaColumns, listAt, listNote, spilledAt, coveredNote, hiddenReadNote, holdingRows, restrictedUseNote, heldNote } from "./cell-values.js";
 import { noteMeta, noteOverdue, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
@@ -56,7 +57,11 @@ const pivotDataForSheet = (name) => {
 function shownCellFormat(rowIndex, columnIndex, columns, depth = 0) {
 	const ownFormat = formatForCell(rowIndex, columnIndex);
 	const formula = formulaForCell(rowIndex, columnIndex);
-	if (!formula || ownFormat?.numberFormat) return ownFormat;
+	// A list's money and percentages read as they do in their table.
+	const listed = !ownFormat?.numberFormat && (formula ? isListFormula(formula.expression) && listAt(rowIndex, columnIndex) : spilledAt(rowIndex, columnIndex));
+	if (listed) return listed.type === "currency" || listed.type === "percent" ? withOwnDecimals({ ...ownFormat, numberFormat: listed.type }, ownFormat) : ownFormat;
+	// A list's own cell takes its format from its column, not from what it reads.
+	if (!formula || ownFormat?.numberFormat || isListFormula(formula.expression)) return ownFormat;
 	return withOwnDecimals(formulaFormat(formula, ownFormat, rowIndex, columnIndex, columns, depth), ownFormat);
 }
 
@@ -515,7 +520,10 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.classList.add("formula-cell");
 		// Worked out first: its total then knows which typed values are in it.
 		getCellValue(rowIndex, columnIndex);
-		cell.title = [formula.expression, hiddenReadNote(formula), coveredNote(formula), typedTotalNote(formula), restrictedUseNote(formula), sheetCellNotes(formula)].filter(Boolean).join("\n");
+		cell.title = [formula.expression, listNote(rowIndex, columnIndex), hiddenReadNote(formula), coveredNote(formula), typedTotalNote(formula), restrictedUseNote(formula), sheetCellNotes(formula)].filter(Boolean).join("\n");
+	} else if (!overlay.found && spilledAt(rowIndex, columnIndex)) {
+		cell.classList.add("list-cell");
+		cell.title = listNote(rowIndex, columnIndex);
 	} else if (overlay.found) {
 		cell.classList.add("overlay-cell");
 		// A blank sheet's cells are its own: only a value typed over a table's needs saying.
@@ -554,6 +562,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		// One that counts another worksheet's rows as they were filtered has a
 		// funnel: its addresses may not be of the rows that sheet shows now.
 		if (formula?.shownThen && !String(value ?? "").startsWith("#")) cell.append(partMark(formula));
+		if (formula && listAt(rowIndex, columnIndex)?.cut) cell.append(cutMark(listNote(rowIndex, columnIndex)));
 		// In a general column a number lines up on the right, as a typed text stays on the left.
 		if (column.type === "general" && typeof value === "number") cell.classList.add("general-number");
 		if (isFigure(value, cell.textContent, column.type, cellFormat)) noteFigure(columnIndex, cell);
@@ -655,6 +664,16 @@ export function setCellContent(cell, value, type, format = "", cellFormat = null
 
 // funnelIcon is the sign of a filter, as on the toolbar's Filter button.
 const funnelIcon = '<svg class="funnel-icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2 3h12L9.5 8.5v4.5l-3-1.5v-3z"/></svg>';
+
+// cutMark says a list shows only its first rows; the tooltip says how many.
+function cutMark(words) {
+	const mark = document.createElement("span");
+	mark.className = "covers-part list-cut";
+	mark.setAttribute("role", "img");
+	mark.setAttribute("aria-label", words);
+	mark.textContent = "…";
+	return mark;
+}
 
 // partMark is that funnel in the cell's corner; the tooltip says the rows.
 function partMark(formula) {

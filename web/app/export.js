@@ -74,7 +74,7 @@ function exportCSV() {
 	link.download = csvFileName(exportLabel());
 	link.click();
 	URL.revokeObjectURL(link.href);
-	const qualifier = exportQualifier({ pivotTruncated: state.pivotResult?.leaf?.truncated });
+	const qualifier = exportQualifier({ pivotTruncated: state.pivotResult?.leaf?.truncated }) + (!state.pivotResult && actions.cutLists() ? `. A list on this sheet shows only its first rows` : "");
 	recordExport(`Exported ${number.format(rows.length)} current-view ${rows.length === 1 ? "row" : "rows"} as CSV`, link.download);
 	actions.showToast(`${number.format(rows.length)} current-view rows exported${qualifier}`);
 }

@@ -52,6 +52,14 @@ const explanations = {
 		summary: "was stopped before Snowflake answered.",
 		detail: "It asks nothing more until you choose Go on.",
 	},
+	"#SPILL!": {
+		summary: "cannot list its rows: a cell it needs is not empty.",
+		detail: "A list formula fills the cells below and to the right of its own. Clear them, or move the formula.",
+	},
+	"#CALC!": {
+		summary: "found no rows to list.",
+		detail: "FILTER's third argument gives a value to show instead.",
+	},
 	"#FORMULA!": {
 		summary: "could not be read.",
 		detail: "A function may have the wrong number of arguments, or a bracket or operator is out of place. Edit the cell to see where.",

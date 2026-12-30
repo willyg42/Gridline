@@ -661,7 +661,7 @@ export function nameOn(names, name) {
 	return entry?.reference || null;
 }
 
-const errorValues = new Set(["#REF!", "#NAME?", "#DIV/0!", "#VALUE!", "#CYCLE!", "#NUM!", "#LOOKUP!", "#N/A", "#BUSY!", "#BLOCKED!", "#STOPPED!", "#FORMULA!"]);
+const errorValues = new Set(["#REF!", "#NAME?", "#DIV/0!", "#VALUE!", "#CYCLE!", "#NUM!", "#LOOKUP!", "#N/A", "#BUSY!", "#BLOCKED!", "#STOPPED!", "#FORMULA!", "#SPILL!", "#CALC!"]);
 export const isErrorValue = (value) => typeof value === "string" && errorValues.has(value);
 
 // readView is a worksheet's rows as `reader`'s formula sees them. By an
