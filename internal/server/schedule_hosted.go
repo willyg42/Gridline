@@ -398,6 +398,12 @@ func scheduleEvent(action string, schedule exportSchedule) model.AuditEvent {
 	parts := scheduleParts(schedule)
 	for _, part := range parts {
 		ticket := auditTicket(part.request)
+		if part.request.Report != nil {
+			// Only the columns its formulas read, not every column of the sheets.
+			event.Columns = appendNew(event.Columns, auditColumns(ticket))
+			sources = appendNew(sources, part.request.Report.sources())
+			continue
+		}
 		event.Columns = appendNew(event.Columns, auditColumns(ticket))
 		sources = appendNew(sources, []string{sourcesText(part.request)})
 		for _, text := range auditRestricted(ticket, part.request.RestrictedChosen, part.request.RestrictedKept) {
@@ -418,6 +424,9 @@ func scheduleExportText(schedule exportSchedule) string {
 	}
 	parts := scheduleParts(schedule.sending())
 	if len(parts) == 1 {
+		if report := parts[0].request.Report; report != nil {
+			return "File of a report sheet as " + parts[0].request.Format + ", its figures worked out from " + strings.Join(report.sources(), ", ") + " at each run"
+		}
 		return "File of " + auditExportText(auditTicket(parts[0].request))
 	}
 	texts := make([]string, len(parts))

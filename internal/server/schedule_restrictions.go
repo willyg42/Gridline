@@ -29,6 +29,10 @@ type scheduleRestricted struct {
 func restrictedParts(schedule exportSchedule) []scheduleRestricted {
 	var out []scheduleRestricted
 	add := func(name string, request exportRequest) {
+		// A report leaves a restricted column's figures out instead of using it.
+		if request.Report != nil {
+			return
+		}
 		spec, err := scheduledSpec(request)
 		if err != nil {
 			return
@@ -70,6 +74,11 @@ func restrictedParts(schedule exportSchedule) []scheduleRestricted {
 // of them goes on writing it, and is known to (RestrictedKept).
 func (request exportRequest) withRestriction(source string, restrict, lift []string) (exportRequest, bool) {
 	changed := false
+	if request.Report != nil {
+		report, reportChanged := request.Report.withRestriction(source, restrict, lift)
+		request.Report = report
+		return request, reportChanged
+	}
 	if strings.EqualFold(requestSource(request), source) {
 		// A view saved with a column it already leaves out does not begin to
 		// send it when the restriction goes.
@@ -158,6 +167,33 @@ func (store *scheduleStore) restrict(connection, source string, restrict, lift [
 	return nil
 }
 
+// hideSmallGroups notes on every report sheet's schedule of a connection that
+// a table's small groups are hidden now. Lifting it changes no schedule.
+func (store *scheduleStore) hideSmallGroups(connection, source string) error {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	before := store.schedules
+	store.schedules = slices.Clone(before)
+	any := false
+	for index := range store.schedules {
+		schedule := &store.schedules[index]
+		if schedule.Connection != connection || schedule.Request.Report == nil {
+			continue
+		}
+		report, changed := schedule.Request.Report.withSmallGroupsHidden(source)
+		schedule.Request.Report, any = report, any || changed
+	}
+	if !any {
+		store.schedules = before
+		return nil
+	}
+	if err := store.saveLocked(); err != nil {
+		store.schedules = before
+		return err
+	}
+	return nil
+}
+
 // handleScheduleRestrictions takes the columns of a table restricted in the
 // workbook, or no longer restricted, for the schedules that read it.
 func (app application) handleScheduleRestrictions(w http.ResponseWriter, r *http.Request) {
@@ -168,6 +204,8 @@ func (app application) handleScheduleRestrictions(w http.ResponseWriter, r *http
 		Source   string   `json:"source"`
 		Restrict []string `json:"restrict"`
 		Lift     []string `json:"lift"`
+		// HideSmallGroups says a pivot of the table hides small groups now.
+		HideSmallGroups bool `json:"hideSmallGroups"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, mailRequestMaxBytes)).Decode(&request); err != nil || strings.TrimSpace(request.Source) == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name the table and the columns restricted"})
@@ -181,6 +219,13 @@ func (app application) handleScheduleRestrictions(w http.ResponseWriter, r *http
 		app.logger.Error("note a restriction on scheduled exports", "error", err)
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "the scheduled exports could not be saved"})
 		return
+	}
+	if request.HideSmallGroups {
+		if err := app.schedules.hideSmallGroups(app.scheduleConnection(), request.Source); err != nil {
+			app.logger.Error("note small-group hiding on scheduled exports", "error", err)
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "the scheduled exports could not be saved"})
+			return
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

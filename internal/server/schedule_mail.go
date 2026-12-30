@@ -138,8 +138,18 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 	// The charts come next, above the numbers, as a reader opens it for them.
 	message.ChartsAfter++
 	message.Charts = app.mailCharts(schedule, run)
-	text.WriteString(runSummary(run, sourcesText(schedule.Request), schedule.Connection))
 	details := ""
+	if run.Report != nil {
+		fmt.Fprintf(&text, "Figures worked out from %s, on %s.\n", sourcesText(schedule.Request), schedule.Connection)
+		block, table := reportBlock(run.Report)
+		details = "\n" + block + "\n"
+		if len(run.Report.hidden) > 0 {
+			details += fmt.Sprintf("\nA pivot of %s hides small groups, so the figures by a condition on it read hidden.\n", strings.Join(run.Report.hidden, ", "))
+		}
+		message.Tables = append(message.Tables, table)
+	} else {
+		text.WriteString(runSummary(run, sourcesText(schedule.Request), schedule.Connection))
+	}
 	for _, headline := range run.Headlines {
 		block, tables := headlineParts(headline.laid, headline.sheet, headline.filtered, headline.look)
 		details += block

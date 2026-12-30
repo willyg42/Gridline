@@ -93,7 +93,7 @@ function tableOf(worksheet) {
 
 // shownKeys are the columns a worksheet shows, A first, never one restricted
 // on any sheet of its table; [] until known.
-function shownKeys(table) {
+export function shownKeys(table) {
 	const keys = [...visibleColumnKeys(table)];
 	const drawn = table.runtime?.page?.columns?.length;
 	if (!drawn && keys.length && (table.runtime || table.view)?.unique && !keys.includes(uniqueRowsColumn)) keys.push(uniqueRowsColumn);

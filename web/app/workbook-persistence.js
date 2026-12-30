@@ -18,11 +18,15 @@ let unwritten = null;
 // True once another workbook has replaced this one, just before the reload.
 let replaced = false;
 
+// persistHooks run once the workbook holds what is on screen.
+export const persistHooks = [];
+
 // persistWorkbook stores the workbook as it is now. The write finishes in the
 // background, in order with earlier writes; await workbookWritten() before
 // anything that reloads the page.
 export function persistWorkbook() {
 	saveWorksheetTable();
+	for (const hook of persistHooks) hook();
 	const text = JSON.stringify(serializeWorkbook({
 		version: WORKBOOK_VERSION,
 		activeWorksheetId: state.activeWorksheetId,

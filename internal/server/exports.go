@@ -93,6 +93,9 @@ type exportRequest struct {
 	Sheet string `json:"sheet,omitempty"`
 	// ConditionalFormats are the sheet's conditional formatting rules.
 	ConditionalFormats []model.ExportRule `json:"conditionalFormats,omitempty"`
+	// Report, when set, is a report sheet (report_sheet.go), which only a
+	// scheduled export takes.
+	Report *sheetReport `json:"report,omitempty"`
 }
 
 // leavesOut are the restricted columns a view's file is written without.
@@ -378,6 +381,9 @@ func (app application) checkExportRequest(r *http.Request, request *exportReques
 	providerProblem := func(operation string, err error) func(http.ResponseWriter) {
 		return func(w http.ResponseWriter) { app.writeProviderError(w, operation, err) }
 	}
+	if request.Report != nil {
+		return checkReportRequest(request, refuse)
+	}
 	spec := request.QuerySpec
 	spec.Cursor = ""
 	// The page limit does not apply to an export; validate everything else as the grid does.
@@ -451,6 +457,28 @@ func (app application) checkExportRequest(r *http.Request, request *exportReques
 	return spec, format, nil
 }
 
+// checkReportRequest validates a report sheet to be scheduled. Its figures are
+// worked out at each run, so only its shape and formulas are checked here.
+func checkReportRequest(request *exportRequest, refuse func(int, string) func(http.ResponseWriter)) (model.QuerySpec, exportFormat, func(http.ResponseWriter)) {
+	none := model.QuerySpec{}
+	if request.Format != "xlsx" && request.Format != "csv" {
+		return none, exportFormat{}, refuse(http.StatusBadRequest, "a report sheet is sent as Excel (.xlsx) or CSV")
+	}
+	if request.Pivot != nil {
+		return none, exportFormat{}, refuse(http.StatusBadRequest, "a report sheet and a pivot are scheduled separately")
+	}
+	if _, err := planReport(request.Report, true); err != nil {
+		message := err.Error()
+		if rest, cell := strings.CutPrefix(message, "cell "); cell {
+			message = "Cell " + rest
+		}
+		return none, exportFormat{}, refuse(http.StatusBadRequest, message)
+	}
+	// Nothing else of an export applies to it.
+	*request = exportRequest{Format: request.Format, FileName: request.FileName, Report: request.Report}
+	return none, exportFormats[request.Format], nil
+}
+
 // errAllRestricted refuses a file with no column left to write. An empty list
 // of columns means every column, the restricted ones too, so it is never sent.
 var errAllRestricted = errors.New("nothing would be left to send, as every column of this view is restricted; choose a view with other columns, or delete the schedule")
@@ -488,6 +516,10 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, exportRequestMaxBytes))
 	if err := decoder.Decode(&request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "an export requires a valid JSON definition"})
+		return
+	}
+	if request.Report != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a report sheet is scheduled, not downloaded here"})
 		return
 	}
 	spec, format, problem := app.checkExportRequest(r, &request)

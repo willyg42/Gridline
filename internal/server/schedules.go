@@ -368,6 +368,13 @@ func newScheduleStore(path, folder string, logger *slog.Logger) *scheduleStore {
 // endedRequest is what is kept of a deleted schedule's export: the table it
 // read. Its filters, whose values may be a restricted column's, are not.
 func endedRequest(request exportRequest) exportRequest {
+	if request.Report != nil {
+		report := &sheetReport{Sheet: request.Report.Sheet}
+		for _, table := range request.Report.Tables {
+			report.Tables = append(report.Tables, reportTable{Sheet: table.Sheet, Source: table.Source})
+		}
+		return exportRequest{Format: request.Format, Report: report}
+	}
 	if request.Pivot != nil {
 		return exportRequest{Format: request.Format, Pivot: &model.PivotSpec{Source: request.Pivot.Source}}
 	}
@@ -660,6 +667,8 @@ type scheduleRun struct {
 	// Headlines are the laid-out pivots written, whose grand totals and
 	// latest period go in the message's text; not kept in the run log.
 	Headlines []sheetHeadline
+	// Report is a report sheet's run, worked out; not kept in the run log.
+	Report *reportResult
 	// Restricted says, sheet by sheet, which restricted columns the file uses
 	// and which it left out, for the message; not kept in the run log.
 	Restricted []sheetRestricted
@@ -925,6 +934,14 @@ func scheduleSource(schedule exportSchedule) string {
 }
 
 func requestSource(request exportRequest) string {
+	if request.Report != nil {
+		// A report reads several tables; this is its first.
+		sources := request.Report.sources()
+		if len(sources) == 0 {
+			return ""
+		}
+		return sources[0]
+	}
 	if request.Pivot != nil {
 		return request.Pivot.Source
 	}
@@ -934,6 +951,9 @@ func requestSource(request exportRequest) string {
 // sourcesText names every table an export reads, for its message: a pivot's
 // own, and the one it is compared with.
 func sourcesText(request exportRequest) string {
+	if request.Report != nil {
+		return strings.Join(request.Report.sources(), ", ")
+	}
 	source := requestSource(request)
 	if request.Pivot != nil && request.PivotOptions.Compare != nil {
 		return source + " compared with " + request.PivotOptions.Compare.Source
@@ -961,6 +981,9 @@ func (app application) scheduleRunner(schedule exportSchedule, runNow bool) stri
 func (app application) writeScheduledExport(schedule exportSchedule, started time.Time, runNow bool) scheduleRun {
 	if len(schedule.Sheets) > 0 {
 		return app.writeScheduledPack(schedule, started, runNow)
+	}
+	if schedule.Request.Report != nil {
+		return app.writeScheduledReport(schedule, started, runNow)
 	}
 	format, ok := exportFormats[schedule.Request.Format]
 	if !ok {
@@ -1364,7 +1387,8 @@ func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	schedule.EmailTo = recipients
-	schedule.OnlyWithRows = request.OnlyWithRows && len(recipients) > 0
+	// A report's figures are sent whatever they are: there are no rows to lack.
+	schedule.OnlyWithRows = request.OnlyWithRows && len(recipients) > 0 && export.Report == nil
 	if len(recipients) > 0 {
 		schedule.Intro = intro
 	}
@@ -1418,6 +1442,10 @@ func (app application) handleAddScheduleSheet(w http.ResponseWriter, r *http.Req
 		return
 	}
 	request.Export.Format = "xlsx"
+	if schedule, found := app.schedules.get(r.PathValue("id")); request.Export.Report != nil || found && schedule.Request.Report != nil {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "a report sheet is scheduled on its own, without other sheets"})
+		return
+	}
 	export, ok := app.scheduledExport(w, r, request.Export)
 	if !ok {
 		return
@@ -1473,6 +1501,10 @@ func (app application) handleUpdateSchedule(w http.ResponseWriter, r *http.Reque
 		}
 	}
 	request.Export.Format = schedule.Request.Format
+	if (request.Export.Report != nil) != (schedule.Request.Report != nil) && !request.Whole && request.Sheet == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a report sheet's schedule takes a report sheet, and a view's takes a view"})
+		return
+	}
 	export := exportRequest{}
 	// A part held back keeps the export it has.
 	if !request.Whole || (request.LeftOut == nil && request.PutBack == nil) {

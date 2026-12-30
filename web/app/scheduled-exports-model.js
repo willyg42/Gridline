@@ -56,6 +56,8 @@ export const outcomeText = (outcome, hosted = false) => String(outcome || "Not k
 export function chartsText(schedule) {
 	const requests = [schedule.request, ...(schedule.sheets || []).map((sheet) => ({ ...sheet.request, format: "xlsx" }))];
 	const charts = requests.filter((request) => request?.format === "xlsx" && request.pivotOptions?.chart).length;
+	// A report sheet has no chart to speak of.
+	if (schedule.request?.report) return "";
 	if (!charts) return "no chart";
 	if (requests.length === 1) return "with a chart";
 	return charts === 1 ? "1 chart" : `${charts} charts`;
@@ -70,7 +72,7 @@ export const queryIdText = (queryId) => (queryId ? `Snowflake query ID: ${queryI
 export function scheduleDetail(schedule, formatNumber, locale, { running = false } = {}) {
 	const sheets = packSheets(schedule).length;
 	const format = String(schedule.request?.format || "csv").toUpperCase();
-	const parts = [`${cadenceText(schedule, locale)}${schedule.zone ? ` (${schedule.zone})` : ""}`, sheets > 1 ? `${format}, ${sheets} sheets, ${chartsText(schedule)}` : `${format}, ${chartsText(schedule)}`];
+	const parts = [`${cadenceText(schedule, locale)}${schedule.zone ? ` (${schedule.zone})` : ""}`, [format, sheets > 1 ? `${sheets} sheets` : "", chartsText(schedule)].filter(Boolean).join(", ")];
 	const next = whenText(schedule.next, locale);
 	if (schedule.paused) parts.push(schedule.pausedBy ? `paused by ${schedule.pausedBy}, who reviews the audit log${schedule.pauseReason ? ` (“${schedule.pauseReason}”)` : ""}: it does not run until you resume it` : "paused: it does not run until it is resumed");
 	else if (next) parts.push(`next ${next}`);
@@ -241,7 +243,8 @@ export function namesText(names) {
 export function sourceText(schedule) {
 	const request = schedule.request || {};
 	const source = String(request.pivot?.source || request.source || "").split(".").at(-1);
-	const what = request.pivot ? `Pivot of ${source}` : source;
+	const read = [...new Set((request.report?.tables || []).map((table) => String(table.source).split(".").at(-1)))];
+	const what = request.report ? `Report sheet reading ${read.join(" and ")}` : request.pivot ? `Pivot of ${source}` : source;
 	const more = (schedule.sheets || []).length;
 	const all = more ? `${what} and ${more} more ${more === 1 ? "sheet" : "sheets"}` : what;
 	return schedule.connection ? `${all}, on ${schedule.connection}` : all;
@@ -485,10 +488,22 @@ export function holdsShowing(schedule, showing) {
 	return parts.some((part) => part.origin === showing.origin && part.fingerprint && part.pivot === Boolean(showing.pivot) && (part.fingerprint === showing.fingerprint(part.format) || Boolean(showing.sends?.(part.request, part.format))));
 }
 
+// reportDifferences names what differs between two report sheets: their
+// cells, and the columns their formulas' letters stand for. What a restriction
+// notes on a table by itself is no change of the person's.
+function reportDifferences(scheduled, current) {
+	if (!scheduled || !current) return null;
+	const cells = (report) => JSON.stringify((report.cells || []).map((cell) => [cell.cell, cell.text ?? null, cell.number ?? null, cell.formula || "", cell.code || "", Boolean(cell.bold)]));
+	const tables = (report) => JSON.stringify((report.tables || []).map((table) => [table.sheet, table.source, [...(table.columns || [])].filter((key) => !(table.restricted || []).includes(key))]).sort());
+	const calculated = (report) => JSON.stringify((report.tables || []).map((table) => [table.sheet, (table.calculatedColumns || []).map((column) => [column.key, column.expression, column.ranges || null])]).sort());
+	const hiding = (report) => JSON.stringify((report.tables || []).map((table) => [table.sheet, Boolean(table.hidesSmallGroups)]).sort());
+	return [cells(scheduled) !== cells(current) && "its cells", tables(scheduled) !== tables(current) && "the columns its formulas read", calculated(scheduled) !== calculated(current) && "a calculated column", hiding(scheduled) !== hiding(current) && "which small groups it hides"].filter(Boolean);
+}
+
 // changedText says what a changed part means for the next run, naming what
 // differs when `differences` (from viewDifferences) can.
 export function changedText(part, schedule, pivot, differences = []) {
-	const what = pivot ? "pivot" : "view";
+	const what = schedule.request?.report ? "report" : pivot ? "pivot" : "view";
 	const where = part.sheet === null ? "" : ` (its sheet ${part.name})`;
 	const named = differences.length ? ` (${differences.join("; ")})` : "";
 	return `The ${what} on this sheet has changed since ${schedule.name}${where} was scheduled${named}; runs still send it as it was then.`;
@@ -519,6 +534,7 @@ const formulasOf = (request) => listOf(request.calculatedColumns).map(({ formula
 // difference. Null when they differ in a way that has no name here.
 export function viewDifferences(scheduled, current, labelOf = (key) => key) {
 	if (!scheduled || !current) return null;
+	if (scheduled.report || current.report) return reportDifferences(scheduled.report, current.report);
 	if (scheduled.pivot || current.pivot) return pivotDifferences(scheduled, current);
 	const differences = [];
 	const before = listOf(scheduled.columns);

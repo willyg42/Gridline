@@ -30,7 +30,9 @@ func pausedAlikes(schedule exportSchedule, schedules []exportSchedule) []pausedA
 	sources := func(schedule exportSchedule) []string {
 		var out []string
 		for _, part := range scheduleParts(schedule) {
-			if source := requestSource(part.request); source != "" {
+			if report := part.request.Report; report != nil {
+				out = appendNew(out, report.sources())
+			} else if source := requestSource(part.request); source != "" {
 				out = appendNew(out, []string{source})
 			}
 		}

@@ -475,6 +475,11 @@ type mailTable struct {
 	Rows   [][]string
 	Looks  map[[2]int]mailCellLook
 	Notes  []string
+	// Grid is a report sheet's cells, laid out as typed: no row is named by
+	// its first cell, and Right are the cells set to the right, numbers.
+	Grid  bool
+	Right map[[2]int]bool
+	Bold  map[[2]int]bool
 }
 
 // mailHeadGroup is a heading over the next Span columns.
@@ -528,6 +533,9 @@ func (table mailTable) wide() int {
 
 // page is the table as HTML, every text in it escaped.
 func (table mailTable) page() string {
+	if table.Grid {
+		return table.gridPage()
+	}
 	compact := len(table.Head) > compactMailColumns
 	size, padding := 14, "4px 12px 4px 0"
 	coloured := slices.ContainsFunc(slices.Collect(maps.Values(table.Looks)), func(look mailCellLook) bool { return look.Fill != "" })
@@ -597,6 +605,31 @@ func (table mailTable) page() string {
 	}
 	out.WriteString("</table>\n")
 	for _, note := range notes {
+		fmt.Fprintf(&out, "<p style=\"margin:0 0 14px\">%s</p>\n", html.EscapeString(note))
+	}
+	return out.String()
+}
+
+// gridPage is a report sheet's cells as HTML, every text in it escaped.
+func (table mailTable) gridPage() string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "<p style=\"margin:0 0 4px\"><strong>%s</strong></p>\n<table style=\"border-collapse:collapse;margin:0 0 14px;font-size:14px\">\n", html.EscapeString(table.Title))
+	for at, row := range table.Rows {
+		out.WriteString("<tr>")
+		for column, value := range row {
+			style := "padding:3px 12px 3px 0;vertical-align:top;text-align:left"
+			if table.Right[[2]int{at, column}] {
+				style = "padding:3px 12px 3px 0;vertical-align:top;text-align:right;white-space:nowrap"
+			}
+			if table.Bold[[2]int{at, column}] {
+				style += ";font-weight:600"
+			}
+			fmt.Fprintf(&out, "<td style=\"%s\">%s</td>", style, html.EscapeString(value))
+		}
+		out.WriteString("</tr>\n")
+	}
+	out.WriteString("</table>\n")
+	for _, note := range table.Notes {
 		fmt.Fprintf(&out, "<p style=\"margin:0 0 14px\">%s</p>\n", html.EscapeString(note))
 	}
 	return out.String()

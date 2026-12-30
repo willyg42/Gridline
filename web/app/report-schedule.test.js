@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fakeActions, loadBrowserModules } from "./test-env.js";
+const [{ state }, { blankSheetPage }, { reportDefinition, tablesHidingSmallGroups }, { reportRuleNotes }, { forgetDescribedColumns }] = await loadBrowserModules(["./state.js", "./blank-sheet-model.js", "./report-schedule.js", "./report-schedule-model.js", "./described-columns.js"]);
+
+const table = (layout, view = {}) => ({ id: "Orders", name: "Orders", activeObjectId: "t", objects: [{ id: "t", type: "connectedTable", source: "DB.S.ORDERS", columnLayout: layout, view, values: {}, formulas: {} }] });
+const summary = { id: "Summary", name: "Summary", activeObjectId: "s", objects: [{ id: "s", type: "connectedTable", source: "gridline:sheet", values: {}, formulas: {} }] };
+
+function setup(t, layout, formulas, view) {
+	// The other tests share these.
+	const before = { ...state };
+	t.after(() => {
+		forgetDescribedColumns();
+		Object.assign(state, before);
+	});
+	fakeActions({ globalRowNumber: (row) => row + 1 });
+	const page = blankSheetPage();
+	Object.assign(state, { page, source: "gridline:sheet", worksheetName: "Summary", activeWorksheetId: "Summary", worksheets: [table(layout, view), summary], pivotResult: null, formulas, values: {}, formats: {}, pageRowNumbers: page.rows.map((_, index) => index + 1), formulaValueCache: new Map(), names: [] });
+}
+
+const typed = () => ({ "sheet:1\u001fA": { expression: "=SUM(Orders!B:B)", columns: {}, sheetColumns: { orders: { B: "salary" } } } });
+
+test("a report is sent with the letters the screen reads", (t) => {
+	setup(t, { order: ["region", "salary", "units"], hidden: ["region"] }, typed());
+	const { report } = reportDefinition();
+	assert.equal(report.cells[0].formula, "=SUM(Orders!A:A)");
+	assert.deepEqual(report.tables[0].columns, ["salary", "units"]);
+});
+
+test("a formula over a column no longer shown is not sent", (t) => {
+	setup(t, { order: ["region", "salary", "units"], hidden: ["salary"], restricted: ["salary"] }, typed());
+	assert.throws(() => reportDefinition(), /Cell A1 points at a column that is not shown/);
+});
+
+test("small-group hiding and changed calculated columns are noted on a report's schedule", (t) => {
+	setup(t, { order: ["region", "salary"] }, typed(), { pivot: { hideBelow: 5 } });
+	assert.deepEqual(tablesHidingSmallGroups(), ["DB.S.ORDERS"]);
+	const report = { tables: [{ sheet: "Orders", source: "DB.S.ORDERS", columns: ["c"], calculatedColumns: [{ key: "c", name: "Bonus", expression: "=1" }] }] };
+	const notes = reportRuleNotes(report, () => ({ hidesSmallGroups: true, calculatedColumns: [{ key: "c", name: "Bonus", expression: "=2" }] }));
+	assert.match(notes[0], /hides small groups/);
+	assert.match(notes[1], /Bonus on Orders has changed/);
+	assert.deepEqual(reportRuleNotes(report, () => ({ calculatedColumns: report.tables[0].calculatedColumns })), []);
+});
