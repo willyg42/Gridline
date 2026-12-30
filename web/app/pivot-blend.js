@@ -9,6 +9,10 @@ import { blendResults, keepsSomeRows, keptToOwnRows, matchFields, narrowedOnlyHe
 
 const columnCache = new Map();
 
+// cellsToAddUp is the cell limit of a pivot read to add up its cells: the
+// server's bound for any number of values (PivotLeafLimit).
+const cellsToAddUp = 25_000;
+
 // otherTableColumns are a table's columns, as the table picker lists them.
 export async function otherTableColumns(source, signal) {
 	if (!columnCache.has(source)) {
@@ -73,9 +77,10 @@ export async function blendPivot(result, request, signal, fresh = false) {
 		signal,
 		fallbackMessage,
 	})));
-	// The pivot without its Top N, read once and only where it is needed.
+	// The pivot without its Top N, read once and only where it is needed: its
+	// cells are added up, so as many as a pivot may have of any values.
 	let all = null;
-	const readAll = () => (all ??= read({ ...request, rowRule: undefined }, "Could not read the pivot's totals"));
+	const readAll = () => (all ??= read({ ...request, rowRule: undefined, limit: Math.max(request.limit || 0, cellsToAddUp) }, "Could not read the pivot's totals"));
 	const compared = await comparedPivot(request, signal, result, readAll);
 	if (!compared) return result;
 	if (compared.problem) return { ...result, blendProblem: compared.problem };
@@ -90,11 +95,11 @@ export async function blendPivot(result, request, signal, fresh = false) {
 		// A Top N keeps some rows, and its totals and Other cover them all: the
 		// other table is read for the rows kept, and again for the totals.
 		const groups = wholeGroupsDepth(request);
-		const spread = matches.some((match) => match.spread);
+		const addsUp = ownRowsOnly || matches.some((match) => match.spread);
 		const kept = { ...compared.request, filters: [...compared.request.filters, ...keptToOwnRows(result, request, matches)] };
-		reads.push(...await Promise.all([readOther(kept), readOther(spread ? compared.request : totalsRequest(compared.request, groups))]));
+		reads.push(...await Promise.all([readOther(kept), readOther(addsUp ? { ...compared.request, limit: Math.max(compared.request.limit || 0, cellsToAddUp) } : totalsRequest(compared.request, groups))]));
 		const options = { ownRowsOnly, keptRowsOnly: true };
-		blended = spread
+		blended = addsUp
 			? withTotalsOf(blendResults(result, reads[0], matches, depth, options), blendResults(await readAll(), reads[1], matches, depth, { ownRowsOnly }), groups)
 			: blendResults(result, withWholeTotals(reads[0], reads[1], groups, depth), matches, depth, options);
 	}
