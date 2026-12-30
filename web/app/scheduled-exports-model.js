@@ -493,7 +493,7 @@ export function holdsShowing(schedule, showing) {
 // notes on a table by itself is no change of the person's.
 function reportDifferences(scheduled, current) {
 	if (!scheduled || !current) return null;
-	const cells = (report) => JSON.stringify((report.cells || []).map((cell) => [cell.cell, cell.text ?? null, cell.number ?? null, cell.formula || "", cell.code || "", Boolean(cell.bold)]));
+	const cells = (report) => JSON.stringify((report.cells || []).map((cell) => [cell.cell, cell.text ?? null, cell.number ?? null, cell.formula || "", cell.code || "", Boolean(cell.bold), cell.cutRows || 0]));
 	const tables = (report) => JSON.stringify((report.tables || []).map((table) => [table.sheet, table.source, [...(table.columns || [])].filter((key) => !(table.restricted || []).includes(key))]).sort());
 	const calculated = (report) => JSON.stringify((report.tables || []).map((table) => [table.sheet, (table.calculatedColumns || []).map((column) => [column.key, column.expression, column.ranges || null])]).sort());
 	const hiding = (report) => JSON.stringify((report.tables || []).map((table) => [table.sheet, Boolean(table.hidesSmallGroups)]).sort());

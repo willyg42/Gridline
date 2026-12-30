@@ -8,7 +8,7 @@ import { cellsText, number } from "./format.js";
 import { showToast } from "./toast.js";
 import { formatTSVValue, selectionToTSV } from "./clipboard.js";
 import { blockHtml } from "./clipboard-html.js";
-import { formatForCell, formulaCellKey, getCellValue, overlayForCell, ownFormatForCell } from "./cell-values.js";
+import { formatForCell, formulaCellKey, getCellValue, listAt, overlayForCell, ownFormatForCell } from "./cell-values.js";
 import { arrangePaste, pasteContent, pastesFormats, transposeMatrix, validPasteMode } from "./paste-special-model.js";
 import { activeFormulaTarget, commitEditAction, overlayFromInput, typedFormatChange } from "./cell-edits.js";
 import { sameOverlay } from "./edit-history.js";
@@ -109,7 +109,11 @@ export function selectionClipboardPayload({ withHeaders = false } = {}) {
 			const format = copiedFormat(row, column);
 			const value = getCellValue(row, column);
 			// A formula keeps what it shows too, for pasting values only.
-			const cell = overlay?.kind === "formula" ? { formula: overlay.value.expression, value, ...(overlay.value.shownThen ? { shownThen: overlay.value.shownThen } : {}) } : { value };
+			// A list copied with the cells below it goes as values: its formula
+			// beside them would list elsewhere, or read other columns there.
+			const list = overlay?.kind === "formula" ? listAt(row, column) : null;
+			const whole = list && (list.rows > 1 && rows.includes(row + 1) || list.columns > 1 && columns.includes(column + 1));
+			const cell = overlay?.kind === "formula" && !whole ? { formula: overlay.value.expression, value, ...(overlay.value.shownThen ? { shownThen: overlay.value.shownThen } : {}) } : { value };
 			values.push(format ? { ...cell, format } : cell);
 		}
 		matrix.push(values);
@@ -197,7 +201,20 @@ export function preparePaste(text, encodedPayload = "", options = {}) {
 		if (!payload && mode === "all" && content) formatChanges.push(...typedFormatChange(content.value, row, column));
 		if (payload && pastesFormats(mode)) formatChanges.push({ key, previous: ownFormatForCell(row, column), next: cell.format || null });
 	}
-	return { target, dimensions, changes, formatChanges, preview, mode, cutRows: pastedCutRows(text) };
+	// Cells from a cut list are marked, and keep the mark when copied again.
+	let cutRows = pastedCutRows(text);
+	for (const { rowOffset, columnOffset, cell } of placed) {
+		const rows = Math.max(pastedCutRows(text), cell.format?.cutList || 0);
+		if (!rows || !pasteContent(cell, mode)) continue;
+		cutRows = Math.max(cutRows, rows);
+		const row = target.row + rowOffset;
+		const column = target.column + columnOffset;
+		const key = formulaCellKey(row, column);
+		let change = formatChanges.find((each) => each.key === key);
+		if (!change) formatChanges.push(change = { key, previous: ownFormatForCell(row, column), next: ownFormatForCell(row, column) });
+		change.next = { ...(change.next || {}), cutList: rows };
+	}
+	return { target, dimensions, changes, formatChanges, preview, mode, cutRows };
 }
 
 // replacedByPaste counts the cells whose typed value or formula a paste would

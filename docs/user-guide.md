@@ -1962,7 +1962,12 @@ desktop app, after **File › Save**, it autosaves to that file.
     columns instead: SUMIFS, COUNTIFS or `=COUNTA(UNIQUE('Worksheet 1'!A:A))`.
     A range that stops above the list's last row is just the cells it names.
     Copying a cut list to its foot says it is cut, and so does pasting those
-    cells: values pasted from it total only the rows that were copied.
+    cells: values pasted from it total only the rows that were copied. Those cells
+    keep that mark in the workbook, and a formula that reads them is marked **…**,
+    on screen, under the rows of **Export view as CSV** and in a scheduled
+    sheet's file record and email. Typing over a cell takes its mark off.
+    A list copied together with the cells it fills, such as a whole column of
+    it, is pasted as values, the formula's own cell too.
   - **Totals over a whole list.** SUM, AVERAGE, MIN, MAX, COUNT, COUNTA and
     ROWS take a list written inside them, as in
     `=SUM(FILTER('Worksheet 1'!E:E, 'Worksheet 1'!C:C="West"))`,

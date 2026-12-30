@@ -348,3 +348,13 @@ func TestAReportCheckNamesEveryCellThatCannotBeWorkedOut(t *testing.T) {
 		}
 	}
 }
+
+func TestAReportNamesTheCellsThatTotalRowsOfACutList(t *testing.T) {
+	plan, err := planReport(reportOfCells(`{"cell":"A1","formula":"=SUM(Targets!B:B)","cutRows":1000}`, targetsTable), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if note := plan.cutNote(); !strings.Contains(note, "A1") || !strings.Contains(note, "cut to its first rows") {
+		t.Fatalf("note = %q", note)
+	}
+}

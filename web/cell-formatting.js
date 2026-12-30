@@ -23,6 +23,8 @@
 		const decimals = Number(input?.decimals);
 		if (Number.isInteger(decimals) && decimals >= 0 && decimals <= maximumCellDecimals) result.decimals = decimals;
 		if (alignments.has(input?.alignment)) result.alignment = input.alignment;
+		// Pasted from a list cut to its first rows (cut-pasted.js).
+		if (Number.isInteger(input?.cutList) && input.cutList > 0) result.cutList = input.cutList;
 		return Object.keys(result).length ? result : null;
 	}
 

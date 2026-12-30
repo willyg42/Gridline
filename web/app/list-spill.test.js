@@ -349,3 +349,37 @@ test("a table with fewer rows than the limit is a small group itself", async (t)
 	await wait();
 	assert.equal(shown(1, 0), "hidden");
 });
+
+test("a formula over cells pasted from a cut list is marked, through other formulas and from another sheet", async (t) => {
+	const { pastedCutRead } = await import("./cut-pasted.js");
+	const { pastedCutLines } = await import("./export.js");
+	serve(t);
+	onScreen({ [`sheet:5${sep}A`]: { expression: "=SUM(B1:B3)" }, [`sheet:6${sep}A`]: { expression: "=A5*2" }, [`sheet:7${sep}A`]: { expression: "=SUM(C1:C3)" } }, { [`sheet:2${sep}B`]: 4 });
+	state.formats = { [`sheet:2${sep}B`]: { cutList: 1000 } };
+	t.after(() => { state.formats = {}; });
+	for (const row of [5, 6, 7]) values.getCellValue(row - 1, 0);
+	assert.equal(pastedCutRead(`sheet:5${sep}A`), 1000);
+	assert.equal(pastedCutRead(`sheet:6${sep}A`), 1000);
+	assert.equal(pastedCutRead(`sheet:7${sep}A`), 0);
+	assert.deepEqual(pastedCutLines().map((line) => line.slice(0, 3)), ["A5:", "A6:"]);
+	state.worksheets[0].objects[0].formats = state.formats;
+	state.formulas[`sheet:8${sep}A`] = { expression: "=SUM(Report!B:B)" };
+	assert.equal(pastedCutRead(`sheet:8${sep}A`), 1000);
+});
+
+test("a list copied with the cells below it goes as values, so it can be pasted whole", async (t) => {
+	const { selectionClipboardPayload } = await import("./clipboard-actions.js");
+	serve(t);
+	fakeActions({ globalRowNumber: (row) => row + 1 });
+	onScreen({ [`sheet:1${sep}A`]: { expression: "=SORT(Orders!A:B)" } });
+	shown(1, 0);
+	await wait();
+	forgetSpills();
+	state.formulaValueCache.clear();
+	const copied = (focusRow, focusColumn) => {
+		state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow, focusColumn };
+		return selectionClipboardPayload().matrix[0][0];
+	};
+	assert.equal(copied(0, 0).formula, "=SORT(Orders!A:B)", "the formula alone is copied as itself");
+	assert.deepEqual([copied(2, 0).formula, copied(2, 0).value], [undefined, "R1"]);
+});

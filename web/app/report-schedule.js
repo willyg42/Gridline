@@ -11,6 +11,7 @@ import { hidesSmallGroups } from "./sheet-totals.js";
 import { relabelSheetColumns } from "./formula-columns.js";
 import { sharedRestrictions } from "./restricted-columns.js";
 import { shownFormatAt } from "./grid-render.js";
+import { pastedCutRead } from "./cut-pasted.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { columnLetters, formatCode, sheetNamesIn } from "./report-schedule-model.js";
 
@@ -89,6 +90,8 @@ export function reportDefinition(format = "xlsx") {
 		else entry.text = String(value);
 		const code = formatCode(shownFormatAt(place.row - 1, place.column));
 		if (code) entry.code = code;
+		const cut = formula ? pastedCutRead(key) : 0;
+		if (cut) entry.cutRows = cut;
 		cells.push(entry);
 	}
 	if (!cells.length) throw new Error("This sheet is empty: type the report, then schedule it.");

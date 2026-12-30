@@ -29,6 +29,8 @@ type reportResult struct {
 	cells [][]reportShown
 	// hidden are the worksheets whose small groups left a figure out.
 	hidden []string
+	// cut names the cells that total rows pasted from a cut list.
+	cut string
 }
 
 // reportShown is one cell as written: its value, its text as the sheet shows
@@ -175,6 +177,7 @@ func (app application) writeScheduledReport(schedule exportSchedule, started tim
 	}
 	run := scheduleRun{Outcome: "Written", File: name, RecordFile: recordFile, Rows: rows, QueryID: strings.Join(worked.queryIDs, ", "), Columns: sentColumns(ticket), Report: result}
 	result.hidden = worked.hidden
+	result.cut = plan.cutNote()
 	if len(left)+len(everyone) > 0 {
 		restricted := sheetRestricted{Left: left}
 		for _, each := range everyone {
@@ -270,6 +273,9 @@ func (app application) reportRecord(ctx context.Context, provider any, schedule 
 	if len(run.hidden) > 0 {
 		lines = append(lines, [2]string{"Hidden for small groups", "figures by a condition on " + strings.Join(run.hidden, ", ")})
 	}
+	if cut := run.plan.cutNote(); cut != "" {
+		lines = append(lines, [2]string{"Not a total of all rows", cut})
+	}
 	lines = append(lines, [2]string{"Rows written", strconv.FormatInt(rows, 10)})
 	if len(run.queryIDs) > 0 {
 		lines = append(lines, [2]string{"Warehouse query ID", strings.Join(run.queryIDs, ", ")})
@@ -352,6 +358,20 @@ func writeReportXLSX(w io.Writer, result *reportResult, record [][2]string) erro
 	sink.rows = int64(len(result.cells))
 	sink.setRecord(func(int64) [][2]string { return record })
 	return sink.Finish()
+}
+
+// cutNote names the cells that total rows pasted from a cut list, or "".
+func (plan *sheetPlan) cutNote() string {
+	var cells []string
+	for _, place := range plan.order {
+		if plan.cells[place].CutRows > 0 {
+			cells = append(cells, place.name())
+		}
+	}
+	if len(cells) == 0 {
+		return ""
+	}
+	return cellList(cells) + " read cells pasted from a list cut to its first rows"
 }
 
 // reportBlock is the message's text of a report, row by row, and the same as a
