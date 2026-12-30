@@ -69,6 +69,11 @@ export function columnFormulaTyped(text, row, column) {
 // bar, focused, with the caret where the problem is, so it can be corrected.
 // A calculated column's formula changed here changes the whole column: its
 // settings open with it, and "column" is returned.
+// Typing over a table's cell changes nothing in Snowflake, which a mark and
+// its tooltip alone may not make clear: it is said once, the first time.
+let saidKept = false;
+export const keptInWorkbookMessage = "Kept in your workbook only: the data in Snowflake is not changed. Ctrl+Z undoes it.";
+
 export function commitFormulaInput({ keepOnError = false } = {}) {
 	if (!state.page?.rows.length) return;
 	if (refuseEdit("content")) {
@@ -128,6 +133,10 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 	actions.persistWorkbook();
 	actions.render();
 	if (warning) actions.showToast(warning);
+	else if (!saidKept && nextOverlay?.kind === "value" && !isBlankSheetSource(state.source)) {
+		saidKept = true;
+		actions.showToast(keptInWorkbookMessage);
+	}
 	// The worked-out value, which is not otherwise said.
 	const shownCell = elements.body.querySelector?.(`td[data-row="${row}"][data-column="${column}"]`);
 	const icon = shownCell?.querySelector?.(".cf-icon")?.textContent || "";
@@ -303,7 +312,7 @@ export function overlayFromInput(input, column, blankAsValue = true, record = {}
 		if (byName) throw Object.assign(new Error(byName.message), { position: byName.position });
 		tokenizeFormula(text.slice(1));
 		// A name not defined yet is allowed: the cell shows #NAME? until it is.
-		const validation = evaluateFormulaExpression(text, { name: () => "A1", reference: () => 0, range: () => [0], columns: () => [0], conditional: () => ({ rows: 0, numbers: 0, sum: 0 }), lookup: () => ({ found: true, values: [0] }), sheetReference: () => 0, sheetRange: () => [0], pivotData: () => 0 });
+		const validation = evaluateFormulaExpression(text, { name: () => "A1", reference: () => 0, range: () => [0], columns: () => [0], conditional: () => ({ rows: 0, numbers: 0, sum: 0 }), lookup: () => ({ found: true, values: [0] }), sheetReference: () => 0, sheetRange: () => [0], pivotData: () => 0, list: () => [0] });
 		if (validation === "#FORMULA!" || validation === "#NAME?") throw new Error(`Invalid or unsupported formula: ${validation}`);
 		allowAgain(text);
 		return { kind: "formula", value: createFormulaRecord(text, record.from, record) };

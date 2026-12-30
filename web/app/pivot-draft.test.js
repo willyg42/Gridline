@@ -233,8 +233,8 @@ test("the banner lists rows by columns, the ranking, truncation, and an empty re
 	assert.match(pivotBannerText({ ...totalSorted, result: { leaf: { truncated: true }, rowTotals: { truncated: true } } }, columns, format), /the sort orders only the rows read/, "unless there were more rows than could be ranked");
 	const rankedCut = { ...base, pivot: { ...base.pivot, measures: [{ function: "sum", column: "net_sales", showAs: "rankLargest" }] }, result: { leaf: { truncated: true } } };
 	assert.match(pivotBannerText(rankedCut, columns, format), /Pivot panel\), and ranks count only these · totals/, "a rank on a cut pivot says it counts only the rows shown");
-	assert.match(pivotBannerText({ ...base, result: { leaf: {}, wholePeriods: { kept: [{ period: "month", first: "2025-11-01", last: "2026-09-30" }] } } }, columns, format), /→ Net sales · whole months only, Nov 1, 2025 – Sep 30, 2026 · totals/);
-	assert.match(pivotBannerText({ ...base, result: { leaf: {}, wholePeriods: { none: true, period: "year" } } }, columns, format), /· no year is covered in full, so partial ones are shown · totals/);
+	assert.match(pivotBannerText({ ...base, result: { leaf: {}, wholePeriods: { kept: [{ period: "month", first: "2025-11-01", last: "2026-09-30" }] } } }, columns, format), /^Whole months only, Nov 1, 2025 – Sep 30, 2026 · Pivot: Region .*→ Net sales · totals/);
+	assert.match(pivotBannerText({ ...base, result: { leaf: {}, wholePeriods: { none: true, period: "year" } } }, columns, format), /^No year is covered in full, so partial ones are shown · Pivot: .+ · totals/);
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, blendedWith: "DEMO.PUBLIC.SALES_TARGETS" } }, columns, format), /→ Net sales · compared with SALES_TARGETS · totals/);
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, blendedWith: "DEMO.PUBLIC.SALES_TARGETS", blendMissing: { problem: "has no Status field", label: "Status" } } }, columns, format), /· compared with SALES_TARGETS; it has no Status field, so its values show on the subtotals above Status · totals/);
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, blendProblem: "SALES_TARGETS has no Status field" } }, columns, format), /· SALES_TARGETS has no Status field, so its values are blank · totals/);
@@ -830,15 +830,15 @@ test("the pivot's info bar names the latest whole month once, and says a range o
 	const columns = [{ key: "business_date", label: "Business date", type: "date" }, { key: "net_sales", label: "Net sales", type: "currency" }];
 	const base = { rowFields: ["business_date@month"], columnFields: [], pivot: { measures: [{ function: "sum", column: "net_sales" }] } };
 	const open = pivotBannerText({ ...base, result: { leaf: {}, grandTotal: { spans } } }, columns, String);
-	assert.match(open, /Business date: Oct 1, 2025 – Oct 27, 2026 · latest whole month Sep 2026/);
+	assert.match(open, /^Latest whole month Sep 2026 · Pivot: .+ · Business date: Oct 1, 2025 – Oct 27, 2026/);
 	const whole = pivotBannerText({ ...base, result: { leaf: {}, grandTotal: { spans: [{ column: "business_date", first: "2025-11-01", last: "2026-09-30" }] }, wholePeriods: { kept: [{ column: "business_date", period: "month", first: "2025-11-01", last: "2026-09-30" }] } } }, columns, String);
 	assert.equal((whole.match(/Nov 1, 2025 – Sep 30, 2026/g) || []).length, 1, whole);
-	assert.match(whole, /whole months only, Nov 1, 2025 – Sep 30, 2026/);
+	assert.match(whole, /^Whole months only, Nov 1, 2025 – Sep 30, 2026/);
 	assert.match(whole, /totals cover every row in those periods$/);
 	// first-time (round 26): "last month" quietly meant September when the data
 	// ended in October and today is in December. The bar now says so plainly.
 	const later = pivotBannerText({ ...base, result: { leaf: {}, grandTotal: { spans } }, today: "2026-12-26", dataSpans: spans }, columns, String);
-	assert.match(later, /latest whole month Sep 2026 · Data ends Oct 27, 2026: there is no data for Nov or Dec 2026 · /);
+	assert.match(later, /^Latest whole month Sep 2026 · Data ends Oct 27, 2026: there is no data for Nov or Dec 2026 · /);
 	assert.doesNotMatch(pivotBannerText({ ...base, result: { leaf: {}, grandTotal: { spans } }, today: "2026-11-20", dataSpans: spans }, columns, String), /Data ends/, "no whole month is missing yet");
 });
 

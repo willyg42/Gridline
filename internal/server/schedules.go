@@ -768,9 +768,13 @@ func (store *scheduleStore) due() []exportSchedule {
 	return out
 }
 
-// Close stops the runner.
+// Close stops the runner and waits for a run under way to be written down, so
+// that nothing writes to the folder after it returns.
 func (store *scheduleStore) Close() {
 	store.stopped.Do(func() { close(store.stop) })
+	for deadline := time.Now().Add(scheduleCloseWait); store.busy() && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // startScheduler checks for due schedules every half minute and runs them one

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readableSubject, shortPivotSubject, cutAtWord, recordNote, addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, restrictedLines, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote, chartFact, chartsText, scheduleFacts } from "./scheduled-exports-model.js";
+import { readableSubject, shortPivotSubject, cutAtWord, recordNote, addressesProblem, endingQuestion, pivotSubject, ranText, ownerText, runLines, addSheetProblem, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, holdsShowing, nameTaken, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotSheetName, uniqueSheetName, scheduleBody, timingBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, hiddenBuiltLine, restrictedLines, typedNote, viewDifferences, suggestedScheduleName, automaticBase, runProblem, savedText, fixedDatesNote, chartFact, chartsText, scheduleFacts } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -549,4 +549,11 @@ test("a title that says how its date is grouped does not read against how often 
 test("a text file laid out as the pivot is says it holds the totals", () => {
 	const { facts } = scheduleFacts({ pivot: true, format: "csv", asShown: true });
 	assert.ok(facts.includes("This pivot laid out as it is shown, with its filters, totals and order."), facts.join("|"));
+});
+
+test("columns worked out from hidden ones are said to be in the file", () => {
+	const shown = [{ key: "region", label: "Region" }, { key: "c1", label: "Double pay" }];
+	const from = (column) => (column.key === "c1" ? ["Target sales"] : []);
+	assert.equal(hiddenBuiltLine(shown, from), "Double pay is built from a hidden column (Target sales) and is in the file.");
+	assert.equal(hiddenBuiltLine(shown, () => []), "");
 });

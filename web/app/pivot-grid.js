@@ -447,7 +447,7 @@ export function varianceText(shown, result, { bracketed = false, unmarked = fals
 	// A share of another value (92.5% of target) is a level, not a change: no sign.
 	const sign = result.amount > 0 && !none && !result.ratio && !bracketed ? "+" : "";
 	const above = favourable === (direction !== "lower");
-	const mark = favourable === null ? "" : letters ? (favourable ? " better" : " worse") : !result.ratio ? "" : above ? " \u25b2" : " \u25bc";
+	const mark = favourable === null ? "" : letters ? (favourable ? " \u00b7 better" : " \u00b7 worse") : !result.ratio ? "" : above ? " \u25b2" : " \u25bc";
 	return { text: `${sign}${plain}${mark}`, favourable, roundsToZero, onTarget };
 }
 

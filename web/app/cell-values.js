@@ -388,6 +388,7 @@ function screenSpills() {
 
 const columnTypeOf = (sheet, letters) => sheetColumnTypes(sheet)?.[columnLettersToIndex(letters)]?.type || "";
 // A blank sheet read from another worksheet has its lists too.
+listHooks.typeOf = columnTypeOf;
 listHooks.spillsFor = (table, scalar) => spillsOf(table, { scalar, typeOf: columnTypeOf });
 
 // growForSpills makes the sheet long and wide enough for the lists on it.
@@ -694,7 +695,8 @@ function formulaRecord(expression, from, copied) {
 			return worksheet && worksheet.id !== state.activeWorksheetId && tableCells.shows(worksheet) ? worksheet : null;
 		},
 	});
-	const span = isListFormula(expression) ? keptSpan(expression, from) : null;
+	// A list written inside another function keeps its columns as one does.
+	const span = isListFormula(expression) || /\b(UNIQUE|SORT|SORTBY|FILTER|TAKE|CHOOSECOLS)\s*\(\s*(?:'[^']*'|[A-Za-z_][\w.]*)!/i.test(expression) ? keptSpan(expression, from) : null;
 	return { expression, bindings, ranges, ...(span ? { listSpan: span } : {}), ...(keys ? { columns: columnKeysFor(expression, keys) } : {}), ...(Object.keys(sheetColumns).length ? { sheetColumns } : {}), ...(shownThen ? { shownThen } : {}) };
 }
 
@@ -1016,6 +1018,17 @@ function workedOut(formula, stack = new Set()) {
 			return readSheet(sheet, (reader) => reader.lookupColumns(sheet, start, end, stack));
 		},
 		sheetRows: (sheet, start, end, want) => (loadedHere(sheet, start, end) ? resolveFormulaRange(start, end, stack, formula) : sheetRowsTotal(formula, sheet, start, end, stack, want)),
+		list: (argument) => {
+			readElsewhere();
+			return listHooks.figures(argument, {
+				formulas: state.formulas, record: formula, blank: isBlankSheetSource(state.source),
+				scalar: (text) => {
+					const value = asWritten(() => holdingRows(() => workedOut({ expression: `=${text}` }, new Set())));
+					if (typeof value === "string" && value.startsWith("#")) throw new Error(value);
+					return value;
+				},
+			});
+		},
 		pivotData: (sheet, valueName, pairs) => {
 			readElsewhere();
 			return cellSheetReader().pivotData(sheet, valueName, pairs);

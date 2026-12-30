@@ -68,6 +68,8 @@ function fill() {
 
 // syncPort shows the usual port for the security chosen.
 function syncPort() {
+	// The advice about STARTTLS is not for a server with no encryption.
+	if (elements.mailSecurityHint) elements.mailSecurityHint.hidden = elements.mailSecurity.value === "none";
 	elements.mailPort.placeholder = { starttls: "587", tls: "465", none: "25" }[elements.mailSecurity.value] || "587";
 }
 

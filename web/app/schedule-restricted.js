@@ -13,7 +13,7 @@ import { restrictedExposure } from "./formula-exposure.js";
 import { leftOutParts, sentKeys } from "./schedule-left-out.js";
 import { losesRows } from "./schedule-change-model.js";
 import { asKept, viewDifferences } from "./scheduled-exports-model.js";
-import { ruledKeys } from "./table-rules.js";
+import { ruledKeys, withheldKeys } from "./table-rules.js";
 import { restrictionsFor, takenOutForFile } from "./pivot-put-back.js";
 import { activeConnectedTable } from "./workbook-access.js";
 
@@ -86,7 +86,8 @@ function comparable(request, keys) {
 export function differencesSince(scheduled, current, named = labelOf) {
 	if (!scheduled || !current) return viewDifferences(scheduled, current, named);
 	const compared = current.pivotOptions?.compare?.source;
-	const ruled = [...ruledKeys(sourceOf(current))];
+	// The page names them too, and the columns built from them go with them.
+	const ruled = sourceOf(current) === state.source ? [...withheldKeys(state.source, state.calculatedColumns, state.page)] : [...ruledKeys(sourceOf(current))];
 	const keys = [...restrictedNow(), ...(compared ? [...sharedRestrictions(state.worksheets, compared), ...ruledKeys(compared)] : []), ...ruled];
 	if (!keys.length && !scheduled.takenOut) return viewDifferences(scheduled, current, named);
 	const now = comparable(leftOutOf(current, restrictedNow(), scheduled) || current, keys);

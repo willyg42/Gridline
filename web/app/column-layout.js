@@ -38,7 +38,8 @@ export function defaultLayout(availableKeys) {
 // visible, keeps restricted columns hidden, keeps pins to visible columns (up
 // to the limit), and clamps widths.
 // `withheld` are the columns a table rule keeps out for now: each remembers its
-// place (the column before it) and width, to come back to when it is lifted.
+// place (the column before it), its width and whether it was hidden, to come
+// back to as it was when it is lifted. Once back, nothing of it is kept here.
 export function normalizeLayout(layout, availableKeys, maximumPinned, withheld = []) {
 	const available = new Set(availableKeys);
 	const out = new Set(withheld);
@@ -46,7 +47,7 @@ export function normalizeLayout(layout, availableKeys, maximumPinned, withheld =
 	const parked = (layout.withheld || []).filter((entry) => !kept.includes(entry.key));
 	layout.order.forEach((key, index) => {
 		if (available.has(key) || !out.has(key) || parked.some((entry) => entry.key === key)) return;
-		parked.push({ key, after: layout.order[index - 1] || "", ...(layout.widths[key] ? { width: layout.widths[key] } : {}) });
+		parked.push({ key, after: layout.order[index - 1] || "", ...(layout.widths[key] ? { width: layout.widths[key] } : {}), ...(layout.hidden.includes(key) && !layout.restricted?.includes(key) ? { hidden: true } : {}) });
 	});
 	const returned = parked.filter((entry) => available.has(entry.key));
 	for (const { key, after } of returned) {
@@ -58,7 +59,7 @@ export function normalizeLayout(layout, availableKeys, maximumPinned, withheld =
 	const stillOut = parked.filter((entry) => !available.has(entry.key));
 	const order = [...kept, ...availableKeys.filter((key) => !kept.includes(key))];
 	const restricted = (layout.restricted || []).filter((key, index, keys) => available.has(key) && keys.indexOf(key) === index);
-	let hidden = [...new Set([...layout.hidden, ...restricted])].filter((key) => available.has(key));
+	let hidden = [...new Set([...layout.hidden, ...restricted, ...returned.filter((entry) => entry.hidden).map((entry) => entry.key)])].filter((key) => available.has(key));
 	// At least one column shows: the last hidden one that is not restricted.
 	if (hidden.length >= availableKeys.length) {
 		const shown = hidden.findLast((key) => !restricted.includes(key)) ?? hidden.at(-1);

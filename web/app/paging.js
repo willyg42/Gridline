@@ -32,8 +32,9 @@ export function projectedColumnKeys({ layoutReady, columnLayout, calculatedColum
 	const hidden = new Set(columnLayout.hidden);
 	const projected = columnLayout.order.filter((key) => !hidden.has(key));
 	// A column a table rule keeps out is asked for still: the server leaves it
-	// out, until the rule is lifted and it comes back to its place.
-	for (const { key } of columnLayout.withheld || []) if (!projected.includes(key)) projected.push(key);
+	// out, until the rule is lifted and it comes back to its place. One hidden,
+	// or back in the order already, is not.
+	for (const { key, hidden: was } of columnLayout.withheld || []) if (!was && !columnLayout.order.includes(key) && !projected.includes(key)) projected.push(key);
 	const calculatedByKey = new Map(calculatedColumns.map((column) => [column.key, column]));
 	const visited = new Set();
 	const includeDependencies = (key) => {
@@ -53,9 +54,15 @@ export function projectedColumnKeys({ layoutReady, columnLayout, calculatedColum
 }
 
 // shownColumnKeys lists the columns a file is written with: the visible ones
-// in layout order, and never one that only a calculated column reads. A file
-// is worked out by the server, which reads those itself.
-export const shownColumnKeys = (layout) => projectedColumnKeys({ ...layout, supportsWarehouseFormulas: true });
+// in layout order, and nothing else. Never a hidden or restricted one, one only
+// a calculated column reads (the server reads those itself), or one a table
+// rule keeps out, which the dialogs do not list.
+export function shownColumnKeys(layout) {
+	if (!layout.layoutReady) return [];
+	const { order, hidden = [], restricted = [] } = layout.columnLayout;
+	const out = new Set([...hidden, ...restricted]);
+	return order.filter((key) => !out.has(key));
+}
 
 // The page cache is an LRU over a Map: reading or writing moves a key to the end.
 export function getCachedPage(cache, key) {

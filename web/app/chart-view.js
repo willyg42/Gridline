@@ -107,6 +107,28 @@ export function chartValueText(value, measure, compact = false, even = false) {
 
 const scaledPresets = new Set(["thousands", "millions", "billions"]);
 
+// billionsCode is how money left on Automatic reads once it reaches the
+// billions, by the pivot's own rule (compactMoney in pivot-grid.js), so a
+// chart and the cells above it are in one unit: billions when every amount is
+// at least ten of them, else millions when one is a billion. null otherwise.
+function billionsCode(measure, amounts) {
+	if (!measure?.automatic) return null;
+	const sizes = amounts.filter((amount) => amount !== null && Number.isFinite(Number(amount))).map((amount) => Math.abs(Number(amount))).filter((size) => size > 0);
+	if (!sizes.length || sizes.some((size) => size < 1e6)) return null;
+	if (sizes.every((size) => size >= 1e10)) return '"$"#,##0.0,,,"B"';
+	return sizes.some((size) => size >= 1e9) ? '"$"#,##0.0,,"M"' : null;
+}
+
+// unitTexts writes amounts in that unit with the fewest decimals, `from`
+// onward, that tell apart the different ones among `values`.
+function unitTexts(values, code, from) {
+	const written = (value, decimals) => formatWithCode(Number(value), withDecimals(code, decimals))?.text.replace(/\u2008/g, "") || "";
+	const distinct = [...new Set(values.filter((item) => item !== null && Number.isFinite(Number(item))).map(Number))];
+	let decimals = from;
+	while (decimals < 3 && new Set(distinct.map((item) => written(item, decimals))).size < distinct.length) decimals += 1;
+	return (value) => written(value, decimals);
+}
+
 // chartLabelText is a data label: in the value's own format, as its pivot cell
 // shows it ("118.0%", "$9,850.00"), when every value of its series is short
 // enough; otherwise compact, with the same decimals on every label of the
@@ -132,6 +154,8 @@ export function chartLabelText(value, measure, seriesValues = []) {
 	}
 	if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
 	const chosen = measure?.decimals === null || measure?.decimals === undefined || measure.decimals === "" ? NaN : Number(measure.decimals);
+	const unit = Number.isInteger(chosen) ? null : billionsCode(measure, seriesValues.length ? seriesValues : [value]);
+	if (unit) return unitTexts(seriesValues.length ? seriesValues : [value], unit, 1)(value);
 	const format = measure?.format || "automatic";
 	const formatter = (decimals) => {
 		const options = { notation: "compact", minimumFractionDigits: decimals, maximumFractionDigits: decimals };
@@ -1112,6 +1136,11 @@ export function axisTickTexts(values, measure) {
 		for (const text of texts) most.set(size(text), Math.max(most.get(size(text)) || 0, places(text)));
 		return texts.map((text, index) => (values[index] === 0 || places(text) === most.get(size(text)) ? text : chartValueText(values[index], { ...measure, decimals: most.get(size(text)) }, true, true)));
 	};
+	const unit = billionsCode(measure, values);
+	if (unit && (measure.decimals === undefined || measure.decimals === null || measure.decimals === "")) {
+		const write = unitTexts(values, unit, 0);
+		return values.map(write);
+	}
 	let texts = values.map((value) => chartValueText(value, measure, true));
 	if (distinct(texts)) return even(texts);
 	// Thousands with three decimals are no shorter than the number: $29,502, not $29.502K.

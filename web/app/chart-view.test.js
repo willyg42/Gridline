@@ -1079,3 +1079,11 @@ test("why a chart of selected cells draws a pivot is the true reason, with what 
 	assert.match(pivotForCellsMessage("words", { rows: ["Region"], values: ["Count of Rows"] }), /no numbers to plot.*The chart appears below it\.$/);
 	assert.match(pivotForCellsMessage("long", { rows: [], values: ["Sum of Net sales"] }), /up to 1,000 rows.*Choose a field for Rows/);
 });
+
+test("money left on Automatic reads in billions once it is that large, as its pivot does", () => {
+	const money = { format: "currency", automatic: true };
+	const amounts = [6.1383e12, 6.1378e12];
+	assert.equal(chartLabelText(amounts[0], money, amounts), "$6,138.3B");
+	assert.deepEqual(axisTickTexts([0, 4e12, 8e12], money), ["$0B", "$4,000B", "$8,000B"]);
+	assert.equal(chartLabelText(2.5e9, money, [2.5e9, 3e6]), "$2,500.0M", "some are a billion, not all ten: millions");
+});

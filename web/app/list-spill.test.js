@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [values, { state }, { sheetReader }, { tableCells, forgetSheetCells }, { forgetSheetTotals }, { blankSheetPage }, { forgetSpills, extentOf }, { questionHooks }] = await loadBrowserModules([
-	"./cell-values.js", "./state.js", "./sheet-references.js", "./sheet-cells.js", "./sheet-totals.js", "./blank-sheet-model.js", "./list-spill.js", "./warehouse-questions.js",
+const [values, { state }, { sheetReader }, { tableCells, forgetSheetCells }, { forgetSheetTotals }, { blankSheetPage }, { forgetSpills, extentOf }, { questionHooks }, { forgetDescribedColumns }] = await loadBrowserModules([
+	"./cell-values.js", "./state.js", "./sheet-references.js", "./sheet-cells.js", "./sheet-totals.js", "./blank-sheet-model.js", "./list-spill.js", "./warehouse-questions.js", "./described-columns.js",
 ]);
 const sep = "\u001f";
 const wait = (ms = 400) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -19,6 +19,7 @@ function serve(t, { total = 3 } = {}) {
 	const seen = { sessions: [], pages: 0 };
 	const before = { fetch: globalThis.fetch, worksheets: state.worksheets, page: state.page, source: state.source, active: state.activeWorksheetId };
 	globalThis.fetch = async (url, init = {}) => {
+		if (String(url).startsWith("/api/v1/source-columns")) return { ok: true, status: 200, json: async () => ({ columns }) };
 		if (String(url).startsWith("/api/v1/source-info")) return { ok: true, status: 200, json: async () => ({ source: "DB.S.ORDERS" }) };
 		if (init.method === "POST" && String(url).endsWith("/query-sessions")) {
 			seen.sessions.push(JSON.parse(init.body));
@@ -37,6 +38,7 @@ function serve(t, { total = 3 } = {}) {
 	fakeActions({});
 	t.after(() => {
 		forgetSheetCells();
+		forgetDescribedColumns();
 		forgetSheetTotals();
 		forgetSpills();
 		Object.assign(state, { worksheets: before.worksheets, page: before.page, source: before.source, activeWorksheetId: before.active });
@@ -179,6 +181,7 @@ test("a list's read of the table is told to Query history", async (t) => {
 	assert.equal(listed.length, 1);
 	assert.deepEqual(listed[0].columns, ["region"]);
 	assert.equal(listed[0].of.sheet, "Orders");
+	assert.equal(listed[0].of.columns.find((column) => column.key === "net").label, "Net sales", "named as that sheet names them, though it was never drawn");
 });
 
 test("a count by a condition on a table whose pivot hides small groups reads hidden, and so does what reads it", async (t) => {
@@ -205,4 +208,61 @@ test("a count by a condition reads hidden though every row of the table is here"
 	assert.equal(shown(2, 0), 1);
 	state.worksheets[1].objects[0].view.pivot = { hideBelow: 5 };
 	assert.equal(shown(2, 0), "hidden");
+});
+
+// serveTotals is serve with the totals of a session answered too.
+function serveTotals(t, options = {}) {
+	const seen = serve(t, options);
+	const reading = globalThis.fetch;
+	seen.totals = [];
+	globalThis.fetch = async (url, init = {}) => {
+		if (!String(url).includes("/totals")) return reading(url, init);
+		seen.totals.push({ ...JSON.parse(init.body), definition: seen.sessions.at(-1) });
+		return { ok: true, status: 200, json: async () => ({ rows: 589_593_407, count: 589_593_407, numbers: 589_593_407, sum: 1234.5, minimum: 1, maximum: 9 }) };
+	};
+	return seen;
+}
+
+test("a total of a filtered list is of every row of it, asked of Snowflake by the list's own filters", async (t) => {
+	const seen = serveTotals(t);
+	const list = "FILTER(Orders!B:B, Orders!B:B>1)";
+	onScreen({ [`sheet:1${sep}D`]: { expression: `=SUM(SORT(${list}, 1, -1))` }, [`sheet:2${sep}D`]: { expression: `=ROWS(${list})` }, [`sheet:1${sep}A`]: { expression: `=${list}` }, [`sheet:3${sep}D`]: { expression: "=COUNTA(A1#)" } });
+	const read = () => [shown(1, 3), shown(2, 3), shown(3, 3)];
+	assert.deepEqual(read(), ["#BUSY!", "#BUSY!", "#BUSY!"]);
+	await wait(900);
+	assert.deepEqual(read(), [1234.5, 589_593_407, 589_593_407]);
+	for (const asked of seen.totals) {
+		assert.deepEqual(asked.columns, ["net"]);
+		assert.equal(asked.definition.filters[0].operator, "greater_than");
+		assert.equal(asked.definition.search, "", "every row, whatever that sheet shows");
+		assert.equal(asked.rows, undefined);
+	}
+});
+
+test("a total of the first rows of a list adds those the list reads", async (t) => {
+	const seen = serveTotals(t, { total: 2500 });
+	onScreen({ [`sheet:1${sep}A`]: { expression: "=SUM(TAKE(SORT(Orders!B:B, 1, -1), 3))" }, [`sheet:2${sep}A`]: { expression: "=ROWS(TAKE(Orders!A:B, 4))" }, [`sheet:3${sep}A`]: { expression: "=AVERAGE(TAKE(Orders!A:B, 2))" } });
+	const read = () => [shown(1, 0), shown(2, 0), shown(3, 0)];
+	read();
+	await wait(900);
+	assert.deepEqual(read(), [1.5 + 2.5 + 3.5, 4, 2]);
+	assert.equal(seen.totals.length, 0);
+});
+
+test("a long first part of a sorted list is totalled as a stretch of its rows", async (t) => {
+	const seen = serveTotals(t, { total: 2500 });
+	onScreen({ [`sheet:1${sep}A`]: { expression: "=SUM(TAKE(SORT(Orders!B:B, 1, -1), 5000))" } });
+	shown(1, 0);
+	await wait();
+	assert.equal(shown(1, 0), 1234.5);
+	assert.deepEqual(seen.totals[0].rows, { from: 1, to: 5000 });
+});
+
+test("a list cut short gives no figure, and A1# needs a list there", async (t) => {
+	serveTotals(t, { total: 2500 });
+	onScreen({ [`sheet:1${sep}A`]: { expression: "=ROWS(UNIQUE(Orders!A:A))" }, [`sheet:2${sep}A`]: { expression: "=SUM(C9#)" } });
+	shown(1, 0);
+	await wait(900);
+	assert.equal(shown(1, 0), "#CALC!");
+	assert.equal(shown(2, 0), "#REF!");
 });

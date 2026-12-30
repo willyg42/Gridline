@@ -104,7 +104,8 @@ export function shownRowsDefinition(format) {
 
 // savedViewDefinition is the export of a saved view's rows (`view`, its
 // definition), as if it were on screen: its filters, sort and hidden columns,
-// with the sheet's formulas and rules.
+// with the sheet's formulas and rules. It is null when the view shows no
+// column: a request naming none is read as one for every column.
 export function savedViewDefinition(view, format) {
 	const { layoutReady, columnLayout, calculatedColumns } = state;
 	const restricted = columnLayout.restricted || [];
@@ -114,7 +115,9 @@ export function savedViewDefinition(view, format) {
 	const hidden = hiddenBy(view);
 	for (const part of ["hidden", "newer", "added"]) delete query[part];
 	const layout = hidden ? { ...columnLayout, hidden: [...new Set([...hidden, ...restricted])] } : columnLayout;
-	const definition = exportDefinition({ ...rest, ...query, searchColumns: query.searchColumns.filter((key) => !restricted.includes(key)), ...(once ? { unique: true } : {}), columns: shownColumnKeys({ layoutReady, columnLayout: layout, calculatedColumns }) }, exportLabel(), format);
+	const columns = shownColumnKeys({ layoutReady, columnLayout: layout, calculatedColumns });
+	if (!columns.length) return null;
+	const definition = exportDefinition({ ...rest, ...query, searchColumns: query.searchColumns.filter((key) => !restricted.includes(key)), ...(once ? { unique: true } : {}), columns }, exportLabel(), format);
 	return withShownRules(withFormulasLeftOut(definition, formulasToLeaveOut()));
 }
 

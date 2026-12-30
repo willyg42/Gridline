@@ -11,7 +11,7 @@ import { state } from "./state.js";
 import { number } from "./format.js";
 import { currentEdits, currentExportDefinition, exportChart, exportLabel, sheetNoteCount, withSheetLeftOut, withShownRules } from "./export.js";
 import { notesNote } from "./edits-export.js";
-import { derivedFromRestricted, partName, restrictedKeys, schedulesUsing, withRestrictedNamed, filesHolding } from "./restricted-columns.js";
+import { derivedFromRestricted, partName, restrictedKeys, restrictedReached, schedulesUsing, withRestrictedNamed, filesHolding } from "./restricted-columns.js";
 import { askedAboutRestricted, builtFromAcross, consequences, differencesSince, keptText, outText, takenOutLines, withChosen } from "./schedule-restricted.js";
 import { plainColumnName } from "./pivot-restricted.js";
 import { keepView, shownViewName } from "./saved-views.js";
@@ -20,6 +20,7 @@ import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { isReportSheet, reportDefinition, tableNow, tablesHidingSmallGroups } from "./report-schedule.js";
 import { persistHooks } from "./workbook-persistence.js";
 import { reportFacts, reportRuleNotes } from "./report-schedule-model.js";
+import { noteTableShown, tableRules } from "./table-rules.js";
 import { pivotActive, pivotMeasureLabel, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
@@ -29,7 +30,7 @@ import { leavesOutPartials } from "./latest-periods.js";
 import { groupOtherShown, otherShown } from "./pivot-other.js";
 import { hideSmallGroups, restrictedNow } from "./pivot-grid.js";
 import { smallGroupsOffer } from "./small-groups.js";
-import { readableSubject, addedSheetName, automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, resumeQuestion, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, viewDifferences, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts, shortPivotSubject, setUpEmailFirst, skipNote } from "./scheduled-exports-model.js";
+import { readableSubject, addedSheetName, automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, hiddenBuiltLine, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, resumeQuestion, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, viewDifferences, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts, shortPivotSubject, setUpEmailFirst, skipNote } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { showEmailOffer } from "./email-offer.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
@@ -202,7 +203,7 @@ function changedNotes(schedule) {
 			: use && rowAction("Use this view", `Send the view on screen instead, from the next run of ${schedule.name}`, () => updatePart(schedule, part), schedule.name);
 		return noted(text, button, changed);
 	});
-	return [...views, ...changedParts(schedule, showing).flatMap((part) => {
+	return [...sentRuled(schedule).map((text) => noted(text, null, false)), ...views, ...changedParts(schedule, showing).flatMap((part) => {
 		const scheduled = part.sheet === null ? schedule.request : schedule.sheets?.[part.sheet]?.request;
 		const differences = differencesSince(scheduled, showing.definition?.(part.format), labelOf);
 		if (differences && !differences.length) return [];
@@ -210,7 +211,10 @@ function changedNotes(schedule) {
 		const named = (differences || []).map((text) => (text === "its chart was removed" && exportedChart() ? "its chart is now of a kind the file cannot have" : text));
 		const what = schedule.request?.report ? "sheet" : pivot ? "pivot" : "view";
 		const update = rowAction(`Use this ${what}`, `Send the ${what} as it is now from the next run of ${schedule.name}`, () => updatePart(schedule, part), schedule.name);
-		return noted(changedText(part, schedule, pivot, named), update);
+		// A column the sheet hides that the runs still send is said outright.
+		const still = pivot || scheduled?.pivot || schedule.request?.report ? [] : (scheduled?.columns || []).filter((key) => state.columnLayout.hidden?.includes(key) && !state.columnLayout.restricted?.includes(key));
+		const warning = still.length ? [noted(`⚠ Runs of ${schedule.name}${part.sheet === null ? "" : ` (its sheet ${part.name})`} still send ${still.map(labelOf).join(", ")}, hidden on this sheet.`, null)] : [];
+		return [...warning, noted(changedText(part, schedule, pivot, named), update)];
 	})];
 }
 
@@ -219,6 +223,10 @@ function changedNotes(schedule) {
 // it is now, or with `columnsAdded`, which the view then keeps too. What
 // changes is asked about first.
 async function updatePart(schedule, part, saved = null) {
+	if (saved && !saved.definition) {
+		setStatus("That view shows no column that can be sent, so the schedule is unchanged.", true);
+		return;
+	}
 	const format = part.sheet === null ? schedule.request?.format : "xlsx";
 	const scheduled = part.sheet === null ? schedule.request : schedule.sheets?.[part.sheet]?.request;
 	const view = saved ? saved.view : viewShowing(Boolean(showing?.pivot));
@@ -802,7 +810,7 @@ function showRestricted(pivotShowing, blank) {
 	const known = { restricted: restrictedKeys(state.columnLayout), derived: derivedFromRestricted(state.calculatedColumns, state.columnLayout) };
 	const facts = blank || editing ? [] : pivotShowing
 		? [pivotRestrictedNote(state.pivot, [...(state.availableColumns || []), ...(state.page?.columns || [])], known)].filter(Boolean)
-		: restrictedLines(state.page.columns, state.availableColumns, 8, known);
+		: [...restrictedLines(state.page.columns, state.availableColumns, 8, known), hiddenBuilt(known)].filter(Boolean);
 	if (!blank && !editing) {
 		const pivotConditions = pivotShowing ? [...(state.pivot.filters || []), ...(state.pivot.measures || []).filter((measure) => !measure.from).map((measure) => measure.when).filter(Boolean)] : [];
 		const query = queryRestrictedNote({ ...state, ...(pivotShowing ? { sort: "", thenBy: [] } : {}), filters: [...(state.filters || []), ...pivotConditions] }, known, (key) => dimensionLabel(state.availableColumns, key));
@@ -815,6 +823,26 @@ function showRestricted(pivotShowing, blank) {
 		return fact;
 	}));
 	line.hidden = !facts.length;
+}
+
+// hiddenBuilt is the line about columns in the file worked out from hidden
+// ones; restricted ones are told of on their own.
+function hiddenBuilt({ restricted }) {
+	const hidden = (state.columnLayout.hidden || []).filter((key) => !restricted.has(key));
+	const labelOf = (key) => dimensionLabel(state.availableColumns, key);
+	return hiddenBuiltLine(state.page.columns, (column) => {
+		const own = state.calculatedColumns.find((each) => each.key === column.key);
+		return own ? restrictedReached(own.dependencies || [], state.calculatedColumns, { restricted: hidden }).map(labelOf) : [];
+	});
+}
+
+// sentRuled says of the columns a schedule sends that are restricted for
+// everyone that its runs leave them out.
+function sentRuled(schedule) {
+	const rules = tableRules();
+	const requests = [schedule.request, ...(schedule.sheets || []).map((sheet) => sheet.request)].filter((request) => request && !request.pivot && request.source === rules.source);
+	const sent = new Set(requests.flatMap((request) => request.columns || []));
+	return (rules.restricted || []).filter((rule) => sent.has(rule.column)).map((rule) => `${rule.label} is restricted${rule.by ? ` by ${rule.by}` : " for everyone"}: runs leave it out.`);
 }
 
 // offerSmallGroups offers, before a pivot is emailed, to hide the figures of a
@@ -1221,6 +1249,7 @@ async function open({ atForm = false } = {}) {
 	const suggested = elements.scheduleName.value;
 	try {
 		if (!hosting().hosted) await loadSignInStart();
+		await noteTableShown({ again: true });
 		await noteRestrictions();
 		toldHiding.clear();
 		await noteSmallGroups();

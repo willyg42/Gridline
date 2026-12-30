@@ -214,9 +214,13 @@ function creditsText(elapsedMs, words, info = state.sourceInfo?.source === state
 // creditsOf is that for a run: a read of another worksheet's table by a
 // formula ran on that table's warehouse, which is asked about the first time.
 function creditsOf(run) {
-	if (!run.of) return creditsText;
-	const info = describedSource(run.of.source, run.of.connection);
-	if (info === undefined) describeSource(run.of.source, run.of.connection).then((found) => { if (found && elements.runHistoryDialog?.open) renderRunHistory(); });
+	// A run the server kept has only its table's name, and after a reload that
+	// table's warehouse may not have been asked about yet.
+	const source = run.of?.source || (run.kept ? run.source : "");
+	if (!source || (!run.of && state.sourceInfo?.source === source)) return creditsText;
+	const connection = run.of ? run.of.connection : state.worksheets.map((sheet) => connectedTableForWorksheet(sheet)).find((table) => table?.source === source)?.connection || "";
+	const info = describedSource(source, connection);
+	if (info === undefined) describeSource(source, connection).then((found) => { if (found && elements.runHistoryDialog?.open) renderRunHistory(); });
 	return (elapsedMs, words) => creditsText(elapsedMs, words, info || null);
 }
 

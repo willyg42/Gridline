@@ -360,6 +360,7 @@ export const elements = {
 	mailSettingsForm: document.querySelector("#mailSettingsForm"),
 	mailHost: document.querySelector("#mailHost"),
 	mailSecurity: document.querySelector("#mailSecurity"),
+	mailSecurityHint: document.querySelector("#mailSecurityHint"),
 	mailPort: document.querySelector("#mailPort"),
 	mailFrom: document.querySelector("#mailFrom"),
 	mailUsername: document.querySelector("#mailUsername"),

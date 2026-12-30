@@ -11,6 +11,7 @@
 // While a page is on its way a formula is #BUSY!; rows far down a very large
 // table are asked about first, as other costly reads are (#BLOCKED! when that
 // was declined). Rows past the end of the data are empty.
+import { listHooks } from "./list-hooks.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { connectedTableForWorksheet, evaluateFormulaExpression, parseCellReference } from "./globals.js";
@@ -633,6 +634,14 @@ function formulaValue(view, stored, cell, stack, outer, row) {
 		refused: (why) => { throw sheetError("#VALUE!", why); },
 		subtotal: asShown,
 		row: () => row,
+		list: (argument) => listHooks.figures(argument, {
+			formulas: null, record: formula, blank: false,
+			scalar: (text) => {
+				const value = evaluateFormulaExpression(`=${text}`, resolvers);
+				if (isErrorValue(value)) throw new Error(value);
+				return value;
+			},
+		}),
 		shownThen: (sheet) => Boolean(reader.shownThen?.[findWorksheet(state.worksheets, sheet)?.id]),
 		everyRow: (set) => everyRowResolvers(set, view.id),
 		sheetReference: (sheet, reference) => reader.reference(sheet, reference, stack),

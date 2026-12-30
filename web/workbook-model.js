@@ -139,6 +139,15 @@
 		};
 	}
 
+	// An entry for a column that is back in the order is left over from a
+	// restriction since lifted, and is dropped.
+	function withheldKept({ order, withheld }) {
+		const listed = new Set(Array.isArray(order) ? order : []);
+		const kept = (Array.isArray(withheld) ? withheld : []).filter((entry) => typeof entry?.key === "string" && !listed.has(entry.key)).slice(0, 100)
+			.map((entry) => ({ key: entry.key, after: typeof entry.after === "string" ? entry.after : "", ...(Number.isFinite(entry.width) ? { width: entry.width } : {}), ...(entry.hidden === true ? { hidden: true } : {}) }));
+		return kept.length ? { withheld: kept } : {};
+	}
+
 	function normalizeColumnLayout(layout) {
 		const source = layout && typeof layout === "object" ? layout : {};
 		return {
@@ -155,9 +164,7 @@
 			// Restricted columns, kept only when there are some.
 			...(Array.isArray(source.restricted) && source.restricted.some((key) => typeof key === "string") ? { restricted: [...new Set(source.restricted.filter((key) => typeof key === "string"))].slice(0, 1000) } : {}),
 			// Where columns a table rule keeps out were, to come back to.
-			...(Array.isArray(source.withheld) && source.withheld.length ? {
-				withheld: source.withheld.filter((entry) => typeof entry?.key === "string").slice(0, 100).map((entry) => ({ key: entry.key, after: typeof entry.after === "string" ? entry.after : "", ...(Number.isFinite(entry.width) ? { width: entry.width } : {}) })),
-			} : {}),
+			...withheldKept(source),
 		};
 	}
 
