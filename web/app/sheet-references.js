@@ -222,9 +222,10 @@ export function sheetReader(worksheets, { pivotValues = null, pivotData = null, 
 					sheetRows: (otherSheet, start, end, want) => from.rows(otherSheet, start, end, stack, want),
 					conditional: ({ conditions, sum, sheet, want = null }) => {
 						if (sheet) return tables.conditional({ conditions, sum, sheet, want });
-						const last = Math.max(...[...conditions.map((condition) => condition.column), sum].map((letters) => lastUsedRowOf(table, letters, letters)));
+						const times = want?.times || [];
+						const last = Math.max(...[...conditions.map((condition) => condition.column), sum, ...times].map((letters) => lastUsedRowOf(table, letters, letters)));
 						const cells = (letters) => reader.range(sheetName, `${letters}1`, `${letters}${last}`, stack);
-						return { cells: conditions.map((condition) => cells(condition.column)), sums: cells(sum) };
+						return { cells: conditions.map((condition) => cells(condition.column)), sums: cells(sum), ...(times.length ? { factors: times.map(cells) } : {}) };
 					},
 					lookup: ({ column: within, value, returns, sheet }) => {
 						if (sheet) return tables.lookup({ sheet, column: within, value, returns });

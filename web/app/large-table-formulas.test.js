@@ -284,7 +284,9 @@ test("SUBTOTAL totals what another sheet's filter leaves, and SUMPRODUCT with co
 	}
 	assert.deepEqual(asked.map(([, body]) => body.when), [[{ column: "id", criterion: "=K~*" }]], "one question, of the value as it is");
 	assert.equal((await show('=SUMPRODUCT(--(Orders!A:A="K1"))')).value, 9, "a count");
-	for (const formula of ["=SUMPRODUCT(Orders!B:B, Orders!B:B)", '=SUMPRODUCT((LEFT(Orders!A:A)="K")*Orders!B:B)', '=SUMPRODUCT((Orders!A:A="K1"), Orders!B:B)']) {
+	assert.equal((await show("=SUMPRODUCT(Orders!B:B, Orders!B:B)")).value, 90, "a weighted sum");
+	assert.deepEqual(asked.at(-1)[1].times, ["net"]);
+	for (const formula of ['=SUMPRODUCT((LEFT(Orders!A:A)="K")*Orders!B:B)', '=SUMPRODUCT((Orders!A:A="K1"), Orders!B:B)']) {
 		const refused = await show(formula);
 		assert.equal(refused.value, "#VALUE!", formula);
 		assert.match(refused.reason, /SUMPRODUCT/, formula);

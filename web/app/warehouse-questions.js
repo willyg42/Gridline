@@ -36,7 +36,7 @@ export function askedScope(init) {
 export function askedColumns(init) {
 	try {
 		const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
-		return (Array.isArray(body?.columns) ? body.columns : [body?.column]).map((column) => (typeof column === "string" ? column : column?.key)).filter((key) => typeof key === "string" && key).slice(0, 5);
+		return (Array.isArray(body?.columns) ? [...body.columns, ...(body.times || [])] : [body?.column]).map((column) => (typeof column === "string" ? column : column?.key)).filter((key) => typeof key === "string" && key).slice(0, 5);
 	} catch {
 		return [];
 	}

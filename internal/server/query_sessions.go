@@ -273,7 +273,10 @@ func (app application) writeFindNext(w http.ResponseWriter, r *http.Request, rec
 // of the session's result.
 func (app application) writeTotals(w http.ResponseWriter, r *http.Request, record model.QuerySessionRecord) {
 	sessionQuestion(app, w, r, record, "totals", "totals need the columns to add up",
-		(*model.TotalsRequest).Validate, model.TotalsProvider.Totals)
+		(*model.TotalsRequest).Validate, func(provider model.TotalsProvider, ctx context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
+			spec, request = request.Product(spec)
+			return provider.Totals(ctx, spec, request)
+		})
 }
 
 // releaseSessionWork tells the requester's provider that a session is over, so

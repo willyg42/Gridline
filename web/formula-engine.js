@@ -409,7 +409,7 @@ function formatISODate(year, month, day) {
 	// conditionalAggregate is COUNTIF, SUMIF, AVERAGEIF and their several-
 	// condition forms. Ranges arrive as loaded values, or as whole columns
 	// ({ wholeColumns }), which the resolver totals where the data lives.
-	function conditionalAggregate(name, args, resolvers) {
+	function conditionalAggregate(name, args, resolvers, times = []) {
 		const { measure, values, conditions } = conditionalShape(name, args);
 		const ranges = [...conditions.map((condition) => condition.range), ...(values === null ? [] : [values])];
 		const whole = (value) => Boolean(value && typeof value === "object" && !Array.isArray(value) && value.wholeColumns);
@@ -422,10 +422,11 @@ function formatISODate(year, month, day) {
 			const totals = resolvers.conditional({
 				conditions: conditions.map((condition) => ({ column: condition.range.wholeColumns.start, criterion: String(condition.criterion ?? "") })),
 				sum: (values ?? conditions[0].range).wholeColumns.start,
+				...(times.length ? { want: { times } } : {}),
 				...(sheet ? { sheet } : {}),
 			});
 			// The resolver may hand back loaded values when the whole column is not totalled.
-			if (totals.cells) return conditionalResult(measure, totals.cells.map((cells, index) => ({ range: cells, criterion: conditions[index].criterion })), totals.sums);
+			if (totals.cells) return conditionalResult(measure, totals.cells.map((cells, index) => ({ range: cells, criterion: conditions[index].criterion })), multiplied(totals));
 			if (measure === "count") return totals.rows;
 			if (measure === "sum") return totals.sum || 0;
 			// MAXIFS and MINIFS are 0 when no number meets the conditions.
@@ -465,6 +466,28 @@ function formatISODate(year, month, day) {
 		if (measure === "min") return numbers ? minimum : 0;
 		if (!numbers) throw new Error("#DIV/0!");
 		return sum / numbers;
+	}
+
+	// multiplied is loaded sums times their loaded factors, cell by cell;
+	// text and blanks leave a row with nothing to add.
+	function multiplied({ sums, factors }) {
+		if (!factors?.length) return sums;
+		const lists = [sums, ...factors].map(listOf);
+		return lists[0].map((_, index) => lists.reduce((product, list) => {
+			const value = list[index];
+			if (typeof value === "string" && value.startsWith("#")) throw new Error(value);
+			return product === null || value === null || value === "" || typeof value === "boolean" || !Number.isFinite(Number(value)) ? null : product * Number(value);
+		}, 1));
+	}
+
+	// wholeProduct is the sum of whole columns multiplied row by row, as
+	// SUMPRODUCT(E:E, F:F) and SUM(E:E*F:F) are, totalled where the data lives.
+	function wholeProduct(ranges, resolvers) {
+		const [first, ...rest] = ranges;
+		if (!resolvers.conditional || ranges.some((range) => range.wholeColumns.start !== range.wholeColumns.end || range.sheet !== first.sheet)) throw new Error("#VALUE!");
+		const totals = resolvers.conditional({ conditions: [], sum: first.wholeColumns.start, want: { times: rest.map((range) => range.wholeColumns.start) }, ...(first.sheet ? { sheet: first.sheet } : {}) });
+		if (totals.cells) return formulaFunction("SUM", [multiplied(totals)]);
+		return totals.sum || 0;
 	}
 
 	const lookupFunctions = ["XLOOKUP", "VLOOKUP", "MATCH", "INDEX"];
@@ -1313,6 +1336,8 @@ function formatISODate(year, month, day) {
 				const token = current();
 				if (!token) throw new Error("#FORMULA!");
 				if (token.type === "number" || token.type === "string") { position += 1; return token.value; }
+				// A range or whole columns are not a value by themselves.
+				if (token.type === "columns" || (token.type === "cell" && tokens[position + 1]?.value === ":")) throw new Error("#VALUE!");
 				if (token.type === "cell") { position += 1; return resolvers.reference(token.value); }
 				if (token.type === "sheetcell") {
 					position += 1;
@@ -1467,6 +1492,7 @@ function formatISODate(year, month, day) {
 				if (!at(")")) {
 					while (true) {
 						spliceName();
+						if (name === "SUM" && !args.length && isWholeToken(position) && tokens[position + 1]?.value === "*") return parseWholeProduct();
 						if (current()?.type === "columns") {
 							// Whole columns are summed where the data lives; only the
 							// aggregates, the conditional ones and lookups take them.
@@ -1505,6 +1531,8 @@ function formatISODate(year, month, day) {
 							args.push(values);
 						} else if (name === "IFERROR" || name === "ISNUMBER") args.push(parseGuarded());
 						else args.push(parseExpression());
+						// Arithmetic on columns or ranges is only the product SUM takes of whole columns.
+						if (endsRange(position - 1) && current()?.type === "operator" && !(lookupFunctions.includes(name) && at("&"))) noWholeArithmetic(name);
 						// Ranges joined with & in a lookup, such as
 						// Targets!A2:A9&"|"&Targets!B2:B9, are joined cell by cell,
 						// so it can match on two columns at once.
@@ -1524,6 +1552,30 @@ function formatISODate(year, month, day) {
 				if (placeFunctions.includes(name) && args.some(waiting)) return placeFunction(name, args, resolvers);
 				if (wholeAggregates.includes(name) && args.some(isWhole)) return wholeSheetAggregate(name, args, resolvers);
 				return formulaFunction(name, args);
+			};
+			const isWholeToken = (index) => tokens[index]?.type === "columns" || (tokens[index]?.type === "sheetrange" && !/\d/.test(tokens[index].start));
+			const endsRange = (index) => isWholeToken(index) || tokens[index]?.type === "sheetrange" || (tokens[index]?.type === "cell" && tokens[index - 1]?.value === ":");
+			const noWholeArithmetic = (name) => refuse(resolvers, `gives ${name} a calculation over whole columns or ranges that it does not work out.`, "To add up columns multiplied together use SUMPRODUCT(E:E, F:F). For any other calculation add a calculated column and total it.");
+			// wholeRange is a whole column of this sheet or another, past its token.
+			const wholeRange = (token) => {
+				if (token.type === "columns") return { wholeColumns: { start: token.start, end: token.end } };
+				if (!resolvers.sheetColumns) throw new Error("#REF!");
+				return resolvers.sheetColumns(token.sheet, token.start, token.end);
+			};
+			// parseWholeProduct is SUM(E:E*F:F), past its "(".
+			const parseWholeProduct = () => {
+				const ranges = [];
+				do {
+					if (ranges.length) consume("operator", "*");
+					spliceName();
+					if (!isWholeToken(position)) noWholeArithmetic("SUM");
+					ranges.push(wholeRange(tokens[position++]));
+				} while (at("*"));
+				if (!at(")")) noWholeArithmetic("SUM");
+				consume("punctuation", ")");
+				// A sheet read as its own cells (a blank one) multiplies them here.
+				if (ranges.every(isWhole)) return wholeProduct(ranges, resolvers);
+				return formulaFunction("SUMPRODUCT", ranges);
 			};
 			// ROW() is the row the formula is on, ROW(B7) that of a reference.
 			const parseRow = () => {
@@ -1622,13 +1674,15 @@ function formatISODate(year, month, day) {
 					if (!product() && conditions.length > found) refuse(resolvers, "gives SUMPRODUCT a condition by itself, which counts as nothing.", "Put -- before it, as in SUMPRODUCT(--(C:C=\"West\")), or use COUNTIFS.");
 				} while (at(","));
 				consume("punctuation", ")");
-				if (values.length > 1 || (!conditions.length && !values.length)) useSumIfs();
+				const wholeValues = values.every(isWhole);
+				if ((values.length > 1 && !wholeValues) || (!conditions.length && !values.length)) useSumIfs();
 				const ranges = [...conditions.map((condition) => condition.range), ...values];
 				const whole = ranges.filter(isWhole);
 				if (whole.some((range) => range.wholeColumns.start !== range.wholeColumns.end || range.sheet !== whole[0].sheet) || (whole.length && whole.length !== ranges.length)) useSumIfs();
+				if (!conditions.length && values.length > 1) return wholeProduct(values, resolvers);
 				if (!conditions.length) return isWhole(values[0]) ? wholeSheetAggregate("SUM", values, resolvers) : formulaFunction("SUM", values);
 				const pairs = conditions.flatMap((condition) => [condition.range, condition.criterion]);
-				return conditionalAggregate(values.length ? "SUMIFS" : "COUNTIFS", values.length ? [values[0], ...pairs] : pairs, resolvers);
+				return conditionalAggregate(values.length ? "SUMIFS" : "COUNTIFS", values.length ? [values[0], ...pairs] : pairs, resolvers, values.slice(1).map((value) => value.wholeColumns.start));
 			};
 			const result = parseExpression();
 			if (position !== tokens.length) throw new Error("#FORMULA!");

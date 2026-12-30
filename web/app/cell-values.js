@@ -802,7 +802,7 @@ function workedOut(formula, stack = new Set()) {
 		subtotal: asShown,
 		row: () => (reading?.at ? state.pageRowNumbers[reading.at.row] : null),
 		conditional: (question) => {
-			const letters = new Set([...question.conditions.map((condition) => condition.column), question.sum]);
+			const letters = new Set([...question.conditions.map((condition) => condition.column), question.sum, ...(question.want?.times || [])]);
 			const elsewhere = question.sheet && question.sheet !== state.activeWorksheetId ? question.sheet : "";
 			if (elsewhere) readElsewhere();
 			if (elsewhere) for (const column of letters) noteTotalled(formula, column, column, true, elsewhere);
@@ -918,19 +918,21 @@ function unanswered(whole) {
 function resolveConditionalColumns({ conditions, sum, sheet, want = null }, stack, formula) {
 	if (sheet && sheet !== state.activeWorksheetId) return otherSheetConditional({ sheet, conditions, sum, want, everyRow: !inSubtotal() });
 	const page = state.page;
-	const letters = [...conditions.map((condition) => condition.column), sum];
+	const times = want?.times || [];
+	const letters = [...conditions.map((condition) => condition.column), sum, ...times];
 	const indexes = letters.map(columnLettersToIndex);
 	if (indexes.some((index) => index < 0 || index >= page.columns.length) || !page.rows.length) throw new Error("#REF!");
-	const sumIndex = indexes.at(-1);
+	const sumIndex = indexes[conditions.length];
 	const loaded = () => {
 		const read = (column) => resolveFormulaRange(`${column}${state.pageRowNumbers[0]}`, `${column}${state.pageRowNumbers.at(-1)}`, stack, formula);
-		return { cells: conditions.map((condition) => read(condition.column)), sums: read(sum) };
+		return { cells: conditions.map((condition) => read(condition.column)), sums: read(sum), ...(times.length ? { factors: times.map(read) } : {}) };
 	};
 	if (!(page.nextCursor || page.previousCursor)) return loaded();
 	const warehouse = page.supportsWarehouseFormulas === true;
 	if (indexes.some((index) => page.columns[index].calculated && !warehouse)) return loaded();
 	const when = conditions.map((condition, position) => ({ column: page.columns[indexes[position]].key, criterion: condition.criterion }));
-	const whole = wholeColumnTotals([page.columns[sumIndex].key], () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, when, want });
+	const asked = times.length ? { times: indexes.slice(-times.length).map((index) => page.columns[index].key) } : want;
+	const whole = wholeColumnTotals([page.columns[sumIndex].key], () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, when, want: asked });
 	unanswered(whole);
 	if (whole?.status === "ready") return whole.totals;
 	// A count of 0 among the loaded rows would read as "not in the table".

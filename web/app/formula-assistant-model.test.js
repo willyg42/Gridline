@@ -95,3 +95,13 @@ test("a whole-column formula on a filtered sheet says it covers the whole table"
 	assert.equal(wholeTableNote("=RANK([Pay WITHIN (x)])", { filters, search: "a" }), "This covers every row of the table, not only the rows this sheet's search and filters keep.");
 	assert.equal(wholeTableNote("=WITHIN(SUM([Pay]), [Department])", { filters: [], search: "" }), "", "nothing is left out");
 });
+
+test("on another worksheet the list stays off the cells until a name is typed", async () => {
+	const { coversPointing } = await import("./formula-assistant-model.js");
+	const held = { sheetId: "a" };
+	assert.equal(coversPointing("=", held, "b"), true);
+	assert.equal(coversPointing("='Worksheet 1'!C14", held, "b"), true);
+	assert.equal(coversPointing("=SU", held, "b"), false);
+	assert.equal(coversPointing("=", held, "a"), false);
+	assert.equal(coversPointing("=", null, "b"), false);
+});

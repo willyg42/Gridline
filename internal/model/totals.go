@@ -31,6 +31,9 @@ type TotalsRequest struct {
 	// Distinct asks too how many different values the column holds, blanks left
 	// out, exactly: of one column, as several columns' do not add up.
 	Distinct bool `json:"distinct,omitempty"`
+	// Times are number columns multiplied, row by row, into the one column in
+	// Columns before it is totalled, as SUMPRODUCT of whole columns does.
+	Times []string `json:"times,omitempty"`
 	// Each asks for the same totals under several sets of conditions at once,
 	// as a report of SUMIFS that differ only in their criteria needs. The
 	// result's Each answers them in this order.
@@ -107,6 +110,7 @@ const UnfixedOrderReason = "the rows have no fixed order until you sort, search 
 const (
 	maximumTotalsColumns     = 50
 	maximumTotalsPercentiles = 10
+	maximumTotalsTimes       = 4
 	// MaximumNth is how far from the end LARGE and SMALL reach: finding a
 	// number deep in a very long column would sort all of it.
 	MaximumNth = 10_000
@@ -158,6 +162,23 @@ func (request *TotalsRequest) Validate() error {
 	}
 	if request.Distinct && len(request.Columns) != 1 {
 		return errors.New("different values are counted in one column at a time")
+	}
+	if len(request.Times) > 0 {
+		if len(request.Columns) != 1 || len(request.Times) > maximumTotalsTimes {
+			return fmt.Errorf("one column is multiplied by at most %d others", maximumTotalsTimes)
+		}
+		if request.Nth != nil || request.Spread || request.Distinct || len(request.Percentiles) > 0 {
+			return errors.New("columns multiplied together are only totalled")
+		}
+		for index, column := range append([]string{request.Columns[0]}, request.Times...) {
+			column = strings.TrimSpace(column)
+			if column == "" || strings.ContainsAny(column, "[]") {
+				return errors.New("choose a column")
+			}
+			if index > 0 {
+				request.Times[index-1] = column
+			}
+		}
 	}
 	if len(request.Each) > 0 {
 		if len(request.When) > 0 || request.Rows != nil || request.Nth != nil || request.Spread || request.Distinct || len(request.Percentiles) > 0 {
@@ -252,6 +273,24 @@ func combinedDeviations(columns []ColumnTotals, average float64) *float64 {
 		total += *column.Deviations + float64(column.Numbers)*away*away
 	}
 	return &total
+}
+
+// ProductColumnKey names the column Product adds.
+const ProductColumnKey = "__calculated__product"
+
+// Product is the request with Times worked out: the view gains a calculated
+// column of the columns multiplied, which the totals are then of. It is built
+// here, from column keys alone, and compiled as any calculated column is.
+func (request TotalsRequest) Product(spec QuerySpec) (QuerySpec, TotalsRequest) {
+	if len(request.Times) == 0 {
+		return spec, request
+	}
+	factors := append([]string{request.Columns[0]}, request.Times...)
+	spec.CalculatedColumns = append(append([]CalculatedColumnSpec(nil), spec.CalculatedColumns...), CalculatedColumnSpec{
+		Key: ProductColumnKey, Name: ProductColumnKey, Expression: "=[" + strings.Join(factors, "]*[") + "]", Type: "number",
+	})
+	request.Columns, request.Times = []string{ProductColumnKey}, nil
+	return spec, request
 }
 
 // NumberColumnType is whether a column of this type is summed.

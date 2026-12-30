@@ -38,6 +38,14 @@ export function shouldShowAssistant(value, focused) {
 	return String(value).startsWith("=") && focused;
 }
 
+// coversPointing: on a sheet other than the formula's own the list and help
+// would lie over the cells being clicked, so they stay away until a name is
+// being typed again.
+export function coversPointing(textBeforeCaret, held, activeWorksheetId) {
+	if (!held || held.sheetId === activeWorksheetId) return false;
+	return !/(?:^|[=(,+\-*/^&<>\s])[A-Za-z_][A-Za-z_.]*$/.test(String(textBeforeCaret || ""));
+}
+
 // calculatedFormulaHint is the line under the calculated column's formula: the
 // diagnostic until the formula is ready, then the result of compiling it.
 // compile throws with a message when the formula cannot be used.
