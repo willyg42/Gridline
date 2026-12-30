@@ -934,10 +934,10 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .columns-panel-footer span { max-width: 180px; color: var(--text-muted); font-size: 11px; line-height: 1.35; }
 .columns-panel-footer .button { flex: 0 0 auto; padding: var(--space-2) var(--space-2); font-size: 11px; }
 .column-stats-panel { left: auto; right: 12px; width: 330px; }
-.column-stats-summary { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); margin: 0 0 var(--space-3); }
+.column-stats-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); margin: 0 0 var(--space-3); }
 .column-stats-summary div { padding: var(--space-2) var(--space-2); border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); }
 .column-stats-summary dt { color: var(--muted); font-size: 11px; }
-.column-stats-summary dd { margin: var(--space-half) 0 0; overflow: hidden; color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.column-stats-summary dd { margin: var(--space-half) 0 0; color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 700; overflow-wrap: anywhere; }
 .control-total { display: grid; gap: var(--space-1); margin: 0 0 var(--space-3); padding: var(--space-2); border: 1px solid var(--line); border-radius: 8px; }
 .control-total strong { font-size: 11px; }
 .control-total label { color: var(--muted); font-size: 11px; }

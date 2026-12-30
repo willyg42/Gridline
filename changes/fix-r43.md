@@ -5,6 +5,10 @@
 
 ### Fixed
 
+- A blank sheet no longer offers Column statistics, which it cannot give.
+- Asking to resume a run a reviewer paused clears the earlier red refusal.
+- Long values in the Column statistics cards wrap inside the panel.
+- A single selected formula no longer repeats its value as Count, Sum, Average, Min and Max in the status bar, and totals of formulas are shown in their format.
 - A file of rows that ends well before today says so in its record and in the scheduled email, as a pivot file does.
 - A click in the name box keeps the whole reference selected after an entry that was refused, so retyping replaces it.
 - A formula that totals cells pasted from a cut list is marked, and so are the exported file and a scheduled sheet.

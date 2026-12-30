@@ -4,6 +4,7 @@
 // request, because it scans the table. The answer belongs to one column and
 // query definition; when either changes the panel offers to compute again
 // rather than showing numbers for something else.
+import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { noteDistinct } from "./unique-fields.js";
 import { currentMatchingKey, matchingFiltered, noteKnownMatching } from "./row-count.js";
 import { api } from "./globals.js";
@@ -39,7 +40,8 @@ const keyFor = (column) => JSON.stringify(statisticsDefinition({ ...state, calcu
 
 export function renderColumnStatsButton() {
 	if (!elements.columnStatsButton) return;
-	const column = selectedColumn();
+	// A blank sheet has no Snowflake table to profile.
+	const column = isBlankSheetSource(state.source) ? null : selectedColumn();
 	// Some of the selected rows are not loaded: the button totals them all.
 	const rowsTotal = !column && Boolean(selectedRowsQuestion());
 	elements.columnStatsButton.hidden = !column && !rowsTotal;
