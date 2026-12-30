@@ -197,7 +197,6 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/open-log-folder", app.handleOpenLogFolder)
 	mux.HandleFunc("GET /api/v1/connection-choices", app.handleConnectionChoices)
 	mux.HandleFunc("POST /api/v1/matching-count", app.handleMatchingCount)
-	mux.HandleFunc("POST /api/v1/shown-figure", app.handleShownFigure)
 	mux.HandleFunc("POST /api/v1/exports", app.handleCreateExport)
 	mux.HandleFunc("GET /api/v1/exports/{id}/download", app.handleExportDownload)
 	mux.HandleFunc("POST /api/v1/report-check", app.handleReportCheck)

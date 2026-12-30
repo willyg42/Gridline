@@ -37,7 +37,8 @@ type reportPivot struct {
 	// Restricted are the columns of its table restricted in the workbook.
 	Restricted []string `json:"restricted,omitempty"`
 	// HideBelow is the strictest "Hide groups of fewer than" of any pivot of
-	// its table, this one's included.
+	// its table, this one's included. A pivot that hides small groups is read
+	// with its own limit only; where this is stricter, none of it is given.
 	HideBelow int `json:"hideBelow,omitempty"`
 }
 
@@ -252,6 +253,12 @@ func (run *reportRun) pivotData(pivot *reportPivot, at int, asked []string, matc
 	if len(asked) != rows+columns || columns != 0 && columns != len(pivot.Spec.Columns) {
 		return reportError("#REF!")
 	}
+	// Another limit than its own would hide other cells than the pivot does,
+	// and could give one it hides.
+	if own := pivot.Spec.HideSmall; own != nil && pivot.HideBelow > own.Below {
+		run.hidden = appendNew(run.hidden, []string{pivot.Sheet})
+		return reportRestricted{hidden: true}
+	}
 	read := run.readPivotOnce(pivot)
 	if read == nil {
 		return reportError("#REF!")
@@ -293,7 +300,6 @@ func (run *reportRun) pivotData(pivot *reportPivot, at int, asked []string, matc
 			return ""
 		case model.HiddenCell:
 			run.hidden = appendNew(run.hidden, []string{pivot.Sheet})
-			run.why = figureHidden
 			return reportRestricted{hidden: true}
 		case string:
 			return typed
@@ -326,16 +332,12 @@ func (run *reportRun) readPivotOnce(pivot *reportPivot) *reportPivotRun {
 	spec.Measures = slices.DeleteFunc(spec.Measures, func(measure model.AggregateMeasure) bool {
 		return slices.ContainsFunc(measureReads(measure), func(field string) bool { return field != "" && restrictions.withheld(field) })
 	})
-	below := pivot.HideBelow
-	if spec.HideSmall != nil {
-		below = max(below, spec.HideSmall.Below)
-	}
-	if below > 0 {
-		of := ""
-		if spec.HideSmall != nil {
-			of = spec.HideSmall.Of
-		}
-		spec.HideSmall = &model.PivotSmallGroups{Below: min(max(below, 2), 1000), Of: of, Rows: spec.Rows, Columns: spec.Columns}
+	// The pivot's own limit and count, so that it hides what it does on screen;
+	// one that hides none, of a table that does, hides by that table's limit.
+	if own := spec.HideSmall; own != nil {
+		spec.HideSmall = &model.PivotSmallGroups{Below: own.Below, Of: own.Of, Rows: spec.Rows, Columns: spec.Columns}
+	} else if pivot.HideBelow > 0 {
+		spec.HideSmall = &model.PivotSmallGroups{Below: min(max(pivot.HideBelow, 2), 1000), Rows: spec.Rows, Columns: spec.Columns}
 	}
 	spec.Limit = model.PivotLeafLimit(len(spec.Measures))
 	result, levels, err := run.readPivot(run.ctx, spec, *pivot)

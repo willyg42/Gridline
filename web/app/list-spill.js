@@ -7,7 +7,7 @@ import { columnLetter, maximumBlankSheetColumns, maximumBlankSheetRows, placeOf 
 import { isEachFormula, isListFormula, isSummaryFormula, listPlan, maximumListRows } from "./list-formula.js";
 import { listHooks } from "./list-hooks.js";
 import { parseCellReference } from "./globals.js";
-import { abandonList, hiddenNoteText, hiddenRefusal, listSheet, noteHidden, otherSheetList, otherSheetListTotals, typedOnKeys } from "./sheet-totals.js";
+import { abandonList, hiddenNote, hiddenRefusal, listSheet, noteHidden, otherSheetList, otherSheetListTotals, typedOnKeys } from "./sheet-totals.js";
 import { whileWorkingOut } from "./formula-stop.js";
 import { sheetError } from "./sheet-errors.js";
 
@@ -160,7 +160,7 @@ function place(table, lists, context) {
 		} catch (error) {
 			const refused = error.message === hiddenRefusal;
 			const code = refused || error.message?.startsWith("#") ? error.message : "#VALUE!";
-			anchors.set(anchor, { value: code, reason: error.reason || null, notes: refused ? [hiddenNoteText()] : [] });
+			anchors.set(anchor, { value: code, reason: error.reason || null, notes: refused ? [hiddenNote] : [] });
 			if (code === "#BUSY!") pending.push({ top: list.row, left: list.column, width: error.width || 1 });
 			continue;
 		}
@@ -230,8 +230,7 @@ function figuresOfList({ expression, record = {} }, context, want) {
 	// rows; so are the first rows of one in an order, past what a list shows.
 	if (!plan.unique && (plan.take === null || (plan.take > maximumListRows && (plan.sorts.length || plan.groups.length)))) {
 		const totals = otherSheetListTotals(plan, plan.take === null ? null : { from: 1, to: plan.take }, null, want);
-		// A figure read out of a pivot says nothing of how many rows it is of.
-		return totals.rows === 0 ? none() : { totals };
+		return totals.rows ? { totals } : none();
 	}
 	const answer = otherSheetList(plan);
 	if (answer.more || answer.short) {

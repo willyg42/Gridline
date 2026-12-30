@@ -30,8 +30,6 @@ type reportResult struct {
 	cells [][]reportShown
 	// hidden are the worksheets whose small groups left a figure out.
 	hidden []string
-	// whys says of each hidden cell why, as "B4: the pivot hides that figure".
-	whys []string
 	// cut names the cells that total rows pasted from a cut list, and cutLists
 	// the list formulas that show only their first rows. approximate says a
 	// median or percentile is Snowflake's estimate.
@@ -140,7 +138,7 @@ func (app application) writeScheduledReport(schedule exportSchedule, started tim
 	ctx, cancel := context.WithTimeout(ctx, app.exports.timeout)
 	defer cancel()
 	ticket := app.withRecordContext(ctx, provider, report.ticket(format.Name))
-	worked, err := workOutWith(ctx, totalled, plan, app.reportPivotReader(started), app.reportFigureReader(started))
+	worked, err := workOutWith(ctx, totalled, plan, app.reportPivotReader(started))
 	if err != nil {
 		app.logger.Error("scheduled report could not be worked out", "schedule", schedule.ID, "error", err)
 		var limit reportLimit
@@ -195,11 +193,6 @@ func (app application) writeScheduledReport(schedule exportSchedule, started tim
 	}
 	run := scheduleRun{Outcome: "Written", File: name, RecordFile: recordFile, Rows: rows, QueryID: strings.Join(worked.queryIDs, ", "), Columns: sentColumns(ticket), Report: result}
 	result.hidden = worked.hidden
-	for _, place := range plan.order {
-		if why := worked.whys[place]; why != "" {
-			result.whys = append(result.whys, place.name()+": "+why)
-		}
-	}
 	result.cut = plan.cutNote()
 	result.cutLists = worked.listNote()
 	result.approximate = worked.approximate
@@ -304,14 +297,7 @@ func (app application) reportRecord(ctx context.Context, provider any, schedule 
 		lines = append(lines, [2]string{"Restricted for everyone, left out", each[0] + ", " + each[1]})
 	}
 	if len(run.hidden) > 0 {
-		lines = append(lines, [2]string{"Hidden for small groups", "figures of " + strings.Join(run.hidden, ", ") + " that no pivot hiding its small groups shows"})
-	}
-	whys := 0
-	for _, place := range run.plan.order {
-		if why := run.whys[place]; why != "" && whys < maximumFormulaLines {
-			whys++
-			lines = append(lines, [2]string{"Hidden " + place.name(), why})
-		}
+		lines = append(lines, [2]string{"Hidden for small groups", "figures by a condition on " + strings.Join(run.hidden, ", ")})
 	}
 	if cut := run.plan.cutNote(); cut != "" {
 		lines = append(lines, [2]string{"Not a total of all rows", cut})
@@ -479,14 +465,6 @@ func (run *reportRun) listNote() string {
 		return ""
 	}
 	return "the list at " + cellList(run.cutLists) + " shows only its first rows"
-}
-
-// reportFigureReader reads a figure out of a pivot that hides small groups,
-// from the warehouse as it is at this run.
-func (app application) reportFigureReader(started time.Time) figureReader {
-	return func(ctx context.Context, pivots []hidingPivot, query model.QuerySpec, below int, ask figureAsk) (float64, string, error) {
-		return app.shownFigure(readingAgain(ctx, started), pivots, query, below, ask)
-	}
 }
 
 // reportPivotReader reads a report's pivots as a scheduled pivot file does,

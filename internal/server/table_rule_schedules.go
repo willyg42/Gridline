@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/willyg42/gridline/internal/model"
 )
@@ -55,45 +56,155 @@ func (app application) handleRuleSchedules(w http.ResponseWriter, r *http.Reques
 }
 
 // scheduleUsesColumn says whether a schedule writes a column of a table, or
-// filters or works anything out from it.
+// filters, searches, sorts, looks up or works anything out from it.
 func scheduleUsesColumn(schedule exportSchedule, source, column string) bool {
 	if schedule.heldBack() {
 		return false
 	}
 	withheld := model.NewWithholding([]model.WithheldColumn{{Key: column}})
 	for _, part := range scheduleParts(schedule.sending()) {
-		ticket := auditTicket(part.request)
-		sources := []string{ticket.Spec.Source}
-		calculated := ticket.Spec.CalculatedColumns
-		switch {
-		case part.request.Report != nil:
-			sources = part.request.Report.sources()
-		case ticket.Pivot != nil:
-			sources, calculated = []string{ticket.Pivot.Source}, ticket.Pivot.CalculatedColumns
-		}
-		if !slices.ContainsFunc(sources, func(each string) bool { return sameSource(each, source) }) {
-			continue
-		}
-		columns := auditColumns(ticket)
-		// A file of rows with no list of columns has every one of them.
-		if len(columns) == 0 && ticket.Pivot == nil && part.request.Report == nil {
-			return true
-		}
-		_, without := withheld.Calculated(calculated)
-		names := auditCalculated(ticket)
-		for _, filter := range auditFilters(ticket) {
-			columns = append(columns, filter.column)
-		}
-		for _, name := range columns {
-			if withheld.Restricts(name) {
+		for _, read := range readsOf(part.request) {
+			if !sameSource(read.source, source) {
+				continue
+			}
+			if read.every {
 				return true
 			}
-			for key, label := range names {
-				if name == label+" (calculated)" && without.Restricts(key) {
+			_, without := withheld.Calculated(read.calculated)
+			for _, key := range read.columns {
+				if key != "" && (withheld.Restricts(key) || without.Restricts(key)) {
 					return true
 				}
 			}
 		}
 	}
 	return false
+}
+
+// columnReads are the columns, by key, that one query of a schedule reads of a
+// table. every says it reads them all, or ones that cannot be told.
+type columnReads struct {
+	source     string
+	columns    []string
+	calculated []model.CalculatedColumnSpec
+	every      bool
+}
+
+// searches says a search reads columns: those named, or else the table's own
+// choice of them, which is not known here.
+func (read *columnReads) searches(search string, columns []string) {
+	read.columns = append(read.columns, columns...)
+	read.every = read.every || search != "" && len(columns) == 0
+}
+
+func (read *columnReads) filtered(filters ...model.Filter) {
+	for _, filter := range filters {
+		read.columns = append(read.columns, filter.Column)
+	}
+}
+
+func (read *columnReads) sorted(orders []model.ValueOrder, thenBy []model.SortKey, sorts ...string) {
+	for _, order := range orders {
+		read.columns = append(read.columns, order.Column)
+	}
+	for _, key := range thenBy {
+		read.columns = append(read.columns, key.Column)
+	}
+	read.columns = append(read.columns, sorts...)
+}
+
+func pivotReads(spec model.PivotSpec) columnReads {
+	read := columnReads{source: spec.Source, calculated: spec.CalculatedColumns}
+	read.columns = slices.Concat(spec.Rows, spec.Columns)
+	for _, measure := range spec.Measures {
+		read.columns = append(read.columns, measure.Column, measure.Denominator, measure.TimeColumn)
+		if measure.When != nil {
+			read.filtered(*measure.When)
+		}
+	}
+	read.filtered(spec.Filters...)
+	read.filtered(spec.PivotFilters...)
+	read.searches(spec.Search, spec.SearchColumns)
+	read.sorted(spec.SortOrders, nil)
+	if spec.RowRule != nil {
+		read.columns = append(read.columns, spec.RowRule.Field)
+	}
+	if spec.HideSmall != nil {
+		read.columns = append(read.columns, spec.HideSmall.Of)
+	}
+	return read
+}
+
+// readsOf are what a schedule's export reads, table by table.
+func readsOf(request exportRequest) []columnReads {
+	if request.Report != nil {
+		return request.Report.reads()
+	}
+	if request.Pivot != nil {
+		out := []columnReads{pivotReads(*request.Pivot)}
+		if compare := request.PivotOptions.Compare; compare != nil {
+			out = append(out, pivotReads(*compare))
+		}
+		return out
+	}
+	spec, err := scheduledSpec(request)
+	if err != nil {
+		spec = request.QuerySpec
+	}
+	read := columnReads{source: spec.Source, calculated: spec.CalculatedColumns, columns: slices.Clone(spec.Columns)}
+	// A file of rows with no list of columns has every one of them.
+	read.every = len(spec.Columns) == 0
+	read.filtered(spec.Filters...)
+	read.searches(spec.Search, spec.SearchColumns)
+	read.sorted(spec.SortOrders, spec.ThenBy, spec.Sort)
+	for _, rule := range request.ConditionalFormats {
+		read.columns = append(read.columns, rule.Column)
+	}
+	return []columnReads{read}
+}
+
+// reads are what a report sheet reads: the columns its formulas name, lists,
+// lookups and ranges of several columns included, the order of each table
+// sheet, which lists and lookups follow, and everything its pivots ask.
+func (report *sheetReport) reads() []columnReads {
+	var out []columnReads
+	named := map[string][]string{}
+	plan, err := planReport(report, false)
+	if err == nil {
+		var walk func(*reportExpr, []string)
+		walk = func(node *reportExpr, span []string) {
+			if node.Kind == "ref" && node.Ref.hasSheet {
+				sheet := strings.ToLower(node.Ref.Sheet)
+				if table, known := plan.tables[sheet]; known {
+					if node.Ref.ToColumn > node.Ref.FromColumn {
+						named[sheet] = append(named[sheet], span...)
+					}
+					for column := node.Ref.FromColumn; column <= node.Ref.ToColumn && column < len(table.Columns); column++ {
+						named[sheet] = append(named[sheet], table.Columns[column])
+					}
+				}
+			}
+			for _, child := range node.Children {
+				walk(child, span)
+			}
+		}
+		for _, place := range plan.order {
+			if node := plan.formulas[place]; node != nil {
+				walk(node, plan.cells[place].Span)
+			}
+		}
+	}
+	for _, table := range report.Tables {
+		read := columnReads{source: table.Source, calculated: table.CalculatedColumns, columns: named[strings.ToLower(strings.TrimSpace(table.Sheet))]}
+		// A sheet that can no longer be read through may read any column shown.
+		if err != nil {
+			read.columns = slices.Clone(table.Columns)
+		}
+		read.sorted(table.SortOrders, table.ThenBy, table.Sort)
+		out = append(out, read)
+	}
+	for _, pivot := range report.Pivots {
+		out = append(out, pivotReads(pivot.Spec))
+	}
+	return out
 }

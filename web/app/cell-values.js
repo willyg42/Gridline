@@ -9,7 +9,7 @@ import { findName, relabelName } from "./defined-names.js";
 import { shownThenFor, shownThenNote } from "./shown-then.js";
 import { blankSheetTable, findWorksheet, isPivotWorksheet, sheetReader } from "./sheet-references.js";
 import { everyRowResolvers } from "./every-row.js";
-import { hiddenMet, hiddenNoteText, hiddenRefusal, isPlace, noteHidden, oneColumnAtATime, otherSheetConditional, otherSheetLookup, typedOnSheet, liveTable, labelIn, tableWorksheet } from "./sheet-totals.js";
+import { hiddenMet, hiddenNote, hiddenRefusal, isPlace, noteHidden, oneColumnAtATime, otherSheetConditional, otherSheetLookup, typedOnSheet, liveTable, labelIn, tableWorksheet } from "./sheet-totals.js";
 import { addNotes, isErrorValue, noting, sheetColumnKeys, sheetColumnsShown, sheetColumnTypes, tableCells } from "./sheet-cells.js";
 import { lookedUp, missingSheet, notSearched, sheetError, withReasons } from "./sheet-errors.js";
 import { formulaProblem } from "./error-hints.js";
@@ -1051,7 +1051,7 @@ function workedOut(formula, stack = new Set(), { spill = false } = {}) {
 	const worked = noting(() => whileWorkingOut(formula.expression, () => evaluateFormulaExpression(formula.expression, resolvers)));
 	const hidden = hiddenMet() !== before;
 	const result = hidden && worked.result !== "#BUSY!" ? "hidden" : worked.result;
-	const notes = hidden ? [...worked.notes, hiddenNoteText()] : worked.notes;
+	const notes = hidden ? [...worked.notes, hiddenNote] : worked.notes;
 	if (reading) reading.notes = notes;
 	sheetNotes.set(formula, { result, reason: reason(result), notes: approximate ? [estimateNote, ...notes] : notes, approximate });
 	return result;
@@ -1132,8 +1132,8 @@ function unanswered(whole) {
 // be totalled (or the loaded rows are the whole result), the loaded cells of
 // each column are handed back for the formula to match itself; a read that
 // failed says so.
-function resolveConditionalColumns({ conditions, sum, sheet, want = null, measure = "" }, stack, formula) {
-	if (sheet && sheet !== state.activeWorksheetId) return otherSheetConditional({ sheet, conditions, sum, want, measure, everyRow: !inSubtotal() });
+function resolveConditionalColumns({ conditions, sum, sheet, want = null }, stack, formula) {
+	if (sheet && sheet !== state.activeWorksheetId) return otherSheetConditional({ sheet, conditions, sum, want, everyRow: !inSubtotal() });
 	const page = state.page;
 	const times = want?.times || [];
 	const letters = [...conditions.map((condition) => condition.column), sum, ...times];

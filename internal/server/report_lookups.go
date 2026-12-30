@@ -221,7 +221,6 @@ func (run *reportRun) lookup(node *reportExpr) any {
 		return bad
 	}
 	if lookup.table.hideLimit() > 0 {
-		run.why = "a lookup reads one row, which a pivot that hides small groups never shows"
 		return run.hide(lookup.table)
 	}
 	value := run.eval(lookup.value)

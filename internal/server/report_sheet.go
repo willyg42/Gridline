@@ -82,9 +82,6 @@ type reportTable struct {
 	HidesSmallGroups bool `json:"hidesSmallGroups,omitempty"`
 	// HideBelow is that pivot's "Hide groups of fewer than".
 	HideBelow int `json:"hideBelow,omitempty"`
-	// HidingPivots are those pivots as the sheets have them. A figure one of
-	// them shows may be given (shown_figures.go).
-	HidingPivots []hidingPivot `json:"hidingPivots,omitempty"`
 	// Sort, Direction and ThenBy are the order its sheet shows, which a list
 	// its formula does not sort comes in.
 	Sort      string          `json:"sort,omitempty"`
@@ -203,7 +200,7 @@ func planReport(report *sheetReport, strict bool) (*sheetPlan, error) {
 	}
 	for _, table := range report.Tables {
 		name := strings.ToLower(strings.TrimSpace(table.Sheet))
-		if name == "" || strings.TrimSpace(table.Source) == "" || len(table.Columns) == 0 || len(table.Columns) > maximumReportColumns*20 || len(table.HidingPivots) > 8 {
+		if name == "" || strings.TrimSpace(table.Source) == "" || len(table.Columns) == 0 || len(table.Columns) > maximumReportColumns*20 {
 			return nil, errors.New("a table the sheet reads is not described; open that worksheet and try again")
 		}
 		spec := table.spec()
@@ -719,8 +716,18 @@ func (report *sheetReport) withSmallGroupsHidden(source string, below int) (*she
 		}
 	}
 	for index := range next.Pivots {
-		if pivot := &next.Pivots[index]; strings.EqualFold(pivot.Spec.Source, source) && max(below, model.SmallGroupRows) > pivot.HideBelow {
-			pivot.HideBelow, changed = max(below, model.SmallGroupRows), true
+		pivot := &next.Pivots[index]
+		if !strings.EqualFold(pivot.Spec.Source, source) {
+			continue
+		}
+		// A pivot that hides its own is noted by the limit the sheets have: a
+		// raised one would read as a stricter limit than its own.
+		noted := max(below, model.SmallGroupRows)
+		if pivot.Spec.HideSmall != nil {
+			noted = below
+		}
+		if noted > pivot.HideBelow {
+			pivot.HideBelow, changed = noted, true
 		}
 	}
 	return &next, changed

@@ -2,10 +2,8 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/willyg42/gridline/internal/demo"
 	"github.com/willyg42/gridline/internal/model"
@@ -150,52 +148,5 @@ func TestAReportsLookupsAreHiddenWhereSmallGroupsAre(t *testing.T) {
 		if withheld, ok := seen(run, cell).(reportRestricted); !ok || !withheld.hidden {
 			t.Errorf("%s: %v", cell, seen(run, cell))
 		}
-		if run.whys[reportPlace{int(cell[1] - '0'), 0}] == "" {
-			t.Errorf("%s says no reason", cell)
-		}
-	}
-}
-
-// A run with a hiding pivot gives the pivot's own figures, and hides the rest.
-func TestAScheduledRunGivesTheHidingPivotsOwnFigures(t *testing.T) {
-	app := identityApp()
-	app.provider = demo.Provider{}
-	pivot := hidingPivot{Plain: []int{0, 1, 2}, Spec: model.PivotSpec{Source: targetsSource, Rows: []string{"region"}, Measures: []model.AggregateMeasure{
-		{Function: "count"}, {Column: "target_sales", Function: "sum"}, {Column: "target_sales", Function: "median"},
-	}, HideSmall: &model.PivotSmallGroups{Below: 2, Rows: []string{"region"}}}}
-	table := reportTable{Sheet: "Targets", Source: targetsSource, Columns: []string{"region", "month", "target_sales", "target_transactions"}, HidesSmallGroups: true, HideBelow: 2, HidingPivots: []hidingPivot{pivot}}
-	encoded, _ := json.Marshal(table)
-	report := reportOfCells(strings.Join([]string{
-		formulaCell("A1", `=COUNTIFS(Targets!A:A,"West")`),
-		formulaCell("A2", `=SUMIFS(Targets!C:C,Targets!A:A,"West")`),
-		formulaCell("A3", `=MEDIAN(FILTER(Targets!C:C,Targets!A:A="West"))`),
-		formulaCell("A4", `=MEDIAN(IF(Targets!A:A="West",Targets!C:C))`),
-		formulaCell("A5", `=AVERAGEIFS(Targets!C:C,Targets!A:A,"West")`),
-		formulaCell("A6", `=COUNTIFS(Targets!A:A,"<>West")`),
-		formulaCell("A7", `=SUMIFS(Targets!C:C,Targets!A:A,"West",Targets!B:B,"2026-01-01")`),
-	}, ","), string(encoded))
-	stored, _ := json.Marshal(report)
-	plan, err := planReport(report, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	run, err := workOutWith(context.Background(), demo.Provider{}, plan, nil, app.reportFigureReader(time.Now()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	filtered := targetsTotal(t, "target_sales", model.TotalsCondition{Column: "region", Criterion: "West"})
-	if seen(run, "A1") != float64(filtered.Rows) || seen(run, "A2") != *filtered.Sum {
-		t.Errorf("%v %v, want %d %v (%v)", seen(run, "A1"), seen(run, "A2"), filtered.Rows, *filtered.Sum, run.whys)
-	}
-	if _, ok := seen(run, "A3").(float64); !ok || seen(run, "A3") != seen(run, "A4") {
-		t.Errorf("medians: %v %v %v", seen(run, "A3"), seen(run, "A4"), run.whys)
-	}
-	for _, cell := range []string{"A5", "A6", "A7"} {
-		if withheld, ok := seen(run, cell).(reportRestricted); !ok || !withheld.hidden {
-			t.Errorf("%s: %v", cell, seen(run, cell))
-		}
-	}
-	if after, _ := json.Marshal(report); string(after) != string(stored) {
-		t.Error("the stored report changed")
 	}
 }
