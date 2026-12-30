@@ -83,7 +83,7 @@ async function main() {
 		const appPort = await freePort();
 		const debugPort = await freePort();
 		children.push(spawn(binary, [], {
-			env: { ...process.env, GRIDLINE_LISTEN_ADDR: `127.0.0.1:${appPort}`, GRIDLINE_OPEN_BROWSER: "false", APP_DATA_MODE: "demo", "GRIDLINE_ACCESS_TOKEN": accessToken, APPDATA: temp, XDG_CONFIG_HOME: temp, HOME: temp },
+			env: { ...process.env, GRIDLINE_LISTEN_ADDR: `127.0.0.1:${appPort}`, GRIDLINE_OPEN_BROWSER: "false", GRIDLINE_SIGN_IN_FOLDER: path.join(temp, "sign-in"), APP_DATA_MODE: "demo", "GRIDLINE_ACCESS_TOKEN": accessToken, APPDATA: temp, XDG_CONFIG_HOME: temp, HOME: temp },
 			stdio: "ignore",
 		}));
 		const baseUrl = `http://127.0.0.1:${appPort}`;

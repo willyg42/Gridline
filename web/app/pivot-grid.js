@@ -282,7 +282,7 @@ function fillValue(cell, measure, key, value, totals, type, context = {}) {
 		return;
 	}
 	if (measure.showAs && measure.showAs !== "normal") {
-		const fraction = showAsFraction(measure.showAs, value, { grand: totals.grand?.[key], row: totals.row?.[key], column: totals.column?.[key] });
+		const fraction = showAsFraction(measure.showAs, value, { grand: totals.grand?.[key], row: totals.row?.[key], column: totals.column?.[key], parentRow: totals.parentRow?.[key], parentColumn: totals.parentColumn?.[key] });
 		if (fraction === null) cell.textContent = "—";
 		else {
 			const decimals = percentDecimals(measure, fraction);
@@ -426,7 +426,7 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 		actions.setCellContent(scratch, Number(amount), type, "", format);
 		return scratch.textContent;
 	};
-	const verdict = result.onPlan ? `On plan (within ±${choice.tolerance}%)` : onTarget ? "On target" : unmarked ? "A partial period, not marked favourable or unfavourable" : favourable === null ? "No change" : favourable ? "Favourable" : "Unfavourable";
+	const verdict = result.onPlan ? `On plan (within ±${choice.tolerance}%)` : onTarget ? "On target" : unmarked ? "A partial period, not marked favourable or unfavourable" : choice.direction === "neither" && result.amount && !roundsToZero ? "Neither favourable nor unfavourable" : favourable === null ? "No change" : favourable ? "Favourable" : "Unfavourable";
 	if (result.onPlan) cell.classList.add("variance-on-plan");
 	// A change over a partial period (Oct 1–27 against all of September) is
 	// shown muted, so a drop that is only the missing days is not read as news.
@@ -906,10 +906,10 @@ export function renderPivotGrid() {
 		}
 		const share = measure.showAs && measure.showAs !== "normal";
 		const format = drawnFormat(measure, typeOf(key));
-		const values = sources.map(({ source, column }) => {
+		const values = sources.map(({ source, column, parents }) => {
 			const value = source?.[key];
 			if (!share || value === undefined || value === null) return value;
-			return showAsFraction(measure.showAs, value, { grand: grand?.[key], row: rowTotal?.[key], column: column?.[key] });
+			return showAsFraction(measure.showAs, value, { grand: grand?.[key], row: rowTotal?.[key], column: column?.[key], parentRow: parents?.parentRow?.[key], parentColumn: parents?.parentColumn?.[key] });
 		});
 		// The description writes each number as its value cells show it.
 		const written = (value) => {
@@ -1001,6 +1001,7 @@ export function renderPivotGrid() {
 		cell.classList.add("sortable");
 		cell.addEventListener("click", () => sort(measureIndex));
 	};
+	const explain = marksExplained();
 	for (const [columnIndex, column] of valueColumns.entries()) {
 		for (const measure of matrix.measuresAt(columnIndex)) {
 			const key = matrix.aggregateKey(measure);
@@ -1015,6 +1016,8 @@ export function renderPivotGrid() {
 			cell.pivotColumn = { key: column.key, label: column.label };
 			sortsBy(cell, measure, columnIndex, column.key, `${full}: Sort rows by this column`, (index) => sortPivotColumn(index, cell.pivotColumn));
 			markPartial(cell, partialColumns.get(column.key), !banded);
+			// A change in or from a partial period has no letter to explain.
+			if (!partialColumns.get(column.key) && !partialColumns.get(valueColumns[columnIndex - 1]?.key)) explain(cell, measure);
 			header.append(cell);
 		}
 	}
@@ -1026,6 +1029,7 @@ export function renderPivotGrid() {
 			setHeading(cell, banded ? "Total" : "", `${rowsOnly || banded ? "" : "Total · "}${alone(measure, key)}${markFor(measure, "")}`);
 			sayOrder(cell, markFor(measure, ""));
 			sortsBy(cell, measure, -1, "", "Sort rows by this total", sortPivotRows);
+			explain(cell, measure);
 			header.append(cell);
 		}
 	}
@@ -1102,6 +1106,8 @@ export function renderPivotGrid() {
 		return row;
 	};
 	const cellsOf = (item, column) => (column && item?.other ? item.cells.get(column.key) : column && item ? (item.leaf ? matrix.cells : matrix.parentCells).get(`${item.key}\u001f${column.key}`) : undefined);
+	// parentsAt is what a cell's shares of its parents divide by.
+	const parentsAt = (node, column, total) => matrix.parentsOf?.(node, column.key, total, (at) => cellsOf(node, { key: at }));
 	// groupOtherCell is a value of a group's Other row: no single item is behind
 	// it, so it names none, opens no rows and is not coloured by a rule.
 	const groupOtherCell = (cell, measure, value, totals, options) => {
@@ -1139,9 +1145,9 @@ export function renderPivotGrid() {
 			const cell = newElement("td");
 			const partial = cellPartial(node, column);
 			cell.className = partial.length ? "pivot-value pivot-partial" : "pivot-value";
-			if (node.other) return groupOtherCell(cell, measure, here?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, { source: here, previous, partial: partial.length > 0 || (rowPartial && !crossed), previousPartial: columnIndex > 0 && cellPartial(node, valueColumns[columnIndex - 1]).length > 0 });
+			if (node.other) return groupOtherCell(cell, measure, here?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key), ...parentsAt(node, column, total) }, { source: here, previous, partial: partial.length > 0 || (rowPartial && !crossed), previousPartial: columnIndex > 0 && cellPartial(node, valueColumns[columnIndex - 1]).length > 0 });
 			let timeResult;
-			if (showValues) fillValue(cell, measure, key, here?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { rank: () => matrix.shownValue(measure, node.key, column.key), source: here, previous, partial: partial.length > 0 || (rowPartial && !crossed), previousPartial: columnIndex > 0 && cellPartial(node, valueColumns[columnIndex - 1]).length > 0, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, column, key, measure.sameDays)) : undefined });
+			if (showValues) fillValue(cell, measure, key, here?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key), ...parentsAt(node, column, total) }, typeOf(key), { rank: () => matrix.shownValue(measure, node.key, column.key), source: here, previous, partial: partial.length > 0 || (rowPartial && !crossed), previousPartial: columnIndex > 0 && cellPartial(node, valueColumns[columnIndex - 1]).length > 0, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, column, key, measure.sameDays)) : undefined });
 			// Past the cell limit a cell was not read: it looks unlike an empty one.
 			if (showValues && node.leaf && !here && matrix.unread?.(node.key, column.key)) markUnread(cell);
 			// Colour rules cover the body, not subtotals or totals, as in other spreadsheets.
@@ -1169,9 +1175,9 @@ export function renderPivotGrid() {
 			const key = matrix.aggregateKey(measure);
 			const cell = newElement("td");
 			cell.className = `pivot-value pivot-total-cell${rowsOnly ? " pivot-only-value" : ""}`;
-			if (node.other) return groupOtherCell(cell, measure, total?.[key], { grand, row: total, column: grand }, { source: total, previous: null });
+			if (node.other) return groupOtherCell(cell, measure, total?.[key], { grand, row: total, column: grand, ...matrix.parentsOf?.(node, null, total) }, { source: total, previous: null });
 			let timeResult;
-			if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { rank: () => matrix.shownRowTotal(measure, node.key), partial: rowPartial || anyPartialColumn, source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: timeSeries && node.leaf && (rowsOnly || timeSeries.axis === "rows") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, rowsOnly ? matrix.columns[0] : timeSeries.rowTotalColumn, key, measure.sameDays)) : undefined });
+			if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand, ...matrix.parentsOf?.(node, null, total) }, typeOf(key), { rank: () => matrix.shownRowTotal(measure, node.key), partial: rowPartial || anyPartialColumn, source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: timeSeries && node.leaf && (rowsOnly || timeSeries.axis === "rows") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, rowsOnly ? matrix.columns[0] : timeSeries.rowTotalColumn, key, measure.sameDays)) : undefined });
 			// With no column field these are the pivot's values themselves.
 			if (showValues && node.leaf && rowsOnly) cell.dataset.ruleColumn = ruleKeys.get(measure);
 			cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
@@ -1185,7 +1191,7 @@ export function renderPivotGrid() {
 			return cell;
 		};
 		return across.slice(from, to).map((place) => {
-			if (place.trend) return trendCell(place.measure, total, () => (showValues ? valueColumns.map((column) => ({ source: cellsOf(node, column), column: matrix.columnTotals.get(column.key) })) : null));
+			if (place.trend) return trendCell(place.measure, total, () => (showValues ? valueColumns.map((column) => ({ source: cellsOf(node, column), column: matrix.columnTotals.get(column.key), parents: parentsAt(node, column, total) })) : null));
 			return place.total ? totalCell(place) : valueCell(place);
 		});
 	};
@@ -1233,10 +1239,12 @@ export function renderPivotGrid() {
 			cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
 			return cell;
 		};
+		// It stands beside the outermost rows, so its parent is the grand total.
+		const otherNode = { level: 0, path: [], other: true };
 		for (const [columnIndex, column] of valueColumns.entries()) {
-			for (const measure of matrix.measuresAt(columnIndex)) otherRow.append(otherCell(measure, other.byColumn.get(column.key)?.[matrix.aggregateKey(measure)], { grand, row: other.total, column: matrix.columnTotals.get(column.key) }));
+			for (const measure of matrix.measuresAt(columnIndex)) otherRow.append(otherCell(measure, other.byColumn.get(column.key)?.[matrix.aggregateKey(measure)], { grand, row: other.total, column: matrix.columnTotals.get(column.key), ...matrix.parentsOf?.(otherNode, column.key, other.total, (at) => other.byColumn.get(at)) }));
 		}
-		if (showTotalColumn) for (const measure of matrix.measuresAt(-1)) otherRow.append(otherCell(measure, other.total[matrix.aggregateKey(measure)], { grand, row: other.total, column: grand }, true));
+		if (showTotalColumn) for (const measure of matrix.measuresAt(-1)) otherRow.append(otherCell(measure, other.total[matrix.aggregateKey(measure)], { grand, row: other.total, column: grand, ...matrix.parentsOf?.(otherNode, null, other.total) }, true));
 		fragment.append(otherRow);
 	}
 	// Rows past the cell limit are said to be missing where they would be: the
@@ -1261,6 +1269,7 @@ export function renderPivotGrid() {
 		fragment.append(moreRow);
 	}
 	if (columnsOnly || !layout.grandTotalRow) return finishPivotGrid(fragment, header.children.length, visibleIndex, matrix, comparison, inWindow);
+	const grandParents = (columnKey) => matrix.parentsOf?.(null, columnKey, grand, (at) => matrix.columnTotals.get(at));
 	const totalRow = document.createElement("tr");
 	totalRow.className = "pivot-total-row";
 	const totalNumber = document.createElement("td");
@@ -1272,7 +1281,7 @@ export function renderPivotGrid() {
 	const rule = state.pivot.rowRule;
 	// With Other drawn, the rows shown and Other make up the total again.
 	const whole = groupOtherShown(state.pivot) && Array.isArray(state.pivotResult?.groupOthers) && !matrix.cutShort && !state.pivotResult.rowTotals?.truncated;
-	const rowsHidden = Boolean(rule && (rule.limit > 0 || rule.operator)) && !other && !whole;
+	const rowsHidden = Boolean(rule && (rule.limit > 0 || rule.operator)) && !other && !whole && state.pivotResult?.otherGroups !== 0;
 	totalLabel.textContent = rowsHidden ? "Total of all rows" : "Grand total";
 	if (rowsHidden) totalLabel.title = "This total includes the rows the Top or value filter hides, not only those shown";
 	totalRow.append(totalNumber, totalLabel);
@@ -1294,7 +1303,7 @@ export function renderPivotGrid() {
 			// its own totals. A change from or to a partial period is marked as in
 			// the rows above.
 			let timeResult;
-			fillValue(cell, measure, key, columnTotal?.[key], { grand, row: grand, column: columnTotal }, typeOf(key), { partial: columnPartial || anyPartialRow, previousPartial: Boolean(previousColumn && partialColumns.get(previousColumn.key)?.length), source: columnTotal, previous: previousTotal, time: timeSeries?.axis === "columns" ? () => (timeResult ??= timeSeries.compute(measure.showAs, null, column, key, measure.sameDays)) : undefined });
+			fillValue(cell, measure, key, columnTotal?.[key], { grand, row: grand, column: columnTotal, ...grandParents(column.key) }, typeOf(key), { partial: columnPartial || anyPartialRow, previousPartial: Boolean(previousColumn && partialColumns.get(previousColumn.key)?.length), source: columnTotal, previous: previousTotal, time: timeSeries?.axis === "columns" ? () => (timeResult ??= timeSeries.compute(measure.showAs, null, column, key, measure.sameDays)) : undefined });
 			markDrawnPartial(cell, drawnFrom(measure, timeResult, null, previousColumn), spans);
 			cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
 			cell.pivotPath = column.path;
@@ -1308,7 +1317,7 @@ export function renderPivotGrid() {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("td");
 			cell.className = "pivot-value pivot-total-cell";
-			fillValue(cell, measure, key, grand[key], { grand, row: grand, column: grand }, typeOf(key), { source: grand, previous: null, partial: anyPartialColumn || anyPartialRow });
+			fillValue(cell, measure, key, grand[key], { grand, row: grand, column: grand, ...grandParents(null) }, typeOf(key), { source: grand, previous: null, partial: anyPartialColumn || anyPartialRow });
 			cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
 			cell.pivotPath = [];
 			cell.valueKey = pivotRuleKey(key, measure);
@@ -1316,7 +1325,7 @@ export function renderPivotGrid() {
 			totalRow.append(cell);
 		}
 	}
-	if (trend) totalRow.append(...matrix.measures.map((measure) => trendCell(measure, grand, () => valueColumns.map((column) => ({ source: matrix.columnTotals.get(column.key), column: matrix.columnTotals.get(column.key) })))));
+	if (trend) totalRow.append(...matrix.measures.map((measure) => trendCell(measure, grand, () => valueColumns.map((column) => ({ source: matrix.columnTotals.get(column.key), column: matrix.columnTotals.get(column.key), parents: grandParents(column.key) })))));
 	if (!matrix.rows.length && matrix.rowFields.length) {
 		// An empty pivot says why, above its empty total line.
 		const note = document.createElement("tr");
@@ -1471,6 +1480,19 @@ function showPivotBanner(about, matrix, comparison) {
 // localDay is today's date where the person is, as YYYY-MM-DD.
 function localDay(now = new Date()) {
 	return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+// marksExplained says under the first heading a value has its F or U below what
+// the letters mean, right above them: they are an accountant's words. It is
+// drawn by the styles, so it is no part of the heading that is copied.
+export function marksExplained() {
+	const said = new Set();
+	return (cell, measure) => {
+		const { variance, letters } = varianceChoice(measure);
+		if (!variance || !letters || said.has(measure)) return;
+		said.add(measure);
+		cell.dataset.marks = "F = better, U = worse";
+	};
 }
 
 // markerLegend explains the F and U marks beside differences, when any show.

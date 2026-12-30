@@ -21,20 +21,22 @@ func keepsSomeRows(spec model.PivotSpec) bool {
 	return rule != nil && (rule.Limit > 0 || strings.TrimSpace(rule.Operator) != "")
 }
 
-// withoutKeptRows is the compared table's request without the list of kept
-// rows that requests made before v0.114 carried ("Region is one of Central,
-// West" for that day's Top 2), which narrowed its totals too. A list of the
-// pivot's own rows under a search is marked and stays, as does a filter the
-// pivot has itself.
+// withoutKeptRows is the compared table's request without the lists of rows
+// a page sends for its own read: the pivot's own rows under a search or a
+// filter the other table lacks, which are this day's (the file finds them
+// again, comparedOwnRows), and the kept rows that requests made before v0.114
+// carried ("Region is one of Central, West" for that day's Top 2), which
+// narrowed its totals too. A filter the pivot has itself stays.
 func withoutKeptRows(pivot, compare model.PivotSpec) model.PivotSpec {
-	if !keepsSomeRows(pivot) {
-		return compare
-	}
 	own := append(append([]model.Filter(nil), pivot.Filters...), pivot.PivotFilters...)
 	fields := append(append([]string(nil), pivot.Rows...), pivot.Columns...)
 	theirs := append(append([]string(nil), compare.Rows...), compare.Columns...)
+	ruled := keepsSomeRows(pivot)
 	kept := make([]model.Filter, 0, len(compare.Filters))
 	for _, filter := range compare.Filters {
+		if strings.HasPrefix(filter.Group, model.OwnRowsGroup) {
+			continue
+		}
 		field := ""
 		for index, other := range theirs {
 			if index < len(fields) && strings.EqualFold(other, filter.Column) {
@@ -42,7 +44,7 @@ func withoutKeptRows(pivot, compare model.PivotSpec) model.PivotSpec {
 			}
 		}
 		asked := field == "" || slices.ContainsFunc(own, func(each model.Filter) bool { return strings.EqualFold(each.Column, field) })
-		if filter.Operator == "in_list" && !strings.HasPrefix(filter.Group, model.OwnRowsGroup) && !asked {
+		if ruled && filter.Operator == "in_list" && !asked {
 			continue
 		}
 		kept = append(kept, filter)

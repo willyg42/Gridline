@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -152,6 +154,18 @@ func (app application) handleReviewerPause(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only the people named to review the audit log can pause somebody else's schedule"})
 		return
 	}
+	var request struct {
+		Reason string `json:"reason"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, mailRequestMaxBytes)).Decode(&request); err != nil && !errors.Is(err, io.EOF) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the reason could not be read"})
+		return
+	}
+	reason, err := cleanPauseReason(request.Reason)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	hosted := app.hosted
 	for range scheduleSaveTries {
 		stored, found, err := hosted.repository.Get(r.Context(), r.PathValue("id"))
@@ -169,7 +183,7 @@ func (app application) handleReviewerPause(w http.ResponseWriter, r *http.Reques
 		}
 		saved := false
 		if err == nil {
-			each.schedule.Paused, each.schedule.PausedBy, each.schedule.Waiting = true, reviewer, ""
+			each.schedule.Paused, each.schedule.PausedBy, each.schedule.PauseReason, each.schedule.Waiting = true, reviewer, reason, ""
 			each.stored.UpdatedAt = hosted.now().UTC()
 			if each.stored.Definition, err = json.Marshal(each.schedule); err == nil {
 				saved, err = hosted.repository.Save(r.Context(), each.stored)
@@ -188,6 +202,9 @@ func (app application) handleReviewerPause(w http.ResponseWriter, r *http.Reques
 		event := scheduleEvent(model.AuditSchedulePause, each.schedule)
 		event.Person, event.Restricted = reviewer, nil
 		event.Detail = "Paused by a reviewer of the audit log. The schedule is " + stored.Owner + "'s, who can resume it"
+		if reason != "" {
+			event.Detail += ". Reason: " + reason
+		}
 		app.audit.later(event)
 		w.WriteHeader(http.StatusNoContent)
 		return

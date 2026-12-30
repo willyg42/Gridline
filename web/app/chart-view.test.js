@@ -824,6 +824,9 @@ test("a chart's summary names the highest, the lowest and the change over time",
 	assert.match(chartSummary(top), /^Sales: of the 2 shown, highest West 30(\.00)?, lowest East 20/, "Other is not the lowest, nor East the lowest of all");
 	assert.match(chartSummary({ ...regions, rowsLeftOut: true }), /^S1: of the 2 shown, highest East/);
 	assert.equal(chartSummary({ categories: [], series: [] }), "");
+	assert.match(chartSummary(data, "25th percentile of Net sales"), /^Values are 25th percentile of Net sales\. West: highest Sep 2026/, "series named by a region say what they are highest by");
+	assert.match(chartSummary(top, "Sales"), /^Sales: /, "a series named by its value has said it");
+	assert.match(chartSummary({ ...regions, series: regions.series.map((series, measureIndex) => ({ ...series, measureIndex })) }, "S2"), /^S1: /, "several values are each named");
 });
 
 // marketing (round 23): with a footnote, the names under the axis were drawn

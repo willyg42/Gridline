@@ -150,7 +150,8 @@ type PivotExportValue struct {
 }
 
 // PivotExportFlag is how the pivot marks a value against another: favourable
-// when it is higher ("higher", like sales) or lower ("lower", like cost), with
+// when it is higher ("higher", like sales) or lower ("lower", like cost), or
+// never marked ("neither", like a headcount), with
 // no mark within Tolerance percent of the other (on plan) or for a change
 // smaller than Zero, which shows as none at the value's precision.
 type PivotExportFlag struct {
@@ -164,7 +165,7 @@ type PivotExportFlag struct {
 // marks it. kind is the way the value is shown.
 func (flag PivotExportFlag) Mark(kind string, value, base float64) string {
 	difference := value - base
-	if base == 0 || difference == 0 || math.IsNaN(difference) || math.IsInf(difference, 0) {
+	if flag.Direction == "neither" || base == 0 || difference == 0 || math.IsNaN(difference) || math.IsInf(difference, 0) {
 		return ""
 	}
 	if flag.Tolerance > 0 && math.Abs(difference/base)*100 <= flag.Tolerance {
@@ -255,13 +256,24 @@ type PivotExportLayout struct {
 // which the warehouse cannot rank: whole rows across the pivot, or with Field
 // the items of that row field within each item above it.
 type PivotExportOrder struct {
-	Value     int     `json:"value"`
-	Direction string  `json:"direction"`
+	Value     int    `json:"value"`
+	Direction string `json:"direction"`
+	// Shown is the order the rows Limit keeps are written in, when that is not
+	// the one they are ranked in: a Top 10, smallest first.
+	Shown     string  `json:"shown,omitempty"`
 	Column    []any   `json:"column,omitempty"`
 	Limit     int     `json:"limit,omitempty"`
 	Operator  string  `json:"operator,omitempty"`
 	Threshold float64 `json:"threshold,omitempty"`
 	Field     string  `json:"field,omitempty"`
+}
+
+// Written is the direction the rows are written in.
+func (order PivotExportOrder) Written() string {
+	if order.Shown != "" {
+		return order.Shown
+	}
+	return order.Direction
 }
 
 // Keeps says whether the order keeps only some rows.
@@ -319,11 +331,16 @@ func IsPreviousKind(kind string) bool {
 }
 
 // ShareKinds are the ways of showing a value as a share of a total: of the
-// grand total, of its row's total or of its column's total. A file laid out
+// grand total, of its row's or its column's total, or of the group one level
+// above its row or column (ParentKinds). A file laid out
 // as the pivot is shown works them out from its totals. Any other file
 // leaves them out (LeftOutKind), as their amounts may be what the pivot was
 // set up to keep back, such as pay shown only as a share.
-var ShareKinds = map[string]bool{"percentOfGrand": true, "percentOfRow": true, "percentOfColumn": true}
+var ShareKinds = map[string]bool{"percentOfGrand": true, "percentOfRow": true, "percentOfColumn": true, "percentOfParentRow": true, "percentOfParentColumn": true}
+
+// ParentKinds are the shares of the group one level above: of a row's outer
+// row field, or of its column's outer column field.
+var ParentKinds = map[string]bool{"percentOfParentRow": true, "percentOfParentColumn": true}
 
 // LeftOutKind is a value column written blank: a share in a file with one
 // line per cell, which has no totals to divide by. Its heading says so.
@@ -369,6 +386,9 @@ func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error
 		}
 		if order.Value < 0 || order.Value >= written || (order.Direction != "asc" && order.Direction != "desc") {
 			return errors.New("rows sort by one of the values written, largest or smallest first")
+		}
+		if order.Shown != "" && order.Shown != "asc" && order.Shown != "desc" {
+			return errors.New("the rows kept are written largest or smallest first")
 		}
 		if len(order.Column) > maximumOrderColumnLabels {
 			return errors.New("rows sort under one column of the pivot")
@@ -464,8 +484,8 @@ func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error
 			return errors.New("a value shown against another value must name another value of the pivot")
 		}
 		if flag := value.Flag; flag != nil {
-			if flag.Direction != "higher" && flag.Direction != "lower" {
-				return errors.New("a value's flag is favourable when it is higher or when it is lower")
+			if flag.Direction != "higher" && flag.Direction != "lower" && flag.Direction != "neither" {
+				return errors.New("a value's flag is favourable when it is higher, when it is lower or neither")
 			}
 			if !(flag.Tolerance >= 0 && flag.Tolerance <= 100) || !(flag.Zero >= 0 && flag.Zero < 1e15) {
 				return errors.New("a value's on-plan band is 0 to 100 percent")

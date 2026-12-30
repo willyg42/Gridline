@@ -5,11 +5,17 @@
 import { scopedFetch } from "./connection-scope.js";
 import { elements } from "./elements.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
-import { endingQuestion } from "./scheduled-exports-model.js";
+import { endingQuestion, namesText } from "./scheduled-exports-model.js";
 
 const path = "/api/v1/mail-server";
 let current = { configured: false };
 let changed = () => {};
+// The schedules that email through these settings, by name.
+let emailing = () => [];
+// What to do once the dialog closes, told whether settings were saved: set
+// where a form sent the person here before it could go on.
+let goBack = null;
+let savedHere = false;
 
 async function request(url, options = {}) {
 	const response = await scopedFetch(url, options);
@@ -90,6 +96,7 @@ async function store() {
 	try {
 		const body = formBody();
 		current = await request(path, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+		savedHere = true;
 		fill();
 		const warning = failedTest && failedTest.server === serverOf(body) ? ` The last test send failed (${firstSentence(failedTest.message)}), so scheduled emails may not arrive.` : "";
 		// The dialog closes on a save, so the scheduled exports behind it say
@@ -110,8 +117,9 @@ async function save(event) {
 	await whileBusy(elements.mailSave, async () => {
 		if (await store()) {
 			elements.mailSettingsDialog.close();
-			// Back to Email settings…, the button that opened it.
-			keepFocus(elements.mailSettingsButton);
+			// Back to Email settings…, the button that opened it, unless a form
+			// sent the person here: its close takes them back to that.
+			if (!goBack) keepFocus(elements.mailSettingsButton);
 		}
 	});
 }
@@ -146,7 +154,33 @@ async function test() {
 	});
 }
 
+// removeQuestion is what Remove asks first: what goes, and which schedules
+// (`names`) stop emailing.
+export function removeQuestion(names, passwordSaved) {
+	const what = `Remove these email settings${passwordSaved ? " and the saved password" : ""}?`;
+	if (!names.length) return `${what} No schedule emails through them.`;
+	const [emails, their, they] = names.length === 1 ? ["schedule emails", "its", "it sends"] : ["schedules email", "their", "they send"];
+	return `${what} ${names.length} ${emails} through them: ${namesText(names)}. ${their[0].toUpperCase()}${their.slice(1)} files are still written, but ${they} nothing until email is set up again.`;
+}
+
+// askRemove shows the question in place of the dialog's buttons; Keep, or
+// Escape, brings them back.
+function askRemove(asking) {
+	elements.mailRemoveAsk.hidden = !asking;
+	elements.mailActions.hidden = asking;
+	if (!asking) return;
+	setStatus("");
+	elements.mailRemoveQuestion.textContent = removeQuestion(emailing(), current.passwordSaved);
+	elements.mailRemoveKeep.focus();
+}
+
+function keepSettings() {
+	askRemove(false);
+	elements.mailRemove.focus();
+}
+
 async function remove() {
+	askRemove(false);
 	try {
 		await request(path, { method: "DELETE" });
 		current = { configured: false, sessionOnly: current.sessionOnly };
@@ -159,12 +193,17 @@ async function remove() {
 		keepFocus(elements.mailHost);
 	} catch (error) {
 		setStatus(error.message, true);
+		elements.mailRemove.focus();
 	}
 }
 
-// openMailSettings shows the dialog over the scheduled exports.
-export async function openMailSettings() {
-	setStatus("");
+// openMailSettings shows the dialog over the scheduled exports. A form that
+// needs email first says so (`why`), and `back(saved)` runs as it closes.
+export async function openMailSettings({ why = "", back = null } = {}) {
+	setStatus(why);
+	goBack = back;
+	savedHere = false;
+	askRemove(false);
 	await loadMailServer();
 	fill();
 	elements.mailSettingsDialog.showModal();
@@ -173,9 +212,11 @@ export async function openMailSettings() {
 
 // registerMailSettingsEvents wires the dialog; onChange runs after a save or a
 // removal, for the schedules list to say what it now does.
-export function registerMailSettingsEvents(onChange = () => {}) {
+// `emailingNow` names the schedules that email through the settings.
+export function registerMailSettingsEvents(onChange = () => {}, emailingNow = () => []) {
 	if (!elements.mailSettingsDialog) return;
 	changed = onChange;
+	emailing = emailingNow;
 	elements.mailSettingsForm.addEventListener("submit", save);
 	elements.mailSecurity.addEventListener("change", syncPort);
 	elements.mailTest.addEventListener("click", test);
@@ -185,6 +226,20 @@ export function registerMailSettingsEvents(onChange = () => {}) {
 		event.preventDefault();
 		if (!elements.mailTest.disabled && !event.repeat) test();
 	});
-	elements.mailRemove.addEventListener("click", remove);
+	elements.mailRemove.addEventListener("click", () => askRemove(true));
+	elements.mailRemoveKeep.addEventListener("click", keepSettings);
+	elements.mailRemoveConfirm.addEventListener("click", remove);
+	elements.mailRemoveAsk.addEventListener("keydown", (event) => {
+		if (event.key !== "Escape") return;
+		// Escape answers the question, not the whole dialog.
+		event.preventDefault();
+		event.stopPropagation();
+		keepSettings();
+	});
+	elements.mailSettingsDialog.addEventListener("close", () => {
+		const back = goBack;
+		goBack = null;
+		back?.(savedHere);
+	});
 	elements.mailClose.addEventListener("click", () => elements.mailSettingsDialog.close());
 }

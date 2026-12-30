@@ -246,6 +246,12 @@ func finishRuntime(app application, mode string, managed bool, options []Runtime
 			hosted.attach(app)
 		}
 	}
+	if app.signIn != nil && (managed || app.schedules == nil) {
+		app.signIn = nil
+	}
+	if app.signIn != nil && app.signIn.start.Background {
+		app.unattended = newUnattendedStart(app.connections, app.logger)
+	}
 	sessions, exports := app.sessions, app.exports
 	runtime := Runtime{Handler: app.routes(), Manager: app.connections, Logger: app.logger, Mode: mode, Managed: managed, app: app}
 	runtime.close = append(runtime.close, sessions.Close, func() { closeIfCloser(sessions.repository) },
@@ -266,6 +272,8 @@ func finishRuntime(app application, mode string, managed bool, options []Runtime
 	}
 	if schedules := app.schedules; schedules != nil {
 		app.startScheduler()
+		app.unattended.begin()
+		runtime.close = append(runtime.close, app.unattended.stop)
 		runtime.close = append(runtime.close, schedules.Close)
 	}
 	return runtime

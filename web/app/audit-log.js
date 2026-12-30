@@ -46,12 +46,20 @@ function pauseAction(event) {
 	const ask = button("Pause schedule…", () => {
 		const question = document.createElement("span");
 		question.textContent = `Pause ${event.subject} of ${event.person}? It sends nothing until they resume it, and they see that you paused it.`;
+		// Optional: the owner sees it on the schedule, and the log keeps it.
+		const label = document.createElement("label");
+		label.className = "audit-pause-reason";
+		const reason = document.createElement("input");
+		reason.type = "text";
+		reason.maxLength = 300;
+		reason.autocomplete = "off";
+		label.append("Reason, for them and the log (optional) ", reason);
 		const keep = button("Keep", () => {
 			row.replaceChildren(ask);
 			ask.focus();
 		}, `Keep ${event.subject} running`);
 		const yes = button("Pause", () => whileBusy(yes, async () => {
-			const response = await fetch(`/api/v1/audit/schedules/${encodeURIComponent(event.subjectId)}/pause`, { method: "POST" }).catch(() => null);
+			const response = await fetch(`/api/v1/audit/schedules/${encodeURIComponent(event.subjectId)}/pause`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: reason.value }) }).catch(() => null);
 			if (!response?.ok) {
 				const body = await response?.json().catch(() => ({}));
 				setStatus(body?.error || "The schedule could not be paused; try again shortly", true);
@@ -61,8 +69,8 @@ function pauseAction(event) {
 			setStatus(`Paused ${event.subject} of ${event.person}. They can resume it.`);
 			elements.auditShow.focus();
 		}), `Pause ${event.subject} of ${event.person}`);
-		row.replaceChildren(question, yes, keep);
-		keep.focus();
+		row.replaceChildren(question, label, yes, keep);
+		reason.focus();
 	}, `Pause schedule ${event.subject} of ${event.person}`);
 	row.append(ask);
 	return row;

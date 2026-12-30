@@ -5,7 +5,7 @@ import { state } from "./state.js";
 import { aggregateKey, api } from "./globals.js";
 import { heldAnswer } from "./pivot-scope.js";
 import { oldestRead, stampReads } from "./pivot-timing.js";
-import { blendResults, keepsSomeRows, keptToOwnRows, matchFields, narrowedOnlyHere, otherRequest, totalsRequest, wholeGroupsDepth, withTotalsOf, withWholeTotals } from "./pivot-blend-model.js";
+import { blendResults, cellsToAddUp, keepsSomeRows, keptToOwnRows, matchFields, narrowedOnlyHere, notReachedText, otherRequest, totalsRequest, wholeGroupsDepth, withTotalsOf, withWholeTotals } from "./pivot-blend-model.js";
 
 const columnCache = new Map();
 
@@ -35,12 +35,12 @@ export const comparedSource = (pivot) => (pivot?.measures || []).find((measure) 
 // pivot's table is narrowed by more than the other can be (ownRowsOnly). Under
 // a Top N those are the rows the pivot has without it, which `readAll` reads,
 // as its totals cover them too; a result shown already knows them (ownRows).
-export async function comparedPivot(request, signal, own = null, readAll = null) {
+export async function comparedPivot(request, signal, own = null, readAll = null, shape = state.pivot) {
 	const source = comparedSource(state.pivot);
 	if (!source) return null;
 	const name = otherTableName(source);
 	const columns = await otherTableColumns(source, signal);
-	const { matches, problem, depth, missing, missingLabel } = matchFields(state.pivot, state.availableColumns, columns, name);
+	const { matches, problem, depth, missing, missingLabel } = matchFields(shape, state.availableColumns, columns, name);
 	if (problem) return { problem, columns };
 	// Filters on a field both tables have narrow the other table too: West's sales, West's target.
 	const filterMatches = [...matches];
@@ -58,14 +58,15 @@ export async function comparedPivot(request, signal, own = null, readAll = null)
 		ownRows = own.ownRows ?? keptToOwnRows(keepsSomeRows(request) && readAll ? await readAll() : own, request, matches);
 		asked.filters = [...asked.filters, ...ownRows];
 	}
-	return { source, name, columns, matches, depth, missing, missingLabel, ownRowsOnly, ownRows, request: asked };
+	return { source, name, columns, matches, depth, missing, missingLabel, ownRowsOnly, ownRows, notReached: notReachedText(request, filterMatches, state.availableColumns, name), request: asked };
 }
 
 // blendPivot adds the compared table's values to a pivot's result. When a
 // pivot field has no match in that table the result comes back as it is, with
 // blendProblem saying why, and its values show as blank.
-// `fresh` reads that table again too.
-export async function blendPivot(result, request, signal, fresh = false) {
+// `fresh` reads that table again too. `shape` has the fields the result is by,
+// when they are not all of the pivot's.
+export async function blendPivot(result, request, signal, fresh = false, shape = state.pivot) {
 	const read = async (body, fallbackMessage) => stampReads(heldAnswer(await api("/api/v1/pivot", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
@@ -73,10 +74,11 @@ export async function blendPivot(result, request, signal, fresh = false) {
 		signal,
 		fallbackMessage,
 	})));
-	// The pivot without its Top N, read once and only where it is needed.
+	// The pivot without its Top N, read once and only where it is needed: its
+	// cells are added up, so as many as a pivot may have of any values.
 	let all = null;
-	const readAll = () => (all ??= read({ ...request, rowRule: undefined }, "Could not read the pivot's totals"));
-	const compared = await comparedPivot(request, signal, result, readAll);
+	const readAll = () => (all ??= read({ ...request, rowRule: undefined, limit: Math.max(request.limit || 0, cellsToAddUp) }, "Could not read the pivot's totals"));
+	const compared = await comparedPivot(request, signal, result, readAll, shape);
 	if (!compared) return result;
 	if (compared.problem) return { ...result, blendProblem: compared.problem };
 	const readOther = (body) => read(body, `Could not read ${compared.name}`);
@@ -90,11 +92,11 @@ export async function blendPivot(result, request, signal, fresh = false) {
 		// A Top N keeps some rows, and its totals and Other cover them all: the
 		// other table is read for the rows kept, and again for the totals.
 		const groups = wholeGroupsDepth(request);
-		const spread = matches.some((match) => match.spread);
+		const addsUp = ownRowsOnly || matches.some((match) => match.spread);
 		const kept = { ...compared.request, filters: [...compared.request.filters, ...keptToOwnRows(result, request, matches)] };
-		reads.push(...await Promise.all([readOther(kept), readOther(spread ? compared.request : totalsRequest(compared.request, groups))]));
+		reads.push(...await Promise.all([readOther(kept), readOther(addsUp ? { ...compared.request, limit: Math.max(compared.request.limit || 0, cellsToAddUp) } : totalsRequest(compared.request, groups))]));
 		const options = { ownRowsOnly, keptRowsOnly: true };
-		blended = spread
+		blended = addsUp
 			? withTotalsOf(blendResults(result, reads[0], matches, depth, options), blendResults(await readAll(), reads[1], matches, depth, { ownRowsOnly }), groups)
 			: blendResults(result, withWholeTotals(reads[0], reads[1], groups, depth), matches, depth, options);
 	}
@@ -106,7 +108,8 @@ export async function blendPivot(result, request, signal, fresh = false) {
 		...(ownRowsOnly ? { ownRows: compared.ownRows } : {}),
 		comparedRead: { name: compared.name, elapsedMs: parts.length ? parts.reduce((total, part) => total + part.elapsedMs, 0) : undefined, queryId: other?.leaf?.queryId || "", cached: !parts.length && Boolean(other?.leaf?.cached), readAt: Math.min(...reads.map((answer) => oldestRead(answer) ?? Infinity)) },
 		blendedWith: compared.source,
+		...(compared.notReached ? { blendNotReached: compared.notReached } : {}),
 		...(compared.missing ? { blendMissing: { problem: compared.missing, label: compared.missingLabel } } : {}),
-		...(compared.matches.some((match) => match.spread) ? { blendSpread: compared.matches.find((match) => match.spread).spread } : {}),
+		...(compared.matches.some((match) => match.spread) ? { blendSpread: compared.matches.find((match) => match.spread).spread, blendSpreadField: compared.matches.find((match) => match.spread).field } : {}),
 	};
 }

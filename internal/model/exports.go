@@ -101,6 +101,9 @@ type SliceExportStream struct {
 	// AllRowsTotal says the grand total covers rows a Top N or value filter
 	// left out of the layout.
 	AllRowsTotal bool
+	// AllRowsBy says what left them out, to end a sentence: "the Top 3 leaves
+	// out", "the value filter leaves out".
+	AllRowsBy string
 	// Period is the latest complete period of a pivot whose column field is
 	// a date period (Sep 2026) and each value's total for it, the number a
 	// reader looks at first; Partial names the periods the grand total

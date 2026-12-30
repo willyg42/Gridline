@@ -6,6 +6,7 @@
 // which the server expires like any other; answers are kept for the session
 // of the page and asked again when that worksheet's view changes.
 import { state } from "./state.js";
+import { createAnswerCache, tooManyAnswers } from "./answer-cache.js";
 import { actions } from "./actions.js";
 import { connectedTableForWorksheet, createQuerySessionClient } from "./globals.js";
 import { scopedFetchFor } from "./connection-scope.js";
@@ -21,13 +22,12 @@ import { lookedUp, missingColumn, notSearched, sheetError } from "./sheet-errors
 
 const settleMs = 150;
 const maximumPending = 4;
-const maximumRemembered = 50;
 const action = "Totalling another worksheet's columns";
 const lookupAction = "Looking values up in another worksheet";
 
 const sessions = new Map();
 const clients = new Map();
-const remembered = new Map();
+const remembered = createAnswerCache();
 const pending = new Map();
 const declined = new Set();
 let asking = false;
@@ -207,6 +207,7 @@ function askOnce(key, worksheet, facts, what, run) {
 		}
 		throw new Error("#BUSY!");
 	}
+	if (remembered.isFull()) throw sheetError("#VALUE!", { summary: `asks nothing more of ${worksheet.name}: ${tooManyAnswers}.`, detail: "A pivot answers many totals in one query. Or keep fewer of these formulas on one sheet." });
 	if (!pending.has(key) && pending.size < maximumPending) ask(key, worksheet.id, run);
 	throw new Error("#BUSY!");
 }
@@ -247,8 +248,8 @@ function ask(key, sheetId, run) {
 	const controller = new AbortController();
 	const timer = setTimeout(() => {
 		run(sheetClient(sheetId), controller.signal)
-			.then((totals) => remember(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported", reason: totals?.reason || "" }))
-			.catch((error) => { if (error.name !== "AbortError") remember(key, { status: "failed", error: error.message }); })
+			.then((totals) => remembered.set(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported", reason: totals?.reason || "" }))
+			.catch((error) => { if (error.name !== "AbortError") remembered.set(key, { status: "failed", error: error.message }); })
 			.finally(() => {
 				if (!pending.has(key)) return;
 				pending.delete(key);
@@ -256,11 +257,6 @@ function ask(key, sheetId, run) {
 			});
 	}, settleMs);
 	pending.set(key, { cancel: () => { clearTimeout(timer); controller.abort(); pending.delete(key); } });
-}
-
-function remember(key, answer) {
-	remembered.set(key, answer);
-	if (remembered.size > maximumRemembered) remembered.delete(remembered.keys().next().value);
 }
 
 function rerender() {
@@ -272,9 +268,7 @@ function rerender() {
 // reading another worksheet's whole table, after it was declined or got no
 // answer. It says whether there was one to forget.
 export function allowSheetScanQuestion() {
-	const unanswered = [...remembered].filter(([, answer]) => answer.status !== "ready");
-	for (const [key] of unanswered) remembered.delete(key);
-	const again = declined.size > 0 || unanswered.length > 0;
+	const again = remembered.forgetUnanswered() > 0 || declined.size > 0;
 	declined.clear();
 	return again;
 }

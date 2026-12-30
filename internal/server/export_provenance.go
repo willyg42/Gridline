@@ -114,7 +114,7 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		if columns := valueColumnsText(ticket.PivotOptions.Values, plain); columns != "" {
 			lines = append(lines, [2]string{"Value columns", columns})
 		}
-		sorted := sortedByText(ticket.PivotOptions, named, ticket.Labels, pivot.Rows, pivot.Columns)
+		sorted := sortedByText(ticket.PivotOptions, named, ticket.Labels, pivot.Rows, pivot.Columns, rankedFieldText(ticket))
 		if rule := pivot.RowRule; rule != nil && ticket.PivotOptions.Layout.Order == nil && ticket.PivotOptions.Layout.LabelOrder == "" {
 			// Asked for no order of its own, it keeps the warehouse's ranking.
 			sorted = model.PlainName(valueHeading(ticket, rule.MeasureIndex)) + map[bool]string{true: ", smallest first", false: ", largest first"}[rule.Direction == "asc"]
@@ -128,6 +128,9 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		lines = append(lines, searchAndFilterLines(ticket.Labels, restricted, pivot.Search, pivot.SearchColumns, append(append([]model.Filter{}, pivot.Filters...), pivot.PivotFilters...))...)
 		if text := comparedFiltersText(ticket); text != "" {
 			lines = append(lines, [2]string{"Compared table's filters", text})
+		}
+		if text := notReachedText(ticket); text != "" {
+			lines = append(lines, [2]string{filtersNotReachedItem, text})
 		}
 		if text := rowsKeptText(ticket, nil); text != "" {
 			lines = append(lines, [2]string{rowsKeptItem, text})
@@ -235,7 +238,7 @@ func secondsText(took time.Duration) string {
 // fraction: 0.925 is 92.5%)". `named` are the values read, as the "Pivot
 // values" line names them; a value not among them is named by its number.
 // shareShowAs names the shares of a total as the pivot's Show as list does.
-var shareShowAs = map[string]string{"percentOfGrand": "% of grand total", "percentOfRow": "% of row total", "percentOfColumn": "% of column total"}
+var shareShowAs = map[string]string{"percentOfGrand": "% of grand total", "percentOfRow": "% of row total", "percentOfColumn": "% of column total", "percentOfParentRow": "% of parent row total", "percentOfParentColumn": "% of parent column total"}
 
 func valueColumnsText(values []model.PivotExportValue, named []string) string {
 	if len(values) == 0 {
@@ -277,12 +280,16 @@ func valueColumnsText(values []model.PivotExportValue, named []string) string {
 	if fraction {
 		text += " (a percentage is written as a fraction: 0.925 is 92.5%)"
 	}
+	if parents := parentsText(values); parents != "" {
+		text += ". Of a parent: " + parents
+	}
 	return text
 }
 
 // sortedByText is the order of a pivot file's rows: "Attainment under
-// Dec 2025, largest first", or by its row labels.
-func sortedByText(options model.PivotExportOptions, named []string, labels map[string]string, rows, columns []string) string {
+// Dec 2025, largest first", or by its row labels. ranked, when only one
+// field is in that order, says which.
+func sortedByText(options model.PivotExportOptions, named []string, labels map[string]string, rows, columns []string, ranked string) string {
 	if order := options.Layout.Order; order != nil && order.Value >= 0 && order.Value < len(options.Values) {
 		value := options.Values[order.Value]
 		name := value.Name
@@ -304,7 +311,7 @@ func sortedByText(options model.PivotExportOptions, named []string, labels map[s
 		} else {
 			text += " in total"
 		}
-		text += map[bool]string{true: ", smallest first", false: ", largest first"}[order.Direction == "asc"]
+		text += map[bool]string{true: ", smallest first", false: ", largest first"}[order.Written() == "asc"]
 		switch {
 		case len(rows) < 2:
 			// One field is one list already.
@@ -312,6 +319,8 @@ func sortedByText(options model.PivotExportOptions, named []string, labels map[s
 		case options.Layout.Flat && options.Layout.HideSubtotals:
 			// Sort as one list: ranked across the groups.
 			return text + ", as one list across all groups"
+		case ranked != "":
+			return text + ", " + ranked
 		}
 		return text + ", within each group"
 	}

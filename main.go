@@ -13,18 +13,25 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/willyg42/gridline/internal/instance"
 	"github.com/willyg42/gridline/internal/server"
 	"github.com/willyg42/gridline/internal/snowflake"
 )
 
 // desktopRunner is set by main_desktop.go in builds made with the desktop tag. It
 // shows the application in a native window instead of listening on a port.
-var desktopRunner func(server.Runtime) error
+// ready is called once a second launch would reach the window.
+var desktopRunner func(app server.Runtime, minimised bool, ready func()) error
+
+// desktopHandOver, set with it, hands this launch, and the workbook file it
+// names, to the window that is already open.
+var desktopHandOver func() error
 
 // supportLogs keeps recent log lines for the support bundle.
 var supportLogs *server.LogBuffer
 
-func newRuntime(logger *slog.Logger) (server.Runtime, error) {
+// newRuntime builds the application; local options are for a local run only.
+func newRuntime(logger *slog.Logger, local ...server.RuntimeOption) (server.Runtime, error) {
 	caller, err := callerIdentityFromEnv()
 	if err != nil {
 		return server.Runtime{}, err
@@ -63,6 +70,7 @@ func newRuntime(logger *slog.Logger) (server.Runtime, error) {
 		profiles = openProfileStore(logger)
 	}
 	if !managed {
+		options = append(options, local...)
 		if path, err := server.DefaultSpendPath(); err != nil {
 			logger.Warn("spend tracking is kept in this browser only: no user config directory", "error", err)
 		} else {
@@ -101,10 +109,47 @@ func main() {
 	if handleVersionFlag(os.Args[1:]) {
 		return
 	}
+	background := wantsBackground(os.Args[1:])
+	if background {
+		leaveConsole()
+	}
 	supportLogs = server.NewLogBuffer(0)
 	// The buffer comes first so a failing console never stops the lines being kept.
 	logger := slog.New(slog.NewJSONHandler(io.MultiWriter(supportLogs, os.Stdout), nil))
-	runtime, err := newRuntime(logger)
+	// Before anything of the person's is opened: a second Gridline would run
+	// their schedules twice.
+	var lock *instance.Lock
+	if localRun() && os.Getenv("GRIDLINE_DESKTOP_SELF_TEST") != "1" {
+		var err error
+		if lock, err = takeInstance(logger); err != nil {
+			os.Exit(goToRunning(logger, os.Stderr, background))
+		}
+	}
+	quit := make(chan struct{}, 1)
+	var local []server.RuntimeOption
+	var listener net.Listener
+	switch {
+	case !localRun():
+	case desktopRunner != nil:
+		local = append(local, signInStartOption(logger, background, true, nil))
+	default:
+		// The port first: with it taken, a due schedule would run and be cut short.
+		address := listenAddress(false)
+		var err error
+		if listener, err = net.Listen("tcp", address); err != nil {
+			logger.Error("could not listen", "address", address, "error", err)
+			os.Exit(1)
+		}
+		if server.IsLoopbackListen(address) {
+			local = append(local, signInStartOption(logger, background, false, func() {
+				select {
+				case quit <- struct{}{}:
+				default:
+				}
+			}))
+		}
+	}
+	runtime, err := newRuntime(logger, local...)
 	if err != nil {
 		logger.Error("data provider configuration failed", "error", err)
 		os.Exit(1)
@@ -114,11 +159,13 @@ func main() {
 		os.Exit(1)
 	}
 	if desktopRunner != nil {
-		if err := desktopRunner(runtime); err != nil {
+		ready := func() { announce(logger, lock, instance.Running{Window: true}) }
+		if err := desktopRunner(runtime, background, ready); err != nil {
 			logger.Error("desktop window failed", "error", err)
 			os.Exit(1)
 		}
 		runtime.Close()
+		releaseInstance(lock)
 		return
 	}
 	// The hosted demo is for this computer only, so it listens and asks for its
@@ -157,18 +204,20 @@ func main() {
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
-	listener, err := net.Listen("tcp", address)
-	if err != nil {
-		logger.Error("could not listen", "address", address, "error", err)
-		os.Exit(1)
+	if listener == nil {
+		if listener, err = net.Listen("tcp", address); err != nil {
+			logger.Error("could not listen", "address", address, "error", err)
+			os.Exit(1)
+		}
 	}
 	logger.Info("Gridline starting", "version", version, "address", address, "data_mode", mode, "managed", managed)
 	serverErrors := make(chan error, 1)
 	go func() {
 		serverErrors <- httpServer.Serve(listener)
 	}()
-	if access != nil {
-		base := "http://" + browserHost(listener.Addr())
+	base := "http://" + browserHost(listener.Addr())
+	announce(logger, lock, instance.Running{Address: base})
+	if access != nil && !background {
 		announceAccess(os.Stderr, isTerminal(os.Stderr), access, base, tokenFile)
 		// A deployment with a fixed connection opens no browser of its own.
 		if !managed && envOr("GRIDLINE_OPEN_BROWSER", "true") != "false" {
@@ -183,6 +232,13 @@ func main() {
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	shutDown := func() {
+		shutdownContext, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := httpServer.Shutdown(shutdownContext); err != nil {
+			logger.Error("graceful shutdown failed", "error", err)
+		}
+	}
 	select {
 	case err := <-serverErrors:
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -191,13 +247,13 @@ func main() {
 		}
 	case received := <-stop:
 		logger.Info("shutdown requested", "signal", received.String())
-		shutdownContext, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		if err := httpServer.Shutdown(shutdownContext); err != nil {
-			logger.Error("graceful shutdown failed", "error", err)
-		}
+		shutDown()
+	case <-quit:
+		logger.Info("shutdown requested", "from", "the page")
+		shutDown()
 	}
 	runtime.Close()
+	releaseInstance(lock)
 }
 
 func envOr(key, fallback string) string {

@@ -29,9 +29,9 @@ test("a pivot that loses its only row field is offered to be held back", () => {
 	const without = (each) => leftOut.withoutKeys(each.request, "S", keys, nameOf);
 	const empties = leftOut.emptied([alone, packed, kept], without);
 	assert.deepEqual(empties.map(({ part: each, left }) => [each.name, left]), [["Bands", "one row with no label"], ["Sheet 0", "one row with no label"]]);
-	assert.equal(leftOut.holdLabel(empties.slice(0, 1)), "Pause Bands until the restriction is lifted, as it would be one row with no label");
-	assert.equal(leftOut.holdLabel(empties.slice(1)), "Leave the sheet Sheet 0 out of Pack until the restriction is lifted, as it would be one row with no label");
-	assert.equal(leftOut.heldText([alone]), "Paused Bands until the restriction is lifted.");
+	assert.equal(leftOut.holdLabel(empties.slice(0, 1)), "Pause Bands until the restriction is lifted and you put it back, as it would be one row with no label");
+	assert.equal(leftOut.holdLabel(empties.slice(1)), "Leave the sheet Sheet 0 out of Pack until the restriction is lifted and you put it back, as it would be one row with no label");
+	assert.equal(leftOut.heldText([alone]), "Paused Bands until the restriction is lifted and you put it back.");
 	assert.equal(leftOut.whatIsLeft(part("V", view(["pay"])), without(part("V", view(["pay"])))), "nothing");
 	assert.equal(leftOut.holdLabel([]), "");
 });
@@ -93,4 +93,12 @@ test("a column comes back as it was sent, without another that is still restrict
 	assert.deepEqual(sent[0], ["/api/v1/export-schedules/a/request", { export: before, fingerprint: "before", putBack: { source: "S", column: "pay" } }]);
 	assert.deepEqual(sent[1][1].export.columns, ["region", "pay", "double"], "the bonus stays out");
 	assert.notEqual(sent[1][1].fingerprint, "before");
+});
+
+// hr (round 35): West never sent Share of dept, and was said to leave it out.
+test("a schedule is never said to leave out, or send again, a column it never sent", () => {
+	const missing = (name, columns) => ({ ...part(name, view(["region"])), leftOut: kept(view(columns)) });
+	const parts = [missing("West", ["region", "pay"]), missing("Leaders", ["region", "pay", "double"])];
+	assert.equal(leftOut.stillOutText(parts, "S", keys, nameOf), "West still leaves Pay out; Leaders still leaves Pay and Double pay out.");
+	assert.equal(leftOut.backText(parts, "S", keys, nameOf), "West sends Pay; Leaders sends Pay and Double pay again, from the next run.");
 });

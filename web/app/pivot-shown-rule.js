@@ -30,7 +30,8 @@ export function rankedHere(pivot, sent) {
 export function keepShownRows(result, pivot) {
 	const rule = pivot.rowRule;
 	const measure = pivot.measures[rule.measureIndex];
-	const matrix = buildPivotMatrix(result, pivot);
+	// Every row is here, so each group's subtotals are its own, whole.
+	const matrix = buildPivotMatrix({ ...result, rankedHere: true }, pivot);
 	const fields = matrix.rowFields;
 	if (!fields.length) return result;
 	const level = rule.field ? Math.max(0, fields.indexOf(rule.field)) : fields.length - 1;

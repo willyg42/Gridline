@@ -80,7 +80,10 @@ and each person connects to their own Snowflake account from the browser. It
 rejects requests with an unexpected `Host` or a cross-origin `Origin`, so other
 machines and websites cannot use that connection; `GRIDLINE_ALLOWED_HOSTS` adds
 host names (for example behind a local reverse proxy). `PORT` changes the port
-and `GRIDLINE_OPEN_BROWSER=false` skips opening a browser.
+and `GRIDLINE_OPEN_BROWSER=false` skips opening a browser. One local server runs
+per configuration folder; `-background` starts it without a browser, and
+`GRIDLINE_SIGN_IN_FOLDER` has a test server write its start-at-sign-in entry to
+that folder instead of the system's place.
 
 With `APP_DATA_MODE=snowflake` the connection comes from `SNOWFLAKE_*`
 environment variables and the browser cannot change it (the connection button

@@ -72,12 +72,31 @@ func (guard *AccessGuard) matches(value string) bool {
 	return guard.token != "" && subtle.ConstantTimeCompare([]byte(value), []byte(guard.token)) == 1
 }
 
+// LaunchPath is where a second start asks the server that runs for a link to
+// open the browser with. It needs the token itself: a browser's cookie will not do.
+const LaunchPath = "/api/v1/launch-link"
+
+func bearerToken(r *http.Request) string {
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return token
+}
+
 // Wrap lets a request through to next only with the token. The health check
 // carries no data and stays open.
 func (guard *AccessGuard) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == healthPath {
 			next.ServeHTTP(w, r)
+			return
+		}
+		if r.Method == http.MethodPost && r.URL.Path == LaunchPath && guard.matches(bearerToken(r)) {
+			link, err := guard.LaunchLink("http://" + r.Host)
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "no link could be made"})
+				return
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			writeJSON(w, http.StatusOK, map[string]string{"link": link})
 			return
 		}
 		// Cookies are shared by every port of a host, so each port names its own.
@@ -100,7 +119,7 @@ func (guard *AccessGuard) Wrap(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if bearer, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); found && guard.matches(bearer) {
+		if guard.matches(bearerToken(r)) {
 			next.ServeHTTP(w, r)
 			return
 		}

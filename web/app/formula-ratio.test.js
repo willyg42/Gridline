@@ -15,6 +15,14 @@ test("a ratio multiplied up is a plain number, and an amount stays one", () => {
 	for (const formula of ["=A2/12", "=B2-C2", "=SUM(E:E)/COUNT(E:E)", "=B4/B3*B2", "=B2*1.1", "=B4+B3/B2", "=B4/B3&\"x\"", "=B4/B3>1", "=UNKNOWN(B4)/B3", "=B4/", "B4/B3"]) assert.equal(ratioFormat(formula), "", formula);
 });
 
+test("a lookup is measured by the cells it answers with", () => {
+	const isMoney = ({ column }) => column === 4;
+	assert.equal(ratioFormat("=XLOOKUP(A2,D:D,E:E)/XLOOKUP(A3,D:D,E:E)", isMoney), "percent");
+	assert.equal(ratioFormat("=VLOOKUP(A2,C:G,3,FALSE)/E2-1", isMoney), "percent");
+	assert.equal(ratioFormat("=XLOOKUP(E2,E:E,F:F)", isMoney), "", "no ratio");
+	assert.equal(ratioFormat("=XLOOKUP(A2,D:D,E:E)/VLOOKUP(A2,C:G,4,FALSE)", isMoney), "", "money over a count");
+});
+
 test("money over a count keeps the money format", () => {
 	const isMoney = ({ column, value }) => (value ? value !== "Orders" : column !== 2);
 	assert.equal(ratioFormat("=B2/C2", isMoney), "");

@@ -83,8 +83,11 @@ type exportSchedule struct {
 	Paused bool `json:"paused,omitempty"`
 	// PausedBy is the reviewer of the audit log who paused it, on a hosted
 	// deployment; empty when its owner did.
-	PausedBy string    `json:"pausedBy,omitempty"`
-	Created  time.Time `json:"created"`
+	PausedBy string `json:"pausedBy,omitempty"`
+	// PauseReason is what the reviewer wrote for its owner, plain text; empty
+	// when they gave no reason.
+	PauseReason string    `json:"pauseReason,omitempty"`
+	Created     time.Time `json:"created"`
 	// Retimed is when its day or time was last changed: it is next due at the
 	// new time after that, not at one already past.
 	Retimed time.Time `json:"retimed,omitzero"`
@@ -114,6 +117,11 @@ type exportSchedule struct {
 	// Restricted says, for each part that uses a restricted column, which and
 	// how. It is worked out when the schedule is listed; it is not stored.
 	Restricted []scheduleRestricted `json:"restricted,omitempty"`
+	// AutoName says that the name is the one suggested, which nobody typed: it
+	// follows what the schedule sends.
+	AutoName bool `json:"autoName,omitempty"`
+	// omitted names the sheets a restriction holds back, for a run (sending).
+	omitted []string
 }
 
 // scheduleSheet is one more sheet of a scheduled Excel pack: its name and
@@ -541,6 +549,11 @@ func (store *scheduleStore) replaceRequest(id string, change scheduleChange) (ex
 	schedule.Sheets = slices.Clone(schedule.Sheets)
 	if change.Sheet == nil {
 		schedule.Request, schedule.scheduleOrigin = changedPart(schedule.Request, schedule.scheduleOrigin, change)
+		// A name nobody typed says what is sent now.
+		named := *schedule
+		if named.Name = change.Name; schedule.AutoName && change.LeftOut == nil && change.PutBack == nil && validateSchedule(&named) == nil {
+			schedule.Name = named.Name
+		}
 	} else {
 		if *change.Sheet < 0 || *change.Sheet >= len(schedule.Sheets) {
 			return exportSchedule{}, errNoSuchPackSheet
@@ -566,7 +579,7 @@ func (store *scheduleStore) retime(id string, wanted exportSchedule) (exportSche
 	}
 	schedule := &store.schedules[index]
 	before := *schedule
-	schedule.Name = wanted.Name
+	schedule.Name, schedule.AutoName = wanted.Name, schedule.AutoName && wanted.AutoName
 	if schedule.Every != wanted.Every || schedule.Weekday != wanted.Weekday || schedule.MonthDay != wanted.MonthDay || schedule.At != wanted.At {
 		schedule.Every, schedule.Weekday, schedule.MonthDay, schedule.At = wanted.Every, wanted.Weekday, wanted.MonthDay, wanted.At
 		// A run that was waiting was due at the old time.
@@ -600,6 +613,13 @@ func (store *scheduleStore) begin(id string) bool {
 	return true
 }
 
+// busy says whether a run is under way.
+func (store *scheduleStore) busy() bool {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	return len(store.running) > 0
+}
+
 // finish records how a run went and ends it.
 // scheduleRun is how a run of a schedule ended.
 type scheduleRun struct {
@@ -629,6 +649,8 @@ type scheduleRun struct {
 	// Restricted says, sheet by sheet, which restricted columns the file uses
 	// and which it left out, for the message; not kept in the run log.
 	Restricted []sheetRestricted
+	// Omitted names the sheets a restriction held back, for the message.
+	Omitted []string
 	// Dates says, of a run without rows, whether its dates hold any data, and
 	// of one that leaves partial periods out, whether none is loaded in full.
 	Dates emptyDates
@@ -800,10 +822,11 @@ func (app application) runSchedule(schedule exportSchedule, runNow bool) {
 	schedule = schedule.sending()
 	started := store.now()
 	if current := app.scheduleConnection(); current != schedule.Connection {
-		store.wait(schedule.ID, started, "Waiting for Gridline to connect to "+schedule.Connection)
+		store.wait(schedule.ID, started, "Waiting for Gridline to connect to "+schedule.Connection+app.unattended.whyWaiting(schedule.Connection))
 		return
 	}
 	run := app.writeScheduledExport(schedule, started, runNow)
+	run.Omitted = schedule.omitted
 	run.Outcome, run.RunNow = app.hostedWords(run.Outcome), runNow
 	emails := run.File != "" && len(schedule.EmailTo) > 0
 	if emails && dataRowsOf(run) == 0 {
@@ -880,7 +903,7 @@ func (app application) scheduleConnection() string {
 	if info.State != "connected" {
 		return "demo data"
 	}
-	return info.Account + " as " + info.User
+	return connectionName(info.Account, info.User)
 }
 
 func scheduleSource(schedule exportSchedule) string {
@@ -976,7 +999,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	}()
 	version := app.versionText()
 	look := sheetLookOf(ticket, stream)
-	recordLines := append(append(exportRecordLines(ticket, app.scheduleRunner(schedule, runNow), version, format, started), notes...), look.lines(format.Name)...)
+	recordLines := append(append(append(exportRecordLines(ticket, app.scheduleRunner(schedule, runNow), version, format, started), omittedLines(schedule.omitted)...), notes...), look.lines(format.Name)...)
 	open := format.Open
 	if format.Name == "xlsx" {
 		open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
@@ -1094,7 +1117,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	for _, sheet := range schedule.Sheets {
 		requests = append(requests, sheet.Request)
 	}
-	record := exportHeaderLines(app.scheduleRunner(schedule, runNow), version, format, started)
+	record := append(exportHeaderLines(app.scheduleRunner(schedule, runNow), version, format, started), omittedLines(schedule.omitted)...)
 	var total int64
 	var queries, short, columns, partly []string
 	var restricted []sheetRestricted
@@ -1185,6 +1208,8 @@ type scheduleRequest struct {
 	Intro        string   `json:"intro"`
 	// Zone is the browser's time zone, such as "America/Chicago".
 	Zone string `json:"zone"`
+	// AutoName says the name is the one suggested.
+	AutoName bool `json:"autoName"`
 	scheduleOrigin
 }
 
@@ -1209,6 +1234,9 @@ type scheduleUpdateRequest struct {
 	LeftOut *leftOutColumn `json:"leftOut"`
 	Whole   bool           `json:"whole"`
 	PutBack *leftOutColumn `json:"putBack"`
+	// Name is the name suggested for what it sends now, taken only while the
+	// schedule has a suggested one.
+	Name string `json:"name"`
 }
 
 type scheduleList struct {
@@ -1263,7 +1291,7 @@ func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Reque
 	// The stored request's file name is cleaned too, though runs name their
 	// files for the schedule, so the saved schedules read as typed.
 	export.FileName = model.PlainName(export.FileName)
-	schedule := exportSchedule{Name: request.Name, Sheet: truncateRunes(model.PlainName(request.Sheet), maximumScheduleNameSize), Every: request.Every, Weekday: request.Weekday, MonthDay: request.MonthDay, At: request.At, Request: export, Connection: app.scheduleConnection(), CreatedBy: app.scheduleOwner(r), scheduleOrigin: cleanOrigin(request.scheduleOrigin)}
+	schedule := exportSchedule{Name: request.Name, Sheet: truncateRunes(model.PlainName(request.Sheet), maximumScheduleNameSize), Every: request.Every, Weekday: request.Weekday, MonthDay: request.MonthDay, At: request.At, Request: export, Connection: app.scheduleConnection(), CreatedBy: app.scheduleOwner(r), AutoName: request.AutoName, scheduleOrigin: cleanOrigin(request.scheduleOrigin)}
 	if err := validateSchedule(&schedule); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
@@ -1405,7 +1433,7 @@ func (app application) handleUpdateSchedule(w http.ResponseWriter, r *http.Reque
 	if !originToken.MatchString(fingerprint) {
 		fingerprint = ""
 	}
-	saved, err := app.schedules.replaceRequest(schedule.ID, scheduleChange{Sheet: request.Sheet, Export: export, Fingerprint: fingerprint, View: cleanView(request.View), LeftOut: request.LeftOut, Whole: request.Whole, PutBack: request.PutBack})
+	saved, err := app.schedules.replaceRequest(schedule.ID, scheduleChange{Sheet: request.Sheet, Export: export, Fingerprint: fingerprint, View: cleanView(request.View), LeftOut: request.LeftOut, Whole: request.Whole, PutBack: request.PutBack, Name: request.Name})
 	app.writeScheduleChange(w, saved, err)
 }
 
@@ -1421,12 +1449,13 @@ func (app application) handleRetimeSchedule(w http.ResponseWriter, r *http.Reque
 		Weekday  int    `json:"weekday"`
 		MonthDay int    `json:"monthDay"`
 		At       string `json:"at"`
+		AutoName bool   `json:"autoName"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, mailRequestMaxBytes)).Decode(&request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "give the schedule's name, day and time"})
 		return
 	}
-	wanted := exportSchedule{Name: request.Name, Every: request.Every, Weekday: request.Weekday, MonthDay: request.MonthDay, At: request.At}
+	wanted := exportSchedule{Name: request.Name, Every: request.Every, Weekday: request.Weekday, MonthDay: request.MonthDay, At: request.At, AutoName: request.AutoName}
 	if err := validateSchedule(&wanted); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
@@ -1497,7 +1526,7 @@ func (app application) handleRunSchedule(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if schedule.PausedBy != "" {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "this scheduled export was paused by " + schedule.PausedBy + ", who reviews the audit log; talk to them, then resume it to run it"})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "this scheduled export was paused by " + schedule.PausedBy + ", who reviews the audit log" + pauseReasonText(schedule) + "; talk to them, then resume it to run it"})
 		return
 	}
 	if app.hosted != nil {

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -258,7 +259,30 @@ const desktopSelfTestEnv = "GRIDLINE_DESKTOP_SELF_TEST"
 // desktopSelfTestLimit is how long the check may take before it fails.
 const desktopSelfTestLimit = 90 * time.Second
 
-func Run(app server.Runtime) error {
+// singleInstanceID names the one window a person has.
+const singleInstanceID = "gridline-desktop-0b6d6a52-9a1e-4a43-9a52-2f0b8f7c6e1d"
+
+// HandOver hands this launch to the window that is open, which comes forward
+// and takes the workbook file it names. The window system ends this process
+// once that is done, so it returns only when no window answered.
+func HandOver() error {
+	err := wails.Run(&options.App{
+		Title:              "Gridline",
+		StartHidden:        true,
+		AssetServer:        &assetserver.Options{Handler: http.NotFoundHandler()},
+		SingleInstanceLock: &options.SingleInstanceLock{UniqueId: singleInstanceID},
+		OnStartup:          func(ctx context.Context) { wailsruntime.Quit(ctx) },
+	})
+	if err != nil {
+		return err
+	}
+	return errors.New("the open window did not answer")
+}
+
+// Run shows the application in its window until it is closed. minimised starts
+// it out of the way, on the taskbar or Dock, for a start at sign-in; ready is
+// called once a second launch reaches this window.
+func Run(app server.Runtime, minimised bool, ready func()) error {
 	selfTest := os.Getenv(desktopSelfTestEnv) == "1"
 	storage := defaultRecentStorage()
 	if selfTest {
@@ -296,7 +320,7 @@ func Run(app server.Runtime) error {
 	var singleInstance *options.SingleInstanceLock
 	if !selfTest {
 		singleInstance = &options.SingleInstanceLock{
-			UniqueId: "gridline-desktop-0b6d6a52-9a1e-4a43-9a52-2f0b8f7c6e1d",
+			UniqueId: singleInstanceID,
 			OnSecondInstanceLaunch: func(launch options.SecondInstanceData) {
 				files.handOver(requestedWorkbookPath(launch.Args, launch.WorkingDirectory))
 			},
@@ -307,12 +331,22 @@ func Run(app server.Runtime) error {
 	// The window serves requests under a synthetic host name; allow it in
 	// addition to the loopback names the local-only guard already accepts.
 	hosts := append([]string{"wails.localhost"}, strings.Split(os.Getenv("GRIDLINE_ALLOWED_HOSTS"), ",")...)
+	startState := options.Normal
+	if minimised {
+		startState = options.Minimised
+	}
+	// The window library cannot start a window minimised on macOS: there it
+	// starts hidden, and goes to the Dock once its page is there.
+	hideFirst := minimised && runtime.GOOS == "darwin"
+	var toDock sync.Once
 	err := wails.Run(&options.App{
-		Title:     "Gridline",
-		Width:     1440,
-		Height:    900,
-		MinWidth:  980,
-		MinHeight: 640,
+		Title:            "Gridline",
+		WindowStartState: startState,
+		StartHidden:      hideFirst,
+		Width:            1440,
+		Height:           900,
+		MinWidth:         980,
+		MinHeight:        640,
 		AssetServer: &assetserver.Options{
 			Handler: server.LocalGuard(hosts, app.Handler),
 		},
@@ -322,12 +356,16 @@ func Run(app server.Runtime) error {
 		SingleInstanceLock: singleInstance,
 		OnStartup: func(ctx context.Context) {
 			files.ctx = ctx
+			ready()
 			if check != nil {
 				check.ctx = ctx
 				time.AfterFunc(desktopSelfTestLimit, func() { wailsruntime.Quit(ctx) })
 			}
 		},
 		OnDomReady: func(ctx context.Context) {
+			if hideFirst {
+				toDock.Do(func() { wailsruntime.WindowMinimise(ctx) })
+			}
 			if check != nil {
 				wailsruntime.WindowExecJS(ctx, desktopSelfTestScript)
 			}

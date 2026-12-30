@@ -12,6 +12,7 @@ test("a restriction is lifted only once the server has logged it", async (t) => 
 	globalThis.fetch = answer(200, { person: "ANA", audit: true });
 	await hosted.loadHosted();
 	assert.equal(elements.hostedPerson.hidden, false);
+	assert.equal(elements.openLogFolder.hidden, true, "the log is on the server");
 	globalThis.fetch = answer(204);
 	assert.equal(await hosted.mayLift("T", "pay"), true);
 	globalThis.fetch = answer(503, { error: "not logged" });
@@ -23,6 +24,7 @@ test("a restriction is lifted only once the server has logged it", async (t) => 
 	await hosted.loadHosted();
 	assert.equal(hosted.mayLift("T", "pay"), null);
 	assert.equal(elements.hostedPerson.hidden, true);
+	assert.equal(elements.openLogFolder.hidden, false);
 });
 
 test("an undo that could not be logged leaves the restriction, and can be tried again", async (t) => {

@@ -55,21 +55,31 @@ func rowsLeftOut(laid *model.SliceExportStream) bool {
 	return laid.Cut || laid.AllRowsTotal || laid.OtherLines > 0 || laid.Rule != nil && (laid.Rule.Left == nil || *laid.Rule.Left > 0)
 }
 
-// extremeLine names the row or rows with the highest or lowest value: "Highest
-// Region: Central and East (tied)" and "Net sales $13.00", or that every row is
-// equal. With `some` of the rows left out of the pivot it is the highest or
+// extremeLine names the row or rows with the highest or lowest value, and by
+// which value: "Highest Region by Net sales: Central and East (tied)" and "Net
+// sales $13.00", or that every row is equal. The row's other values are told
+// apart, as another row may lead by them. With `some` of the rows left out of the pivot it is the highest or
 // lowest of those shown, not of all.
 func extremeLine(name string, row *model.ExportLowest, some bool) (label, value string) {
 	field := mailLine(row.Field)
 	if some {
 		field += fmt.Sprintf(" of the %s shown", groupDigits(int64(row.Of)))
 	}
-	value = mailLine(headlineName(row.Item.Column)) + " " + headlineValue(row.Item)
+	by := mailLine(headlineName(row.Item.Column))
+	value = by + " " + headlineValue(row.Item)
+	field += " by " + by
 	if mark := mailLine(row.Mark); mark != "" {
 		value += " " + mark
 	}
-	for _, also := range row.Also {
-		value += " · " + mailLine(headlineName(also.Column)) + " " + headlineValue(also)
+	for index, also := range row.Also {
+		between := " · "
+		if index == 0 {
+			between = "; its other values: "
+			if len(row.Also) == 1 {
+				between = "; its "
+			}
+		}
+		value += between + mailLine(headlineName(also.Column)) + " " + headlineValue(also)
 	}
 	if row.All {
 		return fmt.Sprintf("Highest and lowest %s: all %d are equal", field, len(row.Tied)+1), value

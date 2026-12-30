@@ -124,3 +124,14 @@ test("a change too large to keep at once leaves what is stored alone", async () 
 	await store.removeItem("wb");
 	assert.equal(removing.getItem("wb:unfinished"), null);
 });
+
+test("each person's workbook has a name of its own in the shared database", async () => {
+	const indexedDB = fakeIndexedDB();
+	const ana = createWorkbookStore({ indexedDB, localStorage: memoryStorage(), prefix: "ana:" });
+	const ben = createWorkbookStore({ indexedDB, localStorage: memoryStorage(), prefix: "ben:" });
+	await ana.setItem("workbook", "Ana's");
+	assert.equal(await ben.getItem("workbook"), null);
+	await ben.removeItem("workbook");
+	assert.equal(await ana.getItem("workbook"), "Ana's");
+	assert.deepEqual([...indexedDB.data.keys()], ["ana:workbook"]);
+});
